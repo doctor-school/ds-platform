@@ -980,7 +980,14 @@ create-access-key` on the operator's workstation, as above. The values never ent
       `#offsite:` and `#repoN:` lines). The repo never joins repo1's config: PostgreSQL
       archives to repo1 alone and spools each segment for the offsite repos, and the
       sidecar's pusher carries the spool to them (RECOVERY.md §1.4, #4298). The
-      unit's verdict is `repo-check.sh <N>…`: the configs again, then `stanza-create`
+      unit's verdict is `repo-check.sh <N>…`. It first waits (up to 600 s) for the
+      sidecar's start-up to end: the recreated sidecar's entrypoint runs its own
+      `stanza-create` on repo1 and on each offsite repo that is on, taking the same
+      stanza lock, and writes `/tmp/ds-pgbackrest.started` only after them, an offsite
+      repo that failed included (`startup-wait.sh`, #4340; before it, the verdict lost
+      that lock with `[050]` and rolled back a valid repo). `backup.sh`, exec'd by the
+      release's backup step and the unit's first offsite full, waits the same way.
+      Then the configs again, then `stanza-create`
       (a no-op on a valid stanza) and `check` on repo1, and on only the offsite repos
       whose names this rotation changes under their own configs (an offsite `check`
       waits up to its `archive-timeout` for the pusher), never an untouched one, so a

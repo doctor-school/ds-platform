@@ -9,9 +9,12 @@
 # switched segment to reach that repo through the spool and the pusher (cron, every
 # minute; the `#offsite:` archive-timeout in pgbackrest.conf allows for it).
 # stanza-create creates the stanza on a repo that has none and is a no-op on a valid
-# one. Non-zero → the unit restores data.env.
+# one. Both take the stanza lock the sidecar's start-up stanza-create holds, so the
+# verdict starts only once that start-up has ended (startup-wait.sh, #4340).
+# Non-zero → the unit restores data.env.
 set -euo pipefail
 dir=${BASH_SOURCE[0]%/*}
+"$dir/startup-wait.sh"
 offsite=${DS_PGBACKREST_OFFSITE_DIR:-/etc/pgbackrest/offsite}
 "$dir/pgbackrest-offsite.sh" "${DS_PGBACKREST_CONF:-/etc/pgbackrest/pgbackrest.conf}" "$offsite" \
   "${DS_OFFSITE_SPOOL:-/var/log/pgbackrest/offsite-spool}"

@@ -5,9 +5,15 @@
 # 1b. Derive each offsite repo's config and WAL spool from this container's env
 #     (#3670, #4298, pgbackrest-offsite.sh).
 # 2. Wait for Postgres, then create the stanza (idempotent) — the one-time repo init.
-# 3. Run cron in the foreground (PID 1) so the container stays up and the schedule
-#    (crontab: daily full 02:30 MSK + incr /6h, the offsite pusher every minute) fires.
+# 3. Mark the start-up done (startup-wait.sh, #4340), then run cron in the foreground
+#    (PID 1) so the container stays up and the schedule (crontab: daily full 02:30 MSK +
+#    incr /6h, the offsite pusher every minute) fires.
 set -euo pipefail
+
+# A restarted container keeps /tmp: the previous start's marker goes first, so an
+# exec'd pgBackRest run waits for this start-up's stanza locks to be released.
+DS_PGBACKREST_STARTED="${DS_PGBACKREST_STARTED:-/tmp/ds-pgbackrest.started}"
+rm -f -- "$DS_PGBACKREST_STARTED"
 
 # 1. Freeze the pgbackrest-relevant env for cron jobs (see backup.sh).
 DS_PGBACKREST_ENV_FILE="${DS_PGBACKREST_ENV_FILE:-/etc/pgbackrest/pgbackrest.env}"
@@ -44,7 +50,11 @@ for n in 2 3; do
   fi
 done
 
-# 3. Hand PID 1 to cron (foreground). Env for the daemon itself is irrelevant; jobs
-#    re-source /etc/pgbackrest/pgbackrest.env via backup.sh.
+# 3. Every start-up pgBackRest run above has ended (an offsite repo that failed
+#    included), so its locks are free: exec'd runs may start (startup-wait.sh).
+touch -- "$DS_PGBACKREST_STARTED"
+chmod 0644 -- "$DS_PGBACKREST_STARTED"
+# Hand PID 1 to cron (foreground). Env for the daemon itself is irrelevant; jobs
+# re-source /etc/pgbackrest/pgbackrest.env via backup.sh.
 echo "starting cron (schedule: daily full 02:30 MSK, incr /6h, offsite WAL pusher /1m)"
 exec cron -f

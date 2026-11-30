@@ -45,8 +45,19 @@ const ENTRYPOINT_SCRIPT = resolve(
 const DATA_PROD = resolve(HERE, "..", "..", "..", "infra", "deploy", "compose", "data-prod");
 const OFFSITE_SCRIPT = join(DATA_PROD, "pgbackrest", "pgbackrest-offsite.sh");
 const REPO_CHECK_SCRIPT = join(DATA_PROD, "pgbackrest", "repo-check.sh");
+const STARTUP_WAIT_SCRIPT = join(DATA_PROD, "pgbackrest", "startup-wait.sh");
 const PGBACKREST_CONF = join(DATA_PROD, "pgbackrest", "pgbackrest.conf");
 const fixtureRoots: string[] = [];
+
+// #4340: backup.sh and repo-check.sh run only after the sidecar's start-up; these
+// fixtures model a sidecar whose start-up has ended (its marker exists).
+function startedSidecar(root: string, bin: string) {
+  copyFileSync(STARTUP_WAIT_SCRIPT, join(bin, "startup-wait.sh"));
+  chmodSync(join(bin, "startup-wait.sh"), 0o755);
+  const marker = join(root, "started");
+  writeFileSync(marker, "");
+  return { DS_PGBACKREST_STARTED: toPosixPath(marker) };
+}
 
 function findPosixShell() {
   if (process.platform !== "win32") {
@@ -96,9 +107,10 @@ describe("pgBackRest scheduled backup wrapper", () => {
     copyFileSync(BACKUP_SCRIPT, backupScript);
     writeFileSync(gosu, '#!/usr/bin/env bash\nprintf "%s\\n" "$*"\n', "utf8");
     chmodSync(gosu, 0o755);
+    const started = startedSidecar(root, runtimeBin);
 
     const result = spawnSync(POSIX_SHELL, [toPosixPath(backupScript), "full"], {
-      env: { ...process.env, PATH: "/usr/bin:/bin" },
+      env: { ...process.env, PATH: "/usr/bin:/bin", ...started },
       encoding: "utf8",
     });
 
@@ -132,6 +144,7 @@ describe("pgBackRest scheduled backup wrapper", () => {
       env: {
         PATH: `${pathPrefix}:/usr/bin:/bin`,
         DS_PGBACKREST_ENV_FILE: toPosixPath(envFile),
+        DS_PGBACKREST_STARTED: toPosixPath(join(root, "started")),
         PGBACKREST_REPO1_S3_BUCKET: "fixture-bucket",
         PGBACKREST_REPO1_S3_KEY: "fixture-access-key",
         PGBACKREST_REPO1_S3_KEY_SECRET: "fixture-secret-key",
@@ -348,6 +361,7 @@ describe("3670/4298: offsite pgBackRest repos follow their data.env names and st
   function backup(include: number[], ...args: string[]) {
     const { root, bin } = fixtureBin([["gosu", '#!/usr/bin/env bash\nprintf "%s\\n" "$*"\n']]);
     copyFileSync(BACKUP_SCRIPT, join(bin, "backup.sh"));
+    const started = startedSidecar(root, bin);
     const offsiteDir = join(root, "offsite");
     for (const n of include) {
       mkdirSync(join(offsiteDir, `repo${n}`), { recursive: true });
@@ -361,6 +375,7 @@ describe("3670/4298: offsite pgBackRest repos follow their data.env names and st
         DS_PGBACKREST_ENV_FILE: toPosixPath(join(root, "none.env")),
         DS_PGBACKREST_OFFSITE_DIR: toPosixPath(offsiteDir),
         DS_OFFSITE_SPOOL: toPosixPath(spool),
+        ...started,
       },
       encoding: "utf8",
     });
@@ -401,6 +416,7 @@ describe("3670/4298: offsite pgBackRest repos follow their data.env names and st
     ]);
     copyFileSync(REPO_CHECK_SCRIPT, join(bin, "repo-check.sh"));
     copyFileSync(OFFSITE_SCRIPT, join(bin, "pgbackrest-offsite.sh"));
+    const started = startedSidecar(root, bin);
     const stubLog = join(root, "calls.log");
     const r = spawnSync(POSIX_SHELL, [toPosixPath(join(bin, "repo-check.sh")), ...args], {
       env: {
@@ -409,6 +425,7 @@ describe("3670/4298: offsite pgBackRest repos follow their data.env names and st
         DS_PGBACKREST_CONF: toPosixPath(PGBACKREST_CONF),
         DS_PGBACKREST_OFFSITE_DIR: toPosixPath(join(root, "offsite")),
         DS_OFFSITE_SPOOL: toPosixPath(join(root, "spool")),
+        ...started,
         ...env,
       },
       encoding: "utf8",

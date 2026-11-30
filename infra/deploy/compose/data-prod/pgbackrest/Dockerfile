@@ -53,6 +53,8 @@ COPY pgbackrest-offsite.sh /usr/local/bin/pgbackrest-offsite.sh
 COPY pgbackrest-repo.sh /usr/local/bin/pgbackrest-repo.sh
 COPY wal-offsite-push.sh /usr/local/bin/wal-offsite-push.sh
 COPY repo-check.sh /usr/local/bin/repo-check.sh
+# #4340: exec'd pgBackRest runs wait for the start-up's stanza-create to end.
+COPY startup-wait.sh /usr/local/bin/startup-wait.sh
 # User-crontab format (no user column) — installed into ROOT's crontab, which the
 # `cron -f` daemon (entrypoint) reads. Not placed in /etc/cron.d (that needs a user
 # column + would be double-processed).
@@ -60,6 +62,7 @@ COPY crontab /etc/pgbackrest.crontab
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/backup.sh \
        /usr/local/bin/pgbackrest-offsite.sh /usr/local/bin/pgbackrest-repo.sh \
        /usr/local/bin/wal-offsite-push.sh /usr/local/bin/repo-check.sh \
+       /usr/local/bin/startup-wait.sh \
     && crontab /etc/pgbackrest.crontab
 
 # cron must run as root (it drops to `postgres` via gosu per job — see backup.sh).

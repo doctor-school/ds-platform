@@ -284,7 +284,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(byFormat.get("image-choice")!.image).toMatchObject({
         alt: "МРТ коленного сустава",
       });
-      expect(byFormat.get("image-choice")!.image!.url).toMatch(/^https?:\/\//);
+      // A signed GET for the question's stored object — driver-neutral: the
+      // S3 driver signs X-Amz-Signature, the in-memory fake X-Fake-Signature.
+      const imageUrl = byFormat.get("image-choice")!.image!.url;
+      expect(imageUrl).toContain("learning/questions/");
+      expect(imageUrl).toMatch(/[?&]X-(Amz|Fake)-Signature=[^&]+/);
       // Served ids: unique, none a stored row id, no right equal to a left.
       const served = a.body.questions.flatMap((q) => [
         ...(q.options ?? []),

@@ -273,7 +273,7 @@ One schema and one database serve every storefront. The `Shown on` column says w
 
 **Feature 012 and feature 014 are absorbed, not rewritten.** The only shipped-surface change is the `topics` → `directions` and `partners` → `organisations` rename, which is its own migration slice preserving the retained-row lifecycle (#1278).
 
-**REQ-105 (people of the old Doctor.School platform + congress registration base) is an open follow-up**, not designed here: it needs a legal basis, consent re-confirmation and a field map before the first investor report.
+**REQ-105 (people of the old Doctor.School platform + congress registration base) is a follow-up**, not designed here (ADR-0016 §9): the legal basis is settled for the people who registered through the form (same operator, the registration checkbox), the missing consents are accepted through a non-blocking notice in the personal account, and the basis for the ~29.9k 2023 bulk-load contacts is an open owner question (ADR-0016 open question 1); the field map and import runs belong to feature 043, before the first investor report.
 
 ---
 

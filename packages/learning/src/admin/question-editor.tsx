@@ -156,7 +156,7 @@ const move = <T,>(list: T[], from: number, to: number): T[] => {
   return next;
 };
 
-function FieldError({ id, text }: { id: string; text?: string }) {
+function FieldError({ id, text }: { id: string; text?: string | undefined }) {
   if (!text) return null;
   return (
     <p id={id} data-testid={id} className="text-sm text-destructive-text">
@@ -242,7 +242,7 @@ function QuestionFields({
   errorId: (field: string) => string;
   onSet: (next: Partial<QuestionDraft>) => void;
   onFormat: (format: LearningQuestionFormat) => void;
-  onRemove?: () => void;
+  onRemove?: (() => void) | undefined;
 }) {
   const described = (field: string) =>
     errors[field] ? { "aria-describedby": errorId(field), "aria-invalid": true } : {};

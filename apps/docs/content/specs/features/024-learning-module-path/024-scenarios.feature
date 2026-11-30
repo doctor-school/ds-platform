@@ -52,16 +52,20 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the visitor selects the step "Тест Лахмана"
     Then its summary offers «Открыть», which leads to registration and back to the course path
 
-  @EARS-10 @EARS-11 @EARS-12 @EARS-15 @EARS-16 @EARS-17 @EARS-18 @learning-doctor-journeys
-  Scenario: A doctor completes a lesson step by step and the next lesson opens
+  @EARS-10 @EARS-11 @EARS-12 @EARS-15 @EARS-16 @EARS-17 @EARS-18 @EARS-19 @EARS-32 @EARS-33 @EARS-34 @learning-doctor-journeys @journey
+  Scenario: A doctor completes a lesson step by step through a mixed-format test and the next lesson opens
     Given a doctor is signed in on the doctor storefront
+    And "Тест по уроку 1" has 10 questions mixing the formats choice, multi, statement, order, match and image-choice
     When the doctor opens the step "Тест Лахмана"
     Then the step screen reads «Урок 1 · 3 шага» and «Шаг засчитывается, когда видео просмотрено на 100 %»
     And the lesson completion line reads «Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80 %»
     When the doctor watches the video to the end
     And opens the download "Сроки восстановления" with «Скачать»
-    And answers "Тест по уроку 1" with a score of 90 %
+    And starts "Тест по уроку 1"
+    Then each question shows its context line, its text and the controls of its format, with nothing marked correct
+    When the doctor answers every question, the order question with the keyboard, getting one question wrong, and submits
     Then the result reads «Тест сдан: 90 % при пороге 80 %»
+    And every question of the result shows the doctor's answer, the correct answer and its explanation
     And lesson 1 is done on the path
     And the step "Разрыв ПКС у бегуньи" is marked «Вы здесь»
     And feature 025 has received one "lesson.completed" fact for lesson 1 with mode "online"
@@ -70,12 +74,80 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
   Scenario: A failed test keeps the steps done and offers the corrective material
     Given a doctor is signed in on the doctor storefront
     And the doctor has done the video and the download of lesson 1
-    And question 2 of "Тест по уроку 1" carries the corrective material "Разбор пациента"
+    And question 2 of "Тест по уроку 1" carries the corrective step "Разбор пациента"
     When the doctor answers "Тест по уроку 1" with a score of 60 %, getting question 2 wrong
     Then the result reads «Тест не сдан: 60 % при пороге 80 %. Пройденные шаги сохранены.»
-    And «Разбор по этой ошибке» with «Посмотреть разбор» is offered for question 2
+    And every question of the result shows its explanation, the right ones too
+    And «Разбор по этой ошибке» with «Посмотреть разбор» is offered for question 2 only
     And lesson 1 is not done on the path
     And feature 025 has received no fact for lesson 1
+
+  @EARS-33 @EARS-18 @rule
+  Scenario Outline: A question is right only as a whole, by its format
+    Given a doctor has started an attempt of a test with one <format> question
+    When the doctor submits the answer <answer>
+    Then the question is graded <grade>
+
+    Examples:
+      | format       | answer                                                     | grade |
+      | choice       | the correct option                                         | right |
+      | choice       | another option                                             | wrong |
+      | image-choice | the correct option                                         | right |
+      | multi        | exactly the correct options                                | right |
+      | multi        | the correct options but one                                | wrong |
+      | multi        | the correct options and one more                           | wrong |
+      | statement    | the statement's truth value                                | right |
+      | statement    | the opposite of the statement's truth value                | wrong |
+      | order        | every item in the author's order                           | right |
+      | order        | the author's order with two items swapped                  | wrong |
+      | match        | every left item with its own right item                    | right |
+      | match        | every left item with its own right item but two swapped    | wrong |
+      | choice       | no answer                                                  | wrong |
+
+  @EARS-33 @EARS-19 @rule
+  Scenario: An attempt payload carries no correct answer of any format
+    Given a test with one question of each of the six formats
+    When a doctor starts an attempt
+    Then no option carries a correct flag and the statement carries no truth value
+    And the order items are served in an order that is never the correct one
+    And the match left items are in the author's order and the right items are shuffled
+    And every served id is new to the attempt and no right item's id equals or derives from its left item's id
+    And no question carries its explanation
+    When the doctor submits a "multi" answer naming an option of another question
+    Then the submit is refused with "LEARNING_ANSWER_INVALID" and a field error, and no attempt fact is stored
+
+  @EARS-32 @EARS-28 @rule
+  Scenario Outline: A question failing its format's validation is refused on write
+    Given a staff member composes "Тест по уроку 1" in apps/admin
+    When the staff member saves a <format> question with <defect>
+    Then the save is refused with a field error on <field>
+    And nothing in the test has changed
+
+    Examples:
+      | format       | defect                                  | field     |
+      | choice       | two options marked correct              | options   |
+      | choice       | one option                              | options   |
+      | multi        | no option marked correct                | options   |
+      | multi        | eleven options                          | options   |
+      | statement    | no truth value                          | statement |
+      | order        | two equal items                         | items     |
+      | order        | two items                               | items     |
+      | match        | two pairs with the same right item      | pairs     |
+
+  @EARS-4 @EARS-32 @rule
+  Scenario: A lesson with an image-choice question missing its image cannot be published
+    Given a staff member saves an image-choice question in "Тест по уроку 1" without its image
+    Then the question is saved
+    When the staff member publishes the lesson
+    Then the publish is refused with "PUBLISH_REQUIREMENTS_NOT_MET" naming that question's image
+    When the staff member uploads the image with its alt text and publishes the lesson
+    Then the lesson is published
+
+  @EARS-32 @EARS-33 @rule
+  Scenario: A question stored before the formats reads and grades as a single choice
+    Given a question of "Тест по уроку 1" stored with no format and one correct option
+    When a doctor starts and submits an attempt choosing that option
+    Then the question is served as "choice" and graded right
 
   @EARS-8 @EARS-18
   Scenario: Attempts beyond the limit are refused with the next opening instant

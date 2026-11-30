@@ -25,7 +25,7 @@ lang: en
 
 **Sign-in is the one that exists.** A migrated person signs in with the e-mail code of feature 003, by their **primary e-mail only**. The account has no password (passwords never migrate) and an unconfirmed address; the first accepted code confirms the address and opens the session (003 EARS-34/41). 043 adds no screen to sign-in. Additional e-mails and phones are stored as contact data and are **never sign-in identifiers**: 18 additional e-mails are another person's primary e-mail. There is no sign-in by phone in January.
 
-**Every profile field is stored** (В-5 «Перенести всё», В-4 «Сначала профиль»): name, primary e-mail, phone, birth date, specialty, and the fields the platform does not have yet — city, workplaces, position, gender, associations, photo, social links — plus the additional contacts. A phone is stored unconfirmed, and only when it is unique in the export and not yet taken here (В-6); about 6.1k people share a number and arrive without one. Showing and editing the fields in the account is #4356. History (broadcasts, attendance, НМО codes) is not migrated; it is kept in the pre-shutdown snapshot (brief).
+**Every profile field is stored** (В-5 «Перенести всё», В-4 «Сначала профиль»): name, primary e-mail, phone, birth date, specialty, and the fields the platform does not have yet — city, workplaces, position, gender, associations, photo, social links — plus the additional contacts. Every phone, the primary one included, is stored as contact data only, never as a sign-in identifier (В-6); a number shared by several people is kept for each of them. A person without an e-mail is not imported and stays in the pre-shutdown snapshot. Showing and editing the fields in the account is #4356. History (broadcasts, attendance, НМО codes) is not migrated; it is kept in the pre-shutdown snapshot (brief).
 
 **Consents: a recorded source, never a gate** (В-7, В-10). There is no consent step at sign-in or in front of content — owner, verbatim: «это точно не жесткая блокировка входа… они должны зайти без всяких этих препятствий». Each migrated person carries their **consent source** — form registrant or 2023 bulk load:
 
@@ -49,7 +49,7 @@ lang: en
 - **US-9** — As the **owner running the migration**, I run the import now and run the same import again at cutover; the re-run takes only the people who are new or changed on the old platform since the first run, and creates nobody twice.
 - **US-10** — As the **owner**, I know, in counts only, how many people each run created, filled, skipped and why — never a personal value.
 - **US-11** — _Retired → #4356._ Counting acceptance of the notice's consents belongs with the notice. Id kept to preserve numbering.
-- **US-12** — As the **owner running the migration**, every profile field a person has on the old platform is stored on their DS Platform account (В-5) — additional e-mails and phones as contact data only — so nothing they filled in is lost when the old platform is switched off.
+- **US-12** — As the **owner running the migration**, every profile field a person has on the old platform is stored on their DS Platform account (В-5) — every phone and every additional e-mail as contact data only — so nothing they filled in is lost when the old platform is switched off.
 - **US-13** — As the **platform team**, every migrated person carries their consent source — form registrant or 2023 bulk load — so each person's missing required consents are known without going back to the old platform.
 
 ## Flows
@@ -70,7 +70,7 @@ lang: en
 
 - **E-mail already on DS Platform (US-4)** — the existing account wins; old data fills only its empty fields; no second account, no message.
 - **Additional e-mail equals someone's primary (US-3)** — it is stored as a contact on its own profile and never signs anyone in.
-- **Shared phone** — a number found on several people, or already taken here, is not carried; the person arrives without a phone.
+- **Shared phone** — a number found on several people, or already held by an account here, is still carried: every phone is stored as contact data in `user_contacts` and is never a sign-in identifier, so a shared number is not a conflict.
 - **No primary e-mail** — 38 old-platform rows have neither an e-mail nor a phone; see open questions.
 
 ## Product acceptance criteria
@@ -84,7 +84,7 @@ Every criterion is verified on the stored data and the existing sign-in, without
 - Every imported person with a primary e-mail can request a sign-in code on that e-mail through the existing 003 sign-in; the first accepted code confirms the address and opens the session — no registration form, no password.
 - An additional e-mail or phone is stored as contact data only: requesting a code on it never resolves to an account. No migrated person signs in by phone in January.
 - No password or password hash from the old platform reaches DS Platform.
-- The fields of В-5 are stored for every migrated person whose source has them: name, primary e-mail, phone, birth date, specialty, city, workplaces, position, gender, associations, photo, social links and additional contacts. A phone is stored unconfirmed and only when it is unique in the export and not already taken on DS Platform.
+- The fields of В-5 are stored for every migrated person whose source has them: name, primary e-mail, phone, birth date, specialty, city, workplaces, position, gender, associations, photo, social links and additional contacts. Every phone is stored as contact data only; sign-in is by the primary e-mail only.
 - Every migrated person has the default doctor role; no staff or partner role is carried from the old platform.
 - Every migrated person has the consent-source flag — form registrant or 2023 bulk load; no migrated person lacks it.
 - Sign-in and content show no consent step to a migrated person.

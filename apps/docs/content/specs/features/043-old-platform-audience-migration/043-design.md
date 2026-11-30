@@ -1,0 +1,208 @@
+---
+title: "043 — Design"
+description: "Design companion to the 043 old-platform audience migration requirements: the operator CLI and its module placement, the run pipeline (read, join, key, plan, write, report), the field map from Bubble Users and Directual WebUser to DS Platform columns with the schema additions it needs (profile columns on users, user_contacts, old_platform_people, the additional specialty role), the reuse of the 044 passwordless account path, the fill-only-empty write, the consent-source rule, the idempotent re-run, the photo fetch, the counts-only report and its reconciliation, the sponsor presence export filter, and the personal-data handling of the run."
+slug: 043-old-platform-audience-migration-design
+lang: en
+---
+
+> Requirements: [`043-requirements-en.md`](./043-requirements-en.md) · PRD: [`043-product.md`](./043-product.md) · Scenarios: [`043-scenarios.feature`](./043-scenarios.feature) · Source record: [`legacy-recon.md`](../../product/old-platform-migration/legacy-recon.md)
+
+# 043 — Design
+
+## 1. Placement
+
+| Piece                  | Location                                                                                                         | Why                                                                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Import module          | `apps/api/src/old-platform-import/` (`OldPlatformImportModule`, `OldPlatformImport` service)                     | A shared-API capability with no host projection (PRD «Capability owner»)                                                                   |
+| Operator entry         | `apps/api/src/old-platform-import/old-platform-import.main.ts`, script `old-platform:import` in `@ds/api`        | Under `src/` so it compiles into the api image's `dist/` and runs on the API host — the 033 `import-partnership-records.main.ts` precedent |
+| Account creation       | `AuthService.createPasswordlessAccount` (044 EARS-4/6)                                                           | Canon: the one passwordless path; 043 adds no second create                                                                                |
+| Schema                 | `packages/db/src/schema/users.ts`, new `user-contacts.ts`, new `old-platform-people.ts`, `doctor-specialties.ts` | Drizzle SSOT (ADR-0003); profile attributes on `users` per ADR-0016 design §2.1                                                            |
+| Report contract        | `packages/schemas/src/old-platform-import/report.schema.ts`                                                      | The stdout JSON is the operator's machine-readable contract                                                                                |
+| Specialty crosswalk    | `apps/api/src/old-platform-import/specialty-crosswalk.ts`                                                        | Dictionary titles only — no personal data — so it is checked in                                                                            |
+| Presence export filter | `apps/api/src/room/presence-derivation.service.ts`                                                               | 006 EARS-5's one derivation; the filter is one join, not a second export                                                                   |
+
+```bash
+# on the API host — a one-off api container with the export directory mounted read-only:
+sudo docker compose run --rm --no-deps -v /srv/old-platform-export:/import:ro api \
+  node dist/old-platform-import/old-platform-import.main.js --source /import [--dry-run]
+# on a workstation, against the dev stand (synthetic fixtures only):
+pnpm --filter @ds/api old-platform:import -- --source <dir> [--dry-run]
+```
+
+The operator removes the mounted export from the host after the run. The export directory never enters git, CI or a container image.
+
+## 2. Run pipeline
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Op as Operator
+  participant CLI as old-platform:import
+  participant Imp as OldPlatformImport
+  participant Auth as AuthService (044 path)
+  participant IdP as Identity provider
+  participant DB as Postgres
+  participant S3 as Object storage
+  Op->>CLI: --source dir [--dry-run]
+  CLI->>Imp: run(dir, dryRun)
+  Imp->>Imp: read + validate CSVs (EARS-1)
+  Imp->>Imp: join (EARS-2), key + merge (EARS-3), skip (EARS-4)
+  Imp->>DB: read old_platform_people, users (email, phone), specialties
+  Imp->>Imp: plan per person: create / fill / unchanged (EARS-5, 6, 13)
+  alt dry-run
+    Imp-->>CLI: report (would-be counts)
+  else real run
+    loop each planned person (bounded concurrency)
+      alt create
+        Imp->>Auth: createPasswordlessAccount(input, tx => writeProfile + provenance)
+        Auth->>IdP: createUser(credential none, no phone)
+        Auth->>DB: users insert + callback in one audited tx
+      else fill
+        Imp->>Auth: createPasswordlessAccount → alreadyExisted path, callback fills empty fields
+      end
+      opt photo planned (EARS-12)
+        Imp->>S3: put image; DB: users.avatar_key if still empty
+      end
+    end
+    Imp-->>CLI: report (EARS-14)
+  end
+  CLI-->>Op: one JSON line, counts only
+```
+
+- **Both create and fill go through `createPasswordlessAccount`.** Its IdP-first lookup is the one «does this address have an account» answer (044 EARS-6): a found account runs the callback without touching the mirror's profile, and the callback is where 043 writes — only into empty columns. A person found by old-platform key (EARS-13) whose DS e-mail differs from the export is filled by `user_id` directly, without the IdP call.
+- **Additive change to the canon path.** `PasswordlessAccountInput.surname` / `firstName` become optional: a person with no name reaches the IdP adapter's existing no-name profile (`zitadel.idp.ts`, the placeholder profile `register` already uses) and gets no display name. 044 always passes both, so 044 is unchanged.
+- **The callback is the only writer.** It runs inside the audited transaction the path opens, so a person's `users` fields, `user_contacts`, `doctor_specialties` and `old_platform_people` row commit or fail together.
+- **The `Registered` audit row** the path writes for a created account carries an empty consent list — truthful: the import recorded no consent.
+- **Concurrency.** Persons are processed with a small fixed concurrency so the IdP is not flooded; an IdP `503` or a database fault stops the run (EARS-14). Because every write is idempotent (EARS-13), the operator simply re-runs.
+- **Dry-run** classifies existing accounts by the `users` mirror e-mail (no IdP call); its `created` count is therefore the production overlap check the recon asks for (recon §7) and may differ from the real run only by IdP↔mirror divergence.
+
+## 3. Join, key and merge
+
+1. Read Bubble `Users` (B) and `WebUser` (W). Normalise the key: `trim(lower(email))`.
+2. W→B by `W.bubble_id = B.unique id`. Two W rows on one B: the later `Modified Date` is primary, the other fills empties (merge counted).
+3. Unjoined W → B by key. Still unjoined W → its own person.
+4. Per joined person, per field: W value if non-empty, else B (EARS-2).
+5. Group persons by key; a group of n folds into one, latest `Modified Date` first (EARS-3); n − 1 merges counted. The losing rows' primary e-mails, when they differ in spelling only, are not contacts (same key); a joined W/B pair whose two primary e-mails differ stores the losing one as a `user_contacts` e-mail (EARS-11).
+6. A person with no key → skipped `no-email`; a key failing the 003 e-mail schema → `invalid-email` (EARS-4). Expected from the recon: 38 `no-email` (the `WebUser`-only rows with neither e-mail nor phone) and 4 key groups of 2 (8 people).
+
+`Modified Date` of a folded person is the maximum over its rows; it is what EARS-13 compares on the next run.
+
+## 4. Field map and schema additions
+
+Columns marked **new** are the schema additions of this spec. All new `users` columns are nullable, written only by the fill-only-empty rule, and are personal data under ADR-0009 (erasure clears them with the rest of the row's values).
+
+| Old field (`WebUser` / Bubble)                                               | DS Platform column                                                                                       | Rule                                                                           |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `email` / `email`                                                            | `users.email` (citext unique) + IdP e-mail                                                               | the person key; `email_verified = false` on create                             |
+| `lastName` / `firstName` / `middleName`                                      | **new** `users.surname`, `users.first_name`, `users.patronymic` (text)                                   | 044 EARS-33 normalisation                                                      |
+| (derived)                                                                    | `users.display_name`                                                                                     | «Surname First», only when empty                                               |
+| `phone`                                                                      | `users.phone` (unique), `phone_verified = false`                                                         | E.164; unique in the union and not taken (EARS-10); never sent to the IdP      |
+| `birth_date` / `birthday`                                                    | `users.birth_date` (date, exists)                                                                        | a calendar date, else `unparsed`                                               |
+| `gender`                                                                     | **new** `users.gender` (enum `user_gender`: `female`, `male`)                                            | the two old option values map; anything else `unparsed`                        |
+| `city` / `city_text`                                                         | **new** `users.city` (text), **new** `users.city_code` (text, the DaData code)                           | the linked city's title and code; else the string                              |
+| `work_places`                                                                | **new** `users.workplaces` (text[])                                                                      | titles in source order                                                         |
+| `positions`                                                                  | **new** `users.positions` (text[])                                                                       | titles in source order                                                         |
+| `associations`                                                               | **new** `users.associations` (text[])                                                                    | association titles                                                             |
+| `telegram_link`, `instagram_link`, `youtube_link`, `website_link`            | **new** `users.social_links` (jsonb, `SocialLinksSchema`: `telegram`, `instagram`, `youtube`, `website`) | each an `http(s)` URL, else `unparsed`; a key is filled only when absent       |
+| `profilePhoto`                                                               | **new** `users.avatar_key` (text, object-storage key)                                                    | fetched image, `image/jpeg                                                     | png | webp`, ≤ 5 MB (EARS-12) |
+| `specialties` / `specialty`                                                  | `doctor_specialties` → `specialties_minzdrav`; **new** enum value `doctor_specialty_role = additional`   | first mapped = `primary` only when none active; the rest `additional` (EARS-9) |
+| `add_emails`, `add_phones`, `additionalUserEmails`, `additionalUserPhones`   | **new** table `user_contacts`                                                                            | contact data only (EARS-11)                                                    |
+| `id` / `unique id`, `bubble_id`                                              | **new** table `old_platform_people` (`webuser_id`, `bubble_user_id`)                                     | match keys of the re-run; never shown in the product                           |
+| `@dateCreated` / `Creation Date`                                             | **new** `old_platform_people.old_registered_at`                                                          | earliest of the person's rows; `users.created_at` is the import time           |
+| (derived)                                                                    | **new** `old_platform_people.consent_source` (enum `old_platform_consent_source`)                        | EARS-7                                                                         |
+| `role`, partner fields, `password`, service fields and flags, НМО and events | —                                                                                                        | not migrated (recon §3; В-4)                                                   |
+| `regalia`, `speaker`                                                         | —                                                                                                        | expert-side, out of scope (REQ-106, ADR-0016 §3)                               |
+
+The exact old option values of `gender` and the column formats of each export are read by the implementer from the exports' headers and the dictionaries, never from a person's row; the mapping table lives in code next to the reader with a unit test.
+
+```mermaid
+erDiagram
+  users ||--o| old_platform_people : "migrated from"
+  users ||--o{ user_contacts : "contact data"
+  users ||--o{ doctor_specialties : "primary / additional"
+  users ||--o{ consent_records : "accepted later (#4356)"
+  old_platform_people {
+    uuid user_id PK "FK users, restrict"
+    text webuser_id "unique, nullable"
+    text bubble_user_id "unique, nullable"
+    enum consent_source "form-registrant | bulk-2023"
+    timestamptz old_registered_at
+    timestamptz source_modified_at
+    timestamptz first_imported_at
+    timestamptz last_imported_at
+  }
+  user_contacts {
+    uuid id PK
+    uuid user_id "FK users, restrict"
+    enum kind "email | phone"
+    text value "email lower-cased; phone E.164"
+    enum source "old-platform"
+    timestamptz created_at
+  }
+```
+
+- `old_platform_people` — one row per migrated account; at least one of the two old ids is non-null (CHECK). Append-or-update, never deleted; retained with `users` (no `record_status`: it is provenance of a row that itself is never deleted).
+- `user_contacts` — unique `(user_id, kind, value)`; no unique on `value` across accounts (an additional e-mail may be another person's primary — recon §7: 18 e-mails, 10 phones). Nothing in 003 or the IdP reads it.
+
+## 5. Consent source (EARS-7)
+
+- `bulk-2023` ⇔ the person's Bubble `Creation Date` is in [2023-08-13 00:00, 2023-08-15 00:00) Europe/Moscow. The rule does not look at a `WebUser` link: `WebUser` rows of 2024 were copies made by the Directual intake scenarios (recon §4.2), not form registrations, so a link proves no checkbox. Expected count: at least the recon's 29,910 (which counted only unlinked Bubble users); the operator compares the dry-run's `bulk-2023` count with it before the real run, and a gross mismatch (a wrong time zone) stops the run.
+- `form-registrant` — every other person, including the 225 `WebUser`-only rows less the 38 skipped.
+- The source is written once and never changed by a later run. An existing DS account matched by e-mail still gets its row and source: the #4356 notice reads the consent source together with the account's own `consent_records`, so an account that already accepted a purpose is not asked again.
+- No `consent_records` row is written: there is no per-person consent to record (recon §6), and an invented row would be false legal evidence.
+
+## 6. Re-run (EARS-13)
+
+Lookup order per person: `old_platform_people` by `webuser_id`, then by `bubble_user_id`, then the key via the 044 path. Then:
+
+| Situation                                               | Action                                 | Count                |
+| ------------------------------------------------------- | -------------------------------------- | -------------------- |
+| no account                                              | create                                 | `created`            |
+| found, source `Modified Date` ≤ `source_modified_at`    | nothing                                | `unchanged`          |
+| found, later `Modified Date`, ≥ 1 empty field filled    | fill, bump `source_modified_at`        | `updated`            |
+| found, later `Modified Date`, nothing empty to fill     | bump `source_modified_at`              | `unchanged`          |
+| found, earlier photo fetch failed and photo still empty | retry the fetch regardless of the date | `updated` on success |
+
+A person whose old-platform e-mail changed between runs is found by the old id and keeps the DS e-mail (В-3). No run deletes, retires or deactivates anything.
+
+## 7. Report (EARS-14)
+
+One JSON object on stdout, validated by `OldPlatformImportReportSchema`:
+
+```json
+{
+  "dryRun": false,
+  "read": {
+    "bubbleUsers": 0,
+    "webUsers": 0,
+    "additionalEmails": 0,
+    "additionalPhones": 0
+  },
+  "joined": { "byBubbleId": 0, "byEmail": 0, "webUserOnly": 0 },
+  "union": 0,
+  "merged": { "webUserRows": 0, "byKey": 0 },
+  "skipped": { "no-email": 0, "invalid-email": 0, "write-failed": 0 },
+  "created": 0,
+  "updated": 0,
+  "unchanged": 0,
+  "consentSource": { "form-registrant": 0, "bulk-2023": 0 },
+  "fields": { "<field>": { "stored": 0, "unparsed": 0 } },
+  "phone": { "stored": 0, "phone-shared": 0, "phone-taken": 0 },
+  "specialty": { "primary": 0, "additional": 0, "specialty-unmapped": 0 },
+  "photo": { "stored": 0, "photo-unavailable": 0 },
+  "contacts": { "email": 0, "phone": 0 },
+  "aborted": null
+}
+```
+
+Identity checked by the run itself before printing: `union = bubbleUsers + webUserOnly` and `union = created + updated + unchanged + merged.byKey + Σ skipped`; `merged.webUserRows` counts the second `WebUser` rows folded into one Bubble user (EARS-2), which are not people of the union. `aborted` names the reason code of a stopped run (`idp-unavailable`, `db-unavailable`). Errors are logged as reason codes and counts; a caught exception's message is never printed (driver messages can echo a value).
+
+## 8. Sponsor presence export (EARS-16)
+
+The 006 derivation joins `presence_beats` → `users`; 043 adds `LEFT JOIN old_platform_people` and an `EXISTS` on `consent_records(purpose = 'partner-data-sharing')`, dropping a migrated account with no such row. Accounts without an `old_platform_people` row are unchanged — whether the same rule should hold for every account (ADR-0016 §7) is outside 043.
+
+## 9. Personal data in the run
+
+- Inputs: files on the operator's mounted path only. Fixtures in the repo are synthetic.
+- Outputs: the report (counts), audit rows already defined by 044, the database and object storage.
+- No `console`/logger call in the module receives a row, a person or an id; a lint-level unit test feeds a fixture with marker values and asserts none appears in captured stdout, stderr or logs.

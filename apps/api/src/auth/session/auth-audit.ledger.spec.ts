@@ -15,6 +15,18 @@ import type { AuthAuditEvent } from "./auth-audit.types.js";
 describe("hashIdentifier (#141 keyed HMAC pepper)", () => {
   const pepper = "test-pepper-A";
 
+  // #4330: the prod read path's `case` computes the same hash box-side
+  // (ds-read-entrypoint CASE_REFERENCE_PY); tools/deploy/ds-deploy-entrypoint.test.mjs
+  // pins the box's digest to these same two values, so either side drifting fails.
+  it("matches the case-reference parity vectors of the prod read path", () => {
+    expect(hashIdentifier("  Doctor.Case@Example.TEST ", "case-parity-pepper")).toBe(
+      "e6543207bcc387d1856fadb984215a26618803d85a1ee2e22817c30356198c90",
+    );
+    expect(hashIdentifier("+79990001122", "case-parity-pepper")).toBe(
+      "33b450d1890d71a252c02444511910d038f24f077d4cb96fe19a4a26bb6f781c",
+    );
+  });
+
   it("is a 64-char lowercase hex string (HMAC-SHA256)", () => {
     const hash = hashIdentifier("user@example.com", pepper);
     expect(hash).toMatch(/^[0-9a-f]{64}$/);

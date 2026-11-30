@@ -6,10 +6,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -51,6 +53,8 @@ import {
   LOCAL_EXECUTOR,
   PROD_LIVE_TREE,
   PROD_READ_PUBKEY,
+  PROD_CASE_KEY_DIR,
+  prodCaseKeyConvergeScript,
   prodReadKeyConvergeScript,
   RELEASE_DRIVER_BIN,
   shipTreeCommand,
@@ -899,8 +903,53 @@ test("3646: the read-key converge runs the root-owned harden-ssh.sh --role prod 
   }
 });
 
+test("4330: the --local release generates the case-reference key on ds-api-prod right after the read-key converge", () => {
+  const source = readFileSync(join(import.meta.dirname, "prod.mjs"), "utf8");
+  const read = source.indexOf(
+    'if (local) await sshScript(API_PROD, prodReadKeyConvergeScript(), { label: "converge the read key" });',
+  );
+  const caseKey = source.indexOf(
+    'if (local) await sshScript(API_PROD, prodCaseKeyConvergeScript(), { label: "converge the case-reference key" });',
+  );
+  const env = source.indexOf('if (walk.releasePhase("data-prod-env")) {');
+  assert.ok(read > 0 && caseKey > read && env > caseKey, "read-key converge → case-key converge → data-prod-env");
+});
+
+test("4330: the case-key converge generates the pair root-side once (key 0600, certificate CN ds-api-prod-case-reference), keeps it after, and never fails the release", () => {
+  assert.equal(PROD_CASE_KEY_DIR, "/etc/ds-platform/prod-case");
+  const work = mkdtempSync(join(tmpdir(), "case-key-"));
+  try {
+    const dir = join(work, "prod-case").replaceAll("\\", "/");
+    // As root on the box; here `sudo` is the caller and install takes no owner.
+    const script = (opts) =>
+      prodCaseKeyConvergeScript(opts).replaceAll("sudo ", "").replaceAll("-o root -g root ", "");
+    // Git Bash would rewrite the `/CN=…` subject as a path.
+    const env = { ...process.env, MSYS_NO_PATHCONV: "1" };
+    const first = spawnSync("bash", ["-c", script({ dir })], { encoding: "utf8", env });
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /case-reference key: generated/);
+    const cert = readFileSync(join(work, "prod-case", "cert.pem"), "utf8");
+    assert.match(cert, /^-----BEGIN CERTIFICATE-----/);
+    assert.match(readFileSync(join(work, "prod-case", "key.pem"), "utf8"), /PRIVATE KEY/);
+    const subject = spawnSync("openssl", ["x509", "-in", join(work, "prod-case", "cert.pem"), "-noout", "-subject"], { encoding: "utf8" });
+    assert.match(subject.stdout, /CN ?= ?ds-api-prod-case-reference/);
+    if (process.platform !== "win32") assert.equal(statSync(join(work, "prod-case", "key.pem")).mode & 0o777, 0o600);
+    const second = spawnSync("bash", ["-c", script({ dir })], { encoding: "utf8", env });
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(second.stdout, /case-reference key: present/);
+    assert.equal(readFileSync(join(work, "prod-case", "cert.pem"), "utf8"), cert, "an existing pair is kept");
+    // openssl failing leaves no half pair and the release goes on.
+    const broken = spawnSync("bash", ["-c", script({ dir: `${dir}-2` }).replace("openssl req", "false")], { encoding: "utf8", env });
+    assert.equal(broken.status, 0, broken.stderr);
+    assert.match(broken.stdout, /WARNING case-reference key/);
+    assert.ok(!existsSync(join(work, "prod-case-2", "key.pem")));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("3646: the release probe does not require the read verbs, so a box from before them takes the release that installs them", () => {
-  assert.deepEqual(DATA_READ_VERBS, ["read-schema", "read-observe", "rehearse", "rehearse-restore", "rehearsal-status", "recovery-bundle", "recovery-check", "recovery-put", "recovery-latest", "read-host-state", "read-secret-journal"]);
+  assert.deepEqual(DATA_READ_VERBS, ["read-schema", "read-observe", "read-case", "rehearse", "rehearse-restore", "rehearsal-status", "recovery-bundle", "recovery-check", "recovery-put", "recovery-latest", "read-host-state", "read-secret-journal"]);
   for (const verb of DATA_READ_VERBS) assert.ok(!DATA_VERBS.includes(verb), verb);
   assert.equal(servesDataVerbs(JSON.stringify({ role: "data", verbs: DATA_VERBS })), true);
 });

@@ -48,6 +48,8 @@ export const DATA_READ_VERBS = [
   "read-schema",
   // #3647: one named aggregate read of PROD_OBSERVATIONS (spec §5 «Prod read verbs.» → `observe <name>`).
   "read-observe",
+  // #4330: one named person-scoped read of PROD_CASES (spec §5 «Prod read verbs.» → `case <name>`).
+  "read-case",
   // #3648: the migration rehearsal (spec §5 «Migration rehearsal.»).
   "rehearse",
   "rehearse-restore",

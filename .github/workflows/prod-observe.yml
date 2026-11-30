@@ -11,6 +11,8 @@ name: Prod observe
 #   gh workflow run prod-observe.yml --ref main -f verb=observe -f name=table-rows -f params='{"table":"users"}'
 #   gh workflow run prod-observe.yml --ref main -f verb=release-journal -f sha=<40-hex release SHA>
 #   gh workflow run prod-observe.yml --ref main -f verb=host-state
+#   gh workflow run prod-observe.yml --ref main -f verb=case-recipient
+#   pnpm prod:case <name> <ref>        # dispatches verb=case itself, waits and decrypts
 #   pnpm prod:read <run-id>            # or: pnpm prod:schema-drift <run-id>
 #
 # The key reaches only ds-read-entrypoint on ds-api-prod (forced command). The job
@@ -34,6 +36,13 @@ name: Prod observe
 # and ds-data-prod's WAL archiver, pgBackRest version and each offsite repo's
 # reachability (#4280) — a closed field list, no input; `pnpm prod:read <run-id>`
 # prints it likewise.
+# `case` (#4330; ADR-0011 channel #12) is one named person-scoped read for a support case:
+# `params` is the base64 CMS ciphertext `pnpm prod:case` made of the person reference to
+# the case-reference certificate, never the reference, so no input, log, summary or
+# artifact of this run carries it; the box journals the read under the run id the job
+# appends. `case-recipient` prints the public case-reference certificate and its
+# fingerprint in the log (the lead commits it as infra/deploy/keys/prod-case-box.pem);
+# nothing is uploaded.
 
 on:
   workflow_dispatch:
@@ -46,6 +55,8 @@ on:
           [
             schema,
             observe,
+            case,
+            case-recipient,
             rehearse,
             rehearse-restore,
             rehearsal-status,
@@ -54,12 +65,12 @@ on:
           ]
         default: schema
       name:
-        description: "observe: the catalogue entry name."
+        description: "observe / case: the catalogue entry name."
         required: false
         type: string
         default: ""
       params:
-        description: "observe: the parameters, one JSON object (at most 4 KiB)."
+        description: "observe: the parameters, one JSON object (at most 4 KiB). case: the base64 ciphertext of pnpm prod:case, never the reference."
         required: false
         type: string
         default: "{}"

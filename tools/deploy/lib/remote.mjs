@@ -609,6 +609,35 @@ export function prodReadKeyConvergeScript() {
   ].join("\n");
 }
 
+// #4330: the case-reference key pair on ds-api-prod (spec §4 «Case-reference key», §5
+// «Prod read verbs.» → `case-recipient`): generated root-side by the release converge
+// that finds it absent, never leaving the box; ds-read-entrypoint only reads it.
+// Removing the directory is the rotation and the kill switch: the next converge makes
+// a new pair no client holds. Never fatal to the release: `case` refuses (exit 3)
+// until a converge has made the pair.
+export const PROD_CASE_KEY_DIR = "/etc/ds-platform/prod-case";
+export const PROD_CASE_KEY_CN = "ds-api-prod-case-reference";
+export function prodCaseKeyConvergeScript({ dir = PROD_CASE_KEY_DIR } = {}) {
+  const key = `${dir}/key.pem`;
+  const cert = `${dir}/cert.pem`;
+  return [
+    `if sudo test -s ${key} && sudo test -s ${cert}; then`,
+    '  echo "case-reference key: present"',
+    "else",
+    `  sudo install -d -m 0700 -o root -g root ${dir}`,
+    `  sudo rm -f -- ${key} ${cert}`,
+    `  if sudo openssl req -x509 -newkey rsa:4096 -nodes -sha256 -days 3650 -subj /CN=${PROD_CASE_KEY_CN} -keyout ${key} -out ${cert} >/dev/null 2>&1; then`,
+    `    sudo chmod 0600 ${key}`,
+    `    sudo chmod 0644 ${cert}`,
+    '    echo "case-reference key: generated (commit its certificate from prod-observe.yml -f verb=case-recipient)"',
+    "  else",
+    `    sudo rm -f -- ${key} ${cert}`,
+    '    echo "WARNING case-reference key: openssl could not generate it; case refuses until a converge does"',
+    "  fi",
+    "fi",
+  ].join("\n");
+}
+
 // #3662: the release puts `age` on ds-api-prod for the key custody (ds-data-prod gets
 // it in its `converge` verb). Never fatal to the release: ds-recovery prints a
 // WARNING line and the recovery verbs refuse until age is there.

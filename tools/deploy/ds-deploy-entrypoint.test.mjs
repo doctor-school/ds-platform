@@ -7,7 +7,7 @@
 // Needs bash, python3, find and install — CI Linux; skipped on Windows and where absent.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
@@ -30,7 +30,7 @@ import { gzipSync } from "node:zlib";
 import { BOXES, SECRET_KEYS, SECRET_MAX_AGE_SEC, SECRET_VALUE } from "./data-secret.mjs";
 import { DATA_READ_VERBS, DATA_SECRET_VERBS, DATA_VERBS, POSTGRES_ARTIFACT_VERBS } from "./lib/data-prod.mjs";
 import { BOX_ENTRYPOINTS, DATA_BOX_ENTRYPOINTS, DS_READ_ENTRYPOINT_BIN } from "./lib/remote.mjs";
-import { HOST_STATE_FIELDS, hostStateLines, releaseJournalLines } from "./lib/prod-read.mjs";
+import { CASE_REF_PATTERNS, HOST_STATE_FIELDS, hostStateLines, releaseJournalLines } from "./lib/prod-read.mjs";
 import { REPORT_ATTEMPT_RE } from "../staging/e2e-stage.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -94,6 +94,45 @@ const prodObservations = () =>
   readObservePy(
     "print(json.dumps({n: {'result': e['result'], 'sql': e['sql'], 'params': {k: [p[0], p[1], p[2].pattern if p[0] == 'value' else list(p[2])] for k, p in e['params'].items()}} for n, e in m.PROD_OBSERVATIONS.items()}))",
   );
+
+/** Run `code` with the `name` heredoc of `file` imported as `m` (its entry point does not run); its JSON stdout. */
+function entrypointPy(file, name, code) {
+  const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+  const body = text.match(new RegExp(`\\nread -r -d '' ${name} <<'PY' \\|\\| true\\n([\\s\\S]*?)\\nPY\\n`));
+  assert.ok(body, `the entrypoint defines ${name}`);
+  const work = mkdtempSync(join(tmpdir(), "ds-py-"));
+  try {
+    writeFileSync(join(work, "mod.py"), body[1]);
+    const prelude = [
+      "import importlib.util, json, sys",
+      "spec = importlib.util.spec_from_file_location('mod', sys.argv[1])",
+      "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)",
+    ];
+    const r = spawnSync(PYTHON, ["-I", "-X", "utf8", "-c", [...prelude, code].join("\n"), join(work, "mod.py")], {
+      encoding: "utf8",
+      input: "",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+/** #4330: READ_CASE_PY (the data box's `read-case`) and CASE_REFERENCE_PY (ds-read-entrypoint's reference check). */
+const readCasePy = (code) => entrypointPy(ENTRYPOINT, "READ_CASE_PY", code);
+const caseReferencePy = (code) => entrypointPy(READ_ENTRYPOINT, "CASE_REFERENCE_PY", code);
+/** PROD_CASES as data: name -> {columns, window_days, windowed, found, ds_prod, zitadel}. */
+const prodCases = () => readCasePy("print(json.dumps(m.PROD_CASES))");
+// #4330: the parity vectors apps/api/src/auth/session/auth-audit.ledger.spec.ts pins for
+// hashIdentifier(); the box's identifier hash must give the same bytes.
+const CASE_PEPPER = "case-parity-pepper";
+const CASE_EMAIL = "doctor.case@example.test";
+const CASE_EMAIL_HASH = "e6543207bcc387d1856fadb984215a26618803d85a1ee2e22817c30356198c90";
+const CASE_PHONE = "+79990001122";
+const CASE_PHONE_HASH = "33b450d1890d71a252c02444511910d038f24f077d4cb96fe19a4a26bb6f781c";
+const CASE_UUID = "0e8c1b2a-1111-4222-8333-444455556666";
+/** A time `days` ago as the case SQL renders it: Europe/Moscow, `+03`. */
+const moscow = (days = 0) => `${new Date(Date.now() - days * 86_400_000 + 3 * 3_600_000).toISOString().slice(0, 19)}+03`;
 
 test("2984: the entrypoint checks env and sha with ds-release's own regexes", () => {
   const pick = (file, name) => {
@@ -2549,7 +2588,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     readBoxes({ cert: false });
     const r = readRun("capabilities");
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(String(r.stdout)), { role: "prod", mode: "read", verbs: ["capabilities", "schema", "observe", "rehearse", "rehearse-restore", "rehearsal-status", "release-journal", "host-state", "recovery-bundle", "recovery-check"] });
+    assert.deepEqual(JSON.parse(String(r.stdout)), { role: "prod", mode: "read", verbs: ["capabilities", "schema", "observe", "case", "case-recipient", "rehearse", "rehearse-restore", "rehearsal-status", "release-journal", "host-state", "recovery-bundle", "recovery-check"] });
     assert.match(log("logger"), /auth\.info accepted: capabilities/);
   });
 
@@ -3723,6 +3762,359 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     }
   });
 
+  // --- 4330: case <name> → read-case <name> → PROD_CASES ----------------------------
+  const CASE_RUN = "19876543210";
+  const caseDir = () => join(root, "etc/ds-platform/prod-case");
+  const caseEnvelope = (rows, extra = {}) =>
+    JSON.stringify({ database: "ds_prod", readOnly: true, sub: "301234567890123456", rows, ...extra });
+  const trailRow = (extra = {}) => ({
+    created_at: moscow(1),
+    event_type: "auth.otp.sent",
+    reason: null,
+    tier: null,
+    client: null,
+    sid8: null,
+    ip24: null,
+    ...extra,
+  });
+  const caseBoxes = ({ envelope = caseEnvelope([trailRow()]), key = true, pepper = true } = {}) => {
+    readBoxes({ envelope });
+    if (key) {
+      mkdirSync(caseDir(), { recursive: true });
+      const made = spawnSync(
+        "openssl",
+        ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(caseDir(), "key.pem"), "-out", join(caseDir(), "cert.pem"),
+          "-subj", "/CN=ds-api-prod-case-reference", "-days", "1"],
+        { encoding: "utf8" },
+      );
+      assert.equal(made.status, 0, made.stderr);
+    }
+    if (pepper) writeFileSync(join(root, "etc/ds-platform/api.env"), `NODE_ENV=production\nAUDIT_IDENTIFIER_PEPPER=${CASE_PEPPER}\n`);
+  };
+  /** `pnpm prod:case`'s ciphertext of `plain` to the case certificate (or another one). */
+  const caseCiphertext = (plain, cert = join(caseDir(), "cert.pem")) => {
+    const r = spawnSync("openssl", ["cms", "-encrypt", "-binary", "-aes-256-gcm", "-outform", "DER", cert], {
+      input: Buffer.from(typeof plain === "string" ? plain : JSON.stringify(plain)),
+    });
+    assert.equal(r.status, 0, String(r.stderr));
+    return r.stdout;
+  };
+  const caseRun = (name, ref, opts = {}) =>
+    readRun(`case ${name} ${CASE_RUN}`, { ...opts, input: Buffer.isBuffer(ref) ? ref : caseCiphertext({ ref }) });
+  const journal = () => log("logger").split("\n").filter((l) => l.startsWith("-t ds-read-case "));
+  const everyLog = () => ["logger", "ssh", "docker", "sudo", "ds-release"].map(log).join("\n");
+
+  it("4330: case answers one PROD_CASES entry, encrypted; the reference and its hash reach psql as \\set lines, never argv; one ds-read-case journal line carries the keyed hash, never the reference", () => {
+    caseBoxes({ envelope: caseEnvelope([trailRow(), trailRow({ event_type: "auth.session.created", sid8: "abcdef01", ip24: "10.1.2.0/24" })]) });
+    const r = caseRun("person-auth-trail", CASE_EMAIL);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!String(r.stdout).includes(CASE_EMAIL), "only ciphertext on stdout");
+    const answer = decrypt(r.stdout);
+    assert.deepEqual(Object.keys(answer), ["verb", "name", "takenAt", "found", "rows"]);
+    assert.equal(answer.verb, "case");
+    assert.equal(answer.name, "person-auth-trail");
+    assert.equal(answer.found, true);
+    assert.equal(answer.rows.length, 2);
+    assert.deepEqual(hops().map((h) => h.split(" ").at(-1)), ["check", "person-auth-trail"]);
+    assert.ok(log("ssh").includes("read-case person-auth-trail"), log("ssh"));
+    const sql = log("psql-stdin");
+    assert.ok(sql.startsWith(`\\set ref '${CASE_EMAIL}'\n\\set kind 'email'\n\\set idhash '${CASE_EMAIL_HASH}'\n\\set window_days '30'\nBEGIN READ ONLY;\nSET LOCAL statement_timeout = '5s';\nSET LOCAL lock_timeout = '2s';\nSET LOCAL timezone = 'Europe/Moscow';\n`), sql);
+    assert.match(sql, /ROLLBACK;\n$/);
+    assert.ok(!sql.replace(/^(\\set [^\n]*\n)+/, "").includes(CASE_EMAIL), "the value never reaches the SQL text");
+    assert.ok(!log("docker").includes(CASE_EMAIL) && !log("docker").includes(CASE_EMAIL_HASH), "nothing of the person on argv");
+    assert.deepEqual(journal(), [
+      `-t ds-read-case -p auth.info run=${CASE_RUN} entry=person-auth-trail identifier_hash=${CASE_EMAIL_HASH} rows=2 exit=0`,
+    ]);
+    assert.ok(!everyLog().includes(CASE_EMAIL), "the reference is in no log");
+    assert.ok(!everyLog().includes(CASE_PEPPER), "the pepper is in no log and on no command line");
+  });
+
+  it("4330: a phone reference is hashed as hashIdentifier() does; a user UUID reads the subject rows only and journals its keyed ref_hash, never the UUID", () => {
+    caseBoxes();
+    let r = caseRun("person-auth-trail", CASE_PHONE);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(log("psql-stdin"), new RegExp(`^\\\\set ref '\\${CASE_PHONE}'\\n\\\\set kind 'phone'\\n\\\\set idhash '${CASE_PHONE_HASH}'\\n`));
+    assert.equal(journal().at(-1), `-t ds-read-case -p auth.info run=${CASE_RUN} entry=person-auth-trail identifier_hash=${CASE_PHONE_HASH} rows=1 exit=0`);
+    r = caseRun("person-auth-trail", CASE_UUID);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(log("psql-stdin"), new RegExp(`^\\\\set ref '${CASE_UUID}'\\n\\\\set kind 'uuid'\\n\\\\set idhash ''\\n`));
+    const refHash = createHmac("sha256", CASE_PEPPER).update(CASE_UUID).digest("hex");
+    assert.equal(journal().at(-1), `-t ds-read-case -p auth.info run=${CASE_RUN} entry=person-auth-trail ref_hash=${refHash} rows=1 exit=0`);
+    assert.ok(!everyLog().includes(CASE_UUID) && !everyLog().includes(CASE_PHONE));
+  });
+
+  it("4330: a reference that matches no person answers found:false with exit 0; a run without a run id journals run=-", () => {
+    caseBoxes({ envelope: caseEnvelope([], { sub: null }) });
+    const r = readRun("case person-exists", { input: caseCiphertext({ ref: "nobody@example.test" }) });
+    assert.equal(r.status, 0, r.stderr);
+    const answer = decrypt(r.stdout);
+    assert.equal(answer.found, false);
+    assert.deepEqual(answer.rows, []);
+    assert.match(journal().at(-1), /^-t ds-read-case -p auth\.info run=- entry=person-exists identifier_hash=[0-9a-f]{64} rows=0 exit=0$/);
+  });
+
+  for (const [label, input] of [
+    ["an upper-case email", { ref: "Doctor.Case@Example.TEST" }],
+    ["a spaced phone", { ref: "+7 999 000 11 22" }],
+    ["a phone without +", { ref: "79990001122" }],
+    ["an email without a dot domain", { ref: "doctor@example" }],
+    ["SQL", { ref: "x' OR 1=1 --" }],
+    ["an upper-case UUID", { ref: CASE_UUID.toUpperCase() }],
+    ["a name", { ref: "Иванова Мария" }],
+    ["a number", { ref: 79990001122 }],
+    ["an extra key", { ref: CASE_EMAIL, entry: "x" }],
+    // An array carries the email, so the no-leak check looks for a real reference (a
+    // bare "[1]" is in the sudo log as CASE_REFERENCE_PY's own sys.argv[1]).
+    ["a JSON array", [CASE_EMAIL]],
+    ["not JSON", "doctor.case@example.test"],
+  ]) {
+    it(`4330: case rejects ${label} (exit 2), reads nothing and names no value`, () => {
+      caseBoxes();
+      const r = caseRun("person-auth-trail", caseCiphertext(input));
+      assert.equal(r.status, 2, r.stderr);
+      assert.match(r.stderr, /rejected: the case reference is not/);
+      assert.equal(String(r.stdout), "");
+      assert.ok(!log("ssh").includes("read-case") && !log("docker").includes(" psql "), "no read");
+      const value = typeof input === "string" ? input : Array.isArray(input) ? input[0] : String(input.ref);
+      assert.ok(!r.stderr.includes(value) && !everyLog().includes(value), "the value is in no reason and no log");
+      assert.deepEqual(journal(), [], "nothing was read: no case read to account for");
+    });
+  }
+
+  for (const [label, input, reason] of [
+    ["a ciphertext to another certificate", () => {
+      const other = join(dir, "other.pem");
+      spawnSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(dir, "other.key"), "-out", other, "-subj", "/CN=o", "-days", "1"]);
+      return caseCiphertext({ ref: CASE_EMAIL }, other);
+    }, /does not decrypt with this box's case-reference key/],
+    ["no stdin", () => Buffer.alloc(0), /not one ciphertext of at most 4096 bytes/],
+    ["over 4 KiB", () => Buffer.alloc(5000, 0x30), /not one ciphertext of at most 4096 bytes/],
+  ]) {
+    it(`4330: case rejects ${label} (exit 2), nothing read`, () => {
+      caseBoxes();
+      const r = caseRun("person-auth-trail", input());
+      assert.equal(r.status, 2, r.stderr);
+      assert.match(r.stderr, reason);
+      assert.ok(!log("ssh").includes("read-case"), "no read");
+    });
+  }
+
+  it("4330: an unknown entry is the data box's rejection (exit 2), journaled; a bad usage is rejected before anything", () => {
+    caseBoxes();
+    const r = caseRun("no-such-entry", CASE_EMAIL);
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /rejected: unknown case entry/);
+    assert.equal(journal().at(-1), `-t ds-read-case -p auth.info run=${CASE_RUN} entry=no-such-entry identifier_hash=${CASE_EMAIL_HASH} rows=- exit=2`);
+    for (const command of ["case", "case Person", `case person-exists ${CASE_RUN} extra`, "case person-exists run-1", "case-recipient now"]) {
+      const bad = readRun(command, { input: caseCiphertext({ ref: CASE_EMAIL }) });
+      assert.equal(bad.status, 2, command);
+    }
+  });
+
+  it("4330: case refuses (exit 3) with no case-reference key or no readable pepper, before any read", () => {
+    caseBoxes({ key: false });
+    let r = readRun(`case person-exists ${CASE_RUN}`, { input: Buffer.from([0x30, 0x00]) });
+    assert.equal(r.status, 3, r.stderr);
+    assert.match(r.stderr, /no case-reference key on this box/);
+    caseBoxes({ pepper: false });
+    rmSync(join(root, "etc/ds-platform/api.env"), { force: true });
+    r = caseRun("person-exists", CASE_EMAIL);
+    assert.equal(r.status, 3, r.stderr);
+    assert.match(r.stderr, /the identifier pepper is not readable on this box/);
+    assert.ok(!log("ssh").includes("read-case"));
+  });
+
+  for (const [label, opts, reason] of [
+    ["a ds-prod-* unit runs", { env: { STUB_CHECK_RC: "3" } }, "a release step is running"],
+    ["an undeclared column", { envelope: caseEnvelope([trailRow({ email: CASE_EMAIL })]) }, "the read failed"],
+    ["an unmasked IP", { envelope: caseEnvelope([trailRow({ ip24: "10.1.2.3" })]) }, "the read failed"],
+    ["an unmasked IPv6", { envelope: caseEnvelope([trailRow({ ip24: "2001:db8:1:2::5" })]) }, "the read failed"],
+    ["an email in a token column", { envelope: caseEnvelope([trailRow({ reason: "a@example.test" })]) }, "the read failed"],
+    ["a phone in a token column", { envelope: caseEnvelope([trailRow({ client: "79990001122" })]) }, "the read failed"],
+    ["a full session id", { envelope: caseEnvelope([trailRow({ sid8: "abcdef0123456789" })]) }, "the read failed"],
+    ["free text", { envelope: caseEnvelope([trailRow({ reason: "the user typed a wrong code" })]) }, "the read failed"],
+    ["a row older than the window", { envelope: caseEnvelope([trailRow({ created_at: moscow(31) })]) }, "the read failed"],
+    ["a UTC time", { envelope: caseEnvelope([trailRow({ created_at: new Date().toISOString() })]) }, "the read failed"],
+    ["the transaction was not read-only", { envelope: caseEnvelope([trailRow()], { readOnly: false }) }, "the read-only transaction check failed"],
+    ["another database answered", { envelope: caseEnvelope([trailRow()], { database: "zitadel" }) }, "the read-only transaction check failed"],
+    ["psql fails", { env: { STUB_PSQL_ERR: "ERROR:  relation does not exist" } }, "the read failed"],
+  ]) {
+    it(`4330: case fails (exit 1, one fixed reason) when ${label}, prints nothing, and journals exit=1`, () => {
+      caseBoxes({ envelope: opts.envelope });
+      const r = caseRun("person-auth-trail", CASE_EMAIL, { env: opts.env });
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(r.stderr.trim().split("\n").at(-1), `ds-read-entrypoint: ${reason}`);
+      assert.equal(String(r.stdout), "");
+      assert.doesNotMatch(r.stderr, /example\.test|10\.1\.2|79990001122/);
+      assert.equal(journal().at(-1), `-t ds-read-case -p auth.info run=${CASE_RUN} entry=person-auth-trail identifier_hash=${CASE_EMAIL_HASH} rows=- exit=1`);
+    });
+  }
+
+  it("4330: case-recipient prints the case-reference certificate and its fingerprint in plaintext, and refuses (exit 3) while no key exists", () => {
+    caseBoxes({ key: false });
+    let r = readRun("case-recipient");
+    assert.equal(r.status, 3, r.stderr);
+    assert.match(r.stderr, /no case-reference key on this box/);
+    caseBoxes();
+    r = readRun("case-recipient");
+    assert.equal(r.status, 0, r.stderr);
+    const out = String(r.stdout);
+    assert.ok(out.startsWith(readFileSync(join(caseDir(), "cert.pem"), "utf8")), out);
+    assert.match(out, /\nsha256 Fingerprint=([0-9A-F]{2}:){31}[0-9A-F]{2}\n$/i);
+    assert.doesNotMatch(out, /PRIVATE KEY/);
+    assert.deepEqual(journal(), []);
+  });
+
+  it("4330: read-case on the data box takes a catalogue name only, and is no verb elsewhere", () => {
+    setRole("prod");
+    assert.equal(run("read-case person-exists", { input: "{}" }).status, 3);
+    setRole("data");
+    for (const command of ["read-case", "read-case person-exists now", "read-case 9-rows"]) {
+      const r = run(command, { input: "{}" });
+      assert.equal(r.status, 2, command);
+      assert.match(r.stderr, /usage: read-case <name>/);
+    }
+  });
+
+  // The person-scoped guard of spec §5 `case <name>`: every entry runs against a fixture
+  // database pair (ds_prod and zitadel on one throw-away cluster) through the real
+  // entrypoints, and its answer is the declared, masked columns inside the window only.
+  it("4330: every PROD_CASES entry runs against fixture ds_prod and zitadel databases and answers masked rows of its window only", { skip: !PG_BIN && !process.env.CI && "needs PostgreSQL server binaries" }, () => {
+    assert.ok(PG_BIN, "CI Linux has the PostgreSQL server binaries (initdb, pg_ctl)");
+    caseBoxes();
+    const data = join(dir, "pg");
+    const sock = mkdtempSync(join(tmpdir(), "pgs-"));
+    const pg = (bin, args) => {
+      const r = spawnSync(join(PG_BIN, bin), args, { encoding: "utf8" });
+      assert.equal(r.status, 0, `${bin}: ${r.stderr}`);
+      return r.stdout;
+    };
+    const psql = (db, sql) => pg("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", sock, "-p", "54330", "-U", "ds", "-d", db, "-c", sql]);
+    pg("initdb", ["-D", data, "-U", "ds", "-A", "trust", "-E", "UTF8", "--no-locale"]);
+    pg("pg_ctl", ["-D", data, "-l", join(dir, "pg.log"), "-w", "-o", `-c listen_addresses='' -k ${sock} -p 54330 -c fsync=off`, "start"]);
+    try {
+      psql("postgres", "CREATE DATABASE ds_prod");
+      psql("postgres", "CREATE DATABASE zitadel");
+      const SUB = "301234567890123456";
+      const ghost = "ghost@example.test";
+      const ghostHash = createHmac("sha256", CASE_PEPPER).update(ghost).digest("hex");
+      const ago = (d) => `now() - interval '${d} days'`;
+      const audit = (type, subject, meta, days, extra = {}) =>
+        `INSERT INTO audit_ledger (event_type, subject_id, sid, reason, metadata, created_at) VALUES ('${type}', ${subject ? `'${subject}'` : "NULL"}, ${extra.sid ? `'${extra.sid}'` : "NULL"}, ${extra.reason ? `'${extra.reason}'` : "NULL"}, '${JSON.stringify(meta)}', ${ago(days)})`;
+      psql("ds_prod", [
+        "CREATE TABLE users (id uuid PRIMARY KEY, zitadel_sub text NOT NULL UNIQUE, email text, phone text, display_name text, email_verified boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL)",
+        "CREATE TABLE audit_ledger (id serial PRIMARY KEY, event_type text NOT NULL, subject_id text, sid text, reason text, metadata jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL)",
+        `INSERT INTO users VALUES ('${CASE_UUID}', '${SUB}', 'Doctor.Case@Example.TEST', '${CASE_PHONE}', 'Иванова Мария', true, ${ago(60)})`,
+        `INSERT INTO users VALUES ('00000000-0000-4000-8000-000000000999', '999', 'other@example.test', '+79990009999', 'Другой', false, ${ago(5)})`,
+        audit("auth.session.created", SUB, {}, 3, { sid: "abcdef0123456789" }),
+        audit("auth.session.terminated", SUB, {}, 2, { sid: "abcdef0123456789", reason: "logout" }),
+        audit("auth.mfa.stepup", SUB, { tier: "admin", ip: "10.1.2.3" }, 2),
+        audit("auth.mfa.stepup", SUB, { tier: "admin", ip: "2001:db8:1:2::5" }, 2),
+        audit("auth.callback.rejected", SUB, { client: "doctor-web" }, 1, { reason: "the user typed a@b.ru" }),
+        audit("auth.phone.confirm.requested", SUB, {}, 1),
+        audit("auth.otp.sent", null, { identifier_hash: CASE_EMAIL_HASH, channel: "email" }, 1),
+        audit("auth.account.verify_failed", null, { identifier_hash: CASE_EMAIL_HASH }, 1, { reason: "code_invalid" }),
+        audit("auth.login.failure", null, { identifier_hash: CASE_PHONE_HASH }, 1),
+        audit("auth.session.created", SUB, {}, 40, { sid: "oldold0123456789" }),
+        audit("content.viewed", SUB, {}, 1),
+        audit("auth.session.created", "999", {}, 1, { sid: "otherother012345" }),
+        audit("auth.login.failure", null, { identifier_hash: ghostHash }, 1),
+      ].join(";\n"));
+      psql("zitadel", [
+        "CREATE SCHEMA projections",
+        "CREATE SCHEMA eventstore",
+        "CREATE TABLE projections.users14 (id text, instance_id text, state smallint)",
+        "CREATE TABLE projections.users14_humans (user_id text, instance_id text, email text, phone text, is_email_verified boolean, is_phone_verified boolean, password_changed timestamptz)",
+        "CREATE TABLE projections.user_auth_methods5 (user_id text, instance_id text, state smallint, method_type smallint)",
+        "CREATE TABLE eventstore.events2 (aggregate_type text, aggregate_id text, event_type text, created_at timestamptz, payload jsonb)",
+        `INSERT INTO projections.users14 VALUES ('${SUB}', 'i1', 1), ('999', 'i1', 4)`,
+        `INSERT INTO projections.users14_humans VALUES ('${SUB}', 'i1', '${CASE_EMAIL}', '${CASE_PHONE}', true, false, ${ago(50)}), ('999', 'i1', 'other@example.test', NULL, false, false, NULL)`,
+        `INSERT INTO projections.user_auth_methods5 VALUES ('${SUB}', 'i1', 2, 1), ('${SUB}', 'i1', 1, 2)`,
+        `INSERT INTO eventstore.events2 VALUES ('user', '${SUB}', 'user.human.password.check.succeeded', ${ago(2)}, '{}'),`
+          + ` ('user', '${SUB}', 'user.human.email.code.added', ${ago(1)}, '{"code": "secret"}'),`
+          + ` ('user', '${SUB}', 'user.human.phone.code.added', ${ago(50)}, '{}'),`
+          + ` ('user', '999', 'user.human.email.code.added', ${ago(1)}, '{}')`,
+      ].join(";\n"));
+      writeFileSync(
+        join(stubs, "docker"),
+        [
+          "#!/usr/bin/env bash",
+          'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
+          'args=("$@"); i=0',
+          'while [[ ${args[$i]} != psql ]]; do i=$((i + 1)); done',
+          `exec env PGCLIENTENCODING=UTF8 "${join(PG_BIN, "psql")}" -h "${sock}" -p 54330 "\${args[@]:$((i + 1))}"`,
+        ].join("\n") + "\n",
+      );
+      chmodSync(join(stubs, "docker"), 0o755);
+      const TIME = /^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\+03$/;
+      const types = (a) => a.rows.map((r) => r.event_type).sort();
+      const cases = [
+        ["person-exists", CASE_EMAIL, (a) => {
+          assert.equal(a.found, true);
+          assert.equal(a.rows.length, 1);
+          assert.match(a.rows[0].created_at, TIME);
+          assert.equal(a.rows[0].email_verified, true);
+        }],
+        ["person-exists", CASE_UUID, (a) => assert.equal(a.found, true)],
+        ["person-exists", ghost, (a) => assert.deepEqual([a.found, a.rows], [false, []])],
+        ["person-auth-trail", CASE_EMAIL, (a) => {
+          assert.equal(a.found, true);
+          assert.deepEqual(types(a), ["auth.account.verify_failed", "auth.callback.rejected", "auth.mfa.stepup", "auth.mfa.stepup",
+            "auth.otp.sent", "auth.phone.confirm.requested", "auth.session.created", "auth.session.terminated"]);
+          for (const row of a.rows) {
+            assert.deepEqual(Object.keys(row), ["created_at", "event_type", "reason", "tier", "client", "sid8", "ip24"]);
+            assert.match(row.created_at, TIME);
+          }
+          assert.deepEqual(a.rows.filter((r) => r.ip24).map((r) => [r.tier, r.ip24]).sort(), [["admin", "10.1.2.0/24"], ["admin", "2001:db8:1::/48"]]);
+          assert.deepEqual([...new Set(a.rows.map((r) => r.sid8).filter(Boolean))], ["abcdef01"]);
+          const callback = a.rows.find((r) => r.event_type === "auth.callback.rejected");
+          assert.deepEqual([callback.client, callback.reason], ["doctor-web", null], "free text is nulled in SQL");
+          assert.equal(a.rows.find((r) => r.event_type === "auth.session.terminated").reason, "logout");
+          const times = a.rows.map((r) => r.created_at);
+          assert.deepEqual(times, [...times].sort().reverse(), "newest first");
+        }],
+        ["person-auth-trail", CASE_UUID, (a) => assert.deepEqual(types(a), ["auth.callback.rejected", "auth.mfa.stepup", "auth.mfa.stepup",
+          "auth.phone.confirm.requested", "auth.session.created", "auth.session.terminated"])],
+        ["person-auth-trail", CASE_PHONE, (a) => assert.ok(types(a).includes("auth.login.failure") && !types(a).includes("auth.otp.sent"))],
+        ["person-auth-trail", ghost, (a) => assert.deepEqual([a.found, types(a)], [true, ["auth.login.failure"]])],
+        ["person-auth-trail", "nobody@example.test", (a) => assert.deepEqual([a.found, a.rows], [false, []])],
+        ["person-idp-state", CASE_EMAIL, (a) => {
+          assert.equal(a.found, true);
+          assert.equal(a.rows.length, 1);
+          const { last_login_success: last, ...state } = a.rows[0];
+          assert.match(last, TIME);
+          assert.deepEqual(state, { state: "active", email_verified: true, phone_verified: false, password_set: true, locked: false, mfa_present: true });
+        }],
+        ["person-idp-state", ghost, (a) => assert.deepEqual([a.found, a.rows], [false, []])],
+        ["person-code-delivery", CASE_EMAIL, (a) => {
+          assert.deepEqual(a.rows.map((r) => [r.event_type, r.channel, r.reason]).sort(), [
+            ["auth.account.verify_failed", null, "code_invalid"],
+            ["auth.otp.sent", "email", null],
+            ["auth.phone.confirm.requested", null, null],
+            ["user.human.email.code.added", "email", null],
+          ]);
+        }],
+      ];
+      for (const [name, ref, check] of cases) {
+        const r = caseRun(name, ref);
+        assert.equal(r.status, 0, `${name} ${ref}: ${r.stderr}`);
+        const answer = decrypt(r.stdout);
+        assert.equal(answer.name, name);
+        check(answer);
+        const text = JSON.stringify(answer);
+        assert.doesNotMatch(text, /@|\+7999|10\.1\.2\.3|2001:db8:1:2|abcdef0123|secret|Иванова|301234567890123456/, `${name}: nothing unmasked`);
+      }
+      assert.deepEqual(
+        [...new Set(cases.map(([name]) => name))].sort(),
+        Object.keys(prodCases()).sort(),
+        "every catalogue entry runs against the fixture databases",
+      );
+    } finally {
+      spawnSync(join(PG_BIN, "pg_ctl"), ["-D", data, "-m", "immediate", "-w", "stop"]);
+      rmSync(sock, { recursive: true, force: true });
+    }
+  });
+
   it("3646: read-schema on the data box answers plaintext over the hop only to ds-read-entrypoint; elsewhere it is the data box's verb", () => {
     setRole("prod");
     const r = run("read-schema");
@@ -3809,5 +4201,112 @@ describe("3647: PROD_OBSERVATIONS", { skip: !PYTHON && "needs python3" }, () => 
     ];
     const got = readObservePy(`print(json.dumps([m.shape(r, rows) for r, rows, _ in json.loads(${JSON.stringify(JSON.stringify(cases))})]))`);
     assert.deepEqual(got, cases.map(([, , want]) => want));
+  });
+});
+
+// --- 4330: PROD_CASES, the person-scoped catalogue of `case` (spec §5 «Prod read verbs.»
+// → `case <name>`). Static over the catalogue, its row check and the reference check of
+// both boxes; every entry also runs against fixture databases above (CI Linux).
+describe("4330: PROD_CASES", { skip: !PYTHON && "needs python3" }, () => {
+  const VARIABLES = new Set(["ref", "kind", "idhash", "window_days"]);
+  // Column names that would be an identifier or content in clear.
+  const BANNED_COLUMNS = new Set(["email", "phone", "ip", "sid", "name", "display_name", "first_name", "last_name", "code", "token", "payload", "metadata", "identifier_hash", "zitadel_sub", "subject_id", "user_id"]);
+
+  it("4330: every entry declares masked result columns only, a window of at most 30 days, and reads its databases through psql variables only", () => {
+    const entries = Object.entries(prodCases());
+    assert.deepEqual(entries.map(([n]) => n).sort(), ["person-auth-trail", "person-code-delivery", "person-exists", "person-idp-state"]);
+    for (const [name, entry] of entries) {
+      assert.match(name, /^[a-z][a-z0-9-]{0,39}$/, name);
+      assert.ok(Number.isInteger(entry.window_days) && entry.window_days > 0 && entry.window_days <= 30, `${name}: window ${entry.window_days}`);
+      assert.ok(["person", "person-or-rows"].includes(entry.found), name);
+      assert.ok(entry.windowed === null || entry.columns[entry.windowed] === "time", `${name}: windowed on a time column`);
+      for (const [col, kind] of Object.entries(entry.columns)) {
+        assert.ok(["time", "word", "flag", "sid8", "ip24"].includes(kind), `${name}.${col}: ${kind}`);
+        assert.ok(!BANNED_COLUMNS.has(col), `${name}: ${col} is an identifier or content column`);
+      }
+      assert.ok(entry.ds_prod !== null || entry.zitadel !== null, `${name} reads something`);
+      for (const [db, sql] of [["ds_prod", entry.ds_prod], ["zitadel", entry.zitadel]]) {
+        if (sql === null) continue;
+        assert.ok(!sql.includes(";"), `${name}/${db}: one statement, inside the envelope`);
+        const used = new Set([...sql.matchAll(/:'([a-z_]+)'/g)].map((m) => m[1]));
+        const allowed = db === "zitadel" ? new Set([...VARIABLES, "zitadel_sub"]) : VARIABLES;
+        for (const v of used) assert.ok(allowed.has(v), `${name}/${db}: :'${v}'`);
+        assert.doesNotMatch(sql, /:"[a-z_]+"/, `${name}/${db}: no identifier variables`);
+        if (entry.windowed !== null) assert.ok(used.has("window_days"), `${name}/${db}: bounded by the window`);
+        if (db === "zitadel") assert.ok(used.has("zitadel_sub"), `${name}: the zitadel half is keyed by the person`);
+      }
+    }
+  });
+
+  it("4330: the row check refuses an undeclared column, an unmasked email / phone / IP, a full session id, free text and a row older than the window", () => {
+    const trail = { created_at: "time", event_type: "word", reason: "word", sid8: "sid8", ip24: "ip24", flag: "flag" };
+    const row = (extra = {}) => ({ created_at: moscow(1), event_type: "auth.otp.sent", reason: null, sid8: null, ip24: null, flag: null, ...extra });
+    const cases = [
+      [row(), true],
+      [row({ sid8: "abcdef01", ip24: "10.1.2.0/24", reason: "code_invalid", flag: true }), true],
+      [row({ ip24: "2001:db8:1::/48" }), true],
+      [row({ created_at: moscow(29) }), true],
+      [row({ email: "a@example.test" }), false],
+      [{ created_at: moscow(1), event_type: "auth.otp.sent" }, false],
+      [row({ reason: "a@example.test" }), false],
+      [row({ reason: "79990001122" }), false],
+      [row({ reason: "+79990001122" }), false],
+      [row({ reason: "10.1.2.3" }), false],
+      [row({ ip24: "10.1.2.3" }), false],
+      [row({ ip24: "10.1.2.3/24" }), false],
+      [row({ ip24: "2001:db8:1:2::5" }), false],
+      [row({ sid8: "abcdef0123456789" }), false],
+      [row({ reason: "the user typed a wrong code" }), false],
+      [row({ reason: "Иванова" }), false],
+      [row({ flag: "true" }), false],
+      [row({ created_at: moscow(31) }), false],
+      [row({ created_at: null }), false],
+      [row({ created_at: "2026-11-30T09:00:00Z" }), false],
+    ];
+    const entry = { columns: trail, window_days: 30, windowed: "created_at" };
+    const got = readCasePy(
+      `import datetime\nnow = datetime.datetime.now(datetime.timezone.utc)\nprint(json.dumps([m.shape(json.loads(${JSON.stringify(JSON.stringify(entry))}), [r], now) is not None for r, _ in json.loads(${JSON.stringify(JSON.stringify(cases))})]))`,
+    );
+    assert.deepEqual(got, cases.map(([, ok]) => ok));
+    // A declared window over 30 days is refused whatever the rows.
+    const wide = readCasePy(
+      `import datetime\nprint(json.dumps(m.shape({'columns': {'n': 'flag'}, 'window_days': 31, 'windowed': None}, [{'n': True}], datetime.datetime.now(datetime.timezone.utc))))`,
+    );
+    assert.equal(wide, null);
+  });
+
+  it("4330: the reference is a lower-case email, an E.164 phone or a user UUID — the same three patterns on both boxes and in pnpm prod:case", () => {
+    const samples = [
+      [CASE_EMAIL, "email"], ["a.b+tag@mail.example.ru", "email"], [CASE_PHONE, "phone"], ["+12345678", "phone"], [CASE_UUID, "uuid"],
+      ["Doctor.Case@Example.TEST", null], ["+7 999 000 11 22", null], ["79990001122", null], ["+1234567", null], ["+1234567890123456", null],
+      ["doctor@example", null], ["x' OR 1=1 --", null], ["doctor@exa'mple.ru", null], ["doctor@пример.рф", null], ["ｄｏｃｔｏｒ@example.test", null],
+      [CASE_UUID.toUpperCase(), null], ["Иванова Мария", null], ["", null], [`${"a".repeat(65)}@example.test`, null],
+    ];
+    const code = `print(json.dumps([[r, m.kind_of(r)] for r in json.loads(${JSON.stringify(JSON.stringify(samples.map(([r]) => r)))})]))`;
+    const box = readCasePy(code);
+    const api = caseReferencePy(code);
+    assert.deepEqual(box, samples);
+    assert.deepEqual(api, samples);
+    const patterns = (py) => py("print(json.dumps([[k, p.pattern] for k, p in m.REF_PATTERNS]))");
+    assert.deepEqual(patterns(readCasePy), patterns(caseReferencePy), "one pattern set on both boxes");
+    const client = Object.entries(CASE_REF_PATTERNS).map(([k, re]) => [k, re.source.slice(1, -1)]);
+    assert.deepEqual(client, patterns(readCasePy), "pnpm prod:case checks the same patterns");
+  });
+
+  it("4330: the box's identifier hash is hashIdentifier()'s, byte for byte, for an email and an E.164 phone", () => {
+    const got = caseReferencePy(
+      `print(json.dumps([m.identifier_hash(r, ${JSON.stringify(CASE_PEPPER)}) for r in ${JSON.stringify([CASE_EMAIL, CASE_PHONE, "  Doctor.Case@Example.TEST ", "ｄｏｃｔｏｒ.case@example.test"])}]))`,
+    );
+    // The vectors apps/api/src/auth/session/auth-audit.ledger.spec.ts pins for hashIdentifier().
+    assert.deepEqual(got, [CASE_EMAIL_HASH, CASE_PHONE_HASH, CASE_EMAIL_HASH, CASE_EMAIL_HASH]);
+    assert.equal(createHmac("sha256", CASE_PEPPER).update(CASE_EMAIL).digest("hex"), CASE_EMAIL_HASH);
+    assert.equal(createHmac("sha256", CASE_PEPPER).update(CASE_PHONE).digest("hex"), CASE_PHONE_HASH);
+  });
+
+  it("4330: the read path names case and case-recipient, and read-case is a data read verb", () => {
+    const text = readFileSync(READ_ENTRYPOINT, "utf8");
+    const verbs = text.match(/^READ_VERBS='([^']*)'$/m)[1].split(" ");
+    assert.ok(verbs.includes("case") && verbs.includes("case-recipient"));
+    assert.ok(DATA_READ_VERBS.includes("read-case"));
   });
 });

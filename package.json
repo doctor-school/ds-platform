@@ -133,6 +133,7 @@
     "deploy:smoke": "node tools/deploy/smoke-prod.mjs",
     "prod:api-secret": "node tools/deploy/data-secret.mjs --box api",
     "prod:data-secret": "node tools/deploy/data-secret.mjs",
+    "prod:case": "node tools/deploy/prod-read.mjs case",
     "prod:read": "node tools/deploy/prod-read.mjs read",
     "prod:read-key": "node tools/deploy/prod-read.mjs read-key",
     "prod:read-result-key": "node tools/deploy/prod-read.mjs result-key",

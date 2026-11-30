@@ -176,6 +176,7 @@ import {
   BOX_ENTRYPOINTS,
   boxSpawnArgs,
   hopDestination,
+  prodCaseKeyConvergeScript,
   prodReadKeyConvergeScript,
   recoveryToolsConvergeScript,
   releaseCheckScript,
@@ -2557,6 +2558,8 @@ async function deploy(hotfixRef = null, local = null) {
     // #3646: and converges the read key's line and its ds-read-entrypoint sudo right on ds-api-prod
     // (harden-ssh.sh --role prod --from-release; a no-op until a read key is committed).
     if (local) await sshScript(API_PROD, prodReadKeyConvergeScript(), { label: "converge the read key" });
+    // #4330: and generates the case-reference key pair there when it is absent (never fatal).
+    if (local) await sshScript(API_PROD, prodCaseKeyConvergeScript(), { label: "converge the case-reference key" });
     // #3662: and puts `age` on ds-api-prod for the key custody (never fatal).
     if (local) await sshScript(API_PROD, recoveryToolsConvergeScript(), { label: "install age" });
   }

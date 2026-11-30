@@ -27,6 +27,7 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   IF_MATCH_HEADER,
   LEARNING_STEP_MEDIA_PART,
+  LearningQuestionImageAltSchema,
   LearningScopeKindSchema,
   PreviewLearningRuleChangeRequestSchema,
   SetLearningScopeRulesRequestSchema,
@@ -797,14 +798,91 @@ export class LearningAdminController {
     );
   }
 
+  /**
+   * EARS-32 — an `image-choice` question's image through the 012 upload
+   * pipeline, after the question's save: multipart, one `file` part and an
+   * `alt` text part; the format's image rule bounds its content type and size;
+   * stored write-once under a server-generated key. `If-Match` carries the
+   * test step's version; the answer is the test step. Required at publish (EARS-4).
+   */
+  @Put("questions/:id/media")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-4", "EARS-32"] })
+  @ApiOkResponse({ type: LearningStepAdminDto })
+  async setQuestionMedia(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    const file = await readMediaPart(req);
+    const alt = LearningQuestionImageAltSchema.safeParse(file.fields["alt"]);
+    if (!alt.success)
+      throw new TaxonomyError("VALIDATION_FAILED", "the request is refused", [
+        { path: "alt", message: "the image's alt text is 1…500 characters" },
+      ]);
+    const { media } = await adminCommand(() =>
+      this.admin.questionMediaRuleOf(id),
+    );
+    if (!media.contentTypes.includes(file.contentType)) {
+      throw new TaxonomyError(
+        "MEDIA_INVALID",
+        `this question accepts ${media.contentTypes.join(", ")}`,
+      );
+    }
+    if (file.body.length > media.maxBytes) {
+      throw new TaxonomyError(
+        "MEDIA_INVALID",
+        `the file exceeds the ${media.maxBytes}-byte limit`,
+      );
+    }
+    const sha256 = createHash("sha256").update(file.body).digest("hex");
+    return this.run(
+      req,
+      reply,
+      {
+        method: "PUT",
+        route: `${BASE}/questions/:id/media`,
+        path: `${BASE}/questions/${id}/media`,
+        payload: { sha256, contentType: file.contentType, alt: alt.data },
+        versioned: true,
+      },
+      async (v, complete, lease) => {
+        const key = await this.upload(
+          lease,
+          file,
+          sha256,
+          "learning/questions",
+        );
+        return this.admin.setQuestionMedia(
+          id,
+          { ref: key, alt: alt.data },
+          v,
+          (tx, objectKey) =>
+            this.cleanup
+              .enqueue(tx, {
+                cleanupKind: "replace",
+                entityKind: "learning_question",
+                entityId: id,
+                slot: "image",
+                objectKey,
+              })
+              .then(() => undefined),
+          complete,
+        );
+      },
+    );
+  }
+
   private async upload(
     lease: IdempotencyLease,
     file: StepFile,
     sha256: string,
+    prefix = "learning/steps",
   ): Promise<string> {
     const key = this.idempotency.objectKeyFor({
       lease,
-      prefix: "learning/steps",
+      prefix,
       canonicalSha256: sha256,
       extension: extensionOf(file),
     });
@@ -1080,6 +1158,8 @@ interface StepFile {
   filename: string;
   contentType: string;
   body: Buffer;
+  /** The text parts beside the file (the question image's `alt`). */
+  fields: Record<string, string>;
 }
 
 /** Exactly one `file` part; every part is drained even when refused. */
@@ -1092,10 +1172,14 @@ async function readMediaPart(req: FastifyRequest): Promise<StepFile> {
       `use multipart/form-data with one "${LEARNING_STEP_MEDIA_PART}" part`,
     );
   }
-  let file: StepFile | undefined;
+  let file: Omit<StepFile, "fields"> | undefined;
   let conflict: string | undefined;
+  const fields: Record<string, string> = {};
   for await (const part of req.parts()) {
-    if (part.type !== "file") continue;
+    if (part.type !== "file") {
+      if (typeof part.value === "string") fields[part.fieldname] = part.value;
+      continue;
+    }
     const body = await part.toBuffer();
     if (part.fieldname !== LEARNING_STEP_MEDIA_PART) {
       conflict ??= `unexpected file part "${part.fieldname}"; a step accepts only "${LEARNING_STEP_MEDIA_PART}"`;
@@ -1114,7 +1198,7 @@ async function readMediaPart(req: FastifyRequest): Promise<StepFile> {
       `the request carries no "${LEARNING_STEP_MEDIA_PART}" part`,
     );
   }
-  return file;
+  return { ...file, fields };
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -1124,6 +1208,9 @@ const EXTENSIONS: Record<string, string> = {
   "application/vnd.openxmlformats-officedocument.presentationml.presentation":
     "pptx",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
 };
 
 function extensionOf(file: StepFile): string {

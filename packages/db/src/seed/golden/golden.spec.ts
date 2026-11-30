@@ -101,6 +101,7 @@ import {
   goldenLearnerId,
   goldenResultPlans,
   GOLDEN_LEARNING_PATH_SCHOOL,
+  GOLDEN_FORMAT_LESSON_TITLE,
   GOLDEN_VOLUME_CONGRESSES,
   GOLDEN_COURSE_MEMO_KEY,
   goldenCourseMemoPdf,
@@ -3118,6 +3119,8 @@ describe("#4059 golden learning course", () => {
       const options = dataset.learningOptions.filter(
         (o) => o.questionId === q.id,
       );
+      // 024 EARS-32 — an order or match question has items or pairs, no options.
+      if (q.format === "order" || q.format === "match") continue;
       expect(options.filter((o) => o.correct).map((o) => o.text)).toEqual([
         "Верно",
       ]);
@@ -3673,15 +3676,19 @@ describe("#4172 golden long learning paths", () => {
       const modules = dataset.learningModules.filter(
         (m) => m.courseId === ref.id,
       );
-      const lessons = dataset.learningLessons.filter((l) =>
+      const all = dataset.learningLessons.filter((l) =>
         modules.some((m) => m.id === l.moduleId),
       );
+      // Published, but the one draft lesson of the format questions (#4272).
+      expect(
+        all.filter((l) => l.state !== "published").map((l) => l.title),
+      ).toEqual(ref.modules === 30 ? [GOLDEN_FORMAT_LESSON_TITLE] : []);
+      const lessons = all.filter((l) => l.state === "published");
       for (const m of modules) {
         expect(
           lessons.filter((l) => l.moduleId === m.id).length,
         ).toBeGreaterThanOrEqual(2);
       }
-      expect(lessons.every((l) => l.state === "published")).toBe(true);
       const steps = dataset.learningSteps.filter((s) =>
         lessons.some((l) => l.id === s.lessonId),
       );
@@ -3709,6 +3716,33 @@ describe("#4172 golden long learning paths", () => {
     });
     expect(counts.map(([m]) => m)).toEqual([12, 30]);
     for (const [, steps] of counts) expect(steps).toBeGreaterThan(24);
+  });
+
+  // #4272 slice 3 renders the other formats on the storefront and flips this.
+  it("keeps every question of a published lesson's test `choice` until the storefront renders the other formats (#4272 slice 3)", () => {
+    const published = new Set(
+      dataset.learningLessons
+        .filter((l) => l.state === "published")
+        .map((l) => l.id),
+    );
+    const publishedTests = new Set(
+      dataset.learningSteps
+        .filter((s) => s.type === "test" && published.has(s.lessonId))
+        .map((s) => s.id),
+    );
+    const formats = dataset.learningQuestions
+      .filter((q) => publishedTests.has(q.testId))
+      .map((q) => q.format ?? "choice");
+    expect(formats.length).toBeGreaterThan(0);
+    expect(new Set(formats)).toEqual(new Set(["choice"]));
+    // The other formats exist only in a draft lesson's test.
+    const drafted = dataset.learningQuestions.filter(
+      (q) => (q.format ?? "choice") !== "choice",
+    );
+    expect(new Set(drafted.map((q) => q.format))).toEqual(
+      new Set(["order", "match"]),
+    );
+    for (const q of drafted) expect(publishedTests.has(q.testId)).toBe(false);
   });
 
   it("gives a fresh doctor no fact on the long paths — only the #4012 result holders, on their passed lessons", () => {

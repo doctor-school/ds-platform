@@ -55,6 +55,7 @@ export const mediaEntityKind = pgEnum("media_entity_kind", [
   "material",
   "feed_entry",
   "learning_step",
+  "learning_question",
 ]);
 
 /** The kind-specific media slot the reference occupied. */
@@ -63,6 +64,7 @@ export const mediaSlot = pgEnum("media_slot", [
   "photo",
   "logo",
   "file",
+  "image",
 ]);
 
 /**

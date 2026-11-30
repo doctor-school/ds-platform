@@ -5,7 +5,11 @@ import {
   type OnApplicationBootstrap,
   type OnModuleInit,
 } from "@nestjs/common";
-import { type DrizzleHandle, learningSteps } from "@ds/db";
+import {
+  type DrizzleHandle,
+  learningQuestions,
+  learningSteps,
+} from "@ds/db";
 import {
   LearningAdminService,
   LearningDoctorService,
@@ -97,6 +101,8 @@ export class LearningModule implements OnModuleInit, OnApplicationBootstrap {
   /** `learning_steps.media_ref` is a 012 media slot: both sweeps must see it before any cron runs (#3572). */
   onModuleInit(): void {
     this.slots.register(learningSteps.mediaRef);
+    // 024 EARS-32 — an `image-choice` question's image.
+    this.slots.register(learningQuestions.mediaRef);
   }
 
   /**

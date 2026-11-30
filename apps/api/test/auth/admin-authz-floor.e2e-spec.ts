@@ -1244,6 +1244,8 @@ const FLOOR_ROUTES: {
       ["DELETE", "/v1/admin/learning/steps/:id", `/v1/admin/learning/steps/${ABSENT_ID}`],
       ["PUT", "/v1/admin/learning/steps/:id/source", `/v1/admin/learning/steps/${ABSENT_ID}/source`],
       ["PUT", "/v1/admin/learning/steps/:id/media", `/v1/admin/learning/steps/${ABSENT_ID}/media`],
+      // 024 EARS-32 (#4272) — an image-choice question's image.
+      ["PUT", "/v1/admin/learning/questions/:id/media", `/v1/admin/learning/questions/${ABSENT_ID}/media`],
       ["GET", "/v1/admin/learning/presets", "/v1/admin/learning/presets"],
       // 024 EARS-9/30 (#4012) — one preset's read and edit.
       ["GET", "/v1/admin/learning/presets/:id", `/v1/admin/learning/presets/${ABSENT_ID}`],

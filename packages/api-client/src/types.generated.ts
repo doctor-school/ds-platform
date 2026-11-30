@@ -1508,6 +1508,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/learning/questions/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["LearningAdminController_setQuestionMedia"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/learning/rules/{scopeKind}/{scopeId}": {
         parameters: {
             query?: never;
@@ -4794,7 +4810,10 @@ export interface components {
         LearningAttemptDto: {
             /** Format: uuid */
             attemptId: string;
-            questions: {
+            questions: ({
+                context: string | null;
+                /** @enum {string} */
+                format: "choice" | "multi";
                 /** Format: uuid */
                 id: string;
                 options: {
@@ -4803,7 +4822,59 @@ export interface components {
                     text: string;
                 }[];
                 text: string;
-            }[];
+            } | {
+                context: string | null;
+                /** @constant */
+                format: "image-choice";
+                /** Format: uuid */
+                id: string;
+                image: {
+                    alt: string;
+                    url: string;
+                };
+                options: {
+                    /** Format: uuid */
+                    id: string;
+                    text: string;
+                }[];
+                text: string;
+            } | {
+                context: string | null;
+                /** @constant */
+                format: "statement";
+                /** Format: uuid */
+                id: string;
+                text: string;
+            } | {
+                context: string | null;
+                /** @constant */
+                format: "order";
+                /** Format: uuid */
+                id: string;
+                items: {
+                    /** Format: uuid */
+                    id: string;
+                    text: string;
+                }[];
+                text: string;
+            } | {
+                context: string | null;
+                /** @constant */
+                format: "match";
+                /** Format: uuid */
+                id: string;
+                lefts: {
+                    /** Format: uuid */
+                    id: string;
+                    text: string;
+                }[];
+                rights: {
+                    /** Format: uuid */
+                    id: string;
+                    text: string;
+                }[];
+                text: string;
+            })[];
             /** Format: uuid */
             testId: string;
         };
@@ -4819,6 +4890,35 @@ export interface components {
             }[];
             nextAt: string | null;
             passed: boolean;
+            questions: {
+                answer: {
+                    itemIds?: string[];
+                    /** Format: uuid */
+                    optionId?: string;
+                    optionIds?: string[];
+                    pairs?: {
+                        [key: string]: string;
+                    };
+                    value?: boolean;
+                } | null;
+                correctAnswer: {
+                    itemIds?: string[];
+                    /** Format: uuid */
+                    optionId?: string;
+                    optionIds?: string[];
+                    pairs?: {
+                        [key: string]: string;
+                    };
+                    value?: boolean;
+                };
+                correctiveStepId: string | null;
+                explanation: string | null;
+                /** @enum {string} */
+                format: "choice" | "multi" | "statement" | "order" | "match" | "image-choice";
+                /** Format: uuid */
+                questionId: string;
+                right: boolean;
+            }[];
             score: number;
             threshold: number;
         };
@@ -5229,8 +5329,11 @@ export interface components {
                     [key: string]: unknown;
                 };
                 position: number;
-                questions: {
+                questions: ({
+                    context: string | null;
                     correctiveText: string | null;
+                    /** @enum {string} */
+                    format: "choice" | "multi";
                     /** Format: uuid */
                     id: string;
                     options: {
@@ -5240,7 +5343,60 @@ export interface components {
                         text: string;
                     }[];
                     text: string;
-                }[] | null;
+                } | {
+                    context: string | null;
+                    correctiveText: string | null;
+                    /** @constant */
+                    format: "image-choice";
+                    /** Format: uuid */
+                    id: string;
+                    image: {
+                        alt: string;
+                    } | null;
+                    options: {
+                        correct: boolean;
+                        /** Format: uuid */
+                        id: string;
+                        text: string;
+                    }[];
+                    text: string;
+                } | {
+                    context: string | null;
+                    correctiveText: string | null;
+                    /** @constant */
+                    format: "statement";
+                    /** Format: uuid */
+                    id: string;
+                    statementTrue: boolean;
+                    text: string;
+                } | {
+                    context: string | null;
+                    correctiveText: string | null;
+                    /** @constant */
+                    format: "order";
+                    /** Format: uuid */
+                    id: string;
+                    items: {
+                        /** Format: uuid */
+                        id: string;
+                        text: string;
+                    }[];
+                    text: string;
+                } | {
+                    context: string | null;
+                    correctiveText: string | null;
+                    /** @constant */
+                    format: "match";
+                    /** Format: uuid */
+                    id: string;
+                    pairs: {
+                        /** Format: uuid */
+                        id: string;
+                        left: string;
+                        right: string;
+                    }[];
+                    text: string;
+                })[] | null;
                 source: {
                     embedRef: string;
                     /** @enum {string} */
@@ -5778,8 +5934,11 @@ export interface components {
                 [key: string]: unknown;
             };
             position: number;
-            questions: {
+            questions: ({
+                context: string | null;
                 correctiveText: string | null;
+                /** @enum {string} */
+                format: "choice" | "multi";
                 /** Format: uuid */
                 id: string;
                 options: {
@@ -5789,7 +5948,60 @@ export interface components {
                     text: string;
                 }[];
                 text: string;
-            }[] | null;
+            } | {
+                context: string | null;
+                correctiveText: string | null;
+                /** @constant */
+                format: "image-choice";
+                /** Format: uuid */
+                id: string;
+                image: {
+                    alt: string;
+                } | null;
+                options: {
+                    correct: boolean;
+                    /** Format: uuid */
+                    id: string;
+                    text: string;
+                }[];
+                text: string;
+            } | {
+                context: string | null;
+                correctiveText: string | null;
+                /** @constant */
+                format: "statement";
+                /** Format: uuid */
+                id: string;
+                statementTrue: boolean;
+                text: string;
+            } | {
+                context: string | null;
+                correctiveText: string | null;
+                /** @constant */
+                format: "order";
+                /** Format: uuid */
+                id: string;
+                items: {
+                    /** Format: uuid */
+                    id: string;
+                    text: string;
+                }[];
+                text: string;
+            } | {
+                context: string | null;
+                correctiveText: string | null;
+                /** @constant */
+                format: "match";
+                /** Format: uuid */
+                id: string;
+                pairs: {
+                    /** Format: uuid */
+                    id: string;
+                    left: string;
+                    right: string;
+                }[];
+                text: string;
+            })[] | null;
             source: {
                 embedRef: string;
                 /** @enum {string} */
@@ -8857,6 +9069,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearningPresetDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_setQuestionMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningStepAdminDto"];
                 };
             };
         };

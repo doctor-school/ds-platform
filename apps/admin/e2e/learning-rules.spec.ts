@@ -264,12 +264,14 @@ async function doctorPassesAtHalf(
     api(page, "POST", `/v1/me/learning/tests/${course.firstTest.id}/attempts`),
     `doctor ${n} attempt`,
   );
-  const answers = (attempt.json.questions as { id: string }[]).map((q, i) => {
+  // 024 EARS-33 — served option ids are opaque; options keep the author's
+  // order, so the admin read's index names the served option.
+  const answers = (
+    attempt.json.questions as { id: string; options: { id: string }[] }[]
+  ).map((q, i) => {
     const known = course.firstTest.questions.find((k) => k.id === q.id)!;
-    return {
-      questionId: q.id,
-      optionId: known.options.find((o) => o.correct === (i === 0))!.id,
-    };
+    const at = known.options.findIndex((o) => o.correct === (i === 0));
+    return { questionId: q.id, optionId: q.options[at]!.id };
   });
   const submitted = await ok(
     api(

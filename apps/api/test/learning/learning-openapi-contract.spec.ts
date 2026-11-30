@@ -42,8 +42,27 @@ describe("024 learning contract", () => {
   it("EARS-25: the learning routes are in the generated contract", () => {
     // 024's 29 + the 023 school read (#4017) + the rule-change preview and
     // GET/PUT presets/{id} (#4012) + the 023 interest PUT/DELETE and the admin
-    // school read (#4019) + the 023 structure editor's seven writes (#4018).
-    expect(operations.length).toBe(43);
+    // school read (#4019) + the 023 structure editor's seven writes (#4018)
+    // + the question-media upload (#4272).
+    expect(operations.length).toBe(44);
+    expect(
+      operations.some(
+        ({ path, method }) =>
+          method === "put" &&
+          path === "/v1/admin/learning/questions/{id}/media",
+      ),
+    ).toBe(true);
+  });
+
+  it("024 EARS-33: the attempt's questions are typed per format and carry no correct answer", () => {
+    const attempt = JSON.stringify(
+      (snapshot as { components?: { schemas?: Record<string, unknown> } })
+        .components?.schemas?.["LearningAttemptDto"] ?? {},
+    );
+    for (const format of ["statement", "order", "match", "image-choice"])
+      expect(attempt).toContain(`"${format}"`);
+    expect(attempt).not.toContain('"correct"');
+    expect(attempt).not.toContain('"statementTrue"');
   });
 
   it("EARS-25: every learning route types its success response body", () => {

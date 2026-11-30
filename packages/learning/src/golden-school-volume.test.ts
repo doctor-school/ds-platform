@@ -43,13 +43,34 @@ function storedPayload(step: (typeof rows.learningSteps)[number]): unknown {
     questions: rows.learningQuestions
       .filter((q) => q.testId === step.id)
       .sort((a, b) => a.position - b.position)
-      .map((q) => ({
-        text: q.text,
-        options: rows.learningOptions
-          .filter((o) => o.questionId === q.id)
-          .sort((a, b) => a.position - b.position)
-          .map((o) => ({ text: o.text, correct: o.correct })),
-      })),
+      .map((q) => {
+        // 024 EARS-32 — the stored rows of each format, as the admin write takes them.
+        if (q.format === "order")
+          return {
+            format: q.format,
+            text: q.text,
+            items: rows.learningQuestionItems
+              .filter((i) => i.questionId === q.id)
+              .sort((a, b) => a.position - b.position)
+              .map((i) => i.text),
+          };
+        if (q.format === "match")
+          return {
+            format: q.format,
+            text: q.text,
+            pairs: rows.learningQuestionPairs
+              .filter((p) => p.questionId === q.id)
+              .sort((a, b) => a.position - b.position)
+              .map((p) => ({ left: p.leftText, right: p.rightText })),
+          };
+        return {
+          text: q.text,
+          options: rows.learningOptions
+            .filter((o) => o.questionId === q.id)
+            .sort((a, b) => a.position - b.position)
+            .map((o) => ({ text: o.text, correct: o.correct })),
+        };
+      }),
   };
 }
 

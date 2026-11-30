@@ -54,6 +54,8 @@ import {
   learningModules,
   learningNodeStatus,
   learningOptions,
+  learningQuestionItems,
+  learningQuestionPairs,
   learningQuestions,
   learningRuleChanges,
   learningRuleLayers,
@@ -213,6 +215,8 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "learning_tests",
   "learning_questions",
   "learning_options",
+  "learning_question_items",
+  "learning_question_pairs",
   "learning_rule_layers",
   // #4012 — the past rule change on a long path's layer (024 EARS-31).
   "learning_rule_changes",
@@ -521,6 +525,18 @@ export function buildGoldenSeedPlan(
       "id",
     ]),
     step("learning_options", learningOptions, dataset.learningOptions, ["id"]),
+    step(
+      "learning_question_items",
+      learningQuestionItems,
+      dataset.learningQuestionItems,
+      ["id"],
+    ),
+    step(
+      "learning_question_pairs",
+      learningQuestionPairs,
+      dataset.learningQuestionPairs,
+      ["id"],
+    ),
     step(
       "learning_rule_layers",
       learningRuleLayers,
@@ -935,6 +951,18 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
   check(
     "learning_options",
     dataset.learningOptions,
+    "questionId",
+    idSet(dataset.learningQuestions),
+  );
+  check(
+    "learning_question_items",
+    dataset.learningQuestionItems,
+    "questionId",
+    idSet(dataset.learningQuestions),
+  );
+  check(
+    "learning_question_pairs",
+    dataset.learningQuestionPairs,
     "questionId",
     idSet(dataset.learningQuestions),
   );

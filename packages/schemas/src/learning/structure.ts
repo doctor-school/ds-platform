@@ -93,17 +93,132 @@ export const LearningTestOptionInputSchema = z.strictObject({
   correct: z.boolean(),
 });
 
-/** One test question with exactly one correct option. */
-export const LearningTestQuestionInputSchema = z
+/**
+ * EARS-32 — the question formats (the catalog lives in `packages/learning`);
+ * a question stored without a format reads as `choice`.
+ */
+export const LEARNING_QUESTION_FORMATS = [
+  "choice",
+  "multi",
+  "statement",
+  "order",
+  "match",
+  "image-choice",
+] as const;
+export const LearningQuestionFormatSchema = z.enum(LEARNING_QUESTION_FORMATS);
+export type LearningQuestionFormat = z.infer<
+  typeof LearningQuestionFormatSchema
+>;
+
+const questionText = z.string().trim().min(1).max(2000);
+const questionSide = z.string().trim().min(1).max(1000);
+/** Fields every format carries: an optional context line, the text, an optional explanation. */
+const questionBase = {
+  context: z.string().trim().min(1).max(200).optional(),
+  text: questionText,
+  correctiveText: z.string().trim().min(1).max(4000).optional(),
+};
+const questionOptions = z.array(LearningTestOptionInputSchema).min(2).max(10);
+const correctCount = (q: { options: { correct: boolean }[] }) =>
+  q.options.filter((o) => o.correct).length;
+const distinct = (values: string[]) =>
+  new Set(values.map((v) => v.toLowerCase())).size === values.length;
+
+/** `choice` — 2…10 options, exactly one correct; the format may be omitted. */
+export const LearningChoiceQuestionInputSchema = z
   .strictObject({
-    text: z.string().trim().min(1).max(2000),
-    options: z.array(LearningTestOptionInputSchema).min(2).max(10),
-    correctiveText: z.string().trim().min(1).max(4000).optional(),
+    format: z.literal("choice").optional(),
+    ...questionBase,
+    options: questionOptions,
   })
-  .refine((q) => q.options.filter((o) => o.correct).length === 1, {
+  .refine((q) => correctCount(q) === 1, {
     message: "exactly one option is correct",
     path: ["options"],
   });
+
+/** `multi` — 2…10 options, at least one correct. */
+export const LearningMultiQuestionInputSchema = z
+  .strictObject({
+    format: z.literal("multi"),
+    ...questionBase,
+    options: questionOptions,
+  })
+  .refine((q) => correctCount(q) >= 1, {
+    message: "at least one option is correct",
+    path: ["options"],
+  });
+
+/** `statement` — a statement that is true or false. */
+export const LearningStatementQuestionInputSchema = z.strictObject({
+  format: z.literal("statement"),
+  ...questionBase,
+  statementTrue: z.boolean(),
+});
+
+/** `order` — 3…10 distinct items, given in their correct order. */
+export const LearningOrderQuestionInputSchema = z
+  .strictObject({
+    format: z.literal("order"),
+    ...questionBase,
+    items: z.array(questionSide).min(3).max(10),
+  })
+  .refine((q) => distinct(q.items), {
+    message: "the items are distinct",
+    path: ["items"],
+  });
+
+/** `match` — 2…10 pairs; the left items are distinct, the right items are distinct. */
+export const LearningMatchQuestionInputSchema = z
+  .strictObject({
+    format: z.literal("match"),
+    ...questionBase,
+    pairs: z
+      .array(z.strictObject({ left: questionSide, right: questionSide }))
+      .min(2)
+      .max(10),
+  })
+  .refine((q) => distinct(q.pairs.map((p) => p.left)), {
+    message: "the left items are distinct",
+    path: ["pairs"],
+  })
+  .refine((q) => distinct(q.pairs.map((p) => p.right)), {
+    message: "the right items are distinct",
+    path: ["pairs"],
+  });
+
+/**
+ * `image-choice` — as `choice`, with a question image. The image and its alt
+ * text are uploaded through the question-media endpoint after the save and
+ * required at publish (EARS-4); `id` names a live question of this test whose
+ * uploaded image the rewritten question keeps.
+ */
+export const LearningImageChoiceQuestionInputSchema = z
+  .strictObject({
+    format: z.literal("image-choice"),
+    id: z.uuid().optional(),
+    ...questionBase,
+    options: questionOptions,
+  })
+  .refine((q) => correctCount(q) === 1, {
+    message: "exactly one option is correct",
+    path: ["options"],
+  });
+
+/** EARS-32 — one test question, validated by its format. */
+export const LearningTestQuestionInputSchema = z.discriminatedUnion("format", [
+  LearningChoiceQuestionInputSchema,
+  LearningMultiQuestionInputSchema,
+  LearningStatementQuestionInputSchema,
+  LearningOrderQuestionInputSchema,
+  LearningMatchQuestionInputSchema,
+  LearningImageChoiceQuestionInputSchema,
+]);
+export type LearningTestQuestionInput = z.infer<
+  typeof LearningTestQuestionInputSchema
+>;
+
+/** EARS-32 — a question image's alt text (012 media contract). */
+export const LearningQuestionImageAltSchema = z.string().trim().min(1).max(500);
 
 /** `test` — the exit test of this slice (`entry` / `test-out` land with #4014). */
 export const LearningTestPayloadSchema = z.strictObject({
@@ -506,12 +621,48 @@ export const LearningTestOptionAdminSchema = z.strictObject({
   text: z.string(),
   correct: z.boolean(),
 });
-export const LearningTestQuestionAdminSchema = z.strictObject({
+const questionAdminBase = {
   id: z.uuid(),
+  context: z.string().nullable(),
   text: z.string(),
   correctiveText: z.string().nullable(),
-  options: z.array(LearningTestOptionAdminSchema),
-});
+};
+/** EARS-32 — a question as the admin reads it, by its format (a format-less row reads as `choice`). */
+export const LearningTestQuestionAdminSchema = z.discriminatedUnion("format", [
+  z.strictObject({
+    format: z.enum(["choice", "multi"]),
+    ...questionAdminBase,
+    options: z.array(LearningTestOptionAdminSchema),
+  }),
+  z.strictObject({
+    format: z.literal("image-choice"),
+    ...questionAdminBase,
+    options: z.array(LearningTestOptionAdminSchema),
+    /** The uploaded image's alt text; null = no image yet (required at publish). */
+    image: z.strictObject({ alt: z.string() }).nullable(),
+  }),
+  z.strictObject({
+    format: z.literal("statement"),
+    ...questionAdminBase,
+    statementTrue: z.boolean(),
+  }),
+  z.strictObject({
+    format: z.literal("order"),
+    ...questionAdminBase,
+    /** In the correct order. */
+    items: z.array(z.strictObject({ id: z.uuid(), text: z.string() })),
+  }),
+  z.strictObject({
+    format: z.literal("match"),
+    ...questionAdminBase,
+    pairs: z.array(
+      z.strictObject({ id: z.uuid(), left: z.string(), right: z.string() }),
+    ),
+  }),
+]);
+export type LearningTestQuestionAdmin = z.infer<
+  typeof LearningTestQuestionAdminSchema
+>;
 
 export const LearningStepAdminSchema = z.strictObject({
   id: z.uuid(),

@@ -2,6 +2,7 @@
 export * from "./model.js";
 export * from "./catalog/element-types.js";
 export * from "./catalog/condition-types.js";
+export * from "./catalog/question-formats.js";
 export * from "./evaluator/context.js";
 export * from "./evaluator/evaluator.js";
 export * from "./evaluator/course-progress.js";

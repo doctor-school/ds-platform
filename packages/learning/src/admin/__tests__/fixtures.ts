@@ -107,6 +107,8 @@ export const testStep = (over: Partial<LearningStepAdmin> = {}) =>
       {
         id: AID.q1,
         text: "Нормальный интервал PQ?",
+        format: "choice",
+        context: null,
         correctiveText: null,
         options: [
           { id: AID.o1, text: "120–200 мс", correct: true },

@@ -1,4 +1,5 @@
 import type { DrizzleHandle } from "@ds/db";
+import type { LearningRandom } from "../catalog/question-formats.js";
 import type { LearningFieldIssue } from "../rules/validate.js";
 
 // 024 — the server half's seams (024-design §1 `./server`). The host
@@ -93,6 +94,8 @@ export interface LearningServerDeps {
   /** 023 EARS-7 — the school-opened product notice. */
   notices: LearningNoticePort;
   now?: () => Date;
+  /** EARS-33 — the attempt start's served ids and shuffles; default a crypto source. */
+  random?: LearningRandom;
 }
 
 export type LearningServerErrorCode =
@@ -104,6 +107,7 @@ export type LearningServerErrorCode =
   | "PRECONDITION_FAILED"
   | "LEARNING_STEP_LOCKED"
   | "LEARNING_ATTEMPT_UNAVAILABLE"
+  | "LEARNING_ANSWER_INVALID"
   | "EVENT_ID_RESERVED";
 
 /** Event ids the server writes itself (an attempt's fact); a client may never use the prefix. */

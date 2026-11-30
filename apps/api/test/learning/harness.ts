@@ -257,10 +257,17 @@ export function multipartFile(file: {
   filename: string;
   contentType: string;
   body: Buffer;
+  /** Text parts before the file (024 EARS-32: the question image's `alt`). */
+  fields?: Record<string, string>;
 }): { body: Buffer; contentType: string } {
   const boundary = `----ds4011${Math.random().toString(16).slice(2)}`;
   return {
     body: Buffer.concat([
+      ...Object.entries(file.fields ?? {}).map(([name, value]) =>
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+        ),
+      ),
       Buffer.from(
         `--${boundary}\r\nContent-Disposition: form-data; name="${file.field}"; filename="${file.filename}"\r\nContent-Type: ${file.contentType}\r\n\r\n`,
       ),
@@ -548,16 +555,20 @@ export async function ruleChangesSettled(
   throw new Error(`rule changes on ${scopeId} never finished their recompute`);
 }
 
-/** The right answer to every question of an attempt. */
+/**
+ * The right answer to every question of an attempt, in served ids (024
+ * EARS-33): options keep the author's order, so the admin read's index names
+ * the served option.
+ */
 export function answersFor(
   c: Pick<BuiltLesson, "questions">,
-  attempt: { questions: { id: string }[] },
+  attempt: { questions: { id: string; options?: { id: string }[] }[] },
   right = true,
 ): { questionId: string; optionId: string }[] {
   return attempt.questions.map((q) => {
     const known = c.questions.find((k) => k.id === q.id)!;
-    const option = known.options.find((o) => o.correct === right)!;
-    return { questionId: q.id, optionId: option.id };
+    const at = known.options.findIndex((o) => o.correct === right);
+    return { questionId: q.id, optionId: q.options![at]!.id };
   });
 }
 

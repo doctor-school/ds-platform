@@ -26,10 +26,12 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
  * pg_partman and both bases by digest (#3992), archive to repo1 alone and spool WAL for
  * each offsite repo (#4298), and carry repo2's tunnel to IDrive (#4287: the sidecar's
  * openssh-client and its tunnel network, the repo2-tunnel service in its own compose
- * profile), certified by postgres-artifact.yml before the release that ships them.
+ * profile), and whose sidecar marks the end of its start-up stanza-create for the
+ * pgBackRest runs exec'd into it (#4340: startup-wait.sh), certified by
+ * postgres-artifact.yml before the release that ships them.
  */
 const ACCEPTED_SOURCE_HASH =
-  "d3bc46e7412a71cd63cec83051ac34ba332fe36e56d4d7b7db3e2351895c7692";
+  "7cbfa7fa9d34832f2814a566ab90d1f761fc64c4f7211ceb7cc0270723d49331";
 
 test("3418: the committed data-prod postgres source hash is the accepted one", () => {
   const { sourceHash } = readPostgresTarget("HEAD", REPO_ROOT);

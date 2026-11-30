@@ -842,7 +842,9 @@ function legacy(page: Page) {
           response.request().method() === "POST",
       );
       op(`Admin click action-${action}`, { id, version });
+      // 007 EARS-16 — the button opens the confirmation; its confirm sends the command.
       await page.getByTestId(`action-${action}`).click();
+      await page.getByTestId("transition-confirm-submit").click();
       const response = await pending;
       const headers = await response.request().allHeaders();
       const answer = {

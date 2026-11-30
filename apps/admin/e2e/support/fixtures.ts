@@ -61,6 +61,11 @@ export interface AdminWorld {
     ids: Partial<Record<"htn" | "back" | "dm" | "af" | "migraine", string>>;
     addressBeforeReload?: string;
   };
+  /**
+   * The 007 EARS-15/16 lifecycle journey (`lifecycle-confirm/steps.ts`): every
+   * lifecycle command POST the page sent, by command name, in order.
+   */
+  lifecycleConfirm?: { commands: string[] };
   /** Retired curator row refused while another Expert holds the seat (012). */
   projectCuratorRestoreConflict?: {
     projectTitle: string;

@@ -12,6 +12,7 @@ import {
   chooseEventClassification,
   E2E_PASSWORD,
   totpCode,
+  runLifecycleAction,
 } from "@ds/e2e/admin-events";
 import { eventListRow } from "../support/events-list";
 
@@ -214,19 +215,19 @@ When(
 );
 
 When("the operator publishes the event", async ({ page }) => {
-  await page.getByTestId("action-publish").click();
+  await runLifecycleAction(page, "action-publish");
 });
 
 When("the operator opens the room", async ({ page }) => {
-  await page.getByTestId("action-open").click();
+  await runLifecycleAction(page, "action-open");
 });
 
 When("the operator closes the room", async ({ page }) => {
-  await page.getByTestId("action-close").click();
+  await runLifecycleAction(page, "action-close");
 });
 
 When("the operator hides the event", async ({ page }) => {
-  await page.getByTestId("action-hide").click();
+  await runLifecycleAction(page, "action-hide");
 });
 
 When("the caller opens the events page", async ({ page }) => {

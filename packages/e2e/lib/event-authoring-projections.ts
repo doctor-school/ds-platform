@@ -13,7 +13,7 @@ import {
   type AuthoringRow,
   type EventAuthoringWorld,
 } from "./event-authoring-world.js";
-import { openEventLive } from "../admin/events.js";
+import { openEventLive, runLifecycleAction } from "../admin/events.js";
 import { assertAuthoringTerminal } from "./event-authoring-report.js";
 
 interface Read {
@@ -321,7 +321,7 @@ export async function proveDraftProjections(world: EventAuthoringWorld) {
     ["doctor-past", control],
   ]) {
     await world.page.goto(`/events/${id}`);
-    await world.page.getByTestId("action-close").click();
+    await runLifecycleAction(world.page, "action-close");
     await expect(world.page.getByTestId("state-ended")).toBeVisible();
     positive[key!] = await read(routes[key!]!);
     contains(positive[key!]!, id!);

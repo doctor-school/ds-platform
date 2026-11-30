@@ -1,4 +1,8 @@
-import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
+import {
+  chooseEventClassification,
+  runLifecycleAction,
+  signInAsAdmin,
+} from "@ds/e2e/admin-events";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
@@ -202,11 +206,11 @@ test.describe("014 EARS-1/EARS-2 — retained recordings in the live admin", () 
     await page.getByTestId("save-stream").click();
     await expect(page.getByTestId("stream-ok")).toBeVisible();
 
-    await page.getByTestId("action-publish").click();
+    await runLifecycleAction(page, "action-publish");
     await expect(page.getByTestId("state-published")).toBeVisible();
-    await page.getByTestId("action-open").click();
+    await runLifecycleAction(page, "action-open");
     await expect(page.getByTestId("state-live")).toBeVisible();
-    await page.getByTestId("action-close").click();
+    await runLifecycleAction(page, "action-close");
     await expect(page.getByTestId("state-ended")).toBeVisible();
 
     await openRecordingsTab(page);

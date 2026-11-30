@@ -6,6 +6,7 @@ import {
   bootstrapDirectorAccount,
   chooseEventClassification,
   signInAsAdmin,
+  runLifecycleAction,
 } from "@ds/e2e/admin-events";
 import { evidenceShot } from "./support/evidence-shot";
 
@@ -97,7 +98,7 @@ test.describe("049 EARS-8 — the broadcast director's admin is «Меропри
       ["action-open", "state-live"],
       ["action-close", "state-ended"],
     ] as const) {
-      await page.getByTestId(action).click();
+      await runLifecycleAction(page, action);
       await expect(page.getByTestId(state)).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId("transition-error")).toHaveCount(0);
     }
@@ -105,7 +106,7 @@ test.describe("049 EARS-8 — the broadcast director's admin is «Меропри
     await evidenceShot(page, "director-event-card");
 
     // Taking it off the storefronts is the director's command too.
-    await page.getByTestId("action-hide").click();
+    await runLifecycleAction(page, "action-hide");
     await expect(page.getByTestId("state-hidden")).toBeVisible({
       timeout: 20_000,
     });

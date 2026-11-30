@@ -7,6 +7,7 @@ import {
   publishEvent,
   retireEventFromStorefronts,
   signInAsAdmin,
+  runLifecycleAction,
 } from "@ds/e2e/admin-events";
 import { signInPageThroughHost } from "@ds/e2e/host-sign-in";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
@@ -103,7 +104,7 @@ test("Staff attaches and publishes a recording and it plays on both storefronts"
     await expect(admin.getByTestId("state-draft")).toBeVisible();
     await publishEvent(admin);
     await openEventLive(admin);
-    await admin.getByTestId("action-close").click();
+    await runLifecycleAction(admin, "action-close");
     await expect(admin.getByTestId("state-ended")).toBeVisible();
   });
 

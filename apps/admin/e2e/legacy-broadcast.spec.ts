@@ -1,4 +1,8 @@
-import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
+import {
+  chooseEventClassification,
+  runLifecycleAction,
+  signInAsAdmin,
+} from "@ds/e2e/admin-events";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -387,7 +391,7 @@ test.describe("014 EARS-24 — «Это архивный эфир» on the admin
     await page.getByTestId("tab-main").click();
     const archive = page.getByTestId("action-archive-legacy");
     await expect(archive).toBeVisible({ timeout: 20_000 });
-    await archive.click();
+    await runLifecycleAction(page, "action-archive-legacy");
 
     const archivedBadge = page.getByTestId("state-in_archive");
     await expect(archivedBadge).toBeVisible({ timeout: 20_000 });

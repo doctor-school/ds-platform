@@ -1,4 +1,4 @@
-import type { EventLifecycleState } from "@ds/schemas";
+import type { EventLifecycleState, EventOrigin } from "@ds/schemas";
 import type { TaxonomyHttpError } from "@/providers/data-provider";
 import { taxonomyErrorKey } from "./taxonomy-errors";
 
@@ -293,4 +293,105 @@ export function lifecycleBarContent(
 /** The message-catalog key (under `events.state.*`) for a lifecycle-state badge label. */
 export function stateLabelKey(state: EventLifecycleState): string {
   return `events.state.${state}`;
+}
+
+// ── 007 EARS-15 / EARS-16 (#1749, #1750): the lifecycle graph and confirmation ──
+
+/** One state of a machine as the shared `LifecycleStepper` block draws it. */
+export interface LifecycleStepModel {
+  readonly key: EventLifecycleState;
+  /** The message-catalog key (under `events.state.*`) for the state name. */
+  readonly labelKey: string;
+}
+
+/** An event machine projected onto the `LifecycleStepper` block. */
+export interface LifecycleGraph {
+  /** `linear` for the one-way platform machine, `pair` for the legacy pair. */
+  readonly variant: "linear" | "pair";
+  readonly steps: readonly LifecycleStepModel[];
+}
+
+/** The state each machine starts in — the only per-machine fact not in {@link ACTIONS}. */
+const MACHINE_START: Record<EventOrigin, EventLifecycleState> = {
+  platform: "draft",
+  legacy: "hidden",
+};
+
+function machineActions(origin: EventOrigin): LifecycleAction[] {
+  return ACTIONS.filter(
+    (a) => LEGACY_COMMANDS.has(a.command) === (origin === "legacy"),
+  );
+}
+
+/** An edge is reversible when the same machine also names the opposite edge. */
+function isReversible(origin: EventOrigin, action: LifecycleAction): boolean {
+  return machineActions(origin).some(
+    (a) => a.from === action.to && a.to === action.from,
+  );
+}
+
+/**
+ * 007 EARS-15 — the event's OWN machine, in order, for the lifecycle graph. The
+ * order is WALKED from {@link ACTIONS} (start state, then each edge's target
+ * until a state repeats), so the graph is a view of the one edge→command table,
+ * never a second list that could drift from it: the platform machine reads
+ * draft → published → live → ended → hidden, the legacy one hidden ⇄ in_archive.
+ * A machine whose every edge has its opposite is drawn as a two-way `pair`.
+ */
+export function lifecycleSteps(origin: EventOrigin): LifecycleGraph {
+  const edges = machineActions(origin);
+  const order: EventLifecycleState[] = [MACHINE_START[origin]];
+  for (;;) {
+    const last = order[order.length - 1]!;
+    const next = edges.find((a) => a.from === last && !order.includes(a.to));
+    if (!next) break;
+    order.push(next.to);
+  }
+  const pair = edges.length > 0 && edges.every((a) => isReversible(origin, a));
+  return {
+    variant: pair ? "pair" : "linear",
+    steps: order.map((key) => ({ key, labelKey: stateLabelKey(key) })),
+  };
+}
+
+/**
+ * 007 EARS-15 (#1750) — the message-catalog key of the one-sentence hint for a
+ * state: who sees the event right now and where. Keyed by machine, because the
+ * two `hidden`s mean different things to the reader.
+ */
+export function lifecycleHintKey(
+  origin: EventOrigin,
+  state: EventLifecycleState,
+): string {
+  return `events.lifecycle.hint.${origin}.${state}`;
+}
+
+/** The facts the inline transition confirmation shows (007 EARS-16). */
+export interface TransitionConfirmation {
+  /** The action label — the confirm button carries it. */
+  readonly labelKey: string;
+  readonly fromKey: string;
+  readonly toKey: string;
+  /** The TARGET state's hint, shown as «После этого: …». */
+  readonly afterKey: string;
+  /** A one-way edge adds «Вернуть предыдущий статус будет нельзя.». */
+  readonly oneWay: boolean;
+}
+
+/**
+ * 007 EARS-16 — what the confirmation before `action` says. Reversibility is
+ * read from the same table: the legacy pair names both directions, a platform
+ * edge has no opposite (EARS-7 — no backward move).
+ */
+export function transitionConfirmation(
+  origin: EventOrigin,
+  action: LifecycleAction,
+): TransitionConfirmation {
+  return {
+    labelKey: action.labelKey,
+    fromKey: stateLabelKey(action.from),
+    toKey: stateLabelKey(action.to),
+    afterKey: lifecycleHintKey(origin, action.to),
+    oneWay: !isReversible(origin, action),
+  };
 }

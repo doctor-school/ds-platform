@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { signInAsAdmin } from "@ds/e2e/admin-events";
+import { runLifecycleAction, signInAsAdmin } from "@ds/e2e/admin-events";
 import { eventIdByTitle } from "./support/events-list";
 
 /**
@@ -215,7 +215,22 @@ test.describe("014 EARS-25/27 — the legacy broadcast lifecycle bar in the live
       //    `hidden` is a state BOTH machines have, and it is exactly where a
       //    leak between them would show. ─────────────────────────────────────
       restored = false;
-      await hideLegacy.click();
+      // 007 EARS-16 — the reversible legacy pair confirms inline too, naming
+      //    the move and what follows it, but never the no-return line.
+      await page.getByTestId("action-hide-legacy").click();
+      const confirm = page.getByTestId("transition-confirm");
+      await expect(confirm.getByTestId("transition-confirm-change")).toHaveText(
+        `Статус сменится: ${ARCHIVED_BADGE} → ${HIDDEN_BADGE}.`,
+      );
+      await expect(confirm.getByTestId("transition-confirm-after")).toHaveText(
+        "Архивный эфир скрыт: на платформе его нет ни в одном списке. По прямой ссылке страница открывается с пометкой «скрыто».",
+      );
+      await expect(
+        confirm.getByTestId("transition-confirm-one-way"),
+      ).toHaveCount(0);
+      await shot(page, "ui-render-legacy-desktop-light");
+      await confirm.getByTestId("transition-confirm-submit").click();
+      await expect(confirm).toHaveCount(0, { timeout: 20_000 });
 
       const hiddenBadge = page.getByTestId("state-hidden");
       await expect(hiddenBadge).toBeVisible({ timeout: 20_000 });
@@ -232,7 +247,7 @@ test.describe("014 EARS-25/27 — the legacy broadcast lifecycle bar in the live
 
       // ── And back: «Архивировать» is the return edge, so the operator can
       //    undo a mistaken hide without a DB round-trip. ───────────────────
-      await archiveLegacy.click();
+      await runLifecycleAction(page, "action-archive-legacy");
       await expect(page.getByTestId("state-in_archive")).toBeVisible({
         timeout: 20_000,
       });

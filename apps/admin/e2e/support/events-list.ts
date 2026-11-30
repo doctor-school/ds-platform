@@ -1,4 +1,7 @@
-import { chooseEventClassification } from "@ds/e2e/admin-events";
+import {
+  chooseEventClassification,
+  runLifecycleAction,
+} from "@ds/e2e/admin-events";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { visible } from "./visible";
 
@@ -186,7 +189,7 @@ export async function seedListEvent(
   await page.waitForURL(/\/events\/[0-9a-f-]{36}$/, { timeout: 20_000 });
   const id = page.url().split("/").pop()!;
   if (seed.publish) {
-    await page.getByTestId("action-publish").click();
+    await runLifecycleAction(page, "action-publish");
     await expect(page.getByTestId("state-published")).toBeVisible();
   }
   return id;

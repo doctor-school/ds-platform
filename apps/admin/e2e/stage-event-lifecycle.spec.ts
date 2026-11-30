@@ -6,6 +6,7 @@ import {
   openEventLive,
   retireEventFromStorefronts,
   signInAsAdmin,
+  runLifecycleAction,
 } from "@ds/e2e/admin-events";
 import { signInPageThroughHost } from "@ds/e2e/host-sign-in";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
@@ -93,9 +94,11 @@ test("Staff publishes an event on both storefronts and ends its open room", asyn
   await expect(admin.getByTestId("state-draft")).toBeVisible();
   const publishButton = admin.getByTestId("action-publish");
   await expect(publishButton).toBeVisible();
+  // 007 EARS-16 — the button opens the confirmation; its confirm sends the command.
+  await publishButton.click();
   const [publish] = await Promise.all([
     admin.waitForResponse(eventResponse("POST", `${detailPath}/publish`)),
-    publishButton.click(),
+    admin.getByTestId("transition-confirm-submit").click(),
   ]);
   const refusalShown = publish.ok()
     ? false
@@ -162,7 +165,7 @@ test("Staff publishes an event on both storefronts and ends its open room", asyn
       `https://rutube.ru/play/embed/${embedRef}`,
     );
 
-    await admin.getByTestId("action-close").click();
+    await runLifecycleAction(admin, "action-close");
     await expect(admin.getByTestId("state-ended")).toBeVisible();
 
     // The already-open room learns about the close on an authenticated

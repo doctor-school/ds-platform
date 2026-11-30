@@ -1,6 +1,7 @@
 ﻿import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
+import { runLifecycleAction } from "@ds/e2e/admin-events";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, request, type Page, type Response } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
@@ -255,7 +256,7 @@ Given(
     operation("owned event", { id });
     await page.waitForURL(new RegExp(`/events/${id}$`, "u"));
     const published = mutation(page, "POST", `/v1/admin/events/${id}/publish`);
-    await page.getByTestId("action-publish").click();
+    await runLifecycleAction(page, "action-publish");
     expect((await published).status()).toBe(200);
     await expect(page.getByTestId("state-published")).toBeVisible();
     expect(

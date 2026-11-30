@@ -1,4 +1,8 @@
-import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
+import {
+  chooseEventClassification,
+  runLifecycleAction,
+  signInAsAdmin,
+} from "@ds/e2e/admin-events";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -152,7 +156,7 @@ test.describe("#1593 — a stale lifecycle command in the live admin", () => {
     await other.close();
 
     // ── Tab A fires the command it was offered, on the spent validator. ────
-    await page.getByTestId("action-publish").click();
+    await runLifecycleAction(page, "action-publish");
 
     const alert = page.getByTestId("transition-error");
     await expect(alert).toBeVisible({ timeout: 20_000 });
@@ -188,7 +192,7 @@ test.describe("#1593 — a stale lifecycle command in the live admin", () => {
     // ── The recovery this fix exists for: the screen re-read the event by
     //    itself, so the SAME click now carries a fresh validator and succeeds.
     //    No reload happens here — that is the assertion. ────────────────────
-    await page.getByTestId("action-publish").click();
+    await runLifecycleAction(page, "action-publish");
     await expect(page.getByTestId("state-published")).toBeVisible({
       timeout: 20_000,
     });
@@ -196,7 +200,7 @@ test.describe("#1593 — a stale lifecycle command in the live admin", () => {
     await shot(page, "interaction-3-retry-succeeded-desktop-light");
   });
 
-  test("#1593: a domain refusal on a stale screen also re-reads the event, so the page stops lying about the state (owner Stage-B finding)", async ({
+  test("007 EARS-16: a confirmed transition the server refuses ends the inline confirmation, and the domain refusal on a stale screen also re-reads the event, so the page stops lying about the state (owner Stage-B finding)", async ({
     page,
     context,
   }) => {
@@ -221,7 +225,7 @@ test.describe("#1593 — a stale lifecycle command in the live admin", () => {
     await other.setViewportSize(WIDE);
     await other.goto(`/events/${eventId}`);
     await expect(other.getByTestId("action-publish")).toBeVisible();
-    await other.getByTestId("action-publish").click();
+    await runLifecycleAction(other, "action-publish");
     await expect(other.getByTestId("state-published")).toBeVisible({
       timeout: 20_000,
     });
@@ -231,7 +235,7 @@ test.describe("#1593 — a stale lifecycle command in the live admin", () => {
     //    the transition IS illegal — but the screen must re-read the event:
     //    before the fix it kept showing «черновик» with a publish button that
     //    could never work, a dead end the operator could only F5 out of. ─────
-    await page.getByTestId("action-publish").click();
+    await runLifecycleAction(page, "action-publish");
 
     const alert = page.getByTestId("transition-error");
     await expect(alert).toBeVisible({ timeout: 20_000 });

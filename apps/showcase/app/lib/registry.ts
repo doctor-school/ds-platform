@@ -149,6 +149,8 @@ export const SHOWCASE_REGISTRY: ShowcaseEntry[] = [
   { id: "DataTable", section: "blocks" },
   { id: "Pagination", section: "blocks" },
   { id: "EmptyState", section: "blocks" },
+  // 007 EARS-15 (#1749) — the generic lifecycle graph.
+  { id: "LifecycleStepper", section: "blocks" },
   // 028 EARS-7/11 (#1966) — the shared legal-document reading surface
   //    (document.dc.html): ToC aside, «обновлено» chip, loading/error/not-found.
   { id: "legal-document", section: "blocks" },

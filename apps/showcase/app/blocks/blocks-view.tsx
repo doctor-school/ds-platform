@@ -23,6 +23,7 @@ import {
   DayAgenda,
   EmailConfirmCard,
   EmptyState,
+  LifecycleStepper,
   FeedCard,
   FeedCardSkeleton,
   FeedRail,
@@ -2826,6 +2827,75 @@ const EMPTY_STATE_PROPS: PropRow[] = [
   },
 ];
 
+const LIFECYCLE_STEPS = [
+  { key: "draft", label: "Черновик", description: "Видно только в админке." },
+  {
+    key: "published",
+    label: "Опубликовано",
+    description: "Врачи видят анонс и могут записаться.",
+  },
+  {
+    key: "live",
+    label: "В эфире",
+    description: "Записавшиеся врачи смотрят трансляцию в комнате.",
+  },
+  {
+    key: "ended",
+    label: "Завершено",
+    description: "Комната закрыта, записаться нельзя.",
+  },
+  { key: "hidden", label: "Скрыто", description: "Нет ни в одном списке." },
+];
+
+const LIFECYCLE_PAIR = [
+  { key: "hidden", label: "Скрыто", description: "Нет ни в одном списке." },
+  {
+    key: "in_archive",
+    label: "Архивировано",
+    description: "Виден среди прошедших.",
+  },
+];
+
+function LifecycleStepperSection() {
+  return (
+    <BlockSection
+      title="LifecycleStepper"
+      exportsLine="LifecycleStepper — props: label · steps ({ key · label · description? }) · currentKey · variant (linear | pair)"
+    >
+      <p className="text-sm text-muted-foreground">
+        A closed state machine drawn in order, every state with its meaning
+        under its name: the states already passed carry a done mark, the current
+        one is emphasised, the rest are muted. Side by side from md up, a
+        vertical list below. A two-way pair has no history, so nothing in it is
+        ever marked done.
+      </p>
+      <SubRow label="State matrix">
+        <div className="grid gap-6">
+          <StateCase label='variant="linear"' note="current = live">
+            <Canvas>
+              <LifecycleStepper
+                label="Жизненный цикл"
+                steps={LIFECYCLE_STEPS}
+                currentKey="live"
+              />
+            </Canvas>
+          </StateCase>
+          <StateCase label='variant="pair"' note="current = in_archive">
+            <Canvas>
+              <LifecycleStepper
+                label="Жизненный цикл"
+                steps={LIFECYCLE_PAIR}
+                currentKey="in_archive"
+                variant="pair"
+              />
+            </Canvas>
+          </StateCase>
+        </div>
+      </SubRow>
+    </BlockSection>
+  );
+}
+
 function EmptyStateSection() {
   return (
     <BlockSection
@@ -5106,6 +5176,7 @@ export function BlocksView({ legalDocument, legalOthers }: BlocksViewProps) {
       <DataTableSection />
       <PaginationSection />
       <EmptyStateSection />
+      <LifecycleStepperSection />
       <EventListSection />
       <EventPageSection />
       <LiveEventStripSection />

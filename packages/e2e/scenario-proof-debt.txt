@@ -595,6 +595,17 @@
 034 | The page works on a phone | #4240
 034 | The request cannot be sent without the consent | #4240
 034 | «Следующий шаг» leads to the projects | #4239
+043 | A migrated doctor signs in with the e-mail code | #4373
+043 | A row with no e-mail is not imported, even with a phone | #4361
+043 | Addresses equal up to letter case become one account | #4360
+043 | An existing DS Platform account wins | #4363
+043 | An identity provider outage stops the run safely | #4371
+043 | Cutover re-run takes only new and changed people | #4370
+043 | Dry run writes nothing and reports the same counts | #4362
+043 | First run creates one password-less account per person | #4362
+043 | Migrated people stay out of the sponsor presence export until they consent | #4374
+043 | Phones and additional contacts are contact data, never identifiers | #4368
+043 | Unmapped specialty and unavailable photo are counted, not guessed | #4366
 044 | A registration with no answers payload is never marked
 044 | A signed-in doctor registers from the platform feed
 044 | An email the platform already knows is attached, not rewritten and not disclosed

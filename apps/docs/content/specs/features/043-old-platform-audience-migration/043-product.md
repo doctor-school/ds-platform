@@ -70,7 +70,7 @@ lang: en
 
 - **E-mail already on DS Platform (US-4)** — the existing account wins; old data fills only its empty fields; no second account, no message.
 - **Additional e-mail equals someone's primary (US-3)** — it is stored as a contact on its own profile and never signs anyone in.
-- **Shared phone** — a number found on several people, or already taken here, is not carried; the person arrives without a phone.
+- **Shared phone** — a number found on several people, or already held by an account here, is still carried: every phone is stored as contact data in `user_contacts` and is never a sign-in identifier, so a shared number is not a conflict.
 - **No primary e-mail** — 38 old-platform rows have neither an e-mail nor a phone; see open questions.
 
 ## Product acceptance criteria

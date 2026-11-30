@@ -28,6 +28,7 @@ import { CongressModule } from "./congress/congress.module.js";
 import { StaffAccessModule } from "./staff-access/staff-access.module.js";
 import { LearningModule } from "./learning/learning.module.js";
 import { ApplicationsModule } from "./applications/applications.module.js";
+import { OldPlatformImportModule } from "./old-platform-import/old-platform-import.module.js";
 import { PointsModule } from "./points/points.module.js";
 @Module({
   imports: [
@@ -105,6 +106,7 @@ import { PointsModule } from "./points/points.module.js";
     // path; records its completions through the 025 PointsEngine above.
     LearningModule,
     ApplicationsModule,
+    OldPlatformImportModule,
     HealthModule,
     ReadinessModule,
   ],

@@ -44,8 +44,8 @@ sequenceDiagram
   participant DB as Postgres
   participant S3 as Object storage
   Op->>CLI: --source dir [--dry-run]
-  CLI->>Imp: run(dir, dryRun)
-  Imp->>Imp: read + validate CSVs (EARS-1)
+  CLI->>CLI: read + validate the exports (EARS-1); a refusal exits 1 before the app context opens
+  CLI->>Imp: run(exports, dryRun)
   Imp->>Imp: join (EARS-2), key + merge (EARS-3), skip (EARS-4)
   Imp->>DB: read old_platform_people, users (email), specialties
   Imp->>Imp: plan per person: create / fill / unchanged (EARS-5, 6, 13)
@@ -179,7 +179,9 @@ One JSON object on stdout, validated by `OldPlatformImportReportSchema`:
     "bubbleUsers": 0,
     "webUsers": 0,
     "additionalEmails": 0,
-    "additionalPhones": 0
+    "additionalPhones": 0,
+    "bubbleSpecialties": 0,
+    "directualSpecialities": 0
   },
   "joined": { "byBubbleId": 0, "byEmail": 0, "webUserOnly": 0 },
   "union": 0,

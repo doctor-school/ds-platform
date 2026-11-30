@@ -1,0 +1,4 @@
+﻿id;bubble_id;email;lastName;firstName;positions
+w-0001;1700000000000x000000000000000001;synthetic.one@example.test;Синтетиков;Тест;"Строка один
+строка два"
+w-0002;;synthetic.three@example.test;Третий;Тест;

@@ -14,8 +14,9 @@ import { defineConfig, devices } from "@playwright/test";
  * storefront entries. The home spec answers its feed, session and profile reads
  * in the browser, the auth spec mocks its mount-time BFF read, and the entry
  * spec runs against the internal-API double. So this tier remains hermetic: no
- * Postgres / Zitadel / Mailpit / API. The showcase `playwright-axe` gate covers DS primitives; this
- * tier covers the composed product pages that primitives cannot assert.
+ * Postgres / Zitadel / Mailpit / API. The showcase `playwright-axe` gate
+ * covers DS primitives; this tier covers the composed product pages that
+ * primitives cannot assert.
  *
  * Run locally (after `pnpm --filter @ds/portal build`):
  *   pnpm --filter @ds/portal test:e2e:ci

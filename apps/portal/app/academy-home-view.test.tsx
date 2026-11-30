@@ -17,7 +17,7 @@ vi.mock("./materials-feed-section", () => ({
 import { EventsFeed } from "@ds/events-storefront/feed";
 
 import { ACADEMY_EVENTS_STOREFRONT } from "../lib/events-storefront.host-config";
-import { AcademyHomeFooter, AcademyHomeView } from "./academy-home-view";
+import { AcademyHomeView } from "./academy-home-view";
 import { retryAcademyEventsBlock } from "./webinars/retry-block-action";
 
 type Counts = {
@@ -365,7 +365,7 @@ describe("029 V-3 — the Academy home composition", () => {
   });
 });
 
-describe("029 V-2 — the canvas casts and the footer index", () => {
+describe("029 V-2 — the canvas casts", () => {
   it("029 EARS-2: the «Экспертам» hero card casts in the hero-card tone, not the blue elevation", async () => {
     stubPlatform(BACKGROUND);
     const { container } = await renderHome();
@@ -382,27 +382,5 @@ describe("029 V-2 — the canvas casts and the footer index", () => {
 
     expect(investors!.classList).toContain("layout:shadow-panel");
     expect(investors!.className).not.toMatch(/(^|\s)(layout:)?shadow-lg(\s|$)/);
-  });
-
-  it("029 EARS-1: every footer anchor leads to a section on the home", async () => {
-    stubPlatform(BACKGROUND);
-    const tree = await resolveServer(<>{AcademyHomeView()}</>);
-    const { container } = render(
-      <>
-        {tree}
-        <AcademyHomeFooter />
-      </>,
-    );
-    const nav = container.querySelector(
-      'nav[aria-label="Навигация в подвале"]',
-    );
-    const anchors = Array.from(nav!.querySelectorAll("a")).map((link) =>
-      link.getAttribute("href"),
-    );
-
-    expect(anchors).toEqual(["#events", "#experts", "#investors"]);
-    for (const anchor of anchors) {
-      expect(container.querySelector(anchor!)).not.toBeNull();
-    }
   });
 });

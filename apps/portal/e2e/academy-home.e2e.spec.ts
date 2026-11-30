@@ -52,7 +52,9 @@ test.describe("Academy home at /", () => {
         const results = await new AxeBuilder({ page })
           .options({ rules: MAIN_LANDMARK_RULES })
           .withTags(WCAG_TAGS)
-          .exclude('[data-testid="academy-footer-wordmark"]')
+          // #2180 — the storefront footer's giant wordmark is aria-hidden
+          // decoration at the canvas-drawn alpha (the shell axe scans' leaf).
+          .exclude('[data-testid="footer-giant"]')
           // #2189 — the shared shell's BBM topbar (#2180) keeps its
           // owner-accepted canvas contrast; leaf-scoped, every interactive
           // shell control stays IN the scan.
@@ -395,7 +397,7 @@ test.describe("Academy home at /", () => {
     await expect(page.getByTestId("storefront-logo")).toBeVisible();
     await expect(page.locator("header")).toHaveCount(1);
   });
-  test("#2664: the @footer slot mounts the home footer on / only — a soft navigation away drops it", async ({
+  test("029 EARS-1: / closes with the storefront footer — one top-level contentinfo — and keeps it on a soft navigation away", async ({
     page,
   }) => {
     await page.route("**/v1/auth/session", (route) =>
@@ -406,11 +408,13 @@ test.describe("Academy home at /", () => {
     );
 
     await page.goto("/");
-    await expect(page.getByTestId("academy-footer-wordmark")).toHaveCount(1);
+    const footer = page.getByTestId("storefront-footer");
+    await expect(footer).toBeVisible();
+    await expect(footer.getByText("Разделы")).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toHaveCount(1);
 
-    // A client-side navigation keeps the root layout mounted; an unmatched
-    // parallel slot would keep its previous content, so the slot's catch-all
-    // must replace the home footer with nothing.
+    // A client-side navigation keeps the root layout mounted; the same one
+    // storefront footer closes the next route.
     // The header's first nav item is a router link (a soft navigation); the
     // guest «Войти» is a document link to the sign-in entry (003 EARS-61,
     // #3172), so it cannot be the probe.
@@ -431,6 +435,7 @@ test.describe("Academy home at /", () => {
       ),
       "the navigation was client-side (the document survived)",
     ).toBe(true);
-    await expect(page.getByTestId("academy-footer-wordmark")).toHaveCount(0);
+    await expect(page.getByTestId("storefront-footer")).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toHaveCount(1);
   });
 });

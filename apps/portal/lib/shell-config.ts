@@ -73,9 +73,8 @@ export const ROOM_SHELL_PATHS = ["/webinars/*/room"] as const;
  * The routes that carry their OWN chrome: the webinar room mounts
  * `room-header`. The four door paths keep the chrome: their forms live on the
  * sign-in host (003 EARS-61), and the one page they render here is the
- * refusal page, drawn inside the storefront shell (003 EARS-72). Named once
- * so the header's list and the footer's (which adds `/` — see below)
- * cannot drift.
+ * refusal page, drawn inside the storefront shell (003 EARS-72). The header
+ * and the footer share this one list, the Academy home at `/` included.
  */
 const HIDDEN_ON_PATHS = [...ROOM_SHELL_PATHS] as const;
 
@@ -142,21 +141,6 @@ export function academyShellConfig(
       },
       note: [t("footerNoteBrand"), t("footerNoteCopyright")],
       giant: { text: t("footerGiant"), fontSize: "min(8.76cqw,150px)" },
-
-      /**
-       * The chrome-wide list PLUS the academy home. `/` mounts the shared
-       * header like every other route (#1877), but the home still has its own
-       * `<footer>` (mounted by the root layout's `@footer` slot, #2664) — a
-       * page-local section index (`#events`, `#experts`, `#investors`),
-       * the «Врачи учат врачей ·
-       * 2026» tagline and its own `Doctor.School` wordmark — none of which the
-       * shared footer carries. Mounting both gives `/` two `contentinfo`
-       * landmarks; dropping the home's own footer would drop that content.
-       * Until the two footers are reconciled as one (epic #2020 owns the
-       * de-duplication, and the delta is an owner-facing copy decision), the
-       * shared footer stands down on `/` alone.
-       */
-      hiddenOnPaths: [...HIDDEN_ON_PATHS, "/"],
     },
 
     hiddenOnPaths: [...HIDDEN_ON_PATHS],

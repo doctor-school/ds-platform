@@ -1,8 +1,6 @@
-import Image from "next/image";
 import NextLink from "next/link";
 import { Button } from "@ds/design-system/button";
 import { Container } from "@ds/design-system/container";
-import { Link } from "@ds/design-system/link";
 import { EventsFeed } from "@ds/events-storefront/feed";
 import type { PublicProjectCatalog } from "@ds/schemas";
 
@@ -17,7 +15,6 @@ import {
 } from "./academy-home-counts";
 import { MaterialsFeedSection } from "./materials-feed-section";
 import { retryAcademyEventsBlock } from "./webinars/retry-block-action";
-import styles from "./academy-home.module.css";
 
 /**
  * Feature 029 — the Academy home (`academy.doctor.school/`), built from the
@@ -205,10 +202,9 @@ function WhoSection() {
 function EventsSection() {
   return (
     <section
-      id="events"
       data-academy-section="events"
       aria-labelledby="academy-events-heading"
-      className="mt-section-sm scroll-mt-24 layout:mt-section"
+      className="mt-section-sm layout:mt-section"
     >
       <Container>
         <div className="mb-4 border-t-2 border-border pt-4">
@@ -244,9 +240,8 @@ function PersonaSection() {
       <Container>
         <div className="flex flex-col gap-4 layout:grid layout:grid-cols-2 layout:items-stretch layout:gap-7">
           <div
-            id="experts"
             data-persona="experts"
-            className={`flex scroll-mt-24 flex-col ${SOLID_PANEL}`}
+            className={`flex flex-col ${SOLID_PANEL}`}
           >
             <p className={`mb-3 ${KICKER}`}>Экспертам</p>
             <h3 className={`${PERSONA_HEADING} text-foreground`}>
@@ -264,9 +259,8 @@ function PersonaSection() {
             </Button>
           </div>
           <div
-            id="investors"
             data-persona="investors"
-            className="-mx-4 flex scroll-mt-24 flex-col bg-primary-surface px-4 py-6 layout:mx-0 layout:border-2 layout:border-border layout:p-8 layout:shadow-panel"
+            className="-mx-4 flex flex-col bg-primary-surface px-4 py-6 layout:mx-0 layout:border-2 layout:border-border layout:p-8 layout:shadow-panel"
           >
             <p className="mb-3 text-pill font-extrabold uppercase tracking-eyebrow text-primary-surface-soft">
               Инвесторам
@@ -290,62 +284,6 @@ function PersonaSection() {
         </div>
       </Container>
     </section>
-  );
-}
-
-/**
- * The Academy home's own footer (feature 013): the page-local section index,
- * the brand line and the giant wordmark.
- *
- * #2664 — the page does NOT render it: the root layout's `@footer`
- * parallel-route slot mounts it on `/` only, AFTER the layout's `<main>`, so it
- * is the page's top-level `contentinfo` landmark (inside `<main>` a `<footer>`
- * is no landmark). Every other route's slot renders nothing; the shared
- * storefront footer stands down on `/` (`academyShellConfig`).
- *
- * The index names only sections the 029 home mounts; «Проекты» → `#projects`
- * returns with the 030 projects block, which carries that id (#3506).
- */
-export function AcademyHomeFooter() {
-  return (
-    <footer>
-      <Container className="flex flex-wrap items-center justify-between gap-5 border-t-2 border-border py-8">
-        <Image
-          src="/brand/logo.svg"
-          alt="Doctor.School"
-          width={500}
-          height={164}
-          className={`${styles.footerLogoColor} h-6 w-auto`}
-        />
-        <Image
-          src="/brand/logo-white.svg"
-          alt=""
-          aria-hidden="true"
-          width={500}
-          height={164}
-          className={`${styles.footerLogoWhite} h-6 w-auto`}
-        />
-        <nav
-          aria-label="Навигация в подвале"
-          className="flex flex-wrap gap-5 text-caption"
-        >
-          <Link href="#events">Эфиры</Link>
-          <Link href="#experts">Эксперты</Link>
-          <Link href="#investors">Партнёрство</Link>
-        </nav>
-        <p className="text-caption font-semibold text-faint">
-          Врачи учат врачей · 2026
-        </p>
-      </Container>
-      <div aria-hidden="true" className="overflow-hidden pt-4 layout:pt-9">
-        <p
-          data-testid="academy-footer-wordmark"
-          className="origin-bottom translate-y-2 scale-95 select-none whitespace-nowrap text-center text-6xl font-extrabold leading-none tracking-tighter text-hairline layout:translate-y-4 layout:scale-150 layout:text-9xl"
-        >
-          Doctor.School
-        </p>
-      </div>
-    </footer>
   );
 }
 

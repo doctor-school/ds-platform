@@ -1470,7 +1470,7 @@
         ],
         [
           "Academy home at /",
-          "#2664: the @footer slot mounts the home footer on / only — a soft navigation away drops it"
+          "029 EARS-1: / closes with the storefront footer — one top-level contentinfo — and keeps it on a soft navigation away"
         ]
       ]
     },

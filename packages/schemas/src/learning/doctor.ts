@@ -8,6 +8,7 @@ import {
 } from "./settings.js";
 import {
   LearningDocumentKindSchema,
+  LearningQuestionFormatSchema,
   LearningSchoolFactSchema,
 } from "./structure.js";
 
@@ -417,30 +418,105 @@ export type RecordLearningFactResponse = z.infer<
 
 // ── Attempts (EARS-18) ──────────────────────────────────────────────────────
 
+/** A served option, item, left or right: an id opaque to the attempt (EARS-33) and its text. */
+const ServedEntrySchema = z.strictObject({ id: z.uuid(), text: z.string() });
+const attemptQuestionBase = {
+  /** The question's id; every id below it is opaque, minted at the attempt's start. */
+  id: z.uuid(),
+  context: z.string().nullable(),
+  text: z.string(),
+};
+
+/**
+ * EARS-33 — one drawn question with only what answering needs: no correct
+ * flag, no truth value, no correct order or pairing, no explanation.
+ */
+export const LearningAttemptQuestionSchema = z.discriminatedUnion("format", [
+  z.strictObject({
+    format: z.enum(["choice", "multi"]),
+    ...attemptQuestionBase,
+    /** In the author's order. */
+    options: z.array(ServedEntrySchema),
+  }),
+  z.strictObject({
+    format: z.literal("image-choice"),
+    ...attemptQuestionBase,
+    /** A short-lived signed URL with the image's alt text. */
+    image: z.strictObject({ url: z.string(), alt: z.string() }),
+    options: z.array(ServedEntrySchema),
+  }),
+  z.strictObject({ format: z.literal("statement"), ...attemptQuestionBase }),
+  z.strictObject({
+    format: z.literal("order"),
+    ...attemptQuestionBase,
+    /** Server-shuffled, never in the correct order. */
+    items: z.array(ServedEntrySchema),
+  }),
+  z.strictObject({
+    format: z.literal("match"),
+    ...attemptQuestionBase,
+    /** In the author's order. */
+    lefts: z.array(ServedEntrySchema),
+    /** Server-shuffled. */
+    rights: z.array(ServedEntrySchema),
+  }),
+]);
+export type LearningAttemptQuestion = z.infer<
+  typeof LearningAttemptQuestionSchema
+>;
+
 /** An attempt's questions — never the correct answers. */
 export const LearningAttemptSchema = z.strictObject({
   attemptId: z.uuid(),
   testId: z.uuid(),
-  questions: z.array(
-    z.strictObject({
-      id: z.uuid(),
-      text: z.string(),
-      options: z.array(z.strictObject({ id: z.uuid(), text: z.string() })),
-    }),
-  ),
+  questions: z.array(LearningAttemptQuestionSchema),
 });
 export type LearningAttempt = z.infer<typeof LearningAttemptSchema>;
 
+/**
+ * EARS-33 — an answer in its question's shape, in served ids: one option
+ * (`choice`, `image-choice`), a set of options (`multi`, empty = unanswered),
+ * a boolean (`statement`), every item in sequence (`order`) or left → right
+ * (`match`). Exactly one key, the one of the question's format.
+ */
+export const LearningAnswerValueSchema = z.strictObject({
+  optionId: z.uuid().optional(),
+  optionIds: z.array(z.uuid()).max(10).optional(),
+  value: z.boolean().optional(),
+  itemIds: z.array(z.uuid()).max(10).optional(),
+  pairs: z.record(z.uuid(), z.uuid()).optional(),
+});
+export type LearningAnswerValue = z.infer<typeof LearningAnswerValueSchema>;
+
 export const SubmitLearningAttemptRequestSchema = z.strictObject({
   answers: z
-    .array(z.strictObject({ questionId: z.uuid(), optionId: z.uuid() }))
+    .array(LearningAnswerValueSchema.extend({ questionId: z.uuid() }))
     .max(200),
 });
 export type SubmitLearningAttemptRequest = z.infer<
   typeof SubmitLearningAttemptRequestSchema
 >;
 
+/** EARS-19 — one asked question in the result, right or wrong, with the answers in served ids. */
+export const LearningAttemptResultQuestionSchema = z.strictObject({
+  questionId: z.uuid(),
+  format: LearningQuestionFormatSchema,
+  right: z.boolean(),
+  /** The doctor's answer as submitted; null = unanswered. */
+  answer: LearningAnswerValueSchema.nullable(),
+  correctAnswer: LearningAnswerValueSchema,
+  /** The question's explanation where the composition sets one. */
+  explanation: z.string().nullable(),
+  /** The corrective step offered after a wrong answer; null when right or none is set. */
+  correctiveStepId: z.uuid().nullable(),
+});
+export type LearningAttemptResultQuestion = z.infer<
+  typeof LearningAttemptResultQuestionSchema
+>;
+
 export const LearningAttemptResultSchema = z.strictObject({
+  /** EARS-19 — every asked question, in the order served. */
+  questions: z.array(LearningAttemptResultQuestionSchema),
   score: z.number().int().min(0).max(100),
   threshold: z.number().int(),
   passed: z.boolean(),

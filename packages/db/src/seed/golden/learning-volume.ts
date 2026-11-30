@@ -37,6 +37,8 @@ import type {
   learningLessons,
   learningModules,
   learningOptions,
+  learningQuestionItems,
+  learningQuestionPairs,
   learningQuestions,
   learningSchools,
   learningSteps,
@@ -315,6 +317,8 @@ export interface GoldenLearningVolume {
   learningTests: (typeof learningTests.$inferInsert)[];
   learningQuestions: (typeof learningQuestions.$inferInsert)[];
   learningOptions: (typeof learningOptions.$inferInsert)[];
+  learningQuestionItems: (typeof learningQuestionItems.$inferInsert)[];
+  learningQuestionPairs: (typeof learningQuestionPairs.$inferInsert)[];
   learningOwnRuleLayers: GoldenLearningOwnLayer[];
   learningFacts: (typeof learningFacts.$inferInsert)[];
   /** #4012 — the submitted attempts and the projection of the long paths' results. */
@@ -343,6 +347,8 @@ export function buildGoldenLearningVolume(
     learningTests: [],
     learningQuestions: [],
     learningOptions: [],
+    learningQuestionItems: [],
+    learningQuestionPairs: [],
     learningOwnRuleLayers: [],
     learningFacts: [],
     learningAttempts: [],
@@ -527,6 +533,8 @@ export function buildGoldenLearningVolume(
   out.learningTests.push(...path.learningTests);
   out.learningQuestions.push(...path.learningQuestions);
   out.learningOptions.push(...path.learningOptions);
+  out.learningQuestionItems.push(...path.learningQuestionItems);
+  out.learningQuestionPairs.push(...path.learningQuestionPairs);
   path.ownLayerCourseIds.forEach((courseId, c) => {
     // #4012 — a 50 % pass mark, so a raise to 80 % re-judges results.
     const values = {

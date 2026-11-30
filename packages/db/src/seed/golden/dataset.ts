@@ -176,6 +176,8 @@ export interface GoldenDataset {
   learningTests: GoldenLearning["learningTests"];
   learningQuestions: GoldenLearning["learningQuestions"];
   learningOptions: GoldenLearning["learningOptions"];
+  learningQuestionItems: GoldenLearningVolume["learningQuestionItems"];
+  learningQuestionPairs: GoldenLearningVolume["learningQuestionPairs"];
   learningRuleLayers: (GoldenLearningPresetLayer | GoldenLearningOwnLayer)[];
   learningFacts: GoldenLearningVolume["learningFacts"];
   /** #4012 — the long paths' submitted attempts and their status projection. */
@@ -1080,6 +1082,8 @@ function mergeGoldenLearning(
   | "learningTests"
   | "learningQuestions"
   | "learningOptions"
+  | "learningQuestionItems"
+  | "learningQuestionPairs"
   | "learningRuleLayers"
   | "learningFacts"
   | "learningAttempts"
@@ -1099,6 +1103,8 @@ function mergeGoldenLearning(
       ...volume.learningQuestions,
     ],
     learningOptions: [...course.learningOptions, ...volume.learningOptions],
+    learningQuestionItems: volume.learningQuestionItems,
+    learningQuestionPairs: volume.learningQuestionPairs,
     learningRuleLayers: [
       ...course.learningRuleLayers,
       ...volume.learningOwnRuleLayers,

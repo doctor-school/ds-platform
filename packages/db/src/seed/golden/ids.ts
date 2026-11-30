@@ -109,6 +109,9 @@ export const GOLDEN_GROUP = Object.freeze({
   // 033 (#4030) — the admin «Заявки» queue and its team notes.
   applications: 0x0026,
   applicationNotes: 0x0027,
+  // 024 EARS-32 (#4272) — the `order` items and `match` pairs of the long paths.
+  learningQuestionItems: 0x0028,
+  learningQuestionPairs: 0x0029,
 });
 
 /**

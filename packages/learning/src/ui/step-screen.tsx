@@ -661,7 +661,8 @@ function TestBody({ body, onChanged, statusReason }: { body: Body<"test">; onCha
       <div className="text-sm font-bold tabular-nums text-faint">{C.question(q + 1, attempt.questions.length)}</div>
       <div className="text-lg font-extrabold leading-snug">{question.text}</div>
       <div role="radiogroup" aria-label={C.optionsLabel} className="flex flex-col gap-2">
-        {question.options.map((o) => {
+        {/* #4272 — the other formats' controls land with the storefront slice. */}
+        {("options" in question ? question.options : []).map((o) => {
           const on = chosen === o.id;
           return (
             <div

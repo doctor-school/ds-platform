@@ -7,6 +7,8 @@ import {
   learningModules,
   learningOptions,
   learningPresets,
+  learningQuestionItems,
+  learningQuestionPairs,
   learningQuestions,
   learningRuleLayers,
   learningSchools,
@@ -41,6 +43,7 @@ import {
   type LearningScopeRules,
   type LearningSettingValues,
   type LearningStepAdmin,
+  type LearningTestQuestionAdmin,
   type UpdateLearningCourseRequest,
   type UpdateLearningLessonRequest,
   type UpdateLearningModuleRequest,
@@ -60,6 +63,7 @@ import {
   elementType,
   type LearningMediaDef,
 } from "../catalog/element-types.js";
+import { formatOf, questionFormat } from "../catalog/question-formats.js";
 import {
   LEARNING_PLATFORM_SCOPE_ID,
   type LearningScopePath,
@@ -946,6 +950,15 @@ export class LearningAdminService {
           (id) => steps.find((s) => s.id === id)?.mediaRef != null,
           (id) => steps.find((s) => s.id === id)?.embedRef != null,
         );
+        // EARS-4 / EARS-32 — every `image-choice` question's image with its alt text.
+        for (const [i, s] of steps.entries()) {
+          if (s.type !== "test") continue;
+          for (const qi of await this.imagelessQuestions(tx, s.id))
+            issues.push({
+              path: `steps.${i}.payload.questions.${qi}.image`,
+              message: "upload the question's image with its alt text",
+            });
+        }
         if (issues.length > 0)
           throw new LearningServerError(
             "PUBLISH_REQUIREMENTS_NOT_MET",
@@ -1111,6 +1124,69 @@ export class LearningAdminService {
     const media = elementType(owner.step.type)?.media;
     if (!media) throw fieldError("file", "this step type carries no file");
     return { step: owner.step, media };
+  }
+
+  /**
+   * EARS-32 — the image slot of a live `image-choice` question of a draft
+   * lesson, read before the host stores the upload; `setQuestionMedia`
+   * re-checks under lock. The test step's version guards the write.
+   */
+  async questionMediaRuleOf(
+    questionId: string,
+  ): Promise<{ testId: string; media: LearningMediaDef }> {
+    const [question] = await this.deps.db
+      .select()
+      .from(learningQuestions)
+      .where(eq(learningQuestions.id, questionId));
+    if (!question || question.removedAt) throw notFound("question");
+    const owner = await courseOfStep(this.deps.db, question.testId);
+    if (!owner || owner.step.removedAt) throw notFound("question");
+    if (owner.lesson.state === "published")
+      throw new LearningServerError("INVALID_TRANSITION", PUBLISHED_READ_ONLY);
+    const media = questionFormat(question.format).image;
+    if (!media)
+      throw fieldError("file", "this question format carries no image");
+    return { testId: question.testId, media };
+  }
+
+  /**
+   * EARS-32 — attach the uploaded 012 image and its alt text to an
+   * `image-choice` question (after the question's save; required at publish,
+   * EARS-4). The write bumps the test step's version; `onReleased` enqueues
+   * the replaced object's cleanup in this same transaction.
+   */
+  async setQuestionMedia(
+    questionId: string,
+    media: { ref: string; alt: string },
+    expectedVersion: number,
+    onReleased: (tx: LearningTx, objectKey: string) => Promise<void>,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningStepAdmin>> {
+    return this.deps.transaction(async (tx) => {
+      const [question] = await tx
+        .select()
+        .from(learningQuestions)
+        .where(eq(learningQuestions.id, questionId));
+      if (!question || question.removedAt) throw notFound("question");
+      const current = await this.lockStep(tx, question.testId, expectedVersion);
+      const [locked] = await tx
+        .select()
+        .from(learningQuestions)
+        .where(eq(learningQuestions.id, questionId))
+        .for("update");
+      if (!locked || locked.removedAt) throw notFound("question");
+      if (!questionFormat(locked.format).image)
+        throw fieldError("file", "this question format carries no image");
+      await tx
+        .update(learningQuestions)
+        .set({ mediaRef: media.ref, mediaAlt: media.alt })
+        .where(eq(learningQuestions.id, questionId));
+      const row = await this.bumpStep(tx, current, {});
+      // The cleanup worker re-checks every registered reference before deleting.
+      if (locked.mediaRef && locked.mediaRef !== media.ref)
+        await onReleased(tx, locked.mediaRef);
+      return this.finishStep(tx, row, complete);
+    });
   }
 
   /**
@@ -1832,7 +1908,13 @@ export class LearningAdminService {
     replace: boolean,
   ): Promise<void> {
     const test = LearningTestPayloadSchema.parse(payload);
+    // An `image-choice` question rewritten with its `id` keeps that live
+    // question's uploaded image (EARS-32: the image is uploaded after the save).
+    const keptImages = new Map<string, { ref: string; alt: string | null }>();
     if (replace) {
+      for (const q of await loadQuestions(tx, stepId))
+        if (q.format === "image-choice" && q.mediaRef)
+          keptImages.set(q.id, { ref: q.mediaRef, alt: q.mediaAlt });
       await tx
         .update(learningQuestions)
         .set({ removedAt: new Date() })
@@ -1850,23 +1932,45 @@ export class LearningAdminService {
       await tx.insert(learningTests).values({ stepId, kind: test.kind });
     }
     for (const [qi, q] of test.questions.entries()) {
+      const kept =
+        q.format === "image-choice" && q.id ? keptImages.get(q.id) : undefined;
       const [question] = await tx
         .insert(learningQuestions)
         .values({
           testId: stepId,
           position: qi + 1,
+          format: q.format ?? "choice",
+          context: q.context ?? null,
           text: q.text,
+          statementTrue: q.format === "statement" ? q.statementTrue : null,
+          mediaRef: kept?.ref ?? null,
+          mediaAlt: kept?.alt ?? null,
           correctiveText: q.correctiveText ?? null,
         })
         .returning({ id: learningQuestions.id });
-      await tx.insert(learningOptions).values(
-        q.options.map((o, oi) => ({
-          questionId: question!.id,
-          position: oi + 1,
-          text: o.text,
-          correct: o.correct,
-        })),
-      );
+      const questionId = question!.id;
+      if ("options" in q)
+        await tx.insert(learningOptions).values(
+          q.options.map((o, oi) => ({
+            questionId,
+            position: oi + 1,
+            text: o.text,
+            correct: o.correct,
+          })),
+        );
+      if (q.format === "order")
+        await tx.insert(learningQuestionItems).values(
+          q.items.map((text, ii) => ({ questionId, position: ii + 1, text })),
+        );
+      if (q.format === "match")
+        await tx.insert(learningQuestionPairs).values(
+          q.pairs.map((p, pi) => ({
+            questionId,
+            position: pi + 1,
+            leftText: p.left,
+            rightText: p.right,
+          })),
+        );
     }
   }
 
@@ -1878,12 +1982,42 @@ export class LearningAdminService {
     const questions = await loadQuestions(tx, step.id);
     return {
       kind: (step.payload as Record<string, unknown>)["kind"],
-      questions: questions.map((q) => ({
-        text: q.text,
-        ...(q.correctiveText ? { correctiveText: q.correctiveText } : {}),
-        options: q.options.map((o) => ({ text: o.text, correct: o.correct })),
-      })),
+      questions: questions.map((q) => {
+        const format = formatOf(q);
+        const options = q.options.map((o) => ({
+          text: o.text,
+          correct: o.correct,
+        }));
+        return {
+          format,
+          ...(q.context ? { context: q.context } : {}),
+          text: q.text,
+          ...(q.correctiveText ? { correctiveText: q.correctiveText } : {}),
+          ...(format === "statement"
+            ? { statementTrue: q.statementTrue }
+            : format === "order"
+              ? { items: q.items.map((i) => i.text) }
+              : format === "match"
+                ? {
+                    pairs: q.pairs.map((p) => ({
+                      left: p.leftText,
+                      right: p.rightText,
+                    })),
+                  }
+                : { options }),
+        };
+      }),
     };
+  }
+
+  /** EARS-4 — the positions of a test's `image-choice` questions still missing their image or alt text. */
+  private async imagelessQuestions(
+    tx: LearningTx,
+    stepId: string,
+  ): Promise<number[]> {
+    return (await loadQuestions(tx, stepId)).flatMap((q, qi) =>
+      questionFormat(q.format).image && !(q.mediaRef && q.mediaAlt) ? [qi] : [],
+    );
   }
 
   private async lessonBody(
@@ -1912,16 +2046,51 @@ export class LearningAdminService {
     testId: string,
   ): Promise<LearningStepAdmin["questions"]> {
     const rows = await loadQuestions(db, testId);
-    return rows.map((q) => ({
-      id: q.id,
-      text: q.text,
-      correctiveText: q.correctiveText,
-      options: q.options.map((o) => ({
+    return rows.map((q): LearningTestQuestionAdmin => {
+      const base = {
+        id: q.id,
+        context: q.context,
+        text: q.text,
+        correctiveText: q.correctiveText,
+      };
+      const options = q.options.map((o) => ({
         id: o.id,
         text: o.text,
         correct: o.correct,
-      })),
-    }));
+      }));
+      const format = formatOf(q);
+      switch (format) {
+        case "choice":
+        case "multi":
+          return { format, ...base, options };
+        case "image-choice":
+          return {
+            format,
+            ...base,
+            options,
+            image:
+              q.mediaRef && q.mediaAlt !== null ? { alt: q.mediaAlt } : null,
+          };
+        case "statement":
+          return { format, ...base, statementTrue: q.statementTrue ?? false };
+        case "order":
+          return {
+            format,
+            ...base,
+            items: q.items.map((i) => ({ id: i.id, text: i.text })),
+          };
+        case "match":
+          return {
+            format,
+            ...base,
+            pairs: q.pairs.map((p) => ({
+              id: p.id,
+              left: p.leftText,
+              right: p.rightText,
+            })),
+          };
+      }
+    });
   }
 
   private toStepAdmin(

@@ -7,6 +7,8 @@ import {
   learningModules,
   learningOptions,
   learningPresets,
+  learningQuestionItems,
+  learningQuestionPairs,
   learningQuestions,
   learningRuleChanges,
   learningRuleLayers,
@@ -488,9 +490,29 @@ export async function loadQuestions(db: Handle, testId: string) {
             ),
           )
           .orderBy(asc(learningOptions.position));
+  const ids = questions.map((q) => q.id);
+  const items =
+    ids.length === 0
+      ? []
+      : await db
+          .select()
+          .from(learningQuestionItems)
+          .where(inArray(learningQuestionItems.questionId, ids))
+          .orderBy(asc(learningQuestionItems.position));
+  const pairs =
+    ids.length === 0
+      ? []
+      : await db
+          .select()
+          .from(learningQuestionPairs)
+          .where(inArray(learningQuestionPairs.questionId, ids))
+          .orderBy(asc(learningQuestionPairs.position));
+  // EARS-32 — every format's rows, as the catalog's `StoredQuestion`.
   return questions.map((q) => ({
     ...q,
     options: options.filter((o) => o.questionId === q.id),
+    items: items.filter((i) => i.questionId === q.id),
+    pairs: pairs.filter((p) => p.questionId === q.id),
   }));
 }
 

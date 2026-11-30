@@ -24,6 +24,8 @@ import type {
   learningLessons,
   learningModules,
   learningOptions,
+  learningQuestionItems,
+  learningQuestionPairs,
   learningQuestions,
   learningSchools,
   learningSteps,
@@ -101,6 +103,9 @@ export interface GoldenLearningPathVolume {
   learningTests: (typeof learningTests.$inferInsert)[];
   learningQuestions: (typeof learningQuestions.$inferInsert)[];
   learningOptions: (typeof learningOptions.$inferInsert)[];
+  /** 024 EARS-32 — the `order` items and `match` pairs (`GOLDEN_FORMAT_QUESTIONS`). */
+  learningQuestionItems: (typeof learningQuestionItems.$inferInsert)[];
+  learningQuestionPairs: (typeof learningQuestionPairs.$inferInsert)[];
   /** The course ids whose own layer the caller writes (`GOLDEN_VOLUME_COURSE_RULES`). */
   ownLayerCourseIds: string[];
 }
@@ -143,6 +148,8 @@ export function buildGoldenLearningPathVolume(
     learningTests: [],
     learningQuestions: [],
     learningOptions: [],
+    learningQuestionItems: [],
+    learningQuestionPairs: [],
     ownLayerCourseIds: [],
   };
 
@@ -277,8 +284,91 @@ export function buildGoldenLearningPathVolume(
             });
           });
         });
+        if (c === GOLDEN_FORMAT_COURSE && m >= GOLDEN_FORMAT_FROM_MODULE) {
+          GOLDEN_FORMAT_QUESTIONS.forEach((q, k) => {
+            const qi = GOLDEN_EXIT_QUESTIONS.length + k;
+            const questionOrdinal = stepOrdinal(2) * 10 + qi + 1;
+            const questionId = goldenUuid(
+              GOLDEN_GROUP.learningQuestions,
+              questionOrdinal,
+            );
+            out.learningQuestions.push({
+              id: questionId,
+              testId,
+              position: qi + 1,
+              format: q.format,
+              text: q.text,
+              correctiveText: null,
+              createdAt: created,
+            });
+            if (q.format === "order")
+              q.items.forEach((text, ii) =>
+                out.learningQuestionItems.push({
+                  id: goldenUuid(
+                    GOLDEN_GROUP.learningQuestionItems,
+                    questionOrdinal * 10 + ii + 1,
+                  ),
+                  questionId,
+                  position: ii + 1,
+                  text,
+                  createdAt: created,
+                }),
+              );
+            else
+              q.pairs.forEach(([leftText, rightText], pi) =>
+                out.learningQuestionPairs.push({
+                  id: goldenUuid(
+                    GOLDEN_GROUP.learningQuestionPairs,
+                    questionOrdinal * 10 + pi + 1,
+                  ),
+                  questionId,
+                  position: pi + 1,
+                  leftText,
+                  rightText,
+                  createdAt: created,
+                }),
+              );
+          });
+        }
       }
     }
   });
   return out;
 }
+
+/**
+ * 024 EARS-32 (#4272) — the tail of the 30-module course (module 11 on, past
+ * every seeded result, `learning-results.ts`) closes each lesson's test with an
+ * `order` and a `match` question as well, so a slot serves those formats at
+ * the path's volume.
+ */
+const GOLDEN_FORMAT_COURSE = 1;
+const GOLDEN_FORMAT_FROM_MODULE = 10;
+const GOLDEN_FORMAT_QUESTIONS: readonly (
+  | { format: "order"; text: string; items: readonly string[] }
+  | {
+      format: "match";
+      text: string;
+      pairs: readonly (readonly [string, string])[];
+    }
+)[] = [
+  {
+    format: "order",
+    text: "Расставьте действия при остановке кровообращения по порядку",
+    items: [
+      "Убедиться в безопасности",
+      "Проверить сознание и дыхание",
+      "Вызвать помощь",
+      "Начать компрессии грудной клетки",
+    ],
+  },
+  {
+    format: "match",
+    text: "Сопоставьте препарат и его класс",
+    pairs: [
+      ["Бисопролол", "Бета-адреноблокатор"],
+      ["Амлодипин", "Блокатор кальциевых каналов"],
+      ["Периндоприл", "Ингибитор АПФ"],
+    ],
+  },
+];

@@ -5,8 +5,11 @@ import {
   type LearningCourseRow,
   type LearningStepRow,
 } from "@ds/db";
+import { randomInt, randomUUID } from "node:crypto";
 import type {
+  LearningAnswerValue,
   LearningAttempt,
+  LearningAttemptQuestion,
   LearningAttemptResult,
   LearningCoursePath,
   LearningLessonRead,
@@ -35,6 +38,17 @@ import {
   videoStepTargetSec,
   watchedPercent,
 } from "../catalog/element-types.js";
+import {
+  checkAnswer,
+  correctAnswer,
+  gradeQuestion,
+  legacyPresented,
+  presentQuestion,
+  serveQuestion,
+  type LearningPresentedQuestion,
+  type LearningRandom,
+  type StoredQuestion,
+} from "../catalog/question-formats.js";
 import {
   evaluateCourse,
   type LearningCourseEvaluator,
@@ -822,11 +836,8 @@ export class LearningDoctorService {
       if (open) {
         const byId = new Map(all.map((q) => [q.id, q]));
         const drawnIds = open.questionIds as string[];
-        return toAttempt(
-          open.id,
-          testId,
-          drawnIds.flatMap((id) => byId.get(id) ?? []),
-        );
+        const presented = servedRecord(open.presented, drawnIds, byId);
+        return this.toAttempt(open.id, testId, presented, byId);
       }
       const usage = await this.attemptUsage(tx, personId, testId, e);
       if (usage.attemptsLeft === 0)
@@ -849,17 +860,51 @@ export class LearningDoctorService {
         perAttempt === "all" || perAttempt >= all.length
           ? all
           : shuffle(all).slice(0, perAttempt);
+      // EARS-33 — fresh opaque ids for everything served, kept server-side.
+      const random = this.random();
+      const presented = drawn.map((q) => presentQuestion(q, random));
       const [attempt] = await tx
         .insert(learningAttempts)
         .values({
           personId,
           testId,
           questionIds: drawn.map((q) => q.id),
+          presented,
           startedAt: this.now(),
         })
         .returning({ id: learningAttempts.id });
-      return toAttempt(attempt!.id, testId, drawn);
+      return this.toAttempt(
+        attempt!.id,
+        testId,
+        presented,
+        new Map(drawn.map((q) => [q.id, q])),
+      );
     });
+  }
+
+  private random(): LearningRandom {
+    return this.deps.random ?? CRYPTO_RANDOM;
+  }
+
+  /** EARS-33 — an attempt as the doctor sees it: the served record, no correct answers. */
+  private async toAttempt(
+    attemptId: string,
+    testId: string,
+    presented: LearningPresentedQuestion[],
+    byId: Map<string, StoredQuestion>,
+  ): Promise<LearningAttempt> {
+    const questions: LearningAttemptQuestion[] = [];
+    for (const p of presented) {
+      const q = byId.get(p.questionId);
+      if (!q) continue;
+      let imageUrl: string | null = null;
+      if (p.format === "image-choice") {
+        if (!q.mediaRef) throw notFound("question image");
+        imageUrl = await this.deps.media.signedUrl(q.mediaRef);
+      }
+      questions.push(serveQuestion(q, p, imageUrl));
+    }
+    return { attemptId, testId, questions };
   }
 
   /** EARS-18 — grade on the server, store the attempt as a fact, re-evaluate and project. */
@@ -915,15 +960,65 @@ export class LearningDoctorService {
           allowed.nextAt,
         );
       const questionIds = attempt.questionIds as string[];
-      const questions = (await loadQuestions(tx, attempt.testId)).filter((q) =>
-        questionIds.includes(q.id),
+      const byId = new Map(
+        (await loadQuestions(tx, attempt.testId))
+          .filter((q) => questionIds.includes(q.id))
+          .map((q) => [q.id, q]),
       );
-      const chosen = new Map(
-        input.answers.map((a) => [a.questionId, a.optionId]),
-      );
-      const correct = questions.filter((q) =>
-        q.options.some((o) => o.correct && o.id === chosen.get(q.id)),
-      ).length;
+      // EARS-33 — every id resolves through the served record (an attempt
+      // started before the formats names stored option row ids directly).
+      const presented = servedRecord(attempt.presented, questionIds, byId);
+      const servedOf = new Map(presented.map((p) => [p.questionId, p]));
+      const chosen = new Map<string, LearningAnswerValue>();
+      const issues: { path: string; message: string }[] = [];
+      input.answers.forEach((a, i) => {
+        const { questionId, ...answer } = a;
+        const p = servedOf.get(questionId);
+        if (!p) {
+          issues.push({
+            path: `answers.${i}.questionId`,
+            message: "this question is not in the attempt",
+          });
+          return;
+        }
+        if (chosen.has(questionId)) {
+          issues.push({
+            path: `answers.${i}.questionId`,
+            message: "the question is answered twice",
+          });
+          return;
+        }
+        const bad = checkAnswer(p, answer);
+        if (bad) {
+          issues.push({
+            path: `answers.${i}.${bad}`,
+            message: `not an answer of this ${p.format} question`,
+          });
+          return;
+        }
+        chosen.set(questionId, answer);
+      });
+      if (issues.length > 0)
+        throw new LearningServerError(
+          "LEARNING_ANSWER_INVALID",
+          "an answer does not fit its question",
+          issues,
+        );
+      const graded = presented.map((p) => {
+        const q = byId.get(p.questionId);
+        const answer = chosen.get(p.questionId) ?? null;
+        const right = q ? gradeQuestion(q, p, answer) : false;
+        return {
+          questionId: p.questionId,
+          format: p.format,
+          right,
+          answer,
+          correctAnswer: q ? correctAnswer(q, p) : {},
+          explanation: q?.correctiveText ?? null,
+          correctiveStepId: right ? null : (q?.correctiveStepId ?? null),
+        };
+      });
+      const correct = graded.filter((g) => g.right).length;
       const score =
         questionIds.length === 0
           ? 0
@@ -966,6 +1061,7 @@ export class LearningDoctorService {
       });
       const usage = await this.attemptUsage(tx, personId, attempt.testId, e);
       return {
+        questions: graded,
         score,
         threshold,
         passed: score >= threshold,
@@ -979,21 +1075,27 @@ export class LearningDoctorService {
   }
 }
 
-/** An attempt as the doctor sees it: the drawn questions, no correct answers. */
-function toAttempt(
-  attemptId: string,
-  testId: string,
-  drawn: Awaited<ReturnType<typeof loadQuestions>>,
-): LearningAttempt {
-  return {
-    attemptId,
-    testId,
-    questions: drawn.map((q) => ({
-      id: q.id,
-      text: q.text,
-      options: q.options.map((o) => ({ id: o.id, text: o.text })),
-    })),
-  };
+/** The server's crypto source for served ids and shuffles (EARS-33). */
+const CRYPTO_RANDOM: LearningRandom = {
+  id: () => randomUUID(),
+  int: (maxExclusive) => randomInt(maxExclusive),
+};
+
+/**
+ * EARS-33 — an attempt's served record, in served order. An attempt started
+ * before the formats (`presented` NULL) drew only `choice` questions whose
+ * answers name the stored option row ids: each option stands for itself.
+ */
+function servedRecord(
+  stored: unknown,
+  questionIds: readonly string[],
+  byId: Map<string, StoredQuestion>,
+): LearningPresentedQuestion[] {
+  if (stored != null) return stored as LearningPresentedQuestion[];
+  return questionIds.flatMap((id) => {
+    const q = byId.get(id);
+    return q ? [legacyPresented(q)] : [];
+  });
 }
 
 function shuffle<T>(items: readonly T[]): T[] {

@@ -291,7 +291,19 @@ export const learningQuestions = pgTable(
       .notNull()
       .references(() => learningTests.stepId),
     position: integer("position").notNull(),
+    /** EARS-32 — the question format; NULL (stored before the formats) reads as `choice`. */
+    format: text("format").$type<
+      "choice" | "multi" | "statement" | "order" | "match" | "image-choice"
+    >(),
+    /** EARS-32 — the optional context line above the text. */
+    context: text("context"),
     text: text("text").notNull(),
+    /** `statement` only — the statement's truth value; never reaches a doctor before submission. */
+    statementTrue: boolean("statement_true"),
+    /** `image-choice` only — the 012 media object key of the question image. */
+    mediaRef: text("media_ref"),
+    /** `image-choice` only — the image's alt text, uploaded with it. */
+    mediaAlt: text("media_alt"),
     correctiveStepId: uuid("corrective_step_id").references(
       () => learningSteps.id,
     ),
@@ -320,6 +332,45 @@ export const learningOptions = pgTable(
       .defaultNow(),
   },
   (t) => [index("learning_options_question_idx").on(t.questionId, t.position)],
+);
+
+/** EARS-32 — an `order` question's items; `position` is the correct order. Ownership `doctor`. */
+export const learningQuestionItems = pgTable(
+  "learning_question_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => learningQuestions.id),
+    position: integer("position").notNull(),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("learning_question_items_question_idx").on(t.questionId, t.position),
+  ],
+);
+
+/** EARS-32 — a `match` question's pairs, in the author's order. Ownership `doctor`. */
+export const learningQuestionPairs = pgTable(
+  "learning_question_pairs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => learningQuestions.id),
+    position: integer("position").notNull(),
+    leftText: text("left_text").notNull(),
+    rightText: text("right_text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("learning_question_pairs_question_idx").on(t.questionId, t.position),
+  ],
 );
 
 /** EARS-9 — a preset as data, seeded with three rows by 0065. Ownership `admin-only`. */
@@ -427,6 +478,12 @@ export const learningAttempts = pgTable(
       .notNull()
       .references(() => learningTests.stepId),
     questionIds: jsonb("question_ids").notNull(),
+    /**
+     * EARS-33 — the served record: per drawn question each opaque served id with
+     * the row it stands for, in served order. NULL = started before the formats
+     * (answers name the stored option row ids).
+     */
+    presented: jsonb("presented"),
     startedAt: timestamp("started_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

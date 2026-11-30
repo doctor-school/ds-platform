@@ -3118,6 +3118,8 @@ describe("#4059 golden learning course", () => {
       const options = dataset.learningOptions.filter(
         (o) => o.questionId === q.id,
       );
+      // 024 EARS-32 — an order or match question has items or pairs, no options.
+      if (q.format === "order" || q.format === "match") continue;
       expect(options.filter((o) => o.correct).map((o) => o.text)).toEqual([
         "Верно",
       ]);
@@ -3697,8 +3699,15 @@ describe("#4172 golden long learning paths", () => {
         expect(dataset.learningTests.some((t) => t.stepId === last.id)).toBe(
           true,
         );
+        // Two choice questions each; the 30-module course's tail adds an
+        // order and a match question (024 EARS-32, #4272).
         expect(
-          dataset.learningQuestions.filter((q) => q.testId === last.id),
+          dataset.learningQuestions.filter(
+            (q) =>
+              q.testId === last.id &&
+              q.format !== "order" &&
+              q.format !== "match",
+          ),
         ).toHaveLength(2);
       }
       // The course carries a rule layer, so its lessons are publishable.

@@ -36,16 +36,17 @@ Feature: The old platform's people are imported once and re-imported at cutover 
   @EARS-3
   Scenario: Addresses equal up to letter case become one account
     Given Bubble users "B4" and "B5" whose e-mails differ only in letter case
-    And "B5" has the later "Modified Date" and no phone, and "B4" has a phone
+    And "B5" has the later "Modified Date" and no birth date, and "B4" has a birth date
     When the operator runs the import
-    Then one account exists for that address with the name of "B5" and the phone of "B4"
+    Then one account exists for that address with the name of "B5" and the birth date of "B4"
     And the report counts 1 person folded by key
 
   @EARS-4
-  Scenario: A row with no e-mail is not imported
-    Given "WebUser" row "W6" with neither an e-mail nor a phone
+  Scenario: A row with no e-mail is not imported, even with a phone
+    Given "WebUser" row "W6" with no e-mail and a phone
     When the operator runs the import
     Then no account is created for "W6"
+    And no "user_contacts" row holds the phone of "W6"
     And the report counts 1 skipped with the reason "no-email"
 
   @EARS-6
@@ -58,14 +59,14 @@ Feature: The old platform's people are imported once and re-imported at cutover 
     And the report counts the doctor as updated
 
   @EARS-10 @EARS-11
-  Scenario: Shared phones and additional contacts never become identifiers
+  Scenario: Phones and additional contacts are contact data, never identifiers
     Given Bubble users "B8" and "B9" with the same phone
     And "B8" lists an additional e-mail that is the primary e-mail of "B9"
     When the operator runs the import
-    Then neither account carries a phone
+    Then both accounts hold that phone as their primary phone contact
+    And neither account carries a phone in "users.phone" and the identity provider holds no phone for either
     And the additional e-mail is a contact of the account of "B8"
     And a sign-in code requested on that address reaches only the account of "B9"
-    And the report counts 2 "phone-shared"
 
   @EARS-9 @EARS-12
   Scenario: Unmapped specialty and unavailable photo are counted, not guessed

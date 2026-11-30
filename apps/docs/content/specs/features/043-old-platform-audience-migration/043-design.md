@@ -47,7 +47,7 @@ sequenceDiagram
   CLI->>Imp: run(dir, dryRun)
   Imp->>Imp: read + validate CSVs (EARS-1)
   Imp->>Imp: join (EARS-2), key + merge (EARS-3), skip (EARS-4)
-  Imp->>DB: read old_platform_people, users (email, phone), specialties
+  Imp->>DB: read old_platform_people, users (email), specialties
   Imp->>Imp: plan per person: create / fill / unchanged (EARS-5, 6, 13)
   alt dry-run
     Imp-->>CLI: report (would-be counts)
@@ -83,7 +83,7 @@ sequenceDiagram
 3. Unjoined W → B by key. Still unjoined W → its own person.
 4. Per joined person, per field: W value if non-empty, else B (EARS-2).
 5. Group persons by key; a group of n folds into one, latest `Modified Date` first (EARS-3); n − 1 merges counted. The losing rows' primary e-mails, when they differ in spelling only, are not contacts (same key); a joined W/B pair whose two primary e-mails differ stores the losing one as a `user_contacts` e-mail (EARS-11).
-6. A person with no key → skipped `no-email`; a key failing the 003 e-mail schema → `invalid-email` (EARS-4). Expected from the recon: 38 `no-email` (the `WebUser`-only rows with neither e-mail nor phone) and 4 key groups of 2 (8 people).
+6. A person with no key → skipped `no-email`; a key failing the 003 e-mail schema → `invalid-email` (EARS-4). A phone never stands in for a missing e-mail: sign-in is by the primary e-mail only. Expected from the recon: 38 `no-email` (the `WebUser`-only rows without an e-mail; every Bubble user has one) and 4 key groups of 2 (8 people). A skipped person is kept only in the old platform's pre-shutdown snapshot.
 
 `Modified Date` of a folded person is the maximum over its rows; it is what EARS-13 compares on the next run.
 
@@ -96,7 +96,7 @@ Columns marked **new** are the schema additions of this spec. All new `users` co
 | `email` / `email`                                                            | `users.email` (citext unique) + IdP e-mail                                                               | the person key; `email_verified = false` on create                             |
 | `lastName` / `firstName` / `middleName`                                      | **new** `users.surname`, `users.first_name`, `users.patronymic` (text)                                   | 044 EARS-33 normalisation                                                      |
 | (derived)                                                                    | `users.display_name`                                                                                     | «Surname First», only when empty                                               |
-| `phone`                                                                      | `users.phone` (unique), `phone_verified = false`                                                         | E.164; unique in the union and not taken (EARS-10); never sent to the IdP      |
+| `phone`                                                                      | **new** table `user_contacts`, `kind = phone`, `is_primary = true`                                       | E.164 (EARS-10); never `users.phone`, never sent to the IdP                    |
 | `birth_date` / `birthday`                                                    | `users.birth_date` (date, exists)                                                                        | a calendar date, else `unparsed`                                               |
 | `gender`                                                                     | **new** `users.gender` (enum `user_gender`: `female`, `male`)                                            | the two old option values map; anything else `unparsed`                        |
 | `city` / `city_text`                                                         | **new** `users.city` (text), **new** `users.city_code` (text, the DaData code)                           | the linked city's title and code; else the string                              |
@@ -106,7 +106,7 @@ Columns marked **new** are the schema additions of this spec. All new `users` co
 | `telegram_link`, `instagram_link`, `youtube_link`, `website_link`            | **new** `users.social_links` (jsonb, `SocialLinksSchema`: `telegram`, `instagram`, `youtube`, `website`) | each an `http(s)` URL, else `unparsed`; a key is filled only when absent       |
 | `profilePhoto`                                                               | **new** `users.avatar_key` (text, object-storage key)                                                    | fetched image, `image/jpeg                                                     | png | webp`, ≤ 5 MB (EARS-12) |
 | `specialties` / `specialty`                                                  | `doctor_specialties` → `specialties_minzdrav`; **new** enum value `doctor_specialty_role = additional`   | first mapped = `primary` only when none active; the rest `additional` (EARS-9) |
-| `add_emails`, `add_phones`, `additionalUserEmails`, `additionalUserPhones`   | **new** table `user_contacts`                                                                            | contact data only (EARS-11)                                                    |
+| `add_emails`, `add_phones`, `additionalUserEmails`, `additionalUserPhones`   | **new** table `user_contacts`                                                                            | contact data only, `is_primary = false` (EARS-11)                              |
 | `id` / `unique id`, `bubble_id`                                              | **new** table `old_platform_people` (`webuser_id`, `bubble_user_id`)                                     | match keys of the re-run; never shown in the product                           |
 | `@dateCreated` / `Creation Date`                                             | **new** `old_platform_people.old_registered_at`                                                          | earliest of the person's rows; `users.created_at` is the import time           |
 | (derived)                                                                    | **new** `old_platform_people.consent_source` (enum `old_platform_consent_source`)                        | EARS-7                                                                         |
@@ -136,13 +136,14 @@ erDiagram
     uuid user_id "FK users, restrict"
     enum kind "email | phone"
     text value "email lower-cased; phone E.164"
+    bool is_primary "the source's primary phone"
     enum source "old-platform"
     timestamptz created_at
   }
 ```
 
 - `old_platform_people` — one row per migrated account; at least one of the two old ids is non-null (CHECK). Append-or-update, never deleted; retained with `users` (no `record_status`: it is provenance of a row that itself is never deleted).
-- `user_contacts` — unique `(user_id, kind, value)`; no unique on `value` across accounts (an additional e-mail may be another person's primary — recon §7: 18 e-mails, 10 phones). Nothing in 003 or the IdP reads it.
+- `user_contacts` — unique `(user_id, kind, value)`; no unique on `value` across accounts (an additional e-mail may be another person's primary — recon §7: 18 e-mails, 10 phones; one phone may be held by several people). Nothing in 003 or the IdP reads it. Every migrated phone, primary or additional, lives here and never in `users.phone`: `users.phone` is unique and a sign-in identifier, so a migrated number there could block a later real registrant of that number; held as contact data it collides with nothing.
 
 ## 5. Consent source (EARS-7)
 
@@ -162,6 +163,8 @@ Lookup order per person: `old_platform_people` by `webuser_id`, then by `bubble_
 | found, later `Modified Date`, ≥ 1 empty field filled    | fill, bump `source_modified_at`        | `updated`            |
 | found, later `Modified Date`, nothing empty to fill     | bump `source_modified_at`              | `unchanged`          |
 | found, earlier photo fetch failed and photo still empty | retry the fetch regardless of the date | `updated` on success |
+
+The photo is fetched from the old platform's URL during the run, not taken from the snapshot. At the cutover re-run some URLs may no longer answer: such a photo is skipped and counted as `photo-unavailable`, and the run continues (EARS-12).
 
 A person whose old-platform e-mail changed between runs is found by the old id and keeps the DS e-mail (В-3). No run deletes, retires or deactivates anything.
 
@@ -187,7 +190,7 @@ One JSON object on stdout, validated by `OldPlatformImportReportSchema`:
   "unchanged": 0,
   "consentSource": { "form-registrant": 0, "bulk-2023": 0 },
   "fields": { "<field>": { "stored": 0, "unparsed": 0 } },
-  "phone": { "stored": 0, "phone-shared": 0, "phone-taken": 0 },
+  "phone": { "stored": 0, "phone-unparsed": 0 },
   "specialty": { "primary": 0, "additional": 0, "specialty-unmapped": 0 },
   "photo": { "stored": 0, "photo-unavailable": 0 },
   "contacts": { "email": 0, "phone": 0 },
@@ -199,7 +202,7 @@ Identity checked by the run itself before printing: `union = bubbleUsers + webUs
 
 ## 8. Sponsor presence export (EARS-16)
 
-The 006 derivation joins `presence_beats` → `users`; 043 adds `LEFT JOIN old_platform_people` and an `EXISTS` on `consent_records(purpose = 'partner-data-sharing')`, dropping a migrated account with no such row. Accounts without an `old_platform_people` row are unchanged — whether the same rule should hold for every account (ADR-0016 §7) is outside 043.
+The 006 derivation joins `presence_beats` → `users`; 043 adds `LEFT JOIN old_platform_people` and an `EXISTS` on `consent_records(purpose = 'partner-data-sharing')`, dropping a migrated account with no such row. Accounts without an `old_platform_people` row are unchanged. EARS-16 covers migrated people only; the same gap for the 044 congress accounts, created outside registration without a `partner-data-sharing` consent, is out of scope here and tracked in #4375.
 
 ## 9. Personal data in the run
 

@@ -704,6 +704,18 @@
         "https://github.com/doctor-school/ds-platform/issues/4012#issuecomment-7092687106"
       ]
     },
+    "feature-024-lesson-composition-admin-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/admin/app/learning/",
+        "packages/learning/src/admin/",
+        "apps/admin/messages/ru.json"
+      ],
+      "states": ["lesson-composition", "lesson-question-formats"],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/4272#issuecomment-7272628566"
+      ]
+    },
     "feature-033-application-queue-admin-v1": {
       "evidenceProfiles": ["responsive-web"],
       "surfacePaths": [

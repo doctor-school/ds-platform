@@ -82,7 +82,7 @@ accepted() { logger -t "$TAG" -p auth.info "accepted: $(sanitised)" || true; }
 # The verbs it serves (spec §8 (g): S1 serves `capabilities` and `schema`; #3662 adds
 # the key custody); prod-observe.yml / recovery-custody.yml refuse a verb
 # `capabilities` does not name.
-READ_VERBS='capabilities schema observe rehearse rehearse-restore rehearsal-status release-journal host-state recovery-bundle recovery-check'
+READ_VERBS='capabilities schema observe case case-recipient rehearse rehearse-restore rehearsal-status release-journal host-state recovery-bundle recovery-check'
 # #3647: `observe <name>` — the name of a PROD_OBSERVATIONS entry (the data entrypoint's
 # catalogue checks it and every parameter again), the parameters one JSON object of at
 # most MAX_OBSERVE_PARAMS_BYTES on stdin. The data box's rejections of a name or a
@@ -91,6 +91,22 @@ OBSERVE_NAME_RE='^[a-z][a-z0-9-]{0,39}$'
 MAX_OBSERVE_PARAMS_BYTES=4096
 OBSERVE_REJECT_RE='^(unknown observation|bad parameters for [a-z][a-z0-9-]{0,39}|the parameters exceed 4096 bytes|the parameters are not one JSON object)$'
 SHA_RE='^[0-9a-f]{40}$'
+# #4330: `case <name> [<run-id>]` — the name of a PROD_CASES entry (the data entrypoint's
+# catalogue checks it and the reference again), stdin the DER CMS ciphertext of
+# {"ref"} to the case-reference certificate, at most MAX_CASE_CIPHERTEXT_BYTES; the
+# run id is the dispatching GitHub run's, for the ds-read-case journal line.
+# `case-recipient` prints that certificate. The key pair is the release converge's
+# (tools/deploy/lib/remote.mjs prodCaseKeyConvergeScript); this file only reads it.
+CASE_KEY_DIR=$ROOT/etc/ds-platform/prod-case
+CASE_KEY=$CASE_KEY_DIR/key.pem
+CASE_CERT=$CASE_KEY_DIR/cert.pem
+CASE_TAG=ds-read-case
+MAX_CASE_CIPHERTEXT_BYTES=4096
+RUN_ID_RE='^[0-9]{1,20}$'
+CASE_REJECT_RE='^(unknown case entry|bad case reference|the case reference exceeds 4096 bytes)$'
+# The api's env file: AUDIT_IDENTIFIER_PEPPER keys the identifier hash (read root-side
+# by CASE_REFERENCE_PY only — never printed, never on a command line, never sent on).
+API_ENV=$ROOT/etc/ds-platform/api.env
 # The fixed failure reasons of a read (exit 1), the same list as the data
 # entrypoint's; a reason from the data box outside it reaches the client as
 # `the read failed`.
@@ -208,6 +224,7 @@ read_encrypted() {
     2)
       reason=$(sed -n "s/^$DATA_TAG: rejected: //p" "$read_work/stderr" | tail -n 1)
       [[ $data_verb == read-observe && $reason =~ $OBSERVE_REJECT_RE ]] && reject "$reason"
+      [[ $data_verb == read-case && $reason =~ $CASE_REJECT_RE ]] && reject "$reason"
       refuse "ds-data-prod does not serve $data_verb (the next release installs it)"
       ;;
     3) refuse "ds-data-prod does not serve $data_verb (the next release installs it)" ;;
@@ -239,6 +256,134 @@ observe_params() {
   ((size <= MAX_OBSERVE_PARAMS_BYTES)) || reject "the parameters exceed $MAX_OBSERVE_PARAMS_BYTES bytes"
   python3 -I -c 'import json,sys; raw=open(sys.argv[1],"rb").read(); sys.exit(0 if not raw.strip() or isinstance(json.loads(raw), dict) else 1)' \
     "$read_work/params.json" 2>/dev/null || reject "the parameters are not one JSON object"
+}
+
+# --- the support case read (Issue #4330; spec §5 «Prod read verbs.» → `case <name>`,
+# `case-recipient`; ADR-0011 channel #12) ------------------------------------------
+# The decrypted reference on stdin, checked against the three patterns (the data
+# entrypoint's READ_CASE_PY holds the same, pinned by the test), its identifier hash
+# keyed with AUDIT_IDENTIFIER_PEPPER from the api env file (argv[1]: its path, never
+# the value). Writes {"ref","kind","idhash"} to argv[2] (the root-only work dir) and
+# prints `identifier_hash <hex>` (an email or phone: the value the API writes into
+# audit_ledger.metadata.identifier_hash, hashIdentifier()) or `ref_hash <hex>` (a user
+# UUID: the same keyed HMAC, for the journal line only). Exit 2 = not a reference,
+# 3 = no pepper; the reason is one fixed line on stdout, never the value.
+read -r -d '' CASE_REFERENCE_PY <<'PY' || true
+import hashlib, hmac, json, re, sys, unicodedata
+
+REF_PATTERNS = (
+    ("email", re.compile(r"[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+")),
+    ("phone", re.compile(r"\+[0-9]{8,15}")),
+    ("uuid", re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")),
+)
+MAX_REF = 254
+PEPPER_KEY = "AUDIT_IDENTIFIER_PEPPER="
+
+def stop(code, reason):
+    sys.stdout.write(reason + "\n")
+    sys.exit(code)
+
+def kind_of(ref):
+    if not isinstance(ref, str) or len(ref) > MAX_REF:
+        return None
+    for kind, pattern in REF_PATTERNS:
+        if pattern.fullmatch(ref):
+            return kind
+    return None
+
+def pepper_of(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    value = None
+    for line in lines:
+        if line.startswith(PEPPER_KEY):
+            value = line[len(PEPPER_KEY):]
+    if value and len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return value or None
+
+def identifier_hash(ref, pepper):
+    # hashIdentifier() of apps/api/src/auth/session/auth-audit.ledger.ts: HMAC-SHA256
+    # keyed with the pepper's UTF-8 bytes over normalizeSignInIdentifier(identifier)
+    # (trim, NFKC, lower-case), lower-case hex.
+    normalized = unicodedata.normalize("NFKC", ref.strip()).lower()
+    return hmac.new(pepper.encode("utf-8"), normalized.encode("utf-8"), hashlib.sha256).hexdigest()
+
+def main(env_file, out_file):
+    raw = sys.stdin.buffer.read(4097)
+    try:
+        given = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        given = None
+    if not isinstance(given, dict) or set(given) != {"ref"}:
+        stop(2, "the case reference is not one {\"ref\"} object")
+    ref = given["ref"]
+    kind = kind_of(ref)
+    if kind is None:
+        stop(2, "the case reference is not a lower-case email, an E.164 phone or a user id")
+    pepper = pepper_of(env_file)
+    if pepper is None:
+        stop(3, "the identifier pepper is not readable on this box")
+    digest = identifier_hash(ref, pepper)
+    with open(out_file, "w", encoding="utf-8") as f:
+        json.dump({"ref": ref, "kind": kind, "idhash": "" if kind == "uuid" else digest}, f)
+    sys.stdout.write(("ref_hash " if kind == "uuid" else "identifier_hash ") + digest + "\n")
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])
+PY
+
+case_key_present() { sudo test -s "$CASE_KEY" && sudo test -s "$CASE_CERT"; }
+
+# case-recipient: the case-reference certificate and its SHA-256 fingerprint, plaintext
+# (a certificate is public); exit 3 while the converge has not generated the pair.
+case_recipient() {
+  case_key_present || refuse "no case-reference key on this box (the next release's converge generates it)"
+  sudo cat "$CASE_CERT"
+  sudo openssl x509 -in "$CASE_CERT" -noout -fingerprint -sha256
+}
+
+# The case reference: stdin's ciphertext decrypted with the case-reference key, checked
+# and hashed by CASE_REFERENCE_PY into read_work/case.json, the stdin of `read-case`.
+# From here on every exit writes the ds-read-case journal line (case_journal).
+case_reference() {
+  local size plain out rc=0
+  read_workdir
+  case_key_present || refuse "no case-reference key on this box (the next release's converge generates it)"
+  head -c "$((MAX_CASE_CIPHERTEXT_BYTES + 1))" >"$read_work/case.cms"
+  size=$(stat -c %s -- "$read_work/case.cms")
+  ((size > 0 && size <= MAX_CASE_CIPHERTEXT_BYTES)) ||
+    reject "the case reference is not one ciphertext of at most $MAX_CASE_CIPHERTEXT_BYTES bytes"
+  plain=$(sudo openssl cms -decrypt -binary -inform DER -in "$read_work/case.cms" -inkey "$CASE_KEY" \
+    -recip "$CASE_CERT" 2>/dev/null) ||
+    reject "the case reference does not decrypt with this box's case-reference key"
+  out=$(printf '%s' "$plain" | sudo python3 -I -X utf8 -c "$CASE_REFERENCE_PY" "$API_ENV" "$read_work/case.json") || rc=$?
+  plain=
+  case $rc in
+    0) ;;
+    2) reject "$out" ;;
+    3) refuse "$out" ;;
+    *) read_fail "the read failed" ;;
+  esac
+  case_hash_label=${out%% *}
+  case_hash=${out#* }
+  [[ $case_hash_label =~ ^(identifier_hash|ref_hash)$ && $case_hash =~ ^[0-9a-f]{64}$ ]] || read_fail "the read failed"
+  trap 'case_journal $?; rm -rf -- "${read_work:-}"' EXIT
+}
+
+# The accounting record of one case read (spec «Accounting»): one root-owned journal
+# line — the run id, the entry, the keyed hash of the reference, the row count, the
+# exit code; never the reference. Host journals reach Loki.
+case_journal() {
+  local rc=$1 rows=-
+  if ((rc == 0)) && [[ -s ${read_work:-}/answer.json ]]; then
+    rows=$(python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1]))["rows"]; print(len(r) if isinstance(r, list) else "-")' \
+      "$read_work/answer.json" 2>/dev/null) || rows=-
+  fi
+  logger -t "$CASE_TAG" -p auth.info "run=$case_run entry=$case_name $case_hash_label=$case_hash rows=$rows exit=$rc" || true
 }
 
 # --- the migration rehearsal (Issue #3648; spec §5 «Migration rehearsal.») ----------
@@ -823,9 +968,14 @@ IFS=' ' read -r -a words <<<"$request"
 verb=${words[0]-}
 
 case "$verb" in
-  capabilities | schema | host-state | recovery-bundle | recovery-check) [[ ${#words[@]} -eq 1 ]] || reject "usage: $verb" ;;
+  capabilities | schema | host-state | recovery-bundle | recovery-check | case-recipient) [[ ${#words[@]} -eq 1 ]] || reject "usage: $verb" ;;
   observe)
     [[ ${#words[@]} -eq 2 && ${words[1]} =~ $OBSERVE_NAME_RE ]] || reject "usage: observe <name>" ;;
+  case)
+    [[ (${#words[@]} -eq 2 || (${#words[@]} -eq 3 && ${words[2]} =~ $RUN_ID_RE)) && ${words[1]} =~ $OBSERVE_NAME_RE ]] ||
+      reject "usage: case <name> [<run-id>]"
+    case_name=${words[1]}
+    case_run=${words[2]:--} ;;
   rehearse | rehearse-restore | rehearsal-status | release-journal)
     [[ ${#words[@]} -eq 2 && ${words[1]} =~ $SHA_RE ]] || reject "usage: $verb <sha> (the full 40-hex commit id)" ;;
   *) reject "unknown read command (allowed: ${READ_VERBS// /, })" ;;
@@ -845,6 +995,14 @@ case "$verb" in
     observe_params
     read_release_check
     read_encrypted "read-observe ${words[1]}" "$read_work/params.json" </dev/null ;;
+  case)
+    sudo test -f "$READ_RECIPIENT" || refuse "the read-result recipient certificate is not installed"
+    case_reference
+    read_release_check
+    read_encrypted "read-case $case_name" "$read_work/case.json" </dev/null ;;
+  case-recipient)
+    # Reads no database and no person: the public certificate only.
+    case_recipient </dev/null ;;
   rehearse | rehearse-restore)
     sudo test -f "$READ_RECIPIENT" || refuse "the read-result recipient certificate is not installed"
     read_release_check

@@ -21,8 +21,13 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 import {
+  CASE_REF_PATTERNS,
+  caseLines,
+  caseRecipient,
+  caseReference,
   checkCapabilities,
   checkInputs,
+  prodCase,
   failureReason,
   hostStateLines,
   READ_REASONS,
@@ -443,6 +448,8 @@ describe("3646: prod-observe.yml", () => {
     assert.deepEqual(inputs.verb.options, [
       "schema",
       "observe",
+      "case",
+      "case-recipient",
       "rehearse",
       "rehearse-restore",
       "rehearsal-status",
@@ -775,4 +782,176 @@ test("3683: prod:schema-drift accepts the indexes the tree's migration SQL write
   assert.deepEqual(lines("directions_stray_idx"), [
     "index extra: public.directions directions_stray_idx",
   ]);
+});
+
+// --- 4330: `case <name>` — the support case read (spec §5 «Prod read verbs.» → `case
+// <name>`, `case-recipient`, «Local commands.»; ADR-0011 channel #12) ------------------
+describe("4330: case — the runner never sees the person reference", () => {
+  const RUN = "19876543210";
+  const der = Buffer.concat([Buffer.from([0x30, 0x82]), Buffer.alloc(300, 7)]);
+
+  it("case takes the base64 ciphertext, appends the run id, and sends the DER bytes as stdin", () => {
+    const r = checkInputs({ verb: "case", name: "person-auth-trail", params: der.toString("base64"), runId: RUN });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.command, `case person-auth-trail ${RUN}`);
+    assert.ok(Buffer.isBuffer(r.stdin) && r.stdin.equals(der));
+    assert.deepEqual(checkInputs({ verb: "case-recipient" }), { ok: true, command: "case-recipient", stdin: null });
+  });
+
+  for (const [what, inputs] of [
+    ["a plaintext email for params", { verb: "case", name: "person-auth-trail", params: "doctor@example.test", runId: RUN }],
+    ["a JSON reference for params", { verb: "case", name: "person-auth-trail", params: '{"ref":"doctor@example.test"}', runId: RUN }],
+    ["base64 of plaintext (not DER)", { verb: "case", name: "person-auth-trail", params: Buffer.from('{"ref":"a@b.ru"}').toString("base64"), runId: RUN }],
+    ["a ciphertext over 4 KiB", { verb: "case", name: "person-auth-trail", params: Buffer.concat([der, Buffer.alloc(4096)]).toString("base64"), runId: RUN }],
+    ["no name", { verb: "case", params: der.toString("base64"), runId: RUN }],
+    ["a sha", { verb: "case", name: "person-auth-trail", params: der.toString("base64"), sha: SHA, runId: RUN }],
+    ["no run id", { verb: "case", name: "person-auth-trail", params: der.toString("base64") }],
+    ["case-recipient with a name", { verb: "case-recipient", name: "x" }],
+    ["case-recipient with params", { verb: "case-recipient", params: '{"a":1}' }],
+  ]) {
+    it(`case refuses ${what}`, () => assert.equal(checkInputs(inputs).ok, false));
+  }
+
+  it("prod:case normalises to a lower-case email, an E.164 phone or a user UUID, and names no value in its refusal", () => {
+    assert.equal(caseReference("  Doctor.Case@Example.TEST "), "doctor.case@example.test");
+    assert.equal(caseReference("+79990001122"), "+79990001122");
+    assert.equal(caseReference("0E8C1B2A-1111-4222-8333-444455556666"), "0e8c1b2a-1111-4222-8333-444455556666");
+    for (const bad of ["+7 999 000 11 22", "79990001122", "89990001122", "+7", "doctor", "a@b", "Иванова Мария", "x' OR 1=1 --", "doctor@пример.рф", ""]) {
+      assert.throws(
+        () => caseReference(bad),
+        (e) => /^usage: pnpm prod:case/.test(e.message) && (bad === "" || !e.message.includes(bad)),
+        bad,
+      );
+    }
+    for (const re of Object.values(CASE_REF_PATTERNS)) assert.ok(re.source.startsWith("^") && re.source.endsWith("$"));
+  });
+
+  it("the job prints the case-reference certificate and its fingerprint, uploads nothing; anything else fails", () => {
+    const pem = `-----BEGIN CERTIFICATE-----\n${"QUJD".repeat(16)}\nQUJD\n-----END CERTIFICATE-----\n`;
+    const fp = Array.from({ length: 32 }, () => "AB").join(":");
+    const answer = Buffer.from(`${pem}sha256 Fingerprint=${fp}\n`);
+    assert.deepEqual(statusLine({ verb: "case-recipient", rc: 0, cms: answer, stderr: "" }), {
+      upload: false,
+      failed: false,
+      certificate: pem,
+      line: `prod-observe: verb=case-recipient rc=0 sha256-fingerprint=${fp}`,
+    });
+    assert.deepEqual(caseRecipient(answer), { pem, fingerprint: fp });
+    for (const cms of [
+      Buffer.from(pem),
+      Buffer.from(`-----BEGIN PRIVATE KEY-----\nQUJD\n-----END PRIVATE KEY-----\nsha256 Fingerprint=${fp}\n`),
+      Buffer.from("doctor@example.test\n"),
+    ]) {
+      const r = statusLine({ verb: "case-recipient", rc: 0, cms, stderr: "" });
+      assert.equal(r.failed, true);
+      assert.equal(r.upload, false);
+      assert.equal(r.certificate, undefined);
+    }
+    const missing = statusLine({
+      verb: "case-recipient",
+      rc: 3,
+      cms: null,
+      stderr: "ds-read-entrypoint: no case-reference key on this box (the next release's converge generates it)\n",
+    });
+    assert.match(missing.line, /rc=3 reason=no case-reference key on this box/);
+    // A case answer is ciphertext like every other: the plain status line.
+    assert.match(statusLine({ verb: "case", rc: 0, cms: der, stderr: "" }).line, /^prod-observe: verb=case rc=0 bytes=302 sha256=[0-9a-f]{64}$/);
+  });
+
+  it("pnpm prod:read prints a case answer row by row; a not-found answer says so", () => {
+    assert.deepEqual(
+      caseLines({
+        verb: "case",
+        name: "person-auth-trail",
+        takenAt: "2026-11-30T09:00:00Z",
+        found: true,
+        rows: [{ created_at: "2026-11-30T12:00:00+03", event_type: "auth.otp.sent", ip24: null }],
+      }),
+      ["case person-auth-trail taken 2026-11-30T09:00:00Z: found, 1 row(s)", "  created_at=2026-11-30T12:00:00+03 event_type=auth.otp.sent ip24=-"],
+    );
+    assert.deepEqual(caseLines({ verb: "case", name: "person-exists", takenAt: "t", found: false, rows: [] }), [
+      "case person-exists taken t: no person matches the reference",
+    ]);
+    assert.deepEqual(caseLines({ verb: "schema" }), []);
+  });
+
+  it("prod:case encrypts {ref} to the committed certificate on openssl's stdin, dispatches verb=case with the ciphertext only, waits and decrypts", () => {
+    const work = mkdtempSync(join(tmpdir(), "prod-case-test-"));
+    try {
+      const home = join(work, "home");
+      const repo = join(work, "repo");
+      mkdirSync(join(repo, "infra/deploy/keys"), { recursive: true });
+      mkdirSync(join(home, ".ds-platform"), { recursive: true });
+      const caseKey = join(work, "case.key");
+      const caseCert = join(repo, "infra/deploy/keys/prod-case-box.pem");
+      const resultCert = join(repo, "infra/deploy/keys/prod-read-recipient.pem");
+      for (const [k, c] of [
+        [caseKey, caseCert],
+        [join(home, ".ds-platform/prod-read-result.key"), resultCert],
+      ]) {
+        const made = real("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", k, "-out", c, "-subj", "/CN=t", "-days", "1"]);
+        assert.equal(made.status, 0, made.stderr);
+      }
+      const answer = { verb: "case", name: "person-auth-trail", takenAt: "2026-11-30T09:00:00Z", found: false, rows: [] };
+      const calls = [];
+      let clock = Date.parse("2026-11-30T09:00:00Z");
+      const ok = { status: 0, stdout: Buffer.alloc(0), stderr: "" };
+      const run = (cmd, args, opts = {}) => {
+        calls.push([cmd, ...args]);
+        if (cmd === "gh" && args[0] === "workflow") {
+          // The box's side: the ciphertext decrypts with the case key to {ref}.
+          const params = args.find((a) => a.startsWith("params=")).slice("params=".length);
+          writeFileSync(join(work, "ref.cms"), Buffer.from(params, "base64"));
+          const dec = real("openssl", ["cms", "-decrypt", "-binary", "-inform", "DER", "-in", join(work, "ref.cms"), "-inkey", caseKey, "-recip", caseCert]);
+          assert.equal(dec.status, 0, dec.stderr);
+          assert.deepEqual(JSON.parse(dec.stdout.toString("utf8")), { ref: "doctor.case@example.test" });
+          return ok;
+        }
+        if (cmd === "gh" && args[1] === "list")
+          return {
+            ...ok,
+            stdout: Buffer.from(
+              JSON.stringify([
+                { databaseId: 111, createdAt: "2026-11-30T08:00:00Z" },
+                { databaseId: 222, createdAt: "2026-11-30T09:00:01Z" },
+              ]),
+            ),
+          };
+        if (cmd === "gh" && args[1] === "watch") return ok;
+        if (cmd === "gh" && args[1] === "download") {
+          writeFileSync(join(work, "answer.json"), JSON.stringify(answer));
+          const enc = real("openssl", ["cms", "-encrypt", "-binary", "-aes-256-gcm", "-outform", "DER", "-in", join(work, "answer.json"),
+            "-out", join(args[args.indexOf("-D") + 1], "result.cms"), resultCert]);
+          assert.equal(enc.status, 0, enc.stderr);
+          return ok;
+        }
+        return real(cmd, args, opts);
+      };
+      const r = prodCase({
+        name: "person-auth-trail",
+        ref: " Doctor.Case@Example.TEST ",
+        home,
+        repoRoot: repo,
+        run,
+        now: () => (clock += 1000),
+        sleep: () => {},
+      });
+      assert.equal(r.runId, "222");
+      assert.deepEqual(r.answer, answer);
+      const flat = calls.map((c) => c.join(" ")).join("\n");
+      assert.doesNotMatch(flat, /doctor\.case|example\.test/i, "the reference is on no command line");
+      assert.ok(flat.includes("gh workflow run prod-observe.yml --ref main -f verb=case -f name=person-auth-trail -f params="), flat);
+      assert.ok(flat.includes("gh run watch 222 --exit-status --interval 5"), flat);
+      // Without the committed certificate it refuses before any dispatch.
+      rmSync(caseCert);
+      calls.length = 0;
+      assert.throws(
+        () => prodCase({ name: "person-auth-trail", ref: "+79990001122", home, repoRoot: repo, run }),
+        /prod-case-box\.pem is not committed yet/,
+      );
+      assert.equal(calls.length, 0);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
 });

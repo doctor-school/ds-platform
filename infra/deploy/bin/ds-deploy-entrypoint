@@ -104,6 +104,8 @@ REPORT_RETENTION_DAYS=14
 STAGE_ENV_FILE=$ROOT/etc/ds-platform/stage.env
 IDP_PAT_FILE=$ROOT/etc/ds-platform/idp-bootstrap-pat.txt
 MAX_OBSERVE_PARAMS_BYTES=4096
+# #4330: the person reference of `read-case` (one JSON object from ds-read-entrypoint).
+MAX_CASE_REFERENCE_BYTES=4096
 # Test hook only: where the password-policy observation sends its IdP request,
 # after the configured IdP origin has passed its check. Empty on the box.
 OBSERVE_IDP_ORIGIN=$(override DS_ENTRYPOINT_IDP_ORIGIN '')
@@ -790,7 +792,7 @@ postgres_artifact() {
 # JSON object checked field by field by DATA_PY below, or the tree archive.
 # infra/deploy/bin/harden-ssh.sh --role data refuses an installed entrypoint without
 # this line; tools/deploy/lib/data-prod.mjs and the tests pin the list.
-DATA_VERBS='capabilities postgres-probe postgres-checkpoint ship install data-env data-up backup backup-info rollback-floor finish check supersede converge read-schema read-observe rehearse rehearse-restore rehearsal-status recovery-bundle recovery-check recovery-put recovery-latest read-host-state read-secret-journal secret-recipient secret-apply repo2-tunnel-key postgres-load'
+DATA_VERBS='capabilities postgres-probe postgres-checkpoint ship install data-env data-up backup backup-info rollback-floor finish check supersede converge read-schema read-observe read-case rehearse rehearse-restore rehearsal-status recovery-bundle recovery-check recovery-put recovery-latest read-host-state read-secret-journal secret-recipient secret-apply repo2-tunnel-key postgres-load'
 DATA_LIVE_TREE=$ROOT/home/deploy/ds-platform
 DATA_COMPOSE=$DATA_LIVE_TREE/infra/deploy/compose/data-prod
 # backup-info's read of the offsite repos, run in the sidecar (#4298): repo1's config
@@ -1921,6 +1923,8 @@ data_verb() {
       check_sha "${words[1]}" ;;
     read-observe)
       [[ $n == 2 && ${words[1]} =~ ^[a-z][a-z0-9-]{0,39}$ ]] || reject "usage: read-observe <name>" ;;
+    read-case)
+      [[ $n == 2 && ${words[1]} =~ ^[a-z][a-z0-9-]{0,39}$ ]] || reject "usage: read-case <name>" ;;
     secret-recipient | repo2-tunnel-key) ((n == 1)) || reject "usage: $verb" ;;
     secret-apply) ((n == 2)) || reject "usage: secret-apply <sha>"
       check_sha "${words[1]}" ;;
@@ -1985,6 +1989,7 @@ data_verb() {
     check | supersede) release_lock_verb "$verb" "${words[1]-}" </dev/null ;;
     read-schema) read_schema </dev/null ;;
     read-observe) read_observe "${words[1]}" ;;
+    read-case) read_case "${words[1]}" ;;
     rehearse) rehearse "${words[1]}" ;;
     rehearse-restore) rehearse "${words[1]}" --restore-only ;;
     rehearsal-status) rehearsal_status "${words[1]}" </dev/null ;;
@@ -2448,6 +2453,315 @@ read_observe() {
   esac
 }
 
+# read-case <name> (data box; Issue #4330; spec §5 «Prod read verbs.» → `case <name>`,
+# ADR-0011 channel #12): one named person-scoped read from PROD_CASES — one person's
+# technical trail for one support case. argv: the data-prod compose dir, the name, the
+# reference cap; stdin: {"ref","kind","idhash"} from ds-read-entrypoint, which decrypted
+# the reference and computed its identifier_hash — checked here again, never logged.
+# The reference and the hash reach psql as `\set` variables on its stdin (never argv,
+# never spliced into the SQL text). Every identifier is masked in the entry's SQL and
+# every row is checked against the entry's declared columns before it leaves. Exit 0 =
+# the plaintext answer on stdout (ds-read-entrypoint encrypts it) · 1 = one fixed reason
+# of READ_REASONS · 2 = an unknown name or a bad reference (one fixed reason) · 3 = not
+# servable. The catalogue grows only by a reviewed PR; tools/deploy/ds-deploy-entrypoint.test.mjs
+# runs every entry against a fixture database. Importable: the entry point runs only as
+# `python3 -c`.
+read -r -d '' READ_CASE_PY <<'PY' || true
+import datetime, json, os, re, subprocess, sys, time
+
+# The databases an entry may read, one read-only transaction each.
+DATABASES = ("ds_prod", "zitadel")
+MAX_WINDOW_DAYS = 30
+ROW_LIMIT = 500
+# The reference: a lower-case email, an E.164 phone or a user UUID — ASCII only, so NFKC
+# is the identity on it; ds-read-entrypoint holds the same three patterns (pinned).
+REF_PATTERNS = (
+    ("email", re.compile(r"[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+")),
+    ("phone", re.compile(r"\+[0-9]{8,15}")),
+    ("uuid", re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")),
+)
+MAX_REF = 254
+HASH = re.compile(r"[0-9a-f]{64}")
+
+def stop(code, reason):
+    sys.stdout.write(reason + "\n")
+    sys.exit(code)
+
+def kind_of(ref):
+    if not isinstance(ref, str) or len(ref) > MAX_REF:
+        return None
+    for kind, pattern in REF_PATTERNS:
+        if pattern.fullmatch(ref):
+            return kind
+    return None
+
+# The masks, in SQL: no unmasked identifier, free text, token or code leaves the box.
+def ts(col):
+    # Rendered in Europe/Moscow (the transaction's timezone below).
+    return "to_char(" + col + ", 'YYYY-MM-DD\"T\"HH24:MI:SSOF')"
+def word(expr):
+    # A short token (an event type, a reason code, a tier), else null: never free text,
+    # never a run of 7 digits (a phone) or a dotted quad (an IP).
+    return ("CASE WHEN " + expr + " ~ '^[A-Za-z0-9_.-]{1,80}$' AND " + expr + " !~ '[0-9]{7}' AND "
+            + expr + r" !~ '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' THEN " + expr + " END")
+SID8 = "CASE WHEN length(a.sid) >= 8 THEN left(a.sid, 8) END"
+IP24 = (r"CASE WHEN a.metadata->>'ip' ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'"
+        " THEN network(set_masklen((a.metadata->>'ip')::inet, 24))::text"
+        " WHEN a.metadata->>'ip' ~ '^[0-9A-Fa-f:]+$' AND strpos(a.metadata->>'ip', ':') > 0"
+        " THEN network(set_masklen((a.metadata->>'ip')::inet, 48))::text END")
+WINDOW = "now() - make_interval(days => :'window_days'::int)"
+# The person in ds_prod: the users row of the reference, which carries the zitadel_sub
+# (never printed: it keys the subject rows and the zitadel half only).
+PERSON = ("WITH person AS (SELECT u.zitadel_sub, u.created_at, u.email_verified FROM users u"
+          " WHERE CASE :'kind' WHEN 'uuid' THEN u.id::text = :'ref'"
+          " WHEN 'email' THEN lower(u.email::text) = :'ref' ELSE u.phone = :'ref' END"
+          " ORDER BY u.created_at LIMIT 1)")
+# Identifier-keyed rows: only for an email or phone reference (a UUID has no hash).
+BY_HASH = "(:'idhash' <> '' AND a.metadata->>'identifier_hash' = :'idhash')"
+BY_SUBJECT = "a.subject_id = (SELECT zitadel_sub FROM person)"
+
+# name -> {columns, window_days, windowed, found, ds_prod, zitadel}. `columns` is
+# {column: kind} with kind one of KINDS; `windowed` the time column every row is within
+# window_days of (None: one state row, not a trail); `found` "person" (a users row) or
+# "person-or-rows" (a users row, or rows keyed by the identifier hash alone);
+# `ds_prod` / `zitadel` the SQL of each half (None: not read). In ds_prod the `person`
+# CTE is in scope; in zitadel :'zitadel_sub' is, and that half runs only for a person.
+PROD_CASES = {
+    # Whether the reference names a person at all — a typo told apart from a missing import.
+    "person-exists": {
+        "columns": {"created_at": "time", "email_verified": "flag"},
+        "window_days": 30,
+        "windowed": None,
+        "found": "person",
+        "ds_prod": "SELECT " + ts("p.created_at") + " AS created_at, p.email_verified FROM person p",
+        "zitadel": None,
+    },
+    # The person's auth.* rows: subject-keyed, or keyed by the identifier hash (the
+    # pre-identity rows: auth.otp.sent, auth.login.failure, auth.account.verify_failed).
+    "person-auth-trail": {
+        "columns": {"created_at": "time", "event_type": "word", "reason": "word", "tier": "word",
+                    "client": "word", "sid8": "sid8", "ip24": "ip24"},
+        "window_days": 30,
+        "windowed": "created_at",
+        "found": "person-or-rows",
+        "ds_prod": "SELECT " + ts("a.created_at") + " AS created_at, " + word("a.event_type") + " AS event_type, "
+                   + word("a.reason") + " AS reason, " + word("a.metadata->>'tier'") + " AS tier, "
+                   + word("a.metadata->>'client'") + " AS client, " + SID8 + " AS sid8, " + IP24 + " AS ip24"
+                   " FROM audit_ledger a WHERE a.event_type LIKE 'auth.%' AND a.created_at >= " + WINDOW
+                   + " AND (" + BY_SUBJECT + " OR " + BY_HASH + ")"
+                   " ORDER BY a.created_at DESC LIMIT " + str(ROW_LIMIT),
+        "zitadel": None,
+    },
+    # The Zitadel user state from the projections and the eventstore: booleans and times.
+    # users14.state: 1 active, 2 inactive, 3 deleted, 4 locked, 5 suspended, 6 initial;
+    # user_auth_methods5: state 2 ready, method 1 TOTP, 2 U2F, 3 passwordless, 6 OTP SMS,
+    # 7 OTP email.
+    "person-idp-state": {
+        "columns": {"state": "word", "email_verified": "flag", "phone_verified": "flag", "password_set": "flag",
+                    "locked": "flag", "last_login_success": "time", "mfa_present": "flag"},
+        "window_days": 30,
+        "windowed": None,
+        "found": "person",
+        "ds_prod": None,
+        "zitadel": "SELECT CASE u.state WHEN 1 THEN 'active' WHEN 2 THEN 'inactive' WHEN 3 THEN 'deleted'"
+                   " WHEN 4 THEN 'locked' WHEN 5 THEN 'suspended' WHEN 6 THEN 'initial' ELSE 'unspecified' END AS state,"
+                   " h.is_email_verified AS email_verified, h.is_phone_verified AS phone_verified,"
+                   " (h.password_changed IS NOT NULL) AS password_set, (u.state = 4) AS locked,"
+                   " (SELECT " + ts("max(e.created_at)") + " FROM eventstore.events2 e WHERE e.aggregate_type = 'user'"
+                   " AND e.aggregate_id = u.id AND e.event_type LIKE 'user.human.%check.succeeded') AS last_login_success,"
+                   " EXISTS (SELECT 1 FROM projections.user_auth_methods5 m WHERE m.user_id = u.id"
+                   " AND m.instance_id = u.instance_id AND m.state = 2 AND m.method_type IN (1, 2, 3, 6, 7)) AS mfa_present"
+                   " FROM projections.users14 u LEFT JOIN projections.users14_humans h"
+                   " ON h.user_id = u.id AND h.instance_id = u.instance_id"
+                   " WHERE u.id = :'zitadel_sub' LIMIT 1",
+    },
+    # The code sends and code refusals prod stores — never the code or the address.
+    "person-code-delivery": {
+        "columns": {"created_at": "time", "event_type": "word", "channel": "word", "reason": "word"},
+        "window_days": 30,
+        "windowed": "created_at",
+        "found": "person-or-rows",
+        "ds_prod": "SELECT " + ts("a.created_at") + " AS created_at, " + word("a.event_type") + " AS event_type, "
+                   + word("a.metadata->>'channel'") + " AS channel, " + word("a.reason") + " AS reason"
+                   " FROM audit_ledger a WHERE a.created_at >= " + WINDOW + " AND ("
+                   "(a.event_type IN ('auth.otp.sent', 'auth.password.reset_requested', 'auth.account.verify_failed',"
+                   " 'auth.password.reset_failed') AND " + BY_HASH + ")"
+                   " OR (a.event_type = 'auth.phone.confirm.requested' AND " + BY_SUBJECT + "))"
+                   " ORDER BY a.created_at DESC LIMIT " + str(ROW_LIMIT),
+        "zitadel": "SELECT " + ts("e.created_at") + " AS created_at, " + word("e.event_type") + " AS event_type,"
+                   " CASE WHEN e.event_type LIKE 'user.human.email.%' OR e.event_type LIKE '%.otp.email.%' THEN 'email'"
+                   " WHEN e.event_type LIKE 'user.human.phone.%' OR e.event_type LIKE '%.otp.sms.%' THEN 'sms' END AS channel,"
+                   " NULL::text AS reason"
+                   " FROM eventstore.events2 e WHERE e.aggregate_type = 'user' AND e.aggregate_id = :'zitadel_sub'"
+                   " AND e.event_type LIKE 'user.human.%code.added' AND e.created_at >= " + WINDOW
+                   + " ORDER BY e.created_at DESC LIMIT " + str(ROW_LIMIT),
+    },
+}
+
+TIME = re.compile(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}(?::?[0-9]{2})?")
+WORD = re.compile(r"[A-Za-z0-9_.-]{1,80}")
+SID8_RE = re.compile(r"[A-Za-z0-9_-]{8}")
+OCTET = r"(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
+IP24_RE = re.compile(r"(?:" + OCTET + r"\.){3}0/24|[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,2}::/48")
+
+def parse_time(v):
+    if len(v) == 22:  # +HH
+        v += ":00"
+    try:
+        return datetime.datetime.fromisoformat(v)
+    except ValueError:
+        return None
+
+def is_word(v):
+    return (WORD.fullmatch(v) is not None and re.search(r"[0-9]{7}", v) is None
+            and re.search(r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+", v) is None)
+
+# kind -> the check of one non-null value.
+KINDS = {
+    "time": lambda v: isinstance(v, str) and TIME.fullmatch(v) is not None and parse_time(v) is not None,
+    "word": lambda v: isinstance(v, str) and is_word(v),
+    "flag": lambda v: type(v) is bool,
+    "sid8": lambda v: isinstance(v, str) and SID8_RE.fullmatch(v) is not None,
+    "ip24": lambda v: isinstance(v, str) and IP24_RE.fullmatch(v) is not None,
+}
+
+def shape(entry, rows, now):
+    """The entry's rows, or None when any row is not of its declared columns and their
+    masked shapes, or falls outside its window."""
+    if not isinstance(rows, list) or len(rows) > ROW_LIMIT:
+        return None
+    columns = entry["columns"]
+    if entry["window_days"] > MAX_WINDOW_DAYS or not all(k in KINDS for k in columns.values()):
+        return None
+    floor = now - datetime.timedelta(days=entry["window_days"], minutes=1)
+    out = []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != set(columns):
+            return None
+        for col, kind in columns.items():
+            if row[col] is not None and not KINDS[kind](row[col]):
+                return None
+        windowed = entry["windowed"]
+        if windowed is not None:
+            at = parse_time(row[windowed]) if row[windowed] is not None else None
+            if at is None or at < floor:
+                return None
+        out.append({col: row[col] for col in columns})
+    return out
+
+def envelope_sql(database, select, variables, person):
+    # The rows are built only inside a read-only transaction on the entry's database; the
+    # check travels with them and is verified before they are used. The variables are
+    # `\set` lines of checked values: no quote, backslash or space can be in them.
+    head = "".join("\\set " + k + " '" + v + "'\n" for k, v in variables)
+    rows = ("(SELECT coalesce(json_agg(row_to_json(r)), '[]'::json) FROM (\n" + select + "\n) r)"
+            if select else "'[]'::json")
+    return (
+        head
+        + "BEGIN READ ONLY;\n"
+        "SET LOCAL statement_timeout = '5s';\n"
+        "SET LOCAL lock_timeout = '2s';\n"
+        "SET LOCAL timezone = 'Europe/Moscow';\n"
+        + (PERSON + "\n" if person else "")
+        + "SELECT json_build_object('database', current_database(), 'readOnly',"
+        " current_setting('transaction_read_only') = 'on'"
+        + (", 'sub', (SELECT zitadel_sub FROM person)" if person else "")
+        + ", 'rows', CASE WHEN current_database() = '" + database
+        + "' AND current_setting('transaction_read_only') = 'on' THEN " + rows + " END);\n"
+        "ROLLBACK;\n"
+    )
+
+TIMED_OUT = ("statement timeout", "lock timeout", "could not obtain lock")
+
+def read(compose, database, sql):
+    try:
+        done = subprocess.run(
+            ["docker", "compose", "exec", "-T", "-e", "PGCLIENTENCODING=UTF8", "postgres", "psql", "-X",
+             "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "ds", "-d", database, "-f", "-"],
+            cwd=compose, input=sql.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+    except subprocess.TimeoutExpired:
+        stop(1, "the read timed out")
+    except OSError:
+        stop(1, "the read failed")
+    if done.returncode != 0:
+        text = done.stderr.decode("utf-8", "replace")
+        stop(1, "the read timed out" if any(m in text for m in TIMED_OUT) else "the read failed")
+    try:
+        envelope = json.loads(done.stdout.decode("utf-8"))
+    except ValueError:
+        stop(1, "the read failed")
+    if (not isinstance(envelope, dict) or envelope.get("database") != database
+            or envelope.get("readOnly") is not True or not isinstance(envelope.get("rows"), list)):
+        stop(1, "the read-only transaction check failed")
+    return envelope
+
+def reference(raw):
+    """(ref, kind, idhash) of the stdin object, or None."""
+    try:
+        given = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        return None
+    if not isinstance(given, dict) or set(given) != {"ref", "kind", "idhash"}:
+        return None
+    ref, kind, idhash = given["ref"], given["kind"], given["idhash"]
+    if kind_of(ref) is None or kind_of(ref) != kind or not isinstance(idhash, str):
+        return None
+    if (kind == "uuid") != (idhash == "") or (idhash and HASH.fullmatch(idhash) is None):
+        return None
+    return ref, kind, idhash
+
+def main(compose, name, max_bytes):
+    if name not in PROD_CASES:
+        stop(2, "unknown case entry")
+    entry = PROD_CASES[name]
+    raw = sys.stdin.buffer.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        stop(2, "the case reference exceeds " + str(max_bytes) + " bytes")
+    given = reference(raw)
+    if given is None:
+        stop(2, "bad case reference")
+    ref, kind, idhash = given
+    if not os.path.isdir(compose):
+        stop(3, "the data-prod compose directory is missing")
+    taken = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    now = datetime.datetime.now(datetime.timezone.utc)
+    variables = [("ref", ref), ("kind", kind), ("idhash", idhash), ("window_days", str(entry["window_days"]))]
+    person = read(compose, "ds_prod", envelope_sql("ds_prod", entry["ds_prod"], variables, True))
+    sub = person.get("sub")
+    if sub is not None and (not isinstance(sub, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,64}", sub) is None):
+        stop(1, "the read failed")
+    rows = shape(entry, person["rows"], now)
+    if rows is None:
+        stop(1, "the read failed")
+    if entry["zitadel"] is not None and sub is not None:
+        idp = read(compose, "zitadel", envelope_sql("zitadel", entry["zitadel"],
+                                                   variables + [("zitadel_sub", sub)], False))
+        more = shape(entry, idp["rows"], now)
+        if more is None:
+            stop(1, "the read failed")
+        rows += more
+    if entry["windowed"] is not None:
+        rows.sort(key=lambda r: parse_time(r[entry["windowed"]]), reverse=True)
+    found = sub is not None or (entry["found"] == "person-or-rows" and len(rows) > 0)
+    sys.stdout.write(json.dumps({"verb": "case", "name": name, "takenAt": taken, "found": found,
+                                 "rows": rows if found else []}, separators=(",", ":")) + "\n")
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]))
+PY
+
+read_case() {
+  local name=$1 out rc=0
+  out=$(head -c "$((MAX_CASE_REFERENCE_BYTES + 1))" |
+    sudo python3 -I -X utf8 -c "$READ_CASE_PY" "$DATA_COMPOSE" "$name" "$MAX_CASE_REFERENCE_BYTES") || rc=$?
+  case $rc in
+    0) printf '%s\n' "$out" ;;
+    2) reject "${out:-bad case reference}" ;;
+    3) refuse "${out:-the case read cannot be served}" ;;
+    *) read_fail "$(read_reason "$out")" ;;
+  esac
+}
+
 # --- the migration rehearsal (Issue #3648; spec §5 «Migration rehearsal.») ----------
 # The harness is the root-owned installed rehearse-migration.py (DATA_INSTALL); these
 # verbs only bound the archive, take the lock and map its exit. `rehearse <sha>`
@@ -2581,7 +2895,7 @@ case "$verb" in
     observe "${words[1]}"
     ;;
   capabilities | postgres-probe | postgres-checkpoint | ship | install | data-env | data-up | backup | \
-    backup-info | rollback-floor | finish | check | supersede | converge | read-schema | read-observe | rehearse | rehearse-restore | rehearsal-status | recovery-bundle | recovery-check | recovery-put | recovery-latest | read-host-state | read-secret-journal | secret-recipient | secret-apply | repo2-tunnel-key | postgres-load)
+    backup-info | rollback-floor | finish | check | supersede | converge | read-schema | read-observe | read-case | rehearse | rehearse-restore | rehearsal-status | recovery-bundle | recovery-check | recovery-put | recovery-latest | read-host-state | read-secret-journal | secret-recipient | secret-apply | repo2-tunnel-key | postgres-load)
     data_verb
     ;;
   *)

@@ -7,6 +7,8 @@
 //   pnpm prod:read <run-id>               download + decrypt one run's artifact (a
 //                                         release-journal (#4067) or host-state (#4144)
 //                                         answer is also printed)
+//   pnpm prod:case <name> <ref>          a support case read (#4330): encrypt the person
+//                                         reference, dispatch, wait, decrypt, print
 //   pnpm prod:schema-drift <run-id>       drift of a `schema` answer or a rehearsal report's
 //                                         catalogueAfter vs the tree (exit 0 / 1 drift / 2 usage)
 //   pnpm prod:read-key                    the owner's step: the read ssh key pair
@@ -31,9 +33,11 @@ import { pathToFileURL } from "node:url";
 
 import {
   answerOf,
+  caseLines,
   checkCapabilities,
   checkInputs,
   hostStateLines,
+  prodCase,
   readKey,
   ReadError,
   readRun,
@@ -112,6 +116,21 @@ function main(argv) {
       // #4144: both boxes' host state, likewise.
       if (answer.verb === "host-state")
         for (const line of hostStateLines(answer)) console.log(line);
+      // #4330: a support case answer, likewise.
+      if (answer.verb === "case") for (const line of caseLines(answer)) console.log(line);
+      return 0;
+    }
+    case "case": {
+      if (rest.length !== 2)
+        throw new ReadError("usage: pnpm prod:case <name> <ref>");
+      const { runId, path, answer } = prodCase({
+        name: rest[0],
+        ref: rest[1],
+        home: home(),
+        repoRoot: repoRoot(),
+      });
+      console.log(`prod:case: ${rest[0]} of run ${runId} decrypted to ${path}`);
+      for (const line of caseLines(answer)) console.log(line);
       return 0;
     }
     case "schema-drift": {
@@ -171,6 +190,7 @@ function main(argv) {
         name: env.NAME ?? "",
         params: env.PARAMS ?? "",
         sha: env.SHA ?? "",
+        runId: env.GITHUB_RUN_ID ?? "",
       });
       if (!r.ok) {
         console.log(`::error::prod-observe: bad inputs: ${r.error}`);
@@ -196,13 +216,15 @@ function main(argv) {
       const stderr = existsSync(stderrFile)
         ? readFileSync(stderrFile, "utf8")
         : "";
-      const { upload, failed, line } = statusLine({
+      const { upload, failed, line, certificate } = statusLine({
         verb,
         rc: Number(rc),
         cms,
         stderr,
       });
       console.log(failed ? `::error::${line}` : line);
+      // #4330: the public case-reference certificate, for the lead to commit.
+      if (certificate) process.stdout.write(certificate);
       if (process.env.GITHUB_STEP_SUMMARY)
         appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
       output("upload", String(upload));
@@ -217,7 +239,7 @@ function main(argv) {
     }
     default:
       throw new ReadError(
-        "usage: prod-read.mjs read|schema-drift|read-key|result-key|check-inputs|check-capabilities|status|state",
+        "usage: prod-read.mjs read|case|schema-drift|read-key|result-key|check-inputs|check-capabilities|status|state",
       );
   }
 }

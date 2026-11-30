@@ -27,6 +27,10 @@ import { join } from "node:path";
 export const READ_VERBS = [
   "schema",
   "observe",
+  // #4330: one named person-scoped read of PROD_CASES, and its certificate (spec §5
+  // «Prod read verbs.» → `case <name>`, `case-recipient`).
+  "case",
+  "case-recipient",
   "rehearse",
   "rehearse-restore",
   "rehearsal-status",
@@ -77,6 +81,18 @@ export const ENVIRONMENT = "production-read";
 export const READ_KEY_SECRET = "PROD_READ_SSH_KEY";
 export const READ_PUBKEY_PATH = "infra/deploy/keys/prod-read.pub";
 export const RECIPIENT_CERT_PATH = "infra/deploy/keys/prod-read-recipient.pem";
+/** #4330: the case-reference certificate `pnpm prod:case` encrypts a person reference to. */
+export const CASE_CERT_PATH = "infra/deploy/keys/prod-case-box.pem";
+export const WORKFLOW = "prod-observe.yml";
+/** The ciphertext cap of a `case` reference (ds-read-entrypoint MAX_CASE_CIPHERTEXT_BYTES). */
+export const MAX_CASE_CIPHERTEXT_BYTES = 4096;
+/** The reference patterns of `case` (ds-read-entrypoint CASE_REFERENCE_PY, pinned by the test). */
+export const CASE_REF_PATTERNS = Object.freeze({
+  email: /^[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+$/,
+  phone: /^\+[0-9]{8,15}$/,
+  uuid: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+});
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 /** Under the operator's home: the result private key and the decrypted answers. */
 export const RESULT_KEY_PATH = [".ds-platform", "prod-read-result.key"];
 export const RESULT_DIR_PATH = [".ds-platform", "prod-read"];
@@ -87,10 +103,26 @@ export const artifactName = (runId) => `prod-read-${runId}`;
  * again; this keeps a malformed dispatch from ever reaching the key.
  * @returns {{ok: true, command: string, stdin: string|null} | {ok: false, error: string}}
  */
-export function checkInputs({ verb = "", name = "", params = "", sha = "" }) {
+export function checkInputs({ verb = "", name = "", params = "", sha = "", runId = "" }) {
   const fail = (error) => ({ ok: false, error });
   if (!READ_VERBS.includes(verb))
     return fail(`verb must be one of ${READ_VERBS.join(", ")}`);
+  // #4330: `case` takes the base64 CMS ciphertext of the person reference — never the
+  // reference — and names the run for the box's ds-read-case journal line.
+  if (verb === "case") {
+    if (!NAME_RE.test(name))
+      return fail("case needs a name matching [a-z][a-z0-9-]{0,39}");
+    if (sha !== "") return fail("case takes no sha");
+    if (!RUN_ID_RE.test(runId)) return fail("case needs the run id (GITHUB_RUN_ID)");
+    const text = params.trim();
+    if (!BASE64_RE.test(text) || text.length % 4 !== 0)
+      return fail("case params must be the base64 ciphertext of pnpm prod:case");
+    const der = Buffer.from(text, "base64");
+    if (der.length > MAX_CASE_CIPHERTEXT_BYTES)
+      return fail(`the case ciphertext exceeds ${MAX_CASE_CIPHERTEXT_BYTES} bytes`);
+    if (!isCiphertext(der)) return fail("case params is not a DER CMS ciphertext");
+    return { ok: true, command: `case ${name} ${runId}`, stdin: der };
+  }
   const text = params.trim() === "" ? "{}" : params;
   if (Buffer.byteLength(text, "utf8") > MAX_PARAMS_BYTES)
     return fail(`params exceeds ${MAX_PARAMS_BYTES} bytes`);
@@ -115,7 +147,7 @@ export function checkInputs({ verb = "", name = "", params = "", sha = "" }) {
   }
   if (name !== "") return fail(`${verb} takes no name`);
   if (!empty) return fail(`${verb} takes no params`);
-  if (verb === "schema" || verb === "host-state") {
+  if (verb === "schema" || verb === "host-state" || verb === "case-recipient") {
     if (sha !== "") return fail(`${verb} takes no sha`);
     return { ok: true, command: verb, stdin: null };
   }
@@ -202,6 +234,23 @@ export function isCiphertext(buf) {
  * sha256, and for a failure the fixed reason. `upload` says the ciphertext may go.
  */
 export function statusLine({ verb, rc, cms, stderr }) {
+  // #4330: `case-recipient` answers a public certificate in plaintext; the log prints it
+  // (the lead commits it), nothing is uploaded.
+  if (verb === "case-recipient") {
+    const cert = rc === 0 ? caseRecipient(cms) : null;
+    if (cert)
+      return {
+        upload: false,
+        failed: false,
+        certificate: cert.pem,
+        line: `prod-observe: verb=case-recipient rc=0 sha256-fingerprint=${cert.fingerprint}`,
+      };
+    return {
+      upload: false,
+      failed: true,
+      line: `prod-observe: verb=case-recipient rc=${rc} reason=${rc === 0 ? "the answer is not one certificate and its fingerprint" : failureReason(rc, stderr)}`,
+    };
+  }
   const rehearsal = REHEARSAL_VERBS.includes(verb);
   const state = rehearsal ? stateWord(stderr) : null;
   if (rc === 0 && isCiphertext(cms) && (!rehearsal || state !== null)) {
@@ -227,6 +276,50 @@ export function statusLine({ verb, rc, cms, stderr }) {
     failed: true,
     line: `prod-observe: verb=${verb} rc=${rc} reason=${reason}`,
   };
+}
+
+const CERT_ANSWER_RE =
+  /^(-----BEGIN CERTIFICATE-----\n(?:[A-Za-z0-9+/=]{1,76}\n){1,80}-----END CERTIFICATE-----\n)sha256 Fingerprint=((?:[0-9A-F]{2}:){31}[0-9A-F]{2})\n?$/i;
+
+/** #4330: the `case-recipient` answer — {pem, fingerprint} — or null for anything else. */
+export function caseRecipient(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length === 0 || buf.length > 8192) return null;
+  const m = buf.toString("utf8").replace(/\r\n/g, "\n").match(CERT_ANSWER_RE);
+  return m ? { pem: m[1], fingerprint: m[2].toUpperCase() } : null;
+}
+
+/**
+ * #4330: `pnpm prod:case` normalises the reference — trimmed and lower-cased, then a
+ * lower-case email, an E.164 phone or a user UUID — or throws (exit 2 before any
+ * dispatch). The value is never part of the error.
+ */
+export function caseReference(ref) {
+  const value = String(ref ?? "").trim().toLowerCase();
+  if (!Object.values(CASE_REF_PATTERNS).some((re) => re.test(value)) || value.length > 254)
+    throw new ReadError(
+      "usage: pnpm prod:case <name> <ref> (ref: a lower-case email, an E.164 phone +<8-15 digits> or a user UUID)",
+    );
+  return value;
+}
+
+/**
+ * #4330: the operator's view of a decrypted `case` answer: a header, then one line per
+ * row. Printed on the operator's terminal only, never in a job log.
+ * @returns {string[]}
+ */
+export function caseLines(answer) {
+  if (answer?.verb !== "case" || !Array.isArray(answer.rows)) return [];
+  const rows = answer.rows;
+  const lines = [
+    `case ${printable(answer.name)} taken ${printable(answer.takenAt)}: ${answer.found ? `found, ${rows.length} row(s)` : "no person matches the reference"}`,
+  ];
+  for (const row of rows)
+    lines.push(
+      `  ${Object.entries(row ?? {})
+        .map(([k, v]) => `${printable(k)}=${v === null ? "-" : printable(v)}`)
+        .join(" ")}`,
+    );
+  return lines;
 }
 
 function defaultRun(cmd, args, { input, cwd } = {}) {
@@ -492,7 +585,82 @@ export function answerOf({ runId, home, repoRoot, run = defaultRun }) {
   return readRun({ runId, home, repoRoot, run });
 }
 
-const PUBKEY_RE = /^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( [A-Za-z0-9@._-]+)?$/;
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * #4330 `pnpm prod:case <name> <ref>`: normalise the reference, CMS-encrypt `{"ref"}` to
+ * the committed case-reference certificate (openssl reads it on stdin: the reference is
+ * never on a command line, in a file or in a log), dispatch prod-observe.yml with
+ * `verb=case`, find and wait for that run, then decrypt its answer as `pnpm prod:read`.
+ * @returns {{runId: string, path: string, answer: object}}
+ */
+export function prodCase({
+  name,
+  ref,
+  home,
+  repoRoot,
+  run = defaultRun,
+  now = Date.now,
+  sleep = sleepSync,
+  findTimeoutMs = 60_000,
+}) {
+  if (!NAME_RE.test(String(name ?? "")))
+    throw new ReadError("usage: pnpm prod:case <name> <ref> (name: a PROD_CASES entry)");
+  const value = caseReference(ref);
+  const cert = join(repoRoot, CASE_CERT_PATH);
+  if (!existsSync(cert))
+    throw new ReadError(
+      `${CASE_CERT_PATH} is not committed yet: after the release that installs \`case\`, dispatch ` +
+        `\`gh workflow run ${WORKFLOW} --ref main -f verb=case-recipient\` and commit the printed certificate in a PR`,
+    );
+  const der = must(
+    run("openssl", ["cms", "-encrypt", "-binary", "-aes-256-gcm", "-outform", "DER", cert], {
+      input: Buffer.from(JSON.stringify({ ref: value }), "utf8"),
+    }),
+    "openssl cms -encrypt",
+  ).stdout;
+  if (!isCiphertext(der) || der.length > MAX_CASE_CIPHERTEXT_BYTES)
+    throw new ReadError("openssl did not produce a case ciphertext within 4096 bytes");
+  const since = now() - 5_000;
+  must(
+    run(
+      "gh",
+      ["workflow", "run", WORKFLOW, "--ref", "main", "-f", "verb=case", "-f", `name=${name}`, "-f",
+        `params=${der.toString("base64")}`],
+      { cwd: repoRoot },
+    ),
+    "gh workflow run",
+  );
+  let runId = null;
+  for (const deadline = now() + findTimeoutMs; runId === null && now() < deadline; ) {
+    sleep(3_000);
+    const listed = must(
+      run(
+        "gh",
+        ["run", "list", "--workflow", WORKFLOW, "--event", "workflow_dispatch", "--limit", "10", "--json",
+          "databaseId,createdAt"],
+        { cwd: repoRoot },
+      ),
+      "gh run list",
+    );
+    let runs = [];
+    try {
+      runs = JSON.parse(listed.stdout.toString("utf8"));
+    } catch {
+      throw new ReadError("gh run list did not answer JSON");
+    }
+    const mine = runs
+      .filter((r) => Date.parse(r.createdAt) >= since && RUN_ID_RE.test(String(r.databaseId)))
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    if (mine.length > 0) runId = String(mine[0].databaseId);
+  }
+  if (runId === null) throw new ReadError(`the dispatched ${WORKFLOW} run did not appear`);
+  must(run("gh", ["run", "watch", runId, "--exit-status", "--interval", "5"], { cwd: repoRoot }),
+    `the ${WORKFLOW} run ${runId}`);
+  return { runId, ...readRun({ runId, home, repoRoot, run }) };
+}
+
+const PUBKEY_RE =/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( [A-Za-z0-9@._-]+)?$/;
 
 /**
  * `pnpm prod:read-key` (the owner's terminal, spec §10): a fresh ed25519 pair in a

@@ -206,9 +206,7 @@ async function expectNoAxeViolations(
     // decoration, excluded as the same leaf by every full-page portal scan.
     // Leaf exclusions, the same as every portal axe scan.
     .exclude('[data-testid="shell-topbar"]')
-    .exclude('[data-testid="footer-giant"]')
-    // #1692 — open defect: the Academy footer wordmark contrast (same leaf as academy-home.e2e).
-    .exclude('[data-testid="academy-footer-wordmark"]');
+    .exclude('[data-testid="footer-giant"]');
   if (include) builder = builder.include(include);
   const results = await builder.analyze();
   const summary = results.violations.map((v) => ({

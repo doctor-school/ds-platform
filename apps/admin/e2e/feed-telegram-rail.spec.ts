@@ -260,11 +260,12 @@ test.describe("048 EARS-33 / EARS-34 / EARS-35 — Telegram cards in the Academy
           .withTags(WCAG_TAGS)
           // The two leaf exclusions every full-page Academy scan carries
           // (`materials-reading-page.spec.ts`): #2189 — the shared shell's BBM
-          // topbar keeps the owner-accepted canvas contrast; #1692 — open
-          // defect, the Academy footer wordmark contrast. Every other node of
-          // the home stays in the scan.
+          // topbar keeps the owner-accepted canvas contrast; #2180 — the
+          // storefront footer's giant wordmark is aria-hidden decoration at the
+          // canvas-drawn alpha (its accessible form is the logo image beside
+          // it). Every other node of the home stays in the scan.
           .exclude('[data-testid="shell-topbar"]')
-          .exclude('[data-testid="academy-footer-wordmark"]')
+          .exclude('[data-testid="footer-giant"]')
           .analyze();
         expect(
           results.violations.map((violation) => ({

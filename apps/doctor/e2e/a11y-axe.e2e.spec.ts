@@ -77,8 +77,7 @@ test("#1440 storefront root passes WCAG 2 A/AA + one-h1 shell check", async ({
     // container band — every interactive shell control stays IN the scan.
     .exclude('[data-testid="shell-topbar"]')
     // #2180 — the footer's giant wordmark is aria-hidden decoration at the
-    // canvas-drawn alpha; its accessible form is the logo image beside it. Same
-    // leaf exclusion as the academy home's `academy-footer-wordmark`.
+    // canvas-drawn alpha; its accessible form is the logo image beside it.
     .exclude('[data-testid="footer-giant"]')
     .analyze();
 
@@ -129,8 +128,7 @@ test("#1440 the hero counters' loading render passes WCAG 2 A/AA", async ({
     // container band — every interactive shell control stays IN the scan.
     .exclude('[data-testid="shell-topbar"]')
     // #2180 — the footer's giant wordmark is aria-hidden decoration at the
-    // canvas-drawn alpha; its accessible form is the logo image beside it. Same
-    // leaf exclusion as the academy home's `academy-footer-wordmark`.
+    // canvas-drawn alpha; its accessible form is the logo image beside it.
     .exclude('[data-testid="footer-giant"]')
     .analyze();
   release();

@@ -700,6 +700,17 @@ describe("StorefrontFooter", () => {
     expect(academyGiant).toHaveStyle({ fontSize: "min(8.76cqw,150px)" });
   });
 
+  it("008 EARS-14: the giant wordmark is decoration hidden from assistive technology on both hosts", () => {
+    // The logo image carries the brand name; the giant is canvas-alpha ink
+    // that every full-page axe scan excludes as the `footer-giant` leaf (#2180).
+    for (const config of [DOCTOR, ACADEMY]) {
+      const view = render(<StorefrontFooter config={config} />);
+      const giant = screen.getByTestId("footer-giant");
+      expect(giant.closest('[aria-hidden="true"]')).not.toBeNull();
+      view.unmount();
+    }
+  });
+
   it("008 EARS-14 · 017 EARS-12: the SAME footer renders the academy values", () => {
     render(<StorefrontFooter config={ACADEMY} />);
     expect(

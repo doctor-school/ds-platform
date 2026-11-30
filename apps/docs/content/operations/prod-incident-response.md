@@ -27,8 +27,13 @@ and the [`run-prod-deploy` skill](../skills/run-prod-deploy/SKILL.md).
   ciphertext and logs status lines only. `pnpm prod:read <run-id>` decrypts it
   on the workstation into `~/.ds-platform/prod-read/<run-id>.json`, and
   `pnpm prod:schema-drift <run-id>` prints the drift of prod's migrations and
-  catalogue against the checked-out tree. A figure from a decrypted answer never
-  goes into a commit, Issue, PR or other public place.
+  catalogue against the checked-out tree. One person's technical trail for a
+  support case (a failed sign-in, an undelivered code, a missing account) is
+  `pnpm prod:case <name> <email|phone|id>` — the `case` verb, identifiers masked
+  box-side, the reference encrypted end to end, every read journaled on the box
+  (release pipeline spec §5 «Prod read verbs.» `case`; ADR-0011 channel #12).
+  A figure or a row from a decrypted answer never goes into a commit, Issue, PR
+  or other public place.
 - **Break-glass keys** (user `breakglass`) are held offline by the owner. A
   break-glass session is the owner's action, never the lead agent's.
 - **The read path is the monitoring box `mon-prod-tw`** (operator ssh alias
@@ -189,9 +194,11 @@ future. The lead agent drafts the ticket text; it does not contact the provider.
 - **SQL against prod data.** The old ssh + `docker exec psql` playbook is gone,
   and there is no free-form query. The schema (applied migrations and catalogue)
   is read through the prod read path (§1: `prod-observe.yml` `schema`, then
-  `pnpm prod:schema-drift`). Named aggregate observations arrive with #3647 and
-  the migration rehearsal with #3648; until then any other data question needs
-  an owner break-glass session or an API/admin surface.
+  `pnpm prod:schema-drift`), counts through named aggregate `observe` entries,
+  and one person's masked trail for a support case through the named `case`
+  entries (`pnpm prod:case`, §1). A data question no named entry answers needs a
+  new entry by a reviewed PR, an owner break-glass session or an API/admin
+  surface.
 - **Container state directly.** There is no `docker ps`; state is inferred. A red
   `/v1/health` + Caddy `connection refused` + recent api log lines = a live
   process with no listener (the container is up, the server never bound).

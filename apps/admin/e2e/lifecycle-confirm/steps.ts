@@ -188,7 +188,16 @@ When(
     ] as const;
     for (const [testId, command, state] of steps) {
       const before = commands(world).length;
-      await runLifecycleAction(page, testId);
+      if (command === "publish") {
+        // A fast double press on the confirm still sends ONE command: the
+        // in-flight guard is synchronous, not the last render's `isPending`.
+        await page.getByTestId(testId).click();
+        const open = dialog(page);
+        await open.getByTestId("transition-confirm-submit").dblclick();
+        await expect(open).toHaveCount(0, { timeout: 20_000 });
+      } else {
+        await runLifecycleAction(page, testId);
+      }
       await expectGraphAt(page, state);
       expect(commands(world).slice(before)).toEqual([command]);
       if (state === "live") await shot(page, "interaction-live-desktop-light");

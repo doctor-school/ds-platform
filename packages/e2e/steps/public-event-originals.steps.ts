@@ -86,7 +86,7 @@ After({ tags: "@public-event-originals" }, async ({ world, $testInfo }) => {
           ["ended", "hide", "hidden"],
         ]) {
           if (await state.admin.getByTestId(`state-${from}`).isVisible()) {
-            await state.admin.getByTestId(`action-${action}`).click();
+            await runLifecycleAction(state.admin, `action-${action}`);
             await expect(state.admin.getByTestId(`state-${to}`)).toBeVisible();
           }
         }

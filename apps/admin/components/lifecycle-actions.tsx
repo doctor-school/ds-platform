@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import {
@@ -92,6 +92,10 @@ export function LifecycleActions({
     signature: string;
   } | null>(null);
   // The action awaiting the operator's answer in the confirmation dialog.
+  // `inFlight` is the synchronous double-submit guard: `mutation.isPending` is
+  // read from the last render, so a second confirm click landing before React
+  // re-renders would still see `false` and send a second command.
+  const inFlight = useRef(false);
   const [confirming, setConfirming] = useState<LifecycleAction | null>(null);
   const actions = actionsFor(detail.state, detail.validTransitions, {
     legacy,
@@ -144,10 +148,11 @@ export function LifecycleActions({
           action={confirming}
           pending={mutation.isPending}
           onCancel={() => {
-            if (!mutation.isPending) setConfirming(null);
+            if (!inFlight.current) setConfirming(null);
           }}
           onConfirm={() => {
-            if (mutation.isPending) return;
+            if (inFlight.current) return;
+            inFlight.current = true;
             const action = confirming;
             setRefusal(null);
             // Captured BEFORE the command: the alert is about the screen the
@@ -155,6 +160,9 @@ export function LifecycleActions({
             // exactly what makes that screen obsolete.
             const raisedAgainst = signature;
             mutate(lifecycleCommandRequest(detail, action.command), {
+              onSettled: () => {
+                inFlight.current = false;
+              },
               onSuccess: () => {
                 setConfirming(null);
                 refetch();

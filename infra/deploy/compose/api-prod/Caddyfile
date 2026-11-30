@@ -63,8 +63,8 @@
 
 # Portal (Next.js standalone) — user-facing auth screens (#1171).
 academy.doctor.school {
-	import access_log
 	import internal_api_unreachable
+	import access_log
 	handle {
 		reverse_proxy portal:3001
 	}
@@ -81,8 +81,8 @@ academy.doctor.school {
 # (infra/deploy/README.md §"Doctor storefront roll-out"). The doctor app proxies
 # /v1/* to the api internally (same-origin __Host- cookie, apps/doctor/next.config.ts).
 new.doctor.school {
-	import access_log
 	import internal_api_unreachable
+	import access_log
 	handle {
 		reverse_proxy doctor:3004
 	}
@@ -96,8 +96,8 @@ new.doctor.school {
 # Cookies stay host-only: no vhost here adds or rewrites a Set-Cookie
 # `Domain` (ADR-0015 §4 req 4).
 login.doctor.school {
-	import access_log
 	import internal_api_unreachable
+	import access_log
 	handle {
 		reverse_proxy login:3005
 	}
@@ -108,8 +108,8 @@ login.doctor.school {
 # the admin app proxies /v1/* to the api internally (same-origin __Host- cookie,
 # apps/admin/next.config.ts).
 admin.doctor.school {
-	import access_log
 	import internal_api_unreachable
+	import access_log
 	handle {
 		reverse_proxy admin:3002
 	}
@@ -127,8 +127,8 @@ admin.doctor.school {
 # Centrifugo server API is key-gated (X-API-Key) — public exposure over TLS is
 # authenticated, and clients hold no publish capability (config namespace).
 api.doctor.school {
-	import access_log
 	import internal_api_unreachable
+	import access_log
 	# Browser websocket connections (portal room chat).
 	handle /connection/websocket {
 		reverse_proxy centrifugo:8000

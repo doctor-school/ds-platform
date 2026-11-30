@@ -155,9 +155,30 @@ test("ADR-0015 §4 req 4: neither edge sets or rewrites a cookie Domain for app 
     const exceptions = cookieLines.filter((l) =>
       /^\s*header \+Set-Cookie "ds_stage_gate=/.test(l),
     );
+    // #4331: the access-log field filter drops Set-Cookie from the LOGGED copy
+    // of the response — a `log` format field, never a response header. Only the
+    // exact `delete` form inside the prod `(access_log)` snippet is exempt.
+    const logFilter = cookieLines.filter((l) =>
+      /^\s*resp_headers>Set-Cookie delete$/.test(l),
+    );
+    if (logFilter.length > 0) {
+      const snippet = siteBlocks(text).find((b) => b.address === "(access_log)");
+      assert.ok(snippet, `${name}: the Set-Cookie log filter lives in (access_log)`);
+      assert.equal(
+        snippet.body.filter((l) => logFilter.includes(l)).length,
+        logFilter.length,
+        `${name}: every Set-Cookie log filter sits in the (access_log) snippet`,
+      );
+      assert.ok(
+        snippet.body.some((l) => /^\s*format filter \{$/.test(l)),
+        `${name}: (access_log) filters the log format only`,
+      );
+    }
     // The one named exception: the stage gate's own cookie (not an app cookie).
     assert.deepEqual(
-      cookieLines.filter((l) => !exceptions.includes(l)),
+      cookieLines.filter(
+        (l) => !exceptions.includes(l) && !logFilter.includes(l),
+      ),
       [],
       `${name} edge touches no app cookie`,
     );

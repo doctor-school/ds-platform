@@ -8,32 +8,48 @@
 # zitadel core = 8080 (h2c), zitadel-login = 3000. Certs persist in the caddy_data
 # volume (compose.yml).
 
+# #4331: the access log, masked — one JSON line per request, which Alloy ships to
+# Loki with every other api-prod container log (prod-incident-response.md §4).
+# Nothing here may carry a credential or a full client address: the client IP is
+# cut to its /24 (IPv6 /48), no request or response header is logged at all — so
+# a new credential-bearing header can never leak by default — and the query
+# string, where a reset/verify link or a search term would live, is replaced, so
+# only the path is kept. Method, host, status, duration and size stay.
+# This snippet is the ONE masking format, used by two logs: every vhost's
+# `(access_log)` and Caddy's default log (global options). The default log is
+# where a request whose Host matches no site block lands — a scanner on the bare
+# IP over :80 or :443 — because a server logs only its named hosts to their own
+# loggers; the same filter there keeps such a request logged, masked, as evidence.
+# It also masks the request a runtime error entry carries. Defined before the
+# global options block so the global `log default` can import it (Caddy expands
+# snippets while parsing, so the options block is still the first site-less block).
+(masked_log_format) {
+	format filter {
+		wrap json
+		fields {
+			request>remote_ip ip_mask 24 48
+			request>client_ip ip_mask 24 48
+			request>uri regexp "\?.*$" "?redacted"
+			request>headers delete
+			resp_headers delete
+		}
+	}
+}
+
 {
 	# ACME contact for expiry notices (spec §5.2).
 	email a@preencipium.com
+	# Requests of unmapped hosts and runtime logs: stderr, as before, masked.
+	log default {
+		import masked_log_format
+	}
 }
 
-# #4331: the access log, masked — one JSON line per request on Caddy's stdout,
-# which Alloy ships to Loki with every other api-prod container log
-# (prod-incident-response.md §4). Imported by EVERY vhost. Nothing here may carry
-# a credential or a full client address: the client IP is cut to its /24 (IPv6
-# /48), no request or response header is logged at all — so a new
-# credential-bearing header can never leak by default — and the query string,
-# where a reset/verify link or a search term would live, is replaced, so only
-# the path is kept. Method, host, status, duration and size stay.
+# Every vhost's access log: stdout, in the masking format above.
 (access_log) {
 	log {
 		output stdout
-		format filter {
-			wrap json
-			fields {
-				request>remote_ip ip_mask 24 48
-				request>client_ip ip_mask 24 48
-				request>uri regexp "\?.*$" "?redacted"
-				request>headers delete
-				resp_headers delete
-			}
-		}
+		import masked_log_format
 	}
 }
 

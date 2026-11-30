@@ -23,6 +23,7 @@ import {
   DayAgenda,
   EmailConfirmCard,
   EmptyState,
+  LifecycleStepper,
   FeedCard,
   FeedCardSkeleton,
   FeedRail,
@@ -2826,6 +2827,58 @@ const EMPTY_STATE_PROPS: PropRow[] = [
   },
 ];
 
+const LIFECYCLE_STEPS = [
+  { key: "draft", label: "Черновик" },
+  { key: "published", label: "Опубликовано" },
+  { key: "live", label: "В эфире" },
+  { key: "ended", label: "Завершено" },
+  { key: "hidden", label: "Скрыто" },
+];
+
+const LIFECYCLE_PAIR = [
+  { key: "hidden", label: "Скрыто" },
+  { key: "in_archive", label: "Архивировано" },
+];
+
+function LifecycleStepperSection() {
+  return (
+    <BlockSection
+      title="LifecycleStepper"
+      exportsLine="LifecycleStepper — props: label · steps · currentKey · hint · variant (linear | pair)"
+    >
+      <p className="text-sm text-muted-foreground">
+        A closed state machine drawn in order: the states already passed carry a
+        done mark, the current one is filled, the rest are muted. A two-way pair
+        has no history, so nothing in it is ever marked done.
+      </p>
+      <SubRow label="State matrix">
+        <div className="grid gap-6">
+          <StateCase label='variant="linear"' note="current = live">
+            <Canvas>
+              <LifecycleStepper
+                label="Жизненный цикл"
+                steps={LIFECYCLE_STEPS}
+                currentKey="live"
+                hint="Идёт эфир: записавшиеся врачи смотрят трансляцию в комнате."
+              />
+            </Canvas>
+          </StateCase>
+          <StateCase label='variant="pair"' note="current = in_archive">
+            <Canvas>
+              <LifecycleStepper
+                label="Жизненный цикл"
+                steps={LIFECYCLE_PAIR}
+                currentKey="in_archive"
+                variant="pair"
+              />
+            </Canvas>
+          </StateCase>
+        </div>
+      </SubRow>
+    </BlockSection>
+  );
+}
+
 function EmptyStateSection() {
   return (
     <BlockSection
@@ -5106,6 +5159,7 @@ export function BlocksView({ legalDocument, legalOthers }: BlocksViewProps) {
       <DataTableSection />
       <PaginationSection />
       <EmptyStateSection />
+      <LifecycleStepperSection />
       <EventListSection />
       <EventPageSection />
       <LiveEventStripSection />

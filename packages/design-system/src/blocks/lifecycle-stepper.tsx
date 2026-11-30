@@ -69,7 +69,7 @@ export function lifecycleStepStatuses(
 
 const STEP_CLASSES: Record<LifecycleStepStatus, string> = {
   past: "border-border bg-card text-foreground",
-  current: "border-primary bg-primary text-primary-foreground",
+  current: "border-primary-action bg-primary-action text-primary-foreground",
   future: "border-dashed border-border bg-transparent text-muted-foreground",
 };
 

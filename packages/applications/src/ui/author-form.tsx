@@ -6,11 +6,9 @@ import { AUTHOR_APPLICATION_FORMATS } from "@ds/schemas";
 import { Avatar } from "@ds/design-system/avatar";
 import { Alert } from "@ds/design-system/alert";
 import { Button } from "@ds/design-system/button";
-import { Checkbox } from "@ds/design-system/checkbox";
 import { FilterChip } from "@ds/design-system/filter-chip";
 import { Input } from "@ds/design-system/input";
 import { Label } from "@ds/design-system/label";
-import { Link } from "@ds/design-system/link";
 import { Textarea } from "@ds/design-system/textarea";
 import {
   BotProtectionField,
@@ -26,38 +24,21 @@ import {
   SPECIALTY_OTHER,
 } from "../model/form";
 import type { ApplyViewer, AuthorApplicationHost } from "./author-application";
+import {
+  ConsentRow,
+  FieldError,
+  RequiredTag as RequiredChip,
+  UnavailableBanner,
+} from "./form-blocks";
+
+function RequiredTag() {
+  return <RequiredChip>{copy.form.required}</RequiredChip>;
+}
 
 /** One `specialties_minzdrav` entry as the select lists it. */
 export interface AuthorSpecialty {
   code: string;
   name: string;
-}
-
-function RequiredTag() {
-  return (
-    <span className="ml-1.5 inline-block bg-tint px-1.75 py-0.5 text-2xs font-extrabold uppercase tracking-micro text-tint-foreground">
-      {copy.form.required}
-    </span>
-  );
-}
-
-function FieldError({
-  id,
-  message,
-}: {
-  id: string;
-  message?: string | undefined;
-}) {
-  if (!message) return null;
-  return (
-    <p
-      id={id}
-      className="mt-1.75 flex items-start gap-1.5 text-xs font-bold leading-label text-destructive-text"
-    >
-      <span aria-hidden="true">⚠</span>
-      {message}
-    </p>
-  );
 }
 
 function initialsOf(viewer: ApplyViewer): string {
@@ -276,43 +257,19 @@ export function AuthorForm({
         <FieldError id={err("about")} message={errors.about} />
       </div>
 
-      <div className="border-t-2 border-hairline pt-4">
-        <Checkbox
-          id={ids.consent}
-          checked={values.consent}
-          aria-invalid={errors.consent ? true : undefined}
-          aria-describedby={`${ids.consent}-hint${errors.consent ? ` ${err("consent")}` : ""}`}
-          onChange={(e) => onChange({ consent: e.target.checked })}
-          className="items-start"
-        >
-          {copy.form.consent}
-        </Checkbox>
-        <p
-          id={`${ids.consent}-hint`}
-          className="ml-8.5 mt-1 text-xs leading-normal text-faint"
-        >
-          {copy.form.consentHint}{" "}
-          <Link href={host.policyHref} variant="inline">
-            {copy.form.consentPolicy}
-          </Link>
-        </p>
-        <div className="ml-8.5">
-          <FieldError id={err("consent")} message={errors.consent} />
-        </div>
-      </div>
+      <ConsentRow
+        id={ids.consent}
+        checked={values.consent}
+        error={errors.consent}
+        label={copy.form.consent}
+        hint={copy.form.consentHint}
+        policyLabel={copy.form.consentPolicy}
+        policyHref={host.policyHref}
+        onChange={(consent) => onChange({ consent })}
+      />
 
       {unavailable ? (
-        <Alert variant="danger" data-testid="apply-unavailable">
-          <b>{copy.unavailable.lead}</b> {copy.unavailable.rest}{" "}
-          <Button
-            type="button"
-            variant="link"
-            className="p-0 text-caption"
-            onClick={onSubmit}
-          >
-            {copy.unavailable.retry}
-          </Button>
-        </Alert>
+        <UnavailableBanner testId="apply-unavailable" onRetry={onSubmit} />
       ) : null}
       {notice ? <Alert variant="warn">{notice}</Alert> : null}
 

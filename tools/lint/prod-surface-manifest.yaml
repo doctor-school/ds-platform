@@ -57,6 +57,12 @@ routes:
     route: /documents/[slug]
     file: apps/portal/app/documents/[slug]/page.tsx
     status: product-ready
+  # 034 EARS-1 (#4238) — «Инвесторам», built from the Stage-A-approved canvas
+  # `design-source/academy-invest.dc.html` («Объём» = «срез 1»).
+  - app: portal
+    route: /investors
+    file: apps/portal/app/investors/page.tsx
+    status: product-ready
   # 048 EARS-12 (#3514) — the Academy reading page of a material, built from
   # the Stage-A-approved canvas `design-source/academy-material.dc.html`.
   - app: portal

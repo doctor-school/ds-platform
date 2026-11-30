@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 
-import { Link } from "@ds/design-system/link";
-
 import { applicationsCopy as copy } from "../copy";
 import { AccountGate, type AccountGateHost } from "./account-gate";
+import { PosterHeader } from "./poster-header";
 import {
   AuthorApplication,
   type AuthorApplicationHost,
@@ -38,40 +37,16 @@ export function ApplyPage({
 }: ApplyPageProps) {
   return (
     <div className="bg-background pb-section-sm text-foreground md:pb-section">
-      <div className="bg-hero px-gutter pb-12 pt-8 md:pb-16 md:pt-12">
-        <div className="mx-auto max-w-content">
-          <nav
-            aria-label={copy.page.breadcrumbLabel}
-            className="mb-5 text-caption font-bold md:mb-7"
-          >
-            <Link
-              href={homeHref}
-              variant="inline"
-              className="text-blue-200 underline-offset-4"
-            >
-              {copy.page.breadcrumbHome}
-            </Link>
-            <span aria-hidden="true" className="mx-2 text-header-hairline">
-              /
-            </span>
-            <span className="text-hero-muted">{copy.page.breadcrumbHere}</span>
-          </nav>
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <p className="text-xs font-extrabold uppercase tracking-eyebrow text-hero-muted">
-              {copy.page.eyebrow}
-            </p>
-            <span className="inline-block rotate-2 bg-primary-surface-foreground px-3.5 py-2 text-eyebrow font-extrabold uppercase tracking-micro text-header-chip-foreground shadow-header-chip">
-              {copy.page.open}
-            </span>
-          </div>
-          <h1 className="mt-2.5 text-3xl font-extrabold leading-none tracking-display text-balance text-hero-foreground md:text-4xl">
-            {copy.page.title}
-          </h1>
-          <p className="mt-5 max-w-panel-lead text-sm font-medium leading-relaxed text-hero-muted md:text-base">
-            {copy.page.lead}
-          </p>
-        </div>
-      </div>
+      <PosterHeader
+        homeHref={homeHref}
+        breadcrumbLabel={copy.page.breadcrumbLabel}
+        breadcrumbHome={copy.page.breadcrumbHome}
+        breadcrumbHere={copy.page.breadcrumbHere}
+        eyebrow={copy.page.eyebrow}
+        badge={copy.page.open}
+        title={copy.page.title}
+        lead={copy.page.lead}
+      />
 
       <div>
         <section className="mt-section-sm px-gutter md:mt-section">

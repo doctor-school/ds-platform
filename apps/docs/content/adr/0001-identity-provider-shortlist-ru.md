@@ -174,7 +174,7 @@ Cross-zone constraints: все профили отдают `Strict-Transport-Sec
 
 **UX implications.** Admin-консоль обязана перехватывать `401 STEP_UP_REQUIRED`, отправлять оператора на `stepUpUrl` без потери текущего контекста и после возврата повторять исходный запрос. Она также обязана отличать `503 IDP_REVALIDATION_UNAVAILABLE` от отказа по credential в том, что показывает: правильное действие там — retry, а не повторный вход. Серия step-up-операций в пределах 30-минутного окна не требует повторной аутентификации (UX-критично для admin-консоли).
 
-**Audit.** Каждая step-up попытка (success + fail) обязана писаться в `audit_ledger` (ADR-0003 §6, ADR-0009 §2.4 — audit class `auth.step_up.{requested,succeeded,failed}`) с полями `user_id`, `endpoint`, `acr_before`, `acr_after`, `mfa_method`, `ip`, `ua`. Полный список auth audit-событий — identity-auth-rbac-design §7.3.
+**Audit.** Каждая step-up попытка (success + fail) обязана писаться в `audit_ledger` (ADR-0003 §6, ADR-0009 §2.4 — audit class `auth.step_up.{requested,succeeded,failed}`) с полями `user_id`, `endpoint`, `acr_before`, `acr_after`, `mfa_method`, `ip24` (замаскированная сеть вызывающего — IPv4 `/24`, IPv6 `/48`; полный IP клиента не пишется никогда), `ua`. Полный список auth audit-событий — identity-auth-rbac-design §7.3.
 
 **Forward references:**
 

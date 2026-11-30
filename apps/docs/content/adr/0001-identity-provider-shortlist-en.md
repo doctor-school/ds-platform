@@ -174,7 +174,7 @@ The `unavailable` row is load-bearing, not defensive boilerplate. Every provider
 
 **UX implications.** The admin console MUST intercept `401 STEP_UP_REQUIRED`, send the operator to `stepUpUrl` without losing the current context, and retry the original request afterwards. It MUST also distinguish `503 IDP_REVALIDATION_UNAVAILABLE` from a credential refusal in what it shows: the correct affordance there is retry, not re-login. A series of step-up operations within the 30-minute window does not require repeated authentication (UX-critical for the admin console).
 
-**Audit.** Every step-up attempt (success + fail) MUST be written to `audit_ledger` (ADR-0003 §6, ADR-0009 §2.4 — audit class `auth.step_up.{requested,succeeded,failed}`) with fields `user_id`, `endpoint`, `acr_before`, `acr_after`, `mfa_method`, `ip`, `ua`. The full list of auth audit events — identity-auth-rbac-design §7.3.
+**Audit.** Every step-up attempt (success + fail) MUST be written to `audit_ledger` (ADR-0003 §6, ADR-0009 §2.4 — audit class `auth.step_up.{requested,succeeded,failed}`) with fields `user_id`, `endpoint`, `acr_before`, `acr_after`, `mfa_method`, `ip24` (the caller's masked network — IPv4 `/24`, IPv6 `/48`; never the full client IP), `ua`. The full list of auth audit events — identity-auth-rbac-design §7.3.
 
 **Forward references:**
 

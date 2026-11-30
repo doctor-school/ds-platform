@@ -55,9 +55,7 @@ test("ADR-0015 §4 req 2: the prod edge answers the internal API prefix 404 on e
   );
   assert.ok(snippet, "the shared snippet exists");
   assert.deepEqual(
-    snippet.body
-      .map((l) => l.trim())
-      .filter((l) => l && !l.startsWith("#")),
+    snippet.body.map((l) => l.trim()).filter((l) => l && !l.startsWith("#")),
     [INTERNAL_MATCHER, INTERNAL_HANDLE, "respond 404", "}"],
     "the snippet routes the prefix nowhere — no upstream",
   );
@@ -155,30 +153,9 @@ test("ADR-0015 §4 req 4: neither edge sets or rewrites a cookie Domain for app 
     const exceptions = cookieLines.filter((l) =>
       /^\s*header \+Set-Cookie "ds_stage_gate=/.test(l),
     );
-    // #4331: the access-log field filter drops Set-Cookie from the LOGGED copy
-    // of the response — a `log` format field, never a response header. Only the
-    // exact `delete` form inside the prod `(access_log)` snippet is exempt.
-    const logFilter = cookieLines.filter((l) =>
-      /^\s*resp_headers>Set-Cookie delete$/.test(l),
-    );
-    if (logFilter.length > 0) {
-      const snippet = siteBlocks(text).find((b) => b.address === "(access_log)");
-      assert.ok(snippet, `${name}: the Set-Cookie log filter lives in (access_log)`);
-      assert.equal(
-        snippet.body.filter((l) => logFilter.includes(l)).length,
-        logFilter.length,
-        `${name}: every Set-Cookie log filter sits in the (access_log) snippet`,
-      );
-      assert.ok(
-        snippet.body.some((l) => /^\s*format filter \{$/.test(l)),
-        `${name}: (access_log) filters the log format only`,
-      );
-    }
     // The one named exception: the stage gate's own cookie (not an app cookie).
     assert.deepEqual(
-      cookieLines.filter(
-        (l) => !exceptions.includes(l) && !logFilter.includes(l),
-      ),
+      cookieLines.filter((l) => !exceptions.includes(l)),
       [],
       `${name} edge touches no app cookie`,
     );
@@ -188,4 +165,48 @@ test("ADR-0015 §4 req 4: neither edge sets or rewrites a cookie Domain for app 
       /header_down\s+[-+]?Set-Cookie/i,
     );
   }
+});
+
+// #4331: the prod access log is the masking proof (the stage edge keeps no
+// access log), so the `(access_log)` snippet is locked by reading it: no
+// header of either direction is logged — an allow-nothing filter, so a new
+// credential-bearing header can never leak by default — the client address is
+// cut to its network, and the query string never reaches Loki.
+test("#4331: the prod access log carries no header, a masked client address and no query", () => {
+  const blocks = siteBlocks(PROD);
+  const snippet = blocks.find((b) => b.address === "(access_log)");
+  assert.ok(snippet, "the shared (access_log) snippet exists");
+  const vhosts = blocks.filter((b) => b.address && !b.address.startsWith("("));
+  assert.ok(vhosts.length >= 6, "the prod edge's vhosts were read");
+  for (const vhost of vhosts)
+    assert.ok(
+      vhost.body.some((l) => l.trim() === "import access_log"),
+      `${vhost.address} imports access_log`,
+    );
+  const fields = snippet.body.map((l) => l.trim());
+  assert.ok(fields.includes("format filter {"), "the log format is filtered");
+  assert.ok(
+    fields.includes("request>headers delete"),
+    "request headers are not logged",
+  );
+  assert.ok(
+    fields.includes("resp_headers delete"),
+    "response headers are not logged",
+  );
+  assert.deepEqual(
+    fields.filter((l) => /^(request>headers|resp_headers)>/.test(l)),
+    [],
+    "no per-header rule survives once whole header maps are deleted",
+  );
+  for (const ip of ["remote_ip", "client_ip"])
+    assert.ok(
+      fields.includes(`request>${ip} ip_mask 24 48`),
+      `${ip} is masked to its /24 (IPv6 /48)`,
+    );
+  const uri = fields.find((l) => l.startsWith("request>uri "));
+  assert.equal(
+    uri,
+    String.raw`request>uri regexp "\?.*$" "?redacted"`,
+    "the query is cut",
+  );
 });

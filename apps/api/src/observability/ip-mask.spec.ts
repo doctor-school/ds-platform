@@ -14,6 +14,12 @@ describe("maskIpPrefix (#4331)", () => {
 
   it("treats an IPv4-mapped IPv6 address as the IPv4 it carries", () => {
     expect(maskIpPrefix("::ffff:198.51.100.23")).toBe("198.51.100.0/24");
+    expect(maskIpPrefix("::FFFF:198.51.100.23")).toBe("198.51.100.0/24");
+  });
+
+  it("keeps only the /48 of a hex-form IPv4-mapped or zoned IPv6 address, never the full address", () => {
+    expect(maskIpPrefix("::ffff:c633:6417")).toBe("0:0:0::/48");
+    expect(maskIpPrefix("fe80:1:2:3::4%eth0")).toBe("fe80:1:2::/48");
   });
 
   it("returns null for garbage, empty or absent input", () => {

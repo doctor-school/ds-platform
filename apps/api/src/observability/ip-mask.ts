@@ -2,11 +2,15 @@ import { isIPv4, isIPv6 } from "node:net";
 
 /**
  * The one IP-masking rule for logs and the audit ledger (#4331): an IPv4
- * address becomes its `/24` network (`a.b.c.0/24`), an IPv6 address its `/48`
- * prefix, and an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) is read as the IPv4
- * it carries. The /24 is the same network the session fingerprint binds
- * (`ipToNet24`, ADR-0001 §6), so a `fingerprint_mismatch` row records exactly
- * the evidence the refusal was decided on — and never the full host address.
+ * address becomes its `/24` network (`a.b.c.0/24`), a dotted IPv4-mapped IPv6
+ * address (`::ffff:a.b.c.d`) the `/24` of the IPv4 it carries, and any other
+ * IPv6 address — a hex-form mapped one included — its `/48` prefix. No output
+ * ever holds the full host address.
+ *
+ * Only for plain IPv4 is this the network the session fingerprint binds
+ * (`ipToNet24`, ADR-0001 §6): `ipToNet24` keeps an IPv6 or IPv4-mapped address
+ * whole, so for those callers a row shows the prefix while the fingerprint
+ * bound the full address (003-design §5).
  *
  * Anything that is not a valid address (absent, empty, garbage) is `null`: a
  * row or log line records "unknown", never a raw unvalidated string.

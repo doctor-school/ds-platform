@@ -126,7 +126,7 @@ Timestamps are in nanoseconds. Both api refusal lines (`evt=api.refusal`) and th
 | `{container="ds-api-prod-caddy-1"} \|~ "dial\|502"`                                                                                                    | upstream refused vs timed out                                                    |
 | `sum by (status, reason) (count_over_time({container="ds-api-prod-api-1"} \|= "api.refusal" \| json [1h]))`                                            | API refusals (401/403/429) by status and reason — a spike of one reason          |
 | `{container="ds-api-prod-api-1"} \|= "api.refusal" \| json \| ip24="<a.b.c.0/24>"`                                                                     | every refusal one network got (route template, reason, `requestId`)              |
-| `sum by (vhost, status) (count_over_time({container="ds-api-prod-caddy-1"} \|= "http.log.access" \| json vhost="request.host", status="status" [5m]))` | Caddy access by vhost and status (client IP masked to /24, no cookies, no query) |
+| `sum by (vhost, status) (count_over_time({container="ds-api-prod-caddy-1"} \|= "http.log.access" \| json vhost="request.host", status="status" [5m]))` | Caddy access by vhost and status (client IP masked to /24, no headers, no query) |
 | `{container="ds-data-prod-postgres-1"}`                                                                                                                | database start, recovery, connection errors                                      |
 | `{host=~"api-prod\|data-prod", container=""} \|~ "(?i)guest-shutdown\|power key\|unattended\|Powering off\|Rebooting"`                                 | who shut the VM down (provider powerdown, upgrade reboot, power key)             |
 

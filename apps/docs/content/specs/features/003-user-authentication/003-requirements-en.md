@@ -360,7 +360,7 @@ Why. A doctor who signs out on one storefront and returns to an already open tab
 
 **Explicitly out** (each is a documented seam consumed by a later vertical — design §7):
 
-- **Legacy-doctor reactivation** (the ~10k Directual hard cutover, hash-compat vs forced reset, first-login flow). Stays an operational artifact + later spec per ADR-0001 §9. 003 only exposes the primitives it will reuse (email-OTP, SMS-OTP, consent capture, mirror sync).
+- **Legacy-doctor reactivation** (the cutover of the about 40 thousand old-platform people, Bubble `Users` ∪ Directual `WebUser`, hash-compat vs forced reset, first-login flow). Stays an operational artifact + later spec per ADR-0001 §9. 003 only exposes the primitives it will reuse (email-OTP, SMS-OTP, consent capture, mirror sync).
 - **MFA enrollment / enforcement.** `doctor_guest` carries no MFA mandate (ADR-0001 §4). 003 ships the `mfa` claim in the session (ADR-0001 §1) and a documented `role → mfa_required` policy seam, but builds **no** TOTP enrollment/verification and populates the policy with **no** elevated roles. The first vertical with a mandatory-MFA role (admin/ops → `platform_admin`; v2 `expert` etc.) builds the mechanism.
 - **Magic-link** (clickable login URL). Superseded for v1 by native email-OTP. A thin transport over the native one-time secret + the ADR-0001 §8 security review remains a seam.
 - **Authentication of `platform_admin` / `legacy_admin`.** Those are provisioned/ops principals (admin-console vertical) or cutover-owned (ADR-0001 §9), not self-registration outputs.

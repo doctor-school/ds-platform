@@ -197,9 +197,9 @@
       "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
     },
     "doctor-lesson.dc.html": {
-      "sha256": "6fcb85df198fade736595988af825e2aadb7f869965501b8ef9fe56a35634681",
-      "pulledSha256": "79cf363ad2f1709dc2651723e34061821afe72f54a1baad5864cb1e6041be9eb",
-      "pulledAt": "2026-11-23T06:56:56.316Z",
+      "sha256": "197d064803a793be1545d761b9a19adf9982590e4f5bdb1a823b4d260dcb002c",
+      "pulledSha256": "8964103296dd41fc8a6c2f4fb384f026f300000ab0048be78c576e0c8c14435d",
+      "pulledAt": "2026-11-30T13:52:33.576Z",
       "remotePath": "project/doctor-lesson.dc.html"
     },
     "doctor-lk-congress.dc.html": {

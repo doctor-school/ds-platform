@@ -12,7 +12,7 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
 <style>
 body{margin:0}
 a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
@@ -159,7 +159,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <div style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-snug)">С какого теста вы начнёте осмотр?</div>
 <div role="group" aria-label="Варианты ответа" style="display: flex; flex-direction: column; gap: var(--space-2)">
 <sc-for list="{{ caseOpts }}" as="o" hint-placeholder-count="3">
-<button type="button" aria-pressed="{{ o.pressed }}" onClick="{{ o.pick }}" style="{{ o.style }}"><span aria-hidden="true" style="{{ o.markStyle }}"></span><span>{{ o.label }}</span></button>
+<button type="button" data-check aria-pressed="{{ o.pressed }}" onClick="{{ o.pick }}" style="{{ o.style }}"><span aria-hidden="true" style="{{ o.markStyle }}"></span><span>{{ o.label }}</span></button>
 </sc-for>
 </div>
 <sc-if value="{{ caseAnswered }}" hint-placeholder-val="{{ false }}">
@@ -192,17 +192,79 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </sc-if>
 
-<!-- шаг · тест · вопрос -->
+<!-- шаг · тест · вопрос: шапка вопроса общая, область ответа — по формату (024 EARS-32/34) -->
 <sc-if value="{{ testAsk }}" hint-placeholder-val="{{ false }}">
 <div style="display: flex; flex-direction: column; gap: var(--space-4)">
 <div style="font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); color: var(--color-faint); font-variant-numeric: tabular-nums">Вопрос 3 из 10</div>
-<div style="font-size: var(--font-size-lg); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-snug)">Пациентке выполнена пластика ПКС. Когда допустимо возвращение к бегу по прямой?</div>
-<div role="group" aria-label="Варианты ответа" style="display: flex; flex-direction: column; gap: var(--space-2)">
-<sc-for list="{{ testOpts }}" as="o" hint-placeholder-count="4">
-<button type="button" aria-pressed="{{ o.pressed }}" onClick="{{ o.pick }}" style="{{ o.style }}"><span aria-hidden="true" style="{{ o.markStyle }}"></span><span>{{ o.label }}</span></button>
+<sc-if value="{{ q.hasContext }}" hint-placeholder-val="{{ false }}">
+<div style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-primary-action)">{{ q.context }}</div>
+</sc-if>
+
+<!-- по картинке: картинка над текстом вопроса, у неё есть alt -->
+<sc-if value="{{ fImage }}" hint-placeholder-val="{{ false }}">
+<div role="img" aria-label="{{ q.alt }}" style="max-width: 36rem; aspect-ratio: 16 / 9; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); background: var(--color-section); color: var(--color-muted-foreground); border: var(--border-width-2) solid var(--color-border)">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="3" y="5" width="18" height="14"></rect><circle cx="9" cy="10" r="1.5"></circle><path d="M21 16l-5-5-8 8"></path></svg>
+<span style="font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold)">Картинка вопроса</span>
+</div>
+</sc-if>
+
+<div style="font-size: var(--font-size-lg); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-snug)">{{ q.text }}</div>
+<sc-if value="{{ q.hasHint }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">{{ q.hint }}</p>
+</sc-if>
+
+<!-- один вариант · по картинке · верно / неверно: строки-варианты, один выбор -->
+<sc-if value="{{ fOptions }}" hint-placeholder-val="{{ true }}">
+<div role="group" aria-label="Варианты ответа" style="{{ optGroupStyle }}">
+<sc-for list="{{ pickOpts }}" as="o" hint-placeholder-count="4">
+<button type="button" data-check aria-pressed="{{ o.pressed }}" onClick="{{ o.pick }}" style="{{ o.style }}"><span aria-hidden="true" style="{{ o.markStyle }}"></span><span>{{ o.label }}</span></button>
 </sc-for>
 </div>
-<div><x-import component-from-global-scope="DsDesignSystem.Button" on-click="{{ submitAnswer }}">Ответить</x-import></div>
+</sc-if>
+
+<!-- несколько вариантов: флажок у каждого варианта -->
+<sc-if value="{{ fMulti }}" hint-placeholder-val="{{ false }}">
+<div role="group" aria-label="Варианты ответа" style="display: flex; flex-direction: column; gap: var(--space-2)">
+<sc-for list="{{ multiOpts }}" as="o" hint-placeholder-count="5">
+<div style="{{ o.rowStyle }}"><x-import component-from-global-scope="DsDesignSystem.Checkbox" checked="{{ o.on }}" on-change="{{ o.pick }}">{{ o.label }}</x-import></div>
+</sc-for>
+</div>
+</sc-if>
+
+<!-- порядок: кнопки «выше» / «ниже» у пункта, как в приложении -->
+<sc-if value="{{ fOrderButtons }}" hint-placeholder-val="{{ false }}">
+<ol aria-label="Порядок действий" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2)">
+<sc-for list="{{ orderRows }}" as="r" hint-placeholder-count="4">
+<li style="display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); background: var(--color-card); border: var(--border-width-2) solid var(--color-border)">
+<span aria-hidden="true" style="flex: none; width: 1.75rem; height: 1.75rem; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); font-variant-numeric: tabular-nums; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border)">{{ r.no }}</span>
+<span style="flex: 1 1 auto; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-snug)">{{ r.label }}</span>
+<span style="flex: none; display: flex; gap: var(--space-2)">
+<button type="button" data-ghost aria-label="{{ r.upLabel }}" disabled="{{ r.upOff }}" onClick="{{ r.up }}" style="{{ r.upStyle }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M6 14l6-6 6 6"></path></svg></button>
+<button type="button" data-ghost aria-label="{{ r.downLabel }}" disabled="{{ r.downOff }}" onClick="{{ r.down }}" style="{{ r.downStyle }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M6 10l6 6 6-6"></path></svg></button>
+</span>
+</li>
+</sc-for>
+</ol>
+</sc-if>
+
+<!-- пары: нажать левый, затем правый, как в приложении; левый и правый пункт стоят в одной строке одной высоты; у пары общий номер -->
+<sc-if value="{{ fMatchTap }}" hint-placeholder-val="{{ false }}">
+<div role="group" aria-label="Пункты для сопоставления" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); align-items: stretch">
+<sc-for list="{{ tapRows }}" as="row" hint-placeholder-count="4">
+<div style="display: contents">
+<button type="button" data-check aria-label="{{ row.l.aria }}" aria-pressed="{{ row.l.pressed }}" onClick="{{ row.l.pick }}" style="{{ row.l.style }}"><sc-if value="{{ row.l.paired }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{ row.l.markStyle }}">{{ row.l.mark }}</span></sc-if><span>{{ row.l.label }}</span></button>
+<button type="button" data-check aria-label="{{ row.r.aria }}" onClick="{{ row.r.pick }}" style="{{ row.r.style }}"><sc-if value="{{ row.r.paired }}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="{{ row.r.markStyle }}">{{ row.r.mark }}</span></sc-if><span>{{ row.r.label }}</span></button>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4)">
+<x-import component-from-global-scope="DsDesignSystem.Button" disabled="{{ answerIncomplete }}" on-click="{{ submitAnswer }}">Ответить</x-import>
+<sc-if value="{{ answerIncomplete }}" hint-placeholder-val="{{ true }}">
+<span style="font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); color: var(--color-muted-foreground)">{{ incompleteHint }}</span>
+</sc-if>
+</div>
 </div>
 </sc-if>
 
@@ -225,9 +287,53 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <!-- шаг · тест · не сдан -->
 <sc-if value="{{ testFail }}" hint-placeholder-val="{{ false }}">
 <div style="display: flex; flex-direction: column; gap: var(--space-4)">
-<x-import component-from-global-scope="DsDesignSystem.Alert" variant="warn">Тест не сдан: 60 % при пороге 80 %. Пройденные шаги сохранены.</x-import>
+<x-import component-from-global-scope="DsDesignSystem.Alert" variant="warn">{{ failLine }}</x-import>
 <p style="margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">Осталось попыток: 2. Следующая попытка — через 30 минут.</p>
 <div><x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" on-click="{{ nextQuestion }}">Повторить тест</x-import></div>
+<!-- результат: ответы по вопросам (024 EARS-33/34) -->
+<section aria-label="Ответы по вопросам" style="display: flex; flex-direction: column; gap: var(--space-3)">
+<h3 style="margin: 0; font-size: var(--font-size-xl); line-height: var(--font-line-height-tight); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-heading)">Ответы по вопросам</h3>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; background: var(--color-card); border: var(--border-width-2) solid var(--color-border)">
+<sc-for list="{{ results }}" as="r" hint-placeholder-count="10">
+<li style="{{ r.rowStyle }}">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3)">
+<span style="flex: none; font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); color: var(--color-faint); font-variant-numeric: tabular-nums">{{ r.no }}</span>
+<span style="flex: 1 1 16rem; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-snug)">{{ r.text }}</span>
+<sc-if value="{{ r.right }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">Верно</x-import></sc-if>
+<sc-if value="{{ r.wrong }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Badge" variant="label">Неверно</x-import></sc-if>
+</div>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: var(--space-2)">
+<div>
+<dt style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Ваш ответ</dt>
+<dd style="{{ r.yoursStyle }}">{{ r.yours }}</dd>
+</div>
+<sc-if value="{{ r.wrong }}" hint-placeholder-val="{{ false }}">
+<div>
+<dt style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Правильный ответ</dt>
+<dd style="margin: var(--space-1) 0 0; white-space: pre-line; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose)">{{ r.correct }}</dd>
+</div>
+</sc-if>
+<sc-if value="{{ r.hasExpl }}" hint-placeholder-val="{{ true }}">
+<div>
+<dt style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Пояснение</dt>
+<dd style="margin: var(--space-1) 0 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">{{ r.expl }}</dd>
+</div>
+</sc-if>
+</dl>
+<sc-if value="{{ r.hasFix }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-6); padding: var(--space-4); background: var(--color-section); border: var(--border-width-2) solid var(--color-border)">
+<div style="flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1)">
+<span style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Разбор по этой ошибке</span>
+<span style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">{{ r.fixTitle }}</span>
+<span style="font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-muted-foreground)">{{ r.fixMeta }}</span>
+</div>
+<x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" size="sm">Посмотреть разбор</x-import>
+</div>
+</sc-if>
+</li>
+</sc-for>
+</ol>
+</section>
 </div>
 </sc-if>
 
@@ -236,8 +342,52 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <div style="display: flex; flex-direction: column; gap: var(--space-6)">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); background: var(--color-success-tint); border: var(--border-width-2) solid var(--color-success)">
 <x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">Урок пройден</x-import>
-<span style="flex: 1 1 12rem; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">Тест сдан: 90 % при пороге 80 %</span>
+<span style="flex: 1 1 12rem; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">{{ passLine }}</span>
 </div>
+<!-- результат: ответы по вопросам (024 EARS-33/34) -->
+<section aria-label="Ответы по вопросам" style="display: flex; flex-direction: column; gap: var(--space-3)">
+<h3 style="margin: 0; font-size: var(--font-size-xl); line-height: var(--font-line-height-tight); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-heading)">Ответы по вопросам</h3>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; background: var(--color-card); border: var(--border-width-2) solid var(--color-border)">
+<sc-for list="{{ results }}" as="r" hint-placeholder-count="10">
+<li style="{{ r.rowStyle }}">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3)">
+<span style="flex: none; font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); color: var(--color-faint); font-variant-numeric: tabular-nums">{{ r.no }}</span>
+<span style="flex: 1 1 16rem; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-snug)">{{ r.text }}</span>
+<sc-if value="{{ r.right }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">Верно</x-import></sc-if>
+<sc-if value="{{ r.wrong }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Badge" variant="label">Неверно</x-import></sc-if>
+</div>
+<dl style="margin: 0; display: flex; flex-direction: column; gap: var(--space-2)">
+<div>
+<dt style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Ваш ответ</dt>
+<dd style="{{ r.yoursStyle }}">{{ r.yours }}</dd>
+</div>
+<sc-if value="{{ r.wrong }}" hint-placeholder-val="{{ false }}">
+<div>
+<dt style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Правильный ответ</dt>
+<dd style="margin: var(--space-1) 0 0; white-space: pre-line; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose)">{{ r.correct }}</dd>
+</div>
+</sc-if>
+<sc-if value="{{ r.hasExpl }}" hint-placeholder-val="{{ true }}">
+<div>
+<dt style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Пояснение</dt>
+<dd style="margin: var(--space-1) 0 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">{{ r.expl }}</dd>
+</div>
+</sc-if>
+</dl>
+<sc-if value="{{ r.hasFix }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-6); padding: var(--space-4); background: var(--color-section); border: var(--border-width-2) solid var(--color-border)">
+<div style="flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1)">
+<span style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Разбор по этой ошибке</span>
+<span style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">{{ r.fixTitle }}</span>
+<span style="font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-muted-foreground)">{{ r.fixMeta }}</span>
+</div>
+<x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" size="sm">Посмотреть разбор</x-import>
+</div>
+</sc-if>
+</li>
+</sc-for>
+</ol>
+</section>
 <div style="display: flex; flex-direction: column; gap: var(--space-3)">
 <div style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">Как вам урок?</div>
 <div role="group" aria-label="Оценка урока" style="display: flex; gap: var(--space-2)">
@@ -293,9 +443,9 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </dc-import>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"signedIn":{"editor":"boolean","default":true,"tsType":"boolean","section":"Состояние"},"dark":{"editor":"boolean","default":false,"tsType":"boolean","section":"Состояние"},"state":{"editor":"enum","options":["обычное","загрузка","ошибка"],"default":"обычное","tsType":"string","section":"Состояние"},"причина":{"editor":"enum","options":["нет","правило изменилось"],"default":"правило изменилось","tsType":"string","section":"Состояние"},"step":{"editor":"enum","options":["видео","микрообучение","клинический случай","материал партнёра","подкаст","тест"],"default":"видео","tsType":"string","section":"Шаг"},"testState":{"editor":"enum","options":["вопрос","ответ неверный","сдан","не сдан"],"default":"вопрос","tsType":"string","section":"Шаг"},"$preview":{"width":1440,"height":2400}}'>
+<script type="text/x-dc" data-dc-script data-props="{&quot;step&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;видео&quot;,&quot;микрообучение&quot;,&quot;клинический случай&quot;,&quot;материал партнёра&quot;,&quot;подкаст&quot;,&quot;тест&quot;],&quot;default&quot;:&quot;тест&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;testState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;вопрос&quot;,&quot;ответ неверный&quot;,&quot;сдан&quot;,&quot;не сдан&quot;],&quot;default&quot;:&quot;вопрос&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;формат&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;один вариант&quot;,&quot;несколько вариантов&quot;,&quot;верно / неверно&quot;,&quot;порядок&quot;,&quot;пары&quot;,&quot;по картинке&quot;],&quot;default&quot;:&quot;пары&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;ответ&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;пусто&quot;,&quot;частично&quot;,&quot;готов к отправке&quot;],&quot;default&quot;:&quot;пусто&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;signedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;state&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычное&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычное&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;причина&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;правило изменилось&quot;],&quot;default&quot;:&quot;правило изменилось&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;вопросов в результате&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;10&quot;,&quot;3&quot;,&quot;20&quot;],&quot;default&quot;:&quot;10&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:2400}}">
 class Component extends DCLogic {
-  state = { isMobile: false, darkS: null, cur: null, reached: null, card: 1, caseAns: null, opt: null, test: null, rating: 0 };
+  state = { isMobile: false, darkS: null, cur: null, reached: null, card: 1, caseAns: null, opt: null, img: null, tf: null, multi: null, ord: null, pairs: null, sel: null, test: null, rating: 0 };
 
   componentDidMount() {
     this.mq = window.matchMedia('(max-width: 1023px)');
@@ -305,7 +455,8 @@ class Component extends DCLogic {
   }
   // A toolbar switch wins over what was clicked on the page before it.
   componentDidUpdate(prev) {
-    if (prev && (prev.step !== this.props.step || prev.testState !== this.props.testState)) this.setState({ cur: null, reached: null, test: null, opt: null });
+    const keys = ['step', 'testState', 'формат', 'ответ', 'вопросов в результате'];
+    if (prev && keys.some(k => prev[k] !== this.props[k])) this.setState({ cur: null, reached: null, test: null, opt: null, img: null, tf: null, multi: null, ord: null, pairs: null, sel: null });
   }
   componentWillUnmount() {
     if (this.mq) this.mq.removeEventListener ? this.mq.removeEventListener('change', this.upd) : this.mq.removeListener(this.upd);
@@ -369,7 +520,7 @@ class Component extends DCLogic {
     });
 
     // ── варианты ответа: строка с квадратной меткой, выбранная — в тоне «вы здесь» ──
-    const optRow = on => 'appearance:none;margin:0;width:100%;box-sizing:border-box;display:flex;align-items:center;gap:var(--space-3);min-height:2.75rem;padding:var(--space-2) var(--space-4);cursor:pointer;font:inherit;font-size:var(--font-size-base);font-weight:var(--font-weight-semibold);text-align:left;border:' + bw + ' solid var(--color-border);' + (on ? 'background:var(--color-tint);color:var(--color-tint-foreground)' : 'background:var(--color-card);color:var(--color-foreground)');
+    const optRow = on => 'appearance:none;margin:0;width:100%;box-sizing:border-box;display:flex;align-items:center;gap:var(--space-3);min-height:2.75rem;padding:var(--space-2) var(--space-4);cursor:pointer;font:inherit;font-size:var(--font-size-base);font-weight:var(--font-weight-semibold);line-height:var(--font-line-height-snug);text-align:left;border:' + bw + ' solid var(--color-border);' + (on ? 'background:var(--color-tint);color:var(--color-tint-foreground)' : 'background:var(--color-card);color:var(--color-foreground)');
     const optMark = on => 'flex:none;width:var(--space-4);height:var(--space-4);box-sizing:border-box;border:' + bw + ' solid var(--color-border);background:' + (on ? 'var(--color-primary-action)' : 'var(--color-background)');
     const mkOpts = (labels, picked, key) => labels.map((label, i) => ({
       label, pressed: picked === i ? 'true' : 'false',
@@ -377,8 +528,144 @@ class Component extends DCLogic {
       style: optRow(picked === i), markStyle: optMark(picked === i)
     }));
     const caseOpts = mkOpts(['Тест Лахмана', 'Передний выдвижной ящик', 'Оценка выпота'], s.caseAns, 'caseAns');
-    const testLabels = ['Через 6 недель', 'Через 3 месяца', 'Через 6 месяцев', 'Не раньше 9 месяцев и только после функциональных тестов'];
-    const testOpts = mkOpts(testLabels, s.opt, 'opt');
+
+    // ── тест: шесть форматов вопроса (024 EARS-32/34); варианты — образцы из прототипа ──
+    const FMT = p['формат'] || 'один вариант';
+    const fill = { 'пусто': 0, 'частично': 1, 'готов к отправке': 2 }[p['ответ'] || 'пусто'] || 0;
+    const isSet = v => v !== null && v !== undefined;
+
+    const SINGLE = ['Через 6 недель', 'Через 3 месяца', 'Через 6 месяцев', 'Не раньше 9 месяцев и только после функциональных тестов'];
+    const MULTI = ['Прием игроком НПВС (Ибупрофен, Нимесил) от боли в последние 3-5 дней.', 'Использование пробирок In Vitro с гепарином.', 'Прием спортивного протеина и витамина D.', 'Введение плазмы в фазу фибринового мостика.', 'Клиническая тромбоцитопения у пациента.'];
+    const MULTI_OK = [0, 1, 4];
+    const TF = ['Верно', 'Неверно'];
+    const ORDER = ['Острая фаза (Травмпункт): наложение классической гипсовой лонгеты на кисть.', 'Оформление письменного информированного отказа от остеосинтеза.', 'Стихание отека (7-10 день): рентген-контроль, старт курса PRP, замена гипса на полимер.', 'Контрольная КТ (8-12 неделя) перед допуском к мячу.'];
+    const ORDER_SHOWN = [1, 3, 0, 2];
+    const LEFT = ['ОстеоБЛАСТЫ', 'ОстеоКЛАСТЫ', 'Периост (Надкостница)', 'Гаверсов канал'];
+    const RIGHT = ['Синтезируют новый костный матрикс', 'Разрушают (резорбируют) старую кость', 'Содержит стволовые клетки-предшественники', 'Центральный канал остеона с кровеносными сосудами'];
+    const RIGHT_SHOWN = [2, 0, 3, 1];
+    const IMAGE = ['Классический кинезиотейп', 'Жесткий спортивный пластырь', 'Динамический тейп (Dynamic Tape)'];
+
+    const Q = {
+      'один вариант': { context: '', text: 'Пациентке выполнена пластика ПКС. Когда допустимо возвращение к бегу по прямой?', hint: '' },
+      'несколько вариантов': { context: 'Баскетболист (4/7): подготовка к PRP', text: 'На 10-й день вы готовитесь к PRP-терапии кисти. Отметьте все факторы, которые уничтожат эффективность процедуры:', hint: 'Отметьте все верные варианты' },
+      'верно / неверно': { context: 'Баскетболист (2/7): костный обмен', text: 'Утверждение: «Паратгормон (PTH) при падении уровня кальция в крови напрямую атакует остеокласты, заставляя их агрессивно разрушать кость».', hint: '' },
+      'порядок': { context: 'Баскетболист (1/7): травма на паркете', text: 'Соберите клинически безопасный порядок действий:', hint: 'Переставьте пункты кнопками «выше» и «ниже».' },
+      'пары': { context: 'Баскетболист (3/7): костная ткань', text: 'Сопоставьте клетки и структуры костной ткани с их функциями:', hint: 'Нажмите пункт слева, затем подходящий справа. Нажмите пункт пары ещё раз, чтобы её разорвать.' },
+      'по картинке': { context: 'Баскетболист (5/7): возврат на паркет', text: 'Врач тейпирует лучезапястный сустав, чтобы тейп работал как механический амортизатор. Какой это тейп?', hint: '', alt: 'Тейпирование лучезапястного сустава: тейп наложен по тыльной стороне кисти и предплечья' }
+    }[FMT] || {};
+
+    // ответ: состояние страницы, а пока его нет — заготовка из переключателя «ответ»
+    const opt = isSet(s.opt) ? s.opt : [-1, 1, 3][fill];
+    const img = isSet(s.img) ? s.img : [-1, 0, 2][fill];
+    const tf = isSet(s.tf) ? s.tf : [-1, 0, 1][fill];
+    const multi = isSet(s.multi) ? s.multi : [[], [0], [0, 1, 4]][fill];
+    const ord = isSet(s.ord) ? s.ord : [ORDER_SHOWN, [1, 0, 3, 2], [0, 1, 2, 3]][fill];
+    const pairs = isSet(s.pairs) ? s.pairs : [{}, { 0: 0, 1: 1 }, { 0: 0, 1: 1, 2: 2, 3: 3 }][fill];
+    const sel = isSet(s.sel) ? s.sel : -1;
+
+    const fOptions = FMT === 'один вариант' || FMT === 'по картинке' || FMT === 'верно / неверно';
+    const pickOpts = FMT === 'по картинке' ? mkOpts(IMAGE, img, 'img') : FMT === 'верно / неверно' ? mkOpts(TF, tf, 'tf') : mkOpts(SINGLE, opt, 'opt');
+    const optGroupStyle = FMT === 'верно / неверно' ? 'display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:var(--space-2)' : 'display:flex;flex-direction:column;gap:var(--space-2)';
+
+    const multiOpts = MULTI.map((label, i) => {
+      const on = multi.indexOf(i) >= 0;
+      return {
+        label, on,
+        pick: () => this.setState({ multi: on ? multi.filter(x => x !== i) : multi.concat([i]) }),
+        rowStyle: 'padding:var(--space-3) var(--space-4);border:' + bw + ' solid var(--color-border);background:' + (on ? 'var(--color-tint)' : 'var(--color-card)')
+      };
+    });
+
+    const sq = off => 'appearance:none;margin:0;padding:0;flex:none;width:2.75rem;height:2.75rem;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;font:inherit;cursor:' + (off ? 'default' : 'pointer') + ';border:' + bw + ' solid ' + (off ? 'var(--color-hairline)' : 'var(--color-border)') + ';background:' + (off ? 'var(--color-muted)' : 'var(--color-card)') + ';color:' + (off ? 'var(--color-muted-foreground)' : 'var(--color-foreground)');
+    const move = (pos, d) => { const n = ord.slice(); const t = n[pos]; n[pos] = n[pos + d]; n[pos + d] = t; this.setState({ ord: n }); };
+    const orderRows = ord.map((ci, pos) => ({
+      no: pos + 1, label: ORDER[ci],
+      upLabel: 'Поднять пункт ' + (pos + 1) + ' выше', downLabel: 'Опустить пункт ' + (pos + 1) + ' ниже',
+      upOff: pos === 0, downOff: pos === ord.length - 1,
+      up: () => { if (pos > 0) move(pos, -1); }, down: () => { if (pos < ord.length - 1) move(pos, 1); },
+      upStyle: sq(pos === 0), downStyle: sq(pos === ord.length - 1)
+    }));
+
+    const numMark = on => 'flex:none;width:1.75rem;height:1.75rem;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);font-variant-numeric:tabular-nums;border:' + bw + ' solid var(--color-border);' + (on ? 'background:var(--color-primary-action);color:var(--color-primary-foreground)' : 'background:var(--color-background);color:var(--color-faint)');
+    const pairNoOfRight = j => { const k = Object.keys(pairs).find(l => pairs[l] === j); return k === undefined ? -1 : Number(k); };
+    const tapLeft = LEFT.map((label, i) => {
+      const paired = pairs[i] !== undefined, picked = sel === i;
+      return {
+        label, paired, mark: paired ? String(i + 1) : '', pressed: picked ? 'true' : 'false',
+        aria: label + (paired ? ' — в паре ' + (i + 1) + '. Нажмите, чтобы разорвать пару.' : picked ? ' — выбран, нажмите пару справа.' : ' — выбрать.'),
+        pick: () => { if (paired) { const np = Object.assign({}, pairs); delete np[i]; this.setState({ pairs: np, sel: i }); } else this.setState({ sel: picked ? -1 : i }); },
+        style: optRow(picked) + ';height:100%' + (picked ? ';box-shadow:var(--shadow-md)' : ''), markStyle: numMark(paired)
+      };
+    });
+    const tapRight = RIGHT_SHOWN.map(j => {
+      const l = pairNoOfRight(j), paired = l >= 0;
+      return {
+        label: RIGHT[j], paired, mark: paired ? String(l + 1) : '',
+        aria: RIGHT[j] + (paired ? ' — в паре ' + (l + 1) + '. Нажмите, чтобы разорвать пару.' : sel >= 0 ? ' — соединить с выбранным пунктом слева.' : ' — сначала выберите пункт слева.'),
+        pick: () => {
+          const np = Object.assign({}, pairs);
+          if (sel >= 0) { Object.keys(np).forEach(k => { if (np[k] === j) delete np[k]; }); np[sel] = j; this.setState({ pairs: np, sel: -1 }); }
+          else if (paired) { delete np[l]; this.setState({ pairs: np }); }
+        },
+        style: optRow(false) + ';height:100%', markStyle: numMark(paired)
+      };
+    });
+    const tapRows = tapLeft.map((l, i) => ({ l, r: tapRight[i] }));
+
+    const nPairs = Object.keys(pairs).length;
+    const done = {
+      'один вариант': opt >= 0, 'по картинке': img >= 0, 'верно / неверно': tf >= 0,
+      'несколько вариантов': multi.length > 0,
+      'порядок': true,
+      'пары': nPairs === LEFT.length
+    }[FMT];
+    const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const right = {
+      'один вариант': opt === 3, 'по картинке': img === 2, 'верно / неверно': tf === 1,
+      'несколько вариантов': sameList(multi.slice().sort(), MULTI_OK),
+      'порядок': sameList(ord, [0, 1, 2, 3]),
+      'пары': LEFT.every((x, i) => pairs[i] === i)
+    }[FMT];
+    const incompleteHint = {
+      'один вариант': 'Выберите ответ', 'по картинке': 'Выберите ответ', 'верно / неверно': 'Выберите «Верно» или «Неверно»',
+      'несколько вариантов': 'Отметьте хотя бы один вариант',
+      'пары': 'Осталось сопоставить: ' + (LEFT.length - nPairs)
+    }[FMT];
+    const blank = { opt: -1, img: -1, tf: -1, multi: [], ord: ORDER_SHOWN, pairs: {}, sel: -1 };
+
+    // ── результат: ответы по вопросам; образцы шести форматов идут по кругу ──
+    const nl = xs => xs.join('\n');
+    const numbered = idx => nl(idx.map((ci, k) => (k + 1) + '. ' + ORDER[ci]));
+    const paired = map => nl(LEFT.map((l, i) => l + ' — ' + RIGHT[map[i]]));
+    const SAMPLES = [
+      { text: 'Пациентке выполнена пластика ПКС. Когда допустимо возвращение к бегу по прямой?', correct: SINGLE[3], wrong: SINGLE[1], expl: 'Трансплантат перестраивается месяцами: ранний бег по прямой повышает риск повторного разрыва.', fix: ['Сроки возвращения к нагрузке после пластики ПКС', 'видео · 40 секунд'] },
+      { text: 'Отметьте все факторы, которые уничтожат эффективность PRP-терапии кисти.', correct: nl(MULTI_OK.map(i => MULTI[i])), wrong: nl([MULTI[0], MULTI[2]]), expl: 'НПВС подавляют активацию тромбоцитов, гепарин в пробирке мешает их работе, а при тромбоцитопении тромбоцитов в плазме слишком мало.', fix: ['Подготовка пациента к PRP', 'микрообучение · 3 карточки'] },
+      { text: 'Утверждение: «Паратгормон (PTH) при падении уровня кальция в крови напрямую атакует остеокласты».', correct: 'Неверно', wrong: 'Верно', expl: 'Паратгормон действует на остеобласты, а уже они через RANKL запускают остеокласты.' },
+      { text: 'Соберите клинически безопасный порядок действий.', correct: numbered([0, 1, 2, 3]), wrong: numbered([1, 0, 2, 3]), expl: 'Сначала иммобилизация в острой фазе; отказ от остеосинтеза оформляют письменно до начала консервативного пути.', fix: ['Консервативный путь при переломе кисти', 'клинический случай · 5 минут'] },
+      { text: 'Сопоставьте клетки и структуры костной ткани с их функциями.', correct: paired([0, 1, 2, 3]), wrong: paired([1, 0, 2, 3]), expl: '' },
+      { text: 'Врач тейпирует лучезапястный сустав как механический амортизатор. Какой это тейп?', correct: IMAGE[2], wrong: IMAGE[0], expl: 'Кинезиотейп тянется почти без сопротивления, а динамический тейп накапливает и отдаёт энергию — работает как амортизатор.' }
+    ];
+    const N = Number(p['вопросов в результате'] || '10') || 10;
+    const passed = testView === 'pass';
+    const rightCount = passed ? Math.ceil(N * 0.9) : Math.round(N * 0.6);
+    const PATTERN = [1, 3, 4, 0, 5, 2];
+    const order = [];
+    for (let b = 0; order.length < N; b += 6) PATTERN.forEach(k => { if (b + k < N) order.push(b + k); });
+    const wrongSet = order.slice(0, N - rightCount);
+    const missed = !passed && wrongSet.length > 0 ? N - 1 : -1;
+    if (missed >= 0 && wrongSet.indexOf(missed) < 0) wrongSet[wrongSet.length - 1] = missed;
+    const results = Array.from({ length: N }, (_, i) => {
+      const smp = SAMPLES[i % SAMPLES.length], bad = wrongSet.indexOf(i) >= 0, none = i === missed;
+      return {
+        no: 'Вопрос ' + (i + 1), text: smp.text, right: !bad, wrong: bad,
+        yours: none ? 'Ответа нет' : bad ? smp.wrong : smp.correct,
+        yoursStyle: 'margin:var(--space-1) 0 0;white-space:pre-line;font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);line-height:var(--font-line-height-prose);color:' + (none ? 'var(--color-muted-foreground)' : 'var(--color-foreground)'),
+        correct: smp.correct, hasExpl: !!smp.expl, expl: smp.expl,
+        hasFix: bad && !!smp.fix, fixTitle: smp.fix ? smp.fix[0] : '', fixMeta: smp.fix ? smp.fix[1] : '',
+        rowStyle: 'display:flex;flex-direction:column;gap:var(--space-3);padding:' + (m ? 'var(--space-4)' : 'var(--space-6)') + (i > 0 ? ';border-top:var(--border-width-1) solid var(--color-hairline)' : '')
+      };
+    });
+    const pct = Math.round(rightCount / N * 100);
 
     const CARDS = ['Механизм травмы', 'Жалобы в первые сутки', 'Осмотр: три теста', 'Когда нужна МРТ', 'Показания к пластике', 'Сроки восстановления'];
     const card = Math.min(CARDS.length, Math.max(1, s.card));
@@ -416,9 +703,16 @@ class Component extends DCLogic {
       cardPrev: () => this.setState({ card: Math.max(1, card - 1) }),
       cardNext: () => this.setState({ card: Math.min(CARDS.length, card + 1) }),
       caseOpts, caseAnswered: s.caseAns !== null,
-      testOpts,
-      submitAnswer: () => { if (s.opt !== null) this.setState({ test: s.opt === testLabels.length - 1 ? 'pass' : 'wrong' }); },
-      nextQuestion: () => this.setState({ test: 'ask', opt: null }),
+      q: { context: Q.context || '', hasContext: !!Q.context, text: Q.text || '', hint: Q.hint || '', hasHint: !!Q.hint, alt: Q.alt || '' },
+      fOptions, fImage: FMT === 'по картинке', fMulti: FMT === 'несколько вариантов',
+      fOrderButtons: FMT === 'порядок', fMatchTap: FMT === 'пары',
+      pickOpts, optGroupStyle, multiOpts, orderRows, tapRows,
+      answerIncomplete: !done, incompleteHint,
+      submitAnswer: () => { if (done) this.setState({ test: right ? 'pass' : 'wrong' }); },
+      nextQuestion: () => this.setState(Object.assign({ test: 'ask' }, blank)),
+      results,
+      passLine: 'Тест сдан: ' + pct + ' % при пороге 80 %',
+      failLine: 'Тест не сдан: ' + pct + ' % при пороге 80 %. Пройденные шаги сохранены.',
       stars,
       hasPrev: cur > 0, hasNext: cur < last,
       goPrev: () => this.setState({ cur: cur - 1, reached }),

@@ -223,7 +223,7 @@ test.describe("014 EARS-25/27 — the legacy broadcast lifecycle bar in the live
         `Статус сменится: ${ARCHIVED_BADGE} → ${HIDDEN_BADGE}.`,
       );
       await expect(confirm.getByTestId("transition-confirm-after")).toHaveText(
-        "Архивный эфир скрыт: на платформе его нет ни в одном списке, по прямой ссылке открывается только уведомление.",
+        "Архивный эфир скрыт: на платформе его нет ни в одном списке. По прямой ссылке страница открывается с пометкой «скрыто».",
       );
       await expect(
         confirm.getByTestId("transition-confirm-one-way"),

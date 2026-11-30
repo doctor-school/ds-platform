@@ -32,9 +32,13 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SIDECAR = resolve(here, "../../infra/deploy/compose/data-prod/pgbackrest");
+const SIDECAR = resolve(
+  here,
+  "../../infra/deploy/compose/data-prod/pgbackrest",
+);
 const SKIP =
-  (process.platform === "win32" || spawnSync("bash", ["--version"]).status !== 0) &&
+  (process.platform === "win32" ||
+    spawnSync("bash", ["--version"]).status !== 0) &&
   "needs Linux bash";
 
 /** A copy of the sidecar's scripts with stubbed siblings and a stubbed PATH. */
@@ -80,69 +84,108 @@ function sandbox(t) {
     DS_PGBACKREST_ENV_FILE: join(root, "etc", "pgbackrest.env"),
     DS_PGBACKREST_OFFSITE_DIR: offsite,
   };
-  const calls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
+  const calls = () =>
+    existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
   return { bin, env, marker, calls };
 }
 
 /** Runs a sidecar script; resolves with its exit status and stderr. */
 function run(script, args, env) {
-  const child = spawn("bash", [script, ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn("bash", [script, ...args], {
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let stderr = "";
   child.stderr.on("data", (d) => (stderr += d));
   child.stdout.resume();
-  const done = new Promise((ok) => child.on("close", (status) => ok({ status, stderr })));
+  const done = new Promise((ok) =>
+    child.on("close", (status) => ok({ status, stderr })),
+  );
   return { child, done };
 }
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-test("4340: the start-up writes its marker only after every start-up pgBackRest run", { skip: SKIP }, (t) => {
-  const { bin, env, marker, calls } = sandbox(t);
-  writeFileSync(marker, ""); // a container restart keeps /tmp: the old marker
-  const r = spawnSync("bash", [join(bin, "entrypoint.sh")], { env, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(calls(), [
-    "pgbackrest --stanza=ds stanza-create no-marker",
-    "pgbackrest --stanza=ds check no-marker",
-    // repo3's stanza-create fails (an unreachable offsite repo): the start-up still ends.
-    "repo3 stanza-create no-marker",
-    "cron -f marker",
-  ]);
-});
+test(
+  "4340: the start-up writes its marker only after every start-up pgBackRest run",
+  { skip: SKIP },
+  (t) => {
+    const { bin, env, marker, calls } = sandbox(t);
+    writeFileSync(marker, ""); // a container restart keeps /tmp: the old marker
+    const r = spawnSync("bash", [join(bin, "entrypoint.sh")], {
+      env,
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(calls(), [
+      "pgbackrest --stanza=ds stanza-create no-marker",
+      "pgbackrest --stanza=ds check no-marker",
+      // repo3's stanza-create fails (an unreachable offsite repo): the start-up still ends.
+      "repo3 stanza-create no-marker",
+      "cron -f marker",
+    ]);
+  },
+);
 
-test("4340: the verdict runs no pgBackRest command until the start-up has finished", { skip: SKIP }, async (t) => {
-  const { bin, env, marker, calls } = sandbox(t);
-  const { done } = run(join(bin, "repo-check.sh"), ["3"], env);
-  await pause(2500);
-  assert.deepEqual(calls(), [], "the verdict waits for the sidecar's start-up");
-  writeFileSync(marker, "");
-  const { status, stderr } = await done;
-  assert.equal(status, 1, "repo3's stub stanza-create fails, so the verdict fails");
-  assert.deepEqual(calls(), [
-    "pgbackrest --stanza=ds stanza-create marker",
-    "pgbackrest --stanza=ds check marker",
-    "repo3 stanza-create marker",
-  ]);
-  assert.match(stderr, /waiting for the sidecar's start-up/);
-});
+test(
+  "4340: the verdict runs no pgBackRest command until the start-up has finished",
+  { skip: SKIP },
+  async (t) => {
+    const { bin, env, marker, calls } = sandbox(t);
+    const { done } = run(join(bin, "repo-check.sh"), ["3"], env);
+    await pause(2500);
+    assert.deepEqual(
+      calls(),
+      [],
+      "the verdict waits for the sidecar's start-up",
+    );
+    writeFileSync(marker, "");
+    const { status, stderr } = await done;
+    assert.equal(
+      status,
+      1,
+      "repo3's stub stanza-create fails, so the verdict fails",
+    );
+    assert.deepEqual(calls(), [
+      "pgbackrest --stanza=ds stanza-create marker",
+      "pgbackrest --stanza=ds check marker",
+      "repo3 stanza-create marker",
+    ]);
+    assert.match(stderr, /waiting for the sidecar's start-up/);
+  },
+);
 
-test("4340: a start-up that never finishes fails the verdict with a named reason", { skip: SKIP }, async (t) => {
-  const { bin, env, calls } = sandbox(t);
-  const { status, stderr } = await run(join(bin, "repo-check.sh"), [], {
-    ...env,
-    DS_PGBACKREST_STARTUP_WAIT: "2",
-  }).done;
-  assert.equal(status, 1);
-  assert.deepEqual(calls(), []);
-  assert.match(stderr, /start-up did not finish in 2 s/);
-});
+test(
+  "4340: a start-up that never finishes fails the verdict with a named reason",
+  { skip: SKIP },
+  async (t) => {
+    const { bin, env, calls } = sandbox(t);
+    const { status, stderr } = await run(join(bin, "repo-check.sh"), [], {
+      ...env,
+      DS_PGBACKREST_STARTUP_WAIT: "2",
+    }).done;
+    assert.equal(status, 1);
+    assert.deepEqual(calls(), []);
+    assert.match(stderr, /start-up did not finish in 2 s/);
+  },
+);
 
-test("4340: an exec'd backup waits for the start-up too", { skip: SKIP }, async (t) => {
-  const { bin, env, marker, calls } = sandbox(t);
-  const { done } = run(join(bin, "backup.sh"), ["incr"], env);
-  await pause(2500);
-  assert.deepEqual(calls(), [], "the backup waits for the sidecar's start-up");
-  writeFileSync(marker, "");
-  assert.equal((await done).status, 0);
-  assert.deepEqual(calls(), ["pgbackrest --stanza=ds --repo=1 --type=incr backup marker"]);
-});
+test(
+  "4340: an exec'd backup waits for the start-up too",
+  { skip: SKIP },
+  async (t) => {
+    const { bin, env, marker, calls } = sandbox(t);
+    const { done } = run(join(bin, "backup.sh"), ["incr"], env);
+    await pause(2500);
+    assert.deepEqual(
+      calls(),
+      [],
+      "the backup waits for the sidecar's start-up",
+    );
+    writeFileSync(marker, "");
+    assert.equal((await done).status, 0);
+    assert.deepEqual(calls(), [
+      "pgbackrest --stanza=ds --repo=1 --type=incr backup marker",
+    ]);
+  },
+);

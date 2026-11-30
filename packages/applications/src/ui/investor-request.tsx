@@ -255,7 +255,7 @@ export function InvestorRequest({
       }}
       className="flex flex-col gap-4"
     >
-      <div className="flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-x-4 md:gap-y-3">
+      <div className="flex flex-col gap-3 layout:grid layout:grid-cols-2 layout:gap-x-4 layout:gap-y-3">
         {TEXT_FIELDS.map((f) => (
           <div key={f.name} className="min-w-0">
             <Label htmlFor={idOf(f.name)} className="mb-2 block">

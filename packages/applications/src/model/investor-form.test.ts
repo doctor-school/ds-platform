@@ -64,6 +64,7 @@ describe("034 investor form model", () => {
     const check = validateInvestorForm(
       filled({
         role: "р".repeat(121),
+        email: `${"a".repeat(64)}@${"b".repeat(186)}.test`,
         phone: "1".repeat(33),
         task: "т".repeat(2001),
       }),
@@ -72,6 +73,7 @@ describe("034 investor form model", () => {
     if (check.ok) return;
     expect(check.errors).toEqual({
       role: e.tooLong(120),
+      email: e.tooLong(254),
       phone: e.tooLong(32),
       task: e.tooLong(2000),
     });

@@ -8,7 +8,26 @@ import { Link } from "@ds/design-system/link";
  * breadcrumb from the Academy home, the path eyebrow with the rotated intake
  * badge, the title, the lead and an optional row under it (034: the investor
  * path).
+ *
+ * Each canvas sizes its own title and lead, so `sizing` picks the page's
+ * mapping onto the type and container tokens: `apply` — 033
+ * `academy-apply.dc.html:26–29`; `investors` — 034 `academy-invest.dc.html:26–29`
+ * (title `clamp(2xl, 5.5vw, 4xl)`, lead `clamp(body-compact, 2vw, lead)` in
+ * 680px, chip padding `space-2 space-3`, lead margin `space-4`).
  */
+const SIZING = {
+  apply: {
+    chip: "px-3.5",
+    title: "text-3xl md:text-4xl",
+    lead: "mt-5 max-w-panel-lead text-sm md:text-base",
+  },
+  investors: {
+    chip: "px-3",
+    title: "text-2xl md:text-3xl lg:text-4xl",
+    lead: "mt-4 max-w-2xl text-body-compact md:text-lead",
+  },
+} as const;
+
 export function PosterHeader({
   homeHref,
   breadcrumbLabel,
@@ -18,6 +37,7 @@ export function PosterHeader({
   badge,
   title,
   lead,
+  sizing = "apply",
   children,
 }: {
   homeHref: string;
@@ -28,8 +48,10 @@ export function PosterHeader({
   badge: string;
   title: string;
   lead: string;
+  sizing?: keyof typeof SIZING;
   children?: ReactNode;
 }) {
+  const size = SIZING[sizing];
   return (
     <div className="bg-hero px-gutter pb-12 pt-8 md:pb-16 md:pt-12">
       <div className="mx-auto max-w-content">
@@ -53,14 +75,20 @@ export function PosterHeader({
           <p className="text-xs font-extrabold uppercase tracking-eyebrow text-hero-muted">
             {eyebrow}
           </p>
-          <span className="inline-block rotate-2 bg-primary-surface-foreground px-3.5 py-2 text-eyebrow font-extrabold uppercase tracking-micro text-header-chip-foreground shadow-header-chip">
+          <span
+            className={`inline-block rotate-2 bg-primary-surface-foreground ${size.chip} py-2 text-eyebrow font-extrabold uppercase tracking-micro text-header-chip-foreground shadow-header-chip`}
+          >
             {badge}
           </span>
         </div>
-        <h1 className="mt-2.5 text-3xl font-extrabold leading-none tracking-display text-balance text-hero-foreground md:text-4xl">
+        <h1
+          className={`mt-2.5 ${size.title} font-extrabold leading-none tracking-display text-balance text-hero-foreground`}
+        >
           {title}
         </h1>
-        <p className="mt-5 max-w-panel-lead text-sm font-medium leading-relaxed text-hero-muted md:text-base">
+        <p
+          className={`${size.lead} font-medium leading-relaxed text-hero-muted`}
+        >
           {lead}
         </p>
         {children}

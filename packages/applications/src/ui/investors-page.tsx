@@ -68,6 +68,7 @@ export function InvestorsPage({
   return (
     <div className="bg-background pb-section-sm text-foreground md:pb-section">
       <PosterHeader
+        sizing="investors"
         homeHref={homeHref}
         breadcrumbLabel={h.breadcrumbLabel}
         breadcrumbHome={h.breadcrumbHome}
@@ -113,7 +114,7 @@ export function InvestorsPage({
       <div className="px-gutter">
         <div className="mx-auto max-w-content min-w-0">
           <Section id="investors-how" title={copy.how.title}>
-            <ol className="flex flex-col gap-4 md:grid md:grid-cols-3 md:gap-6">
+            <ol className="flex flex-col gap-4 layout:grid layout:grid-cols-3 layout:gap-6">
               {copy.how.steps.map((step, i) => (
                 <li
                   key={step.title}
@@ -140,7 +141,7 @@ export function InvestorsPage({
           </Section>
 
           <Section id="investors-gains" title={copy.gains.title}>
-            <ul className="grid grid-cols-2 gap-5 md:grid-cols-4 md:gap-6">
+            <ul className="grid grid-cols-2 gap-5 layout:grid-cols-4 layout:gap-6">
               {copy.gains.items.map((g) => (
                 <li
                   key={g.title}
@@ -158,7 +159,7 @@ export function InvestorsPage({
           </Section>
 
           <Section id="investors-deal" title={copy.deal.title}>
-            <div className="flex flex-col gap-5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-8">
+            <div className="flex flex-col gap-5 layout:flex-row layout:flex-wrap layout:items-center layout:justify-between layout:gap-8">
               <p className="max-w-xl text-body-compact leading-reading-list text-muted-foreground">
                 {copy.deal.text}
               </p>

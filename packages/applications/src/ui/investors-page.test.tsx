@@ -275,6 +275,25 @@ describe("034 InvestorsPage", () => {
     expect(keyOf(posts()[1]!)).toBe(keyOf(posts()[0]!));
   });
 
+  it("EARS-7: one submission is one request — an edit after the failure retries under the same key, and a 422 IDEMPOTENCY_KEY_REUSED settles as sent", async () => {
+    answerPost = () => Promise.reject(new TypeError("network"));
+    const user = userEvent.setup();
+    page();
+    await fillValid(user);
+    await user.click(submit());
+    const banner = await screen.findByTestId("investor-unavailable");
+
+    await user.type(field(/^Задача/), "Проект под травматологов");
+    answerPost = () =>
+      json(422, { problems: [{ code: "IDEMPOTENCY_KEY_REUSED" }] });
+    await user.click(
+      within(banner).getByRole("button", { name: "Попробовать ещё раз" }),
+    );
+    await screen.findByText("Запрос отправлен");
+    expect(posts()).toHaveLength(2);
+    expect(keyOf(posts()[1]!)).toBe(keyOf(posts()[0]!));
+  });
+
   it("EARS-7: a 5xx is the same failure state", async () => {
     answerPost = () => json(503, {});
     const user = userEvent.setup();
@@ -366,7 +385,7 @@ describe("034 InvestorsPage", () => {
       el.getAttribute("class")!.split(/\s+/),
     );
     // No fixed width that would force a horizontal page scroll, and no
-    // three- or four-column grid below the `md` breakpoint (the canvas «m»
+    // three- or four-column grid below the `layout` breakpoint (the canvas «m»
     // layout: the steps and the fields stack, the gains go two by two).
     expect(
       tokens.filter((t) => /^(min-)?w-\[|^grid-cols-[3-9]$/.test(t)),
@@ -377,5 +396,33 @@ describe("034 InvestorsPage", () => {
       expect(el.className).toMatch(/\bw-full\b/);
     for (const el of container.querySelectorAll("input, textarea, button"))
       expect(el).not.toHaveAttribute("tabindex", "-1");
+    // The canvas «m» layout switches at 900px — the `layout:` breakpoint.
+    expect(
+      tokens.filter((t) => /^md:(grid|grid-cols-|flex-row)/.test(t)),
+    ).toEqual([]);
+    expect(tokens).toEqual(
+      expect.arrayContaining(["layout:grid-cols-3", "layout:grid-cols-4"]),
+    );
+  });
+
+  it("EARS-13: the header follows the canvas sizing — the title 2xl on a phone up to 4xl, the lead body-compact to lead in a 2xl measure", () => {
+    page();
+    const title = screen.getByRole("heading", {
+      level: 1,
+      name: copy.header.title,
+    });
+    expect(title.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["text-2xl", "md:text-3xl", "lg:text-4xl"]),
+    );
+    expect(title.className).not.toMatch(/(^|\s)text-3xl(\s|$)/);
+    const lead = screen.getByText(copy.header.lead);
+    expect(lead.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "max-w-2xl",
+        "text-body-compact",
+        "md:text-lead",
+        "mt-4",
+      ]),
+    );
   });
 });

@@ -1,6 +1,7 @@
 import {
   ApplicationProblemCodes,
   type ApplicationRefusal,
+  INVESTOR_EMAIL_MAX,
   INVESTOR_FULL_NAME_MAX,
   INVESTOR_ORGANISATION_MAX,
   INVESTOR_PHONE_MAX,
@@ -101,6 +102,8 @@ export function validateInvestorForm(
   bounded("fullName", INVESTOR_FULL_NAME_MAX, true);
   bounded("role", INVESTOR_ROLE_MAX, false);
   if (v.email.length === 0) errors.email = e.required;
+  else if (v.email.length > INVESTOR_EMAIL_MAX)
+    errors.email = e.tooLong(INVESTOR_EMAIL_MAX);
   else if (!workEmail.safeParse(v.email).success)
     errors.email = e.emailMalformed;
   bounded("phone", INVESTOR_PHONE_MAX, false);

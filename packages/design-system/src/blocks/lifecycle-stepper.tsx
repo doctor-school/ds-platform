@@ -4,15 +4,16 @@ import { cn } from "../lib/utils";
 
 /**
  * `<LifecycleStepper>` (007 EARS-15, #1749) — the ONE generic lifecycle graph: an
- * ordered row of states with the current one emphasised, the ones before it
- * marked done and the ones after it muted, plus an optional one-sentence hint
- * about what the current state means.
+ * ordered list of states, each carrying its name as the step's heading and its
+ * meaning in small muted text under it — every step at once, so the reader sees
+ * what each state means without having to be in it. The current step is
+ * emphasised, the ones before it carry a done mark and the ones after it are
+ * muted.
  *
  * Adopt-before-bespoke outcome: the design system ships no stepper / timeline
- * primitive or block, so this is a new block composed from tokens only — the
- * pill look reuses the `Badge` geometry (border-2, rounded-full, text-xs bold)
- * rather than inventing a second one. It knows nothing about events: the admin
- * event page projects its machines onto `steps` / `currentKey`
+ * primitive or block, so this is a new block composed from tokens only (the
+ * `Card` border / radius geometry, the stock type scale). It knows nothing about
+ * events: the admin event page projects its machines onto `steps` / `currentKey`
  * (`apps/admin/lib/lifecycle.ts`), and any other front with a closed state
  * machine projects onto the same block (cross-front reuse, ADR-0013 A1).
  *
@@ -23,9 +24,12 @@ import { cn } from "../lib/utils";
  *     done, so the other state is always `future`, and the connector is a
  *     two-way arrow.
  *
- * The row wraps rather than scrolls, so a narrow screen never overflows the page
- * horizontally. Presentation only: every string is app-supplied (no i18n in the
- * package). No client hooks → server-safe, no `"use client"`.
+ * Layout: from `md` up the steps stand side by side in one row of equal columns
+ * with the connector in the gap between them; below `md` they stack as a
+ * vertical list with the connector pointing down. The text wraps inside its
+ * column, so no width overflows the page horizontally. Presentation only: every
+ * string is app-supplied (no i18n in the package). No client hooks →
+ * server-safe, no `"use client"`.
  */
 
 export type LifecycleStepStatus = "past" | "current" | "future";
@@ -33,8 +37,10 @@ export type LifecycleStepStatus = "past" | "current" | "future";
 export interface LifecycleStep {
   /** A stable key, compared with `currentKey`. */
   key: string;
-  /** The visible state name. */
+  /** The visible state name — the step's heading. */
   label: string;
+  /** What the state means, in one sentence — small muted text under the name. */
+  description?: React.ReactNode;
 }
 
 export interface LifecycleStepperProps extends Omit<
@@ -47,8 +53,6 @@ export interface LifecycleStepperProps extends Omit<
   steps: readonly LifecycleStep[];
   /** The key of the state the subject is in now. */
   currentKey: string;
-  /** One sentence on what the current state means; rendered under the graph. */
-  hint?: React.ReactNode;
   /** `linear` (default) for a one-way machine, `pair` for a two-way pair. */
   variant?: "linear" | "pair";
 }
@@ -68,27 +72,32 @@ export function lifecycleStepStatuses(
 }
 
 const STEP_CLASSES: Record<LifecycleStepStatus, string> = {
-  past: "border-border bg-card text-foreground",
-  current: "border-primary-action bg-primary-action text-primary-foreground",
-  future: "border-dashed border-border bg-transparent text-muted-foreground",
+  past: "border-border bg-card",
+  current: "border-primary-action bg-card shadow-sm",
+  future: "border-dashed border-border bg-transparent",
+};
+
+const LABEL_CLASSES: Record<LifecycleStepStatus, string> = {
+  past: "text-foreground",
+  current: "text-primary-action",
+  future: "text-muted-foreground",
 };
 
 export function LifecycleStepper({
   label,
   steps,
   currentKey,
-  hint,
   variant = "linear",
   className,
   ...props
 }: LifecycleStepperProps) {
   const statuses = lifecycleStepStatuses(steps, currentKey, variant);
   return (
-    <div className={cn("flex flex-col gap-2", className)} {...props}>
+    <div className={cn("min-w-0", className)} {...props}>
       <ol
         aria-label={label}
         data-variant={variant}
-        className="flex flex-wrap items-center gap-x-2 gap-y-2"
+        className="flex flex-col gap-6 md:grid md:auto-cols-fr md:grid-flow-col md:gap-6"
       >
         {steps.map((step, index) => {
           const status = statuses[index] ?? "future";
@@ -98,34 +107,46 @@ export function LifecycleStepper({
               data-step-key={step.key}
               data-step-status={status}
               aria-current={status === "current" ? "step" : undefined}
-              className="flex items-center gap-2"
+              className={cn(
+                "relative flex min-w-0 flex-col gap-1 rounded-lg border-2 p-3",
+                STEP_CLASSES[status],
+              )}
             >
               {index > 0 ? (
-                <span aria-hidden="true" className="text-muted-foreground">
-                  {variant === "pair" ? "⇄" : "→"}
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-6 left-4 leading-6 text-muted-foreground md:-left-6 md:top-1/2 md:w-6 md:-translate-y-1/2 md:text-center"
+                >
+                  <span className="md:hidden">
+                    {variant === "pair" ? "⇅" : "↓"}
+                  </span>
+                  <span className="hidden md:inline">
+                    {variant === "pair" ? "⇄" : "→"}
+                  </span>
                 </span>
               ) : null}
               <span
+                data-testid="lifecycle-step-label"
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border-2 px-3 py-1 text-xs font-bold",
-                  STEP_CLASSES[status],
+                  "flex items-center gap-1 text-base font-bold",
+                  LABEL_CLASSES[status],
                 )}
               >
                 {status === "past" ? <span aria-hidden="true">✓</span> : null}
                 <span>{step.label}</span>
               </span>
+              {step.description ? (
+                <span
+                  data-testid="lifecycle-step-description"
+                  className="text-xs text-muted-foreground break-words"
+                >
+                  {step.description}
+                </span>
+              ) : null}
             </li>
           );
         })}
       </ol>
-      {hint ? (
-        <p
-          className="text-sm text-muted-foreground"
-          data-testid="lifecycle-stepper-hint"
-        >
-          {hint}
-        </p>
-      ) : null}
     </div>
   );
 }

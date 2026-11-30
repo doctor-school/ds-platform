@@ -2828,28 +2828,46 @@ const EMPTY_STATE_PROPS: PropRow[] = [
 ];
 
 const LIFECYCLE_STEPS = [
-  { key: "draft", label: "Черновик" },
-  { key: "published", label: "Опубликовано" },
-  { key: "live", label: "В эфире" },
-  { key: "ended", label: "Завершено" },
-  { key: "hidden", label: "Скрыто" },
+  { key: "draft", label: "Черновик", description: "Видно только в админке." },
+  {
+    key: "published",
+    label: "Опубликовано",
+    description: "Врачи видят анонс и могут записаться.",
+  },
+  {
+    key: "live",
+    label: "В эфире",
+    description: "Записавшиеся врачи смотрят трансляцию в комнате.",
+  },
+  {
+    key: "ended",
+    label: "Завершено",
+    description: "Комната закрыта, записаться нельзя.",
+  },
+  { key: "hidden", label: "Скрыто", description: "Нет ни в одном списке." },
 ];
 
 const LIFECYCLE_PAIR = [
-  { key: "hidden", label: "Скрыто" },
-  { key: "in_archive", label: "Архивировано" },
+  { key: "hidden", label: "Скрыто", description: "Нет ни в одном списке." },
+  {
+    key: "in_archive",
+    label: "Архивировано",
+    description: "Виден среди прошедших.",
+  },
 ];
 
 function LifecycleStepperSection() {
   return (
     <BlockSection
       title="LifecycleStepper"
-      exportsLine="LifecycleStepper — props: label · steps · currentKey · hint · variant (linear | pair)"
+      exportsLine="LifecycleStepper — props: label · steps ({ key · label · description? }) · currentKey · variant (linear | pair)"
     >
       <p className="text-sm text-muted-foreground">
-        A closed state machine drawn in order: the states already passed carry a
-        done mark, the current one is filled, the rest are muted. A two-way pair
-        has no history, so nothing in it is ever marked done.
+        A closed state machine drawn in order, every state with its meaning
+        under its name: the states already passed carry a done mark, the current
+        one is emphasised, the rest are muted. Side by side from md up, a
+        vertical list below. A two-way pair has no history, so nothing in it is
+        ever marked done.
       </p>
       <SubRow label="State matrix">
         <div className="grid gap-6">
@@ -2859,7 +2877,6 @@ function LifecycleStepperSection() {
                 label="Жизненный цикл"
                 steps={LIFECYCLE_STEPS}
                 currentKey="live"
-                hint="Идёт эфир: записавшиеся врачи смотрят трансляцию в комнате."
               />
             </Canvas>
           </StateCase>

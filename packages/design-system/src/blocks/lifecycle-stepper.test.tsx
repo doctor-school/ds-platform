@@ -6,16 +6,24 @@ import { LifecycleStepper } from "./lifecycle-stepper";
 afterEach(cleanup);
 
 const LINEAR = [
-  { key: "draft", label: "Черновик" },
-  { key: "published", label: "Опубликовано" },
-  { key: "live", label: "В эфире" },
-  { key: "ended", label: "Завершено" },
-  { key: "hidden", label: "Скрыто" },
+  { key: "draft", label: "Черновик", description: "Видно только в админке." },
+  {
+    key: "published",
+    label: "Опубликовано",
+    description: "Врачи видят анонс.",
+  },
+  { key: "live", label: "В эфире", description: "Идёт трансляция." },
+  { key: "ended", label: "Завершено", description: "Комната закрыта." },
+  { key: "hidden", label: "Скрыто", description: "Нет ни в одном списке." },
 ];
 
 const PAIR = [
-  { key: "hidden", label: "Скрыто" },
-  { key: "in_archive", label: "Архивировано" },
+  { key: "hidden", label: "Скрыто", description: "Архивный эфир скрыт." },
+  {
+    key: "in_archive",
+    label: "Архивировано",
+    description: "Виден среди прошедших.",
+  },
 ];
 
 function statusOf(label: string): string | null {
@@ -86,18 +94,54 @@ describe("<LifecycleStepper>", () => {
     ).toHaveAttribute("data-variant", "pair");
   });
 
-  it("007 EARS-15: renders the hint for the current state under the graph", () => {
+  it("007 EARS-15: every step carries its own meaning under its name, not only the current one", () => {
     render(
       <LifecycleStepper
         label="Жизненный цикл"
         steps={LINEAR}
-        currentKey="draft"
-        hint="Мероприятие видно только в админке."
+        currentKey="published"
       />,
     );
-    expect(
-      screen.getByText("Мероприятие видно только в админке."),
-    ).toBeInTheDocument();
+    const items = within(
+      screen.getByRole("list", { name: "Жизненный цикл" }),
+    ).getAllByRole("listitem");
+    for (const [index, step] of LINEAR.entries()) {
+      const item = items[index]!;
+      expect(
+        within(item).getByTestId("lifecycle-step-label"),
+      ).toHaveTextContent(step.label);
+      expect(
+        within(item).getByTestId("lifecycle-step-description"),
+      ).toHaveTextContent(step.description);
+    }
+  });
+
+  it("007 EARS-15: a step without a description renders only its name", () => {
+    render(
+      <LifecycleStepper
+        label="Жизненный цикл"
+        steps={[{ key: "a", label: "Один" }]}
+        currentKey="a"
+      />,
+    );
+    expect(screen.getByText("Один")).toBeInTheDocument();
+    expect(screen.queryByTestId("lifecycle-step-description")).toBeNull();
+  });
+
+  it("007 EARS-15: only the past steps carry the done mark", () => {
+    render(
+      <LifecycleStepper
+        label="Жизненный цикл"
+        steps={LINEAR}
+        currentKey="live"
+      />,
+    );
+    const items = within(
+      screen.getByRole("list", { name: "Жизненный цикл" }),
+    ).getAllByRole("listitem");
+    expect(items.map((item) => within(item).queryByText("✓") !== null)).toEqual(
+      [true, true, false, false, false],
+    );
   });
 
   it("007 EARS-15: an unknown current key marks nothing current and nothing past", () => {

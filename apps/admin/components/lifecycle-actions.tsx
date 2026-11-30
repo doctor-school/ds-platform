@@ -1,20 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import {
-  Alert,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-} from "@ds/design-system";
+import { Alert, Button } from "@ds/design-system";
 import type { EventAdminDetail } from "@ds/schemas";
 import {
   REFUSAL_DISMISS_MS,
@@ -60,14 +49,19 @@ import {
  * immediately, as before. No new visual element: the design system ships no
  * toast/notification primitive, so this is the SAME `Alert` on a timer.
  *
- * No button applies on the first click (007 EARS-16, #1749): it opens an
- * `AlertDialog` that names the move («Статус сменится: from → to.»), what the
- * target state means («После этого: …», the EARS-15 hint) and, for a one-way
- * platform edge, that it cannot be undone. Cancel / Esc sends nothing; the
- * confirm sends exactly one command and stays disabled while it is in flight;
- * the dialog closes on either outcome, so a refusal lands in the same
- * `transition-error` alert as before. The dialog's facts come from {@link
- * transitionConfirmation} — the same edge table, nothing re-derived here.
+ * No button applies on the first click (007 EARS-16, #1749) and there is no
+ * modal (the owner's call, 2026-11-30): the click switches the bar into an
+ * inline confirm state for that action — the clicked button turns in place into
+ * the confirm button (same label, same primary look), «Отмена» appears beside
+ * it, the other transition buttons are hidden, and the text above them names
+ * the move («Статус сменится: from → to.»), what the target state means
+ * («После этого: …», the EARS-15 sentence) and, for a one-way platform edge,
+ * that it cannot be undone. Cancel / Esc sends nothing and gives the focus back
+ * to the action button; the confirm sends exactly one command and stays
+ * disabled while it is in flight; the confirm state ends on either outcome, so a
+ * refusal lands in the same `transition-error` alert as before. The facts come
+ * from {@link transitionConfirmation} — the same edge table, nothing re-derived
+ * here.
  *
  * `detail.state` is passed alongside the transitions because the edge→command
  * table is keyed on the `(from, to)` PAIR, not on the target alone — the ORIGIN
@@ -91,12 +85,16 @@ export function LifecycleActions({
     message: string;
     signature: string;
   } | null>(null);
-  // The action awaiting the operator's answer in the confirmation dialog.
+  // The action awaiting the operator's answer in the inline confirm state.
   // `inFlight` is the synchronous double-submit guard: `mutation.isPending` is
   // read from the last render, so a second confirm click landing before React
   // re-renders would still see `false` and send a second command.
   const inFlight = useRef(false);
   const [confirming, setConfirming] = useState<LifecycleAction | null>(null);
+  // Cancelling hands the focus back to the button the operator pressed; that
+  // button exists again only after the bar re-renders, hence the ref + effect.
+  const actionButtons = useRef(new Map<string, HTMLButtonElement>());
+  const restoreFocusTo = useRef<string | null>(null);
   const actions = actionsFor(detail.state, detail.validTransitions, {
     legacy,
   });
@@ -107,6 +105,12 @@ export function LifecycleActions({
     const timer = setTimeout(() => setRefusal(null), REFUSAL_DISMISS_MS);
     return () => clearTimeout(timer);
   }, [refusal, signature]);
+
+  useEffect(() => {
+    if (confirming || !restoreFocusTo.current) return;
+    actionButtons.current.get(restoreFocusTo.current)?.focus();
+    restoreFocusTo.current = null;
+  }, [confirming]);
 
   // One rule for what the bar shows ({@link lifecycleBarContent}), not an early
   // return: a refusal whose re-read withdrew every action must still be readable,
@@ -127,28 +131,15 @@ export function LifecycleActions({
         >
           {t("events.action.none")}
         </p>
-      ) : (
-        <div className="flex flex-wrap gap-3" data-testid="lifecycle-actions">
-          {actions.map((action) => (
-            <Button
-              key={action.command}
-              type="button"
-              disabled={mutation.isPending}
-              data-testid={action.testId}
-              onClick={() => setConfirming(action)}
-            >
-              {t(action.labelKey)}
-            </Button>
-          ))}
-        </div>
-      )}
-      {confirming ? (
-        <TransitionConfirmDialog
+      ) : confirming ? (
+        <TransitionConfirm
           origin={detail.origin}
           action={confirming}
           pending={mutation.isPending}
           onCancel={() => {
-            if (!inFlight.current) setConfirming(null);
+            if (inFlight.current) return;
+            restoreFocusTo.current = confirming.command;
+            setConfirming(null);
           }}
           onConfirm={() => {
             if (inFlight.current) return;
@@ -179,17 +170,40 @@ export function LifecycleActions({
             });
           }}
         />
-      ) : null}
+      ) : (
+        <div className="flex flex-wrap gap-3" data-testid="lifecycle-actions">
+          {actions.map((action) => (
+            <Button
+              key={action.command}
+              ref={(node) => {
+                if (node) actionButtons.current.set(action.command, node);
+                else actionButtons.current.delete(action.command);
+              }}
+              type="button"
+              disabled={mutation.isPending}
+              data-testid={action.testId}
+              onClick={() => setConfirming(action)}
+            >
+              {t(action.labelKey)}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 /**
- * 007 EARS-16 — the confirmation before one transition. Radix `AlertDialog`
- * gives the initial focus to «Отмена», so a stray Enter never fires the move,
- * and refuses outside-press dismissal; Esc is a cancel.
+ * 007 EARS-16 — the inline confirmation of one transition, in place of the
+ * action bar. The confirm button takes the focus on entry, so the operator's
+ * next keystroke is a deliberate answer; Esc inside the group is a cancel.
+ *
+ * The confirm button stands where the pressed action button stood, so the
+ * second click of a double-click on the action would land on it: a click whose
+ * `detail` counts more than one is the tail of a multi-click and never
+ * confirms (keyboard activation reports `detail` 0 and passes).
  */
-function TransitionConfirmDialog({
+function TransitionConfirm({
   origin,
   action,
   pending,
@@ -204,64 +218,62 @@ function TransitionConfirmDialog({
 }) {
   const t = useTranslations();
   const c = transitionConfirmation(origin, action);
-  const label = t(c.labelKey);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    confirmButton.current?.focus();
+  }, []);
   return (
-    <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onCancel();
+    <div
+      role="group"
+      aria-label={t(c.labelKey)}
+      className="flex flex-col gap-3"
+      data-testid="transition-confirm"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        onCancel();
       }}
     >
-      <AlertDialogContent data-testid="transition-confirm">
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {t("events.lifecycle.confirm.title", { action: label })}
-          </AlertDialogTitle>
-          <AlertDialogDescription asChild>
-            <div className="flex flex-col gap-2">
-              <p data-testid="transition-confirm-change">
-                {t("events.lifecycle.confirm.change", {
-                  from: t(c.fromKey),
-                  to: t(c.toKey),
-                })}
-              </p>
-              <p className="font-bold text-foreground">
-                {t("events.lifecycle.confirm.after")}
-              </p>
-              <p data-testid="transition-confirm-after">{t(c.afterKey)}</p>
-              {c.oneWay ? (
-                <p
-                  className="text-foreground"
-                  data-testid="transition-confirm-one-way"
-                >
-                  {t("events.lifecycle.confirm.oneWay")}
-                </p>
-              ) : null}
-            </div>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel
-            disabled={pending}
-            data-testid="transition-confirm-cancel"
-          >
-            {t("common.cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            disabled={pending}
-            data-testid="transition-confirm-submit"
-            onClick={(event) => {
-              // The dialog closes when the command settles, not on the click:
-              // a refusal must be able to land in the alert, and the confirm
-              // stays disabled while the command is in flight.
-              event.preventDefault();
-              onConfirm();
-            }}
-          >
-            {label}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      <div className="flex flex-col gap-1 text-sm">
+        <p className="font-bold" data-testid="transition-confirm-change">
+          {t("events.lifecycle.confirm.change", {
+            from: t(c.fromKey),
+            to: t(c.toKey),
+          })}
+        </p>
+        <p className="text-muted-foreground">
+          {t("events.lifecycle.confirm.after")}{" "}
+          <span data-testid="transition-confirm-after">{t(c.afterKey)}</span>
+        </p>
+        {c.oneWay ? (
+          <p className="font-bold" data-testid="transition-confirm-one-way">
+            {t("events.lifecycle.confirm.oneWay")}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <Button
+          ref={confirmButton}
+          type="button"
+          disabled={pending}
+          data-testid="transition-confirm-submit"
+          onClick={(event: MouseEvent<HTMLButtonElement>) => {
+            if (event.detail > 1) return;
+            onConfirm();
+          }}
+        >
+          {t(c.labelKey)}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          data-testid="transition-confirm-cancel"
+          onClick={onCancel}
+        >
+          {t("common.cancel")}
+        </Button>
+      </div>
+    </div>
   );
 }

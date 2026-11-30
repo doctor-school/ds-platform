@@ -200,7 +200,7 @@ test.describe("#1593 — a stale lifecycle command in the live admin", () => {
     await shot(page, "interaction-3-retry-succeeded-desktop-light");
   });
 
-  test("007 EARS-16: a confirmed transition the server refuses closes the dialog, and the domain refusal on a stale screen also re-reads the event, so the page stops lying about the state (owner Stage-B finding)", async ({
+  test("007 EARS-16: a confirmed transition the server refuses ends the inline confirmation, and the domain refusal on a stale screen also re-reads the event, so the page stops lying about the state (owner Stage-B finding)", async ({
     page,
     context,
   }) => {

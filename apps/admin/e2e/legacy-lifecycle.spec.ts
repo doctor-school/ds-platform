@@ -215,7 +215,22 @@ test.describe("014 EARS-25/27 — the legacy broadcast lifecycle bar in the live
       //    `hidden` is a state BOTH machines have, and it is exactly where a
       //    leak between them would show. ─────────────────────────────────────
       restored = false;
-      await runLifecycleAction(page, "action-hide-legacy");
+      // 007 EARS-16 — the reversible legacy pair confirms inline too, naming
+      //    the move and what follows it, but never the no-return line.
+      await page.getByTestId("action-hide-legacy").click();
+      const confirm = page.getByTestId("transition-confirm");
+      await expect(confirm.getByTestId("transition-confirm-change")).toHaveText(
+        `Статус сменится: ${ARCHIVED_BADGE} → ${HIDDEN_BADGE}.`,
+      );
+      await expect(confirm.getByTestId("transition-confirm-after")).toHaveText(
+        "Архивный эфир скрыт: на платформе его нет ни в одном списке, по прямой ссылке открывается только уведомление.",
+      );
+      await expect(
+        confirm.getByTestId("transition-confirm-one-way"),
+      ).toHaveCount(0);
+      await shot(page, "ui-render-legacy-desktop-light");
+      await confirm.getByTestId("transition-confirm-submit").click();
+      await expect(confirm).toHaveCount(0, { timeout: 20_000 });
 
       const hiddenBadge = page.getByTestId("state-hidden");
       await expect(hiddenBadge).toBeVisible({ timeout: 20_000 });

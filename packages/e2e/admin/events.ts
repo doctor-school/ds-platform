@@ -75,20 +75,21 @@ export async function createDraftEvent(
 
 /**
  * 007 EARS-16 (#1749) — a lifecycle button never applies on the first click: it
- * opens a confirmation dialog, and the command is sent by its confirm. This is
- * the ONE way an e2e journey fires a transition through the admin screen —
- * click the action, confirm, and wait for the dialog to close (it closes when
- * the command settles, on success and on a refusal alike).
+ * switches the action bar into an inline confirmation, and the command is sent
+ * by its confirm button. This is the ONE way an e2e journey fires a transition
+ * through the admin screen — click the action, confirm, and wait for the
+ * confirmation to go (it ends when the command settles, on success and on a
+ * refusal alike).
  */
 export async function runLifecycleAction(
   page: Page,
   actionTestId: string,
 ): Promise<void> {
   await page.getByTestId(actionTestId).click();
-  const dialog = page.getByTestId("transition-confirm");
-  await expect(dialog).toBeVisible();
-  await dialog.getByTestId("transition-confirm-submit").click();
-  await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+  const confirm = page.getByTestId("transition-confirm");
+  await expect(confirm).toBeVisible();
+  await confirm.getByTestId("transition-confirm-submit").click();
+  await expect(confirm).toHaveCount(0, { timeout: 20_000 });
 }
 
 export async function publishEvent(page: Page): Promise<void> {

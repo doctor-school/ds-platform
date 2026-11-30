@@ -338,9 +338,9 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
   @EARS-15 @EARS-16 @journey @happy @lifecycle-confirm-journey
   Scenario: An operator moves an event along its lifecycle graph, confirming every transition and cancelling one
     Given a platform_admin operator on the page of a new draft event with its stream configured
-    Then the lifecycle graph shows draft as current with published, live, ended and hidden ahead, and the hint says who sees the event now
+    Then the lifecycle graph shows draft as current with published, live, ended and hidden ahead, each state with its own meaning under its name
     When the operator presses the publish action
-    Then a confirmation names the move from draft to published, what follows it and that it cannot be undone, with the focus on «Отмена»
+    Then the publish button turns in place into its confirm with «Отмена» beside it and the other actions hidden, and the text beside them names the move from draft to published, what follows it and that it cannot be undone, with the focus on the confirm
     When the operator cancels the confirmation
     Then no command is sent and the event stays a draft
     When the operator confirms each transition in turn to published, live, ended and hidden
@@ -351,7 +351,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     Given a legacy эфир in the hidden state
     When the operator opens its admin page
     Then the lifecycle graph shows only hidden and in_archive, joined both ways, with hidden current and neither marked done
-    And the hint under it is the legacy hidden sentence, not the platform one
+    And each of its two states carries its legacy sentence, the hidden one not the platform one
 
   @EARS-16 @rule @proof:unit @edge
   Scenario: A transition of the reversible legacy pair confirms without the no-return line
@@ -361,8 +361,8 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     And it does not say that the previous state cannot be restored
 
   @EARS-16 @rule @proof:app-e2e @failure
-  Scenario: A confirmed transition the server refuses closes the dialog and explains the refusal as before
+  Scenario: A confirmed transition the server refuses ends the inline confirmation and explains the refusal as before
     Given a draft event another operator has just published in a second tab
     When the operator confirms the publish action on the stale screen
-    Then the confirmation closes and the refusal is shown in the lifecycle alert
+    Then the inline confirmation ends and the refusal is shown in the lifecycle alert
     And the screen re-reads the event and stops offering the refused action

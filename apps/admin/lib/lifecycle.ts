@@ -366,9 +366,9 @@ export function lifecycleHintKey(
   return `events.lifecycle.hint.${origin}.${state}`;
 }
 
-/** The facts the transition confirmation dialog shows (007 EARS-16). */
+/** The facts the inline transition confirmation shows (007 EARS-16). */
 export interface TransitionConfirmation {
-  /** The action label — the dialog title is it as a question, the confirm button is it. */
+  /** The action label — the confirm button carries it. */
   readonly labelKey: string;
   readonly fromKey: string;
   readonly toKey: string;

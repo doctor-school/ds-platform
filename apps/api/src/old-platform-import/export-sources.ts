@@ -10,9 +10,10 @@ import type { OldPlatformImportSource } from "@ds/schemas";
  * header names (legacy recon §3), never a person's value.
  *
  * `requiredColumns` holds the columns the merged pipeline reads; each sibling
- * slice adds the columns it starts reading (seams: #4359 joins on the
- * `WebUser` dates, #4366 reads the dictionaries' titles, #4368 reads the
- * additional-contact columns).
+ * slice adds the columns it starts reading (seams: #4366 reads the
+ * dictionaries' titles, #4368 reads the additional-contact columns). The
+ * `WebUser` export repeats `@dateCreated` / `@dateChanged` (first and last
+ * columns); the reader keeps the last, the filled one.
  */
 export interface ExportSource {
   readonly key: OldPlatformImportSource;
@@ -32,7 +33,13 @@ export const OLD_PLATFORM_EXPORT_SOURCES: readonly ExportSource[] = [
     key: "webUsers",
     file: /^WebUser\.csv$/i,
     delimiter: ";",
-    requiredColumns: ["id", "bubble_id", "email"],
+    requiredColumns: [
+      "id",
+      "bubble_id",
+      "email",
+      "@dateCreated",
+      "@dateChanged",
+    ],
   },
   {
     key: "additionalEmails",

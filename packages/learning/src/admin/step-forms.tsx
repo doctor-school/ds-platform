@@ -73,12 +73,15 @@ export function AddStepForm({
   lessonId,
   busy,
   questionErrors,
+  onQuestionsShift,
   onAdd,
 }: {
   lessonId: string;
   busy: boolean;
   /** The last refused write's question field errors, by question and field. */
   questionErrors: QuestionErrors;
+  /** A question was added or removed: the position-keyed errors are stale. */
+  onQuestionsShift: () => void;
   onAdd: (body: CreateLearningStepRequest) => Promise<boolean>;
 }) {
   const [type, setType] = useState<LearningElementType>(
@@ -181,6 +184,7 @@ export function AddStepForm({
             questions={questions}
             errors={questionErrors}
             onChange={setQuestions}
+            onShift={onQuestionsShift}
           />
         ) : null}
       </FormSection>
@@ -198,13 +202,15 @@ export function TestQuestionsForm({
   step,
   busy,
   questionErrors,
+  onQuestionsShift,
   onSave,
   onCancel,
 }: {
   step: LearningStepAdmin;
   busy: boolean;
   questionErrors: QuestionErrors;
-  onSave: (body: UpdateLearningStepRequest) => void;
+  onQuestionsShift: () => void;
+  onSave: (body: UpdateLearningStepRequest) => Promise<void>;
   onCancel: () => void;
 }) {
   const [questions, setQuestions] = useState<QuestionDraft[]>(() =>
@@ -216,7 +222,7 @@ export function TestQuestionsForm({
       data-testid={`edit-questions-${step.id}`}
       onSubmit={(e) => {
         e.preventDefault();
-        onSave({ payload: testPayloadOf(questions) });
+        void onSave({ payload: testPayloadOf(questions) });
       }}
     >
       <QuestionsEditor
@@ -224,6 +230,7 @@ export function TestQuestionsForm({
         questions={questions}
         errors={questionErrors}
         onChange={setQuestions}
+        onShift={onQuestionsShift}
       />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>

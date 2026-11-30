@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LEARNING_QUESTION_FORMATS, STREAM_PROVIDERS } from "@ds/schemas";
 
 import { LessonCompositionScreen } from "./lesson-composition";
@@ -359,6 +359,112 @@ describe("question editor", () => {
         1,
       ),
     );
+  });
+
+  it("024 EARS-28: a successful save closes the editor, shows the image form, and the next edit writes the saved question ids", async () => {
+    const imageQ = (id: string) => ({
+      id,
+      format: "image-choice" as const,
+      context: null,
+      text: "Что на снимке?",
+      correctiveText: null,
+      options: [
+        { id: AID.o1, text: "Разрыв", correct: true },
+        { id: AID.o2, text: "Норма", correct: false },
+      ],
+      image: { alt: "МРТ колена" },
+    });
+    // The server rewrites every question row on a save: the reload names the
+    // new ids (the image carried by the id written back) under a new version.
+    let saved = 0;
+    const t = mount(
+      fakeTransport({
+        lesson: async () =>
+          lesson({
+            steps: [
+              testStep({
+                version: 1 + saved,
+                questions: [imageQ(saved === 0 ? AID.q2 : AID.q3)],
+              }),
+            ],
+          }),
+        updateStep: vi.fn(async () => {
+          saved += 1;
+          return testStep({ version: 1 + saved });
+        }),
+      }),
+    );
+    let row = await screen.findByTestId("step-row-1");
+    click("Изменить вопросы шага 1", row);
+    click("Сохранить вопросы", row);
+    await waitFor(() =>
+      expect(screen.queryByTestId(`edit-questions-${AID.s3}`)).toBeNull(),
+    );
+    row = screen.getByTestId("step-row-1");
+    expect(within(row).getByTestId("question-image-1")).toHaveTextContent(
+      "Картинка загружена: МРТ колена",
+    );
+    click("Изменить вопросы шага 1", row);
+    click("Сохранить вопросы", row);
+    await waitFor(() => expect(t.updateStep).toHaveBeenCalledTimes(2));
+    const second = (t.updateStep.mock.calls[1] as unknown[])[1] as {
+      payload: { questions: { id?: string }[] };
+    };
+    expect(second.payload.questions[0]!.id).toBe(AID.q3);
+  });
+
+  it("024 EARS-28: a successful save closes the editor even when the reload answers the same step version", async () => {
+    mount(
+      fakeTransport({
+        lesson: async () => lesson({ steps: [testStep()] }),
+      }),
+    );
+    const row = await screen.findByTestId("step-row-1");
+    click("Изменить вопросы шага 1", row);
+    click("Сохранить вопросы", row);
+    await waitFor(() =>
+      expect(screen.queryByTestId(`edit-questions-${AID.s3}`)).toBeNull(),
+    );
+    expect(
+      within(screen.getByTestId("step-row-1")).getByRole("button", {
+        name: "Изменить вопросы шага 1",
+      }),
+    ).toBeEnabled();
+  });
+
+  it("024 EARS-28: removing or adding a question clears the refused write's field errors, which are keyed by question position", async () => {
+    mount(
+      fakeTransport({
+        createStep: async () => {
+          throw refusal(
+            "VALIDATION_FAILED",
+            [{ path: "payload.questions.1.statementTrue", message: "Required" }],
+            400,
+          );
+        },
+      }),
+    );
+    await startTest();
+    change("Вопрос 1", "Первый");
+    change("Вопрос 1, вариант 1", "А");
+    change("Вопрос 1, вариант 2", "Б");
+    click("Добавить вопрос");
+    change("Вопрос 2: формат", "statement");
+    change("Вопрос 2", "Утверждение");
+    click("Добавить вопрос");
+    change("Вопрос 3: формат", "statement");
+    change("Вопрос 3", "Второе утверждение");
+    click("Добавить шаг");
+    expect(await screen.findByTestId("q-1-statementTrue-error")).toBeVisible();
+    // The question that was third is now second: the error is not its.
+    click("Убрать вопрос 1");
+    expect(screen.getByLabelText("Вопрос 2")).toHaveValue("Второе утверждение");
+    expect(screen.queryByTestId("q-1-statementTrue-error")).toBeNull();
+    // Adding a question clears them too.
+    click("Добавить шаг");
+    expect(await screen.findByTestId("q-1-statementTrue-error")).toBeVisible();
+    click("Добавить вопрос");
+    expect(screen.queryByTestId("q-1-statementTrue-error")).toBeNull();
   });
 
   it("024 EARS-4: a publish refused for a format the doctor storefront does not show yet, or a missing question image, names the question", async () => {

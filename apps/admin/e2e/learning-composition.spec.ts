@@ -457,14 +457,66 @@ test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the si
   await expect(page.getByTestId("lesson-state")).toHaveText("Черновик");
   await shots(page, "question-formats-publish-refused");
 
-  // Accept: the test edited in place down to its `choice` question publishes.
+  // Edit in place: a seventh question, an image-choice, added through the edit
+  // path. A successful save closes the editor and shows the image forms.
+  const editor = step.locator('[data-testid^="edit-questions-"]');
   await step.getByRole("button", { name: "Изменить вопросы шага 1" }).click();
   await expect(step.getByLabel("Вопрос 4, пункт 2", { exact: true })).toHaveValue(
     "Объём движений",
   );
-  for (let i = 0; i < 5; i++)
+  await step.getByRole("button", { name: "Добавить вопрос" }).click();
+  await step.getByLabel("Вопрос 7: формат").selectOption("image-choice");
+  await step.getByLabel("Вопрос 7", { exact: true }).fill("Что на втором снимке?");
+  await step.getByLabel("Вопрос 7, вариант 1", { exact: true }).fill("Мениск");
+  await step.getByLabel("Вопрос 7, вариант 2", { exact: true }).fill("Норма");
+  await tick(step, "Вопрос 7, вариант 1 — верный");
+  await step.getByRole("button", { name: "Сохранить вопросы" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(
+    step.getByRole("button", { name: "Изменить вопросы шага 1" }),
+  ).toBeVisible();
+  await expect(step).toContainText("Вопросов: 7");
+  await expect(step.getByTestId("question-image-6")).toContainText(
+    "Картинка загружена: МРТ коленного сустава",
+  );
+  await expect(step.getByTestId("question-image-7")).toContainText("нужна картинка");
+  await shots(page, "question-formats-edited");
+  await step.getByLabel("Вопрос 7: картинка").setInputFiles({
+    name: "knee-2.png",
+    mimeType: "image/png",
+    buffer: PNG,
+  });
+  await step.getByLabel("Вопрос 7: описание картинки").fill("МРТ мениска");
+  await step.getByRole("button", { name: "Загрузить картинку к вопросу 7" }).click();
+  await expect(step.getByTestId("question-image-7")).toContainText(
+    "Картинка загружена: МРТ мениска",
+  );
+
+  // A second save of the same questions keeps both images: the editor re-read
+  // the saved questions, so it writes their live ids back.
+  await step.getByRole("button", { name: "Изменить вопросы шага 1" }).click();
+  await step.getByRole("button", { name: "Сохранить вопросы" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(step.getByTestId("question-image-6")).toContainText(
+    "Картинка загружена: МРТ коленного сустава",
+  );
+  await expect(step.getByTestId("question-image-7")).toContainText(
+    "Картинка загружена: МРТ мениска",
+  );
+  // The publish is refused for the formats alone, never for a missing image.
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  await expect(refusal.getByRole("listitem")).toHaveText(
+    [2, 3, 4, 5, 6, 7].map(
+      (n) => `Шаг 1 «Итоговый тест», вопрос ${n}: формат пока не показывается врачам.`,
+    ),
+  );
+
+  // Accept: the test edited in place down to its `choice` question publishes.
+  await step.getByRole("button", { name: "Изменить вопросы шага 1" }).click();
+  for (let i = 0; i < 6; i++)
     await step.getByRole("button", { name: "Убрать вопрос 2" }).click();
   await step.getByRole("button", { name: "Сохранить вопросы" }).click();
+  await expect(editor).toHaveCount(0);
   await expect(step).toContainText("Вопросов: 1");
   await page.getByRole("button", { name: "Опубликовать урок" }).click();
   await expect(page.getByTestId("lesson-state")).toHaveText("Опубликован");

@@ -170,12 +170,15 @@ export function QuestionsEditor({
   questions,
   errors,
   onChange,
+  onShift,
 }: {
   /** Unique per form, so two editors on one screen keep distinct ids. */
   idPrefix: string;
   questions: QuestionDraft[];
   errors: QuestionErrors;
   onChange: (next: QuestionDraft[]) => void;
+  /** A question was added or removed: the positions `errors` is keyed by moved. */
+  onShift?: () => void;
 }) {
   const set = (qi: number, next: Partial<QuestionDraft>) =>
     onChange(questions.map((q, i) => (i === qi ? { ...q, ...next } : q)));
@@ -197,7 +200,10 @@ export function QuestionsEditor({
           }
           onRemove={
             questions.length > 1
-              ? () => onChange(questions.filter((_, i) => i !== qi))
+              ? () => {
+                  onChange(questions.filter((_, i) => i !== qi));
+                  onShift?.();
+                }
               : undefined
           }
         />
@@ -207,7 +213,10 @@ export function QuestionsEditor({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => onChange([...questions, emptyQuestion()])}
+          onClick={() => {
+            onChange([...questions, emptyQuestion()]);
+            onShift?.();
+          }}
         >
           {C.addQuestion}
         </Button>
@@ -291,6 +300,7 @@ function QuestionFields({
           id={`${id}-text`}
           value={q.text}
           required
+          maxLength={2000}
           onChange={(e) => onSet({ text: e.target.value })}
           {...described("text")}
         />
@@ -408,6 +418,7 @@ function QuestionFields({
                 className="flex flex-col gap-2 sm:flex-row sm:items-center"
               >
                 <Input
+                  className="min-w-0 flex-1"
                   aria-label={C.item(no, ii + 1)}
                   value={text}
                   required
@@ -419,7 +430,7 @@ function QuestionFields({
                     })
                   }
                 />
-                <div className="flex flex-wrap gap-2">
+                <div className="flex shrink-0 flex-wrap gap-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -545,6 +556,7 @@ function QuestionFields({
         <Textarea
           id={`${id}-explanation`}
           value={q.correctiveText}
+          maxLength={4000}
           onChange={(e) => onSet({ correctiveText: e.target.value })}
           {...described("correctiveText")}
         />

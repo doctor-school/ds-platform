@@ -96,6 +96,10 @@ export function LessonCompositionScreen({
   } | null>(null);
   const errorsFor = (key: string): QuestionErrors =>
     questionErrors?.key === key ? questionErrors.errors : {};
+  // The errors are keyed by question position: adding or removing a question
+  // shifts the positions, so the errors no longer name the right question.
+  const clearErrorsOf = (key: string) => () =>
+    setQuestionErrors((current) => (current?.key === key ? null : current));
 
   const load = useCallback(async () => {
     try {
@@ -338,8 +342,9 @@ export function LessonCompositionScreen({
                 )
               }
               questionErrors={errorsFor(step.id)}
+              onQuestionsShift={clearErrorsOf(step.id)}
               onSaveQuestions={(body) =>
-                void write(
+                write(
                   () => transport.updateStep(step.id, body, step.version),
                   false,
                   { key: step.id, payload: body.payload },
@@ -365,6 +370,7 @@ export function LessonCompositionScreen({
           lessonId={lesson.id}
           busy={busy}
           questionErrors={errorsFor("new")}
+          onQuestionsShift={clearErrorsOf("new")}
           onAdd={(body: CreateLearningStepRequest) =>
             write(() => transport.createStep(body), false, {
               key: "new",
@@ -391,12 +397,15 @@ function StepRow({
   onSource,
   onUpload,
   questionErrors,
+  onQuestionsShift,
   onSaveQuestions,
   onQuestionImage,
   rulesHref,
 }: {
   questionErrors: QuestionErrors;
-  onSaveQuestions: (body: UpdateLearningStepRequest) => void;
+  onQuestionsShift: () => void;
+  /** Resolves `true` once the write is saved (the editor then closes). */
+  onSaveQuestions: (body: UpdateLearningStepRequest) => Promise<boolean>;
   onQuestionImage: (questionId: string, file: File, alt: string) => void;
   rulesHref?: LessonCompositionScreenProps["rulesHref"];
   step: LearningStepAdmin;
@@ -512,7 +521,12 @@ function StepRow({
                 step={step}
                 busy={busy}
                 questionErrors={questionErrors}
-                onSave={onSaveQuestions}
+                onQuestionsShift={onQuestionsShift}
+                onSave={async (body) => {
+                  // Saved: close the editor, so the next edit re-reads the
+                  // saved questions (their new ids) and the image form shows.
+                  if (await onSaveQuestions(body)) setEditing(false);
+                }}
                 onCancel={() => setEditing(false)}
               />
             ) : null}

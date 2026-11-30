@@ -34,7 +34,7 @@ lang: en
 
 - **One account, both storefronts** (REQ-95, OWD-1). A migrated person is an ordinary DS Platform account. They arrive on the doctor storefront — the old platform's audience is doctors (OWD-5) — and the same account works on the Academy through the shared sign-in.
 - **Sign-in is the existing one.** The e-mail code of feature 003, on the credential-less account path congress accounts already use (044); the first accepted code confirms the address and opens the session. Nothing new stands at the door.
-- **The personal account is where the rest happens.** The carried profile (В-5 «Перенести всё») and the consent notice (В-7) both live in the account the shared `@ds/account` package mounts. Neither blocks sign-in or content.
+- **The personal account is where the rest happens.** The carried profile (В-5 «Перенести всё») and the consent notice (В-7) both live in the account the shared `@ds/account` package mounts on both storefronts, so a migrated person sees the same notice and fields on the doctor storefront and on the Academy `/account`; host differences are thin host-config defaults only. Neither blocks sign-in or content.
 - **History is not shown in January.** It is captured in a snapshot before switch-off and shown later, with the lessons of 023/024 (В-4).
 
 ## Feature decomposition
@@ -46,7 +46,7 @@ lang: en
 | —   | History on the platform                                                                                | Broadcast history and НМО codes shown to the doctor, from the snapshot.                                                                                                                                                                                              | **Deferred by the owner** (В-4 «Сначала профиль»): «История эфиров и коды НМО появятся позже, вместе с уроками (023/024)». No PRD until 023/024 ship. Tracked on #1825.      |
 | —   | Past-congress registration base                                                                        | The historical congress registrations of the previous operator (`congress-ph.ru`, REQ-86 historical part).                                                                                                                                                           | **Not in this epic's January scope.** REQ-105 names it the second people source; no export has been received. Tracked on #1825; new congress registrations are 044.          |
 
-**Outside the epic, tracked elsewhere:** the `doctor.school` root cutover (#4293); the load-test campaign (#873); OrthoBioSchool lessons from GetCourse (REQ-52, OWD-7 — content, not people; functional map §B 043); doctor documents and verification (037, #1797).
+**Outside the epic, tracked elsewhere:** the `doctor.school` root cutover (#4293); the load-test campaign (#873); OrthoBioSchool lessons from GetCourse (REQ-52, OWD-7 — content, not people; no feature carries it yet); doctor documents, verification and the consent lifecycle (037, #1797).
 
 ## Success metrics
 

@@ -6,9 +6,7 @@ epic: ../../product/old-platform-migration/brief.md
 parent_issue: https://github.com/doctor-school/ds-platform/issues/1825
 status: Draft
 surface: user-facing
-storefronts: doctor-only
-storefronts_reason: "The old platform's audience is doctors (OWD-5): they sign in on the doctor storefront and see the carried profile and the consent notice in its cabinet; the Academy gains no screen — the same account signs in there through the shared sign-in like any other."
-capability_owner: "Account profile surface — packages/account (@ds/account) with packages/design-system account-profile-card (capability-ownership.md registry row); sign-in is the existing 003 auth-flow core; the import is a new shared-API capability in apps/api whose row the EARS spec adds"
+storefronts: both
 lang: en
 ---
 
@@ -35,7 +33,7 @@ The owner's goal: people of the old Doctor.School platform sign in to DS Platfor
 
 So each migrated person carries their **consent source** — form registrant or 2023 bulk load. Form registrants gave the personal-data processing consent through the required registration checkbox; the operator is the same on both platforms, ООО «Ивекскон» (В-1). **No partner receives a person's data before that person accepts the partner data-sharing consent**: there is no basis without it, and the old policy promised the opposite.
 
-**This replaces REQ-105's original sign-in rule.** The owner's REQ-105 text (`two-site-ia/requirements-ru.md`) says «При первом входе на новой платформе врач доставляет недостающие галочки… не вошедшие лежат неактивными и партнёрам не показываются». That rule is replaced by the owner's В-7 decision: nothing is asked at first sign-in; the notice in the account carries the missing consents; and what keeps a person's data from partners is the missing partner consent, not a missing sign-in.
+**This replaces REQ-105's original sign-in rule.** The owner's REQ-105 text ([`two-site-ia/requirements-ru.md:153`](../../product/two-site-ia/requirements-ru.md)) says «При первом входе на новой платформе врач доставляет недостающие галочки… не вошедшие лежат неактивными и партнёрам не показываются». That rule is replaced by the owner's В-7 decision: nothing is asked at first sign-in; the notice in the account carries the missing consents; and what keeps a person's data from partners is the missing partner consent, not a missing sign-in.
 
 ## User stories
 
@@ -94,8 +92,15 @@ So each migrated person carries their **consent source** — form registrant or 
 - The personal account shows a migrated person a notice listing exactly the required consents they lack: the medical-worker declaration and the partner data-sharing consent for everyone, plus the personal-data processing consent for the 2023 bulk load. Accepting a consent records it with its current text version; when none is missing, there is no notice.
 - No data of a person who has not accepted the partner data-sharing consent is passed to any partner.
 - The cutover re-run takes only people who are new or changed on the old platform since the first run.
+- Each run reports, in counts only, how many people it created, filled and skipped, with the reason for each skip.
 - Each run's report and every artifact of this feature carry counts only — no e-mail, phone, name or other personal value.
+- The team can see, in counts only, how many migrated people have accepted each of the notice's consents, split by consent source.
+- The notice and the carried fields are the same on both storefronts: a migrated person sees them in the account on the doctor storefront and on the Academy `/account`. The doctor storefront stays the primary entry for sign-in without registration.
 - The notice and the carried profile fields are doctor-facing surfaces; their look is the owner's Stage A pick before they are built.
+
+## Capability owner
+
+The [`capability-ownership.md`](../../product/two-site-ia/capability-ownership.md) row «Account profile surface» names the owner: `packages/account` (`@ds/account`) with the `packages/design-system` `account-profile-card` composition. The notice and the carried fields extend that shared account page, which both hosts mount; a host adds only thin host-config defaults (ADR-0013 §A1). Sign-in is the existing 003 core (`@ds/auth-flow`), unchanged. The import is a new shared-API capability in `apps/api`; the EARS spec adds its row.
 
 ## Approved-mockup reference
 
@@ -116,7 +121,7 @@ So each migrated person carries their **consent source** — form registrant or 
 ## Open questions
 
 1. **Reminders about the missing consents** (В-7: «Может быть, будем как-то им напоминать там отдельно»). **Lead recommendation:** no separate reminder in 043 — the notice stays in the account until accepted. The team watches acceptance per consent source (US-11), and the question is decided before the first partner report, the moment the partner consent starts to matter (REQ-105). A reminder e-mail would also need a basis of its own for the 2023 bulk load, who gave no consent at all.
-2. **Telling people about the move** (owner's team message, point 6: the December–January transition period «предоставит возможность оповестить пользователей о переходе»). Whether DS Platform or the old platform tells them, and how, is not decided; 043 sends nothing.
+2. **Telling people about the move** — owner: the Product Lead (owner's team message, point 6: the December–January transition period «предоставит возможность оповестить пользователей о переходе»). Whether DS Platform or the old platform tells them, and how, is not decided; 043 sends nothing.
 3. **Case-equal primary e-mails** — four groups (8 people) share an address up to letter case, and one address holds one account. Which record the account takes is the EARS spec's rule (recon §7 proposes the most recently changed).
 4. **The 38 rows with neither e-mail nor phone** — recon §7 proposes not migrating them; the EARS spec settles it.
 5. **The account's creation date** — the migration date or the old-platform date (recon §3).

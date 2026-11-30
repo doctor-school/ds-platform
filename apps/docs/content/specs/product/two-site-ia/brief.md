@@ -32,7 +32,7 @@ features:
   - 040-admin-content-production
   - 041-event-constructor
   - 042-marketing-integration
-  - 043-migration-getcourse-and-congress
+  - 043-old-platform-audience-migration
   - 044-congress-signup
   - 048-materials-feed
 lang: en

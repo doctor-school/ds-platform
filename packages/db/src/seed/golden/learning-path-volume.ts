@@ -284,52 +284,83 @@ export function buildGoldenLearningPathVolume(
             });
           });
         });
-        if (c === GOLDEN_FORMAT_COURSE && m >= GOLDEN_FORMAT_FROM_MODULE) {
-          GOLDEN_FORMAT_QUESTIONS.forEach((q, k) => {
-            const qi = GOLDEN_EXIT_QUESTIONS.length + k;
-            const questionOrdinal = stepOrdinal(2) * 10 + qi + 1;
-            const questionId = goldenUuid(
-              GOLDEN_GROUP.learningQuestions,
-              questionOrdinal,
-            );
-            out.learningQuestions.push({
-              id: questionId,
-              testId,
-              position: qi + 1,
-              format: q.format,
-              text: q.text,
-              correctiveText: null,
-              createdAt: created,
-            });
-            if (q.format === "order")
-              q.items.forEach((text, ii) =>
-                out.learningQuestionItems.push({
-                  id: goldenUuid(
-                    GOLDEN_GROUP.learningQuestionItems,
-                    questionOrdinal * 10 + ii + 1,
-                  ),
-                  questionId,
-                  position: ii + 1,
-                  text,
-                  createdAt: created,
-                }),
-              );
-            else
-              q.pairs.forEach(([leftText, rightText], pi) =>
-                out.learningQuestionPairs.push({
-                  id: goldenUuid(
-                    GOLDEN_GROUP.learningQuestionPairs,
-                    questionOrdinal * 10 + pi + 1,
-                  ),
-                  questionId,
-                  position: pi + 1,
-                  leftText,
-                  rightText,
-                  createdAt: created,
-                }),
-              );
+      }
+      if (c === GOLDEN_FORMAT_COURSE && m === course.modules - 1) {
+        // The draft lesson after the module's published ones (ordinal l = its
+        // published lesson count): one exit test of the format questions.
+        const lessonOrdinal =
+          moduleOrdinal * 10 + goldenLearningPathLessonCount(m) + 1;
+        const lessonId = goldenUuid(
+          GOLDEN_GROUP.learningLessons,
+          lessonOrdinal,
+        );
+        out.learningLessons.push({
+          id: lessonId,
+          moduleId,
+          projectId,
+          position: goldenLearningPathLessonCount(m) + 1,
+          title: GOLDEN_FORMAT_LESSON_TITLE,
+          description: "",
+          teaser: "",
+          state: "draft",
+          ...stamps,
+        });
+        const stepOrdinal = lessonOrdinal * 10 + 1;
+        const testId = goldenUuid(GOLDEN_GROUP.learningSteps, stepOrdinal);
+        out.learningSteps.push({
+          id: testId,
+          lessonId,
+          position: 1,
+          type: "test",
+          title: "Итоговый тест урока",
+          durationMin: 3,
+          payload: { kind: "exit" },
+          ...stamps,
+        });
+        out.learningTests.push({ stepId: testId, kind: "exit", ...stamps });
+        GOLDEN_FORMAT_QUESTIONS.forEach((q, qi) => {
+          const questionOrdinal = stepOrdinal * 10 + qi + 1;
+          const questionId = goldenUuid(
+            GOLDEN_GROUP.learningQuestions,
+            questionOrdinal,
+          );
+          out.learningQuestions.push({
+            id: questionId,
+            testId,
+            position: qi + 1,
+            format: q.format,
+            text: q.text,
+            correctiveText: null,
+            createdAt: created,
           });
-        }
+          if (q.format === "order")
+            q.items.forEach((text, ii) =>
+              out.learningQuestionItems.push({
+                id: goldenUuid(
+                  GOLDEN_GROUP.learningQuestionItems,
+                  questionOrdinal * 10 + ii + 1,
+                ),
+                questionId,
+                position: ii + 1,
+                text,
+                createdAt: created,
+              }),
+            );
+          else
+            q.pairs.forEach(([leftText, rightText], pi) =>
+              out.learningQuestionPairs.push({
+                id: goldenUuid(
+                  GOLDEN_GROUP.learningQuestionPairs,
+                  questionOrdinal * 10 + pi + 1,
+                ),
+                questionId,
+                position: pi + 1,
+                leftText,
+                rightText,
+                createdAt: created,
+              }),
+            );
+        });
       }
     }
   });
@@ -337,13 +368,14 @@ export function buildGoldenLearningPathVolume(
 }
 
 /**
- * 024 EARS-32 (#4272) — the tail of the 30-module course (module 11 on, past
- * every seeded result, `learning-results.ts`) closes each lesson's test with an
- * `order` and a `match` question as well, so a slot serves those formats at
- * the path's volume.
+ * 024 EARS-32 (#4272) — the `order` and `match` questions live in ONE draft
+ * lesson closing the 30-module course's last module. A draft lesson is off
+ * every doctor read (024 EARS-4), so no storefront path meets a format it
+ * cannot render yet (#4272 slice 3); staff see and author it in the admin
+ * (slice 2). Every published lesson's test stays `choice` (held by golden.spec).
  */
 const GOLDEN_FORMAT_COURSE = 1;
-const GOLDEN_FORMAT_FROM_MODULE = 10;
+export const GOLDEN_FORMAT_LESSON_TITLE = "Форматы вопросов (черновик)";
 const GOLDEN_FORMAT_QUESTIONS: readonly (
   | { format: "order"; text: string; items: readonly string[] }
   | {

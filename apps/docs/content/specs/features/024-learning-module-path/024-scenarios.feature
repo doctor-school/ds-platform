@@ -124,15 +124,15 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And nothing in the test has changed
 
     Examples:
-      | format       | defect                                  | field     |
-      | choice       | two options marked correct              | options   |
-      | choice       | one option                              | options   |
-      | multi        | no option marked correct                | options   |
-      | multi        | eleven options                          | options   |
-      | statement    | no truth value                          | statement |
-      | order        | two equal items                         | items     |
-      | order        | two items                               | items     |
-      | match        | two pairs with the same right item      | pairs     |
+      | format       | defect                                  | field         |
+      | choice       | two options marked correct              | options       |
+      | choice       | one option                              | options       |
+      | multi        | no option marked correct                | options       |
+      | multi        | eleven options                          | options       |
+      | statement    | no truth value                          | statementTrue |
+      | order        | two equal items                         | items         |
+      | order        | two items                               | items         |
+      | match        | two pairs with the same right item      | pairs         |
 
   @EARS-4 @EARS-32 @rule
   Scenario: A lesson with an image-choice question missing its image cannot be published

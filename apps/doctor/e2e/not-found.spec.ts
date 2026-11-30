@@ -44,6 +44,14 @@ for (const viewer of ["guest", "doctor"] as const) {
         await expectStorefrontNotFound(page, "/apply", viewer);
       });
 
+      // 034 EARS-2 — «Инвесторам» lives only on the Academy host;
+      // `doctor.school/investors` is this storefront's not-found page.
+      test("EARS-2: /investors is the doctor storefront not-found page", async ({
+        page,
+      }) => {
+        await expectStorefrontNotFound(page, "/investors", viewer);
+      });
+
       // #2478 — a route's own `notFound()` inside the `(storefront)` group
       // (the event page on an unknown slug) renders inside the group layout's
       // frame, never a second one. The route streams (`loading.tsx`), so its

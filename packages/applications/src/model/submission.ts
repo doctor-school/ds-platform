@@ -16,14 +16,14 @@ const defaultKey: KeyFactory = () => crypto.randomUUID();
  * одну заявку» mints a new one, and so does a key the server already holds
  * when the re-read succeeds and finds no open application under it (`rekey`).
  */
-export type SubmissionState =
+export type SubmissionState<R = AuthorApplicationIntakeResult> =
   | { phase: "editing"; idempotencyKey: string }
   | { phase: "sending"; idempotencyKey: string }
   | { phase: "unavailable"; idempotencyKey: string }
   | {
       phase: "sent";
       idempotencyKey: string;
-      result: AuthorApplicationIntakeResult;
+      result: R;
     };
 
 /** What a refused or failed submission means for the page. */
@@ -45,10 +45,10 @@ export type ApplicationsFailure =
   /** Any other refusal. */
   | { kind: "refused" };
 
-export type SubmissionEvent =
+export type SubmissionEvent<R = AuthorApplicationIntakeResult> =
   | { type: "submit" }
   | { type: "failed"; failure: ApplicationsFailure }
-  | { type: "succeeded"; result: AuthorApplicationIntakeResult }
+  | { type: "succeeded"; result: R }
   /**
    * EARS-8 — the key is spent and a successful re-read finds no open
    * application (it was closed or erased): a new key, retry offered.
@@ -56,9 +56,9 @@ export type SubmissionEvent =
   | { type: "rekey" }
   | { type: "another" };
 
-export function startSubmission(
+export function startSubmission<R = AuthorApplicationIntakeResult>(
   nextKey: KeyFactory = defaultKey,
-): SubmissionState {
+): SubmissionState<R> {
   return { phase: "editing", idempotencyKey: nextKey() };
 }
 
@@ -72,11 +72,11 @@ export function startSubmission(
  * application, `failed` / `unavailable` with the same key when the read fails,
  * and `rekey` (a new key) only when the read succeeds and finds none.
  */
-export function submissionReducer(
-  state: SubmissionState,
-  event: SubmissionEvent,
+export function submissionReducer<R = AuthorApplicationIntakeResult>(
+  state: SubmissionState<R>,
+  event: SubmissionEvent<R>,
   nextKey: KeyFactory = defaultKey,
-): SubmissionState {
+): SubmissionState<R> {
   const { idempotencyKey } = state;
   switch (event.type) {
     case "submit":
@@ -98,7 +98,7 @@ export function submissionReducer(
         ? { phase: "sent", idempotencyKey, result: event.result }
         : state;
     case "another":
-      return state.phase === "sent" ? startSubmission(nextKey) : state;
+      return state.phase === "sent" ? startSubmission<R>(nextKey) : state;
   }
 }
 

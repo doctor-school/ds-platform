@@ -145,6 +145,55 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(ok.statusCode).toBe(200);
     });
 
+    // #4331: the refused request's network is the evidence a fingerprint case
+    // needs — the row carries the masked /24 (never the full client IP).
+    it("EARS-10: a fingerprint-mismatch refusal writes auth.session.rejected with metadata.ip24", async () => {
+      const email = uniqueEmail();
+      const sub = await registerAdmin(email);
+      const admin = await establishAdminSession(app, {
+        identifier: email,
+        password,
+      });
+
+      const res = await app.inject({
+        method: "GET",
+        url: "/v1/admin/events",
+        remoteAddress: "203.0.113.77",
+        headers: { ...admin.headers, "user-agent": "SomeoneElse/9.9" },
+      });
+      expect(res.statusCode).toBe(401);
+
+      const { rows } = await pool.query<{ metadata: Record<string, unknown> }>(
+        "SELECT metadata FROM audit_ledger WHERE event_type = 'auth.session.rejected' AND reason = 'fingerprint_mismatch' AND subject_id = $1",
+        [sub],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.metadata.ip24).toBe("203.0.113.0/24");
+      expect(JSON.stringify(rows[0]!.metadata)).not.toContain("203.0.113.77");
+    });
+
+    // #4331: a POST row is written after body parsing — the masked network must
+    // survive the parser's async boundary, not only the onRequest phase.
+    it("EARS-10: a refused admin primary auth (POST) writes its row with metadata.ip24", async () => {
+      const email = uniqueEmail();
+      const sub = await registerAdmin(email);
+
+      const res = await app.inject({
+        method: "POST",
+        url: "/v1/admin/auth/login",
+        remoteAddress: "198.51.100.23",
+        payload: { identifier: email, password: "Wrong-password-1!" },
+      });
+      expect(res.statusCode).toBe(401);
+
+      const { rows } = await pool.query<{ metadata: Record<string, unknown> }>(
+        "SELECT metadata FROM audit_ledger WHERE event_type = 'auth.login.failure' AND metadata->>'tier' = 'admin' AND (subject_id = $1 OR metadata->>'ip24' = '198.51.100.0/24') ORDER BY created_at DESC LIMIT 1",
+        [sub],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.metadata.ip24).toBe("198.51.100.0/24");
+    });
+
     it("EARS-10: a state-changing admin endpoint is refused without the CSRF double-submit header", async () => {
       const email = uniqueEmail();
       await registerAdmin(email);

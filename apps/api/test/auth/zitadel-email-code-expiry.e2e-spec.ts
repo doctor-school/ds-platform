@@ -169,10 +169,26 @@ describe.skipIf(!LIVE)("Email verification code expiry (live IdP)", () => {
           r.subject_id === null &&
           r.sid === null &&
           r.reason === "invalid" &&
-          JSON.stringify(r.metadata) ===
-            JSON.stringify({ identifier_hash: hash }),
+          isMaskedFailureMetadata(r.metadata, hash),
       ),
     };
+  }
+
+  // The failed-attempt row's metadata is exactly the identifier hash plus the
+  // request's masked network (#4331): `ip24` is an IPv4 /24 or an IPv6 /48,
+  // never a host address, and no other key (ip, email, code, phone) rides along.
+  function isMaskedFailureMetadata(metadata: unknown, hash: string): boolean {
+    if (metadata === null || typeof metadata !== "object") return false;
+    const m = metadata as Record<string, unknown>;
+    const keys = Object.keys(m).sort();
+    if (JSON.stringify(keys) !== JSON.stringify(["identifier_hash", "ip24"])) {
+      return false;
+    }
+    if (m.identifier_hash !== hash || typeof m.ip24 !== "string") return false;
+    return (
+      /^\d{1,3}\.\d{1,3}\.\d{1,3}\.0\/24$/.test(m.ip24) ||
+      /^[0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}::\/48$/.test(m.ip24)
+    );
   }
 
   async function emailVerified(email: string): Promise<boolean> {

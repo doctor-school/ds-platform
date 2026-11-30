@@ -82,7 +82,7 @@ it("accepts the explicitly owned 3951 receipt and rejects foreign and production
 describe("014 backfill CLI output", () => {
   it("preserves only the observed HTTP-less startup diagnostics beside strict JSON report lines", () => {
     const startup =
-      '[Nest] 15596  - 11/11/2026, 10:56:21 AM    WARN [SessionAuthHook] no Fastify instance — session auth hook not registered\n[delivery-reconcile] {"event":"delivery_mail_readiness","channels":[],"operational_reserve":[]}\n[Nest] 15596  - 11/11/2026, 10:56:21 AM    WARN [AdminSessionAuthHook] no Fastify instance — admin auth hook not registered';
+      '[Nest] 15596  - 11/11/2026, 10:56:21 AM    WARN [SessionAuthHook] no Fastify instance — session auth hook not registered\n[delivery-reconcile] {"event":"delivery_mail_readiness","channels":[],"operational_reserve":[]}\n[Nest] 15596  - 11/11/2026, 10:56:21 AM    WARN [AdminSessionAuthHook] no Fastify instance — admin auth hook not registered\n[Nest] 15596  - 11/11/2026, 10:56:21 AM    WARN [RequestNetworkHooks] No Fastify instance — request-network context and refusal log are off.';
     const result = readBackfillOutput(startup + "\n" + json);
     expect(result.entries).toHaveLength(1);
   });

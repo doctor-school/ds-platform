@@ -114,18 +114,21 @@ curl -sG localhost:3100/loki/api/v1/query_range \
   --data-urlencode limit=200 --data-urlencode direction=forward
 ```
 
-Timestamps are in nanoseconds. Labels: `host` (`api-prod` / `data-prod`),
+Timestamps are in nanoseconds. Both api refusal lines (`evt=api.refusal`) and the Caddy access log carry the client network masked to `/24` (IPv6 `/48`), never the full IP; the same `ip24` is on every `auth.*` row of `audit_ledger`, so a refused request in Loki and its ledger row join on it. Labels: `host` (`api-prod` / `data-prod`),
 `container` (`ds-api-prod-api-1`, `ds-api-prod-caddy-1`, `ds-api-prod-zitadel-1`,
 `ds-data-prod-postgres-1`, `ds-data-prod-redis-1`, `ds-data-prod-pgbackrest-1`),
 `unit` (systemd units; host journal lines carry `container=""`).
 
-| LogQL                                                                                                                  | Answers                                                              |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `{container="ds-api-prod-api-1"} \|~ "successfully started"`                                                           | the last good api boot                                               |
-| `{container="ds-api-prod-api-1"} !~ "InstanceLoader\|RoutesResolver\|RouterExplorer"` from the boot time               | the boot error, without Nest's route-registration noise              |
-| `{container="ds-api-prod-caddy-1"} \|~ "dial\|502"`                                                                    | upstream refused vs timed out                                        |
-| `{container="ds-data-prod-postgres-1"}`                                                                                | database start, recovery, connection errors                          |
-| `{host=~"api-prod\|data-prod", container=""} \|~ "(?i)guest-shutdown\|power key\|unattended\|Powering off\|Rebooting"` | who shut the VM down (provider powerdown, upgrade reboot, power key) |
+| LogQL                                                                                                                                                  | Answers                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `{container="ds-api-prod-api-1"} \|~ "successfully started"`                                                                                           | the last good api boot                                                           |
+| `{container="ds-api-prod-api-1"} !~ "InstanceLoader\|RoutesResolver\|RouterExplorer"` from the boot time                                               | the boot error, without Nest's route-registration noise                          |
+| `{container="ds-api-prod-caddy-1"} \|~ "dial\|502"`                                                                                                    | upstream refused vs timed out                                                    |
+| `sum by (status, reason) (count_over_time({container="ds-api-prod-api-1"} \|= "api.refusal" \| json [1h]))`                                            | API refusals (401/403/429) by status and reason — a spike of one reason          |
+| `{container="ds-api-prod-api-1"} \|= "api.refusal" \| json \| ip24="<a.b.c.0/24>"`                                                                     | every refusal one network got (route template, reason, `requestId`)              |
+| `sum by (vhost, status) (count_over_time({container="ds-api-prod-caddy-1"} \|= "http.log.access" \| json vhost="request.host", status="status" [5m]))` | Caddy access by vhost and status (client IP masked to /24, no headers, no query) |
+| `{container="ds-data-prod-postgres-1"}`                                                                                                                | database start, recovery, connection errors                                      |
+| `{host=~"api-prod\|data-prod", container=""} \|~ "(?i)guest-shutdown\|power key\|unattended\|Powering off\|Rebooting"`                                 | who shut the VM down (provider powerdown, upgrade reboot, power key)             |
 
 ### netconsole
 

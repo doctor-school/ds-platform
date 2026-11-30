@@ -85,7 +85,7 @@ Forward reference: the erasure execution contract (BullMQ `erasure-execute` job,
 
 `audit_ledger` (ADR-0003 §6) is append-only, hash-chained. Erasure works without breaking the chain:
 
-- **Subject-identifying fields** in each audit row (subject_id, ip, ua) are encrypted with a dedicated **per-audit-row retention DEK**. It is isolated from the subject's general DEK and cannot decrypt profile, consent, contact, or derived data.
+- **Subject-identifying fields** in each audit row (subject_id, ip24, ua) are encrypted with a dedicated **per-audit-row retention DEK**. It is isolated from the subject's general DEK and cannot decrypt profile, consent, contact, or derived data.
 - **Erasure request** → immediate zeroization of the general subject DEK. The audit-retention DEK is not touched when the retention matrix supplies a legal exception; therefore the retained evidence remains readable only through the restricted compliance path.
 - **Audit exception clause** (152-FZ — mandatory retention for some events) — `audit_ledger` retains readable encrypted PD for 5y (НК РФ + medical compliance). At the row's term its dedicated retention DEK is zeroized, while the non-PD hash-chain row and key tombstone remain. Audit partitions are never retention-dropped.
 

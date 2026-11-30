@@ -55,9 +55,7 @@ test("ADR-0015 §4 req 2: the prod edge answers the internal API prefix 404 on e
   );
   assert.ok(snippet, "the shared snippet exists");
   assert.deepEqual(
-    snippet.body
-      .map((l) => l.trim())
-      .filter((l) => l && !l.startsWith("#")),
+    snippet.body.map((l) => l.trim()).filter((l) => l && !l.startsWith("#")),
     [INTERNAL_MATCHER, INTERNAL_HANDLE, "respond 404", "}"],
     "the snippet routes the prefix nowhere — no upstream",
   );
@@ -167,4 +165,48 @@ test("ADR-0015 §4 req 4: neither edge sets or rewrites a cookie Domain for app 
       /header_down\s+[-+]?Set-Cookie/i,
     );
   }
+});
+
+// #4331: the prod access log is the masking proof (the stage edge keeps no
+// access log), so the `(access_log)` snippet is locked by reading it: no
+// header of either direction is logged — an allow-nothing filter, so a new
+// credential-bearing header can never leak by default — the client address is
+// cut to its network, and the query string never reaches Loki.
+test("#4331: the prod access log carries no header, a masked client address and no query", () => {
+  const blocks = siteBlocks(PROD);
+  const snippet = blocks.find((b) => b.address === "(access_log)");
+  assert.ok(snippet, "the shared (access_log) snippet exists");
+  const vhosts = blocks.filter((b) => b.address && !b.address.startsWith("("));
+  assert.ok(vhosts.length >= 6, "the prod edge's vhosts were read");
+  for (const vhost of vhosts)
+    assert.ok(
+      vhost.body.some((l) => l.trim() === "import access_log"),
+      `${vhost.address} imports access_log`,
+    );
+  const fields = snippet.body.map((l) => l.trim());
+  assert.ok(fields.includes("format filter {"), "the log format is filtered");
+  assert.ok(
+    fields.includes("request>headers delete"),
+    "request headers are not logged",
+  );
+  assert.ok(
+    fields.includes("resp_headers delete"),
+    "response headers are not logged",
+  );
+  assert.deepEqual(
+    fields.filter((l) => /^(request>headers|resp_headers)>/.test(l)),
+    [],
+    "no per-header rule survives once whole header maps are deleted",
+  );
+  for (const ip of ["remote_ip", "client_ip"])
+    assert.ok(
+      fields.includes(`request>${ip} ip_mask 24 48`),
+      `${ip} is masked to its /24 (IPv6 /48)`,
+    );
+  const uri = fields.find((l) => l.startsWith("request>uri "));
+  assert.equal(
+    uri,
+    String.raw`request>uri regexp "\?.*$" "?redacted"`,
+    "the query is cut",
+  );
 });

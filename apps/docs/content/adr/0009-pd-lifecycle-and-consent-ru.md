@@ -85,7 +85,7 @@ Forward-ref: контракт исполнения erasure (BullMQ-задача 
 
 `audit_ledger` (ADR-0003 §6) — append-only, hash-chained. Erasure обрабатывается без разрыва цепочки:
 
-- **Subject-identifying поля** каждой audit-row (subject_id, ip, ua) шифруются отдельным **per-audit-row retention DEK**. Он изолирован от общего DEK субъекта и не может расшифровать профиль, consent, контакты или derived data.
+- **Subject-identifying поля** каждой audit-row (subject_id, ip24, ua) шифруются отдельным **per-audit-row retention DEK**. Он изолирован от общего DEK субъекта и не может расшифровать профиль, consent, контакты или derived data.
 - **Erasure request** → немедленная zeroization общего subject DEK. Audit-retention DEK не затрагивается, если retention matrix задаёт законное исключение; сохранённое доказательство остаётся читаемым только через ограниченный compliance-путь.
 - **Audit exception clause** (152-ФЗ — обязательность хранения некоторых событий) — `audit_ledger` хранит читаемые encrypted PD 5y (НК РФ + medical compliance). По окончании срока строки её отдельный retention DEK zeroize'ится, а неперсональная hash-chain строка и tombstone ключа сохраняются. Audit-партиции никогда не удаляются retention-механизмом.
 

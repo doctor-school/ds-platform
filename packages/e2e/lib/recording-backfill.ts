@@ -53,6 +53,9 @@ export function readBackfillOutput(stdout: string) {
       if (
         /^\[Nest\] \d+\s+- .+ WARN \[(SessionAuthHook|AdminSessionAuthHook)\] no Fastify instance — (session|admin) auth hook not registered$/.test(
           diagnosticLine,
+        ) ||
+        /^\[Nest\] \d+\s+- .+ WARN \[RequestNetworkHooks\] No Fastify instance — request-network context and refusal log are off\.$/.test(
+          diagnosticLine,
         )
       ) {
         diagnostics.push(line);

@@ -41,9 +41,9 @@
       "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
     },
     "academy-invest.dc.html": {
-      "sha256": "727ab43517821d510387c7a10cb3c100d97c10986d0cff98d5af4d5a9b0810d4",
-      "pulledSha256": "68a79a9f46d716f078c12abcd958b8bb234a990afb6239e8b534355187ef88b5",
-      "pulledAt": "2026-11-26T03:22:08.385Z",
+      "sha256": "6ef0f62e6bef6975b56a922a4b66fdb967d00c248c23839e1ad992867eaacbe8",
+      "pulledSha256": "e34c3006bc97f4ca418845fdddece834ed4fa27c5b939555014e3c9358dd5463",
+      "pulledAt": "2026-11-30T02:21:44.307Z",
       "remotePath": "project/academy-invest.dc.html"
     },
     "academy-investor-cabinet.dc.html": {

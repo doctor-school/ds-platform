@@ -46,7 +46,7 @@ lang: en
 | —   | History on the platform                                                                                | Broadcast history and НМО codes shown to the doctor, from the snapshot.                                                                                                                                                                                              | **Deferred by the owner** (В-4 «Сначала профиль»): «История эфиров и коды НМО появятся позже, вместе с уроками (023/024)». No PRD until 023/024 ship. Tracked on #1825.      |
 | —   | Past-congress registration base                                                                        | The historical congress registrations of the previous operator (`congress-ph.ru`, REQ-86 historical part).                                                                                                                                                           | **Not in this epic's January scope.** REQ-105 names it the second people source; no export has been received. Tracked on #1825; new congress registrations are 044.          |
 
-**Outside the epic, tracked elsewhere:** the `doctor.school` root cutover (#4293); the load-test campaign (#873); OrthoBioSchool lessons from GetCourse (REQ-52, OWD-7 — content, not people; no feature carries it yet); doctor documents, verification and the consent lifecycle (037, #1797).
+**Outside the epic, tracked elsewhere:** the `doctor.school` root cutover (#4293); the load-test campaign (#873); OrthoBioSchool lessons from GetCourse (REQ-52, OWD-7 — content, not people; #4352); doctor documents, verification and the consent lifecycle (037, #1797).
 
 ## Success metrics
 

@@ -1096,7 +1096,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(row.metadata).toMatchObject({
           endpoint: GRANT_ENDPOINT,
           mfa_method: "totp",
-          ip: "127.0.0.1",
+          ip24: "127.0.0.0/24",
           ua: ADMIN_DEVICE["user-agent"],
           tier: "admin",
         });

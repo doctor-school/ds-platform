@@ -8,6 +8,8 @@ import {
 import { DRIZZLE_DB } from "../../database/database.tokens.js";
 import { loadEnv } from "../../config/env.schema.js";
 import { normalizeSignInIdentifier } from "../idp/idp.types.js";
+import { maskIpPrefix } from "../../observability/ip-mask.js";
+import { currentIp24 } from "../../observability/request-network.context.js";
 import type { AuthAuditEvent, AuthAuditLog } from "./auth-audit.types.js";
 
 type Db = DrizzleHandle["db"];
@@ -356,7 +358,8 @@ export function toLedgerRow(
           acr_after:
             event.type === "StepUpSucceeded" ? "mfa-fresh" : "mfa-stale",
           mfa_method: "totp",
-          ip: event.ip,
+          // #4331: the masked network, never the full client address.
+          ip24: maskIpPrefix(event.ip),
           ua: event.ua,
           tier: ADMIN_TIER,
         },
@@ -440,9 +443,32 @@ export class DrizzleAuthAuditLog implements AuthAuditLog {
   }
 
   async record(event: AuthAuditEvent): Promise<void> {
-    const row = toLedgerRow(event, this.mask);
-    await this.db.insert(auditLedger).values({ eventId: randomUUID(), ...row });
+    await this.db.insert(auditLedger).values({
+      eventId: randomUUID(),
+      ...withRequestNetwork(toLedgerRow(event, this.mask)),
+    });
   }
+}
+
+/**
+ * #4331: stamp the request's masked network (`ip24`, IPv4 /24 · IPv6 /48) on a
+ * row — every auth.* row a request writes carries the network it came from, the
+ * evidence a `fingerprint_mismatch` (or any refusal) case needs. A row that
+ * already carries an explicit `ip24` (the step-up trail, whose IP is passed on
+ * the event) keeps it; a row written outside an HTTP request gets none.
+ *
+ * One class is exempt: `auth.mfa.reset`. 011 LD-2 requires the break-glass
+ * script's row to be SHAPE-IDENTICAL to the endpoint-written one (a ledger
+ * reader must not tell the two paths apart), and the script runs outside any
+ * request — stamping the endpoint row would make the path readable from the
+ * row's shape.
+ */
+export function withRequestNetwork(row: MappedRow): MappedRow {
+  if (row.eventType === "auth.mfa.reset") return row;
+  const metadata = (row.metadata ?? {}) as Record<string, unknown>;
+  if (typeof metadata.ip24 === "string") return row;
+  const ip24 = currentIp24();
+  return ip24 === null ? row : { ...row, metadata: { ...metadata, ip24 } };
 }
 
 /**

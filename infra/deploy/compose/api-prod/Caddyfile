@@ -13,6 +13,34 @@
 	email a@preencipium.com
 }
 
+# #4331: the access log, masked — one JSON line per request on Caddy's stdout,
+# which Alloy ships to Loki with every other api-prod container log
+# (prod-incident-response.md §4). Imported by EVERY vhost. Nothing here may carry
+# a credential or a full client address: the client IP is cut to its /24 (IPv6
+# /48, the same network the session fingerprint binds), credential and token
+# headers are dropped, and the query string — where a reset/verify link or a
+# search term would live — is replaced, so only the path is kept.
+(access_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip ip_mask 24 48
+				request>client_ip ip_mask 24 48
+				request>uri regexp "\?.*$" "?redacted"
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>X-Api-Key delete
+				request>headers>X-Ds-Admin-Csrf delete
+				request>headers>X-Forwarded-For delete
+				request>headers>Referer delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+}
+
 # ADR-0015 §4 req 2: the storefront-server-only API prefix is reached only on the
 # compose network (api:3000), never through a public vhost. Imported by EVERY app
 # vhost, not only api.: each Next host also proxies /v1 to the api (and its BFF
@@ -29,6 +57,7 @@
 
 # Portal (Next.js standalone) — user-facing auth screens (#1171).
 academy.doctor.school {
+	import access_log
 	import internal_api_unreachable
 	handle {
 		reverse_proxy portal:3001
@@ -46,6 +75,7 @@ academy.doctor.school {
 # (infra/deploy/README.md §"Doctor storefront roll-out"). The doctor app proxies
 # /v1/* to the api internally (same-origin __Host- cookie, apps/doctor/next.config.ts).
 new.doctor.school {
+	import access_log
 	import internal_api_unreachable
 	handle {
 		reverse_proxy doctor:3004
@@ -60,6 +90,7 @@ new.doctor.school {
 # Cookies stay host-only: no vhost here adds or rewrites a Set-Cookie
 # `Domain` (ADR-0015 §4 req 4).
 login.doctor.school {
+	import access_log
 	import internal_api_unreachable
 	handle {
 		reverse_proxy login:3005
@@ -71,6 +102,7 @@ login.doctor.school {
 # the admin app proxies /v1/* to the api internally (same-origin __Host- cookie,
 # apps/admin/next.config.ts).
 admin.doctor.school {
+	import access_log
 	import internal_api_unreachable
 	handle {
 		reverse_proxy admin:3002
@@ -89,6 +121,7 @@ admin.doctor.school {
 # Centrifugo server API is key-gated (X-API-Key) — public exposure over TLS is
 # authenticated, and clients hold no publish capability (config namespace).
 api.doctor.school {
+	import access_log
 	import internal_api_unreachable
 	# Browser websocket connections (portal room chat).
 	handle /connection/websocket {
@@ -107,6 +140,7 @@ api.doctor.school {
 # idp-proxy pattern, infra/dev-stand/idp/Caddyfile). Core runs TLS_ENABLED=false and
 # speaks HTTP/2 cleartext, so the core upstream is h2c://.
 id.doctor.school {
+	import access_log
 	# Login V2 UI paths → the login container.
 	handle /ui/v2/login/* {
 		reverse_proxy zitadel-login:3000

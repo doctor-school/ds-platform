@@ -598,6 +598,7 @@ erDiagram
 - CHECK constraint `email IS NOT NULL OR phone IS NOT NULL` (ADR-0001 §3).
 - `consent_records` is the 003-local minimal slice; the full ADR-0009 consent subsystem (withdrawal, version migration) supersedes/extends it later — 003 references, does not own, the subsystem.
 - `auth_audit` rows are the `audit_ledger` projection (ADR-0003 §6); PD columns store masked values, full values only in the encrypted ledger.
+- Every `auth.*` row written inside an HTTP request carries `metadata.ip24` — the caller's network, IPv4 `/24` (`a.b.c.0/24`) or IPv6 `/48`, an IPv4-mapped IPv6 address read as its IPv4 — the same /24 the session fingerprint binds (§3), so an `auth.session.rejected` / `fingerprint_mismatch` row records the network the refusal was decided on. No row stores the full client IP; a row written outside a request (a job, a script) carries no `ip24`, and `auth.mfa.reset` never does — 011 LD-2 keeps the endpoint row shape-identical to the break-glass script's. The value comes from the request-scoped network context the API opens at its first `onRequest` hook (`apps/api/src/observability/`), not from each emitter (#4331).
 
 ## 6. Login variants
 

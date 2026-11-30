@@ -19,7 +19,10 @@
 # a credential or a full client address: the client IP is cut to its /24 (IPv6
 # /48, the same network the session fingerprint binds), credential and token
 # headers are dropped, and the query string — where a reset/verify link or a
-# search term would live — is replaced, so only the path is kept.
+# search term would live — is replaced, so only the path is kept. The same
+# query cut applies to `Referer` and to the response `Location` (the OIDC
+# redirects on id./login. carry `code=` / `state=` there); `Sec-WebSocket-Protocol`
+# is dropped because a Centrifugo client can carry its token in it.
 (access_log) {
 	log {
 		output stdout
@@ -31,11 +34,14 @@
 				request>uri regexp "\?.*$" "?redacted"
 				request>headers>Cookie delete
 				request>headers>Authorization delete
+				request>headers>Proxy-Authorization delete
+				request>headers>Sec-Websocket-Protocol delete
 				request>headers>X-Api-Key delete
 				request>headers>X-Ds-Admin-Csrf delete
 				request>headers>X-Forwarded-For delete
-				request>headers>Referer delete
+				request>headers>Referer regexp "\?.*$" "?redacted"
 				resp_headers>Set-Cookie delete
+				resp_headers>Location regexp "\?.*$" "?redacted"
 			}
 		}
 	}

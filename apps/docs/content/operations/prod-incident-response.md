@@ -171,8 +171,11 @@ refused reference or entry name, exit 3 a missing case key.
   `pnpm prod:case` refuses with that instruction.
 - **Accounting.** Every case read writes one root-owned journal line on
   ds-api-prod (`run`, `entry`, `identifier_hash` or `ref_hash`, `rows`, `exit`;
-  never the reference), shipped to Loki:
-  `{host="api-prod", container=""} |= "ds-read-case"`.
+  never the reference), shipped to Loki as
+  `run=<id> entry=<name> identifier_hash=… rows=<n> exit=<rc>`. The journal tag
+  `ds-read-case` is not a Loki label and not in the line text, so the query
+  matches the line itself:
+  `{host="api-prod", source="journald"} |~ "^run=[0-9]+ entry="`.
 - **Real persons wait for #4336.** Until the owner confirms the RKN
   cross-border notification there, `case` runs only on a synthetic test account.
 

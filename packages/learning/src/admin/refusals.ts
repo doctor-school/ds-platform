@@ -1,5 +1,6 @@
 import {
   LEARNING_SETTING_SCHEMAS,
+  type LearningQuestionFormat,
   type LearningScopeKind,
   type LearningSettingKey,
   type LearningStepAdmin,
@@ -8,6 +9,7 @@ import { z } from "zod";
 
 import {
   FIELD_LABEL,
+  questionFieldNeed,
   RULES_COPY,
   SETTING_LABEL,
   STRUCTURE_COPY,
@@ -38,16 +40,38 @@ export function publishRefusalItems(
       if (m[2] === "media") return `${head}: загрузите файл.`;
       if (m[2] === "source")
         return `${head}: укажите площадку и ссылку на видео.`;
+      // EARS-4 / EARS-32 — a test question: its image, its format (#4272
+      // slice 3 removes the format rule) or one of its fields.
+      const q = /^payload\.questions\.(\d+)\.([A-Za-z]+)/.exec(m[2]!);
+      if (q) {
+        const qhead = `${head}, вопрос ${Number(q[1]) + 1}`;
+        if (q[2] === "format")
+          return `${qhead}: формат пока не показывается врачам.`;
+        if (q[2] === "image")
+          return `${qhead}: загрузите картинку с описанием.`;
+        return `${qhead}: ${questionFieldNeed(q[2]!, null)}.`;
+      }
       return `${head}: проверьте содержимое шага (${message}).`;
     }
     return message;
   });
 }
 
-/** The field errors of a refused write, each as «Поле: сообщение». */
-export function refusedFieldLines(error: unknown): string[] {
+/**
+ * The field errors of a refused write, each as «Поле: сообщение»; a test
+ * question's field (`payload.questions.<i>.<field>`) as «Вопрос N: what it needs».
+ */
+export function refusedFieldLines(
+  error: unknown,
+  formatAt: (qi: number) => LearningQuestionFormat | null = () => null,
+): string[] {
   const r = asRefusal(error);
   return (r.fieldErrors ?? []).map(({ path, message }) => {
+    const q = /^payload\.questions\.(\d+)\.([A-Za-z]+)/.exec(path);
+    if (q) {
+      const qi = Number(q[1]);
+      return `Вопрос ${qi + 1}: ${questionFieldNeed(q[2]!, formatAt(qi))}`;
+    }
     const field = path.split(".")[0] ?? path;
     return `${FIELD_LABEL[field] ?? path}: ${message}`;
   });

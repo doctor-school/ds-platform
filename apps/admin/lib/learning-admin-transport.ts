@@ -18,6 +18,7 @@ import type {
 import {
   dataProvider,
   learningUrl,
+  putLearningQuestionMedia,
   putLearningStepMedia,
 } from "@/providers/data-provider";
 
@@ -151,6 +152,10 @@ export const learningAdminTransport: LearningAdminTransport = {
     call<LearningStepAdmin>(learningUrl.stepSource(id), "put", body, version),
   setStepMedia: (id, file, version) =>
     putLearningStepMedia<LearningStepAdmin>(id, file, version),
+  updateStep: (id, body, version) =>
+    call<LearningStepAdmin>(learningUrl.step(id), "patch", body, version),
+  setQuestionMedia: (id, file, alt, version) =>
+    putLearningQuestionMedia<LearningStepAdmin>(id, file, alt, version),
   removeStep: (id, version) =>
     call<LearningStepAdmin>(learningUrl.step(id), "delete", undefined, version),
   presets: async () =>

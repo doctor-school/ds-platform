@@ -1293,6 +1293,8 @@ export const learningUrl = {
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/source`,
   stepMedia: (id: string) =>
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/media`,
+  questionMedia: (id: string) =>
+    `${LEARNING_BASE}/questions/${encodeURIComponent(id)}/media`,
   presets: () => `${LEARNING_BASE}/presets`,
   preset: (id: string) => `${LEARNING_BASE}/presets/${encodeURIComponent(id)}`,
   rulesPreview: (scopeKind: string, scopeId: string) =>
@@ -1309,14 +1311,43 @@ export const learningUrl = {
  * `Idempotency-Key` and the CSRF proof. A refusal is the same problem body
  * every other write throws.
  */
-export async function putLearningStepMedia<T>(
+export function putLearningStepMedia<T>(
   stepId: string,
   file: File,
   version: number,
 ): Promise<T> {
   const form = new FormData();
   form.append(LEARNING_STEP_MEDIA_PART, file);
-  const res = await fetch(learningUrl.stepMedia(stepId), {
+  return putLearningMultipart<T>(learningUrl.stepMedia(stepId), form, version);
+}
+
+/**
+ * 024 EARS-32 — an image-choice question's image and its alt text, the same
+ * multipart pipeline as a step file: a `file` and an `alt` part, under the
+ * test step's `If-Match`.
+ */
+export function putLearningQuestionMedia<T>(
+  questionId: string,
+  file: File,
+  alt: string,
+  version: number,
+): Promise<T> {
+  const form = new FormData();
+  form.append(LEARNING_STEP_MEDIA_PART, file);
+  form.append("alt", alt);
+  return putLearningMultipart<T>(
+    learningUrl.questionMedia(questionId),
+    form,
+    version,
+  );
+}
+
+async function putLearningMultipart<T>(
+  url: string,
+  form: FormData,
+  version: number,
+): Promise<T> {
+  const res = await fetch(url, {
     method: "PUT",
     credentials: "include",
     headers: {

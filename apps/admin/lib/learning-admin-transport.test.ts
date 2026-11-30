@@ -102,6 +102,31 @@ describe("learningAdminTransport", () => {
     expect((init?.body as FormData).get("file")).toBeInstanceOf(File);
   });
 
+  it("024 EARS-28: rewrites a test's questions with a PATCH of the step under its If-Match", async () => {
+    const stub = stubFetch();
+    const payload = { kind: "exit", questions: [] };
+    await learningAdminTransport.updateStep(ID, { payload }, 3);
+    const [url, init] = stub.mock.calls[0]!;
+    expect(url).toBe(`/v1/admin/learning/steps/${ID}`);
+    expect(init?.method).toBe("PATCH");
+    expect(headersOf(init)["if-match"]).toBe('W/"3"');
+    expect(JSON.parse(String(init?.body))).toEqual({ payload });
+  });
+
+  it("024 EARS-32: uploads a question image as multipart with its `file` and `alt` parts under the test step's If-Match", async () => {
+    const stub = stubFetch();
+    const file = new File([new Uint8Array([137, 80])], "knee.png", { type: "image/png" });
+    await learningAdminTransport.setQuestionMedia(ID, file, "МРТ колена", 4);
+    const [url, init] = stub.mock.calls[0]!;
+    expect(url).toBe(`/v1/admin/learning/questions/${ID}/media`);
+    expect(init?.method).toBe("PUT");
+    expect(headersOf(init)["if-match"]).toBe('W/"4"');
+    expect(headersOf(init)["idempotency-key"]).toBeDefined();
+    const form = init?.body as FormData;
+    expect(form.get("file")).toBeInstanceOf(File);
+    expect(form.get("alt")).toBe("МРТ колена");
+  });
+
   it("EARS-29: applies a preset on a course layer still at version 0", async () => {
     const stub = stubFetch();
     await learningAdminTransport.applyPreset("course", ID, ID, 0);

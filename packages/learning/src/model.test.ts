@@ -285,6 +285,28 @@ describe("024 learning model", () => {
     expect(publishRequirements(lesson, entry, path, stored, withMedia, withMedia).map((i) => i.path)).toEqual(["entryTest"]);
   });
 
+  it("EARS-4: a test holding a format the doctor storefront does not render yet blocks the publish, naming the question (#4272 slice 3 removes this rule)", () => {
+    const l = layers();
+    const path = { school: SCHOOL, course: COURSE, module: M1, lesson: L1 };
+    const withMedia = () => true;
+    const lesson = COURSE_MODEL.modules[0]!.lessons[0]!;
+    const choice = { text: "?", options: [{ text: "a", correct: true }, { text: "b", correct: false }] };
+    const stored = (questions: unknown[]) => (sid: string) =>
+      sid === S_TEST ? { kind: "exit", questions } : lesson.steps.find((s) => s.id === sid)!.payload;
+    const testAt = lesson.steps.findIndex((s) => s.id === S_TEST);
+    // A format-less and an explicit `choice` question publish.
+    expect(publishRequirements(lesson, l, path, stored([choice, { format: "choice", ...choice }]), withMedia, withMedia)).toEqual([]);
+    const issues = publishRequirements(
+      lesson, l, path,
+      stored([choice, { format: "statement", text: "Верно?", statementTrue: true }, { format: "multi", ...choice }]),
+      withMedia, withMedia,
+    );
+    expect(issues.map((i) => i.path)).toEqual([
+      `steps.${testAt}.payload.questions.1.format`,
+      `steps.${testAt}.payload.questions.2.format`,
+    ]);
+  });
+
   it("EARS-10: a reported position is clamped to the media length and to what the server clock allows since the step's first accepted report", async () => {
     const { clampReportedPosition } = await import("./catalog/element-types.js");
     expect(LEARNING_PLATFORM_SEED["progress.maxPlaybackRate"]).toBeGreaterThan(1);

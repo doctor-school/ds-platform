@@ -151,6 +151,11 @@ describe("023 EARS-5 (#4017) — the golden schools at volume hold the admin pat
       const layers = layersOf(course.id!);
       for (const module of model.modules) {
         for (const lesson of module.lessons) {
+          // The draft format lesson stays a draft: its formats are refused at
+          // publish until the storefront renders them (#4272 slice 3).
+          const state = rows.learningLessons.find((l) => l.id === lesson.id)!
+            .state;
+          if (state !== "published") continue;
           const steps = rows.learningSteps.filter(
             (s) => s.lessonId === lesson.id,
           );

@@ -98,15 +98,18 @@ async function adminLesson(
 }
 
 /** Direction, expert, project, school and course through the admin API. */
-async function authorCourse(page: Page): Promise<string> {
+async function authorCourse(
+  page: Page,
+  run = RUN,
+): Promise<{ courseId: string; projectId: string }> {
   const direction = await adminWrite(page, {
     path: "/v1/admin/directions",
-    payload: { title: `Кардиология ${RUN}` },
+    payload: { title: `Кардиология ${run}` },
   });
   const expert = await adminWrite(page, {
     path: "/v1/admin/experts",
     payload: {
-      familyName: `Учебная${RUN}`,
+      familyName: `Учебная${run}`,
       givenName: "Анна",
       professionalRole: "Кардиолог",
       credentials: "к. м. н.",
@@ -117,7 +120,7 @@ async function authorCourse(page: Page): Promise<string> {
   const project = await adminWrite(page, {
     path: "/v1/admin/projects",
     payload: {
-      title: `Школа ЭКГ ${RUN}`,
+      title: `Школа ЭКГ ${run}`,
       stage: "running",
       defaultAudience: "doctors",
     },
@@ -128,8 +131,8 @@ async function authorCourse(page: Page): Promise<string> {
       directionId: direction.id,
       leadExpertId: expert.id,
       projectId: project.id,
-      slug: `school-${RUN}`,
-      title: `Школа ЭКГ ${RUN}`,
+      slug: `school-${run}`,
+      title: `Школа ЭКГ ${run}`,
     },
   });
   const course = await adminWrite(page, {
@@ -137,11 +140,11 @@ async function authorCourse(page: Page): Promise<string> {
     payload: {
       schoolId: school.id,
       projectId: project.id,
-      slug: COURSE_SLUG,
-      title: COURSE_TITLE,
+      slug: `ekg-${run}`,
+      title: `ЭКГ с нуля ${run}`,
     },
   });
-  return course.id;
+  return { courseId: course.id, projectId: project.id };
 }
 
 test("024 EARS-28 / EARS-29 — a staff member composes a lesson, publishes it and applies a preset", async ({
@@ -150,7 +153,7 @@ test("024 EARS-28 / EARS-29 — a staff member composes a lesson, publishes it a
   await page.setViewportSize(WIDE);
   await signInAsAdmin(page);
   await page.goto("/learning");
-  const courseId = await authorCourse(page);
+  const { courseId } = await authorCourse(page);
 
   // The section and its course list.
   await page.goto("/");
@@ -329,4 +332,140 @@ test("024 EARS-28 / EARS-29 — a staff member composes a lesson, publishes it a
   await expect(panel.getByText("Применён: Путь (Duolingo)")).toBeVisible();
   await expect(panel.getByLabel("Путь (Duolingo)")).toBeChecked();
   await expect(panel.getByLabel("ДПО / аккредитация")).not.toBeChecked();
+});
+
+/** A 1×1 PNG the question-image rule accepts. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the six question formats, uploads the question image and sees the publish refused for formats doctors are not shown yet", async ({
+  page,
+}) => {
+  await page.setViewportSize(WIDE);
+  await signInAsAdmin(page);
+  await page.goto("/learning");
+  const run = `${RUN}f`;
+  const { courseId, projectId } = await authorCourse(page, run);
+  const module = await adminWrite(page, {
+    path: "/v1/admin/learning/modules",
+    payload: { courseId, title: "Колено" },
+  });
+  const lesson = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: module.id, projectId, title: "Травма колена" },
+  });
+  await page.goto(`/learning/lessons/${lesson.id}`);
+  await expect(page.getByTestId("lesson-state")).toHaveText("Черновик");
+
+  // The DS radio / checkbox is a visually hidden input inside its label.
+  const tick = (root: ReturnType<Page["getByTestId"]>, label: string) =>
+    root.getByLabel(label, { exact: true }).locator("xpath=ancestor::label[1]").click();
+  const form = page.getByTestId("add-step-form");
+  await form.getByLabel("Тип шага").selectOption("test");
+  await form.getByLabel("Название шага").fill("Итоговый тест");
+  await form.getByLabel("Длительность шага, мин").fill("6");
+  // 1 — choice, with the context line and the explanation.
+  await form.getByLabel("Вопрос 1: контекст (необязательно)").fill("Пациент 34 лет, травма колена");
+  await form.getByLabel("Вопрос 1", { exact: true }).fill("Какой тест первым?");
+  await form.getByLabel("Вопрос 1, вариант 1", { exact: true }).fill("Лахмана");
+  await form.getByLabel("Вопрос 1, вариант 2", { exact: true }).fill("Апли");
+  await tick(form, "Вопрос 1, вариант 1 — верный");
+  await form
+    .getByLabel("Вопрос 1: пояснение после ответа (необязательно)")
+    .fill("Тест Лахмана чувствительнее.");
+  // 2 — multi.
+  await form.getByRole("button", { name: "Добавить вопрос" }).click();
+  await form.getByLabel("Вопрос 2: формат").selectOption("multi");
+  await form.getByLabel("Вопрос 2", { exact: true }).fill("Признаки разрыва ПКС?");
+  await form.getByLabel("Вопрос 2, вариант 1", { exact: true }).fill("Гемартроз");
+  await form.getByLabel("Вопрос 2, вариант 2", { exact: true }).fill("Щелчок");
+  await tick(form, "Вопрос 2, вариант 1 — верный");
+  await tick(form, "Вопрос 2, вариант 2 — верный");
+  // 3 — statement.
+  await form.getByRole("button", { name: "Добавить вопрос" }).click();
+  await form.getByLabel("Вопрос 3: формат").selectOption("statement");
+  await form.getByLabel("Вопрос 3", { exact: true }).fill("Лахман выполняют при 20–30°.");
+  await tick(form, "Вопрос 3: верно");
+  // 4 — order, its items given with a repeat first (the reject path below).
+  await form.getByRole("button", { name: "Добавить вопрос" }).click();
+  await form.getByLabel("Вопрос 4: формат").selectOption("order");
+  await form.getByLabel("Вопрос 4", { exact: true }).fill("Этапы реабилитации");
+  await form.getByLabel("Вопрос 4, пункт 1", { exact: true }).fill("Покой");
+  await form.getByLabel("Вопрос 4, пункт 2", { exact: true }).fill("Покой");
+  await form.getByLabel("Вопрос 4, пункт 3", { exact: true }).fill("Сила");
+  // 5 — match.
+  await form.getByRole("button", { name: "Добавить вопрос" }).click();
+  await form.getByLabel("Вопрос 5: формат").selectOption("match");
+  await form.getByLabel("Вопрос 5", { exact: true }).fill("Тест и структура");
+  await form.getByLabel("Вопрос 5, пара 1 — слева").fill("Лахман");
+  await form.getByLabel("Вопрос 5, пара 1 — справа").fill("ПКС");
+  await form.getByLabel("Вопрос 5, пара 2 — слева").fill("Мак-Мюррей");
+  await form.getByLabel("Вопрос 5, пара 2 — справа").fill("Мениск");
+  // 6 — image-choice: the image comes after the save.
+  await form.getByRole("button", { name: "Добавить вопрос" }).click();
+  await form.getByLabel("Вопрос 6: формат").selectOption("image-choice");
+  await expect(form.getByTestId("question-6")).toContainText(
+    "Картинку загрузите после сохранения теста",
+  );
+  await form.getByLabel("Вопрос 6", { exact: true }).fill("Что на снимке?");
+  await form.getByLabel("Вопрос 6, вариант 1", { exact: true }).fill("Разрыв ПКС");
+  await form.getByLabel("Вопрос 6, вариант 2", { exact: true }).fill("Норма");
+  await tick(form, "Вопрос 6, вариант 1 — верный");
+
+  // Reject: the repeated item is refused on its field; nothing is added.
+  await form.getByRole("button", { name: "Добавить шаг" }).click();
+  await expect(form.getByTestId("q-3-items-error")).toHaveText(
+    "От 3 до 10 пунктов, без пустых и повторов",
+  );
+  await expect(page.getByTestId("write-refusal")).toContainText("Вопрос 4:");
+  await expect(page.getByTestId("step-row-1")).toHaveCount(0);
+  await shots(page, "question-formats-field-error");
+
+  // Accept: the item fixed, the test is saved with the six formats.
+  await form.getByLabel("Вопрос 4, пункт 2", { exact: true }).fill("Объём движений");
+  await form.getByRole("button", { name: "Добавить шаг" }).click();
+  const step = page.getByTestId("step-row-1");
+  await expect(step).toContainText("Итоговый тест");
+  await expect(step).toContainText("Вопрос 4 · Расставить по порядку · Этапы реабилитации");
+  await expect(step.getByTestId("question-image-6")).toContainText("нужна картинка");
+  const saved = await adminLesson(page, lesson.id);
+  expect(saved.steps).toHaveLength(1);
+
+  // The question image with its alt text.
+  await step.getByLabel("Вопрос 6: картинка").setInputFiles({
+    name: "knee.png",
+    mimeType: "image/png",
+    buffer: PNG,
+  });
+  await step.getByLabel("Вопрос 6: описание картинки").fill("МРТ коленного сустава");
+  await step.getByRole("button", { name: "Загрузить картинку к вопросу 6" }).click();
+  await expect(step.getByTestId("question-image-6")).toContainText(
+    "Картинка загружена: МРТ коленного сустава",
+  );
+  await shots(page, "question-formats-saved");
+
+  // Reject: the publish names each question of a format doctors are not shown yet.
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  const refusal = page.getByTestId("publish-refusal");
+  await expect(refusal.getByRole("listitem")).toHaveText(
+    [2, 3, 4, 5, 6].map(
+      (n) => `Шаг 1 «Итоговый тест», вопрос ${n}: формат пока не показывается врачам.`,
+    ),
+  );
+  await expect(page.getByTestId("lesson-state")).toHaveText("Черновик");
+  await shots(page, "question-formats-publish-refused");
+
+  // Accept: the test edited in place down to its `choice` question publishes.
+  await step.getByRole("button", { name: "Изменить вопросы шага 1" }).click();
+  await expect(step.getByLabel("Вопрос 4, пункт 2", { exact: true })).toHaveValue(
+    "Объём движений",
+  );
+  for (let i = 0; i < 5; i++)
+    await step.getByRole("button", { name: "Убрать вопрос 2" }).click();
+  await step.getByRole("button", { name: "Сохранить вопросы" }).click();
+  await expect(step).toContainText("Вопросов: 1");
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  await expect(page.getByTestId("lesson-state")).toHaveText("Опубликован");
 });

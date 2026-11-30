@@ -2,12 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import {
+  Badge,
   Button,
   Input,
   Label,
   NativeSelect,
-  Radio,
-  Textarea,
 } from "@ds/design-system";
 import {
   FormActions,
@@ -23,30 +22,36 @@ import {
   type CreateLearningStepRequest,
   type LearningElementType,
   type LearningStepAdmin,
+  type LearningTestQuestionAdmin,
   type SetLearningStepSourceRequest,
   type StreamProvider,
+  type UpdateLearningStepRequest,
 } from "@ds/schemas";
 
+import { LEARNING_QUESTION_FORMAT_CATALOG } from "../catalog/question-formats";
 import { STEP_TYPE_LABEL } from "../ui/learning-ui-copy";
 import { ADMIN_COPY as C } from "./admin-copy";
+import {
+  QuestionsEditor,
+  draftOfQuestion,
+  emptyQuestion,
+  questionInputOf,
+  type QuestionDraft,
+  type QuestionErrors,
+} from "./question-editor";
 
-// 024 EARS-28 (slice 1) — the step inputs of the composition screen. The type
+// 024 EARS-28 / EARS-32 — the step inputs of the composition screen. The type
 // list is the catalog's (`LEARNING_ELEMENT_TYPES`), the inputs a type takes
 // besides its payload come from `LEARNING_STEP_INPUTS` (a provider source, an
-// uploaded file), and the test's kind is the payload schema's own literal.
+// uploaded file), the test's kind is the payload schema's own literal, and its
+// questions are authored by format (`QuestionsEditor`); an image-choice
+// question's image is uploaded once the test is saved (`QuestionImageForm`).
 
 const EXIT_KIND = LearningTestPayloadSchema.shape.kind.value;
 
-interface QuestionDraft {
-  text: string;
-  options: string[];
-  correct: number;
-}
-
-const emptyQuestion = (): QuestionDraft => ({
-  text: "",
-  options: ["", ""],
-  correct: -1,
+const testPayloadOf = (questions: QuestionDraft[]) => ({
+  kind: EXIT_KIND,
+  questions: questions.map(questionInputOf),
 });
 
 /** The payload of a new step, built from the type's own fields. */
@@ -60,26 +65,20 @@ function payloadOf(
     case "download":
       return { fileName: fields.fileName };
     case "test":
-      return {
-        kind: EXIT_KIND,
-        questions: fields.questions.map((q) => ({
-          text: q.text,
-          options: q.options.map((text, i) => ({
-            text,
-            correct: i === q.correct,
-          })),
-        })),
-      };
+      return testPayloadOf(fields.questions);
   }
 }
 
 export function AddStepForm({
   lessonId,
   busy,
+  questionErrors,
   onAdd,
 }: {
   lessonId: string;
   busy: boolean;
+  /** The last refused write's question field errors, by question and field. */
+  questionErrors: QuestionErrors;
   onAdd: (body: CreateLearningStepRequest) => Promise<boolean>;
 }) {
   const [type, setType] = useState<LearningElementType>(
@@ -92,9 +91,6 @@ export function AddStepForm({
   const [questions, setQuestions] = useState<QuestionDraft[]>([
     emptyQuestion(),
   ]);
-
-  const setQuestion = (qi: number, next: Partial<QuestionDraft>) =>
-    setQuestions((qs) => qs.map((q, i) => (i === qi ? { ...q, ...next } : q)));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -179,87 +175,13 @@ export function AddStepForm({
             </div>
           ) : null}
         </FormFieldGroup>
-        {type === "test"
-          ? questions.map((q, qi) => (
-              <div
-                key={qi}
-                className="flex flex-col gap-3 border-t border-border pt-4"
-                data-testid={`question-${qi + 1}`}
-              >
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`q-${qi}`}>{C.question(qi + 1)}</Label>
-                  <Textarea
-                    id={`q-${qi}`}
-                    value={q.text}
-                    required
-                    onChange={(e) => setQuestion(qi, { text: e.target.value })}
-                  />
-                </div>
-                <fieldset className="flex flex-col gap-2">
-                  <legend className="mb-1 text-sm text-muted-foreground">
-                    {C.correctLegend(qi + 1)}
-                  </legend>
-                  {q.options.map((text, oi) => (
-                    <div key={oi} className="flex items-center gap-3">
-                      <Radio
-                        name={`q-${qi}-correct`}
-                        checked={q.correct === oi}
-                        aria-label={C.optionCorrect(qi + 1, oi + 1)}
-                        onChange={() => setQuestion(qi, { correct: oi })}
-                      />
-                      <Input
-                        aria-label={C.option(qi + 1, oi + 1)}
-                        value={text}
-                        required
-                        onChange={(e) =>
-                          setQuestion(qi, {
-                            options: q.options.map((o, i) =>
-                              i === oi ? e.target.value : o,
-                            ),
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
-                </fieldset>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setQuestion(qi, { options: [...q.options, ""] })
-                    }
-                  >
-                    {C.addOption}
-                  </Button>
-                  {questions.length > 1 ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        setQuestions((qs) => qs.filter((_, i) => i !== qi))
-                      }
-                    >
-                      {C.removeQuestion(qi + 1)}
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ))
-          : null}
         {type === "test" ? (
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setQuestions((qs) => [...qs, emptyQuestion()])}
-            >
-              {C.addQuestion}
-            </Button>
-          </div>
+          <QuestionsEditor
+            idPrefix="new"
+            questions={questions}
+            errors={questionErrors}
+            onChange={setQuestions}
+          />
         ) : null}
       </FormSection>
       <FormActions>
@@ -268,6 +190,120 @@ export function AddStepForm({
         </Button>
       </FormActions>
     </form>
+  );
+}
+
+/** EARS-28 — an existing test's questions, rewritten in place under the step's version. */
+export function TestQuestionsForm({
+  step,
+  busy,
+  questionErrors,
+  onSave,
+  onCancel,
+}: {
+  step: LearningStepAdmin;
+  busy: boolean;
+  questionErrors: QuestionErrors;
+  onSave: (body: UpdateLearningStepRequest) => void;
+  onCancel: () => void;
+}) {
+  const [questions, setQuestions] = useState<QuestionDraft[]>(() =>
+    (step.questions ?? []).map(draftOfQuestion),
+  );
+  return (
+    <form
+      className="flex flex-col gap-4"
+      data-testid={`edit-questions-${step.id}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave({ payload: testPayloadOf(questions) });
+      }}
+    >
+      <QuestionsEditor
+        idPrefix={`step-${step.id}`}
+        questions={questions}
+        errors={questionErrors}
+        onChange={setQuestions}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy}>
+          {C.saveQuestions}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {C.cancelEdit}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const IMAGE_RULE = LEARNING_QUESTION_FORMAT_CATALOG["image-choice"].image!;
+
+/** EARS-32 — a saved image-choice question's image and its alt text (012 media contract). */
+export function QuestionImageForm({
+  question,
+  no,
+  busy,
+  editable,
+  onUpload,
+}: {
+  question: Extract<LearningTestQuestionAdmin, { format: "image-choice" }>;
+  no: number;
+  busy: boolean;
+  editable: boolean;
+  onUpload: (file: File, alt: string) => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [alt, setAlt] = useState(question.image?.alt ?? "");
+  const id = `question-${question.id}-image`;
+  return (
+    <div className="flex flex-col gap-3" data-testid={`question-image-${no}`}>
+      <div>
+        {question.image ? (
+          <Badge variant="success">{C.imageSet(question.image.alt)}</Badge>
+        ) : (
+          <Badge variant="label">{C.imageMissing}</Badge>
+        )}
+      </div>
+      {editable ? (
+        <form
+          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (file && alt.trim()) onUpload(file, alt);
+          }}
+        >
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Label htmlFor={`${id}-file`}>{C.imageFile(no)}</Label>
+            <Input
+              id={`${id}-file`}
+              type="file"
+              accept={IMAGE_RULE.contentTypes.join(",")}
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Label htmlFor={`${id}-alt`}>{C.imageAlt(no)}</Label>
+            <Input
+              id={`${id}-alt`}
+              value={alt}
+              maxLength={500}
+              required
+              onChange={(e) => setAlt(e.target.value)}
+            />
+          </div>
+          <Button
+            type="submit"
+            size="field"
+            variant="outline"
+            aria-label={C.imageUploadLabel(no)}
+            disabled={busy || !file || !alt.trim()}
+          >
+            {C.imageUpload}
+          </Button>
+        </form>
+      ) : null}
+    </div>
   );
 }
 

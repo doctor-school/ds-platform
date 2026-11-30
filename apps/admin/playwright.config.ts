@@ -86,15 +86,21 @@ const materialJourneysTestDir = defineBddConfig({
   tags: "@material-academy-journeys",
 });
 
-// 007 EARS-14: the list journey (sort, filters, the address across a reload)
-// on the real Admin; only the tagged original is generated.
+// The 007 journeys on the real Admin; only the tagged originals are generated.
+// EARS-14: the list journey (sort, filters, the address across a reload).
+// EARS-15/16 (#1749): the lifecycle graph and the confirmation before every
+// transition. Both share the 007 Background steps of `event-list/steps.ts`.
 const eventListTestDir = defineBddConfig({
   features:
     "../docs/content/specs/features/007-event-admin-minimal/007-scenarios.feature",
   featuresRoot: "../docs/content/specs/features",
-  steps: ["e2e/event-list/steps.ts", "e2e/support/fixtures.ts"],
+  steps: [
+    "e2e/event-list/steps.ts",
+    "e2e/lifecycle-confirm/steps.ts",
+    "e2e/support/fixtures.ts",
+  ],
   outputDir: ".features-gen/event-list",
-  tags: "@event-list-journey",
+  tags: "@event-list-journey or @lifecycle-confirm-journey",
 });
 
 const registryContractsTestDir = defineBddConfig({

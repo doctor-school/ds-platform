@@ -12,6 +12,9 @@ import {
   lifecycleErrorOutcome,
   lifecycleSignature,
   stateLabelKey,
+  lifecycleSteps,
+  lifecycleHintKey,
+  transitionConfirmation,
 } from "./lifecycle";
 
 /**
@@ -398,5 +401,96 @@ describe("049 EARS-8 lifecycle actions offered to a broadcast director", () => {
         actionsFor(state, validTransitions(state, "legacy"), { legacy: false }),
       ).toEqual([]);
     }
+  });
+});
+
+/**
+ * 007 EARS-15 / EARS-16 (#1749, #1750) — the admin projection of the event
+ * machines onto the shared `LifecycleStepper` block, the per-state hint and the
+ * transition confirmation. The state ORDER is walked from the one edge→command
+ * table, so the graph can never show an edge the bar would not offer.
+ */
+describe("007 EARS-15/16 — lifecycle graph, hint and confirmation", () => {
+  it("007 EARS-15: the platform graph is the linear draft → published → live → ended → hidden machine", () => {
+    expect(lifecycleSteps("platform")).toEqual({
+      variant: "linear",
+      steps: [
+        { key: "draft", labelKey: "events.state.draft" },
+        { key: "published", labelKey: "events.state.published" },
+        { key: "live", labelKey: "events.state.live" },
+        { key: "ended", labelKey: "events.state.ended" },
+        { key: "hidden", labelKey: "events.state.hidden" },
+      ],
+    });
+  });
+
+  it("007 EARS-15: the legacy graph is only its own two states, as a two-way pair", () => {
+    expect(lifecycleSteps("legacy")).toEqual({
+      variant: "pair",
+      steps: [
+        { key: "hidden", labelKey: "events.state.hidden" },
+        { key: "in_archive", labelKey: "events.state.in_archive" },
+      ],
+    });
+  });
+
+  it("007 EARS-15: the platform graph follows the schema's closed transition map, edge by edge", () => {
+    const { steps } = lifecycleSteps("platform");
+    for (let i = 0; i + 1 < steps.length; i++) {
+      const from = steps[i]!.key;
+      expect(validTransitions(from, "platform")).toContain(steps[i + 1]!.key);
+    }
+  });
+
+  it("007 EARS-15: every state of each machine has its own hint key, and the catalog carries it", () => {
+    const ru = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL("../messages/ru.json", import.meta.url)),
+        "utf8",
+      ),
+    ) as Record<string, unknown>;
+    const lookup = (key: string): unknown =>
+      key
+        .split(".")
+        .reduce<unknown>(
+          (node, part) =>
+            node && typeof node === "object"
+              ? (node as Record<string, unknown>)[part]
+              : undefined,
+          ru,
+        );
+    for (const origin of ["platform", "legacy"] as const) {
+      for (const step of lifecycleSteps(origin).steps) {
+        const key = lifecycleHintKey(origin, step.key);
+        expect(key).toBe(`events.lifecycle.hint.${origin}.${step.key}`);
+        expect(typeof lookup(key)).toBe("string");
+      }
+    }
+    // The two machines' `hidden` say different things: a legacy эфир was never
+    // on the platform's live path.
+    expect(lookup(lifecycleHintKey("platform", "hidden"))).not.toEqual(
+      lookup(lifecycleHintKey("legacy", "hidden")),
+    );
+  });
+
+  it("007 EARS-16: a one-way platform edge confirms with from → to, the target's hint and the no-return line", () => {
+    const [open] = actionsFor("published", ["live"]);
+    expect(transitionConfirmation("platform", open!)).toEqual({
+      labelKey: "events.action.open",
+      fromKey: "events.state.published",
+      toKey: "events.state.live",
+      afterKey: "events.lifecycle.hint.platform.live",
+      oneWay: true,
+    });
+  });
+
+  it("007 EARS-16: the legacy pair is reversible, so its confirmation carries no no-return line", () => {
+    const [archive] = actionsFor("hidden", ["in_archive"]);
+    const [hide] = actionsFor("in_archive", ["hidden"]);
+    expect(transitionConfirmation("legacy", archive!).oneWay).toBe(false);
+    expect(transitionConfirmation("legacy", hide!)).toMatchObject({
+      afterKey: "events.lifecycle.hint.legacy.hidden",
+      oneWay: false,
+    });
   });
 });

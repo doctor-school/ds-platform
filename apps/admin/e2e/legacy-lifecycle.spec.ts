@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { signInAsAdmin } from "@ds/e2e/admin-events";
+import { runLifecycleAction, signInAsAdmin } from "@ds/e2e/admin-events";
 import { eventIdByTitle } from "./support/events-list";
 
 /**
@@ -215,7 +215,7 @@ test.describe("014 EARS-25/27 — the legacy broadcast lifecycle bar in the live
       //    `hidden` is a state BOTH machines have, and it is exactly where a
       //    leak between them would show. ─────────────────────────────────────
       restored = false;
-      await hideLegacy.click();
+      await runLifecycleAction(page, "action-hide-legacy");
 
       const hiddenBadge = page.getByTestId("state-hidden");
       await expect(hiddenBadge).toBeVisible({ timeout: 20_000 });
@@ -232,7 +232,7 @@ test.describe("014 EARS-25/27 — the legacy broadcast lifecycle bar in the live
 
       // ── And back: «Архивировать» is the return edge, so the operator can
       //    undo a mistaken hide without a DB round-trip. ───────────────────
-      await archiveLegacy.click();
+      await runLifecycleAction(page, "action-archive-legacy");
       await expect(page.getByTestId("state-in_archive")).toBeVisible({
         timeout: 20_000,
       });

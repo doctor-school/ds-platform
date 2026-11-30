@@ -392,3 +392,12 @@ export type {
   RegistrationSuccessAction,
   RegistrationSuccessCardProps,
 } from "./registration-success-card";
+// 007 EARS-15 (#1749) — the ONE generic lifecycle graph (ordered states, the
+// current one emphasised, past marked done, future muted, an optional hint). The
+// admin event page projects the event machines onto it.
+export { LifecycleStepper, lifecycleStepStatuses } from "./lifecycle-stepper";
+export type {
+  LifecycleStep,
+  LifecycleStepStatus,
+  LifecycleStepperProps,
+} from "./lifecycle-stepper";

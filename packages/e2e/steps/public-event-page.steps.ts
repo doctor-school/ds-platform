@@ -12,6 +12,7 @@ import {
   eventSlugFromDetail,
   openEventLive,
   signInAsAdmin,
+  runLifecycleAction,
 } from "../admin/index.js";
 import type { HostConfig } from "../hosts.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
@@ -59,18 +60,18 @@ async function closeOwnEvent(journey: LifecycleJourney): Promise<void> {
   await admin.goto(`/events/${journey.event.id}`);
   await expect(admin.locator('[data-testid^="state-"]')).toBeVisible();
   if (await admin.getByTestId("state-draft").isVisible()) {
-    await admin.getByTestId("action-publish").click();
+    await runLifecycleAction(admin, "action-publish");
     await expect(admin.getByTestId("state-published")).toBeVisible();
   }
   if (await admin.getByTestId("state-published").isVisible()) {
     await openEventLive(admin);
   }
   if (await admin.getByTestId("state-live").isVisible()) {
-    await admin.getByTestId("action-close").click();
+    await runLifecycleAction(admin, "action-close");
     await expect(admin.getByTestId("state-ended")).toBeVisible();
   }
   if (await admin.getByTestId("state-ended").isVisible()) {
-    await admin.getByTestId("action-hide").click();
+    await runLifecycleAction(admin, "action-hide");
   }
   await expect(admin.getByTestId("state-hidden")).toBeVisible();
 }
@@ -119,7 +120,7 @@ async function createLifecycleEvent(
   journey.event.slug = slug;
   if (state !== "published") await openEventLive(admin);
   if (state === "ended") {
-    await admin.getByTestId("action-close").click();
+    await runLifecycleAction(admin, "action-close");
     await expect(admin.getByTestId("state-ended")).toBeVisible();
   }
   const response = await journey.page.request.get(`/v1/public/events/${slug}`);
@@ -355,7 +356,7 @@ Given(
         .getByRole("link", { name: journey.event!.title, exact: true }),
     ).toBeVisible();
     journey.beforeListed = true;
-    await journey.admin!.getByTestId("action-close").click();
+    await runLifecycleAction(journey.admin!, "action-close");
     await expect(journey.admin!.getByTestId("state-ended")).toBeVisible();
     journey.state = "ended";
   },

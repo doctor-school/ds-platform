@@ -6,6 +6,7 @@ import {
   ADMIN_ORIGIN,
   chooseEventClassification,
   signInAsAdmin,
+  runLifecycleAction,
 } from "../admin/index.js";
 import { baseUrlFor, HOSTS, type HostConfig } from "../hosts.js";
 import { maskNotFoundVariant, notFoundHeading } from "../lib/not-found-page.js";
@@ -211,12 +212,12 @@ async function createEvent(
   );
   if (lifecycle !== "draft") {
     await admin.goto(`/events/${id}`);
-    await admin.getByTestId("action-publish").click();
+    await runLifecycleAction(admin, "action-publish");
     await expect(admin.getByTestId("state-published")).toBeVisible();
     if (lifecycle === "ended") {
-      await admin.getByTestId("action-open").click();
+      await runLifecycleAction(admin, "action-open");
       await expect(admin.getByTestId("state-live")).toBeVisible();
-      await admin.getByTestId("action-close").click();
+      await runLifecycleAction(admin, "action-close");
       await expect(admin.getByTestId("state-ended")).toBeVisible();
     }
     const read = await state.page.request.get(

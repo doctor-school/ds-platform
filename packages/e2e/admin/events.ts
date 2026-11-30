@@ -73,8 +73,26 @@ export async function createDraftEvent(
   return page.url().split("/").pop()!;
 }
 
+/**
+ * 007 EARS-16 (#1749) — a lifecycle button never applies on the first click: it
+ * opens a confirmation dialog, and the command is sent by its confirm. This is
+ * the ONE way an e2e journey fires a transition through the admin screen —
+ * click the action, confirm, and wait for the dialog to close (it closes when
+ * the command settles, on success and on a refusal alike).
+ */
+export async function runLifecycleAction(
+  page: Page,
+  actionTestId: string,
+): Promise<void> {
+  await page.getByTestId(actionTestId).click();
+  const dialog = page.getByTestId("transition-confirm");
+  await expect(dialog).toBeVisible();
+  await dialog.getByTestId("transition-confirm-submit").click();
+  await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+}
+
 export async function publishEvent(page: Page): Promise<void> {
-  await page.getByTestId("action-publish").click();
+  await runLifecycleAction(page, "action-publish");
   await expect(page.getByTestId("state-published")).toBeVisible({
     timeout: 20_000,
   });
@@ -96,7 +114,7 @@ export async function createPublishedEvent(
  * lifecycle bar (published → live).
  */
 export async function openEventLive(page: Page): Promise<void> {
-  await page.getByTestId("action-open").click();
+  await runLifecycleAction(page, "action-open");
   await expect(page.getByTestId("state-live")).toBeVisible({
     timeout: 20_000,
   });
@@ -117,12 +135,12 @@ export async function retireEventFromStorefronts(
   if (current === "state-draft" || current === "state-hidden") return;
   if (current === "state-published") await openEventLive(page);
   if (current === "state-live" || current === "state-published") {
-    await page.getByTestId("action-close").click();
+    await runLifecycleAction(page, "action-close");
     await expect(page.getByTestId("state-ended")).toBeVisible({
       timeout: 20_000,
     });
   }
-  await page.getByTestId("action-hide").click();
+  await runLifecycleAction(page, "action-hide");
   await expect(page.getByTestId("state-hidden")).toBeVisible({
     timeout: 20_000,
   });

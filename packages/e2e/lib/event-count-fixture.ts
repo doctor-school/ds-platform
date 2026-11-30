@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import type { DrizzleHandle } from "@ds/db";
 import { chooseEventClassification } from "../admin/event-classification.js";
-import { openEventLive } from "../admin/events.js";
+import { openEventLive, runLifecycleAction } from "../admin/events.js";
 import { seedStorefrontSession } from "./storefront-session-seed.js";
 import { observeAuthoringRateStore } from "./event-authoring-isolation.js";
 import {
@@ -589,7 +589,7 @@ export class EventCountWorld {
       { id },
     );
     await this.page.goto(`/events/${id}`);
-    await this.page.getByTestId("action-publish").click();
+    await runLifecycleAction(this.page, "action-publish");
     await expect(this.page.getByTestId("state-published")).toBeVisible();
   }
   async detail(id: string): Promise<Row> {
@@ -836,10 +836,10 @@ export class EventCountWorld {
           detail = await this.detail(id);
         }
         if (detail.state === "live") {
-          await this.page.getByTestId("action-close").click();
+          await runLifecycleAction(this.page, "action-close");
           await expect(this.page.getByTestId("state-ended")).toBeVisible();
         }
-        await this.page.getByTestId("action-hide").click();
+        await runLifecycleAction(this.page, "action-hide");
         await expect(this.page.getByTestId("state-hidden")).toBeVisible();
         expect((await this.detail(id)).state).toBe("hidden");
         const witness = (

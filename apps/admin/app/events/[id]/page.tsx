@@ -24,6 +24,7 @@ import { EventExpertsPanel } from "@/components/event-experts-panel";
 import { EventForm } from "@/components/event-form";
 import { StreamConfigForm } from "@/components/stream-config-form";
 import { LifecycleActions } from "@/components/lifecycle-actions";
+import { LifecycleGraph } from "@/components/lifecycle-graph";
 import { RecordingsPanel } from "@/components/recordings-panel";
 import { EventProjectsPanel } from "@/components/event-projects-panel";
 import { EventDirectionsPanel } from "@/components/event-directions-panel";
@@ -163,7 +164,9 @@ export default function EventEditPage() {
                   <CardHeader>
                     <CardTitle>{t("events.sections.lifecycle")}</CardTitle>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="flex flex-col gap-4">
+                    {/* 007 EARS-15 — the event's own machine + the current-state hint. */}
+                    <LifecycleGraph detail={detail} />
                     <LifecycleActions
                       detail={detail}
                       refetch={() => refetch()}

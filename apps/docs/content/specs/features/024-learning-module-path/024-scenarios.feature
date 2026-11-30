@@ -109,8 +109,9 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Given a test with one question of each of the six formats
     When a doctor starts an attempt
     Then no option carries a correct flag and the statement carries no truth value
-    And the order items are served in an order that differs from the correct one
+    And the order items are served in an order that is never the correct one
     And the match left items are in the author's order and the right items are shuffled
+    And every served id is new to the attempt and no right item's id equals or derives from its left item's id
     And no question carries its explanation
     When the doctor submits a "multi" answer naming an option of another question
     Then the submit is refused with "LEARNING_ANSWER_INVALID" and a field error, and no attempt fact is stored
@@ -130,10 +131,17 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
       | multi        | eleven options                          | options   |
       | statement    | no truth value                          | statement |
       | order        | two equal items                         | items     |
-      | order        | one item                                | items     |
+      | order        | two items                               | items     |
       | match        | two pairs with the same right item      | pairs     |
-      | image-choice | no image                                | image     |
-      | image-choice | an image without alt text               | image     |
+
+  @EARS-4 @EARS-32 @rule
+  Scenario: A lesson with an image-choice question missing its image cannot be published
+    Given a staff member saves an image-choice question in "Тест по уроку 1" without its image
+    Then the question is saved
+    When the staff member publishes the lesson
+    Then the publish is refused with "PUBLISH_REQUIREMENTS_NOT_MET" naming that question's image
+    When the staff member uploads the image with its alt text and publishes the lesson
+    Then the lesson is published
 
   @EARS-32 @EARS-33 @rule
   Scenario: A question stored before the formats reads and grades as a single choice

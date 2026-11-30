@@ -168,14 +168,14 @@ test("ADR-0015 §4 req 4: neither edge sets or rewrites a cookie Domain for app 
 });
 
 // #4331: the prod access log is the masking proof (the stage edge keeps no
-// access log), so the `(access_log)` snippet is locked by reading it: no
+// access log), so its `(masked_log_format)` snippet is locked by reading it: no
 // header of either direction is logged — an allow-nothing filter, so a new
 // credential-bearing header can never leak by default — the client address is
 // cut to its network, and the query string never reaches Loki.
 test("#4331: the prod access log carries no header, a masked client address and no query", () => {
   const blocks = siteBlocks(PROD);
-  const snippet = blocks.find((b) => b.address === "(access_log)");
-  assert.ok(snippet, "the shared (access_log) snippet exists");
+  const snippet = blocks.find((b) => b.address === "(masked_log_format)");
+  assert.ok(snippet, "the shared (masked_log_format) snippet exists");
   const vhosts = blocks.filter((b) => b.address && !b.address.startsWith("("));
   assert.ok(vhosts.length >= 6, "the prod edge's vhosts were read");
   for (const vhost of vhosts)
@@ -208,5 +208,43 @@ test("#4331: the prod access log carries no header, a masked client address and 
     uri,
     String.raw`request>uri regexp "\?.*$" "?redacted"`,
     "the query is cut",
+  );
+});
+
+// #4331: a request whose Host matches no site block (a scanner on the bare IP,
+// over :80 or :443) is logged by Caddy's DEFAULT log, not by a vhost's `log`:
+// once any site logs, the server maps only its named hosts to their loggers.
+// So the default log carries the very same masking format as every vhost — one
+// `(masked_log_format)` snippet, imported by both — and an unmapped request is
+// still logged, masked, instead of carrying a full address and every header.
+test("#4331: the default log masks unmapped-host requests with the vhosts' format", () => {
+  const blocks = siteBlocks(PROD);
+  const format = blocks.find((b) => b.address === "(masked_log_format)");
+  assert.ok(format, "the shared (masked_log_format) snippet exists");
+  const fields = format.body.map((l) => l.trim());
+  assert.equal(fields[0], "format filter {", "the format is a filter");
+  for (const rule of [
+    "request>remote_ip ip_mask 24 48",
+    "request>client_ip ip_mask 24 48",
+    "request>headers delete",
+    "resp_headers delete",
+  ])
+    assert.ok(fields.includes(rule), rule);
+  const global = blocks.find((b) => b.address === "");
+  assert.ok(global, "the global options block exists");
+  const g = global.body.map((l) => l.trim()).filter(Boolean);
+  const at = g.indexOf("log default {");
+  assert.ok(at >= 0, "the global options configure the default log");
+  assert.equal(
+    g[at + 1],
+    "import masked_log_format",
+    "the default log uses the masking format",
+  );
+  const access = blocks.find((b) => b.address === "(access_log)");
+  const a = access.body.map((l) => l.trim()).filter(Boolean);
+  assert.deepEqual(
+    a,
+    ["log {", "output stdout", "import masked_log_format", "}"],
+    "every vhost log uses the same format",
   );
 });

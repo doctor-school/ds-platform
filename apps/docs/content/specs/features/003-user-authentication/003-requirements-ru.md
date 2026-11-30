@@ -359,7 +359,7 @@ lang: ru
 
 **Явно не входит** (каждое — задокументированный шов для более поздней вертикали — design §7):
 
-- **Реактивация legacy-врачей** (~10k Directual hard cutover, hash-compat vs forced reset, first-login). Остаётся операционным артефактом + отдельной спекой по ADR-0001 §9. 003 лишь экспонирует примитивы, которые она переиспользует (email-OTP, SMS-OTP, consent capture, mirror sync).
+- **Реактивация legacy-врачей** (cutover около 40 тыс. человек старой платформы, Bubble `Users` ∪ Directual `WebUser`, hash-compat vs forced reset, first-login). Остаётся операционным артефактом + отдельной спекой по ADR-0001 §9. 003 лишь экспонирует примитивы, которые она переиспользует (email-OTP, SMS-OTP, consent capture, mirror sync).
 - **MFA enrollment / enforcement.** У `doctor_guest` нет мандата на MFA (ADR-0001 §4). 003 поставляет claim `mfa` в сессии (ADR-0001 §1) и задокументированный шов-политику `role → mfa_required`, но **не** строит TOTP enrollment/verification и заполняет политику **без** элевейтед-ролей. Первая вертикаль с mandatory-MFA-ролью (admin/ops → `platform_admin`; v2 `expert` и т.д.) строит механизм.
 - **Magic-link** (кликабельный URL логина). Для v1 заменён нативным email-OTP. Тонкий транспорт поверх нативного one-time-секрета + security-review по ADR-0001 §8 остаётся швом.
 - **Аутентификация `platform_admin` / `legacy_admin`.** Это провижинимые/ops-принципалы (вертикаль admin-консоли) или cutover-owned (ADR-0001 §9), а не выход саморегистрации.

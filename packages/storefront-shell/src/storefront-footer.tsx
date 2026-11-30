@@ -33,11 +33,10 @@ export function StorefrontFooter({
   config: StorefrontShellConfig;
 }) {
   const chrome = <FooterChrome config={config} />;
-  // The footer's own list wins when the host declares one; otherwise the footer
-  // follows the chrome-wide list. Neither present ⇒ no client boundary at all.
-  const patterns = config.footer.hiddenOnPaths ?? config.hiddenOnPaths;
-  return patterns ? (
-    <VisibleOffPaths patterns={patterns}>{chrome}</VisibleOffPaths>
+  // The footer hides exactly where the chrome hides; no list ⇒ no client
+  // boundary at all.
+  return config.hiddenOnPaths ? (
+    <VisibleOffPaths patterns={config.hiddenOnPaths}>{chrome}</VisibleOffPaths>
   ) : (
     chrome
   );

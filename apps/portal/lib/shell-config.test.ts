@@ -115,9 +115,7 @@ describe("008 EARS-2/12/13/14: the academy host config", () => {
   });
 
   it("029 EARS-1 (#4243): the storefront footer closes / like every other route — it hides only where the chrome hides", () => {
-    const footerHidden = ru.footer.hiddenOnPaths ?? ru.hiddenOnPaths;
-    expect(footerHidden).not.toContain("/");
-    expect(footerHidden).toEqual(ru.hiddenOnPaths);
+    expect(ru.hiddenOnPaths).not.toContain("/");
   });
 
   it("017 EARS-12: exactly one crossing out, and it is the doctor storefront", () => {

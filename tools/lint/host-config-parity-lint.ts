@@ -184,7 +184,6 @@ const PAIRS: ConfigPair[] = [
       footer: "presentation",
       "footer.documents": "route",
       "footer.cross.href": "route",
-      "footer.hiddenOnPaths": "route",
       hiddenOnPaths: "route",
     },
   },

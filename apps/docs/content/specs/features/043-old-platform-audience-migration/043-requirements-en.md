@@ -2,7 +2,7 @@
 title: "043 — Old-platform audience migration: the import of people"
 description: "Requirements for the data migration of the old Doctor.School platform's people to DS Platform: an operator CLI in apps/api that reads the Bubble Users and Directual WebUser exports from a local path, joins them by bubble_id then by e-mail, keys each person on the trimmed lower-cased primary e-mail, merges case-equal addresses, skips rows with no e-mail, creates credential-less accounts through the 044 passwordless path, lets an existing DS Platform account win and fills only its empty fields, stores every profile field (names, birth date, gender, city, workplaces, positions, associations, social links, specialty, photo), every phone — primary and additional — and the additional e-mails as contact data only, never writing a phone into `users.phone`, records each person's consent source (form registrant or 2023 bulk load) and old-platform registration date without writing any consent row, re-runs idempotently at cutover by Modified Date, reports counts only, keeps the existing 003 e-mail-code sign-in as the way in, and keeps migrated people out of the sponsor presence export until they accept the partner data-sharing consent. Backend-only."
 slug: 043-old-platform-audience-migration
-status: Draft
+status: In dev
 surface: backend-only
 storefronts: none
 storefronts_reason: "A data migration with no screen of its own: migrated people sign in through the existing 003 e-mail code screens, and the account screens that show the consent notice and the carried profile fields are tracked in #4356."

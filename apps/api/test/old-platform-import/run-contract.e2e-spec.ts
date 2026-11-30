@@ -157,7 +157,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(dryReport.dryRun).toBe(true);
       expect(dryReport.read).toEqual({
         bubbleUsers: 2,
-        webUsers: 2,
+        webUsers: 4,
         additionalEmails: 1,
         additionalPhones: 1,
         bubbleSpecialties: 1,
@@ -176,6 +176,27 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         JSON.parse(real.out[0]!),
       );
       expect({ ...dryReport, dryRun: false }).toEqual(realReport);
+    });
+
+    it("EARS-2: the dry run over the real stack reports the WebUser rows joined by bubble_id, by e-mail and on their own, the people of the union and the folded WebUser rows", async () => {
+      const dry = cli(["--source", FIXTURE, "--dry-run"]);
+      expect(await dry.run()).toBe(0);
+      const report = OldPlatformImportReportSchema.parse(
+        JSON.parse(dry.out[0]!),
+      );
+      // Fixture: w-0001 + w-0003 carry Bubble user 1's id (two rows on one
+      // user, one merge); w-0004 has no bubble_id and Bubble user 2's address
+      // in another case and with spaces; w-0002 matches no Bubble user.
+      expect(report.joined).toEqual({
+        byBubbleId: 2,
+        byEmail: 1,
+        webUserOnly: 1,
+      });
+      expect(report.union).toBe(3);
+      expect(report.merged).toEqual({ webUserRows: 1, byKey: 0 });
+      expect(dry.out[0]).not.toMatch(
+        /example\.test|Синтетиков|1700000000000x|w-000/,
+      );
     });
   },
 );

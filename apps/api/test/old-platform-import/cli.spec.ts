@@ -105,7 +105,7 @@ describe("043 EARS-1 — old-platform:import CLI", () => {
     const report = OldPlatformImportReportSchema.parse(JSON.parse(h.out[0]!));
     expect(report.dryRun).toBe(true);
     expect(report.read.bubbleUsers).toBe(2);
-    expect(report.read.webUsers).toBe(2);
+    expect(report.read.webUsers).toBe(4);
     expect(h.out[0]).not.toMatch(/example\.test|Синтетиков|1700000000000x/);
   });
 

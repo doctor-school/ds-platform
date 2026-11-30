@@ -47,7 +47,7 @@ describe("043 EARS-1 — export reader", () => {
   it("EARS-1: reads every required export of the source directory with its own delimiter and counts its rows", async () => {
     const exports = await readOldPlatformExports(FIXTURE);
     expect(exports.bubbleUsers.rows).toHaveLength(2);
-    expect(exports.webUsers.rows).toHaveLength(2);
+    expect(exports.webUsers.rows).toHaveLength(4);
     expect(exports.additionalEmails.rows).toHaveLength(1);
     expect(exports.additionalPhones.rows).toHaveLength(1);
     expect(exports.bubbleSpecialties.rows).toHaveLength(1);

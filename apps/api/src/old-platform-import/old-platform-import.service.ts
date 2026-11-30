@@ -7,6 +7,7 @@ import {
 } from "@ds/schemas";
 
 import type { OldPlatformExports } from "./export-reader.js";
+import { joinPeople } from "./join.js";
 
 export interface OldPlatformImportOptions {
   /** EARS-1: compute every decision, write nothing (no DB, IdP or object write). */
@@ -20,7 +21,9 @@ export interface OldPlatformImportOptions {
  *
  * The pipeline grows one EARS slice at a time; until a slice lands its counters
  * stay at zero and nothing is written in either mode:
- *   - join, key + merge, skip — #4359 (EARS-2), #4360 (EARS-3), #4361 (EARS-4);
+ *   - join (EARS-2) — `joinPeople`: the people of the union, the join and
+ *     the `WebUser`-row merge counts;
+ *   - key + merge, skip — #4360 (EARS-3), #4361 (EARS-4);
  *   - the per-person plan against the current database and its apply step,
  *     taken only when `dryRun` is false — #4362 (EARS-5), #4363 (EARS-6),
  *     #4370 (EARS-13), then the per-field writers #4364…#4369 (EARS-7…12);
@@ -35,6 +38,14 @@ export class OldPlatformImport {
     const report = emptyOldPlatformImportReport({ dryRun: opts.dryRun });
     for (const source of OLD_PLATFORM_IMPORT_SOURCES)
       report.read[source] = exports[source].rows.length;
+
+    const { people, joined, mergedWebUserRows } = joinPeople(
+      exports.bubbleUsers.rows,
+      exports.webUsers.rows,
+    );
+    report.joined = { ...joined };
+    report.union = people.length;
+    report.merged.webUserRows = mergedWebUserRows;
     return OldPlatformImportReportSchema.parse(report);
   }
 }

@@ -1,4 +1,6 @@
-﻿id;bubble_id;email;lastName;firstName;positions
+﻿id;bubble_id;email;lastName;firstName;positions;@dateCreated;@dateChanged
 w-0001;1700000000000x000000000000000001;synthetic.one@example.test;Синтетиков;Тест;"Строка один
-строка два"
-w-0002;;synthetic.three@example.test;Третий;Тест;
+строка два";Mon Aug 28 10:00:00 UTC 2023;Fri Sep 01 10:00:00 UTC 2023
+w-0002;;synthetic.three@example.test;Третий;Тест;;Tue Jan 02 10:00:00 UTC 2024;Tue Jan 02 10:00:00 UTC 2024
+w-0003;1700000000000x000000000000000001;synthetic.one@example.test;Синтетиков-Новый;;;Wed Feb 07 10:00:00 UTC 2024;Wed Oct 02 10:00:00 UTC 2024
+w-0004;;" Synthetic.Two@Example.test ";;;;Fri Jan 05 18:00:00 UTC 2024;Sat Jan 06 18:00:00 UTC 2024

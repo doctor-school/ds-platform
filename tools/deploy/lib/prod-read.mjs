@@ -643,7 +643,7 @@ export function prodCase({
       ),
       "gh run list",
     );
-    let runs = [];
+    let runs;
     try {
       runs = JSON.parse(listed.stdout.toString("utf8"));
     } catch {

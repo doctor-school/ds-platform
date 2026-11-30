@@ -133,6 +133,46 @@ Container `monitoring-deploy-netconsole-rx-1` on `mon-prod-tw` receives the prod
 kernels' console: `docker logs --since <ts> --until <ts> monitoring-deploy-netconsole-rx-1`
 shows kernel panics and OOM kills that never reach the journal.
 
+### Support case
+
+One person's masked technical trail for one support case (release pipeline spec
+§5 «Prod read verbs.» `case`; ADR-0011 channel #12). The reference is the email,
+the E.164 phone or the user id the person or support sent:
+
+```sh
+pnpm prod:case person-auth-trail doctor@example.test
+```
+
+`pnpm prod:case <name> <ref>` lower-cases and checks the reference, encrypts
+`{"ref"}` to `infra/deploy/keys/prod-case-box.pem`, dispatches
+`prod-observe.yml -f verb=case`, waits for the run and prints the decrypted
+answer (`pnpm prod:read <run-id>` prints it again later). The reference never
+appears in a workflow input, log or artifact; ds-api-prod and ds-data-prod each
+check it again and mask every identifier in the entry's SQL.
+
+| Entry                  | Answers                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| `person-exists`        | whether the person has an account, since when, email verified — a typo vs a missing import  |
+| `person-auth-trail`    | the `auth.*` audit rows of the last 30 days, including pre-identity sign-in and code events |
+| `person-idp-state`     | the Zitadel user state: verified, password set, locked, last successful login, MFA          |
+| `person-code-delivery` | code sends and code refusals of the last 30 days (not inbox delivery — #4337)               |
+
+A reference that matches nobody answers `found: false` (exit 0). Exit 2 is a
+refused reference or entry name, exit 3 a missing case key.
+
+- **Bootstrap, once per key.** The release that installs `case` generates the
+  key pair on ds-api-prod (`/etc/ds-platform/prod-case/`, never leaves the box).
+  Then `gh workflow run prod-observe.yml --ref main -f verb=case-recipient`,
+  `pnpm prod:read <run-id>` prints the certificate, and the lead commits it as
+  `infra/deploy/keys/prod-case-box.pem`. Until that file is in the tree
+  `pnpm prod:case` refuses with that instruction.
+- **Accounting.** Every case read writes one root-owned journal line on
+  ds-api-prod (`run`, `entry`, `identifier_hash` or `ref_hash`, `rows`, `exit`;
+  never the reference), shipped to Loki:
+  `{host="api-prod", container=""} |= "ds-read-case"`.
+- **Real persons wait for #4336.** Until the owner confirms the RKN
+  cross-border notification there, `case` runs only on a synthetic test account.
+
 ### Provider log
 
 The Timeweb API keeps a per-server action log:

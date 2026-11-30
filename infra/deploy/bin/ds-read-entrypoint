@@ -13,7 +13,7 @@
 # arguments and would serve the full deploy verb set to the read key. Old trees never
 # write this path, and this file never execs or sources ds-deploy-entrypoint; the only
 # box programs it runs are `ds-release check prod` (fixed words) and, over the hop key,
-# the data entrypoint's `check`, `read-schema`, `read-observe`, `rehearse`, `rehearse-restore`,
+# the data entrypoint's `check`, `read-schema`, `read-observe`, `read-case`, `rehearse`, `rehearse-restore`,
 # `rehearsal-status`, `read-host-state`, `read-secret-journal` (#4280) and the
 # recovery verbs (an older data entrypoint rejects them: fail-closed), ds-recovery
 # (#3662), for `release-journal` (#4067) `journalctl` on fixed unit names and, for
@@ -23,7 +23,11 @@
 # exit 2. `schema`, `observe`, `rehearse`, `rehearse-restore`, `rehearsal-status`,
 # `release-journal` and `host-state` leave as CMS ciphertext to the recipient certificate installed
 # with the tooling tree (READ_RECIPIENT), never plaintext: the client's stdout is a
-# public Actions artifact. `capabilities` answers its verb list; `recovery-bundle` and
+# public Actions artifact. `case <name> [<run-id>]` (#4330) takes one person reference as
+# CMS ciphertext to this box's case-reference key, checks it (CASE_REFERENCE_PY), passes it
+# with its keyed identifier hash to the data verb `read-case` and leaves the masked answer
+# encrypted like `observe`, journaling each read under `ds-read-case`; `case-recipient`
+# prints that key's certificate in plaintext. `capabilities` answers its verb list; `recovery-bundle` and
 # `recovery-check` (#3662) answer status lines only (RECOVERY_LINE_RE): no value, no
 # fingerprint, no ciphertext — the bundle's ciphertext goes to the pgBackRest bucket.
 # `rehearse` / `rehearse-restore` / `rehearsal-status` (#3648) add one plaintext line on

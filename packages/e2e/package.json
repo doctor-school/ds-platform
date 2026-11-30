@@ -52,6 +52,7 @@
   },
   "dependencies": {
     "@ds/db": "workspace:*",
+    "@ds/events-storefront": "workspace:*",
     "@ds/legal-content": "workspace:*",
     "@ds/storefront-shell": "workspace:*"
   }

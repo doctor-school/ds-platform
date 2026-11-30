@@ -707,6 +707,15 @@ async function pickCompactDay(
     await expect(compact).not.toHaveAttribute("data-month", month!);
   }
   expect(await days.count(), "a day carrying events").toBeGreaterThan(0);
+  await clickCompactDay(page, world, days.last());
+}
+
+/** Clicks a compact-month day, recording what the feed looked like before it. */
+async function clickCompactDay(
+  page: Page,
+  world: StepWorld,
+  picked: Locator,
+): Promise<void> {
   await page.evaluate(() => {
     (window as unknown as { __shellSentinel?: string }).__shellSentinel =
       "kept";
@@ -723,7 +732,6 @@ async function pickCompactDay(
         nodes.map((node) => [node.id, node.getBoundingClientRect().top]),
       ),
     );
-  const picked = days.last();
   const label = (await picked.getAttribute("aria-label")) ?? "";
   await picked.click();
   await page.waitForURL((url) => url.searchParams.has("day"));
@@ -778,6 +786,64 @@ async function expectCompactDayMoved(
     await page.locator('section[id^="day-"]').count(),
     "the day groups around the picked day stay",
   ).toBeGreaterThanOrEqual(feedOf(world).groupsBeforeDay ?? 1);
+}
+
+/**
+ * A day before today read through the compact month (#4349, 019 row 57): the
+ * feed switches to «Прошедшие», whose groups are months, and scrolls to the
+ * month group holding that day; every эфир of the day is in it and the shell
+ * is the same document.
+ */
+async function expectCompactDayMovedToPast(
+  page: Page,
+  eventsPath: string,
+  world: StepWorld,
+): Promise<void> {
+  const day = feedOf(world).pickedDay;
+  expect(day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(params(page).get("tense")).toBe("past");
+  expect(params(page).get("month")).toBe(day!.slice(0, 7));
+  await expect(
+    page
+      .getByTestId("events-tense-tabs")
+      .getByRole("tab", { name: "Прошедшие", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  const group = page
+    .getByTestId("events-feed")
+    .locator(`section[id="day-${day!.slice(0, 7)}"]`);
+  await expect(group).toBeInViewport();
+  const month = await publicDoctorRead<{
+    entries: { slug: string; startsAt: string }[];
+  }>(page, `/v1/storefront/doctor/events/month?month=${day!.slice(0, 7)}`);
+  const ofDay = month.entries.filter(
+    (entry) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(
+        new Date(entry.startsAt),
+      ) === day,
+  );
+  expect(ofDay.length, "the picked day carries events").toBeGreaterThan(0);
+  for (const entry of ofDay) {
+    await expect(
+      group.locator(`a[href="${eventsPath}/${entry.slug}"]`).first(),
+    ).toBeVisible();
+  }
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __shellSentinel?: string }).__shellSentinel,
+    ),
+    "the shell was not reloaded",
+  ).toBe("kept");
+  const compact = page.getByTestId("events-compact-month");
+  await expect(compact).toHaveAttribute(
+    "data-selected-day",
+    String(Number(day!.slice(8))),
+  );
+  const label = feedOf(world).pickedLabel;
+  if (label) {
+    await expect(
+      compact.getByRole("button", { name: label, exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  }
 }
 
 Then(
@@ -2428,6 +2494,8 @@ type PublicDoctorReading = {
 type PublicDoctorState = {
   today?: string;
   liveDay?: string;
+  /** The tense the compact-month pick moved the feed to (#4349). */
+  pickedTense?: "upcoming" | "past";
   noRecording?: PublicDoctorCard;
   pastQuery?: string;
 };
@@ -2528,10 +2596,37 @@ Then(
   },
 );
 
+/**
+ * 019 EARS-4 — the doctor picks another day of the displayed month, so the
+ * compact month keeps today and the live day in view. A LATER day keeps the
+ * feed on «Будущие»; on a month's last day there is none, and the latest
+ * earlier day with events is picked instead — the shared `dayHref` rule
+ * (row 57) then switches the feed to «Прошедшие», which the next step asserts
+ * as its own branch (#4349).
+ */
 When(
   "the doctor selects a day in the compact month",
   async ({ page, world }) => {
-    await pickCompactDay(page, world, publicDoctorState(world).today);
+    const today = publicDoctorState(world).today!;
+    const todayDom = Number(today.slice(8));
+    const populated = page
+      .getByTestId("events-compact-month")
+      .getByRole("button", { name: DAY_WITH_EVENTS });
+    const numbers = (await populated.allTextContents())
+      .map((text) => Number(text.trim()))
+      .filter((dom) => Number.isInteger(dom) && dom !== todayDom);
+    const later = numbers.filter((dom) => dom > todayDom);
+    const earlier = numbers.filter((dom) => dom < todayDom);
+    expect(
+      numbers.length,
+      "another day of the month carries events",
+    ).toBeGreaterThan(0);
+    const dom = later.length > 0 ? Math.max(...later) : Math.max(...earlier);
+    const picked = populated.filter({ hasText: new RegExp(`^${dom}$`) });
+    await expect(picked).toHaveCount(1);
+    publicDoctorState(world).pickedTense =
+      later.length > 0 ? "upcoming" : "past";
+    await clickCompactDay(page, world, picked);
   },
 );
 Then("the URL changes to that day", async ({ page, world }) => {
@@ -2540,8 +2635,10 @@ Then("the URL changes to that day", async ({ page, world }) => {
 });
 Then(
   "the feed body moves to that day without reloading the shell",
-  async ({ page, world }) => {
-    await expectCompactDayMoved(page, world);
+  async ({ page, host, world }) => {
+    if (publicDoctorState(world).pickedTense === "past")
+      await expectCompactDayMovedToPast(page, host.eventsPath, world);
+    else await expectCompactDayMoved(page, world);
     const { today, liveDay } = publicDoctorState(world);
     await expect(compactDay(page, today!)).toHaveClass(/bg-tint/u);
     await expect(compactDay(page, today!).locator("span").first()).toHaveClass(

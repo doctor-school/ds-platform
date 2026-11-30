@@ -3,6 +3,7 @@ import { golden, isGoldenUuid } from "@ds/db/seed/golden";
 import { expect, type Page } from "@playwright/test";
 
 import { reachFeedCard } from "../lib/feed-card.js";
+import { monthPillPlan, pillClassOf } from "../lib/month-pills.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { Given, Then, When, type StepWorld } from "./support/fixtures.js";
 
@@ -238,40 +239,11 @@ Then(
     const cells = weeks.locator(":scope > div");
     const pills = grid.locator(`a[href^="${host.eventsPath}/"]`);
     const groups = byDay(state.entries);
+    // The pills each day renders, by the product's own rule (`capDayEntries`:
+    // live first, then nearest-first, at most three) — #4349.
+    const plan = monthPillPlan(state.entries, state.today);
     expect(await pills.count()).toBe(
-      [...groups.values()].reduce(
-        (sum, entries) => sum + Math.min(3, entries.length),
-        0,
-      ),
-    );
-    let planned = 0;
-    let past = 0;
-    for (const pill of await pills.all()) {
-      const href = await pill.getAttribute("href");
-      const entry = state.entries.find(
-        (row) => href === `${host.eventsPath}/${row.slug}`,
-      );
-      expect(entry, "every pill is an actual public event").toBeDefined();
-      await expect(pill).toContainText(entry!.title);
-      if (entry!.state === "live") {
-        await expect(pill).toHaveClass(/(?:^|\s)bg-live(?:\s|$)/u);
-        await expect(pill).toContainText("Идёт сейчас");
-      } else if (
-        ["ended", "in_archive"].includes(entry!.state) ||
-        dayOf(entry!) < state.today
-      ) {
-        past++;
-        await expect(pill).toHaveClass(/bg-calendar-muted/u);
-        await expect(pill).toHaveClass(/text-muted-foreground/u);
-        await expect(pill).not.toHaveClass(/(?:^|\s)bg-live(?:\s|$)/u);
-      } else {
-        planned++;
-        await expect(pill).toHaveClass(/(?:^|\s)bg-tint(?:\s|$)/u);
-      }
-    }
-    expect(planned, "planned pills actually rendered").toBeGreaterThan(0);
-    expect(past, "muted past linked pills actually rendered").toBeGreaterThan(
-      0,
+      plan.counts.live + plan.counts.planned + plan.counts.past,
     );
     let overflow:
       | { day: string; href: string; count: number; entries: Entry[] }
@@ -285,10 +257,29 @@ Then(
       });
       // Neighbour-month fillers cannot carry event links.
       const dayPills = cell.locator(`a[href^="${host.eventsPath}/"]`);
-      await expect(dayPills).toHaveCount(Math.min(3, entries.length));
-      if (entries.length > 3) {
+      const expected = plan.days.get(day)!;
+      await expect(dayPills).toHaveCount(expected.visible.length);
+      for (const [i, entry] of expected.visible.entries()) {
+        const pill = dayPills.nth(i);
+        await expect(pill, `${day} pill ${i + 1}`).toHaveAttribute(
+          "href",
+          `${host.eventsPath}/${entry.slug}`,
+        );
+        await expect(pill).toContainText(entry.title);
+        if (expected.classes[i] === "live") {
+          await expect(pill).toHaveClass(/(?:^|\s)bg-live(?:\s|$)/u);
+          await expect(pill).toContainText("Идёт сейчас");
+        } else if (expected.classes[i] === "past") {
+          await expect(pill).toHaveClass(/bg-calendar-muted/u);
+          await expect(pill).toHaveClass(/text-muted-foreground/u);
+          await expect(pill).not.toHaveClass(/(?:^|\s)bg-live(?:\s|$)/u);
+        } else {
+          await expect(pill).toHaveClass(/(?:^|\s)bg-tint(?:\s|$)/u);
+        }
+      }
+      if (expected.overflow > 0) {
         const more = cell.getByRole("link", {
-          name: `+${entries.length - 3} ещё`,
+          name: `+${expected.overflow} ещё`,
           exact: true,
         });
         await expect(more).toBeVisible();
@@ -301,9 +292,39 @@ Then(
         expect(target.searchParams.get("tense") ?? "upcoming").toBe(
           day < state.today ? "past" : "upcoming",
         );
-        overflow ??= { day, href: href!, count: entries.length - 3, entries };
+        overflow ??= { day, href: href!, count: expected.overflow, entries };
       }
     }
+    // The planned and the muted past class are each rendered somewhere in the
+    // month — except on the one day the rule itself shows none (#4349):
+    // on a month's LAST day every planned эфир of the month is today, behind
+    // today's live rooms; on its FIRST day the only past эфиры are today's
+    // ended ones, behind the same rooms. Any other absence is a failure.
+    const lastDay = new Date(
+      Date.UTC(
+        Number(state.month.slice(0, 4)),
+        Number(state.month.slice(5, 7)),
+        0,
+      ),
+    ).getUTCDate();
+    const hiddenOnlyToday = (cls: "planned" | "past", dom: number) => {
+      expect(plan.absent[cls], `${cls} pills hidden by the cap`).not.toBeNull();
+      expect(
+        [
+          ...new Set(
+            state.entries
+              .filter((entry) => pillClassOf(entry, state.today) === cls)
+              .map(dayOf),
+          ),
+        ],
+        `${cls} entries all sit on today`,
+      ).toEqual([state.today]);
+      expect(Number(state.today.slice(8)), `${cls}: today is day ${dom}`).toBe(
+        dom,
+      );
+    };
+    if (plan.counts.planned === 0) hiddenOnlyToday("planned", lastDay);
+    if (plan.counts.past === 0) hiddenOnlyToday("past", 1);
     await expect(
       grid.locator(
         `a[href="${host.eventsPath}/${golden.events.academyLive.slug}"]`,

@@ -72,7 +72,12 @@ import {
   isGoldenUuid,
   SEED_EVENT_KINDS,
 } from "./ids.js";
-import { goldenDateOnly, shiftFromNow } from "./now.js";
+import {
+  goldenDateOnly,
+  goldenLiveStart,
+  goldenMskMidnight,
+  shiftFromNow,
+} from "./now.js";
 import {
   eventProgrammeKey,
   expertPhotoKey,
@@ -492,7 +497,7 @@ function planVolumeEvents(now: Date): VolumeEventPlan[] {
   }
 
   for (const minutes of LIVE_OFFSETS_MIN) {
-    const startsAt = new Date(nowMs + minutes * MS_MINUTE);
+    const startsAt = goldenLiveStart(now, -minutes);
     plans.push({
       index: plans.length,
       state: "live",
@@ -558,17 +563,19 @@ function denseAcademyDayStarts(now: Date): Date[] {
 /**
  * Start of the «сегодня» эфир: six hours after the pin.
  *
- * Six hours can land in the NEXT calendar month when the seed runs late on the
- * last day of one, which is precisely the case this row exists to cover. In
- * that window it moves to the midpoint between the pin and the month's last
- * instant instead — still today, still strictly ahead of «now», and still
- * inside the month the doctor is looking at.
+ * Six hours can land on the NEXT МСК day when the seed runs late in the day —
+ * on a month's last day, in the next month, which is precisely the case this
+ * row exists to cover. In that window it moves to the midpoint between the
+ * pin and the last instant of the pin's own МСК day instead — still today,
+ * still strictly ahead of «now», and still inside the month the doctor is
+ * looking at. The day is the МСК one the calendars read (#4349): a UTC day
+ * ends three hours later and let the row slip onto the 1st.
  */
 function upcomingTodayStart(now: Date): Date {
   const sixHours = new Date(now.getTime() + 6 * MS_HOUR);
-  const monthEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) - 1;
-  if (sixHours.getTime() <= monthEnd) return sixHours;
-  return new Date(now.getTime() + Math.ceil((monthEnd - now.getTime()) / 2));
+  const dayEnd = goldenMskMidnight(now).getTime() + MS_DAY - 1;
+  if (sixHours.getTime() <= dayEnd) return sixHours;
+  return new Date(now.getTime() + Math.ceil((dayEnd - now.getTime()) / 2));
 }
 
 /**

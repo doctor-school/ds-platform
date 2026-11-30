@@ -1,0 +1,97 @@
+/**
+ * #4349 — the pills a desktop month cell renders, predicted with the product's
+ * own rule (`capDayEntries`, `@ds/events-storefront/month-grid`: live first,
+ * then the backend's nearest-first order, at most three; 004 EARS-19, the
+ * canvas kit `design-source/events-feed-kit.js` `byDay`).
+ *
+ * The 004 month-view scenario checks every rendered pill against this plan,
+ * so the classes it can demand are the classes the rule shows. On a month's
+ * last day every planned эфир of the month sits on today, behind today's live
+ * rooms; on the 1st before anything has ended nothing of the month is past
+ * yet. `absent` names those days' reason instead of a floor the product
+ * cannot meet.
+ */
+import { capDayEntries } from "@ds/events-storefront/month-grid";
+
+export type PillClass = "live" | "planned" | "past";
+
+export interface PillEntry {
+  slug: string;
+  startsAt: string;
+  state: string;
+}
+
+export interface MonthPillPlan<E extends PillEntry> {
+  /** Per МСК day: the visible entries in render order, their classes, the folded rest. */
+  days: Map<string, { visible: E[]; classes: PillClass[]; overflow: number }>;
+  counts: Record<PillClass, number>;
+  /**
+   * Why the rule renders no pill of a class although the month holds such
+   * entries, or `null` when it renders one (or the month holds none at all).
+   */
+  absent: Record<PillClass, string | null>;
+}
+
+const MSK_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Moscow",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function mskDayOf(entry: Pick<PillEntry, "startsAt">): string {
+  return MSK_DAY.format(new Date(entry.startsAt));
+}
+
+const isEnded = (entry: PillEntry) =>
+  entry.state === "ended" || entry.state === "in_archive";
+
+/** The pill class the month cell gives an entry (`gridWeeksOf`: live, else past day or ended, else planned). */
+export function pillClassOf(entry: PillEntry, today: string): PillClass {
+  if (entry.state === "live") return "live";
+  return mskDayOf(entry) < today || isEnded(entry) ? "past" : "planned";
+}
+
+/** `entries` in the read's own order (the month read is nearest-first). */
+export function monthPillPlan<E extends PillEntry>(
+  entries: readonly E[],
+  today: string,
+): MonthPillPlan<E> {
+  const byDay = new Map<string, E[]>();
+  for (const entry of entries) {
+    const day = mskDayOf(entry);
+    byDay.set(day, [...(byDay.get(day) ?? []), entry]);
+  }
+  const days: MonthPillPlan<E>["days"] = new Map();
+  const counts: Record<PillClass, number> = { live: 0, planned: 0, past: 0 };
+  for (const [day, dayEntries] of byDay) {
+    const { visible, overflow } = capDayEntries(
+      dayEntries as unknown as Parameters<typeof capDayEntries>[0],
+    ) as unknown as { visible: E[]; overflow: number };
+    const classes = visible.map((entry) => pillClassOf(entry, today));
+    for (const c of classes) counts[c] += 1;
+    days.set(day, { visible, classes, overflow });
+  }
+  const held = (c: PillClass) =>
+    entries.some((entry) => pillClassOf(entry, today) === c);
+  const reason = (c: PillClass): string | null => {
+    if (counts[c] > 0 || !held(c)) return null;
+    const days = [
+      ...new Set(
+        entries
+          .filter((entry) => pillClassOf(entry, today) === c)
+          .map(mskDayOf),
+      ),
+    ];
+    return `every ${c} entry sits behind the three-pill cap of ${days.join(", ")}`;
+  };
+  return {
+    days,
+    counts,
+    absent: {
+      live: reason("live"),
+      planned: reason("planned"),
+      past: reason("past"),
+    },
+  };
+}

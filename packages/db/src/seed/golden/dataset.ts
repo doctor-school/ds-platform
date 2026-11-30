@@ -73,7 +73,12 @@ import {
 } from "./points-ledger.js";
 import type { GoldenSubjectMap } from "./idp.js";
 import { GOLDEN_IDP_ACCOUNTS } from "./idp.js";
-import { goldenDateOnly, goldenMskMidnight, shiftFromNow } from "./now.js";
+import {
+  goldenDateOnly,
+  goldenLiveStart,
+  goldenMskMidnight,
+  shiftFromNow,
+} from "./now.js";
 import { expertPhotoKey } from "./programme.js";
 import {
   buildGoldenVolume,
@@ -460,16 +465,17 @@ export function buildGoldenDataset(
         slug: golden.events.live.slug,
         title: "Идущий сейчас эфир (эталон)",
         // Started 15 minutes before the pin: live, and far enough from the
-        // boundary that a slow scenario never races the transition.
-        startsAt: at({ minutes: -15 }),
+        // boundary that a slow scenario never races the transition. Never
+        // before 00:00 МСК of the pin's day, so «сегодня» holds it (#4349).
+        startsAt: goldenLiveStart(now, 15),
         state: "live",
         created,
-        updated: at({ minutes: -15 }),
+        updated: goldenLiveStart(now, 15),
         specialties: ["Кардиология"],
       }),
       // 007 stamps `live_at` on the transition; a live event without it cannot
       // render the room's live-duration element (#717).
-      liveAt: at({ minutes: -15 }),
+      liveAt: goldenLiveStart(now, 15),
       // 019 EARS-6 (#2628) — the doctor storefront's named room: its
       // «Идёт сейчас» block reads only `doctors` live events.
       kindId: SEED_EVENT_KINDS.vebinar.id,
@@ -480,13 +486,13 @@ export function buildGoldenDataset(
         id: golden.events.academyLive.id,
         slug: golden.events.academyLive.slug,
         title: "Идущий сейчас эфир Академии (эталон)",
-        startsAt: at({ minutes: -15 }),
+        startsAt: goldenLiveStart(now, 15),
         state: "live",
         created,
-        updated: at({ minutes: -15 }),
+        updated: goldenLiveStart(now, 15),
         specialties: ["Кардиология"],
       }),
-      liveAt: at({ minutes: -15 }),
+      liveAt: goldenLiveStart(now, 15),
     },
     baseEvent({
       id: golden.events.hidden.id,

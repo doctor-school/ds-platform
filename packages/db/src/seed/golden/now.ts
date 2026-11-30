@@ -112,3 +112,18 @@ export function goldenMskMidnight(at: Date): Date {
   const local = at.getTime() + MSK_OFFSET_MS;
   return new Date(local - (local % MS.days) - MSK_OFFSET_MS);
 }
+
+/**
+ * #4349 — the start of a room that is live at the pin: `minutesBefore` back,
+ * but never before 00:00 МСК of the pin's own day. A run in the first minutes
+ * of a МСК day would otherwise start its live rooms on the previous day — on
+ * the 1st, in the previous month, which no «this month» calendar shows.
+ */
+export function goldenLiveStart(now: Date, minutesBefore: number): Date {
+  return new Date(
+    Math.max(
+      now.getTime() - minutesBefore * MS.minutes,
+      goldenMskMidnight(now).getTime(),
+    ),
+  );
+}

@@ -1096,14 +1096,23 @@ describe("#2213 golden dataset at volume", () => {
     return day - ((date.getUTCDay() + 6) % 7) * 86_400_000;
   };
 
-  const monthKey = (date: Date): string =>
-    `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+  /**
+   * The МСК month an instant falls in — the month the calendars show (#4349:
+   * a UTC month key let a run on the evening of a month's last day pass
+   * with its «сегодня» row on the 1st in МСК).
+   */
+  const monthKey = (date: Date): string => {
+    const msk = new Date(date.getTime() + 3 * 3_600_000);
+    return `${msk.getUTCFullYear()}-${String(msk.getUTCMonth() + 1).padStart(2, "0")}`;
+  };
 
   /** A pin's month shifted by whole months — never by days, which skips a 31st. */
-  const shiftedMonthKey = (base: Date, months: number): string =>
-    monthKey(
-      new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + months, 1)),
+  const shiftedMonthKey = (base: Date, months: number): string => {
+    const msk = new Date(base.getTime() + 3 * 3_600_000);
+    return monthKey(
+      new Date(Date.UTC(msk.getUTCFullYear(), msk.getUTCMonth() + months, 1)),
     );
+  };
 
   /**
    * The pins the calendar floors are replayed at.
@@ -1212,6 +1221,72 @@ describe("#2213 golden dataset at volume", () => {
           expect(hour, label).toBeGreaterThanOrEqual(10);
           expect(hour, label).toBeLessThanOrEqual(19);
         }
+      }
+    }
+  });
+
+  /**
+   * #4349 — pins at the МСК month boundary, where the UTC and МСК calendars
+   * disagree: the last day of a month in the evening (UTC still the 30th,
+   * МСК past 19:00), and the first minutes of the 1st in МСК (UTC still the
+   * last day of the previous month).
+   */
+  const MONTH_BOUNDARY_PINS = [
+    // 19:00 МСК on the month's last day: six hours ahead is 01:00 МСК on the
+    // 1st although it is still 22:00 UTC on the 30th.
+    "2026-11-30T16:00:00.000Z",
+    // 23:30 МСК on the year's last day.
+    "2026-12-31T20:30:00.000Z",
+    // 00:10 МСК on the 1st: fifteen to forty-five minutes back is the last
+    // day of the previous month.
+    "2026-11-30T21:10:00.000Z",
+    "2026-12-31T21:00:00.000Z",
+    // 08:33 МСК on the month's last day — the stage seed of the #4349 red run.
+    "2026-11-30T05:33:00.000Z",
+  ] as const;
+
+  /** The volume «сегодня» эфир: the row appended right after the two live rooms. */
+  const volumeTodayRow = (events: { slug?: unknown; state?: unknown }[]) => {
+    const ordinal = (slug: string) =>
+      Number(/^golden-volume-event-(\d+)$/u.exec(slug)?.[1] ?? Number.NaN);
+    const liveOrdinals = events
+      .filter((e) => e.state === "live")
+      .map((e) => ordinal(e.slug as string))
+      .filter((n) => Number.isFinite(n));
+    expect(liveOrdinals).toHaveLength(2);
+    const slug = `golden-volume-event-${Math.max(...liveOrdinals) + 1}`;
+    const row = events.find((e) => e.slug === slug);
+    expect(row, slug).toBeDefined();
+    return row as { startsAt?: unknown; state?: unknown };
+  };
+
+  it("#4349: keeps the «сегодня» эфир on the pin's own МСК day, also late on a month's last day", () => {
+    for (const pin of [...COVERAGE_PINS, ...MONTH_BOUNDARY_PINS]) {
+      const { pinned, built } = atPin(pin);
+      const row = volumeTodayRow(built.events);
+      expect(row.state, pin).toBe("published");
+      const startsAt = row.startsAt as Date;
+      expect(startsAt.getTime(), pin).toBeGreaterThan(pinned.getTime());
+      expect(mskDayKey(startsAt), pin).toBe(mskDayKey(pinned));
+    }
+  });
+
+  it("#4349: starts every live room on the pin's own МСК day, also minutes after a month began", () => {
+    for (const pin of [...COVERAGE_PINS, ...MONTH_BOUNDARY_PINS]) {
+      const { pinned, built } = atPin(pin);
+      const live = built.events.filter((e) => e.state === "live");
+      // The two named rooms and the two volume rooms.
+      expect(live, pin).toHaveLength(4);
+      for (const event of live) {
+        const startsAt = event.startsAt as Date;
+        const label = `${pin} / ${event.slug as string}`;
+        expect(startsAt.getTime(), label).toBeLessThanOrEqual(pinned.getTime());
+        // The МСК day, hence the МСК month: the month view of «сегодня»
+        // holds the room (004 EARS-19).
+        expect(mskDayKey(startsAt), label).toBe(mskDayKey(pinned));
+        expect((event.liveAt as Date).getTime(), label).toBe(
+          startsAt.getTime(),
+        );
       }
     }
   });

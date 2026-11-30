@@ -15,7 +15,8 @@
     "./server": "./src/server/index.ts",
     "./retry": "./src/ui/events-block-retry.tsx",
     "./feed": "./src/ui/events-feed.tsx",
-    "./block": "./src/ui/block.ts"
+    "./block": "./src/ui/block.ts",
+    "./month-grid": "./src/model/month-grid.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

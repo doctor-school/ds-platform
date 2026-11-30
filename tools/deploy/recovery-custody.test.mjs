@@ -51,6 +51,8 @@ test("3662: the verb whitelist — ds-read-entrypoint serves the two recovery ve
     "capabilities",
     "schema",
     "observe",
+    "case",
+    "case-recipient",
     "rehearse",
     "rehearse-restore",
     "rehearsal-status",
@@ -60,7 +62,7 @@ test("3662: the verb whitelist — ds-read-entrypoint serves the two recovery ve
   ]);
   assert.match(
     READ_ENTRYPOINT,
-    /^ {2}capabilities \| schema \| host-state \| recovery-bundle \| recovery-check\) \[\[ \$\{#words\[@\]\} -eq 1 \]\]/m,
+    /^ {2}capabilities \| schema \| host-state \| recovery-bundle \| recovery-check \| case-recipient\) \[\[ \$\{#words\[@\]\} -eq 1 \]\]/m,
   );
   for (const verb of [
     "recovery-bundle",

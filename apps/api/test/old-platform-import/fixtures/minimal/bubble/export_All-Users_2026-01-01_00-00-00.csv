@@ -1,0 +1,3 @@
+unique id,email,firstName,lastName,Creation Date,Modified Date
+1700000000000x000000000000000001,synthetic.one@example.test,Тест,Синтетиков,"Aug 13, 2023 10:00 am","Sep 01, 2023 10:00 am"
+1700000000000x000000000000000002,synthetic.two@example.test,"Имя, с запятой","Фамилия ""в кавычках""","Jan 05, 2024 09:30 pm","Jan 06, 2024 09:30 pm"

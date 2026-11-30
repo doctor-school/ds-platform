@@ -18,6 +18,26 @@ prior_decisions:
   - "Feature 021 — consent purposes `medical-worker-declaration`, `partner-data-sharing`, `marketing-communications`"
   - "Feature 006 — the sponsor presence export `presence:export` (EARS-5)"
   - "Owner and lead decisions on #1825 (В-1…В-10, 2026-11-26 … 2026-11-30) and the lead's technical calls of 2026-11-30 (identity and merge, rows with no e-mail, creation date, consent source, contacts, re-run, runtime)"
+issues:
+  [
+    1825,
+    4358,
+    4359,
+    4360,
+    4361,
+    4362,
+    4363,
+    4364,
+    4365,
+    4366,
+    4367,
+    4368,
+    4369,
+    4370,
+    4371,
+    4373,
+    4374,
+  ]
 lang: en
 ---
 

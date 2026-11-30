@@ -2,8 +2,9 @@ import { z } from "zod";
 
 /**
  * 033 EARS-18, EARS-19 — the `partnership` kind of the application queue: the
- * Academy home's partnership form (033-design «Request kinds», «Import of the
- * interim records»).
+ * public partnership intake, which no page submits to and #4325 retires, and the
+ * imported interim records (033-design «Request kinds», «Import of the interim
+ * records»).
  *
  * The consent is the form's fixed 152-ФЗ tick, not a `@ds/legal-content`
  * document: its purpose and version tag are the ones every interim record

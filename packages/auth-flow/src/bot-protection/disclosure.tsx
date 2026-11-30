@@ -13,8 +13,8 @@ export const SMARTCAPTCHA_NOTICE_URL =
  * under every bot-protected form, drawn exactly where the host config carries a
  * site key (no key — the dev stand — no challenge and no notice). One
  * definition for the auth doors and every other protected intake (033 EARS-7).
- * `tone="on-primary"` is the same notice on the invariant brand surface (the
- * Academy home partnership form, 033 EARS-18): full-strength on-brand ink and an
+ * `tone="on-primary"` is the same notice on an invariant brand surface:
+ * full-strength on-brand ink and an
  * underlined link, since the brand colour no longer marks it as a link.
  */
 export function BotProtectionDisclosure({

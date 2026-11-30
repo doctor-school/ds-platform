@@ -55,8 +55,8 @@ Explicit non-goals (each is a point of failure the owner asked not to add): a te
 
 **Academy partnership failure fixture (#4121).** Each slot also runs the same
 portal image with its BFF rewrite target `api` mapped to the container's own
-loopback (`extra_hosts`), so the partnership form's queue intake fails
-server-side. The fixture carries no credentials or volumes and has its own
+loopback (`extra_hosts`), so the public partnership intake fails server-side.
+No page submits to that intake, and #4325 retires it together with this fixture. The fixture carries no credentials or volumes and has its own
 healthcheck. The static edge route `academy-partnership-unavailable-<slot>`
 uses the staging gate for the guest home, its assets and the one intake POST `/v1/public/applications/partnership` (answered by the fixture portal) and denies all other paths.
 Only stage-main converge can apply a change to this shared edge.

@@ -145,8 +145,30 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const image = w.body.questions!.find((q) => q.format === "image-choice")!;
       const up = await uploadImage(c, image.id, "МРТ коленного сустава");
       expect(up.status, JSON.stringify(up.body)).toBe(200);
-      await publishOpen(c);
+      // #4272 slice 3 removes the publish rule for formats the doctor
+      // storefront does not render yet, and with it this stand-in: until then
+      // the API refuses this lesson's publish (proven below), so the doctor
+      // contract of the formats is exercised on a lesson set published in the
+      // DB — the same row change a lesson publish makes (state + version).
+      const r = await setRules(h, "course", c.courseId, { order: "free" });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect((await publishLesson(c)).status).toBe(409);
+      await h.pool.query(
+        "UPDATE learning_lessons SET state = 'published', version = version + 1 WHERE id = $1",
+        [c.lessonId],
+      );
+      const course = await admin(h, "GET", `/courses/${c.courseId}`);
+      const pc = await admin(h, "POST", `/courses/${c.courseId}/publish`, {
+        ifMatch: course.etag!,
+      });
+      expect(pc.status, JSON.stringify(pc.body)).toBe(200);
       return { c, questions: (await testStep(c)).questions! };
+    };
+    const publishLesson = async (c: BuiltCourse) => {
+      const lesson = await admin(h, "GET", `/lessons/${c.lessonId}`);
+      return admin<Problem>(h, "POST", `/lessons/${c.lessonId}/publish`, {
+        ifMatch: lesson.etag!,
+      });
     };
 
     /** Publish with the order free, so the test opens without the content steps. */
@@ -232,7 +254,32 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const up = await uploadImage(c, qid, "Снимок колена");
       expect(up.status, JSON.stringify(up.body)).toBe(200);
       expect(up.body.questions![0]!.image).toEqual({ alt: "Снимок колена" });
-      await publish(h, c);
+      // The image no longer blocks; the format still does until the storefront
+      // renders it (#4272 slice 3 removes that rule and restores `publish` here).
+      const again = await publishLesson(c);
+      expect(again.status).toBe(409);
+      expect(again.body.errors?.map((e) => e.path)).toEqual([
+        "steps.2.payload.questions.0.format",
+      ]);
+    });
+
+    it("EARS-4: a test holding a format the doctor storefront does not render yet is refused at publish naming each such question, and the lesson stays a draft (#4272 slice 3 removes this rule)", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const w = await writeQuestions(c, MIXED);
+      expect(w.status, JSON.stringify(w.body)).toBe(200);
+      const image = w.body.questions!.find((q) => q.format === "image-choice")!;
+      expect((await uploadImage(c, image.id, "МРТ")).status).toBe(200);
+      const refused = await publishLesson(c);
+      expect(refused.status).toBe(409);
+      expect(refused.body.errorCode).toBe("PUBLISH_REQUIREMENTS_NOT_MET");
+      expect(refused.body.errors?.map((e) => e.path)).toEqual(
+        [1, 2, 3, 4, 5].map((qi) => `steps.2.payload.questions.${qi}.format`),
+      );
+      const lesson = await admin<{ state: string }>(h, "GET", `/lessons/${c.lessonId}`);
+      expect(lesson.body.state).toBe("draft");
+      // Accept: the same lesson with its test rewritten to `choice` only publishes.
+      expect((await writeQuestions(c, [MIXED[0]])).status).toBe(200);
+      expect((await publishLesson(c)).status).toBe(200);
     });
 
     it("EARS-32: the question-media endpoint refuses a question of another format and a non-image file", async () => {

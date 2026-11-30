@@ -14,25 +14,35 @@ import {
 import type {
   CreateLearningStepRequest,
   LearningLessonAdmin,
+  LearningQuestionFormat,
   LearningScopeKind,
   LearningStepAdmin,
   StreamProvider,
+  UpdateLearningStepRequest,
 } from "@ds/schemas";
 
 import { STEP_TYPE_LABEL } from "../ui/learning-ui-copy";
 import {
   ADMIN_COPY as C,
   LESSON_STATE_LABEL,
+  QUESTION_FORMAT_LABEL,
   RULES_COPY as R,
 } from "./admin-copy";
+import { questionErrorsOf, type QuestionErrors } from "./question-editor";
 import {
   isPublishedRefusal,
   isStale,
   publishRefusalItems,
   refusedFieldLines,
 } from "./refusals";
-import { StepFileForm, StepSourceForm, AddStepForm } from "./step-forms";
-import type { LearningAdminTransport } from "./transport";
+import {
+  AddStepForm,
+  QuestionImageForm,
+  StepFileForm,
+  StepSourceForm,
+  TestQuestionsForm,
+} from "./step-forms";
+import { asRefusal, type LearningAdminTransport } from "./transport";
 
 // 024 EARS-28 (slice 1: `video`, `download`, the exit `test`) and EARS-4 — the
 // staff lesson composition screen. Every write names the version the screen
@@ -55,6 +65,19 @@ export interface LessonCompositionScreenProps {
 type Refusal =
   { kind: "publish"; items: string[] } | { kind: "write"; lines: string[] };
 
+/** The format of each question a written test payload carries (none = `choice`). */
+function formatsOf(
+  payload: unknown,
+): (qi: number) => LearningQuestionFormat | null {
+  const questions = (payload as { questions?: { format?: unknown }[] } | null)
+    ?.questions;
+  return (qi) => {
+    const q = Array.isArray(questions) ? questions[qi] : undefined;
+    if (!q) return null;
+    return (q.format as LearningQuestionFormat | undefined) ?? "choice";
+  };
+}
+
 export function LessonCompositionScreen({
   lessonId,
   transport,
@@ -67,6 +90,16 @@ export function LessonCompositionScreen({
   const [threshold, setThreshold] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [questionErrors, setQuestionErrors] = useState<{
+    key: string;
+    errors: QuestionErrors;
+  } | null>(null);
+  const errorsFor = (key: string): QuestionErrors =>
+    questionErrors?.key === key ? questionErrors.errors : {};
+  // The errors are keyed by question position: adding or removing a question
+  // shifts the positions, so the errors no longer name the right question.
+  const clearErrorsOf = (key: string) => () =>
+    setQuestionErrors((current) => (current?.key === key ? null : current));
 
   const load = useCallback(async () => {
     try {
@@ -90,14 +123,20 @@ export function LessonCompositionScreen({
       .catch(() => setThreshold(null));
   }, [lessonId, load, transport]);
 
-  /** Run one write; `next` = the lesson the write answered, or reload. */
+  /**
+   * Run one write; `next` = the lesson the write answered, or reload. A write
+   * of a test's questions names its form (`target`) and the payload it sent,
+   * so a refusal's question field errors land on that form's fields.
+   */
   async function write(
     run: () => Promise<LearningLessonAdmin | unknown>,
     answersLesson = false,
+    target?: { key: string; payload: unknown },
   ): Promise<boolean> {
     if (!lesson) return false;
     setBusy(true);
     setRefusal(null);
+    setQuestionErrors(null);
     try {
       const body = await run();
       if (answersLesson) setLesson(body as LearningLessonAdmin);
@@ -113,7 +152,13 @@ export function LessonCompositionScreen({
         setRefusal({ kind: "write", lines: [C.stale] });
         await load();
       } else {
-        const lines = refusedFieldLines(error);
+        const formatAt = formatsOf(target?.payload);
+        const lines = refusedFieldLines(error, formatAt);
+        if (target)
+          setQuestionErrors({
+            key: target.key,
+            errors: questionErrorsOf(asRefusal(error).fieldErrors ?? [], formatAt),
+          });
         setRefusal({
           kind: "write",
           lines: lines.length > 0 ? lines : [C.failed],
@@ -296,6 +341,25 @@ export function LessonCompositionScreen({
                   transport.setStepMedia(step.id, file, step.version),
                 )
               }
+              questionErrors={errorsFor(step.id)}
+              onQuestionsShift={clearErrorsOf(step.id)}
+              onSaveQuestions={(body) =>
+                write(
+                  () => transport.updateStep(step.id, body, step.version),
+                  false,
+                  { key: step.id, payload: body.payload },
+                )
+              }
+              onQuestionImage={(questionId, file, alt) =>
+                void write(() =>
+                  transport.setQuestionMedia(
+                    questionId,
+                    file,
+                    alt,
+                    step.version,
+                  ),
+                )
+              }
             />
           ))}
         </ol>
@@ -305,8 +369,13 @@ export function LessonCompositionScreen({
         <AddStepForm
           lessonId={lesson.id}
           busy={busy}
+          questionErrors={errorsFor("new")}
+          onQuestionsShift={clearErrorsOf("new")}
           onAdd={(body: CreateLearningStepRequest) =>
-            write(() => transport.createStep(body))
+            write(() => transport.createStep(body), false, {
+              key: "new",
+              payload: body.payload,
+            })
           }
         />
       ) : null}
@@ -327,8 +396,17 @@ function StepRow({
   onRemove,
   onSource,
   onUpload,
+  questionErrors,
+  onQuestionsShift,
+  onSaveQuestions,
+  onQuestionImage,
   rulesHref,
 }: {
+  questionErrors: QuestionErrors;
+  onQuestionsShift: () => void;
+  /** Resolves `true` once the write is saved (the editor then closes). */
+  onSaveQuestions: (body: UpdateLearningStepRequest) => Promise<boolean>;
+  onQuestionImage: (questionId: string, file: File, alt: string) => void;
   rulesHref?: LessonCompositionScreenProps["rulesHref"];
   step: LearningStepAdmin;
   no: number;
@@ -343,6 +421,8 @@ function StepRow({
   onSource: Parameters<typeof StepSourceForm>[0]["onSave"];
   onUpload: (file: File) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const questions = step.type === "test" ? (step.questions ?? []) : [];
   return (
     <li data-testid={`step-row-${no}`}>
       <Card>
@@ -402,6 +482,53 @@ function StepRow({
               <p className="text-sm text-muted-foreground">
                 {C.testLine(step.questions.length, threshold)}
               </p>
+            ) : null}
+            {step.type === "test" && !editing ? (
+              <ol className="flex flex-col gap-3">
+                {questions.map((q, qi) => (
+                  <li key={q.id} className="flex flex-col gap-2">
+                    <p className="min-w-0 break-words text-sm text-foreground">
+                      {C.questionLine(qi + 1, QUESTION_FORMAT_LABEL[q.format], q.text)}
+                    </p>
+                    {q.format === "image-choice" ? (
+                      <QuestionImageForm
+                        question={q}
+                        no={qi + 1}
+                        busy={busy}
+                        editable={editable}
+                        onUpload={(file, alt) => onQuestionImage(q.id, file, alt)}
+                      />
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            {step.type === "test" && editable && !editing ? (
+              <div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={C.editQuestionsLabel(no)}
+                  disabled={busy}
+                  onClick={() => setEditing(true)}
+                >
+                  {C.editQuestions}
+                </Button>
+              </div>
+            ) : null}
+            {step.type === "test" && editable && editing ? (
+              <TestQuestionsForm
+                step={step}
+                busy={busy}
+                questionErrors={questionErrors}
+                onQuestionsShift={onQuestionsShift}
+                onSave={async (body) => {
+                  // Saved: close the editor, so the next edit re-reads the
+                  // saved questions (their new ids) and the image form shows.
+                  if (await onSaveQuestions(body)) setEditing(false);
+                }}
+                onCancel={() => setEditing(false)}
+              />
             ) : null}
             {step.source ? (
               <p className="text-sm text-muted-foreground">

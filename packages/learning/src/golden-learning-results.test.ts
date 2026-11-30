@@ -44,7 +44,7 @@ function courseModel(courseId: string): LearningCourseModel {
         id: m.id!,
         title: m.title,
         lessons: rows.learningLessons
-          .filter((l) => l.moduleId === m.id)
+          .filter((l) => l.moduleId === m.id && l.state === "published")
           .sort((a, b) => a.position - b.position)
           .map((l) => ({
             id: l.id!,

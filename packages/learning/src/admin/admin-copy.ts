@@ -1,5 +1,6 @@
 import type {
   LearningConditionType,
+  LearningQuestionFormat,
   LearningRuleNode,
   LearningScopeKind,
   LearningSettingKey,
@@ -171,6 +172,50 @@ export const FIELD_LABEL: Record<string, string> = {
   clubEventId: "Клуб модуля",
 };
 
+/** 024 EARS-32 — a question format in the staff member's words. */
+export const QUESTION_FORMAT_LABEL: Record<LearningQuestionFormat, string> = {
+  choice: "Один верный ответ",
+  multi: "Несколько верных ответов",
+  statement: "Верно или неверно",
+  order: "Расставить по порядку",
+  match: "Сопоставить пары",
+  "image-choice": "Выбор по картинке",
+};
+
+/**
+ * 024 EARS-32 — what a refused question field needs, by the field the API
+ * names (`payload.questions.<i>.<field>`) and the question's format.
+ */
+export function questionFieldNeed(
+  field: string,
+  format: LearningQuestionFormat | null,
+): string {
+  switch (field) {
+    case "text":
+      return "Текст вопроса — от 1 до 2000 символов";
+    case "context":
+      return "Контекст — до 200 символов";
+    case "correctiveText":
+      return "Пояснение — до 4000 символов";
+    case "options":
+      return format === "multi"
+        ? "От 2 до 10 вариантов без пустых, хотя бы один верный"
+        : "От 2 до 10 вариантов без пустых, ровно один верный";
+    case "statementTrue":
+      return "Отметьте, верно утверждение или нет";
+    case "items":
+      return "От 3 до 10 пунктов, без пустых и повторов";
+    case "pairs":
+      return "От 2 до 10 пар, без пустых частей и повторов слева и справа";
+    case "image":
+      return "Загрузите картинку с описанием";
+    case "format":
+      return "Формат пока не показывается врачам";
+    default:
+      return "Проверьте вопрос";
+  }
+}
+
 export const ADMIN_COPY = {
   back: "К курсу",
   lessonDuration: (min: number) => `Длительность урока: ${min} мин`,
@@ -211,9 +256,51 @@ export const ADMIN_COPY = {
   option: (q: number, o: number) => `Вопрос ${q}, вариант ${o}`,
   optionCorrect: (q: number, o: number) => `Вопрос ${q}, вариант ${o} — верный`,
   correctLegend: (q: number) => `Верный ответ на вопрос ${q}`,
+  correctLegendMulti: (q: number) =>
+    `Верные ответы на вопрос ${q} — отметьте все`,
   addOption: "Добавить вариант",
+  addOptionLabel: (q: number) => `Добавить вариант к вопросу ${q}`,
+  removeOption: (q: number, o: number) => `Убрать вариант ${o} вопроса ${q}`,
   addQuestion: "Добавить вопрос",
   removeQuestion: (q: number) => `Убрать вопрос ${q}`,
+  // 024 EARS-32 — the question formats.
+  questionFormat: (q: number) => `Вопрос ${q}: формат`,
+  questionContext: (q: number) => `Вопрос ${q}: контекст (необязательно)`,
+  questionExplanation: (q: number) =>
+    `Вопрос ${q}: пояснение после ответа (необязательно)`,
+  statementLegend: (q: number) => `Утверждение вопроса ${q}`,
+  statementTrue: "Верно",
+  statementFalse: "Неверно",
+  statementTrueLabel: (q: number) => `Вопрос ${q}: верно`,
+  statementFalseLabel: (q: number) => `Вопрос ${q}: неверно`,
+  orderLegend: (q: number) =>
+    `Пункты вопроса ${q} в верном порядке — врач увидит их перемешанными`,
+  item: (q: number, i: number) => `Вопрос ${q}, пункт ${i}`,
+  itemUp: (q: number, i: number) => `Поднять пункт ${i} вопроса ${q}`,
+  itemDown: (q: number, i: number) => `Опустить пункт ${i} вопроса ${q}`,
+  removeItem: (q: number, i: number) => `Убрать пункт ${i} вопроса ${q}`,
+  addItem: "Добавить пункт",
+  addItemLabel: (q: number) => `Добавить пункт к вопросу ${q}`,
+  matchLegend: (q: number) =>
+    `Пары вопроса ${q} — врач соединит левые части с правыми`,
+  pairLeft: (q: number, p: number) => `Вопрос ${q}, пара ${p} — слева`,
+  pairRight: (q: number, p: number) => `Вопрос ${q}, пара ${p} — справа`,
+  removePair: (q: number, p: number) => `Убрать пару ${p} вопроса ${q}`,
+  addPair: "Добавить пару",
+  addPairLabel: (q: number) => `Добавить пару к вопросу ${q}`,
+  imageAfterSave: "Картинку загрузите после сохранения теста — в списке шагов.",
+  questionLine: (q: number, format: string, text: string) =>
+    `Вопрос ${q} · ${format} · ${text}`,
+  editQuestions: "Изменить вопросы",
+  editQuestionsLabel: (no: number) => `Изменить вопросы шага ${no}`,
+  saveQuestions: "Сохранить вопросы",
+  cancelEdit: "Отмена",
+  imageMissing: "нужна картинка",
+  imageSet: (alt: string) => `Картинка загружена: ${alt}`,
+  imageFile: (q: number) => `Вопрос ${q}: картинка`,
+  imageAlt: (q: number) => `Вопрос ${q}: описание картинки`,
+  imageUpload: "Загрузить картинку",
+  imageUploadLabel: (q: number) => `Загрузить картинку к вопросу ${q}`,
   addStep: "Добавить шаг",
   publish: "Опубликовать урок",
   unpublish: "Снять с публикации",

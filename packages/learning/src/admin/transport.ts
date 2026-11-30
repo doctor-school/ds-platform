@@ -21,6 +21,7 @@ import type {
   UpdateLearningCourseRequest,
   UpdateLearningModuleRequest,
   UpdateLearningSchoolRequest,
+  UpdateLearningStepRequest,
 } from "@ds/schemas";
 
 // 024 design §1 `./admin` — the port the staff screens call. The admin host
@@ -108,6 +109,22 @@ export interface LearningAdminTransport {
   setStepMedia(
     stepId: string,
     file: File,
+    version: number,
+  ): Promise<LearningStepAdmin>;
+  /** `PATCH …/steps/{id}` — a step's title, duration or payload (a test's questions). */
+  updateStep(
+    stepId: string,
+    body: UpdateLearningStepRequest,
+    version: number,
+  ): Promise<LearningStepAdmin>;
+  /**
+   * `PUT …/questions/{id}/media` — an image-choice question's image: multipart,
+   * a `file` and an `alt` part, under the test step's version (EARS-32).
+   */
+  setQuestionMedia(
+    questionId: string,
+    file: File,
+    alt: string,
     version: number,
   ): Promise<LearningStepAdmin>;
   removeStep(stepId: string, version: number): Promise<LearningStepAdmin>;

@@ -313,8 +313,9 @@ export function buildGoldenLearningResults(
       .sort((a, b) => a.position - b.position)
       .map((m) => ({
         id: m.id!,
+        // A draft lesson is not on a doctor's path: no status row is written for it.
         lessons: rows.learningLessons
-          .filter((l) => l.moduleId === m.id)
+          .filter((l) => l.moduleId === m.id && l.state === "published")
           .sort((a, b) => a.position - b.position)
           .map((l) => ({
             id: l.id!,

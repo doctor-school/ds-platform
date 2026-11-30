@@ -263,7 +263,7 @@ erDiagram
     audit_ledger {
       string event "ADR-0001 design §7.3 <class>.<event>"
       uuid actor
-      string ip "PD-masked per ADR-0001 §7"
+      string ip24 "masked network (IPv4 /24, IPv6 /48), never the full IP"
       string ua
       timestamptz at
     }

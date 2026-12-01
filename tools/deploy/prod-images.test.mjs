@@ -246,6 +246,7 @@ D='${p("")}'
 sudo() {
   shift
   case "$1 $2" in
+    "ps -a") : ;;
     "images --format") cat "$D/images" ;;
     "images --digests") cat "$D/digests" ;;
     "images ds-"*) : ;;
@@ -257,6 +258,58 @@ ${retentionScript(3)}`,
     });
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(readFileSync(p("log"), "utf8").trim().split("\n"), [`rmi ${IMAGE_REGISTRY}/api@sha256:orphan`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("4383: retention never untags an image a container references, whatever its CreatedAt order", () => {
+  const dir = mkdtempSync(join(tmpdir(), "prod-retention-"));
+  const p = (name) => join(dir, name).replaceAll("\\", "/");
+  // ds-admin unchanged across four SHAs: the live SHA's tag shares the image of
+  // older SHAs, so its CreatedAt is the oldest and it sorts outside the newest 3.
+  // `docker rmi <repo>:<tag>` on an image other tags share only untags it — the
+  // container keeps running, and the next compose recreate has to pull.
+  const LIVE = "c".repeat(40);
+  writeFileSync(
+    p("admin"),
+    [
+      `2026-12-01 10:00:00 +0000 UTC\t${"d".repeat(40)}`,
+      `2026-11-30 10:00:00 +0000 UTC\t${"e".repeat(40)}`,
+      `2026-11-29 10:00:00 +0000 UTC\t${"f".repeat(40)}`,
+      `2026-11-20 10:00:00 +0000 UTC\t${LIVE}`,
+      `2026-11-19 10:00:00 +0000 UTC\t${"a".repeat(40)}`,
+      "2026-11-01 10:00:00 +0000 UTC\tlocal",
+    ].join("\n") + "\n",
+  );
+  // Every container of the stack, running or stopped, by the image reference it was created from.
+  writeFileSync(p("containers"), `ds-api:${LIVE}\nds-admin:${LIVE}\nds-login:${LIVE}\ncaddy:2\n`);
+  writeFileSync(p("log"), "");
+  try {
+    const result = spawnSync(BASH, ["--noprofile", "--norc", "-s"], {
+      encoding: "utf8",
+      timeout: 60_000,
+      input: `
+set -euo pipefail
+D='${p("")}'
+sudo() {
+  shift
+  case "$1 $2" in
+    "ps -a") cat "$D/containers" ;;
+    "images ds-admin") cat "$D/admin" ;;
+    "images ds-"*) : ;;
+    "images --format") : ;;
+    "images --digests") : ;;
+    "rmi "*) echo "rmi $2" >> "$D/log" ;;
+    *) echo "unexpected docker command: $*" >&2; return 1 ;;
+  esac
+}
+${retentionScript(3)}`,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const removed = readFileSync(p("log"), "utf8").trim().split("\n");
+    assert.ok(!removed.includes(`rmi ds-admin:${LIVE}`), "the live SHA's tag is kept");
+    assert.deepEqual(removed, [`rmi ds-admin:${"a".repeat(40)}`]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

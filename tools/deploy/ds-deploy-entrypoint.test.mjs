@@ -2327,7 +2327,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.ok(existsSync(pending()) && !existsSync(applied()));
     assert.match(log("ds-release"), new RegExp(`check prod\nds-release-called release prod ${SHA} api-secret \\S+\n$`));
     const script = readFileSync(join(dir, "step.sh"), "utf8");
-    assert.match(script, /docker compose up -d --force-recreate --wait --wait-timeout 300/);
+    assert.match(script, /docker compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 300/);
     assert.match(script, /\/v1\/health/);
   });
 
@@ -2443,7 +2443,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(statSync(composeEnv()).mode & 0o777, 0o644);
     for (const f of [apiStaged(), composeStaged(), apiBackup(), composeBackup()]) assert.ok(!existsSync(f), f);
     const calls = log("docker").trim().split("\n");
-    assert.equal(calls[0], "docker compose up -d --force-recreate --wait --wait-timeout 300");
+    assert.equal(calls[0], "docker compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 300");
     assert.ok(
       calls.some((l) => l.startsWith("docker exec ds-api-prod-api-1 node -e ") && l.includes("/v1/health") && l.includes(SHA)),
       calls.join("\n"),

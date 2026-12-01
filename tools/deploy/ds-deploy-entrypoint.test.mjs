@@ -6,7 +6,7 @@
 // and the report upload are exercised end to end.
 // Needs bash, python3, find and install — CI Linux; skipped on Windows and where absent.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
 import {
   chmodSync,
@@ -3824,12 +3824,14 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
   const REFUSED = "7 000 0.000000 0.000000";
   const ARCHIVER_OK = "42|0|2026-11-17T18:59:01Z||";
   const DRILL_KILL_SH = readFileSync(ENTRYPOINT, "utf8").match(/^DRILL_KILL_SH='([^']*)'$/m)?.[1];
-  const drillBox = ({ curl = [REACHABLE, REFUSED, REACHABLE], archiver = [ARCHIVER_OK], killed = 1, tunnel = true } = {}) => {
+  const DRILL_BACKUP_SH = readFileSync(ENTRYPOINT, "utf8").match(/^DRILL_BACKUP_SH='([^']*)'$/m)?.[1];
+  const drillBox = ({ curl = [REACHABLE, REFUSED, REACHABLE], archiver = [ARCHIVER_OK], killed = 1, tunnel = true, backups = "0" } = {}) => {
     tunnelBox();
     if (tunnel) writeFileSync(join(dir, "tunnel-ip"), "172.30.0.5\n");
     writeFileSync(join(dir, `seq.curl.${IDRIVE}`), `${curl.join("\n")}\n`);
     writeFileSync(join(dir, "seq.psql"), `${archiver.join("\n")}\n`);
     writeFileSync(join(dir, "kill-count"), `${killed}\n`);
+    writeFileSync(join(dir, "backup-count"), `${backups}\n`);
     const next =
       'next() { local f=$STUB_DIR/seq.$1 n; n=$(cat "$f.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" >"$f.n"; ' +
       'sed -n "${n}p" "$f" | grep . || tail -n 1 "$f"; }';
@@ -3848,6 +3850,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       '  *" pgbackrest version "*) echo "pgBackRest 2.60.0" ;;',
       '  " inspect --format "*) [[ -f $STUB_DIR/tunnel-ip ]] || exit 1; cat "$STUB_DIR/tunnel-ip" ;;',
       '  " exec ds-data-prod-repo2-tunnel-1 sh -c "*) cat "$STUB_DIR/kill-count" ;;',
+      '  " compose exec -T pgbackrest sh -c "*) cat "$STUB_DIR/backup-count" ;;',
       '  " logs --timestamps --since "*)',
       '    echo "2026-12-01T12:00:09.500000000Z planted-noise from the tunnel"',
       '    echo "2026-12-01T12:00:10.123456789Z repo2-tunnel: ssh exited 255; reconnecting in 10 s" ;;',
@@ -3903,6 +3906,8 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     // One kill, of the ssh client inside the container; the container itself is never touched.
     const docker = dockerLines();
     assert.deepEqual(docker.filter((l) => l.startsWith("exec ")), [`exec ds-data-prod-repo2-tunnel-1 sh -c ${DRILL_KILL_SH}`]);
+    const backupAt = docker.indexOf(`compose exec -T pgbackrest sh -c ${DRILL_BACKUP_SH}`);
+    assert.ok(backupAt >= 0 && backupAt < docker.indexOf(`exec ds-data-prod-repo2-tunnel-1 sh -c ${DRILL_KILL_SH}`), "the backup check runs before the kill");
     assert.deepEqual(docker.filter((l) => /^(stop|kill|restart|rm|start|compose (stop|kill|restart|down|up|rm))\b/.test(l)), []);
     assert.equal(docker.filter((l) => /^logs --timestamps --since \d+ ds-data-prod-repo2-tunnel-1$/.test(l)).length, 1);
     // The probe is host-state's: repo2 through the tunnel, the first probe before the kill.
@@ -3960,6 +3965,54 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       assert.deepEqual(dockerLines().filter((l) => l.startsWith("exec ")), []);
     });
   }
+
+  for (const [label, backups, reason] of [
+    ["a repo2 offsite backup runs in the sidecar", "1", "a repo2 backup is running"],
+    ["the sidecar's backup check does not answer", "", "the read failed"],
+  ]) {
+    it(`4413: repo2-tunnel-drill refuses (exit 1, ${reason}) when ${label}; nothing is killed`, () => {
+      drillBox({ backups });
+      const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(r.stderr, `ds-read-entrypoint: ${reason}\n`);
+      assert.equal(r.stdout.length, 0);
+      assert.deepEqual(dockerLines().filter((l) => l.startsWith("exec ")), []);
+    });
+  }
+
+  it("4413: the drill's backup check counts the running backup.sh offsite jobs that back up repo2, and nothing else", async () => {
+    assert.ok(DRILL_BACKUP_SH, "the entrypoint defines DRILL_BACKUP_SH");
+    assert.doesNotMatch(DRILL_BACKUP_SH, /kill|flock|pgbackrest /, "read-only: never takes pgBackRest's lock");
+    // Real processes whose command line is the cron job's (bash keeps running: `; :`).
+    const job = async (...args) => {
+      const c = spawn("bash", ["-c", "sleep 30; :", "/usr/local/bin/backup.sh", ...args], { stdio: "ignore" });
+      for (let i = 0; i < 200; i++) {
+        const cmd = existsSync(`/proc/${c.pid}/cmdline`) ? readFileSync(`/proc/${c.pid}/cmdline`, "utf8") : "";
+        if (cmd.includes("backup.sh")) return c;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      c.kill();
+      throw new Error("the job did not start");
+    };
+    const count = () => spawnSync("sh", ["-c", DRILL_BACKUP_SH], { encoding: "utf8" }).stdout;
+    assert.equal(count(), "0\n");
+    for (const [args, expected] of [
+      [["full", "offsite"], "1\n"],
+      [["incr", "offsite"], "1\n"],
+      [["full", "offsite", "2"], "1\n"],
+      [["full", "offsite", "3", "2"], "1\n"],
+      [["full", "offsite", "3"], "0\n"],
+      [["full"], "0\n"],
+      [["incr"], "0\n"],
+    ]) {
+      const c = await job(...args);
+      try {
+        assert.equal(count(), expected, args.join(" "));
+      } finally {
+        c.kill();
+      }
+    }
+  });
 
   it("4413: repo2-tunnel-drill refuses (exit 1) while a release step runs on either box, before any probe", () => {
     drillBox();

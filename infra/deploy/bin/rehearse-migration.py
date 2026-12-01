@@ -114,6 +114,7 @@ READ_REASONS = (
     "the offsite repo is off",
     "the repo2 tunnel is down",
     "repo2 is not reachable",
+    "a repo2 backup is running",
     "the read failed",
 )
 # The run's own reasons in a report beside them (never a row value).

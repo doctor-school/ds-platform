@@ -1153,7 +1153,11 @@ create-access-key` on the operator's workstation, as above. The values never ent
      fails by a fixed reason, never by a direct write; repo1's copy stands.
    - **The drop drill** (#4413). `gh workflow run prod-observe.yml --ref main -f verb=repo2-tunnel-drill`,
      then `pnpm prod:read <run-id>`, proves the reconnect loop key-free. Refused while
-     a release step runs on either box, and unless repo2's probe reads `reachable`, it
+     a release step runs on either box, while a repo2 offsite backup runs in the
+     sidecar (`a repo2 backup is running`: the cron's 04:30 MSK `backup.sh full|incr
+offsite` or the rotation's first full reaches IDrive only through the tunnel, so
+     a drop would fail it — on a Sunday, the week's repo2 full), and unless repo2's
+     probe reads `reachable`, it
      sends `TERM` to the `ssh` child inside `ds-data-prod-repo2-tunnel-1` (never the
      container, never `tunnel.sh`), then probes every 2 s until repo2 leaves
      `reachable` and comes back, bounded at 480 s (the first reconnect is due after
@@ -1163,8 +1167,8 @@ create-access-key` on the operator's workstation, as above. The values never ent
      line, reachable again) and `pg_stat_archiver.failed_count` before and after;
      the verdict is `PASS` only when repo2 came back within the bound, the reconnect
      line was logged and the count did not grow (repo1's archive-push never noticed).
-     `prod-observe` prints the verdict word only and fails on `FAIL`. A drop also
-     costs repo2's pusher one retry from its spool; a restore from repo2 alone
+     `prod-observe` prints the verdict word only and fails on `FAIL`. With no
+     backup in flight, a drop costs repo2's WAL pusher one retry from its spool; a restore from repo2 alone
      (`verb=rehearse-restore -f repo=2`, RECOVERY.md §3.6) then shows the archive whole.
 
    **Bundle the irreplaceable keys** before you leave this step, and again after any

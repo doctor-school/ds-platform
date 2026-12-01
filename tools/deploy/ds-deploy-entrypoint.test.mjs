@@ -2866,7 +2866,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     readBoxes({ cert: false });
     const r = readRun("capabilities");
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(String(r.stdout)), { role: "prod", mode: "read", verbs: ["capabilities", "schema", "observe", "case", "case-recipient", "rehearse", "rehearse-restore", "rehearsal-status", "release-journal", "host-state", "recovery-bundle", "recovery-check"] });
+    assert.deepEqual(JSON.parse(String(r.stdout)), { role: "prod", mode: "read", verbs: ["capabilities", "schema", "observe", "case", "case-recipient", "sql", "rehearse", "rehearse-restore", "rehearsal-status", "release-journal", "host-state", "recovery-bundle", "recovery-check"] });
     assert.match(log("logger"), /auth\.info accepted: capabilities/);
   });
 
@@ -4559,10 +4559,12 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       refused(`\\copy (SELECT 1) TO '${marker}'`, "42601");
       assert.ok(!existsSync(marker), "no meta-command ran");
       // Writes: a bare write is no subquery; a data-modifying CTE must be top level; the
-      // read-only transaction refuses a lock and cannot be lowered after the box's check.
+      // privileges refuse a row lock; the read-only transaction cannot be lowered after the
+      // box's check.
       refused("DELETE FROM agent_ro.users", "42601");
       refused("WITH d AS (DELETE FROM agent_ro.users RETURNING id) SELECT * FROM d", "0A000");
-      refused("SELECT id FROM agent_ro.users FOR UPDATE", "25006");
+      // A row lock needs UPDATE, which agent_ro lacks: the privilege check refuses it first.
+      refused("SELECT id FROM agent_ro.users FOR UPDATE", "42501");
       refused("SELECT set_config('transaction_read_only', 'off', false)", "25001");
       assert.equal(psql("ds_prod", "SELECT count(*) FROM public.users"), "2\n");
       // Ceilings: 1000 rows, then 1 MiB of rows, each cut with truncated:true.

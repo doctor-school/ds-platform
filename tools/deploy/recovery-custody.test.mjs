@@ -53,6 +53,7 @@ test("3662: the verb whitelist — ds-read-entrypoint serves the two recovery ve
     "observe",
     "case",
     "case-recipient",
+    "sql",
     "rehearse",
     "rehearse-restore",
     "rehearsal-status",

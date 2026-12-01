@@ -69,6 +69,9 @@ function sandbox(t, { hangOffsite = false } = {}) {
     chmodSync(join(dir, name), 0o755);
   };
   const seen = `$( [[ -e '${marker}' ]] && echo marker || echo no-marker )`;
+  // A second probe, its own log: whether repo1's start-up marker exists at each call.
+  const repo1Log = join(root, "repo1-calls.log");
+  const seenRepo1 = `$( [[ -e '${repo1Marker}' ]] && echo repo1-marker || echo no-repo1-marker )`;
   // Siblings the scripts call by their own directory.
   stub(bin, "pgbackrest-offsite.sh", "exit 0");
   stub(bin, "gosu", 'shift; exec "$@"');
@@ -76,13 +79,19 @@ function sandbox(t, { hangOffsite = false } = {}) {
     bin,
     "pgbackrest-repo.sh",
     `echo "repo$1 \${*:2} ${seen}" >> '${log}'\n` +
+      `echo "repo$1 \${*:2} ${seenRepo1}" >> '${repo1Log}'\n` +
       `if [[ $1 == 3 && $2 == stanza-create ]]; then\n` +
       `  while [[ -e '${hang}' ]]; do sleep 0.1; done\n  exit 1\nfi\nexit 0`,
   );
   // PATH commands.
   stub(stubs, "gosu", 'shift; exec "$@"');
   stub(stubs, "pg_isready", "exit 0");
-  stub(stubs, "pgbackrest", `echo "pgbackrest $* ${seen}" >> '${log}'`);
+  stub(
+    stubs,
+    "pgbackrest",
+    `echo "pgbackrest $* ${seen}" >> '${log}'\n` +
+      `echo "pgbackrest $* ${seenRepo1}" >> '${repo1Log}'`,
+  );
   stub(stubs, "cron", `echo "cron $* ${seen}" >> '${log}'`);
   const offsite = join(root, "offsite");
   mkdirSync(join(offsite, "repo3"), { recursive: true });
@@ -96,9 +105,11 @@ function sandbox(t, { hangOffsite = false } = {}) {
     DS_PGBACKREST_ENV_FILE: join(root, "etc", "pgbackrest.env"),
     DS_PGBACKREST_OFFSITE_DIR: offsite,
   };
-  const calls = () =>
-    existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
-  return { bin, env, marker, repo1Marker, hang, calls };
+  const lines = (f) =>
+    existsSync(f) ? readFileSync(f, "utf8").trim().split("\n") : [];
+  const calls = () => lines(log);
+  const repo1Calls = () => lines(repo1Log);
+  return { bin, env, marker, repo1Marker, hang, calls, repo1Calls };
 }
 
 /** Runs a sidecar script; resolves with its exit status and stderr. */
@@ -257,7 +268,8 @@ test(
     assert.equal((await offsite.done).status, 0);
     await verdict.done;
     const after = calls().slice(before);
-    assert.equal(after[0], "cron -f marker");
+    // The waiters poll once a second, so one may log before cron's stub does.
+    assert.ok(after.includes("cron -f marker"), after.join("\n"));
     assert.ok(
       after.includes("repo3 --type=full backup marker"),
       after.join("\n"),
@@ -266,6 +278,21 @@ test(
       after.includes("pgbackrest --stanza=ds stanza-create marker"),
       after.join("\n"),
     );
+  },
+);
+
+test(
+  "4347: entrypoint.sh writes the repo1 marker only after repo1's stanza-create and check",
+  { skip: SKIP },
+  async (t) => {
+    const { bin, env, repo1Calls } = sandbox(t);
+    const { status } = await run(join(bin, "entrypoint.sh"), [], env).done;
+    assert.equal(status, 0);
+    assert.deepEqual(repo1Calls(), [
+      "pgbackrest --stanza=ds stanza-create no-repo1-marker",
+      "pgbackrest --stanza=ds check no-repo1-marker",
+      "repo3 stanza-create repo1-marker",
+    ]);
   },
 );
 

@@ -199,7 +199,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ["statement", {}, "statementTrue"],
       ["order", { items: ["А", "Б", "А"] }, "items"],
       ["order", { items: ["А", "Б"] }, "items"],
-      ["match", { pairs: [{ left: "А", right: "1" }, { left: "Б", right: "1" }] }, "pairs"],
+      [
+        "match",
+        { pairs: [{ left: "А", right: "1" }, { left: "Б", right: "1" }, { left: "В", right: "3" }] },
+        "pairs",
+      ],
+      ["match", { pairs: [{ left: "А", right: "1" }, { left: "Б", right: "2" }] }, "pairs"],
     ])(
       "EARS-32: a %s question with a defect is refused naming %o and nothing changes",
       async (format, defect, field) => {

@@ -206,7 +206,7 @@ export function questionFieldNeed(
     case "items":
       return "От 3 до 10 пунктов, без пустых и повторов";
     case "pairs":
-      return "От 2 до 10 пар, без пустых частей и повторов слева и справа";
+      return "От 3 до 10 пар, без пустых частей и повторов слева и справа";
     case "image":
       return "Загрузите картинку с описанием";
     case "format":

@@ -153,17 +153,33 @@ describe("024 EARS-32: the question-format catalog", () => {
     ).toContain("items");
   });
 
-  it("024 EARS-32: match takes 2…10 pairs with distinct lefts and distinct rights", () => {
+  it("024 EARS-32: match takes 3…10 pairs with distinct lefts and distinct rights", () => {
+    const pair = (left: string, right: string) => ({ left, right });
+    const pairs = (n: number) => Array.from({ length: n }, (_, i) => pair(`Л${i}`, `П${i}`));
+    expect(issuesOf({ format: "match", text: "С", pairs: pairs(3) })).toEqual([]);
+    expect(issuesOf({ format: "match", text: "С", pairs: pairs(10) })).toEqual([]);
+    expect(issuesOf({ format: "match", text: "С", pairs: pairs(11) })).toContain("pairs");
+    expect(issuesOf({ format: "match", text: "С", pairs: [pair("А", "1")] })).toContain("pairs");
+    expect(
+      issuesOf({
+        format: "match",
+        text: "С",
+        pairs: [pair("А", "1"), pair("Б", "1"), pair("В", "3")],
+      }),
+    ).toContain("pairs");
+    expect(
+      issuesOf({
+        format: "match",
+        text: "С",
+        pairs: [pair("А", "1"), pair("А", "2"), pair("В", "3")],
+      }),
+    ).toContain("pairs");
+  });
+
+  it("024 EARS-32: a 2-pair match is refused with a field error on pairs — its served swap would give the answer away", () => {
     const pair = (left: string, right: string) => ({ left, right });
     expect(
       issuesOf({ format: "match", text: "С", pairs: [pair("А", "1"), pair("Б", "2")] }),
-    ).toEqual([]);
-    expect(issuesOf({ format: "match", text: "С", pairs: [pair("А", "1")] })).toContain("pairs");
-    expect(
-      issuesOf({ format: "match", text: "С", pairs: [pair("А", "1"), pair("Б", "1")] }),
-    ).toContain("pairs");
-    expect(
-      issuesOf({ format: "match", text: "С", pairs: [pair("А", "1"), pair("А", "2")] }),
     ).toContain("pairs");
   });
 

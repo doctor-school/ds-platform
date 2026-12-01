@@ -106,7 +106,7 @@ describe("question editor", () => {
     change("Вопрос 4, пункт 2", "Сила");
     change("Вопрос 4, пункт 3", "Объём движений");
     click("Поднять пункт 3 вопроса 4");
-    // 5 — match: two pairs.
+    // 5 — match: three pairs.
     click("Добавить вопрос");
     change("Вопрос 5: формат", "match");
     change("Вопрос 5", "Тест и структура");
@@ -114,6 +114,8 @@ describe("question editor", () => {
     change("Вопрос 5, пара 1 — справа", "ПКС");
     change("Вопрос 5, пара 2 — слева", "Мак-Мюррей");
     change("Вопрос 5, пара 2 — справа", "Мениск");
+    change("Вопрос 5, пара 3 — слева", "Вальгус-тест");
+    change("Вопрос 5, пара 3 — справа", "МКС");
     // 6 — image-choice: the image comes after the save.
     click("Добавить вопрос");
     change("Вопрос 6: формат", "image-choice");
@@ -163,6 +165,7 @@ describe("question editor", () => {
           pairs: [
             { left: "Лахман", right: "ПКС" },
             { left: "Мак-Мюррей", right: "Мениск" },
+            { left: "Вальгус-тест", right: "МКС" },
           ],
         },
         {
@@ -177,7 +180,7 @@ describe("question editor", () => {
     });
   });
 
-  it("024 EARS-32: order keeps 3…10 items and match 2…10 pairs — removal stops at the floor, adding at the ceiling", async () => {
+  it("024 EARS-32: order keeps 3…10 items and match 3…10 pairs — removal stops at the floor, adding at the ceiling", async () => {
     mount();
     await startTest();
     change("Вопрос 1: формат", "order");
@@ -191,7 +194,7 @@ describe("question editor", () => {
     click("Убрать пункт 10 вопроса 1", q);
     expect(within(q).getAllByLabelText(/^Вопрос 1, пункт \d+$/)).toHaveLength(9);
     change("Вопрос 1: формат", "match");
-    expect(within(q).getAllByLabelText(/^Вопрос 1, пара \d+ — слева$/)).toHaveLength(2);
+    expect(within(q).getAllByLabelText(/^Вопрос 1, пара \d+ — слева$/)).toHaveLength(3);
     expect(within(q).queryByRole("button", { name: /Убрать пару/ })).toBeNull();
   });
 

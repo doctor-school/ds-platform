@@ -32,7 +32,7 @@ import {
 const MAX_PARTS = 10;
 const MIN_OPTIONS = 2;
 const MIN_ITEMS = 3;
-const MIN_PAIRS = 2;
+const MIN_PAIRS = 3;
 
 export interface QuestionDraft {
   /** The live question this draft rewrites (an image-choice keeps its image). */
@@ -59,6 +59,7 @@ export const emptyQuestion = (): QuestionDraft => ({
   statementTrue: null,
   items: ["", "", ""],
   pairs: [
+    { left: "", right: "" },
     { left: "", right: "" },
     { left: "", right: "" },
   ],

@@ -301,7 +301,7 @@ describe("024 learning model", () => {
           { format: "multi", text: "?", options: [{ text: "a", correct: true }, { text: "b", correct: true }, { text: "c", correct: false }] },
           { format: "statement", text: "Верно?", statementTrue: true },
           { format: "order", text: "?", items: ["a", "b", "c"] },
-          { format: "match", text: "?", pairs: [{ left: "a", right: "1" }, { left: "b", right: "2" }] },
+          { format: "match", text: "?", pairs: [{ left: "a", right: "1" }, { left: "b", right: "2" }, { left: "c", right: "3" }] },
         ]),
         withMedia, withMedia,
       ),

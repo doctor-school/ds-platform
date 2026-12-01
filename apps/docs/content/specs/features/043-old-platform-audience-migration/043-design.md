@@ -87,7 +87,7 @@ sequenceDiagram
 
 `Modified Date` of a folded person is the maximum over its rows; it is what EARS-13 compares on the next run.
 
-`Modified Date` is `@dateChanged` in `WebUser` (Directual writes `EEE MMM dd HH:mm:ss UTC yyyy`) and `Modified Date` in Bubble (`MMM d, yyyy h:mm am|pm`, read as UTC); a value outside its format orders after every dated row. When step 3 finds several Bubble users with the row's key, the row joins the most recently modified one; step 5 folds those users anyway. The shared fields the per-field rule runs over are the `WebUser` / Bubble pairs of §4, held in code next to the join (`JOINED_FIELDS`).
+`Modified Date` is `@dateChanged` in `WebUser` (Directual writes `EEE MMM dd HH:mm:ss UTC yyyy`) and `Modified Date` in Bubble (`MMM d, yyyy h:mm am|pm`, read as UTC); a value outside its format orders after every dated row. When step 3 finds several Bubble users with the row's key, the row joins the most recently modified one; step 6 folds those users anyway. The shared fields the per-field rule runs over are the `WebUser` / Bubble pairs of §4, held in code next to the join (`JOINED_FIELDS`).
 
 ## 4. Field map and schema additions
 

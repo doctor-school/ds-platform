@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { adaptDoctorEventsFeed } from "../adapters";
+import { adaptDoctorEventsFeed, adaptPublicEventListing } from "../adapters";
 import type { EventsStorefrontHostConfig } from "../host-config";
 import type { EventsFeedCard, EventsFeedPage } from "../model/feed";
 
@@ -382,5 +382,62 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
     });
     expect(shownTitles()).toHaveLength(3);
     expect(await screen.findByText("Последние эфиры")).toBeInTheDocument();
+  });
+});
+
+const ACADEMY: EventsStorefrontHostConfig = {
+  filterSet: "academy",
+  contentSet: {
+    feedPath: "/v1/public/events",
+    tenseParam: "timeframe",
+    livePath: "/v1/public/events/live",
+    myEventsPath: "/v1/me/events",
+    monthPath: "/v1/public/events",
+    countsPath: "/v1/public/events/month-counts",
+    adapt: adaptPublicEventListing,
+  },
+  headerCopy: { title: "Расписание эфиров", subline: "Эфиры" },
+  copy: { eventNoun: { one: "эфир", few: "эфира", many: "эфиров" } },
+  routes: {
+    listing: "/webinars",
+    eventPage: "/webinars",
+    login: "/login",
+    accountEvents: "/account/events",
+  },
+};
+
+describe("EventsFeed on the Academy home (029 EARS-7, #4411)", () => {
+  it("029 EARS-7: with no upcoming эфир the Academy home shows the latest three ended эфиры, newest first, under «Последние эфиры» with «Все события» to /webinars", async () => {
+    readsByTense({
+      upcoming: { ok: true, value: EMPTY },
+      past: { ok: true, value: PAST },
+    });
+    const mount = (await EventsFeed({
+      config: ACADEMY,
+      limit: 3,
+      retry: hostAction(),
+      heading: HEADING,
+    })) as ReactElement<{ children: ReactElement }>;
+    const block = mount.props.children as ReactElement<
+      Parameters<typeof NearestEventsSection>[0]
+    >;
+    render(<>{await NearestEventsSection(block.props)}</>);
+    expect(mocks.fetchEventsFeed).toHaveBeenLastCalledWith(
+      ACADEMY,
+      { tense: "past" },
+      expect.anything(),
+    );
+    expect(shownTitles()).toEqual([
+      "Разбор прошедший 1",
+      "Разбор прошедший 2",
+      "Разбор прошедший 3",
+    ]);
+    expect(screen.getByTestId("home-heading")).toHaveTextContent(
+      "Последние эфиры",
+    );
+    expect(screen.getByTestId("events-feed-show-more")).toHaveAttribute(
+      "href",
+      "/webinars",
+    );
   });
 });

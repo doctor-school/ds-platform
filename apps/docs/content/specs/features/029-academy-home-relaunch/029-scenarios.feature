@@ -32,7 +32,7 @@ Feature: 029 — Academy home relaunch after the narrowing to backstage
     When the guest returns and taps "Все события"
     Then the guest is on "/webinars"
 
-  @EARS-7
+  @EARS-7 @rule @proof:unit
   Scenario: With no upcoming эфир the home shows the latest ended ones
     Given the Academy has no upcoming эфир and at least one ended эфир
     When a guest opens the Academy home

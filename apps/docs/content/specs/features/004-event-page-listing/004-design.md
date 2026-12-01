@@ -85,7 +85,7 @@ stateDiagram-v2
 | `ended`     | full public page, **ended** render, no CTA    | no                             |
 | `archived`  | public **"в архиве" notice**, no CTA (EARS-5) | no                             |
 
-`draft` and `archived` are the two non-page states, and they differ deliberately: a draft was never distributed, so it is indistinguishable from a bad id (no information leak); an archived event **was** distributed (a sponsor link is in the wild), so it degrades to a readable notice rather than a dead 404 (owner decision, variant «а»).
+`draft` and `archived` are the two non-page states, and they differ deliberately: a draft was never distributed, so it is indistinguishable from a bad id (no information leak); an archived event **was** distributed (a sponsor link is in the wild), so it degrades to a readable notice rather than a dead 404 (owner decision, variant «а»). **[Amended 2026-12-01 ([#4412](https://github.com/doctor-school/ds-platform/issues/4412), [#1814](https://github.com/doctor-school/ds-platform/issues/1814)) — the `published → archived` «cancelled/never-aired» edge above was never built; a cancelled event is the state `cancelled`. Corrected diagram and visibility rows: «Amendment — 2026-12-01» below.]**
 
 ## 3. Read model & publish-safe projection
 
@@ -211,3 +211,39 @@ Each seam is a **tracked** dependency, not a silent stub (AGENTS.md §6 F-22; wi
 - **API read side (Vitest e2e + unit, `apps/api`):** the projection (EARS-1, EARS-2, EARS-10), visibility policy (EARS-5, EARS-6, EARS-7), ordering, and the month reads — month-range incl. past events + per-month counts (EARS-15, EARS-16) — against dev-stand Postgres, `skipIf(!DATABASE_URL)`.
 - **Portal browser E2E (Playwright, `apps/portal`):** the required user-journey deliverable (requirements Verification, `all` row) — direct-link read, listing→card→page navigation, the four lifecycle renders, the «Неделя / Месяц» round-trip + month paging/picker (EARS-17, EARS-18), empty-state, МСК-no-drift, canvas fidelity at both breakpoints × both themes, and the axe accessibility scan of the month view + switcher (`playwright-axe` BLOCK guard). Owned + tracked by the 004 portal-integration + E2E child Issue (`open-ears-issues` step 3a), never a bare footnote. **[Amended 2026-10-02 ([#2537](https://github.com/doctor-school/ds-platform/issues/2537)) — online and hybrid events show the time in the viewer's timezone with an explicit zone label; offline events, emails/SMS and admin entry keep МСК. The canonical rule is 004 EARS-12 read under [004 «Amendment — 2026-10-02»](./004-requirements-en.md).]**
 - **Fidelity (EARS-14):** eyes-on full-page screenshots, both breakpoints × both themes, verified element-by-element against the vendored canvases before Stage-B (AGENTS.md §6 canvas-derived-UI rule); token-lint green (no arbitrary Tailwind).
+
+## Amendment — 2026-12-01 — the cancelled state on the public read side ([#4412](https://github.com/doctor-school/ds-platform/issues/4412), [#1814](https://github.com/doctor-school/ds-platform/issues/1814))
+
+Read with 004 requirements «Amendment — 2026-12-01», EARS-20 and EARS-21. The public read side is live in production, so this is recorded as an amendment; §2's diagram and table are read under it. The state is 007's ([`007-design.md`](../007-event-admin-minimal/007-design.md) → «Amendment — 2026-12-01»); the event page's cancelled render is 020's ([`020-design.md`](../020-event-page-two-storefronts/020-design.md) → «Amendment — 2026-12-01»).
+
+**Corrected diagram.** The `published → archived` edge «cancelled/never-aired» in §2 was never defined by 007 EARS-7 and never built ([#1814](https://github.com/doctor-school/ds-platform/issues/1814)); the machine 004 reads is:
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft
+  draft --> published: 007 publishes
+  draft --> cancelled: 007 cancels
+  published --> live: 007 opens the room
+  published --> cancelled: 007 cancels
+  live --> ended: 007 ends the broadcast
+  ended --> hidden: 007 hides
+
+  note right of cancelled
+    cancelled_from = draft: not-found, on no surface
+    cancelled_from = published: public page with the
+    cancellation; kept in its listing slot marked «Отменено»
+  end note
+```
+
+**Visibility rows added to §2's table** (the `archived` row reads `hidden`, per the 2026-09-02 rename):
+
+| State                                     | Event-page request                                           | In listings?                                                                                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cancelled`, `cancelled_from = draft`     | not-found (≡ non-existent id)                                | no                                                                                                                                           |
+| `cancelled`, `cancelled_from = published` | full public page, **cancelled** render (020 EARS-30), no CTA | «Будущие» while its start is future, month grid / dot grid / day agenda / counts — marked «Отменено»; never «Идёт сейчас», never «Прошедшие» |
+
+**Projection.** `PublicEventPage` gains `cancellation: { publicText: string | null, replacement: { slug, title, startsAt } | null } | null` (strict; no category, no left state); `state` gains `cancelled` for the published-cancelled case only — a draft-cancelled event is filtered out before projection exactly as a draft is. The listing, month and count reads (`UpcomingBroadcastCard`, `MonthBroadcastEntry`, `MonthlyEventCount`) admit `state = 'cancelled' AND cancelled_from = 'published'` beside their existing states, and the «Идёт сейчас» read and the «Прошедшие» read do not. The state filter is one predicate in the shared event read so every public read takes the same membership.
+
+**Shared cores.** The card mark and the calendar mark are one variant each in `@ds/design-system` `webinar-card`, `month-calendar-grid` and `month-dot-grid`, threaded through the feed sections of `@ds/events-storefront`; both storefronts render them from those cores (ADR-0013 A1). The copy «Отменено» lives in the shared events copy; the look is the owner's Stage-A pick on `events-feed.dc.html` and `unit-event-card.dc.html` before implementation.
+
+**Tests.** API e2e: the draft-cancelled 404 and absence from every read; the published-cancelled page and its `cancellation` shape (no category); membership of each read. Browser: the feed and the month view on both storefronts show the mark and link the cancelled page.

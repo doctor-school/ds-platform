@@ -293,3 +293,36 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       # Amended 2026-10-02 (#2537): online and hybrid events render in the viewer's timezone with an explicit zone label; offline events keep МСК. Read under 004 «Amendment — 2026-10-02».
       Then the page shows the title, school/series, start date and start time labeled МСК, description, speakers with credentials, target specialty chips, and backing partners
       And a downloadable program PDF link is present
+
+  Rule: Amendment 2026-12-01 (#4412) — a cancelled event is public only if it was published, and keeps its listing slot marked «Отменено»
+
+    @EARS-20 @EARS-21 @journey @happy @public-event-cancelled
+    Scenario: A visitor finds a cancelled published event in its feed and calendar slot and reads its cancelled page
+      Given a published upcoming event that an operator has cancelled with a public text
+      When the visitor opens "/webinars"
+      Then the event's card is in the «Будущие» feed in its day slot marked «Отменено», with no live signal and no participation action
+      And the event is not in the «Идёт сейчас» block
+      When the visitor opens the month view of the event's month
+      Then the event's pill is on its day marked «Отменено» and the month count includes it
+      When the visitor activates the cancelled card's pill
+      Then the visitor lands on the event page showing the cancellation notice and the public text
+
+    @EARS-20 @rule @edge
+    Scenario: A cancelled draft stays not-found and is on no public read
+      Given a draft event that an operator has cancelled
+      When a visitor requests its page by slug and by id
+      Then both answer not-found, the same as for a non-existent event
+      And the event is in no listing, month, count or «Идёт сейчас» read
+
+    @EARS-20 @rule @edge
+    Scenario: The public projection of a cancelled event carries no internal cancellation data
+      Given a published event cancelled with the category partner and a public text
+      When a guest and a signed-in doctor read its public page projection
+      Then both receive the same body with the public text and no reason category, left state or operator field
+
+    @EARS-21 @rule @edge
+    Scenario: A cancelled event whose date has passed is not listed with the events that took place
+      Given a published event cancelled before its start, whose start is now in the past
+      When the visitor opens the «Прошедшие» tense
+      Then the event is not listed there
+      And the month view of its month still shows it marked «Отменено»

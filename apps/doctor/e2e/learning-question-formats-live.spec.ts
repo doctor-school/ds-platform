@@ -85,6 +85,21 @@ async function noSpill(page: Page) {
   expect(spills).toEqual([]);
 }
 
+// A short one-word match item (up to 11 letters, «Надкостница») spans at most
+// two lines at phone width — hyphenated once at most, never «Над-кост-ница».
+async function shortWordsKeepTheirLine(page: Page) {
+  const broken = await page
+    .getByRole("group", { name: "Пункты для сопоставления" })
+    .locator("button > span:last-child")
+    .evaluateAll((els) =>
+      els
+        .filter((el) => /^\S{1,11}$/.test(el.textContent ?? ""))
+        .filter((el) => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 2.5)
+        .map((el) => el.textContent ?? ""),
+    );
+  expect(broken).toEqual([]);
+}
+
 async function axeClean(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   const { violations } = await new AxeBuilder({ page })
@@ -292,7 +307,7 @@ async function answer(page: Page, right: boolean, evidence: boolean): Promise<st
           const texts = await list.getByRole("listitem").allTextContents();
           const at = texts.findIndex((t) => t.endsWith(ORDER.items[target]!));
           if (at === target) continue;
-          await page.getByRole("button", { name: `Поднять пункт ${at + 1} выше` }).focus();
+          await page.getByRole("button", { name: `Поднять выше: ${ORDER.items[target]}` }).focus();
           for (let k = at; k > target; k--) await page.keyboard.press("Enter");
         }
         await expect(list.getByRole("listitem")).toHaveText(ORDER.items.map((t, i) => `${i + 1}${t}`));
@@ -316,6 +331,7 @@ async function answer(page: Page, right: boolean, evidence: boolean): Promise<st
     await shoot(page, `question-${format}-1280`);
     await page.setViewportSize(PHONE);
     await noSpill(page);
+    if (format === "match") await shortWordsKeepTheirLine(page);
     await axeClean(page);
     await shoot(page, `question-${format}-390`);
     await page.setViewportSize(DESKTOP);

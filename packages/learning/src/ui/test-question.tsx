@@ -8,7 +8,7 @@ import type {
   LearningAttemptResultQuestion,
   LearningLessonRead,
 } from "@ds/schemas";
-import { Badge, Button, Checkbox, Radio, cn, interactiveBase } from "@ds/design-system";
+import { Badge, Button, Checkbox, cn, interactiveBase } from "@ds/design-system";
 
 import { type LearningHostConfig, stepHref } from "./host-config";
 import { LEARNING_UI_COPY as C, stepMetaParts } from "./learning-ui-copy";
@@ -164,7 +164,13 @@ function AnswerControl({
   }
 }
 
-/** A single choice: option rows of the canvas, the selected one in the «tint» tone. */
+/**
+ * A single choice: the canvas option rows (`optRow` / `optMark`) — a row with
+ * a square mark, the picked one in the «tint» tone with a filled mark, the
+ * border unchanged. A real native radio (visually hidden) owns the single
+ * select and the arrow-key roving of its group; the DS `Radio` is not used
+ * because its fixed visual is the round dot, not the canvas row.
+ */
 function OptionRows({
   name,
   options,
@@ -179,18 +185,42 @@ function OptionRows({
   return (
     <div role="radiogroup" aria-label={C.optionsLabel} className={grid ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"}>
       {options.map((o) => (
-        <div
+        <label
           key={o.key}
-          className={cn("flex border-2 px-4 py-3 transition-colors", o.on ? "border-primary bg-tint" : "border-border bg-card")}
+          className={cn(
+            "flex min-h-11 cursor-pointer items-center gap-3 border-2 border-border px-4 py-2 text-base font-semibold leading-snug transition-colors has-focus-visible:shadow-focus",
+            o.on ? "bg-tint text-tint-foreground" : "bg-card text-foreground",
+          )}
         >
-          <Radio name={`question-${name}`} value={o.key} checked={o.on} onChange={() => onPick(o.key)}>
-            {o.text}
-          </Radio>
-        </div>
+          <input
+            type="radio"
+            className="sr-only"
+            name={`question-${name}`}
+            value={o.key}
+            checked={o.on}
+            onChange={() => onPick(o.key)}
+          />
+          <span
+            aria-hidden="true"
+            className={cn("size-4 flex-none border-2 border-border", o.on ? "bg-primary-action" : "bg-background")}
+          />
+          <span className="min-w-0">{o.text}</span>
+        </label>
       ))}
     </div>
   );
 }
+
+/**
+ * The canvas `sq()` control: a flat 2.75 rem square on the card, a 20 px arrow;
+ * off at an end — a hairline border on the muted fill. The DS `Button` is not
+ * used: every bordered variant adds its offset cast and pins svgs to 16 px.
+ */
+const orderButton = cn(
+  interactiveBase,
+  "inline-flex size-11 flex-none items-center justify-center border-2 border-border bg-card text-foreground",
+  "disabled:cursor-default disabled:border-hairline disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100",
+);
 
 /**
  * `order` — each item moves one place with «выше» / «ниже» (pointer and
@@ -232,30 +262,30 @@ function OrderList({
           </span>
           <span className="min-w-0 flex-auto text-base font-semibold leading-snug">{text.get(id)}</span>
           <span className="flex flex-none gap-2">
-            <Button
+            <button
+              type="button"
               ref={(el) => void buttons.current.set(`${id}:up`, el)}
-              variant="outline"
-              size="icon"
-              aria-label={C.orderUp(pos + 1)}
+              aria-label={C.orderUp(text.get(id) ?? "")}
               disabled={pos === 0}
               onClick={() => move(pos, -1)}
+              className={orderButton}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="square" aria-hidden="true">
                 <path d="M6 14l6-6 6 6" />
               </svg>
-            </Button>
-            <Button
+            </button>
+            <button
+              type="button"
               ref={(el) => void buttons.current.set(`${id}:down`, el)}
-              variant="outline"
-              size="icon"
-              aria-label={C.orderDown(pos + 1)}
+              aria-label={C.orderDown(text.get(id) ?? "")}
               disabled={pos === itemIds.length - 1}
               onClick={() => move(pos, 1)}
+              className={orderButton}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="square" aria-hidden="true">
                 <path d="M6 10l6 6 6-6" />
               </svg>
-            </Button>
+            </button>
           </span>
         </li>
       ))}
@@ -266,7 +296,9 @@ function OrderList({
 const tapButton = (on: boolean) =>
   cn(
     interactiveBase,
-    "flex h-full min-h-11 w-full min-w-0 items-center gap-3 border-2 border-border px-4 py-2 text-left text-base font-semibold leading-snug hover:border-primary",
+    // Below md the padding and gap are a step tighter than the canvas so a
+    // short word keeps its line in a 390 px column (the canvas draws desktop).
+    "flex h-full min-h-11 w-full min-w-0 items-center gap-2 border-2 border-border px-3 py-2 text-left text-base font-semibold leading-snug md:gap-3 md:px-4",
     on ? "bg-tint text-tint-foreground shadow-md" : "bg-card text-foreground",
   );
 
@@ -302,7 +334,7 @@ function MatchGrid({
     } else if (leftOf(id) !== null) onAnswer({ pairs: without((_, r) => r === id) });
   };
   return (
-    <div role="group" aria-label={C.matchLabel} className="grid grid-cols-2 items-stretch gap-x-3 gap-y-2">
+    <div role="group" aria-label={C.matchLabel} className="grid grid-cols-2 items-stretch gap-x-2 gap-y-2 md:gap-x-3">
       {question.lefts.map((left, i) => {
         const right = question.rights[i];
         const lPair = pairs[left.id] !== undefined ? pairNo(left.id) : null;

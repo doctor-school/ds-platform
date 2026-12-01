@@ -325,8 +325,8 @@ export const LEARNING_UI_COPY = {
   statementTrue: "Верно",
   statementFalse: "Неверно",
   orderLabel: "Порядок действий",
-  orderUp: (n: number) => `Поднять пункт ${n} выше`,
-  orderDown: (n: number) => `Опустить пункт ${n} ниже`,
+  orderUp: (item: string) => `Поднять выше: ${item}`,
+  orderDown: (item: string) => `Опустить ниже: ${item}`,
   matchLabel: "Пункты для сопоставления",
   matchLeft: (text: string, pair: number | null, selected: boolean) =>
     `${text} — ${pair !== null ? `в паре ${pair}. Нажмите, чтобы разорвать пару.` : selected ? "выбран, нажмите пару справа." : "выбрать."}`,

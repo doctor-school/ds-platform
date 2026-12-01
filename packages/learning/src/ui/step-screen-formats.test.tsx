@@ -175,20 +175,21 @@ describe("024 EARS-34 — a test question renders by its format (doctor-lesson.d
     const list = screen.getByRole("list", { name: "Порядок действий" });
     const texts = () => within(list).getAllByRole("listitem").map((li) => li.textContent);
     expect(texts()).toEqual(["1Объём движений", "2Бег", "3Отёк"]);
-    expect(screen.getByRole("button", { name: "Поднять пункт 1 выше" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Опустить пункт 3 ниже" })).toBeDisabled();
+    // Each control names its item, so a screen reader moving by button hears what moves.
+    expect(screen.getByRole("button", { name: "Поднять выше: Объём движений" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Опустить ниже: Отёк" })).toBeDisabled();
     // The served order is an answer: «Ответить» is live from the start.
     expect(answer()).toBeEnabled();
-    const up = screen.getByRole("button", { name: "Поднять пункт 3 выше" });
+    const up = screen.getByRole("button", { name: "Поднять выше: Отёк" });
     up.focus();
     fireEvent.click(up);
     expect(texts()).toEqual(["1Объём движений", "2Отёк", "3Бег"]);
     // Keyboard: the moved item («Отёк», now 2nd) keeps the focus on its «выше».
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Поднять пункт 2 выше" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Поднять выше: Отёк" }));
     fireEvent.click(document.activeElement!);
     expect(texts()).toEqual(["1Отёк", "2Объём движений", "3Бег"]);
     // At the top its «выше» is off: the focus moves to its «ниже», never lost.
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Опустить пункт 1 ниже" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Опустить ниже: Отёк" }));
   });
 
   it("EARS-34: `match` pairs a tapped left with a tapped right, numbers the pair on both sides and unpairs on a second tap", async () => {

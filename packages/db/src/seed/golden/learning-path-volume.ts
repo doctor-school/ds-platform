@@ -286,8 +286,8 @@ export function buildGoldenLearningPathVolume(
         });
       }
       if (c === GOLDEN_FORMAT_COURSE && m === course.modules - 1) {
-        // The draft lesson after the module's published ones (ordinal l = its
-        // published lesson count): one exit test of the format questions.
+        // The format lesson after the module's other lessons (ordinal l = their
+        // count): one exit test of the format questions.
         const lessonOrdinal =
           moduleOrdinal * 10 + goldenLearningPathLessonCount(m) + 1;
         const lessonId = goldenUuid(
@@ -302,7 +302,7 @@ export function buildGoldenLearningPathVolume(
           title: GOLDEN_FORMAT_LESSON_TITLE,
           description: "",
           teaser: "",
-          state: "draft",
+          state: "published",
           ...stamps,
         });
         const stepOrdinal = lessonOrdinal * 10 + 1;
@@ -368,14 +368,13 @@ export function buildGoldenLearningPathVolume(
 }
 
 /**
- * 024 EARS-32 (#4272) — the `order` and `match` questions live in ONE draft
- * lesson closing the 30-module course's last module. A draft lesson is off
- * every doctor read (024 EARS-4), so no storefront path meets a format it
- * cannot render yet (#4272 slice 3); staff see and author it in the admin
- * (slice 2). Every published lesson's test stays `choice` (held by golden.spec).
+ * 024 EARS-32/34 (#4272) — the `order` and `match` questions live in ONE
+ * published lesson closing the 30-module course's last module: the doctor
+ * storefront renders every format (024 EARS-34), so a doctor walking the long
+ * path meets them in the exit test, and staff author them in the admin.
  */
 const GOLDEN_FORMAT_COURSE = 1;
-export const GOLDEN_FORMAT_LESSON_TITLE = "Форматы вопросов (черновик)";
+export const GOLDEN_FORMAT_LESSON_TITLE = "Форматы вопросов";
 const GOLDEN_FORMAT_QUESTIONS: readonly (
   | { format: "order"; text: string; items: readonly string[] }
   | {

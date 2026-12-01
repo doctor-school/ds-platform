@@ -3806,10 +3806,11 @@ describe("#4172 golden long learning paths", () => {
       const all = dataset.learningLessons.filter((l) =>
         modules.some((m) => m.id === l.moduleId),
       );
-      // Published, but the one draft lesson of the format questions (#4272).
+      // Every lesson published, the format-question lesson (#4272) included.
+      expect(all.filter((l) => l.state !== "published")).toEqual([]);
       expect(
-        all.filter((l) => l.state !== "published").map((l) => l.title),
-      ).toEqual(ref.modules === 30 ? [GOLDEN_FORMAT_LESSON_TITLE] : []);
+        all.some((l) => l.title === GOLDEN_FORMAT_LESSON_TITLE),
+      ).toBe(ref.modules === 30);
       const lessons = all.filter((l) => l.state === "published");
       for (const m of modules) {
         expect(
@@ -3845,8 +3846,7 @@ describe("#4172 golden long learning paths", () => {
     for (const [, steps] of counts) expect(steps).toBeGreaterThan(24);
   });
 
-  // #4272 slice 3 renders the other formats on the storefront and flips this.
-  it("keeps every question of a published lesson's test `choice` until the storefront renders the other formats (#4272 slice 3)", () => {
+  it("024 EARS-34: a published lesson's exit test carries the order and match formats the storefront renders (#4272)", () => {
     const published = new Set(
       dataset.learningLessons
         .filter((l) => l.state === "published")
@@ -3857,19 +3857,25 @@ describe("#4172 golden long learning paths", () => {
         .filter((s) => s.type === "test" && published.has(s.lessonId))
         .map((s) => s.id),
     );
-    const formats = dataset.learningQuestions
-      .filter((q) => publishedTests.has(q.testId))
-      .map((q) => q.format ?? "choice");
-    expect(formats.length).toBeGreaterThan(0);
-    expect(new Set(formats)).toEqual(new Set(["choice"]));
-    // The other formats exist only in a draft lesson's test.
-    const drafted = dataset.learningQuestions.filter(
-      (q) => (q.format ?? "choice") !== "choice",
+    const formats = new Set(
+      dataset.learningQuestions
+        .filter((q) => publishedTests.has(q.testId))
+        .map((q) => q.format ?? "choice"),
     );
-    expect(new Set(drafted.map((q) => q.format))).toEqual(
-      new Set(["order", "match"]),
-    );
-    for (const q of drafted) expect(publishedTests.has(q.testId)).toBe(false);
+    expect(formats).toEqual(new Set(["choice", "order", "match"]));
+    // Each non-choice question carries its items or pairs.
+    for (const q of dataset.learningQuestions) {
+      if (q.format === "order")
+        expect(
+          dataset.learningQuestionItems.filter((i) => i.questionId === q.id)
+            .length,
+        ).toBeGreaterThanOrEqual(2);
+      if (q.format === "match")
+        expect(
+          dataset.learningQuestionPairs.filter((p) => p.questionId === q.id)
+            .length,
+        ).toBeGreaterThanOrEqual(2);
+    }
   });
 
   it("gives a fresh doctor no fact on the long paths — only the #4012 result holders, on their passed lessons", () => {

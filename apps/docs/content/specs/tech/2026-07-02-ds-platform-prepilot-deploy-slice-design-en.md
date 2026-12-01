@@ -25,7 +25,7 @@ lang: en
 
 **This is a slice, not the pre-pilot.** The engineering-readiness spec enumerates 23 pre-pilot blockers; this design deliberately ships a **subset** — "deploy what the built features actually need to run" — and defers the rest as tracked DSO child tasks (§8). The slice is a vertical (F-22): a doctor can complete the auth journey and the webinar journey (register → enter the room → chat live) end-to-end on the live stand, not "all backend handlers are merged".
 
-**Non-purpose (explicitly out — see §8 for the tracked list):** Payload CMS, promo app, mobile, Cerbos, BullMQ workers, Unleash, Tempo, WAF, HA/replicas, load balancer, CDN, preview-vps, Beget S3 offsite. None are required to run the deployed features.
+**Non-purpose (explicitly out — see §8 for the tracked list):** Payload CMS, promo app, mobile, Cerbos, BullMQ workers, Unleash, Tempo, WAF, HA/replicas, load balancer, CDN, preview-vps, the offsite pgBackRest repos (repo2/repo3, ADR-0003 §2.4). None are required to run the deployed features.
 
 **Legal note.** Onboarding the first real doctor is gated by RKN/ФСТЭК registration — that gate is on _first-user onboarding_, **not** on this deploy. The stand may run with synthetic operators before legal clearance.
 

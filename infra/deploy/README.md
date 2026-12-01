@@ -25,7 +25,8 @@ apply per [Wave-1 apply order](#wave-1-apply-order-729--dso-134)) — onto an
   v1.7.1 — `terraform validate` passes) but the region/zone reconcile is a
   fast-follow (DD-8, see `terraform.tfvars`); `cloud-init/*` is base hardening.
 - **Is NOT:** the full pre-pilot. Cerbos, BullMQ workers, Unleash,
-  cms/promo/mobile, WAF, HA, LB, CDN, preview-vps, Beget S3 offsite are all
+  cms/promo/mobile, WAF, HA, LB, CDN, preview-vps, the offsite pgBackRest repos
+  (repo2/repo3, ADR-0003 §2.4) are all
   **out of slice** — deploying only what the built features actually run
   (spec §2.3, §8). The webinars wave-1 additions (admin app, Centrifugo,
   S3 `uploads` bucket) are **in-slice** (spec §2.1, §6.3); their compose/Caddy/

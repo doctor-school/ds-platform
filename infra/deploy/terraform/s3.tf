@@ -1,6 +1,6 @@
 # pgbackrest backup repository — Timeweb Object Storage (spec §6.3, ADR-0003 §2.4).
-# WAL archive (continuous) + daily basebackup land here. Beget S3 offsite is
-# DEFERRED (OUT list, spec §8) — Timeweb primary only for this slice.
+# WAL archive (continuous) + daily basebackup land here as repo1. The offsite
+# pgBackRest repos (repo2/repo3, ADR-0003 §2.4) are not modelled in this harness.
 # ⚠ Timeweb S3 has no Terraform-modelled lifecycle (bbm postmortem 2026-06-12):
 # backup retention is pgbackrest-side (repo1-retention-full=7). The bucket's
 # versioning, Object Lock and lifecycle rules are set with the S3 API outside

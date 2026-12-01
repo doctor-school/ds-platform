@@ -33,7 +33,9 @@ and the [`run-prod-deploy` skill](../skills/run-prod-deploy/SKILL.md).
   box-side, the reference encrypted end to end, every read journaled on the box
   (release pipeline spec §5 «Prod read verbs.» `case`; ADR-0011 channel #12).
   A figure or a row from a decrypted answer never goes into a commit, Issue, PR
-  or other public place.
+  or other public place. A free read-only `SELECT` over the `agent_ro` schema
+  (`pnpm prod:sql`, release pipeline spec amendment A1; ADR-0011 A1) is planned
+  and stays inactive on prod until the RKN-notice gate #4336 closes.
 - **Break-glass keys** (user `breakglass`) are held offline by the owner. A
   break-glass session is the owner's action, never the lead agent's.
 - **The read path is the monitoring box `mon-prod-tw`** (operator ssh alias
@@ -244,7 +246,8 @@ future. The lead agent drafts the ticket text; it does not contact the provider.
   and one person's masked trail for a support case through the named `case`
   entries (`pnpm prod:case`, §1). A data question no named entry answers needs a
   new entry by a reviewed PR, an owner break-glass session or an API/admin
-  surface.
+  surface — until the `sql` verb over the `agent_ro` schema (release pipeline
+  spec amendment A1) is active on prod.
 - **Container state directly.** There is no `docker ps`; state is inferred. A red
   `/v1/health` + Caddy `connection refused` + recent api log lines = a live
   process with no listener (the container is up, the server never bound).

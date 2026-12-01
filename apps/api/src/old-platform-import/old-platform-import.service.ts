@@ -69,7 +69,7 @@ export interface OldPlatformImportOptions {
 export class OldPlatformImport {
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: Db,
-    private readonly auth: AuthService,
+    @Inject(AuthService) private readonly auth: AuthService,
     @Inject(OLD_PLATFORM_FIELD_WRITERS)
     private readonly writers: readonly OldPlatformFieldWriter[],
   ) {}

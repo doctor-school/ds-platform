@@ -422,12 +422,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const dry = await prod.app
         .get(OldPlatformImport)
         .run(x.exports, { dryRun: true });
-      // The dry run counts the source as computed from the export.
-      expect(dry.consentSource).toEqual({
-        "form-registrant": 2,
-        "bulk-2023": 1,
-      });
-
       const report = await prod.app
         .get(OldPlatformImport)
         .run(x.exports, { dryRun: false });
@@ -435,6 +429,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "form-registrant": 3,
         "bulk-2023": 0,
       });
+      // EARS-1: the dry run counts the recorded source too, so its report
+      // equals the real run's.
+      expect(dry.consentSource).toEqual(report.consentSource);
       const [row] = await consentRow(prod, one);
       expect(row!.consent_source).toBe("form-registrant");
       expect(row!.old_registered_at?.toISOString()).toBe(

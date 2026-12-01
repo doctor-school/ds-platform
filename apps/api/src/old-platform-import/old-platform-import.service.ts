@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { oldPlatformPeople, users, type DrizzleHandle } from "@ds/db";
-import { isNotNull, sql } from "drizzle-orm";
+import { inArray, isNotNull, sql } from "drizzle-orm";
 import {
   OLD_PLATFORM_IMPORT_SOURCES,
   OldPlatformImportReportSchema,
@@ -102,10 +102,18 @@ export class OldPlatformImport {
     const { create, existing } = await this.plan(persons);
     if (opts.dryRun) {
       report.created = create.length;
-      // EARS-7: the dry run counts the source each person would get, as
-      // computed from this export.
-      for (const person of [...create, ...existing.map((e) => e.person)])
+      // EARS-7 / EARS-1: the dry run counts the source the real run would
+      // report — the one an existing account's `old_platform_people` row
+      // already holds, else the one computed from this export.
+      const recorded = await this.recordedSources(
+        existing.map((e) => e.userId),
+      );
+      for (const person of create)
         report.consentSource[consentSource(person.members)] += 1;
+      for (const { person, userId } of existing)
+        report.consentSource[
+          recorded.get(userId) ?? consentSource(person.members)
+        ] += 1;
       for (const { person, userId } of existing) {
         const fills = await this.wouldFillAny(userId, person);
         if (fills) report.updated += 1;
@@ -149,6 +157,25 @@ export class OldPlatformImport {
       else existing.push({ person, userId });
     }
     return { create, existing };
+  }
+
+  /**
+   * EARS-7, dry run: the consent source each of these accounts'
+   * `old_platform_people` rows already holds (a recorded source never
+   * changes), read in one query.
+   */
+  private async recordedSources(
+    userIds: readonly string[],
+  ): Promise<Map<string, OldPlatformConsentSource>> {
+    if (userIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        userId: oldPlatformPeople.userId,
+        consentSource: oldPlatformPeople.consentSource,
+      })
+      .from(oldPlatformPeople)
+      .where(inArray(oldPlatformPeople.userId, [...userIds]));
+    return new Map(rows.map((r) => [r.userId, r.consentSource]));
   }
 
   /** EARS-6, dry run: whether any field writer would fill this account. */

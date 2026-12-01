@@ -395,8 +395,20 @@ export async function readSqlQuery({ file = null, input = process.stdin, output 
  * then one tab-separated line per row. The operator's terminal only, never a job log.
  * @returns {string[]}
  */
+const SQL_OUTCOMES = new Set(["refused", "timed-out", "failed"]);
+
+/** #4401: whether a decrypted sql answer carries rows (outcome `answered`). */
+export function sqlAnswered(answer) {
+  return answer?.verb === "sql" && (answer.outcome ?? "answered") === "answered";
+}
+
 export function sqlLines(answer) {
   if (answer?.verb !== "sql" || !Array.isArray(answer.columns) || !Array.isArray(answer.rows)) return [];
+  // A database-side outcome travels inside the encrypted answer only (spec §4).
+  if (SQL_OUTCOMES.has(answer.outcome))
+    return [
+      `sql taken ${printable(answer.takenAt)}: ${answer.outcome} — ${printable(answer.reason)}${answer.sqlstate && !String(answer.reason).includes(answer.sqlstate) ? ` (SQLSTATE ${printable(answer.sqlstate)})` : ""} in ${answer.elapsedMs} ms`,
+    ];
   const cell = (v) => (v === null ? "-" : printable(typeof v === "object" ? JSON.stringify(v) : v));
   return [
     `sql taken ${printable(answer.takenAt)}: ${answer.rowCount} row(s) in ${answer.elapsedMs} ms${answer.truncated ? " — TRUNCATED (1000 rows or 1 MiB)" : ""}`,

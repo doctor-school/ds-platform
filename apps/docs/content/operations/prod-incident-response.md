@@ -206,21 +206,24 @@ answer holds at most 1000 rows and 1 MiB of rows; a cut answer says
 `TRUNCATED`. The statement runs read-only with a 10 s statement timeout, inside
 a 20 s wall clock.
 
-Exit 2 is a refusal with one fixed reason: an email-, phone- or code-shaped
-literal in the query (`'+7…'`, `'123456'`; checked on both boxes before any
-connection — resolve a contact with `case` instead), a query over 4 KiB, or
-`the database refused the query (SQLSTATE <code>)` — `42501` a relation outside
-`agent_ro`, `42601` a syntax error, a second statement or a psql meta-command
-(there is no psql on this path), `0A000` a data-modifying CTE, `25006` / `25001`
-a write in the read-only transaction. The server's message is never returned
-(it may echo a value): fix the query from the SQLSTATE. Exit 1 `the read timed
-out` is the statement timeout or the wall clock; exit 3 `the agent_ro read is
-not active on this box` means ds-data-prod has no activation marker
-`/etc/ds-platform/agent-ro-active` (A1 «Activation order»).
+Exit 2 is an input refusal with one fixed reason: an email-, phone- or
+code-shaped literal in the query (`'+7…'`, `'123456'`; checked on both boxes
+before any connection — resolve a contact with `case` instead) or a query over
+4 KiB. A database-side outcome is printed from the decrypted answer only, never
+in the job log, and `pnpm prod:sql` exits 1 on it: `refused — the database
+refused the query (SQLSTATE <code>)` — `42501` a relation outside `agent_ro`,
+`42601` a syntax error, a second statement or a psql meta-command (there is no
+psql on this path), `0A000` a data-modifying CTE, `25006` / `25001` a write in
+the read-only transaction; `timed-out — the read timed out` (the statement
+timeout or the wall clock); `failed — the read failed (SQLSTATE <code>)`. The
+server's message is never returned (it may echo a value): fix the query from the
+SQLSTATE. Exit 3 `the agent_ro read is not active on this box` means
+ds-data-prod has no activation marker `/etc/ds-platform/agent-ro-active` (A1
+«Activation order»).
 
 - **Accounting.** Every read that passed the shape checks writes one root-owned
   journal line on ds-api-prod under the tag `ds-read-sql`:
-  `run=<id> rows=<n> truncated=<bool> exit=<rc> query="<the query, JSON-quoted>"`,
+  `run=<id> rows=<n> truncated=<bool> outcome=<answered|refused|timed-out|failed> exit=<rc> query="<the query, JSON-quoted>"`,
   shipped to Loki; Postgres names the connection `agent_ro:<run-id>`
   (`application_name`). Query:
   `{host="api-prod", source="journald"} |~ "^run=[0-9]+ rows="`.

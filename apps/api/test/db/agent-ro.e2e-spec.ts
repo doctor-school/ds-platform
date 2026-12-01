@@ -332,6 +332,9 @@ type ReadSql =
         rows: unknown[][];
         rowCount: number;
         truncated: boolean;
+        outcome: string;
+        reason?: string;
+        sqlstate?: string | null;
       };
     }
   | { stop: [number, string] };
@@ -390,9 +393,18 @@ describe.skipIf(!process.env.DATABASE_URL || !SOCKET_DIR)(
       await pool.end();
     });
 
+    // A database-side outcome is an answer (encrypted by the api box), never a plaintext
+    // refusal: it depends on the data (spec §4).
     const refused = (query: string, state: string) =>
-      expect(readSql(query, database)).toEqual({
-        stop: [2, `the database refused the query (SQLSTATE ${state})`],
+      expect(readSql(query, database)).toMatchObject({
+        ok: {
+          verb: "sql",
+          outcome: "refused",
+          reason: `the database refused the query (SQLSTATE ${state})`,
+          sqlstate: state,
+          rows: [],
+          rowCount: 0,
+        },
       });
 
     it("a declared view answers, as agent_ro, with its columns' names and types", () => {
@@ -462,9 +474,14 @@ describe.skipIf(!process.env.DATABASE_URL || !SOCKET_DIR)(
       if ("ok" in bytes) expect(bytes.ok.rowCount).toBeLessThan(400);
     });
 
-    it("the statement timeout answers `the read timed out`", () => {
-      expect(readSql("SELECT pg_sleep(15)", database)).toEqual({
-        stop: [1, "the read timed out"],
+    it("the statement timeout answers the timed-out outcome inside the answer", () => {
+      expect(readSql("SELECT pg_sleep(15)", database)).toMatchObject({
+        ok: {
+          outcome: "timed-out",
+          reason: "the read timed out",
+          sqlstate: "57014",
+          rows: [],
+        },
       });
     }, 30_000);
   },

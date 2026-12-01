@@ -4451,7 +4451,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(r.stderr.trim().split("\n").at(-1), "ds-read-entrypoint: the agent_ro read is not active on this box");
     assert.ok(log("ssh").includes(`read-sql ${SQL_RUN}`), log("ssh"));
     assert.ok(!log("docker").includes("compose ps"), "no connection without the marker");
-    assert.deepEqual(sqlJournal(), [`-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=- truncated=- exit=3 query="SELECT 1"`]);
+    assert.deepEqual(sqlJournal(), [`-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=- truncated=- outcome=- exit=3 query="SELECT 1"`]);
   });
 
   it("4401: read-sql on the data box takes an optional run id only, refuses without the marker, and is no verb elsewhere", () => {
@@ -4514,17 +4514,25 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         assert.ok(!String(r.stdout).includes("00000000-0000-4000"), "only ciphertext on stdout");
         return decrypt(r.stdout);
       };
+      // A database-side outcome is inside the encrypted answer only: the plaintext (exit,
+      // stderr) is the same as for an answered query, so no job log carries the SQLSTATE.
       const refused = (query, state) => {
         const r = sqlRun(query);
-        assert.equal(r.status, 2, `${query}: ${r.stderr}`);
-        assert.equal(r.stderr.trim().split("\n").at(-1), `ds-read-entrypoint: rejected: the database refused the query (SQLSTATE ${state})`, query);
-        assert.equal(String(r.stdout), "");
+        assert.equal(r.status, 0, `${query}: ${r.stderr}`);
+        assert.doesNotMatch(r.stderr, /SQLSTATE|refused/, query);
+        const a = decrypt(r.stdout);
+        assert.deepEqual(
+          { outcome: a.outcome, reason: a.reason, sqlstate: a.sqlstate, rows: a.rows, rowCount: a.rowCount },
+          { outcome: "refused", reason: `the database refused the query (SQLSTATE ${state})`, sqlstate: state, rows: [], rowCount: 0 },
+          query,
+        );
+        assert.equal(sqlJournal().at(-1).split(" query=")[0], `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=0 truncated=false outcome=refused exit=0`);
       };
 
       // Accept: a declared view answers, with its columns' names and types.
       const query = "SELECT id, active, 1764547200000::int8 AS at_ms, NULL::text AS none FROM agent_ro.users ORDER BY id;";
       let a = ok(query);
-      assert.deepEqual(Object.keys(a), ["verb", "takenAt", "columns", "rows", "rowCount", "truncated", "elapsedMs"]);
+      assert.deepEqual(Object.keys(a), ["verb", "takenAt", "outcome", "columns", "rows", "rowCount", "truncated", "elapsedMs"]);
       assert.equal(a.verb, "sql");
       assert.deepEqual(a.columns, [
         { name: "id", type: "uuid" }, { name: "active", type: "boolean" }, { name: "at_ms", type: "bigint" }, { name: "none", type: "text" },
@@ -4535,7 +4543,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       ]);
       assert.equal(a.rowCount, 2);
       assert.equal(a.truncated, false);
-      assert.deepEqual(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=2 truncated=false exit=0 query=${JSON.stringify(query)}`);
+      assert.deepEqual(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=2 truncated=false outcome=answered exit=0 query=${JSON.stringify(query)}`);
       // The connection is agent_ro's, named by the run, with the read-only default armed.
       a = ok("SELECT current_user::text AS u, current_setting('application_name') AS app, current_setting('transaction_read_only') AS ro, current_setting('statement_timeout') AS st");
       assert.deepEqual(a.rows, [["agent_ro", `agent_ro:${SQL_RUN}`, "on", "10s"]]);
@@ -4562,21 +4570,27 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       assert.equal(a.rowCount, 1000);
       assert.equal(a.rows.at(-1)[0], 1000);
       assert.equal(a.truncated, true);
-      assert.equal(sqlJournal().at(-1).split(" query=")[0], `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=1000 truncated=true exit=0`);
+      assert.equal(sqlJournal().at(-1).split(" query=")[0], `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=1000 truncated=true outcome=answered exit=0`);
       a = ok("SELECT g, repeat('x', 4000) AS pad FROM generate_series(1, 400) g");
       assert.equal(a.truncated, true);
       assert.ok(a.rowCount > 200 && a.rowCount < 400, String(a.rowCount));
       assert.ok(Buffer.byteLength(JSON.stringify(a.rows)) <= 1024 * 1024);
-      // The statement timeout (10 s) answers `the read timed out`.
+      // The statement timeout (10 s) answers `the read timed out` inside the encrypted
+      // answer; the plaintext does not tell it from an answered query.
       const slow = sqlRun("SELECT pg_sleep(15)");
-      assert.equal(slow.status, 1, slow.stderr);
-      assert.equal(slow.stderr.trim().split("\n").at(-1), "ds-read-entrypoint: the read timed out");
-      assert.equal(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=- truncated=- exit=1 query="SELECT pg_sleep(15)"`);
+      assert.equal(slow.status, 0, slow.stderr);
+      assert.doesNotMatch(slow.stderr, /timed out|SQLSTATE/);
+      const late = decrypt(slow.stdout);
+      assert.deepEqual(
+        { outcome: late.outcome, reason: late.reason, sqlstate: late.sqlstate, rows: late.rows },
+        { outcome: "timed-out", reason: "the read timed out", sqlstate: "57014", rows: [] },
+      );
+      assert.equal(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=0 truncated=false outcome=timed-out exit=0 query="SELECT pg_sleep(15)"`);
       // The wall clock cancels the backend itself (CancelRequest), not waiting for it.
       const clock = readSqlPy(
-        `try:\n    m.serve(${JSON.stringify(join(sock, ".s.PGSQL.5432"))}, "ds_prod", "7", "SELECT pg_sleep(30)", wall_clock=1.5)\n    print(json.dumps("answered"))\nexcept m.Stop as err:\n    print(json.dumps([err.code, err.reason]))`,
+        `a = m.serve(${JSON.stringify(join(sock, ".s.PGSQL.5432"))}, "ds_prod", "7", "SELECT pg_sleep(30)", wall_clock=1.5)\nprint(json.dumps([a["outcome"], a["reason"], a["sqlstate"], a["rows"]]))`,
       );
-      assert.deepEqual(clock, [1, "the read timed out"]);
+      assert.deepEqual(clock, ["timed-out", "the read timed out", null, []]);
       spawnSync("sleep", ["1"]);
       assert.equal(psql("ds_prod", "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'agent_ro:7' AND state = 'active'"), "0\n");
       // Nothing of the rows reached a log.
@@ -4857,17 +4871,20 @@ describe("4401: sql query checks", { skip: !PYTHON && "needs python3" }, () => {
     ]);
   });
 
-  it("4401: a database error answers its SQLSTATE only; timeouts and server failures are fixed reasons", () => {
+  it("4401: a database error is an encrypted outcome with its SQLSTATE only; timeouts and server failures carry fixed reasons", () => {
     const got = readSqlPy(
-      `out = []\nfor payload in [b"SERROR\\0C42501\\0Mpermission denied for table users\\0\\0", b"C57014\\0Mcanceling statement due to statement timeout\\0\\0", b"C55P03\\0\\0", b"C53200\\0\\0", b"Mno code\\0\\0"]:\n    e = m.refused(m.error_state(payload))\n    out.append([e.code, e.reason])\nprint(json.dumps(out))`,
+      `out = []\nfor payload in [b"SERROR\\0C42501\\0Mpermission denied for table users\\0\\0", b"C57014\\0Mcanceling statement due to statement timeout\\0\\0", b"C55P03\\0\\0", b"C53200\\0\\0", b"Mno code\\0\\0"]:\n    e = m.refused(m.error_state(payload))\n    a = m.incomplete("t", 0, e.outcome, e.reason, e.state)\n    out.append([isinstance(e, m.Incomplete), a["outcome"], a["reason"], a["sqlstate"], a["rows"]])\nprint(json.dumps(out))`,
     );
     assert.deepEqual(got, [
-      [2, "the database refused the query (SQLSTATE 42501)"],
-      [1, "the read timed out"],
-      [1, "the read timed out"],
-      [1, "the read failed"],
-      [1, "the read failed"],
+      [true, "refused", "the database refused the query (SQLSTATE 42501)", "42501", []],
+      [true, "timed-out", "the read timed out", "57014", []],
+      [true, "timed-out", "the read timed out", "55P03", []],
+      [true, "failed", "the read failed", "53200", []],
+      [true, "failed", "the read failed", "XX000", []],
     ]);
+    // The api box forwards only input refusals as plaintext, never a SQLSTATE.
+    const re = readFileSync(READ_ENTRYPOINT, "utf8").match(/^SQL_REJECT_RE='([^']*)'$/m)[1];
+    assert.doesNotMatch(re, /SQLSTATE/);
   });
 
   it("4401: the read path names sql, and read-sql is a data read verb", () => {

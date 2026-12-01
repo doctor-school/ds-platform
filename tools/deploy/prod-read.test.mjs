@@ -31,6 +31,7 @@ import {
   prodSql,
   readCaseReference,
   readSqlQuery,
+  sqlAnswered,
   sqlLines,
   sqlQuery,
   failureReason,
@@ -1041,6 +1042,19 @@ describe("4401: sql — the runner never sees the query", () => {
       ],
     );
     assert.deepEqual(sqlLines({ verb: "case" }), []);
+  });
+
+  it("pnpm prod:read prints a database-side sql outcome from the decrypted answer and exits non-zero on it", () => {
+    const base = { verb: "sql", takenAt: "2026-12-01T09:00:00Z", columns: [], rows: [], rowCount: 0, truncated: false, elapsedMs: 7 };
+    const refused = { ...base, outcome: "refused", reason: "the database refused the query (SQLSTATE 22012)", sqlstate: "22012" };
+    assert.deepEqual(sqlLines(refused), [
+      "sql taken 2026-12-01T09:00:00Z: refused — the database refused the query (SQLSTATE 22012) in 7 ms",
+    ]);
+    const late = { ...base, outcome: "timed-out", reason: "the read timed out", sqlstate: null };
+    assert.deepEqual(sqlLines(late), ["sql taken 2026-12-01T09:00:00Z: timed-out — the read timed out in 7 ms"]);
+    assert.equal(sqlAnswered(refused), false);
+    assert.equal(sqlAnswered(late), false);
+    assert.equal(sqlAnswered({ ...base, outcome: "answered" }), true);
   });
 
   it("prod:sql encrypts {query} to the case-reference certificate on openssl's stdin, dispatches verb=sql with the ciphertext only, waits and decrypts", () => {

@@ -2871,10 +2871,14 @@ read_case() {
 # read-only default and the timeouts; a 20 s wall clock sends the protocol's
 # CancelRequest for the backend (the signal pg_cancel_backend sends) and answers `the
 # read timed out`; 1000 rows or 1 MiB of rows cut the answer with truncated:true.
-# Exit 0 = the plaintext answer on stdout (ds-read-entrypoint encrypts it) · 1 = one
-# fixed reason of READ_REASONS · 2 = refused (a shape, or the database refused the
-# query: its SQLSTATE only, never the server's message, which may echo a value) ·
-# 3 = not servable. Importable: the entry point runs only as `python3 -c`.
+# Exit 0 = the plaintext answer on stdout (ds-read-entrypoint encrypts it), also for
+# every database-side outcome — a refusal (its SQLSTATE only, never the server's
+# message, which may echo a value), a statement or wall-clock timeout, a server
+# failure: `outcome` refused / timed-out / failed with `reason` and `sqlstate`, no rows.
+# Such an outcome depends on the data, so it never reaches a plaintext reason (an
+# error oracle around the encrypted channel, spec §4). 1 = one fixed reason of
+# READ_REASONS (the box's own failure) · 2 = refused by a box-side input check (a shape,
+# the size: the query text the operator already holds) · 3 = not servable. Importable: the entry point runs only as `python3 -c`.
 AGENT_RO_MARKER=$ROOT/etc/ds-platform/agent-ro-active
 SQL_INACTIVE='the agent_ro read is not active on this box'
 MAX_SQL_QUERY_BYTES=4096
@@ -2925,6 +2929,14 @@ class Stop(Exception):
         super().__init__(reason)
         self.code = code
         self.reason = reason
+
+class Incomplete(Stop):
+    """A database-side outcome of the query (its SQLSTATE, a timeout): it depends on the
+    data, so it travels inside the encrypted answer, never as a plaintext reason."""
+    def __init__(self, code, reason, outcome, state):
+        super().__init__(code, reason)
+        self.outcome = outcome
+        self.state = state
 
 def check_query(raw):
     """The query text of `raw` (bytes), or Stop(2) with one fixed reason."""
@@ -3050,10 +3062,10 @@ def error_state(payload):
 
 def refused(state):
     if state in TIMEOUT_STATES:
-        return Stop(1, TIMED_OUT)
+        return Incomplete(1, TIMED_OUT, "timed-out", state)
     if state[:2] in FAILURE_CLASSES:
-        return Stop(1, FAILED)
-    return Stop(2, "the database refused the query (SQLSTATE " + state + ")")
+        return Incomplete(1, FAILED, "failed", state)
+    return Incomplete(2, "the database refused the query (SQLSTATE " + state + ")", "refused", state)
 
 def expect(conn, kinds):
     """Messages until one of `kinds`; an ErrorResponse stops with its SQLSTATE."""
@@ -3160,7 +3172,7 @@ def serve(path, database, run_id, text, wall_clock=WALL_CLOCK):
         expect(conn, (b"1",))
         kind, payload = expect(conn, (b"t",))
         if struct.unpack("!H", payload[:2])[0] != 0:
-            raise Stop(2, "the database refused the query (SQLSTATE 42P02)")
+            raise Incomplete(2, "the database refused the query (SQLSTATE 42P02)", "refused", "42P02")
         kind, payload = expect(conn, (b"T", b"n"))
         columns = columns_of(payload) if kind == b"T" else []
         # The box's check, in the same transaction, before the query runs.
@@ -3213,15 +3225,40 @@ def serve(path, database, run_id, text, wall_clock=WALL_CLOCK):
             if kind == b"Z":
                 break
             raise Stop(1, FAILED)
+    except Incomplete as e:
+        return incomplete(taken, start, e.outcome, e.reason, e.state)
+    except Stop as e:
+        # The wall clock, once the backend is up: whether the query outlives it depends
+        # on the data, so it is an encrypted outcome like the statement timeout.
+        if e.reason != TIMED_OUT or conn.key is None:
+            raise
+        return incomplete(taken, start, "timed-out", TIMED_OUT, None)
     finally:
         conn.close()
     return {
         "verb": "sql",
         "takenAt": taken,
+        "outcome": "answered",
         "columns": [{"name": c[0], "type": t} for c, t in zip(columns, types)],
         "rows": rows,
         "rowCount": len(rows),
         "truncated": truncated,
+        "elapsedMs": int((time.monotonic() - start) * 1000),
+    }
+
+def incomplete(taken, start, outcome, reason, state):
+    """The encrypted answer of a query the database did not complete: the outcome, its
+    fixed reason and SQLSTATE, no rows."""
+    return {
+        "verb": "sql",
+        "takenAt": taken,
+        "outcome": outcome,
+        "reason": reason,
+        "sqlstate": state,
+        "columns": [],
+        "rows": [],
+        "rowCount": 0,
+        "truncated": False,
         "elapsedMs": int((time.monotonic() - start) * 1000),
     }
 

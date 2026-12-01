@@ -44,6 +44,7 @@ import {
   prodCase,
   prodSql,
   readSqlQuery,
+  sqlAnswered,
   sqlLines,
   readCaseReference,
   readKey,
@@ -127,7 +128,10 @@ function main(argv) {
       // #4330: a support case answer, likewise.
       if (answer.verb === "case") for (const line of caseLines(answer)) console.log(line);
       // #4401: a sql answer, likewise.
-      if (answer.verb === "sql") for (const line of sqlLines(answer)) console.log(line);
+      if (answer.verb === "sql") {
+        for (const line of sqlLines(answer)) console.log(line);
+        return sqlAnswered(answer) ? 0 : 1;
+      }
       return 0;
     }
     case "sql": {
@@ -138,7 +142,7 @@ function main(argv) {
         const { runId, path, answer } = prodSql({ query, home: home(), repoRoot: repoRoot() });
         console.log(`prod:sql: run ${runId} decrypted to ${path}`);
         for (const line of sqlLines(answer)) console.log(line);
-        return 0;
+        return sqlAnswered(answer) ? 0 : 1;
       });
     }
     case "case": {

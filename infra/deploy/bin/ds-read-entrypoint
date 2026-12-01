@@ -115,11 +115,13 @@ CASE_REJECT_RE='^(unknown case entry|bad case reference|the case reference excee
 # #4401: `sql [<run-id>]` (spec A1 «Verb contract») — stdin the DER CMS ciphertext of
 # {"query"} to the case-reference certificate, at most MAX_SQL_CIPHERTEXT_BYTES (the
 # envelope of a query of up to 4 KiB); the data verb `read-sql` runs it as `agent_ro`.
-# Its refusals (exit 2) reach the client with their fixed reason; its activation
-# refusal (exit 3, the marker absent) likewise.
+# Its input refusals (exit 2: a shape, the size) reach the client with their fixed
+# reason; its activation refusal (exit 3, the marker absent) likewise. A database-side
+# outcome (SQLSTATE, timeout) is inside the encrypted answer only (`outcome`), never a
+# plaintext reason: it depends on the data (spec §4).
 SQL_TAG=ds-read-sql
 MAX_SQL_CIPHERTEXT_BYTES=8192
-SQL_REJECT_RE='^(the query is not UTF-8 text of at most 4096 bytes|the query carries (an email|a phone|a code)-shaped literal|the database refused the query \(SQLSTATE [0-9A-Z]{5}\))$'
+SQL_REJECT_RE='^(the query is not UTF-8 text of at most 4096 bytes|the query carries (an email|a phone|a code)-shaped literal)$'
 SQL_INACTIVE='the agent_ro read is not active on this box'
 # The api's env file: AUDIT_IDENTIFIER_PEPPER keys the identifier hash (read root-side
 # by CASE_REFERENCE_PY only — never printed, never on a command line, never sent on).
@@ -485,18 +487,19 @@ sql_query() {
 }
 
 # The accounting record of one sql read (spec A1 «Accounting»): one root-owned journal
-# line — the run id, the row count, the truncated flag, the exit code and the query text
+# line — the run id, the row count, the truncated flag, the answer's outcome
+# (answered / refused / timed-out / failed), the exit code and the query text
 # (JSON-quoted, one line; technical and agent-authored, its contact-shaped literals
 # refused above). Host journals reach Loki.
 sql_journal() {
-  local rc=$1 rows=- truncated=- query
+  local rc=$1 rows=- truncated=- outcome=- query
   if ((rc == 0)) && [[ -s ${read_work:-}/answer.json ]]; then
-    read -r rows truncated < <(python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1])); r=a.get("rows"); t=a.get("truncated"); print(len(r) if isinstance(r, list) else "-", "true" if t is True else "false" if t is False else "-")' \
-      "$read_work/answer.json" 2>/dev/null) || { rows=-; truncated=-; }
+    read -r rows truncated outcome < <(python3 -I -c 'import json,re,sys; a=json.load(open(sys.argv[1])); r=a.get("rows"); t=a.get("truncated"); o=a.get("outcome"); print(len(r) if isinstance(r, list) else "-", "true" if t is True else "false" if t is False else "-", o if isinstance(o, str) and re.fullmatch(r"[a-z-]{1,20}", o) else "-")' \
+      "$read_work/answer.json" 2>/dev/null) || { rows=-; truncated=-; outcome=-; }
   fi
   query=$(python3 -I -X utf8 -c 'import json,sys; print(json.dumps(open(sys.argv[1], encoding="utf-8", newline="").read(), ensure_ascii=False))' \
     "$read_work/query.sql" 2>/dev/null) || query='"-"'
-  logger -S 16384 -t "$SQL_TAG" -p auth.info "run=$sql_run rows=$rows truncated=$truncated exit=$rc query=$query" || true
+  logger -S 16384 -t "$SQL_TAG" -p auth.info "run=$sql_run rows=$rows truncated=$truncated outcome=$outcome exit=$rc query=$query" || true
 }
 
 # --- the migration rehearsal (Issue #3648; spec §5 «Migration rehearsal.») ----------

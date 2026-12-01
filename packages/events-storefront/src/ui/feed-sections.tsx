@@ -46,6 +46,7 @@ import {
 import { FeedList } from "./feed-list";
 import { LiveBlock } from "./live-block";
 import { MyEventsCut } from "./my-events-cut";
+import { NearestEventsTense } from "./nearest-events-title";
 
 /** The viewer's upcoming registrations; `null` for a guest. */
 export async function readMyEvents(
@@ -357,7 +358,9 @@ export async function FeedSection({
  * With a `limit` (017 EARS-9, #1485) the same read renders its first `limit`
  * cards and, in place of the forward «Показать ещё», one «Все события» link to
  * the full listing; the retry it binds carries the cap, so a recovered block
- * stays capped.
+ * stays capped. A home's nearest-events block (`nearest`, #4411) binds a retry
+ * that re-runs the nearest read — upcoming, else the latest ended — and hands
+ * the tense it shows to the host heading.
  */
 export async function FeedBlock({
   config,
@@ -369,6 +372,7 @@ export async function FeedBlock({
   request,
   retry,
   limit,
+  nearest = false,
 }: {
   config: EventsStorefrontHostConfig;
   query: RawQueryRecord;
@@ -379,6 +383,8 @@ export async function FeedBlock({
   request: ReadRequest;
   retry: EventsBlockRetryAction;
   limit?: number;
+  /** A home's nearest-events block (017 EARS-9, #4411). */
+  nearest?: boolean;
 }) {
   const tense = feedTenseOf(query);
   if (!read.ok) {
@@ -389,6 +395,7 @@ export async function FeedBlock({
           raw: query,
           registeredSlugs: [...registeredSlugs],
           ...(limit === undefined ? {} : { limit }),
+          ...(nearest ? { nearest: true } : {}),
         })}
       >
         <BlockError
@@ -419,6 +426,7 @@ export async function FeedBlock({
     : plainEmptyFeedState(eventNounOf(config.copy), FEED_COPY);
   return (
     <>
+      {nearest ? <NearestEventsTense tense={tense} /> : null}
       <DayAnchorScroll day={rawQueryScalar(query.day) ?? null} />
       <FeedList
         cards={cards}

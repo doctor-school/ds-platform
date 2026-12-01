@@ -5,7 +5,16 @@ import { render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@ds/events-storefront/feed", () => ({
-  EventsFeed: vi.fn(() => <div data-testid="events-feed-block" />),
+  EventsFeed: vi.fn(({ heading }: { heading: React.ReactNode }) => (
+    <>
+      {heading}
+      <div data-testid="events-feed-block" />
+    </>
+  )),
+  // The block names its tense; this stand-in shows the upcoming one.
+  NearestEventsTitle: vi.fn(({ upcoming }: { upcoming: string }) => (
+    <>{upcoming}</>
+  )),
 }));
 vi.mock("./webinars/retry-block-action", () => ({
   retryAcademyEventsBlock: vi.fn(),
@@ -14,7 +23,7 @@ vi.mock("./materials-feed-section", () => ({
   MaterialsFeedSection: () => <div data-academy-section="feed" />,
 }));
 
-import { EventsFeed } from "@ds/events-storefront/feed";
+import { EventsFeed, NearestEventsTitle } from "@ds/events-storefront/feed";
 
 import { ACADEMY_EVENTS_STOREFRONT } from "../lib/events-storefront.host-config";
 import { AcademyHomeView } from "./academy-home-view";
@@ -113,6 +122,7 @@ function text(node: Element | null): string {
 
 beforeEach(() => {
   vi.mocked(EventsFeed).mockClear();
+  vi.mocked(NearestEventsTitle).mockClear();
 });
 
 afterEach(() => {
@@ -299,10 +309,15 @@ describe("029 V-3 — the Academy home composition", () => {
       events!.querySelector('[data-testid="events-feed-block"]'),
     ).not.toBeNull();
     expect(vi.mocked(EventsFeed)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(EventsFeed).mock.calls[0]![0]).toEqual({
+    expect(vi.mocked(EventsFeed).mock.calls[0]![0]).toMatchObject({
       config: ACADEMY_EVENTS_STOREFRONT,
       limit: 3,
       retry: retryAcademyEventsBlock,
+    });
+    // #4411 — the heading names the tense the block shows.
+    expect(vi.mocked(NearestEventsTitle).mock.calls[0]![0]).toEqual({
+      upcoming: "Ближайшие эфиры",
+      past: "Последние эфиры",
     });
     // The home holds no event list or card of its own.
     expect(events!.querySelectorAll("article, li")).toHaveLength(0);

@@ -44,8 +44,9 @@ import {
   type EventsBlockRetryInput,
   renderEventsBlock,
 } from "./events-block-retry";
-import { EventsFeed } from "./events-feed";
+import { EventsFeed, NearestEventsTitle } from "./events-feed";
 import { FeedSection } from "./feed-sections";
+import { NearestEventsSection } from "./nearest-events";
 
 const DOCTOR: EventsStorefrontHostConfig = {
   filterSet: "doctor",
@@ -209,8 +210,61 @@ describe("the feed block with a cap (017 EARS-9, #1485)", () => {
   });
 });
 
+const HEADING = (
+  <h2 data-testid="home-heading">
+    <NearestEventsTitle upcoming="Ближайшие эфиры" past="Последние эфиры" />
+  </h2>
+);
+
+function pastCard(n: number): EventsFeedCard {
+  return {
+    ...card(n),
+    id: `p-${n}`,
+    slug: `p-${n}`,
+    startsAt: `2026-11-${20 - n}T16:00:00.000Z`,
+    state: "past",
+    title: `Разбор прошедший ${n}`,
+  };
+}
+
+const EMPTY: EventsFeedPage = {
+  ...PAGE,
+  matching: 0,
+  cards: [],
+  remaining: 0,
+  nextBatch: 0,
+};
+const PAST: EventsFeedPage = {
+  ...PAGE,
+  matching: 5,
+  cards: [1, 2, 3, 4, 5].map(pastCard),
+};
+
+/** The home mount rendered as the server streams it: the boundary's block, awaited. */
+async function renderHomeBlock(action = hostAction()) {
+  const mount = (await EventsFeed({
+    config: DOCTOR,
+    limit: 3,
+    retry: action,
+    heading: HEADING,
+  })) as ReactElement<{ fallback: ReactElement; children: ReactElement }>;
+  const block = mount.props.children as ReactElement<
+    Parameters<typeof NearestEventsSection>[0]
+  >;
+  expect(block.type).toBe(NearestEventsSection);
+  render(<>{await NearestEventsSection(block.props)}</>);
+  return mount;
+}
+
+function readsByTense(answers: { upcoming: unknown; past?: unknown }): void {
+  mocks.fetchEventsFeed.mockImplementation(
+    async (_config: unknown, raw: Record<string, unknown>) =>
+      raw.tense === "past" ? answers.past : answers.upcoming,
+  );
+}
+
 describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () => {
-  it("017 EARS-9: the home reads the upcoming feed with no facet and the relayed request, and renders it capped", async () => {
+  it("017 EARS-9: the home reads the upcoming feed with no facet and the relayed request, and renders it capped under its upcoming heading", async () => {
     // The mount is a Suspense boundary over the feed block: jsdom cannot
     // stream an async server child, so the test renders the fallback and the
     // block it suspends on, each as the server would.
@@ -218,22 +272,115 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
       config: DOCTOR,
       limit: 3,
       retry: hostAction(),
+      heading: HEADING,
     })) as ReactElement<{ fallback: ReactElement; children: ReactElement }>;
-    expect(mocks.fetchEventsFeed).toHaveBeenCalledWith(DOCTOR, {}, {
-      cookie: "__Host-ds_session=s; __Host-ds_specialty=neurology",
-      userAgent: "",
-      acceptLanguage: "",
-      forwardedFor: "10.0.0.1",
-    });
+    expect(mocks.fetchEventsFeed).toHaveBeenCalledWith(
+      DOCTOR,
+      {},
+      {
+        cookie: "__Host-ds_session=s; __Host-ds_specialty=neurology",
+        userAgent: "",
+        acceptLanguage: "",
+        forwardedFor: "10.0.0.1",
+      },
+    );
     render(mount.props.fallback);
     expect(screen.getByTestId("events-feed-skeleton")).toBeInTheDocument();
+    expect(screen.getByTestId("home-heading")).toHaveTextContent(
+      "Ближайшие эфиры",
+    );
     cleanup();
     const block = mount.props.children as ReactElement<
-      Parameters<typeof FeedSection>[0]
+      Parameters<typeof NearestEventsSection>[0]
     >;
-    expect(block.type).toBe(FeedSection);
+    expect(block.type).toBe(NearestEventsSection);
     expect(block.props.limit).toBe(3);
-    render(<>{await FeedSection(block.props)}</>);
+    render(<>{await NearestEventsSection(block.props)}</>);
     expect(shownTitles()).toHaveLength(3);
+    expect(screen.getByTestId("home-heading")).toHaveTextContent(
+      "Ближайшие эфиры",
+    );
+    // Upcoming events are there: no past read.
+    expect(mocks.fetchEventsFeed).toHaveBeenCalledTimes(1);
+  });
+
+  it("017 EARS-9: with nothing upcoming the home shows the latest ended events, newest first and capped, under «Последние эфиры»", async () => {
+    readsByTense({
+      upcoming: { ok: true, value: EMPTY },
+      past: { ok: true, value: PAST },
+    });
+    await renderHomeBlock();
+    expect(mocks.fetchEventsFeed).toHaveBeenLastCalledWith(
+      DOCTOR,
+      { tense: "past" },
+      expect.anything(),
+    );
+    expect(shownTitles()).toEqual([
+      "Разбор прошедший 1",
+      "Разбор прошедший 2",
+      "Разбор прошедший 3",
+    ]);
+    expect(screen.getByTestId("home-heading")).toHaveTextContent(
+      "Последние эфиры",
+    );
+    const more = screen.getByTestId("events-feed-show-more");
+    expect(more).toHaveTextContent("Все события");
+    expect(more).toHaveAttribute("href", "/events");
+  });
+
+  it("017 EARS-9: with neither upcoming nor ended events the home shows the empty state under its upcoming heading", async () => {
+    readsByTense({
+      upcoming: { ok: true, value: EMPTY },
+      past: { ok: true, value: EMPTY },
+    });
+    await renderHomeBlock();
+    expect(screen.queryByTestId("events-feed-error")).toBeNull();
+    expect(screen.getByTestId("events-feed-empty")).toBeInTheDocument();
+    expect(screen.queryByText(/Разбор/)).toBeNull();
+    expect(screen.getByTestId("home-heading")).toHaveTextContent(
+      "Ближайшие эфиры",
+    );
+  });
+
+  it("017 EARS-9: a failed upcoming read shows the error state with «Повторить» and reads no past events", async () => {
+    readsByTense({ upcoming: { ok: false }, past: { ok: true, value: PAST } });
+    await renderHomeBlock();
+    expect(screen.getByTestId("events-feed-error")).toBeInTheDocument();
+    expect(mocks.fetchEventsFeed).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Разбор прошедший/)).toBeNull();
+  });
+
+  it("017 EARS-9: a failed past read shows the error state, not the empty one", async () => {
+    readsByTense({ upcoming: { ok: true, value: EMPTY }, past: { ok: false } });
+    await renderHomeBlock();
+    expect(screen.getByTestId("events-feed-error")).toBeInTheDocument();
+  });
+
+  it("017 EARS-9: «Повторить» re-runs the nearest reads; a block recovered into ended events renames the heading «Последние эфиры» and stays capped", async () => {
+    readsByTense({ upcoming: { ok: false } });
+    const action = hostAction();
+    await renderHomeBlock(action);
+    expect(screen.getByTestId("home-heading")).toHaveTextContent(
+      "Ближайшие эфиры",
+    );
+    readsByTense({
+      upcoming: { ok: true, value: EMPTY },
+      past: { ok: true, value: PAST },
+    });
+    await userEvent.click(
+      within(screen.getByTestId("events-feed-error")).getByRole("button", {
+        name: "Повторить",
+      }),
+    );
+    await screen.findByTestId("events-feed");
+    expect(action).toHaveBeenCalledWith({
+      block: "feed",
+      raw: {},
+      registeredSlugs: [],
+      limit: 3,
+      nearest: true,
+    });
+    expect(shownTitles()).toHaveLength(3);
+    expect(await screen.findByText("Последние эфиры")).toBeInTheDocument();
   });
 });

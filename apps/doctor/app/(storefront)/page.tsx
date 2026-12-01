@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { EventsFeed } from "@ds/events-storefront/feed";
+import { EventsFeed, NearestEventsTitle } from "@ds/events-storefront/feed";
 import { SectionHeading } from "@/components/section-heading";
 import { HomeSpecialtyCatalog } from "@/components/home-specialty-catalog";
 import { StorefrontHero } from "@/components/storefront-hero";
@@ -56,8 +56,13 @@ import { retryDoctorEventsBlock } from "./events/retry-block-action";
  * The page owns the exactly-one-non-empty-`h1` the axe gate asserts: it lives in
  * the hero, and the shell — which wraps many routes — carries none.
  */
-/** The canvas heading of the home's events section (`doctor-home.dc.html` «d-home · события»). */
+/**
+ * The canvas heading of the home's events section (`doctor-home.dc.html`
+ * «d-home · события»); with nothing upcoming the block shows the latest ended
+ * эфиры under {@link PAST_EVENTS_HEADING} (#4411).
+ */
 const EVENTS_HEADING = "Ближайшие события";
+const PAST_EVENTS_HEADING = "Последние эфиры";
 
 export default async function DoctorHomePage() {
   const remembered = await resolveRememberedSpecialty(await headers());
@@ -75,13 +80,18 @@ export default async function DoctorHomePage() {
         data-testid="home-events"
       >
         <div className="mx-auto w-full max-w-content">
-          <SectionHeading id="home-events-heading">
-            {EVENTS_HEADING}
-          </SectionHeading>
           <EventsFeed
             config={DOCTOR_EVENTS_STOREFRONT}
             limit={DOCTOR_HOME_FEED_LIMIT}
             retry={retryDoctorEventsBlock}
+            heading={
+              <SectionHeading id="home-events-heading">
+                <NearestEventsTitle
+                  upcoming={EVENTS_HEADING}
+                  past={PAST_EVENTS_HEADING}
+                />
+              </SectionHeading>
+            }
           />
         </div>
       </section>

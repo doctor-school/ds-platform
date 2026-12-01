@@ -1,7 +1,7 @@
 import NextLink from "next/link";
 import { Button } from "@ds/design-system/button";
 import { Container } from "@ds/design-system/container";
-import { EventsFeed } from "@ds/events-storefront/feed";
+import { EventsFeed, NearestEventsTitle } from "@ds/events-storefront/feed";
 import type { PublicProjectCatalog } from "@ds/schemas";
 
 import { ACADEMY_EVENTS_STOREFRONT } from "../lib/events-storefront.host-config";
@@ -198,6 +198,8 @@ function WhoSection() {
  * 029 EARS-7 — «Ближайшие эфиры»: the shared 019 `EventsFeed` block with the
  * Academy host config, the cap and the Academy events page's block retry; its
  * cards, marks, empty/error/skeleton states and «Все события» are the block's.
+ * With nothing upcoming the block shows the latest ended эфиры and the heading
+ * reads «Последние эфиры» (#4411).
  */
 function EventsSection() {
   return (
@@ -207,19 +209,24 @@ function EventsSection() {
       className="mt-section-sm layout:mt-section"
     >
       <Container>
-        <div className="mb-4 border-t-2 border-border pt-4">
-          <p className={`mb-2 ${KICKER}`}>Эфиры</p>
-          <h3
-            id="academy-events-heading"
-            className="text-lg font-extrabold tracking-tight text-foreground layout:text-title-xl"
-          >
-            Ближайшие эфиры
-          </h3>
-        </div>
         <EventsFeed
           config={ACADEMY_EVENTS_STOREFRONT}
           limit={ACADEMY_HOME_EVENTS_LIMIT}
           retry={retryAcademyEventsBlock}
+          heading={
+            <div className="mb-4 border-t-2 border-border pt-4">
+              <p className={`mb-2 ${KICKER}`}>Эфиры</p>
+              <h3
+                id="academy-events-heading"
+                className="text-lg font-extrabold tracking-tight text-foreground layout:text-title-xl"
+              >
+                <NearestEventsTitle
+                  upcoming="Ближайшие эфиры"
+                  past="Последние эфиры"
+                />
+              </h3>
+            </div>
+          }
         />
       </Container>
     </section>

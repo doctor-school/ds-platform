@@ -32,6 +32,13 @@ Feature: 029 — Academy home relaunch after the narrowing to backstage
     When the guest returns and taps "Все события"
     Then the guest is on "/webinars"
 
+  @EARS-7
+  Scenario: With no upcoming эфир the home shows the latest ended ones
+    Given the Academy has no upcoming эфир and at least one ended эфир
+    When a guest opens the Academy home
+    Then the events section heading reads "Последние эфиры"
+    And it shows at most 3 ended эфиры, newest first, and a link "Все события"
+
   @journey @EARS-8
   Scenario: A partner reaches the investor page
     Given a guest opens the Academy home

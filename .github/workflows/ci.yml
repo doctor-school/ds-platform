@@ -888,6 +888,18 @@ jobs:
           done
           echo "the VERIFY_EMAIL_CODE expiry never read back as ${VERIFY_EMAIL_CODE_TTL_S}s" >&2; exit 1
 
+      # Release-pipeline spec A1 (#4400): this cluster is a box cluster for
+      # `test/db/agent-ro.e2e-spec.ts` — Zitadel created its `zitadel` database
+      # above and the migrations created `agent_ro`, so the box's own boundary
+      # file runs here as the data-prod converge runs it (NOLOGIN: no activation
+      # marker; the spec grants LOGIN itself where it needs it).
+      - name: Apply the agent_ro boundary SQL of ds-data-prod
+        run: |
+          set -euo pipefail
+          test "$(docker exec ds-postgres psql -U ds -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname = 'zitadel'")" = 1
+          sed 's/@LOGIN@/NOLOGIN/g' infra/deploy/compose/data-prod/pg-boundary/agent-ro-boundary.sql |
+            docker exec -i ds-postgres psql -U ds -d ds_test -v ON_ERROR_STOP=1 -qAt
+
       # The JSON reporter runs ALONGSIDE the default one: the log stays readable
       # and `assert-e2e-ran` gets a machine-readable record of what actually ran.
       # Turbo forwards everything after `--` to the underlying `vitest run`, and

@@ -1357,6 +1357,68 @@ DATA_OFFSITE_FULL='docker compose exec -T pgbackrest /usr/local/bin/backup.sh fu
 # known_hosts, no tunnel.sh). The service is stateless, so a recreate loses nothing.
 DATA_UP_TUNNEL="if test -s '$REPO2_TUNNEL_KEY'; then docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel || echo 'repo2-tunnel: WARNING: the tunnel could not be started; repo2 waits for it, repo1 is unaffected'; else echo 'repo2-tunnel: no key yet (repo2-tunnel-key generates it)'; fi"
 
+# --- the data box's Postgres boundary for agent_ro (#4400; spec A1 «Network and
+# database boundary — both», «Activation order, enforced by the box») -------------
+# converge, every release: (1) the tree's pg_hba.conf goes in at the path
+# postgresql.conf's hba_file names, is checked through pg_hba_file_rules and reloaded;
+# (2) agent-ro-boundary.sql revokes PUBLIC CONNECT on zitadel and sets agent_ro LOGIN
+# while the activation marker exists, NOLOGIN (its sessions ended) everywhere else.
+# The first adoption replaces the image-generated file only while its lines equal the
+# tree's baseline, so no existing role's access changes unseen. A postgres that is
+# not running (a fresh box, before its first data-up) is left to the next converge.
+AGENT_RO_MARKER=$ROOT/etc/ds-platform/agent-ro-active
+PG_HBA_LIVE=/var/lib/postgresql/data/pg_hba.conf
+PG_HBA_MARK='tree-owned (#4400)'
+PG_HBA_INSTALL="f=$PG_HBA_LIVE; cp -p \"\$f\" \"\$f.prev\"; cat > \"\$f.new\"; chown postgres:postgres \"\$f.new\"; chmod 0600 \"\$f.new\"; mv \"\$f.new\" \"\$f\""
+PG_HBA_RESTORE="f=$PG_HBA_LIVE; mv \"\$f.prev\" \"\$f\""
+# The effective lines of a pg_hba file, single-spaced; `baseline` drops agent_ro's.
+hba_lines() { awk -v only="${1-}" '{ sub(/#.*/, "") } NF { $1 = $1; if (!(only == "baseline" && $3 == "agent_ro")) print }'; }
+pg_boundary() {
+  local hba="$DATA_COMPOSE/pg-boundary/pg_hba.conf" sql="$DATA_COMPOSE/pg-boundary/agent-ro-boundary.sql"
+  local live login errors running rc=0
+  sudo test -f "$hba" && sudo test -f "$sql" || refuse "the shipped tree has no pg_hba.conf / agent-ro-boundary.sql (ship first)"
+  cd "$DATA_COMPOSE"
+  # A failing ps is not «not running»: Rollback (1) relies on the next converge
+  # setting NOLOGIN, so an unknown state refuses instead of skipping.
+  running=$(sudo docker compose ps -q --status running postgres </dev/null) || rc=$?
+  if ((rc != 0)); then
+    printf '%s: pg boundary: docker compose ps failed (exit %s); the boundary state is unknown, converge refuses\n' "$TAG" "$rc" >&2
+    exit 1
+  fi
+  if [[ -z $running ]]; then
+    printf '%s: pg boundary: postgres is not running; the next converge applies pg_hba.conf and agent_ro\n' "$TAG"
+    return 0
+  fi
+  live=$(sudo docker compose exec -T postgres cat "$PG_HBA_LIVE" </dev/null) ||
+    { printf '%s: pg boundary: the live pg_hba.conf could not be read\n' "$TAG" >&2; exit 1; }
+  if [[ $(head -n 1 <<<"$live") != *"$PG_HBA_MARK"* ]] &&
+    [[ $(hba_lines <<<"$live") != "$(sudo cat -- "$hba" | hba_lines baseline)" ]]; then
+    printf '%s: pg boundary: the live pg_hba.conf is not the image default the tree reproduces; converge does not replace it\n' "$TAG" >&2
+    diff <(hba_lines <<<"$live") <(sudo cat -- "$hba" | hba_lines baseline) >&2
+    exit 1
+  fi
+  sudo cat -- "$hba" | sudo docker compose exec -T postgres sh -ec "$PG_HBA_INSTALL" ||
+    { printf '%s: pg boundary: pg_hba.conf could not be installed\n' "$TAG" >&2; exit 1; }
+  errors=$(sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c \
+    "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL" </dev/null) || errors=
+  if [[ $errors != 0 ]]; then
+    local why="does not parse ($errors)" back="the previous one is back,"
+    [[ -n $errors ]] || why="could not be checked (postgres gave no answer)"
+    sudo docker compose exec -T postgres sh -ec "$PG_HBA_RESTORE" </dev/null ||
+      back="putting the previous one back failed, the new file is still in place;"
+    printf '%s: pg boundary: the installed pg_hba.conf %s; %s nothing reloaded\n' "$TAG" "$why" "$back" >&2
+    exit 1
+  fi
+  sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c "SELECT pg_reload_conf()" </dev/null >/dev/null ||
+    { printf '%s: pg boundary: the reload failed\n' "$TAG" >&2; exit 1; }
+  login=NOLOGIN
+  sudo test -e "$AGENT_RO_MARKER" && login=LOGIN
+  sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c \
+    "$(sudo cat -- "$sql" | sed "s/@LOGIN@/$login/g")" </dev/null >/dev/null ||
+    { printf '%s: pg boundary: agent-ro-boundary.sql failed\n' "$TAG" >&2; exit 1; }
+  printf '%s: pg boundary: pg_hba.conf installed and reloaded; zitadel CONNECT revoked from PUBLIC where it exists; agent_ro %s\n' "$TAG" "$login"
+}
+
 # The durable step units of data-prod: the step script is fixed here; ds-release
 # copies it root-only and runs it in ds-prod-<sha12>-<step>.
 data_step() {
@@ -1974,6 +2036,9 @@ data_verb() {
       install_entrypoints "${words[1]}"
       # #3662: age for the key custody; never fatal here (the recovery verbs refuse).
       sudo "$DS_RECOVERY" install-age </dev/null || true
+      # #4400: the agent_ro boundary and its LOGIN by the activation marker.
+      # A subshell: its `cd` stays inside, its exit is the verb's.
+      (pg_boundary) || exit
       exec sudo "$HARDEN_SSH" --role data --from-release </dev/null ;;
     data-up) data_step up "${words[1]}" "${words[2]-}" </dev/null ;;
     backup) data_step backup "${words[1]}" "${words[2]-}" </dev/null ;;

@@ -83,3 +83,18 @@ Custody of `PGBACKREST_REPO1_CIPHER_PASS` (without it every backup is unreadable
 `extends`, `tmpfs` and `volumes_from` are refused. Any byte change to this file, or
 to the `postgres/` and `pgbackrest/` build contexts, changes the PostgreSQL source
 hash and needs an artifact certification (`tools/deploy/README.md`).
+
+## The agent_ro boundary (`pg-boundary/`)
+
+`pg-boundary/pg_hba.conf` and `pg-boundary/agent-ro-boundary.sql` are not image
+inputs: the data-prod `converge` of `infra/deploy/bin/ds-deploy-entrypoint`
+(`pg_boundary`) streams them into the running `postgres` every release
+(release-pipeline spec A1 «Network and database boundary — both»). They live
+outside `postgres/` so a boundary change does not move the source hash above and
+does not recreate the database containers.
+
+A converge that refuses with «the live pg_hba.conf is not the image default the
+tree reproduces» prints the diff of the effective lines. Reconcile it in a tree PR
+that changes the baseline in `pg-boundary/pg_hba.conf`; never hand-edit the live
+file once the tree owns it (its first line carries `tree-owned (#4400)`), since the
+next converge overwrites it.

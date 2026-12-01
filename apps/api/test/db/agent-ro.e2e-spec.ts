@@ -69,17 +69,27 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     });
 
-    it("creates agent_ro NOLOGIN; the migration re-applies cleanly where the role already exists", async () => {
+    it("creates agent_ro NOLOGIN; the migration re-applies cleanly where the role already exists and never touches LOGIN", async () => {
+      expect(MIGRATION).toMatch(/CREATE ROLE agent_ro NOLOGIN;/);
       await inRollback(async (c) => {
-        const { rows } = await c.query<{ rolcanlogin: boolean }>(
-          `SELECT rolcanlogin FROM pg_roles WHERE rolname = 'agent_ro'`,
-        );
-        expect(rows).toEqual([{ rolcanlogin: false }]);
-        // A prod-shaped cluster: role, schema and views already exist.
-        for (const stmt of MIGRATION.split("--> statement-breakpoint")) {
-          if (stmt.trim()) await c.query(stmt);
+        const canLogin = async () =>
+          (
+            await c.query<{ rolcanlogin: boolean }>(
+              `SELECT rolcanlogin FROM pg_roles WHERE rolname = 'agent_ro'`,
+            )
+          ).rows;
+        // LOGIN is per-box converge state (A1 «Activation order», #4400): the
+        // dev stand's `dev:up` sets it, a box without the marker clears it. A
+        // prod-shaped cluster — role, schema and views already exist — in both
+        // states keeps it across a re-applied migration.
+        for (const login of [false, true]) {
+          await c.query(`ALTER ROLE agent_ro ${login ? "LOGIN" : "NOLOGIN"}`);
+          for (const stmt of MIGRATION.split("--> statement-breakpoint")) {
+            if (stmt.trim()) await c.query(stmt);
+          }
+          expect(await canLogin()).toEqual([{ rolcanlogin: login }]);
+          expect(await violations(c)).toEqual([]);
         }
-        expect(await violations(c)).toEqual([]);
       });
     });
 
@@ -262,6 +272,19 @@ describe.skipIf(!process.env.DATABASE_URL)(
       it("an explicit grant on another database", async () => {
         await inRollback(async (c) => {
           await c.query(`GRANT CONNECT ON DATABASE postgres TO agent_ro`);
+          expectKind(await violations(c), "database-privilege");
+        });
+      });
+
+      // Only where a zitadel database exists: the dev stand, and the api-e2e CI
+      // cluster, where Zitadel creates it and the job applies agent-ro-boundary.sql.
+      it("CONNECT on zitadel through PUBLIC (the boundary revoke undone)", async () => {
+        await inRollback(async (c) => {
+          const { rowCount } = await c.query(
+            `SELECT 1 FROM pg_database WHERE datname = 'zitadel'`,
+          );
+          if (!rowCount) return;
+          await c.query(`GRANT CONNECT ON DATABASE zitadel TO PUBLIC`);
           expectKind(await violations(c), "database-privilege");
         });
       });

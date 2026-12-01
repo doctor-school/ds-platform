@@ -1742,7 +1742,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     const r = await runUnit("NO-SUCH-KEY");
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.deepEqual(log("docker").trim().split("\n"), [
-      "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps repo2-tunnel",
+      "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel",
       "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --wait --wait-timeout 120 postgres pgbackrest",
       "docker compose exec -T -u postgres pgbackrest /usr/local/bin/repo-check.sh",
     ]);
@@ -1757,7 +1757,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.match(r.stdout, /repo2-tunnel: WARNING: the tunnel could not be started; repo2 waits for it, repo1 is unaffected/);
     assert.match(readFileSync(dataEnv(), "utf8"), /^PGBACKREST_REPO1_S3_KEY=NEWKEYID0002$/m);
     assert.deepEqual(log("docker").trim().split("\n"), [
-      "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps repo2-tunnel",
+      "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel",
       "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --wait --wait-timeout 120 postgres pgbackrest",
       "docker compose exec -T -u postgres pgbackrest /usr/local/bin/repo-check.sh",
     ]);

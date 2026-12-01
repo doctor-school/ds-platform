@@ -697,11 +697,12 @@ without the key. After step 4 of §4 the operator dispatches `data-secret.yml`
 key (the NAT address stays `data_prod_egress_ip` unless Terraform recreated the
 router's floating IP). The next `data-up` (a release) or data-secret apply then starts
 the tunnel, or, on the box, `data-up`'s own command, which names the service and so
-activates its profile:
+activates its profile, and recreates the container so it mounts the current tree's
+`repo2-tunnel` directory:
 
 ```bash
 cd ~/ds-platform/infra/deploy/compose/data-prod
-sudo docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps repo2-tunnel
+sudo docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel
 ```
 
 Until then, restore from repo1, from repo3, or from repo2 on the path below.

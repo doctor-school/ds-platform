@@ -1121,7 +1121,7 @@ create-access-key` on the operator's workstation, as above. The values never ent
      leaves it out, and a box without the key still raises postgres, redis and the
      sidecar; the tunnel's network is created with the sidecar. Both box paths name the
      service, which activates its profile:
-     `docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps repo2-tunnel`.
+     `docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel`.
      A `down` that names no service leaves the running tunnel (and its network) in
      place: name it (`docker compose stop repo2-tunnel`) to stop it.
      The rotation unit starts it before its check, so a rotation that turns repo2 on

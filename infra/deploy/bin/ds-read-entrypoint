@@ -13,7 +13,7 @@
 # arguments and would serve the full deploy verb set to the read key. Old trees never
 # write this path, and this file never execs or sources ds-deploy-entrypoint; the only
 # box programs it runs are `ds-release check prod` (fixed words) and, over the hop key,
-# the data entrypoint's `check`, `read-schema`, `read-observe`, `read-case`, `rehearse`, `rehearse-restore`,
+# the data entrypoint's `check`, `read-schema`, `read-observe`, `read-case`, `read-sql`, `rehearse`, `rehearse-restore`,
 # `rehearsal-status`, `read-host-state`, `read-secret-journal` (#4280) and the
 # recovery verbs (an older data entrypoint rejects them: fail-closed), ds-recovery
 # (#3662), for `release-journal` (#4067) `journalctl` on fixed unit names and, for
@@ -27,7 +27,11 @@
 # CMS ciphertext to this box's case-reference key, checks it (CASE_REFERENCE_PY), passes it
 # with its keyed identifier hash to the data verb `read-case` and leaves the masked answer
 # encrypted like `observe`, journaling each read under `ds-read-case`; `case-recipient`
-# prints that key's certificate in plaintext. `capabilities` answers its verb list; `recovery-bundle` and
+# prints that key's certificate in plaintext. `sql [<run-id>]` (#4401; spec A1) takes one
+# read-only query over the schema `agent_ro` as CMS ciphertext to the same case-reference
+# key, checks its shapes (SQL_QUERY_PY), passes it to the data verb `read-sql` and leaves
+# the answer encrypted like `observe`, journaling each read under `ds-read-sql`.
+# `capabilities` answers its verb list; `recovery-bundle` and
 # `recovery-check` (#3662) answer status lines only (RECOVERY_LINE_RE): no value, no
 # fingerprint, no ciphertext — the bundle's ciphertext goes to the pgBackRest bucket.
 # `rehearse` / `rehearse-restore` / `rehearsal-status` (#3648) add one plaintext line on
@@ -86,7 +90,7 @@ accepted() { logger -t "$TAG" -p auth.info "accepted: $(sanitised)" || true; }
 # The verbs it serves (spec §8 (g): S1 serves `capabilities` and `schema`; #3662 adds
 # the key custody); prod-observe.yml / recovery-custody.yml refuse a verb
 # `capabilities` does not name.
-READ_VERBS='capabilities schema observe case case-recipient rehearse rehearse-restore rehearsal-status release-journal host-state recovery-bundle recovery-check'
+READ_VERBS='capabilities schema observe case case-recipient sql rehearse rehearse-restore rehearsal-status release-journal host-state recovery-bundle recovery-check'
 # #3647: `observe <name>` — the name of a PROD_OBSERVATIONS entry (the data entrypoint's
 # catalogue checks it and every parameter again), the parameters one JSON object of at
 # most MAX_OBSERVE_PARAMS_BYTES on stdin. The data box's rejections of a name or a
@@ -108,6 +112,17 @@ CASE_TAG=ds-read-case
 MAX_CASE_CIPHERTEXT_BYTES=4096
 RUN_ID_RE='^[0-9]{1,20}$'
 CASE_REJECT_RE='^(unknown case entry|bad case reference|the case reference exceeds 4096 bytes)$'
+# #4401: `sql [<run-id>]` (spec A1 «Verb contract») — stdin the DER CMS ciphertext of
+# {"query"} to the case-reference certificate, at most MAX_SQL_CIPHERTEXT_BYTES (the
+# envelope of a query of up to 4 KiB); the data verb `read-sql` runs it as `agent_ro`.
+# Its input refusals (exit 2: a shape, the size) reach the client with their fixed
+# reason; its activation refusal (exit 3, the marker absent) likewise. A database-side
+# outcome (SQLSTATE, timeout) is inside the encrypted answer only (`outcome`), never a
+# plaintext reason: it depends on the data (spec §4).
+SQL_TAG=ds-read-sql
+MAX_SQL_CIPHERTEXT_BYTES=8192
+SQL_REJECT_RE='^(the query is not UTF-8 text of at most 4096 bytes|the query carries (an email|a phone|a code)-shaped literal)$'
+SQL_INACTIVE='the agent_ro read is not active on this box'
 # The api's env file: AUDIT_IDENTIFIER_PEPPER keys the identifier hash (read root-side
 # by CASE_REFERENCE_PY only — never printed, never on a command line, never sent on).
 API_ENV=$ROOT/etc/ds-platform/api.env
@@ -229,9 +244,14 @@ read_encrypted() {
       reason=$(sed -n "s/^$DATA_TAG: rejected: //p" "$read_work/stderr" | tail -n 1)
       [[ $data_verb == read-observe && $reason =~ $OBSERVE_REJECT_RE ]] && reject "$reason"
       [[ $data_verb == read-case && $reason =~ $CASE_REJECT_RE ]] && reject "$reason"
+      [[ $data_verb == read-sql && $reason =~ $SQL_REJECT_RE ]] && reject "$reason"
       refuse "ds-data-prod does not serve $data_verb (the next release installs it)"
       ;;
-    3) refuse "ds-data-prod does not serve $data_verb (the next release installs it)" ;;
+    3)
+      reason=$(sed -n "s/^$DATA_TAG: //p" "$read_work/stderr" | tail -n 1)
+      [[ $data_verb == read-sql && $reason == "$SQL_INACTIVE" ]] && refuse "$reason"
+      refuse "ds-data-prod does not serve $data_verb (the next release installs it)"
+      ;;
     124) read_fail "the read timed out" ;;
     *) read_fail "the read failed" ;;
   esac
@@ -388,6 +408,98 @@ case_journal() {
       "$read_work/answer.json" 2>/dev/null) || rows=-
   fi
   logger -t "$CASE_TAG" -p auth.info "run=$case_run entry=$case_name $case_hash_label=$case_hash rows=$rows exit=$rc" || true
+}
+
+# --- the free read-only query (Issue #4401; spec A1 «Verb contract», «Box-side query
+# checks», «Accounting»; ADR-0011 A1 channel #12) ---------------------------------------
+# The decrypted envelope on stdin: one {"query"} object whose text is UTF-8 of at most
+# 4 KiB and carries none of the contact- or code-shaped literals of SHAPES (the data
+# entrypoint's READ_SQL_PY holds the same, pinned equal by the test). Writes the text to
+# argv[1] (the root-only work dir). Exit 2 = refused; the reason is one fixed line on
+# stdout, never the text.
+read -r -d '' SQL_QUERY_PY <<'PY' || true
+import json, re, sys
+
+MAX_QUERY_BYTES = 4096
+SHAPES = (
+    ("an email", re.compile(r"[^\s'\"]+@[^\s'\"]+\.[A-Za-z]{2,}")),
+    ("a phone", re.compile(r"\+[0-9]{10,15}|(?<![\w])[78][0-9]{10}(?![\w])")),
+    ("a code", re.compile(r"(?<!')'[0-9]{4,6}'(?!')")),
+)
+NOT_TEXT = "the query is not UTF-8 text of at most 4096 bytes"
+
+def stop(code, reason):
+    sys.stdout.write(reason + "\n")
+    sys.exit(code)
+
+def check(text):
+    """None for an acceptable query text, else the fixed refusal reason."""
+    if not isinstance(text, str) or not text.strip() or "\0" in text:
+        return NOT_TEXT
+    if len(text.encode("utf-8")) > MAX_QUERY_BYTES:
+        return NOT_TEXT
+    for kind, pattern in SHAPES:
+        if pattern.search(text):
+            return "the query carries " + kind + "-shaped literal"
+    return None
+
+def main(out_file):
+    raw = sys.stdin.buffer.read(16385)
+    try:
+        given = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        given = None
+    if not isinstance(given, dict) or set(given) != {"query"}:
+        stop(2, "the sql envelope is not one {\"query\"} object")
+    reason = check(given["query"])
+    if reason is not None:
+        stop(2, reason)
+    with open(out_file, "w", encoding="utf-8", newline="") as f:
+        f.write(given["query"])
+    sys.stdout.write("ok\n")
+
+if __name__ == "__main__":
+    main(sys.argv[1])
+PY
+
+# The query: stdin's ciphertext decrypted with the case-reference key, checked by
+# SQL_QUERY_PY into read_work/query.sql, the stdin of `read-sql`. From here on every
+# exit writes the ds-read-sql journal line (sql_journal).
+sql_query() {
+  local size plain out rc=0
+  read_workdir
+  case_key_present || refuse "no case-reference key on this box (the next release's converge generates it)"
+  head -c "$((MAX_SQL_CIPHERTEXT_BYTES + 1))" >"$read_work/query.cms"
+  size=$(stat -c %s -- "$read_work/query.cms")
+  ((size > 0 && size <= MAX_SQL_CIPHERTEXT_BYTES)) ||
+    reject "the query is not one ciphertext of at most $MAX_SQL_CIPHERTEXT_BYTES bytes"
+  plain=$(sudo openssl cms -decrypt -binary -inform DER -in "$read_work/query.cms" -inkey "$CASE_KEY" \
+    -recip "$CASE_CERT" 2>/dev/null) ||
+    reject "the query does not decrypt with this box's case-reference key"
+  out=$(printf '%s' "$plain" | python3 -I -X utf8 -c "$SQL_QUERY_PY" "$read_work/query.sql") || rc=$?
+  plain=
+  case $rc in
+    0) ;;
+    2) reject "$out" ;;
+    *) read_fail "the read failed" ;;
+  esac
+  trap 'sql_journal $?; rm -rf -- "${read_work:-}"' EXIT
+}
+
+# The accounting record of one sql read (spec A1 «Accounting»): one root-owned journal
+# line — the run id, the row count, the truncated flag, the answer's outcome
+# (answered / refused / timed-out / failed), the exit code and the query text
+# (JSON-quoted, one line; technical and agent-authored, its contact-shaped literals
+# refused above). Host journals reach Loki.
+sql_journal() {
+  local rc=$1 rows=- truncated=- outcome=- query
+  if ((rc == 0)) && [[ -s ${read_work:-}/answer.json ]]; then
+    read -r rows truncated outcome < <(python3 -I -c 'import json,re,sys; a=json.load(open(sys.argv[1])); r=a.get("rows"); t=a.get("truncated"); o=a.get("outcome"); print(len(r) if isinstance(r, list) else "-", "true" if t is True else "false" if t is False else "-", o if isinstance(o, str) and re.fullmatch(r"[a-z-]{1,20}", o) else "-")' \
+      "$read_work/answer.json" 2>/dev/null) || { rows=-; truncated=-; outcome=-; }
+  fi
+  query=$(python3 -I -X utf8 -c 'import json,sys; print(json.dumps(open(sys.argv[1], encoding="utf-8", newline="").read(), ensure_ascii=False))' \
+    "$read_work/query.sql" 2>/dev/null) || query='"-"'
+  logger -S 16384 -t "$SQL_TAG" -p auth.info "run=$sql_run rows=$rows truncated=$truncated outcome=$outcome exit=$rc query=$query" || true
 }
 
 # --- the migration rehearsal (Issue #3648; spec §5 «Migration rehearsal.») ----------
@@ -980,6 +1092,9 @@ case "$verb" in
       reject "usage: case <name> [<run-id>]"
     case_name=${words[1]}
     case_run=${words[2]:--} ;;
+  sql)
+    [[ ${#words[@]} -eq 1 || (${#words[@]} -eq 2 && ${words[1]} =~ $RUN_ID_RE) ]] || reject "usage: sql [<run-id>]"
+    sql_run=${words[1]:--} ;;
   rehearse | rehearse-restore | rehearsal-status | release-journal)
     [[ ${#words[@]} -eq 2 && ${words[1]} =~ $SHA_RE ]] || reject "usage: $verb <sha> (the full 40-hex commit id)" ;;
   *) reject "unknown read command (allowed: ${READ_VERBS// /, })" ;;
@@ -1004,6 +1119,11 @@ case "$verb" in
     case_reference
     read_release_check
     read_encrypted "read-case $case_name" "$read_work/case.json" </dev/null ;;
+  sql)
+    sudo test -f "$READ_RECIPIENT" || refuse "the read-result recipient certificate is not installed"
+    sql_query
+    read_release_check
+    read_encrypted "read-sql $sql_run" "$read_work/query.sql" </dev/null ;;
   case-recipient)
     # Reads no database and no person: the public certificate only.
     case_recipient </dev/null ;;

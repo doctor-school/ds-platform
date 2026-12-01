@@ -13,6 +13,7 @@ name: Prod observe
 #   gh workflow run prod-observe.yml --ref main -f verb=host-state
 #   gh workflow run prod-observe.yml --ref main -f verb=case-recipient
 #   pnpm prod:case <name>              # the reference on its prompt; dispatches verb=case, waits, decrypts
+#   pnpm prod:sql [<file>]             # the query from the file or its prompt; dispatches verb=sql, waits, decrypts
 #   pnpm prod:read <run-id>            # or: pnpm prod:schema-drift <run-id>
 #
 # The key reaches only ds-read-entrypoint on ds-api-prod (forced command). The job
@@ -43,6 +44,11 @@ name: Prod observe
 # appends. `case-recipient` prints the public case-reference certificate and its
 # fingerprint in the log (the lead commits it as infra/deploy/keys/prod-case-box.pem);
 # nothing is uploaded.
+# `sql` (#4401; spec A1; ADR-0011 A1 channel #12) is one free read-only SELECT over the
+# schema `agent_ro`, run as the role `agent_ro` on ds-data-prod: `params` is the base64
+# CMS ciphertext `pnpm prod:sql` made of {"query"} to the same case-reference
+# certificate (at most 8 KiB), never the query; the box journals it under `ds-read-sql`
+# with the run id the job appends.
 
 on:
   workflow_dispatch:
@@ -57,6 +63,7 @@ on:
             observe,
             case,
             case-recipient,
+            sql,
             rehearse,
             rehearse-restore,
             rehearsal-status,
@@ -70,7 +77,7 @@ on:
         type: string
         default: ""
       params:
-        description: "observe: the parameters, one JSON object (at most 4 KiB). case: the base64 ciphertext of pnpm prod:case, never the reference."
+        description: "observe: the parameters, one JSON object (at most 4 KiB). case / sql: the base64 ciphertext of pnpm prod:case / pnpm prod:sql, never the reference or the query."
         required: false
         type: string
         default: "{}"

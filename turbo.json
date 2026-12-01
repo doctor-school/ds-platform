@@ -25,6 +25,7 @@
       "outputs": ["coverage/**"],
       "passThroughEnv": [
         "DATABASE_URL",
+        "AGENT_RO_SOCKET_DIR",
         "CI",
         "GITHUB_WORKSPACE",
         "IDP_ISSUER",

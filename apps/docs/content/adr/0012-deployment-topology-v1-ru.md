@@ -66,7 +66,6 @@ DS Platform prod зависит от сервисов на отдельном `s
 - **Loki + Tempo + Prometheus + Grafana** — observability bundle (data-prod и api-prod отгружают логи/метрики/traces).
 - **GlitchTip** — error tracking.
 - **Zitadel** — IdP (ADR-0001 §8, закрыто по DSP-209).
-- **Vault** — KEK storage для encrypted backups (ADR-0003 §2.4).
 
 Эти сервисы — shared infra (используются также Plane / KB / Mattermost / Outline). Их sizing и cost — в DSO-10, не дублируется здесь.
 
@@ -74,40 +73,40 @@ DS Platform prod зависит от сервисов на отдельном `s
 
 ## Process inventory v1
 
-| VPS       | Контейнер            | Образ (примерно)                      | CPU/RAM лимит | Назначение                                                                           |
-| --------- | -------------------- | ------------------------------------- | ------------- | ------------------------------------------------------------------------------------ |
-| api-prod  | nginx                | nginx-stable-alpine                   | 0.2 / 128M    | TLS termination, reverse proxy, static fallback                                      |
-| api-prod  | api                  | ds-api:vN (NestJS)                    | 2.0 / 2G      | основной HTTP API                                                                    |
-| api-prod  | generic-worker       | ds-api:vN (NestJS, worker entrypoint) | 1.0 / 1G      | BullMQ generic queue (ledger, audit emit, PDF)                                       |
-| api-prod  | notifications-worker | ds-api:vN (NestJS, worker entrypoint) | 0.5 / 512M    | BullMQ notifications queue (SMS, email, push)                                        |
-| api-prod  | centrifugo           | centrifugo:v6                         | 0.5 / 512M    | realtime gateway (вебинары, presence)                                                |
-| data-prod | postgres             | postgres:17-bookworm                  | 2.0 / 4G      | primary DB                                                                           |
-| data-prod | redis                | redis:7-alpine                        | 0.5 / 1G      | cache + BullMQ broker + volatile concerns (см. ADR-0003 §7)                          |
-| data-prod | pgbackrest           | pgbackrest custom Docker              | 0.3 / 256M    | cron daily basebackup + 15-min WAL → Timeweb Object Storage + weekly sync → Beget S3 |
+| VPS       | Контейнер            | Образ (примерно)                      | CPU/RAM лимит | Назначение                                                                                                                                                             |
+| --------- | -------------------- | ------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| api-prod  | nginx                | nginx-stable-alpine                   | 0.2 / 128M    | TLS termination, reverse proxy, static fallback                                                                                                                        |
+| api-prod  | api                  | ds-api:vN (NestJS)                    | 2.0 / 2G      | основной HTTP API                                                                                                                                                      |
+| api-prod  | generic-worker       | ds-api:vN (NestJS, worker entrypoint) | 1.0 / 1G      | BullMQ generic queue (ledger, audit emit, PDF)                                                                                                                         |
+| api-prod  | notifications-worker | ds-api:vN (NestJS, worker entrypoint) | 0.5 / 512M    | BullMQ notifications queue (SMS, email, push)                                                                                                                          |
+| api-prod  | centrifugo           | centrifugo:v6                         | 0.5 / 512M    | realtime gateway (вебинары, presence)                                                                                                                                  |
+| data-prod | postgres             | postgres:17-bookworm                  | 2.0 / 4G      | primary DB                                                                                                                                                             |
+| data-prod | redis                | redis:7-alpine                        | 0.5 / 1G      | cache + BullMQ broker + volatile concerns (см. ADR-0003 §7)                                                                                                            |
+| data-prod | pgbackrest           | pgbackrest custom Docker              | 0.3 / 256M    | cron: repo1 daily full + incremental каждые 6 ч + async WAL → Timeweb Object Storage; offsite weekly full + daily incremental + WAL push каждую минуту → repo2 / repo3 |
 
 **Total api-prod:** ~4.2 vCPU / ~4.5 GB (бьётся в 4 vCPU / 8 GB Timeweb tier с буфером).
 **Total data-prod:** ~2.8 vCPU / ~5.3 GB (бьётся в 4 vCPU / 8 GB Timeweb tier с буфером).
 
 Cerbos embedded mode (ADR-0003 §4) — внутри `api` и worker'ов (in-process), не отдельный контейнер.
 
-Backup orchestration (rclone Timeweb → Beget) запускается тоже как pgbackrest-sidecar cron на data-prod.
+Backup orchestration запускается как cron pgbackrest-sidecar на data-prod: backups repo1, offsite backups и offsite WAL pusher (ADR-0003 §2.4). repo2 доступен через compose-сервис `repo2-tunnel` — SSH-forward via BBM relay host. Offsite buckets принадлежат BBM; data-prod только пишет в них.
 
 ---
 
 ## Cost envelope v1
 
-| Компонент                                | Tier                             | Цена ₽/мес (Timeweb 2026-Q2) |
-| ---------------------------------------- | -------------------------------- | ---------------------------- |
-| api-prod VPS                             | 4 vCPU / 8 GB / 80 GB SSD        | 4 500–5 500                  |
-| data-prod VPS                            | 4 vCPU / 8 GB / 200 GB SSD       | 6 500–8 000                  |
-| preview-vps                              | 1 vCPU / 2 GB / 30 GB SSD        | 600–900                      |
-| Timeweb Object Storage (backups primary) | ~50 GB                           | 200–400                      |
-| Beget S3 (offsite weekly)                | ~50 GB                           | 200–400                      |
-| Timeweb CDN                              | 50 GB egress/мес                 | 500–1 500                    |
-| Static IP × 2                            | api-prod public + preview public | 200–400                      |
-| **Total v1 prod + preview**              |                                  | **~12 700–17 100 ₽/мес**     |
+| Компонент                                | Tier                             | Цена ₽/мес (Timeweb 2026-Q2)  |
+| ---------------------------------------- | -------------------------------- | ----------------------------- |
+| api-prod VPS                             | 4 vCPU / 8 GB / 80 GB SSD        | 4 500–5 500                   |
+| data-prod VPS                            | 4 vCPU / 8 GB / 200 GB SSD       | 6 500–8 000                   |
+| preview-vps                              | 1 vCPU / 2 GB / 30 GB SSD        | 600–900                       |
+| Timeweb Object Storage (backups primary) | ~50 GB                           | 200–400                       |
+| Offsite repos repo2 / repo3              | BBM-owned buckets                | — (бюджет инфраструктуры BBM) |
+| Timeweb CDN                              | 50 GB egress/мес                 | 500–1 500                     |
+| Static IP × 2                            | api-prod public + preview public | 200–400                       |
+| **Total v1 prod + preview**              |                                  | **~12 500–16 700 ₽/мес**      |
 
-Shared-tooling VPS (Verdaccio + observability + IdP + Vault) — shared infra, cost проходит по DSO-10 budget, не дублируется здесь (~8–12k ₽/мес отдельно).
+Shared-tooling VPS (Verdaccio + observability + IdP) — shared infra, cost проходит по DSO-10 budget, не дублируется здесь (~8–12k ₽/мес отдельно).
 
 **Total DS Platform prod-direct cost:** ~12–17k ₽/мес. С запасом на CDN-всплески, snapshot-storage, мелкие сервисы — ~20–25k ₽/мес. Помещается в envelope ≤30k ₽/мес (DSO-59).
 
@@ -129,7 +128,7 @@ Shared-tooling VPS (Verdaccio + observability + IdP + Vault) — shared infra, c
 
 ### Nomad
 
-**Rejected.** HashiCorp-стек в РФ-комьюнити слабее k8s, в команде не используется (нет Consul / Vault кроме Vault-as-KEK), AI пишет hcl-конфиги хуже Compose-yaml. Совмещает минусы k8s (overhead) с минусами docker-compose (нет advanced scheduling) без чистых плюсов. Не пересматривается до v3.
+**Rejected.** HashiCorp-стек в РФ-комьюнити слабее k8s, в команде не используется (нет Consul / Vault), AI пишет hcl-конфиги хуже Compose-yaml. Совмещает минусы k8s (overhead) с минусами docker-compose (нет advanced scheduling) без чистых плюсов. Не пересматривается до v3.
 
 ### Docker Swarm
 
@@ -149,7 +148,7 @@ Shared-tooling VPS (Verdaccio + observability + IdP + Vault) — shared infra, c
 | **OQ-T2.** Multi-VPS HA для data-plane (Postgres replica + Redis Sentinel) | OQ-D7 ADR-0003 (v2 HA target 99.5%)                                                                                                                                                                                                                                                                                                   |
 | **OQ-T3.** Migration к K3s                                                 | (a) ≥3 api-replicas requirement, ИЛИ (b) cross-VPS distributed-state requirement, ИЛИ (c) в команде появляется dedicated DevOps-инженер с k8s background                                                                                                                                                                              |
 | **OQ-T4.** Preview-VPS pool size + sizing                                  | (a) PR-throughput >5/день, ИЛИ (b) OOM-кратность на preview-vps ≥1/неделю                                                                                                                                                                                                                                                             |
-| **OQ-T5.** Backup off-site provider re-evaluation                          | Если Beget S3 становится недоступен / некомпатибилен с pgbackrest                                                                                                                                                                                                                                                                     |
+| **OQ-T5.** Backup off-site provider re-evaluation                          | Если offsite-провайдер (repo2 IDrive e2 / repo3 Onidel) становится недоступен, перестаёт принимать трафик через relay или становится некомпатибилен с pgBackRest                                                                                                                                                                      |
 | **OQ-T6.** Geographic redundancy (multi-region / cross-DC)                 | v3 при ≥1M MAU или явное regulatory requirement                                                                                                                                                                                                                                                                                       |
 | **OQ-T7.** Log-shipping topology + sidecar buffer                          | Если shared-tooling VPS (где живёт Loki/Tempo/Prometheus) даст >1 outage/мес или observability-gap во время outage'а будет critical. Кандидаты: Promtail с local queue, Vector с persistent buffer на api-prod/data-prod, отдельный durable-spool. Pre-pilot: log loss во время outage'а приемлем; pilot transition — пересматриваем. |
 

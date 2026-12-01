@@ -8,7 +8,7 @@ lang: ru
 
 # ADR-0003 — Data Layer Stack (Primary DB / ORM / Migrations / Policy engine / FTS / Vector / Cache) для DS Platform
 
-**Дата:** 2026-05-18 (текущая редакция; полная история эволюции — в `git log`)
+**Дата:** 2026-12-01 (текущая редакция; полная история эволюции — в `git log`)
 **Статус:** Accepted
 **Связан с:** Plane DSO-27 (`bb877d3b-e922-4d8d-8e7b-9b33b4c941ee`), milestone DSO-24, DSO-63 (внешняя валидация)
 **Design spec:** `apps/docs/content/adr/0003-data-layer-stack-design-ru.md`
@@ -43,18 +43,16 @@ ADR-0002 наследует: outbox pattern для cross-system event emit (де
 - Реляционная, single-engine, single-node v1.
 - Self-hosted (не managed) — extensions без провайдер-переговоров (pgvector, `pg_cron`, logical replication, любой кастом для DSO-30); 152-ФЗ — меньше data-processors; cost saving 60-180k ₽/год; vendor-неутрально.
 - Версия 17 — лучшая logical replication (для будущего ClickHouse fan-out), incremental backups, vacuum memory-efficient, JSON_TABLE, extensions compatibility подтверждена.
-- Backup: каноническая топология (полные детали — data-layer-design §2.4) — same-provider backup не даёт disaster isolation, поэтому backups распределены между двумя RF S3-провайдерами + независимое key-custody:
+- Backup: pgBackRest с тремя независимыми зашифрованными репозиториями (полные детали, key custody и restore proof — data-layer-design §2.4; runbook `infra/deploy/RECOVERY.md`) — same-provider backup не даёт disaster isolation, поэтому repo1 стоит в Timeweb, а два offsite-repo — у двух разных зарубежных провайдеров:
 
-| Слой                         | Локация                                                       | Retention                                   | Цель                              |
-| ---------------------------- | ------------------------------------------------------------- | ------------------------------------------- | --------------------------------- |
-| PITR / streaming WAL         | Timeweb Object Storage (primary RF)                           | 7-30d                                       | RPO ≤15min                        |
-| Daily full backups           | Timeweb Object Storage                                        | 30d                                         | RTO ≤2h                           |
-| **Weekly offsite cold copy** | **Beget S3** (RF, отдельный provider, отдельный legal entity) | 90d                                         | provider-level disaster isolation |
-| Quarterly archive            | Beget S3                                                      | 1y (или per retention matrix ADR-0009 §2.6) | long-term compliance              |
-| **Encryption keys**          | Vault на отдельной VM (не Timeweb и не Beget)                 | —                                           | separation of custody             |
-| **Restore drill**            | Quarterly, документировано в operational runbook (DSO-10)     | —                                           | RTO validation                    |
+| Слой                                                                                     | Локация                                                                                                                                                                                            | Retention | Цель                                                 |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------------------------------------------------- |
+| **repo1** — full ежедневно, incremental каждые 6 ч, асинхронный WAL archiving            | Timeweb Object Storage (primary RF), Object Lock 8 дней                                                                                                                                            | 7 fulls   | PITR; RPO ≤15 мин, RTO ≤2 ч                          |
+| **repo2 / repo3 (offsite)** — full еженедельно, incremental ежедневно, WAL каждую минуту | IDrive e2 SG2 / Onidel Sydney — BBM-owned buckets, Object Lock 30 дней; outage offsite-repo никогда не останавливает repo1                                                                         | 35 дней   | disaster isolation на уровне провайдера и юрисдикции |
+| **Encryption keys**                                                                      | у каждого repo свой passphrase, только в `data.env` data-бокса и в age-зашифрованном recovery bundle (≥2 custodians, копии в bucket каждого repo); никогда у провайдера repo, который он открывает | —         | separation of custody                                |
+| **Restore drill**                                                                        | автоматический `rehearse-restore` на ds-data-prod; PITR только из offsite доказан `pgbackrest-offsite-proof.yml`; квартальный и fresh-host drill (#3671)                                           | —         | RTO validation                                       |
 
-Crypto-shred compatibility: purpose-separated DEK (ADR-0009 §5) хранятся в Vault вне database backups. При erasure request уничтожается общий per-subject DEK, поэтому неисключённые encrypted PD сразу становятся нечитаемыми во всех snapshots. Каждая identifying audit-row использует отдельный retention DEK, который уничтожается только по окончании законного срока; ciphertext и hash-chain строка сохраняются.
+Crypto-shred compatibility: purpose-separated DEK (ADR-0009 §5) хранятся в key store ADR-0009 вне database backups. При erasure request уничтожается общий per-subject DEK, поэтому неисключённые encrypted PD сразу становятся нечитаемыми во всех snapshots. Каждая identifying audit-row использует отдельный retention DEK, который уничтожается только по окончании законного срока; ciphertext и hash-chain строка сохраняются.
 
 - RTO/RPO v1: ≤2 часа / ≤15 мин.
 

@@ -97,9 +97,10 @@ not secrets; their values are in the templates or derive from the environment.
 - **Fresh-host DR drill not run.** §4 (recreate both boxes and restore) has never
   been exercised end to end; it, backup verification, alerts and a quarterly drill
   are #3671.
-- **One provider.** The repository lives in one Timeweb S3 bucket, and there is no
-  second repository (`repo2` at a foreign provider, #3670) yet. The spec's backup
-  topology is rewritten in #3672. The bucket itself is immutable for 8 days:
+- **repo1 is one bucket at one provider.** repo1 lives in one Timeweb S3 bucket; the
+  provider-level copies are the offsite repos (repo3 Onidel, on since 2026-11-30;
+  repo2 IDrive e2, turned on under #4328), and the backup topology is ADR-0003 §2.4
+  (data-layer design spec). The bucket itself is immutable for 8 days:
   versioning is `Enabled` and Object Lock is `COMPLIANCE` with a default retention of
   8 days, both irreversible (versioning can never be suspended, the lock can never be
   removed). Its lifecycle rules are `abort-incomplete-multipart` (7 days),
@@ -766,7 +767,7 @@ Each step is an existing section; this list only orders them.
 
 When the repository's current objects were deleted or overwritten, a plain
 `pgbackrest info` fails with `cipher header invalid` or `backup.info cannot be
-opened`. The locked previous versions (§1.4 «One provider») stay readable for 8 days:
+opened`. The locked previous versions (§1.4 «repo1 is one bucket at one provider») stay readable for 8 days:
 read the repository as it was at a time before the attack. `--repo-target-time`
 needs `--repo=1`; without it pgBackRest refuses with
 `option 'repo-target-time' not valid without option 'repo'`.

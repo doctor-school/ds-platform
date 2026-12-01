@@ -91,10 +91,9 @@ Forward-ref: контракт исполнения erasure (BullMQ-задача 
 
 ### 2.5 Backup erasure policy
 
-- **Primary backups (Timeweb):** 30d retention; общие subject PD стираются через per-subject crypto-shred, а законно сохраняемый audit-ciphertext следует сроку своего отдельного ключа.
-- **Offsite backups (Beget S3):** 90d retention; действует то же разделение ключей.
-- **Quarterly archives:** 1y retention; действует то же разделение ключей.
-- **Ключи хранятся в Vault на отдельной VM** (см. DSO-63 #9 backup topology).
+- **Primary backups (repo1, Timeweb):** 7 daily fulls; общие subject PD стираются через per-subject crypto-shred, а законно сохраняемый audit-ciphertext следует сроку своего отдельного ключа.
+- **Offsite backups (repo2 IDrive e2 / repo3 Onidel):** 35 дней; действует то же разделение ключей.
+- **Ключи:** crypto-shred ключи хранятся вне любых database backups (design spec §5); cipher passphrases backups — в custody recovery bundle (ADR-0003 §2.4).
 - **Erasure SLA** — 30 дней (152-ФЗ ст. 14). Shred общего ключа делает неисключённые данные нечитаемыми сразу; старые backup snapshots истекают по rotation. Исключение retention matrix читается только через изолированный retention-ключ до записанного срока, после чего ключ уничтожается, а lifecycle/evidence строки сохраняются.
 - **Legal hold** (litigation, регулятор) — override; ключ сохраняется до снятия hold; строка помечается `legal_hold = true`.
 

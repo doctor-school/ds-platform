@@ -58,7 +58,7 @@ Brainstorm-исследование подтвердило, что под AI-age
 - **GlitchTip self-hosted** (этот spec §3).
 - **Loki + Grafana** (minimal: API health, error rate, latency).
 - **PII scrubber baseline** + telemetry classification policy (этот spec §3 + ADR-0011).
-- **Backup baseline** — Timeweb primary + Beget S3 offsite + Vault keys (data-layer-design §2.4).
+- **Backup baseline** — pgBackRest repo1 в Timeweb + offsite repo2 (IDrive e2) / repo3 (Onidel) + cipher passphrases в recovery bundle custodians (data-layer-design §2.4).
 - **PD lifecycle endpoints** под `/me/*` (ADR-0009 §2.2).
 - **Consent v1 + retention matrix** (ADR-0009).
 - **Egress sanitizers + CI gates** (ADR-0011).
@@ -215,7 +215,7 @@ Brainstorm-исследование подтвердило, что под AI-age
 
 ### 4. Data resilience
 
-> **Backup topology — single source of truth: `data-layer-design §2.4`** (canonical после DSO-63 #9 — Timeweb primary + Beget S3 offsite + Vault keys на отдельной VM + quarterly restore drill). Этот раздел только перечисляет dependencies + secrets-management требования.
+> **Backup topology — single source of truth: `data-layer-design §2.4`** (pgBackRest repo1 в Timeweb + offsite repo2 (IDrive e2) / repo3 (Onidel) + cipher passphrases в recovery bundle custodians + автоматический restore drill; runbook `infra/deploy/RECOVERY.md`). Этот раздел только перечисляет dependencies + secrets-management требования.
 
 **Pre-pilot:**
 
@@ -419,7 +419,7 @@ Reg list внешних processor'ов с DPA-status, fallback chain, и кат�
 
 ### Operational
 
-14. **Backup topology canonical** — Timeweb primary + Beget S3 offsite + Vault keys на отдельной VM (data-layer-design §2.4).
+14. **Backup topology canonical** — pgBackRest repo1 в Timeweb + offsite repo2 (IDrive e2) / repo3 (Onidel) + cipher passphrases в recovery bundle custodians (data-layer-design §2.4).
 15. **Restore drill** документирован в operational runbook (DSO-10) + один раз протестирован end-to-end перед pre-pilot.
 16. **Per-subject crypto-shred** работает (ADR-0009 §5) — erasure compatible с 30-day 152-ФЗ SLA.
 17. **Redis ops baseline** — AOF + daily RDB backup + per-namespace eviction policy + alerting (ADR-0003 §8).

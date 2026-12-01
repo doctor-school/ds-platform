@@ -1291,6 +1291,56 @@ describe("#2213 golden dataset at volume", () => {
     }
   });
 
+  /**
+   * #4372 — seeds on the 1st before the day's first эфир has aired: 00:30
+   * МСК, and 06:45 МСК (the stage seed of the #4372 red run). State follows
+   * position on the timeline, so nothing of the new month is past yet; the
+   * month's calendar holds today's live rooms and its planned эфиры, and the
+   * month view's past control is pending until the first эфир ends (004
+   * EARS-15 counts only what has aired). The 004 month-view scenario reads
+   * exactly this shape as its one excused day.
+   */
+  const FIRST_MORNING_PINS = [
+    "2026-11-30T21:30:00.000Z",
+    "2026-12-01T03:45:00.000Z",
+  ] as const;
+
+  it("#4372: on the 1st before its first эфир, the new month holds live rooms and planned эфиры but nothing past", () => {
+    for (const pin of FIRST_MORNING_PINS) {
+      const { pinned, built } = atPin(pin);
+      const month = monthKey(pinned);
+      const inMonth = built.events.filter(
+        (e) => monthKey(e.startsAt as Date) === month,
+      );
+      const states = new Set(inMonth.map((e) => e.state));
+      expect(states.has("live"), pin).toBe(true);
+      expect(states.has("published"), pin).toBe(true);
+      expect(states.has("ended"), pin).toBe(false);
+      expect(states.has("in_archive"), pin).toBe(false);
+      // The past class is reachable the moment the calendar steps back one
+      // month — the previous month keeps its aired эфиры.
+      const previous = shiftedMonthKey(pinned, -1);
+      expect(
+        built.events.some(
+          (e) =>
+            e.state === "ended" && monthKey(e.startsAt as Date) === previous,
+        ),
+        pin,
+      ).toBe(true);
+    }
+  });
+
+  it("#4372: live rooms clamped to 00:00 МСК share their start instant, so the month read orders them by id", () => {
+    // 00:10 МСК on the 1st: every room's offset reaches back past midnight.
+    const { built } = atPin("2026-11-30T21:10:00.000Z");
+    const live = built.events.filter((e) => e.state === "live");
+    expect(new Set(live.map((e) => (e.startsAt as Date).getTime())).size).toBe(
+      1,
+    );
+    // Distinct ids — the tie-break the month read applies is total.
+    expect(new Set(live.map((e) => e.id)).size).toBe(live.length);
+  });
+
   it("#2213: carries an эфир on every day of the season, not just most", () => {
     // The owner's Stage-B verdict on PR #2216 in one assertion: doctor.school
     // runs эфиры EVERY day, so a calendar walked day by day must never render

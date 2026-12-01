@@ -181,6 +181,30 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     });
 
+    it("EARS-15: events that start at one instant come in one order, by id (#4372)", async () => {
+      // Live rooms clamped to 00:00 МСК of the 1st share their start instant;
+      // the month grid shows them in the read's order, so two reads of one
+      // month must agree on it.
+      const tied: { id: string }[] = [];
+      for (let i = 0; i < 4; i += 1)
+        tied.push(
+          await seedEvent({
+            state: "live",
+            startsAt: "2031-07-01T21:00:00.000Z",
+            title: `Комната ${i + 1}`,
+          }),
+        );
+
+      const res = await app.inject({
+        method: "GET",
+        url: "/v1/public/events?month=2031-07",
+      });
+
+      expect(res.statusCode).toBe(200);
+      const ids = (res.json() as { id: string }[]).map((e) => e.id);
+      expect(ids).toEqual(tied.map((e) => e.id).sort());
+    });
+
     it("EARS-15: an adjacent-month event is excluded (only the requested month)", async () => {
       const july = await seedEvent({
         state: "published",

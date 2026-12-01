@@ -309,6 +309,40 @@ export const LEARNING_UI_COPY = {
   question: (i: number, of: number) => `Вопрос ${i} из ${of}`,
   optionsLabel: "Варианты ответа",
   answer: "Ответить",
+  // 024 EARS-34 — the six formats (`doctor-lesson.dc.html` «Тест»).
+  formatHint: {
+    multi: "Отметьте все верные варианты",
+    order: "Переставьте пункты кнопками «выше» и «ниже».",
+    match: "Нажмите пункт слева, затем подходящий справа. Нажмите пункт пары ещё раз, чтобы её разорвать.",
+  } as Partial<Record<string, string>>,
+  incomplete: {
+    choice: "Выберите ответ",
+    "image-choice": "Выберите ответ",
+    statement: "Выберите «Верно» или «Неверно»",
+    multi: "Отметьте хотя бы один вариант",
+  } as Partial<Record<string, string>>,
+  matchLeftToPair: (n: number) => `Осталось сопоставить: ${n}`,
+  statementTrue: "Верно",
+  statementFalse: "Неверно",
+  orderLabel: "Порядок действий",
+  orderUp: (n: number) => `Поднять пункт ${n} выше`,
+  orderDown: (n: number) => `Опустить пункт ${n} ниже`,
+  matchLabel: "Пункты для сопоставления",
+  matchLeft: (text: string, pair: number | null, selected: boolean) =>
+    `${text} — ${pair !== null ? `в паре ${pair}. Нажмите, чтобы разорвать пару.` : selected ? "выбран, нажмите пару справа." : "выбрать."}`,
+  matchRight: (text: string, pair: number | null, leftSelected: boolean) =>
+    `${text} — ${pair !== null ? `в паре ${pair}. Нажмите, чтобы разорвать пару.` : leftSelected ? "соединить с выбранным пунктом слева." : "сначала выберите пункт слева."}`,
+  // 024 EARS-19 — the per-question result «Ответы по вопросам».
+  results: "Ответы по вопросам",
+  resultNo: (n: number) => `Вопрос ${n}`,
+  right: "Верно",
+  wrong: "Неверно",
+  yourAnswer: "Ваш ответ",
+  correctAnswer: "Правильный ответ",
+  explanation: "Пояснение",
+  noAnswer: "Ответа нет",
+  fixEyebrow: "Разбор по этой ошибке",
+  fixAction: "Посмотреть разбор",
   passed: (score: number, threshold: number) =>
     `Тест сдан: ${score} % при пороге ${threshold} %`,
   /** 024 EARS-24 — the last attempt after a rule change raised the pass mark (no «не сдан»: it passed under its own rules). */

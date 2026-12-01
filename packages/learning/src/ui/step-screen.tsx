@@ -3,13 +3,14 @@
 import NextLink from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type {
+  LearningAnswerValue,
   LearningAttempt,
   LearningAttemptResult,
   LearningLessonRead,
   LearningStatusReason,
   LearningStepRead,
 } from "@ds/schemas";
-import { Alert, Badge, Button, Link, Radio, cn } from "@ds/design-system";
+import { Alert, Badge, Button, Link, cn } from "@ds/design-system";
 import { PointsPlate, type PointsPlateBalances } from "@ds/design-system/blocks";
 import { RecordingPlayer, type ProviderMedia } from "@ds/event-page/recording-player";
 
@@ -29,6 +30,7 @@ import {
 import { LEARNING_UI_COPY as C, STEP_TYPE_LABEL, isRejudgedAttempt, lockReasonText, statusReasonText } from "./learning-ui-copy";
 import { StatusReasonAlert } from "./node-summary";
 import { StepIcon } from "./step-icon";
+import { QuestionView, ResultList, initialAnswer } from "./test-question";
 
 // 024 EARS-15, EARS-16, EARS-18 — one screen per step per
 // `design-source/doctor-lesson.dc.html` v18: the lesson header, the strip of
@@ -249,7 +251,14 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                 <h2 className="m-0 text-xl font-extrabold leading-tight">{step.step.title}</h2>
               </header>
               <div className="flex flex-col gap-4 p-6">
-                <StepBody step={step} onChanged={onChanged} statusReason={l.statusReason} />
+                <StepBody
+                  step={step}
+                  onChanged={onChanged}
+                  statusReason={l.statusReason}
+                  steps={lesson.steps}
+                  config={config}
+                  courseSlug={courseSlug}
+                />
               </div>
               <footer className="flex flex-wrap items-center gap-4 border-t-2 border-border px-6 py-4">
                 <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
@@ -310,14 +319,26 @@ function GuestGate({ href, lesson }: { href: string; lesson: LearningLessonRead 
   );
 }
 
-function StepBody({ step, onChanged, statusReason }: { step: LearningStepRead; onChanged: OnChanged; statusReason: LearningStatusReason | undefined }) {
+interface TestContext {
+  /** The lesson's steps: a corrective step of this lesson is named in the result (EARS-19). */
+  steps: LearningLessonRead["steps"];
+  config: LearningHostConfig;
+  courseSlug: string;
+}
+
+function StepBody({
+  step,
+  onChanged,
+  statusReason,
+  ...test
+}: { step: LearningStepRead; onChanged: OnChanged; statusReason: LearningStatusReason | undefined } & TestContext) {
   switch (step.body.type) {
     case "video":
       return <VideoBody step={step} body={step.body} onChanged={onChanged} />;
     case "download":
       return <DownloadBody step={step} body={step.body} onChanged={onChanged} />;
     case "test":
-      return <TestBody body={step.body} onChanged={onChanged} statusReason={statusReason} />;
+      return <TestBody body={step.body} onChanged={onChanged} statusReason={statusReason} {...test} />;
   }
 }
 
@@ -561,13 +582,25 @@ function DownloadBody({
   );
 }
 
-/** EARS-18 — the exit test: start (an open attempt comes back), one question at a time, submit, the result against the threshold. */
-function TestBody({ body, onChanged, statusReason }: { body: Body<"test">; onChanged: OnChanged; statusReason: LearningStatusReason | undefined }) {
+/**
+ * EARS-18 / EARS-34 / EARS-19 — the exit test: start (an open attempt comes
+ * back), one question at a time in its format, submit the answers in the
+ * shapes of EARS-33, the result against the threshold with every question's
+ * answer, correct answer and explanation.
+ */
+function TestBody({
+  body,
+  onChanged,
+  statusReason,
+  steps,
+  config,
+  courseSlug,
+}: { body: Body<"test">; onChanged: OnChanged; statusReason: LearningStatusReason | undefined } & TestContext) {
   const hydrated = useHydrated();
   const [attempt, setAttempt] = useState<LearningAttempt | null>(null);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, LearningAnswerValue>>({});
   const [q, setQ] = useState(0);
-  const [result, setResult] = useState<LearningAttemptResult | null>(null);
+  const [result, setResult] = useState<{ attempt: LearningAttempt; result: LearningAttemptResult } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -590,15 +623,16 @@ function TestBody({ body, onChanged, statusReason }: { body: Body<"test">; onCha
     }
   };
 
-  const submit = async (all: Record<string, string>) => {
+  const submit = async (all: Record<string, LearningAnswerValue>) => {
     if (!attempt) return;
     setBusy(true);
     setError(null);
     try {
       const r = await createLearningClient().submitAttempt(attempt.attemptId, {
-        answers: Object.entries(all).map(([questionId, optionId]) => ({ questionId, optionId })),
+        // In the order served; a question with no answer is left out (unanswered).
+        answers: attempt.questions.flatMap((x) => (all[x.id] ? [{ questionId: x.id, ...all[x.id] }] : [])),
       });
-      setResult(r);
+      setResult({ attempt, result: r });
       setAttempt(null);
       onChanged(r.changed);
     } catch {
@@ -609,22 +643,36 @@ function TestBody({ body, onChanged, statusReason }: { body: Body<"test">; onCha
   };
 
   if (result) {
-    return result.passed ? (
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-2 border-success bg-success-tint px-6 py-4">
-        <Badge variant="success">{C.lessonDone}</Badge>
-        <span className="min-w-0 flex-1 basis-48 text-base font-extrabold">{C.passed(result.score, result.threshold)}</span>
+    const r = result.result;
+    const list = (
+      <ResultList
+        questions={r.questions}
+        served={result.attempt.questions}
+        steps={steps}
+        config={config}
+        courseSlug={courseSlug}
+      />
+    );
+    return r.passed ? (
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-2 border-success bg-success-tint px-6 py-4">
+          <Badge variant="success">{C.lessonDone}</Badge>
+          <span className="min-w-0 flex-1 basis-48 text-base font-extrabold">{C.passed(r.score, r.threshold)}</span>
+        </div>
+        {list}
       </div>
     ) : (
       <div className="flex flex-col gap-4">
-        <Alert variant="warn">{C.failed(result.score, result.threshold)}</Alert>
+        <Alert variant="warn">{C.failed(r.score, r.threshold)}</Alert>
         <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">
-          {[C.attemptsLeft(result.attemptsLeft), result.nextAt ? C.nextAttemptAt(result.nextAt) : ""].filter(Boolean).join(" ")}
+          {[C.attemptsLeft(r.attemptsLeft), r.nextAt ? C.nextAttemptAt(r.nextAt) : ""].filter(Boolean).join(" ")}
         </p>
         <div>
-          <Button variant="outline" disabled={busy || result.attemptsLeft === 0} onClick={() => void start()}>
+          <Button variant="outline" disabled={busy || r.attemptsLeft === 0} onClick={() => void start()}>
             {C.retryTest}
           </Button>
         </div>
+        {list}
       </div>
     );
   }
@@ -655,47 +703,24 @@ function TestBody({ body, onChanged, statusReason }: { body: Body<"test">; onCha
 
   const question = attempt.questions[q];
   if (!question) return null;
-  const chosen = answers[question.id] ?? null;
+  const current = answers[question.id] ?? initialAnswer(question);
   return (
-    <div className="flex flex-col gap-4">
-      <div className="text-sm font-bold tabular-nums text-faint">{C.question(q + 1, attempt.questions.length)}</div>
-      <div className="text-lg font-extrabold leading-snug">{question.text}</div>
-      <div role="radiogroup" aria-label={C.optionsLabel} className="flex flex-col gap-2">
-        {/* #4272 — the other formats' controls land with the storefront slice. */}
-        {("options" in question ? question.options : []).map((o) => {
-          const on = chosen === o.id;
-          return (
-            <div
-              key={o.id}
-              className={cn(
-                "flex border-2 px-4 py-3 transition-colors",
-                on ? "border-primary bg-tint" : "border-border bg-card",
-              )}
-            >
-              <Radio
-                name={`question-${question.id}`}
-                value={o.id}
-                checked={on}
-                onChange={() => setAnswers((a) => ({ ...a, [question.id]: o.id }))}
-              >
-                {o.text}
-              </Radio>
-            </div>
-          );
-        })}
-      </div>
-      {error ? <Alert variant="danger">{error}</Alert> : null}
-      <div>
-        <Button
-          disabled={!chosen || busy}
-          onClick={() => {
-            if (q + 1 < attempt.questions.length) setQ(q + 1);
-            else void submit(answers);
-          }}
-        >
-          {C.answer}
-        </Button>
-      </div>
-    </div>
+    <QuestionView
+      // A new question mounts fresh controls (the match selection, the order focus).
+      key={question.id}
+      question={question}
+      no={q + 1}
+      of={attempt.questions.length}
+      answer={current}
+      onAnswer={(a) => setAnswers((all) => ({ ...all, [question.id]: a }))}
+      busy={busy}
+      error={error ? <Alert variant="danger">{error}</Alert> : null}
+      onSubmit={() => {
+        const all = current ? { ...answers, [question.id]: current } : answers;
+        setAnswers(all);
+        if (q + 1 < attempt.questions.length) setQ(q + 1);
+        else void submit(all);
+      }}
+    />
   );
 }

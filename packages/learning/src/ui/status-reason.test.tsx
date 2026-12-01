@@ -218,9 +218,10 @@ describe("024 EARS-24 — the reason on the lesson", () => {
       [`POST /v1/me/learning/tests/${ID.test}/attempts`]: {
         attemptId: ID.attempt,
         testId: ID.test,
-        questions: [{ id: ID.q1, text: "Нормальный интервал PQ?", options: [{ id: ID.o1, text: "120–200 мс" }, { id: ID.o2, text: "300 мс" }] }],
+        questions: [{ format: "choice", id: ID.q1, context: null, text: "Нормальный интервал PQ?", options: [{ id: ID.o1, text: "120–200 мс" }, { id: ID.o2, text: "300 мс" }] }],
       },
       [`POST /v1/me/learning/attempts/${ID.attempt}/submit`]: {
+        questions: [],
         score: 100,
         threshold: 80,
         passed: true,

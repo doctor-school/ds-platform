@@ -467,16 +467,12 @@ describe("question editor", () => {
     expect(screen.queryByTestId("q-1-statementTrue-error")).toBeNull();
   });
 
-  it("024 EARS-4: a publish refused for a format the doctor storefront does not show yet, or a missing question image, names the question", async () => {
+  it("024 EARS-4: a publish refused for a missing question image names the question", async () => {
     mount(
       fakeTransport({
         lesson: async () => lesson({ steps: [testStep()] }),
         publishLesson: async () => {
           throw refusal("PUBLISH_REQUIREMENTS_NOT_MET", [
-            {
-              path: "steps.0.payload.questions.1.format",
-              message: "the doctor storefront does not show this format yet",
-            },
             {
               path: "steps.0.payload.questions.2.image",
               message: "upload the question's image with its alt text",
@@ -492,7 +488,6 @@ describe("question editor", () => {
     expect(
       within(alert).getAllByRole("listitem").map((li) => li.textContent),
     ).toEqual([
-      "Шаг 1 «Итоговый тест», вопрос 2: формат пока не показывается врачам.",
       "Шаг 1 «Итоговый тест», вопрос 3: загрузите картинку с описанием.",
     ]);
   });

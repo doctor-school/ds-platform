@@ -210,7 +210,7 @@ export function questionFieldNeed(
     case "image":
       return "Загрузите картинку с описанием";
     case "format":
-      return "Формат пока не показывается врачам";
+      return "Выберите формат вопроса";
     default:
       return "Проверьте вопрос";
   }

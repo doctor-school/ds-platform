@@ -242,34 +242,6 @@ export function validateStepPayload(
 }
 
 /**
- * The question formats the doctor storefront renders today. #4272 slice 3
- * removes this rule: until the storefront renders every EARS-32 format, a
- * lesson whose test holds another one is refused at publish, so the admin can
- * author the formats without a doctor meeting a question the site cannot show.
- */
-const DOCTOR_RENDERED_FORMATS: ReadonlySet<string> = new Set(["choice"]);
-
-/** EARS-4 (#4272 slice 3 removes this rule) — the test's questions of a format doctors are not shown yet. */
-function unrenderedFormats(
-  stepIndex: number,
-  stored: unknown,
-): LearningFieldIssue[] {
-  const questions = (stored as { questions?: unknown } | null)?.questions;
-  if (!Array.isArray(questions)) return [];
-  return questions.flatMap((q: unknown, qi) => {
-    const format = (q as { format?: unknown } | null)?.format ?? "choice";
-    return DOCTOR_RENDERED_FORMATS.has(String(format))
-      ? []
-      : [
-          {
-            path: `steps.${stepIndex}.payload.questions.${qi}.format`,
-            message: "the doctor storefront does not show this format yet",
-          },
-        ];
-  });
-}
-
-/**
  * EARS-4 — what a lesson still misses before it may be published: at least one
  * step, every step's required payload, and — where the resolved rules require
  * one — the exit test and the entry test.
@@ -297,7 +269,6 @@ export function publishRequirements(
           message: issue.message,
         });
     }
-    issues.push(...unrenderedFormats(i, storedPayloadOf(step.id)));
     if (elementType(step.type)?.media && !hasMedia(step.id)) {
       issues.push({
         path: `steps.${i}.media`,

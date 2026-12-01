@@ -59,7 +59,7 @@ const TEST_KIND: Record<string, string> = {
 
 const yesNo = (v: unknown) => (v === true ? "да" : "нет");
 const minutes = (v: unknown) => `${String(v)} мин`;
-const percent = (v: unknown) => `${String(v)} %`;
+const percent = (v: unknown) => `${String(v)}\u00a0%`;
 
 const ENUM_WORDS: Partial<
   Record<LearningSettingKey, Record<string, string>>
@@ -97,7 +97,7 @@ export function ruleInWords(node: LearningRuleNode): string {
     return TEST_KIND[node.test]!;
   const label =
     CONDITION_LABEL[node.condition as LearningConditionType] ?? node.condition;
-  return node.percent ? `${label} от ${node.percent} %` : label;
+  return node.percent ? `${label} от ${node.percent}\u00a0%` : label;
 }
 
 /** One setting's value in words. */
@@ -243,7 +243,7 @@ export const ADMIN_COPY = {
   testLine: (questions: number, threshold: number | null) =>
     threshold === null
       ? `Вопросов: ${questions}`
-      : `Вопросов: ${questions} · порог сдачи ${threshold} % (из правил курса)`,
+      : `Вопросов: ${questions} · порог сдачи ${threshold}\u00a0% (из правил курса)`,
   newStep: "Новый шаг",
   newStepHint:
     "Видео получает площадку и ссылку, материал — файл, уже в списке шагов.",

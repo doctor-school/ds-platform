@@ -251,19 +251,19 @@ describe("024 learning model", () => {
 
   it("EARS-17: system shall build each step's and lesson's completion sentence from its resolved rule", () => {
     const { evaluator } = run([]);
-    expect(evaluator.sentence({ kind: "step", id: S_VIDEO })).toBe("Шаг засчитывается, когда видео просмотрено на 100 %");
+    expect(evaluator.sentence({ kind: "step", id: S_VIDEO })).toBe("Шаг засчитывается, когда видео просмотрено на 100\u00a0%");
     expect(evaluator.sentence({ kind: "step", id: S_DOWNLOAD })).toBe("Шаг засчитывается, когда материал открыт");
     expect(evaluator.sentence({ kind: "lesson", id: L1 })).toBe(
-      "Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80 %",
+      "Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80\u00a0%",
     );
     const changed = run([], layers({ scopeKind: "course", scopeId: COURSE, values: { "test.threshold": 70, "viewed.video.percent": 90 }, preset: null })).evaluator;
-    expect(changed.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 70 %");
-    expect(changed.sentence({ kind: "step", id: S_VIDEO })).toBe("Шаг засчитывается, когда видео просмотрено на 90 %");
+    expect(changed.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 70\u00a0%");
+    expect(changed.sentence({ kind: "step", id: S_VIDEO })).toBe("Шаг засчитывается, когда видео просмотрено на 90\u00a0%");
     const off = run([], layers({ scopeKind: "course", scopeId: COURSE, values: { "test.exitRequired": false }, preset: null })).evaluator;
     expect(off.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги");
     for (const preset of LEARNING_PRESET_SEEDS) {
       const s = run([], layers({ scopeKind: "course", scopeId: COURSE, values: preset.values, preset: preset.name })).evaluator;
-      expect(s.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80 %");
+      expect(s.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80\u00a0%");
     }
   });
 

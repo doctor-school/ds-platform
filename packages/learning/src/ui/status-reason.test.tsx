@@ -28,7 +28,7 @@ vi.mock("next/link", () => ({
 const S1_TEST = "00000000-0000-4000-8000-000000000105";
 const TITLE = "Условия урока изменились";
 const BODY =
-  "Теперь для зачёта нужно набрать в тесте 80 % вместо 70 %. Пройдите тест ещё раз — остальные шаги урока засчитаны.";
+  "Теперь для зачёта нужно набрать в тесте 80\u00a0% вместо 70\u00a0%. Пройдите тест ещё раз — остальные шаги урока засчитаны.";
 
 const reason = (over: Partial<LearningStatusReason> = {}): LearningStatusReason => ({
   ruleChangeId: "00000000-0000-4000-8000-000000000901",
@@ -79,7 +79,7 @@ function reopenedLesson(withReason = true): LearningLessonRead {
     },
     steps: [
       { id: ID.s1, type: "video", title: "Сбор анамнеза", durationMin: 12, test: null, file: null, state: { status: "done" }, completionSentence: "Досмотрите видео до конца." },
-      { id: S1_TEST, type: "test", title: "Тест по уроку 1", durationMin: 10, test: { questionCount: 1, threshold: 80 }, file: null, state: { status: withReason ? "open" : "done" }, completionSentence: "Сдайте тест на 80 % и выше." },
+      { id: S1_TEST, type: "test", title: "Тест по уроку 1", durationMin: 10, test: { questionCount: 1, threshold: 80 }, file: null, state: { status: withReason ? "open" : "done" }, completionSentence: "Сдайте тест на 80\u00a0% и выше." },
     ],
   });
 }
@@ -92,7 +92,7 @@ describe("024 EARS-24 — the status reason in the doctor's words", () => {
   it("EARS-24: a setting set for the first time on the scope names only its new value; a change with no doctor-facing setting still says what to do", () => {
     expect(
       statusReasonText(reason({ changed: [{ key: "test.threshold", before: null, after: 90 }] }), reopenedLesson().steps).body,
-    ).toBe("Теперь для зачёта нужно набрать в тесте 90 %. Пройдите тест ещё раз — остальные шаги урока засчитаны.");
+    ).toBe("Теперь для зачёта нужно набрать в тесте 90\u00a0%. Пройдите тест ещё раз — остальные шаги урока засчитаны.");
     expect(
       statusReasonText(reason({ changed: [{ key: "completion.lesson", before: null, after: { condition: "all-steps-done" } }] }), reopenedLesson().steps).body,
     ).toBe("Изменились правила зачёта урока. Пройдите тест ещё раз — остальные шаги урока засчитаны.");
@@ -104,7 +104,7 @@ describe("024 EARS-24 — the status reason in the doctor's words", () => {
       reason({ changed: [{ key: "test.threshold", before: 80, after: 60 }], needed: { status: "done", completionSentence: "" } }),
       done,
     );
-    expect(text.body).toBe("Теперь для зачёта нужно набрать в тесте 60 % вместо 80 %. Урок засчитан — проходить его заново не нужно.");
+    expect(text.body).toBe("Теперь для зачёта нужно набрать в тесте 60\u00a0% вместо 80\u00a0%. Урок засчитан — проходить его заново не нужно.");
     expect(`${text.title} ${text.body} ${BODY}`).not.toMatch(/бесплатн|оплат|деньг|руб/i);
   });
 
@@ -115,7 +115,7 @@ describe("024 EARS-24 — the status reason in the doctor's words", () => {
     ];
     const text = statusReasonText(reason({ needed: { status: "locked", completionSentence: "" } }), locked);
     // The lock Alert next to it says how the lesson opens; the reason names only what changed.
-    expect(text.body).toBe("Теперь для зачёта нужно набрать в тесте 80 % вместо 70 %.");
+    expect(text.body).toBe("Теперь для зачёта нужно набрать в тесте 80\u00a0% вместо 70\u00a0%.");
     expect(text.body).not.toContain("условия курса");
   });
 
@@ -124,7 +124,7 @@ describe("024 EARS-24 — the status reason in the doctor's words", () => {
       reason({ needed: { status: "test-out-reachable", completionSentence: "" } }),
       reopenedLesson().steps,
     );
-    expect(text.body).toBe("Теперь для зачёта нужно набрать в тесте 80 % вместо 70 %. Урок будет засчитан, когда вы сдадите тест.");
+    expect(text.body).toBe("Теперь для зачёта нужно набрать в тесте 80\u00a0% вместо 70\u00a0%. Урок будет засчитан, когда вы сдадите тест.");
     expect(text.body).not.toMatch(/ещё раз/);
   });
 });
@@ -168,7 +168,7 @@ describe("024 EARS-24 — the reopened lesson on the course path", () => {
     expect(first.lockNote).toBe(LEARNING_UI_COPY.lockNote);
     expect(first.ruleChange).toEqual({
       title: TITLE,
-      body: "Теперь для зачёта нужно набрать в тесте 80 % вместо 70 %.",
+      body: "Теперь для зачёта нужно набрать в тесте 80\u00a0% вместо 70\u00a0%.",
     });
     expect(nodes.find((n) => n.id === ID.s3)!.lockNote).toBeNull();
   });
@@ -180,7 +180,7 @@ describe("024 EARS-24 — the reopened lesson on the course path", () => {
     const title = summary.getByText(TITLE);
     expect(title.tagName).toBe("B");
     const alert = title.closest('[role="status"]')!;
-    expect(alert).toHaveTextContent(BODY);
+    expect(alert).toHaveTextContent(BODY.replace(/\s/g, " "));
     expect(summary.getByRole("link", { name: "Начать" })).toBeInTheDocument();
   });
 
@@ -207,7 +207,7 @@ describe("024 EARS-24 — the reason on the lesson", () => {
         test: { questionCount: 1, threshold: 80 },
         file: null,
         state: { status: "open" },
-        completionSentence: "Сдайте тест на 80 % и выше.",
+        completionSentence: "Сдайте тест на 80\u00a0% и выше.",
       },
       body: { type: "test", testId: ID.test, kind: "exit", questionCount: 1, threshold: 80, attemptsLeft: 2, lastResult: null },
       nextStepId: null,
@@ -236,7 +236,7 @@ describe("024 EARS-24 — the reason on the lesson", () => {
     const title = screen.getByText(TITLE);
     expect(title.tagName).toBe("B");
     const alert = title.closest('[role="status"]')!;
-    expect(alert).toHaveTextContent(BODY);
+    expect(alert).toHaveTextContent(BODY.replace(/\s/g, " "));
 
     fireEvent.click(screen.getByRole("button", { name: "Начать тест" }));
     fireEvent.click(await screen.findByRole("radio", { name: "120–200 мс" }));

@@ -11,13 +11,13 @@ export const LEARNING_COPY_RU = {
     course: "Курс засчитывается, когда",
   },
   phrase: {
-    videoWatched: (percent: number) => `видео просмотрено на ${percent} %`,
+    videoWatched: (percent: number) => `видео просмотрено на ${percent}\u00a0%`,
     videoWatchedAtLeast: (percent: number) =>
-      `видео просмотрено не менее чем на ${percent} %`,
+      `видео просмотрено не менее чем на ${percent}\u00a0%`,
     podcastListenedAtLeast: (percent: number) =>
-      `подкаст прослушан не менее чем на ${percent} %`,
+      `подкаст прослушан не менее чем на ${percent}\u00a0%`,
     downloadOpened: "материал открыт",
-    testPassed: (threshold: number) => `тест сдан не ниже ${threshold} %`,
+    testPassed: (threshold: number) => `тест сдан не ниже ${threshold}\u00a0%`,
     clubAttended: "посещён клуб модуля",
     manualMark: "куратор отметил прохождение",
     allStepsDone: "пройдены все шаги",

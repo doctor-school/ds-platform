@@ -11,6 +11,7 @@ import type {
   LearningAttempt,
   LearningAttemptQuestion,
   LearningAttemptResult,
+  LearningAttemptResultQuestion,
   LearningCoursePath,
   LearningLessonRead,
   LearningStatusReason,
@@ -1004,11 +1005,17 @@ export class LearningDoctorService {
           "an answer does not fit its question",
           issues,
         );
-      const graded = presented.map((p) => {
+      const graded: LearningAttemptResultQuestion[] = [];
+      for (const p of presented) {
         const q = byId.get(p.questionId);
         const answer = chosen.get(p.questionId) ?? null;
         const right = q ? gradeQuestion(q, p, answer) : false;
-        return {
+        // EARS-34 — the result row shows an image-choice question's image.
+        const image =
+          p.format === "image-choice" && q?.mediaRef
+            ? { url: await this.deps.media.signedUrl(q.mediaRef), alt: q.mediaAlt ?? "" }
+            : null;
+        graded.push({
           questionId: p.questionId,
           format: p.format,
           right,
@@ -1016,8 +1023,9 @@ export class LearningDoctorService {
           correctAnswer: q ? correctAnswer(q, p) : {},
           explanation: q?.correctiveText ?? null,
           correctiveStepId: right ? null : (q?.correctiveStepId ?? null),
-        };
-      });
+          image,
+        });
+      }
       const correct = graded.filter((g) => g.right).length;
       const score =
         questionIds.length === 0

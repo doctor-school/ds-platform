@@ -74,7 +74,7 @@ export function fileSizeText(bytes: number): string {
 /** «10 вопросов · порог 80 %» — a test's meta as the canvas writes it. */
 export const testMetaParts = (questions: number, threshold: number): string[] => [
   `${questions} ${plural(questions, "вопрос", "вопроса", "вопросов")}`,
-  `порог ${threshold} %`,
+  `порог ${threshold}\u00a0%`,
 ];
 
 /**
@@ -124,11 +124,11 @@ const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
  */
 const SETTING_PHRASE: Partial<Record<LearningSettingKey, (after: unknown, before: unknown) => string | null>> = {
   "test.threshold": (a, b) =>
-    num(a) === null ? null : `для зачёта нужно набрать в тесте ${num(a)} %${num(b) === null ? "" : ` вместо ${num(b)} %`}`,
+    num(a) === null ? null : `для зачёта нужно набрать в тесте ${num(a)}\u00a0%${num(b) === null ? "" : ` вместо ${num(b)}\u00a0%`}`,
   "viewed.video.percent": (a, b) =>
-    num(a) === null ? null : `видео засчитывается после просмотра ${num(a)} %${num(b) === null ? "" : ` вместо ${num(b)} %`}`,
+    num(a) === null ? null : `видео засчитывается после просмотра ${num(a)}\u00a0%${num(b) === null ? "" : ` вместо ${num(b)}\u00a0%`}`,
   "viewed.podcast.percent": (a, b) =>
-    num(a) === null ? null : `подкаст засчитывается после прослушивания ${num(a)} %${num(b) === null ? "" : ` вместо ${num(b)} %`}`,
+    num(a) === null ? null : `подкаст засчитывается после прослушивания ${num(a)}\u00a0%${num(b) === null ? "" : ` вместо ${num(b)}\u00a0%`}`,
   order: (a) =>
     a === "strict" ? "уроки открываются по порядку" : a === "free" ? "уроки открываются в любом порядке" : null,
 };
@@ -290,7 +290,7 @@ export const LEARNING_UI_COPY = {
   toPath: "К пути курса",
   // Video.
   watch: "Смотреть видео",
-  watched: (pct: number) => `Просмотрено ${pct} %`,
+  watched: (pct: number) => `Просмотрено ${pct}\u00a0%`,
   videoKind: "Серия",
   videoUnavailable: {
     title: "Видео временно недоступно",
@@ -312,7 +312,7 @@ export const LEARNING_UI_COPY = {
   // 024 EARS-34 — the six formats (`doctor-lesson.dc.html` «Тест»).
   formatHint: {
     multi: "Отметьте все верные варианты",
-    order: "Переставьте пункты кнопками «выше» и «ниже».",
+    order: "Переставьте пункты стрелками вверх и\u00a0вниз.",
     match: "Нажмите пункт слева, затем подходящий справа. Нажмите пункт пары ещё раз, чтобы её разорвать.",
   } as Partial<Record<string, string>>,
   incomplete: {
@@ -324,6 +324,8 @@ export const LEARNING_UI_COPY = {
   matchLeftToPair: (n: number) => `Осталось сопоставить: ${n}`,
   statementTrue: "Верно",
   statementFalse: "Неверно",
+  /** EARS-19 — a statement answer in the result, never the bare verdict word. */
+  statementAnswer: (value: boolean) => (value ? "Утверждение верно" : "Утверждение неверно"),
   orderLabel: "Порядок действий",
   orderUp: (item: string) => `Поднять выше: ${item}`,
   orderDown: (item: string) => `Опустить ниже: ${item}`,
@@ -341,14 +343,14 @@ export const LEARNING_UI_COPY = {
   correctAnswer: "Правильный ответ",
   explanation: "Пояснение",
   noAnswer: "Ответа нет",
-  fixEyebrow: "Разбор по этой ошибке",
+  fixEyebrow: "Разбор по\u00a0этой ошибке",
   fixAction: "Посмотреть разбор",
   passed: (score: number, threshold: number) =>
-    `Тест сдан: ${score} % при пороге ${threshold} %`,
+    `Тест сдан: ${score}\u00a0% при пороге ${threshold}\u00a0%`,
   /** 024 EARS-24 — the last attempt after a rule change raised the pass mark (no «не сдан»: it passed under its own rules). */
-  rejudged: (score: number, threshold: number) => `Ваш результат ${score} % — теперь нужно ${threshold} %.`,
+  rejudged: (score: number, threshold: number) => `Ваш результат ${score}\u00a0% — теперь нужно ${threshold}\u00a0%.`,
   failed: (score: number, threshold: number) =>
-    `Тест не сдан: ${score} % при пороге ${threshold} %. Пройденные шаги сохранены.`,
+    `Тест не сдан: ${score}\u00a0% при пороге ${threshold}\u00a0%. Пройденные шаги сохранены.`,
   lessonDone: "Урок пройден",
   attemptsLeft: (n: number | null) =>
     n === null ? "" : `Осталось попыток: ${n}.`,

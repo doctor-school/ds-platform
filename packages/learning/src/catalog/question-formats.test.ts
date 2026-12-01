@@ -231,6 +231,39 @@ describe("024 EARS-33: serving and grading per format", () => {
     }
   });
 
+  /** A source that walks every value in turn: draw k gets value k mod max. */
+  const walking = (): LearningRandom => {
+    let k = 0;
+    return { id: rng().id, int: (max) => k++ % max };
+  };
+
+  it("024 EARS-33: the order draw serves every non-correct order equally often, never the correct one", () => {
+    const correct = order.items.map((i) => i.id).join();
+    const r = walking();
+    const seen = new Map<string, number>();
+    for (let n = 0; n < 23 * 4; n++) {
+      const key = presentQuestion(order, r).items!.map((i) => i.row).join();
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    expect(seen.has(correct)).toBe(false);
+    expect(seen.size).toBe(23);
+    expect(new Set(seen.values())).toEqual(new Set([4]));
+  });
+
+  it("024 EARS-33: the match rights are never served in the correct pairing", () => {
+    const correct = match.pairs.map((x) => x.id).join();
+    for (const r of [rng(), rng([2, 1]), rng([1, 0]), { id: rng().id, int: (max: number) => max - 1 }]) {
+      const p = presentQuestion(match, r);
+      expect(p.rights!.map((x) => x.row).join()).not.toBe(correct);
+      expect(new Set(p.rights!.map((x) => x.row)).size).toBe(match.pairs.length);
+    }
+    const r = walking();
+    const seen = new Set<string>();
+    for (let n = 0; n < 50; n++) seen.add(presentQuestion(match, r).rights!.map((x) => x.row).join());
+    expect(seen.has(correct)).toBe(false);
+    expect(seen.size).toBe(5);
+  });
+
   it("024 EARS-33: match lefts keep the author's order", () => {
     const p = presentQuestion(match, rng([2, 1]));
     expect(p.lefts!.map((l) => l.row)).toEqual(["pair-0", "pair-1", "pair-2"]);

@@ -40,6 +40,7 @@ type ResultQuestion = {
   correctAnswer: Record<string, unknown>;
   explanation: string | null;
   correctiveStepId: string | null;
+  image: { url: string; alt: string } | null;
 };
 type Result = {
   score: number;
@@ -460,6 +461,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(res.get("order")!.correctAnswer).toEqual({ itemIds: right.find((x) => "itemIds" in x)!.itemIds });
       expect(res.get("match")!.right).toBe(true);
       expect(res.get("multi")!.explanation).toBeNull();
+      // EARS-34 — the image-choice result carries its image (a fresh signed URL + alt); no other format does.
+      const img = res.get("image-choice")!.image!;
+      expect(img.alt).toBe("МРТ коленного сустава");
+      expect(img.url).toContain("learning/questions/");
+      expect(img.url).toMatch(/[?&]X-(Amz|Fake)-Signature=[^&]+/);
+      for (const f of ["choice", "multi", "statement", "order", "match"]) expect(res.get(f)!.image).toBeNull();
       expect(await attemptFacts(d.personId, c.testId)).toBe(1);
     });
 

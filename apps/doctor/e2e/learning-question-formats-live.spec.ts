@@ -85,17 +85,39 @@ async function noSpill(page: Page) {
   expect(spills).toEqual([]);
 }
 
-// A short one-word match item (up to 11 letters, «Надкостница») spans at most
-// two lines at phone width — hyphenated once at most, never «Над-кост-ница».
-async function shortWordsKeepTheirLine(page: Page) {
+// A word of a realistic length (up to 20 letters, «Бета-адреноблокатор») in a
+// match item never breaks mid-word at phone width: a line may end only at a
+// space or after the word's own hyphen («Бета-» / «адреноблокатор»), never
+// «адреноблокат» / «ор» — the browser's hyphenation is not relied on.
+async function wordsBreakOnlyAtHyphens(page: Page) {
   const broken = await page
     .getByRole("group", { name: "Пункты для сопоставления" })
     .locator("button > span:last-child")
     .evaluateAll((els) =>
-      els
-        .filter((el) => /^\S{1,11}$/.test(el.textContent ?? ""))
-        .filter((el) => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 2.5)
-        .map((el) => el.textContent ?? ""),
+      els.flatMap((el) => {
+        const node = el.firstChild;
+        const t = node?.textContent ?? "";
+        if (!node) return [];
+        const blank = (c: string | undefined) => c === undefined || c.trim() === "";
+        const range = document.createRange();
+        let top: number | null = null;
+        const bad: string[] = [];
+        for (let i = 0; i < t.length; i++) {
+          if (blank(t[i])) continue;
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const rect = range.getClientRects()[0];
+          if (!rect) continue;
+          const y = Math.round(rect.top);
+          let s0 = i;
+          while (s0 > 0 && !blank(t[s0 - 1])) s0--;
+          let e0 = i;
+          while (e0 < t.length && !blank(t[e0])) e0++;
+          if (top !== null && y > top + 2 && s0 < i && t[i - 1] !== "-" && e0 - s0 <= 20) bad.push(t.slice(s0, e0));
+          top = y;
+        }
+        return bad;
+      }),
     );
   expect(broken).toEqual([]);
 }
@@ -173,11 +195,12 @@ const MULTI = { text: "Что снижает эффект PRP-терапии?", 
 const STATEMENT = { text: "Паратгормон напрямую активирует остеокласты.", truth: false };
 const ORDER = { text: "Расставьте этапы лечения перелома кисти", items: ["Иммобилизация лонгетой", "Рентген-контроль", "Контрольная КТ"] };
 const MATCH = {
-  text: "Сопоставьте клетки костной ткани с их функциями",
+  // The golden seed's pairs: «Бета-адреноблокатор» is the longest realistic word.
+  text: "Сопоставьте препарат и его класс",
   pairs: [
-    ["Остеобласты", "Синтез матрикса"],
-    ["Остеокласты", "Резорбция кости"],
-    ["Надкостница", "Клетки-предшественники"],
+    ["Бисопролол", "Бета-адреноблокатор"],
+    ["Амлодипин", "Блокатор кальциевых каналов"],
+    ["Периндоприл", "Ингибитор АПФ"],
   ] as const,
 };
 const IMAGE = { text: "Какой тейп работает как амортизатор?", wrong: "Кинезиотейп", right: "Динамический тейп", alt: "Тейп на тыльной стороне кисти" };
@@ -331,7 +354,7 @@ async function answer(page: Page, right: boolean, evidence: boolean): Promise<st
     await shoot(page, `question-${format}-1280`);
     await page.setViewportSize(PHONE);
     await noSpill(page);
-    if (format === "match") await shortWordsKeepTheirLine(page);
+    if (format === "match") await wordsBreakOnlyAtHyphens(page);
     await axeClean(page);
     await shoot(page, `question-${format}-390`);
     await page.setViewportSize(DESKTOP);
@@ -381,8 +404,14 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
   // Each answer in its format's own form.
   const field = (text: string, term: string) =>
     rows.filter({ hasText: text }).locator("dt", { hasText: term }).locator("xpath=following-sibling::dd[1]");
-  await expect(field(STATEMENT.text, "Ваш ответ")).toHaveText("Верно");
-  await expect(field(STATEMENT.text, "Правильный ответ")).toHaveText("Неверно");
+  // A statement answer reads as a sentence, never the bare verdict word.
+  await expect(field(STATEMENT.text, "Ваш ответ")).toHaveText("Утверждение верно");
+  await expect(field(STATEMENT.text, "Правильный ответ")).toHaveText("Утверждение неверно");
+  // The image-choice row shows the question's image, loaded from the result's signed URL.
+  const resultImage = rows.filter({ hasText: IMAGE.text }).getByRole("img", { name: IMAGE.alt });
+  await expect(resultImage).toBeVisible();
+  expect(await resultImage.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect(rows.getByRole("img")).toHaveCount(1);
   await expect(field(MULTI.text, "Правильный ответ")).toHaveText(MULTI.right.join("\n"), { useInnerText: true });
   await expect(field(ORDER.text, "Правильный ответ")).toHaveText(ORDER.items.map((t, i) => `${i + 1}. ${t}`).join("\n"), { useInnerText: true });
   await expect(field(MATCH.text, "Правильный ответ")).toHaveText(MATCH.pairs.map(([l, r]) => `${l} — ${r}`).join("\n"), { useInnerText: true });

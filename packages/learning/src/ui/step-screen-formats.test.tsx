@@ -72,12 +72,12 @@ const lesson = () =>
 
 const RESULT: LearningAttemptResult = {
   questions: [
-    { questionId: Q.choice, format: "choice", right: true, answer: { optionId: O.c1 }, correctAnswer: { optionId: O.c1 }, explanation: "Лахман чувствительнее при остром разрыве.", correctiveStepId: null },
-    { questionId: Q.multi, format: "multi", right: false, answer: { optionIds: [O.m1] }, correctAnswer: { optionIds: [O.m1, O.m3] }, explanation: null, correctiveStepId: ID.s2 },
-    { questionId: Q.statement, format: "statement", right: false, answer: { value: true }, correctAnswer: { value: false }, explanation: "Культя ПКС не срастается.", correctiveStepId: null },
-    { questionId: Q.order, format: "order", right: false, answer: { itemIds: [O.i2, O.i3, O.i1] }, correctAnswer: { itemIds: [O.i1, O.i2, O.i3] }, explanation: null, correctiveStepId: null },
-    { questionId: Q.match, format: "match", right: false, answer: { pairs: { [O.l1]: O.r2, [O.l2]: O.r1, [O.l3]: O.r3 } }, correctAnswer: { pairs: { [O.l1]: O.r1, [O.l2]: O.r2, [O.l3]: O.r3 } }, explanation: null, correctiveStepId: null },
-    { questionId: Q.image, format: "image-choice", right: false, answer: null, correctAnswer: { optionId: O.g1 }, explanation: null, correctiveStepId: null },
+    { questionId: Q.choice, format: "choice", right: true, answer: { optionId: O.c1 }, correctAnswer: { optionId: O.c1 }, explanation: "Лахман чувствительнее при остром разрыве.", correctiveStepId: null, image: null },
+    { questionId: Q.multi, format: "multi", right: false, answer: { optionIds: [O.m1] }, correctAnswer: { optionIds: [O.m1, O.m3] }, explanation: null, correctiveStepId: ID.s2, image: null },
+    { questionId: Q.statement, format: "statement", right: false, answer: { value: true }, correctAnswer: { value: false }, explanation: "Культя ПКС не срастается.", correctiveStepId: null, image: null },
+    { questionId: Q.order, format: "order", right: false, answer: { itemIds: [O.i2, O.i3, O.i1] }, correctAnswer: { itemIds: [O.i1, O.i2, O.i3] }, explanation: null, correctiveStepId: null, image: null },
+    { questionId: Q.match, format: "match", right: false, answer: { pairs: { [O.l1]: O.r2, [O.l2]: O.r1, [O.l3]: O.r3 } }, correctAnswer: { pairs: { [O.l1]: O.r1, [O.l2]: O.r2, [O.l3]: O.r3 } }, explanation: null, correctiveStepId: null, image: null },
+    { questionId: Q.image, format: "image-choice", right: false, answer: null, correctAnswer: { optionId: O.g1 }, explanation: null, correctiveStepId: null, image: { url: "https://media.example/knee-result.png", alt: "МРТ коленного сустава" } },
   ],
   score: 17,
   threshold: 80,
@@ -192,6 +192,15 @@ describe("024 EARS-34 — a test question renders by its format (doctor-lesson.d
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Опустить ниже: Отёк" }));
   });
 
+  it("024 EARS-34: the `order` hint names the arrows the buttons show", async () => {
+    stubFetch({ [START]: ATTEMPT });
+    renderTest();
+    await startAt(3);
+    // «и вниз» keeps its line: a no-break space after the short word.
+    expect(screen.getByText("Переставьте пункты стрелками вверх и вниз.").textContent).toBe("Переставьте пункты стрелками вверх и\u00a0вниз.");
+    expect(screen.queryByText(/«выше»/)).toBeNull();
+  });
+
   it("EARS-34: `match` pairs a tapped left with a tapped right, numbers the pair on both sides and unpairs on a second tap", async () => {
     stubFetch({ [START]: ATTEMPT });
     renderTest();
@@ -296,14 +305,28 @@ describe("024 EARS-19 — the result shows every question, right or wrong, in it
     const rows = await failed();
     expect(field(rows[1]!, "Ваш ответ")).toBe("НПВС");
     expect(field(rows[1]!, "Правильный ответ")).toBe("НПВС\nГепарин");
-    expect(field(rows[2]!, "Ваш ответ")).toBe("Верно");
-    expect(field(rows[2]!, "Правильный ответ")).toBe("Неверно");
+    expect(field(rows[2]!, "Ваш ответ")).toBe("Утверждение верно");
+    expect(field(rows[2]!, "Правильный ответ")).toBe("Утверждение неверно");
     expect(field(rows[3]!, "Ваш ответ")).toBe("1. Объём движений\n2. Бег\n3. Отёк");
     expect(field(rows[3]!, "Правильный ответ")).toBe("1. Отёк\n2. Объём движений\n3. Бег");
     expect(field(rows[4]!, "Ваш ответ")).toBe("Лахман — Мениск\nМак-Мюррей — ПКС\nВальгус — МКС");
     expect(field(rows[4]!, "Правильный ответ")).toBe("Лахман — ПКС\nМак-Мюррей — Мениск\nВальгус — МКС");
     expect(field(rows[5]!, "Ваш ответ")).toBe("Ответа нет");
     expect(field(rows[5]!, "Правильный ответ")).toBe("Мениск");
+  });
+
+  it("024 EARS-34: the image-choice row shows the question's image from the result, above its answers", async () => {
+    const rows = await failed();
+    const img = within(rows[5]!).getByRole("img", { name: "МРТ коленного сустава" });
+    expect(img).toHaveAttribute("src", "https://media.example/knee-result.png");
+    expect(img.compareDocumentPosition(within(rows[5]!).getByText("Ваш ответ")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const r of rows.slice(0, 5)) expect(within(r).queryByRole("img")).toBeNull();
+  });
+
+  it("024 EARS-34: a statement answer reads as a sentence, never the bare verdict word beside the «Неверно» badge", async () => {
+    const rows = await failed();
+    for (const term of ["Ваш ответ", "Правильный ответ"])
+      expect(field(rows[2]!, term)).not.toMatch(/^(Верно|Неверно)$/);
   });
 
   it("EARS-19: a wrong answer's corrective step is offered under its question as «Разбор по этой ошибке» with «Посмотреть разбор»", async () => {

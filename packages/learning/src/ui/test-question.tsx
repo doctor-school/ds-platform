@@ -296,9 +296,11 @@ function OrderList({
 const tapButton = (on: boolean) =>
   cn(
     interactiveBase,
-    // Below md the padding and gap are a step tighter than the canvas so a
-    // short word keeps its line in a 390 px column (the canvas draws desktop).
-    "flex h-full min-h-11 w-full min-w-0 items-center gap-2 border-2 border-border px-3 py-2 text-left text-base font-semibold leading-snug md:gap-3 md:px-4",
+    // Below md (the canvas draws desktop) the pair mark stands above the text
+    // and the type is a step smaller, so a word of a realistic length
+    // («Бета-адреноблокатор») keeps the column's full width in a 390 px half
+    // and breaks only at its own hyphen, never mid-word.
+    "flex h-full min-h-11 w-full min-w-0 flex-col items-start justify-center gap-1 border-2 border-border px-3 py-2 text-left text-sm font-semibold leading-snug md:flex-row md:items-center md:gap-3 md:px-4 md:text-base",
     on ? "bg-tint text-tint-foreground shadow-md" : "bg-card text-foreground",
   );
 
@@ -386,7 +388,7 @@ export function answerText(q: LearningAttemptQuestion, a: LearningAnswerValue | 
       return lines.length ? lines.join("\n") : null;
     }
     case "statement":
-      return a.value === undefined ? null : a.value ? C.statementTrue : C.statementFalse;
+      return a.value === undefined ? null : C.statementAnswer(a.value);
     case "order": {
       const lines = (a.itemIds ?? []).map((id, k) => `${k + 1}. ${named(q.items, id) ?? ""}`);
       return lines.length ? lines.join("\n") : null;
@@ -436,6 +438,15 @@ export function ResultList({
                 <span className="min-w-0 flex-1 basis-64 text-base font-extrabold leading-snug">{q.text}</span>
                 {r.right ? <Badge variant="success">{C.right}</Badge> : <Badge variant="label">{C.wrong}</Badge>}
               </div>
+              {r.image ? (
+                // EARS-34 — the question's image, as the question body draws it
+                // (a plain <img>: a short-lived signed URL, the author's alt).
+                <img
+                  src={r.image.url}
+                  alt={r.image.alt}
+                  className="aspect-video w-full max-w-xl border-2 border-border bg-section object-contain"
+                />
+              ) : null}
               <dl className="m-0 flex flex-col gap-2">
                 <div>
                   <dt className={dt}>{C.yourAnswer}</dt>

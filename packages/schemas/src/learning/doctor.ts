@@ -509,6 +509,11 @@ export const LearningAttemptResultQuestionSchema = z.strictObject({
   explanation: z.string().nullable(),
   /** The corrective step offered after a wrong answer; null when right or none is set. */
   correctiveStepId: z.uuid().nullable(),
+  /**
+   * EARS-34 — an `image-choice` question's image (a short-lived signed URL with
+   * its alt text), so the result row shows it as the question did; else null.
+   */
+  image: z.strictObject({ url: z.string(), alt: z.string() }).nullable(),
 });
 export type LearningAttemptResultQuestion = z.infer<
   typeof LearningAttemptResultQuestionSchema

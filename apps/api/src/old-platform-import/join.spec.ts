@@ -8,6 +8,19 @@ import { keyPeople } from "./person-key.js";
 import { OldPlatformImport } from "./old-platform-import.service.js";
 
 /**
+ * A dry run reads only the `users` mirror e-mails (the EARS-5 plan); this
+ * unit-level importer sees an empty mirror and holds no account path — a
+ * dry run never calls it.
+ */
+const emptyMirrorImporter = () =>
+  new OldPlatformImport(
+    {
+      select: () => ({ from: () => ({ where: async () => [] }) }),
+    } as never,
+    {} as never,
+  );
+
+/**
  * 043 EARS-2 — the join of Bubble `Users` and Directual `WebUser`. Every value
  * is synthetic (`example.test` addresses, made-up ids and names).
  */
@@ -181,7 +194,7 @@ describe("043 EARS-2 — join of Bubble Users and WebUser", () => {
   });
 
   it("EARS-2: the dry run over the synthetic exports reports the join and the WebUser-row merges", async () => {
-    const report = await new OldPlatformImport().run(
+    const report = await emptyMirrorImporter().run(
       await readOldPlatformExports(FIXTURE),
       { dryRun: true },
     );

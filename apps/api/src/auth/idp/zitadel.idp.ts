@@ -366,7 +366,9 @@ export class ZitadelIdpClient implements IdpClient {
     // `human.password` member at all — omitted, not empty, because
     // `{ password: "" }` is still a credential Zitadel would store. Proven live
     // against the dev-stand (2026-09-21): CreateUser answers 200 with
-    // `USER_STATE_ACTIVE` for a credential-less human.
+    // `USER_STATE_ACTIVE` for a credential-less human. A passwordless create
+    // WITHOUT a profile (043 EARS-5: an imported person known by e-mail only)
+    // takes the no-name placeholders above, exactly as `register` does.
     const submittedProfile =
       input.credential === "none" ? input.profile : undefined;
     const givenName =

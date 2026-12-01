@@ -3648,6 +3648,8 @@ describe("#4172 golden volume covers the schema", () => {
       "the poller's own offset per real bot id (048 EARS-24); a seeded offset would make a live bot skip or replay real updates",
     feed_vk_call_months:
       "the VK API client's own monthly call count (048 EARS-44); a seeded count would misstate the real account's budget",
+    old_platform_people:
+      "provenance of a migrated account (043), written only by the operator import; no screen reads it until #4356 (the account notice), which loses this exemption",
     event_role_grants:
       "an authorization binding read only by the access check; no list screen ships (#2378) — the stage committee grant is the named one",
     // 025 holds: a price on a golden event changes its registration on every

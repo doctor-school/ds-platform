@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 
+import { AuthModule } from "../auth/auth.module.js";
 import { OldPlatformImport } from "./old-platform-import.service.js";
 
 /**
@@ -8,6 +9,7 @@ import { OldPlatformImport } from "./old-platform-import.service.js";
  * `old-platform:import` CLI (`old-platform-import.main.ts`).
  */
 @Module({
+  imports: [AuthModule],
   providers: [OldPlatformImport],
   exports: [OldPlatformImport],
 })

@@ -132,12 +132,30 @@ const PG_UNIQUE_VIOLATION = "23505";
  * display name), and `consent` is what the caller is about to write inside the
  * account transaction — passed in so the terminal ledger row can name it without
  * this method knowing which surface's purposes exist.
+ *
+ * The names are optional (043 EARS-5, 043-design §2): the old-platform import
+ * creates accounts for people the export may know by e-mail only. Without BOTH
+ * names the IdP gets no submitted profile, so the adapter's no-name placeholder
+ * profile — the one 003 `register` uses — applies, and with neither name the
+ * `users` display name stays empty (null), as after `register`. 044 always
+ * passes both, so its accounts are unchanged.
  */
 export interface PasswordlessAccountInput {
   email: string;
-  surname: string;
-  firstName: string;
+  surname?: string | undefined;
+  firstName?: string | undefined;
   consent: readonly { purpose: string; version: string }[];
+}
+
+/**
+ * The `users.display_name` a passwordless create writes: the submitted
+ * `surname firstName` (044 EARS-4); null when no name was submitted at all.
+ */
+function passwordlessDisplayName(
+  input: PasswordlessAccountInput,
+): string | null {
+  if (input.surname === undefined && input.firstName === undefined) return null;
+  return `${input.surname ?? ""} ${input.firstName ?? ""}`.trim();
 }
 
 /**
@@ -954,10 +972,16 @@ export class AuthService {
       created = await this.idp.createUser({
         email: input.email,
         credential: "none",
-        profile: {
-          givenName: input.firstName,
-          familyName: input.surname,
-        },
+        // Both names or none: the IdP requires a non-empty given AND family
+        // name, so a half-known name falls back to the placeholder profile.
+        ...(input.firstName && input.surname
+          ? {
+              profile: {
+                givenName: input.firstName,
+                familyName: input.surname,
+              },
+            }
+          : {}),
       });
     } catch (err) {
       // Same mapping as `register` (#202): a deterministic IdP 4xx is a generic
@@ -1011,7 +1035,7 @@ export class AuthService {
             // `users.phone` is deliberately NOT written: the contact phone is an
             // answer to the congress form, not a platform identifier, and writing
             // it would claim a verified secondary identifier nobody verified.
-            displayName: `${input.surname} ${input.firstName}`.trim(),
+            displayName: passwordlessDisplayName(input),
           })
           .onConflictDoUpdate({
             target: users.zitadelSub,
@@ -1105,7 +1129,7 @@ export class AuthService {
             zitadelSub: sub,
             email: input.email,
             role: "doctor_guest",
-            displayName: `${input.surname} ${input.firstName}`.trim(),
+            displayName: passwordlessDisplayName(input),
           })
           .returning({ id: users.id });
 

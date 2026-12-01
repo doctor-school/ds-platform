@@ -632,7 +632,9 @@ API_COMPOSE_STAGED=$ROOT/etc/ds-platform/.api-compose.env.next
 API_COMPOSE_BACKUP=$ROOT/etc/ds-platform/.api-compose.env.previous
 # The redeploy's recreate (tools/deploy/prod.mjs recreateScript: every container
 # re-reads the env files, on the live SHA's local images), waiting for the healthchecks.
-API_RECREATE='docker compose up -d --force-recreate --wait --wait-timeout 300'
+# `--pull never`: this box holds no registry login outside a release pull, so a
+# missing local tag fails here, before any container is replaced (#4383).
+API_RECREATE='docker compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 300'
 
 api_secret() {
   local n=${#words[@]} sha=${words[2]-} role

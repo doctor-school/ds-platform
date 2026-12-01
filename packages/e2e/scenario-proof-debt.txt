@@ -101,12 +101,14 @@
 003 | With the suppression toggle on, a synthetic-tagged send is dropped before the relay
 003 | With the suppression toggle on, an untagged send proceeds normally
 004 | A cancelled draft stays not-found and is on no public read | #4412
+004 | A cancelled event keeps its slot on the doctor feed, the project and direction lists and the facet counts | #4412
 004 | A cancelled event whose date has passed is not listed with the events that took place | #4412
 004 | A guest opens a sponsor-distributed link and reads the full page without logging in
 004 | A live event routes toward the room
 004 | A visitor finds a cancelled published event in its feed and calendar slot and reads its cancelled page | #4412
 004 | The listing shows an empty-state when nothing is upcoming
 004 | The month read rejects an unknown timezone
+004 | The nearest-events teasers skip a cancelled event and fill their cap from the others | #4412
 004 | The page and card render to the vendored canvas at both breakpoints and themes
 004 | The page offers exactly one «Участвовать» CTA that enters registration
 004 | The public projection of a cancelled event carries no internal cancellation data | #4412
@@ -205,7 +207,7 @@
 007 | Opening and closing the room are the live and ended transitions
 007 | Publish is refused unless the event is in draft
 007 | Replacing the program PDF after publish serves the current file on the public page
-007 | Saving a published event without changing its start sends nothing, and a replayed reschedule sends nothing again | #4412
+007 | Saving a published event with its start unchanged sends nothing, so a repeated reschedule sends nothing again | #4412
 007 | Speakers are stored as an ordered list of free-text entries in wave 1
 007 | The admin surface is built on stock Refine with no canvas-fidelity gate
 007 | The cancel command refuses a missing category, an unknown one and an over-long public text | #4412

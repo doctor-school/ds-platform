@@ -455,11 +455,11 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
       | ended |
 
   @EARS-19 @EARS-20 @rule @edge
-  Scenario: Saving a published event without changing its start sends nothing, and a replayed reschedule sends nothing again
+  Scenario: Saving a published event with its start unchanged sends nothing, so a repeated reschedule sends nothing again
     Given a published platform event with an active registration
-    When an operator saves an edit of its title only
+    When an operator saves an edit that carries the stored start unchanged
     Then no event.rescheduled row is written and no letter is sent
-    When the operator changes its start and the same request is replayed with its idempotency key
+    When the operator changes its start and the same request is sent a second time
     Then exactly one event.rescheduled row exists and the registrant gets exactly one letter
 
   @EARS-20 @rule @failure

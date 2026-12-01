@@ -579,6 +579,7 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
       Given a doctor holding registrations on an upcoming event and on a published event cancelled before its start
       When the doctor opens «Мои события»
       Then «Предстоящие» lists both events in their order, the cancelled one marked «Отменено» with no room or calendar control
+      And the «Предстоящие» count is two
       And «Записи» does not list the cancelled event
       When the doctor activates the cancelled row
       Then the doctor lands on the cancelled event page showing the cancellation notice

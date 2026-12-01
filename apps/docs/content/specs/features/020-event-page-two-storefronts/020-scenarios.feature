@@ -177,6 +177,7 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
       Then the page renders "<render>"
       And no dead or disabled CTA is rendered
 
+      # Amended 2026-12-01 (#4412): the cancelled-or-moved row is replaced by 020 EARS-30 — the state is `cancelled` (from `published` only), the page shows the cancellation notice, the public text and the replacement link; a moved date is an in-place edit. Read under 020 «Amendment — 2026-12-01».
       Examples:
         | state             | render                                                                       |
         | upcoming          | the participation CTA                                                        |
@@ -185,6 +186,7 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
         | archived          | feature 004's public «мероприятие в архиве» notice, not a 404 or a redirect  |
         | cancelled-or-moved| a plain statement that the event is cancelled or moved and a new date will be announced |
 
+    # Amended 2026-12-01 (#4412): the cancelled-or-moved state is `cancelled` and its page is 020 EARS-30, which also renders no points statement. Read under 020 «Amendment — 2026-12-01».
     @EARS-10 @happy
     Scenario: The cancelled state carries no points statement in release 3
       Given the event is in the cancelled-or-moved lifecycle state
@@ -543,3 +545,40 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
       When the reader presses a chapter row
       Then the player position with the sign-in invitation is scrolled into view
       And no player source is requested
+
+  Rule: Amendment 2026-12-01 (#4412) — a cancelled event's page states the cancellation and points to its replacement once it is public
+
+    @EARS-30 @journey @happy @event-page-cancelled
+    Scenario: A registered doctor opens a cancelled event's page and follows the link to its replacement
+      Given a published event cancelled with the public text «Спикер заболел, мероприятие пройдёт позже»
+      And a doctor holding a registration on it is signed in
+      When the doctor opens the event page on either storefront
+      Then the page shows the event's title and date with the cancellation notice and the public text in place of the participation area
+      And the page shows no participation CTA, no room entry, no «Вы записаны», no add-to-calendar control and no points statement
+      And no reason category appears anywhere on the page
+      Given the operator has copied the event as its replacement and published the copy
+      When the doctor reloads the cancelled event page
+      Then the page shows «перенесено →» with the replacement's title and start
+      When the doctor activates «перенесено →»
+      Then the doctor lands on the replacement's event page showing its title
+
+    @EARS-30 @rule @edge
+    Scenario: A replacement that is still a draft is not linked from the cancelled page
+      Given a cancelled event whose replacement is a draft
+      When a guest opens the cancelled event page
+      Then the page shows the cancellation notice and no «перенесено →» link
+
+    @EARS-30 @rule @edge
+    Scenario: The cancelled page reads the same for a guest and a signed-in doctor on both hosts
+      Given a published event cancelled with no public text
+      When a guest and a signed-in doctor open its page on doctor.school and on academy.doctor.school
+      Then all four render the same cancellation notice with no public-text line and no participation affordance
+
+    @EARS-31 @journey @happy @my-events-cancelled
+    Scenario: A registered doctor sees the cancelled event marked in «Мои события»
+      Given a doctor holding registrations on an upcoming event and on a published event cancelled before its start
+      When the doctor opens «Мои события»
+      Then «Предстоящие» lists both events in their order, the cancelled one marked «Отменено» with no room or calendar control
+      And «Записи» does not list the cancelled event
+      When the doctor activates the cancelled row
+      Then the doctor lands on the cancelled event page showing the cancellation notice

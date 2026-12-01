@@ -13,6 +13,10 @@
       "types": "./dist/schema/index.d.ts",
       "default": "./dist/schema/index.js"
     },
+    "./agent-ro": {
+      "types": "./dist/agent-ro/manifest.d.ts",
+      "default": "./dist/agent-ro/manifest.js"
+    },
     "./seed/golden": {
       "types": "./dist/seed/golden/index.d.ts",
       "default": "./dist/seed/golden/index.js"

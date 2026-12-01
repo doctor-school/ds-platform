@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { oldPlatformPeople, users, type DrizzleHandle } from "@ds/db";
-import { isNotNull, sql } from "drizzle-orm";
+import { inArray, isNotNull, sql } from "drizzle-orm";
 import {
   OLD_PLATFORM_IMPORT_SOURCES,
   OldPlatformImportReportSchema,
@@ -8,6 +8,10 @@ import {
   type OldPlatformImportReport,
 } from "@ds/schemas";
 
+import {
+  consentSource,
+  type OldPlatformConsentSource,
+} from "./consent-source.js";
 import type { OldPlatformExports } from "./export-reader.js";
 import {
   OLD_PLATFORM_FIELD_WRITERS,
@@ -98,6 +102,18 @@ export class OldPlatformImport {
     const { create, existing } = await this.plan(persons);
     if (opts.dryRun) {
       report.created = create.length;
+      // EARS-7 / EARS-1: the dry run counts the source the real run would
+      // report — the one an existing account's `old_platform_people` row
+      // already holds, else the one computed from this export.
+      const recorded = await this.recordedSources(
+        existing.map((e) => e.userId),
+      );
+      for (const person of create)
+        report.consentSource[consentSource(person.members)] += 1;
+      for (const { person, userId } of existing)
+        report.consentSource[
+          recorded.get(userId) ?? consentSource(person.members)
+        ] += 1;
       for (const { person, userId } of existing) {
         const fills = await this.wouldFillAny(userId, person);
         if (fills) report.updated += 1;
@@ -110,7 +126,10 @@ export class OldPlatformImport {
         OLD_PLATFORM_IMPORT_CONCURRENCY,
         (person) => this.importPerson(person, importedAt),
       );
-      for (const outcome of outcomes) report[outcome] += 1;
+      for (const { outcome, source } of outcomes) {
+        report[outcome] += 1;
+        report.consentSource[source] += 1;
+      }
     }
     return OldPlatformImportReportSchema.parse(report);
   }
@@ -140,6 +159,25 @@ export class OldPlatformImport {
     return { create, existing };
   }
 
+  /**
+   * EARS-7, dry run: the consent source each of these accounts'
+   * `old_platform_people` rows already holds (a recorded source never
+   * changes), read in one query.
+   */
+  private async recordedSources(
+    userIds: readonly string[],
+  ): Promise<Map<string, OldPlatformConsentSource>> {
+    if (userIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        userId: oldPlatformPeople.userId,
+        consentSource: oldPlatformPeople.consentSource,
+      })
+      .from(oldPlatformPeople)
+      .where(inArray(oldPlatformPeople.userId, [...userIds]));
+    return new Map(rows.map((r) => [r.userId, r.consentSource]));
+  }
+
   /** EARS-6, dry run: whether any field writer would fill this account. */
   private async wouldFillAny(
     userId: string,
@@ -164,12 +202,20 @@ export class OldPlatformImport {
    *   provenance row is inserted, or its empty old ids and source date are
    *   filled and `last_imported_at` moves to this run (`first_imported_at`
    *   stays); then every field writer fills only an empty target.
+   * - EARS-7: the insert carries the consent source and the old registration
+   *   date; a later run never sets the source (a recorded one never changes)
+   *   and fills the date only while empty. The source returned is the one the
+   *   row holds after the write, so the report counts a recorded source.
    */
   private async importPerson(
     person: KeyedPerson,
     importedAt: Date,
-  ): Promise<"created" | "updated" | "unchanged"> {
+  ): Promise<{
+    outcome: "created" | "updated" | "unchanged";
+    source: OldPlatformConsentSource;
+  }> {
     let outcome: "created" | "updated" | "unchanged" = "unchanged";
+    let source: OldPlatformConsentSource = consentSource(person.members);
     await this.auth.createPasswordlessAccount(
       { email: person.key, consent: [] },
       async (tx: AuditedTransaction, userId, alreadyExisted) => {
@@ -177,6 +223,8 @@ export class OldPlatformImport {
           userId,
           webuserId: person.webUserIds[0] ?? null,
           bubbleUserId: person.bubbleUserIds[0] ?? null,
+          consentSource: source,
+          oldRegisteredAt: person.createdAt,
           sourceModifiedAt: person.modifiedAt,
           firstImportedAt: importedAt,
           lastImportedAt: importedAt,
@@ -189,7 +237,7 @@ export class OldPlatformImport {
           outcome = "created";
           return;
         }
-        await tx
+        const [held] = await tx
           .insert(oldPlatformPeople)
           .values(row)
           .onConflictDoUpdate({
@@ -197,17 +245,20 @@ export class OldPlatformImport {
             set: {
               webuserId: sql`coalesce(${oldPlatformPeople.webuserId}, excluded.webuser_id)`,
               bubbleUserId: sql`coalesce(${oldPlatformPeople.bubbleUserId}, excluded.bubble_user_id)`,
+              oldRegisteredAt: sql`coalesce(${oldPlatformPeople.oldRegisteredAt}, excluded.old_registered_at)`,
               sourceModifiedAt: sql`coalesce(${oldPlatformPeople.sourceModifiedAt}, excluded.source_modified_at)`,
               lastImportedAt: importedAt,
             },
-          });
+          })
+          .returning({ consentSource: oldPlatformPeople.consentSource });
+        source = held!.consentSource;
         let filled = false;
         for (const writer of this.writers)
           if (await writer.fill(tx, userId, person)) filled = true;
         outcome = filled ? "updated" : "unchanged";
       },
     );
-    return outcome;
+    return { outcome, source };
   }
 }
 

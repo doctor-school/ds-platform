@@ -253,6 +253,76 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
     });
 
+    it("043 EARS-7: a created person's old_platform_people row records one consent source — bulk-2023 for a Bubble Creation Date on 2023-08-13/14 Moscow, form-registrant otherwise and for a WebUser-only person — and the earliest creation date over its rows; no consent row; the report counts the sources", async () => {
+      const x = await uniqueExport();
+      const emails = ["synthetic.one", "synthetic.three", "synthetic.two"].map(
+        x.email,
+      );
+
+      const dry = await app
+        .get(OldPlatformImport)
+        .run(x.exports, { dryRun: true });
+      expect(dry.consentSource).toEqual({
+        "form-registrant": 2,
+        "bulk-2023": 1,
+      });
+
+      const report = await app
+        .get(OldPlatformImport)
+        .run(x.exports, { dryRun: false });
+      expect(report.created).toBe(3);
+      expect(report.consentSource).toEqual({
+        "form-registrant": 2,
+        "bulk-2023": 1,
+      });
+
+      const prov = await pool.query<{
+        email: string;
+        user_id: string;
+        consent_source: string;
+        old_registered_at: Date | null;
+      }>(
+        `SELECT u.email, p.user_id, p.consent_source, p.old_registered_at
+           FROM old_platform_people p JOIN users u ON u.id = p.user_id
+          WHERE u.email = ANY($1) ORDER BY u.email`,
+        [emails],
+      );
+      expect(
+        prov.rows.map((r) => ({
+          email: r.email,
+          source: r.consent_source,
+          registered: r.old_registered_at?.toISOString(),
+        })),
+      ).toEqual([
+        // Bubble "Aug 13, 2023 10:00 am" (UTC) — 13:00 Moscow; the WebUser
+        // rows of 2023-08-28 and 2024-02-07 are later and prove no checkbox.
+        {
+          email: emails[0],
+          source: "bulk-2023",
+          registered: "2023-08-13T10:00:00.000Z",
+        },
+        // WebUser-only: form-registrant, its WebUser @dateCreated.
+        {
+          email: emails[1],
+          source: "form-registrant",
+          registered: "2024-01-02T10:00:00.000Z",
+        },
+        // Bubble "Jan 05, 2024 09:30 pm"; its WebUser row (18:00 UTC) is
+        // earlier, so it is the registration date.
+        {
+          email: emails[2],
+          source: "form-registrant",
+          registered: "2024-01-05T18:00:00.000Z",
+        },
+      ]);
+
+      const consent = await pool.query(
+        `SELECT 1 FROM consent_records WHERE user_id = ANY($1)`,
+        [prov.rows.map((r) => r.user_id)],
+      );
+      expect(consent.rowCount).toBe(0);
+    });
+
     it("043 EARS-5: when the old_platform_people write fails, the person's users row is rolled back with it and the run fails", async () => {
       const x = await uniqueExport();
       // A provenance row already holding synthetic.three's WebUser id, on
@@ -264,8 +334,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       await pool.query(
         `INSERT INTO old_platform_people
-           (user_id, webuser_id, first_imported_at, last_imported_at)
-         VALUES ($1, $2, now(), now())`,
+           (user_id, webuser_id, consent_source, first_imported_at, last_imported_at)
+         VALUES ($1, $2, 'form-registrant', now(), now())`,
         [holder.rows[0]!.id, x.webUser("2")],
       );
 

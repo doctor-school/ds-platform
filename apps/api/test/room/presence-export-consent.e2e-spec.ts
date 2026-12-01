@@ -110,8 +110,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     async function markMigrated(userId: string): Promise<void> {
       await pool.query(
         `INSERT INTO old_platform_people
-           (user_id, webuser_id, first_imported_at, last_imported_at)
-         VALUES ($1, $2, now(), now())`,
+           (user_id, webuser_id, consent_source, first_imported_at, last_imported_at)
+         VALUES ($1, $2, 'form-registrant', now(), now())`,
         [userId, `wu-${randomUUID()}`],
       );
     }

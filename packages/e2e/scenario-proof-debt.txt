@@ -100,12 +100,19 @@
 003 | With the suppression toggle off, the seam is inert for every recipient
 003 | With the suppression toggle on, a synthetic-tagged send is dropped before the relay
 003 | With the suppression toggle on, an untagged send proceeds normally
+004 | A cancelled draft stays not-found and is on no public read | #4412
+004 | A cancelled event keeps its slot on the doctor feed, the project and direction lists and the facet counts | #4412
+004 | A cancelled event whose date has passed is not listed with the events that took place | #4412
 004 | A guest opens a sponsor-distributed link and reads the full page without logging in
 004 | A live event routes toward the room
+004 | A visitor finds a cancelled published event in its feed and calendar slot and reads its cancelled page | #4412
+004 | The doctor home's events-per-year counter counts no cancelled event | #4412
 004 | The listing shows an empty-state when nothing is upcoming
 004 | The month read rejects an unknown timezone
+004 | The nearest-events teasers skip a cancelled event and fill their cap from the others | #4412
 004 | The page and card render to the vendored canvas at both breakpoints and themes
 004 | The page offers exactly one «Участвовать» CTA that enters registration
+004 | The public projection of a cancelled event carries no internal cancellation data | #4412
 004 | Times render in МСК regardless of the viewer's timezone
 004 | Webinar surfaces use Russian copy from the typed message catalogue
 005 | A doctor cannot read another doctor's registration state or the roster
@@ -175,23 +182,39 @@
 006 | With no stored choice the theme follows the system preference, and an explicit choice wins
 007 | A caller who may not edit the event cannot change the option
 007 | A caller who may not edit the event cannot change the option [2]
+007 | A cancelled event takes no edit, no stream change, no room and no registration | #4412
+007 | A copy carries the authored data and none of the per-occasion data | #4412
+007 | A copy that fails the create validation writes nothing | #4412
+007 | A draft cancelled before it was announced stays non-public and sends no letter | #4412
 007 | A failed superseded-object delete never fails the edit (best-effort GC)
 007 | A legacy broadcast is born hidden and enters the shown archive by an explicit command
+007 | A legacy эфир is copied into a platform draft | #4412
 007 | A non-admin caller cannot author or transition an event
+007 | A rejected reschedule letter never fails the edit and is logged without the address | #4412
+007 | A start change on a draft is an ordinary edit | #4412
+007 | A start change on a live or ended event is recorded as a date correction without a letter | #4412
 007 | Absolute admin times render in МСК regardless of the operator's timezone
 007 | Admin state is exactly what the portal surfaces reflect
 007 | An event that existed before the default changed reads hidden
 007 | An event that existed before the option reads it as off
 007 | An invalid lifecycle jump is refused server-side and never offered in the UI
+007 | An operator cancels a published event with a category and a public text, and its registrants get the cancellation letter | #4412
+007 | An operator copies a cancelled event as its replacement and the cancelled page points to it once it is published | #4412
+007 | An operator moves a published event to a new date in place and its registrants get the new date | #4412
 007 | An unknown stream provider is rejected at configuration time
 007 | Archiving is a manual operator action with no scheduler
+007 | Cancelling an event outside draft and published is refused with nothing changed | #4412
 007 | One operator runs a webinar end to end, from creation to archive
 007 | Opening and closing the room are the live and ended transitions
 007 | Publish is refused unless the event is in draft
 007 | Replacing the program PDF after publish serves the current file on the public page
+007 | Saving a published event with its start unchanged sends nothing, so a repeated reschedule sends nothing again | #4412
 007 | Speakers are stored as an ordered list of free-text entries in wave 1
 007 | The admin surface is built on stock Refine with no canvas-fidelity gate
+007 | The cancel command refuses a missing category, an unknown one and an over-long public text | #4412
+007 | The generic transition route does not move an event to cancelled | #4412
 007 | The produced public projection stays publicly readable
+007 | The replacement option on a source that is not cancelled is refused | #4412
 007 | The two lifecycles are disjoint - a command of the other machine is refused
 007 | There is no unpublish transition
 008 | A doctor logs in, lands on the discovery front-door, and navigates the shell
@@ -453,8 +476,11 @@
 020 | A hybrid event whose offline seats are gone moves the doctor to online participation
 020 | A provider without a seek adapter shows the chapters as a plain list
 020 | A pure offline event with no seats left states «мест нет» and offers no control
+020 | A registered doctor opens a cancelled event's page and follows the link to its replacement | #4412
+020 | A registered doctor sees the cancelled event marked in «Мои события» | #4412
 020 | A registration started on the Academy event page returns to that page from the sign-in host
 020 | A rendered block with neither content, a skeleton, an honest statement nor an error fails review
+020 | A replacement that is still a draft is not linked from the cancelled page | #4412
 020 | A signed-in doctor jumps to a chapter of the recording on either storefront
 020 | An ended event with no recorded end instant states the date only
 020 | An event with the hide option on shows no sign-up proof
@@ -474,6 +500,7 @@
 020 | Only the format block differs between formats
 020 | Sign-out on one storefront signs the doctor out of the other
 020 | The bottom CTA band follows the recording state and the session
+020 | The cancelled page reads the same for a guest and a signed-in doctor on both hosts | #4412
 020 | The cancelled state carries no points statement in release 3
 020 | The hybrid tab is URL state that survives sharing, reload and the back button
 020 | The list follows the main-player recording's kind
@@ -538,14 +565,14 @@
 028 | A republished document shows the "обновлено" chip, never a version number
 028 | Consent link from the 021 registration form
 028 | No link ever reaches the legacy site
-029 | An expert finds their entry and reaches the application page | #4244
-029 | A visitor moves from the home into projects and events | #4244
-029 | A partner reaches the investor page | #4244
 029 | A count the platform cannot give is left out | #4243
-029 | Zero projects in production drop that segment | #4243
+029 | A partner reaches the investor page | #4244
+029 | A visitor moves from the home into projects and events | #4244
+029 | An expert finds their entry and reaches the application page | #4244
 029 | Publishing an expert changes the next read | #4243
 029 | The home carries none of the 013 landing | #4243
 029 | The home works on a phone | #4244
+029 | Zero projects in production drop that segment | #4243
 030 | A congress registrar cannot change projects
 030 | A project from the old taxonomy keeps its links and waits for its results
 030 | A project with a sought specialty names it in the expert entry

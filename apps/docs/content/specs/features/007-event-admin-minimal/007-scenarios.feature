@@ -366,3 +366,145 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When the operator confirms the publish action on the stale screen
     Then the inline confirmation ends and the refusal is shown in the lifecycle alert
     And the screen re-reads the event and stops offering the refused action
+
+  # --- 007 EARS-17…EARS-23 (#4412, #1814): cancellation, in-place reschedule with a letter, copy ---
+
+  @EARS-17 @EARS-18 @EARS-21 @journey @happy @event-cancel-journey
+  Scenario: An operator cancels a published event with a category and a public text, and its registrants get the cancellation letter
+    Given a published platform event with two active registrations and one withdrawn registration
+    And a platform_admin operator on its admin page
+    When the operator presses «Отменить мероприятие»
+    Then the inline confirmation shows the move to «Отменено», the no-return line, a required reason-category select and an optional public-text field with its 1000-character limit, and the confirm is disabled
+    When the operator picks «Спикер», types «Спикер заболел, мероприятие пройдёт позже» and confirms
+    Then the event is cancelled, the graph shows draft and published done and «Отменено» current with nothing after it
+    And the admin page shows the category «Спикер» and the public text read-only, and offers no lifecycle action and no edit
+    And one event.cancelled audit row records the left state published and the category speaker
+    And each of the two active registrants gets one cancellation letter with the title, the start in МСК, the public text and the link to the event page, and none of the letters names the category
+    And the withdrawn registrant gets no letter
+
+  @EARS-17 @rule @failure
+  Scenario Outline: Cancelling an event outside draft and published is refused with nothing changed
+    Given a <origin> event in the <state> state
+    When an operator sends the cancel command for it with the category other
+    Then the command is refused with 409 INVALID_TRANSITION
+    And the event keeps its state, no audit row is written and no letter is sent
+
+    Examples:
+      | origin   | state      |
+      | platform | live       |
+      | platform | ended      |
+      | platform | hidden     |
+      | platform | cancelled  |
+      | legacy   | in_archive |
+      | legacy   | hidden     |
+
+  @EARS-17 @rule @failure
+  Scenario: The cancel command refuses a missing category, an unknown one and an over-long public text
+    Given a published platform event
+    When an operator sends the cancel command with no category, then with the category «postponed», then with a public text of 1001 characters
+    Then each command is refused with 400 and the event stays published
+
+  @EARS-17 @rule @edge
+  Scenario: The generic transition route does not move an event to cancelled
+    Given a published platform event
+    When an operator sends the generic transition command with the target cancelled
+    Then the command is refused with 400 and the event stays published
+
+  @EARS-17 @EARS-21 @rule @edge
+  Scenario: A draft cancelled before it was announced stays non-public and sends no letter
+    Given a draft platform event
+    When an operator cancels it with the category partner and no public text
+    Then the event is cancelled with the left state draft and the public text empty
+    And no letter is sent
+    And its public address answers not found
+
+  @EARS-17 @rule @edge
+  Scenario: A cancelled event takes no edit, no stream change, no room and no registration
+    Given a cancelled platform event
+    When an operator sends an edit, a stream configuration and an open-room command for it
+    Then each command is refused and the event is unchanged
+    And a doctor's registration on it is refused
+
+  @EARS-19 @EARS-20 @journey @happy @event-reschedule-journey
+  Scenario: An operator moves a published event to a new date in place and its registrants get the new date
+    Given a published platform event for the doctor storefront with two active registrations
+    And a platform_admin operator on its edit form
+    When the operator changes the start date and time
+    Then the form states under the date field that the registrants will get a letter about the new date
+    When the operator saves the form
+    Then the event keeps its slug, its registrations and its published state with the new start
+    And one event.rescheduled audit row records the previous and the new start
+    And each active registrant gets one letter with the title, the previous and the new start in МСК and the link to the event page on the doctor storefront
+
+  @EARS-19 @rule @edge
+  Scenario: A start change on a draft is an ordinary edit
+    Given a draft platform event
+    When an operator changes its start
+    Then no event.rescheduled row is written and no letter is sent
+
+  @EARS-19 @rule @edge
+  Scenario Outline: A start change on a live or ended event is recorded as a date correction without a letter
+    Given a platform event in the <state> state with an active registration
+    When an operator changes its start
+    Then the change is saved and one event.date_corrected row records the previous and the new start
+    And no event.rescheduled row is written and no letter is sent
+
+    Examples:
+      | state |
+      | live  |
+      | ended |
+
+  @EARS-19 @EARS-20 @rule @edge
+  Scenario: Saving a published event with its start unchanged sends nothing, so a repeated reschedule sends nothing again
+    Given a published platform event with an active registration
+    When an operator saves an edit that carries the stored start unchanged
+    Then no event.rescheduled row is written and no letter is sent
+    When the operator changes its start and the same request is sent a second time
+    Then exactly one event.rescheduled row exists and the registrant gets exactly one letter
+
+  @EARS-20 @rule @failure
+  Scenario: A rejected reschedule letter never fails the edit and is logged without the address
+    Given a published platform event with two active registrations and a mailer that rejects one letter
+    When an operator changes its start
+    Then the edit succeeds and the other registrant gets the letter
+    And the rejection is logged by registration id, the address appears in no log line, and the letter is not retried
+
+  @EARS-22 @EARS-23 @journey @happy @event-copy-replacement-journey
+  Scenario: An operator copies a cancelled event as its replacement and the cancelled page points to it once it is published
+    Given a cancelled platform event with the category moved, two experts, a project, a direction, a program PDF and a configured stream
+    And a platform_admin operator on its admin page
+    When the operator presses «Копировать»
+    Then an inline form asks for the date and time in МСК and offers «Это замена отменённого мероприятия»
+    When the operator enters a date, checks the replacement option and confirms
+    Then the new draft's admin page is shown with the same title, the two experts in order, the project, the direction and a program PDF, and no stream configured
+    And the cancelled event's admin page names the new draft as its replacement
+    And one event.copied row on the copy names the source and one event.replacement_marked row is on the cancelled event
+    When the operator publishes the copy
+    Then the cancelled event's public page shows «перенесено →» linking the copy
+
+  @EARS-22 @rule @edge
+  Scenario: A copy carries the authored data and none of the per-occasion data
+    Given a published platform event with registrations, a seats remainder, a recording-readiness date, congress submission settings and a program PDF
+    When an operator copies it with a new start
+    Then the copy is a platform draft with a new slug, the entered start and the source's title, school, duration, description, specialties, partner, venue, kind, format, audience, both display flags, experts, projects, directions and event-scoped role grants
+    And it has no registrations, no seats remainder, no recording-readiness date, no congress submission settings, no stream config and no cancellation data
+    And its program PDF is a different stored object with the same content, so replacing the source's PDF leaves the copy's file served
+
+  @EARS-22 @rule @edge
+  Scenario: A legacy эфир is copied into a platform draft
+    Given a legacy эфир in the in_archive state with a recording
+    When an operator copies it with a new start
+    Then the copy is a platform draft with no recording
+    And its lifecycle graph is the platform one
+
+  @EARS-22 @rule @failure
+  Scenario: A copy that fails the create validation writes nothing
+    Given a published platform event whose kind has since been retired
+    When an operator copies it with a new start
+    Then the copy is refused and no event, no link row, no audit row and no stored object is left
+
+  @EARS-23 @rule @failure
+  Scenario: The replacement option on a source that is not cancelled is refused
+    Given a published platform event
+    When an operator sends the copy command for it with the replacement option
+    Then the command is refused with 409 EVENT_NOT_CANCELLED and no event is created

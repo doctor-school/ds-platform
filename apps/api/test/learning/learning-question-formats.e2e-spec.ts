@@ -369,6 +369,73 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(byText.get("Второй")).toMatchObject({ right: true, correctiveStepId: null });
     });
 
+    /** Publish one lesson of the course (by its admin etag). */
+    const publishOneLesson = async (lessonId: string) => {
+      const lesson = await admin(h, "GET", `/lessons/${lessonId}`);
+      const r = await admin(h, "POST", `/lessons/${lessonId}/publish`, {
+        ifMatch: lesson.etag!,
+      });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+    };
+    /** A doctor answers every question of the course's test wrong; the result. */
+    const answerAllWrong = async (c: BuiltCourse) => {
+      const known = (await testStep(c)).questions!;
+      const d = await doctor(h);
+      const a = (
+        await call<Attempt>(h, "POST", `/me/learning/tests/${c.testId}/attempts`, d.headers)
+      ).body;
+      const answers = a.questions.map((q) => {
+        const k = known.find((x) => x.text === q.text)!;
+        const wrong = k.options!.findIndex((o) => !o.correct);
+        return { questionId: q.id, optionId: q.options![wrong]!.id };
+      });
+      const r = await call<Result>(h, "POST", `/me/learning/attempts/${a.attemptId}/submit`, d.headers, { answers });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body.questions;
+    };
+
+    it.each([
+      ["removed after the test was saved", "removed"],
+      ["in a lesson doctors cannot read (unpublished)", "unpublished"],
+    ])(
+      "EARS-19: a corrective step %s is not offered in the result; a live published step still is",
+      async (_label, kind) => {
+        const c = await buildCourse(h, { publish: false, lessons: 2 });
+        const second = c.lessons[1]!;
+        const w = await writeQuestions(c, [
+          choice("Недоступный", { correctiveStepId: second.videoId }),
+          choice("Живой", { correctiveStepId: c.videoId }),
+        ]);
+        expect(w.status, JSON.stringify(w.body)).toBe(200);
+        const r0 = await setRules(h, "course", c.courseId, { order: "free" });
+        expect(r0.status, JSON.stringify(r0.body)).toBe(200);
+        await publishOneLesson(c.lessonId);
+        if (kind === "removed") {
+          // Staff removes the picked step of a draft lesson, then publishes it.
+          const video = (await lessonSteps(second.lessonId)).find(
+            (s) => s.id === second.videoId,
+          )!;
+          const del = await admin(h, "DELETE", `/steps/${second.videoId}`, {
+            ifMatch: `W/"${video.version}"`,
+          });
+          expect(del.status, JSON.stringify(del.body)).toBe(200);
+          await publishOneLesson(second.lessonId);
+        }
+        const course = await admin(h, "GET", `/courses/${c.courseId}`);
+        const pc = await admin(h, "POST", `/courses/${c.courseId}/publish`, {
+          ifMatch: course.etag!,
+        });
+        expect(pc.status, JSON.stringify(pc.body)).toBe(200);
+        const result = await answerAllWrong(c);
+        const known = (await testStep(c)).questions!;
+        const byText = new Map(
+          result.map((q) => [known.find((k) => k.id === q.questionId)?.text, q]),
+        );
+        expect(byText.get("Недоступный")).toMatchObject({ right: false, correctiveStepId: null });
+        expect(byText.get("Живой")).toMatchObject({ right: false, correctiveStepId: c.videoId });
+      },
+    );
+
     // ── Question media and the publish gate (EARS-4) ──────────────────────
 
     it("EARS-4: an image-choice question saved without its image blocks the publish until the image and alt text are uploaded", async () => {

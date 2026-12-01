@@ -12,6 +12,7 @@ import { LEARNING_QUESTION_FORMATS, STREAM_PROVIDERS } from "@ds/schemas";
 import { LessonCompositionScreen } from "./lesson-composition";
 import {
   AID,
+  COURSE_STEPS,
   fakeTransport,
   lesson,
   refusal,
@@ -541,6 +542,82 @@ describe("question editor", () => {
       payload: { questions: Record<string, unknown>[] };
     };
     expect(body.payload.questions[0]!.correctiveStepId).toBe(AID.s1);
+  });
+
+  it("024 EARS-28: a stored corrective step the course no longer lists reads back as «Без разбора» and the save writes no corrective step", async () => {
+    const gone = "20000000-0000-4000-8000-0000000000ff";
+    const t = mount(
+      fakeTransport({
+        lesson: async () =>
+          lesson({
+            steps: [
+              testStep({
+                questions: [
+                  { ...testStep().questions![0]!, correctiveStepId: gone },
+                ],
+              }),
+            ],
+          }),
+      }),
+    );
+    const row = await screen.findByTestId("step-row-1");
+    click("Изменить вопросы шага 1", row);
+    const select = within(row).getByLabelText(
+      "Вопрос 1: разбор при ошибке",
+    ) as HTMLSelectElement;
+    expect(select.value).toBe("");
+    click("Сохранить вопросы", row);
+    await waitFor(() => expect(t.updateStep).toHaveBeenCalledTimes(1));
+    const body = (t.updateStep.mock.calls[0] as unknown[])[1] as {
+      payload: { questions: Record<string, unknown>[] };
+    };
+    expect(body.payload.questions[0]).not.toHaveProperty("correctiveStepId");
+  });
+
+  it("024 EARS-28: a save refused on the corrective step re-reads the course's steps, so the picker no longer lists a step that left the course", async () => {
+    let reads = 0;
+    mount(
+      fakeTransport({
+        lesson: async () => {
+          reads += 1;
+          return lesson({
+            steps: [testStep()],
+            ...(reads > 1
+              ? { courseSteps: COURSE_STEPS.filter((s) => s.id !== AID.s4) }
+              : {}),
+          });
+        },
+        updateStep: async () => {
+          throw refusal(
+            "VALIDATION_FAILED",
+            [
+              {
+                path: "payload.questions.0.correctiveStepId",
+                message: "not a step of this course other than the test",
+              },
+            ],
+            400,
+          );
+        },
+      }),
+    );
+    const row = await screen.findByTestId("step-row-1");
+    click("Изменить вопросы шага 1", row);
+    change("Вопрос 1: разбор при ошибке", AID.s4, row);
+    click("Сохранить вопросы", row);
+    await within(row).findByTestId("q-0-correctiveStepId-error");
+    const select = within(row).getByLabelText(
+      "Вопрос 1: разбор при ошибке",
+    ) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(
+        (within(select).getAllByRole("option") as HTMLOptionElement[]).map(
+          (o) => o.value,
+        ),
+      ).not.toContain(AID.s4),
+    );
+    expect(select.value).toBe("");
+    expect(reads).toBe(2);
   });
 
   it("024 EARS-28: a corrective step the API refuses shows its need on the picker", async () => {

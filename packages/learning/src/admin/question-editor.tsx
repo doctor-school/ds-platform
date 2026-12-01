@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import {
   Button,
   Checkbox,
@@ -206,6 +207,24 @@ export function QuestionsEditor({
   const set = (qi: number, next: Partial<QuestionDraft>) =>
     onChange(questions.map((q, i) => (i === qi ? { ...q, ...next } : q)));
   const groups = stepGroups(courseSteps);
+  // EARS-28 — a corrective step the course no longer lists (removed, or the
+  // list re-read after a refusal) is not kept behind a picker that shows
+  // «Без разбора»: the draft follows what the picker shows, so the next save
+  // writes no corrective step instead of being refused on a hidden id.
+  const listed = new Set(courseSteps.map((s) => s.id));
+  const stale = questions.some(
+    (q) => q.correctiveStepId !== "" && !listed.has(q.correctiveStepId),
+  );
+  useEffect(() => {
+    if (stale)
+      onChange(
+        questions.map((q) =>
+          q.correctiveStepId !== "" && !listed.has(q.correctiveStepId)
+            ? { ...q, correctiveStepId: "" }
+            : q,
+        ),
+      );
+  });
   return (
     <div className="flex flex-col gap-4">
       {questions.map((q, qi) => (

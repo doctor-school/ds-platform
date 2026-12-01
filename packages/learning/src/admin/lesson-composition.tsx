@@ -110,6 +110,18 @@ export function LessonCompositionScreen({
     }
   }, [lessonId, transport]);
 
+  /** Re-read only the course's step list; the open forms keep their drafts. */
+  const refreshCourseSteps = useCallback(async () => {
+    try {
+      const fresh = await transport.lesson(lessonId);
+      setLesson((current) =>
+        current ? { ...current, courseSteps: fresh.courseSteps } : current,
+      );
+    } catch {
+      // The list stays as it was; the field error already names the need.
+    }
+  }, [lessonId, transport]);
+
   useEffect(() => {
     void load();
     // The exit test's threshold is a rule of the lesson's scope (EARS-8), shown
@@ -154,11 +166,16 @@ export function LessonCompositionScreen({
       } else {
         const formatAt = formatsOf(target?.payload);
         const lines = refusedFieldLines(error, formatAt);
+        const fieldErrors = asRefusal(error).fieldErrors ?? [];
         if (target)
           setQuestionErrors({
             key: target.key,
-            errors: questionErrorsOf(asRefusal(error).fieldErrors ?? [], formatAt),
+            errors: questionErrorsOf(fieldErrors, formatAt),
           });
+        // EARS-28 — a corrective step refused because it left the course: the
+        // picker re-reads the course's steps, keeping the open form's draft.
+        if (fieldErrors.some((f) => f.path.endsWith(".correctiveStepId")))
+          await refreshCourseSteps();
         setRefusal({
           kind: "write",
           lines: lines.length > 0 ? lines : [C.failed],

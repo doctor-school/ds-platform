@@ -4,7 +4,7 @@ description: "Product requirements for the data migration of the old Doctor.Scho
 slug: old-platform-migration-043-audience-migration-product
 epic: ../../product/old-platform-migration/brief.md
 parent_issue: https://github.com/doctor-school/ds-platform/issues/1825
-status: Draft
+status: Superseded
 surface: backend-only
 storefronts: none
 storefronts_reason: "A data migration with no screen of its own: migrated people sign in through the existing 003 e-mail code screens, and the account screens that show the consent notice and the carried profile fields are tracked in #4356."
@@ -13,11 +13,13 @@ lang: en
 
 > **EN (this)** · **RU:** [`043-product-ru.md`](./043-product-ru.md)
 
+> **Superseded by the mapping register and the people-domain SQL transform** (owner's restatement of 2026-12-01; [brief](../../product/old-platform-migration/brief.md), raw landing [#4420](https://github.com/doctor-school/ds-platform/issues/4420), exports [#4421](https://github.com/doctor-school/ds-platform/issues/4421), [#1825](https://github.com/doctor-school/ds-platform/issues/1825)). The whole old platform lands raw in the production database and moves into the DS model through SQL transforms per domain, so this people-only importer is replaced, and its scope cuts are withdrawn: the first run plus a cutover re-run, skipping people with no e-mail (EARS-4), GetCourse-only people left out, and old-platform roles, partner teams and service fields not carried (EARS-5). **Stay in force (landed):** the `old_platform_people` provenance row with its consent-source rule — `bulk-2023` for a Bubble `Creation Date` on 2023-08-13/14 (Europe/Moscow), `form-registrant` otherwise — and the old registration date (EARS-7); and the exclusion of a migrated person without a `partner-data-sharing` consent from the sponsor presence export (EARS-16). The people-domain transform keeps both; the importer CLI landed for EARS-1…EARS-6 gives way to it.
+
 > Epic: [Old-platform migration — product brief](../../product/old-platform-migration/brief.md) · Source record: [`legacy-recon.md`](../../product/old-platform-migration/legacy-recon.md) (questions В-1…В-10, §8) · Decisions: #1825. This PRD condenses the recon; field-level facts and counts stay there.
 
 ## Feature summary
 
-043 is a **data migration**, not a product screen. The owner's goal: people of the old Doctor.School platform sign in to DS Platform **without registering** by late January 2027; the owner runs the data migration. Who moves is the owner's decision «Все ~40 тыс.»: the union of Bubble `Users` and Directual `WebUser`, about **40,158 people**, joined by `WebUser.bubble_id`, then by e-mail — the ~29.9k contacts of the 2023-08-13/14 bulk load included. GetCourse-only people are not moved (В-9).
+043 is a **data migration**, not a product screen. The owner's goal: people of the old Doctor.School platform sign in to DS Platform **without registering**; the owner runs the data migration. Who moves is the owner's decision «Все ~40 тыс.»: the union of Bubble `Users` and Directual `WebUser`, about **40,158 people**, joined by `WebUser.bubble_id`, then by e-mail — the ~29.9k contacts of the 2023-08-13/14 bulk load included. GetCourse-only people are not moved (В-9).
 
 **Two runs of one import, not a synchronisation** (В-2, ADR-0016 §9). A first import now and a re-run of the same import at cutover, which takes only new and changed accounts. Registration on the old platform stays open in between; nothing is asked of the previous team.
 

@@ -2,7 +2,7 @@
 title: "043 — Old-platform audience migration: the import of people"
 description: "Requirements for the data migration of the old Doctor.School platform's people to DS Platform: an operator CLI in apps/api that reads the Bubble Users and Directual WebUser exports from a local path, joins them by bubble_id then by e-mail, keys each person on the trimmed lower-cased primary e-mail, merges case-equal addresses, skips rows with no e-mail, creates credential-less accounts through the 044 passwordless path, lets an existing DS Platform account win and fills only its empty fields, stores every profile field (names, birth date, gender, city, workplaces, positions, associations, social links, specialty, photo), every phone — primary and additional — and the additional e-mails as contact data only, never writing a phone into `users.phone`, records each person's consent source (form registrant or 2023 bulk load) and old-platform registration date without writing any consent row, re-runs idempotently at cutover by Modified Date, reports counts only, keeps the existing 003 e-mail-code sign-in as the way in, and keeps migrated people out of the sponsor presence export until they accept the partner data-sharing consent. Backend-only."
 slug: 043-old-platform-audience-migration
-status: In dev
+status: Superseded
 surface: backend-only
 storefronts: none
 storefronts_reason: "A data migration with no screen of its own: migrated people sign in through the existing 003 e-mail code screens, and the account screens that show the consent notice and the carried profile fields are tracked in #4356."
@@ -42,6 +42,8 @@ lang: en
 ---
 
 > **EN (this)** · **RU:** [`043-requirements-ru.md`](./043-requirements-ru.md)
+
+> **Superseded by the mapping register and the people-domain SQL transform** (owner's restatement of 2026-12-01; [brief](../../product/old-platform-migration/brief.md), raw landing [#4420](https://github.com/doctor-school/ds-platform/issues/4420), exports [#4421](https://github.com/doctor-school/ds-platform/issues/4421), [#1825](https://github.com/doctor-school/ds-platform/issues/1825)). The whole old platform lands raw in the production database and moves into the DS model through SQL transforms per domain, so this people-only importer is replaced, and its scope cuts are withdrawn: the first run plus a cutover re-run, skipping people with no e-mail (EARS-4), GetCourse-only people left out, and old-platform roles, partner teams and service fields not carried (EARS-5). **Stay in force (landed):** the `old_platform_people` provenance row with its consent-source rule — `bulk-2023` for a Bubble `Creation Date` on 2023-08-13/14 (Europe/Moscow), `form-registrant` otherwise — and the old registration date (EARS-7); and the exclusion of a migrated person without a `partner-data-sharing` consent from the sponsor presence export (EARS-16). The people-domain transform keeps both; the importer CLI landed for EARS-1…EARS-6 gives way to it.
 >
 > PRD: [`043-product.md`](./043-product.md) (US-1…US-13; US-2, US-6, US-7, US-11 retired to #4356). Design: [`043-design.md`](./043-design.md) · Scenarios: [`043-scenarios.feature`](./043-scenarios.feature). Source record: [`legacy-recon.md`](../../product/old-platform-migration/legacy-recon.md) — every count below comes from it or from #1825. Epic: [Old-platform migration — product brief](../../product/old-platform-migration/brief.md). The import puts no screen in front of anyone, so `surface: backend-only`; the account notice and the carried profile fields on screen are #4356.
 

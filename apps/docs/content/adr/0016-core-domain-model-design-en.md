@@ -74,7 +74,7 @@ Contact data, never a sign-in identifier: neither 003 sign-in nor the IdP reads 
 | `consent_source`                                                                      | enum          | `old_platform_consent_source`: `form-registrant` / `bulk-2023` (§9 consent basis) |
 | `old_registered_at` / `source_modified_at` / `first_imported_at` / `last_imported_at` | timestamptz   | old registration date; re-run comparison; import times                            |
 
-The provenance of a REQ-105 migrated account (§9): the keys the cutover re-run matches on and the consent basis the account notice reads. Never shown in the product; never deleted, retained with `users`.
+The provenance of a REQ-105 migrated account (§9): its old-platform keys and the consent basis the account notice reads. Never shown in the product; never deleted, retained with `users`.
 
 #### Person ↔ Minzdrav specialty — `doctor_specialties`
 
@@ -303,7 +303,7 @@ One schema and one database serve every storefront. The `Shown on` column says w
 
 **Feature 012 and feature 014 are absorbed, not rewritten.** The only shipped-surface change is the `topics` → `directions` and `partners` → `organisations` rename, which is its own migration slice preserving the retained-row lifecycle (#1278).
 
-**REQ-105 (people of the old Doctor.School platform + congress registration base) is a follow-up**, not designed here (ADR-0016 §9): the legal basis is the same operator plus, for the people who registered through the form, the registration checkbox; the ~29.9k 2023 bulk-load contacts are imported on the owner's risk and their notice adds the personal-data processing consent; the missing consents are accepted through a non-blocking notice in the personal account; the field map and import runs belong to feature 043, before the first investor report.
+**REQ-105 (people of the old Doctor.School platform + congress registration base) is a follow-up**, not designed here (ADR-0016 §9): the legal basis is the same operator plus, for the people who registered through the form, the registration checkbox; the ~29.9k 2023 bulk-load contacts are imported on the owner's risk and their notice adds the personal-data processing consent; the missing consents are accepted through a non-blocking notice in the personal account; the mapping register and the raw-landing and SQL-transform runs belong to the migration brief (`specs/product/old-platform-migration/brief.md`), before the first investor report.
 
 ---
 

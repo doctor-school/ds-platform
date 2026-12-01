@@ -63,7 +63,10 @@ function storedPayload(step: (typeof rows.learningSteps)[number]): unknown {
               .sort((a, b) => a.position - b.position)
               .map((p) => ({ left: p.leftText, right: p.rightText })),
           };
+        if (q.format === "statement")
+          return { format: q.format, text: q.text, statementTrue: q.statementTrue };
         return {
+          format: q.format ?? "choice",
           text: q.text,
           options: rows.learningOptions
             .filter((o) => o.questionId === q.id)

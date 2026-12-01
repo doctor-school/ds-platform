@@ -352,7 +352,7 @@ function MatchGrid({
               className={tapButton(sel === left.id)}
             >
               {lPair !== null ? <span aria-hidden="true" className={markBox}>{lPair}</span> : null}
-              <span className="min-w-0 wrap-break-word hyphens-auto">{left.text}</span>
+              <span className="min-w-0 wrap-break-word">{left.text}</span>
             </button>
             {right ? (
               <button
@@ -362,7 +362,7 @@ function MatchGrid({
                 className={tapButton(false)}
               >
                 {rPair !== null ? <span aria-hidden="true" className={markBox}>{rPair}</span> : null}
-                <span className="min-w-0 wrap-break-word hyphens-auto">{right.text}</span>
+                <span className="min-w-0 wrap-break-word">{right.text}</span>
               </button>
             ) : (
               <span />

@@ -201,7 +201,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
       // download's file «PDF · <size>», the test's «2 вопроса · порог P %».
       await expect(page.getByText(/Серия · видео · \d+ минут/).first()).toBeVisible();
       await expect(page.getByText(/^Материал для скачивания · PDF · \d+(,\d)? [КМ]Б$/).first()).toBeVisible();
-      await expect(page.getByText(/^Тест · 2 вопроса · порог \d+ %$/).first()).toBeVisible();
+      await expect(page.getByText(/^Тест · 2 вопроса · порог \d+\s%$/).first()).toBeVisible();
       await expect(page.getByText("Автор курса")).toBeVisible();
       // EARS-14 — the points plate: a guest has no balance, every kind reads «—».
       const guestPlate = page.getByTestId("points-plate");
@@ -383,13 +383,13 @@ test.describe("024 — the doctor's course path and step screens", () => {
 
     // Exit test: reject below the threshold, then accept.
     await page.getByRole("link", { name: "Дальше" }).click();
-    await expect(page.getByText(/^Шаг 3 из 3 · Тест · 2 вопроса · порог \d+ %$/)).toBeVisible();
+    await expect(page.getByText(/^Шаг 3 из 3 · Тест · 2 вопроса · порог \d+\s%$/)).toBeVisible();
     await page.getByRole("button", { name: "Начать тест" }).click();
     for (let i = 0; i < 2; i++) {
       await page.getByRole("radiogroup").getByText("Неверно", { exact: true }).click();
       await page.getByRole("button", { name: "Ответить" }).click();
     }
-    await expect(page.getByText(/Тест не сдан: 0 % при пороге \d+ %/)).toBeVisible();
+    await expect(page.getByText(/Тест не сдан: 0\s% при пороге \d+\s%/)).toBeVisible();
     await axeClean(page);
     await shoot(page, "step-test-failed-1280");
     await page.getByRole("button", { name: "Повторить тест" }).click();
@@ -397,7 +397,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
       await page.getByRole("radiogroup").getByText("Верно", { exact: true }).click();
       await page.getByRole("button", { name: "Ответить" }).click();
     }
-    await expect(page.getByText(/Тест сдан: 100 % при пороге \d+ %/)).toBeVisible();
+    await expect(page.getByText(/Тест сдан: 100\s% при пороге \d+\s%/)).toBeVisible();
     await expect(page.getByText("Урок пройден")).toBeVisible();
     await shoot(page, "step-test-passed-1280");
 

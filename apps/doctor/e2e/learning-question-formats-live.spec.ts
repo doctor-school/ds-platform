@@ -379,7 +379,7 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
   await signInPageThroughHost(page, DOCTOR_URL, doctor);
   await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
   await page.getByRole("link", { name: "Начать курс" }).click();
-  await expect(page.getByText(/^Шаг 1 из 1 · Тест · 6 вопросов · порог \d+ %$/)).toBeVisible();
+  await expect(page.getByText(/^Шаг 1 из 1 · Тест · 6 вопросов · порог \d+\s%$/)).toBeVisible();
 
   // Reject: every question wrong, in its own control.
   await page.getByRole("button", { name: "Начать тест" }).click();
@@ -389,7 +389,7 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
     seen.push(await answer(page, false, true));
   }
   expect([...seen].sort()).toEqual(["choice", "image-choice", "match", "multi", "order", "statement"]);
-  await expect(page.getByText(/^Тест не сдан: 0 % при пороге \d+ %\. Пройденные шаги сохранены\.$/)).toBeVisible();
+  await expect(page.getByText(/^Тест не сдан: 0\s% при пороге \d+\s%\. Пройденные шаги сохранены\.$/)).toBeVisible();
   const results = page.getByRole("region", { name: "Ответы по вопросам" });
   const rows = results.locator("ol > li");
   await expect(rows).toHaveCount(6);
@@ -430,7 +430,7 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
     await expect(page.getByText(`Вопрос ${i + 1} из 6`)).toBeVisible();
     await answer(page, true, false);
   }
-  await expect(page.getByText(/^Тест сдан: 100 % при пороге \d+ %$/)).toBeVisible();
+  await expect(page.getByText(/^Тест сдан: 100\s% при пороге \d+\s%$/)).toBeVisible();
   await expect(page.getByText("Урок пройден")).toBeVisible();
   await expect(rows).toHaveCount(6);
   for (let i = 0; i < 6; i++) {

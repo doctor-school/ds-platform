@@ -1,6 +1,6 @@
 ---
 title: "DS Platform — Data Layer design [EN]"
-description: "1. Primary DB: PostgreSQL 17, self-hosted in Docker on a dedicated data-layer VPS. pgbackrest daily full + 15-min WAL → Timeweb Object Storage..."
+description: "1. Primary DB: PostgreSQL 17, self-hosted in Docker on a dedicated data-layer VPS. pgBackRest repo1 → Timeweb Object Storage + offsite repo2/repo3..."
 lang: en
 ---
 
@@ -19,7 +19,7 @@ lang: en
 
 ## 0. TL;DR
 
-1. **Primary DB:** PostgreSQL 17, self-hosted in Docker on a dedicated data-layer VPS. `pgbackrest` daily full + 15-min WAL → Timeweb Object Storage (offsite RF). Declarative partitioning by month for high-volume tables (`ledger`, `audit_log`, `events_log`) from v1 to avoid a retroactive repaint.
+1. **Primary DB:** PostgreSQL 17, self-hosted in Docker on a dedicated data-layer VPS. pgBackRest repo1 → Timeweb Object Storage (daily full, 6-hourly incremental, continuous WAL) + offsite repo2 (IDrive e2) / repo3 (Onidel) in BBM-owned Object Lock buckets; cipher passphrases in the custodians' recovery bundle. Declarative partitioning by month for high-volume tables (`ledger`, `audit_log`, `events_log`) from v1 to avoid a retroactive repaint.
 2. **ORM + Migrations + retained-row lifecycle:** Drizzle ORM (TS schema = SSOT) + drizzle-kit. No application-owned Postgres row is physically deleted; every supported removal or expiry uses explicit lifecycle `status` + nullable `deleted_at`, while immutable/append-only rows stay retained. pgvector is first-class via the `vector(...)` type. Complex migrations (concurrent index, partitioning) — raw SQL inside drizzle-kit-generated files.
 3. **Policy engine (RBAC):** Cerbos in embedded mode on v1 (`@cerbos/embedded`). Policies in `policies/*.yaml`, version-controlled, `cerbos compile --tests` in CI. `IPolicyEngine` from ADR-0002 — thin wrapper. Fast-path: in-process fine-grained checks for ≥99% read requests; Cerbos is invoked for high-stakes mutations and admin endpoints.
 4. **Full-text search:** PostgreSQL FTS (tsvector + Russian stemmer) + `pg_trgm` for fuzzy + GIN indexes. Single store instead of a separate search service.
@@ -46,7 +46,7 @@ lang: en
 - Vector DB (pgvector).
 - Cache layout (single Redis + namespacing).
 - Cluster topology v1 (data-layer VPS, Docker, networking).
-- Backup + restore strategy (pgbackrest + WAL + Timeweb Object Storage).
+- Backup + restore strategy (pgBackRest repo1 at Timeweb + offsite repo2/repo3, key custody, restore proof).
 
 ### Out of scope DSO-27 (delegated)
 
@@ -118,42 +118,54 @@ lang: en
 
 - Released Sep 2025, ~8 months in production as of 2026-05 — early adopter risk for a single team, patch releases still stabilizing. No feature premium.
 
-### 2.4. Backup + restore — canonical topology (DSO-63 #9, single source of truth)
+### 2.4. Backup + restore — canonical topology (single source of truth)
 
-> **Changed 2026-05-18 (DSO-63 #9):** topology expanded to multi-provider offsite + separation of custody. This section is the **single source of truth** for the backup strategy. `engineering-readiness §4` forward-refs here instead of duplicating.
+This section is the **single source of truth** for the backup strategy; `engineering-readiness §4` forward-refs here instead of duplicating. The operational runbook — key custody, recovery bundle, restore — is `infra/deploy/RECOVERY.md`; adding or rotating a repo is `infra/deploy/README.md` («Adding or rotating an offsite pgBackRest repo», «repo2 through the tunnel»); the policy itself is `infra/deploy/compose/data-prod/pgbackrest/pgbackrest.conf` + `crontab`.
 
-**Decision:** pgbackrest + WAL archiving + **multi-provider offsite (Timeweb primary + Beget S3 offsite)** + Vault-managed encryption keys on a dedicated VM + quarterly restore drill.
+**Decision:** pgBackRest with three independent encrypted repositories — **repo1** at Timeweb Object Storage (primary, RF) and two **offsite** repos at foreign providers in BBM-owned Object Lock buckets, **repo2** (IDrive e2 SG2) and **repo3** (Onidel Sydney) — each with its own cipher passphrase. The passphrases live only in the data box's `data.env` and in the custodians' age-encrypted **recovery bundle**. Restore is proven by an automated drill.
 
 **Topology:**
 
-| Layer                           | Location                                                                                    | Retention                                    | Purpose                                                  |
-| ------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------- |
-| PITR / streaming WAL archiving  | Timeweb Object Storage (primary RF, S3-compat)                                              | 7-30d                                        | RPO ≤15min                                               |
-| Daily full backups              | Timeweb Object Storage                                                                      | 30d                                          | RTO ≤2h                                                  |
-| **Weekly offsite cold copy**    | **Beget S3** (RF, separate provider, separate legal entity — same-provider risk eliminated) | 90d                                          | provider-level disaster isolation                        |
-| Quarterly archive               | Beget S3                                                                                    | 1y (or per retention matrix — ADR-0009 §2.6) | long-term compliance                                     |
-| **Encryption keys (KEK)**       | Vault on a dedicated VM (not Timeweb, not Beget) — separation of custody                    | rotated quarterly                            | protection against compromise of either storage provider |
-| **General per-subject DEK**     | Vault; Postgres `subject_keys` retains only an opaque key reference                         | until erasure                                | crypto-shred at erasure (ADR-0009 §2.5 + §5)             |
-| **Per-audit-row retention DEK** | Vault; Postgres `audit_retention_keys` retains only reference + expiry + zeroization state  | row's legal term (5y for `audit_ledger`)     | crypto-shred at term; key tombstone retained             |
+| Repo                | Location                                                                                                                                 | Schedule (MSK)                                                                                              | Retention                        | Immutability                                  | Purpose                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------- | ------------------------------------------------------------------- |
+| **repo1**           | Timeweb Object Storage (RF, S3-compat; bucket in `infra/deploy/terraform/s3.tf`)                                                         | full daily 02:30; incremental every 6 h (00/06/12/18); asynchronous WAL archiving (`archive_timeout` 5 min) | 7 fulls                          | versioning + Object Lock `COMPLIANCE`, 8 days | PITR; RTO ≤2 h, RPO ≤15 min                                         |
+| **repo2** (offsite) | IDrive e2 SG2, bucket `bbm-ds-pgbackrest`; reached through an SSH forward via the BBM relay host, since IDrive drops RU source addresses | full Sunday 04:30; incremental Mon–Sat 04:30; WAL pusher every minute                                       | 35 days (by time)                | Object Lock `GOVERNANCE`, 30 days             | provider- and jurisdiction-level disaster isolation                 |
+| **repo3** (offsite) | Onidel Sydney (Ceph RGW), bucket `bbm-ds-pgbackrest`                                                                                     | as repo2                                                                                                    | 35 days (by time)                | Object Lock `COMPLIANCE`, 30 days             | provider- and jurisdiction-level disaster isolation                 |
+| **Recovery bundle** | `recovery-bundle/<box>/` in repo1's bucket and in each offsite bucket that is on                                                         | weekly `recovery-bundle`; daily `recovery-check`                                                            | 90 days (repo1 bucket lifecycle) | as the bucket it lives in                     | custody of every irreplaceable key, the cipher passphrases included |
 
-**Why Beget specifically:** RF-located, S3-compatible, separate legal entity (no Timeweb affiliation), already chosen as DNS provider — see [[reference_beget_dns]]. Same-provider backup does not deliver disaster isolation (Timeweb bankruptcy / regulatory block would take both primary and backup).
+repo3 runs since 2026-11-30; repo2's mechanism is merged and it is turned on under #4328. An offsite repo N is on only while `data.env` holds all four of its names (`PGBACKREST_REPON_S3_KEY` / `_S3_KEY_SECRET` / `_S3_ENDPOINT` / `_CIPHER_PASS`).
 
-**Operational parameters:**
+**Why this shape:**
 
-- pgbackrest daily full → Timeweb (primary).
-- 15-min WAL archiving → Timeweb (primary).
-- Weekly `rclone` / `aws s3 sync` job: Timeweb → Beget S3 (incremental).
-- Encryption: pgbackrest encrypts backups before upload; KEK fetched via Vault API (network-restricted, only the data VPS has access).
-- General per-subject DEK — encrypts non-exempt sensitive fields (ADR-0009 §5); destroy in Vault = immediate erasure across all database backup layers. Identifying audit fields use an isolated per-row retention DEK and cannot be decrypted by the general key.
+- **Same-provider backup gives no disaster isolation** — a Timeweb bankruptcy or regulatory block would take both primary and backup. The offsite repos sit at two foreign providers, so the outage or loss of one still leaves an offsite copy.
+- **Abroad, but keys never with the ciphertext.** The owner decision of 2026-11-04 allows encrypted backups abroad at the owner's risk on one binding condition: a decryption key is **never** stored at the foreign provider, **never** in the same account as the ciphertext and **never** inside the bundle or bucket it unlocks. Without its key the ciphertext is an unreadable block of files, not personal data.
+- **Object Lock on every bucket**, so a compromised box key cannot erase history. 35 days of offsite fulls mean every backup an `expire` deletes is older than the 30-day lock, so `expire` never meets a locked object.
+- **An offsite outage never stalls repo1.** `pgbackrest.conf` configures repo1 alone, with asynchronous archiving. PostgreSQL's `archive_command` pushes each WAL segment to repo1 and only then copies it into one spool per offsite repo that is on; the sidecar's `wal-offsite-push.sh` pushes each spool with a synchronous `archive-push` under that repo's own config (#4298). pgBackRest's native multi-repo push is not used: in 2.60 one failing repo stops pushing to every repo. Past the spool cap (512 segments = 8 GiB per repo) the oldest segments are dropped and named in a gap marker, and PITR on that repo restarts from its next backup. Proven by `pgbackrest-offsite-proof.yml`.
+- **Ownership.** The offsite buckets and accounts — versioning, Object Lock, lifecycle — are owned by the BBM infrastructure repository; the DS box only writes to them, with a per-repo S3 key. BBM monitoring (alert group `s3-backups-ds`) watches backup freshness.
 
-**Restore drill — quarterly (operational runbook):**
+**Key custody:**
 
-- Automated cron in staging cluster + smoke test query.
-- Restore from each layer (Timeweb daily, Timeweb PITR, Beget weekly).
-- Alert in GlitchTip if the drill fails.
-- DSO task under DSO-10 (infra readiness) for the runbook write-up.
+- Each repo has its own AES-256-CBC passphrase, `PGBACKREST_REPO{1,2,3}_CIPHER_PASS` in `data.env` on ds-data-prod; it cannot change after `stanza-create`. The offsite passphrases are generated on the box and never exist at that repo's provider or in its account.
+- **Recovery bundle** (`infra/deploy/RECOVERY.md` §2): Actions `recovery-custody.yml` runs `recovery-bundle` weekly — each prod box streams its `/etc/ds-platform/*.env` into `age`, encrypted to at least two custodian recipients (`infra/deploy/recovery/custodians.txt`), either identity alone opening it — and `recovery-check` daily, which compares the live key fingerprints with the latest manifest (`MATCH` / `MISMATCH` / `STALE` / `MISSING`). The same ciphertext goes to repo1's bucket and to each offsite bucket that is on, so a restore without Timeweb starts from an offsite copy. No box, CI job or agent holds an identity; each custodian test-decrypts quarterly.
+- No Vault, key VM or HSM sits in the backup path. Open custody gap: both current identities are the owner's until a second custodian joins (#3953).
 
-**Erasure SLA compatibility:** destroying the general per-subject key in Vault makes non-exempt encrypted PD unreadable **immediately** in the live DB and every database backup; the stale opaque reference cannot resurrect a destroyed key. An `audit_ledger` legal exception uses a separate per-row retention key, readable only through the compliance path until its term and destroyed then. All domain, evidence, and key-tombstone rows remain under §3.6. Compliant with the 152-FZ art. 14 30-day clock for non-exempt PD without defeating mandatory audit retention.
+**Crypto-shred keys (ADR-0009 §5)** live in ADR-0009's key store, outside every database backup:
+
+| Key                             | Custody                                                                                                    | Retention                                | Purpose                                      |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------- |
+| **General per-subject DEK**     | ADR-0009 §5 key store; Postgres `subject_keys` retains only an opaque key reference                        | until erasure                            | crypto-shred at erasure (ADR-0009 §2.5 + §5) |
+| **Per-audit-row retention DEK** | ADR-0009 §5 key store; Postgres `audit_retention_keys` retains only reference + expiry + zeroization state | row's legal term (5y for `audit_ledger`) | crypto-shred at term; key tombstone retained |
+
+The general per-subject DEK encrypts non-exempt sensitive fields; destroying it makes them unreadable across every database backup. Identifying audit fields use an isolated per-row retention DEK and cannot be decrypted by the general key.
+
+**Restore proof (`infra/deploy/RECOVERY.md` §3):**
+
+- Automated isolated restore drill — Actions `prod-observe.yml`, verb `rehearse-restore`: restores the latest repo1 backup into a throw-away copy on ds-data-prod (restored PD stays in RF) and asserts that a WAL segment forced after the backup was replayed from the archive. Together with a custodian's bundle-equals-live comparison it proves that the bundle's passphrase opens the repository.
+- Restore from an offsite repo alone (RECOVERY §3.6): the same procedure under a repo-N-only config, starting from that repo's bundle copy. The same path, through a PITR restore, runs in `pgbackrest-offsite-proof.yml`.
+- Restore after the repository was tampered with (RECOVERY §4.1), and the full host-loss path (RECOVERY §4).
+- The fresh-host DR drill, the quarterly drill and backup alerts are tracked in #3671.
+
+**Erasure SLA compatibility:** destroying the general per-subject key in the ADR-0009 §5 key store makes non-exempt encrypted PD unreadable **immediately** in the live DB and every database backup; the stale opaque reference cannot resurrect a destroyed key. An `audit_ledger` legal exception uses a separate per-row retention key, readable only through the compliance path until its term and destroyed then. All domain, evidence, and key-tombstone rows remain under §3.6. Compliant with the 152-FZ art. 14 30-day clock for non-exempt PD without defeating mandatory audit retention.
 
 **RTO/RPO targets:**
 
@@ -516,16 +528,18 @@ Redis Cluster mode — only if memory >32GB or throughput >50k ops/s — a v3 pr
 │  │    └── extensions: pgvector, pg_trgm, pg_partman,    │
 │  │       pg_cron, pg_stat_statements                    │
 │  ├── Redis 7+ (Docker)                                  │
-│  └── pgbackrest (Docker cron) → Timeweb Object Storage  │
+│  └── pgbackrest (Docker cron) → repo1 Timeweb (below)   │
 └─────────────────────────────────────────────────────────┘
                        │
                        ▼
 ┌─────────────────────────────────────────────────────────┐
 │ Timeweb Object Storage (S3-compat)                      │
-│  ├── pgbackrest backups (encrypted)                     │
+│  ├── pgbackrest repo1 (encrypted, Object Lock)          │
 │  ├── User uploads (via ADR-0002 §8)                     │
 │  └── AI pipeline artefacts                              │
 └─────────────────────────────────────────────────────────┘
+  + offsite pgBackRest repos (§2.4): repo2 IDrive e2 SG2 (via the BBM relay),
+    repo3 Onidel Sydney
 ```
 
 **Network isolation:**

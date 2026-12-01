@@ -25,7 +25,8 @@ apply per [Wave-1 apply order](#wave-1-apply-order-729--dso-134)) — onto an
   v1.7.1 — `terraform validate` passes) but the region/zone reconcile is a
   fast-follow (DD-8, see `terraform.tfvars`); `cloud-init/*` is base hardening.
 - **Is NOT:** the full pre-pilot. Cerbos, BullMQ workers, Unleash,
-  cms/promo/mobile, WAF, HA, LB, CDN, preview-vps, Beget S3 offsite are all
+  cms/promo/mobile, WAF, HA, LB, CDN, preview-vps, the offsite pgBackRest repos
+  (repo2/repo3, ADR-0003 §2.4) are all
   **out of slice** — deploying only what the built features actually run
   (spec §2.3, §8). The webinars wave-1 additions (admin app, Centrifugo,
   S3 `uploads` bucket) are **in-slice** (spec §2.1, §6.3); their compose/Caddy/
@@ -822,7 +823,7 @@ nl-1` — **NOT `ru-2`** (Novosibirsk has no private network). RF-only (152-ФЗ
    ```
 
    Why 8 days, the protection of pre-lock objects and the pgBackRest version floor:
-   [`RECOVERY.md`](./RECOVERY.md) §1.4 «One provider». Both data-prod images
+   [`RECOVERY.md`](./RECOVERY.md) §1.4 «repo1 is one bucket at one provider». Both data-prod images
    (`compose/data-prod/postgres` and `pgbackrest`) pin pgBackRest 2.60.0.
 
    **The restricted pgBackRest S3 user.** The box's `PGBACKREST_REPO1_S3_KEY` /

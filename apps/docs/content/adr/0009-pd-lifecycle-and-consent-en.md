@@ -91,10 +91,9 @@ Forward reference: the erasure execution contract (BullMQ `erasure-execute` job,
 
 ### 2.5 Backup erasure policy
 
-- **Primary backups (Timeweb):** 30d retention; general subject PD is erased via per-subject crypto-shred, while legally retained audit ciphertext follows its separate key term.
-- **Offsite backups (Beget S3):** 90d retention; the same key separation applies.
-- **Quarterly archives:** 1y retention; the same key separation applies.
-- **Keys stored in Vault on a separate VM** (DSO-63 #9 backup topology).
+- **Primary backups (repo1, Timeweb):** 7 daily fulls; general subject PD is erased via per-subject crypto-shred, while legally retained audit ciphertext follows its separate key term.
+- **Offsite backups (repo2 IDrive e2 / repo3 Onidel):** 35 days; the same key separation applies.
+- **Keys:** crypto-shred keys are held outside every database backup (design spec §5); the backup cipher passphrases are in custody of the recovery bundle (ADR-0003 §2.4).
 - **Erasure SLA** — 30 days (152-FZ art. 14). General-key shred makes non-exempt data unreadable immediately; old backup snapshots expire on rotation. A retention-matrix exception stays readable only under its isolated retention key until the recorded term, then that key is shredded while every lifecycle/evidence row remains.
 - **Legal hold** (litigation, regulator) — override; key retained until hold released; row marked `legal_hold = true`.
 

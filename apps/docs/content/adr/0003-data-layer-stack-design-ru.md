@@ -1,6 +1,6 @@
 ---
 title: "DS Platform — Data Layer design [RU]"
-description: "1. Primary DB: PostgreSQL 17, self-hosted в Docker на отдельном data-layer VPS. pgbackrest daily full + 15-min WAL → Timeweb Object Storage (offsite..."
+description: "1. Primary DB: PostgreSQL 17, self-hosted в Docker на отдельном data-layer VPS. pgBackRest repo1 → Timeweb Object Storage + offsite repo2/repo3..."
 lang: ru
 ---
 
@@ -20,7 +20,7 @@ lang: ru
 
 ## 0. TL;DR
 
-1. **Primary DB:** PostgreSQL 17, self-hosted в Docker на отдельном data-layer VPS. `pgbackrest` daily full + 15-min WAL → Timeweb Object Storage (offsite RF). Declarative partitioning by month для high-volume таблиц (`ledger`, `audit_log`, `events_log`) c v1, чтобы избежать retroactive repaint.
+1. **Primary DB:** PostgreSQL 17, self-hosted в Docker на отдельном data-layer VPS. pgBackRest repo1 → Timeweb Object Storage (daily full, incremental каждые 6 ч, непрерывный WAL) + offsite repo2 (IDrive e2) / repo3 (Onidel) в BBM-owned Object Lock buckets; cipher passphrases — в recovery bundle custodians. Declarative partitioning by month для high-volume таблиц (`ledger`, `audit_log`, `events_log`) c v1, чтобы избежать retroactive repaint.
 2. **ORM + Migrations + retained-row lifecycle:** Drizzle ORM (TS schema = SSOT) + drizzle-kit. Ни одна application-owned строка Postgres физически не удаляется; каждое поддерживаемое удаление или истечение использует явный lifecycle `status` + nullable `deleted_at`, а immutable/append-only строки сохраняются. Pgvector first-class через `vector(...)` тип. Сложные миграции (concurrent index, partitioning) — raw SQL внутри drizzle-kit-генерированных файлов.
 3. **Policy engine (RBAC):** Cerbos в embedded mode на v1 (`@cerbos/embedded`). Политики в `policies/*.yaml`, версионируются, `cerbos compile --tests` в CI. `IPolicyEngine` из ADR-0002 — тонкая обёртка. Fast-path: in-process fine-grained checks для ≥99% read-запросов; Cerbos вызываем для high-stakes mutations и admin endpoints.
 4. **Full-text search:** PostgreSQL FTS (tsvector + russian stemmer) + `pg_trgm` для fuzzy + GIN-индексы. Один store вместо отдельного search-сервиса.
@@ -47,7 +47,7 @@ lang: ru
 - Vector DB (pgvector).
 - Cache layout (один Redis + namespacing).
 - Cluster topology v1 (data-layer VPS, Docker, networking).
-- Backup + restore strategy (pgbackrest + WAL + Timeweb Object Storage).
+- Backup + restore strategy (pgBackRest repo1 в Timeweb + offsite repo2/repo3, key custody, restore proof).
 
 ### Не в scope DSO-27 (delegated)
 
@@ -119,42 +119,54 @@ lang: ru
 
 - Released Sep 2025, ~8 месяцев в проде на 2026-05 — early adopter risk на single team, patch releases ещё стабилизируются. Премии нет.
 
-### 2.4. Backup + restore — canonical topology (DSO-63 #9, single source of truth)
+### 2.4. Backup + restore — canonical topology (single source of truth)
 
-> **Изменено 2026-05-18 (DSO-63 #9):** топология расширена до multi-provider offsite + separation of custody. Этот раздел — **single source of truth** для backup-стратегии. `engineering-readiness §4` ссылается сюда, не дублирует.
+Этот раздел — **single source of truth** для backup-стратегии; `engineering-readiness §4` ссылается сюда, не дублирует. Операционный runbook — key custody, recovery bundle, restore — `infra/deploy/RECOVERY.md`; добавление или ротация repo — `infra/deploy/README.md` («Adding or rotating an offsite pgBackRest repo», «repo2 through the tunnel»); сама политика — `infra/deploy/compose/data-prod/pgbackrest/pgbackrest.conf` + `crontab`.
 
-**Решение:** pgbackrest + WAL archiving + **multi-provider offsite (Timeweb primary + Beget S3 offsite)** + Vault-managed encryption keys на отдельной VM + quarterly restore drill.
+**Решение:** pgBackRest с тремя независимыми зашифрованными репозиториями — **repo1** в Timeweb Object Storage (primary, РФ) и два **offsite**-repo у зарубежных провайдеров в BBM-owned Object Lock buckets, **repo2** (IDrive e2 SG2) и **repo3** (Onidel Sydney), — у каждого свой cipher passphrase. Passphrases хранятся только в `data.env` data-бокса и в age-зашифрованном **recovery bundle** custodians. Restore доказывается автоматическим drill.
 
 **Топология:**
 
-| Слой                            | Локация                                                                                        | Retention                                     | Цель                                                  |
-| ------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------- |
-| PITR / streaming WAL archiving  | Timeweb Object Storage (primary RF, S3-compat)                                                 | 7-30d                                         | RPO ≤15min                                            |
-| Daily full backups              | Timeweb Object Storage                                                                         | 30d                                           | RTO ≤2h                                               |
-| **Weekly offsite cold copy**    | **Beget S3** (RF, отдельный provider, отдельный legal entity — same-provider risk eliminated)  | 90d                                           | provider-level disaster isolation                     |
-| Quarterly archive               | Beget S3                                                                                       | 1y (или per retention matrix — ADR-0009 §2.6) | long-term compliance                                  |
-| **Encryption keys (KEK)**       | Vault на отдельной VM (не Timeweb, не Beget) — separation of custody                           | rotated quarterly                             | защита от compromise одного из двух storage-providers |
-| **Общий per-subject DEK**       | Vault; Postgres `subject_keys` сохраняет только opaque key reference                           | until erasure                                 | crypto-shred at erasure (ADR-0009 §2.5 + §5)          |
-| **Per-audit-row retention DEK** | Vault; Postgres `audit_retention_keys` сохраняет только reference + expiry + zeroization state | законный срок строки (5y для `audit_ledger`)  | crypto-shred at term; key tombstone сохраняется       |
+| Repo                | Локация                                                                                                                             | Расписание (MSK)                                                                                                | Retention                        | Immutability                                  | Цель                                                        |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------- | ----------------------------------------------------------- |
+| **repo1**           | Timeweb Object Storage (РФ, S3-compat; bucket в `infra/deploy/terraform/s3.tf`)                                                     | full ежедневно 02:30; incremental каждые 6 ч (00/06/12/18); асинхронный WAL archiving (`archive_timeout` 5 мин) | 7 fulls                          | versioning + Object Lock `COMPLIANCE`, 8 дней | PITR; RTO ≤2 ч, RPO ≤15 мин                                 |
+| **repo2** (offsite) | IDrive e2 SG2, bucket `bbm-ds-pgbackrest`; доступ через SSH-forward via BBM relay host, так как IDrive отбрасывает RU source-адреса | full воскресенье 04:30; incremental пн–сб 04:30; WAL pusher каждую минуту                                       | 35 дней (по времени)             | Object Lock `GOVERNANCE`, 30 дней             | disaster isolation на уровне провайдера и юрисдикции        |
+| **repo3** (offsite) | Onidel Sydney (Ceph RGW), bucket `bbm-ds-pgbackrest`                                                                                | как repo2                                                                                                       | 35 дней (по времени)             | Object Lock `COMPLIANCE`, 30 дней             | disaster isolation на уровне провайдера и юрисдикции        |
+| **Recovery bundle** | `recovery-bundle/<box>/` в bucket repo1 и в каждом включённом offsite bucket                                                        | еженедельно `recovery-bundle`; ежедневно `recovery-check`                                                       | 90 дней (lifecycle bucket repo1) | как у bucket, где лежит                       | custody всех незаменимых ключей, включая cipher passphrases |
 
-**Why Beget specifically:** RF-located, S3-compatible, отдельная legal entity (нет аффилиации с Timeweb), уже выбран для DNS — see [[reference_beget_dns]]. Same-provider backup не даёт disaster isolation (банкротство Timeweb / regulatory block унесёт и primary, и backup).
+repo3 работает с 2026-11-30; механизм repo2 смержен, его включение идёт в #4328. Offsite repo N включён, только пока `data.env` содержит все четыре его имени (`PGBACKREST_REPON_S3_KEY` / `_S3_KEY_SECRET` / `_S3_ENDPOINT` / `_CIPHER_PASS`).
 
-**Operational parameters:**
+**Почему так:**
 
-- pgbackrest daily full → Timeweb (primary).
-- 15-min WAL archiving → Timeweb (primary).
-- Weekly `rclone`/`aws s3 sync` job: Timeweb → Beget S3 (incremental).
-- Encryption: pgbackrest шифрует backup перед загрузкой; KEK fetched via Vault API (network-restricted, only data-VPS imeет доступ).
-- Общий DEK per subject шифрует неисключённые sensitive fields (ADR-0009 §5); destroy в Vault = немедленное erasure во всех слоях database backups. Identifying audit fields используют изолированный per-row retention DEK и не расшифровываются общим ключом.
+- **Same-provider backup не даёт disaster isolation** — банкротство Timeweb или regulatory block унесёт и primary, и backup. Offsite-repo стоят у двух зарубежных провайдеров, так что outage или потеря одного оставляет offsite-копию.
+- **За рубежом, но ключи никогда рядом с ciphertext.** Решение владельца от 2026-11-04 разрешает хранить зашифрованные backups за рубежом на риске владельца при одном обязательном условии: ключ расшифровки **никогда** не хранится у зарубежного провайдера, **никогда** в том же аккаунте, что ciphertext, и **никогда** внутри bundle или bucket, который он открывает. Без ключа ciphertext — нечитаемый набор файлов, а не персональные данные.
+- **Object Lock на каждом bucket**, так что скомпрометированный ключ бокса не может стереть историю. 35 дней offsite fulls означают, что любой backup, удаляемый `expire`, старше 30-дневного lock, поэтому `expire` никогда не встречает заблокированный объект.
+- **Outage offsite-repo никогда не останавливает repo1.** `pgbackrest.conf` описывает только repo1, с асинхронным archiving. `archive_command` PostgreSQL отправляет каждый WAL-сегмент в repo1 и лишь затем копирует его в отдельный spool каждого включённого offsite-repo; `wal-offsite-push.sh` в sidecar отправляет каждый spool синхронным `archive-push` под собственным конфигом этого repo (#4298). Нативный multi-repo push pgBackRest не используется: в 2.60 один упавший repo останавливает отправку во все. За пределом spool (512 сегментов = 8 GiB на repo) самые старые сегменты отбрасываются и записываются в gap-маркер, а PITR на этом repo возобновляется с его следующего backup. Доказано `pgbackrest-offsite-proof.yml`.
+- **Владение.** Offsite buckets и аккаунты — versioning, Object Lock, lifecycle — принадлежат инфраструктурному репозиторию BBM; DS-бокс только пишет в них, своим S3-ключом на каждый repo. Мониторинг BBM (alert group `s3-backups-ds`) следит за свежестью backups.
 
-**Restore drill — quarterly (operational runbook):**
+**Key custody:**
 
-- Automated cron в staging cluster + smoke test query.
-- Restore from each layer (Timeweb daily, Timeweb PITR, Beget weekly).
-- Alert в GlitchTip если drill провалится.
-- DSO-задача под DSO-10 (infra readiness) на runbook write-up.
+- У каждого repo свой AES-256-CBC passphrase, `PGBACKREST_REPO{1,2,3}_CIPHER_PASS` в `data.env` на ds-data-prod; после `stanza-create` его нельзя сменить. Offsite passphrases генерируются на боксе и никогда не существуют у провайдера этого repo или в его аккаунте.
+- **Recovery bundle** (`infra/deploy/RECOVERY.md` §2): Actions `recovery-custody.yml` еженедельно запускает `recovery-bundle` — каждый prod-бокс стримит свои `/etc/ds-platform/*.env` в `age`, зашифрованные минимум на двух custodian recipients (`infra/deploy/recovery/custodians.txt`), и любая одна identity его открывает, — и ежедневно `recovery-check`, который сравнивает live fingerprints ключей с последним manifest (`MATCH` / `MISMATCH` / `STALE` / `MISSING`). Тот же ciphertext кладётся в bucket repo1 и в каждый включённый offsite bucket, так что restore без Timeweb начинается с offsite-копии. Ни бокс, ни CI job, ни агент не держат identity; каждый custodian раз в квартал делает test decrypt.
+- В backup-пути нет ни Vault, ни отдельной key-VM, ни HSM. Открытый custody gap: обе текущие identity принадлежат владельцу, пока не добавлен второй custodian (#3953).
 
-**Erasure SLA compatibility:** уничтожение общего per-subject ключа в Vault делает неисключённые encrypted PD нечитаемыми **сразу** в live DB и любом database backup; устаревший opaque reference не может воскресить уничтоженный ключ. Законное исключение `audit_ledger` использует отдельный per-row retention key, читаемый только через compliance-путь до срока и уничтожаемый после него. Все доменные, evidence и key-tombstone строки сохраняются по §3.6. Это соблюдает 30-дневный срок 152-ФЗ ст. 14 для неисключённых PD, не ломая обязательное audit-retention.
+**Crypto-shred keys (ADR-0009 §5)** живут в key store ADR-0009, вне любых database backups:
+
+| Ключ                            | Custody                                                                                                        | Retention                                    | Цель                                            |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------- |
+| **Общий per-subject DEK**       | key store ADR-0009 §5; Postgres `subject_keys` сохраняет только opaque key reference                           | until erasure                                | crypto-shred at erasure (ADR-0009 §2.5 + §5)    |
+| **Per-audit-row retention DEK** | key store ADR-0009 §5; Postgres `audit_retention_keys` сохраняет только reference + expiry + zeroization state | законный срок строки (5y для `audit_ledger`) | crypto-shred at term; key tombstone сохраняется |
+
+Общий DEK per subject шифрует неисключённые sensitive fields; его уничтожение делает их нечитаемыми во всех database backups. Identifying audit fields используют изолированный per-row retention DEK и не расшифровываются общим ключом.
+
+**Restore proof (`infra/deploy/RECOVERY.md` §3):**
+
+- Автоматический изолированный restore drill — Actions `prod-observe.yml`, verb `rehearse-restore`: восстанавливает последний backup repo1 в одноразовую копию на ds-data-prod (восстановленные ПД остаются в РФ) и проверяет, что WAL-сегмент, форсированный после backup, проигран из архива. Вместе со сравнением bundle-equals-live, которое делает custodian, это доказывает, что passphrase из bundle открывает репозиторий.
+- Restore только из offsite-repo (RECOVERY §3.6): та же процедура под конфигом, знающим только repo N, начиная с копии bundle из этого repo. Тот же путь, через PITR restore, прогоняется в `pgbackrest-offsite-proof.yml`.
+- Restore после подмены репозитория (RECOVERY §4.1) и полный путь потери хоста (RECOVERY §4).
+- Fresh-host DR drill, квартальный drill и backup-алерты отслеживаются в #3671.
+
+**Erasure SLA compatibility:** уничтожение общего per-subject ключа в key store ADR-0009 §5 делает неисключённые encrypted PD нечитаемыми **сразу** в live DB и любом database backup; устаревший opaque reference не может воскресить уничтоженный ключ. Законное исключение `audit_ledger` использует отдельный per-row retention key, читаемый только через compliance-путь до срока и уничтожаемый после него. Все доменные, evidence и key-tombstone строки сохраняются по §3.6. Это соблюдает 30-дневный срок 152-ФЗ ст. 14 для неисключённых PD, не ломая обязательное audit-retention.
 
 **RTO/RPO цели:**
 
@@ -517,16 +529,18 @@ Redis Cluster mode — только если memory >32GB или throughput >50k
 │  │    └── extensions: pgvector, pg_trgm, pg_partman,    │
 │  │       pg_cron, pg_stat_statements                    │
 │  ├── Redis 7+ (Docker)                                  │
-│  └── pgbackrest (Docker cron) → Timeweb Object Storage  │
+│  └── pgbackrest (Docker cron) → repo1 Timeweb (below)   │
 └─────────────────────────────────────────────────────────┘
                        │
                        ▼
 ┌─────────────────────────────────────────────────────────┐
 │ Timeweb Object Storage (S3-compat)                      │
-│  ├── pgbackrest backups (encrypted)                     │
+│  ├── pgbackrest repo1 (encrypted, Object Lock)          │
 │  ├── User uploads (через ADR-0002 §8)                   │
 │  └── AI pipeline artefacts                              │
 └─────────────────────────────────────────────────────────┘
+  + offsite pgBackRest repos (§2.4): repo2 IDrive e2 SG2 (via the BBM relay),
+    repo3 Onidel Sydney
 ```
 
 **Сетевая изоляция:**

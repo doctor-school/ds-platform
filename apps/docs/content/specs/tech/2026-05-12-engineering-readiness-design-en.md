@@ -58,7 +58,7 @@ The brainstorm research confirmed that under AI-agent driven development the 202
 - **GlitchTip self-hosted** (this spec §3).
 - **Loki + Grafana** (minimal: API health, error rate, latency).
 - **PII scrubber baseline** + telemetry classification policy (this spec §3 + ADR-0011).
-- **Backup baseline** — Timeweb primary + Beget S3 offsite + Vault keys (data-layer-design §2.4).
+- **Backup baseline** — pgBackRest repo1 at Timeweb + offsite repo2 (IDrive e2) / repo3 (Onidel) + cipher passphrases in the custodians' recovery bundle (data-layer-design §2.4).
 - **PD lifecycle endpoints** under `/me/*` (ADR-0009 §2.2).
 - **Consent v1 + retention matrix** (ADR-0009).
 - **Egress sanitizers + CI gates** (ADR-0011).
@@ -215,7 +215,7 @@ Without an explicit slice, AI agents reading ADRs read "target architecture" as 
 
 ### 4. Data resilience
 
-> **Backup topology — single source of truth: `data-layer-design §2.4`** (canonical after DSO-63 #9 — Timeweb primary + Beget S3 offsite + Vault keys on a dedicated VM + quarterly restore drill). This section only enumerates dependencies + secrets-management requirements.
+> **Backup topology — single source of truth: `data-layer-design §2.4`** (pgBackRest repo1 at Timeweb + offsite repo2 (IDrive e2) / repo3 (Onidel) + cipher passphrases in the custodians' recovery bundle + automated restore drill; runbook `infra/deploy/RECOVERY.md`). This section only enumerates dependencies + secrets-management requirements.
 
 **Pre-pilot:**
 
@@ -419,7 +419,7 @@ Without these items **we do not onboard the first real doctor to prod**:
 
 ### Operational
 
-14. **Canonical backup topology** — Timeweb primary + Beget S3 offsite + Vault keys on a dedicated VM (data-layer-design §2.4).
+14. **Canonical backup topology** — pgBackRest repo1 at Timeweb + offsite repo2 (IDrive e2) / repo3 (Onidel) + cipher passphrases in the custodians' recovery bundle (data-layer-design §2.4).
 15. **Restore drill** documented in the operational runbook (DSO-10) + tested end-to-end once before pre-pilot.
 16. **Per-subject crypto-shred** operational (ADR-0009 §5) — erasure compatible with the 30-day 152-FZ SLA.
 17. **Redis ops baseline** — AOF + daily RDB backup + per-namespace eviction policy + alerting (ADR-0003 §8).

@@ -121,10 +121,11 @@ test("4287: only a compose command that names the tunnel starts it (its own prof
   for (const [name, s] of Object.entries(compose.services))
     if (name !== "repo2-tunnel") assert.equal(s.profiles, undefined, `${name} starts with an unnamed compose up`);
   // data-up and the data-secret unit both run DATA_UP_TUNNEL: it names the service,
-  // which is what activates the profile.
+  // which is what activates the profile. It recreates the container every time (#4390):
+  // the directory bind ./repo2-tunnel would otherwise outlive the deleted previous tree.
   const entrypoint = readFileSync(resolve(here, "../../infra/deploy/bin/ds-deploy-entrypoint"), "utf8");
   const up = entrypoint.match(/^DATA_UP_TUNNEL="(.*)"$/m)?.[1] ?? "DATA_UP_TUNNEL missing";
-  assert.match(up, / up -d --no-build --pull never --no-deps repo2-tunnel \|\| /);
+  assert.match(up, / up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel \|\| /);
   assert.doesNotMatch(up, /--profile/);
 });
 

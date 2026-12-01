@@ -341,3 +341,9 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       When a visitor opens the Academy home, the doctor home and the specialty feed
       Then each «Ближайшие эфиры» or nearest-events block shows the three nearest events that are not cancelled
       And none of those blocks shows the cancelled event
+
+    @EARS-21 @rule @edge
+    Scenario: The doctor home's events-per-year counter counts no cancelled event
+      Given two doctor-audience events whose start is inside the counter's window and has passed, one cancelled from published and one cancelled from draft
+      When a visitor opens the doctor home
+      Then the «событий за год» counter counts neither of them

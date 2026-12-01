@@ -106,6 +106,7 @@
 004 | A guest opens a sponsor-distributed link and reads the full page without logging in
 004 | A live event routes toward the room
 004 | A visitor finds a cancelled published event in its feed and calendar slot and reads its cancelled page | #4412
+004 | The doctor home's events-per-year counter counts no cancelled event | #4412
 004 | The listing shows an empty-state when nothing is upcoming
 004 | The month read rejects an unknown timezone
 004 | The nearest-events teasers skip a cancelled event and fill their cap from the others | #4412

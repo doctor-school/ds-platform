@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
-import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin/sign-in";
+import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
 import {
   provisionConfirmedAccount,
   signInPageThroughHost,

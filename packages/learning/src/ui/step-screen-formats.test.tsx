@@ -238,7 +238,7 @@ describe("024 EARS-34 — a test question renders by its format (doctor-lesson.d
     expect(answer()).toBeEnabled();
   });
 
-  it("EARS-34 / EARS-33: the submit carries each answer in its format's shape, in served ids", async () => {
+  it("EARS-34/33: the submit carries each answer in its format's shape, in served ids", async () => {
     const fetch = stubFetch({ [START]: ATTEMPT, [SUBMIT]: RESULT });
     renderTest();
     await startAt(5);
@@ -291,7 +291,7 @@ describe("024 EARS-19 — the result shows every question, right or wrong, in it
     expect(field(rows[1]!, "Пояснение")).toBeNull();
   });
 
-  it("EARS-19 / EARS-34: answers read per format — a set as lines, «Верно» / «Неверно», a numbered order, «left — right» pairs, «Ответа нет» for none", async () => {
+  it("EARS-19/34: answers read per format — a set as lines, «Верно» / «Неверно», a numbered order, «left — right» pairs, «Ответа нет» for none", async () => {
     const rows = await failed();
     expect(field(rows[1]!, "Ваш ответ")).toBe("НПВС");
     expect(field(rows[1]!, "Правильный ответ")).toBe("НПВС\nГепарин");

@@ -2,10 +2,13 @@
 title: "043 — Design"
 description: "Design companion to the 043 old-platform audience migration requirements: the operator CLI and its module placement, the run pipeline (read, join, key, plan, write, report), the field map from Bubble Users and Directual WebUser to DS Platform columns with the schema additions it needs (profile columns on users, user_contacts, old_platform_people, the additional specialty role), the reuse of the 044 passwordless account path, the fill-only-empty write, the consent-source rule, the idempotent re-run, the photo fetch, the counts-only report and its reconciliation, the sponsor presence export filter, and the personal-data handling of the run."
 slug: 043-old-platform-audience-migration-design
+status: Superseded
 lang: en
 ---
 
 > Requirements: [`043-requirements-en.md`](./043-requirements-en.md) · PRD: [`043-product.md`](./043-product.md) · Scenarios: [`043-scenarios.feature`](./043-scenarios.feature) · Source record: [`legacy-recon.md`](../../product/old-platform-migration/legacy-recon.md)
+
+> **Superseded by the mapping register and the people-domain SQL transform** (owner's restatement of 2026-12-01; [brief](../../product/old-platform-migration/brief.md), raw landing [#4420](https://github.com/doctor-school/ds-platform/issues/4420), exports [#4421](https://github.com/doctor-school/ds-platform/issues/4421), [#1825](https://github.com/doctor-school/ds-platform/issues/1825)). The whole old platform lands raw in the production database and moves into the DS model through SQL transforms per domain, so this people-only importer is replaced, and its scope cuts are withdrawn: the first run plus a cutover re-run, skipping people with no e-mail (EARS-4), GetCourse-only people left out, and old-platform roles, partner teams and service fields not carried (EARS-5). **Stay in force (landed):** the `old_platform_people` provenance row with its consent-source rule — `bulk-2023` for a Bubble `Creation Date` on 2023-08-13/14 (Europe/Moscow), `form-registrant` otherwise — and the old registration date (EARS-7); and the exclusion of a migrated person without a `partner-data-sharing` consent from the sponsor presence export (EARS-16). The people-domain transform keeps both; the importer CLI landed for EARS-1…EARS-6 gives way to it.
 
 # 043 — Design
 

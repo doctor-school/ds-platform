@@ -4,7 +4,7 @@ description: "Продуктовые требования к переносу д
 slug: old-platform-migration-043-audience-migration-product-ru
 epic: ../../product/old-platform-migration/brief-ru.md
 parent_issue: https://github.com/doctor-school/ds-platform/issues/1825
-status: Draft
+status: Superseded
 surface: backend-only
 storefronts: none
 storefronts_reason: "A data migration with no screen of its own: migrated people sign in through the existing 003 e-mail code screens, and the account screens that show the consent notice and the carried profile fields are tracked in #4356."
@@ -13,11 +13,13 @@ lang: ru
 
 > **EN:** [`043-product.md`](./043-product.md) · **RU (этот файл)**
 
+> **Заменено реестром соответствий и SQL-преобразованием домена людей** (пересмотр владельца от 2026-12-01; [бриф](../../product/old-platform-migration/brief-ru.md), сырая посадка [#4420](https://github.com/doctor-school/ds-platform/issues/4420), выгрузки [#4421](https://github.com/doctor-school/ds-platform/issues/4421), [#1825](https://github.com/doctor-school/ds-platform/issues/1825)). Вся старая платформа ложится в сырую схему продовой базы и переносится в модель DS SQL-преобразованиями по доменам, поэтому этот импорт только людей заменён, а его сокращения объёма отозваны: первый прогон плюс повторный при переключении, пропуск людей без почты (EARS-4), люди только с GetCourse вне переноса, роли старой платформы, партнёрские команды и служебные поля не переносятся (EARS-5). **Остаются в силе (уже в коде):** строка происхождения `old_platform_people` с правилом источника согласия — `bulk-2023` для `Creation Date` в Bubble 2023-08-13/14 (Europe/Moscow), иначе `form-registrant`, — и дата регистрации на старой платформе (EARS-7); и исключение перенесённого человека без согласия `partner-data-sharing` из выгрузки присутствия для спонсора (EARS-16). Преобразование домена людей сохраняет оба правила; CLI импорта, вошедший в код по EARS-1…EARS-6, уступает ему место.
+
 > Эпик: [Переезд со старой платформы — продуктовый бриф](../../product/old-platform-migration/brief-ru.md) · Разбор источника: [`legacy-recon-ru.md`](../../product/old-platform-migration/legacy-recon-ru.md) (вопросы В-1…В-10, §8) · Решения: #1825. PRD сжимает разбор; факты по полям и числа остаются там.
 
 ## Кратко о фиче
 
-043 — это **перенос данных**, а не продуктовый экран. Цель владельца: люди старой платформы Doctor.School входят в DS Platform **без регистрации** к концу января 2027; перенос данных проводит владелец. Кто переезжает — решение владельца «Все ~40 тыс.»: объединение Bubble `Users` и Directual `WebUser`, около **40 158 человек**, сведённых по `WebUser.bubble_id`, затем по почте, — включая ~29,9 тыс. контактов пачки 2023-08-13/14. Люди, которые есть только на GetCourse, не переносятся (В-9).
+043 — это **перенос данных**, а не продуктовый экран. Цель владельца: люди старой платформы Doctor.School входят в DS Platform **без регистрации**; перенос данных проводит владелец. Кто переезжает — решение владельца «Все ~40 тыс.»: объединение Bubble `Users` и Directual `WebUser`, около **40 158 человек**, сведённых по `WebUser.bubble_id`, затем по почте, — включая ~29,9 тыс. контактов пачки 2023-08-13/14. Люди, которые есть только на GetCourse, не переносятся (В-9).
 
 **Два прогона одного импорта, а не синхронизация** (В-2, ADR-0016 §9). Первый импорт сейчас и повторный прогон того же импорта при переключении, который берёт только новые и изменённые учётки. Регистрация на старой платформе в промежутке остаётся открытой; от прежней команды ничего не требуется.
 

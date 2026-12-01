@@ -1,6 +1,6 @@
 ---
 title: "Old-platform migration epic — product brief"
-description: "Thin product brief for the migration of the old Doctor.School platform's people (Bubble + Directual + Supabase) to DS Platform: problem, jobs-to-be-done, cross-cutting information architecture, the feature decomposition (043, the backend data migration with sign-in without registration; the pre-shutdown history snapshot; the history on the platform; the past-congress base; the account notice and profile UI tracked outside the epic in #4356), success metrics and the condensed prior art. Source layer for the per-feature PRDs and their EARS triplets (ADR-0014)."
+description: "Thin product brief for the full consolidation of the old Doctor.School platform into the one DS Platform database: every field, table, column and row of every source (Bubble, Directual, Supabase, GetCourse, the past-congress base, files and services), as soon as possible; the pipeline (raw landing, exports, mapping register, SQL transforms per domain, rehearsals, a final run at the old platform's shutdown); the decomposition by domain; success as every source row accounted for. Source layer for the per-domain work items and any feature PRDs they need (ADR-0014)."
 slug: old-platform-migration-brief
 milestone: https://github.com/doctor-school/ds-platform/milestone/32
 parent_issue: https://github.com/doctor-school/ds-platform/issues/1825
@@ -12,53 +12,85 @@ lang: en
 
 > **EN (this)** · **RU:** [`brief-ru.md`](./brief-ru.md)
 
-> **Scope (owner, 2026-11-26).** People of the old Doctor.School platform sign in to DS Platform **without registering**; from late January 2027 broadcasts run only on DS Platform. The owner runs the data migration. Who moves (owner, 2026-11-30): «Все ~40 тыс.» — the union of Bubble `Users` and Directual `WebUser`, about 40,158 people. In January a person has a profile only; their history follows later (owner, В-4 «Сначала профиль»).
+> **Goal (owner, 2026-12-01).** The whole old Doctor.School platform moves into the one DS Platform database: «мы не должны потерять со старой платформы ни одного поля, ни одной таблицы, ни одной колонки, ни одной строки. Вообще ни одной, даже если это логи». Every source, nothing left outside: «никаких get-курсов, никаких супабейсов, никаких дирекшулов, никаких паблов. Все в одном месте, в одной базе». Timing: «Мы должны перенести это как можно скорее. Если мы перенесем это завтра, будет прекрасно. Мы не будем ждать конца января… Конец января уже должны быть рабочие эфиры на платформе». Mechanism: raw 1:1 schemas and plain SQL — «Добро на схему: сырые данные ложатся прямо в базу прода — даю».
 
 ---
 
 ## Problem
 
-- About 40k people know Doctor.School only from the old platform (Bubble + Directual + Supabase). From late January 2027 its broadcasts move here, and the old platform is switched off after that.
-- Today none of them has an account here. A person who comes for a broadcast would have to register again — the friction the owner wants gone: «они должны зайти без всяких этих препятствий».
-- The old platform keeps only part of the consents DS Platform needs. Form registrants gave the personal-data processing consent; nobody gave the medical-worker declaration or the partner data-sharing consent; the 2023 bulk load (~29.9k contacts) gave none at all.
-- The old platform's history (broadcast registrations, attendance, НМО codes, the viewing log) is lost at switch-off unless it is captured first.
+- The old platform lives in several systems — Bubble (system of record), Directual (a mirror plus mail, presence aggregation and Telegram), a Supabase presence log, a GetCourse school, the previous congress operator's base — and files and services around them. While any of it stays outside DS Platform, its data can be lost at switch-off and nothing on DS Platform can use it.
+- About 40k people know Doctor.School only from the old platform. They must sign in to DS Platform without registering: «они должны зайти без всяких этих препятствий» (owner, В-7).
+- The broadcasts, their history, partners, directions, speakers, participants, moderators, images, content and news are all old-platform data DS Platform has to carry (owner, 2026-12-01).
+- The DS Platform production database is nearly empty — about 15 accounts, mostly internal testers (owner, 2026-12-01) — so the migration needs no rules for merging into a populated base.
 
 ## Jobs-to-be-done
 
-- **Doctor from the old platform:** open DS Platform, type the e-mail I used there, enter the code, and land in my account with my old-platform data carried over — no form, no password.
-- **Owner (data migration):** run the import now and once more at cutover, with no person duplicated and no existing DS Platform account overwritten.
+- **Owner:** have every row of the old platform in one database as soon as possible, provably complete, and switch the old platform off.
+- **Doctor from the old platform:** open DS Platform, type the e-mail I used there, enter the code and land in my account with my old-platform data — no form, no password.
 - **Platform (partners):** never pass a person's data to a partner without that person's partner data-sharing consent.
 
-## Cross-cutting information architecture
+## Sources
 
-- **One account, both storefronts** (REQ-95, OWD-1). A migrated person is an ordinary DS Platform account. They arrive on the doctor storefront — the old platform's audience is doctors (OWD-5) — and the same account works on the Academy through the shared sign-in.
-- **Sign-in is the existing one.** The e-mail code of feature 003, on the credential-less account path congress accounts already use (044); the first accepted code confirms the address and opens the session. Nothing new stands at the door.
-- **043 adds no screen.** It stores every profile field (В-5 «Перенести всё») and each person's consent source (В-10); nothing blocks sign-in or content (В-7). The account consent notice and showing and editing the carried profile fields are account screens tracked outside the epic in #4356.
-- **History is not shown in January.** It is captured in a snapshot before switch-off and shown later, with the lessons of 023/024 (В-4).
+Counts and gaps: [`legacy-recon.md`](./legacy-recon.md) §1 and the inventory on #4421.
 
-## Feature decomposition
+| Source                      | What it holds                                                                                                                                   | State (2026-12-01)                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Bubble `dctrschl`, Live     | 81 types, 63 non-empty, about 260k rows — people, broadcasts, registrations, НМО codes, speakers, partners, projects, chat, polls, orders, logs | 26 types exported; the other non-empty types are ordered under #4421 |
+| Directual `doctorschoolnew` | 127 structures, 104 non-empty, about 1.17M rows — mirror of Bubble plus mail, presence aggregation, Telegram and cron sync logs                 | 39 structures exported; the rest under #4421                         |
+| Supabase                    | `views_logs`: 60-second presence pings, 2024-02-06 … 2025-12-30                                                                                 | the owner's dump of 2026-01-06 is the entire database                |
+| GetCourse school            | OrthoBioSchool lessons, its users, progress, consents for part of the base, orders                                                              | not inventoried yet (#4421)                                          |
+| `congress-ph.ru`            | the previous operator's congress registrations (REQ-86, REQ-105)                                                                                | no export located yet (#4421)                                        |
+| Files                       | photos, QR files, programme PDFs, logos on the Bubble CDN                                                                                       | not downloaded yet (#4421)                                           |
+| Services                    | mail senders, Telegram bot, payment cabinet, analytics, landing pages, older hosts                                                              | per service under #4421                                              |
 
-| #   | Feature                                                                                                | One-liner                                                                                                                                                                                                                                                                                      | Status                                                                                                                                                                       |
-| --- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 043 | [`old-platform-audience-migration`](../../features/043-old-platform-audience-migration/043-product.md) | Backend-only data migration: the people import (first run plus a cutover re-run of the same import), every profile field stored, each person's consent source, no partner data transfer before the partner consent, and sign-in without registration through the existing primary e-mail code. | **This PRD** — Draft, backend-only; next `author-ears-spec` (#1825).                                                                                                         |
-| —   | Pre-shutdown history snapshot                                                                          | A full export of the old platform's history and the profile photo files before switch-off (recon §9), so nothing is lost.                                                                                                                                                                      | **Owner's operation, not a platform feature** (В-4). Most tables are exported already (recon §9); Directual `event` and a fresh Supabase dump are pending. Tracked on #1825. |
-| —   | History on the platform                                                                                | Broadcast history and НМО codes shown to the doctor, from the snapshot.                                                                                                                                                                                                                        | **Deferred by the owner** (В-4 «Сначала профиль»): «История эфиров и коды НМО появятся позже, вместе с уроками (023/024)». No PRD until 023/024 ship. Tracked on #1825.      |
-| —   | Past-congress registration base                                                                        | The historical congress registrations of the previous operator (`congress-ph.ru`, REQ-86 historical part).                                                                                                                                                                                     | **Not in this epic's January scope.** REQ-105 names it the second people source; no export has been received. Tracked on #1825; new congress registrations are 044.          |
+## Pipeline
 
-**Outside the epic, tracked elsewhere:** the account consent notice and showing and editing the carried profile fields (В-5, В-7, В-10; #4356); the `doctor.school` root cutover (#4293); the load-test campaign (#873); OrthoBioSchool lessons from GetCourse (REQ-52, OWD-7 — content, not people; #4352); doctor documents, verification and the consent lifecycle (037, #1797).
+1. **Raw landing (#4420).** Each source table lands 1:1 in its own raw schema in the production database — every column as text, or one `jsonb` document per row for API sources, nothing cast or dropped. Raw is permanent: a row no feature uses yet stays queryable there.
+2. **Exports (#4421).** Every non-empty table of every source, logs included, exported and loaded into raw, with the source row count captured at export.
+3. **Mapping register.** One row per source column: an existing DS Platform entity, a DS model change with its product reason, or parked in raw until its feature exists. The left side is generated from the raw schemas, so an unlisted column fails a check.
+4. **SQL transforms per domain.** `INSERT … SELECT` from raw into the DS model, joined through one person crosswalk (old ids → new account) that is kept for audit. Code runs only where an external side effect is unavoidable: identity-provider users and file copies to object storage.
+5. **Rehearsals.** The whole run — extract, load raw, transform, reconcile — is one re-runnable script; each rehearsal rebuilds the migration schemas and prints the reconciliation report.
+6. **Final run** at the old platform's shutdown: a final full extract and the same script, then the old platform is switched off.
+
+## Decomposition by domain
+
+The DS home below is the candidate; the mapping register decides each column.
+
+| Domain                      | Old sources                                                                                                                                                                | DS home                                                                                                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| People and identity         | Bubble `Users`, additional e-mails and phones, `links`, `roles`; Directual `WebUser`, intake staging (`all_users`, `loose_users`); GetCourse users; the past-congress base | identity-provider users, `users`, `user_contacts`, `old_platform_people`, `doctor_specialties`, role grants                                                                  |
+| Reference books             | cities, positions, specialties, workplaces, associations, partner types, option sets                                                                                       | `specialties_minzdrav` crosswalk, `directions`, profile columns                                                                                                              |
+| Broadcasts and programmes   | `events` / `event`, `projects`, programme items, blocks, time blocks, streams, programme files, event specialties                                                          | `events`, `projects`, `event_projects`, `stream_config`, `event_recordings`, `event_directions`                                                                              |
+| Participation and presence  | `user-events` / `userevent`, Supabase `views_logs`, Directual `logs_translation`, stream widgets and answers, chat, questions to the lecturer                              | `registrations`, `presence_beats` (pings land as beats once people and events carry new ids); broadcasts after 2025-12-30 have aggregated minutes only — a register question |
+| Speakers and moderators     | `speakers`, `event_people`, supplier contacts, ratings                                                                                                                     | `experts`, `event_experts`, `project_experts`, account ↔ expert link (REQ-106)                                                                                               |
+| Partners                    | `partners`, `partners_projects`, partner-team fields on people                                                                                                             | `organisations`, `project_organisations`, memberships                                                                                                                        |
+| НМО codes, coins, referrals | `nmoPointsTrasactions` / `nmopointstrasaction`, `old_nmo`, `dsCoinsTransactions`, `refCodes`                                                                               | the register decides (НМО codes are not platform points, 025)                                                                                                                |
+| Orders and payments         | `orders`, payment notifications                                                                                                                                            | the register decides                                                                                                                                                         |
+| Content and news            | `news`, `pages`, patient cases, templates; GetCourse lessons and progress (REQ-52, OWD-7)                                                                                  | learning path (023/024), materials                                                                                                                                           |
+| Communications and logs     | outgoing mail, mail and delivery logs, Telegram, support and feedback, session and login logs, cron sync and system logs                                                   | the register decides; parked in raw at the least                                                                                                                             |
+| Files                       | Bubble CDN files behind image and file columns                                                                                                                             | object storage                                                                                                                                                               |
+
+**Outside the epic, tracked elsewhere:** the account consent notice and showing and editing the carried profile fields (В-5, В-7, В-10; #4356); the `doctor.school` root cutover (#4293); the load-test campaign (#873).
+
+## Owner decisions that stand
+
+- **Who moves:** «Все ~40 тыс.» — the 2023 bulk load included (2026-11-30); its import is on the owner's risk (В-10 «б»).
+- **Profile:** «Перенести всё» (В-5).
+- **Consents:** no blocking step at sign-in or before content; a notice in the personal account (В-7). Each person's consent source is recorded; no partner data transfer before the partner data-sharing consent.
+- **History:** shown later, with the lessons of 023/024 (В-4) — a display order, not a migration cut.
+- **Order of work:** OrthoBioSchool lessons and learning progress after the school (023) and the learning module (024) (grooming decision 11, 2026-09-03) — order, not scope.
 
 ## Success metrics
 
-- By late January 2027 every migrated person with a primary e-mail can sign in on the doctor storefront with the e-mail code — no registration form — and has every profile field of the old platform stored.
-- No existing DS Platform account is overwritten by the import; no person is created twice across the two runs.
+- Every source table: rows in raw = rows counted at export.
+- Every raw table: rows mapped + rows parked = rows in raw; every raw column has a register row.
+- Every old-platform person with a primary e-mail signs in on the doctor storefront with the e-mail code — no registration form.
 - Zero partner transfers of a person who has not accepted the partner data-sharing consent.
-- Zero sign-ins through an additional e-mail or phone.
-- Every migrated person carries their consent source: form registrant or 2023 bulk load.
 
 ## Prior art — source system
 
-The full mined record is [`legacy-recon.md`](./legacy-recon.md) (#4316 inventory, 2026-11-27 exports). In short: Bubble `Users` (39,933 rows) and Directual `WebUser` (10,303, the active audience with the fuller profile) join by `WebUser.bubble_id`, then by e-mail, into 40,158 people; ~29.9k of them are one bulk load of 2023-08-13/14, and only 537 of those were ever active. Every person but 38 carries a primary e-mail; phones recur across people (2,644 shared numbers); additional e-mails often equal another person's primary. Consents live nowhere as rows: the registration checkbox is the evidence for form registrants. The personal-data operator is the same on both platforms. The recon is a reference for what exists, not a target schema — the 043 model is designed fresh on ADR-0016.
+The mined record is [`legacy-recon.md`](./legacy-recon.md) (#4316 inventory, 2026-11-27 exports). In short: Bubble `Users` (39,933 rows) and Directual `WebUser` (10,303) join by `WebUser.bubble_id`, then by e-mail, into 40,158 people; ~29.9k of them are one bulk load of 2023-08-13/14. Every person but 38 carries a primary e-mail; phones recur across people (2,644 shared numbers); additional e-mails often equal another person's primary. Consents live nowhere as rows: the registration checkbox is the evidence for form registrants. The personal-data operator is the same on both platforms. The recon is a reference for what exists, not a target schema.
 
 ---
 
-_This brief is the epic layer of ADR-0014's two-tier product spec: it decomposes, the co-located `NNN-product.md` PRDs carry the user stories, and the EARS triplets are authored from those PRDs — never the other way around._
+_This brief is the epic layer of ADR-0014's two-tier product spec: it decomposes, and any co-located `NNN-product.md` PRD a domain needs carries the user stories._

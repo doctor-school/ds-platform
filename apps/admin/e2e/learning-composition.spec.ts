@@ -403,6 +403,8 @@ test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the si
   await form.getByLabel("Вопрос 5, пара 1 — справа").fill("ПКС");
   await form.getByLabel("Вопрос 5, пара 2 — слева").fill("Мак-Мюррей");
   await form.getByLabel("Вопрос 5, пара 2 — справа").fill("Мениск");
+  await form.getByLabel("Вопрос 5, пара 3 — слева").fill("Якоби");
+  await form.getByLabel("Вопрос 5, пара 3 — справа").fill("ЗКС");
   // 6 — image-choice: the image comes after the save.
   await form.getByRole("button", { name: "Добавить вопрос" }).click();
   await form.getByLabel("Вопрос 6: формат").selectOption("image-choice");

@@ -59,10 +59,11 @@ import { retryDoctorEventsBlock } from "./events/retry-block-action";
 /**
  * The canvas heading of the home's events section (`doctor-home.dc.html`
  * «d-home · события»); with nothing upcoming the block shows the latest ended
- * эфиры under {@link PAST_EVENTS_HEADING} (#4411).
+ * events under {@link PAST_EVENTS_HEADING} — the host's own noun, as the Academy
+ * home names its fallback «Последние эфиры» (#4411).
  */
 const EVENTS_HEADING = "Ближайшие события";
-const PAST_EVENTS_HEADING = "Последние эфиры";
+const PAST_EVENTS_HEADING = "Последние события";
 
 export default async function DoctorHomePage() {
   const remembered = await resolveRememberedSpecialty(await headers());

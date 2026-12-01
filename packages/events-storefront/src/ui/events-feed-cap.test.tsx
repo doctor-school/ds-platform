@@ -210,7 +210,13 @@ describe("the feed block with a cap (017 EARS-9, #1485)", () => {
   });
 });
 
-const HEADING = (
+/** Each host names its block with its own noun: the doctor home «события», the Academy home «эфиры» (#4411). */
+const DOCTOR_HEADING = (
+  <h2 data-testid="home-heading">
+    <NearestEventsTitle upcoming="Ближайшие события" past="Последние события" />
+  </h2>
+);
+const ACADEMY_HEADING = (
   <h2 data-testid="home-heading">
     <NearestEventsTitle upcoming="Ближайшие эфиры" past="Последние эфиры" />
   </h2>
@@ -246,7 +252,7 @@ async function renderHomeBlock(action = hostAction()) {
     config: DOCTOR,
     limit: 3,
     retry: action,
-    heading: HEADING,
+    heading: DOCTOR_HEADING,
   })) as ReactElement<{ fallback: ReactElement; children: ReactElement }>;
   const block = mount.props.children as ReactElement<
     Parameters<typeof NearestEventsSection>[0]
@@ -272,7 +278,7 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
       config: DOCTOR,
       limit: 3,
       retry: hostAction(),
-      heading: HEADING,
+      heading: DOCTOR_HEADING,
     })) as ReactElement<{ fallback: ReactElement; children: ReactElement }>;
     expect(mocks.fetchEventsFeed).toHaveBeenCalledWith(
       DOCTOR,
@@ -287,7 +293,7 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
     render(mount.props.fallback);
     expect(screen.getByTestId("events-feed-skeleton")).toBeInTheDocument();
     expect(screen.getByTestId("home-heading")).toHaveTextContent(
-      "Ближайшие эфиры",
+      "Ближайшие события",
     );
     cleanup();
     const block = mount.props.children as ReactElement<
@@ -298,13 +304,13 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
     render(<>{await NearestEventsSection(block.props)}</>);
     expect(shownTitles()).toHaveLength(3);
     expect(screen.getByTestId("home-heading")).toHaveTextContent(
-      "Ближайшие эфиры",
+      "Ближайшие события",
     );
     // Upcoming events are there: no past read.
     expect(mocks.fetchEventsFeed).toHaveBeenCalledTimes(1);
   });
 
-  it("017 EARS-9: with nothing upcoming the home shows the latest ended events, newest first and capped, under «Последние эфиры»", async () => {
+  it("017 EARS-9: with nothing upcoming the home shows the latest ended events, newest first and capped, under «Последние события»", async () => {
     readsByTense({
       upcoming: { ok: true, value: EMPTY },
       past: { ok: true, value: PAST },
@@ -321,7 +327,7 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
       "Разбор прошедший 3",
     ]);
     expect(screen.getByTestId("home-heading")).toHaveTextContent(
-      "Последние эфиры",
+      "Последние события",
     );
     const more = screen.getByTestId("events-feed-show-more");
     expect(more).toHaveTextContent("Все события");
@@ -338,7 +344,7 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
     expect(screen.getByTestId("events-feed-empty")).toBeInTheDocument();
     expect(screen.queryByText(/Разбор/)).toBeNull();
     expect(screen.getByTestId("home-heading")).toHaveTextContent(
-      "Ближайшие эфиры",
+      "Ближайшие события",
     );
   });
 
@@ -356,12 +362,12 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
     expect(screen.getByTestId("events-feed-error")).toBeInTheDocument();
   });
 
-  it("017 EARS-9: «Повторить» re-runs the nearest reads; a block recovered into ended events renames the heading «Последние эфиры» and stays capped", async () => {
+  it("017 EARS-9: «Повторить» re-runs the nearest reads; a block recovered into ended events renames the heading «Последние события» and stays capped", async () => {
     readsByTense({ upcoming: { ok: false } });
     const action = hostAction();
     await renderHomeBlock(action);
     expect(screen.getByTestId("home-heading")).toHaveTextContent(
-      "Ближайшие эфиры",
+      "Ближайшие события",
     );
     readsByTense({
       upcoming: { ok: true, value: EMPTY },
@@ -381,7 +387,7 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
       nearest: true,
     });
     expect(shownTitles()).toHaveLength(3);
-    expect(await screen.findByText("Последние эфиры")).toBeInTheDocument();
+    expect(await screen.findByText("Последние события")).toBeInTheDocument();
   });
 });
 
@@ -416,7 +422,7 @@ describe("EventsFeed on the Academy home (029 EARS-7, #4411)", () => {
       config: ACADEMY,
       limit: 3,
       retry: hostAction(),
-      heading: HEADING,
+      heading: ACADEMY_HEADING,
     })) as ReactElement<{ children: ReactElement }>;
     const block = mount.props.children as ReactElement<
       Parameters<typeof NearestEventsSection>[0]

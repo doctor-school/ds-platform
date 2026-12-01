@@ -9,6 +9,10 @@ import {
 } from "@ds/schemas";
 
 import type { OldPlatformExports } from "./export-reader.js";
+import {
+  OLD_PLATFORM_FIELD_WRITERS,
+  type OldPlatformFieldWriter,
+} from "./field-writers.js";
 import { joinPeople } from "./join.js";
 import { keyPeople, type KeyedPerson } from "./person-key.js";
 import { AuthService } from "../auth/auth.service.js";
@@ -40,24 +44,34 @@ export interface OldPlatformImportOptions {
  *   - skip, then key + merge (EARS-4, EARS-3) — `keyPeople`: a person with
  *     no key or an invalid one is skipped, the rest are grouped by key and
  *     each group is folded into one person; the merge and skip counts;
- *   - plan, then create (EARS-5) — `plan` reads the `users` mirror e-mails
- *     once and classifies each keyed person: a key no account holds is
- *     created through `AuthService.createPasswordlessAccount` (the 044 path)
- *     with the `old_platform_people` row written by its callback in the same
- *     transaction; `created` counts them (the dry run counts the would-be
- *     created and writes nothing, calling no identity provider);
- *   - the existing-account fill and its counts — #4363 (EARS-6): until it
- *     lands a person whose key the mirror holds is neither written nor
- *     counted, and an account the IdP holds but the mirror missed is left
- *     untouched by the create callback; #4370 (EARS-13), then the per-field
- *     writers #4364…#4369 (EARS-7…12);
+ *   - plan (EARS-5, EARS-6) — `plan` reads the `users` mirror once and
+ *     classifies each keyed person by e-mail, compared case-insensitively:
+ *     a key no account holds is to be created, a key the mirror holds is an
+ *     existing account;
+ *   - create and fill (EARS-5, EARS-6) — every person goes through
+ *     `AuthService.createPasswordlessAccount` (the 044 path), whose callback
+ *     is the only writer and runs in the account transaction. A created
+ *     account gets its `old_platform_people` row (`created`). A found account
+ *     — the planned existing ones and an account the IdP holds while the
+ *     mirror missed it — keeps every non-empty value, its role, its e-mail
+ *     verification and its consent rows: the callback writes or updates its
+ *     `old_platform_people` row (old ids and source date only where empty,
+ *     `last_imported_at` always) and runs the field writers
+ *     (`field-writers.ts`), each filling only an empty target; `updated` when
+ *     one filled, `unchanged` otherwise. The dry run counts the same
+ *     decisions from the mirror and the writers' read-only `wouldFill`,
+ *     writing nothing and calling no identity provider;
+ *   - the re-run lookup by old-platform ids — #4370 (EARS-13), then the
+ *     per-field writers #4364…#4369 (EARS-7…12);
  *   - the reconciliation identity and the abort codes — #4371 (EARS-14).
  */
 @Injectable()
 export class OldPlatformImport {
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: Db,
-    private readonly auth: AuthService,
+    @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(OLD_PLATFORM_FIELD_WRITERS)
+    private readonly writers: readonly OldPlatformFieldWriter[],
   ) {}
 
   async run(
@@ -81,17 +95,22 @@ export class OldPlatformImport {
     report.skipped["no-email"] = skipped["no-email"];
     report.skipped["invalid-email"] = skipped["invalid-email"];
 
-    const { create } = await this.plan(persons);
+    const { create, existing } = await this.plan(persons);
     if (opts.dryRun) {
       report.created = create.length;
+      for (const { person, userId } of existing) {
+        const fills = await this.wouldFillAny(userId, person);
+        if (fills) report.updated += 1;
+        else report.unchanged += 1;
+      }
     } else {
       const importedAt = new Date();
       const outcomes = await mapBounded(
-        create,
+        [...create, ...existing.map((e) => e.person)],
         OLD_PLATFORM_IMPORT_CONCURRENCY,
-        (person) => this.createAccount(person, importedAt),
+        (person) => this.importPerson(person, importedAt),
       );
-      report.created = outcomes.filter(Boolean).length;
+      for (const outcome of outcomes) report[outcome] += 1;
     }
     return OldPlatformImportReportSchema.parse(report);
   }
@@ -99,47 +118,96 @@ export class OldPlatformImport {
   /**
    * 043-design §2 — the per-person plan, by the `users` mirror e-mail (no
    * identity-provider call, so the dry run needs none): a key no mirror row
-   * holds, compared case-insensitively, is to be created (EARS-5).
+   * holds, compared case-insensitively, is to be created (EARS-5); a key a
+   * mirror row holds is that existing account (EARS-6).
    */
-  private async plan(
-    persons: readonly KeyedPerson[],
-  ): Promise<{ create: readonly KeyedPerson[] }> {
+  private async plan(persons: readonly KeyedPerson[]): Promise<{
+    create: readonly KeyedPerson[];
+    existing: readonly { person: KeyedPerson; userId: string }[];
+  }> {
     const rows = await this.db
-      .select({ email: sql<string>`lower(${users.email})` })
+      .select({ id: users.id, email: sql<string>`lower(${users.email})` })
       .from(users)
       .where(isNotNull(users.email));
-    const held = new Set(rows.map((r) => r.email));
-    return { create: persons.filter((p) => !held.has(p.key)) };
+    const held = new Map(rows.map((r) => [r.email, r.id]));
+    const create: KeyedPerson[] = [];
+    const existing: { person: KeyedPerson; userId: string }[] = [];
+    for (const person of persons) {
+      const userId = held.get(person.key);
+      if (userId === undefined) create.push(person);
+      else existing.push({ person, userId });
+    }
+    return { create, existing };
+  }
+
+  /** EARS-6, dry run: whether any field writer would fill this account. */
+  private async wouldFillAny(
+    userId: string,
+    person: KeyedPerson,
+  ): Promise<boolean> {
+    let fills = false;
+    for (const writer of this.writers)
+      if (await writer.wouldFill(this.db, userId, person)) fills = true;
+    return fills;
   }
 
   /**
-   * 043 EARS-5 — create one person's account through the 044 path: no name is
-   * carried by this slice and no consent is recorded (`consent: []`, so the
-   * `Registered` ledger row names none). The callback is the only writer and
-   * runs inside the account transaction, so the `users` row and the
-   * `old_platform_people` row commit or fail together. True when created.
+   * 043 EARS-5 / EARS-6 — one person through the 044 path. The callback is
+   * the only writer and runs inside the account transaction, so the account's
+   * writes and its `old_platform_people` row commit or fail together.
+   *
+   * - Created (EARS-5): no name is passed to the path and no consent is
+   *   recorded (`consent: []`, so the `Registered` ledger row names none);
+   *   the provenance row is inserted and the field writers fill the fresh
+   *   account's empty targets.
+   * - Found (EARS-6): the path writes nothing to the account itself. The
+   *   provenance row is inserted, or its empty old ids and source date are
+   *   filled and `last_imported_at` moves to this run (`first_imported_at`
+   *   stays); then every field writer fills only an empty target.
    */
-  private async createAccount(
+  private async importPerson(
     person: KeyedPerson,
     importedAt: Date,
-  ): Promise<boolean> {
-    const result = await this.auth.createPasswordlessAccount(
+  ): Promise<"created" | "updated" | "unchanged"> {
+    let outcome: "created" | "updated" | "unchanged" = "unchanged";
+    await this.auth.createPasswordlessAccount(
       { email: person.key, consent: [] },
       async (tx: AuditedTransaction, userId, alreadyExisted) => {
-        // An account the IdP already holds while the mirror did not (the
-        // IdP↔mirror divergence) is an existing account: EARS-6 (#4363).
-        if (alreadyExisted) return;
-        await tx.insert(oldPlatformPeople).values({
+        const row = {
           userId,
           webuserId: person.webUserIds[0] ?? null,
           bubbleUserId: person.bubbleUserIds[0] ?? null,
           sourceModifiedAt: person.modifiedAt,
           firstImportedAt: importedAt,
           lastImportedAt: importedAt,
-        });
+        };
+        if (!alreadyExisted) {
+          await tx.insert(oldPlatformPeople).values(row);
+          // Every target of a fresh account is empty: the writers fill it.
+          for (const writer of this.writers)
+            await writer.fill(tx, userId, person);
+          outcome = "created";
+          return;
+        }
+        await tx
+          .insert(oldPlatformPeople)
+          .values(row)
+          .onConflictDoUpdate({
+            target: oldPlatformPeople.userId,
+            set: {
+              webuserId: sql`coalesce(${oldPlatformPeople.webuserId}, excluded.webuser_id)`,
+              bubbleUserId: sql`coalesce(${oldPlatformPeople.bubbleUserId}, excluded.bubble_user_id)`,
+              sourceModifiedAt: sql`coalesce(${oldPlatformPeople.sourceModifiedAt}, excluded.source_modified_at)`,
+              lastImportedAt: importedAt,
+            },
+          });
+        let filled = false;
+        for (const writer of this.writers)
+          if (await writer.fill(tx, userId, person)) filled = true;
+        outcome = filled ? "updated" : "unchanged";
       },
     );
-    return !result.alreadyExisted;
+    return outcome;
   }
 }
 

@@ -241,14 +241,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(consent.rowCount).toBe(0);
 
-      // A second run finds every key in the mirror: nothing more is created
-      // (what it does to an existing account is EARS-6).
-      createUser.mockClear();
+      // A second run finds every account: nothing more is created (what it
+      // does to an existing account is EARS-6, existing-account.e2e-spec.ts).
       const again = await app
         .get(OldPlatformImport)
         .run(x.exports, { dryRun: false });
       expect(again.created).toBe(0);
-      expect(createUser).not.toHaveBeenCalled();
+      expect(again.unchanged).toBe(3);
       expect((await usersOf(emails)).map((r) => r.id)).toEqual(
         rows.map((r) => r.id),
       );

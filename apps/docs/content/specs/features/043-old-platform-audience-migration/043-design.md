@@ -206,7 +206,7 @@ Identity checked by the run itself before printing: `union = bubbleUsers + webUs
 
 ## 8. Sponsor presence export (EARS-16)
 
-The 006 derivation joins `presence_beats` → `users`; 043 adds `LEFT JOIN old_platform_people` and an `EXISTS` on `consent_records(purpose = 'partner-data-sharing')`, dropping a migrated account with no such row. Accounts without an `old_platform_people` row are unchanged. EARS-16 covers migrated people only; the same gap for the 044 congress accounts, created outside registration without a `partner-data-sharing` consent, is out of scope here and tracked in #4375.
+The 006 derivation (`PresenceRepository.deriveEventMinutes`) groups an event's `presence_beats` per account; 043 adds `LEFT JOIN old_platform_people` and an `EXISTS` on `consent_records(purpose = 'partner-data-sharing')`, dropping a migrated account with no such row. Accounts without an `old_platform_people` row are unchanged. EARS-16 covers migrated people only; the same gap for the 044 congress accounts, created outside registration without a `partner-data-sharing` consent, is out of scope here and tracked in #4375.
 
 ## 9. Personal data in the run
 

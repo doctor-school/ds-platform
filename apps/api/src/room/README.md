@@ -125,7 +125,10 @@ It prints the `EventPresence` JSON (`{ eventId, intervalSeconds, doctors: [{ use
 eventId, minutes }] }`) to stdout — the operator hands the per-doctor minutes to
 the sponsor. `<event-id-or-slug>` resolves by the same `idOrSlug` the room gate
 uses; the optional `[intervalSeconds]` overrides N for a re-cadenced export
-(omitted ⇒ the server-config default). The wave-2 auto report «Отчёт партнёра V2»
+(omitted ⇒ the server-config default). An account migrated from the old platform
+(an `old_platform_people` row) is left out of the export until it holds a
+`partner-data-sharing` consent row (043 EARS-16); every other account is exported
+as before. The wave-2 auto report «Отчёт партнёра V2»
 
 - auto-NMO consume this same derivation; the exact V2 columns/joins are a wave-2
   owner call.

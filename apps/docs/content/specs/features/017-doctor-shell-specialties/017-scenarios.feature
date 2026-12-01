@@ -271,12 +271,12 @@ Feature: A doctor arrives at their own storefront, picks a specialty, and the si
       And the rest of the page stays usable
 
       Examples:
-        | state       | render                                                            |
-        | обычно      | the first N cards of the events feed and «Все события» to /events |
-        | загрузка    | the events feed skeleton                                          |
-        | нет будущих | the latest N ended events, newest first, under «Последние эфиры»  |
-        | пусто       | the events feed's empty render                                    |
-        | ошибка      | the events feed's Russian error message with «Повторить»          |
+        | state       | render                                                             |
+        | обычно      | the first N cards of the events feed and «Все события» to /events  |
+        | загрузка    | the events feed skeleton                                           |
+        | нет будущих | the latest N ended events, newest first, under «Последние события» |
+        | пусто       | the events feed's empty render                                     |
+        | ошибка      | the events feed's Russian error message with «Повторить»           |
 
     @EARS-9 @happy
     Scenario: Retrying a failed events read recovers the block still capped

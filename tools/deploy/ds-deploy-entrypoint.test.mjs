@@ -175,6 +175,9 @@ function entrypointPy(file, name, code) {
 /** #4330: READ_CASE_PY (the data box's `read-case`) and CASE_REFERENCE_PY (ds-read-entrypoint's reference check). */
 const readCasePy = (code) => entrypointPy(ENTRYPOINT, "READ_CASE_PY", code);
 const caseReferencePy = (code) => entrypointPy(READ_ENTRYPOINT, "CASE_REFERENCE_PY", code);
+/** #4401: READ_SQL_PY (the data box's `read-sql`) and SQL_QUERY_PY (ds-read-entrypoint's query check). */
+const readSqlPy = (code) => entrypointPy(ENTRYPOINT, "READ_SQL_PY", code);
+const sqlQueryPy = (code) => entrypointPy(READ_ENTRYPOINT, "SQL_QUERY_PY", code);
 /** PROD_CASES as data: name -> {columns, window_days, windowed, found, ds_prod, zitadel}. */
 const prodCases = () => readCasePy("print(json.dumps(m.PROD_CASES))");
 // #4330: the parity vectors apps/api/src/auth/session/auth-audit.ledger.spec.ts pins for
@@ -4397,6 +4400,193 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     }
   });
 
+  // --- 4401: sql [<run-id>] → read-sql [<run-id>] → agent_ro (spec A1) ---------------
+  const SQL_RUN = "19876543211";
+  const sqlMarker = () => join(dataRoot(), "etc/ds-platform/agent-ro-active");
+  const sqlBoxes = ({ marker = true, key = true } = {}) => {
+    caseBoxes({ key });
+    if (marker) writeFileSync(sqlMarker(), "");
+    else rmSync(sqlMarker(), { force: true });
+  };
+  const sqlRun = (query, opts = {}) =>
+    readRun(`sql ${SQL_RUN}`, { ...opts, input: Buffer.isBuffer(query) ? query : caseCiphertext({ query }) });
+  const sqlJournal = () => log("logger").split("\n").filter((l) => l.includes("-t ds-read-sql "));
+
+  it("4401: sql refuses a contact- or code-shaped literal, a non-object envelope and an oversized query on ds-api-prod, before any hop and without a journal line", () => {
+    sqlBoxes();
+    for (const [query, reason] of [
+      ["SELECT 1 WHERE 'doctor@example.test' = ''", "the query carries an email-shaped literal"],
+      ["SELECT '+79990001122'", "the query carries a phone-shaped literal"],
+      ["SELECT 79990001122", "the query carries a phone-shaped literal"],
+      ["SELECT 1 WHERE '482913' = ''", "the query carries a code-shaped literal"],
+      ["   ", "the query is not UTF-8 text of at most 4096 bytes"],
+      [`SELECT 1 -- ${"x".repeat(4100)}`, "the query is not UTF-8 text of at most 4096 bytes"],
+    ]) {
+      const r = sqlRun(query);
+      assert.equal(r.status, 2, `${query.slice(0, 40)}: ${r.stderr}`);
+      assert.equal(r.stderr.trim().split("\n").at(-1), `ds-read-entrypoint: rejected: ${reason}`);
+    }
+    let r = readRun(`sql ${SQL_RUN}`, { input: caseCiphertext({ ref: "x" }) });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /the sql envelope is not one \{"query"\} object/);
+    r = readRun(`sql ${SQL_RUN}`, { input: Buffer.alloc(8193, 0x30) });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /the query is not one ciphertext of at most 8192 bytes/);
+    assert.ok(!log("ssh").includes("read-sql"), "no hop");
+    assert.deepEqual(sqlJournal(), []);
+    assert.doesNotMatch(log("logger"), /doctor@example|79990001122|482913/);
+    for (const command of ["sql now", `sql ${SQL_RUN} extra`, "sql 1x"]) {
+      assert.equal(readRun(command, { input: caseCiphertext({ query: "SELECT 1" }) }).status, 2, command);
+    }
+  });
+
+  it("4401: sql refuses (exit 3) with no case-reference key, and passes on ds-data-prod's activation refusal while the agent_ro marker is absent", () => {
+    sqlBoxes({ key: false });
+    let r = readRun(`sql ${SQL_RUN}`, { input: Buffer.from([0x30, 0x00]) });
+    assert.equal(r.status, 3, r.stderr);
+    assert.match(r.stderr, /no case-reference key on this box/);
+    sqlBoxes({ marker: false });
+    r = sqlRun("SELECT 1");
+    assert.equal(r.status, 3, r.stderr);
+    assert.equal(r.stderr.trim().split("\n").at(-1), "ds-read-entrypoint: the agent_ro read is not active on this box");
+    assert.ok(log("ssh").includes(`read-sql ${SQL_RUN}`), log("ssh"));
+    assert.ok(!log("docker").includes("compose ps"), "no connection without the marker");
+    assert.deepEqual(sqlJournal(), [`-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=- truncated=- exit=3 query="SELECT 1"`]);
+  });
+
+  it("4401: read-sql on the data box takes an optional run id only, refuses without the marker, and is no verb elsewhere", () => {
+    setRole("prod");
+    assert.equal(run("read-sql", { input: "SELECT 1" }).status, 3);
+    setRole("data");
+    for (const command of ["read-sql now", "read-sql 1 2"]) {
+      const r = run(command, { input: "SELECT 1" });
+      assert.equal(r.status, 2, command);
+      assert.match(r.stderr, /usage: read-sql \[<run-id>\]/);
+    }
+    const r = run("read-sql 42", { input: "SELECT 1" });
+    assert.equal(r.status, 3, r.stderr);
+    assert.match(r.stderr, /the agent_ro read is not active on this box/);
+  });
+
+  // A1 «CI test» → the read-sql leg through the real entrypoints: a throw-away cluster with
+  // the role agent_ro (LOGIN, as on an activated box) and one view; every refusal class.
+  it("4401: sql runs one read-only SELECT as agent_ro over the extended protocol; the database, the protocol and the ceilings refuse the rest", { skip: !PG_BIN && !process.env.CI && "needs PostgreSQL server binaries" }, () => {
+    assert.ok(PG_BIN, "CI Linux has the PostgreSQL server binaries (initdb, pg_ctl)");
+    sqlBoxes();
+    const data = join(dir, "pg");
+    const sock = mkdtempSync(join(tmpdir(), "pgs-"));
+    const pg = (bin, args) => {
+      const r = spawnSync(join(PG_BIN, bin), args, { encoding: "utf8" });
+      assert.equal(r.status, 0, `${bin}: ${r.stderr}`);
+      return r.stdout;
+    };
+    // No TCP listener: port 5432 names the socket file only (.s.PGSQL.5432, as on the box).
+    const psql = (db, sql) => pg("psql", ["-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", sock, "-p", "5432", "-U", "ds", "-d", db, "-c", sql]);
+    pg("initdb", ["-D", data, "-U", "ds", "-A", "trust", "-E", "UTF8", "--no-locale"]);
+    pg("pg_ctl", ["-D", data, "-l", join(dir, "pg.log"), "-w", "-o", `-c listen_addresses='' -k ${sock} -p 5432 -c fsync=off`, "start"]);
+    try {
+      psql("postgres", "CREATE DATABASE ds_prod");
+      psql("ds_prod", [
+        "CREATE ROLE agent_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION CONNECTION LIMIT 2",
+        "CREATE TABLE public.users (id uuid PRIMARY KEY, email text NOT NULL, status text NOT NULL)",
+        "INSERT INTO public.users VALUES ('00000000-0000-4000-8000-000000000001', 'one@example.test', 'active'), ('00000000-0000-4000-8000-000000000002', 'two@example.test', 'blocked')",
+        "CREATE SCHEMA agent_ro",
+        "CREATE VIEW agent_ro.users AS SELECT id, status = 'active' AS active FROM public.users",
+        "GRANT USAGE ON SCHEMA agent_ro TO agent_ro",
+        "GRANT SELECT ON agent_ro.users TO agent_ro",
+      ].join(";\n"));
+      writeFileSync(
+        join(stubs, "docker"),
+        [
+          "#!/usr/bin/env bash",
+          'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
+          'case "$1 ${2-}" in',
+          '  "compose ps") echo 0123456789abcdef ;;',
+          `  "inspect --format") echo "${sock}" ;;`,
+          "  *) exit 1 ;;",
+          "esac",
+        ].join("\n") + "\n",
+      );
+      chmodSync(join(stubs, "docker"), 0o755);
+      const ok = (query) => {
+        const r = sqlRun(query);
+        assert.equal(r.status, 0, `${query}: ${r.stderr}`);
+        assert.ok(!String(r.stdout).includes("00000000-0000-4000"), "only ciphertext on stdout");
+        return decrypt(r.stdout);
+      };
+      const refused = (query, state) => {
+        const r = sqlRun(query);
+        assert.equal(r.status, 2, `${query}: ${r.stderr}`);
+        assert.equal(r.stderr.trim().split("\n").at(-1), `ds-read-entrypoint: rejected: the database refused the query (SQLSTATE ${state})`, query);
+        assert.equal(String(r.stdout), "");
+      };
+
+      // Accept: a declared view answers, with its columns' names and types.
+      const query = "SELECT id, active, 1764547200000::int8 AS at_ms, NULL::text AS none FROM agent_ro.users ORDER BY id;";
+      let a = ok(query);
+      assert.deepEqual(Object.keys(a), ["verb", "takenAt", "columns", "rows", "rowCount", "truncated", "elapsedMs"]);
+      assert.equal(a.verb, "sql");
+      assert.deepEqual(a.columns, [
+        { name: "id", type: "uuid" }, { name: "active", type: "boolean" }, { name: "at_ms", type: "bigint" }, { name: "none", type: "text" },
+      ]);
+      assert.deepEqual(a.rows, [
+        ["00000000-0000-4000-8000-000000000001", true, 1764547200000, null],
+        ["00000000-0000-4000-8000-000000000002", false, 1764547200000, null],
+      ]);
+      assert.equal(a.rowCount, 2);
+      assert.equal(a.truncated, false);
+      assert.deepEqual(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=2 truncated=false exit=0 query=${JSON.stringify(query)}`);
+      // The connection is agent_ro's, named by the run, with the read-only default armed.
+      a = ok("SELECT current_user::text AS u, current_setting('application_name') AS app, current_setting('transaction_read_only') AS ro, current_setting('statement_timeout') AS st");
+      assert.deepEqual(a.rows, [["agent_ro", `agent_ro:${SQL_RUN}`, "on", "10s"]]);
+      // A source table outside agent_ro is refused by the database (the role is the boundary).
+      refused("SELECT email FROM public.users", "42501");
+      // One statement: a second one is refused by the protocol (one Parse message).
+      refused("SELECT 1; SELECT 2", "42601");
+      refused("SELECT 1) q; SELECT * FROM (SELECT 2", "42601");
+      // No psql: a backslash meta-command is SQL text the server refuses, never a command.
+      const marker = join(dir, "meta-command-ran");
+      refused(`\\! touch ${marker}`, "42601");
+      refused(`SELECT 1 \\g ${marker}`, "42601");
+      refused(`\\copy (SELECT 1) TO '${marker}'`, "42601");
+      assert.ok(!existsSync(marker), "no meta-command ran");
+      // Writes: a bare write is no subquery; a data-modifying CTE must be top level; the
+      // read-only transaction refuses a lock and cannot be lowered after the box's check.
+      refused("DELETE FROM agent_ro.users", "42601");
+      refused("WITH d AS (DELETE FROM agent_ro.users RETURNING id) SELECT * FROM d", "0A000");
+      refused("SELECT id FROM agent_ro.users FOR UPDATE", "25006");
+      refused("SELECT set_config('transaction_read_only', 'off', false)", "25001");
+      assert.equal(psql("ds_prod", "SELECT count(*) FROM public.users"), "2\n");
+      // Ceilings: 1000 rows, then 1 MiB of rows, each cut with truncated:true.
+      a = ok("SELECT g FROM generate_series(1, 5000) g");
+      assert.equal(a.rowCount, 1000);
+      assert.equal(a.rows.at(-1)[0], 1000);
+      assert.equal(a.truncated, true);
+      assert.equal(sqlJournal().at(-1).split(" query=")[0], `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=1000 truncated=true exit=0`);
+      a = ok("SELECT g, repeat('x', 4000) AS pad FROM generate_series(1, 400) g");
+      assert.equal(a.truncated, true);
+      assert.ok(a.rowCount > 200 && a.rowCount < 400, String(a.rowCount));
+      assert.ok(Buffer.byteLength(JSON.stringify(a.rows)) <= 1024 * 1024);
+      // The statement timeout (10 s) answers `the read timed out`.
+      const slow = sqlRun("SELECT pg_sleep(15)");
+      assert.equal(slow.status, 1, slow.stderr);
+      assert.equal(slow.stderr.trim().split("\n").at(-1), "ds-read-entrypoint: the read timed out");
+      assert.equal(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=- truncated=- exit=1 query="SELECT pg_sleep(15)"`);
+      // The wall clock cancels the backend itself (CancelRequest), not waiting for it.
+      const clock = readSqlPy(
+        `try:\n    m.serve(${JSON.stringify(join(sock, ".s.PGSQL.5432"))}, "ds_prod", "7", "SELECT pg_sleep(30)", wall_clock=1.5)\n    print(json.dumps("answered"))\nexcept m.Stop as err:\n    print(json.dumps([err.code, err.reason]))`,
+      );
+      assert.deepEqual(clock, [1, "the read timed out"]);
+      spawnSync("sleep", ["1"]);
+      assert.equal(psql("ds_prod", "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'agent_ro:7' AND state = 'active'"), "0\n");
+      // Nothing of the rows reached a log.
+      assert.doesNotMatch(everyLog(), /one@example|two@example|00000000-0000-4000-8000-000000000001/);
+    } finally {
+      spawnSync(join(PG_BIN, "pg_ctl"), ["-D", data, "-m", "immediate", "-w", "stop"]);
+      rmSync(sock, { recursive: true, force: true });
+    }
+  });
+
   it("3646: read-schema on the data box answers plaintext over the hop only to ds-read-entrypoint; elsewhere it is the data box's verb", () => {
     setRole("prod");
     const r = run("read-schema");
@@ -4613,5 +4803,76 @@ describe("4330: PROD_CASES", { skip: !PYTHON && "needs python3" }, () => {
     const verbs = text.match(/^READ_VERBS='([^']*)'$/m)[1].split(" ");
     assert.ok(verbs.includes("case") && verbs.includes("case-recipient"));
     assert.ok(DATA_READ_VERBS.includes("read-case"));
+  });
+});
+
+// --- 4401: the query checks of `sql` (spec A1 «Box-side query checks», «One statement,
+// box-side ceilings»). Static over READ_SQL_PY / SQL_QUERY_PY; the protocol, the role and
+// the ceilings run against a fixture cluster above (CI Linux) and the migrated fixture
+// database (apps/api/test/db/agent-ro-read-sql.e2e-spec.ts).
+describe("4401: sql query checks", { skip: !PYTHON && "needs python3" }, () => {
+  const SAMPLES = [
+    ["SELECT count(*) FROM agent_ro.users", null],
+    ["SELECT * FROM agent_ro.users WHERE id = '00000000-0000-4000-8000-000000000001'", null],
+    ["SELECT to_timestamp(1764547200), 1764547200000, 12345, 123456, 12345678901", null],
+    ["SELECT 1 WHERE 'a.b+tag@mail.example.ru' <> ''", "the query carries an email-shaped literal"],
+    ["SELECT 1 WHERE x = 'doctor@example.test'", "the query carries an email-shaped literal"],
+    ["SELECT '+12025550123'", "the query carries a phone-shaped literal"],
+    ["SELECT 89990001122", "the query carries a phone-shaped literal"],
+    ["SELECT '79990001122'", "the query carries a phone-shaped literal"],
+    ["SELECT '4829'", "the query carries a code-shaped literal"],
+    ["SELECT '482913'", "the query carries a code-shaped literal"],
+    ["SELECT '4829137'", null],
+    ["SELECT '123'", null],
+    ["", "the query is not UTF-8 text of at most 4096 bytes"],
+    ["SELECT 1\u0000", "the query is not UTF-8 text of at most 4096 bytes"],
+    [`SELECT 1 -- ${"я".repeat(2100)}`, "the query is not UTF-8 text of at most 4096 bytes"],
+  ];
+
+  it("4401: both boxes refuse the same contact- and code-shaped literals and pass ordinary numeric literals", () => {
+    const texts = JSON.stringify(JSON.stringify(SAMPLES.map(([q]) => q)));
+    const api = sqlQueryPy(`print(json.dumps([m.check(q) for q in json.loads(${texts})]))`);
+    const box = readSqlPy(
+      `out = []\nfor q in json.loads(${texts}):\n    try:\n        m.check_query(q.encode("utf-8"))\n        out.append(None)\n    except m.Stop as err:\n        assert err.code == 2\n        out.append(err.reason)\nprint(json.dumps(out))`,
+    );
+    assert.deepEqual(api, SAMPLES.map(([, r]) => r));
+    assert.deepEqual(box, SAMPLES.map(([, r]) => r));
+    const shapes = (py) => py("print(json.dumps([[k, p.pattern] for k, p in m.SHAPES]))");
+    assert.deepEqual(shapes(readSqlPy), shapes(sqlQueryPy), "one shape set on both boxes");
+  });
+
+  it("4401: the box wraps the text as one bounded SELECT and arms the A1 ceilings", () => {
+    const got = readSqlPy(
+      `print(json.dumps([m.wrapped("SELECT 1;  "), m.wrapped("SELECT 1 -- trailing"), m.ROW_CAP, m.ANSWER_CAP, m.WALL_CLOCK, m.ROLE, m.DATABASE, m.OPTIONS]))`,
+    );
+    assert.deepEqual(got, [
+      "SELECT * FROM (\nSELECT 1\n) q LIMIT 1001",
+      "SELECT * FROM (\nSELECT 1 -- trailing\n) q LIMIT 1001",
+      1000,
+      1048576,
+      20,
+      "agent_ro",
+      "ds_prod",
+      "-c default_transaction_read_only=on -c statement_timeout=10s -c lock_timeout=2s -c idle_in_transaction_session_timeout=15s -c client_connection_check_interval=1s",
+    ]);
+  });
+
+  it("4401: a database error answers its SQLSTATE only; timeouts and server failures are fixed reasons", () => {
+    const got = readSqlPy(
+      `out = []\nfor payload in [b"SERROR\\0C42501\\0Mpermission denied for table users\\0\\0", b"C57014\\0Mcanceling statement due to statement timeout\\0\\0", b"C55P03\\0\\0", b"C53200\\0\\0", b"Mno code\\0\\0"]:\n    e = m.refused(m.error_state(payload))\n    out.append([e.code, e.reason])\nprint(json.dumps(out))`,
+    );
+    assert.deepEqual(got, [
+      [2, "the database refused the query (SQLSTATE 42501)"],
+      [1, "the read timed out"],
+      [1, "the read timed out"],
+      [1, "the read failed"],
+      [1, "the read failed"],
+    ]);
+  });
+
+  it("4401: the read path names sql, and read-sql is a data read verb", () => {
+    const verbs = readFileSync(READ_ENTRYPOINT, "utf8").match(/^READ_VERBS='([^']*)'$/m)[1].split(" ");
+    assert.ok(verbs.includes("sql"));
+    assert.ok(DATA_READ_VERBS.includes("read-sql"));
   });
 });

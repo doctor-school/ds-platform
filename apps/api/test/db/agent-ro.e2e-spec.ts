@@ -7,6 +7,7 @@ import pg from "pg";
 import {
   AGENT_RO_COLUMN_CLASSES,
   AGENT_RO_DENIED_SOURCE_COLUMNS,
+  AGENT_RO_SOURCE_COLUMNS,
   AGENT_RO_VIEWS,
 } from "@ds/db/agent-ro";
 
@@ -25,6 +26,7 @@ const MIGRATION = readFileSync(
 
 const CLASSES: readonly string[] = AGENT_RO_COLUMN_CLASSES;
 const MANIFEST: Manifest = AGENT_RO_VIEWS;
+const SOURCES: Manifest = AGENT_RO_SOURCE_COLUMNS;
 
 describe.skipIf(!process.env.DATABASE_URL)(
   "agent_ro read schema — spec A1 (e2e)",
@@ -56,8 +58,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
     async function violations(
       c: pg.PoolClient,
       manifest: Manifest = MANIFEST,
+      sources: Manifest = SOURCES,
     ): Promise<string[]> {
-      return checkAll(c, manifest, AGENT_RO_DENIED_SOURCE_COLUMNS, CLASSES);
+      return checkAll(
+        c,
+        manifest,
+        sources,
+        AGENT_RO_DENIED_SOURCE_COLUMNS,
+        CLASSES,
+      );
     }
 
     it("the committed migration and manifest have no A1 violation", async () => {
@@ -197,6 +206,51 @@ describe.skipIf(!process.env.DATABASE_URL)(
         });
       });
 
+      it("a view over an unclassified source column — an expert's name or bio, on no deny list", async () => {
+        await inRollback(async (c) => {
+          await c.query(
+            `CREATE VIEW agent_ro.red_expert AS SELECT id, length(bio) AS bio_len, (family_name IS NULL) AS unnamed FROM public.experts`,
+          );
+          const bad = {
+            ...MANIFEST,
+            red_expert: {
+              id: "internal-id",
+              bio_len: "text-shape",
+              unnamed: "boolean",
+            },
+          };
+          const found = await violations(c, bad);
+          for (const col of ["id", "bio", "family_name"])
+            expect(found, found.join("\n")).toContain(
+              `unclassified-source-column: agent_ro.red_expert reads public.experts.${col}`,
+            );
+        });
+      });
+
+      it("a classified source column that is denied, absent, unread or of the wrong type", async () => {
+        await inRollback(async (c) => {
+          await c.query(
+            `CREATE VIEW agent_ro.red_denied AS SELECT id, (email IS NOT NULL) AS has_email FROM public.users`,
+          );
+          const bad = {
+            ...MANIFEST,
+            red_denied: { id: "internal-id", has_email: "boolean" },
+          };
+          const sources = {
+            ...SOURCES,
+            users: { ...SOURCES.users, email: "text-shape" },
+            experts: { ghost: "number", bio: "enum", slug: "text-shape" },
+          };
+          const found = await violations(c, bad, sources);
+          expect(found, found.join("\n")).toContain(
+            "denied-column: agent_ro.red_denied reads public.users.email",
+          );
+          expectKind(found, "unknown-source-column");
+          expectKind(found, "source-type-class-mismatch");
+          expectKind(found, "unread-source-column");
+        });
+      });
+
       it("a whole-row reference (refobjsubid = 0) counts as reading every column", async () => {
         await inRollback(async (c) => {
           await c.query(
@@ -252,6 +306,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
         });
       });
 
+      it("USAGE on a schema outside agent_ro and the PUBLIC defaults", async () => {
+        await inRollback(async (c) => {
+          await c.query(`CREATE SCHEMA red_usage`);
+          await c.query(`GRANT USAGE ON SCHEMA red_usage TO agent_ro`);
+          expectKind(await violations(c), "schema-privilege");
+        });
+      });
+
       it("CREATE on a schema", async () => {
         await inRollback(async (c) => {
           await c.query(`GRANT CREATE ON SCHEMA public TO PUBLIC`);
@@ -282,6 +344,74 @@ describe.skipIf(!process.env.DATABASE_URL)(
           const found = await violations(c);
           expectKind(found, "role-attribute");
           expectKind(found, "role-membership");
+        });
+      });
+
+      describe("the view owner agent_ro_owner is pinned", () => {
+        it("an attribute", async () => {
+          await inRollback(async (c) => {
+            await c.query(`ALTER ROLE agent_ro_owner LOGIN INHERIT`);
+            const found = await violations(c);
+            expect(found).toContain("owner-attribute: rolcanlogin = true");
+            expect(found).toContain("owner-attribute: rolinherit = true");
+          });
+        });
+
+        it("a membership either way", async () => {
+          await inRollback(async (c) => {
+            await c.query(`CREATE ROLE red_member NOLOGIN`);
+            await c.query(`GRANT agent_ro_owner TO red_member`);
+            expectKind(await violations(c), "owner-membership");
+          });
+          await inRollback(async (c) => {
+            await c.query(`GRANT pg_read_all_data TO agent_ro_owner`);
+            expectKind(await violations(c), "owner-membership");
+          });
+        });
+
+        it("a column grant beyond the classified source columns", async () => {
+          await inRollback(async (c) => {
+            await c.query(
+              `GRANT SELECT (bio) ON public.experts TO agent_ro_owner`,
+            );
+            expect(await violations(c)).toContain(
+              "owner-grant: SELECT (bio) on public.experts",
+            );
+          });
+        });
+
+        it("a table-level grant, a write grant, a missing grant, CREATE", async () => {
+          await inRollback(async (c) => {
+            await c.query(`GRANT SELECT ON public.experts TO agent_ro_owner`);
+            await c.query(
+              `GRANT UPDATE (record_status) ON public.users TO agent_ro_owner`,
+            );
+            await c.query(
+              `REVOKE SELECT (beat_at) ON public.presence_beats FROM agent_ro_owner`,
+            );
+            await c.query(`GRANT CREATE ON SCHEMA agent_ro TO agent_ro_owner`);
+            const found = await violations(c);
+            expect(found).toContain(
+              "owner-grant: table-level SELECT on public.experts",
+            );
+            expect(found).toContain(
+              "owner-grant: UPDATE (record_status) on public.users",
+            );
+            expect(found).toContain(
+              "owner-grant: no SELECT (beat_at) on public.presence_beats",
+            );
+            expect(found).toContain("owner-grant: CREATE on schema agent_ro");
+          });
+        });
+
+        it("an object other than an agent_ro view", async () => {
+          await inRollback(async (c) => {
+            await c.query(`CREATE TABLE public.red_owned (id uuid)`);
+            await c.query(
+              `ALTER TABLE public.red_owned OWNER TO agent_ro_owner`,
+            );
+            expectKind(await violations(c), "owner-object");
+          });
         });
       });
     });

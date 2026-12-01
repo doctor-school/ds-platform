@@ -11,6 +11,8 @@ export type Manifest = Readonly<
   Record<string, Readonly<Record<string, string>>>
 >;
 export type Denied = Readonly<Record<string, readonly string[] | "all">>;
+/** `AGENT_RO_SOURCE_COLUMNS`: every source column a view may read, with its class. */
+export type Sources = Manifest;
 
 export type ViolationKind =
   | "class-outside-set"
@@ -20,6 +22,10 @@ export type ViolationKind =
   | "missing-column"
   | "type-class-mismatch"
   | "denied-column"
+  | "unclassified-source-column"
+  | "unknown-source-column"
+  | "unread-source-column"
+  | "source-type-class-mismatch"
   | "whole-row"
   | "foreign-source"
   | "non-builtin-function"
@@ -30,7 +36,11 @@ export type ViolationKind =
   | "relation-privilege"
   | "definer-function"
   | "role-attribute"
-  | "role-membership";
+  | "role-membership"
+  | "owner-attribute"
+  | "owner-membership"
+  | "owner-object"
+  | "owner-grant";
 
 /** `FirstNormalObjectId`: every OID below it is a built-in object. */
 const FIRST_NORMAL_OID = 16384;
@@ -72,6 +82,14 @@ function fitsClass(cls: string, t: TypeFacts): boolean {
     default:
       return false;
   }
+}
+
+/**
+ * A source column's type against its class: as a view column's, except that a
+ * `text-shape` source may be the free text itself — the view exposes its shape.
+ */
+function fitsSourceClass(cls: string, t: TypeFacts): boolean {
+  return fitsClass(cls, t) || (cls === "text-shape" && t.typcategory === "S");
 }
 
 /** Manifest ↔ views ↔ column types, and the closed class set. */
@@ -139,15 +157,65 @@ export async function checkManifest(
 
 /**
  * The dependency graph of every `agent_ro` view (`pg_depend` through
- * `pg_rewrite`): denied source columns, whole-row references, sources outside
+ * `pg_rewrite`): source columns outside the classified set, denied source
+ * columns, whole-row references, sources outside
  * `public`, non-built-in functions and operators. A `public` view it reads is
  * followed into its own dependencies.
  */
 export async function checkDependencies(
   c: pg.ClientBase,
   denied: Denied,
+  sources: Sources,
+  classes: readonly string[],
 ): Promise<string[]> {
   const out: string[] = [];
+
+  // The column universe of `public` comes from the catalog, so a column added
+  // to the schema is unclassified — and refused in a view — until a reviewed PR
+  // classifies it. Every classified column must exist and fit its class.
+  const { rows: catalog } = await c.query<{
+    relname: string;
+    attname: string;
+    typname: string;
+    typtype: string;
+    typcategory: string;
+  }>(
+    `SELECT cl.relname, a.attname, t.typname, t.typtype, t.typcategory
+       FROM pg_attribute a
+       JOIN pg_class cl ON cl.oid = a.attrelid
+       JOIN pg_namespace n ON n.oid = cl.relnamespace
+       JOIN pg_type t ON t.oid = a.atttypid
+      WHERE n.nspname = 'public' AND cl.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND a.attnum > 0 AND NOT a.attisdropped`,
+  );
+  const columnsOf = new Map<string, Map<string, TypeFacts>>();
+  for (const r of catalog) {
+    if (!columnsOf.has(r.relname)) columnsOf.set(r.relname, new Map());
+    columnsOf.get(r.relname)!.set(r.attname, r);
+  }
+  for (const [table, cols] of Object.entries(sources)) {
+    for (const [col, cls] of Object.entries(cols)) {
+      const facts = columnsOf.get(table)?.get(col);
+      if (!classes.includes(cls))
+        out.push(v("class-outside-set", `public.${table}.${col} = ${cls}`));
+      if (!facts)
+        out.push(v("unknown-source-column", `public.${table}.${col}`));
+      else if (!fitsSourceClass(cls, facts))
+        out.push(
+          v(
+            "source-type-class-mismatch",
+            `public.${table}.${col}: ${facts.typname} is not ${cls}`,
+          ),
+        );
+    }
+  }
+  const classified = (table: string, col: string): boolean =>
+    sources[table]?.[col] !== undefined;
+  const isDenied = (table: string, col: string): boolean => {
+    const deny = denied[table];
+    return deny === "all" || (deny !== undefined && deny.includes(col));
+  };
+  const read = new Set<string>();
 
   // Every denied column must exist — a typo would otherwise deny nothing.
   for (const [table, cols] of Object.entries(denied)) {
@@ -240,25 +308,148 @@ export async function checkDependencies(
       if (d.relkind === "v" || d.relkind === "m") {
         await walk(d.refobjid, `${label} → public.${d.relname}`, seen);
       }
-      const deny = denied[d.relname];
-      if (!deny) continue;
+      const table = d.relname;
       if (d.refobjsubid === 0 || wholeRowVar) {
-        out.push(
-          v("whole-row", `${label} reads every column of public.${d.relname}`),
-        );
-      } else if (
-        deny === "all" ||
-        (d.attname !== null && deny.includes(d.attname))
-      ) {
-        out.push(
-          v("denied-column", `${label} reads public.${d.relname}.${d.attname}`),
-        );
+        // A whole-row reference reads every column: each must be classified
+        // and none denied.
+        const all = [...(columnsOf.get(table)?.keys() ?? [])];
+        for (const col of all) read.add(`${table}.${col}`);
+        if (all.some((col) => !classified(table, col) || isDenied(table, col)))
+          out.push(
+            v("whole-row", `${label} reads every column of public.${table}`),
+          );
+        continue;
       }
+      if (d.attname === null) continue;
+      read.add(`${table}.${d.attname}`);
+      if (!classified(table, d.attname))
+        out.push(
+          v(
+            "unclassified-source-column",
+            `${label} reads public.${table}.${d.attname}`,
+          ),
+        );
+      if (isDenied(table, d.attname))
+        out.push(
+          v("denied-column", `${label} reads public.${table}.${d.attname}`),
+        );
     }
   }
 
   for (const view of views)
     await walk(view.oid, `agent_ro.${view.relname}`, new Set());
+  // A classified column no view reads is a grant to the view owner with no use.
+  for (const [table, cols] of Object.entries(sources))
+    for (const col of Object.keys(cols))
+      if (!read.has(`${table}.${col}`))
+        out.push(v("unread-source-column", `public.${table}.${col}`));
+  return out;
+}
+
+/**
+ * The view owner `agent_ro_owner`: a view is checked with its owner's
+ * privileges, so the owner's grants are the second wall behind the views. It
+ * is a NOLOGIN role with no attribute and no membership either way, owns the
+ * `agent_ro` views only and holds `SELECT` on exactly the classified source
+ * columns — no table-level grant, no other privilege, no `CREATE`.
+ */
+export async function checkOwner(
+  c: pg.ClientBase,
+  sources: Sources,
+): Promise<string[]> {
+  const out: string[] = [];
+  const { rows: role } = await c.query<Record<string, unknown>>(
+    `SELECT rolcanlogin, rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls
+       FROM pg_roles WHERE rolname = 'agent_ro_owner'`,
+  );
+  if (role.length !== 1)
+    return [v("owner-attribute", "role agent_ro_owner does not exist")];
+  for (const [attr, value] of Object.entries(role[0]!))
+    if (value !== false)
+      out.push(v("owner-attribute", `${attr} = ${String(value)}`));
+
+  // Either way: a role the owner is in widens what its views read; a role in
+  // the owner reads the source columns. A creator's own ADMIN-only membership
+  // (Postgres 16+ `CREATEROLE`, no INHERIT, no SET) carries no privilege.
+  const { rows: members } = await c.query<{ member: string; granted: string }>(
+    `SELECT m.member::regrole::text AS member, m.roleid::regrole::text AS granted
+       FROM pg_auth_members m
+      WHERE (m.member = 'agent_ro_owner'::regrole OR m.roleid = 'agent_ro_owner'::regrole)
+        AND (m.inherit_option OR m.set_option)`,
+  );
+  for (const m of members)
+    out.push(v("owner-membership", `${m.member} is a member of ${m.granted}`));
+
+  const { rows: owned } = await c.query<{ what: string }>(
+    `SELECT 'relation ' || n.nspname || '.' || cl.relname AS what
+       FROM pg_class cl JOIN pg_namespace n ON n.oid = cl.relnamespace
+      WHERE cl.relowner = 'agent_ro_owner'::regrole
+        AND NOT (n.nspname = 'agent_ro' AND cl.relkind = 'v')
+     UNION ALL
+     SELECT 'function ' || p.oid::regprocedure::text FROM pg_proc p
+      WHERE p.proowner = 'agent_ro_owner'::regrole
+     UNION ALL
+     SELECT 'schema ' || n.nspname FROM pg_namespace n
+      WHERE n.nspowner = 'agent_ro_owner'::regrole
+     UNION ALL
+     SELECT 'type ' || t.typname FROM pg_type t
+      WHERE t.typowner = 'agent_ro_owner'::regrole AND t.typrelid = 0 AND t.typelem = 0`,
+  );
+  for (const o of owned) out.push(v("owner-object", o.what));
+
+  // Explicit grants on relations it does not own: column SELECT only, on
+  // exactly the classified source columns.
+  const { rows: tableAcl } = await c.query<{ rel: string; priv: string }>(
+    `SELECT n.nspname || '.' || cl.relname AS rel, x.privilege_type AS priv
+       FROM pg_class cl JOIN pg_namespace n ON n.oid = cl.relnamespace,
+            aclexplode(cl.relacl) x
+      WHERE x.grantee = 'agent_ro_owner'::regrole
+        AND cl.relowner <> 'agent_ro_owner'::regrole`,
+  );
+  for (const t of tableAcl)
+    out.push(v("owner-grant", `table-level ${t.priv} on ${t.rel}`));
+  const { rows: colAcl } = await c.query<{
+    nspname: string;
+    relname: string;
+    attname: string;
+    priv: string;
+  }>(
+    `SELECT n.nspname, cl.relname, a.attname, x.privilege_type AS priv
+       FROM pg_attribute a
+       JOIN pg_class cl ON cl.oid = a.attrelid
+       JOIN pg_namespace n ON n.oid = cl.relnamespace,
+            aclexplode(a.attacl) x
+      WHERE x.grantee = 'agent_ro_owner'::regrole AND a.attnum > 0 AND NOT a.attisdropped`,
+  );
+  const granted = new Set<string>();
+  for (const g of colAcl) {
+    if (
+      g.priv === "SELECT" &&
+      g.nspname === "public" &&
+      sources[g.relname]?.[g.attname] !== undefined
+    )
+      granted.add(`${g.relname}.${g.attname}`);
+    else
+      out.push(
+        v(
+          "owner-grant",
+          `${g.priv} (${g.attname}) on ${g.nspname}.${g.relname}`,
+        ),
+      );
+  }
+  for (const [table, cols] of Object.entries(sources))
+    for (const col of Object.keys(cols))
+      if (!granted.has(`${table}.${col}`))
+        out.push(v("owner-grant", `no SELECT (${col}) on public.${table}`));
+
+  const { rows: creates } = await c.query<{ what: string }>(
+    `SELECT 'schema ' || n.nspname AS what FROM pg_namespace n
+      WHERE has_schema_privilege('agent_ro_owner', n.oid, 'CREATE')
+     UNION ALL
+     SELECT 'database ' || d.datname FROM pg_database d
+      WHERE has_database_privilege('agent_ro_owner', d.oid, 'CREATE')`,
+  );
+  for (const w of creates) out.push(v("owner-grant", `CREATE on ${w.what}`));
   return out;
 }
 
@@ -431,13 +622,15 @@ export async function checkPrivileges(c: pg.ClientBase): Promise<string[]> {
 export async function checkAll(
   c: pg.ClientBase,
   manifest: Manifest,
+  sources: Sources,
   denied: Denied,
   classes: readonly string[],
 ): Promise<string[]> {
   return [
     ...(await checkManifest(c, manifest, classes)),
-    ...(await checkDependencies(c, denied)),
+    ...(await checkDependencies(c, denied, sources, classes)),
     ...(await checkObjects(c)),
     ...(await checkPrivileges(c)),
+    ...(await checkOwner(c, sources)),
   ];
 }

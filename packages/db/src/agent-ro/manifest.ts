@@ -13,6 +13,12 @@
  * as reading every column of its table) or a non-built-in function, and when
  * the role's effective privileges reach past these views.
  *
+ * Complete by construction: every source column of `public` that a view reads
+ * must be classified in `AGENT_RO_SOURCE_COLUMNS` — a column outside it fails
+ * the e2e whatever its name or type, so a new schema column is denied until a
+ * reviewed PR classifies it. The view owner `agent_ro_owner` holds `SELECT` on
+ * exactly those columns and nothing else. The denied list is a second net.
+ *
  * Never in a view: names, a full or masked e-mail or phone, free-text bodies,
  * professional identifying fields (specialty, workplace, region, experience),
  * payment data, tokens, codes, secrets. A `text` column never fits any class —
@@ -124,10 +130,102 @@ export const AGENT_RO_VIEWS = {
 } as const satisfies AgentRoViewManifest;
 
 /**
+ * Every source column of the schema `public` an `agent_ro` view may read, by
+ * table, with the class of what the view exposes from it. A view that reads a
+ * column absent here fails the e2e (`unclassified-source-column`); a column
+ * listed here and read by no view fails it too, and the migration grants
+ * `agent_ro_owner` `SELECT` on exactly these columns. A source column's
+ * Postgres type must fit its class like a view column's, except that a
+ * `text-shape` source may be the free text itself (the view exposes its
+ * shape only). Written out independently of `AGENT_RO_VIEWS`: a view column
+ * name never classifies a source column.
+ */
+export const AGENT_RO_SOURCE_COLUMNS = {
+  users: {
+    id: "internal-id",
+    email_verified: "boolean",
+    phone_verified: "boolean",
+    record_status: "enum",
+    deactivated_at: "timestamp",
+    deleted_at: "timestamp",
+    created_at: "timestamp",
+    updated_at: "timestamp",
+  },
+  events: {
+    id: "internal-id",
+    kind_id: "internal-id",
+    state: "enum",
+    origin: "enum",
+    participation_format: "enum",
+    audience: "enum",
+    starts_at: "timestamp",
+    duration_min: "number",
+    seats_left: "number",
+    hide_sign_up_count: "boolean",
+    show_presence_count: "boolean",
+    version: "number",
+    live_at: "timestamp",
+    recording_expected_by: "timestamp",
+    record_status: "enum",
+    deleted_at: "timestamp",
+    created_at: "timestamp",
+    updated_at: "timestamp",
+  },
+  stream_config: {
+    event_id: "internal-id",
+    provider: "enum",
+    record_status: "enum",
+    deleted_at: "timestamp",
+  },
+  event_recordings: {
+    id: "internal-id",
+    event_id: "internal-id",
+    kind: "enum",
+    provider: "enum",
+    duration_sec: "number",
+    status: "enum",
+    first_published_at: "timestamp",
+    deleted_at: "timestamp",
+    version: "number",
+    created_at: "timestamp",
+    updated_at: "timestamp",
+  },
+  event_role_grants: {
+    id: "internal-id",
+    user_id: "internal-id",
+    event_id: "internal-id",
+    created_at: "timestamp",
+  },
+  registrations: {
+    id: "internal-id",
+    user_id: "internal-id",
+    event_id: "internal-id",
+    registered_at: "timestamp",
+    confirmation_mail_status: "enum",
+    confirmation_mail_at: "timestamp",
+    account_created_by_intake: "boolean",
+    record_status: "enum",
+    deleted_at: "timestamp",
+  },
+  registration_attendance: {
+    registration_id: "internal-id",
+    day: "timestamp",
+    present: "boolean",
+  },
+  presence_beats: {
+    id: "internal-id",
+    user_id: "internal-id",
+    event_id: "internal-id",
+    beat_at: "timestamp",
+  },
+} as const satisfies AgentRoViewManifest;
+
+/**
  * Denied source columns of the schema `public`, by table: no `agent_ro` view
  * may read them, directly or through a whole-row reference. `"all"` denies
  * every column of a table whose rows are personal, free-text or secret as a
- * whole.
+ * whole. A second net behind `AGENT_RO_SOURCE_COLUMNS`: a denied column is
+ * refused even if it were classified there.
  */
 export const AGENT_RO_DENIED_SOURCE_COLUMNS: Readonly<
   Record<string, readonly string[] | "all">

@@ -135,6 +135,7 @@ export {
 } from "./learning-volume.js";
 export {
   buildGoldenLearningPathVolume,
+  GOLDEN_FORMAT_COURSE,
   GOLDEN_FORMAT_LESSON_TITLE,
   GOLDEN_LEARNING_PATH_COURSES,
   GOLDEN_LEARNING_PATH_SCHOOL,

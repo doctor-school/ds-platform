@@ -31,6 +31,10 @@ import type {
   learningSteps,
   learningTests,
 } from "../../schema/learning.js";
+import {
+  goldenQuestionImageKey,
+  type GoldenFeedImageName,
+} from "./feed-volume.js";
 import { golden, goldenUuid, GOLDEN_GROUP } from "./ids.js";
 import {
   goldenCourseMemoPdf,
@@ -48,6 +52,16 @@ import {
 export const GOLDEN_LEARNING_PATH_SCHOOL = Object.freeze({
   id: goldenUuid(GOLDEN_GROUP.learningSchools, GOLDEN_VOLUME_ORDINAL_BASE + 5),
   slug: "golden-school-clinical-cardiology",
+});
+
+/**
+ * 024 EARS-32/34 (#4272) — the short course of the same school whose one lesson
+ * (`GOLDEN_FORMAT_LESSON_TITLE`) holds a question of every format. Not a long
+ * path: no seeded result walks it, so every doctor opens its test fresh.
+ */
+export const GOLDEN_FORMAT_COURSE = Object.freeze({
+  id: goldenUuid(GOLDEN_GROUP.learningCourses, 5003),
+  slug: "golden-course-question-formats",
 });
 
 /** The two long courses: the canvas switches «дюжина модулей» and 30. */
@@ -285,104 +299,217 @@ export function buildGoldenLearningPathVolume(
           });
         });
       }
-      if (c === GOLDEN_FORMAT_COURSE && m === course.modules - 1) {
-        // The format lesson after the module's other lessons (ordinal l = their
-        // count): one exit test of the format questions.
-        const lessonOrdinal =
-          moduleOrdinal * 10 + goldenLearningPathLessonCount(m) + 1;
-        const lessonId = goldenUuid(
-          GOLDEN_GROUP.learningLessons,
-          lessonOrdinal,
-        );
-        out.learningLessons.push({
-          id: lessonId,
-          moduleId,
-          projectId,
-          position: goldenLearningPathLessonCount(m) + 1,
-          title: GOLDEN_FORMAT_LESSON_TITLE,
-          description: "",
-          teaser: "",
-          state: "published",
-          ...stamps,
-        });
-        const stepOrdinal = lessonOrdinal * 10 + 1;
-        const testId = goldenUuid(GOLDEN_GROUP.learningSteps, stepOrdinal);
-        out.learningSteps.push({
-          id: testId,
-          lessonId,
-          position: 1,
-          type: "test",
-          title: "Итоговый тест урока",
-          durationMin: 3,
-          payload: { kind: "exit" },
-          ...stamps,
-        });
-        out.learningTests.push({ stepId: testId, kind: "exit", ...stamps });
-        GOLDEN_FORMAT_QUESTIONS.forEach((q, qi) => {
-          const questionOrdinal = stepOrdinal * 10 + qi + 1;
-          const questionId = goldenUuid(
-            GOLDEN_GROUP.learningQuestions,
-            questionOrdinal,
-          );
-          out.learningQuestions.push({
-            id: questionId,
-            testId,
-            position: qi + 1,
-            format: q.format,
-            text: q.text,
-            correctiveText: null,
-            createdAt: created,
-          });
-          if (q.format === "order")
-            q.items.forEach((text, ii) =>
-              out.learningQuestionItems.push({
-                id: goldenUuid(
-                  GOLDEN_GROUP.learningQuestionItems,
-                  questionOrdinal * 10 + ii + 1,
-                ),
-                questionId,
-                position: ii + 1,
-                text,
-                createdAt: created,
-              }),
-            );
-          else
-            q.pairs.forEach(([leftText, rightText], pi) =>
-              out.learningQuestionPairs.push({
-                id: goldenUuid(
-                  GOLDEN_GROUP.learningQuestionPairs,
-                  questionOrdinal * 10 + pi + 1,
-                ),
-                questionId,
-                position: pi + 1,
-                leftText,
-                rightText,
-                createdAt: created,
-              }),
-            );
-        });
-      }
     }
   });
+
+  // 024 EARS-32/34 (#4272) — the format course: one module, one lesson, its
+  // exit test the course's only step, so a fresh doctor opens it at once.
+  {
+    const course = GOLDEN_FORMAT_COURSE;
+    const courseOrdinal = 5001 + GOLDEN_LEARNING_PATH_COURSES.length;
+    out.learningCourses.push({
+      id: course.id,
+      schoolId: GOLDEN_LEARNING_PATH_SCHOOL.id,
+      projectId,
+      slug: course.slug,
+      title: "Форматы тестовых вопросов",
+      state: "published",
+      description:
+        "Короткий курс из одного урока: итоговый тест с вопросами всех шести форматов — выбор ответа, несколько ответов, утверждение, порядок, соответствие и вопрос по изображению.",
+      academicHours: 1,
+      documentKind: "certificate-nmo",
+      documentPrerequisites:
+        "Действующее свидетельство об аккредитации специалиста",
+      partnerOrganisationId: null,
+      position: GOLDEN_LEARNING_PATH_COURSES.length + 1,
+      firstPublishedAt: created,
+      ...stamps,
+    });
+    out.ownLayerCourseIds.push(course.id);
+    const moduleOrdinal = courseOrdinal * 100 + 1;
+    const moduleId = goldenUuid(GOLDEN_GROUP.learningModules, moduleOrdinal);
+    out.learningModules.push({
+      id: moduleId,
+      courseId: course.id,
+      position: 1,
+      title: "Тестовые вопросы",
+      ...stamps,
+    });
+    const lessonOrdinal = moduleOrdinal * 10 + 1;
+    const lessonId = goldenUuid(GOLDEN_GROUP.learningLessons, lessonOrdinal);
+    out.learningLessons.push({
+      id: lessonId,
+      moduleId,
+      projectId,
+      position: 1,
+      title: GOLDEN_FORMAT_LESSON_TITLE,
+      description: "",
+      teaser: "",
+      state: "published",
+      ...stamps,
+    });
+    const stepOrdinal = lessonOrdinal * 10 + 1;
+    const testId = goldenUuid(GOLDEN_GROUP.learningSteps, stepOrdinal);
+    out.learningSteps.push({
+      id: testId,
+      lessonId,
+      position: 1,
+      type: "test",
+      title: "Итоговый тест урока",
+      durationMin: 3,
+      payload: { kind: "exit" },
+      ...stamps,
+    });
+    out.learningTests.push({ stepId: testId, kind: "exit", ...stamps });
+    GOLDEN_FORMAT_QUESTIONS.forEach((q, qi) => {
+      const questionOrdinal = stepOrdinal * 10 + qi + 1;
+      const questionId = goldenUuid(
+        GOLDEN_GROUP.learningQuestions,
+        questionOrdinal,
+      );
+      out.learningQuestions.push({
+        id: questionId,
+        testId,
+        position: qi + 1,
+        format: q.format,
+        text: q.text,
+        statementTrue: q.format === "statement" ? q.statementTrue : null,
+        mediaRef:
+          q.format === "image-choice"
+            ? goldenQuestionImageKey(questionId, q.image)
+            : null,
+        mediaAlt: q.format === "image-choice" ? q.alt : null,
+        correctiveText: q.explanation,
+        createdAt: created,
+      });
+      if (
+        q.format === "choice" ||
+        q.format === "multi" ||
+        q.format === "image-choice"
+      )
+        q.options.forEach((o, oi) =>
+          out.learningOptions.push({
+            id: goldenUuid(
+              GOLDEN_GROUP.learningOptions,
+              questionOrdinal * 10 + oi + 1,
+            ),
+            questionId,
+            position: oi + 1,
+            text: o.text,
+            correct: o.correct,
+            createdAt: created,
+          }),
+        );
+      else if (q.format === "order")
+        q.items.forEach((text, ii) =>
+          out.learningQuestionItems.push({
+            id: goldenUuid(
+              GOLDEN_GROUP.learningQuestionItems,
+              questionOrdinal * 10 + ii + 1,
+            ),
+            questionId,
+            position: ii + 1,
+            text,
+            createdAt: created,
+          }),
+        );
+      else if (q.format === "match")
+        q.pairs.forEach(([leftText, rightText], pi) =>
+          out.learningQuestionPairs.push({
+            id: goldenUuid(
+              GOLDEN_GROUP.learningQuestionPairs,
+              questionOrdinal * 10 + pi + 1,
+            ),
+            questionId,
+            position: pi + 1,
+            leftText,
+            rightText,
+            createdAt: created,
+          }),
+        );
+    });
+  }
   return out;
 }
 
 /**
- * 024 EARS-32/34 (#4272) — the `order` and `match` questions live in ONE
- * published lesson closing the 30-module course's last module: the doctor
- * storefront renders every format (024 EARS-34), so a doctor walking the long
- * path meets them in the exit test, and staff author them in the admin.
+ * 024 EARS-32/34 (#4272) — one question of each of the six formats, each with
+ * its explanation, in the one published lesson of `GOLDEN_FORMAT_COURSE`: its
+ * exit test is the course's first and only step, so a fresh doctor opens it
+ * with no step before it under any order rule. Staff author the same rows in
+ * the admin. The `image-choice` image is a committed golden picture
+ * (`media/feed/photo-1.webp`, an эфир card) stored under the admin upload's key
+ * (`goldenQuestionImageKey`), so the media plan uploads it like a feed image.
  */
-const GOLDEN_FORMAT_COURSE = 1;
 export const GOLDEN_FORMAT_LESSON_TITLE = "Форматы вопросов";
+interface GoldenFormatOption {
+  text: string;
+  correct: boolean;
+}
 const GOLDEN_FORMAT_QUESTIONS: readonly (
-  | { format: "order"; text: string; items: readonly string[] }
+  | {
+      format: "choice" | "multi";
+      text: string;
+      options: readonly GoldenFormatOption[];
+      explanation: string;
+    }
+  | {
+      format: "statement";
+      text: string;
+      statementTrue: boolean;
+      explanation: string;
+    }
+  | {
+      format: "order";
+      text: string;
+      items: readonly string[];
+      explanation: string;
+    }
   | {
       format: "match";
       text: string;
       pairs: readonly (readonly [string, string])[];
+      explanation: string;
+    }
+  | {
+      format: "image-choice";
+      text: string;
+      image: GoldenFeedImageName;
+      alt: string;
+      options: readonly GoldenFormatOption[];
+      explanation: string;
     }
 )[] = [
+  {
+    format: "choice",
+    text: "Какой класс препаратов относится к основным для стартовой терапии артериальной гипертензии?",
+    options: [
+      { text: "Ингибиторы АПФ", correct: true },
+      { text: "Альфа-адреноблокаторы", correct: false },
+      { text: "Препараты центрального действия", correct: false },
+    ],
+    explanation:
+      "Ингибиторы АПФ входят в основные классы стартовой терапии; альфа-адреноблокаторы и препараты центрального действия остаются резервом.",
+  },
+  {
+    format: "multi",
+    text: "Какие факторы сердечно-сосудистого риска можно скорректировать?",
+    options: [
+      { text: "Курение", correct: true },
+      { text: "Дислипидемия", correct: true },
+      { text: "Возраст", correct: false },
+      { text: "Мужской пол", correct: false },
+    ],
+    explanation:
+      "Курение и дислипидемию можно скорректировать; возраст и пол — немодифицируемые факторы.",
+  },
+  {
+    format: "statement",
+    text: "Бета-адреноблокаторы снижают частоту сердечных сокращений.",
+    statementTrue: true,
+    explanation:
+      "Блокада бета-1-рецепторов синусового узла уменьшает ЧСС — на этом основан их антиангинальный эффект.",
+  },
   {
     format: "order",
     text: "Расставьте действия при остановке кровообращения по порядку",
@@ -392,6 +519,8 @@ const GOLDEN_FORMAT_QUESTIONS: readonly (
       "Вызвать помощь",
       "Начать компрессии грудной клетки",
     ],
+    explanation:
+      "Сначала безопасность спасающего, затем оценка пострадавшего, вызов помощи и без промедления — компрессии.",
   },
   {
     format: "match",
@@ -401,5 +530,20 @@ const GOLDEN_FORMAT_QUESTIONS: readonly (
       ["Амлодипин", "Блокатор кальциевых каналов"],
       ["Периндоприл", "Ингибитор АПФ"],
     ],
+    explanation:
+      "Бисопролол — кардиоселективный бета-адреноблокатор, амлодипин — дигидропиридиновый блокатор кальциевых каналов, периндоприл — ингибитор АПФ.",
+  },
+  {
+    format: "image-choice",
+    text: "Какой теме посвящён эфир на карточке?",
+    image: "photo-1",
+    alt: "Карточка эфира «Сердечная недостаточность: ранняя диагностика» на синем фоне",
+    options: [
+      { text: "Сердечная недостаточность", correct: true },
+      { text: "Фибрилляция предсердий", correct: false },
+      { text: "Артериальная гипертензия", correct: false },
+    ],
+    explanation:
+      "На карточке — эфир «Сердечная недостаточность: ранняя диагностика».",
   },
 ];

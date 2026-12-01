@@ -37,8 +37,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = resolve(here, "../../infra/deploy/bin/ds-deploy-entrypoint");
 const READ_ENTRYPOINT = resolve(here, "../../infra/deploy/bin/ds-read-entrypoint");
 const DS_RELEASE = resolve(here, "../../infra/deploy/bin/ds-release");
-// #4400: the data box's tree-owned pg_hba.conf and agent_ro boundary SQL.
-const PG_TREE_DIR = resolve(here, "../../infra/deploy/compose/data-prod/postgres");
+// #4400: the data box's tree-owned pg_hba.conf and agent_ro boundary SQL — outside
+// postgres/, whose files are the hashed image source (postgres-source-pin.test.mjs).
+const PG_TREE_DIR = resolve(here, "../../infra/deploy/compose/data-prod/pg-boundary");
+const PG_IMAGE_DIR = resolve(here, "../../infra/deploy/compose/data-prod/postgres");
 // #4298: backup-info's in-sidecar read of the offsite repos, as the entrypoint holds it.
 const OFFSITE_INFO_SH =
   readFileSync(ENTRYPOINT, "utf8").match(/^OFFSITE_INFO_SH='([^']*)'$/m)?.[1] ?? "OFFSITE_INFO_SH missing";
@@ -89,7 +91,7 @@ describe("4400: the tree-owned pg_hba.conf of ds-data-prod", () => {
   });
 
   it("4400: postgresql.conf's hba_file is the PGDATA path converge installs to", () => {
-    const conf = readFileSync(join(PG_TREE_DIR, "postgresql.conf"), "utf8");
+    const conf = readFileSync(join(PG_IMAGE_DIR, "postgresql.conf"), "utf8");
     assert.match(conf, /^hba_file = '\/var\/lib\/postgresql\/data\/pg_hba\.conf'/m);
     assert.match(readFileSync(ENTRYPOINT, "utf8"), /^PG_HBA_LIVE=\/var\/lib\/postgresql\/data\/pg_hba\.conf$/m);
   });
@@ -1105,7 +1107,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     gzipSync(tarArchive([{ name: "ds-platform/", type: "5" }, ...entries]));
   // #4400: the tree's pg_hba.conf and agent-ro-boundary.sql, as ship leaves them.
   const shipPgBoundary = () => {
-    const to = join(tree(), "infra/deploy/compose/data-prod/postgres");
+    const to = join(tree(), "infra/deploy/compose/data-prod/pg-boundary");
     mkdirSync(to, { recursive: true });
     for (const f of ["pg_hba.conf", "agent-ro-boundary.sql"]) copyFileSync(join(PG_TREE_DIR, f), join(to, f));
   };
@@ -1502,7 +1504,9 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     }
     shipPgBoundary();
   };
-  const boundaryDocker = ({ live = IMAGE_DEFAULT_HBA, errors = "0" } = {}) => {
+  // ps: "running" (postgres up), "stopped" (no running container), "fail" (compose errors).
+  // restore: false makes the in-container put-back of pg_hba.conf.prev fail.
+  const boundaryDocker = ({ live = IMAGE_DEFAULT_HBA, errors = "0", ps = "running", restore = true } = {}) => {
     writeFileSync(join(dir, "live-hba"), live);
     writeFileSync(
       join(stubs, "docker"),
@@ -1510,10 +1514,12 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         "#!/usr/bin/env bash",
         'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
         'case "$*" in',
-        '  "compose ps -q --status running postgres") echo pgid ;;',
+        `  "compose ps -q --status running postgres") ${
+          { running: "echo pgid", stopped: ":", fail: 'echo "no configuration file provided" >&2; exit 14' }[ps]
+        } ;;`,
         '  "compose exec -T postgres cat /var/lib/postgresql/data/pg_hba.conf") cat "$STUB_DIR/live-hba" ;;',
         '  "compose exec -T postgres sh -ec "*"cat > "*) cat > "$STUB_DIR/installed-hba" ;;',
-        '  "compose exec -T postgres sh -ec "*) echo restored >> "$STUB_DIR/restore.log" ;;',
+        `  "compose exec -T postgres sh -ec "*) ${restore ? 'echo restored >> "$STUB_DIR/restore.log"' : "exit 1"} ;;`,
         `  *pg_hba_file_rules*) echo ${errors} ;;`,
         '  *pg_reload_conf*) echo reload >> "$STUB_DIR/reload.log"; echo t ;;',
         '  *"ALTER ROLE agent_ro"*) printf "%s" "${@: -1}" > "$STUB_DIR/boundary.sql" ;;',
@@ -1584,6 +1590,45 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(read("restore.log"), "restored\n");
     assert.equal(read("reload.log"), "");
     assert.equal(read("boundary.sql"), "");
+  });
+
+  it("4400: a pg_hba.conf whose put-back fails says the bad file is still in place", () => {
+    convergeTree();
+    boundaryDocker({ errors: "2", restore: false });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /does not parse \(2\); putting the previous one back failed, the new file is still in place; nothing reloaded/);
+    assert.equal(read("reload.log"), "");
+  });
+
+  it("4400: a pg_hba_file_rules read with no answer refuses as an unchecked file, not an unparsable one", () => {
+    convergeTree();
+    boundaryDocker({ errors: "" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /could not be checked \(postgres gave no answer\); the previous one is back, nothing reloaded/);
+    assert.equal(read("reload.log"), "");
+  });
+
+  it("4400: a postgres that is not running is left to the next converge; converge goes on to harden-ssh", () => {
+    convergeTree();
+    boundaryDocker({ ps: "stopped" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /pg boundary: postgres is not running; the next converge applies pg_hba\.conf and agent_ro$/m);
+    assert.doesNotMatch(log("docker"), /exec/);
+    assert.equal(log("harden"), "harden-ssh-called --role data --from-release\n");
+  });
+
+  it("4400: a failing `docker compose ps` refuses the converge — never read as «not running»", () => {
+    convergeTree();
+    boundaryDocker({ ps: "fail" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /pg boundary: docker compose ps failed \(exit 14\); the boundary state is unknown, converge refuses/);
+    assert.doesNotMatch(r.stdout, /postgres is not running/);
+    assert.doesNotMatch(log("docker"), /exec/);
+    assert.equal(log("harden"), "", "harden-ssh does not run after a failed boundary");
   });
 
   it("4400: on a fixture cluster agent_ro reaches only ds_prod over the local socket, only with the marker; ds keeps every path", { skip: !PG_BIN && !process.env.CI && "needs PostgreSQL server binaries" }, () => {

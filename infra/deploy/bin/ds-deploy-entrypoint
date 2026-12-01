@@ -1374,11 +1374,18 @@ PG_HBA_RESTORE="f=$PG_HBA_LIVE; mv \"\$f.prev\" \"\$f\""
 # The effective lines of a pg_hba file, single-spaced; `baseline` drops agent_ro's.
 hba_lines() { awk -v only="${1-}" '{ sub(/#.*/, "") } NF { $1 = $1; if (!(only == "baseline" && $3 == "agent_ro")) print }'; }
 pg_boundary() {
-  local hba="$DATA_COMPOSE/postgres/pg_hba.conf" sql="$DATA_COMPOSE/postgres/agent-ro-boundary.sql"
-  local live login errors
+  local hba="$DATA_COMPOSE/pg-boundary/pg_hba.conf" sql="$DATA_COMPOSE/pg-boundary/agent-ro-boundary.sql"
+  local live login errors running rc=0
   sudo test -f "$hba" && sudo test -f "$sql" || refuse "the shipped tree has no pg_hba.conf / agent-ro-boundary.sql (ship first)"
   cd "$DATA_COMPOSE"
-  if [[ -z $(sudo docker compose ps -q --status running postgres </dev/null) ]]; then
+  # A failing ps is not «not running»: Rollback (1) relies on the next converge
+  # setting NOLOGIN, so an unknown state refuses instead of skipping.
+  running=$(sudo docker compose ps -q --status running postgres </dev/null) || rc=$?
+  if ((rc != 0)); then
+    printf '%s: pg boundary: docker compose ps failed (exit %s); the boundary state is unknown, converge refuses\n' "$TAG" "$rc" >&2
+    exit 1
+  fi
+  if [[ -z $running ]]; then
     printf '%s: pg boundary: postgres is not running; the next converge applies pg_hba.conf and agent_ro\n' "$TAG"
     return 0
   fi
@@ -1395,8 +1402,11 @@ pg_boundary() {
   errors=$(sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c \
     "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL" </dev/null) || errors=
   if [[ $errors != 0 ]]; then
-    sudo docker compose exec -T postgres sh -ec "$PG_HBA_RESTORE" </dev/null || true
-    printf '%s: pg boundary: the installed pg_hba.conf does not parse (%s); the previous one is back, nothing reloaded\n' "$TAG" "${errors:-no answer}" >&2
+    local why="does not parse ($errors)" back="the previous one is back,"
+    [[ -n $errors ]] || why="could not be checked (postgres gave no answer)"
+    sudo docker compose exec -T postgres sh -ec "$PG_HBA_RESTORE" </dev/null ||
+      back="putting the previous one back failed, the new file is still in place;"
+    printf '%s: pg boundary: the installed pg_hba.conf %s; %s nothing reloaded\n' "$TAG" "$why" "$back" >&2
     exit 1
   fi
   sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c "SELECT pg_reload_conf()" </dev/null >/dev/null ||

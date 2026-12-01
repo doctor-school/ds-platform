@@ -276,7 +276,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
         });
       });
 
-      // Only where a zitadel database exists (the dev stand; CI fixtures have none).
+      // Only where a zitadel database exists: the dev stand, and the api-e2e CI
+      // cluster, where Zitadel creates it and the job applies agent-ro-boundary.sql.
       it("CONNECT on zitadel through PUBLIC (the boundary revoke undone)", async () => {
         await inRollback(async (c) => {
           const { rowCount } = await c.query(

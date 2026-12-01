@@ -499,7 +499,7 @@ function cmdRollback(name) {
 // the same two files with LOGIN — the stand cannot drift from the box. Its only
 // difference: agent_ro's databases are the stand's (ds_dev and the branch DBs of
 // branchDbName), not ds_prod.
-const DATA_PROD_PG = join(REPO_ROOT, "infra/deploy/compose/data-prod/postgres");
+const DATA_PROD_PG = join(REPO_ROOT, "infra/deploy/compose/data-prod/pg-boundary");
 const AGENT_RO_BOUNDARY_SQL = join(DATA_PROD_PG, "agent-ro-boundary.sql");
 const PROD_AGENT_RO_DB = "/^(?!ds_prod$)";
 const STAND_AGENT_RO_DB = "/^(?!ds_dev(_[a-z0-9_]+)?$)";

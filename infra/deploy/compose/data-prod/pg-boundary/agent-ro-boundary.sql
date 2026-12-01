@@ -7,7 +7,7 @@
 --
 -- zitadel: no PUBLIC CONNECT, so `agent_ro` cannot open it even if a pg_hba line
 -- drifts; zitadel's own role `ds` keeps an explicit grant. Only where the
--- database exists (CI fixture clusters have none).
+-- database exists (a cluster without Zitadel skips it).
 -- agent_ro: created NOLOGIN by migration 0082; until that migration has run on
 -- this cluster there is no role to alter. NOLOGIN also ends its open sessions.
 DO $boundary$

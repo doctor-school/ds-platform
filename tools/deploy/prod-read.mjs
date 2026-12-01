@@ -5,8 +5,8 @@
 //
 // Operator (workstation):
 //   pnpm prod:read <run-id>               download + decrypt one run's artifact (a
-//                                         release-journal (#4067) or host-state (#4144)
-//                                         answer is also printed)
+//                                         release-journal (#4067), host-state (#4144) or
+//                                         repo2-tunnel-drill (#4413) answer is also printed)
 //   pnpm prod:case <name>                a support case read (#4330): the person reference
 //                                         on the prompt or stdin (#4342: never argv), encrypt
 //                                         it, dispatch, wait, decrypt, print
@@ -18,7 +18,7 @@
 //   pnpm prod:read-key                    the owner's step: the read ssh key pair
 //   pnpm prod:read-result-key [--rotate]  the lead's step: the result key pair
 // Runner (prod-observe.yml, node builtins only):
-//   node tools/deploy/prod-read.mjs check-inputs <stdin-file>       env VERB NAME PARAMS SHA
+//   node tools/deploy/prod-read.mjs check-inputs <stdin-file>       env VERB NAME PARAMS SHA REPO
 //   node tools/deploy/prod-read.mjs check-capabilities <verb>       stdin the capabilities answer
 //   node tools/deploy/prod-read.mjs status <verb> <rc> <cms> <stderr>
 //   node tools/deploy/prod-read.mjs state <stderr>                  a rehearsal's state word (#3648)
@@ -54,6 +54,7 @@ import {
   resultKey,
   stateWord,
   statusLine,
+  tunnelDrillLines,
 } from "./lib/prod-read.mjs";
 import {
   catalogueDrift,
@@ -125,6 +126,9 @@ function main(argv) {
       // #4144: both boxes' host state, likewise.
       if (answer.verb === "host-state")
         for (const line of hostStateLines(answer)) console.log(line);
+      // #4413: the tunnel drill's timeline and verdict, likewise.
+      if (answer.verb === "repo2-tunnel-drill")
+        for (const line of tunnelDrillLines(answer)) console.log(line);
       // #4330: a support case answer, likewise.
       if (answer.verb === "case") for (const line of caseLines(answer)) console.log(line);
       // #4401: a sql answer, likewise.
@@ -219,6 +223,7 @@ function main(argv) {
         params: env.PARAMS ?? "",
         sha: env.SHA ?? "",
         runId: env.GITHUB_RUN_ID ?? "",
+        repo: env.REPO ?? "",
       });
       if (!r.ok) {
         console.log(`::error::prod-observe: bad inputs: ${r.error}`);

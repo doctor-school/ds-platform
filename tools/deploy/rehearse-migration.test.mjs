@@ -135,7 +135,7 @@ describe("3648: the harness's pure functions", { skip: SKIP }, () => {
   });
   it("the latest backup of `pgbackrest info --output=json` and the report shape", () => {
     const info = [{ name: "ds", backup: [{ label: "old", timestamp: { stop: 0 }, info: { size: 1 } }, { label: "new", timestamp: { stop: 1793350023 }, info: { size: 42 } }] }];
-    assert.deepEqual(call("latest_backup", info), [{ label: "new", stopAt: "2026-10-30T08:47:03Z" }, 42]);
+    assert.deepEqual(call("latest_backup", info), [{ label: "new", stopAt: "2026-10-30T08:47:03Z", walStart: null }, 42]);
     assert.deepEqual(call("latest_backup", []), { stop: 1, reason: "the read failed" });
   });
 });
@@ -307,7 +307,8 @@ describe("3648: the rehearsal verbs end to end on a test root", { skip: SKIP }, 
     const plan = JSON.parse(readFileSync(join(scratchDir(), SHA12, "plan.json"), "utf8"));
     assert.equal(plan.newest, 1000);
     assert.deepEqual(plan.pending.map((p) => p.tag), ["0001_users", "0002_index"]);
-    assert.deepEqual(plan.backup, { label: "20261105-000000F_20261105-090000I", stopAt: "2026-10-30T08:47:03Z" });
+    assert.deepEqual(plan.backup, { label: "20261105-000000F_20261105-090000I", stopAt: "2026-10-30T08:47:03Z", walStart: "000000010000000A00000040" });
+    assert.equal(plan.repo, 1);
   });
 
   it("start --restore-only with nothing pending skips the short-circuit, checks the headroom and starts the unit", () => {
@@ -433,7 +434,7 @@ describe("3648: the rehearsal verbs end to end on a test root", { skip: SKIP }, 
     const r = harness(["run", SHA]);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const report = reportOf();
-    assert.deepEqual(Object.keys(report), ["verb", "sha", "backup", "recoveredTo", "pending", "migrations", "catalogueAfter", "state", "reason", "restoreOnly", "headroom", "copyExit"]);
+    assert.deepEqual(Object.keys(report), ["verb", "sha", "backup", "recoveredTo", "pending", "migrations", "catalogueAfter", "state", "reason", "restoreOnly", "headroom", "copyExit", "repo", "wal"]);
     assert.equal(report.copyExit, null);
     assert.equal(report.verb, "rehearse");
     assert.equal(report.restoreOnly, false);
@@ -444,7 +445,10 @@ describe("3648: the rehearsal verbs end to end on a test root", { skip: SKIP }, 
     assert.equal(report.state, "succeeded");
     assert.equal(report.reason, null);
     assert.equal(report.pending, 2);
-    assert.deepEqual(report.backup, { label: "20261105-000000F_20261105-090000I", stopAt: "2026-10-30T08:47:03Z" });
+    assert.deepEqual(report.backup, { label: "20261105-000000F_20261105-090000I", stopAt: "2026-10-30T08:47:03Z", walStart: "000000010000000A00000040" });
+    // #4413: repo1 by default; the replayed WAL range from the backup's first segment to the switched one.
+    assert.equal(report.repo, 1);
+    assert.deepEqual(report.wal, { from: "000000010000000A00000040", to: "000000010000000A00000042" });
     assert.equal(report.recoveredTo, "2026-11-05T09:30:00.123+00:00");
     assert.deepEqual(report.migrations, [
       { tag: "0001_users", ms: 250, rows: { "drizzle.__drizzle_migrations": { inserted: 1, updated: 0, deleted: 0 }, "public.users": { inserted: 0, updated: 3, deleted: 0 } }, locks: [{ relation: "public.users", mode: "AccessExclusiveLock" }], error: null },
@@ -589,6 +593,103 @@ describe("3648: the rehearsal verbs end to end on a test root", { skip: SKIP }, 
     assert.equal(left.length, 10);
     assert.ok(left.includes(`${SHA}.json`));
     assert.ok(!left.includes(`${"00".repeat(20)}.json`) && !left.includes(`${"01".repeat(20)}.json`), "the oldest go");
+  });
+
+  // --- 4413: a restore from one offsite repo alone ---------------------------------------
+  const REPO_CONF = (n) =>
+    `[global]\nrepo${n}-type=s3\nrepo${n}-path=/pgbackrest\nrepo${n}-cipher-type=aes-256-cbc\narchive-timeout=600\nstart-fast=y\n[ds]\npg1-path=/var/lib/postgresql/data\n`;
+  const OFFSITE_ENV =
+    "# data.env\nPOSTGRES_PASSWORD=db-secret\nPGBACKREST_REPO1_S3_KEY=s3-key\nPGBACKREST_REPO1_CIPHER_PASS=cipher\n" +
+    "PGBACKREST_REPO2_S3_KEY=e2-key\nPGBACKREST_REPO2_CIPHER_PASS=e2-pass\nPGBACKREST_REPO3_S3_KEY=on-key\n";
+  const offsiteStart = (n, scenario = {}) => {
+    writeFileSync(join(root, "etc/ds-platform/data.env"), OFFSITE_ENV);
+    return harness(["start", SHA, archive(), "--restore-only", `--repo=${n}`], { liveNewest: 3000, offsite: { [n]: REPO_CONF(n) }, ...scenario });
+  };
+  // The scratch copy of the derived config, mounted where pgBackRest reads its default.
+  const CONF_MOUNT = new RegExp(`${SHA12}[\\\\/]repo\\.conf:/etc/pgbackrest/pgbackrest\\.conf:ro$`);
+  const offsiteTool = (n) => ["gosu", "postgres", "/usr/local/bin/pgbackrest-repo.sh", String(n)];
+  const hasSeq = (args, seq) => args.some((_, i) => seq.every((v, j) => args[i + j] === v));
+
+  it("4413: start --restore-only --repo=2 takes the sidecar's repo2-only config, checks the tunnel, reads repo2's backup, plans repo 2", () => {
+    const r = offsiteStart(2);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), { verb: "rehearse-restore", sha: SHA, state: "started", pending: 0 });
+    assert.ok(calls().some((c) => c.args.join(" ") === "compose exec -T pgbackrest cat /etc/pgbackrest/offsite/repo2/pgbackrest.conf"));
+    assert.ok(calls().some((c) => c.args.join(" ") === "inspect -f {{.State.Running}} ds-data-prod-repo2-tunnel-1"), "the tunnel check");
+    const info = calls().find((c) => c.args.includes("info"));
+    assert.ok(hasSeq(info.args, offsiteTool(2)), "the backup read goes through pgbackrest-repo.sh 2");
+    const plan = JSON.parse(readFileSync(join(scratchDir(), SHA12, "plan.json"), "utf8"));
+    assert.equal(plan.repo, 2);
+    assert.equal(plan.backup.label, "20261105-000000F_20261105-090000I");
+    assert.equal(readFileSync(join(scratchDir(), SHA12, "repo.conf"), "utf8").replace(/\r/g, ""), REPO_CONF(2));
+  });
+
+  for (const [label, n, scenario, reason] of [
+    ["repo2 is off (the sidecar holds no derived config)", 2, { offsite: {} }, "the offsite repo is off"],
+    ["repo3 is off", 3, { offsite: {} }, "the offsite repo is off"],
+    ["the derived config also names repo1", 2, { offsite: { 2: `repo1-type=s3\n${REPO_CONF(2)}` } }, "the offsite repo is off"],
+    ["repo2's tunnel container is stopped", 2, { tunnelRunning: false }, "the repo2 tunnel is down"],
+    ["repo2's tunnel container is absent", 2, { tunnelRunning: null }, "the repo2 tunnel is down"],
+  ]) {
+    it(`4413: start --restore-only --repo=${n} refuses (exit 1, ${reason}) when ${label}; nothing is read or started`, () => {
+      const r = offsiteStart(n, scenario);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.equal(r.stdout, `${reason}\n`);
+      assert.ok(!calls().some((c) => c.tool === "systemd-run"));
+      assert.ok(!calls().some((c) => c.args.includes("info")), "no backup read");
+      assert.ok(scratchEmpty());
+    });
+  }
+
+  it("4413: repo3 needs no tunnel — its start never inspects the tunnel container", () => {
+    const r = offsiteStart(3, { tunnelRunning: false });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(!calls().some((c) => c.args.includes("ds-data-prod-repo2-tunnel-1")));
+    assert.equal(JSON.parse(readFileSync(join(scratchDir(), SHA12, "plan.json"), "utf8")).repo, 3);
+  });
+
+  it("4413: run of a repo2 plan restores under the repo2-only config through the tunnel's network and reports repo, backup and WAL range", () => {
+    assert.equal(offsiteStart(2).status, 0);
+    writeFileSync(join(dir, "calls.log"), "");
+    const r = harness(["run", SHA], { liveNewest: 3000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const check = calls().find((c) => c.args.includes("check"));
+    assert.ok(hasSeq(check.args, offsiteTool(2)), "the archive check waits on repo2");
+    assert.ok(!check.args.includes("--config-include-path=/var/log/pgbackrest"), "never repo1's");
+    const runs = dockerRuns();
+    assert.equal(runs.length, 2, "restore and copy");
+    for (const run of runs) {
+      assert.ok(hasSeq(run.args, ["--network", "ds-data-prod_repo2-tunnel"]), "joins the tunnel's network");
+      assert.ok(run.args.some((a) => CONF_MOUNT.test(a)), "the repo2-only config");
+      assert.ok(!run.args.some((a) => a.includes("compose/data-prod/pgbackrest/pgbackrest.conf")), "never repo1's config");
+      assert.equal(run.envFile, "PGBACKREST_REPO2_S3_KEY=e2-key\nPGBACKREST_REPO2_CIPHER_PASS=e2-pass\n", "repo2's names alone");
+    }
+    const report = reportOf();
+    assert.equal(report.state, "succeeded");
+    assert.equal(report.restoreOnly, true);
+    assert.equal(report.repo, 2);
+    assert.equal(report.backup.label, "20261105-000000F_20261105-090000I");
+    assert.equal(report.recoveredTo, "2026-11-05T09:30:00.123+00:00");
+    assert.deepEqual(report.wal, { from: "000000010000000A00000040", to: "000000010000000A00000042" });
+  });
+
+  it("4413: run of a repo3 plan stays on the default bridge under the repo3-only config with repo3's names alone", () => {
+    assert.equal(offsiteStart(3).status, 0);
+    writeFileSync(join(dir, "calls.log"), "");
+    const r = harness(["run", SHA], { liveNewest: 3000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(hasSeq(calls().find((c) => c.args.includes("check")).args, offsiteTool(3)));
+    for (const run of dockerRuns()) {
+      assert.ok(!run.args.includes("--network"));
+      assert.ok(run.args.some((a) => CONF_MOUNT.test(a)));
+      assert.equal(run.envFile, "PGBACKREST_REPO3_S3_KEY=on-key\n");
+    }
+    assert.equal(reportOf().repo, 3);
+  });
+
+  it("4413: a repo selector needs --restore-only and one of 1, 2, 3", () => {
+    for (const args of [["start", SHA, "x.tar.gz", "--repo=2"], ["start", SHA, "x.tar.gz", "--restore-only", "--repo=4"], ["start", SHA, "x.tar.gz", "--restore-only", "--repo=2", "--repo=3"]])
+      assert.equal(harness(args).status, 2, JSON.stringify(args));
   });
 
   it("rejects (exit 2) any other usage", () => {

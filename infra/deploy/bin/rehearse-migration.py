@@ -19,11 +19,15 @@
 #                          restored) or checks the headroom and starts the durable unit
 #                          ds-rehearse-<sha12>, which runs outside the lock; prints
 #                          one JSON answer
-#   start <sha> <archive> --restore-only
-#                          the data verb `rehearse-restore <sha>`: the same with the
-#                          pending list forced empty — no `no pending migrations`
+#   start <sha> <archive> --restore-only [--repo=<1|2|3>]
+#                          the data verb `rehearse-restore <sha> [<repo>]`: the same with
+#                          the pending list forced empty — no `no pending migrations`
 #                          answer, the headroom check, the unit; its run restores,
-#                          checks the copy and applies nothing
+#                          checks the copy and applies nothing. repo 1 (the default) is
+#                          read as before; an offsite repo 2 / 3 (#4413) is read alone,
+#                          under the repo-N-only config the live sidecar derived
+#                          (pgbackrest-offsite.sh), refused while it is off or, for
+#                          repo2, while its tunnel container is not running
 #   run <sha>              the unit's body: `pgbackrest check`, restore, the copy, the
 #                          apply in one transaction (none when restore-only), the
 #                          report with the measured headroom
@@ -57,6 +61,18 @@ if os.path.realpath(__file__) != INSTALLED:
     FAKE = os.environ.get("DS_REHEARSE_FAKE") or None
 
 REHEARSAL_DIR = ROOT + "/var/lib/ds-platform/rehearsal"
+# #4413: an offsite repo N is on while the sidecar holds the config pgbackrest-offsite.sh
+# derived for it (backup-info reads the same files); repo2 is reached only through the
+# repo2-tunnel compose service, whose network carries IDrive's name as the tunnel's
+# alias (RECOVERY.md §3.6, infra/deploy/README.md «repo2 through the tunnel»).
+OFFSITE_DIR = "/etc/pgbackrest/offsite"
+OFFSITE_TOOL = "/usr/local/bin/pgbackrest-repo.sh"
+TUNNEL_CONTAINER = "ds-data-prod-repo2-tunnel-1"
+TUNNEL_NETWORK = "ds-data-prod_repo2-tunnel"
+REPOS = ("1", "2", "3")
+# The offsite `check` waits for the sidecar's minute pusher (archive-timeout=600 in the
+# offsite config); repo1's on the async push alone.
+CHECK_TIMEOUT = {1: 180, 2: 300, 3: 300}
 SCRATCH_DIR = REHEARSAL_DIR + "/scratch"
 COMPOSE = ROOT + "/home/deploy/ds-platform/infra/deploy/compose/data-prod"
 PGBACKREST_CONF = COMPOSE + "/pgbackrest/pgbackrest.conf"
@@ -95,6 +111,9 @@ READ_REASONS = (
     "copy exited before promotion",
     "copy did not promote in time",
     "archive check failed",
+    "the offsite repo is off",
+    "the repo2 tunnel is down",
+    "repo2 is not reachable",
     "the read failed",
 )
 # The run's own reasons in a report beside them (never a row value).
@@ -285,14 +304,16 @@ def parse_apply(stdout, stderr, tags, returncode=0):
 
 
 def report(sha, *, pending, state, backup=None, recovered_to=None, migrations=(),
-           catalogue_after=None, reason=None, restore_only=False, headroom=None, copy_exit=None):
-    """The report shape of spec «Report.»."""
+           catalogue_after=None, reason=None, restore_only=False, headroom=None, copy_exit=None,
+           repo=1, wal=None):
+    """The report shape of spec «Report.»: `repo` the repository read (#4413), `wal` the
+    replayed range — the backup's first segment to the one the archive check switched."""
     if state not in ("succeeded", "failed"):
         raise ValueError(state)
     return {"verb": "rehearse", "sha": sha, "backup": backup, "recoveredTo": recovered_to,
             "pending": pending, "migrations": list(migrations), "catalogueAfter": catalogue_after,
             "state": state, "reason": reason, "restoreOnly": bool(restore_only), "headroom": headroom,
-            "copyExit": copy_exit}
+            "copyExit": copy_exit, "repo": repo, "wal": wal}
 
 
 def headroom_required(db_size):
@@ -310,13 +331,19 @@ def headroom_reason(db_size, free_bytes, mem_available):
     return None
 
 
+WAL_RE = re.compile(r"[0-9A-F]{24}")
+
+
 def latest_backup(info):
-    """The newest backup of `pgbackrest info --output=json`: label, stop time, size."""
+    """The newest backup of `pgbackrest info --output=json`: label, stop time, its first
+    WAL segment (where the copy's replay starts), size."""
     try:
         stanza = next(s for s in info if s.get("name") == "ds")
         b = stanza["backup"][-1]
         stop = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(b["timestamp"]["stop"])))
-        return {"label": str(b["label"]), "stopAt": stop}, int(b["info"]["size"])
+        start = (b.get("archive") or {}).get("start")
+        wal = start if isinstance(start, str) and WAL_RE.fullmatch(start) else None
+        return {"label": str(b["label"]), "stopAt": stop, "walStart": wal}, int(b["info"]["size"])
     except (StopIteration, KeyError, IndexError, TypeError, ValueError):
         raise Stop(1, "the read failed")
 
@@ -353,14 +380,23 @@ def report_path(sha):
     return os.path.join(REHEARSAL_DIR, sha + ".json")
 
 
-def repo_env(base):
+def env_lines(text, repo=1):
+    """The PGBACKREST_* lines of data.env a container reading `repo` gets: every one for
+    repo1 (its config configures repo1 alone); repo N's own names only for an offsite
+    repo, as pgbackrest-repo.sh drops every other repo's, so the container never holds
+    another provider's key."""
+    keep = "PGBACKREST_" if repo == 1 else "PGBACKREST_REPO%d_" % repo
+    return [l for l in text.splitlines() if l.startswith(keep) and "=" in l]
+
+
+def repo_env(base, repo=1):
     """The copy's env file: only the PGBACKREST_* lines of data.env (repository, S3 and
     cipher settings that `pgbackrest restore` and the copy's `archive-get` read), so a
     container on the default bridge never holds the database or other credentials.
     Root-only (0600) in the scratch directory, which the cleanup removes."""
     try:
         with open(DATA_ENV, encoding="utf-8") as f:
-            lines = [l for l in f.read().splitlines() if l.startswith("PGBACKREST_") and "=" in l]
+            lines = env_lines(f.read(), repo)
     except OSError:
         raise Stop(1, "the read failed")
     path = os.path.join(base, "repo.env")
@@ -409,6 +445,39 @@ SIDECAR = tool("docker") + ["compose", "exec", "-T", "pgbackrest", "gosu", "post
 # listing's errorOnMissing) and only its *.conf files are read; the pgbackrest_log volume
 # is mounted there in every sidecar image and holds no *.conf file.
 REPO1_ONLY = ["--config-include-path=/var/log/pgbackrest"]
+
+
+def sidecar(repo):
+    """pgBackRest in the live sidecar against `repo` alone: repo1 under its own config,
+    an offsite repo N through pgbackrest-repo.sh N (its derived config, the other repos'
+    env names dropped), as backup-info and the offsite pusher reach it."""
+    if repo == 1:
+        return SIDECAR + REPO1_ONLY
+    return tool("docker") + ["compose", "exec", "-T", "pgbackrest", "gosu", "postgres", OFFSITE_TOOL, str(repo)]
+
+
+def offsite_config(repo):
+    """#4413: the config the sidecar derived for offsite repo N, or the refusal: off (no
+    derived config, or one that is not repo-N-only), or, for repo2, its tunnel container
+    not running — the restore and the copy's archive-get would reach nothing."""
+    done = run(tool("docker") + ["compose", "exec", "-T", "pgbackrest", "cat",
+                                 "%s/repo%d/pgbackrest.conf" % (OFFSITE_DIR, repo)], timeout=30, cwd=COMPOSE)
+    text = done.stdout.decode("utf-8", "replace")
+    lines = [l.rstrip("\r") for l in text.splitlines()]
+    if (done.returncode != 0 or not any(l.startswith("repo%d-type=" % repo) for l in lines)
+            or any(re.match(r"repo(?!%d-)[0-9]+-" % repo, l) for l in lines)):
+        raise Stop(1, "the offsite repo is off")
+    if repo == 2:
+        state = docker("inspect", "-f", "{{.State.Running}}", TUNNEL_CONTAINER, timeout=30)
+        if state.returncode != 0 or state.stdout.decode("utf-8", "replace").strip() != "true":
+            raise Stop(1, "the repo2 tunnel is down")
+    return done.stdout
+
+
+def network_args(repo):
+    """repo2's one-shot containers join the tunnel's network, where Docker DNS resolves
+    IDrive's name to the tunnel; every other repo stays on Docker's default bridge."""
+    return ["--network", TUNNEL_NETWORK] if repo == 2 else []
 
 
 def copy_prefix(sha):
@@ -489,8 +558,8 @@ def remove_leftovers():
             shutil.rmtree(os.path.join(SCRATCH_DIR, name), ignore_errors=True)
 
 
-def backup_info():
-    done = run(SIDECAR + ["info", "--output=json"],
+def backup_info(repo=1):
+    done = run((SIDECAR if repo == 1 else sidecar(repo)) + ["info", "--output=json"],
                timeout=60, cwd=COMPOSE)
     if done.returncode != 0:
         raise Stop(1, "the read failed")
@@ -548,9 +617,9 @@ def answer(value):
     sys.stdout.write(json.dumps(value, separators=(",", ":")) + "\n")
 
 
-def cmd_start(sha, archive, restore_only=False):
-    """The data verb `rehearse <sha>` (`rehearse-restore <sha>` with restore_only), under
-    the rehearsal lock."""
+def cmd_start(sha, archive, restore_only=False, repo=1):
+    """The data verb `rehearse <sha>` (`rehearse-restore <sha> [<repo>]` with
+    restore_only), under the rehearsal lock."""
     verb = "rehearse-restore" if restore_only else "rehearse"
     if unit_active(sha):
         return answer({"verb": verb, "sha": sha, "state": "running"})
@@ -561,6 +630,12 @@ def cmd_start(sha, archive, restore_only=False):
     os.makedirs(SCRATCH_DIR, mode=0o700, exist_ok=True)
     try:
         unpack(archive, base)
+        if repo != 1:
+            conf = offsite_config(repo)
+            path = os.path.join(base, "repo.conf")
+            with open(path, "wb") as f:
+                f.write(conf)
+            os.chmod(path, 0o644)  # policy only: the secrets ride the env file
         newest = newest_applied(LIVE)
         pending = [] if restore_only else pending_migrations(read_journal(base), newest)
         load_migrations(base, pending)
@@ -570,7 +645,7 @@ def cmd_start(sha, archive, restore_only=False):
             write_report(sha, report(sha, pending=0, state="succeeded"))
             shutil.rmtree(base, ignore_errors=True)
             return answer({"verb": "rehearse", "sha": sha, "state": "no pending migrations", "pending": 0})
-        backup, size = backup_info()
+        backup, size = backup_info(repo)
         free, mem = free_bytes(), mem_available()
         reason = headroom_reason(size, free, mem)
         if reason:
@@ -579,7 +654,7 @@ def cmd_start(sha, archive, restore_only=False):
                     "required": headroom_required(size)}
         with open(os.path.join(base, "plan.json"), "w", encoding="utf-8") as f:
             json.dump({"newest": newest, "pending": pending, "backup": backup,
-                       "restoreOnly": restore_only, "headroom": headroom}, f)
+                       "restoreOnly": restore_only, "headroom": headroom, "repo": repo}, f)
     except Stop:
         shutil.rmtree(base, ignore_errors=True)
         raise
@@ -647,7 +722,10 @@ def cmd_run(sha):
         return 1
     pending, backup = plan["pending"], plan["backup"]
     restore_only = plan.get("restoreOnly") is True
-    ctx = {"backup": backup, "recovered_to": None, "migrations": [], "copy_exit": None}
+    repo = plan.get("repo", 1)
+    if repo not in (1, 2, 3):
+        repo = 1
+    ctx = {"backup": backup, "recovered_to": None, "migrations": [], "copy_exit": None, "wal": None}
 
     def measured():
         # The plan's headroom inputs plus the scratch the run occupies now, read before
@@ -659,7 +737,8 @@ def cmd_run(sha):
     def done_report(state, **kw):
         write_report(sha, report(sha, pending=len(pending), state=state, backup=backup,
                                  recovered_to=ctx["recovered_to"], restore_only=restore_only,
-                                 headroom=measured(), copy_exit=ctx["copy_exit"], **kw))
+                                 headroom=measured(), copy_exit=ctx["copy_exit"], repo=repo,
+                                 wal=ctx["wal"], **kw))
 
     try:
         migrations = load_migrations(base, pending)
@@ -667,22 +746,29 @@ def cmd_run(sha):
             images = json.load(f)["images"]
         pg_image, br_image = images["postgres"], images["pgbackrest"]
         # The open WAL segment can hold the last migrate (prod sets no archive_timeout):
-        # check switches it and waits until it is in the repository. repo1 only (#3670):
-        # the restore reads repo1, and an offsite outage never holds a rehearsal.
-        done = run(SIDECAR + REPO1_ONLY + ["check"],
-                   timeout=180, cwd=COMPOSE)
+        # check switches it and waits until it is in the repository the restore reads —
+        # that one alone (#3670): repo1's outage never holds an offsite restore, an
+        # offsite outage never holds a repo1 one. An offsite check waits for the
+        # sidecar's pusher to carry the switched segment there (#4413).
+        done = run(sidecar(repo) + ["check"],
+                   timeout=CHECK_TIMEOUT[repo], cwd=COMPOSE)
         text = (done.stdout + done.stderr).decode("utf-8", "replace")
         switch = WAL_SWITCH_RE.search(text)
         if done.returncode != 0 or not switch:
             raise Stop(1, "archive check failed")
+        ctx["wal"] = {"from": (backup or {}).get("walStart"), "to": switch.group(1)}
         pgdata = os.path.join(base, "pgdata")
         os.makedirs(pgdata, mode=0o700)
         if not ROOT:
             os.chown(pgdata, 999, 999)  # postgres in both images
-        mounts = ["--env-file", repo_env(base), "-v", PGBACKREST_CONF + ":/etc/pgbackrest/pgbackrest.conf:ro",
-                  "-v", pgdata + ":/var/lib/postgresql/data"]
+        # repo N's restore and the copy's archive-get read the repo-N-only config `start`
+        # took from the sidecar, so every backup file and WAL segment comes from repo N.
+        conf = PGBACKREST_CONF if repo == 1 else os.path.join(base, "repo.conf")
+        mounts = ["--env-file", repo_env(base, repo), "-v", conf + ":/etc/pgbackrest/pgbackrest.conf:ro",
+                  "-v", pgdata + ":/var/lib/postgresql/data", *network_args(repo)]
         # Docker's default bridge (outbound only, for the S3 repository), never the
-        # compose network, no published port.
+        # compose network, no published port; for repo2 the tunnel's network, which
+        # holds only the tunnel and the sidecar, never postgres.
         done = docker("run", "--rm", "--name", "ds-rehearse-" + sha12(sha) + "-restore", *CAPS, *mounts,
                       "--user", "postgres", "--entrypoint", "pgbackrest", br_image,
                       "--stanza=ds", "--log-level-file=off", "--type=default", "--archive-mode=off", "restore",
@@ -777,9 +863,11 @@ def cmd_cleanup(sha=None):
 
 def main(argv):
     try:
-        if (len(argv) in (3, 4) and argv[0] == "start" and SHA_RE.fullmatch(argv[1])
-                and argv[3:] in ([], ["--restore-only"])):
-            cmd_start(argv[1], argv[2], restore_only=len(argv) == 4)
+        repos = [["--restore-only", "--repo=" + n] for n in REPOS]
+        if (len(argv) in (3, 4, 5) and argv[0] == "start" and SHA_RE.fullmatch(argv[1])
+                and (argv[3:] in ([], ["--restore-only"]) or argv[3:] in repos)):
+            repo = int(argv[4].split("=", 1)[1]) if len(argv) == 5 else 1
+            cmd_start(argv[1], argv[2], restore_only=len(argv) >= 4, repo=repo)
             return 0
         if len(argv) == 2 and argv[0] == "run" and SHA_RE.fullmatch(argv[1]):
             return cmd_run(argv[1])
@@ -789,7 +877,7 @@ def main(argv):
         if argv[:1] == ["cleanup"] and len(argv) <= 2 and all(SHA_RE.fullmatch(a) for a in argv[1:]):
             cmd_cleanup(*argv[1:])
             return 0
-        raise Stop(2, "usage: rehearse-migration.py start <sha> <archive> [--restore-only] | run <sha> | status <sha> | cleanup [<sha>]")
+        raise Stop(2, "usage: rehearse-migration.py start <sha> <archive> [--restore-only [--repo=<1|2|3>]] | run <sha> | status <sha> | cleanup [<sha>]")
     except Stop as e:
         sys.stdout.write(e.reason + "\n")
         return e.code

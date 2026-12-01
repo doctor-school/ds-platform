@@ -2877,7 +2877,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     readBoxes({ cert: false });
     const r = readRun("capabilities");
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(String(r.stdout)), { role: "prod", mode: "read", verbs: ["capabilities", "schema", "observe", "case", "case-recipient", "sql", "rehearse", "rehearse-restore", "rehearsal-status", "release-journal", "host-state", "recovery-bundle", "recovery-check"] });
+    assert.deepEqual(JSON.parse(String(r.stdout)), { role: "prod", mode: "read", verbs: ["capabilities", "schema", "observe", "case", "case-recipient", "sql", "rehearse", "rehearse-restore", "rehearsal-status", "release-journal", "host-state", "repo2-tunnel-drill", "recovery-bundle", "recovery-check"] });
     assert.match(log("logger"), /auth\.info accepted: capabilities/);
   });
 
@@ -2910,7 +2910,14 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     `rehearse-restore ${SHA.slice(0, 12)}`,
     `rehearse-restore ${SHA} now`,
     `rehearse-restore --apply ${SHA}`,
+    `rehearse-restore ${SHA} 4`,
+    `rehearse-restore ${SHA} 0`,
+    `rehearse-restore ${SHA} 2 2`,
+    `rehearse-restore ${SHA} repo2`,
     `rehearsal-status`,
+    `rehearsal-status ${SHA} 2`,
+    "repo2-tunnel-drill now",
+    `repo2-tunnel-drill ${SHA}`,
     "release-journal",
     `release-journal ${SHA.slice(0, 12)}`,
     `release-journal ${SHA} now`,
@@ -3096,7 +3103,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
   const HARNESS = resolve(here, "../../infra/deploy/bin/rehearse-migration.py");
   const CLEANUP = resolve(here, "../../infra/deploy/bin/rehearse-cleanup");
   const FAKE = resolve(here, "rehearse-migration-fake.py");
-  const rehearseBoxes = ({ compare = "behind", liveNewest = 3000 } = {}) => {
+  const rehearseBoxes = ({ compare = "behind", liveNewest = 3000, scenario = {} } = {}) => {
     readBoxes();
     const lib = join(dataRoot(), "usr/local/lib/ds-platform");
     mkdirSync(lib, { recursive: true });
@@ -3105,7 +3112,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     chmodSync(join(lib, "rehearse-cleanup"), 0o755);
     mkdirSync(join(dataRoot(), "proc"), { recursive: true });
     writeFileSync(join(dataRoot(), "proc/meminfo"), "MemAvailable: 4000000 kB\n");
-    writeFileSync(join(dir, "scenario.json"), JSON.stringify({ liveNewest }));
+    writeFileSync(join(dir, "scenario.json"), JSON.stringify({ liveNewest, ...scenario }));
     // A codeload tree: one top directory, the migrations among other files.
     const journal = { entries: [{ idx: 0, when: 1000, tag: "0000_init" }, { idx: 1, when: 3000, tag: "0001_users" }] };
     const made = spawnSync("python3", ["-I", "-c", [
@@ -3198,6 +3205,48 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     const unit = readFileSync(join(dir, "fake.log"), "utf8").trimEnd().split("\n").map((l) => JSON.parse(l)).find((c) => c.tool === "systemd-run");
     assert.ok(unit.args.includes(`--unit=ds-rehearse-${SHA.slice(0, 12)}`), "the same unit");
   });
+
+  // --- 4413: rehearse-restore from one offsite repo alone ---------------------------
+  const OFFSITE_CONF = (n) => `[global]\nrepo${n}-type=s3\nrepo${n}-path=/pgbackrest\n[ds]\npg1-path=/var/lib/postgresql/data\n`;
+
+  for (const n of ["2", "3"]) {
+    it(`4413: rehearse-restore <sha> ${n} carries the repository word over the hop to the harness's --repo=${n}`, () => {
+      rehearseBoxes({ scenario: { offsite: { [n]: OFFSITE_CONF(n) } } });
+      const r = readRun(`rehearse-restore ${SHA} ${n}`, { env: rehearseEnv() });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stderr, "ds-read-entrypoint: state started\n");
+      assert.deepEqual(decrypt(r.stdout), { verb: "rehearse-restore", sha: SHA, state: "started", pending: 0 });
+      assert.equal(log("ds-release"), "ds-release-called check prod\ndata-ds-release check prod\n");
+      const hops = log("ssh").trimEnd().split("\n").map((l) => l.split("deploy@192.168.0.10 ")[1]);
+      assert.deepEqual(hops, ["check", `rehearse-restore ${SHA} ${n}`]);
+      assert.match(log("flock"), new RegExp(`^flock -n -E 75 \\S*/run/ds-platform/ds-rehearsal\\.lock python3 -I \\S*rehearse-migration\\.py start ${SHA} \\S+ --restore-only --repo=${n}$`, "m"));
+    });
+  }
+
+  it("4413: rehearse-restore <sha> 1 is repo1's restore, the harness's --repo=1", () => {
+    rehearseBoxes();
+    const r = readRun(`rehearse-restore ${SHA} 1`, { env: rehearseEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(log("flock"), new RegExp(`rehearse-migration\\.py start ${SHA} \\S+ --restore-only --repo=1$`, "m"));
+  });
+
+  for (const [label, n, scenario, reason] of [
+    ["repo2 is off", "2", { offsite: {} }, "the offsite repo is off"],
+    ["repo3 is off", "3", { offsite: {} }, "the offsite repo is off"],
+    ["repo2's tunnel container is stopped", "2", { offsite: { 2: OFFSITE_CONF(2) }, tunnelRunning: false }, "the repo2 tunnel is down"],
+  ]) {
+    it(`4413: rehearse-restore <sha> ${n} fails (exit 1, ${reason}) when ${label}; no unit starts`, () => {
+      rehearseBoxes({ scenario });
+      const r = readRun(`rehearse-restore ${SHA} ${n}`, { env: rehearseEnv() });
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(r.stderr, `ds-read-entrypoint: ${reason}\n`);
+      assert.equal(r.stdout.length, 0);
+      const calls = existsSync(join(dir, "fake.log"))
+        ? readFileSync(join(dir, "fake.log"), "utf8").trimEnd().split("\n").filter(Boolean).map((l) => JSON.parse(l))
+        : [];
+      assert.ok(!calls.some((c) => c.tool === "systemd-run"), "no unit starts");
+    });
+  }
 
   for (const [label, compare] of [["ahead of main", "ahead"], ["diverged from main", "diverged"], ["unknown to GitHub", null]]) {
     it(`3648: rehearse-restore rejects (exit 2) a SHA ${label}, before any download or hop`, () => {
@@ -3768,6 +3817,160 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.doesNotMatch(log("curl"), /--connect-to/);
   });
 
+  // --- 4413: repo2's tunnel drop drill -------------------------------------------------
+  // tunnelBox's host state with curl's repo2 answers and psql's archiver row in sequence
+  // (one line per probe, the last line repeated), and the tunnel container's exec and logs.
+  const REACHABLE = "0 403 0.051 0.123";
+  const REFUSED = "7 000 0.000000 0.000000";
+  const ARCHIVER_OK = "42|0|2026-11-17T18:59:01Z||";
+  const DRILL_KILL_SH = readFileSync(ENTRYPOINT, "utf8").match(/^DRILL_KILL_SH='([^']*)'$/m)?.[1];
+  const drillBox = ({ curl = [REACHABLE, REFUSED, REACHABLE], archiver = [ARCHIVER_OK], killed = 1, tunnel = true } = {}) => {
+    tunnelBox();
+    if (tunnel) writeFileSync(join(dir, "tunnel-ip"), "172.30.0.5\n");
+    writeFileSync(join(dir, `seq.curl.${IDRIVE}`), `${curl.join("\n")}\n`);
+    writeFileSync(join(dir, "seq.psql"), `${archiver.join("\n")}\n`);
+    writeFileSync(join(dir, "kill-count"), `${killed}\n`);
+    const next =
+      'next() { local f=$STUB_DIR/seq.$1 n; n=$(cat "$f.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" >"$f.n"; ' +
+      'sed -n "${n}p" "$f" | grep . || tail -n 1 "$f"; }';
+    const stub = (name, lines) => {
+      writeFileSync(
+        join(stubs, name),
+        ["#!/usr/bin/env bash", `echo "$*" >> "$STUB_DIR/${name}.log"`, 'box=$(basename "$DS_ENTRYPOINT_ROOT")', next, ...lines].join("\n") + "\n",
+      );
+      chmodSync(join(stubs, name), 0o755);
+    };
+    stub("docker", [
+      "[[ $box == data-root ]] || exit 9",
+      'case " $* " in',
+      `  *" volume inspect "*) echo "${PG_VOLUME()}" ;;`,
+      '  *" psql "*) next psql ;;',
+      '  *" pgbackrest version "*) echo "pgBackRest 2.60.0" ;;',
+      '  " inspect --format "*) [[ -f $STUB_DIR/tunnel-ip ]] || exit 1; cat "$STUB_DIR/tunnel-ip" ;;',
+      '  " exec ds-data-prod-repo2-tunnel-1 sh -c "*) cat "$STUB_DIR/kill-count" ;;',
+      '  " logs --timestamps --since "*)',
+      '    echo "2026-12-01T12:00:09.500000000Z planted-noise from the tunnel"',
+      '    echo "2026-12-01T12:00:10.123456789Z repo2-tunnel: ssh exited 255; reconnecting in 10 s" ;;',
+      "  *) exit 7 ;;",
+      "esac",
+    ]);
+    stub("curl", [
+      "[[ $box == data-root ]] || exit 9",
+      'host=${*: -1}; host=${host#https://}; host=${host%/}',
+      '[[ -f $STUB_DIR/seq.curl.$host ]] || { printf "000 0.000000 0.000000"; exit 7; }',
+      'read -r rc out <<<"$(next "curl.$host")"',
+      'printf "%s" "$out"',
+      'exit "$rc"',
+    ]);
+  };
+  const drillEnv = (extra = {}) => ({ DS_ENTRYPOINT_DRILL_POLL_SEC: "0", DS_ENTRYPOINT_DRILL_MAX_SEC: "60", ...extra });
+  const dockerLines = () => log("docker").trimEnd().split("\n").filter(Boolean);
+
+  it("4413: the drill's kill script TERMs only processes named exactly ssh, inside the tunnel container", () => {
+    assert.ok(DRILL_KILL_SH, "the entrypoint defines DRILL_KILL_SH");
+    assert.match(DRILL_KILL_SH, /\[ "\$\(cat "\$p\/comm" 2>\/dev\/null\)" = ssh \] \|\| continue;/);
+    assert.match(DRILL_KILL_SH, /kill -TERM "\$\{p#\/proc\/\}"/);
+    assert.doesNotMatch(DRILL_KILL_SH, /pkill|killall|kill -9|KILL|tunnel\.sh/);
+  });
+
+  it("4413: repo2-tunnel-drill kills the tunnel's ssh client, times the drop and the reconnect, answers PASS encrypted", () => {
+    drillBox();
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "ds-read-entrypoint: verdict PASS\n", "the verdict word is the one plaintext");
+    assert.doesNotMatch(r.stdout.toString("latin1"), /reconnecting|repo2-tunnel/);
+    const a = decrypt(r.stdout);
+    assert.deepEqual(Object.keys(a).sort(), ["archiver", "boundSec", "killed", "reason", "takenAt", "timeline", "verb", "verdict"]);
+    assert.equal(a.verb, "repo2-tunnel-drill");
+    assert.equal(a.verdict, "PASS");
+    assert.equal(a.reason, null);
+    assert.equal(a.boundSec, 60);
+    assert.equal(a.killed, 1);
+    assert.deepEqual(a.archiver, { failedBefore: 0, failedAfter: 0 });
+    const t = a.timeline;
+    const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+    assert.match(t.drop, ISO);
+    assert.match(t.firstUnreachable.at, ISO);
+    assert.equal(t.firstUnreachable.state, "tcp-refused", "ssh down, container up: nothing listens on the tunnel's 443");
+    assert.match(t.reachable, ISO);
+    assert.ok(t.drop <= t.firstUnreachable.at && t.firstUnreachable.at <= t.reachable);
+    assert.deepEqual(t.reconnect, { at: "2026-12-01T12:00:10Z", line: "ssh exited 255; reconnecting in 10 s" });
+    assert.doesNotMatch(JSON.stringify(a), /planted-/, "no other log text leaves");
+    // Both boxes' release check, then the hop; on ds-data-prod the drill checks again.
+    assert.equal(log("ds-release"), "ds-release-called check prod\ndata-ds-release check prod\ndata-ds-release check prod\n");
+    const hops = log("ssh").trimEnd().split("\n").map((l) => l.split("deploy@192.168.0.10 ")[1]);
+    assert.deepEqual(hops, ["check", "repo2-tunnel-drill"]);
+    // One kill, of the ssh client inside the container; the container itself is never touched.
+    const docker = dockerLines();
+    assert.deepEqual(docker.filter((l) => l.startsWith("exec ")), [`exec ds-data-prod-repo2-tunnel-1 sh -c ${DRILL_KILL_SH}`]);
+    assert.deepEqual(docker.filter((l) => /^(stop|kill|restart|rm|start|compose (stop|kill|restart|down|up|rm))\b/.test(l)), []);
+    assert.equal(docker.filter((l) => /^logs --timestamps --since \d+ ds-data-prod-repo2-tunnel-1$/.test(l)).length, 1);
+    // The probe is host-state's: repo2 through the tunnel, the first probe before the kill.
+    const probes = log("curl").trim().split("\n").filter((l) => l.endsWith(`https://${IDRIVE}/`));
+    assert.ok(probes.length >= 3, log("curl"));
+    for (const p of probes) assert.match(p, / --connect-to /);
+  });
+
+  it("4413: repo2-tunnel-drill answers FAIL when pg_stat_archiver.failed_count grew during the drop", () => {
+    drillBox({ archiver: [ARCHIVER_OK, "43|2|2026-12-01T12:00:05Z|2026-12-01T12:00:04Z|000000010000000A00000042"] });
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "ds-read-entrypoint: verdict FAIL\n");
+    const a = decrypt(r.stdout);
+    assert.equal(a.verdict, "FAIL");
+    assert.equal(a.reason, "pg_stat_archiver.failed_count grew during the drill");
+    assert.deepEqual(a.archiver, { failedBefore: 0, failedAfter: 2 });
+    assert.match(a.timeline.reachable, /Z$/, "the tunnel itself came back");
+  });
+
+  it("4413: repo2-tunnel-drill answers FAIL when repo2 is not reachable again within its bound", () => {
+    drillBox({ curl: [REACHABLE, REFUSED] });
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv({ DS_ENTRYPOINT_DRILL_MAX_SEC: "1" }) });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "ds-read-entrypoint: verdict FAIL\n");
+    const a = decrypt(r.stdout);
+    assert.equal(a.boundSec, 1);
+    assert.equal(a.reason, "repo2 was not reachable again within 1 s");
+    assert.equal(a.timeline.firstUnreachable.state, "tcp-refused");
+    assert.equal(a.timeline.reachable, null);
+  });
+
+  it("4413: repo2-tunnel-drill answers FAIL when no ssh client was running to kill", () => {
+    drillBox({ killed: 0 });
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    const a = decrypt(r.stdout);
+    assert.equal(a.verdict, "FAIL");
+    assert.equal(a.reason, "no ssh client was running in the tunnel");
+    assert.equal(a.timeline.firstUnreachable, null);
+  });
+
+  for (const [label, setup, reason] of [
+    ["the tunnel container is not running", { tunnel: false }, "the repo2 tunnel is down"],
+    ["repo2 is not reachable before the drill", { curl: [REFUSED] }, "repo2 is not reachable"],
+    ["repo2 is off (no endpoint)", { off: true }, "the offsite repo is off"],
+  ]) {
+    it(`4413: repo2-tunnel-drill refuses (exit 1, ${reason}) when ${label}; nothing is killed`, () => {
+      drillBox(setup);
+      if (setup.off) writeFileSync(join(dataRoot(), "etc/ds-platform/data.env"), "");
+      const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(r.stderr, `ds-read-entrypoint: ${reason}\n`);
+      assert.equal(r.stdout.length, 0);
+      assert.deepEqual(dockerLines().filter((l) => l.startsWith("exec ")), []);
+    });
+  }
+
+  it("4413: repo2-tunnel-drill refuses (exit 1) while a release step runs on either box, before any probe", () => {
+    drillBox();
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv({ STUB_DATA_CHECK_RC: "3" }) });
+    assert.equal(r.status, 1);
+    assert.equal(r.stderr, "ds-read-entrypoint: a release step is running\n");
+    assert.ok(!log("ssh").includes("repo2-tunnel-drill"), "no drill hop");
+    assert.deepEqual(dockerLines().filter((l) => l.startsWith("exec ")), []);
+    assert.equal(log("curl"), "", "no probe");
+  });
+
   it("4144: host-state reports a dead resolver as measured values, never an aborted answer", () => {
     hostBox({ resolves: { root: [], "data-root": [] }, upstream: { root: "Global: 1.1.1.1\n", "data-root": null } });
     const r = readRun("host-state");
@@ -3879,7 +4082,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     const big = data(`rehearse-restore ${SHA}`, Buffer.alloc(16 * 1024 * 1024 + 1));
     assert.equal(big.status, 2, String(big.stderr));
     assert.match(String(big.stderr), /the migration archive exceeds 16777216 bytes/);
-    for (const command of ["rehearse-restore", `rehearse-restore ${SHA} --apply`, `rehearse-restore ${SHA.slice(0, 12)}`]) {
+    for (const command of ["rehearse-restore", `rehearse-restore ${SHA} --apply`, `rehearse-restore ${SHA.slice(0, 12)}`, `rehearse-restore ${SHA} 4`, `rehearse-restore ${SHA} 2 2`]) {
       assert.equal(data(command, Buffer.alloc(0)).status, 2, command);
     }
     assert.equal(log("flock"), "");

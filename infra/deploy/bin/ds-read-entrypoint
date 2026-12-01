@@ -14,7 +14,7 @@
 # write this path, and this file never execs or sources ds-deploy-entrypoint; the only
 # box programs it runs are `ds-release check prod` (fixed words) and, over the hop key,
 # the data entrypoint's `check`, `read-schema`, `read-observe`, `read-case`, `read-sql`, `rehearse`, `rehearse-restore`,
-# `rehearsal-status`, `read-host-state`, `read-secret-journal` (#4280) and the
+# `rehearsal-status`, `read-host-state`, `read-secret-journal` (#4280), `repo2-tunnel-drill` (#4413) and the
 # recovery verbs (an older data entrypoint rejects them: fail-closed), ds-recovery
 # (#3662), for `release-journal` (#4067) `journalctl` on fixed unit names and, for
 # `host-state` (#4144), the fixed probe commands of HOST_STATE_PY.
@@ -36,9 +36,12 @@
 # fingerprint, no ciphertext — the bundle's ciphertext goes to the pgBackRest bucket.
 # `rehearse` / `rehearse-restore` / `rehearsal-status` (#3648) add one plaintext line on
 # stderr, the state word (REHEARSAL_STATE_RE) prod-observe.yml prints; everything else
-# stays encrypted. `rehearse-restore <sha>` takes the input of `rehearse <sha>` and
-# restores prod onto the throw-away copy with no migration applied: the restore path
-# and its measured headroom, on demand, with nothing pending. `release-journal <sha>`
+# stays encrypted. `rehearse-restore <sha> [1|2|3]` takes the input of `rehearse <sha>`
+# and restores prod onto the throw-away copy with no migration applied: the restore path
+# and its measured headroom, on demand, with nothing pending — from repo1 or, with 2 / 3
+# (#4413), from that offsite repo alone. `repo2-tunnel-drill` (#4413) drops repo2's
+# tunnel ssh session on ds-data-prod and times tunnel.sh's reconnect; its timeline leaves
+# encrypted, its verdict word (PASS / FAIL) as one plaintext line on stderr. `release-journal <sha>`
 # (#4067) answers the bounded journal tail of the release's driver unit and of every
 # step unit this box's status file records as not succeeded, of the SHA's api-secret
 # and (over the hop) data-secret rotation units (#4280), with the failure note: a
@@ -90,7 +93,7 @@ accepted() { logger -t "$TAG" -p auth.info "accepted: $(sanitised)" || true; }
 # The verbs it serves (spec §8 (g): S1 serves `capabilities` and `schema`; #3662 adds
 # the key custody); prod-observe.yml / recovery-custody.yml refuse a verb
 # `capabilities` does not name.
-READ_VERBS='capabilities schema observe case case-recipient sql rehearse rehearse-restore rehearsal-status release-journal host-state recovery-bundle recovery-check'
+READ_VERBS='capabilities schema observe case case-recipient sql rehearse rehearse-restore rehearsal-status release-journal host-state repo2-tunnel-drill recovery-bundle recovery-check'
 # #3647: `observe <name>` — the name of a PROD_OBSERVATIONS entry (the data entrypoint's
 # catalogue checks it and every parameter again), the parameters one JSON object of at
 # most MAX_OBSERVE_PARAMS_BYTES on stdin. The data box's rejections of a name or a
@@ -140,6 +143,9 @@ READ_REASONS=(
   'copy exited before promotion'
   'copy did not promote in time'
   'archive check failed'
+  'the offsite repo is off'
+  'the repo2 tunnel is down'
+  'repo2 is not reachable'
   'the read failed'
 )
 # The recipient certificate, installed with the tooling tree (tools/deploy/lib/remote.mjs
@@ -151,6 +157,9 @@ DATA_PROD_HOP_KEY=$ROOT/home/deploy/.ssh/data-prod-hop
 DATA_PROD_HOP_KNOWN_HOSTS=$ROOT/home/deploy/.ssh/known_hosts
 DATA_PROD_ADDRESS=$(override DS_ENTRYPOINT_DATA_PROD_ADDRESS 192.168.0.10)
 READ_HOP_TIMEOUT=$(override DS_ENTRYPOINT_READ_HOP_TIMEOUT 180)
+# #4413: the tunnel drill's hop outlives its 480 s bound on ds-data-prod and its probes.
+DRILL_HOP_TIMEOUT=$(override DS_ENTRYPOINT_DRILL_HOP_TIMEOUT 600)
+DRILL_VERDICT_RE='^(PASS|FAIL)$'
 # #3662: the key custody's box side and the custodians of the installed tree.
 DS_RECOVERY=$ROOT/usr/local/lib/ds-platform/ds-recovery
 [[ -z $ROOT ]] || export DS_RECOVERY_ROOT=$ROOT
@@ -258,6 +267,7 @@ read_encrypted() {
   [[ -s $read_work/answer.json ]] || read_fail "the read failed"
   [[ $data_verb != rehearse && $data_verb != rehearse-restore && $data_verb != rehearsal-status ]] ||
     rehearsal_state "$read_work/answer.json"
+  [[ $data_verb != repo2-tunnel-drill ]] || drill_verdict "$read_work/answer.json"
   encrypt_answer
 }
 
@@ -505,6 +515,15 @@ sql_journal() {
 # --- the migration rehearsal (Issue #3648; spec §5 «Migration rehearsal.») ----------
 # The answer's state word, the one plaintext line (stderr) of a rehearsal verb; an
 # answer without one of REHEARSAL_STATE_RE is a failed read.
+# #4413: the drill's verdict word, its one plaintext line.
+drill_verdict() {
+  local verdict
+  verdict=$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["verdict"] if isinstance(d,dict) and isinstance(d.get("verdict"),str) else "")' \
+    "$1" 2>/dev/null) || verdict=
+  [[ $verdict =~ $DRILL_VERDICT_RE ]] || read_fail "the read failed"
+  printf '%s: verdict %s\n' "$TAG" "$verdict" >&2
+}
+
 rehearsal_state() {
   local state
   state=$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["state"] if isinstance(d,dict) and isinstance(d.get("state"),str) else "")' \
@@ -1084,7 +1103,7 @@ IFS=' ' read -r -a words <<<"$request"
 verb=${words[0]-}
 
 case "$verb" in
-  capabilities | schema | host-state | recovery-bundle | recovery-check | case-recipient) [[ ${#words[@]} -eq 1 ]] || reject "usage: $verb" ;;
+  capabilities | schema | host-state | repo2-tunnel-drill | recovery-bundle | recovery-check | case-recipient) [[ ${#words[@]} -eq 1 ]] || reject "usage: $verb" ;;
   observe)
     [[ ${#words[@]} -eq 2 && ${words[1]} =~ $OBSERVE_NAME_RE ]] || reject "usage: observe <name>" ;;
   case)
@@ -1095,8 +1114,12 @@ case "$verb" in
   sql)
     [[ ${#words[@]} -eq 1 || (${#words[@]} -eq 2 && ${words[1]} =~ $RUN_ID_RE) ]] || reject "usage: sql [<run-id>]"
     sql_run=${words[1]:--} ;;
-  rehearse | rehearse-restore | rehearsal-status | release-journal)
+  rehearse | rehearsal-status | release-journal)
     [[ ${#words[@]} -eq 2 && ${words[1]} =~ $SHA_RE ]] || reject "usage: $verb <sha> (the full 40-hex commit id)" ;;
+  rehearse-restore)
+    # #4413: the repository read, 1 (the default) or an offsite repo alone.
+    [[ (${#words[@]} -eq 2 || (${#words[@]} -eq 3 && ${words[2]} =~ ^[123]$)) && ${words[1]} =~ $SHA_RE ]] ||
+      reject "usage: $verb <sha> [1|2|3] (the full 40-hex commit id, the repository)" ;;
   *) reject "unknown read command (allowed: ${READ_VERBS// /, })" ;;
 esac
 accepted
@@ -1132,7 +1155,7 @@ case "$verb" in
     read_release_check
     rehearse_on_main "${words[1]}"
     rehearse_archive "${words[1]}"
-    read_encrypted "$verb ${words[1]}" "$read_work/drizzle.tar.gz" </dev/null ;;
+    read_encrypted "$verb ${words[1]}${words[2]:+ ${words[2]}}" "$read_work/drizzle.tar.gz" </dev/null ;;
   rehearsal-status)
     # Reads no database: no release check; it always answers.
     sudo test -f "$READ_RECIPIENT" || refuse "the read-result recipient certificate is not installed"
@@ -1145,6 +1168,11 @@ case "$verb" in
     # Reads no app data: no release check; it answers during a running or failed release.
     sudo test -f "$READ_RECIPIENT" || refuse "the read-result recipient certificate is not installed"
     host_state </dev/null ;;
+  repo2-tunnel-drill)
+    # Acts on the live tunnel: never beside a release step (both boxes' check).
+    sudo test -f "$READ_RECIPIENT" || refuse "the read-result recipient certificate is not installed"
+    read_release_check
+    READ_HOP_TIMEOUT=$DRILL_HOP_TIMEOUT read_encrypted repo2-tunnel-drill </dev/null ;;
   recovery-bundle | recovery-check)
     read_release_check
     recovery_verb "${verb#recovery-}" </dev/null ;;

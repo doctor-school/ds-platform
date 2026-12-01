@@ -40,6 +40,8 @@ export const READ_VERBS = [
   "release-journal",
   // #4144: both prod boxes' host state (spec §5 «Prod read verbs.» → `host-state`).
   "host-state",
+  // #4413: repo2's tunnel drop drill (spec §5 «Prod read verbs.» → `repo2-tunnel-drill`).
+  "repo2-tunnel-drill",
 ];
 /** #3648: the verbs whose answer carries a rehearsal state word. */
 export const REHEARSAL_VERBS = [
@@ -59,6 +61,9 @@ export const READ_REASONS = [
   "copy exited before promotion",
   "copy did not promote in time",
   "archive check failed",
+  "the offsite repo is off",
+  "the repo2 tunnel is down",
+  "repo2 is not reachable",
   "the read failed",
 ];
 export const BOX_TAG = "ds-read-entrypoint";
@@ -77,6 +82,10 @@ export const REHEARSAL_STATES = [
   "failed",
   "absent",
 ];
+/** #4413: the repositories `rehearse-restore` reads — 1 (the default) or an offsite repo alone. */
+export const RESTORE_REPOS = ["1", "2", "3"];
+/** #4413: the verdict words of `repo2-tunnel-drill`, its one plaintext (ds-read-entrypoint DRILL_VERDICT_RE). */
+export const DRILL_VERDICTS = ["PASS", "FAIL"];
 /** The rehearsal's runtime cap (spec «Durable unit.» RuntimeMaxSec=900): the poll's bound. */
 export const REHEARSAL_POLL_CAP_SEC = 900;
 
@@ -110,10 +119,14 @@ export const artifactName = (runId) => `prod-read-${runId}`;
  * again; this keeps a malformed dispatch from ever reaching the key.
  * @returns {{ok: true, command: string, stdin: string|null} | {ok: false, error: string}}
  */
-export function checkInputs({ verb = "", name = "", params = "", sha = "", runId = "" }) {
+export function checkInputs({ verb = "", name = "", params = "", sha = "", runId = "", repo = "" }) {
   const fail = (error) => ({ ok: false, error });
   if (!READ_VERBS.includes(verb))
     return fail(`verb must be one of ${READ_VERBS.join(", ")}`);
+  // #4413: only `rehearse-restore` takes a repository; empty is repo1.
+  if (repo !== "" && verb !== "rehearse-restore") return fail(`${verb} takes no repo`);
+  if (repo !== "" && !RESTORE_REPOS.includes(repo))
+    return fail(`repo must be one of ${RESTORE_REPOS.join(", ")}`);
   // #4330: `case` takes the base64 CMS ciphertext of the person reference — never the
   // reference — and names the run for the box's ds-read-case journal line.
   if (verb === "case") {
@@ -169,12 +182,12 @@ export function checkInputs({ verb = "", name = "", params = "", sha = "", runId
   }
   if (name !== "") return fail(`${verb} takes no name`);
   if (!empty) return fail(`${verb} takes no params`);
-  if (verb === "schema" || verb === "host-state" || verb === "case-recipient") {
+  if (verb === "schema" || verb === "host-state" || verb === "case-recipient" || verb === "repo2-tunnel-drill") {
     if (sha !== "") return fail(`${verb} takes no sha`);
     return { ok: true, command: verb, stdin: null };
   }
   if (!SHA_RE.test(sha)) return fail(`${verb} needs the full 40-hex sha`);
-  return { ok: true, command: `${verb} ${sha}`, stdin: null };
+  return { ok: true, command: `${verb} ${sha}${repo ? ` ${repo}` : ""}`, stdin: null };
 }
 
 /** `capabilities` (plaintext, verbs only) must name the dispatched verb. */
@@ -246,6 +259,20 @@ export function stateWord(stderr) {
   return REHEARSAL_STATES.includes(last) ? last : null;
 }
 
+/**
+ * #4413: the verdict word of a `repo2-tunnel-drill` answer: the last
+ * `ds-read-entrypoint: verdict <word>` line of stderr when it is one of DRILL_VERDICTS, else null.
+ */
+export function verdictWord(stderr) {
+  const prefix = `${BOX_TAG}: verdict `;
+  const last = String(stderr)
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith(prefix))
+    .map((l) => l.slice(prefix.length))
+    .at(-1);
+  return DRILL_VERDICTS.includes(last) ? last : null;
+}
+
 /** A DER CMS answer starts with a SEQUENCE; plaintext JSON never does. */
 export function isCiphertext(buf) {
   return Buffer.isBuffer(buf) && buf.length > 0 && buf[0] === 0x30;
@@ -275,7 +302,18 @@ export function statusLine({ verb, rc, cms, stderr }) {
   }
   const rehearsal = REHEARSAL_VERBS.includes(verb);
   const state = rehearsal ? stateWord(stderr) : null;
-  if (rc === 0 && isCiphertext(cms) && (!rehearsal || state !== null)) {
+  // #4413: a drill whose verdict is FAIL fails the job; its timeline is uploaded either way.
+  const drill = verb === "repo2-tunnel-drill";
+  const verdict = drill ? verdictWord(stderr) : null;
+  if (rc === 0 && isCiphertext(cms) && drill && verdict !== null) {
+    const sum = createHash("sha256").update(cms).digest("hex");
+    return {
+      upload: true,
+      failed: verdict !== "PASS",
+      line: `prod-observe: verb=${verb} rc=0 verdict=${verdict} bytes=${cms.length} sha256=${sum}`,
+    };
+  }
+  if (rc === 0 && isCiphertext(cms) && !drill && (!rehearsal || state !== null)) {
     const sum = createHash("sha256").update(cms).digest("hex");
     // #3648: a rehearsal still `running` after the poll's cap is not an answer, and a
     // `failed` one fails the job: green from prod-observe.yml means a green rehearsal.
@@ -291,7 +329,9 @@ export function statusLine({ verb, rc, cms, stderr }) {
     rc !== 0
       ? failureReason(rc, stderr)
       : isCiphertext(cms)
-        ? "the answer carries no rehearsal state"
+        ? drill
+          ? "the answer carries no drill verdict"
+          : "the answer carries no rehearsal state"
         : "the answer is not CMS ciphertext";
   return {
     upload: false,
@@ -662,6 +702,27 @@ export function hostStateLines(answer) {
     }
   }
   // every box-sourced text passes one filter: an escape sequence never reaches the terminal
+  return out.map(printable);
+}
+
+/**
+ * #4413: the operator's view of a decrypted `repo2-tunnel-drill` answer — the timeline
+ * (drop, first unreachable, tunnel.sh's reconnect line, reachable again), the archiver's
+ * failed count before and after, and the verdict.
+ * @returns {string[]}
+ */
+export function tunnelDrillLines(answer) {
+  if (answer?.verb !== "repo2-tunnel-drill") throw new ReadError("the answer is not a repo2-tunnel-drill answer");
+  const t = answer.timeline ?? {};
+  const out = [
+    `repo2 tunnel drill, taken ${answer.takenAt ?? "?"} (bound ${answer.boundSec ?? "?"} s, ssh clients killed ${answer.killed ?? "?"})`,
+    `drop:              ${t.drop ?? "-"}`,
+    `first unreachable: ${t.firstUnreachable ? `${t.firstUnreachable.at} (${t.firstUnreachable.state})` : "-"}`,
+    `reconnect line:    ${t.reconnect ? `${t.reconnect.at} ${t.reconnect.line}` : "-"}`,
+    `reachable again:   ${t.reachable ?? "-"}`,
+    `pg_stat_archiver failed_count: before ${answer.archiver?.failedBefore ?? "-"}, after ${answer.archiver?.failedAfter ?? "-"}`,
+    `verdict: ${answer.verdict ?? "?"}${answer.reason ? ` — ${answer.reason}` : ""}`,
+  ];
   return out.map(printable);
 }
 

@@ -7,8 +7,9 @@
 //   pnpm prod:read <run-id>               download + decrypt one run's artifact (a
 //                                         release-journal (#4067) or host-state (#4144)
 //                                         answer is also printed)
-//   pnpm prod:case <name> <ref>          a support case read (#4330): encrypt the person
-//                                         reference, dispatch, wait, decrypt, print
+//   pnpm prod:case <name>                a support case read (#4330): the person reference
+//                                         on the prompt or stdin (#4342: never argv), encrypt
+//                                         it, dispatch, wait, decrypt, print
 //   pnpm prod:schema-drift <run-id>       drift of a `schema` answer or a rehearsal report's
 //                                         catalogueAfter vs the tree (exit 0 / 1 drift / 2 usage)
 //   pnpm prod:read-key                    the owner's step: the read ssh key pair
@@ -38,6 +39,7 @@ import {
   checkInputs,
   hostStateLines,
   prodCase,
+  readCaseReference,
   readKey,
   ReadError,
   readRun,
@@ -121,17 +123,20 @@ function main(argv) {
       return 0;
     }
     case "case": {
-      if (rest.length !== 2)
-        throw new ReadError("usage: pnpm prod:case <name> <ref>");
-      const { runId, path, answer } = prodCase({
-        name: rest[0],
-        ref: rest[1],
-        home: home(),
-        repoRoot: repoRoot(),
+      // #4342: the reference is read from the prompt or stdin, never argv (shell history).
+      if (rest.length !== 1)
+        throw new ReadError("usage: pnpm prod:case <name> — the reference on the prompt or stdin, never argv");
+      return readCaseReference().then((ref) => {
+        const { runId, path, answer } = prodCase({
+          name: rest[0],
+          ref,
+          home: home(),
+          repoRoot: repoRoot(),
+        });
+        console.log(`prod:case: ${rest[0]} of run ${runId} decrypted to ${path}`);
+        for (const line of caseLines(answer)) console.log(line);
+        return 0;
       });
-      console.log(`prod:case: ${rest[0]} of run ${runId} decrypted to ${path}`);
-      for (const line of caseLines(answer)) console.log(line);
-      return 0;
     }
     case "schema-drift": {
       if (rest.length !== 1)
@@ -248,11 +253,17 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  try {
-    process.exitCode = main(process.argv.slice(2));
-  } catch (e) {
+  const failed = (e) => {
     const usage = e instanceof ReadError && /^usage:/.test(e.message);
     console.error(`prod-read: ${e.message}`);
     process.exitCode = usage || process.argv[2] === "schema-drift" ? 2 : 1;
+  };
+  try {
+    // `case` answers a promise: it reads the reference from the prompt or stdin (#4342).
+    Promise.resolve(main(process.argv.slice(2))).then((code) => {
+      process.exitCode = code;
+    }, failed);
+  } catch (e) {
+    failed(e);
   }
 }

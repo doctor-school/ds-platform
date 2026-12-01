@@ -29,7 +29,7 @@ and the [`run-prod-deploy` skill](../skills/run-prod-deploy/SKILL.md).
   `pnpm prod:schema-drift <run-id>` prints the drift of prod's migrations and
   catalogue against the checked-out tree. One person's technical trail for a
   support case (a failed sign-in, an undelivered code, a missing account) is
-  `pnpm prod:case <name> <email|phone|id>` — the `case` verb, identifiers masked
+  `pnpm prod:case <name>` (the email, phone or id on its prompt) — the `case` verb, identifiers masked
   box-side, the reference encrypted end to end, every read journaled on the box
   (release pipeline spec §5 «Prod read verbs.» `case`; ADR-0011 channel #12).
   A figure or a row from a decrypted answer never goes into a commit, Issue, PR
@@ -145,13 +145,14 @@ One person's masked technical trail for one support case (release pipeline spec
 the E.164 phone or the user id the person or support sent:
 
 ```sh
-pnpm prod:case person-auth-trail doctor@example.test
+pnpm prod:case person-auth-trail   # prompts for the reference
 ```
 
-`pnpm prod:case <name> <ref>` lower-cases and checks the reference, encrypts
+`pnpm prod:case <name>` reads the reference from its prompt or stdin, never
+argv (it stays out of the shell history), lower-cases and checks it, encrypts
 `{"ref"}` to `infra/deploy/keys/prod-case-box.pem`, dispatches
-`prod-observe.yml -f verb=case`, waits for the run and prints the decrypted
-answer (`pnpm prod:read <run-id>` prints it again later). The reference never
+`prod-observe.yml -f verb=case`, waits for the run that dispatch answers and
+prints the decrypted answer (`pnpm prod:read <run-id>` prints it again later). The reference never
 appears in a workflow input, log or artifact; ds-api-prod and ds-data-prod each
 check it again and mask every identifier in the entry's SQL.
 
@@ -167,8 +168,9 @@ refused reference or entry name, exit 3 a missing case key.
 
 - **Bootstrap, once per key.** The release that installs `case` generates the
   key pair on ds-api-prod (`/etc/ds-platform/prod-case/`, never leaves the box).
-  Then `gh workflow run prod-observe.yml --ref main -f verb=case-recipient`,
-  `pnpm prod:read <run-id>` prints the certificate, and the lead commits it as
+  Then `gh workflow run prod-observe.yml --ref main -f verb=case-recipient`;
+  that run's job log prints the certificate (it uploads no artifact, so
+  `pnpm prod:read` has nothing to read), and the lead commits it as
   `infra/deploy/keys/prod-case-box.pem`. Until that file is in the tree
   `pnpm prod:case` refuses with that instruction.
 - **Accounting.** Every case read writes one root-owned journal line on

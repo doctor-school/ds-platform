@@ -12,7 +12,7 @@ name: Prod observe
 #   gh workflow run prod-observe.yml --ref main -f verb=release-journal -f sha=<40-hex release SHA>
 #   gh workflow run prod-observe.yml --ref main -f verb=host-state
 #   gh workflow run prod-observe.yml --ref main -f verb=case-recipient
-#   pnpm prod:case <name> <ref>        # dispatches verb=case itself, waits and decrypts
+#   pnpm prod:case <name>              # the reference on its prompt; dispatches verb=case, waits, decrypts
 #   pnpm prod:read <run-id>            # or: pnpm prod:schema-drift <run-id>
 #
 # The key reaches only ds-read-entrypoint on ds-api-prod (forced command). The job

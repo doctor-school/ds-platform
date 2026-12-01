@@ -114,6 +114,10 @@ describe("008 EARS-2/12/13/14: the academy host config", () => {
     expect(ru.hiddenOnPaths).toEqual(["/webinars/*/room"]);
   });
 
+  it("029 EARS-1 (#4243): the storefront footer closes / like every other route — it hides only where the chrome hides", () => {
+    expect(ru.hiddenOnPaths).not.toContain("/");
+  });
+
   it("017 EARS-12: exactly one crossing out, and it is the doctor storefront", () => {
     const crossings = JSON.stringify(ru).match(/doctor\.school/g) ?? [];
     expect(crossings).toHaveLength(1);

@@ -61,7 +61,6 @@ async function renderLayout(): Promise<Document> {
   const tree = await RootLayout({
     children: <p data-testid="route-content">short page</p>,
     chrome: <header data-testid="chrome" />,
-    footer: <footer data-testid="page-footer" />,
   });
   return new DOMParser().parseFromString(
     renderToStaticMarkup(tree),
@@ -123,17 +122,18 @@ describe("#2664: the root layout owns the page's one main landmark", () => {
     ).not.toBeNull();
   });
 
-  it("#2664: the @footer slot renders after the main, outside it — a top-level contentinfo", async () => {
+  it("#2664 / 029 EARS-1: on / the storefront footer is the one footer, after the main — a single top-level contentinfo", async () => {
     nav.pathname = "/";
     const doc = await renderLayout();
     const main = doc.querySelector("main")!;
-    const pageFooter = doc.querySelector('[data-testid="page-footer"]');
-    expect(pageFooter).not.toBeNull();
-    expect(pageFooter!.closest("main")).toBeNull();
+    const footers = doc.querySelectorAll("footer");
+    expect(footers).toHaveLength(1);
+    expect(footers[0]!.getAttribute("data-testid")).toBe("storefront-footer");
+    expect(footers[0]!.closest("main")).toBeNull();
     expect(
-      main.compareDocumentPosition(pageFooter!) &
+      main.compareDocumentPosition(footers[0]!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
-      "the page footer comes after the main",
+      "the footer comes after the main",
     ).toBeTruthy();
   });
 });

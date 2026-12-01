@@ -63,7 +63,7 @@ function authorFields(
   return out;
 }
 
-/** The Academy home partnership form's fields, with the form's labels. */
+/** A partnership request's fields, with the retired Academy home form's labels. */
 function partnershipFields(
   payload: PartnershipRequestPayload,
 ): AdminApplicationField[] {

@@ -6,7 +6,7 @@ import { z } from "zod";
  *
  * `ApplicationKind` is CLOSED: a kind exists only once its payload schema, its
  * intake and its entry in the api's `APPLICATION_KINDS` table exist: `author`
- * (EARS-6, EARS-7), `partnership` (the Academy home form, EARS-18) and
+ * (EARS-6, EARS-7), `partnership` (the public partnership intake and the imported interim records, EARS-18, EARS-19) and
  * `investor` (the Academy «Инвесторам» form, 034 EARS-6). A new kind extends
  * this enum, the api table and the `applications_kind_check` constraint in its
  * own migration.

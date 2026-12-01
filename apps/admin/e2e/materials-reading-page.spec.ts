@@ -203,13 +203,10 @@ async function expectNoAxeViolations(
     .withTags(WCAG_TAGS)
     // #2189 — the shared shell's BBM topbar keeps the owner-accepted canvas
     // contrast (2026-09-11); #2180 — the footer's giant wordmark is aria-hidden
-    // decoration; the Academy home draws its own footer wordmark, excluded
-    // as the same leaf by every full-page home scan (`academy-home.e2e`).
+    // decoration, excluded as the same leaf by every full-page portal scan.
     // Leaf exclusions, the same as every portal axe scan.
     .exclude('[data-testid="shell-topbar"]')
-    .exclude('[data-testid="footer-giant"]')
-    // #1692 — open defect: the Academy footer wordmark contrast (same leaf as academy-home.e2e).
-    .exclude('[data-testid="academy-footer-wordmark"]');
+    .exclude('[data-testid="footer-giant"]');
   if (include) builder = builder.include(include);
   const results = await builder.analyze();
   const summary = results.violations.map((v) => ({

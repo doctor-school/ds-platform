@@ -21,13 +21,14 @@ import {
 type Db = DrizzleHandle["db"];
 
 /**
- * 033 EARS-18 — the guest intake of the `partnership` kind: the Academy home's
- * partnership form (033-design «Request kinds», «Endpoints»).
+ * 033 EARS-18 — the guest intake of the `partnership` kind (033-design «Request
+ * kinds», «Endpoints»). No page submits to it since the Academy home dropped
+ * its partnership form (029 EARS-8); #4325 retires it.
  *
  * No account stands behind the request, so no `consent_records` row exists for
  * it: the row itself carries the consent purpose and the form's fixed version
- * tag, the same stamp every imported interim record carries (EARS-19). The
- * home form promises no letter, so the receipt is `not_applicable` from the
+ * tag, the same stamp every imported interim record carries (EARS-19). A
+ * partnership request promises no letter, so the receipt is `not_applicable` from the
  * start; the committed row fires the EARS-11 team notice after the commit.
  */
 @Injectable()

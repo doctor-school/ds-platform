@@ -52,8 +52,7 @@ async function scan(page: Page, theme: (typeof THEMES)[number]) {
     // logo, nav, theme toggle and auth cluster all stay IN the scan.
     .exclude('[data-testid="shell-topbar"]')
     // #2180 — the footer's giant wordmark is aria-hidden decoration at the
-    // canvas-drawn alpha; its accessible form is the logo image beside it. Same
-    // leaf exclusion as the academy home's `academy-footer-wordmark`.
+    // canvas-drawn alpha; its accessible form is the logo image beside it.
     .exclude('[data-testid="footer-giant"]')
     .analyze();
   const summary = results.violations.map((v) => ({

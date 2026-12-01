@@ -45,8 +45,8 @@ export class InvestorRequestIntakeResultDto extends createZodDto(
 
 /**
  * 033 EARS-18 — the guest intakes of the shared application queue,
- * `/v1/public/applications/*` (033-design «Endpoints»): the Academy home's
- * partnership form and 034's «Инвесторам» form.
+ * `/v1/public/applications/*` (033-design «Endpoints»): the partnership intake,
+ * which no page submits to and #4325 retires, and 034's «Инвесторам» form.
  *
  * Unauthenticated by design — neither form has an account behind it — so the
  * 003 proof is the abuse gate, one action per door:

@@ -39,8 +39,8 @@ export type BotProtectionAction =
   // gated anyway so every intake of the application queue is bot-protected
   // without a per-kind exception (033-design «Lead decisions» 10).
   | "application"
-  // 033 EARS-18 (#4032): the Academy home's partnership form — a guest intake
-  // into the same queue, its own action so a later action-scoped provider can
+  // 033 EARS-18 (#4032): the public partnership intake (no client since 029
+  // EARS-8; #4325 retires it) — a guest intake into the same queue, its own action so a later action-scoped provider can
   // tell the no-account door from the signed-in one.
   | "partnership"
   // 034 EARS-6 (#4236): the Academy «Инвесторам» form — the queue's second

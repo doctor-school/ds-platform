@@ -73,7 +73,7 @@ export const APPLICATION_KIND_TABLE = {
     consentPurpose: PARTNERSHIP_CONSENT_PURPOSE,
     consentDocumentSlug: null,
     consentVersionTag: PARTNERSHIP_CONSENT_VERSION_TAG,
-    // The home form promises no letter (033-design «Lead decisions» 20).
+    // No partnership request promises a letter (033-design «Lead decisions» 20).
     receiptTo: null,
     label: "Партнёрство",
     filterLabel: "Партнёрство",

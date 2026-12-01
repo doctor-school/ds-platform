@@ -700,6 +700,17 @@ describe("StorefrontFooter", () => {
     expect(academyGiant).toHaveStyle({ fontSize: "min(8.76cqw,150px)" });
   });
 
+  it("008 EARS-14: the giant wordmark is decoration hidden from assistive technology on both hosts", () => {
+    // The logo image carries the brand name; the giant is canvas-alpha ink
+    // that every full-page axe scan excludes as the `footer-giant` leaf (#2180).
+    for (const config of [DOCTOR, ACADEMY]) {
+      const view = render(<StorefrontFooter config={config} />);
+      const giant = screen.getByTestId("footer-giant");
+      expect(giant.closest('[aria-hidden="true"]')).not.toBeNull();
+      view.unmount();
+    }
+  });
+
   it("008 EARS-14 · 017 EARS-12: the SAME footer renders the academy values", () => {
     render(<StorefrontFooter config={ACADEMY} />);
     expect(
@@ -718,43 +729,6 @@ describe("StorefrontFooter", () => {
 
     pathname = "/webinars";
     render(<StorefrontFooter config={ACADEMY} />);
-    expect(screen.getByTestId("storefront-footer")).toBeInTheDocument();
-  });
-
-  it("008 EARS-12/14: a footer-scoped hiddenOnPaths overrides the shared list without touching the header", () => {
-    const withOwnFooterRoutes: StorefrontShellConfig = {
-      ...ACADEMY,
-      footer: {
-        ...ACADEMY.footer,
-        hiddenOnPaths: [...ACADEMY.hiddenOnPaths!, "/"],
-      },
-    };
-
-    // The route the footer-scoped list adds: footer gone, header untouched.
-    pathname = "/";
-    const home = render(<StorefrontFooter config={withOwnFooterRoutes} />);
-    expect(screen.queryByTestId("storefront-footer")).toBeNull();
-    home.unmount();
-    render(<StorefrontHeader config={withOwnFooterRoutes} auth={LOADING} />);
-    expect(screen.getByTestId("storefront-logo")).toBeInTheDocument();
-  });
-
-  it("008 EARS-12/14: the footer still honours the shared list where its own list repeats it, and renders elsewhere", () => {
-    const withOwnFooterRoutes: StorefrontShellConfig = {
-      ...ACADEMY,
-      footer: {
-        ...ACADEMY.footer,
-        hiddenOnPaths: [...ACADEMY.hiddenOnPaths!, "/"],
-      },
-    };
-
-    pathname = "/register";
-    const auth = render(<StorefrontFooter config={withOwnFooterRoutes} />);
-    expect(screen.queryByTestId("storefront-footer")).toBeNull();
-    auth.unmount();
-
-    pathname = "/webinars";
-    render(<StorefrontFooter config={withOwnFooterRoutes} />);
     expect(screen.getByTestId("storefront-footer")).toBeInTheDocument();
   });
 });

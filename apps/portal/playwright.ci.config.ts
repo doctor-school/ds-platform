@@ -9,14 +9,14 @@ import { defineConfig, devices } from "@playwright/test";
  * api + Zitadel + Mailpit, NOT in CI, no `webServer` — the operator owns the
  * topology). THIS config is the one CI runs (`playwright-axe-portal` job): it
  * owns a `webServer` that boots the already-built portal with `next start`.
- * `testMatch` pins it to the backend-free auth-page axe scan and the Academy
- * home journey. The Academy partnership form posts to the api's queue intake
- * (033 EARS-18); here the spec answers that same-origin request in the browser
- * (accept, lost-response retry, unavailable), and the stage leg drives the real
- * intake. The auth spec mocks its mount-time BFF read. So this tier remains
- * hermetic: no Postgres / Zitadel / Mailpit / API, and no submitted value leaves
- * the process. The showcase `playwright-axe` gate covers DS primitives; this
- * tier covers the composed product pages that primitives cannot assert.
+ * `testMatch` pins it to the backend-free auth-page axe scan, the Academy home
+ * (029: readability / axe, the 048 rail layout and the shell slots) and the
+ * storefront entries. The home spec answers its feed, session and profile reads
+ * in the browser, the auth spec mocks its mount-time BFF read, and the entry
+ * spec runs against the internal-API double. So this tier remains hermetic: no
+ * Postgres / Zitadel / Mailpit / API. The showcase `playwright-axe` gate
+ * covers DS primitives; this tier covers the composed product pages that
+ * primitives cannot assert.
  *
  * Run locally (after `pnpm --filter @ds/portal build`):
  *   pnpm --filter @ds/portal test:e2e:ci

@@ -176,8 +176,7 @@ async function scan(
     // /login, /register and /reset, where the shell is hidden by config.
     .exclude('[data-testid="shell-topbar"]')
     // #2180 — the footer's giant wordmark is aria-hidden decoration at the
-    // canvas-drawn alpha; its accessible form is the logo image beside it. Same
-    // leaf exclusion as the academy home's `academy-footer-wordmark`.
+    // canvas-drawn alpha; its accessible form is the logo image beside it.
     .exclude('[data-testid="footer-giant"]')
     .analyze();
   if (options.legal) {

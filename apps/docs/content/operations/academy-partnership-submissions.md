@@ -7,9 +7,11 @@ lang: en
 # Academy partnership submissions operations
 
 This runbook covers the private JSON records the public Academy partnership
-form wrote before it moved into the application queue (033 EARS-18: the form
-posts to `POST /v1/public/applications/partnership`, and the portal writes no
-file). Canon: [Feature 013 design](../specs/features/013-academy-home/013-design.md),
+form wrote to the portal volume. The portal writes no file, and nothing submits
+partnership requests: the Academy home has no partnership form (029 EARS-8),
+partners reach the 034 «Инвесторам» form, and the public partnership intake
+`POST /v1/public/applications/partnership` has no client until
+[#4325](https://github.com/doctor-school/ds-platform/issues/4325) retires it. Canon: [Feature 013 design](../specs/features/013-academy-home/013-design.md),
 [033 design](../specs/features/033-author-application/033-design.md) and
 ADR-0011. The **Tech Lead / System Architect** owns the production storage in
 Phase 0.
@@ -55,7 +57,7 @@ file (a leftover `.tmp` included) before the import is verified.
 
 ## Import into the application queue (033 EARS-19)
 
-The partnership form moves into the 033 application queue
+These records move into the 033 application queue
 ([033 design «Import of the interim records»](../specs/features/033-author-application/033-design.md)).
 The api ships a one-off import of these records:
 `node dist/applications/import-partnership-records.main.js <dir>` in the api

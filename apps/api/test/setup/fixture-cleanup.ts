@@ -53,6 +53,8 @@ const USER_CHILDREN = [
   "presence_beats",
   "registrations",
   "consent_records",
+  // 043 EARS-5 (#4362) — a migrated account's old-platform ids name its user.
+  "old_platform_people",
 ] as const;
 
 /**

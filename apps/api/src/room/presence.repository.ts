@@ -1,7 +1,16 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { DrizzleHandle } from "@ds/db";
-import type { DoctorPresenceMinutes } from "@ds/schemas";
-import { presenceBeats, registrations, users } from "@ds/db";
+import {
+  PARTNER_DATA_SHARING_PURPOSE,
+  type DoctorPresenceMinutes,
+} from "@ds/schemas";
+import {
+  consentRecords,
+  oldPlatformPeople,
+  presenceBeats,
+  registrations,
+  users,
+} from "@ds/db";
 import { eq, sql } from "drizzle-orm";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { isParticipant } from "../auth/staff-role.js";
@@ -187,6 +196,14 @@ export class PresenceRepository {
    * the event's beats); the composite `(event, user, beat_at)` index serves the
    * scan. Minutes are rounded to whole seconds' worth of precision (3 dp) so a
    * fractional cadence — e.g. N=30 ⇒ 0.5-minute buckets — carries no float noise.
+   *
+   * **Migrated people need partner consent (043 EARS-16; 043-design §8).** An
+   * account carried over from the old platform (it has an `old_platform_people`
+   * row) never accepted the `partner-data-sharing` consent at registration, so
+   * the sponsor export leaves it out until such a `consent_records` row exists.
+   * An account without an `old_platform_people` row is derived exactly as
+   * before. `old_platform_people.user_id` is the primary key, so the LEFT JOIN
+   * adds at most one row per beat and never changes a bucket count.
    */
   async deriveEventMinutes(
     eventId: string,
@@ -200,8 +217,18 @@ export class PresenceRepository {
             extract(epoch from ${presenceBeats.beatAt}) / ${intervalSeconds}
           )) AS buckets
         FROM ${presenceBeats}
+        LEFT JOIN ${oldPlatformPeople}
+          ON ${oldPlatformPeople.userId} = ${presenceBeats.userId}
         WHERE ${presenceBeats.eventId} = ${eventId}
           AND ${isParticipant(presenceBeats.userId)}
+          AND (
+            ${oldPlatformPeople.userId} IS NULL
+            OR EXISTS (
+              SELECT 1 FROM ${consentRecords}
+              WHERE ${consentRecords.userId} = ${presenceBeats.userId}
+                AND ${consentRecords.purpose} = ${PARTNER_DATA_SHARING_PURPOSE}
+            )
+          )
         GROUP BY ${presenceBeats.userId}
         ORDER BY ${presenceBeats.userId}
       `,

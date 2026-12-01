@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { monthPillPlan, pillClassOf } from "./month-pills.js";
+import { monthPillPlan, noPastYetReason, pillClassOf } from "./month-pills.js";
 
 /** An entry at a МСК wall-clock time (`YYYY-MM-DDTHH:MM`). */
 const at = (msk: string, state: string, slug = `${state}-${msk}`) => ({
@@ -78,5 +78,39 @@ describe("#4349 month pill plan (004 EARS-19, the product's capDayEntries)", () 
     expect(pillClassOf(at("2026-11-29T23:00", "live"), "2026-11-30")).toBe(
       "live",
     );
+  });
+});
+
+describe("#4372 a month with no past entry yet (004 EARS-15)", () => {
+  // The 2026-12-01 stage seed (06:45 МСК): today's live rooms and the month's
+  // planned эфиры, nothing of December has ended yet.
+  const firstMorning = [
+    at("2026-12-01T00:00", "live", "l1"),
+    at("2026-12-01T06:30", "live", "l2"),
+    at("2026-12-01T12:45", "published", "p1"),
+    at("2026-12-02T10:00", "published", "p2"),
+  ];
+
+  it("names the month's first day before any of its эфиры has ended", () => {
+    expect(noPastYetReason(firstMorning, "2026-12-01", "2026-12")).toMatch(
+      /2026-12-01 is the month's first day/u,
+    );
+  });
+
+  it("excuses no other day of the month", () => {
+    const secondDay = firstMorning.map((entry) => ({
+      ...entry,
+      startsAt: new Date(
+        new Date(entry.startsAt).getTime() + 86_400_000,
+      ).toISOString(),
+    }));
+    expect(noPastYetReason(secondDay, "2026-12-02", "2026-12")).toBeNull();
+    // Today is the 1st, but the calendar shows another month.
+    expect(noPastYetReason(firstMorning, "2026-12-01", "2027-01")).toBeNull();
+  });
+
+  it("is null once an entry of the month is past", () => {
+    const ended = [...firstMorning, at("2026-12-01T00:00", "ended", "e1")];
+    expect(noPastYetReason(ended, "2026-12-01", "2026-12")).toBeNull();
   });
 });

@@ -95,3 +95,24 @@ export function monthPillPlan<E extends PillEntry>(
     },
   };
 }
+
+/**
+ * #4372 — why a month's read holds no past entry at all, or `null` when it
+ * holds one (or when nothing excuses the absence).
+ *
+ * The month read carries only what has already aired as past (004 EARS-15:
+ * the month's already-past events), so on the month's FIRST МСК day, before
+ * its first эфир has ended, nothing of the month is past yet — the stage seed
+ * on the 1st between 00:00 МСК and the day's first эфир. That one day is the
+ * reason; on any other day a month without a past entry is a failure.
+ */
+export function noPastYetReason(
+  entries: readonly PillEntry[],
+  today: string,
+  month: string,
+): string | null {
+  if (entries.some((entry) => pillClassOf(entry, today) === "past"))
+    return null;
+  if (today !== `${month}-01`) return null;
+  return `${today} is the month's first day and none of its эфиры has ended yet`;
+}

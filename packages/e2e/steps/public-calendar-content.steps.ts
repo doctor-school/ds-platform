@@ -3,7 +3,11 @@ import { golden, isGoldenUuid } from "@ds/db/seed/golden";
 import { expect, type Page } from "@playwright/test";
 
 import { reachFeedCard } from "../lib/feed-card.js";
-import { monthPillPlan, pillClassOf } from "../lib/month-pills.js";
+import {
+  monthPillPlan,
+  noPastYetReason,
+  pillClassOf,
+} from "../lib/month-pills.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { Given, Then, When, type StepWorld } from "./support/fixtures.js";
 
@@ -209,7 +213,18 @@ Given(
       );
       expect(dayOf(entry).slice(0, 7)).toBe(state.month);
     }
-    for (const status of ["published", "live", "ended"])
+    // The month's past control is demanded on every day but one: on the
+    // month's first МСК day before its first эфир has ended, nothing of the
+    // month is past yet (#4372) — the reason names that day, or the control
+    // stands.
+    const pastPending = noPastYetReason(
+      state.entries,
+      state.today,
+      state.month,
+    );
+    for (const status of pastPending
+      ? ["published", "live"]
+      : ["published", "live", "ended"])
       expect(
         state.entries.some((entry) => entry.state === status),
         `required ${status} control`,
@@ -324,7 +339,12 @@ Then(
       );
     };
     if (plan.counts.planned === 0) hiddenOnlyToday("planned", lastDay);
-    if (plan.counts.past === 0) hiddenOnlyToday("past", 1);
+    if (plan.counts.past === 0) {
+      // #4372 — on the 1st before anything has ended the month holds no past
+      // entry at all; otherwise the past ones are today's, behind the cap.
+      if (noPastYetReason(state.entries, state.today, state.month) === null)
+        hiddenOnlyToday("past", 1);
+    }
     await expect(
       grid.locator(
         `a[href="${host.eventsPath}/${golden.events.academyLive.slug}"]`,

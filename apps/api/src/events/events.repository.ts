@@ -728,7 +728,8 @@ export class EventsRepository {
    * (`published`/`live`/`ended`, the {@link MONTH_BROADCAST_STATES} SSOT) whose
    * `starts_at` falls in the half-open UTC range `[start, end)` — the МСК month
    * boundaries computed by the caller ({@link import("@ds/schemas").mskMonthRange})
-   * — ordered NEAREST air date first (`starts_at ASC`). The month's already-past
+   * — ordered NEAREST air date first (`starts_at ASC`, then `id` so rooms that
+   * start at one instant keep one order across reads, #4372). The month's already-past
    * `ended` events are INCLUDED by design (§3); `draft`/`hidden` drop by STATE,
    * never by time. The month-grid entry carries no speaker/commercial field, so
    * this returns the bare event rows (the service projects the thin allow-list).
@@ -752,7 +753,7 @@ export class EventsRepository {
           lt(events.startsAt, end),
         ),
       )
-      .orderBy(asc(events.startsAt));
+      .orderBy(asc(events.startsAt), asc(events.id));
   }
 
   /**

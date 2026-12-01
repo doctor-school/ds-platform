@@ -8,6 +8,7 @@ import {
 
 import type { OldPlatformExports } from "./export-reader.js";
 import { joinPeople } from "./join.js";
+import { keyPeople } from "./person-key.js";
 
 export interface OldPlatformImportOptions {
   /** EARS-1: compute every decision, write nothing (no DB, IdP or object write). */
@@ -23,7 +24,9 @@ export interface OldPlatformImportOptions {
  * stay at zero and nothing is written in either mode:
  *   - join (EARS-2) — `joinPeople`: the people of the union, the join and
  *     the `WebUser`-row merge counts;
- *   - key + merge, skip — #4360 (EARS-3), #4361 (EARS-4);
+ *   - skip, then key + merge (EARS-4, EARS-3) — `keyPeople`: a person with
+ *     no key or an invalid one is skipped, the rest are grouped by key and
+ *     each group is folded into one person; the merge and skip counts;
  *   - the per-person plan against the current database and its apply step,
  *     taken only when `dryRun` is false — #4362 (EARS-5), #4363 (EARS-6),
  *     #4370 (EARS-13), then the per-field writers #4364…#4369 (EARS-7…12);
@@ -46,6 +49,11 @@ export class OldPlatformImport {
     report.joined = { ...joined };
     report.union = people.length;
     report.merged.webUserRows = mergedWebUserRows;
+
+    const { mergedByKey, skipped } = keyPeople(people);
+    report.merged.byKey = mergedByKey;
+    report.skipped["no-email"] = skipped["no-email"];
+    report.skipped["invalid-email"] = skipped["invalid-email"];
     return OldPlatformImportReportSchema.parse(report);
   }
 }

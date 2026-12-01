@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { readOldPlatformExports } from "./export-reader.js";
 import { joinPeople } from "./join.js";
+import { keyPeople } from "./person-key.js";
 import { OldPlatformImport } from "./old-platform-import.service.js";
 
 /**
@@ -192,5 +193,40 @@ describe("043 EARS-2 — join of Bubble Users and WebUser", () => {
     });
     expect(report.union).toBe(report.read.bubbleUsers + 1);
     expect(report.merged).toEqual({ webUserRows: 1, byKey: 0 });
+  });
+});
+
+describe("043 EARS-4 — skip of a person without a usable e-mail", () => {
+  it("EARS-4: when a person of the union has no primary e-mail, the system shall skip them as no-email even when they have a phone", () => {
+    const { people } = joinPeople(
+      [bubble({ "unique id": "b-1", email: "person.one@example.test" })],
+      [
+        webUser({ id: "w-1", email: "   ", phone: "+70000000001" }),
+        webUser({ id: "w-2", email: "" }),
+      ],
+    );
+
+    const r = keyPeople(people);
+
+    expect(r.skipped).toEqual({ "no-email": 2, "invalid-email": 0 });
+    expect(r.persons.map((p) => p.key)).toEqual(["person.one@example.test"]);
+    expect(r.persons.flatMap((p) => p.webUserIds)).toEqual([]);
+  });
+
+  it("EARS-4: when a person's primary e-mail is not a valid address, the system shall skip them as invalid-email and not fold them", () => {
+    const { people } = joinPeople(
+      [
+        bubble({ "unique id": "b-1", email: "not-an-address" }),
+        bubble({ "unique id": "b-2", email: "Not-An-Address" }),
+        bubble({ "unique id": "b-3", email: "person.three@example.test" }),
+      ],
+      [webUser({ id: "w-1", email: "two@@example.test" })],
+    );
+
+    const r = keyPeople(people);
+
+    expect(r.skipped).toEqual({ "no-email": 0, "invalid-email": 3 });
+    expect(r.mergedByKey).toBe(0);
+    expect(r.persons.map((p) => p.bubbleUserIds)).toEqual([["b-3"]]);
   });
 });

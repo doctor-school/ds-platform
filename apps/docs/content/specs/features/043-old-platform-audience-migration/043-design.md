@@ -82,12 +82,12 @@ sequenceDiagram
 2. W→B by `W.bubble_id = B.unique id`. Two W rows on one B: the later `Modified Date` is primary, the other fills empties (merge counted).
 3. Unjoined W → B by key. Still unjoined W → its own person.
 4. Per joined person, per field: W value if non-empty, else B (EARS-2).
-5. Group persons by key; a group of n folds into one, latest `Modified Date` first (EARS-3); n − 1 merges counted. The losing rows' primary e-mails, when they differ in spelling only, are not contacts (same key); a joined W/B pair whose two primary e-mails differ stores the losing one as a `user_contacts` e-mail (EARS-11).
-6. A person with no key → skipped `no-email`; a key failing the 003 e-mail schema → `invalid-email` (EARS-4). A phone never stands in for a missing e-mail: sign-in is by the primary e-mail only. Expected from the recon: 38 `no-email` (the `WebUser`-only rows without an e-mail; every Bubble user has one) and 4 key groups of 2 (8 people). A skipped person is kept only in the old platform's pre-shutdown snapshot.
+5. Per person, before any grouping: no key → skipped `no-email`; a key failing the 003 e-mail schema → `invalid-email` (EARS-4). A skipped person never folds and counts as one skip. A phone never stands in for a missing e-mail: sign-in is by the primary e-mail only. Expected from the recon: 38 `no-email` (the `WebUser`-only rows without an e-mail; every Bubble user has one) and 4 key groups of 2 (8 people). A skipped person is kept only in the old platform's pre-shutdown snapshot.
+6. Group the remaining persons by key; a group of n folds into one, latest `Modified Date` first (EARS-3); n − 1 merges counted. The losing rows' primary e-mails, when they differ in spelling only, are not contacts (same key); a joined W/B pair whose two primary e-mails differ stores the losing one as a `user_contacts` e-mail (EARS-11).
 
 `Modified Date` of a folded person is the maximum over its rows; it is what EARS-13 compares on the next run.
 
-`Modified Date` is `@dateChanged` in `WebUser` (Directual writes `EEE MMM dd HH:mm:ss UTC yyyy`) and `Modified Date` in Bubble (`MMM d, yyyy h:mm am|pm`, read as UTC); a value outside its format orders after every dated row. When step 3 finds several Bubble users with the row's key, the row joins the most recently modified one; step 5 folds those users anyway. The shared fields the per-field rule runs over are the `WebUser` / Bubble pairs of §4, held in code next to the join (`JOINED_FIELDS`).
+`Modified Date` is `@dateChanged` in `WebUser` (Directual writes `EEE MMM dd HH:mm:ss UTC yyyy`) and `Modified Date` in Bubble (`MMM d, yyyy h:mm am|pm`, read as UTC); a value outside its format orders after every dated row. When step 3 finds several Bubble users with the row's key, the row joins the most recently modified one; step 6 folds those users anyway. The shared fields the per-field rule runs over are the `WebUser` / Bubble pairs of §4, held in code next to the join (`JOINED_FIELDS`).
 
 ## 4. Field map and schema additions
 

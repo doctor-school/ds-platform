@@ -984,10 +984,15 @@ create-access-key` on the operator's workstation, as above. The values never ent
       unit's verdict is `repo-check.sh <N>…`. It first waits (up to 600 s) for the
       sidecar's start-up to end: the recreated sidecar's entrypoint runs its own
       `stanza-create` on repo1 and on each offsite repo that is on, taking the same
-      stanza lock, and writes `/tmp/ds-pgbackrest.started` only after them, an offsite
-      repo that failed included (`startup-wait.sh`, #4340; before it, the verdict lost
-      that lock with `[050]` and rolled back a valid repo). `backup.sh`, exec'd by the
-      release's backup step and the unit's first offsite full, waits the same way.
+      stanza lock. It writes two markers: `/tmp/ds-pgbackrest.repo1-started` once
+      repo1's `stanza-create` and `check` are over, then `/tmp/ds-pgbackrest.started`
+      once each offsite repo's `stanza-create` is over too, an offsite repo that failed
+      included (`startup-wait.sh`, #4340, #4347; before it, the verdict lost that lock
+      with `[050]` and rolled back a valid repo). The verdict and `backup.sh … offsite`
+      (the unit's first offsite full) wait for the second marker. A repo1
+      `backup.sh full|incr` (the release's backup step) takes repo1's lock alone, so
+      it waits for the first only: an offsite `stanza-create` hanging on an
+      unreachable provider never holds it back.
       Then the configs again, then `stanza-create`
       (a no-op on a valid stanza) and `check` on repo1, and on only the offsite repos
       whose names this rotation changes under their own configs (an offsite `check`

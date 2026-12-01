@@ -22,8 +22,14 @@ TARGET="${2:-repo1}"
 
 # An exec'd backup (the release's backup step, the rotation's first offsite full) may
 # reach a sidecar whose start-up stanza-create still holds the locks (#4340); under
-# cron, which starts after the start-up, this returns at once.
-"${BASH_SOURCE[0]%/*}/startup-wait.sh"
+# cron, which starts after the start-up, this returns at once. A repo1 backup waits for
+# repo1's start-up only, so an offsite stanza-create stuck on its provider never holds
+# the release's backup step back (#4347); an offsite one waits for the whole start-up.
+if [[ $TARGET == offsite ]]; then
+  "${BASH_SOURCE[0]%/*}/startup-wait.sh"
+else
+  "${BASH_SOURCE[0]%/*}/startup-wait.sh" repo1
+fi
 
 # Re-load the env cron dropped (written by entrypoint.sh).
 DS_PGBACKREST_ENV_FILE="${DS_PGBACKREST_ENV_FILE:-/etc/pgbackrest/pgbackrest.env}"

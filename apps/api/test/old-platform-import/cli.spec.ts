@@ -12,6 +12,19 @@ import {
 import { OldPlatformImport } from "../../src/old-platform-import/old-platform-import.service.js";
 
 /**
+ * A dry run reads only the `users` mirror e-mails (the EARS-5 plan); this
+ * unit-level importer sees an empty mirror and holds no account path — a
+ * dry run never calls it.
+ */
+const emptyMirrorImporter = () =>
+  new OldPlatformImport(
+    {
+      select: () => ({ from: () => ({ where: async () => [] }) }),
+    } as never,
+    {} as never,
+  );
+
+/**
  * 043 EARS-1 — the operator entry: arguments, exit codes and stdout. The
  * exports are validated before the application context (and so the database
  * pool and the identity-provider client) is ever opened: a refused run cannot
@@ -29,7 +42,7 @@ function harness() {
   const close = vi.fn(async () => {});
   const run = vi.spyOn(OldPlatformImport.prototype, "run");
   const open = vi.fn(async () => ({
-    importer: new OldPlatformImport(),
+    importer: emptyMirrorImporter(),
     close,
   }));
   return {

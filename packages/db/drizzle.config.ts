@@ -38,6 +38,7 @@ export default defineConfig({
     "../../packages/db/src/schema/points-ledger.ts",
     "../../packages/db/src/schema/learning.ts",
     "../../packages/db/src/schema/applications.ts",
+    "../../packages/db/src/schema/old-platform-people.ts",
   ],
   out: "../../apps/api/drizzle",
   dialect: "postgresql",

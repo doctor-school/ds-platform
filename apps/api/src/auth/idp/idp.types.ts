@@ -99,7 +99,7 @@ interface CreateUserIdentity {
  * 044 EARS-4 — the real name the submitter typed, sent to the IdP in place of
  * the 003 registration placeholders.
  *
- * Required on the passwordless path and only there: 003 self-service
+ * Sent on the passwordless path and only there: 003 self-service
  * registration collects no name at all (hence `givenName` = the email local-part
  * and `familyName` = `"guest"`), while a surface that DID ask for a name must
  * not throw it away and let the IdP display "participant guest".
@@ -136,8 +136,12 @@ export interface CreateUserWithPasswordInput extends CreateUserIdentity {
  */
 export interface CreateUserPasswordlessInput extends CreateUserIdentity {
   credential: "none";
-  /** Mandatory here — the surface asked for a name, so the IdP gets the real one. */
-  profile: CreateUserProfile;
+  /**
+   * The submitted name — a surface that asked for one passes it, so the IdP
+   * gets the real one. Absent (043 EARS-5: an imported person the export knows
+   * by e-mail only) ⇒ the adapter's no-name placeholder profile, as `register`.
+   */
+  profile?: CreateUserProfile | undefined;
   /**
    * 047 EARS-5 — create the email already VERIFIED (`isVerified: true`, no
    * verification code generated). Only a platform administrator granting a

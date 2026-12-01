@@ -210,7 +210,7 @@ export class FakeIdpClient implements IdpClient {
       phoneVerified: false,
       active: true,
       displayName:
-        input.credential === "none"
+        input.credential === "none" && input.profile
           ? (input.profile.displayName ??
             `${input.profile.givenName} ${input.profile.familyName}`)
           : undefined,

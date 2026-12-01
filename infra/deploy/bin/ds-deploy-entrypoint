@@ -1351,8 +1351,11 @@ DATA_OFFSITE_FULL='docker compose exec -T pgbackrest /usr/local/bin/backup.sh fu
 # that refuses leaves the container reconnecting, and repo1 as it was. A tunnel Docker
 # cannot start is a warning, never the step's failure: only repo2's traffic needs it
 # (the sidecar's WAL pusher spools until it is back, #4298), so no release and no
-# rotation stops on it.
-DATA_UP_TUNNEL="if test -s '$REPO2_TUNNEL_KEY'; then docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps repo2-tunnel || echo 'repo2-tunnel: WARNING: the tunnel could not be started; repo2 waits for it, repo1 is unaffected'; else echo 'repo2-tunnel: no key yet (repo2-tunnel-key generates it)'; fi"
+# rotation stops on it. Every bring-up recreates the container (#4390): it bind-mounts
+# the DIRECTORY ./repo2-tunnel, and ship_tree deletes the previous tree, so a container
+# compose saw no change in would keep running on the deleted, empty directory (no
+# known_hosts, no tunnel.sh). The service is stateless, so a recreate loses nothing.
+DATA_UP_TUNNEL="if test -s '$REPO2_TUNNEL_KEY'; then docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel || echo 'repo2-tunnel: WARNING: the tunnel could not be started; repo2 waits for it, repo1 is unaffected'; else echo 'repo2-tunnel: no key yet (repo2-tunnel-key generates it)'; fi"
 
 # The durable step units of data-prod: the step script is fixed here; ds-release
 # copies it root-only and runs it in ds-prod-<sha12>-<step>.

@@ -2879,7 +2879,6 @@ read_case() {
 # error oracle around the encrypted channel, spec §4). 1 = one fixed reason of
 # READ_REASONS (the box's own failure) · 2 = refused by a box-side input check (a shape,
 # the size: the query text the operator already holds) · 3 = not servable. Importable: the entry point runs only as `python3 -c`.
-AGENT_RO_MARKER=$ROOT/etc/ds-platform/agent-ro-active
 SQL_INACTIVE='the agent_ro read is not active on this box'
 MAX_SQL_QUERY_BYTES=4096
 read -r -d '' READ_SQL_PY <<'PY' || true

@@ -477,8 +477,8 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
   expect(href).toBeTruthy();
   const fixPage = await context.newPage();
   await fixPage.goto(new URL(href!, page.url()).toString());
-  await expect(fixPage.getByText(/^Шаг 2 из 2 · Видео/)).toBeVisible();
-  await expect(fixPage.getByRole("heading", { name: FIX.title })).toBeVisible();
+  await expect(fixPage.getByText(/^Шаг 2 из 2 · Серия · видео/)).toBeVisible();
+  await expect(fixPage.getByRole("heading", { level: 2, name: FIX.title })).toBeVisible();
   await shoot(fixPage, "corrective-step-1280");
   await fixPage.close();
 

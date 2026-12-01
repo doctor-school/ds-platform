@@ -288,8 +288,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       // A row an earlier run wrote with only the Bubble id recorded.
       await prod.pool.query(
         `INSERT INTO old_platform_people
-           (user_id, bubble_user_id, first_imported_at, last_imported_at)
-         VALUES ($1, $2, $3, $3)`,
+           (user_id, bubble_user_id, consent_source, first_imported_at, last_imported_at)
+         VALUES ($1, $2, 'bulk-2023', $3, $3)`,
         [one, x.bubbleUser("1"), first],
       );
       const before = await snapshot(prod, one);
@@ -392,6 +392,76 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(p!.first_imported_at.getTime()).toBe(
         p!.last_imported_at.getTime(),
       );
+    });
+
+    const consentRow = async (h: Harness, userId: string) =>
+      (
+        await h.pool.query<{
+          consent_source: string;
+          old_registered_at: Date | null;
+        }>(
+          `SELECT consent_source, old_registered_at
+             FROM old_platform_people WHERE user_id = $1`,
+          [userId],
+        )
+      ).rows;
+
+    it("043 EARS-7: a later run never changes a recorded consent source, fills an empty old_registered_at, writes no consent row, and the report counts the recorded source", async () => {
+      const x = await uniqueExport();
+      const one = await seed021(prod, x.email("synthetic.one"));
+      const consentBefore = (await snapshot(prod, one)).consent;
+      // An earlier run recorded form-registrant and no date; this export
+      // computes bulk-2023 (Bubble "Aug 13, 2023 10:00 am").
+      await prod.pool.query(
+        `INSERT INTO old_platform_people
+           (user_id, bubble_user_id, consent_source, first_imported_at, last_imported_at)
+         VALUES ($1, $2, 'form-registrant', now(), now())`,
+        [one, x.bubbleUser("1")],
+      );
+
+      const dry = await prod.app
+        .get(OldPlatformImport)
+        .run(x.exports, { dryRun: true });
+      // The dry run counts the source as computed from the export.
+      expect(dry.consentSource).toEqual({
+        "form-registrant": 2,
+        "bulk-2023": 1,
+      });
+
+      const report = await prod.app
+        .get(OldPlatformImport)
+        .run(x.exports, { dryRun: false });
+      expect(report.consentSource).toEqual({
+        "form-registrant": 3,
+        "bulk-2023": 0,
+      });
+      const [row] = await consentRow(prod, one);
+      expect(row!.consent_source).toBe("form-registrant");
+      expect(row!.old_registered_at?.toISOString()).toBe(
+        "2023-08-13T10:00:00.000Z",
+      );
+      expect((await snapshot(prod, one)).consent).toEqual(consentBefore);
+    });
+
+    it("043 EARS-7: a recorded old_registered_at is kept even when a later export carries an earlier creation date", async () => {
+      const x = await uniqueExport();
+      const one = await seed021(prod, x.email("synthetic.one"));
+      const recorded = new Date("2025-01-01T00:00:00Z");
+      await prod.pool.query(
+        `INSERT INTO old_platform_people
+           (user_id, bubble_user_id, consent_source, old_registered_at,
+            first_imported_at, last_imported_at)
+         VALUES ($1, $2, 'bulk-2023', $3, now(), now())`,
+        [one, x.bubbleUser("1"), recorded],
+      );
+
+      await prod.app.get(OldPlatformImport).run(x.exports, { dryRun: false });
+
+      const [row] = await consentRow(prod, one);
+      expect(row).toEqual({
+        consent_source: "bulk-2023",
+        old_registered_at: recorded,
+      });
     });
   },
 );

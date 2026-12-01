@@ -1,7 +1,20 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import { users } from "./users.js";
+
+/** 043 EARS-7 — how the person's consent was given on the old platform. */
+export const oldPlatformConsentSource = pgEnum("old_platform_consent_source", [
+  "form-registrant",
+  "bulk-2023",
+]);
 
 /**
  * 043 EARS-5 — `old_platform_people`: the provenance of an account the
@@ -14,6 +27,13 @@ import { users } from "./users.js";
  * - `webuser_id` / `bubble_user_id` — the person's old-platform ids (the
  *   Directual `WebUser` id, the Bubble `Users` unique id); each unique, at
  *   least one non-null (a person of the union always carries one of them).
+ * - `consent_source` — 043 EARS-7: the person's one consent source
+ *   (`form-registrant` | `bulk-2023`, 043-design §5), written when the row is
+ *   first inserted and never changed by a later run; no `consent_records` row
+ *   is written for it.
+ * - `old_registered_at` — 043 EARS-7: the old-platform registration date, the
+ *   earliest creation date over the person's Bubble and `WebUser` rows; null
+ *   when the export carries none, filled by a later run only while empty.
  * - `source_modified_at` — the person's latest old-platform modification date
  *   (EARS-13 compares a re-run against it); null when the export carries none.
  * - `first_imported_at` / `last_imported_at` — the run that wrote the row
@@ -31,6 +51,8 @@ export const oldPlatformPeople = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     webuserId: text("webuser_id").unique(),
     bubbleUserId: text("bubble_user_id").unique(),
+    consentSource: oldPlatformConsentSource("consent_source").notNull(),
+    oldRegisteredAt: timestamp("old_registered_at", { withTimezone: true }),
     sourceModifiedAt: timestamp("source_modified_at", { withTimezone: true }),
     firstImportedAt: timestamp("first_imported_at", {
       withTimezone: true,

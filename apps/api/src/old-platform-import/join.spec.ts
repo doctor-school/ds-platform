@@ -9,8 +9,8 @@ import { OldPlatformImport } from "./old-platform-import.service.js";
 
 /**
  * A dry run reads only the `users` mirror e-mails (the EARS-5 plan); this
- * unit-level importer sees an empty mirror and holds no account path — a
- * dry run never calls it.
+ * unit-level importer sees an empty mirror, holds no account path and no
+ * field writer — a dry run over an empty mirror calls neither.
  */
 const emptyMirrorImporter = () =>
   new OldPlatformImport(
@@ -18,6 +18,7 @@ const emptyMirrorImporter = () =>
       select: () => ({ from: () => ({ where: async () => [] }) }),
     } as never,
     {} as never,
+    [],
   );
 
 /**

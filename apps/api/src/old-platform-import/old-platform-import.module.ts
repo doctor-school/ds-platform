@@ -1,6 +1,10 @@
 import { Module } from "@nestjs/common";
 
 import { AuthModule } from "../auth/auth.module.js";
+import {
+  OLD_PLATFORM_FIELD_WRITERS,
+  OLD_PLATFORM_FIELD_WRITER_LIST,
+} from "./field-writers.js";
 import { OldPlatformImport } from "./old-platform-import.service.js";
 
 /**
@@ -10,7 +14,13 @@ import { OldPlatformImport } from "./old-platform-import.service.js";
  */
 @Module({
   imports: [AuthModule],
-  providers: [OldPlatformImport],
+  providers: [
+    OldPlatformImport,
+    {
+      provide: OLD_PLATFORM_FIELD_WRITERS,
+      useValue: OLD_PLATFORM_FIELD_WRITER_LIST,
+    },
+  ],
   exports: [OldPlatformImport],
 })
 export class OldPlatformImportModule {}

@@ -1,4 +1,13 @@
-import { cp, mkdtemp, rm, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import {
+  cp,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -145,10 +154,30 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("EARS-1: with --dry-run the run prints the report the real run prints, with zero database writes, zero IdP writes and zero stored objects", async () => {
+      // A copy with unique e-mails and old-platform ids: the real run below
+      // creates its accounts, so a re-run on the same database must not meet
+      // them (an earlier process's fake IdP no longer holds them).
+      const source = await mkdtemp(join(tmpdir(), "old-platform-import-e2e-"));
+      dirs.push(source);
+      await cp(FIXTURE, source, { recursive: true });
+      const tag = randomUUID().slice(0, 8);
+      for (const sub of ["bubble", "directual"]) {
+        for (const name of await readdir(join(source, sub))) {
+          const file = join(source, sub, name);
+          const text = await readFile(file, "utf8");
+          await writeFile(
+            file,
+            text
+              .replace(/example\.test/gi, `r${tag}.example.test`)
+              .replace(/\bw-000/g, `w-${tag}-000`)
+              .replace(/1700000000000x/g, `${tag}x`),
+          );
+        }
+      }
       const writes = spyIdpWrites(idp);
       const before = await snapshot(pool);
 
-      const dry = cli(["--", "--source", FIXTURE, "--dry-run"]);
+      const dry = cli(["--", "--source", source, "--dry-run"]);
       expect(await dry.run()).toBe(0);
       expect(dry.out).toHaveLength(1);
       const dryReport = OldPlatformImportReportSchema.parse(
@@ -170,7 +199,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       // wires the photo writer; the module's provider graph proves it.
       expect(dryReport.photo.stored).toBe(0);
 
-      const real = cli(["--source", FIXTURE]);
+      const real = cli(["--source", source]);
       expect(await real.run()).toBe(0);
       const realReport = OldPlatformImportReportSchema.parse(
         JSON.parse(real.out[0]!),

@@ -349,8 +349,10 @@ export async function checkPrivileges(c: pg.ClientBase): Promise<string[]> {
       continue;
     }
     // Other databases: CONNECT may come only from the PUBLIC default (the network
-    // boundary is pg_hba, #4400) — never an explicit grant.
-    // #4400 owns the zitadel CONNECT revoke and its assertion.
+    // boundary is pg_hba) — never an explicit grant — and never on zitadel, where
+    // the boundary SQL revokes PUBLIC CONNECT (release-pipeline spec A1, #4400).
+    if (d.connect && d.datname === "zitadel")
+      out.push(v("database-privilege", "CONNECT on database zitadel"));
     if (d.explicit)
       out.push(
         v("database-privilege", `explicit grant on database ${d.datname}`),

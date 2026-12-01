@@ -37,11 +37,63 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = resolve(here, "../../infra/deploy/bin/ds-deploy-entrypoint");
 const READ_ENTRYPOINT = resolve(here, "../../infra/deploy/bin/ds-read-entrypoint");
 const DS_RELEASE = resolve(here, "../../infra/deploy/bin/ds-release");
+// #4400: the data box's tree-owned pg_hba.conf and agent_ro boundary SQL.
+const PG_TREE_DIR = resolve(here, "../../infra/deploy/compose/data-prod/postgres");
 // #4298: backup-info's in-sidecar read of the offsite repos, as the entrypoint holds it.
 const OFFSITE_INFO_SH =
   readFileSync(ENTRYPOINT, "utf8").match(/^OFFSITE_INFO_SH='([^']*)'$/m)?.[1] ?? "OFFSITE_INFO_SH missing";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const ATTEMPT = "attempt-1-run-19876543210";
+
+// #4400: the official postgres:17 image's generated pg_hba.conf (POSTGRES_HOST_AUTH_METHOD
+// unset), as read from the dev stand's postgres container — the baseline the tree file keeps.
+const IMAGE_DEFAULT_HBA = [
+  "# comments and spacing differ; lines are compared single-spaced",
+  "local   all             all                                     trust",
+  "host    all             all             127.0.0.1/32            trust",
+  "host    all             all             ::1/128                 trust",
+  "local   replication     all                                     trust",
+  "host    replication     all             127.0.0.1/32            trust",
+  "host    replication     all             ::1/128                 trust",
+  "",
+  "host all all all scram-sha-256",
+  "",
+].join("\n");
+const hbaLines = (text) =>
+  text
+    .split("\n")
+    .map((l) => l.replace(/#.*/, "").trim().split(/\s+/).join(" "))
+    .filter(Boolean);
+
+describe("4400: the tree-owned pg_hba.conf of ds-data-prod", () => {
+  const lines = hbaLines(readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8"));
+  const agent = lines.filter((l) => l.split(" ")[2] === "agent_ro");
+
+  it("4400: agent_ro's lines come first and all reject: TCP, replication, and the socket to any database but ds_prod", () => {
+    assert.deepEqual(lines.slice(0, agent.length), agent, "no line for another role precedes an agent_ro line");
+    assert.ok(agent.every((l) => l.endsWith(" reject")), agent.join("\n"));
+    // `host` matches every TCP connection; a `hostssl` line fails to parse while ssl is off.
+    assert.ok(agent.includes("host all agent_ro all reject"));
+    assert.ok(!lines.some((l) => l.startsWith("hostssl ")), "no hostssl line: ssl is off on ds-data-prod");
+    assert.ok(agent.includes("host replication agent_ro all reject"));
+    assert.ok(agent.includes("local replication agent_ro reject"));
+    const local = agent.filter((l) => l.startsWith("local /"));
+    assert.equal(local.length, 1, "one local reject, a regex over the database name");
+    const re = new RegExp(local[0].split(" ")[1].slice(1));
+    assert.equal(re.test("ds_prod"), false, "ds_prod is the one database agent_ro reaches");
+    for (const db of ["zitadel", "postgres", "template1", "ds_prod_copy", "xds_prod", "ds_dev"]) assert.ok(re.test(db), db);
+  });
+
+  it("4400: below them the image-generated baseline stands unchanged", () => {
+    assert.deepEqual(lines.slice(agent.length), hbaLines(IMAGE_DEFAULT_HBA));
+  });
+
+  it("4400: postgresql.conf's hba_file is the PGDATA path converge installs to", () => {
+    const conf = readFileSync(join(PG_TREE_DIR, "postgresql.conf"), "utf8");
+    assert.match(conf, /^hba_file = '\/var\/lib\/postgresql\/data\/pg_hba\.conf'/m);
+    assert.match(readFileSync(ENTRYPOINT, "utf8"), /^PG_HBA_LIVE=\/var\/lib\/postgresql\/data\/pg_hba\.conf$/m);
+  });
+});
 
 const toolsPresent =
   process.platform !== "win32" &&
@@ -1051,6 +1103,12 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
   };
   const shipped = (entries) =>
     gzipSync(tarArchive([{ name: "ds-platform/", type: "5" }, ...entries]));
+  // #4400: the tree's pg_hba.conf and agent-ro-boundary.sql, as ship leaves them.
+  const shipPgBoundary = () => {
+    const to = join(tree(), "infra/deploy/compose/data-prod/postgres");
+    mkdirSync(to, { recursive: true });
+    for (const f of ["pg_hba.conf", "agent-ro-boundary.sql"]) copyFileSync(join(PG_TREE_DIR, f), join(to, f));
+  };
 
   it("3313: the data verbs refuse (exit 3) on any box but the data box", () => {
     for (const role of [undefined, "prod", "stage"]) {
@@ -1417,14 +1475,186 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
           : `# ${path}\n`,
       );
     }
+    shipPgBoundary();
+    dockerStub(); // postgres not running: the boundary waits for the next converge
     const r = run(`converge ${SHA}`);
     assert.equal(r.status, 0, String(r.stderr));
     assert.match(r.stdout, new RegExp(`box entrypoints of ${SHA} installed`));
+    assert.match(r.stdout, /pg boundary: postgres is not running; the next converge applies pg_hba\.conf and agent_ro/);
     assert.match(r.stdout, /harden-ssh: nothing to change/);
     assert.equal(log("harden"), "harden-ssh-called --role data --from-release\n");
     assert.match(log("sudo"), /usr\/local\/lib\/ds-platform\/harden-ssh\.sh --role data --from-release$/m);
     writeFileSync(join(tree(), "infra/deploy/bin/harden-ssh.sh"), "#!/usr/bin/env bash\necho refused >&2; exit 1\n");
     assert.equal(run(`converge ${SHA}`).status, 1, "the converge exits as harden-ssh.sh does");
+  });
+
+  // --- 4400: the agent_ro boundary of the data-prod converge -----------------------
+  const convergeTree = () => {
+    setRole("data");
+    for (const { path } of [...BOX_ENTRYPOINTS, ...DATA_BOX_ENTRYPOINTS]) {
+      mkdirSync(dirname(join(tree(), path)), { recursive: true });
+      writeFileSync(
+        join(tree(), path),
+        path.endsWith("harden-ssh.sh")
+          ? '#!/usr/bin/env bash\necho "harden-ssh-called $*" >> "$STUB_DIR/harden.log"\n'
+          : `# ${path}\n`,
+      );
+    }
+    shipPgBoundary();
+  };
+  const boundaryDocker = ({ live = IMAGE_DEFAULT_HBA, errors = "0" } = {}) => {
+    writeFileSync(join(dir, "live-hba"), live);
+    writeFileSync(
+      join(stubs, "docker"),
+      [
+        "#!/usr/bin/env bash",
+        'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
+        'case "$*" in',
+        '  "compose ps -q --status running postgres") echo pgid ;;',
+        '  "compose exec -T postgres cat /var/lib/postgresql/data/pg_hba.conf") cat "$STUB_DIR/live-hba" ;;',
+        '  "compose exec -T postgres sh -ec "*"cat > "*) cat > "$STUB_DIR/installed-hba" ;;',
+        '  "compose exec -T postgres sh -ec "*) echo restored >> "$STUB_DIR/restore.log" ;;',
+        `  *pg_hba_file_rules*) echo ${errors} ;;`,
+        '  *pg_reload_conf*) echo reload >> "$STUB_DIR/reload.log"; echo t ;;',
+        '  *"ALTER ROLE agent_ro"*) printf "%s" "${@: -1}" > "$STUB_DIR/boundary.sql" ;;',
+        "esac",
+      ].join("\n") + "\n",
+    );
+    chmodSync(join(stubs, "docker"), 0o755);
+  };
+  const marker = () => join(root, "etc/ds-platform/agent-ro-active");
+  const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
+
+  it("4400: converge installs the tree pg_hba.conf, checks it, reloads, then sets agent_ro NOLOGIN without the activation marker", () => {
+    convergeTree();
+    boundaryDocker();
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(read("installed-hba"), readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8"));
+    assert.equal(read("reload.log"), "reload\n");
+    const sql = read("boundary.sql");
+    assert.match(sql, /ALTER ROLE agent_ro NOLOGIN;/);
+    assert.match(sql, /REVOKE CONNECT ON DATABASE zitadel FROM PUBLIC;/);
+    assert.match(sql, /GRANT CONNECT ON DATABASE zitadel TO ds;/);
+    assert.doesNotMatch(sql, /@LOGIN@|ALTER ROLE agent_ro LOGIN/);
+    assert.match(r.stdout, /pg boundary: pg_hba\.conf installed and reloaded; .* agent_ro NOLOGIN$/m);
+    // The file is checked before the reload, the role set after it, harden-ssh last.
+    const calls = log("docker").split("\n");
+    const at = (re) => calls.findIndex((l) => re.test(l));
+    assert.ok(at(/sh -ec .*cat > /) < at(/pg_hba_file_rules/), log("docker"));
+    assert.ok(at(/pg_hba_file_rules/) < at(/pg_reload_conf/), log("docker"));
+    assert.ok(at(/pg_reload_conf/) < at(/ALTER ROLE agent_ro/), log("docker"));
+    assert.equal(log("harden"), "harden-ssh-called --role data --from-release\n");
+  });
+
+  it("4400: with /etc/ds-platform/agent-ro-active converge sets agent_ro LOGIN; removing it sets NOLOGIN again", () => {
+    convergeTree();
+    boundaryDocker();
+    writeFileSync(marker(), "");
+    const on = run(`converge ${SHA}`);
+    assert.equal(on.status, 0, on.stderr);
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro LOGIN;/);
+    assert.match(on.stdout, /agent_ro LOGIN$/m);
+    rmSync(marker());
+    // The live file is tree-owned now: converge replaces it whatever its lines.
+    boundaryDocker({ live: readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8") + "host all all 10.0.0.0/8 trust\n" });
+    const off = run(`converge ${SHA}`);
+    assert.equal(off.status, 0, off.stderr);
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro NOLOGIN;/);
+  });
+
+  it("4400: converge refuses to replace an image-generated pg_hba.conf whose lines differ from the tree baseline", () => {
+    convergeTree();
+    boundaryDocker({ live: IMAGE_DEFAULT_HBA + "host    all    ds    10.0.0.0/8    trust\n" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /the live pg_hba\.conf is not the image default the tree reproduces/);
+    assert.match(r.stderr, /host all ds 10\.0\.0\.0\/8 trust/);
+    assert.equal(read("installed-hba"), "");
+    assert.equal(read("reload.log"), "");
+    assert.equal(log("harden"), "", "harden-ssh does not run after a failed boundary");
+  });
+
+  it("4400: a pg_hba.conf that does not parse is put back and nothing is reloaded", () => {
+    convergeTree();
+    boundaryDocker({ errors: "2" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /does not parse \(2\); the previous one is back, nothing reloaded/);
+    assert.equal(read("restore.log"), "restored\n");
+    assert.equal(read("reload.log"), "");
+    assert.equal(read("boundary.sql"), "");
+  });
+
+  it("4400: on a fixture cluster agent_ro reaches only ds_prod over the local socket, only with the marker; ds keeps every path", { skip: !PG_BIN && !process.env.CI && "needs PostgreSQL server binaries" }, () => {
+    assert.ok(PG_BIN, "CI Linux has the PostgreSQL server binaries (initdb, pg_ctl)");
+    convergeTree();
+    const data = join(dir, "pg");
+    const sock = mkdtempSync(join(tmpdir(), "pgs-"));
+    const PORT = "54331";
+    const pg = (bin, args) => {
+      const r = spawnSync(join(PG_BIN, bin), args, { encoding: "utf8" });
+      assert.equal(r.status, 0, `${bin}: ${r.stderr}`);
+      return r.stdout;
+    };
+    const connect = (user, db, host = sock) =>
+      spawnSync(join(PG_BIN, "psql"), ["-X", "-qAt", "-h", host, "-p", PORT, "-U", user, "-d", db, "-c", "SELECT current_user"], { encoding: "utf8" });
+    const psql = (db, sql) => pg("psql", ["-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", sock, "-p", PORT, "-U", "ds", "-d", db, "-c", sql]);
+    pg("initdb", ["-D", data, "-U", "ds", "-A", "trust", "-E", "UTF8", "--no-locale"]);
+    writeFileSync(join(data, "pg_hba.conf"), IMAGE_DEFAULT_HBA);
+    pg("pg_ctl", ["-D", data, "-l", join(dir, "pg.log"), "-w", "-o", `-c listen_addresses=127.0.0.1 -k ${sock} -p ${PORT} -c fsync=off`, "start"]);
+    try {
+      for (const db of ["ds_prod", "zitadel", "other_db"]) psql("postgres", `CREATE DATABASE ${db}`);
+      psql("postgres", "CREATE ROLE agent_ro NOLOGIN"); // as migration 0082 creates it
+      writeFileSync(
+        join(stubs, "docker"),
+        [
+          "#!/usr/bin/env bash",
+          'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
+          'case "$*" in',
+          '  "compose ps -q --status running postgres") echo pgid; exit 0 ;;',
+          `  "compose exec -T postgres cat /var/lib/postgresql/data/pg_hba.conf") exec cat "${data}/pg_hba.conf" ;;`,
+          '  "compose exec -T postgres sh -ec "*)',
+          '    s=${@: -1}; s=${s//chown postgres:postgres/true}',
+          `    exec sh -ec "\${s//\\/var\\/lib\\/postgresql\\/data/${data}}" ;;`,
+          "esac",
+          'args=("$@"); i=0',
+          'while [[ ${args[$i]} != psql ]]; do i=$((i + 1)); done',
+          `exec "${join(PG_BIN, "psql")}" -h "${sock}" -p ${PORT} "\${args[@]:$((i + 1))}"`,
+        ].join("\n") + "\n",
+      );
+      chmodSync(join(stubs, "docker"), 0o755);
+
+      let r = run(`converge ${SHA}`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /agent_ro NOLOGIN$/m);
+      assert.match(connect("agent_ro", "ds_prod").stderr, /not permitted to log in/);
+      assert.equal(psql("postgres", "SELECT has_database_privilege('agent_ro', 'zitadel', 'CONNECT')").trim(), "f");
+
+      writeFileSync(marker(), "");
+      r = run(`converge ${SHA}`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /agent_ro LOGIN$/m);
+      const own = connect("agent_ro", "ds_prod");
+      assert.equal(own.stdout.trim(), "agent_ro", own.stderr);
+      for (const db of ["zitadel", "other_db", "postgres"])
+        assert.match(connect("agent_ro", db).stderr, /pg_hba\.conf rejects connection/, db);
+      assert.match(connect("agent_ro", "ds_prod", "127.0.0.1").stderr, /pg_hba\.conf rejects connection/);
+      // Every existing path of ds (the API, the IdP, the backups, the box verbs) stays open.
+      for (const db of ["ds_prod", "zitadel", "postgres"])
+        for (const host of [sock, "127.0.0.1"]) {
+          const c = connect("ds", db, host);
+          assert.equal(c.stdout.trim(), "ds", `ds ${db} ${host}: ${c.stderr}`);
+        }
+
+      rmSync(marker());
+      r = run(`converge ${SHA}`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(connect("agent_ro", "ds_prod").stderr, /not permitted to log in/);
+    } finally {
+      spawnSync(join(PG_BIN, "pg_ctl"), ["-D", data, "-m", "immediate", "-w", "stop"]);
+      rmSync(sock, { recursive: true, force: true });
+    }
   });
 
   it("3313: data-up and backup start their durable unit with the fixed step script", () => {

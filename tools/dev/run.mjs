@@ -492,9 +492,90 @@ function cmdRollback(name) {
   return code || startCode;
 }
 
+// Release-pipeline spec A1 «Activation order, enforced by the box» (#4400): the
+// data box's converge installs the tree pg_hba.conf and runs the boundary SQL,
+// agent_ro LOGIN only with its activation marker. The stand is an activated box
+// by definition (synthetic data, the lead's `read-sql` loop), so `dev:up` applies
+// the same two files with LOGIN — the stand cannot drift from the box. Its only
+// difference: agent_ro's databases are the stand's (ds_dev and the branch DBs of
+// branchDbName), not ds_prod.
+const DATA_PROD_PG = join(REPO_ROOT, "infra/deploy/compose/data-prod/postgres");
+const AGENT_RO_BOUNDARY_SQL = join(DATA_PROD_PG, "agent-ro-boundary.sql");
+const PROD_AGENT_RO_DB = "/^(?!ds_prod$)";
+const STAND_AGENT_RO_DB = "/^(?!ds_dev(_[a-z0-9_]+)?$)";
+
+/** The data box's pg_hba.conf with agent_ro's local database set to the stand's. */
+export function standPgHba(
+  tree = readFileSync(join(DATA_PROD_PG, "pg_hba.conf"), "utf8"),
+) {
+  if (tree.split(PROD_AGENT_RO_DB).length !== 2)
+    throw new Error(`pg_hba.conf must name ${PROD_AGENT_RO_DB} exactly once`);
+  return tree.replace(PROD_AGENT_RO_DB, STAND_AGENT_RO_DB);
+}
+
+/**
+ * The in-container script that installs `hba` as the stand's pg_hba.conf the way
+ * the data box's converge does: an image-generated file is replaced only while
+ * its lines equal the new file's baseline (agent_ro's lines aside); a file that
+ * does not parse is put back before any reload.
+ */
+export function standPgHbaScript(hba) {
+  const b64 = Buffer.from(hba, "utf8").toString("base64");
+  return [
+    "set -e",
+    "f=/var/lib/postgresql/data/pg_hba.conf",
+    `norm() { awk '{ sub(/#.*/, "") } NF { $1 = $1; if ($3 != "agent_ro") print }'; }`,
+    `printf %s '${b64}' | base64 -d > "$f.new"`,
+    `if ! head -n 1 "$f" | grep -q 'tree-owned (#4400)' && [ "$(norm < "$f")" != "$(norm < "$f.new")" ]; then`,
+    `  rm -f "$f.new"; echo "dev:up: the stand pg_hba.conf is not the image default the tree reproduces; left unchanged" >&2; exit 1`,
+    "fi",
+    `cp -p "$f" "$f.prev"; chown postgres:postgres "$f.new"; chmod 0600 "$f.new"; mv "$f.new" "$f"`,
+    `e=$(psql -X -qAt -U ds -d postgres -c "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL")`,
+    `if [ "$e" != 0 ]; then mv "$f.prev" "$f"; echo "dev:up: the pg_hba.conf does not parse ($e); the previous one is back" >&2; exit 1; fi`,
+    `psql -X -qAt -U ds -d postgres -c "SELECT pg_reload_conf()" >/dev/null`,
+  ].join("\n");
+}
+
+/** The boundary SQL with its activation word; anything but LOGIN/NOLOGIN throws. */
+export function agentRoBoundarySql(login) {
+  if (login !== "LOGIN" && login !== "NOLOGIN")
+    throw new Error(`agent_ro login must be LOGIN or NOLOGIN, not ${login}`);
+  return readFileSync(AGENT_RO_BOUNDARY_SQL, "utf8").replaceAll(
+    "@LOGIN@",
+    login,
+  );
+}
+
 function cmdUp() {
   if (cfg().sshHost) syncToRemote();
-  return compose(["up", "-d"]);
+  const up = compose(["up", "-d"]);
+  if (up !== 0) return up;
+  // `up -d` returns before postgres accepts connections.
+  const ready = compose([
+    "exec",
+    "-T",
+    "postgres",
+    "sh",
+    "-c",
+    "for i in $(seq 60); do pg_isready -U ds -q && exit 0; sleep 1; done; exit 1",
+  ]);
+  if (ready !== 0) fail("dev:up: postgres did not accept connections in 60 s");
+  const hba = compose([
+    "exec",
+    "-T",
+    "postgres",
+    "sh",
+    "-c",
+    standPgHbaScript(standPgHba()),
+  ]);
+  if (hba !== 0) fail("dev:up: the stand pg_hba.conf was not installed");
+  const boundary = psqlExec("ds_dev", agentRoBoundarySql("LOGIN"));
+  if (boundary !== 0)
+    fail("dev:up: the agent_ro boundary SQL failed (see psql above)");
+  console.log(
+    "dev:up: pg_hba.conf installed and reloaded; zitadel CONNECT revoked from PUBLIC; agent_ro LOGIN where migration 0082 created it.",
+  );
+  return 0;
 }
 
 function cmdResetDb() {

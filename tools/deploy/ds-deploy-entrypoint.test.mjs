@@ -90,6 +90,17 @@ describe("4400: the tree-owned pg_hba.conf of ds-data-prod", () => {
     assert.deepEqual(lines.slice(agent.length), hbaLines(IMAGE_DEFAULT_HBA));
   });
 
+  it("4401: every read of the activation marker goes through sudo, as /etc/ds-platform is 0700 root on ds-data-prod", () => {
+    // The data entrypoint runs as `deploy` (cloud-init data-prod.yaml: /etc/ds-platform
+    // 0700 root); a test without sudo reads false there forever, whatever the marker.
+    const text = readFileSync(ENTRYPOINT, "utf8").replace(/\r\n/g, "\n");
+    const uses = text.split("\n").filter((l) => /\$AGENT_RO_MARKER|\$\{AGENT_RO_MARKER\}/.test(l));
+    assert.ok(uses.length >= 2, uses.join("\n"));
+    for (const line of uses) assert.match(line, /\bsudo test -e "\$AGENT_RO_MARKER"/, line);
+    const readSql = text.match(/^read_sql\(\) \{\n([\s\S]*?)^\}$/m)?.[1] ?? "";
+    assert.match(readSql, /^ {2}sudo test -e "\$AGENT_RO_MARKER" \|\| refuse "\$SQL_INACTIVE"$/m);
+  });
+
   it("4400: postgresql.conf's hba_file is the PGDATA path converge installs to", () => {
     const conf = readFileSync(join(PG_IMAGE_DIR, "postgresql.conf"), "utf8");
     assert.match(conf, /^hba_file = '\/var\/lib\/postgresql\/data\/pg_hba\.conf'/m);
@@ -4466,6 +4477,8 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     const r = run("read-sql 42", { input: "SELECT 1" });
     assert.equal(r.status, 3, r.stderr);
     assert.match(r.stderr, /the agent_ro read is not active on this box/);
+    // The marker is read through sudo, as converge reads it (/etc/ds-platform is 0700 root).
+    assert.ok(log("sudo").split("\n").includes(`test -e ${join(root, "etc/ds-platform/agent-ro-active")}`), log("sudo"));
   });
 
   // A1 «CI test» → the read-sql leg through the real entrypoints: a throw-away cluster with
@@ -4825,7 +4838,7 @@ describe("4330: PROD_CASES", { skip: !PYTHON && "needs python3" }, () => {
 // --- 4401: the query checks of `sql` (spec A1 «Box-side query checks», «One statement,
 // box-side ceilings»). Static over READ_SQL_PY / SQL_QUERY_PY; the protocol, the role and
 // the ceilings run against a fixture cluster above (CI Linux) and the migrated fixture
-// database (apps/api/test/db/agent-ro-read-sql.e2e-spec.ts).
+// database (apps/api/test/db/agent-ro.e2e-spec.ts).
 describe("4401: sql query checks", { skip: !PYTHON && "needs python3" }, () => {
   const SAMPLES = [
     ["SELECT count(*) FROM agent_ro.users", null],

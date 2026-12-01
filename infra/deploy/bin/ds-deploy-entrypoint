@@ -3303,7 +3303,7 @@ PY
 
 read_sql() {
   local run=$1 out rc=0
-  [[ -f $AGENT_RO_MARKER ]] || refuse "$SQL_INACTIVE"
+  sudo test -e "$AGENT_RO_MARKER" || refuse "$SQL_INACTIVE"
   out=$(head -c "$((MAX_SQL_QUERY_BYTES + 1))" |
     sudo python3 -I -X utf8 -c "$READ_SQL_PY" "$DATA_COMPOSE" "$run") || rc=$?
   case $rc in

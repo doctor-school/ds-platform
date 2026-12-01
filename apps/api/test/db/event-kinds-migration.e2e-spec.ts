@@ -65,6 +65,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `ALTER TABLE "events" DROP CONSTRAINT "events_kind_id_event_kinds_id_fk"`,
       );
       await c.query(`DROP INDEX "events_kind_id_idx"`);
+      // 0082's `agent_ro.events` view reads both columns; a schema before 0046
+      // is also a schema before 0082.
+      await c.query(`DROP VIEW "agent_ro"."events"`);
       await c.query(
         `ALTER TABLE "events" DROP COLUMN "kind_id", DROP COLUMN "audience"`,
       );

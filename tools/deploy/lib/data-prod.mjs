@@ -65,6 +65,8 @@ export const DATA_READ_VERBS = [
   "read-host-state",
   // #4280: the data-secret unit's journal, ds-data-prod's part of `release-journal`.
   "read-secret-journal",
+  // #4413: repo2's tunnel drop drill (spec §5 «Prod read verbs.» → `repo2-tunnel-drill`).
+  "repo2-tunnel-drill",
 ];
 
 /**

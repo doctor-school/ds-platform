@@ -46,6 +46,8 @@ import {
   releaseJournalLines,
   stateWord,
   statusLine,
+  tunnelDrillLines,
+  verdictWord,
 } from "./lib/prod-read.mjs";
 import { newestSnapshot, sha256 } from "./lib/schema-drift.mjs";
 import { schemaDrift } from "./prod-read.mjs";
@@ -440,6 +442,106 @@ describe("3646: status lines only — verb, rc, size and sha256, or one fixed re
   });
 });
 
+describe("4413: rehearse-restore from one offsite repo, and the repo2 tunnel drill", () => {
+  const cms = Buffer.from([0x30, 0x82, 0x01, 0x00, 0xaa]);
+  it("rehearse-restore takes repo 1, 2 or 3 as the command's last word; empty is repo1", () => {
+    for (const repo of ["1", "2", "3"])
+      assert.deepEqual(checkInputs({ verb: "rehearse-restore", sha: SHA, repo }), {
+        ok: true,
+        command: `rehearse-restore ${SHA} ${repo}`,
+        stdin: null,
+      });
+    assert.equal(checkInputs({ verb: "rehearse-restore", sha: SHA, repo: "" }).command, `rehearse-restore ${SHA}`);
+  });
+  for (const [what, inputs] of [
+    ["rehearse-restore from repo 4", { verb: "rehearse-restore", sha: SHA, repo: "4" }],
+    ["rehearse-restore from a shell word", { verb: "rehearse-restore", sha: SHA, repo: "2; rm -rf /" }],
+    ["rehearse with a repo", { verb: "rehearse", sha: SHA, repo: "2" }],
+    ["rehearsal-status with a repo", { verb: "rehearsal-status", sha: SHA, repo: "2" }],
+    ["host-state with a repo", { verb: "host-state", repo: "2" }],
+    ["repo2-tunnel-drill with a repo", { verb: "repo2-tunnel-drill", repo: "2" }],
+    ["repo2-tunnel-drill with a sha", { verb: "repo2-tunnel-drill", sha: SHA }],
+    ["repo2-tunnel-drill with a name", { verb: "repo2-tunnel-drill", name: "x" }],
+    ["repo2-tunnel-drill with params", { verb: "repo2-tunnel-drill", params: '{"a":1}' }],
+  ]) {
+    it(`refuses ${what}`, () => assert.equal(checkInputs(inputs).ok, false));
+  }
+  it("repo2-tunnel-drill takes nothing and is the bare verb", () =>
+    assert.deepEqual(checkInputs({ verb: "repo2-tunnel-drill" }), { ok: true, command: "repo2-tunnel-drill", stdin: null }));
+  it("the offsite refusals are fixed reasons", () => {
+    for (const reason of ["the offsite repo is off", "the repo2 tunnel is down", "repo2 is not reachable"]) {
+      assert.ok(READ_REASONS.includes(reason), reason);
+      assert.equal(failureReason(1, `ds-read-entrypoint: ${reason}\n`), reason);
+    }
+  });
+  it("the drill's verdict word is the last verdict line, only PASS or FAIL", () => {
+    assert.equal(verdictWord("ds-read-entrypoint: verdict PASS\n"), "PASS");
+    assert.equal(verdictWord("ds-read-entrypoint: verdict PASS\nds-read-entrypoint: verdict FAIL\n"), "FAIL");
+    assert.equal(verdictWord("ds-read-entrypoint: verdict FAIL archiver grew\n"), null);
+    assert.equal(verdictWord("verdict PASS\n"), null);
+    assert.equal(verdictWord(""), null);
+  });
+  it("a PASS drill uploads and passes; a FAIL drill uploads and fails the job; no verdict is not uploaded", () => {
+    const pass = statusLine({ verb: "repo2-tunnel-drill", rc: 0, cms, stderr: "ds-read-entrypoint: verdict PASS\n" });
+    assert.deepEqual(pass, {
+      upload: true,
+      failed: false,
+      line: `prod-observe: verb=repo2-tunnel-drill rc=0 verdict=PASS bytes=5 sha256=${sha256(cms)}`,
+    });
+    const fail = statusLine({ verb: "repo2-tunnel-drill", rc: 0, cms, stderr: "ds-read-entrypoint: verdict FAIL\n" });
+    assert.equal(fail.upload, true);
+    assert.equal(fail.failed, true);
+    assert.match(fail.line, / verdict=FAIL /);
+    const none = statusLine({ verb: "repo2-tunnel-drill", rc: 0, cms, stderr: "" });
+    assert.equal(none.upload, false);
+    assert.equal(none.failed, true);
+    assert.match(none.line, /reason=the answer carries no drill verdict$/);
+    const refused = statusLine({ verb: "repo2-tunnel-drill", rc: 1, cms: Buffer.alloc(0), stderr: "ds-read-entrypoint: repo2 is not reachable\n" });
+    assert.equal(refused.line, "prod-observe: verb=repo2-tunnel-drill rc=1 reason=repo2 is not reachable");
+  });
+  it("pnpm prod:read prints the drill's timeline, archiver counts and verdict", () => {
+    const answer = {
+      verb: "repo2-tunnel-drill",
+      takenAt: "2026-12-01T12:00:00Z",
+      boundSec: 480,
+      killed: 1,
+      timeline: {
+        drop: "2026-12-01T12:00:00Z",
+        firstUnreachable: { at: "2026-12-01T12:00:02Z", state: "tcp-refused" },
+        reconnect: { at: "2026-12-01T12:00:10Z", line: "repo2-tunnel: ssh exited 255; reconnecting in 10 s\u001b[2J" },
+        reachable: "2026-12-01T12:00:22Z",
+      },
+      archiver: { failedBefore: 3, failedAfter: 3 },
+      verdict: "PASS",
+      reason: null,
+    };
+    assert.deepEqual(tunnelDrillLines(answer), [
+      "repo2 tunnel drill, taken 2026-12-01T12:00:00Z (bound 480 s, ssh clients killed 1)",
+      "drop:              2026-12-01T12:00:00Z",
+      "first unreachable: 2026-12-01T12:00:02Z (tcp-refused)",
+      "reconnect line:    2026-12-01T12:00:10Z repo2-tunnel: ssh exited 255; reconnecting in 10 s[2J",
+      "reachable again:   2026-12-01T12:00:22Z",
+      "pg_stat_archiver failed_count: before 3, after 3",
+      "verdict: PASS",
+    ]);
+    const failed = tunnelDrillLines({
+      ...answer,
+      timeline: { drop: answer.timeline.drop, firstUnreachable: null, reconnect: null, reachable: null },
+      archiver: { failedBefore: 3, failedAfter: 5 },
+      verdict: "FAIL",
+      reason: "pg_stat_archiver failed_count grew",
+    });
+    assert.deepEqual(failed.slice(2), [
+      "first unreachable: -",
+      "reconnect line:    -",
+      "reachable again:   -",
+      "pg_stat_archiver failed_count: before 3, after 5",
+      "verdict: FAIL — pg_stat_archiver failed_count grew",
+    ]);
+    assert.throws(() => tunnelDrillLines({ verb: "host-state" }), /not a repo2-tunnel-drill answer/);
+  });
+});
+
 describe("3646: prod-observe.yml", () => {
   const wf = parse(
     readFileSync(join(REPO, ".github/workflows/prod-observe.yml"), "utf8"),
@@ -462,9 +564,11 @@ describe("3646: prod-observe.yml", () => {
       "rehearsal-status",
       "release-journal",
       "host-state",
+      "repo2-tunnel-drill",
     ]);
     assert.equal(inputs.params.default, "{}");
-    assert.deepEqual(Object.keys(inputs), ["verb", "name", "params", "sha"]);
+    assert.deepEqual(Object.keys(inputs), ["verb", "name", "params", "sha", "repo"]);
+    assert.equal(inputs.repo.default, "");
   });
   it("runs in Environment production-read without a Deployment record, its own concurrency group, never cancelled", () => {
     assert.deepEqual(job.environment, {
@@ -510,7 +614,10 @@ describe("3646: prod-observe.yml", () => {
     const read = job.steps.find((s) => s.name === "Read");
     assert.match(read.run, /if \{ \[ "\$VERB" = rehearse \] \|\| \[ "\$VERB" = rehearse-restore \]; \} && \[ "\$rc" -eq 0 \]; then/);
     assert.ok(read.run.includes(`deadline=$(( $(date +%s) + ${REHEARSAL_POLL_CAP_SEC} ))`), "the poll stops at the cap");
-    assert.match(read.run, /"rehearsal-status \$\{COMMAND#\* \}" <\/dev\/null/);
+    // #4413: the status read takes the SHA word alone, never rehearse-restore's repo word.
+    assert.ok(read.run.includes("sha=${COMMAND#* }\n"), "the SHA word follows the verb");
+    assert.ok(read.run.includes("sha=${sha%% *}\n"), "the repo word is cut off");
+    assert.match(read.run, /"rehearsal-status \$sha" <\/dev\/null/);
     assert.match(read.run, /prod-read\.mjs state "\$RUNNER_TEMP\/read\.err"/);
     assert.match(read.run, /echo "prod-observe: rehearsal state=\$state"/);
     assert.ok(job["timeout-minutes"] * 60 > REHEARSAL_POLL_CAP_SEC + 5 * 60, "the job outlives the poll");

@@ -624,6 +624,35 @@ No key value, row content or personal data goes into the report.
 
 ### 3.6 Restoring from an offsite repo alone (repo2 / repo3, #3670)
 
+**Automated drill, while the box runs (#4413).** The §3 drill reads one offsite repo
+alone with `repo=N`, key-free:
+
+```bash
+gh workflow run prod-observe.yml --ref main -f verb=rehearse-restore -f sha=<live SHA> -f repo=2   # or 3
+pnpm prod:read <run-id>
+```
+
+The harness takes the repo-N-only config the live sidecar already derived
+(`/etc/pgbackrest/offsite/repoN/pgbackrest.conf`, the one its offsite backups and WAL
+pusher run under), reads repo N's latest backup, forces a WAL switch and waits until
+the pusher has carried that segment to repo N, then restores and starts the throw-away
+copy under that config with the repo-N names of the live `data.env` only, so repo1 is
+never read. For repo2 every one-shot container and the copy join the tunnel's network
+`ds-data-prod_repo2-tunnel`, as on the manual path below. The run fails with a fixed
+reason, nothing started, when repo N is off (the sidecar holds no derived config) or,
+for repo2, when the tunnel container is not running. The report names `repo`, the
+backup label and `wal` (`from` the backup's first archived segment `to` the forced
+one: the range replayed from repo N). The §3.5 automated template gains one line:
+
+```text
+Repository: repo<N> alone; WAL replayed <wal.from>–<wal.to>
+```
+
+Like the repo1 drill it proves the live passphrase, so the bundle-equals-live
+comparison of §3 step 2 still makes it a restore proof; it compares
+`PGBACKREST_REPO<N>_CIPHER_PASS` in place of repo1's. The manual path below stays for a
+box that is gone.
+
 **Start from that repo's bundle copy.** With Timeweb gone, repo1's bucket holds no
 bundle a restorer can reach: a custodian fetches `recovery-bundle/data-prod/latest.json`
 and its bundle from repo N's own bucket, with a key of that provider account (§2.3
@@ -688,7 +717,9 @@ Then add `--network ds-data-prod_repo2-tunnel` to step 5's `docker run` too: the
 copy's `archive-get` replays WAL from repo2 through the tunnel. The copy still
 publishes no port and listens on no address (`listen_addresses=''`). `false` or no
 such container means the tunnel is down. `docker compose logs repo2-tunnel` names the
-cause (a refused key, an unreachable relay). Use the path below instead.
+cause (a refused key, an unreachable relay). Use the path below instead. Whether the
+tunnel survives a dropped ssh session is proven key-free by `prod-observe.yml`
+`verb=repo2-tunnel-drill` (infra/deploy/README.md → «repo2 through the tunnel»).
 
 **A rebuilt box (§4)** has no tunnel key: the key never leaves the box, so it is not
 in the bundle. The tunnel has its own compose profile, so §4 step 3's `create` and

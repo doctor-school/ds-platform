@@ -284,8 +284,8 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
     const node = (id: string) => nodes.find((n) => n.id === id)!;
     expect(node(ID.s3).kicker).toBe("Материал для скачивания · PDF · 1,2 МБ");
     expect(node(ID.s3).kickerParts).toEqual(["Материал для скачивания", "PDF", "1,2 МБ"]);
-    expect(node(ID.s4).kicker).toBe("Тест · 10 вопросов · порог 80 %");
-    expect(node(ID.s4).kickerParts).toEqual(["Тест", "10 вопросов", "порог 80 %"]);
+    expect(node(ID.s4).kicker).toBe("Тест · 10 вопросов · порог 80\u00a0%");
+    expect(node(ID.s4).kickerParts).toEqual(["Тест", "10 вопросов", "порог 80\u00a0%"]);
   });
 
   it("EARS-14: the question count is declined and a small file reads in КБ", () => {
@@ -298,10 +298,10 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
     };
     expect(kickers({ questionCount: 1, threshold: 70 }, { format: "DOCX", sizeBytes: 350 * 1024 })).toEqual([
       "Материал для скачивания · DOCX · 350 КБ",
-      "Тест · 1 вопрос · порог 70 %",
+      "Тест · 1 вопрос · порог 70\u00a0%",
     ]);
-    expect(kickers({ questionCount: 3, threshold: 100 })[1]).toBe("Тест · 3 вопроса · порог 100 %");
-    expect(kickers({ questionCount: 21, threshold: 80 })[1]).toBe("Тест · 21 вопрос · порог 80 %");
-    expect(kickers({ questionCount: 12, threshold: 80 })[1]).toBe("Тест · 12 вопросов · порог 80 %");
+    expect(kickers({ questionCount: 3, threshold: 100 })[1]).toBe("Тест · 3 вопроса · порог 100\u00a0%");
+    expect(kickers({ questionCount: 21, threshold: 80 })[1]).toBe("Тест · 21 вопрос · порог 80\u00a0%");
+    expect(kickers({ questionCount: 12, threshold: 80 })[1]).toBe("Тест · 12 вопросов · порог 80\u00a0%");
   });
 });

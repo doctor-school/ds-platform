@@ -618,7 +618,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         changed: [{ key: "test.threshold", before: 50, after: 80 }],
       });
       expect(reason.needed.status).toBe(read.body.lesson.state.status);
-      expect(reason.needed.completionSentence).toContain("80 %");
+      expect(reason.needed.completionSentence).toContain("80\u00a0%");
       expect((await pathLesson(c, d.headers)).statusReason).toEqual(reason);
 
       // The doctor passes again at the new mark: done, and the reason is gone.

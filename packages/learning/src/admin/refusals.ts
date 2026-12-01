@@ -40,13 +40,10 @@ export function publishRefusalItems(
       if (m[2] === "media") return `${head}: загрузите файл.`;
       if (m[2] === "source")
         return `${head}: укажите площадку и ссылку на видео.`;
-      // EARS-4 / EARS-32 — a test question: its image, its format (#4272
-      // slice 3 removes the format rule) or one of its fields.
+      // EARS-4 / EARS-32 — a test question: its image or one of its fields.
       const q = /^payload\.questions\.(\d+)\.([A-Za-z]+)/.exec(m[2]!);
       if (q) {
         const qhead = `${head}, вопрос ${Number(q[1]) + 1}`;
-        if (q[2] === "format")
-          return `${qhead}: формат пока не показывается врачам.`;
         if (q[2] === "image")
           return `${qhead}: загрузите картинку с описанием.`;
         return `${qhead}: ${questionFieldNeed(q[2]!, null)}.`;

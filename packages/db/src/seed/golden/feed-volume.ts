@@ -120,12 +120,30 @@ export function goldenMaterialCoverKey(
   return `${COVER_PREFIX}/${materialId}-${GOLDEN_FEED_IMAGES[image].slice(0, 32)}.webp`;
 }
 
+/**
+ * 024 EARS-32 (#4272) — the key the admin question-image upload stores an
+ * `image-choice` image under (`learning/questions/<request key>-<sha256[:32]>`);
+ * the golden request key is the question's own id.
+ */
+export function goldenQuestionImageKey(
+  questionId: string,
+  image: GoldenFeedImageName,
+): string {
+  return `${QUESTION_IMAGE_PREFIX}/${questionId}-${GOLDEN_FEED_IMAGES[image].slice(0, 32)}.webp`;
+}
+
+const QUESTION_IMAGE_PREFIX = "learning/questions";
 const PREVIEW_KEY_RE = /^feed-previews\/[0-9a-f-]{36}\/([0-9a-f]{64})\.webp$/;
 const COVER_KEY_RE = /^materials\/covers\/[0-9a-f-]{36}-([0-9a-f]{32})\.webp$/;
+const QUESTION_IMAGE_KEY_RE =
+  /^learning\/questions\/[0-9a-f-]{36}-([0-9a-f]{32})\.webp$/;
 
-/** The committed image a golden preview or cover key names, or `null`. */
+/** The committed image a golden preview, cover or question-image key names, or `null`. */
 export function goldenFeedImageOfKey(key: string): GoldenFeedImageName | null {
-  const hash = PREVIEW_KEY_RE.exec(key)?.[1] ?? COVER_KEY_RE.exec(key)?.[1];
+  const hash =
+    PREVIEW_KEY_RE.exec(key)?.[1] ??
+    COVER_KEY_RE.exec(key)?.[1] ??
+    QUESTION_IMAGE_KEY_RE.exec(key)?.[1];
   if (!hash) return null;
   for (const [name, sha] of Object.entries(GOLDEN_FEED_IMAGES)) {
     if (sha.startsWith(hash)) return name as GoldenFeedImageName;

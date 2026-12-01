@@ -64,7 +64,9 @@ const ATTEMPT = {
   testId: ID.test,
   questions: [
     {
+      format: "choice",
       id: ID.q1,
+      context: null,
       text: "Нормальный интервал PQ?",
       options: [
         { id: ID.o1, text: "120–200 мс" },
@@ -74,6 +76,7 @@ const ATTEMPT = {
   ],
 };
 const result = (passed: boolean, attemptsLeft: number | null) => ({
+  questions: [],
   score: passed ? 100 : 0,
   threshold: 70,
   passed,

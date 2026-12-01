@@ -4916,6 +4916,10 @@ export interface components {
                 explanation: string | null;
                 /** @enum {string} */
                 format: "choice" | "multi" | "statement" | "order" | "match" | "image-choice";
+                image: {
+                    alt: string;
+                    url: string;
+                } | null;
                 /** Format: uuid */
                 questionId: string;
                 right: boolean;

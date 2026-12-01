@@ -338,6 +338,16 @@ export async function buildGoldenMediaPlan(
       feedKeys.set(entry.imageRef, `feed entry ${String(entry.id)} image_ref`);
     }
   }
+  // 024 EARS-32 (#4272) — an `image-choice` question's image is a committed
+  // golden picture stored under the admin upload's key.
+  for (const question of dataset.learningQuestions) {
+    if (question.mediaRef && !feedKeys.has(question.mediaRef)) {
+      feedKeys.set(
+        question.mediaRef,
+        `learning question ${String(question.id)} media_ref`,
+      );
+    }
+  }
   for (const [key, owner] of feedKeys) {
     const image = goldenFeedImageOfKey(key);
     if (image === null) {

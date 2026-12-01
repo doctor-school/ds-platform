@@ -93,6 +93,7 @@ import {
   resolveDirectionSpecialtyRows,
   resolveDoctorSpecialtyRows,
   resolveLearningRuleLayerRows,
+  GOLDEN_FORMAT_COURSE,
   GOLDEN_LEARNING_PATH_COURSES,
   GOLDEN_LEARNERS,
   GOLDEN_LEARNING_PATH_PASS_MARK,
@@ -2745,6 +2746,10 @@ describe("#2213 golden volume content and media", () => {
       ...dataset.feedEntries
         .map((e) => e.imageRef)
         .filter((key): key is string => Boolean(key)),
+      // 024 EARS-32 (#4272) — the `image-choice` question's image.
+      ...dataset.learningQuestions
+        .map((q) => q.mediaRef)
+        .filter((key): key is string => Boolean(key)),
     ]);
     expect(new Set(keys)).toEqual(promised);
     for (const object of plan) {
@@ -3244,8 +3249,9 @@ describe("#4059 golden learning course", () => {
       const options = dataset.learningOptions.filter(
         (o) => o.questionId === q.id,
       );
-      // 024 EARS-32 — an order or match question has items or pairs, no options.
-      if (q.format === "order" || q.format === "match") continue;
+      // 024 EARS-32 — a format question (#4272) carries its own key, held by
+      // the format-lesson test below.
+      if (q.format != null) continue;
       expect(options.filter((o) => o.correct).map((o) => o.text)).toEqual([
         "Верно",
       ]);
@@ -3806,10 +3812,8 @@ describe("#4172 golden long learning paths", () => {
       const all = dataset.learningLessons.filter((l) =>
         modules.some((m) => m.id === l.moduleId),
       );
-      // Published, but the one draft lesson of the format questions (#4272).
-      expect(
-        all.filter((l) => l.state !== "published").map((l) => l.title),
-      ).toEqual(ref.modules === 30 ? [GOLDEN_FORMAT_LESSON_TITLE] : []);
+      // Every lesson published.
+      expect(all.filter((l) => l.state !== "published")).toEqual([]);
       const lessons = all.filter((l) => l.state === "published");
       for (const m of modules) {
         expect(
@@ -3845,32 +3849,89 @@ describe("#4172 golden long learning paths", () => {
     for (const [, steps] of counts) expect(steps).toBeGreaterThan(24);
   });
 
-  // #4272 slice 3 renders the other formats on the storefront and flips this.
-  it("keeps every question of a published lesson's test `choice` until the storefront renders the other formats (#4272 slice 3)", () => {
-    const published = new Set(
-      dataset.learningLessons
-        .filter((l) => l.state === "published")
-        .map((l) => l.id),
+  it("024 EARS-34: a fresh doctor opens, with no locked predecessor, a published exit test holding all six formats, each explained, the image one with its seeded image (#4272)", async () => {
+    const lesson = dataset.learningLessons.find(
+      (l) => l.title === GOLDEN_FORMAT_LESSON_TITLE,
+    )!;
+    expect(lesson.state).toBe("published");
+    const module = dataset.learningModules.find(
+      (m) => m.id === lesson.moduleId,
+    )!;
+    // Reachable under any order rule: the published format course's only
+    // module, lesson and step, so no step precedes it and no seeded result
+    // walks it (a fresh doctor opens it fresh).
+    expect(module.courseId).toBe(GOLDEN_FORMAT_COURSE.id);
+    const course = dataset.learningCourses.find(
+      (c) => c.id === GOLDEN_FORMAT_COURSE.id,
+    )!;
+    expect([course.slug, course.state]).toEqual([
+      "golden-course-question-formats",
+      "published",
+    ]);
+    expect(
+      dataset.learningModules.filter((m) => m.courseId === course.id),
+    ).toEqual([module]);
+    expect(
+      dataset.learningLessons.filter((l) => l.moduleId === module.id),
+    ).toEqual([lesson]);
+    expect([module.position, lesson.position]).toEqual([1, 1]);
+    expect(
+      dataset.learningRuleLayers.some((r) => r.scopeId === course.id),
+    ).toBe(true);
+    const steps = dataset.learningSteps.filter((s) => s.lessonId === lesson.id);
+    expect(steps.map((s) => [s.position, s.type])).toEqual([[1, "test"]]);
+    const testId = steps[0]!.id;
+    expect(dataset.learningTests.find((t) => t.stepId === testId)?.kind).toBe(
+      "exit",
     );
-    const publishedTests = new Set(
-      dataset.learningSteps
-        .filter((s) => s.type === "test" && published.has(s.lessonId))
-        .map((s) => s.id),
+    const questions = dataset.learningQuestions.filter(
+      (q) => q.testId === testId,
     );
-    const formats = dataset.learningQuestions
-      .filter((q) => publishedTests.has(q.testId))
-      .map((q) => q.format ?? "choice");
-    expect(formats.length).toBeGreaterThan(0);
-    expect(new Set(formats)).toEqual(new Set(["choice"]));
-    // The other formats exist only in a draft lesson's test.
-    const drafted = dataset.learningQuestions.filter(
-      (q) => (q.format ?? "choice") !== "choice",
-    );
-    expect(new Set(drafted.map((q) => q.format))).toEqual(
-      new Set(["order", "match"]),
-    );
-    for (const q of drafted) expect(publishedTests.has(q.testId)).toBe(false);
-  });
+    expect(questions.map((q) => q.format)).toEqual([
+      "choice",
+      "multi",
+      "statement",
+      "order",
+      "match",
+      "image-choice",
+    ]);
+    const plan = await buildGoldenMediaPlan(dataset);
+    for (const q of questions) {
+      // Each question explains its answer (served as `explanation`).
+      expect(q.correctiveText?.trim()).toBeTruthy();
+      const options = dataset.learningOptions.filter(
+        (o) => o.questionId === q.id,
+      );
+      const correct = options.filter((o) => o.correct).length;
+      if (q.format === "choice" || q.format === "image-choice")
+        expect([options.length >= 2, correct]).toEqual([true, 1]);
+      if (q.format === "multi")
+        expect(options.length >= 2 && correct >= 2).toBe(true);
+      if (q.format === "statement")
+        expect([options.length, typeof q.statementTrue]).toEqual([
+          0,
+          "boolean",
+        ]);
+      if (q.format === "order")
+        expect(
+          dataset.learningQuestionItems.filter((i) => i.questionId === q.id)
+            .length,
+        ).toBeGreaterThanOrEqual(3);
+      if (q.format === "match")
+        expect(
+          dataset.learningQuestionPairs.filter((p) => p.questionId === q.id)
+            .length,
+        ).toBeGreaterThanOrEqual(2);
+      if (q.format === "image-choice") {
+        // The image is a committed golden picture the media plan uploads.
+        expect(q.mediaAlt?.trim()).toBeTruthy();
+        expect(goldenFeedImageOfKey(q.mediaRef as string)).not.toBeNull();
+        const object = plan.find((o) => o.key === q.mediaRef);
+        expect(object?.contentType).toBe("image/webp");
+      } else
+        expect([q.mediaRef ?? null, q.mediaAlt ?? null]).toEqual([null, null]);
+    }
+  }, 120_000);
 
   it("gives a fresh doctor no fact on the long paths — only the #4012 result holders, on their passed lessons", () => {
     const pathSteps = new Set(

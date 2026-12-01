@@ -134,20 +134,25 @@ export const questionFormat = (
 ): LearningQuestionFormatDef =>
   LEARNING_QUESTION_FORMAT_CATALOG[format ?? "choice"];
 
-function shuffled<T>(items: readonly T[], rng: LearningRandom): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = rng.int(i + 1);
-    [out[i], out[j]] = [out[j]!, out[i]!];
-  }
-  return out;
-}
-
-/** A shuffle that never keeps the given order (≥ 2 items): an unchanged draw is rotated by one. */
+/**
+ * A uniform draw among every order but the given one (≥ 2 items): one rank in
+ * [1, n!) decoded as a permutation (rank 0 is the given order), so no other
+ * order is likelier than the rest — a predictable order would leak the answer.
+ */
 function shuffledAway<T>(items: readonly T[], rng: LearningRandom): T[] {
-  const out = shuffled(items, rng);
-  if (out.length > 1 && out.every((x, i) => x === items[i]))
-    out.push(out.shift()!);
+  const n = items.length;
+  if (n < 2) return [...items];
+  let total = 1;
+  for (let k = 2; k <= n; k++) total *= k;
+  let rank = 1 + rng.int(total - 1);
+  const pool = [...items];
+  const out: T[] = [];
+  for (let k = n; k >= 1; k--) {
+    total /= k;
+    const at = Math.floor(rank / total);
+    rank %= total;
+    out.push(pool.splice(at, 1)[0]!);
+  }
   return out;
 }
 
@@ -156,8 +161,8 @@ const serve = (rows: readonly { id: string }[], rng: LearningRandom) =>
 
 /**
  * EARS-33 — the served record of one drawn question: fresh opaque ids for every
- * option, item, left and right; options and lefts in the author's order, items
- * shuffled never into the correct order, rights shuffled.
+ * option, item, left and right; options and lefts in the author's order; items
+ * and rights each drawn uniformly among every order but the correct one.
  */
 export function presentQuestion(
   q: StoredQuestion,
@@ -178,7 +183,7 @@ export function presentQuestion(
       return {
         ...base,
         lefts: serve(q.pairs, rng),
-        rights: serve(shuffled(q.pairs, rng), rng),
+        rights: serve(shuffledAway(q.pairs, rng), rng),
       };
   }
 }

@@ -251,19 +251,19 @@ describe("024 learning model", () => {
 
   it("EARS-17: system shall build each step's and lesson's completion sentence from its resolved rule", () => {
     const { evaluator } = run([]);
-    expect(evaluator.sentence({ kind: "step", id: S_VIDEO })).toBe("Шаг засчитывается, когда видео просмотрено на 100 %");
+    expect(evaluator.sentence({ kind: "step", id: S_VIDEO })).toBe("Шаг засчитывается, когда видео просмотрено на 100\u00a0%");
     expect(evaluator.sentence({ kind: "step", id: S_DOWNLOAD })).toBe("Шаг засчитывается, когда материал открыт");
     expect(evaluator.sentence({ kind: "lesson", id: L1 })).toBe(
-      "Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80 %",
+      "Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80\u00a0%",
     );
     const changed = run([], layers({ scopeKind: "course", scopeId: COURSE, values: { "test.threshold": 70, "viewed.video.percent": 90 }, preset: null })).evaluator;
-    expect(changed.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 70 %");
-    expect(changed.sentence({ kind: "step", id: S_VIDEO })).toBe("Шаг засчитывается, когда видео просмотрено на 90 %");
+    expect(changed.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 70\u00a0%");
+    expect(changed.sentence({ kind: "step", id: S_VIDEO })).toBe("Шаг засчитывается, когда видео просмотрено на 90\u00a0%");
     const off = run([], layers({ scopeKind: "course", scopeId: COURSE, values: { "test.exitRequired": false }, preset: null })).evaluator;
     expect(off.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги");
     for (const preset of LEARNING_PRESET_SEEDS) {
       const s = run([], layers({ scopeKind: "course", scopeId: COURSE, values: preset.values, preset: preset.name })).evaluator;
-      expect(s.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80 %");
+      expect(s.sentence({ kind: "lesson", id: L1 })).toBe("Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80\u00a0%");
     }
   });
 
@@ -285,7 +285,7 @@ describe("024 learning model", () => {
     expect(publishRequirements(lesson, entry, path, stored, withMedia, withMedia).map((i) => i.path)).toEqual(["entryTest"]);
   });
 
-  it("EARS-4: a test holding a format the doctor storefront does not render yet blocks the publish, naming the question (#4272 slice 3 removes this rule)", () => {
+  it("EARS-4: a test mixing every question format publishes — no format is refused at publish", () => {
     const l = layers();
     const path = { school: SCHOOL, course: COURSE, module: M1, lesson: L1 };
     const withMedia = () => true;
@@ -293,18 +293,19 @@ describe("024 learning model", () => {
     const choice = { text: "?", options: [{ text: "a", correct: true }, { text: "b", correct: false }] };
     const stored = (questions: unknown[]) => (sid: string) =>
       sid === S_TEST ? { kind: "exit", questions } : lesson.steps.find((s) => s.id === sid)!.payload;
-    const testAt = lesson.steps.findIndex((s) => s.id === S_TEST);
-    // A format-less and an explicit `choice` question publish.
-    expect(publishRequirements(lesson, l, path, stored([choice, { format: "choice", ...choice }]), withMedia, withMedia)).toEqual([]);
-    const issues = publishRequirements(
-      lesson, l, path,
-      stored([choice, { format: "statement", text: "Верно?", statementTrue: true }, { format: "multi", ...choice }]),
-      withMedia, withMedia,
-    );
-    expect(issues.map((i) => i.path)).toEqual([
-      `steps.${testAt}.payload.questions.1.format`,
-      `steps.${testAt}.payload.questions.2.format`,
-    ]);
+    expect(
+      publishRequirements(
+        lesson, l, path,
+        stored([
+          choice,
+          { format: "multi", text: "?", options: [{ text: "a", correct: true }, { text: "b", correct: true }, { text: "c", correct: false }] },
+          { format: "statement", text: "Верно?", statementTrue: true },
+          { format: "order", text: "?", items: ["a", "b", "c"] },
+          { format: "match", text: "?", pairs: [{ left: "a", right: "1" }, { left: "b", right: "2" }, { left: "c", right: "3" }] },
+        ]),
+        withMedia, withMedia,
+      ),
+    ).toEqual([]);
   });
 
   it("EARS-10: a reported position is clamped to the media length and to what the server clock allows since the step's first accepted report", async () => {

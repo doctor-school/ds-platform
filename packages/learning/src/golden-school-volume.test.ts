@@ -63,7 +63,10 @@ function storedPayload(step: (typeof rows.learningSteps)[number]): unknown {
               .sort((a, b) => a.position - b.position)
               .map((p) => ({ left: p.leftText, right: p.rightText })),
           };
+        if (q.format === "statement")
+          return { format: q.format, text: q.text, statementTrue: q.statementTrue };
         return {
+          format: q.format ?? "choice",
           text: q.text,
           options: rows.learningOptions
             .filter((o) => o.questionId === q.id)
@@ -151,8 +154,7 @@ describe("023 EARS-5 (#4017) — the golden schools at volume hold the admin pat
       const layers = layersOf(course.id!);
       for (const module of model.modules) {
         for (const lesson of module.lessons) {
-          // The draft format lesson stays a draft: its formats are refused at
-          // publish until the storefront renders them (#4272 slice 3).
+          // Only published lessons: the seed keeps its format lesson a draft.
           const state = rows.learningLessons.find((l) => l.id === lesson.id)!
             .state;
           if (state !== "published") continue;

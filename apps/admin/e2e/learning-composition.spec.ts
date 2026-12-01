@@ -340,7 +340,7 @@ const PNG = Buffer.from(
   "base64",
 );
 
-test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the six question formats, uploads the question image and sees the publish refused for formats doctors are not shown yet", async ({
+test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the six question formats, uploads the question images and publishes, refused while an image-choice question has no image", async ({
   page,
 }) => {
   await page.setViewportSize(WIDE);
@@ -403,6 +403,8 @@ test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the si
   await form.getByLabel("Вопрос 5, пара 1 — справа").fill("ПКС");
   await form.getByLabel("Вопрос 5, пара 2 — слева").fill("Мак-Мюррей");
   await form.getByLabel("Вопрос 5, пара 2 — справа").fill("Мениск");
+  await form.getByLabel("Вопрос 5, пара 3 — слева").fill("Якоби");
+  await form.getByLabel("Вопрос 5, пара 3 — справа").fill("ЗКС");
   // 6 — image-choice: the image comes after the save.
   await form.getByRole("button", { name: "Добавить вопрос" }).click();
   await form.getByLabel("Вопрос 6: формат").selectOption("image-choice");
@@ -446,17 +448,6 @@ test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the si
   );
   await shots(page, "question-formats-saved");
 
-  // Reject: the publish names each question of a format doctors are not shown yet.
-  await page.getByRole("button", { name: "Опубликовать урок" }).click();
-  const refusal = page.getByTestId("publish-refusal");
-  await expect(refusal.getByRole("listitem")).toHaveText(
-    [2, 3, 4, 5, 6].map(
-      (n) => `Шаг 1 «Итоговый тест», вопрос ${n}: формат пока не показывается врачам.`,
-    ),
-  );
-  await expect(page.getByTestId("lesson-state")).toHaveText("Черновик");
-  await shots(page, "question-formats-publish-refused");
-
   // Edit in place: a seventh question, an image-choice, added through the edit
   // path. A successful save closes the editor and shows the image forms.
   const editor = step.locator('[data-testid^="edit-questions-"]');
@@ -481,6 +472,15 @@ test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the si
   );
   await expect(step.getByTestId("question-image-7")).toContainText("нужна картинка");
   await shots(page, "question-formats-edited");
+
+  // Reject: the publish names the image-choice question still without its image.
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  const refusal = page.getByTestId("publish-refusal");
+  await expect(refusal.getByRole("listitem")).toHaveText([
+    "Шаг 1 «Итоговый тест», вопрос 7: загрузите картинку с описанием.",
+  ]);
+  await expect(page.getByTestId("lesson-state")).toHaveText("Черновик");
+  await shots(page, "question-formats-publish-refused");
   await step.getByLabel("Вопрос 7: картинка").setInputFiles({
     name: "knee-2.png",
     mimeType: "image/png",
@@ -503,21 +503,7 @@ test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the si
   await expect(step.getByTestId("question-image-7")).toContainText(
     "Картинка загружена: МРТ мениска",
   );
-  // The publish is refused for the formats alone, never for a missing image.
-  await page.getByRole("button", { name: "Опубликовать урок" }).click();
-  await expect(refusal.getByRole("listitem")).toHaveText(
-    [2, 3, 4, 5, 6, 7].map(
-      (n) => `Шаг 1 «Итоговый тест», вопрос ${n}: формат пока не показывается врачам.`,
-    ),
-  );
-
-  // Accept: the test edited in place down to its `choice` question publishes.
-  await step.getByRole("button", { name: "Изменить вопросы шага 1" }).click();
-  for (let i = 0; i < 6; i++)
-    await step.getByRole("button", { name: "Убрать вопрос 2" }).click();
-  await step.getByRole("button", { name: "Сохранить вопросы" }).click();
-  await expect(editor).toHaveCount(0);
-  await expect(step).toContainText("Вопросов: 1");
+  // Accept: every format, each image in place — the lesson publishes.
   await page.getByRole("button", { name: "Опубликовать урок" }).click();
   await expect(page.getByTestId("lesson-state")).toHaveText("Опубликован");
 });

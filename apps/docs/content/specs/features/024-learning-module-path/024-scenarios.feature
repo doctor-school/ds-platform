@@ -132,7 +132,8 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
       | statement    | no truth value                          | statementTrue |
       | order        | two equal items                         | items         |
       | order        | two items                               | items         |
-      | match        | two pairs with the same right item      | pairs         |
+      | match        | three pairs, two with the same right    | pairs         |
+      | match        | two pairs                               | pairs         |
 
   @EARS-4 @EARS-32 @rule
   Scenario: A lesson with an image-choice question missing its image cannot be published

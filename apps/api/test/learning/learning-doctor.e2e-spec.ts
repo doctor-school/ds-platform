@@ -376,7 +376,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         steps: Record<string, unknown>[];
       }>(h, "GET", `/learning/lessons/${c.lessonId}`);
       expect(res.status).toBe(200);
-      expect(res.body.lesson.completionSentence).toContain("80 %");
+      expect(res.body.lesson.completionSentence).toContain("80\u00a0%");
       expect(JSON.stringify(res.body)).not.toContain("embedRef");
       expect(
         (await call(h, "GET", "/learning/lessons/not-a-uuid")).status,
@@ -745,17 +745,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             `/learning/lessons/${course.lessonId}`,
           )
         ).body.lesson.completionSentence;
-      expect(await sentence()).toContain("80 %");
+      expect(await sentence()).toContain("80\u00a0%");
       expect(
         (await setRules(h, "course", course.courseId, { "test.threshold": 60 }))
           .status,
       ).toBe(200);
-      expect(await sentence()).toContain("60 %");
+      expect(await sentence()).toContain("60\u00a0%");
       expect(
         (await setRules(h, "lesson", course.lessonId, { "test.threshold": 90 }))
           .status,
       ).toBe(200);
-      expect(await sentence()).toContain("90 %");
+      expect(await sentence()).toContain("90\u00a0%");
       const rules = await admin<{
         effective: { key: string; value: unknown }[];
       }>(h, "GET", `/rules/course/${course.courseId}`);

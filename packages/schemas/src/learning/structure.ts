@@ -167,14 +167,18 @@ export const LearningOrderQuestionInputSchema = z
     path: ["items"],
   });
 
-/** `match` — 2…10 pairs; the left items are distinct, the right items are distinct. */
+/**
+ * `match` — 3…10 pairs; the left items are distinct, the right items are
+ * distinct. The served rights are never the correct pairing (EARS-33), so two
+ * pairs would always be served swapped and give the answer away.
+ */
 export const LearningMatchQuestionInputSchema = z
   .strictObject({
     format: z.literal("match"),
     ...questionBase,
     pairs: z
       .array(z.strictObject({ left: questionSide, right: questionSide }))
-      .min(2)
+      .min(3)
       .max(10),
   })
   .refine((q) => distinct(q.pairs.map((p) => p.left)), {

@@ -649,7 +649,7 @@ export function prodCase({
   const runId = answered.match(/\/actions\/runs\/([0-9]{1,20})\b/)?.[1] ?? null;
   if (runId === null || !RUN_ID_RE.test(runId))
     throw new ReadError(
-      `gh workflow run did not answer the run it created (gh ≥ 2.87 prints its URL); find it with ` +
+      `gh workflow run did not answer the run it created (a gh that reports the dispatched run prints its URL); find it with ` +
         `\`gh run list --workflow ${WORKFLOW}\` and read it with \`pnpm prod:read <run-id>\``,
     );
   must(run("gh", ["run", "watch", runId, "--exit-status", "--interval", "5"], { cwd: repoRoot }),

@@ -2498,8 +2498,9 @@ def kind_of(ref):
 # A code-shaped value — a run of 4 or more digits, the shape of a one-time code (and of
 # any longer digit run: a phone, a card) — never leaves the box in a value column: the
 # SQL mask nulls it and the row check refuses the answer if one slips through (#4342).
-# Time columns are checked by their own shape; sid8 / ip24 are fixed-shape masks of an
-# identifier. One named check, for every verb that returns values.
+# Time columns are checked by their own shape; sid8 / ip24 are fixed-shape masks of a
+# server-made identifier: sid8 is the 8-hex prefix of the BFF session randomUUID() (so a
+# 4-digit run is common there), ip24 an IPv4 /24 or IPv6 /48. One named check, for every verb that returns values.
 CODE_SHAPED = re.compile(r"[0-9]{4,}")
 
 def code_shaped(v):

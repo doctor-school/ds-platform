@@ -28,6 +28,7 @@ import {
   checkCapabilities,
   checkInputs,
   prodCase,
+  readCaseReference,
   failureReason,
   hostStateLines,
   READ_REASONS,
@@ -875,6 +876,18 @@ describe("4330: case — the runner never sees the person reference", () => {
     assert.deepEqual(caseLines({ verb: "schema" }), []);
   });
 
+  it("4342: pnpm prod:case reads the reference from the prompt or stdin — never argv", async () => {
+    const { Readable } = await import("node:stream");
+    assert.equal(await readCaseReference(Readable.from([" Doctor.Case@Example.TEST \n", "ignored\n"])), " Doctor.Case@Example.TEST ");
+    assert.equal(await readCaseReference(Readable.from(["+79990001122"])), "+79990001122");
+    assert.equal(await readCaseReference(Readable.from([])), "");
+    const cli = resolve(here, "prod-read.mjs");
+    const r = spawnSync(process.execPath, [cli, "case", "person-auth-trail", "doctor.case@example.test"], { encoding: "utf8", input: "" });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /usage: pnpm prod:case <name>/);
+    assert.doesNotMatch(r.stderr + r.stdout, /doctor\.case/);
+  });
+
   it("prod:case encrypts {ref} to the committed certificate on openssl's stdin, dispatches verb=case with the ciphertext only, waits and decrypts", () => {
     const work = mkdtempSync(join(tmpdir(), "prod-case-test-"));
     try {
@@ -894,7 +907,6 @@ describe("4330: case — the runner never sees the person reference", () => {
       }
       const answer = { verb: "case", name: "person-auth-trail", takenAt: "2026-11-30T09:00:00Z", found: false, rows: [] };
       const calls = [];
-      let clock = Date.parse("2026-11-30T09:00:00Z");
       const ok = { status: 0, stdout: Buffer.alloc(0), stderr: "" };
       const run = (cmd, args, opts = {}) => {
         calls.push([cmd, ...args]);
@@ -905,18 +917,10 @@ describe("4330: case — the runner never sees the person reference", () => {
           const dec = real("openssl", ["cms", "-decrypt", "-binary", "-inform", "DER", "-in", join(work, "ref.cms"), "-inkey", caseKey, "-recip", caseCert]);
           assert.equal(dec.status, 0, dec.stderr);
           assert.deepEqual(JSON.parse(dec.stdout.toString("utf8")), { ref: "doctor.case@example.test" });
-          return ok;
+          // #4342: the dispatch answers its own run — the run is bound by it, never by time.
+          return { ...ok, stdout: Buffer.from(dispatchAnswer) };
         }
-        if (cmd === "gh" && args[1] === "list")
-          return {
-            ...ok,
-            stdout: Buffer.from(
-              JSON.stringify([
-                { databaseId: 111, createdAt: "2026-11-30T08:00:00Z" },
-                { databaseId: 222, createdAt: "2026-11-30T09:00:01Z" },
-              ]),
-            ),
-          };
+        if (cmd === "gh" && args[1] === "list") throw new Error("the run is never guessed from a run listing");
         if (cmd === "gh" && args[1] === "watch") return ok;
         if (cmd === "gh" && args[1] === "download") {
           writeFileSync(join(work, "answer.json"), JSON.stringify(answer));
@@ -927,14 +931,13 @@ describe("4330: case — the runner never sees the person reference", () => {
         }
         return real(cmd, args, opts);
       };
+      let dispatchAnswer = "https://github.com/doctor-school/ds-platform/actions/runs/222\n";
       const r = prodCase({
         name: "person-auth-trail",
         ref: " Doctor.Case@Example.TEST ",
         home,
         repoRoot: repo,
         run,
-        now: () => (clock += 1000),
-        sleep: () => {},
       });
       assert.equal(r.runId, "222");
       assert.deepEqual(r.answer, answer);
@@ -942,6 +945,14 @@ describe("4330: case — the runner never sees the person reference", () => {
       assert.doesNotMatch(flat, /doctor\.case|example\.test/i, "the reference is on no command line");
       assert.ok(flat.includes("gh workflow run prod-observe.yml --ref main -f verb=case -f name=person-auth-trail -f params="), flat);
       assert.ok(flat.includes("gh run watch 222 --exit-status --interval 5"), flat);
+      // #4342: a dispatch that answers no run URL is refused — a concurrent dispatch is never picked.
+      dispatchAnswer = "Created workflow_dispatch event for prod-observe.yml at main\n";
+      calls.length = 0;
+      assert.throws(
+        () => prodCase({ name: "person-auth-trail", ref: "doctor.case@example.test", home, repoRoot: repo, run }),
+        /did not answer the run it created/,
+      );
+      assert.ok(!calls.some((c) => c[1] === "run"), "nothing is watched or downloaded");
       // Without the committed certificate it refuses before any dispatch.
       rmSync(caseCert);
       calls.length = 0;

@@ -4014,6 +4014,8 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         audit("auth.phone.confirm.requested", SUB, {}, 1),
         audit("auth.otp.sent", null, { identifier_hash: CASE_EMAIL_HASH, channel: "email" }, 1),
         audit("auth.account.verify_failed", null, { identifier_hash: CASE_EMAIL_HASH }, 1, { reason: "code_invalid" }),
+        // #4342: a code-shaped reason (6 digits in a text column) is nulled in SQL.
+        audit("auth.password.reset_failed", null, { identifier_hash: CASE_EMAIL_HASH }, 1, { reason: "482913" }),
         audit("auth.login.failure", null, { identifier_hash: CASE_PHONE_HASH }, 1),
         audit("auth.session.created", SUB, {}, 40, { sid: "oldold0123456789" }),
         audit("content.viewed", SUB, {}, 1),
@@ -4026,14 +4028,17 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         "CREATE TABLE projections.users14 (id text, instance_id text, state smallint)",
         "CREATE TABLE projections.users14_humans (user_id text, instance_id text, email text, phone text, is_email_verified boolean, is_phone_verified boolean, password_changed timestamptz)",
         "CREATE TABLE projections.user_auth_methods5 (user_id text, instance_id text, state smallint, method_type smallint)",
-        "CREATE TABLE eventstore.events2 (aggregate_type text, aggregate_id text, event_type text, created_at timestamptz, payload jsonb)",
+        "CREATE TABLE eventstore.events2 (instance_id text, aggregate_type text, aggregate_id text, event_type text, created_at timestamptz, payload jsonb)",
         `INSERT INTO projections.users14 VALUES ('${SUB}', 'i1', 1), ('999', 'i1', 4)`,
         `INSERT INTO projections.users14_humans VALUES ('${SUB}', 'i1', '${CASE_EMAIL}', '${CASE_PHONE}', true, false, ${ago(50)}), ('999', 'i1', 'other@example.test', NULL, false, false, NULL)`,
         `INSERT INTO projections.user_auth_methods5 VALUES ('${SUB}', 'i1', 2, 1), ('${SUB}', 'i1', 1, 2)`,
-        `INSERT INTO eventstore.events2 VALUES ('user', '${SUB}', 'user.human.password.check.succeeded', ${ago(2)}, '{}'),`
-          + ` ('user', '${SUB}', 'user.human.email.code.added', ${ago(1)}, '{"code": "secret"}'),`
-          + ` ('user', '${SUB}', 'user.human.phone.code.added', ${ago(50)}, '{}'),`
-          + ` ('user', '999', 'user.human.email.code.added', ${ago(1)}, '{}')`,
+        `INSERT INTO eventstore.events2 VALUES ('i1', 'user', '${SUB}', 'user.human.password.check.succeeded', ${ago(2)}, '{}'),`
+          + ` ('i1', 'user', '${SUB}', 'user.human.email.code.added', ${ago(1)}, '{"code": "secret"}'),`
+          + ` ('i1', 'user', '${SUB}', 'user.human.phone.code.added', ${ago(50)}, '{}'),`
+          // #4342: another instance's aggregate of the same id is never read.
+          + ` ('i2', 'user', '${SUB}', 'user.human.phone.code.added', ${ago(1)}, '{}'),`
+          + ` ('i2', 'user', '${SUB}', 'user.human.password.check.succeeded', ${ago(0)}, '{}'),`
+          + ` ('i1', 'user', '999', 'user.human.email.code.added', ${ago(1)}, '{}')`,
       ].join(";\n"));
       writeFileSync(
         join(stubs, "docker"),
@@ -4060,7 +4065,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         ["person-auth-trail", CASE_EMAIL, (a) => {
           assert.equal(a.found, true);
           assert.deepEqual(types(a), ["auth.account.verify_failed", "auth.callback.rejected", "auth.mfa.stepup", "auth.mfa.stepup",
-            "auth.otp.sent", "auth.phone.confirm.requested", "auth.session.created", "auth.session.terminated"]);
+            "auth.otp.sent", "auth.password.reset_failed", "auth.phone.confirm.requested", "auth.session.created", "auth.session.terminated"]);
           for (const row of a.rows) {
             assert.deepEqual(Object.keys(row), ["created_at", "event_type", "reason", "tier", "client", "sid8", "ip24"]);
             assert.match(row.created_at, TIME);
@@ -4083,6 +4088,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
           assert.equal(a.rows.length, 1);
           const { last_login_success: last, ...state } = a.rows[0];
           assert.match(last, TIME);
+          assert.ok(Date.parse(last.replace(/\+03$/, "+03:00")) < Date.now() - 86_400_000, "another instance's later sign-in is not read");
           assert.deepEqual(state, { state: "active", email_verified: true, phone_verified: false, password_set: true, locked: false, mfa_present: true });
         }],
         ["person-idp-state", ghost, (a) => assert.deepEqual([a.found, a.rows], [false, []])],
@@ -4090,6 +4096,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
           assert.deepEqual(a.rows.map((r) => [r.event_type, r.channel, r.reason]).sort(), [
             ["auth.account.verify_failed", null, "code_invalid"],
             ["auth.otp.sent", "email", null],
+            ["auth.password.reset_failed", null, null],
             ["auth.phone.confirm.requested", null, null],
             ["user.human.email.code.added", "email", null],
           ]);
@@ -4102,7 +4109,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         assert.equal(answer.name, name);
         check(answer);
         const text = JSON.stringify(answer);
-        assert.doesNotMatch(text, /@|\+7999|10\.1\.2\.3|2001:db8:1:2|abcdef0123|secret|Иванова|301234567890123456/, `${name}: nothing unmasked`);
+        assert.doesNotMatch(text, /@|\+7999|10\.1\.2\.3|2001:db8:1:2|abcdef0123|secret|482913|Иванова|301234567890123456/, `${name}: nothing unmasked`);
       }
       assert.deepEqual(
         [...new Set(cases.map(([name]) => name))].sort(),
@@ -4238,6 +4245,24 @@ describe("4330: PROD_CASES", { skip: !PYTHON && "needs python3" }, () => {
     }
   });
 
+  it("4342: every eventstore.events2 read filters on instance_id, the leading column of its key", () => {
+    for (const [name, entry] of Object.entries(prodCases())) {
+      const sql = entry.zitadel ?? "";
+      const reads = sql.split("eventstore.events2").length - 1;
+      assert.equal((sql.match(/e\.instance_id = u\.instance_id/g) ?? []).length, reads, `${name}: ${reads} events2 read(s)`);
+    }
+  });
+
+  it("4342: one named check refuses a code-shaped value (a run of 4+ digits), in the SQL mask and in the row check", () => {
+    const got = readCasePy(
+      "print(json.dumps([[m.code_shaped(v) for v in ['482913', 'a1234', '1234', 'code_482', 'auth.otp.sent', 'abc123', None, 5]], m.code_free_sql('x')]))",
+    );
+    assert.deepEqual(got[0], [true, true, true, false, false, false, false, false]);
+    assert.equal(got[1], "x !~ '[0-9]{4}'");
+    const words = Object.values(prodCases()).flatMap((e) => [e.ds_prod ?? "", e.zitadel ?? ""]).join("\n");
+    assert.doesNotMatch(words, /\[0-9\]\{7\}/, "the 4-digit check subsumes the 7-digit one");
+  });
+
   it("4330: the row check refuses an undeclared column, an unmasked email / phone / IP, a full session id, free text and a row older than the window", () => {
     const trail = { created_at: "time", event_type: "word", reason: "word", sid8: "sid8", ip24: "ip24", flag: "flag" };
     const row = (extra = {}) => ({ created_at: moscow(1), event_type: "auth.otp.sent", reason: null, sid8: null, ip24: null, flag: null, ...extra });
@@ -4256,6 +4281,11 @@ describe("4330: PROD_CASES", { skip: !PYTHON && "needs python3" }, () => {
       [row({ ip24: "10.1.2.3/24" }), false],
       [row({ ip24: "2001:db8:1:2::5" }), false],
       [row({ sid8: "abcdef0123456789" }), false],
+      // #4342: a run of 4+ digits is the shape of a one-time code — refused in any word column.
+      [row({ reason: "482913" }), false],
+      [row({ reason: "code_4829" }), false],
+      [row({ event_type: "auth.otp.1234.sent" }), false],
+      [row({ reason: "code_482" }), true],
       [row({ reason: "the user typed a wrong code" }), false],
       [row({ reason: "Иванова" }), false],
       [row({ flag: "true" }), false],

@@ -23,6 +23,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 
 export const READ_VERBS = [
   "schema",
@@ -297,9 +298,26 @@ export function caseReference(ref) {
   const value = String(ref ?? "").trim().toLowerCase();
   if (!Object.values(CASE_REF_PATTERNS).some((re) => re.test(value)) || value.length > 254)
     throw new ReadError(
-      "usage: pnpm prod:case <name> <ref> (ref: a lower-case email, an E.164 phone +<8-15 digits> or a user UUID)",
+      "usage: pnpm prod:case <name>, the reference on the prompt or stdin (a lower-case email, an E.164 phone +<8-15 digits> or a user UUID)",
     );
   return value;
+}
+
+/**
+ * #4342: the person reference of `pnpm prod:case`, read as the first line of the prompt
+ * or of stdin — never argv, so it stays out of the shell history. The prompt goes to
+ * stderr and only on a terminal.
+ * @returns {Promise<string>} the line, untrimmed ("" when stdin is empty)
+ */
+export async function readCaseReference(input = process.stdin, output = process.stderr) {
+  if (input.isTTY) output.write("reference (an email, an E.164 phone or a user UUID): ");
+  const lines = createInterface({ input, terminal: false, crlfDelay: Infinity });
+  try {
+    for await (const line of lines) return line;
+    return "";
+  } finally {
+    lines.close();
+  }
 }
 
 /**
@@ -585,13 +603,13 @@ export function answerOf({ runId, home, repoRoot, run = defaultRun }) {
   return readRun({ runId, home, repoRoot, run });
 }
 
-const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
 /**
- * #4330 `pnpm prod:case <name> <ref>`: normalise the reference, CMS-encrypt `{"ref"}` to
- * the committed case-reference certificate (openssl reads it on stdin: the reference is
- * never on a command line, in a file or in a log), dispatch prod-observe.yml with
- * `verb=case`, find and wait for that run, then decrypt its answer as `pnpm prod:read`.
+ * #4330 `pnpm prod:case <name>`: normalise the reference (`readCaseReference`), CMS-encrypt
+ * `{"ref"}` to the committed case-reference certificate (openssl reads it on stdin: the
+ * reference is never on a command line, in a file or in a log), dispatch prod-observe.yml
+ * with `verb=case`, wait for the run that dispatch answers (#4342: bound by the dispatch's
+ * own run URL, never by time — a concurrent dispatch is never picked), then decrypt its
+ * answer as `pnpm prod:read`.
  * @returns {{runId: string, path: string, answer: object}}
  */
 export function prodCase({
@@ -600,12 +618,9 @@ export function prodCase({
   home,
   repoRoot,
   run = defaultRun,
-  now = Date.now,
-  sleep = sleepSync,
-  findTimeoutMs = 60_000,
 }) {
   if (!NAME_RE.test(String(name ?? "")))
-    throw new ReadError("usage: pnpm prod:case <name> <ref> (name: a PROD_CASES entry)");
+    throw new ReadError("usage: pnpm prod:case <name> (name: a PROD_CASES entry)");
   const value = caseReference(ref);
   const cert = join(repoRoot, CASE_CERT_PATH);
   if (!existsSync(cert))
@@ -621,8 +636,7 @@ export function prodCase({
   ).stdout;
   if (!isCiphertext(der) || der.length > MAX_CASE_CIPHERTEXT_BYTES)
     throw new ReadError("openssl did not produce a case ciphertext within 4096 bytes");
-  const since = now() - 5_000;
-  must(
+  const dispatched = must(
     run(
       "gh",
       ["workflow", "run", WORKFLOW, "--ref", "main", "-f", "verb=case", "-f", `name=${name}`, "-f",
@@ -631,36 +645,19 @@ export function prodCase({
     ),
     "gh workflow run",
   );
-  let runId = null;
-  for (const deadline = now() + findTimeoutMs; runId === null && now() < deadline; ) {
-    sleep(3_000);
-    const listed = must(
-      run(
-        "gh",
-        ["run", "list", "--workflow", WORKFLOW, "--event", "workflow_dispatch", "--limit", "10", "--json",
-          "databaseId,createdAt"],
-        { cwd: repoRoot },
-      ),
-      "gh run list",
+  const answered = `${dispatched.stdout ?? ""} ${dispatched.stderr ?? ""}`;
+  const runId = answered.match(/\/actions\/runs\/([0-9]{1,20})\b/)?.[1] ?? null;
+  if (runId === null || !RUN_ID_RE.test(runId))
+    throw new ReadError(
+      `gh workflow run did not answer the run it created (gh ≥ 2.87 prints its URL); find it with ` +
+        `\`gh run list --workflow ${WORKFLOW}\` and read it with \`pnpm prod:read <run-id>\``,
     );
-    let runs;
-    try {
-      runs = JSON.parse(listed.stdout.toString("utf8"));
-    } catch {
-      throw new ReadError("gh run list did not answer JSON");
-    }
-    const mine = runs
-      .filter((r) => Date.parse(r.createdAt) >= since && RUN_ID_RE.test(String(r.databaseId)))
-      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-    if (mine.length > 0) runId = String(mine[0].databaseId);
-  }
-  if (runId === null) throw new ReadError(`the dispatched ${WORKFLOW} run did not appear`);
   must(run("gh", ["run", "watch", runId, "--exit-status", "--interval", "5"], { cwd: repoRoot }),
     `the ${WORKFLOW} run ${runId}`);
   return { runId, ...readRun({ runId, home, repoRoot, run }) };
 }
 
-const PUBKEY_RE =/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( [A-Za-z0-9@._-]+)?$/;
+const PUBKEY_RE = /^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( [A-Za-z0-9@._-]+)?$/;
 
 /**
  * `pnpm prod:read-key` (the owner's terminal, spec §10): a fresh ed25519 pair in a

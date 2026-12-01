@@ -1443,7 +1443,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --wait --wait-timeout 120 postgres pgbackrest\n" +
         // #4287: the repo2 tunnel once its key exists, never waited on.
         `if test -s '${join(root, "etc/ds-platform/repo2-tunnel/id_ed25519")}'; then ` +
-        "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps repo2-tunnel" +
+        "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel" +
         " || echo 'repo2-tunnel: WARNING: the tunnel could not be started; repo2 waits for it, repo1 is unaffected'; " +
         "else echo 'repo2-tunnel: no key yet (repo2-tunnel-key generates it)'; fi\n" +
         "docker compose up -d --no-deps redis\n" +

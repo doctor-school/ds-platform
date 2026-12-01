@@ -1050,7 +1050,13 @@ create-access-key` on the operator's workstation, as above. The values never ent
      that refuses the key (before its line is added, after a NAT address change, a
      revoked key) then sees one attempt per 5 minutes from the NAT address every VPC
      machine shares, not one per 10 s that a ban on the relay would answer for all of
-     them. Docker's `unless-stopped` restarts a crashed container.
+     them. Docker's `unless-stopped` restarts a crashed container. Every bring-up (the
+     release's `data-up` step and the data-secret unit) starts it with
+     `--force-recreate` (#4390): the service bind-mounts the directory
+     `compose/data-prod/repo2-tunnel`, a release deletes the previous tree, and a
+     container compose left running would keep the deleted, empty directory, with no
+     `known_hosts` and no `tunnel.sh`. The container holds no state, so recreating it
+     loses nothing.
    - **The relay's host key.** `repo2-tunnel/known_hosts` pins the relay's ed25519 host
      key, `SHA256:9gxL0VpC5PAy/UJY56z6Do6D46BTEWRmGSzBmsh/UWo`
      (`ssh-keygen -lf infra/deploy/compose/data-prod/repo2-tunnel/known_hosts`). The

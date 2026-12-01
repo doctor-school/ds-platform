@@ -24,6 +24,7 @@ export const AID = {
   s1: "20000000-0000-4000-8000-000000000001",
   s2: "20000000-0000-4000-8000-000000000002",
   s3: "20000000-0000-4000-8000-000000000003",
+  s4: "20000000-0000-4000-8000-000000000004",
   path: "30000000-0000-4000-8000-000000000001",
   open: "30000000-0000-4000-8000-000000000002",
   q1: "40000000-0000-4000-8000-000000000001",
@@ -113,6 +114,7 @@ export const testStep = (over: Partial<LearningStepAdmin> = {}) =>
         format: "choice",
         context: null,
         correctiveText: null,
+        correctiveStepId: null,
         options: [
           { id: AID.o1, text: "120–200 мс", correct: true },
           { id: AID.o2, text: "300 мс", correct: false },
@@ -121,6 +123,14 @@ export const testStep = (over: Partial<LearningStepAdmin> = {}) =>
     ],
     ...over,
   });
+
+/** EARS-28 — the course's live steps a question may name as its corrective step. */
+export const COURSE_STEPS: LearningLessonAdmin["courseSteps"] = [
+  { id: AID.s1, moduleTitle: "Ритм", lessonTitle: "Основы ЭКГ", type: "video", title: "Разбор ЭКГ" },
+  { id: AID.s2, moduleTitle: "Ритм", lessonTitle: "Основы ЭКГ", type: "download", title: "Памятка" },
+  { id: AID.s3, moduleTitle: "Ритм", lessonTitle: "Основы ЭКГ", type: "test", title: "Итоговый тест" },
+  { id: AID.s4, moduleTitle: "Ритм", lessonTitle: "Блокады", type: "video", title: "Блокады ножек" },
+];
 
 export function lesson(
   over: Partial<LearningLessonAdmin> = {},
@@ -137,6 +147,7 @@ export function lesson(
     state: "draft",
     durationMin: steps.reduce((sum, s) => sum + s.durationMin, 0),
     steps,
+    courseSteps: COURSE_STEPS,
     version: 4,
     ...over,
   };
@@ -145,7 +156,7 @@ export function lesson(
 export function course(
   over: Partial<LearningCourseComposition> = {},
 ): LearningCourseComposition {
-  const { steps: _steps, ...l1 } = lesson();
+  const { steps: _steps, courseSteps: _courseSteps, ...l1 } = lesson();
   return {
     id: AID.course,
     schoolId: AID.school,

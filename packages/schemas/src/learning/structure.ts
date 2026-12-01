@@ -112,11 +112,16 @@ export type LearningQuestionFormat = z.infer<
 
 const questionText = z.string().trim().min(1).max(2000);
 const questionSide = z.string().trim().min(1).max(1000);
-/** Fields every format carries: an optional context line, the text, an optional explanation. */
+/**
+ * Fields every format carries: an optional context line, the text, an
+ * optional explanation and an optional corrective step — a live step of the
+ * same course other than the test itself, checked on write (EARS-19, EARS-28).
+ */
 const questionBase = {
   context: z.string().trim().min(1).max(200).optional(),
   text: questionText,
   correctiveText: z.string().trim().min(1).max(4000).optional(),
+  correctiveStepId: z.uuid().nullable().optional(),
 };
 const questionOptions = z.array(LearningTestOptionInputSchema).min(2).max(10);
 const correctCount = (q: { options: { correct: boolean }[] }) =>
@@ -630,6 +635,8 @@ const questionAdminBase = {
   context: z.string().nullable(),
   text: z.string(),
   correctiveText: z.string().nullable(),
+  /** EARS-19 — the step offered for a wrong answer; null = none. */
+  correctiveStepId: z.uuid().nullable(),
 };
 /** EARS-32 — a question as the admin reads it, by its format (a format-less row reads as `choice`). */
 export const LearningTestQuestionAdminSchema = z.discriminatedUnion("format", [
@@ -686,6 +693,21 @@ export const LearningStepAdminSchema = z.strictObject({
 });
 export type LearningStepAdmin = z.infer<typeof LearningStepAdminSchema>;
 
+/**
+ * EARS-28 — a live step of the lesson's course, in path order, that a test
+ * question may name as its corrective step (EARS-19).
+ */
+export const LearningCourseStepChoiceSchema = z.strictObject({
+  id: z.uuid(),
+  moduleTitle: z.string(),
+  lessonTitle: z.string(),
+  type: LearningElementTypeSchema,
+  title: z.string(),
+});
+export type LearningCourseStepChoice = z.infer<
+  typeof LearningCourseStepChoiceSchema
+>;
+
 export const LearningLessonAdminSchema = z.strictObject({
   id: z.uuid(),
   moduleId: z.uuid(),
@@ -698,6 +720,8 @@ export const LearningLessonAdminSchema = z.strictObject({
   /** EARS-1 — the sum of the steps' durations. */
   durationMin: z.number().int(),
   steps: z.array(LearningStepAdminSchema),
+  /** EARS-28 — the course's live steps a question may name as its corrective step. */
+  courseSteps: z.array(LearningCourseStepChoiceSchema),
   version: z.number().int(),
 });
 export type LearningLessonAdmin = z.infer<typeof LearningLessonAdminSchema>;
@@ -707,7 +731,9 @@ export const LearningCourseCompositionSchema = LearningCourseAdminSchema.extend(
   {
     modules: z.array(
       LearningModuleAdminSchema.extend({
-        lessons: z.array(LearningLessonAdminSchema.omit({ steps: true })),
+        lessons: z.array(
+          LearningLessonAdminSchema.omit({ steps: true, courseSteps: true }),
+        ),
       }),
     ),
   },

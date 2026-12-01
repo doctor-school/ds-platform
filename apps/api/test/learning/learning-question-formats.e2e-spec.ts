@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   admin,
@@ -50,6 +51,7 @@ type Result = {
 type AdminQuestion = {
   id: string;
   format: string;
+  text: string;
   options?: { id: string; text: string; correct: boolean }[];
   items?: { id: string; text: string }[];
   pairs?: { id: string; left: string; right: string }[];
@@ -221,6 +223,151 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(after.questions).toEqual(before.questions);
       },
     );
+
+    // ── The corrective step (EARS-28, EARS-19) ────────────────────────────
+
+    const choice = (text: string, extra: Record<string, unknown> = {}) => ({
+      text,
+      options: [opt("Верно", true), opt("Неверно")],
+      ...extra,
+    });
+    type CourseStep = {
+      id: string;
+      moduleTitle: string;
+      lessonTitle: string;
+      title: string;
+    };
+    const courseSteps = async (lessonId: string) =>
+      (
+        await admin<{ courseSteps: CourseStep[] }>(h, "GET", `/lessons/${lessonId}`)
+      ).body.courseSteps;
+
+    it("EARS-28: the lesson read lists the course's live steps by module and lesson, a question names one of them as its corrective step and reads it back", async () => {
+      const c = await buildCourse(h, { publish: false, lessons: 2 });
+      const second = c.lessons[1]!;
+      const steps = await courseSteps(c.lessonId);
+      expect(steps.map((s) => s.id)).toEqual([
+        c.videoId,
+        c.downloadId,
+        c.testId,
+        second.videoId,
+        second.downloadId,
+        second.testId,
+      ]);
+      expect(steps[3]).toMatchObject({
+        moduleTitle: "Модуль 1",
+        lessonTitle: "Урок 2",
+        title: "Видео",
+      });
+      const w = await writeQuestions(c, [
+        choice("Тот же урок", { correctiveStepId: c.videoId }),
+        choice("Другой урок курса", { correctiveStepId: second.downloadId }),
+        choice("Без разбора", { correctiveStepId: null }),
+      ]);
+      expect(w.status, JSON.stringify(w.body)).toBe(200);
+      const read = (await testStep(c)).questions! as (AdminQuestion & {
+        correctiveStepId: string | null;
+      })[];
+      expect(read.map((q) => q.correctiveStepId)).toEqual([
+        c.videoId,
+        second.downloadId,
+        null,
+      ]);
+    });
+
+    it.each([
+      ["a step of another course", "foreign"],
+      ["the test's own step", "self"],
+      ["an unknown step", "unknown"],
+      ["a removed step of the course", "removed"],
+    ])(
+      "EARS-28: a corrective step naming %s is refused on its field and nothing changes",
+      async (_label, kind) => {
+        const c = await buildCourse(h, { publish: false });
+        let target: string;
+        if (kind === "foreign")
+          target = (await buildCourse(h, { publish: false })).videoId;
+        else if (kind === "self") target = c.testId;
+        else if (kind === "unknown") target = randomUUID();
+        else {
+          const video = (await lessonSteps(c.lessonId)).find(
+            (s) => s.id === c.videoId,
+          )!;
+          const del = await admin(h, "DELETE", `/steps/${c.videoId}`, {
+            ifMatch: `W/"${video.version}"`,
+          });
+          expect(del.status, JSON.stringify(del.body)).toBe(200);
+          target = c.videoId;
+        }
+        const before = await testStep(c);
+        const r = await writeQuestions(c, [
+          choice("Первый"),
+          choice("Второй", { correctiveStepId: target }),
+        ]);
+        expect(r.status, JSON.stringify(r.body)).toBe(400);
+        expect(r.body.errorCode).toBe("VALIDATION_FAILED");
+        expect(r.body.errors?.map((e) => e.path)).toEqual([
+          "payload.questions.1.correctiveStepId",
+        ]);
+        const after = await testStep(c);
+        expect(after.version).toBe(before.version);
+        expect(after.questions).toEqual(before.questions);
+      },
+    );
+
+    it("EARS-28: a new test step naming a step of another course is refused and no step is added", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const other = await buildCourse(h, { publish: false });
+      const before = (await lessonSteps(c.lessonId)).length;
+      const r = await admin<Problem>(h, "POST", "/steps", {
+        payload: {
+          lessonId: c.lessonId,
+          type: "test",
+          title: "Ещё тест",
+          durationMin: 1,
+          payload: {
+            kind: "exit",
+            questions: [choice("Вопрос", { correctiveStepId: other.videoId })],
+          },
+        },
+      });
+      expect(r.status, JSON.stringify(r.body)).toBe(400);
+      expect(r.body.errors?.map((e) => e.path)).toEqual([
+        "payload.questions.0.correctiveStepId",
+      ]);
+      expect((await lessonSteps(c.lessonId)).length).toBe(before);
+    });
+
+    it("EARS-19: a wrong answer to a question whose corrective step was authored in the admin offers that step in the result; a right one does not", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const w = await writeQuestions(c, [
+        choice("Первый", { correctiveStepId: c.videoId }),
+        choice("Второй", { correctiveStepId: c.downloadId }),
+      ]);
+      expect(w.status, JSON.stringify(w.body)).toBe(200);
+      await publishOpen(c);
+      const known = (await testStep(c)).questions!;
+      const d = await doctor(h);
+      const a = (
+        await call<Attempt>(h, "POST", `/me/learning/tests/${c.testId}/attempts`, d.headers)
+      ).body;
+      // The first answered wrong, the second right.
+      const answers = a.questions.map((q) => {
+        const k = known.find((x) => x.text === q.text)!;
+        const pick = k.options!.findIndex((o) => o.correct === (k.text === "Второй"));
+        return { questionId: q.id, optionId: q.options![pick]!.id };
+      });
+      const r = await call<Result>(h, "POST", `/me/learning/attempts/${a.attemptId}/submit`, d.headers, { answers });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      const byText = new Map(
+        r.body.questions.map((q) => [
+          a.questions.find((x) => x.id === q.questionId)!.text,
+          q,
+        ]),
+      );
+      expect(byText.get("Первый")).toMatchObject({ right: false, correctiveStepId: c.videoId });
+      expect(byText.get("Второй")).toMatchObject({ right: true, correctiveStepId: null });
+    });
 
     // ── Question media and the publish gate (EARS-4) ──────────────────────
 

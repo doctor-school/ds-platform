@@ -31,6 +31,7 @@ import {
   type CreateLearningStepRequest,
   type LearningCourseAdmin,
   type LearningCourseComposition,
+  type LearningCourseStepChoice,
   type LearningEarnedProgress,
   type LearningElementType,
   type LearningLessonAdmin,
@@ -309,6 +310,59 @@ async function assertPartner(
     });
 }
 
+/** EARS-28 — the course's live steps in path order, by module and lesson. */
+async function courseStepsOf(
+  db: LearningServerDeps["db"] | LearningTx,
+  lessonId: string,
+): Promise<LearningCourseStepChoice[]> {
+  const owner = await courseOfLesson(db, lessonId);
+  if (!owner) return [];
+  const { model } = await loadCourseTree(db, owner.course, false);
+  return model.modules.flatMap((m) =>
+    m.lessons.flatMap((l) =>
+      l.steps.map((step) => ({
+        id: step.id,
+        moduleTitle: m.title,
+        lessonTitle: l.title,
+        type: step.type,
+        title: step.title,
+      })),
+    ),
+  );
+}
+
+/**
+ * EARS-19 / EARS-28 — a question's corrective step is a live step of the
+ * test's own course other than the test itself; every other id is a field
+ * error on `payload.questions.<i>.correctiveStepId`, and nothing is written.
+ */
+async function assertCorrectiveSteps(
+  tx: LearningTx,
+  course: LearningCourseRow,
+  testStepId: string | null,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  const { questions } = LearningTestPayloadSchema.parse(payload);
+  const named = questions.flatMap((q, qi) =>
+    q.correctiveStepId ? [{ qi, id: q.correctiveStepId }] : [],
+  );
+  if (named.length === 0) return;
+  const { steps } = await loadCourseTree(tx, course, false);
+  const live = new Set(steps.map((s) => s.id));
+  const issues = named
+    .filter(({ id }) => id === testStepId || !live.has(id))
+    .map(({ qi }) => ({
+      path: `payload.questions.${qi}.correctiveStepId`,
+      message: "not a step of this course other than the test",
+    }));
+  if (issues.length > 0)
+    throw new LearningServerError(
+      "VALIDATION_FAILED",
+      "the step is refused",
+      issues,
+    );
+}
+
 /** A reorder names every child of its parent exactly once (a field error otherwise). */
 function assertExactOrder(
   path: string,
@@ -543,10 +597,15 @@ export class LearningAdminService {
         lessons: loaded.lessons
           .filter((l) => l.moduleId === m.id)
           .map((l) => {
-            const { steps: _steps, ...rest } = this.toLessonAdmin(
+            const {
+              steps: _steps,
+              courseSteps: _courseSteps,
+              ...rest
+            } = this.toLessonAdmin(
               l,
               loaded.steps.filter((s) => s.lessonId === l.id),
               new Map(),
+              [],
             );
             return rest;
           }),
@@ -863,7 +922,12 @@ export class LearningAdminService {
         .returning();
       const result = {
         status: 201 as const,
-        body: this.toLessonAdmin(row!, [], new Map()),
+        body: this.toLessonAdmin(
+          row!,
+          [],
+          new Map(),
+          await courseStepsOf(tx, row!.id),
+        ),
         etag: taxonomyETag(row!.version),
         location: `/v1/admin/learning/lessons/${row!.id}`,
       };
@@ -1002,6 +1066,8 @@ export class LearningAdminService {
       const owner = await courseOfLesson(tx, input.lessonId);
       if (!owner) throw fieldError("lessonId", "unknown lesson");
       await this.lockDraftLesson(tx, input.lessonId);
+      if (input.type === "test")
+        await assertCorrectiveSteps(tx, owner.course, null, check.payload);
       const [{ last } = { last: null }] = await tx
         .select({ last: max(learningSteps.position) })
         .from(learningSteps)
@@ -1056,6 +1122,9 @@ export class LearningAdminService {
             check.issues,
           );
         if (current.type === "test") {
+          const owner = await courseOfStep(tx, stepId);
+          if (!owner) throw notFound("step");
+          await assertCorrectiveSteps(tx, owner.course, stepId, check.payload);
           set.payload = { kind: check.payload["kind"] };
           await this.writeTest(tx, stepId, check.payload, true);
         } else {
@@ -1946,6 +2015,7 @@ export class LearningAdminService {
           mediaRef: kept?.ref ?? null,
           mediaAlt: kept?.alt ?? null,
           correctiveText: q.correctiveText ?? null,
+          correctiveStepId: q.correctiveStepId ?? null,
         })
         .returning({ id: learningQuestions.id });
       const questionId = question!.id;
@@ -1993,6 +2063,9 @@ export class LearningAdminService {
           ...(q.context ? { context: q.context } : {}),
           text: q.text,
           ...(q.correctiveText ? { correctiveText: q.correctiveText } : {}),
+          ...(q.correctiveStepId
+            ? { correctiveStepId: q.correctiveStepId }
+            : {}),
           ...(format === "statement"
             ? { statementTrue: q.statementTrue }
             : format === "order"
@@ -2028,7 +2101,12 @@ export class LearningAdminService {
     const tests = steps.filter((s) => s.type === "test").map((s) => s.id);
     const questions = new Map<string, LearningStepAdmin["questions"]>();
     for (const id of tests) questions.set(id, await this.questionsOf(db, id));
-    return this.toLessonAdmin(row, steps, questions);
+    return this.toLessonAdmin(
+      row,
+      steps,
+      questions,
+      await courseStepsOf(db, row.id),
+    );
   }
 
   private async stepBody(
@@ -2052,6 +2130,7 @@ export class LearningAdminService {
         context: q.context,
         text: q.text,
         correctiveText: q.correctiveText,
+        correctiveStepId: q.correctiveStepId,
       };
       const options = q.options.map((o) => ({
         id: o.id,
@@ -2122,6 +2201,7 @@ export class LearningAdminService {
     row: LearningLessonRow,
     steps: LearningStepRow[],
     questions: Map<string, LearningStepAdmin["questions"]>,
+    courseSteps: LearningCourseStepChoice[],
   ): LearningLessonAdmin {
     return {
       id: row.id,
@@ -2134,6 +2214,7 @@ export class LearningAdminService {
       state: row.state,
       durationMin: steps.reduce((sum, s) => sum + s.durationMin, 0),
       steps: steps.map((s) => this.toStepAdmin(s, questions.get(s.id) ?? null)),
+      courseSteps,
       version: row.version,
     };
   }

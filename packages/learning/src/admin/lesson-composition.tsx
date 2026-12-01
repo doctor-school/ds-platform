@@ -341,6 +341,7 @@ export function LessonCompositionScreen({
                   transport.setStepMedia(step.id, file, step.version),
                 )
               }
+              courseSteps={lesson.courseSteps}
               questionErrors={errorsFor(step.id)}
               onQuestionsShift={clearErrorsOf(step.id)}
               onSaveQuestions={(body) =>
@@ -368,6 +369,7 @@ export function LessonCompositionScreen({
       {editable ? (
         <AddStepForm
           lessonId={lesson.id}
+          courseSteps={lesson.courseSteps}
           busy={busy}
           questionErrors={errorsFor("new")}
           onQuestionsShift={clearErrorsOf("new")}
@@ -385,6 +387,7 @@ export function LessonCompositionScreen({
 
 function StepRow({
   step,
+  courseSteps,
   no,
   last,
   busy,
@@ -409,6 +412,7 @@ function StepRow({
   onQuestionImage: (questionId: string, file: File, alt: string) => void;
   rulesHref?: LessonCompositionScreenProps["rulesHref"];
   step: LearningStepAdmin;
+  courseSteps: LearningLessonAdmin["courseSteps"];
   no: number;
   last: boolean;
   busy: boolean;
@@ -519,6 +523,7 @@ function StepRow({
             {step.type === "test" && editable && editing ? (
               <TestQuestionsForm
                 step={step}
+                courseSteps={courseSteps}
                 busy={busy}
                 questionErrors={questionErrors}
                 onQuestionsShift={onQuestionsShift}

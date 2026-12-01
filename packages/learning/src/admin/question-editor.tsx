@@ -11,6 +11,7 @@ import {
 } from "@ds/design-system";
 import {
   LEARNING_QUESTION_FORMATS,
+  type LearningCourseStepChoice,
   type LearningQuestionFormat,
   type LearningTestQuestionAdmin,
 } from "@ds/schemas";
@@ -22,8 +23,9 @@ import {
 } from "./admin-copy";
 
 // 024 EARS-28 / EARS-32 — the questions of a test step, by format: the format
-// picker, the optional context line, the text, the optional explanation and
-// the format's own fields. The draft holds every format's fields, so switching
+// picker, the optional context line, the text, the optional explanation, the
+// optional corrective step (EARS-19 — a step of the course a wrong answer
+// offers, picked by module › lesson) and the format's own fields. The draft holds every format's fields, so switching
 // the format keeps what the staff member already typed; the payload written is
 // the chosen format's alone. Bounds are the contract's (`@ds/schemas`
 // question inputs): the editor offers no more than the maximum and removes no
@@ -41,6 +43,8 @@ export interface QuestionDraft {
   context: string;
   text: string;
   correctiveText: string;
+  /** EARS-19 — the step a wrong answer offers; "" = none. */
+  correctiveStepId: string;
   options: { text: string; correct: boolean }[];
   statementTrue: boolean | null;
   items: string[];
@@ -52,6 +56,7 @@ export const emptyQuestion = (): QuestionDraft => ({
   context: "",
   text: "",
   correctiveText: "",
+  correctiveStepId: "",
   options: [
     { text: "", correct: false },
     { text: "", correct: false },
@@ -74,6 +79,7 @@ export function draftOfQuestion(q: LearningTestQuestionAdmin): QuestionDraft {
     context: q.context ?? "",
     text: q.text,
     correctiveText: q.correctiveText ?? "",
+    correctiveStepId: q.correctiveStepId ?? "",
   };
   if ("options" in q)
     d.options = q.options.map((o) => ({ text: o.text, correct: o.correct }));
@@ -90,6 +96,7 @@ export function questionInputOf(d: QuestionDraft): Record<string, unknown> {
     ...(d.context.trim() ? { context: d.context } : {}),
     text: d.text,
     ...(d.correctiveText.trim() ? { correctiveText: d.correctiveText } : {}),
+    ...(d.correctiveStepId ? { correctiveStepId: d.correctiveStepId } : {}),
   };
   switch (d.format) {
     case "choice":
@@ -166,15 +173,30 @@ function FieldError({ id, text }: { id: string; text?: string | undefined }) {
   );
 }
 
+/** The course's steps a question may name, grouped by module › lesson in path order. */
+function stepGroups(steps: readonly LearningCourseStepChoice[]) {
+  const groups: { label: string; steps: LearningCourseStepChoice[] }[] = [];
+  for (const step of steps) {
+    const label = `${step.moduleTitle} › ${step.lessonTitle}`;
+    const last = groups.at(-1);
+    if (last?.label === label) last.steps.push(step);
+    else groups.push({ label, steps: [step] });
+  }
+  return groups;
+}
+
 export function QuestionsEditor({
   idPrefix,
   questions,
+  courseSteps,
   errors,
   onChange,
   onShift,
 }: {
   /** Unique per form, so two editors on one screen keep distinct ids. */
   idPrefix: string;
+  /** EARS-28 — the steps a question may name as its corrective step (the test itself excluded). */
+  courseSteps: readonly LearningCourseStepChoice[];
   questions: QuestionDraft[];
   errors: QuestionErrors;
   onChange: (next: QuestionDraft[]) => void;
@@ -183,6 +205,7 @@ export function QuestionsEditor({
 }) {
   const set = (qi: number, next: Partial<QuestionDraft>) =>
     onChange(questions.map((q, i) => (i === qi ? { ...q, ...next } : q)));
+  const groups = stepGroups(courseSteps);
   return (
     <div className="flex flex-col gap-4">
       {questions.map((q, qi) => (
@@ -191,6 +214,7 @@ export function QuestionsEditor({
           id={`${idPrefix}-q-${qi}`}
           no={qi + 1}
           q={q}
+          stepGroups={groups}
           errors={errors[qi] ?? {}}
           errorId={(field) => `q-${qi}-${field}-error`}
           onSet={(next) => set(qi, next)}
@@ -230,6 +254,7 @@ function QuestionFields({
   id,
   no,
   q,
+  stepGroups,
   errors,
   errorId,
   onSet,
@@ -239,6 +264,7 @@ function QuestionFields({
   id: string;
   no: number;
   q: QuestionDraft;
+  stepGroups: { label: string; steps: LearningCourseStepChoice[] }[];
   errors: Record<string, string>;
   errorId: (field: string) => string;
   onSet: (next: Partial<QuestionDraft>) => void;
@@ -564,6 +590,32 @@ function QuestionFields({
         <FieldError
           id={errorId("correctiveText")}
           text={errors["correctiveText"]}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${id}-corrective-step`}>
+          {C.questionCorrectiveStep(no)}
+        </Label>
+        <NativeSelect
+          id={`${id}-corrective-step`}
+          value={q.correctiveStepId}
+          onChange={(e) => onSet({ correctiveStepId: e.target.value })}
+          {...described("correctiveStepId")}
+        >
+          <option value="">{C.noCorrectiveStep}</option>
+          {stepGroups.map((g, gi) => (
+            <optgroup key={gi} label={g.label}>
+              {g.steps.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </NativeSelect>
+        <FieldError
+          id={errorId("correctiveStepId")}
+          text={errors["correctiveStepId"]}
         />
       </div>
 

@@ -243,6 +243,7 @@ describe("question editor", () => {
       context: null,
       text: "Что на снимке?",
       correctiveText: "Видна линия разрыва.",
+      correctiveStepId: null,
       options: [
         { id: AID.o1, text: "Разрыв", correct: true },
         { id: AID.o2, text: "Норма", correct: false },
@@ -264,6 +265,7 @@ describe("question editor", () => {
                     context: null,
                     text: "Порядок",
                     correctiveText: null,
+                    correctiveStepId: null,
                     items: [
                       { id: AID.o1, text: "Раз" },
                       { id: AID.o2, text: "Два" },
@@ -326,6 +328,7 @@ describe("question editor", () => {
                     context: null,
                     text: "Что на снимке?",
                     correctiveText: null,
+                    correctiveStepId: null,
                     options: [
                       { id: AID.o1, text: "Разрыв", correct: true },
                       { id: AID.o2, text: "Норма", correct: false },
@@ -371,6 +374,7 @@ describe("question editor", () => {
       context: null,
       text: "Что на снимке?",
       correctiveText: null,
+      correctiveStepId: null,
       options: [
         { id: AID.o1, text: "Разрыв", correct: true },
         { id: AID.o2, text: "Норма", correct: false },
@@ -468,6 +472,108 @@ describe("question editor", () => {
     expect(await screen.findByTestId("q-1-statementTrue-error")).toBeVisible();
     click("Добавить вопрос");
     expect(screen.queryByTestId("q-1-statementTrue-error")).toBeNull();
+  });
+
+  it("024 EARS-28: each question picks its corrective step among the course's steps by module and lesson, «Без разбора» first; the pick is written", async () => {
+    const t = mount();
+    await startTest();
+    change("Вопрос 1", "Первый");
+    change("Вопрос 1, вариант 1", "А");
+    change("Вопрос 1, вариант 2", "Б");
+    fireEvent.click(screen.getByLabelText("Вопрос 1, вариант 1 — верный"));
+    const select = screen.getByLabelText("Вопрос 1: разбор при ошибке");
+    const options = within(select).getAllByRole("option") as HTMLOptionElement[];
+    expect(options.map((o) => [o.value, o.textContent])).toEqual([
+      ["", "Без разбора"],
+      [AID.s1, "Разбор ЭКГ"],
+      [AID.s2, "Памятка"],
+      [AID.s3, "Итоговый тест"],
+      [AID.s4, "Блокады ножек"],
+    ]);
+    const groups = Array.from(select.querySelectorAll("optgroup")).map(
+      (g) => g.label,
+    );
+    expect(groups).toEqual(["Ритм › Основы ЭКГ", "Ритм › Блокады"]);
+    change("Вопрос 1: разбор при ошибке", AID.s4);
+    click("Добавить вопрос");
+    change("Вопрос 2", "Второй");
+    change("Вопрос 2, вариант 1", "В");
+    change("Вопрос 2, вариант 2", "Г");
+    fireEvent.click(screen.getByLabelText("Вопрос 2, вариант 2 — верный"));
+    click("Добавить шаг");
+    await waitFor(() => expect(t.createStep).toHaveBeenCalledTimes(1));
+    const written = t.createStep.mock.calls[0]![0].payload as {
+      questions: Record<string, unknown>[];
+    };
+    expect(written.questions[0]!.correctiveStepId).toBe(AID.s4);
+    expect(written.questions[1]).not.toHaveProperty("correctiveStepId");
+  });
+
+  it("024 EARS-28: an existing test's corrective step reads back into its picker, which does not offer the test itself, and is written again on save", async () => {
+    const t = mount(
+      fakeTransport({
+        lesson: async () =>
+          lesson({
+            steps: [
+              testStep({
+                questions: [
+                  { ...testStep().questions![0]!, correctiveStepId: AID.s4 },
+                ],
+              }),
+            ],
+          }),
+      }),
+    );
+    const row = await screen.findByTestId("step-row-1");
+    click("Изменить вопросы шага 1", row);
+    const select = within(row).getByLabelText(
+      "Вопрос 1: разбор при ошибке",
+    ) as HTMLSelectElement;
+    expect(select.value).toBe(AID.s4);
+    const values = (
+      within(select).getAllByRole("option") as HTMLOptionElement[]
+    ).map((o) => o.value);
+    expect(values).not.toContain(AID.s3);
+    change("Вопрос 1: разбор при ошибке", AID.s1, row);
+    click("Сохранить вопросы", row);
+    await waitFor(() => expect(t.updateStep).toHaveBeenCalledTimes(1));
+    const body = (t.updateStep.mock.calls[0] as unknown[])[1] as {
+      payload: { questions: Record<string, unknown>[] };
+    };
+    expect(body.payload.questions[0]!.correctiveStepId).toBe(AID.s1);
+  });
+
+  it("024 EARS-28: a corrective step the API refuses shows its need on the picker", async () => {
+    mount(
+      fakeTransport({
+        createStep: async () => {
+          throw refusal(
+            "VALIDATION_FAILED",
+            [
+              {
+                path: "payload.questions.0.correctiveStepId",
+                message: "not a step of this course other than the test",
+              },
+            ],
+            400,
+          );
+        },
+      }),
+    );
+    await startTest();
+    change("Вопрос 1", "Первый");
+    change("Вопрос 1, вариант 1", "А");
+    change("Вопрос 1, вариант 2", "Б");
+    change("Вопрос 1: разбор при ошибке", AID.s2);
+    click("Добавить шаг");
+    const error = await screen.findByTestId("q-0-correctiveStepId-error");
+    expect(error).toHaveTextContent(
+      "Разбор — шаг этого курса, кроме самого теста",
+    );
+    expect(screen.getByLabelText("Вопрос 1: разбор при ошибке")).toHaveAttribute(
+      "aria-describedby",
+      "q-0-correctiveStepId-error",
+    );
   });
 
   it("024 EARS-4: a publish refused for a missing question image names the question", async () => {

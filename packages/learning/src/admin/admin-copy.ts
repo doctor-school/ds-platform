@@ -197,6 +197,8 @@ export function questionFieldNeed(
       return "Контекст — до 200 символов";
     case "correctiveText":
       return "Пояснение — до 4000 символов";
+    case "correctiveStepId":
+      return "Разбор — шаг этого курса, кроме самого теста";
     case "options":
       return format === "multi"
         ? "От 2 до 10 вариантов без пустых, хотя бы один верный"
@@ -268,6 +270,8 @@ export const ADMIN_COPY = {
   questionContext: (q: number) => `Вопрос ${q}: контекст (необязательно)`,
   questionExplanation: (q: number) =>
     `Вопрос ${q}: пояснение после ответа (необязательно)`,
+  questionCorrectiveStep: (q: number) => `Вопрос ${q}: разбор при ошибке`,
+  noCorrectiveStep: "Без разбора",
   statementLegend: (q: number) => `Утверждение вопроса ${q}`,
   statementTrue: "Верно",
   statementFalse: "Неверно",

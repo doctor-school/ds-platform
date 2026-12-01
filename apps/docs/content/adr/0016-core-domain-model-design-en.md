@@ -24,7 +24,7 @@ One account per person; roles and organisation memberships are separate, revocab
 
 **Out of scope.** Column types, indexes and constraints (the implementing slice decides them per ADR-0003); the accrual-rule engine (REQ-36/48/49, two-way doors); payment integration (CON-16); the old-platform/congress migration (REQ-105); UI and API surface; deployment topology (ADR-0015).
 
-**Two one-way doors are routed, not modelled here.** **OWD-5** — the Academy is a separate public domain with its own audience but part of one Doctor.School ecosystem, with no monetisation of its own — is a positioning/topology door owned by ADR-0015; its only trace in this design is the storefront-ownership table of §4. **OWD-7** — the exit from GetCourse, with no integration with GetCourse now or ever — constrains the OrthoBioSchool content migration (REQ-52), not the entity model. The REQ-105 people migration named in §5 comes from the old Doctor.School platform, not from GetCourse, and follows ADR-0016 §9's own rule: a first import plus a re-run of the same import at cutover for new and changed accounts, never a synchronisation.
+**Two one-way doors are routed, not modelled here.** **OWD-5** — the Academy is a separate public domain with its own audience but part of one Doctor.School ecosystem, with no monetisation of its own — is a positioning/topology door owned by ADR-0015; its only trace in this design is the storefront-ownership table of §4. **OWD-7** — the exit from GetCourse, with no integration with GetCourse now or ever — constrains the OrthoBioSchool content migration (REQ-52), not the entity model. The REQ-105 people migration named in §5 takes every source of the old platform — Bubble, Directual, Supabase, its GetCourse school and the past-congress registration base — through ADR-0016 §9's own rule: each source table lands raw, 1:1, in the production database and SQL transforms per domain move it into the model through the mapping register; a one-time data move, never a synchronisation and no integration.
 
 ---
 
@@ -72,7 +72,7 @@ Contact data, never a sign-in identifier: neither 003 sign-in nor the IdP reads 
 | `user_id`                                                                             | pk, fk → §2.1 | `users`, `restrict`; one row per migrated account                                 |
 | `webuser_id` / `bubble_user_id`                                                       | text, unique  | the old-platform keys; at least one non-null (CHECK)                              |
 | `consent_source`                                                                      | enum          | `old_platform_consent_source`: `form-registrant` / `bulk-2023` (§9 consent basis) |
-| `old_registered_at` / `source_modified_at` / `first_imported_at` / `last_imported_at` | timestamptz   | old registration date; re-run comparison; import times                            |
+| `old_registered_at` / `source_modified_at` / `first_imported_at` / `last_imported_at` | timestamptz   | old registration date; source change time; import times                           |
 
 The provenance of a REQ-105 migrated account (§9): its old-platform keys and the consent basis the account notice reads. Never shown in the product; never deleted, retained with `users`.
 

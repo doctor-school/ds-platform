@@ -32,7 +32,8 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * c.7279880625). Desktop 1280 px and phone 390 px, axe clean on every
  * question; `E2E_THEME=dark` runs the same journey in the dark theme. The
  * corrective step «Разбор по этой ошибке» is not authorable through the admin
- * yet, so its render is held by the step-screen unit tier.
+ * until #4014, so its render is held by the step-screen unit tier and the api
+ * e2e; its browser clause of V-10 lands with #4014.
  *
  * Harness: the `learning-path-live.spec.ts` stand (api, doctor host, sign-in
  * host) plus the admin host at `E2E_ADMIN_URL`; IdP service token for the
@@ -69,6 +70,19 @@ async function shoot(page: Page, name: string) {
   if (!SHOT_DIR) return;
   mkdirSync(SHOT_DIR, { recursive: true });
   await page.screenshot({ path: join(SHOT_DIR, `${name}${DARK ? "-dark" : ""}.png`), fullPage: true });
+}
+
+// A long word in an answer control wraps inside it at phone width, never spills.
+async function noSpill(page: Page) {
+  const spills = await page
+    .getByRole("group")
+    .locator("button")
+    .evaluateAll((els) =>
+      els
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.textContent ?? ""),
+    );
+  expect(spills).toEqual([]);
 }
 
 async function axeClean(page: Page) {
@@ -301,6 +315,7 @@ async function answer(page: Page, right: boolean, evidence: boolean): Promise<st
     await axeClean(page);
     await shoot(page, `question-${format}-1280`);
     await page.setViewportSize(PHONE);
+    await noSpill(page);
     await axeClean(page);
     await shoot(page, `question-${format}-390`);
     await page.setViewportSize(DESKTOP);
@@ -341,7 +356,8 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
   await expect(rows).toHaveCount(6);
   for (let i = 0; i < 6; i++) {
     const row = rows.nth(i);
-    await expect(row.getByText("Неверно", { exact: true })).toBeVisible();
+    // The verdict badge, not a statement answer «Неверно» in the row's fields.
+    await expect(row.locator("span", { hasText: /^Неверно$/ })).toBeVisible();
     await expect(row.locator("dt", { hasText: "Ваш ответ" })).toBeVisible();
     await expect(row.locator("dt", { hasText: "Правильный ответ" })).toBeVisible();
     await expect(row.locator("dt", { hasText: "Пояснение" })).toBeVisible();
@@ -373,7 +389,7 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
   await expect(page.getByText("Урок пройден")).toBeVisible();
   await expect(rows).toHaveCount(6);
   for (let i = 0; i < 6; i++) {
-    await expect(rows.nth(i).getByText("Верно", { exact: true })).toBeVisible();
+    await expect(rows.nth(i).locator("span", { hasText: /^Верно$/ })).toBeVisible();
     await expect(rows.nth(i).locator("dt", { hasText: "Правильный ответ" })).toHaveCount(0);
   }
   await axeClean(page);

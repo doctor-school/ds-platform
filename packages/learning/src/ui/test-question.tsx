@@ -266,7 +266,7 @@ function OrderList({
 const tapButton = (on: boolean) =>
   cn(
     interactiveBase,
-    "flex h-full min-h-11 w-full items-center gap-3 border-2 border-border px-4 py-2 text-left text-base font-semibold leading-snug hover:border-primary",
+    "flex h-full min-h-11 w-full min-w-0 items-center gap-3 border-2 border-border px-4 py-2 text-left text-base font-semibold leading-snug hover:border-primary",
     on ? "bg-tint text-tint-foreground shadow-md" : "bg-card text-foreground",
   );
 
@@ -318,7 +318,7 @@ function MatchGrid({
               className={tapButton(sel === left.id)}
             >
               {lPair !== null ? <span aria-hidden="true" className={markBox}>{lPair}</span> : null}
-              <span>{left.text}</span>
+              <span className="min-w-0 wrap-break-word hyphens-auto">{left.text}</span>
             </button>
             {right ? (
               <button
@@ -328,7 +328,7 @@ function MatchGrid({
                 className={tapButton(false)}
               >
                 {rPair !== null ? <span aria-hidden="true" className={markBox}>{rPair}</span> : null}
-                <span>{right.text}</span>
+                <span className="min-w-0 wrap-break-word hyphens-auto">{right.text}</span>
               </button>
             ) : (
               <span />

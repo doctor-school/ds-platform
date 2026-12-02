@@ -31,21 +31,7 @@ A brief that restates tokens, component anatomy or constraints the design system
 
 ### Board pages
 
-The board groups its artboards into native pages, one per product section, at most ~8 artboards each:
-
-| Page id      | Page                                     | Canvases                                                                          |
-| ------------ | ---------------------------------------- | --------------------------------------------------------------------------------- |
-| `osnova`     | «Основа»                                 | `ds-foundation`, `ds-shell`                                                       |
-| `units`      | «Юниты»                                  | every `unit-*`                                                                    |
-| `v-learning` | «Витрина · Обучение»                     | `doctor-school`, `doctor-course`, `doctor-lesson`                                 |
-| `v-cabinet`  | «Витрина · Главная и кабинет»            | `doctor-home`, `doctor-feed`, `doctor-cabinet`, `doctor-community`, `doctor-docs` |
-| `v-congress` | «Витрина · Конгресс»                     | `doctor-congress`, `doctor-lk-congress`                                           |
-| `events`     | «Общие · События»                        | `event-page`, `events-feed`, `room`                                               |
-| `account`    | «Общие · Аккаунт и документы»            | `account-profile`, `account-my-events`, `document`                                |
-| `auth`       | «Вход и ошибки»                          | `auth`, `sign-in-refusal`                                                         |
-| `a-main`     | «Академия · Главная и материалы»         | Academy home, materials and documents                                             |
-| `a-people`   | «Академия · Эксперты, проекты, партнёры» | Academy experts, projects, partners and investors                                 |
-| `letters`    | «Письма»                                 | `email-*`                                                                         |
+The board groups its artboards into native pages (`#page-<id>`), one per product section, at most ~8 artboards each: `osnova` «Основа» (`ds-foundation`, `ds-shell`) · `units` «Юниты» (every `unit-*`) · `v-learning` «Витрина · Обучение» (`doctor-school`, `-course`, `-lesson`) · `v-cabinet` «Витрина · Главная и кабинет» (`doctor-home`, `-feed`, `-cabinet`, `-community`, `-docs`) · `v-congress` «Витрина · Конгресс» · `events` «Общие · События» (`event-page`, `events-feed`, `room`) · `account` «Общие · Аккаунт и документы» (`account-*`, `document`) · `auth` «Вход и ошибки» (`auth`, `sign-in-refusal`) · `a-main` «Академия · Главная и материалы» · `a-people` «Академия · Эксперты, проекты, партнёры» · `letters` «Письма» (`email-*`).
 
 A new canvas goes onto its section's page; a new page opens when a section passes ~8 artboards or a new section appears. Units stay single-sourced on «Юниты» (`<dc-import>` works across pages). The design system is installed on the board at `project/ds/dsdesignsystem/`; the as-is «DS Platform» seed is stale — never attach it or cite it as canon. The former canvases artifact «Doctor.School» (`LHpSoMqti9kRrhEbR9o2AQ`) and the standalone Claude Design projects (`1366789c-…`, `8cc2f39a-…`) are frozen history, never a live source.
 
@@ -71,27 +57,27 @@ Canvas naming (board file path = vendored file name, group prefixes `ds-*` / no 
 
 Change in one place, apply everywhere. If a drawing shows one of these things, it shows **that** unit from the named canvas, inserted as is. The brief never re-describes its anatomy and the drawing never makes "something similar": the brief names the canvas file and states **only what differs** (facet set, content, state). "Rebuild", "inspired by", "similar to" for an existing unit are banned words. **A canvas never creates a new primitive.** `@ds/design-system` is the source of truth for components: a primitive a screen needs is built in the design system first, as its own task, and only then appears on a canvas (ADR-0013, ADR-0014 §4). Build screens from existing elements; a new value or element is a deliberate exception named in words in the brief and in the hand-over.
 
-| Unit                               | Canvas file                                                                         | How it is used                                                                                                                                       |
-| ---------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shell (header, footer, theme)      | `ds-shell.dc.html`                                                                  | As is, prop `host`; the screen wraps its content in it and draws no header/footer of its own.                                                        |
-| Visual language                    | `ds-foundation.dc.html`                                                             | Shows colour, type, spacing, radii, shadows and grid as drawn from the design-system tokens; not a token source, no value is invented.               |
-| Event card                         | `unit-event-card.dc.html`                                                           | As is, both storefronts; «идёт сейчас / запланировано / вы записаны / прошедшее» are states of the unit, not new cards.                              |
-| Events feed by day                 | `events-feed.dc.html`                                                               | As is, prop `host`; the screen sets only content and filters, never the rhythm or geometry of the feed.                                              |
-| Month / week calendar              | `events-feed.dc.html` (`view` `месяц`)                                              | The `view` tweak of the one feed page; the compact month in the left column is the same calendar, not a second one.                                  |
-| Facet panel                        | `unit-events-filter.dc.html`                                                        | Panel geometry as is; only the **set** of facets differs per host.                                                                                   |
-| Event page                         | `event-page.dc.html`                                                                | One for both storefronts, and the past event with its recording; differs by storefront header and by the `format` tweak (online / offline / hybrid). |
-| Past event and recording           | `event-page.dc.html` (`phase` «прошло», `recording` tweak)                          | As is: recording, editing states, guest sign-in gate.                                                                                                |
-| Live room and chat                 | `unit-room-frame.dc.html` + `unit-chat-column.dc.html` (composed by `room.dc.html`) | One for both storefronts, never redrawn.                                                                                                             |
-| Sign-in / registration             | `auth.dc.html`                                                                      | As is, prop `host`; differs only by return point and the content of the split's right half.                                                          |
-| Error page (refusal, not found, …) | `sign-in-refusal.dc.html`                                                           | As is, prop `host`; a new error or absence case is a new state with its own copy here, never a new page or canvas (owner 2026-11-05, #2478).         |
-| Profile and «Мои события»          | `account-profile.dc.html`, `account-my-events.dc.html`                              | As is; the doctor storefront reuses them as the base of its account.                                                                                 |
-| Expert card / project card         | `unit-expert-card.dc.html`, `unit-project-card.dc.html`                             | As is, no edits.                                                                                                                                     |
-| Doctor content card                | `unit-content-card.dc.html`                                                         | School, module and collections reuse it; never reinvented.                                                                                           |
-| Points badge (Pul · Bre · Con)     | `doctor-lesson.dc.html`                                                             | Three values with a caption and an entry to the accrual history; repeated in the signed-in header and on the module.                                 |
-| Offline participant ticket / QR    | `event-page.dc.html`                                                                | The same ticket in «Мои события»; states «действителен / использован / отменён».                                                                     |
-| Verification status row            | `doctor-cabinet.dc.html`                                                            | Repeated as a hint wherever verification is required (certificate, НМО).                                                                             |
-| Organisation leaderboard row       | `academy-partners.dc.html`                                                          | The partner page and the investor cabinet take it as is; only the row content differs.                                                               |
-| Document link row                  | `doctor-docs.dc.html`                                                               | Title, one-line note, revision date, «обновлено» / «готовится» marks; the Academy documents index and the community page take it as is.              |
+| Unit                               | Canvas file                                                | How it is used                                                                                                                         |
+| ---------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Shell (header, footer, theme)      | `ds-shell.dc.html`                                         | As is, prop `host`; the screen wraps its content in it and draws no header/footer of its own.                                          |
+| Visual language                    | `ds-foundation.dc.html`                                    | Shows colour, type, spacing, radii, shadows and grid as drawn from the design-system tokens; not a token source, no value is invented. |
+| Event card                         | `unit-event-card.dc.html`                                  | As is, both storefronts; «идёт сейчас / запланировано / вы записаны / прошедшее» are states of the unit, not new cards.                |
+| Events feed by day                 | `events-feed.dc.html`                                      | As is, prop `host`; the screen sets only content and filters, never the rhythm or geometry of the feed.                                |
+| Month / week calendar              | `events-feed.dc.html` (`view` `месяц`)                     | The `view` tweak of the one feed page; the compact month in the left column is the same calendar, not a second one.                    |
+| Facet panel                        | `unit-events-filter.dc.html`                               | Panel geometry as is; only the **set** of facets differs per host.                                                                     |
+| Event page                         | `event-page.dc.html`                                       | Both storefronts, past event and recording included; differs by header and the `format` tweak (online / offline / hybrid).             |
+| Past event and recording           | `event-page.dc.html` (`phase` «прошло», `recording` tweak) | As is: recording, editing states, guest sign-in gate.                                                                                  |
+| Live room and chat                 | `room.dc.html` (composes its units)                        | One for both storefronts, never redrawn; units `unit-room-frame` + `unit-chat-column`.                                                 |
+| Sign-in / registration             | `auth.dc.html`                                             | As is, prop `host`; differs only by return point and the content of the split's right half.                                            |
+| Error page (refusal, not found, …) | `sign-in-refusal.dc.html`                                  | As is, prop `host`; a new error or absence case is a new state with its own copy, never a new canvas (owner 2026-11-05, #2478).        |
+| Profile and «Мои события»          | `account-profile.dc.html`, `account-my-events.dc.html`     | As is; the doctor storefront reuses them as the base of its account.                                                                   |
+| Expert card / project card         | `unit-expert-card.dc.html`, `unit-project-card.dc.html`    | As is, no edits.                                                                                                                       |
+| Doctor content card                | `unit-content-card.dc.html`                                | School, module and collections reuse it; never reinvented.                                                                             |
+| Points badge (Pul · Bre · Con)     | `doctor-lesson.dc.html`                                    | Three values with a caption and an entry to the accrual history; repeated in the signed-in header and on the module.                   |
+| Offline participant ticket / QR    | `event-page.dc.html`                                       | The same ticket in «Мои события»; states «действителен / использован / отменён».                                                       |
+| Verification status row            | `doctor-cabinet.dc.html`                                   | Repeated as a hint wherever verification is required (certificate, НМО).                                                               |
+| Organisation leaderboard row       | `academy-partners.dc.html`                                 | The partner page and the investor cabinet take it as is; only the row content differs.                                                 |
+| Document link row                  | `doctor-docs.dc.html`                                      | Title, note, revision date, «обновлено» / «готовится» marks; the Academy documents index and the community page take it as is.         |
 
 A new unit has one owner canvas — the one where it is the main subject and its anatomy is complete; any other canvas imports it. Two definitions of one unit cannot exist.
 
@@ -153,9 +139,7 @@ Rules the template encodes:
 - paste or preamble meta lines («insert after the project preamble», "read the rules above") — there is no preamble;
 - tokens, colours, spacing values or component anatomy — they come from «Doctor.School Design System» (tokens, components) and the `unit-*` canvases (reuse units; see «Where context lives»); a brief names a component by its export name and never restates it;
 - Russian prose outside quoted UI copy;
-- options for a decision the owner has already made — name the decision and its date instead;
-- the anatomy of a reuse unit — name its canvas file and the delta;
-- breakpoint or theme matrices, artboard naming or frame grids — one responsive page with tweaks replaces them.
+- the anatomy of a reuse unit — name its canvas file and the delta.
 
 ## Drawing and hand-over
 

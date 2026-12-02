@@ -135,6 +135,11 @@ const DIRECTOR_REACH = [
   "POST /v1/admin/events/:id/close",
   "POST /v1/admin/events/:id/hide",
   "POST /v1/admin/events/:id/transition",
+  // 007 EARS-17 (#4427) — `CancelEvent`. The 2026-12-01 amendment gives the new
+  // commands EARS-8's role set («Prior decisions in force»), which since the
+  // 2026-11-05 amendment admits `broadcast_director` beside `platform_admin` —
+  // the same row as its `publish` / `hide` / `transition` siblings.
+  "POST /v1/admin/events/:id/cancel",
   ...["event-experts", "event-projects", "event-directions"].flatMap((r) => [
     `GET /v1/admin/${r}`,
     `GET /v1/admin/${r}/:id`,
@@ -179,7 +184,10 @@ const LEARNING_RULES_ROUTES: Record<string, string[]> = {
       "PUT /v1/admin/learning/rules/:scopeKind/:scopeId",
       "POST /v1/admin/learning/rules/:scopeKind/:scopeId/preview",
       "POST /v1/admin/learning/rules/:scopeKind/:scopeId/apply-preset",
-    ].map((endpoint) => [endpoint, ["platform_admin", "learning_rules_editor"]]),
+    ].map((endpoint) => [
+      endpoint,
+      ["platform_admin", "learning_rules_editor"],
+    ]),
   ),
   ...Object.fromEntries(
     [...PRESETS_ONLY].map((endpoint) => [endpoint, ["learning_rules_editor"]]),
@@ -403,6 +411,12 @@ const FLOOR_ROUTES: {
     method: "POST",
     url: `/v1/admin/events/${ABSENT_ID}/copy`,
     payload: { startsAt: "2030-01-01T09:00:00.000Z" },
+  },
+  {
+    endpoint: "POST /v1/admin/events/:id/cancel",
+    method: "POST",
+    url: `/v1/admin/events/${ABSENT_ID}/cancel`,
+    payload: { reason: "other" },
   },
   // 044 EARS-18 — the congress roster read. It hangs under the `admin/events`
   // prefix but is a 044 read model rather than a 007 event command, so it is
@@ -1224,45 +1238,153 @@ const FLOOR_ROUTES: {
     [
       ["GET", "/v1/admin/learning/schools", "/v1/admin/learning/schools"],
       ["POST", "/v1/admin/learning/schools", "/v1/admin/learning/schools"],
-      ["GET", "/v1/admin/learning/schools/:id", `/v1/admin/learning/schools/${ABSENT_ID}`],
+      [
+        "GET",
+        "/v1/admin/learning/schools/:id",
+        `/v1/admin/learning/schools/${ABSENT_ID}`,
+      ],
       // 023 EARS-26/27 (#4018) — the school card's edit, publication and course order.
-      ["PATCH", "/v1/admin/learning/schools/:id", `/v1/admin/learning/schools/${ABSENT_ID}`],
-      ["POST", "/v1/admin/learning/schools/:id/publish", `/v1/admin/learning/schools/${ABSENT_ID}/publish`],
-      ["POST", "/v1/admin/learning/schools/:id/unpublish", `/v1/admin/learning/schools/${ABSENT_ID}/unpublish`],
-      ["PUT", "/v1/admin/learning/schools/:id/course-order", `/v1/admin/learning/schools/${ABSENT_ID}/course-order`],
+      [
+        "PATCH",
+        "/v1/admin/learning/schools/:id",
+        `/v1/admin/learning/schools/${ABSENT_ID}`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/schools/:id/publish",
+        `/v1/admin/learning/schools/${ABSENT_ID}/publish`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/schools/:id/unpublish",
+        `/v1/admin/learning/schools/${ABSENT_ID}/unpublish`,
+      ],
+      [
+        "PUT",
+        "/v1/admin/learning/schools/:id/course-order",
+        `/v1/admin/learning/schools/${ABSENT_ID}/course-order`,
+      ],
       ["GET", "/v1/admin/learning/courses", "/v1/admin/learning/courses"],
       ["POST", "/v1/admin/learning/courses", "/v1/admin/learning/courses"],
-      ["GET", "/v1/admin/learning/courses/:id", `/v1/admin/learning/courses/${ABSENT_ID}`],
+      [
+        "GET",
+        "/v1/admin/learning/courses/:id",
+        `/v1/admin/learning/courses/${ABSENT_ID}`,
+      ],
       // 023 EARS-27 (#4018) — the course card's edit and module order.
-      ["PATCH", "/v1/admin/learning/courses/:id", `/v1/admin/learning/courses/${ABSENT_ID}`],
-      ["PUT", "/v1/admin/learning/courses/:id/module-order", `/v1/admin/learning/courses/${ABSENT_ID}/module-order`],
-      ["POST", "/v1/admin/learning/courses/:id/publish", `/v1/admin/learning/courses/${ABSENT_ID}/publish`],
-      ["POST", "/v1/admin/learning/courses/:id/unpublish", `/v1/admin/learning/courses/${ABSENT_ID}/unpublish`],
+      [
+        "PATCH",
+        "/v1/admin/learning/courses/:id",
+        `/v1/admin/learning/courses/${ABSENT_ID}`,
+      ],
+      [
+        "PUT",
+        "/v1/admin/learning/courses/:id/module-order",
+        `/v1/admin/learning/courses/${ABSENT_ID}/module-order`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/courses/:id/publish",
+        `/v1/admin/learning/courses/${ABSENT_ID}/publish`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/courses/:id/unpublish",
+        `/v1/admin/learning/courses/${ABSENT_ID}/unpublish`,
+      ],
       ["POST", "/v1/admin/learning/modules", "/v1/admin/learning/modules"],
       // 023 EARS-27 (#4018) — the module's rename.
-      ["PATCH", "/v1/admin/learning/modules/:id", `/v1/admin/learning/modules/${ABSENT_ID}`],
+      [
+        "PATCH",
+        "/v1/admin/learning/modules/:id",
+        `/v1/admin/learning/modules/${ABSENT_ID}`,
+      ],
       ["POST", "/v1/admin/learning/lessons", "/v1/admin/learning/lessons"],
-      ["GET", "/v1/admin/learning/lessons/:id", `/v1/admin/learning/lessons/${ABSENT_ID}`],
-      ["PATCH", "/v1/admin/learning/lessons/:id", `/v1/admin/learning/lessons/${ABSENT_ID}`],
-      ["POST", "/v1/admin/learning/lessons/:id/publish", `/v1/admin/learning/lessons/${ABSENT_ID}/publish`],
-      ["POST", "/v1/admin/learning/lessons/:id/unpublish", `/v1/admin/learning/lessons/${ABSENT_ID}/unpublish`],
-      ["PUT", "/v1/admin/learning/lessons/:id/step-order", `/v1/admin/learning/lessons/${ABSENT_ID}/step-order`],
+      [
+        "GET",
+        "/v1/admin/learning/lessons/:id",
+        `/v1/admin/learning/lessons/${ABSENT_ID}`,
+      ],
+      [
+        "PATCH",
+        "/v1/admin/learning/lessons/:id",
+        `/v1/admin/learning/lessons/${ABSENT_ID}`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/lessons/:id/publish",
+        `/v1/admin/learning/lessons/${ABSENT_ID}/publish`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/lessons/:id/unpublish",
+        `/v1/admin/learning/lessons/${ABSENT_ID}/unpublish`,
+      ],
+      [
+        "PUT",
+        "/v1/admin/learning/lessons/:id/step-order",
+        `/v1/admin/learning/lessons/${ABSENT_ID}/step-order`,
+      ],
       ["POST", "/v1/admin/learning/steps", "/v1/admin/learning/steps"],
-      ["PATCH", "/v1/admin/learning/steps/:id", `/v1/admin/learning/steps/${ABSENT_ID}`],
-      ["DELETE", "/v1/admin/learning/steps/:id", `/v1/admin/learning/steps/${ABSENT_ID}`],
-      ["PUT", "/v1/admin/learning/steps/:id/source", `/v1/admin/learning/steps/${ABSENT_ID}/source`],
-      ["PUT", "/v1/admin/learning/steps/:id/media", `/v1/admin/learning/steps/${ABSENT_ID}/media`],
+      [
+        "PATCH",
+        "/v1/admin/learning/steps/:id",
+        `/v1/admin/learning/steps/${ABSENT_ID}`,
+      ],
+      [
+        "DELETE",
+        "/v1/admin/learning/steps/:id",
+        `/v1/admin/learning/steps/${ABSENT_ID}`,
+      ],
+      [
+        "PUT",
+        "/v1/admin/learning/steps/:id/source",
+        `/v1/admin/learning/steps/${ABSENT_ID}/source`,
+      ],
+      [
+        "PUT",
+        "/v1/admin/learning/steps/:id/media",
+        `/v1/admin/learning/steps/${ABSENT_ID}/media`,
+      ],
       // 024 EARS-32 (#4272) — an image-choice question's image.
-      ["PUT", "/v1/admin/learning/questions/:id/media", `/v1/admin/learning/questions/${ABSENT_ID}/media`],
+      [
+        "PUT",
+        "/v1/admin/learning/questions/:id/media",
+        `/v1/admin/learning/questions/${ABSENT_ID}/media`,
+      ],
       ["GET", "/v1/admin/learning/presets", "/v1/admin/learning/presets"],
       // 024 EARS-9/30 (#4012) — one preset's read and edit.
-      ["GET", "/v1/admin/learning/presets/:id", `/v1/admin/learning/presets/${ABSENT_ID}`],
-      ["PUT", "/v1/admin/learning/presets/:id", `/v1/admin/learning/presets/${ABSENT_ID}`],
-      ["GET", "/v1/admin/learning/rules/:scopeKind/:scopeId", `/v1/admin/learning/rules/course/${ABSENT_ID}`],
-      ["PUT", "/v1/admin/learning/rules/:scopeKind/:scopeId", `/v1/admin/learning/rules/course/${ABSENT_ID}`],
+      [
+        "GET",
+        "/v1/admin/learning/presets/:id",
+        `/v1/admin/learning/presets/${ABSENT_ID}`,
+      ],
+      [
+        "PUT",
+        "/v1/admin/learning/presets/:id",
+        `/v1/admin/learning/presets/${ABSENT_ID}`,
+      ],
+      [
+        "GET",
+        "/v1/admin/learning/rules/:scopeKind/:scopeId",
+        `/v1/admin/learning/rules/course/${ABSENT_ID}`,
+      ],
+      [
+        "PUT",
+        "/v1/admin/learning/rules/:scopeKind/:scopeId",
+        `/v1/admin/learning/rules/course/${ABSENT_ID}`,
+      ],
       // 024 EARS-31 (#4012) — the rule-change preview.
-      ["POST", "/v1/admin/learning/rules/:scopeKind/:scopeId/preview", `/v1/admin/learning/rules/course/${ABSENT_ID}/preview`],
-      ["POST", "/v1/admin/learning/rules/:scopeKind/:scopeId/apply-preset", `/v1/admin/learning/rules/course/${ABSENT_ID}/apply-preset`],
+      [
+        "POST",
+        "/v1/admin/learning/rules/:scopeKind/:scopeId/preview",
+        `/v1/admin/learning/rules/course/${ABSENT_ID}/preview`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/rules/:scopeKind/:scopeId/apply-preset",
+        `/v1/admin/learning/rules/course/${ABSENT_ID}/apply-preset`,
+      ],
     ] as const
   ).map(([method, path, url]) => ({
     endpoint: `${method} ${path}`,
@@ -1343,7 +1465,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const identity = await registerUser(prefix);
       await fake.grantProjectRole(
         identity.sub,
-        extraRoles.length > 0 ? ["platform_admin", ...extraRoles] : "platform_admin",
+        extraRoles.length > 0
+          ? ["platform_admin", ...extraRoles]
+          : "platform_admin",
       );
       return identity;
     }
@@ -1670,7 +1794,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
           !r.endpoint.endsWith("/congress-intake-settings") &&
           !r.endpoint.includes("/congress-submissions"),
       );
-      expect(events.length).toBe(13);
+      // 14 since 007 EARS-17 (#4427) added `CancelEvent` (`:id/cancel`) and
+      // 007 EARS-22 (#4432) added `CopyEvent` (`:id/copy`), two 007 event
+      // commands on the platform machine carrying EARS-8's set.
+      expect(events.length).toBe(14);
       for (const row of events) {
         // 007 EARS-8's classification, unchanged: only the floor beneath it rose.
         expect(row.meta.access, row.endpoint).toBe("authenticated");

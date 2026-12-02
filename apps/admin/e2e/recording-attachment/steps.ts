@@ -51,6 +51,8 @@ import {
   assertOriginReceipt,
   assertLegacyBarReceipt,
   originMachines,
+  originStates,
+  foreignCommandBody,
   foreignLifecycleAttempts,
   type OriginReceipt,
   type LegacyBarReceipt,
@@ -1477,7 +1479,7 @@ Then(
             "POST",
             command.startsWith("transition:")
               ? { to: command.split(":")[1] }
-              : undefined,
+              : foreignCommandBody[command],
             Number(before.version),
           ),
         });
@@ -1505,8 +1507,10 @@ Then(
   async ({ page }) => {
     const r = state(page).origin!;
     for (const state of r.states) {
+      // 007 EARS-17: the platform machine's own states include its terminal
+      // `cancelled` branch; nothing of the other machine is ever offered.
       for (const next of state.validTransitions)
-        expect(originMachines[r.origin]).toContain(next);
+        expect(originStates(r.origin)).toContain(next);
       for (const refusal of state.refusals) {
         expect(refusal.answer.status).toBe(409);
         expect(refusal.answer.body.errorCode ?? refusal.answer.body.code).toBe(

@@ -6,14 +6,39 @@ export const originOutline =
   "Each event is routed to exactly one lifecycle by its immutable origin";
 export const legacyBarTitle =
   "The lifecycle bar renders only the event's own machine";
+// 014 EARS-23: each machine's main line, the states the outline walks.
 export const originMachines = {
   platform: ["draft", "published", "live", "ended", "hidden"],
   legacy: ["hidden", "in_archive"],
 } as const;
+// 007 EARS-17 (#4427): the `platform` machine's terminal branch — `cancelled`,
+// reached from `draft` and `published` by `CancelEvent` alone. It belongs to
+// the platform machine only; a `legacy` эфир never reaches it.
+export const originBranches: Record<
+  "platform" | "legacy",
+  Partial<Record<string, readonly string[]>>
+> = {
+  platform: { draft: ["cancelled"], published: ["cancelled"] },
+  legacy: {},
+};
+/** Every state of the origin's machine: its main line plus its branch targets. */
+export function originStates(origin: "platform" | "legacy"): string[] {
+  return [
+    ...new Set([
+      ...originMachines[origin],
+      ...Object.values(originBranches[origin]).flatMap((t) => [...(t ?? [])]),
+    ]),
+  ];
+}
+// `cancel` carries the required category, so its refusal on a legacy эфир is
+// the machine's 409 rather than the body's 400 (007 EARS-17).
 export const foreignCommands = {
   platform: ["archive-legacy", "hide-legacy"],
-  legacy: ["publish", "open", "close", "hide"],
+  legacy: ["publish", "open", "close", "hide", "cancel"],
 } as const;
+export const foreignCommandBody: Partial<Record<string, unknown>> = {
+  cancel: { reason: "other" },
+};
 export function foreignLifecycleAttempts(
   origin: "platform" | "legacy",
 ): string[] {
@@ -87,9 +112,10 @@ export function assertOriginReceipt(
     const next =
       origin === "legacy"
         ? [machine[index === 0 ? 1 : 0]]
-        : machine[index + 1]
-          ? [machine[index + 1]]
-          : [];
+        : [
+            ...(machine[index + 1] ? [machine[index + 1]] : []),
+            ...(originBranches.platform[machine[index]!] ?? []),
+          ];
     expect(state.validTransitions).toEqual(next);
     expect(state.refusals.map((x) => x.command)).toEqual(
       foreignLifecycleAttempts(origin),

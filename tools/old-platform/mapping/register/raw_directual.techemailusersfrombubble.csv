@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-bubble_id,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,Directual techEmailUsersFromBubble — a work list of Bubble user ids for the 2024 intake; all but 36 resolve to a Bubble Users row (the rest point at Bubble users deleted since); carries no person data — kept in raw
+bubble_id,park,,,Directual techEmailUsersFromBubble — a work list of Bubble user ids for the 2024 intake; all but 36 resolve to a Bubble Users row (the rest point at Bubble users deleted since); carries no person data — kept in raw
+@dateCreated,park,,,Directual techEmailUsersFromBubble — a work list of Bubble user ids for the 2024 intake; all but 36 resolve to a Bubble Users row (the rest point at Bubble users deleted since); carries no person data — kept in raw
+@dateChanged,park,,,Directual techEmailUsersFromBubble — a work list of Bubble user ids for the 2024 intake; all but 36 resolve to a Bubble Users row (the rest point at Bubble users deleted since); carries no person data — kept in raw

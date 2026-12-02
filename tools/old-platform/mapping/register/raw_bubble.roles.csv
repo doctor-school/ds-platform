@@ -1,15 +1,15 @@
 raw_column,decision,target,rule,reason
-title_eng,undecided,,,
-adminAccess,undecided,,,
-affiliation,undecided,,,
-description,undecided,,,
-group,undecided,,,
-hidden_pages,undecided,,,
-open_roles,undecided,,,
-order,undecided,,,
-title_rus,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+title_eng,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+adminAccess,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+affiliation,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+description,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+group,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+hidden_pages,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+open_roles,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+order,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+title_rus,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+Creation Date,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+Modified Date,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+Slug,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+Creator,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"
+unique id,park,,,"old role catalogue (9 roles) — DS roles are IdP grants plus users.role, no role catalogue table; the catalogue stays in raw as the lookup behind users.role"

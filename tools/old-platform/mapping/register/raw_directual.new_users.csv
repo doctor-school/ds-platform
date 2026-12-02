@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-email,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"Directual new_users — 24 bare e-mail rows, 4 of them a known person; the other 20 carry no profile — whether such a bare address becomes an account is the same open scope question as the all_users-only rows (#4455 PR); kept in raw"
+email,park,,,"Directual new_users — 24 bare e-mail rows, 4 of them a known person; the other 20 carry no profile — whether such a bare address becomes an account is the same open scope question as the all_users-only rows (#4455 PR); kept in raw"
+@dateCreated,park,,,"Directual new_users — 24 bare e-mail rows, 4 of them a known person; the other 20 carry no profile — whether such a bare address becomes an account is the same open scope question as the all_users-only rows (#4455 PR); kept in raw"
+@dateChanged,park,,,"Directual new_users — 24 bare e-mail rows, 4 of them a known person; the other 20 carry no profile — whether such a bare address becomes an account is the same open scope question as the all_users-only rows (#4455 PR); kept in raw"

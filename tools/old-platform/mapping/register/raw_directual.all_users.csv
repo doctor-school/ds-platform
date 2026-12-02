@@ -1,43 +1,43 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-unique_id,undecided,,,
-email,undecided,,,
-Slug,undecided,,,
-youtube_link,undecided,,,
-work_places_kate,undecided,,,
-work_places,undecided,,,
-website_link,undecided,,,
-use_password,undecided,,,
-token,undecided,,,
-telegram_link,undecided,,,
-surname,undecided,,,
-support_questions,undecided,,,
-status_partner,undecided,,,
-specialties,undecided,,,
-send_date_letter,undecided,,,
-role_partner,undecided,,,
-role,undecided,,,
-regalia,undecided,,,
-qr,undecided,,,
-positions,undecided,,,
-phone,undecided,,,
-partner,undecided,,,
-nmo_history,undecided,,,
-name,undecided,,,
-middle,undecided,,,
-instagram_link,undecided,,,
-gender,undecided,,,
-full_data,undecided,,,
-events,undecided,,,
-docs,undecided,,,
-comment,undecided,,,
-city,undecided,,,
-birthday,undecided,,,
-avatar,undecided,,,
-associations,undecided,,,
-add_phones,undecided,,,
-add_emails,undecided,,,
-password,undecided,,,
-nmo,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+unique_id,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+email,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+Slug,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+youtube_link,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+work_places_kate,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+work_places,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+website_link,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+use_password,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+token,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+telegram_link,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+surname,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+support_questions,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+status_partner,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+specialties,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+send_date_letter,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+role_partner,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+role,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+regalia,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+qr,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+positions,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+phone,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+partner,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+nmo_history,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+name,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+middle,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+instagram_link,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+gender,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+full_data,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+events,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+docs,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+comment,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+city,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+birthday,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+avatar,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+associations,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+add_phones,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+add_emails,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+password,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+nmo,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+@dateCreated,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"
+@dateChanged,park,,,"2024 intake staging (all_users): rows with a live unique_id mirror Bubble Users, whose live value wins; about 8.5k January-2024 rows carry an e-mail found in neither Bubble Users nor WebUser and no Bubble id — whether they become DS accounts is an open scope question (#4455 PR), so they stay whole in raw until it is answered"

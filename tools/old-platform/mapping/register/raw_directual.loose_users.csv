@@ -1,14 +1,14 @@
 raw_column,decision,target,rule,reason
-@dateChanged,undecided,,,
-@dateCreated,undecided,,,
-@who,undecided,,,
-id,undecided,,,
-fail_mail,undecided,,,
-ids,undecided,,,
-nmo,undecided,,,
-phone,undecided,,,
-firstName,undecided,,,
-lastName,undecided,,,
-secondName,undecided,,,
-@dateCreated_2,undecided,,,
-@dateChanged_2,undecided,,,
+@dateChanged,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+@dateCreated,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+@who,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+id,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+fail_mail,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+ids,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+nmo,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+phone,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+firstName,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+lastName,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+secondName,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+@dateCreated_2,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"
+@dateChanged_2,park,,,"2024 intake records Directual could not turn into an account (no usable e-mail — fail_mail holds a phone on almost every row); no sign-in identifier (sign-in is by e-mail, 003) and most match no Bubble person — kept whole in raw until a phone-identified claim feature exists"

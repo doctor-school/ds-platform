@@ -187,24 +187,26 @@
         <sc-if value="{{ isMobile }}" hint-placeholder-val="{{ false }}">
           <span style="{{ regLiveBadge }}"><span style="width:7px;height:7px;border-radius:50%;background:#fff;animation:livePulse 1.6s ease-in-out infinite"></span>В эфире</span>
           <div>
-            <div style="font-size:40px;font-weight:800;line-height:1;letter-spacing:-.04em;color:{{ tintInk }};font-variant-numeric:tabular-nums">{{ regTime }}</div>
-            <div style="font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:{{ tintInk }};margin-top:6px">{{ regTimeLabel }}</div>
+            <div style="font-size:40px;font-weight:800;line-height:1;letter-spacing:-.04em;color:{{ regTimeInk }};font-variant-numeric:tabular-nums;text-decoration:{{ regTimeDeco }}">{{ regTime }}</div>
+            <div style="margin-top:6px"><span style="{{ regTimeLabelStyle }}">{{ regTimeLabel }}</span></div>
             <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:{{ regTimeSubColor }};line-height:1.45;margin-top:3px">{{ regTimeSubM }}</div>
           </div>
         </sc-if>
         <sc-if value="{{ isDesktop }}" hint-placeholder-val="{{ true }}">
-          <div style="font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:{{ tintInk }}">{{ regTimeLabel }}</div>
-          <div style="font-size:56px;font-weight:800;line-height:1;letter-spacing:-.04em;color:{{ tintInk }};font-variant-numeric:tabular-nums">{{ regTime }}</div>
+          <div><span style="{{ regTimeLabelStyle }}">{{ regTimeLabel }}</span></div>
+          <div style="font-size:56px;font-weight:800;line-height:1;letter-spacing:-.04em;color:{{ regTimeInk }};font-variant-numeric:tabular-nums;text-decoration:{{ regTimeDeco }}">{{ regTime }}</div>
           <div style="font-size:12.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:{{ regTimeSubColor }};line-height:1.6">{{ regTimeSub }}</div>
         </sc-if>
       </div>
       <div style="{{ regBodyStyle }}">
-        <!-- строка условий · REQ-48 -->
+        <!-- строка условий · REQ-48 · у отменённого события её нет (020 EARS-30: ни Pul, ни записавшихся) -->
+        <sc-if value="{{ notCancelled }}" hint-placeholder-val="{{ true }}">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;font-weight:800;color:{{ ink }};letter-spacing:.02em">
           <span>{{ fmtWord }}</span><span style="opacity:.4">·</span><span>19:00 МСК</span><span style="opacity:.4">·</span><span style="border:2px solid {{ hairline }};padding:3px 9px">НМО 2 балла</span><span style="opacity:.4">·</span><span>50 Pul</span>
           <sc-if value="{{ loggedIn }}" hint-placeholder-val="{{ false }}"><span style="opacity:.4">·</span><span style="color:{{ accent }}">у вас {{ balancePul }} Pul</span></sc-if>
           <span style="opacity:.4">·</span><span style="color:{{ inkMuted }};font-weight:700">уже записались 37 ортопедов</span>
         </div>
+        </sc-if>
 
         <!-- Гость -->
         <sc-if value="{{ ctaGuest }}" hint-placeholder-val="{{ true }}">
@@ -280,11 +282,30 @@
           <div style="border:2px dashed {{ dashBorder }};padding:10px 14px;font-size:11.5px;line-height:1.5;color:{{ inkFaint }}"><b style="letter-spacing:.08em;text-transform:uppercase;font-size:10px">Примечание макета</b> · юнит «строка статуса верификации» — базовый вид, анатомия задаётся в 08-d-lk; после отрисовки 08 привести к нему.</div>
         </sc-if>
 
-        <!-- Отменено -->
+        <!-- Отменено · 020 EARS-30 (#4412): уведомление на месте участия, текст организаторов, ссылка на замену.
+             Одинаково для гостя и записанного: ни CTA, ни «Вы записаны», ни календаря, ни комнаты, ни очков. -->
         <sc-if value="{{ ctaCancelled }}" hint-placeholder-val="{{ false }}">
-          <div style="min-width:220px">
-            <div style="font-size:19px;font-weight:700;letter-spacing:-.01em;color:{{ ink }};margin-bottom:8px">Событие отменено</div>
-            <div style="font-size:13.5px;line-height:1.6;color:{{ inkMuted }}">Новую дату объявим на этой странице.</div>
+          <div data-screen-label="d-event · отменено" style="display:flex;flex-direction:column;gap:18px;min-width:0">
+            <div>
+              <div style="font-size:19px;font-weight:700;letter-spacing:-.01em;color:{{ ink }};margin-bottom:8px">Событие отменено</div>
+              <div style="font-size:13.5px;line-height:1.6;color:{{ inkMuted }}">Оно не состоится 28 августа в 19:00 МСК. Всем, кто записался, мы отправили письмо.</div>
+            </div>
+            <sc-if value="{{ cxHasText }}" hint-placeholder-val="{{ false }}">
+              <div style="border-left:4px solid {{ hairline }};padding:2px 0 2px 16px;min-width:0">
+                <div style="font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{ inkFaint }};margin-bottom:6px">Сообщение организаторов</div>
+                <div style="font-size:14.5px;line-height:1.65;color:{{ ink }};white-space:pre-line;overflow-wrap:anywhere">{{ cxText }}</div>
+              </div>
+            </sc-if>
+            <sc-if value="{{ cxHasRepl }}" hint-placeholder-val="{{ false }}">
+              <a data-link href="event-page.dc.html" style="display:flex;align-items:center;justify-content:space-between;gap:16px;border:2px solid {{ border }};background:{{ surface }};padding:14px 18px;text-decoration:none;box-shadow:4px 4px 0 {{ shadowSm }};min-width:0">
+                <span style="min-width:0">
+                  <span style="display:block;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{ accent }}">Перенесено</span>
+                  <span style="display:block;font-size:16px;font-weight:700;color:{{ ink }};margin-top:4px;overflow-wrap:anywhere">PRP при гонартрозе</span>
+                  <span style="display:block;font-size:13px;font-weight:600;color:{{ inkMuted }};margin-top:2px">2 октября, пятница, 19:00 МСК</span>
+                </span>
+                <span aria-hidden="true" style="font-size:20px;font-weight:800;color:{{ accent }}">→</span>
+              </a>
+            </sc-if>
           </div>
         </sc-if>
 
@@ -408,7 +429,7 @@
             </div>
           </sc-if>
           <div style="background:{{ tint }};padding:24px;font-size:13.5px;line-height:1.65;color:{{ tintInk }}"><b>Школа ортобиологии</b> — результат проекта Академии: 12 уроков, 3 живых разбора. Событие входит в программу школы.<br><a href="doctor-feed.dc.html" style="display:inline-block;margin-top:12px;font-weight:700;color:{{ tintInk }};text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px">Открыть школу</a></div>
-          <sc-if value="{{ notPast }}" hint-placeholder-val="{{ true }}">
+          <sc-if value="{{ showRegCount }}" hint-placeholder-val="{{ true }}">
             <div style="border:2px solid {{ border }};background:{{ surface }};box-shadow:4px 4px 0 {{ shadowSm }};padding:18px 22px;font-size:13.5px;font-weight:800;color:{{ ink }}">Уже записались 37 ортопедов<div style="margin-top:6px;font-size:12px;font-weight:600;color:{{ inkFaint }}">и 14 врачей смежных специальностей</div></div>
           </sc-if>
         </div>
@@ -865,7 +886,7 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1104,&quot;height&quot;:900},&quot;header&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;витрина врача&quot;,&quot;Академия&quot;],&quot;default&quot;:&quot;витрина врача&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Оболочка · D-4&quot;},&quot;format&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;эфир&quot;,&quot;офлайн&quot;,&quot;гибрид&quot;],&quot;default&quot;:&quot;эфир&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Формат · D-4&quot;},&quot;speakers&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;1&quot;,&quot;2&quot;,&quot;3&quot;],&quot;default&quot;:&quot;1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Контент&quot;},&quot;phase&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;до начала&quot;,&quot;идёт сейчас&quot;,&quot;прошло&quot;,&quot;отменено&quot;,&quot;в архиве&quot;],&quot;default&quot;:&quot;до начала&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;recording&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;монтаж&quot;,&quot;только оригинал&quot;,&quot;готовится&quot;,&quot;нет записи&quot;],&quot;default&quot;:&quot;монтаж&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · прошло&quot;},&quot;auth&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;registered&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;pul&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;хватает&quot;,&quot;не хватает — партнёрская ссылка&quot;,&quot;не хватает — пришёл сам&quot;],&quot;default&quot;:&quot;хватает&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;medGate&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;soldOut&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;nmoOk&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Оболочка · D-4&quot;},&quot;pageState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;board&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;выкл&quot;,&quot;билет и QR&quot;,&quot;блок записи — А·Б·В&quot;,&quot;гибрид — А·Б&quot;,&quot;мест нет — А·Б·В&quot;,&quot;мини-опрос — А·Б&quot;],&quot;default&quot;:&quot;выкл&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Стенды&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1104,&quot;height&quot;:900},&quot;header&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;витрина врача&quot;,&quot;Академия&quot;],&quot;default&quot;:&quot;витрина врача&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Оболочка · D-4&quot;},&quot;format&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;эфир&quot;,&quot;офлайн&quot;,&quot;гибрид&quot;],&quot;default&quot;:&quot;эфир&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Формат · D-4&quot;},&quot;speakers&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;1&quot;,&quot;2&quot;,&quot;3&quot;],&quot;default&quot;:&quot;1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Контент&quot;},&quot;phase&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;до начала&quot;,&quot;идёт сейчас&quot;,&quot;прошло&quot;,&quot;отменено&quot;,&quot;в архиве&quot;],&quot;default&quot;:&quot;до начала&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;recording&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;монтаж&quot;,&quot;только оригинал&quot;,&quot;готовится&quot;,&quot;нет записи&quot;],&quot;default&quot;:&quot;монтаж&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · прошло&quot;},&quot;auth&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;registered&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;pul&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;хватает&quot;,&quot;не хватает — партнёрская ссылка&quot;,&quot;не хватает — пришёл сам&quot;],&quot;default&quot;:&quot;хватает&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;medGate&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;soldOut&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;nmoOk&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Оболочка · D-4&quot;},&quot;pageState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;cancelText&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;короткий&quot;,&quot;длинный ≈1000 знаков&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · отменено&quot;},&quot;replacement&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;есть&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние · отменено&quot;},&quot;board&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;выкл&quot;,&quot;билет и QR&quot;,&quot;блок записи — А·Б·В&quot;,&quot;гибрид — А·Б&quot;,&quot;мест нет — А·Б·В&quot;,&quot;мини-опрос — А·Б&quot;],&quot;default&quot;:&quot;выкл&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Стенды&quot;}}">
 class Component extends DCLogic {
   state = {
     dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
@@ -959,7 +980,7 @@ class Component extends DCLogic {
     } else if (isCancelled) {
       heroBadgeStyle = badgeBase + ';background:oklch(.45 .02 250);transform:rotate(-2deg)';
       heroBadgeEl = 'Отменено';
-      regTimeLabel = 'Отменено'; regTime = '—'; regTimeSub = 'было назначено\nна 28 августа'; regTimeSubM = 'было на 28 августа';
+      regTimeLabel = 'Отменено'; regTime = '19:00'; regTimeSub = 'было назначено\nна 28 августа'; regTimeSubM = 'было на 28 августа';
     } else if (isPast) {
       heroBadgeStyle = badgeBase + ';background:oklch(.45 .02 250);transform:rotate(-2deg)';
       heroBadgeEl = recPlayer ? 'Запись доступна' : recPrep ? 'Запись готовится' : 'Завершено';
@@ -1098,7 +1119,7 @@ class Component extends DCLogic {
       stError: pageState === 'ошибка' && !anyBoard,
       stMain: pageState === 'обычно' && !anyBoard && !isArchive,
       stArchive: pageState === 'обычно' && !anyBoard && isArchive,
-      notPast: !isPast, recPlayer, recRaw, recPrep, recViewer: recPlayer && !guest,
+      notPast: !isPast, showRegCount: !isPast && !isCancelled, recPlayer, recRaw, recPrep, recViewer: recPlayer && !guest,
       recSpoiler: recMontage && !guest,
       aboutTitle: isPast ? 'О чём эфир' : 'О чём событие',
       pastLead: recPlayer
@@ -1144,7 +1165,7 @@ class Component extends DCLogic {
       regCardStyle: (m
         ? 'background:' + surface + ';border:0;box-shadow:none;display:block;margin:0 -16px'
         : 'background:' + surface + ';border:2px solid ' + border + ';box-shadow:6px 6px 0 ' + shadow + ';display:grid;grid-template-columns:196px 1fr') + ((recPlayer || recPrep) ? ';margin-top:' + (m ? '24px' : '40px') : ''),
-      regTimeCol: 'background:' + tint + ';display:flex;' + (m
+      regTimeCol: 'background:' + (isCancelled ? (d ? 'rgba(255,255,255,.06)' : 'oklch(.967 .003 250)') : tint) + ';display:flex;' + (m
         ? 'flex-direction:column;align-items:stretch;gap:10px;padding:14px 16px'
         : 'flex-direction:column;gap:14px;padding:30px 24px;border-right:2px solid ' + border),
       regBodyStyle: (m ? 'padding:20px' : 'padding:26px 32px') + ';display:flex;flex-direction:column;gap:18px',
@@ -1152,8 +1173,17 @@ class Component extends DCLogic {
         ? 'align-self:flex-start;display:inline-flex;align-items:center;gap:7px;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:#C81E1E;padding:5px 11px'
         : 'display:none',
       regTimeLabel, regTime, regTimeSub, regTimeSubM,
-      regTimeSubColor: d ? 'rgba(255,255,255,.75)' : 'oklch(.21 .02 250)',
+      regTimeSubColor: isCancelled ? (d ? 'rgba(255,255,255,.62)' : 'oklch(.45 .014 250)') : (d ? 'rgba(255,255,255,.75)' : 'oklch(.21 .02 250)'),
+      // отменено · выбор владельца 2026-12-02: плашка + зачёркнутое время + приглушённая полоса времени вместе
+      regTimeInk: isCancelled ? (d ? 'rgba(255,255,255,.62)' : 'oklch(.45 .014 250)') : tintInk,
+      regTimeLabelStyle: 'display:inline-block;font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;' + (isCancelled
+        ? 'color:' + (d ? 'oklch(.16 .02 250)' : '#fff') + ';background:' + (d ? '#fff' : 'oklch(.21 .02 250)') + ';padding:5px 11px'
+        : 'color:' + tintInk),
       ctaGuest, ctaJoin, ctaRegistered, ctaSoldOut, ctaGate, ctaCancelled, ctaPast,
+      notCancelled: !isCancelled, regTimeDeco: isCancelled ? 'line-through' : 'none',
+      cxHasText: isCancelled && (p.cancelText === 'короткий' || p.cancelText === 'длинный ≈1000 знаков'),
+      cxText: p.cancelText === 'короткий' ? "Лектор заболел. Эфир проведём в другой день — ссылка на него появится на этой странице." : "Коллеги, эфир «PRP при гонартрозе» 28 августа не состоится: у ведущего лектора изменился график плановых операций, и перенести их невозможно. Решение принято сегодня утром.\n\nМы понимаем, что многие из вас планировали этот вечер заранее, и приносим извинения. Программа сохраняется полностью: показания к PRP-терапии при гонартрозе I–III стадии, сравнение протоколов приготовления плазмы, разбор клинических случаев с результатами через 6 и 12 месяцев и ответы на вопросы из чата.\n\nСейчас мы согласуем новую дату с лектором и с клиникой, откуда пойдёт трансляция. Когда дата будет утверждена, на этой странице появится ссылка на новое событие, и записаться на него можно будет за минуту. Материалы, которые лектор подготовил к эфиру, мы откроем участникам нового события. Новое событие пройдёт в том же формате — онлайн, с чатом и вопросами лектору.\n\nЕсли у вас остались вопросы, напишите нам через форму обратной связи в профиле. Спасибо за понимание и до встречи в эфире.",
+      cxHasRepl: isCancelled && p.replacement === 'есть',
       guestHead: isLive ? 'Эфир уже идёт — присоединяйтесь' : 'Участие — за очки внимания',
       joinHead: isLive ? 'В эфире уже 412 коллег' : 'Запись открыта',
       joinSub: 'Спишем 50 Pul при записи. Напомним за час до начала, ссылка придёт на почту.',
@@ -1193,7 +1223,7 @@ class Component extends DCLogic {
       ticketMode: fmtHybrid ? ' · ' + (hyb === 'онлайн' ? 'онлайн' : 'очно') : ' · очно',
       ticketFoot: tStatus === 'действителен'
         ? 'Покажите QR на входе — отметка засчитывается в НМО'
-        : (tStatus === 'использован' ? 'Отметка на входе получена 28 августа, 18:47 — засчитана в НМО' : 'Билет отменён — событие не состоится, очки возвращены'),
+        : (tStatus === 'использован' ? 'Отметка на входе получена 28 августа, 18:47 — засчитана в НМО' : 'Билет отменён — событие не состоится'),
       nmoStyle: (nmoOk
         ? 'background:' + tint + ';color:' + tintInk
         : 'border:2px solid ' + border + ';color:' + ink + ';background:' + surface) + ';padding:16px 22px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap',
@@ -1208,7 +1238,7 @@ class Component extends DCLogic {
       ticketBoard: [
         { label: 'Действителен · до и во время события', status: 'действителен', badgeStyle: badgeGreen, bodyStyle: '', foot: 'Покажите QR на входе — отметка засчитывается в НМО', note: 'Базовое состояние: QR активен, билет продублирован в «Моих событиях».' },
         { label: 'Использован · после отметки на входе', status: 'использован', badgeStyle: badgeGrey, bodyStyle: 'opacity:.55', foot: 'Отметка на входе получена 28 августа, 18:47 — засчитана в НМО', note: 'QR гасится после чекина; время отметки — источник подтверждения для НМО.' },
-        { label: 'Отменён · событие отменено или запись снята', status: 'отменён', badgeStyle: badgeRed, bodyStyle: 'opacity:.55', foot: 'Билет отменён — событие не состоится', note: 'Новую дату объявим на странице события.' }
+        { label: 'Отменён · событие отменено или запись снята', status: 'отменён', badgeStyle: badgeRed, bodyStyle: 'opacity:.55', foot: 'Билет отменён — событие не состоится', note: 'Если событие проведут в другой день, ссылка появится на странице события.' }
       ]
     };
   }

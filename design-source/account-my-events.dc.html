@@ -25,7 +25,7 @@
   <main style="max-width:1104px;margin:{{ mainMargin }};padding:{{ mainPad }};position:relative;z-index:1">
     <!-- Табы -->
     <div style="{{ tabsWrap }}">
-      <button onClick="{{ tabUpcoming }}" style="{{ tabBtnU }}"><span>Предстоящие</span><span style="{{ countU }}">3</span></button>
+      <button onClick="{{ tabUpcoming }}" style="{{ tabBtnU }}"><span>Предстоящие</span><span style="{{ countU }}">{{ upCount }}</span></button>
       <button onClick="{{ tabRecordings }}" style="{{ tabBtnR }}"><span>Записи</span><span style="{{ countR }}">12</span></button>
       <button onClick="{{ tabCerts }}" style="{{ tabBtnC }}"><span>Сертификаты</span><span style="{{ countC }}">4</span></button>
     </div>
@@ -130,7 +130,7 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script>
+<script type="text/x-dc" data-dc-script data-props="{&quot;cancelled&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;}}">
 class Component extends DCLogic {
   state = {
     dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
@@ -171,6 +171,12 @@ class Component extends DCLogic {
       { label:'Завтра — 17 июля, четверг', events:[ { variant:'registered', num:'Эфир № 044', time:'18:00', timeSub:'17 июля · напомним за час', href:'event-page.dc.html', school:'Школа кардиологии', title:'ХСН с сохранной фракцией выброса: амбулаторное ведение', chips:['Кардиология','Терапия'], speakers:[{name:'Пётр Малахов',org:'НМИЦ кардиологии'},{name:'Ирина Северова',org:'РНИМУ им. Пирогова'}] } ] },
       { label:'18 июля, пятница', events:[ { variant:'registered', num:'Эфир № 046', time:'18:00', timeSub:'18 июля · напомним за час', href:'event-page.dc.html', school:'Школа эндокринологии', title:'Сахарный диабет 2 типа: старт инсулинотерапии', chips:['Эндокринология'], speakers:[{name:'Марат Гареев',org:'НМИЦ эндокринологии'}] } ] }
     ];
+    // 020 EARS-31 (#4412): отменённое событие с записью врача остаётся в «Предстоящих» до своего начала,
+    // с отметкой «Отменено» той же карточки (плашка, зачёркнутое время и приглушённая карточка вместе — выбор владельца 2026-12-02), без комнаты и календаря;
+    // ссылка ведёт на отменённую страницу. Счётчик вкладки включает её; в «Записи» она не попадает.
+    const cxOn = this.props.cancelled === true;
+    if (cxOn) upcomingDays.push({ label:'19 июля, суббота', events:[ { variant:'cancelled', num:'Эфир № 047', time:'12:00', timeSub:'19 июля · сб', href:'event-page.dc.html', school:'Школа неврологии', title:'Головная боль напряжения: что назначать в 2026 году', chips:['Неврология'], speakers:[{name:'Сергей Донцов',org:'НМИЦ неврологии'}] } ] });
+    const upCount = upcomingDays.reduce((n, g) => n + g.events.length, 0);
     const uniqSpecs = [];
     upcomingDays.forEach(g => g.events.forEach(e => e.chips.forEach(c => { if (uniqSpecs.indexOf(c) === -1) uniqSpecs.push(c); })));
     const specList = ['Все'].concat(uniqSpecs);
@@ -186,7 +192,7 @@ class Component extends DCLogic {
     return {
       dark: d, isMobile: m, isDesktop: !m,
       spec, filterOpen, isFilteredUp: spec !== 'Все', notFilteredUp: spec === 'Все',
-      upHasResults, upNoResults: !upHasResults, filteredUp,
+      upHasResults, upNoResults: !upHasResults, filteredUp, upCount,
       specLabel: spec === 'Все' ? 'Все направления' : spec,
       filterCaret: filterOpen ? '▲' : '▼',
       specRows, quickChips,

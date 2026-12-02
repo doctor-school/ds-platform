@@ -132,10 +132,12 @@ export default function EventEditPage() {
                 ) : null}
               </div>
               {/* 007 EARS-22 — «Копировать» sits beside the state badge, OUTSIDE
-                  the lifecycle bar: a copy moves no state of this event. */}
+                  the lifecycle bar: a copy moves no state of this event.
+                  Platform administrator only (049 EARS-7/EARS-8): CopyEvent is
+                  not a director row, so a director is not offered it. */}
               <div className="flex flex-col items-start gap-3 sm:items-end">
                 <StateBadge state={detail.state} />
-                <EventCopyAction sourceId={id} />
+                {full ? <EventCopyAction sourceId={id} /> : null}
               </div>
             </div>
 

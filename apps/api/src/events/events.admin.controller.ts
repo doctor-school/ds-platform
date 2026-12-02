@@ -152,7 +152,9 @@ export class EventsAdminController {
   @HttpCode(201)
   @Authz({
     access: "authenticated",
-    roles: ["platform_admin", "broadcast_director"],
+    // `platform_admin` only: 049 EARS-7 admits `broadcast_director` on exactly
+    // the «Director reach» rows of 049-design.md, and CopyEvent is not one.
+    roles: ["platform_admin"],
     check: "fast-path",
     // Endpoint-authz AUTH-audit tier (ADR-0001 §2.5/§8): an admin write, not an
     // auth security event. The `event.copied` domain `audit_ledger` row is a

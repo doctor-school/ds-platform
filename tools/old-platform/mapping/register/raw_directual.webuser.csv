@@ -37,7 +37,7 @@ congress_reg_temp_region,park,,,"region typed into the past-congress registratio
 dependent_list,park,,,partner-team field (≤12 filled rows) — partners domain (#4458: organisations and memberships) decides partner teams; kept in raw
 docs,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
 DS_coins_premium,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
-DS_coins_qual,park,,,DS coins balance — 025 has no «DS coins»; the coin ledger is the #4459 domain; kept in raw (mirror of Bubble)
+DS_coins_qual,park,,,DS coins balance — 025 has no «DS coins»; the coin ledger is the #4459 domain; kept in raw (6 people have a value here and none in Bubble — still the coin domain's)
 events,park,,,back-reference list of broadcast registrations — the registration rows come from the user-events / userevent join table (#4457 → registrations); kept in raw
 full_data,park,,,old profile-completeness flag — DS computes completeness itself; kept in raw
 how_know,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"

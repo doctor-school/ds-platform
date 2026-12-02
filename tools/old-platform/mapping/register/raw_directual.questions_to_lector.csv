@@ -1,10 +1,10 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-event,undecided,,,
-event_id,undecided,,,
-text,undecided,,,
-delete,undecided,,,
-author,undecided,,,
-dateCreated,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,questions to the lecturer asked in the room; the DS room has chat only (006) and no Q&A; future room Q&A feature
+event,park,,,questions to the lecturer asked in the room; the DS room has chat only (006) and no Q&A; future room Q&A feature
+event_id,park,,,0 non-empty rows: never filled
+text,park,,,questions to the lecturer asked in the room; the DS room has chat only (006) and no Q&A; future room Q&A feature
+delete,park,,,0 non-empty rows: never filled
+author,park,,,questions to the lecturer asked in the room; the DS room has chat only (006) and no Q&A; future room Q&A feature
+dateCreated,park,,,questions to the lecturer asked in the room; the DS room has chat only (006) and no Q&A; future room Q&A feature
+@dateCreated,park,,,questions to the lecturer asked in the room; the DS room has chat only (006) and no Q&A; future room Q&A feature
+@dateChanged,park,,,questions to the lecturer asked in the room; the DS room has chat only (006) and no Q&A; future room Q&A feature

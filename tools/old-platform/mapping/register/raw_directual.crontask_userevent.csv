@@ -1,17 +1,17 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-dateStart,undecided,,,
-dateEnd,undecided,,,
-objectsCount,undecided,,,
-objectsUpdated,undecided,,,
-requestResult,undecided,,,
-prevUpdate,undecided,,,
-objectsCreated,undecided,,,
-objectsUpdatedLinks,undecided,,,
-objectsCreatedLinks,undecided,,,
-started,undecided,,,
-cursor,undecided,,,
-json,undecided,,,
-currentObjectJson,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+dateStart,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+dateEnd,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+objectsCount,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+objectsUpdated,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+requestResult,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+prevUpdate,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+objectsCreated,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+objectsUpdatedLinks,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+objectsCreatedLinks,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+started,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+cursor,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+json,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+currentObjectJson,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+@dateCreated,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader
+@dateChanged,park,,,run log of the Bubble -> Directual userevent sync job (communications and logs domain); no product reader

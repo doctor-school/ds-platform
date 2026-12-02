@@ -1,13 +1,13 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-end_date,undecided,,,
-event,undecided,,,
-offlinePresence,undecided,,,
-postponed,undecided,,,
-start_date,undecided,,,
-time,undecided,,,
-user,undecided,,,
-presences,undecided,,,
-status,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,map,registrations.id,equals Bubble user_events.unique id of the same row; the 1500 Directual-only rows are added as registrations,
+end_date,park,,,mirror of raw_bubble.user_events.end_date (same row id; Bubble is the system of record and wins)
+event,map,registrations.event_id,fallback for Directual-only rows: through the event crosswalk (Bubble events.unique id -> events.id; kept in the migration schema for audit),
+offlinePresence,map,registration_attendance.present,fallback for Directual-only rows: boolean text -> boolean; empty -> no row,
+postponed,park,,,mirror of raw_bubble.user_events.postponed (same row id; Bubble is the system of record and wins)
+start_date,park,,,mirror of raw_bubble.user_events.start_date (same row id; Bubble is the system of record and wins)
+time,model-change,registrations.legacy_watched_min,fallback for Directual-only rows: integer minutes,same as raw_bubble.user_events.time: sponsor-report minutes and broadcast history (006 US-3/US-4; owner В-4)
+user,map,registrations.user_id,fallback for Directual-only rows: person lookup through the person crosswalk old_platform_people.webuser_id -> user_id (people domain #4455),
+presences,park,,,mirror of raw_bubble.user_events.присутствия (same row id; Bubble is the system of record and wins)
+status,model-change,registrations.legacy_attendance_status,fallback for Directual-only rows: the enum map of raw_bubble.user_events.статус,same as raw_bubble.user_events.статус: the attended/completed verdict of the broadcast history (owner В-4)
+@dateCreated,map,registrations.registered_at,fallback for Directual-only rows (mirrored rows carry the 2024-05 sync time); Directual date text -> timestamptz (UTC),
+@dateChanged,park,,,technical change time of the Directual row; no product reader

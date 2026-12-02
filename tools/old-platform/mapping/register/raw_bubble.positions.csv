@@ -1,8 +1,8 @@
 raw_column,decision,target,rule,reason
-title,undecided,,,
-id,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+title,park,,,mirror of raw_directual.position.title (all titles identical; Directual wins: its persons link positions by id); Bubble users.positions already carry the titles inline
+id,park,,,Bubble numeric ordinal of the entry; not a join key (Directual position ids differ and Bubble users reference positions by title)
+Creation Date,park,,,technical timestamp of the dictionary entry; no product reader
+Modified Date,park,,,technical timestamp of the dictionary entry; no product reader
+Slug,park,,,0 non-empty rows: Bubble slug never set
+Creator,park,,,Bubble account that created the entry; no DS consumer of dictionary authorship
+unique id,park,,,Bubble row id; Bubble users reference positions by title so it is not a join key

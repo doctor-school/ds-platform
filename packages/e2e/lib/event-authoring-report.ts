@@ -182,11 +182,14 @@ function backgroundEvidence(clause: string, evidence: Row, resource: Row) {
         "live",
         "ended",
         "hidden",
+        "cancelled",
         "in_archive",
       ]) &&
         same(evidence.platform, [
           "draft>published",
+          "draft>cancelled",
           "published>live",
+          "published>cancelled",
           "live>ended",
           "ended>hidden",
         ]) &&

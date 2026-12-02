@@ -2,12 +2,14 @@ import { randomBytes } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { Event, NewEvent } from "@ds/db";
 import {
+  type CancelEventRequest,
   canTransition,
   type ConfigureStreamRequest,
   type CopyEventRequest,
   type CreateEventRequest,
   CreateEventRequestSchema,
   doctorEventsFeedDayOf,
+  type EventAdminCancellation,
   type EventAdminDetail,
   type EventAdminListItem,
   type EventAdminListQuery,
@@ -41,6 +43,7 @@ import { PresencePublisher } from "../room/presence-publisher.service.js";
 import { AttendanceFactsProducer } from "../room/attendance-facts.producer.js";
 import { SpeakerProjectionService } from "../taxonomy/speaker-projection.service.js";
 import {
+  type CancellationWrite,
   type EventAggregate,
   type EventKindProjection,
   type EventListingCursor,
@@ -160,6 +163,15 @@ export const EVENT_ENDED_AUDIT_TYPE = "event.ended";
  * explicit operator command.
  */
 export const EVENT_HIDDEN_AUDIT_TYPE = "event.hidden";
+
+/**
+ * 007 EARS-17 (#4427) — canonical `audit_ledger` event id for `CancelEvent`
+ * (`draft → cancelled` / `published → cancelled`). The row carries the left
+ * state and the internal reason category, never the public text, so
+ * cancellations by category are a query over the ledger (007 design
+ * «Amendment — 2026-12-01» → Counting).
+ */
+export const EVENT_CANCELLED_AUDIT_TYPE = "event.cancelled";
 
 /**
  * 049 EARS-7 — the audit id per platform-machine target, so the generic
@@ -1233,6 +1245,47 @@ export class EventsService {
    * transaction as the state change and the audit row.
    * @returns the updated `EventAdminDetail`, or `null` when the id does not exist.
    */
+  /**
+   * 007 EARS-17 (#4427) — `CancelEvent`: the `draft → cancelled` /
+   * `published → cancelled` move of a `platform` event, the terminal state of
+   * an event that did not take place. Runs through the same closed-set guard
+   * as every named command: refused with {@link InvalidTransitionError} (409
+   * `INVALID_TRANSITION`, no mutation) from `live` / `ended` / `hidden` /
+   * `cancelled` and on every `legacy` event (the broadcast-machine origin
+   * guard). On success the state, the left state, the category and the
+   * public text are written in one statement with one `event.cancelled` row
+   * carrying `{ from, reason }` — the public text never enters the ledger.
+   *
+   * @param fence the 012-design §6 idempotency completion, enlisted in the same
+   * transaction as the state change and the audit row.
+   * @returns the updated `EventAdminDetail`, or `null` when the id does not exist.
+   */
+  async cancel(
+    id: string,
+    body: CancelEventRequest,
+    actorSub: string | null,
+    fence?: TransitionFence,
+    expectedVersion?: number,
+  ): Promise<EventAdminDetail | null> {
+    return this.namedTransition(
+      id,
+      "cancelled",
+      EVENT_CANCELLED_AUDIT_TYPE,
+      actorSub,
+      assertBroadcastCommandOrigin,
+      fence,
+      expectedVersion,
+      undefined,
+      (from) => ({
+        // The closed set admits `cancelled` only from these two states, and the
+        // guard has run before this is called.
+        cancelledFrom: from as CancellationWrite["cancelledFrom"],
+        cancellationReason: body.reason,
+        cancellationPublicText: body.publicText ?? null,
+      }),
+    );
+  }
+
   async archiveLegacy(
     id: string,
     actorSub: string | null,
@@ -1383,6 +1436,7 @@ export class EventsService {
     fence?: TransitionFence,
     expectedVersion?: number,
     asyncGuard?: (event: Event, from: EventLifecycleState) => Promise<void>,
+    cancellation?: (from: EventLifecycleState) => CancellationWrite,
   ): Promise<EventAdminDetail | null> {
     const current = await this.repo.findById(id);
     if (!current) return null;
@@ -1401,11 +1455,19 @@ export class EventsService {
     await asyncGuard?.(current.event, from);
     assertVersion(current.event, expectedVersion);
     const end = this.endOfEvent(to);
+    const cancelled = cancellation?.(from);
 
     const updated = await this.repo.updateStateWithAudit(
       id,
       to,
-      { eventType: auditType, subjectId: actorSub, from },
+      {
+        eventType: auditType,
+        subjectId: actorSub,
+        from,
+        ...(cancelled
+          ? { extra: { reason: cancelled.cancellationReason } }
+          : {}),
+      },
       // The fence is handed the SAME projection this method returns, so the
       // completion the record stores and the body the caller receives cannot
       // differ (012-design §6). The end-of-event facts run first, so the
@@ -1417,6 +1479,7 @@ export class EventsService {
           }
         : undefined,
       expectedVersion,
+      cancelled,
     );
     const outcome = await this.resolveWriteOutcome(
       id,
@@ -1425,6 +1488,34 @@ export class EventsService {
     );
     if (updated) await end.publish();
     return outcome;
+  }
+
+  /**
+   * 007 EARS-17 / EARS-18 — the cancellation an admin read carries: non-null
+   * only on a `cancelled` event, with the replacement (EARS-23) resolved when
+   * one is marked.
+   */
+  private async cancellationOf(
+    e: Event,
+  ): Promise<EventAdminCancellation | null> {
+    if (e.state !== "cancelled" || !e.cancelledFrom || !e.cancellationReason)
+      return null;
+    const replacement = e.replacementEventId
+      ? ((await this.repo.findById(e.replacementEventId))?.event ?? null)
+      : null;
+    return {
+      from: e.cancelledFrom as EventAdminCancellation["from"],
+      reason: e.cancellationReason,
+      publicText: e.cancellationPublicText,
+      replacement: replacement
+        ? {
+            id: replacement.id,
+            title: replacement.title,
+            startsAt: replacement.startsAt.toISOString(),
+            state: replacement.state as EventLifecycleState,
+          }
+        : null,
+    };
   }
 
   /**
@@ -1873,6 +1964,8 @@ export class EventsService {
       hideSignUpCount: e.hideSignUpCount,
       // 007 EARS-13 (#2911) — the setting's own state; never the count itself.
       showPresenceCount: e.showPresenceCount,
+      // 007 EARS-17 (#4427) — the cancellation record, read-only (EARS-18).
+      cancellation: await this.cancellationOf(e),
       // #1593 — the validator the `ETag` carries, on the body too so a client
       // holding a parsed detail can re-derive it without retaining a header.
       version: e.version,

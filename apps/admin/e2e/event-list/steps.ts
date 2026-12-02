@@ -107,6 +107,7 @@ Given(
       "live",
       "ended",
       "hidden",
+      "cancelled",
       "in_archive",
     ]);
     await page.goto("/events");

@@ -21,6 +21,12 @@ export const EVENT_LIFECYCLE_STATES = [
   "live",
   "ended",
   "hidden",
+  // 007 EARS-17 (#4427) — the terminal state of a `platform` event that did not
+  // take place, reached only through `CancelEvent` from `draft` or `published`.
+  // Declared between `hidden` and `in_archive`: the admin list's state sort
+  // follows this order (EARS-14 lifecycle order, 007-design «Amendment —
+  // 2026-12-01» → Read models), and the Postgres enum carries the same order.
+  "cancelled",
   "in_archive",
 ] as const;
 export const EventLifecycleStateSchema = z.enum(EVENT_LIFECYCLE_STATES);
@@ -96,12 +102,19 @@ export const LIFECYCLE_TRANSITIONS: Record<
   // Machine 1 — feature 007's broadcast lifecycle, unchanged by 014 beyond the
   // EARS-28 `archived → hidden` rename. `in_archive` is unreachable here: it is
   // machine 2's state and a `platform` event never holds it.
+  //
+  // 007 EARS-17 (#4427) — `draft → cancelled` and `published → cancelled` are
+  // the cancel edges, taken only by `CancelEvent` (the generic transition body
+  // excludes the target — {@link TransitionTargetSchema}). `cancelled` has no
+  // exit, and there is no `live → cancelled`: a started broadcast ends by
+  // `CloseRoom`.
   platform: {
-    draft: ["published"],
-    published: ["live"],
+    draft: ["published", "cancelled"],
+    published: ["live", "cancelled"],
     live: ["ended"],
     ended: ["hidden"],
     hidden: [],
+    cancelled: [],
     in_archive: [],
   },
   // Machine 2 — 014-design §3.1, the owner's shape verbatim: «два состояния —
@@ -115,6 +128,7 @@ export const LIFECYCLE_TRANSITIONS: Record<
     live: [],
     ended: [],
     hidden: ["in_archive"],
+    cancelled: [],
     in_archive: ["hidden"],
   },
 };
@@ -150,18 +164,101 @@ export function canTransition(
 }
 
 /**
+ * The targets the generic `TransitionEvent` body accepts: the closed lifecycle
+ * enum MINUS `cancelled` (007 EARS-17, #4427). Cancelling requires a reason
+ * category, so it runs only through `CancelEvent`; a bare `{ to: "cancelled" }`
+ * would skip the category, and is therefore a 400 at the I/O boundary.
+ */
+export const TransitionTargetSchema = EventLifecycleStateSchema.exclude([
+  "cancelled",
+]);
+export type TransitionTarget = z.infer<typeof TransitionTargetSchema>;
+
+/**
  * The `TransitionEvent` command body (EARS-7). Carries only the target state,
- * constrained to the closed lifecycle enum — a target outside the enum is a
+ * constrained to {@link TransitionTargetSchema} — a target outside it is a
  * validation error (400) at the I/O boundary, before the guard runs; an
  * in-enum-but-out-of-order target is the guard's own refusal (a 4xx state
  * conflict). The transition is server-assigned through the guard, never a raw
  * client-supplied state write.
  */
 export const TransitionEventRequestSchema = z.object({
-  to: EventLifecycleStateSchema,
+  to: TransitionTargetSchema,
 });
 export type TransitionEventRequest = z.infer<
   typeof TransitionEventRequestSchema
+>;
+
+/**
+ * 007 EARS-17 (#4427) — the internal reason category a cancellation carries,
+ * the closed set «Перенос» / «Решение партнёра» / «Спикер» / «Иное». Internal:
+ * it feeds the `event.cancelled` ledger counts and the admin read, and never
+ * reaches a public read. Mirrors the `event_cancellation_reason` Postgres enum.
+ */
+export const EVENT_CANCELLATION_REASONS = [
+  "moved",
+  "partner",
+  "speaker",
+  "other",
+] as const;
+export const EventCancellationReasonSchema = z.enum(EVENT_CANCELLATION_REASONS);
+export type EventCancellationReason = z.infer<
+  typeof EventCancellationReasonSchema
+>;
+
+/** The longest public cancellation text, in characters (007 EARS-17). */
+export const CANCELLATION_PUBLIC_TEXT_MAX = 1000;
+
+/** The states a `platform` event may be cancelled from (007 EARS-17). */
+export const CANCELLABLE_STATES = ["draft", "published"] as const;
+export const CancelledFromSchema = z.enum(CANCELLABLE_STATES);
+export type CancelledFrom = z.infer<typeof CancelledFromSchema>;
+
+/**
+ * The `CancelEvent` command body (`POST /v1/admin/events/:id/cancel`, 007
+ * EARS-17). Strict: exactly one required `reason` from the closed set, and an
+ * optional `publicText` — trimmed, at most
+ * {@link CANCELLATION_PUBLIC_TEXT_MAX} characters after trimming, a blank text
+ * read as none (`undefined`). A missing or unknown category or an over-long
+ * text is a 400 at the I/O boundary.
+ */
+export const CancelEventRequestSchema = z
+  .object({
+    reason: EventCancellationReasonSchema,
+    publicText: z
+      .string()
+      .trim()
+      .max(CANCELLATION_PUBLIC_TEXT_MAX)
+      .optional()
+      .transform((text) => (text ? text : undefined)),
+  })
+  .strict();
+export type CancelEventRequest = z.infer<typeof CancelEventRequestSchema>;
+
+/**
+ * 007 EARS-17 / EARS-18 — the cancellation an admin read carries on a cancelled
+ * event: the state it left, the internal category, the public text, and the
+ * replacement event once one is marked (EARS-23; `null` until then). Admin
+ * only — the public read projects its own category-free shape (004/020).
+ */
+export const EventAdminCancellationSchema = z
+  .object({
+    from: CancelledFromSchema,
+    reason: EventCancellationReasonSchema,
+    publicText: z.string().nullable(),
+    replacement: z
+      .object({
+        id: z.uuid(),
+        title: z.string(),
+        startsAt: z.iso.datetime({ offset: true }),
+        state: EventLifecycleStateSchema,
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type EventAdminCancellation = z.infer<
+  typeof EventAdminCancellationSchema
 >;
 
 /**
@@ -625,6 +722,11 @@ export const EventAdminDetailSchema = z.object({
   hideSignUpCount: z.boolean(),
   /** 007 EARS-13 (#2911) — the setting's own state; no admin read carries the count. */
   showPresenceCount: z.boolean(),
+  /**
+   * 007 EARS-17 (#4427) — the cancellation record; non-null only on a
+   * `cancelled` event, rendered read-only on its admin page (EARS-18).
+   */
+  cancellation: EventAdminCancellationSchema.nullable(),
   /**
    * #1593 — the aggregate's optimistic-concurrency counter, and the value the
    * admin read's `ETag` carries as `W/"<version>"` (`taxonomyETag`). It is

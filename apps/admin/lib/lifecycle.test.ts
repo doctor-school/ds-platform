@@ -72,8 +72,13 @@ describe("007 EARS-7 admin lifecycle action derivation", () => {
     for (const from of states) {
       const legal = validTransitions(from, "platform");
       const offered = actionsFor(from, legal).map((a) => a.to);
-      // The UI offer is exactly the server's legal set — no extra, no missing.
-      expect(offered.slice().sort()).toEqual([...legal].sort());
+      // The forward offer is exactly the server's legal set — no extra, no
+      // missing — except 007 EARS-17's `cancelled`, which is never a forward
+      // edge of this table: it needs a reason category, so it runs through its
+      // own `CancelEvent` control (EARS-18), not a bar action.
+      expect(offered.slice().sort()).toEqual(
+        legal.filter((to) => to !== "cancelled").sort(),
+      );
     }
   });
 

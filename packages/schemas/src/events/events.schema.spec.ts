@@ -9,6 +9,8 @@ import {
   EVENT_ORIGINS,
   EventAdminListQuerySchema,
   isPubliclyReachable,
+  CancelEventRequestSchema,
+  EVENT_CANCELLATION_REASONS,
   LIFECYCLE_TRANSITIONS,
   MONTH_BROADCAST_STATES,
   MONTH_PARAM,
@@ -136,12 +138,19 @@ describe("007 events schema", () => {
 
   describe("lifecycle transitions (EARS-7 / 014 EARS-23 — two closed forward sets)", () => {
     it("EARS-7: the platform machine offers only the forward moves of the closed set", () => {
-      expect(validTransitions("draft", "platform")).toEqual(["published"]);
+      expect(validTransitions("draft", "platform")).toEqual([
+        "published",
+        "cancelled",
+      ]);
       // 014 EARS-23: `published` has exactly ONE forward move again. The
       // `published → ended` MarkEventEnded short-circuit is GONE — an эфир the
       // platform never hosted is a `legacy` event on its own machine, not a
       // platform event taking a shortcut through this one.
-      expect(validTransitions("published", "platform")).toEqual(["live"]);
+      // 007 EARS-17 adds the cancel edge beside it.
+      expect(validTransitions("published", "platform")).toEqual([
+        "live",
+        "cancelled",
+      ]);
       expect(validTransitions("live", "platform")).toEqual(["ended"]);
       expect(validTransitions("ended", "platform")).toEqual(["hidden"]);
       expect(validTransitions("hidden", "platform")).toEqual([]);
@@ -162,7 +171,13 @@ describe("007 events schema", () => {
     });
 
     it("014 EARS-27: every 007 state is a dead end on the legacy machine — a legacy эфир has no room to open", () => {
-      for (const from of ["draft", "published", "live", "ended"] as const) {
+      for (const from of [
+        "draft",
+        "published",
+        "live",
+        "ended",
+        "cancelled",
+      ] as const) {
         expect(validTransitions(from, "legacy")).toEqual([]);
       }
     });
@@ -172,6 +187,99 @@ describe("007 events schema", () => {
         Object.values(machine).flat(),
       );
       expect(all).not.toContain("draft"); // nothing transitions back to draft
+    });
+  });
+
+  describe("007 EARS-17 — CancelEvent and the terminal `cancelled` state", () => {
+    it("007 EARS-17: the platform machine holds exactly the six edges, cancel from draft and published only", () => {
+      const edges = Object.entries(LIFECYCLE_TRANSITIONS.platform).flatMap(
+        ([from, tos]) => tos.map((to) => `${from}→${to}`),
+      );
+      expect(edges.sort()).toEqual(
+        [
+          "draft→published",
+          "draft→cancelled",
+          "published→live",
+          "published→cancelled",
+          "live→ended",
+          "ended→hidden",
+        ].sort(),
+      );
+      // Terminal: no exit, and no started broadcast is cancelled.
+      expect(validTransitions("cancelled", "platform")).toEqual([]);
+      expect(canTransition("live", "cancelled", "platform")).toBe(false);
+      expect(canTransition("ended", "cancelled", "platform")).toBe(false);
+      expect(canTransition("hidden", "cancelled", "platform")).toBe(false);
+    });
+
+    it("007 EARS-17: the legacy machine never reaches `cancelled`", () => {
+      for (const from of EVENT_LIFECYCLE_STATES) {
+        expect(canTransition(from, "cancelled", "legacy")).toBe(false);
+      }
+      expect(validTransitions("cancelled", "legacy")).toEqual([]);
+    });
+
+    it("007 EARS-17: the generic transition body refuses `cancelled` as a target", () => {
+      expect(
+        TransitionEventRequestSchema.safeParse({ to: "cancelled" }).success,
+      ).toBe(false);
+      expect(
+        TransitionEventRequestSchema.safeParse({ to: "published" }).success,
+      ).toBe(true);
+    });
+
+    it("007 EARS-17: the cancel body requires exactly one category of the closed set", () => {
+      for (const reason of EVENT_CANCELLATION_REASONS) {
+        expect(CancelEventRequestSchema.safeParse({ reason }).success).toBe(
+          true,
+        );
+      }
+      expect([...EVENT_CANCELLATION_REASONS]).toEqual([
+        "moved",
+        "partner",
+        "speaker",
+        "other",
+      ]);
+      expect(CancelEventRequestSchema.safeParse({}).success).toBe(false);
+      expect(
+        CancelEventRequestSchema.safeParse({ reason: "weather" }).success,
+      ).toBe(false);
+      // Strict: a stray key (e.g. a target state) is refused.
+      expect(
+        CancelEventRequestSchema.safeParse({ reason: "other", to: "draft" })
+          .success,
+      ).toBe(false);
+    });
+
+    it("007 EARS-17: the public text is trimmed, at most 1000 characters, a blank text read as none", () => {
+      expect(
+        CancelEventRequestSchema.parse({
+          reason: "speaker",
+          publicText: "  Спикер заболел.  ",
+        }).publicText,
+      ).toBe("Спикер заболел.");
+      expect(
+        CancelEventRequestSchema.parse({ reason: "speaker", publicText: "   " })
+          .publicText,
+      ).toBeUndefined();
+      expect(
+        CancelEventRequestSchema.safeParse({
+          reason: "speaker",
+          publicText: "я".repeat(1000),
+        }).success,
+      ).toBe(true);
+      expect(
+        CancelEventRequestSchema.safeParse({
+          reason: "speaker",
+          publicText: "я".repeat(1001),
+        }).success,
+      ).toBe(false);
+    });
+
+    it("007 EARS-17: the category never reaches a public read", () => {
+      // `cancelled` is not a publicly reachable state on this slice, and the
+      // public page shape is an allow-list that names no category field.
+      expect(isPubliclyReachable("cancelled")).toBe(false);
     });
   });
 

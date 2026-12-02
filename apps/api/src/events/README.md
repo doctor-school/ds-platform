@@ -200,6 +200,26 @@ attaches to EARS-4/5/6). The admin edit **form** (stock Refine, incl. the PDF
 re-upload affordance) + its browser E2E are the integration slice (#595); this
 handler ships the backend command + its Vitest e2e.
 
+## 007 EARS-17 — the cancel command (`CancelEvent`)
+
+`CancelEvent` (`POST /v1/admin/events/:id/cancel`, #4427) moves a `platform`
+event from `draft` or `published` to the terminal `cancelled` state through the
+same `namedTransition` guard, under the fenced protocol of the legacy commands
+(`If-Match` + `Idempotency-Key`, the body in the fingerprint). The body is
+strict: a required `reason` (`moved | partner | speaker | other`) and an
+optional `publicText` (trimmed, ≤1000, blank → none). The left state, the
+category and the text are written on the row with the state (`cancelled_from`,
+`cancellation_reason`, `cancellation_public_text`; table CHECKs tie them to
+`state = 'cancelled'`), and one `event.cancelled` ledger row carries
+`{ from, to, reason }` — never the public text. Refused 409
+`INVALID_TRANSITION` with no mutation from `live` / `ended` / `hidden` /
+`cancelled` and on every `legacy` event. `cancelled` has no exit: every named
+command, the generic transition route (whose body excludes `cancelled` as a
+target, 400), `UpdateEvent` and `ConfigureStream` are refused on it.
+`EventAdminDetail.cancellation` reads the record back. The letters (EARS-21),
+the admin controls (EARS-18) and the public rendering (004 EARS-20 / 020
+EARS-30) are separate slices.
+
 ## EARS-6 — the hide transition (`HideEvent`)
 
 `HideEvent` (`POST /v1/admin/events/:id/hide`) is the operator's **manual**
@@ -340,23 +360,24 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
 
 ## Endpoints
 
-| Route                                          | Access                                 | Command / read                                                                                                                                               |
-| ---------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `POST /v1/admin/events`                        | `platform_admin`, `broadcast_director` | `CreateEvent` (multipart: `payload` JSON + optional `programPdf` file)                                                                                       |
-| `PATCH /v1/admin/events/:id`                   | `platform_admin`, `broadcast_director` | `UpdateEvent` (EARS-2 pre-hide edit; multipart: optional `payload` JSON + optional `programPdf`; replace supersedes ref; 409 if `hidden`)                    |
-| `GET /v1/admin/events?q=&page=&pageSize=`      | `platform_admin`, `broadcast_director` | Paged `EventAdminList`; strict query (EARS-14): `q` over title/slug/school, `sort`+`dir`, `state`, `startsFrom`/`startsTo` (МСК days); no `sort` = title ASC |
-| `GET /v1/admin/events/:id`                     | `platform_admin`, `broadcast_director` | `EventAdminDetail`                                                                                                                                           |
-| `PUT /v1/admin/events/:id/stream`              | `platform_admin`, `broadcast_director` | `ConfigureStream` (EARS-3 `{ provider ∈ rutube\|youtube, embedRef }`; upsert; 409 past pre-air window)                                                       |
-| `POST /v1/admin/events/:id/publish`            | `platform_admin`, `broadcast_director` | `PublishEvent` (EARS-4 `draft → published`; refused ≠ `draft`; +1 audit row)                                                                                 |
-| `POST /v1/admin/events/:id/open`               | `platform_admin`, `broadcast_director` | `OpenRoom` (EARS-5 `published → live`; refused ≠ `published`; +1 `event.went_live` audit row)                                                                |
-| `POST /v1/admin/events/:id/close`              | `platform_admin`, `broadcast_director` | `CloseRoom` (EARS-5 `live → ended`; refused ≠ `live`; +1 `event.ended` audit row)                                                                            |
-| `POST /v1/admin/events/:id/hide`               | `platform_admin`, `broadcast_director` | `HideEvent` (EARS-6 `ended → hidden`; manual/LD-2; refused ≠ `ended`; +1 `event.hidden` audit row)                                                           |
-| `POST /v1/admin/events/:id/transition`         | `platform_admin`, `broadcast_director` | `TransitionEvent` (EARS-7 closed-set guard; body `{ to }`; +1 audit row, the named command's id for that edge, actor-keyed — 049 EARS-7)                     |
-| `GET /v1/public/events/:idOrSlug`              | **public** (no auth)                   | `PublicEventPage` (004 EARS-1) — `draft`/unknown → 404                                                                                                       |
-| `GET /v1/public/events` (`?upcoming`)          | **public** (no auth)                   | `UpcomingBroadcastCard[]` (004 EARS-7) — nearest first; empty → `[]`                                                                                         |
-| `GET /v1/public/events?timeframe=upcoming      | past`                                  | **public** (no auth)                                                                                                                                         | `PublicEventListingPage` (014 EARS-11) — opaque cursor, both tab counts; past is ended-only newest-first with canonical recording state |
-| `GET /v1/public/events?month=YYYY-MM`          | **public** (no auth)                   | `MonthBroadcastEntry[]` (004 EARS-15) — МСК month window incl. the month's past events; malformed month → 400; empty → `[]`                                  |
-| `GET /v1/public/events/month-counts?year=YYYY` | **public** (no auth)                   | `MonthlyEventCount[12]` (004 EARS-16) — publish-visible counts per МСК month, zero months included; malformed year → 400                                     |
+| Route                                          | Access                                 | Command / read                                                                                                                                                                                  |
+| ---------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/admin/events`                        | `platform_admin`, `broadcast_director` | `CreateEvent` (multipart: `payload` JSON + optional `programPdf` file)                                                                                                                          |
+| `PATCH /v1/admin/events/:id`                   | `platform_admin`, `broadcast_director` | `UpdateEvent` (EARS-2 pre-hide edit; multipart: optional `payload` JSON + optional `programPdf`; replace supersedes ref; 409 if `hidden`)                                                       |
+| `GET /v1/admin/events?q=&page=&pageSize=`      | `platform_admin`, `broadcast_director` | Paged `EventAdminList`; strict query (EARS-14): `q` over title/slug/school, `sort`+`dir`, `state`, `startsFrom`/`startsTo` (МСК days); no `sort` = title ASC                                    |
+| `GET /v1/admin/events/:id`                     | `platform_admin`, `broadcast_director` | `EventAdminDetail`                                                                                                                                                                              |
+| `PUT /v1/admin/events/:id/stream`              | `platform_admin`, `broadcast_director` | `ConfigureStream` (EARS-3 `{ provider ∈ rutube\|youtube, embedRef }`; upsert; 409 past pre-air window)                                                                                          |
+| `POST /v1/admin/events/:id/publish`            | `platform_admin`, `broadcast_director` | `PublishEvent` (EARS-4 `draft → published`; refused ≠ `draft`; +1 audit row)                                                                                                                    |
+| `POST /v1/admin/events/:id/open`               | `platform_admin`, `broadcast_director` | `OpenRoom` (EARS-5 `published → live`; refused ≠ `published`; +1 `event.went_live` audit row)                                                                                                   |
+| `POST /v1/admin/events/:id/close`              | `platform_admin`, `broadcast_director` | `CloseRoom` (EARS-5 `live → ended`; refused ≠ `live`; +1 `event.ended` audit row)                                                                                                               |
+| `POST /v1/admin/events/:id/hide`               | `platform_admin`, `broadcast_director` | `HideEvent` (EARS-6 `ended → hidden`; manual/LD-2; refused ≠ `ended`; +1 `event.hidden` audit row)                                                                                              |
+| `POST /v1/admin/events/:id/cancel`             | `platform_admin`, `broadcast_director` | `CancelEvent` (007 EARS-17 `draft\|published → cancelled`; body `{ reason, publicText? }`; `If-Match` + `Idempotency-Key`; 409 otherwise/`legacy`; +1 `event.cancelled` row `{ from, reason }`) |
+| `POST /v1/admin/events/:id/transition`         | `platform_admin`, `broadcast_director` | `TransitionEvent` (EARS-7 closed-set guard; body `{ to }`; +1 audit row, the named command's id for that edge, actor-keyed — 049 EARS-7)                                                        |
+| `GET /v1/public/events/:idOrSlug`              | **public** (no auth)                   | `PublicEventPage` (004 EARS-1) — `draft`/unknown → 404                                                                                                                                          |
+| `GET /v1/public/events` (`?upcoming`)          | **public** (no auth)                   | `UpcomingBroadcastCard[]` (004 EARS-7) — nearest first; empty → `[]`                                                                                                                            |
+| `GET /v1/public/events?timeframe=upcoming      | past`                                  | **public** (no auth)                                                                                                                                                                            | `PublicEventListingPage` (014 EARS-11) — opaque cursor, both tab counts; past is ended-only newest-first with canonical recording state |
+| `GET /v1/public/events?month=YYYY-MM`          | **public** (no auth)                   | `MonthBroadcastEntry[]` (004 EARS-15) — МСК month window incl. the month's past events; malformed month → 400; empty → `[]`                                                                     |
+| `GET /v1/public/events/month-counts?year=YYYY` | **public** (no auth)                   | `MonthlyEventCount[12]` (004 EARS-16) — publish-visible counts per МСК month, zero months included; malformed year → 400                                                                        |
 
 ### The admin write precondition (`ETag` / `If-Match`)
 

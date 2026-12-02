@@ -778,6 +778,21 @@
         "required": ["id", "submittedAt"],
         "type": "object"
       },
+      "CancelEventRequestDto": {
+        "additionalProperties": false,
+        "properties": {
+          "publicText": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "reason": {
+            "enum": ["moved", "partner", "speaker", "other"],
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
       "ConfigureStreamRequestDto": {
         "properties": {
           "embedRef": {
@@ -3862,6 +3877,7 @@
                     "live",
                     "ended",
                     "hidden",
+                    "cancelled",
                     "in_archive"
                   ],
                   "type": "string"
@@ -3877,6 +3893,7 @@
                       "live",
                       "ended",
                       "hidden",
+                      "cancelled",
                       "in_archive"
                     ],
                     "type": "string"
@@ -14606,6 +14623,7 @@
                 "live",
                 "ended",
                 "hidden",
+                "cancelled",
                 "in_archive"
               ],
               "type": "string"
@@ -14842,6 +14860,37 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["EventsAdmin"]
+      }
+    },
+    "/v1/admin/events/{id}/cancel": {
+      "post": {
+        "operationId": "EventsAdminController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelEventRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": ""

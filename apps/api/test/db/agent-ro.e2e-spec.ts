@@ -482,7 +482,7 @@ function readSql(query: string, database: string): ReadSql {
     "exec(compile(sys.argv[1], 'read_sql', 'exec'), m.__dict__)",
     "try:",
     "    q = m.check_query(sys.stdin.buffer.read())",
-    "    print(json.dumps({'ok': m.serve(sys.argv[2], sys.argv[3], '4401', q)}))",
+    "    print(json.dumps({'ok': json.loads(m.serve(sys.argv[2], sys.argv[3], '4401', q))}))",
     "except m.Stop as e:",
     "    print(json.dumps({'stop': [e.code, e.reason]}))",
   ].join("\n");

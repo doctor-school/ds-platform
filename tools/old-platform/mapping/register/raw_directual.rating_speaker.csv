@@ -1,10 +1,10 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-delete,undecided,,,
-event,undecided,,,
-event_people,undecided,,,
-speaker,undecided,,,
-star,undecided,,,
-user,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"speaker rating by a doctor (137 rows); 020 EARS-16 post-event feedback block (wave 2: event rating + lecturer review, F-020-4 A) is the future home; DS has no event or speaker rating today"
+delete,park,,,0 non-empty rows: never filled; kept in raw
+event,park,,,0 non-empty rows: never filled; kept in raw
+event_people,park,,,the rated event-speaker link (137 of 137 resolve to Bubble event_people); kept for the 020 EARS-16 lecturer review
+speaker,park,,,the rated speaker (137 of 137 resolve); kept for the 020 EARS-16 lecturer review
+star,park,,,"0.5-5 star score; 020 EARS-16 post-event feedback block (wave 2: event rating + lecturer review, F-020-4 A) is the future home; DS has no event or speaker rating today"
+user,park,,,"the rating doctor (e-mail, 102 filled, 85 resolve to a person); kept for the 020 EARS-16 lecturer review"
+@dateCreated,park,,,rating time; kept for the 020 EARS-16 lecturer review
+@dateChanged,park,,,technical change time of the Directual row; no product reader

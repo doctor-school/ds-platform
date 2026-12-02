@@ -1,13 +1,13 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-event,undecided,,,
-project,undecided,,,
-rating,undecided,,,
-role,undecided,,,
-showInTop,undecided,,,
-speaker_suppler,undecided,,,
-user,undecided,,,
-bubble_id,undecided,,,
-delete,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,map,event_experts.id,"equals Bubble event_people.unique id on 1434 rows - Bubble wins there; the 346 Directual-only rows (2025-04..09) are added as links, their position appended after the listed ones in @dateCreated order (Bubble event_people.event rule)",
+event,map,event_experts.event_id,"Directual-only rows: event id -> event crosswalk (#4457; 115 of 219 resolve, the rest stay raw); mirrored rows: Bubble wins (3 rows fill a Bubble gap - fallback)",
+project,map,project_experts.project_id,Directual-only project-scoped rows: Bubble project id -> project crosswalk (116 of 123 resolve); mirrored rows: mirror of Bubble,
+rating,park,,,0 non-empty rows: never filled; kept in raw
+role,map,event_experts.program_role,Directual-only rows: the same enum map as Bubble event_people.role (adds the teacher / school-curator labels); mirrored rows: Bubble wins (71 differ only in the project-lead label spelling),
+showInTop,park,,,0 non-empty rows: never filled; kept in raw
+speaker_suppler,park,,,0 non-empty rows: never filled; kept in raw
+user,map,event_experts.expert_id,"Directual-only rows: person (WebUser id / e-mail) -> person crosswalk (#4455) -> that person's speaker (speakers.user / Users.speaker) -> speakers crosswalk; 332 of 346 resolve, the rest stay raw; mirrored rows: the Bubble speaker wins",
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+delete,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,map,event_experts.created_at,fallback for Directual-only rows (mirrored rows carry the sync time); Directual date text -> timestamptz (UTC),
+@dateChanged,park,,,technical change time of the Directual row; no product reader

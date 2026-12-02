@@ -1,12 +1,12 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-delete,undecided,,,
-comment,undecided,,,
-event,undecided,,,
-rating_speakers,undecided,,,
-star_all,undecided,,,
-star_organizers,undecided,,,
-star_program,undecided,,,
-user,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"event rating by a doctor (68 rows, every event resolves); 020 EARS-16 post-event feedback block (wave 2: event rating + lecturer review, F-020-4 A) is the future home; DS has no event or speaker rating today"
+delete,park,,,0 non-empty rows: never filled; kept in raw
+comment,park,,,the doctor's review text (68 filled); 020 EARS-16 review visible to colleagues (wave 2)
+event,park,,,the rated event (68 of 68 resolve); kept for 020 EARS-16
+rating_speakers,park,,,list of the rating_speaker ids given in the same form (137 of 137 resolve); kept for 020 EARS-16
+star_all,park,,,"1-5 overall event score; 020 EARS-16 post-event feedback block (wave 2: event rating + lecturer review, F-020-4 A) is the future home; DS has no event or speaker rating today"
+star_organizers,park,,,0 non-empty rows: never filled; kept in raw
+star_program,park,,,0 non-empty rows: never filled; kept in raw
+user,park,,,"the rating doctor (WebUser id / e-mail, 50 filled); kept for 020 EARS-16"
+@dateCreated,park,,,rating time; kept for 020 EARS-16
+@dateChanged,park,,,technical change time of the Directual row; no product reader

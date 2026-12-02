@@ -1,9 +1,9 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-partner,undecided,,,
-text,undecided,,,
-user,undecided,,,
-bubble_id,undecided,,,
-delete,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"doctor's free-text note to a sponsor (113 rows, 2024-04): the partner resolves on 0 rows, the author on 1; no DS sponsor-feedback feature, and a doctor's note reaches a partner only with the partner data-sharing consent"
+partner,park,,,"8 filled, none resolves to a Bubble partner; doctor's free-text note to a sponsor (113 rows, 2024-04): the partner resolves on 0 rows, the author on 1; no DS sponsor-feedback feature, and a doctor's note reaches a partner only with the partner data-sharing consent"
+text,park,,,"doctor's free-text note to a sponsor (113 rows, 2024-04): the partner resolves on 0 rows, the author on 1; no DS sponsor-feedback feature, and a doctor's note reaches a partner only with the partner data-sharing consent"
+user,park,,,"1 filled; doctor's free-text note to a sponsor (113 rows, 2024-04): the partner resolves on 0 rows, the author on 1; no DS sponsor-feedback feature, and a doctor's note reaches a partner only with the partner data-sharing consent"
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+delete,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,"doctor's free-text note to a sponsor (113 rows, 2024-04): the partner resolves on 0 rows, the author on 1; no DS sponsor-feedback feature, and a doctor's note reaches a partner only with the partner data-sharing consent"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

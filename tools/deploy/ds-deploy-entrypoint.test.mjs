@@ -5007,7 +5007,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       assert.equal(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=0 truncated=false outcome=timed-out exit=0 query="SELECT pg_sleep(15)"`);
       // The wall clock cancels the backend itself (CancelRequest), not waiting for it.
       const clock = readSqlPy(
-        `a = m.serve(${JSON.stringify(join(sock, ".s.PGSQL.5432"))}, "ds_prod", "7", "SELECT pg_sleep(30)", wall_clock=1.5)\nprint(json.dumps([a["outcome"], a["reason"], a["sqlstate"], a["rows"]]))`,
+        `a = json.loads(m.serve(${JSON.stringify(join(sock, ".s.PGSQL.5432"))}, "ds_prod", "7", "SELECT pg_sleep(30)", wall_clock=1.5))\nprint(json.dumps([a["outcome"], a["reason"], a["sqlstate"], a["rows"]]))`,
       );
       assert.deepEqual(clock, ["timed-out", "the read timed out", null, []]);
       spawnSync("sleep", ["1"]);
@@ -5304,6 +5304,164 @@ describe("4401: sql query checks", { skip: !PYTHON && "needs python3" }, () => {
     // The api box forwards only input refusals as plaintext, never a SQLSTATE.
     const re = readFileSync(READ_ENTRYPOINT, "utf8").match(/^SQL_REJECT_RE='([^']*)'$/m)[1];
     assert.doesNotMatch(re, /SQLSTATE/);
+  });
+
+  // #4438: a fake backend on a local socket answers READ_SQL_PY's main() phase by phase
+  // (startup · the query's Parse/Describe · the box's check · the query's run); each
+  // scenario breaks one reply after the query was sent.
+  const FAKE_BACKEND = String.raw`
+import contextlib, io, os, socket, struct, tempfile, threading
+def msg(k, p=b""):
+    return k + struct.pack("!I", len(p) + 4) + p
+def row(vals):
+    return msg(b"D", struct.pack("!H", len(vals)) + b"".join(struct.pack("!i", len(v)) + v for v in vals))
+def header(k, n):
+    return k + struct.pack("!I", n)
+HUGE = m.MAX_MESSAGE + 5
+STARTUP = msg(b"R", b"\0\0\0\0") + msg(b"K", struct.pack("!II", 1, 2)) + msg(b"Z", b"I")
+DESC = msg(b"T", struct.pack("!H", 1) + b"n\0" + struct.pack("!IhIhih", 0, 0, 23, 4, -1, 0))
+CHECK = [b"on", b"agent_ro", b"ds_prod", b'["integer"]']
+PARSE = msg(b"1") + msg(b"t", b"\0\0") + DESC
+def checked(vals=CHECK):
+    return msg(b"1") + msg(b"2") + row(vals) + msg(b"C", b"SELECT 1\0")
+RUN = msg(b"2") + row([b"7"]) + msg(b"C", b"SELECT 1\0") + msg(b"Z", b"I")
+def fake(path, startup, phases):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.bind(path)
+    s.listen(4)
+    def run():
+        c, _ = s.accept()
+        f = c.makefile("rb")
+        n = struct.unpack("!I", f.read(4))[0]
+        f.read(n - 4)
+        c.sendall(startup)
+        for out in phases:
+            while True:
+                k = f.read(1)
+                if not k:
+                    return
+                n = struct.unpack("!I", f.read(4))[0]
+                f.read(n - 4)
+                if k in (b"H", b"S"):
+                    break
+            if out is None:
+                c.shutdown(socket.SHUT_RDWR)
+                return
+            c.sendall(out)
+        while f.read(1):
+            pass
+    threading.Thread(target=run, daemon=True).start()
+    return s
+def read(phases, startup=STARTUP):
+    work = tempfile.mkdtemp()
+    path = os.path.join(work, "s")
+    server = fake(path, startup, phases)
+    m.socket_path = lambda compose: path
+    sys.stdin = io.TextIOWrapper(io.BytesIO(b"SELECT n FROM agent_ro.t"))
+    out, code = io.StringIO(), 0
+    with contextlib.redirect_stdout(out):
+        try:
+            m.main(work, "7")
+        except SystemExit as e:
+            code = e.code
+        except Exception as e:
+            code = "raised " + type(e).__name__
+    server.close()
+    return [code, out.getvalue()]
+`;
+  const CONVERTED = {
+    "an oversized reply to the query's Parse": "[header(b'1', HUGE), checked(), RUN]",
+    "an oversized message among the rows": "[PARSE, checked(), msg(b'2') + header(b'N', HUGE)]",
+    "a message length under 4 among the rows": "[PARSE, checked(), msg(b'2') + header(b'N', 2)]",
+    "an unexpected message before the rows": "[msg(b'1') + msg(b'W'), checked(), RUN]",
+    "an unexpected message among the rows": "[PARSE, checked(), msg(b'2') + msg(b'W')]",
+    "a malformed row description": "[msg(b'1') + msg(b't', b'\\0\\0') + msg(b'T', struct.pack('!H', 1) + b'n'), checked(), RUN]",
+    "a data row of another width": "[PARSE, checked(), msg(b'2') + row([b'7', b'8'])]",
+    "a value its type does not parse": "[PARSE, checked(), msg(b'2') + row([b'x'])]",
+    "malformed JSON in the check's type names": "[PARSE, checked(CHECK[:3] + [b'not json']), RUN]",
+    "the check's type names of another width": "[PARSE, checked(CHECK[:3] + [b'[]']), RUN]",
+    "the backend closing after the query was sent": "[PARSE, None, RUN]",
+  };
+  const PLAINTEXT = {
+    // Before the query is sent: the box's own connection, not the data.
+    "a password request at startup": ["[PARSE, checked(), RUN], msg(b'R', b'\\0\\0\\0\\3')", "the read failed\n"],
+    // The box's configuration (role, database, read-only default), not the data.
+    "the check's role mismatch": ["[PARSE, checked([b'on', b'ds', b'ds_prod', b'[\"integer\"]']), RUN]", "the read-only transaction check failed\n"],
+  };
+  const UNIX_SOCKETS = process.platform === "win32" && "needs python3 with AF_UNIX sockets (not on win32)";
+
+  it("4438: once the query is sent, an oversized, malformed or unexpected reply is an encrypted `failed` outcome; the plaintext is a completed read's", { skip: UNIX_SOCKETS }, () => {
+    const names = Object.keys(CONVERTED);
+    const got = readSqlPy(`${FAKE_BACKEND}\nprint(json.dumps([read([PARSE, checked(), RUN])] + [read(${Object.values(CONVERTED).join("), read(")})]))`);
+    const [answered, ...failed] = got;
+    assert.equal(answered[0], 0);
+    assert.equal(answered[1].split("\n").length, 2, "one answer line");
+    assert.deepEqual(JSON.parse(answered[1]).rows, [[7]]);
+    assert.equal(failed.length, names.length);
+    failed.forEach(([code, stdout], i) => {
+      assert.equal(code, answered[0], `${names[i]}: the exit code of a completed read`);
+      assert.equal(stdout.split("\n").length, 2, `${names[i]}: one answer line, nothing else in plaintext`);
+      const a = JSON.parse(stdout);
+      assert.deepEqual(
+        [a.verb, a.outcome, a.reason, a.sqlstate, a.columns, a.rows, a.rowCount, a.truncated],
+        ["sql", "failed", "the read failed", null, [], [], 0, false],
+        names[i],
+      );
+    });
+  });
+
+  it("4438: a value nested to the serialiser's depth limit is answered or an encrypted `failed` outcome, never a plaintext exit", { skip: UNIX_SOCKETS }, () => {
+    // The band is derived from this interpreter: the depths where a row serialises on its
+    // own but not nested in the answer (rows → row), and where the type names parse but
+    // not nested in the answer (columns → column).
+    const got = readSqlPy(`${FAKE_BACKEND}
+import re
+def nested(d):
+    v = []
+    for _ in range(d):
+        v = [v]
+    return v
+def fits(v):
+    try:
+        json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+        return True
+    except RecursionError:
+        return False
+lo, hi = 1, 1
+while fits([nested(hi)]):
+    hi *= 2
+while hi - lo > 1:
+    mid = (lo + hi) // 2
+    lo, hi = (mid, hi) if fits([nested(mid)]) else (lo, mid)
+band = [d for d in range(lo - 24, lo + 5) if fits([nested(d)]) and not fits({"rows": [[nested(d)]]})]
+JDESC = msg(b"T", struct.pack("!H", 1) + b"n\\0" + struct.pack("!IhIhih", 0, 0, 114, -1, -1, 0))
+def deep(d):
+    return ("[" * d + "]" * d).encode()
+def seen(code, out):
+    o = re.search(r'"outcome":"([a-z-]+)"', out)
+    return [code, out.count("\\n"), o.group(1) if o else out[-200:]]
+rows, types = [], []
+for d in range(lo - 24, lo + 5):
+    phases = [msg(b"1") + msg(b"t", b"\\0\\0") + JDESC, checked(CHECK[:3] + [b'["json"]']),
+              msg(b"2") + row([deep(d)]) + msg(b"C", b"SELECT 1\\0") + msg(b"Z", b"I")]
+    rows.append(seen(*read(phases)))
+    types.append(seen(*read([PARSE, checked(CHECK[:3] + [b"[" + deep(d) + b"]"]), RUN])))
+print(json.dumps([band, rows, types]))`);
+    const [band, rows, types] = got;
+    assert.ok(band.length > 0, "this interpreter has depths a row serialises at but the answer around it does not");
+    for (const [name, seen] of [["a deep json value", rows], ["deep type names", types]]) {
+      const outcomes = new Set(seen.map(([, , outcome]) => outcome));
+      seen.forEach(([code, lines, outcome], i) => {
+        assert.deepEqual([code, lines], [0, 1], `${name}, depth offset ${i}: exit 0 and one answer line (${outcome})`);
+        assert.ok(["answered", "failed"].includes(outcome), `${name}, depth offset ${i}: ${outcome}`);
+      });
+      assert.ok(outcomes.has("answered") && outcomes.has("failed"), `${name}: the window spans the limit`);
+    }
+  });
+
+  it("4438: a failure before the query is sent, or of the box's own check, stays a plaintext exit 1", { skip: UNIX_SOCKETS }, () => {
+    const got = readSqlPy(`${FAKE_BACKEND}\nprint(json.dumps([read(${Object.values(PLAINTEXT).map(([args]) => args).join("), read(")})]))`);
+    assert.deepEqual(got, Object.values(PLAINTEXT).map(([, reason]) => [1, reason]));
   });
 
   it("4401: the read path names sql, and read-sql is a data read verb", () => {

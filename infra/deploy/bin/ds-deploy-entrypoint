@@ -2916,10 +2916,13 @@ read_case() {
 # Exit 0 = the plaintext answer on stdout (ds-read-entrypoint encrypts it), also for
 # every database-side outcome — a refusal (its SQLSTATE only, never the server's
 # message, which may echo a value), a statement or wall-clock timeout, a server
-# failure: `outcome` refused / timed-out / failed with `reason` and `sqlstate`, no rows.
+# failure, an oversized / malformed / unexpected reply, a lost backend or an answer too
+# deep to serialise (serialised once, inside the guard) once the query
+# was sent: `outcome` refused / timed-out / failed with `reason` and `sqlstate`, no rows.
 # Such an outcome depends on the data, so it never reaches a plaintext reason (an
 # error oracle around the encrypted channel, spec §4). 1 = one fixed reason of
-# READ_REASONS (the box's own failure) · 2 = refused by a box-side input check (a shape,
+# READ_REASONS (the box's own failure before the query is sent, or its read-only
+# transaction check) · 2 = refused by a box-side input check (a shape,
 # the size: the query text the operator already holds) · 3 = not servable. Importable: the entry point runs only as `python3 -c`.
 SQL_INACTIVE='the agent_ro read is not active on this box'
 MAX_SQL_QUERY_BYTES=4096
@@ -3205,9 +3208,12 @@ def serve(path, database, run_id, text, wall_clock=WALL_CLOCK):
     start = time.monotonic()
     taken = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     conn = Connection(path, start + wall_clock)
+    asked = False
     try:
         startup(conn, database, ROLE + ":" + run_id)
-        # The query: ONE Parse message, then its row description.
+        # The query: ONE Parse message, then its row description. From here on every
+        # reply is the backend's to this query, so its failure depends on the data.
+        asked = True
         conn.send(message(b"P", cstr("q") + cstr(wrapped(text)) + struct.pack("!H", 0))
                   + message(b"D", b"S" + cstr("q")) + message(b"H"))
         expect(conn, (b"1",))
@@ -3248,13 +3254,14 @@ def serve(path, database, run_id, text, wall_clock=WALL_CLOCK):
                 if len(rows) >= ROW_CAP:
                     truncated = True
                     continue
-                encoded = len(json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) + 1
-                if size + encoded > ANSWER_CAP:
+                encoded = text_of(row)
+                weight = len(encoded.encode("utf-8")) + 1
+                if size + weight > ANSWER_CAP:
                     truncated = True
                     conn.cancel()
                     break
-                rows.append(row)
-                size += encoded
+                rows.append(encoded)
+                size += weight
                 continue
             if n > MAX_MESSAGE:
                 raise Stop(1, FAILED)
@@ -3266,26 +3273,46 @@ def serve(path, database, run_id, text, wall_clock=WALL_CLOCK):
             if kind == b"Z":
                 break
             raise Stop(1, FAILED)
+        # The answer line, serialised once here: the rows are the texts sized above, so
+        # the bytes main() writes are the bytes checked, and a value nested too deep to
+        # serialise, or one UTF-8 cannot encode, fails inside this guard (spec §4).
+        head = text_of({
+            "verb": "sql",
+            "takenAt": taken,
+            "outcome": "answered",
+            "columns": [{"name": c[0], "type": t} for c, t in zip(columns, types)],
+        })
+        answer = (head[:-1] + ',"rows":[' + ",".join(rows) + '],"rowCount":' + str(len(rows))
+                  + ',"truncated":' + ("true" if truncated else "false")
+                  + ',"elapsedMs":' + str(int((time.monotonic() - start) * 1000)) + "}")
+        answer.encode("utf-8")
+        return answer
     except Incomplete as e:
-        return incomplete(taken, start, e.outcome, e.reason, e.state)
+        return text_of(incomplete(taken, start, e.outcome, e.reason, e.state))
     except Stop as e:
         # The wall clock, once the backend is up: whether the query outlives it depends
         # on the data, so it is an encrypted outcome like the statement timeout.
-        if e.reason != TIMED_OUT or conn.key is None:
-            raise
-        return incomplete(taken, start, "timed-out", TIMED_OUT, None)
+        if e.reason == TIMED_OUT and conn.key is not None:
+            return text_of(incomplete(taken, start, "timed-out", TIMED_OUT, None))
+        # An oversized, malformed or unexpected reply, or a lost backend, once the query
+        # was sent: a plaintext exit would be the same one-bit oracle as a SQLSTATE
+        # (spec §4). The box's own check (CHECK_FAILED) reads its configuration, not the data.
+        if asked and e.reason == FAILED:
+            return text_of(incomplete(taken, start, "failed", FAILED, None))
+        raise
+    except (struct.error, ValueError, IndexError, RecursionError):
+        # A reply the parser cannot take apart (a truncated description, a value its type
+        # does not parse), or an answer it cannot serialise: the same failure as a
+        # malformed message. UnicodeError is a ValueError.
+        if asked:
+            return text_of(incomplete(taken, start, "failed", FAILED, None))
+        raise Stop(1, FAILED)
     finally:
         conn.close()
-    return {
-        "verb": "sql",
-        "takenAt": taken,
-        "outcome": "answered",
-        "columns": [{"name": c[0], "type": t} for c, t in zip(columns, types)],
-        "rows": rows,
-        "rowCount": len(rows),
-        "truncated": truncated,
-        "elapsedMs": int((time.monotonic() - start) * 1000),
-    }
+
+def text_of(value):
+    """The JSON text of `value` as the answer carries it: one line, UTF-8."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 def incomplete(taken, start, outcome, reason, state):
     """The encrypted answer of a query the database did not complete: the outcome, its
@@ -3337,7 +3364,7 @@ def main(compose, run_id):
         answer = serve(socket_path(compose), DATABASE, run_id, text)
     except Stop as e:
         stop(e.code, e.reason)
-    sys.stdout.write(json.dumps(answer, ensure_ascii=False, separators=(",", ":")) + "\n")
+    sys.stdout.write(answer + "\n")
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])

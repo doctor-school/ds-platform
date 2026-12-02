@@ -7,7 +7,8 @@ import { standRunFilter } from "@ds/e2e/stand-run-filter";
  * 023 school screen at volume (#4017, `e2e/school-volume-live.spec.ts`) and the
  * 024 EARS-24 rule-change reason (#4012, `e2e/learning-rule-change-live.spec.ts`)
  * and the 023 «скоро» school interest (#4019, `e2e/school-interest-live.spec.ts`)
- * and the 024 EARS-34 six question formats (#4272, `e2e/learning-question-formats-live.spec.ts`). Starts
+ * and the 024 EARS-34 six question formats (#4272, `e2e/learning-question-formats-live.spec.ts`)
+ * and the 024 EARS-18 entry test (#4014, `e2e/learning-entry-test-live.spec.ts`). Starts
  * nothing: the stand (api, doctor, sign-in host, portal) is the operator's;
  * every test skips when the env is absent, so a bare CI invocation is inert.
  * Run recipe: `e2e/learning-path-live.spec.ts` docblock.
@@ -17,7 +18,7 @@ export default defineConfig({
   ...standRunFilter(),
   testDir: "./e2e",
   testMatch:
-    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|school-volume|school-interest)-live\.spec\.ts$/,
+    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|learning-entry-test|school-volume|school-interest)-live\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

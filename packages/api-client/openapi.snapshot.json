@@ -6007,6 +6007,22 @@
                             },
                             "required": ["kind"],
                             "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "entry-test",
+                                "type": "string"
+                              },
+                              "stepId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              }
+                            },
+                            "required": ["kind", "stepId"],
+                            "type": "object"
                           }
                         ]
                       },
@@ -6184,6 +6200,22 @@
                             },
                             "required": ["kind"],
                             "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "entry-test",
+                                "type": "string"
+                              },
+                              "stepId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              }
+                            },
+                            "required": ["kind", "stepId"],
+                            "type": "object"
                           }
                         ]
                       },
@@ -6308,6 +6340,22 @@
                                         }
                                       },
                                       "required": ["kind"],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "kind": {
+                                          "const": "entry-test",
+                                          "type": "string"
+                                        },
+                                        "stepId": {
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": ["kind", "stepId"],
                                       "type": "object"
                                     }
                                   ]
@@ -6453,6 +6501,22 @@
                                       }
                                     },
                                     "required": ["kind"],
+                                    "type": "object"
+                                  },
+                                  {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "kind": {
+                                        "const": "entry-test",
+                                        "type": "string"
+                                      },
+                                      "stepId": {
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": ["kind", "stepId"],
                                     "type": "object"
                                   }
                                 ]
@@ -6715,6 +6779,22 @@
                                           },
                                           "required": ["kind"],
                                           "type": "object"
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "kind": {
+                                              "const": "entry-test",
+                                              "type": "string"
+                                            },
+                                            "stepId": {
+                                              "format": "uuid",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": ["kind", "stepId"],
+                                          "type": "object"
                                         }
                                       ]
                                     },
@@ -6744,6 +6824,10 @@
                                 {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "kind": {
+                                      "enum": ["entry", "exit"],
+                                      "type": "string"
+                                    },
                                     "questionCount": {
                                       "maximum": 9007199254740991,
                                       "minimum": 0,
@@ -6755,7 +6839,11 @@
                                       "type": "integer"
                                     }
                                   },
-                                  "required": ["questionCount", "threshold"],
+                                  "required": [
+                                    "kind",
+                                    "questionCount",
+                                    "threshold"
+                                  ],
                                   "type": "object"
                                 },
                                 {
@@ -6893,6 +6981,22 @@
                                 }
                               },
                               "required": ["kind"],
+                              "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": {
+                                  "const": "entry-test",
+                                  "type": "string"
+                                },
+                                "stepId": {
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["kind", "stepId"],
                               "type": "object"
                             }
                           ]
@@ -7714,6 +7818,22 @@
                             },
                             "required": ["kind"],
                             "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "entry-test",
+                                "type": "string"
+                              },
+                              "stepId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              }
+                            },
+                            "required": ["kind", "stepId"],
+                            "type": "object"
                           }
                         ]
                       },
@@ -8002,6 +8122,22 @@
                               },
                               "required": ["kind"],
                               "type": "object"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": {
+                                  "const": "entry-test",
+                                  "type": "string"
+                                },
+                                "stepId": {
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["kind", "stepId"],
+                              "type": "object"
                             }
                           ]
                         },
@@ -8031,6 +8167,10 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "kind": {
+                          "enum": ["entry", "exit"],
+                          "type": "string"
+                        },
                         "questionCount": {
                           "maximum": 9007199254740991,
                           "minimum": 0,
@@ -8042,7 +8182,7 @@
                           "type": "integer"
                         }
                       },
-                      "required": ["questionCount", "threshold"],
+                      "required": ["kind", "questionCount", "threshold"],
                       "type": "object"
                     },
                     {
@@ -10470,6 +10610,18 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "attempts": {
+                    "anyOf": [
+                      {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "attemptsLeft": {
                     "anyOf": [
                       {
@@ -10482,8 +10634,11 @@
                       }
                     ]
                   },
+                  "counts": {
+                    "type": "boolean"
+                  },
                   "kind": {
-                    "const": "exit",
+                    "enum": ["entry", "exit"],
                     "type": "string"
                   },
                   "lastResult": {
@@ -10507,6 +10662,11 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "pauseMin": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
                   },
                   "questionCount": {
                     "maximum": 9007199254740991,
@@ -10534,6 +10694,9 @@
                   "kind",
                   "questionCount",
                   "threshold",
+                  "counts",
+                  "attempts",
+                  "pauseMin",
                   "attemptsLeft",
                   "lastResult"
                 ],
@@ -10691,6 +10854,22 @@
                             },
                             "required": ["kind"],
                             "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "entry-test",
+                                "type": "string"
+                              },
+                              "stepId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              }
+                            },
+                            "required": ["kind", "stepId"],
+                            "type": "object"
                           }
                         ]
                       },
@@ -10720,6 +10899,10 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "kind": {
+                        "enum": ["entry", "exit"],
+                        "type": "string"
+                      },
                       "questionCount": {
                         "maximum": 9007199254740991,
                         "minimum": 0,
@@ -10731,7 +10914,7 @@
                         "type": "integer"
                       }
                     },
-                    "required": ["questionCount", "threshold"],
+                    "required": ["kind", "questionCount", "threshold"],
                     "type": "object"
                   },
                   {

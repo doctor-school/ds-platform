@@ -6,6 +6,7 @@ import type {
   LearningSettings,
 } from "@ds/schemas";
 import { conditionType } from "../catalog/condition-types.js";
+import { isEntryTest } from "../catalog/element-types.js";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
 import type { LearningCourseModel, LearningFactModel, LearningStepModel } from "../model.js";
 import type { LearningLayers } from "../rules/resolver.js";
@@ -215,11 +216,20 @@ export class LearningCourseEvaluator implements LearningEvalContext {
         const lRef: LearningItemRef = { kind: "lesson", id: lesson.id };
         const lLock = this.lockOf(lRef, previousLessonDone, mLock);
         locks.set(lesson.id, lLock);
+        // EARS-18 — WHILE the rules require an entry test, the lesson's other
+        // steps stay locked until it is submitted, whatever its score; the
+        // submitted entry test lets the order pass on to the next step.
+        const entry = lesson.steps.find(isEntryTest);
+        const entryHold: LearningLockReason | null =
+          entry && this.setting("test.entryRequired", lRef) && !this.facts.attempted(entry.id)
+            ? { kind: "entry-test", stepId: entry.id }
+            : null;
         let previousStepDone: boolean | undefined;
         for (const step of lesson.steps) {
           const sRef: LearningItemRef = { kind: "step", id: step.id };
-          locks.set(step.id, this.lockOf(sRef, previousStepDone, lLock));
-          previousStepDone = this.done(sRef);
+          const hold = step === entry ? null : entryHold;
+          locks.set(step.id, lLock ?? hold ?? this.lockOf(sRef, previousStepDone, null));
+          previousStepDone = this.done(sRef) || (step === entry && this.facts.attempted(step.id));
         }
         previousLessonDone = this.done(lRef);
       }

@@ -63,6 +63,96 @@ export const STEP_TYPE_LABEL: Record<LearningElementType, string> = {
   test: "Тест",
 };
 
+/** EARS-18 — the label of a step's type; a lesson's entry test is «Входной тест» (`doctor-lesson.dc.html` `ENTRY.type`). */
+export function stepTypeLabel(step: Pick<LearningPathStep, "type" | "test">): string {
+  return step.test?.kind === "entry" ? "Входной тест" : STEP_TYPE_LABEL[step.type];
+}
+
+/** EARS-18 — what the entry-test result names as the next step: «к шагу 2 — видео», «начиная с видео». */
+const NEXT_STEP_WORD: Record<LearningElementType, { to: string; from: string }> = {
+  video: { to: "видео", from: "видео" },
+  download: { to: "материал", from: "материала" },
+  test: { to: "тест", from: "теста" },
+};
+
+/** «Шаги 2–7» / «Шаг 2» — the steps the entry test holds, by their numbers. */
+function heldSteps(from: number, to: number): string {
+  return from === to ? `Шаг ${from} откроется` : `Шаги ${from}–${to} откроются`;
+}
+
+/** «около 10 минут» — the genitive after «около». */
+const aboutMinutes = (min: number): string =>
+  `около ${min} ${plural(min, "минуты", "минут", "минут")}`;
+
+const minutesText = (min: number): string =>
+  `${min} ${plural(min, "минута", "минуты", "минут")}`;
+
+/**
+ * 024 EARS-8 / EARS-18 — the entry test's copy, verbatim from
+ * `design-source/doctor-lesson.dc.html` (`entryLockNote`, `entryLockedView`,
+ * `entryIntro`, `entryResult`); the canvas sample values are the read's.
+ */
+export const ENTRY_TEST_COPY = {
+  lockNote: (from: number, to: number) =>
+    `${heldSteps(from, to)} после входного теста — при любом результате.`,
+  lockedTitle: "Шаг откроется после входного теста",
+  /** The footer rule of a held step (`sv.rule`). */
+  lockedRule: "Откроется после входного теста",
+  lockedBody: (no: number, questions: number, min: number) =>
+    `Входной тест — ${no === 1 ? "первый шаг" : `шаг ${no}`} урока: ${testMetaParts(questions, 0)[0]}, ${aboutMinutes(min)}. Когда вы отправите ответы, откроются остальные шаги урока — при любом результате.`,
+  toEntry: "К входному тесту",
+  lead: "Тест покажет, что вы уже знаете по теме урока, до его начала. Когда вы отправите ответы, откроются остальные шаги урока — при любом результате.",
+  questions: "Вопросов",
+  threshold: "Порог",
+  time: "Время",
+  thresholdValue: (pct: number) => `${pct}\u00a0%`,
+  timeValue: (min: number) => `~${min}\u00a0мин`,
+  countsTitle: "Входной тест входит в зачёт урока",
+  countsBody: (threshold: number, attempts: number | null, pauseMin: number) =>
+    [
+      `Чтобы урок засчитался, сдайте его не ниже ${threshold}\u00a0%.`,
+      attempts === null
+        ? pauseMin > 0
+          ? `Между попытками — ${minutesText(pauseMin)}.`
+          : ""
+        : pauseMin > 0
+          ? `Попыток — ${attempts}, между попытками — ${minutesText(pauseMin)}.`
+          : `Попыток — ${attempts}.`,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  notCounts: "Результат входного теста не влияет на зачёт урока.",
+  start: "Начать входной тест",
+  passedBadge: "Входной тест сдан",
+  scoreLine: (score: number, threshold: number) =>
+    `Входной тест: ${score}\u00a0% при пороге ${threshold}\u00a0%.`,
+  failedBody: "Урок открыт — его шаги разбирают темы, где были ошибки.",
+  after: (o: {
+    passed: boolean;
+    counts: boolean;
+    next: LearningElementType | null;
+    attemptsLeft: number | null;
+    pauseMin: number;
+  }) => {
+    const from = o.next ? ` — начиная с ${NEXT_STEP_WORD[o.next].from}` : "";
+    if (o.passed)
+      return o.counts
+        ? `Урок открыт, входной тест засчитан в урок. Дальше по шагам${from}.`
+        : `Урок открыт — дальше по шагам${o.next ? `, начиная с ${NEXT_STEP_WORD[o.next].from}` : ""}. Результат входного теста не влияет на зачёт урока.`;
+    if (!o.counts) return "Результат входного теста не влияет на зачёт урока.";
+    return [
+      "Входной тест входит в зачёт урока: пересдайте его после шагов.",
+      o.attemptsLeft === null ? "" : `Осталось попыток: ${o.attemptsLeft}.`,
+      o.pauseMin > 0 && o.attemptsLeft !== 0 ? `Следующая попытка — через ${minutesText(o.pauseMin)}.` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  },
+  toNext: (no: number, type: LearningElementType) => `Перейти к шагу ${no} — ${NEXT_STEP_WORD[type].to}`,
+  /** «7 шагов с входным тестом» — the lesson eyebrow's count when the lesson has one. */
+  withEntry: " с входным тестом",
+};
+
 /** «1,2 МБ» / «350 КБ» — a file size as the canvas metas write it. */
 export function fileSizeText(bytes: number): string {
   const mb = bytes / (1024 * 1024);
@@ -109,6 +199,8 @@ export function lockReasonText(reason: LearningLockReason): string {
       return "Шаг откроется, когда будут выполнены условия курса.";
     case "registration":
       return "Чтобы пройти урок, нужна регистрация.";
+    case "entry-test":
+      return "Шаг откроется после входного теста";
   }
 }
 
@@ -272,12 +364,12 @@ export const LEARNING_UI_COPY = {
   },
   retry: "Повторить",
   // Step screen.
-  lessonEyebrow: (n: number, steps: number, min: number) =>
-    `Урок ${n} · ${stepCountText(steps)} · ${durationText(min)}`,
+  lessonEyebrow: (n: number, steps: number, min: number, withEntry = false) =>
+    `Урок ${n} · ${stepCountText(steps)}${withEntry ? ENTRY_TEST_COPY.withEntry : ""} · ${durationText(min)}`,
   stepsLabel: "Шаги урока",
   /** «Шаг 2 из 3 · Тест · 10 вопросов · порог 80 %» (`doctor-lesson.dc.html` `sv.kicker`). */
   stepKicker: (no: number, of: number, step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">) =>
-    [`Шаг ${no} из ${of}`, STEP_TYPE_LABEL[step.type], ...stepMetaParts(step)].join(" · "),
+    [`Шаг ${no} из ${of}`, stepTypeLabel(step), ...stepMetaParts(step)].join(" · "),
   stepLoading: "Шаг загружается",
   errorStep: {
     title: "Не удалось загрузить шаг.",

@@ -250,6 +250,12 @@ export const ADMIN_COPY = {
   newStepHint:
     "Видео получает площадку и ссылку, материал — файл, уже в списке шагов.",
   stepType: "Тип шага",
+  /** EARS-8 / EARS-18 — a lesson test step is its exit test or its entry test. */
+  testKind: "Вид теста",
+  testKindHint:
+    "Входной тест открывает урок: остальные шаги ждут, пока врач отправит ответы. В уроке один входной тест.",
+  testKindLabel: { exit: "Итоговый тест", entry: "Входной тест" } as const,
+  secondEntryTest: "В уроке уже есть входной тест — второй сделайте итоговым.",
   stepTitle: "Название шага",
   stepDuration: "Длительность шага, мин",
   videoLength: "Длина видео, секунд",

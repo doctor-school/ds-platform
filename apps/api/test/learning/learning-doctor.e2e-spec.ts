@@ -189,7 +189,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         file: { format: "PDF", sizeBytes: PDF.length },
       });
       expect(guest[course.testId]).toMatchObject({
-        test: { questionCount: 2, threshold: 80 },
+        test: { kind: "exit", questionCount: 2, threshold: 80 },
         file: null,
       });
 
@@ -209,6 +209,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const d = await doctor(h);
       for (const steps of [await stepsOf(), await stepsOf(d.headers)])
         expect(byId(steps)[course.testId]!.test).toEqual({
+          kind: "exit",
           questionCount: 1,
           threshold: 90,
         });
@@ -224,6 +225,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         sizeBytes: PDF.length,
       });
       expect(byId(lesson.body.steps)[course.testId]!.test).toEqual({
+        kind: "exit",
         questionCount: 1,
         threshold: 90,
       });

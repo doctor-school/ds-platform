@@ -229,9 +229,13 @@ export type LearningTestQuestionInput = z.infer<
 /** EARS-32 — a question image's alt text (012 media contract). */
 export const LearningQuestionImageAltSchema = z.string().trim().min(1).max(500);
 
-/** `test` — the exit test of this slice (`entry` / `test-out` land with #4014). */
+/** A lesson test step's kind: the entry test or the exit test (EARS-8, EARS-18). */
+export const LearningLessonTestKindSchema = z.enum(["entry", "exit"]);
+export type LearningLessonTestKind = z.infer<typeof LearningLessonTestKindSchema>;
+
+/** `test` — a lesson's entry or exit test (the test-out test is attached to the item it reaches). */
 export const LearningTestPayloadSchema = z.strictObject({
-  kind: z.literal("exit"),
+  kind: LearningLessonTestKindSchema,
   questions: z.array(LearningTestQuestionInputSchema).min(1).max(200),
 });
 

@@ -9,6 +9,7 @@ import {
 import {
   LearningDocumentKindSchema,
   LearningQuestionFormatSchema,
+  LearningLessonTestKindSchema,
   LearningSchoolFactSchema,
 } from "./structure.js";
 
@@ -21,6 +22,8 @@ export const LearningLockReasonSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("date"), at: z.iso.datetime() }),
   z.strictObject({ kind: z.literal("expression") }),
   z.strictObject({ kind: z.literal("registration") }),
+  /** EARS-18 — held until the lesson's entry test (this step) is submitted. */
+  z.strictObject({ kind: z.literal("entry-test"), stepId: z.uuid() }),
 ]);
 export type LearningLockReason = z.infer<typeof LearningLockReasonSchema>;
 
@@ -78,6 +81,8 @@ export type LearningStatusReason = z.infer<typeof LearningStatusReasonSchema>;
  * (`test.threshold`, whole percent, EARS-8). No question text (EARS-22).
  */
 export const LearningPathTestFactsSchema = z.strictObject({
+  /** EARS-18 — the lesson's entry test or its exit test (the strip and kicker name the entry test). */
+  kind: LearningLessonTestKindSchema,
   questionCount: z.number().int().min(0),
   threshold: z.number().int().min(0).max(100),
 });
@@ -327,9 +332,18 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("test"),
     testId: z.uuid(),
-    kind: z.literal("exit"),
+    kind: LearningLessonTestKindSchema,
     questionCount: z.number().int(),
     threshold: z.number().int(),
+    /**
+     * EARS-8 / EARS-18 — whether the score counts toward the lesson: always for
+     * the exit test; for the entry test only WHILE `test.entryRequired` and
+     * `test.entryCounts` are both on (then it must be passed).
+     */
+    counts: z.boolean(),
+    /** The resolved `test.attempts` (null = unlimited) and `test.pauseMin` between them. */
+    attempts: z.number().int().nullable(),
+    pauseMin: z.number().int().min(0),
     /** null = unlimited. */
     attemptsLeft: z.number().int().nullable(),
     lastResult: z

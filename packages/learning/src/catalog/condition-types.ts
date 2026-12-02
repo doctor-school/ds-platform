@@ -6,13 +6,15 @@ import type {
   LearningItemKind,
   LearningItemRef,
 } from "../evaluator/context.js";
-import { elementType, isExitTest, watchedPercent } from "./element-types.js";
+import { elementType, entryTestCounts, isEntryTest, isExitTest, watchedPercent } from "./element-types.js";
 
 // 024 EARS-3 — the condition-type catalog as code. Adding a condition type is a
 // code change here; a combination or a number is data (a rule tree, a setting).
 //
-// Two conditions are GATED by settings (EARS-6): `test-passed { test: exit }`
-// counts only WHILE `test.exitRequired` resolves on, `club-attended` only WHILE
+// Three conditions are GATED by settings (EARS-6): `test-passed { test: exit }`
+// counts only WHILE `test.exitRequired` resolves on, `test-passed { test: entry }`
+// only WHILE `test.entryRequired` and `test.entryCounts` both resolve on
+// (EARS-8), `club-attended` only WHILE
 // `course.closingClub` and `course.clubInCompletion` both resolve on. A gated
 // condition is satisfied and says nothing in the sentence (EARS-17).
 
@@ -43,7 +45,7 @@ function withStepTitle(node: LearningConditionNode, scope: LearningItemRef, titl
     : clause;
 }
 
-/** The lesson a `test-passed { test: exit }` reads: the scope lesson or the scope step's lesson. */
+/** The lesson a `test-passed { test: exit | entry }` reads: the scope lesson or the scope step's lesson. */
 function lessonOf(scope: LearningItemRef, ctx: LearningEvalContext) {
   if (scope.kind === "lesson") return ctx.index.lessons.get(scope.id)?.lesson;
   if (scope.kind === "step") return ctx.index.steps.get(scope.id)?.lesson;
@@ -54,7 +56,14 @@ function testStepOf(node: LearningConditionNode, scope: LearningItemRef, ctx: Le
   if (node.test === undefined || node.test === "exit") {
     return lessonOf(scope, ctx)?.steps.find(isExitTest);
   }
+  if (node.test === "entry") return lessonOf(scope, ctx)?.steps.find(isEntryTest);
   return ctx.index.steps.get(node.test)?.step;
+}
+
+/** EARS-6 — whether a `test-passed` node is switched off by its setting. */
+function testGatedOff(node: LearningConditionNode, scope: LearningItemRef, ctx: LearningEvalContext): boolean {
+  if (node.test === "entry") return !entryTestCounts(scope, ctx);
+  return (node.test === undefined || node.test === "exit") && !ctx.setting("test.exitRequired", scope);
 }
 
 function clubGatedOff(scope: LearningItemRef, ctx: LearningEvalContext): boolean {
@@ -120,18 +129,12 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
     type: "test-passed",
     targets: ["step", "lesson"],
     evaluate: (node, scope, ctx) => {
-      if (node.test === "entry") return "off"; // the entry test lands with #4014
-      if ((node.test === undefined || node.test === "exit") && !ctx.setting("test.exitRequired", scope)) {
-        return "off";
-      }
+      if (testGatedOff(node, scope, ctx)) return "off";
       const step = testStepOf(node, scope, ctx);
       return step ? ctx.facts.bestScore(step.id) >= ctx.setting("test.threshold", step) : false;
     },
     phrase: (node, scope, ctx) => {
-      if (node.test === "entry") return null;
-      if ((node.test === undefined || node.test === "exit") && !ctx.setting("test.exitRequired", scope)) {
-        return null;
-      }
+      if (testGatedOff(node, scope, ctx)) return null;
       const step = testStepOf(node, scope, ctx);
       const threshold = ctx.setting("test.threshold", step ?? scope);
       return LEARNING_COPY_RU.phrase.testPassed(threshold);

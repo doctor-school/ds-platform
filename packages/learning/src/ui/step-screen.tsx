@@ -1,7 +1,7 @@
 "use client";
 
 import NextLink from "next/link";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type {
   LearningAnswerValue,
   LearningAttempt,
@@ -27,7 +27,14 @@ import {
   registerHref,
   stepHref,
 } from "./host-config";
-import { LEARNING_UI_COPY as C, STEP_TYPE_LABEL, isRejudgedAttempt, lockReasonText, statusReasonText } from "./learning-ui-copy";
+import {
+  ENTRY_TEST_COPY as E,
+  LEARNING_UI_COPY as C,
+  isRejudgedAttempt,
+  lockReasonText,
+  statusReasonText,
+  stepTypeLabel,
+} from "./learning-ui-copy";
 import { StatusReasonAlert } from "./node-summary";
 import { StepIcon } from "./step-icon";
 import { QuestionView, ResultList, initialAnswer } from "./test-question";
@@ -137,6 +144,16 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
   const current = lesson.steps.find((s) => s.id === stepId) ?? null;
   const index = lesson.steps.findIndex((s) => s.id === stepId);
   const back = stepHref(config, courseSlug, stepId);
+  // EARS-18 — the steps the lesson's entry test holds until it is submitted.
+  const held = lesson.signedIn
+    ? lesson.steps.flatMap((s, i) =>
+        s.state.status === "locked" && s.state.reason.kind === "entry-test" ? [i + 1] : [],
+      )
+    : [];
+  const entryLock =
+    current && current.state.status === "locked" && current.state.reason.kind === "entry-test"
+      ? current.state.reason
+      : null;
 
   return (
     <div className="bg-background pb-16 text-foreground">
@@ -150,7 +167,12 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
             <span className="font-semibold text-foreground">{C.lessonLabel(l.number)}</span>
           </nav>
           <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
-            {C.lessonEyebrow(l.number, l.stepCount, l.durationMin)}
+            {C.lessonEyebrow(
+              l.number,
+              l.stepCount,
+              l.durationMin,
+              lesson.steps.some((s) => s.test?.kind === "entry"),
+            )}
           </div>
           <h1 className="m-0 text-panel-headline font-extrabold leading-display">{l.title}</h1>
         </div>
@@ -217,12 +239,21 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                       tone === "closed" ? "text-muted-foreground" : "text-foreground",
                     )}
                   >
-                    {STEP_TYPE_LABEL[s.type]}
+                    {stepTypeLabel(s)}
                   </span>
                 </li>
               );
             })}
           </ol>
+          {held.length > 0 ? (
+            <p
+              data-testid="entry-lock-note"
+              className="m-0 mt-4 flex items-center gap-2 text-sm font-semibold leading-snug text-muted-foreground"
+            >
+              <LockIcon size={16} strokeWidth={2.5} />
+              <span>{E.lockNote(Math.min(...held), Math.max(...held))}</span>
+            </p>
+          ) : null}
         </div>
       </section>
 
@@ -236,6 +267,15 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
           ) : null}
           {!lesson.signedIn ? (
             <GuestGate href={registerHref(config, back)} lesson={lesson} />
+          ) : current && entryLock ? (
+            <EntryLockedStep
+              no={index + 1}
+              of={lesson.steps.length}
+              step={current}
+              entry={lesson.steps.find((s) => s.id === entryLock.stepId) ?? null}
+              entryNo={lesson.steps.findIndex((s) => s.id === entryLock.stepId) + 1}
+              href={stepHref(config, courseSlug, entryLock.stepId)}
+            />
           ) : !current || current.state.status === "locked" || !step ? (
             <Alert variant="info">
               {current && current.state.status === "locked"
@@ -256,6 +296,7 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                   onChanged={onChanged}
                   statusReason={l.statusReason}
                   steps={lesson.steps}
+                  stepId={stepId}
                   config={config}
                   courseSlug={courseSlug}
                 />
@@ -319,9 +360,85 @@ function GuestGate({ href, lesson }: { href: string; lesson: LearningLessonRead 
   );
 }
 
+function LockIcon({ size, strokeWidth }: { size: number; strokeWidth: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="square"
+      aria-hidden="true"
+      className="flex-none"
+    >
+      <rect x="5" y="11" width="14" height="9" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
+
+type LessonStep = LearningLessonRead["steps"][number];
+
+/**
+ * EARS-15 / EARS-18 — a step the entry test holds, opened directly: the
+ * reason, the entry test's facts and the way to it — no content of the step
+ * (`doctor-lesson.dc.html` `entryLockedView`).
+ */
+function EntryLockedStep({
+  no,
+  of,
+  step,
+  entry,
+  entryNo,
+  href,
+}: {
+  no: number;
+  of: number;
+  step: LessonStep;
+  entry: LessonStep | null;
+  entryNo: number;
+  href: string;
+}) {
+  return (
+    <article data-testid="entry-locked-step" className="border-2 border-border bg-card shadow-lg">
+      <header className="flex flex-col gap-2 border-b-2 border-border px-6 py-5">
+        <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
+          {C.stepKicker(no, of, step)}
+        </div>
+        <h2 className="m-0 text-xl font-extrabold leading-tight">{step.title}</h2>
+      </header>
+      <div className="flex flex-col gap-4 p-6">
+        <div className="flex flex-col items-start gap-4 border-2 border-hairline bg-muted p-6 text-foreground">
+          <span aria-hidden="true" className="inline-flex text-muted-foreground">
+            <LockIcon size={28} strokeWidth={2} />
+          </span>
+          <div className="text-lg font-extrabold leading-snug">{E.lockedTitle}</div>
+          {entry ? (
+            <p className="m-0 max-w-xl text-base leading-prose text-muted-foreground">
+              {E.lockedBody(entryNo, entry.test?.questionCount ?? 0, entry.durationMin)}
+            </p>
+          ) : null}
+          <Button asChild>
+            <NextLink href={href}>{E.toEntry}</NextLink>
+          </Button>
+        </div>
+      </div>
+      <footer className="flex flex-wrap items-center gap-4 border-t-2 border-border px-6 py-4">
+        <p className="m-0 min-w-0 flex-1 basis-64 text-caption font-semibold leading-prose text-muted-foreground">
+          {E.lockedRule}
+        </p>
+      </footer>
+    </article>
+  );
+}
+
 interface TestContext {
   /** The lesson's steps: a corrective step of this lesson is named in the result (EARS-19). */
   steps: LearningLessonRead["steps"];
+  /** The test step on screen: the entry test's result names the step after it (EARS-18). */
+  stepId: string;
   config: LearningHostConfig;
   courseSlug: string;
 }
@@ -338,7 +455,15 @@ function StepBody({
     case "download":
       return <DownloadBody step={step} body={step.body} onChanged={onChanged} />;
     case "test":
-      return <TestBody body={step.body} onChanged={onChanged} statusReason={statusReason} {...test} />;
+      return (
+        <TestBody
+          body={step.body}
+          durationMin={step.step.durationMin}
+          onChanged={onChanged}
+          statusReason={statusReason}
+          {...test}
+        />
+      );
   }
 }
 
@@ -590,12 +715,19 @@ function DownloadBody({
  */
 function TestBody({
   body,
+  durationMin,
   onChanged,
   statusReason,
   steps,
+  stepId,
   config,
   courseSlug,
-}: { body: Body<"test">; onChanged: OnChanged; statusReason: LearningStatusReason | undefined } & TestContext) {
+}: {
+  body: Body<"test">;
+  durationMin: number;
+  onChanged: OnChanged;
+  statusReason: LearningStatusReason | undefined;
+} & TestContext) {
   const hydrated = useHydrated();
   const [attempt, setAttempt] = useState<LearningAttempt | null>(null);
   const [answers, setAnswers] = useState<Record<string, LearningAnswerValue>>({});
@@ -641,6 +773,98 @@ function TestBody({
       setBusy(false);
     }
   };
+
+  const entry = body.kind === "entry";
+  // EARS-18 — the step after the entry test, which its result leads to.
+  const at = steps.findIndex((s) => s.id === stepId);
+  const next = at >= 0 ? (steps[at + 1] ?? null) : null;
+  const last = body.lastResult;
+
+  if (entry && (result || (!attempt && last))) {
+    const r = result?.result ?? null;
+    const passed = r ? r.passed : last!.passed;
+    const score = r ? r.score : last!.score;
+    const attemptsLeft = r ? r.attemptsLeft : body.attemptsLeft;
+    return (
+      <EntryTestResult
+        passed={passed}
+        scoreLine={E.scoreLine(score, r ? r.threshold : body.threshold)}
+        afterLine={E.after({
+          passed,
+          counts: body.counts,
+          next: next?.type ?? null,
+          attemptsLeft,
+          // «через N минут» is exact only right after the submission.
+          pauseMin: r && r.nextAt ? body.pauseMin : 0,
+        })}
+        next={next ? { href: stepHref(config, courseSlug, next.id), label: E.toNext(at + 2, next.type) } : null}
+        // A counting entry test not passed is taken again, its attempts allowing.
+        retry={
+          !passed && body.counts ? (
+            <Button variant="outline" disabled={!hydrated || busy || attemptsLeft === 0} onClick={() => void start()}>
+              {C.retryTest}
+            </Button>
+          ) : null
+        }
+        error={error ? <Alert variant="danger">{error}</Alert> : null}
+        list={
+          result ? (
+            <ResultList
+              questions={result.result.questions}
+              served={result.attempt.questions}
+              steps={steps}
+              config={config}
+              courseSlug={courseSlug}
+            />
+          ) : null
+        }
+      />
+    );
+  }
+
+  if (entry && !attempt) {
+    return (
+      <div className="flex flex-col gap-4" data-testid="entry-test-intro">
+        <p className="m-0 max-w-2xl text-lead leading-prose">{E.lead}</p>
+        {/* Below `sm` the three facts do not fit side by side (the canvas draws desktop only): label and value share a row. */}
+        <dl className="m-0 grid grid-cols-1 border-2 border-border bg-card sm:grid-cols-3">
+          {(
+            [
+              [E.questions, String(body.questionCount)],
+              [E.threshold, E.thresholdValue(body.threshold)],
+              [E.time, E.timeValue(durationMin)],
+            ] as const
+          ).map(([term, value], i) => (
+            <div
+              key={term}
+              className={cn(
+                "flex min-w-0 items-baseline justify-between gap-4 p-4 sm:block",
+                i > 0 && "border-t border-hairline sm:border-l sm:border-t-0",
+              )}
+            >
+              <dt className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-muted-foreground">{term}</dt>
+              <dd className="m-0 whitespace-nowrap text-xl font-extrabold tabular-nums sm:mt-1">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {body.counts ? (
+          <Alert variant="info">
+            <b>{E.countsTitle}</b>
+            <br />
+            {E.countsBody(body.threshold, body.attempts, body.pauseMin)}
+          </Alert>
+        ) : (
+          <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">{E.notCounts}</p>
+        )}
+        {error ? <Alert variant="danger">{error}</Alert> : null}
+        <div>
+          <Button disabled={!hydrated || busy || body.attemptsLeft === 0} onClick={() => void start()}>
+            {E.start}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (result) {
     const r = result.result;
@@ -722,5 +946,54 @@ function TestBody({
         else void submit(all);
       }}
     />
+  );
+}
+
+/** EARS-18 — the submitted entry test: its result and the open lesson (`doctor-lesson.dc.html` `entryResult`). */
+function EntryTestResult({
+  passed,
+  scoreLine,
+  afterLine,
+  next,
+  retry,
+  error,
+  list,
+}: {
+  passed: boolean;
+  scoreLine: string;
+  afterLine: string;
+  next: { href: string; label: string } | null;
+  retry: ReactNode;
+  error: ReactNode;
+  list: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-4" data-testid="entry-test-result">
+      {passed ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-2 border-success bg-success-tint px-6 py-4">
+          <Badge variant="success">{E.passedBadge}</Badge>
+          <span className="min-w-0 flex-1 basis-48 text-base font-extrabold">{scoreLine}</span>
+        </div>
+      ) : (
+        <Alert variant="info">
+          <b>{scoreLine}</b>
+          <br />
+          {E.failedBody}
+        </Alert>
+      )}
+      <p className="m-0 text-sm font-semibold leading-prose text-muted-foreground">{afterLine}</p>
+      {error}
+      {next || retry ? (
+        <div className="flex flex-wrap gap-3">
+          {next ? (
+            <Button asChild>
+              <NextLink href={next.href}>{next.label}</NextLink>
+            </Button>
+          ) : null}
+          {retry}
+        </div>
+      ) : null}
+      {list}
+    </div>
   );
 }

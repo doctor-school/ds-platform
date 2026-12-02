@@ -8,7 +8,11 @@ import {
   type LearningSettingValues,
 } from "@ds/schemas";
 import { conditionType } from "../catalog/condition-types.js";
-import { elementType, isExitTest } from "../catalog/element-types.js";
+import {
+  elementType,
+  isEntryTest,
+  isExitTest,
+} from "../catalog/element-types.js";
 import type { LearningItemKind } from "../evaluator/context.js";
 import type { LearningLessonModel } from "../model.js";
 import type { LearningLayers } from "./resolver.js";
@@ -291,9 +295,10 @@ export function publishRequirements(
       message: "the rules require an exit test",
     });
   }
-  if (layers.value("test.entryRequired", path)) {
-    // The entry test step lands with #4014; until then a lesson whose rules
-    // require one cannot be whole.
+  if (
+    layers.value("test.entryRequired", path) &&
+    !lesson.steps.some(isEntryTest)
+  ) {
     issues.push({
       path: "entryTest",
       message: "the rules require an entry test",

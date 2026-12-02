@@ -289,10 +289,10 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
   });
 
   it("EARS-14: the question count is declined and a small file reads in КБ", () => {
-    const kickers = (test: { questionCount: number; threshold: number }, file = { format: "PDF", sizeBytes: 1_258_291 }) => {
+    const kickers = (facts: { questionCount: number; threshold: number }, file = { format: "PDF", sizeBytes: 1_258_291 }) => {
       const path = coursePath();
       path.modules[0]!.lessons[1]!.steps[1]!.file = file;
-      path.modules[0]!.lessons[2]!.steps[0]!.test = test;
+      path.modules[0]!.lessons[2]!.steps[0]!.test = { kind: "exit", ...facts };
       const nodes = buildPathView(path).sections[0]!.nodes;
       return [ID.s3, ID.s4].map((id) => nodes.find((n) => n.id === id)!.kicker);
     };

@@ -71,6 +71,7 @@ const lesson = () =>
   });
 
 const RESULT: LearningAttemptResult = {
+  blind: false,
   questions: [
     { questionId: Q.choice, format: "choice", right: true, answer: { optionId: O.c1 }, correctAnswer: { optionId: O.c1 }, explanation: "Лахман чувствительнее при остром разрыве.", correctiveStepId: null, image: null },
     { questionId: Q.multi, format: "multi", right: false, answer: { optionIds: [O.m1] }, correctAnswer: { optionIds: [O.m1, O.m3] }, explanation: null, correctiveStepId: ID.s2, image: null },

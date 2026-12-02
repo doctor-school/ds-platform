@@ -1083,8 +1083,15 @@ export class LearningDoctorService {
         id: attempt.testId,
       });
       const usage = await this.attemptUsage(tx, personId, attempt.testId, e);
+      // EARS-19 — an entry test that does not count toward the lesson is
+      // blind: the doctor sees the score only, so no per-question verdict,
+      // answer, correct answer, explanation or corrective step is returned.
+      // The stored fact above keeps the answers and the score either way.
+      const step = e.evaluator.index.steps.get(attempt.testId)!.step;
+      const blind = isEntryTest(step) && !entryTestCounts(step, e.evaluator);
       return {
-        questions: graded,
+        blind,
+        questions: blind ? [] : graded,
         score,
         threshold,
         passed: score >= threshold,

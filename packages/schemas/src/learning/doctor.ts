@@ -534,7 +534,13 @@ export type LearningAttemptResultQuestion = z.infer<
 >;
 
 export const LearningAttemptResultSchema = z.strictObject({
-  /** EARS-19 — every asked question, in the order served. */
+  /**
+   * EARS-19 — true for an entry test that does not count toward the lesson:
+   * its result is the score only, so `questions` is empty and no verdict,
+   * correct answer, explanation or corrective step leaves the server.
+   */
+  blind: z.boolean(),
+  /** EARS-19 — every asked question, in the order served; empty WHILE `blind`. */
   questions: z.array(LearningAttemptResultQuestionSchema),
   score: z.number().int().min(0).max(100),
   threshold: z.number().int(),

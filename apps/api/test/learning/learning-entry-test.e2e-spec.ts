@@ -26,6 +26,14 @@ type Attempt = {
   attemptId: string;
   questions: { id: string; options?: { id: string }[] }[];
 };
+type AttemptResult = {
+  blind: boolean;
+  questions: Record<string, unknown>[];
+  score: number;
+  threshold: number;
+  passed: boolean;
+  attemptsLeft: number | null;
+};
 type TestQuestion = { id: string; options: { id: string; correct: boolean }[] };
 type StepNode = {
   id: string;
@@ -189,7 +197,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         headers,
       );
       expect(attempt.status, JSON.stringify(attempt.body)).toBe(201);
-      const result = await call<{ passed: boolean } & Problem>(
+      const result = await call<AttemptResult & Problem>(
         h,
         "POST",
         `/me/learning/attempts/${attempt.body.attemptId}/submit`,
@@ -198,6 +206,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(result.status, JSON.stringify(result.body)).toBe(200);
       expect(result.body.passed).toBe(right);
+      return result.body;
     };
 
     it("EARS-4/28: an entry test is written and read back as `kind: entry`; a second one in the lesson is refused and nothing is written", async () => {
@@ -313,6 +322,48 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const passed = await stepsOf(c, d.headers);
       expect(passed.byId[entryId]).toEqual({ status: "done" });
       expect(passed.lesson.state.status).toBe("done");
+    });
+
+    it("024 EARS-19: a non-counting entry test's result is blind — questions empty, blind true, score present", async () => {
+      const { entryId, entryQuestions } = await entryCourse({
+        "test.entryRequired": true,
+      });
+      const d = await doctor(h);
+      const result = await takeTest(d.headers, entryId, entryQuestions, false);
+      expect(result.blind).toBe(true);
+      expect(result.questions).toEqual([]);
+      expect(result.score).toBe(0);
+      expect(result.threshold).toEqual(expect.any(Number));
+      expect(result).toHaveProperty("attemptsLeft");
+      // No per-question verdict, answer, correct answer, explanation or
+      // corrective step leaves the server for a blind result.
+      const raw = JSON.stringify(result);
+      for (const key of [
+        "right",
+        "correctAnswer",
+        "explanation",
+        "correctiveStepId",
+      ])
+        expect(raw).not.toContain(`"${key}"`);
+    });
+
+    it("024 EARS-19: a counting entry test's result still carries every question with its verdict, correct answer and explanation", async () => {
+      const { entryId, entryQuestions } = await entryCourse({
+        "test.entryRequired": true,
+        "test.entryCounts": true,
+      });
+      const d = await doctor(h);
+      const result = await takeTest(d.headers, entryId, entryQuestions, true);
+      expect(result.blind).toBe(false);
+      expect(result.score).toBe(100);
+      expect(result.questions).toHaveLength(entryQuestions.length);
+      for (const q of result.questions)
+        expect(q).toMatchObject({
+          right: true,
+          correctAnswer: expect.any(Object),
+          explanation: null,
+          correctiveStepId: null,
+        });
     });
   },
 );

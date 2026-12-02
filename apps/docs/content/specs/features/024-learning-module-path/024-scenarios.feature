@@ -82,6 +82,13 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And lesson 1 is not done on the path
     And feature 025 has received no fact for lesson 1
 
+  @EARS-19 @rule @proof:api
+  Scenario: An entry test that does not count toward the lesson returns the score only
+    Given a lesson opens with an entry test that the rules require but do not count
+    When a doctor submits the entry test
+    Then the result carries the score and is marked blind
+    And the result carries no question, no verdict, no correct answer, no explanation and no corrective step
+
   @EARS-33 @EARS-18 @rule
   Scenario Outline: A question is right only as a whole, by its format
     Given a doctor has started an attempt of a test with one <format> question

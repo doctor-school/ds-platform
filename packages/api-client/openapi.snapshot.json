@@ -5140,6 +5140,9 @@
               }
             ]
           },
+          "blind": {
+            "type": "boolean"
+          },
           "changed": {
             "items": {
               "additionalProperties": false,
@@ -5373,6 +5376,7 @@
           }
         },
         "required": [
+          "blind",
           "questions",
           "score",
           "threshold",

@@ -4918,6 +4918,7 @@ export interface components {
         };
         LearningAttemptResultDto: {
             attemptsLeft: number | null;
+            blind: boolean;
             changed: {
                 /** Format: uuid */
                 itemId: string;

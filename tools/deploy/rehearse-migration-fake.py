@@ -58,6 +58,10 @@ if args[:2] == ["ps", "-aq"]:
     out("".join(i + "\n" for i in sc.get("leftovers", [])))
 if args[0] == "rm":
     out("")
+if args[0] == "inspect" and args[-1] == "ds-data-prod-repo2-tunnel-1":
+    # #4413: repo2's tunnel container ("tunnelRunning": false = stopped, null = absent).
+    running = sc.get("tunnelRunning", True)
+    out("" if running is None else ("true\n" if running else "false\n"), 1 if running is None else 0)
 if args[0] == "inspect":
     exited = sc.get("copyExits")
     if "{{.State.Running}}" in args:
@@ -69,11 +73,17 @@ if args[0] == "inspect":
 if args[0] == "logs":
     out("", 0, "" if sc.get("noReplay") else 'LOG:  restored log file "%s" from archive\n' % SEG)
 if args[:2] == ["compose", "exec"]:
+    if args[-2] == "cat":
+        # #4413: the sidecar's derived offsite config ("offsite": {"<n>": text}).
+        n = re.search(r"/repo([0-9])/pgbackrest\.conf$", args[-1]).group(1)
+        text = sc.get("offsite", {}).get(n)
+        out(text or "", 0 if text is not None else 1, "" if text is not None else "cat: no such file\n")
     if "pgbackrest" in args and "info" in args:
         out(json.dumps([{"name": "ds", "backup": [
             {"label": "20261101-000000F", "timestamp": {"start": 1793000000, "stop": 1793000100},
              "info": {"size": 100}},
             {"label": "20261105-000000F_20261105-090000I", "timestamp": {"start": 1793350000, "stop": 1793350023},
+             "archive": {"start": "000000010000000A00000040", "stop": "000000010000000A00000041"},
              "info": {"size": sc.get("dbSize", 1024 * 1024 * 1024)}}]}]))
     if "pgbackrest" in args and "check" in args:
         if sc.get("checkRc"):

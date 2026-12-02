@@ -408,6 +408,8 @@ jobs:
     timeout-minutes: 45
     env:
       DATABASE_URL: postgres://ds:ds@localhost:5432/ds_test
+      # A1 `read-sql` leg of apps/api/test/db/agent-ro.e2e-spec.ts (#4401).
+      AGENT_RO_SOCKET_DIR: /tmp/ds-pgsocket
       IDP_ISSUER: http://localhost:9080
       IDP_REDIRECT_URI: http://localhost:3000/auth/callback
       # The three `auth/zitadel-*` suites read the delivered code back out of the
@@ -437,12 +439,16 @@ jobs:
       # `--network host` (not `-p 5432:5432`), as in `admin-e2e`: the IdP
       # container reaches Postgres at `localhost:5432` only when both share the
       # runner's network namespace.
+      # Release-pipeline spec A1 (#4401): the socket directory on the runner, as the
+      # `pgsocket` volume is on ds-data-prod — `read-sql` connects through it.
       - name: Start Postgres
         run: |
+          mkdir -p "$AGENT_RO_SOCKET_DIR"
           docker run -d --name ds-postgres --network host \
             -e POSTGRES_USER=ds \
             -e POSTGRES_PASSWORD=ds \
             -e POSTGRES_DB=ds_test \
+            -v "$AGENT_RO_SOCKET_DIR:/var/run/postgresql" \
             ds-platform/postgres:pg17-partman
       - name: Wait for Postgres to be ready
         run: |
@@ -887,6 +893,18 @@ jobs:
             echo "waiting for the generator read-back ($i/30, live $live)..."; sleep 2
           done
           echo "the VERIFY_EMAIL_CODE expiry never read back as ${VERIFY_EMAIL_CODE_TTL_S}s" >&2; exit 1
+
+      # Release-pipeline spec A1 (#4400): this cluster is a box cluster for
+      # `test/db/agent-ro.e2e-spec.ts` — Zitadel created its `zitadel` database
+      # above and the migrations created `agent_ro`, so the box's own boundary
+      # file runs here as the data-prod converge runs it (NOLOGIN: no activation
+      # marker; the spec grants LOGIN itself where it needs it).
+      - name: Apply the agent_ro boundary SQL of ds-data-prod
+        run: |
+          set -euo pipefail
+          test "$(docker exec ds-postgres psql -U ds -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname = 'zitadel'")" = 1
+          sed 's/@LOGIN@/NOLOGIN/g' infra/deploy/compose/data-prod/pg-boundary/agent-ro-boundary.sql |
+            docker exec -i ds-postgres psql -U ds -d ds_test -v ON_ERROR_STOP=1 -qAt
 
       # The JSON reporter runs ALONGSIDE the default one: the log stays readable
       # and `assert-e2e-ran` gets a machine-readable record of what actually ran.

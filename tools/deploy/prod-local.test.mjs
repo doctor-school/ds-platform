@@ -949,7 +949,7 @@ test("4330: the case-key converge generates the pair root-side once (key 0600, c
 });
 
 test("3646: the release probe does not require the read verbs, so a box from before them takes the release that installs them", () => {
-  assert.deepEqual(DATA_READ_VERBS, ["read-schema", "read-observe", "read-case", "rehearse", "rehearse-restore", "rehearsal-status", "recovery-bundle", "recovery-check", "recovery-put", "recovery-latest", "read-host-state", "read-secret-journal"]);
+  assert.deepEqual(DATA_READ_VERBS, ["read-schema", "read-observe", "read-case", "read-sql", "rehearse", "rehearse-restore", "rehearsal-status", "recovery-bundle", "recovery-check", "recovery-put", "recovery-latest", "read-host-state", "read-secret-journal", "repo2-tunnel-drill"]);
   for (const verb of DATA_READ_VERBS) assert.ok(!DATA_VERBS.includes(verb), verb);
   assert.equal(servesDataVerbs(JSON.stringify({ role: "data", verbs: DATA_VERBS })), true);
 });

@@ -34,8 +34,9 @@ and the [`run-prod-deploy` skill](../skills/run-prod-deploy/SKILL.md).
   (release pipeline spec §5 «Prod read verbs.» `case`; ADR-0011 channel #12).
   A figure or a row from a decrypted answer never goes into a commit, Issue, PR
   or other public place. A free read-only `SELECT` over the `agent_ro` schema
-  (`pnpm prod:sql`, release pipeline spec amendment A1; ADR-0011 A1) is planned
-  and stays inactive on prod until the RKN-notice gate #4336 closes.
+  is `pnpm prod:sql` (§4 «Free read-only query»; release pipeline spec amendment
+  A1; ADR-0011 A1); it stays inactive on prod until the RKN-notice gate #4336
+  closes.
 - **Break-glass keys** (user `breakglass`) are held offline by the owner. A
   break-glass session is the owner's action, never the lead agent's.
 - **The read path is the monitoring box `mon-prod-tw`** (operator ssh alias
@@ -183,6 +184,53 @@ refused reference or entry name, exit 3 a missing case key.
 - **Real persons wait for #4336.** Until the owner confirms the RKN
   cross-border notification there, `case` runs only on a synthetic test account.
 
+### Free read-only query
+
+One `SELECT` of the lead's over the views of the schema `agent_ro` of `ds_prod`
+(release pipeline spec amendment A1; ADR-0011 A1 channel #12), run on
+ds-data-prod as the role `agent_ro`. The views carry internal ids, enums,
+timestamps, numbers, masked networks and text shapes only
+(`packages/db/src/agent-ro/manifest.ts`); a person is reached by internal user
+id, which `pnpm prod:case person-exists` resolves from an email or a phone.
+
+```sh
+pnpm prod:sql query.sql            # or: the query on its prompt / stdin, ended by EOF
+```
+
+`pnpm prod:sql [<file>]` reads the query from the file, the prompt or stdin,
+never argv, encrypts `{"query"}` to `infra/deploy/keys/prod-case-box.pem` (the
+case certificate), dispatches `prod-observe.yml -f verb=sql`, waits for that
+run and prints the decrypted answer — a header, the `name:type` column line and
+one tab-separated line per row (`pnpm prod:read <run-id>` prints it again). The
+answer holds at most 1000 rows and 1 MiB of rows; a cut answer says
+`TRUNCATED`. The statement runs read-only with a 10 s statement timeout, inside
+a 20 s wall clock.
+
+Exit 2 is an input refusal with one fixed reason: an email-, phone- or
+code-shaped literal in the query (`'+7…'`, `'123456'`; checked on both boxes
+before any connection — resolve a contact with `case` instead) or a query over
+4 KiB. A database-side outcome is printed from the decrypted answer only, never
+in the job log, and `pnpm prod:sql` exits 1 on it: `refused — the database
+refused the query (SQLSTATE <code>)` — `42501` a relation outside `agent_ro` or a row lock,
+`42601` a syntax error, a second statement or a psql meta-command (there is no
+psql on this path), `0A000` a data-modifying CTE, `25006` / `25001` a write in
+the read-only transaction; `timed-out — the read timed out` (the statement
+timeout or the wall clock); `failed — the read failed (SQLSTATE <code>)`. The
+server's message is never returned (it may echo a value): fix the query from the
+SQLSTATE. Exit 3 `the agent_ro read is not active on this box` means
+ds-data-prod has no activation marker `/etc/ds-platform/agent-ro-active` (A1
+«Activation order»).
+
+- **Accounting.** Every read that passed the shape checks writes one root-owned
+  journal line on ds-api-prod under the tag `ds-read-sql`:
+  `run=<id> rows=<n> truncated=<bool> outcome=<answered|refused|timed-out|failed> exit=<rc> query="<the query, JSON-quoted>"`,
+  shipped to Loki; Postgres names the connection `agent_ro:<run-id>`
+  (`application_name`). Query:
+  `{host="api-prod", source="journald"} |~ "^run=[0-9]+ rows="`.
+- **Real persons wait for #4336.** Until then the marker is absent on prod and
+  `sql` refuses; the dev stand runs the data verb `read-sql` against its own
+  database.
+
 ### Provider log
 
 The Timeweb API keeps a per-server action log:
@@ -246,10 +294,10 @@ future. The lead agent drafts the ticket text; it does not contact the provider.
   is read through the prod read path (§1: `prod-observe.yml` `schema`, then
   `pnpm prod:schema-drift`), counts through named aggregate `observe` entries,
   and one person's masked trail for a support case through the named `case`
-  entries (`pnpm prod:case`, §1). A data question no named entry answers needs a
-  new entry by a reviewed PR, an owner break-glass session or an API/admin
-  surface — until the `sql` verb over the `agent_ro` schema (release pipeline
-  spec amendment A1) is active on prod.
+  entries (`pnpm prod:case`, §1). Any other data question is one read-only
+  `SELECT` over the `agent_ro` views (`pnpm prod:sql`, §4 «Free read-only
+  query») once that verb is active on prod; a column no view carries needs a
+  reviewed PR that adds it to the views and the manifest together.
 - **Container state directly.** There is no `docker ps`; state is inferred. A red
   `/v1/health` + Caddy `connection refused` + recent api log lines = a live
   process with no listener (the container is up, the server never bound).

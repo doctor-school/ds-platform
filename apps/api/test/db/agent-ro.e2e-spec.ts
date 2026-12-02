@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -17,8 +18,8 @@ import { checkAll, type Manifest } from "./agent-ro-checks.js";
 // manifest and the role `agent_ro`, against the fixture database the global
 // setup migrated. The committed migration + manifest must produce no violation;
 // every A1 violation class is then injected inside a transaction that is always
-// rolled back, and must be caught. The `read-sql` end-to-end leg of A1 belongs
-// to the `sql` verb (#4401).
+// rolled back, and must be caught. The second suite is A1's `read-sql` leg
+// (#4401).
 const MIGRATION = readFileSync(
   resolve(__dirname, "../../drizzle/0082_agent_ro_read_schema.sql"),
   "utf8",
@@ -78,17 +79,27 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     });
 
-    it("creates agent_ro NOLOGIN; the migration re-applies cleanly where the role already exists", async () => {
+    it("creates agent_ro NOLOGIN; the migration re-applies cleanly where the role already exists and never touches LOGIN", async () => {
+      expect(MIGRATION).toMatch(/CREATE ROLE agent_ro NOLOGIN;/);
       await inRollback(async (c) => {
-        const { rows } = await c.query<{ rolcanlogin: boolean }>(
-          `SELECT rolcanlogin FROM pg_roles WHERE rolname = 'agent_ro'`,
-        );
-        expect(rows).toEqual([{ rolcanlogin: false }]);
-        // A prod-shaped cluster: role, schema and views already exist.
-        for (const stmt of MIGRATION.split("--> statement-breakpoint")) {
-          if (stmt.trim()) await c.query(stmt);
+        const canLogin = async () =>
+          (
+            await c.query<{ rolcanlogin: boolean }>(
+              `SELECT rolcanlogin FROM pg_roles WHERE rolname = 'agent_ro'`,
+            )
+          ).rows;
+        // LOGIN is per-box converge state (A1 «Activation order», #4400): the
+        // dev stand's `dev:up` sets it, a box without the marker clears it. A
+        // prod-shaped cluster — role, schema and views already exist — in both
+        // states keeps it across a re-applied migration.
+        for (const login of [false, true]) {
+          await c.query(`ALTER ROLE agent_ro ${login ? "LOGIN" : "NOLOGIN"}`);
+          for (const stmt of MIGRATION.split("--> statement-breakpoint")) {
+            if (stmt.trim()) await c.query(stmt);
+          }
+          expect(await canLogin()).toEqual([{ rolcanlogin: login }]);
+          expect(await violations(c)).toEqual([]);
         }
-        expect(await violations(c)).toEqual([]);
       });
     });
 
@@ -328,6 +339,19 @@ describe.skipIf(!process.env.DATABASE_URL)(
         });
       });
 
+      // Only where a zitadel database exists: the dev stand, and the api-e2e CI
+      // cluster, where Zitadel creates it and the job applies agent-ro-boundary.sql.
+      it("CONNECT on zitadel through PUBLIC (the boundary revoke undone)", async () => {
+        await inRollback(async (c) => {
+          const { rowCount } = await c.query(
+            `SELECT 1 FROM pg_database WHERE datname = 'zitadel'`,
+          );
+          if (!rowCount) return;
+          await c.query(`GRANT CONNECT ON DATABASE zitadel TO PUBLIC`);
+          expectKind(await violations(c), "database-privilege");
+        });
+      });
+
       it("a SECURITY DEFINER function callable through PUBLIC", async () => {
         await inRollback(async (c) => {
           await c.query(
@@ -415,5 +439,180 @@ describe.skipIf(!process.env.DATABASE_URL)(
         });
       });
     });
+  },
+);
+
+// Release-pipeline spec A1 «CI test», last sentence (#4401): `read-sql` end to end
+// as `agent_ro` against the migrated fixture database — the data box's READ_SQL_PY,
+// taken verbatim from infra/deploy/bin/ds-deploy-entrypoint, connects over the
+// fixture container's local socket (ci.yml mounts its socket directory at
+// AGENT_RO_SOCKET_DIR) exactly as on ds-data-prod. The fixture grants LOGIN for
+// this suite only (on a box it is the activation marker's converge state).
+const ENTRYPOINT = resolve(
+  __dirname,
+  "../../../../infra/deploy/bin/ds-deploy-entrypoint",
+);
+const SOCKET_DIR = process.env.AGENT_RO_SOCKET_DIR;
+
+type ReadSql =
+  | {
+      ok: {
+        verb: string;
+        columns: { name: string; type: string }[];
+        rows: unknown[][];
+        rowCount: number;
+        truncated: boolean;
+        outcome: string;
+        reason?: string;
+        sqlstate?: string | null;
+      };
+    }
+  | { stop: [number, string] };
+
+/** READ_SQL_PY's check and serve() for `query`, as `read-sql` runs them. */
+function readSql(query: string, database: string): ReadSql {
+  const text = readFileSync(ENTRYPOINT, "utf8").replace(/\r\n/g, "\n");
+  const body = text.match(
+    /\nread -r -d '' READ_SQL_PY <<'PY' \|\| true\n([\s\S]*?)\nPY\n/,
+  );
+  if (!body) throw new Error("the entrypoint defines READ_SQL_PY");
+  const code = [
+    "import json, sys, types",
+    "m = types.ModuleType('read_sql')",
+    "exec(compile(sys.argv[1], 'read_sql', 'exec'), m.__dict__)",
+    "try:",
+    "    q = m.check_query(sys.stdin.buffer.read())",
+    "    print(json.dumps({'ok': m.serve(sys.argv[2], sys.argv[3], '4401', q)}))",
+    "except m.Stop as e:",
+    "    print(json.dumps({'stop': [e.code, e.reason]}))",
+  ].join("\n");
+  const r = spawnSync(
+    "python3",
+    [
+      "-I",
+      "-X",
+      "utf8",
+      "-c",
+      code,
+      body[1],
+      `${SOCKET_DIR}/.s.PGSQL.5432`,
+      database,
+    ],
+    { input: query, encoding: "utf8" },
+  );
+  if (r.status !== 0) throw new Error(`python3: ${r.stderr}`);
+  return JSON.parse(r.stdout) as ReadSql;
+}
+
+describe.skipIf(!process.env.DATABASE_URL || !SOCKET_DIR)(
+  "agent_ro read-sql — spec A1 (e2e)",
+  () => {
+    let pool: pg.Pool;
+    let database: string;
+
+    beforeAll(async () => {
+      pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+      database = (
+        await pool.query<{ db: string }>(`SELECT current_database() AS db`)
+      ).rows[0]!.db;
+      await pool.query(`ALTER ROLE agent_ro LOGIN`);
+    });
+
+    afterAll(async () => {
+      await pool.query(`ALTER ROLE agent_ro NOLOGIN`);
+      await pool.end();
+    });
+
+    // A database-side outcome is an answer (encrypted by the api box), never a plaintext
+    // refusal: it depends on the data (spec §4).
+    const refused = (query: string, state: string) =>
+      expect(readSql(query, database)).toMatchObject({
+        ok: {
+          verb: "sql",
+          outcome: "refused",
+          reason: `the database refused the query (SQLSTATE ${state})`,
+          sqlstate: state,
+          rows: [],
+          rowCount: 0,
+        },
+      });
+
+    it("a declared view answers, as agent_ro, with its columns' names and types", () => {
+      const got = readSql(
+        "SELECT count(*) AS n, current_user::text AS who FROM agent_ro.users",
+        database,
+      );
+      expect(got).toMatchObject({
+        ok: {
+          verb: "sql",
+          columns: [
+            { name: "n", type: "bigint" },
+            { name: "who", type: "text" },
+          ],
+          rowCount: 1,
+          truncated: false,
+        },
+      });
+      if ("ok" in got) expect(got.ok.rows[0]![1]).toBe("agent_ro");
+    });
+
+    it("a source table outside agent_ro is refused by the database", () => {
+      refused("SELECT id FROM public.users", "42501");
+    });
+
+    it("a second statement is refused by the protocol; a psql meta-command is SQL text the server refuses", () => {
+      refused("SELECT 1; SELECT 2", "42601");
+      refused("SELECT 1) q; SELECT * FROM (SELECT 2", "42601");
+      refused("\\! id", "42601");
+      refused("SELECT 1 \\g /tmp/agent-ro-meta", "42601");
+    });
+
+    it("a write is refused: no subquery write, no nested data-modifying CTE, no read-write switch", () => {
+      refused("DELETE FROM agent_ro.users", "42601");
+      refused(
+        "WITH d AS (DELETE FROM agent_ro.users RETURNING 1) SELECT * FROM d",
+        "0A000",
+      );
+      refused(
+        "SELECT set_config('transaction_read_only', 'off', false)",
+        "25001",
+      );
+    });
+
+    it("contact- and code-shaped literals are refused before any connection", () => {
+      for (const [query, kind] of [
+        ["SELECT 1 WHERE 'doctor@example.test' = ''", "an email"],
+        ["SELECT '+79990001122'", "a phone"],
+        ["SELECT '482913'", "a code"],
+      ] as const)
+        expect(readSql(query, database)).toEqual({
+          stop: [2, `the query carries ${kind}-shaped literal`],
+        });
+    });
+
+    it("the row and byte ceilings cut the answer with truncated:true", () => {
+      const rows = readSql(
+        "SELECT g FROM generate_series(1, 5000) g",
+        database,
+      );
+      expect(rows).toMatchObject({ ok: { rowCount: 1000, truncated: true } });
+      const bytes = readSql(
+        "SELECT repeat('x', 4000) AS pad FROM generate_series(1, 400) g",
+        database,
+      );
+      expect(bytes).toMatchObject({ ok: { truncated: true } });
+      if ("ok" in bytes) expect(bytes.ok.rowCount).toBeLessThan(400);
+    });
+
+    it("the statement timeout answers the timed-out outcome inside the answer", () => {
+      expect(readSql("SELECT pg_sleep(15)", database)).toMatchObject({
+        ok: {
+          outcome: "timed-out",
+          reason: "the read timed out",
+          sqlstate: "57014",
+          rows: [],
+        },
+      });
+    }, 30_000);
   },
 );

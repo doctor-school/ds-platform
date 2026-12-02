@@ -26,6 +26,10 @@ The minimal operator/director tooling that makes the other three features possib
 - **US-4** — As a **director**, I open the live room when the broadcast starts and close it when it ends, and those two actions are what admit viewers and bound the presence capture.
 - **US-5** — As an **operator**, I move the event through its lifecycle — publish it, and after the broadcast see it through `ended` to `archived` — with the system offering only the transitions that make sense from the current state. _(Amended 2026-09-02: `archived` is renamed `hidden` — status «Скрыто», command «Скрыть», meaning unchanged; an archival эфир held before the platform existed runs its own two-state lifecycle. See [`007-requirements-en.md`](./007-requirements-en.md) → Amendment — 2026-09-02.)_
 
+- **US-6** — As an **operator**, when an event will not take place I cancel it with a reason for our records and, if I want, a sentence for viewers, so doctors see honestly that it is cancelled and the registrants are told. _(Added 2026-12-01, [#4412](https://github.com/doctor-school/ds-platform/issues/4412): owner decisions 2 and 3.)_
+- **US-7** — As an **operator**, when only the date changes I move the same event to the new date — registrations and link stay — and the registrants get a letter with the new date. _(Added 2026-12-01, [#4412](https://github.com/doctor-school/ds-platform/issues/4412): owner decision 1.)_
+- **US-8** — As an **operator**, I start a new event as a copy of an existing one instead of re-entering it, and when the source was cancelled I can mark the copy as its replacement. _(Added 2026-12-01, [#4412](https://github.com/doctor-school/ds-platform/issues/4412).)_
+
 ## Flows
 
 **Happy path — the full arc of one webinar (US-1 → US-5):**

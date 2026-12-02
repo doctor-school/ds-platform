@@ -32,12 +32,16 @@ export const READ_VERBS = [
   // «Prod read verbs.» → `case <name>`, `case-recipient`).
   "case",
   "case-recipient",
+  // #4401: one free read-only SELECT over the schema agent_ro (spec A1 «Verb contract»).
+  "sql",
   "rehearse",
   "rehearse-restore",
   "rehearsal-status",
   "release-journal",
   // #4144: both prod boxes' host state (spec §5 «Prod read verbs.» → `host-state`).
   "host-state",
+  // #4413: repo2's tunnel drop drill (spec §5 «Prod read verbs.» → `repo2-tunnel-drill`).
+  "repo2-tunnel-drill",
 ];
 /** #3648: the verbs whose answer carries a rehearsal state word. */
 export const REHEARSAL_VERBS = [
@@ -57,6 +61,10 @@ export const READ_REASONS = [
   "copy exited before promotion",
   "copy did not promote in time",
   "archive check failed",
+  "the offsite repo is off",
+  "the repo2 tunnel is down",
+  "repo2 is not reachable",
+  "a repo2 backup is running",
   "the read failed",
 ];
 export const BOX_TAG = "ds-read-entrypoint";
@@ -75,6 +83,10 @@ export const REHEARSAL_STATES = [
   "failed",
   "absent",
 ];
+/** #4413: the repositories `rehearse-restore` reads — 1 (the default) or an offsite repo alone. */
+export const RESTORE_REPOS = ["1", "2", "3"];
+/** #4413: the verdict words of `repo2-tunnel-drill`, its one plaintext (ds-read-entrypoint DRILL_VERDICT_RE). */
+export const DRILL_VERDICTS = ["PASS", "FAIL"];
 /** The rehearsal's runtime cap (spec «Durable unit.» RuntimeMaxSec=900): the poll's bound. */
 export const REHEARSAL_POLL_CAP_SEC = 900;
 
@@ -87,6 +99,10 @@ export const CASE_CERT_PATH = "infra/deploy/keys/prod-case-box.pem";
 export const WORKFLOW = "prod-observe.yml";
 /** The ciphertext cap of a `case` reference (ds-read-entrypoint MAX_CASE_CIPHERTEXT_BYTES). */
 export const MAX_CASE_CIPHERTEXT_BYTES = 4096;
+/** #4401: the ciphertext cap of a `sql` query (ds-read-entrypoint MAX_SQL_CIPHERTEXT_BYTES). */
+export const MAX_SQL_CIPHERTEXT_BYTES = 8192;
+/** #4401: the query text cap of `sql` (the data entrypoint's READ_SQL_PY MAX_QUERY_BYTES). */
+export const MAX_SQL_QUERY_BYTES = 4096;
 /** The reference patterns of `case` (ds-read-entrypoint CASE_REFERENCE_PY, pinned by the test). */
 export const CASE_REF_PATTERNS = Object.freeze({
   email: /^[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+$/,
@@ -104,10 +120,14 @@ export const artifactName = (runId) => `prod-read-${runId}`;
  * again; this keeps a malformed dispatch from ever reaching the key.
  * @returns {{ok: true, command: string, stdin: string|null} | {ok: false, error: string}}
  */
-export function checkInputs({ verb = "", name = "", params = "", sha = "", runId = "" }) {
+export function checkInputs({ verb = "", name = "", params = "", sha = "", runId = "", repo = "" }) {
   const fail = (error) => ({ ok: false, error });
   if (!READ_VERBS.includes(verb))
     return fail(`verb must be one of ${READ_VERBS.join(", ")}`);
+  // #4413: only `rehearse-restore` takes a repository; empty is repo1.
+  if (repo !== "" && verb !== "rehearse-restore") return fail(`${verb} takes no repo`);
+  if (repo !== "" && !RESTORE_REPOS.includes(repo))
+    return fail(`repo must be one of ${RESTORE_REPOS.join(", ")}`);
   // #4330: `case` takes the base64 CMS ciphertext of the person reference — never the
   // reference — and names the run for the box's ds-read-case journal line.
   if (verb === "case") {
@@ -123,6 +143,21 @@ export function checkInputs({ verb = "", name = "", params = "", sha = "", runId
       return fail(`the case ciphertext exceeds ${MAX_CASE_CIPHERTEXT_BYTES} bytes`);
     if (!isCiphertext(der)) return fail("case params is not a DER CMS ciphertext");
     return { ok: true, command: `case ${name} ${runId}`, stdin: der };
+  }
+  // #4401: `sql` takes the base64 CMS ciphertext of {"query"} — never the query — and
+  // names the run for the box's ds-read-sql journal line and the connection.
+  if (verb === "sql") {
+    if (name !== "") return fail("sql takes no name");
+    if (sha !== "") return fail("sql takes no sha");
+    if (!RUN_ID_RE.test(runId)) return fail("sql needs the run id (GITHUB_RUN_ID)");
+    const text = params.trim();
+    if (!BASE64_RE.test(text) || text.length % 4 !== 0)
+      return fail("sql params must be the base64 ciphertext of pnpm prod:sql");
+    const der = Buffer.from(text, "base64");
+    if (der.length > MAX_SQL_CIPHERTEXT_BYTES)
+      return fail(`the sql ciphertext exceeds ${MAX_SQL_CIPHERTEXT_BYTES} bytes`);
+    if (!isCiphertext(der)) return fail("sql params is not a DER CMS ciphertext");
+    return { ok: true, command: `sql ${runId}`, stdin: der };
   }
   const text = params.trim() === "" ? "{}" : params;
   if (Buffer.byteLength(text, "utf8") > MAX_PARAMS_BYTES)
@@ -148,12 +183,12 @@ export function checkInputs({ verb = "", name = "", params = "", sha = "", runId
   }
   if (name !== "") return fail(`${verb} takes no name`);
   if (!empty) return fail(`${verb} takes no params`);
-  if (verb === "schema" || verb === "host-state" || verb === "case-recipient") {
+  if (verb === "schema" || verb === "host-state" || verb === "case-recipient" || verb === "repo2-tunnel-drill") {
     if (sha !== "") return fail(`${verb} takes no sha`);
     return { ok: true, command: verb, stdin: null };
   }
   if (!SHA_RE.test(sha)) return fail(`${verb} needs the full 40-hex sha`);
-  return { ok: true, command: `${verb} ${sha}`, stdin: null };
+  return { ok: true, command: `${verb} ${sha}${repo ? ` ${repo}` : ""}`, stdin: null };
 }
 
 /** `capabilities` (plaintext, verbs only) must name the dispatched verb. */
@@ -225,6 +260,20 @@ export function stateWord(stderr) {
   return REHEARSAL_STATES.includes(last) ? last : null;
 }
 
+/**
+ * #4413: the verdict word of a `repo2-tunnel-drill` answer: the last
+ * `ds-read-entrypoint: verdict <word>` line of stderr when it is one of DRILL_VERDICTS, else null.
+ */
+export function verdictWord(stderr) {
+  const prefix = `${BOX_TAG}: verdict `;
+  const last = String(stderr)
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith(prefix))
+    .map((l) => l.slice(prefix.length))
+    .at(-1);
+  return DRILL_VERDICTS.includes(last) ? last : null;
+}
+
 /** A DER CMS answer starts with a SEQUENCE; plaintext JSON never does. */
 export function isCiphertext(buf) {
   return Buffer.isBuffer(buf) && buf.length > 0 && buf[0] === 0x30;
@@ -254,7 +303,18 @@ export function statusLine({ verb, rc, cms, stderr }) {
   }
   const rehearsal = REHEARSAL_VERBS.includes(verb);
   const state = rehearsal ? stateWord(stderr) : null;
-  if (rc === 0 && isCiphertext(cms) && (!rehearsal || state !== null)) {
+  // #4413: a drill whose verdict is FAIL fails the job; its timeline is uploaded either way.
+  const drill = verb === "repo2-tunnel-drill";
+  const verdict = drill ? verdictWord(stderr) : null;
+  if (rc === 0 && isCiphertext(cms) && drill && verdict !== null) {
+    const sum = createHash("sha256").update(cms).digest("hex");
+    return {
+      upload: true,
+      failed: verdict !== "PASS",
+      line: `prod-observe: verb=${verb} rc=0 verdict=${verdict} bytes=${cms.length} sha256=${sum}`,
+    };
+  }
+  if (rc === 0 && isCiphertext(cms) && !drill && (!rehearsal || state !== null)) {
     const sum = createHash("sha256").update(cms).digest("hex");
     // #3648: a rehearsal still `running` after the poll's cap is not an answer, and a
     // `failed` one fails the job: green from prod-observe.yml means a green rehearsal.
@@ -270,7 +330,9 @@ export function statusLine({ verb, rc, cms, stderr }) {
     rc !== 0
       ? failureReason(rc, stderr)
       : isCiphertext(cms)
-        ? "the answer carries no rehearsal state"
+        ? drill
+          ? "the answer carries no drill verdict"
+          : "the answer carries no rehearsal state"
         : "the answer is not CMS ciphertext";
   return {
     upload: false,
@@ -338,6 +400,62 @@ export function caseLines(answer) {
         .join(" ")}`,
     );
   return lines;
+}
+
+/**
+ * #4401: the query of `pnpm prod:sql`: trimmed, non-empty, at most 4 KiB of UTF-8 — or
+ * throws (exit 2 before any dispatch). Its shapes are the boxes' to check.
+ */
+export function sqlQuery(text) {
+  const value = String(text ?? "").trim();
+  if (value === "" || Buffer.byteLength(value, "utf8") > MAX_SQL_QUERY_BYTES)
+    throw new ReadError(
+      `usage: pnpm prod:sql [<file>] — one SELECT over the schema agent_ro, at most ${MAX_SQL_QUERY_BYTES} bytes, from the file, the prompt or stdin (never argv)`,
+    );
+  return value;
+}
+
+/**
+ * #4401: the query text of `pnpm prod:sql`, from a file or the whole of stdin (on a
+ * terminal: a prompt, ended by EOF) — never argv, so it stays out of the shell history.
+ * @returns {Promise<string>}
+ */
+export async function readSqlQuery({ file = null, input = process.stdin, output = process.stderr } = {}) {
+  if (file !== null) return readFileSync(file, "utf8");
+  if (input.isTTY) output.write("query (one SELECT over agent_ro; end with Ctrl-D): ");
+  const chunks = [];
+  for await (const chunk of input) {
+    chunks.push(Buffer.from(chunk));
+    if (chunks.reduce((n, c) => n + c.length, 0) > MAX_SQL_QUERY_BYTES * 4) break;
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/**
+ * #4401: the operator's view of a decrypted `sql` answer: a header, the column line,
+ * then one tab-separated line per row. The operator's terminal only, never a job log.
+ * @returns {string[]}
+ */
+const SQL_OUTCOMES = new Set(["refused", "timed-out", "failed"]);
+
+/** #4401: whether a decrypted sql answer carries rows (outcome `answered`). */
+export function sqlAnswered(answer) {
+  return answer?.verb === "sql" && (answer.outcome ?? "answered") === "answered";
+}
+
+export function sqlLines(answer) {
+  if (answer?.verb !== "sql" || !Array.isArray(answer.columns) || !Array.isArray(answer.rows)) return [];
+  // A database-side outcome travels inside the encrypted answer only (spec §4).
+  if (SQL_OUTCOMES.has(answer.outcome))
+    return [
+      `sql taken ${printable(answer.takenAt)}: ${answer.outcome} — ${printable(answer.reason)}${answer.sqlstate && !String(answer.reason).includes(answer.sqlstate) ? ` (SQLSTATE ${printable(answer.sqlstate)})` : ""} in ${answer.elapsedMs} ms`,
+    ];
+  const cell = (v) => (v === null ? "-" : printable(typeof v === "object" ? JSON.stringify(v) : v));
+  return [
+    `sql taken ${printable(answer.takenAt)}: ${answer.rowCount} row(s) in ${answer.elapsedMs} ms${answer.truncated ? " — TRUNCATED (1000 rows or 1 MiB)" : ""}`,
+    answer.columns.map((c) => `${printable(c?.name)}:${printable(c?.type)}`).join("\t"),
+    ...answer.rows.map((row) => (Array.isArray(row) ? row.map(cell).join("\t") : "")),
+  ];
 }
 
 function defaultRun(cmd, args, { input, cwd } = {}) {
@@ -588,6 +706,27 @@ export function hostStateLines(answer) {
   return out.map(printable);
 }
 
+/**
+ * #4413: the operator's view of a decrypted `repo2-tunnel-drill` answer — the timeline
+ * (drop, first unreachable, tunnel.sh's reconnect line, reachable again), the archiver's
+ * failed count before and after, and the verdict.
+ * @returns {string[]}
+ */
+export function tunnelDrillLines(answer) {
+  if (answer?.verb !== "repo2-tunnel-drill") throw new ReadError("the answer is not a repo2-tunnel-drill answer");
+  const t = answer.timeline ?? {};
+  const out = [
+    `repo2 tunnel drill, taken ${answer.takenAt ?? "?"} (bound ${answer.boundSec ?? "?"} s, ssh clients killed ${answer.killed ?? "?"})`,
+    `drop:              ${t.drop ?? "-"}`,
+    `first unreachable: ${t.firstUnreachable ? `${t.firstUnreachable.at} (${t.firstUnreachable.state})` : "-"}`,
+    `reconnect line:    ${t.reconnect ? `${t.reconnect.at} ${t.reconnect.line}` : "-"}`,
+    `reachable again:   ${t.reachable ?? "-"}`,
+    `pg_stat_archiver failed_count: before ${answer.archiver?.failedBefore ?? "-"}, after ${answer.archiver?.failedAfter ?? "-"}`,
+    `verdict: ${answer.verdict ?? "?"}${answer.reason ? ` — ${answer.reason}` : ""}`,
+  ];
+  return out.map(printable);
+}
+
 /** An already-decrypted answer of the run, or a fresh `readRun`. */
 export function answerOf({ runId, home, repoRoot, run = defaultRun }) {
   if (RUN_ID_RE.test(String(runId))) {
@@ -636,13 +775,18 @@ export function prodCase({
   ).stdout;
   if (!isCiphertext(der) || der.length > MAX_CASE_CIPHERTEXT_BYTES)
     throw new ReadError("openssl did not produce a case ciphertext within 4096 bytes");
+  return dispatchRead({ inputs: ["-f", "verb=case", "-f", `name=${name}`, "-f", `params=${der.toString("base64")}`],
+    home, repoRoot, run });
+}
+
+/**
+ * Dispatch prod-observe.yml with `inputs`, wait for the run that dispatch answers (#4342:
+ * bound by the dispatch's own run URL, never by time — a concurrent dispatch is never
+ * picked), then decrypt its answer as `pnpm prod:read`.
+ */
+function dispatchRead({ inputs, home, repoRoot, run }) {
   const dispatched = must(
-    run(
-      "gh",
-      ["workflow", "run", WORKFLOW, "--ref", "main", "-f", "verb=case", "-f", `name=${name}`, "-f",
-        `params=${der.toString("base64")}`],
-      { cwd: repoRoot },
-    ),
+    run("gh", ["workflow", "run", WORKFLOW, "--ref", "main", ...inputs], { cwd: repoRoot }),
     "gh workflow run",
   );
   const answered = `${dispatched.stdout ?? ""} ${dispatched.stderr ?? ""}`;
@@ -655,6 +799,31 @@ export function prodCase({
   must(run("gh", ["run", "watch", runId, "--exit-status", "--interval", "5"], { cwd: repoRoot }),
     `the ${WORKFLOW} run ${runId}`);
   return { runId, ...readRun({ runId, home, repoRoot, run }) };
+}
+
+/**
+ * #4401 `pnpm prod:sql [<file>]`: check the query (`sqlQuery`), CMS-encrypt `{"query"}`
+ * to the committed case-reference certificate (openssl reads it on stdin: the query is
+ * never on a command line or in a public input), dispatch prod-observe.yml with
+ * `verb=sql`, wait for that run, then decrypt its answer as `pnpm prod:read`.
+ * @returns {{runId: string, path: string, answer: object}}
+ */
+export function prodSql({ query, home, repoRoot, run = defaultRun }) {
+  const text = sqlQuery(query);
+  const cert = join(repoRoot, CASE_CERT_PATH);
+  if (!existsSync(cert))
+    throw new ReadError(
+      `${CASE_CERT_PATH} is not committed yet: dispatch \`gh workflow run ${WORKFLOW} --ref main -f verb=case-recipient\` and commit the printed certificate in a PR`,
+    );
+  const der = must(
+    run("openssl", ["cms", "-encrypt", "-binary", "-aes-256-gcm", "-outform", "DER", cert], {
+      input: Buffer.from(JSON.stringify({ query: text }), "utf8"),
+    }),
+    "openssl cms -encrypt",
+  ).stdout;
+  if (!isCiphertext(der) || der.length > MAX_SQL_CIPHERTEXT_BYTES)
+    throw new ReadError(`openssl did not produce a sql ciphertext within ${MAX_SQL_CIPHERTEXT_BYTES} bytes`);
+  return dispatchRead({ inputs: ["-f", "verb=sql", "-f", `params=${der.toString("base64")}`], home, repoRoot, run });
 }
 
 const PUBKEY_RE = /^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( [A-Za-z0-9@._-]+)?$/;

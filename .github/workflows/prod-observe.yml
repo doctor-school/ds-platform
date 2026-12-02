@@ -7,12 +7,14 @@ name: Prod observe
 #
 #   gh workflow run prod-observe.yml --ref main -f verb=schema
 #   gh workflow run prod-observe.yml --ref main -f verb=rehearse -f sha=<40-hex main SHA>
-#   gh workflow run prod-observe.yml --ref main -f verb=rehearse-restore -f sha=<40-hex main SHA>
+#   gh workflow run prod-observe.yml --ref main -f verb=rehearse-restore -f sha=<40-hex main SHA> [-f repo=2|3]
+#   gh workflow run prod-observe.yml --ref main -f verb=repo2-tunnel-drill
 #   gh workflow run prod-observe.yml --ref main -f verb=observe -f name=table-rows -f params='{"table":"users"}'
 #   gh workflow run prod-observe.yml --ref main -f verb=release-journal -f sha=<40-hex release SHA>
 #   gh workflow run prod-observe.yml --ref main -f verb=host-state
 #   gh workflow run prod-observe.yml --ref main -f verb=case-recipient
 #   pnpm prod:case <name>              # the reference on its prompt; dispatches verb=case, waits, decrypts
+#   pnpm prod:sql [<file>]             # the query from the file or its prompt; dispatches verb=sql, waits, decrypts
 #   pnpm prod:read <run-id>            # or: pnpm prod:schema-drift <run-id>
 #
 # The key reaches only ds-read-entrypoint on ds-api-prod (forced command). The job
@@ -26,8 +28,17 @@ name: Prod observe
 # word (`started`, `running`, `no pending migrations`, `succeeded`, `failed`, `absent`).
 # `rehearse-restore` polls the same way: the restore of prod onto the throw-away copy
 # and its copy checks with no migration applied, its report carrying the measured
-# headroom. A final state `failed` (or still `started` / `running` at the cap) fails
-# the job after the upload, so a green run is a green rehearsal.
+# headroom. `repo` (#4413) picks the repository it restores from: empty or 1 is repo1;
+# 2 or 3 reads that offsite repo alone (its repo-N-only config; repo2 through its
+# tunnel), refused while it is off or its tunnel is down; the report names the repo,
+# the backup label and the WAL range replayed. A final state `failed` (or still
+# `started` / `running` at the cap) fails the job after the upload, so a green run is
+# a green rehearsal.
+# `repo2-tunnel-drill` (#4413) kills the ssh client inside ds-data-prod's repo2 tunnel
+# container (never the container), watches the repo2 probe leave `reachable` and come
+# back within 8 minutes, and checks pg_stat_archiver.failed_count did not grow; its
+# timeline leaves encrypted (`pnpm prod:read <run-id>` prints it), its verdict word
+# (`PASS` / `FAIL`) is the one plaintext, and `FAIL` fails the job after the upload.
 # `release-journal` (#4067) answers a release's driver journal, its failed step units'
 # journals, the SHA's api-secret and data-secret rotation units' journals (#4280) and its
 # failure note — the box journal a failed release or rotation points to, read with no
@@ -43,6 +54,11 @@ name: Prod observe
 # appends. `case-recipient` prints the public case-reference certificate and its
 # fingerprint in the log (the lead commits it as infra/deploy/keys/prod-case-box.pem);
 # nothing is uploaded.
+# `sql` (#4401; spec A1; ADR-0011 A1 channel #12) is one free read-only SELECT over the
+# schema `agent_ro`, run as the role `agent_ro` on ds-data-prod: `params` is the base64
+# CMS ciphertext `pnpm prod:sql` made of {"query"} to the same case-reference
+# certificate (at most 8 KiB), never the query; the box journals it under `ds-read-sql`
+# with the run id the job appends.
 
 on:
   workflow_dispatch:
@@ -57,11 +73,13 @@ on:
             observe,
             case,
             case-recipient,
+            sql,
             rehearse,
             rehearse-restore,
             rehearsal-status,
             release-journal,
             host-state,
+            repo2-tunnel-drill,
           ]
         default: schema
       name:
@@ -70,12 +88,17 @@ on:
         type: string
         default: ""
       params:
-        description: "observe: the parameters, one JSON object (at most 4 KiB). case: the base64 ciphertext of pnpm prod:case, never the reference."
+        description: "observe: the parameters, one JSON object (at most 4 KiB). case / sql: the base64 ciphertext of pnpm prod:case / pnpm prod:sql, never the reference or the query."
         required: false
         type: string
         default: "{}"
       sha:
         description: "rehearse / rehearse-restore / rehearsal-status / release-journal: the full 40-hex SHA."
+        required: false
+        type: string
+        default: ""
+      repo:
+        description: "rehearse-restore: the repository restored from — empty or 1 (repo1), 2 or 3 (that offsite repo alone)."
         required: false
         type: string
         default: ""
@@ -116,6 +139,7 @@ jobs:
           NAME: ${{ inputs.name }}
           PARAMS: ${{ inputs.params }}
           SHA: ${{ inputs.sha }}
+          REPO: ${{ inputs.repo }}
         run: node tools/deploy/prod-read.mjs check-inputs "$RUNNER_TEMP/params.json"
 
       - name: Write the ssh key
@@ -165,6 +189,9 @@ jobs:
           set -e
           # #3648: a started rehearsal is polled by `rehearsal-status` up to its runtime
           # cap; the last answer is the one uploaded. Only the state word is printed.
+          # The status read takes the SHA alone, never rehearse-restore's repo word.
+          sha=${COMMAND#* }
+          sha=${sha%% *}
           if { [ "$VERB" = rehearse ] || [ "$VERB" = rehearse-restore ]; } && [ "$rc" -eq 0 ]; then
             state=$(node tools/deploy/prod-read.mjs state "$RUNNER_TEMP/read.err")
             deadline=$(( $(date +%s) + 900 ))
@@ -176,7 +203,7 @@ jobs:
               ssh -i "$RUNNER_TEMP/prod-read-ssh/key" -o IdentitiesOnly=yes \
                 -o UserKnownHostsFile="$RUNNER_TEMP/prod-read-ssh/known_hosts" \
                 -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
-                "$PROD_SSH_USER@$PROD_SSH_HOST" "rehearsal-status ${COMMAND#* }" </dev/null \
+                "$PROD_SSH_USER@$PROD_SSH_HOST" "rehearsal-status $sha" </dev/null \
                 >"$RUNNER_TEMP/result/result.cms" 2>"$RUNNER_TEMP/read.err"
               rc=$?
               set -e

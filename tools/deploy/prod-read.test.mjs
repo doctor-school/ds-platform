@@ -28,7 +28,12 @@ import {
   checkCapabilities,
   checkInputs,
   prodCase,
+  prodSql,
   readCaseReference,
+  readSqlQuery,
+  sqlAnswered,
+  sqlLines,
+  sqlQuery,
   failureReason,
   hostStateLines,
   READ_REASONS,
@@ -41,6 +46,8 @@ import {
   releaseJournalLines,
   stateWord,
   statusLine,
+  tunnelDrillLines,
+  verdictWord,
 } from "./lib/prod-read.mjs";
 import { newestSnapshot, sha256 } from "./lib/schema-drift.mjs";
 import { schemaDrift } from "./prod-read.mjs";
@@ -435,6 +442,106 @@ describe("3646: status lines only — verb, rc, size and sha256, or one fixed re
   });
 });
 
+describe("4413: rehearse-restore from one offsite repo, and the repo2 tunnel drill", () => {
+  const cms = Buffer.from([0x30, 0x82, 0x01, 0x00, 0xaa]);
+  it("rehearse-restore takes repo 1, 2 or 3 as the command's last word; empty is repo1", () => {
+    for (const repo of ["1", "2", "3"])
+      assert.deepEqual(checkInputs({ verb: "rehearse-restore", sha: SHA, repo }), {
+        ok: true,
+        command: `rehearse-restore ${SHA} ${repo}`,
+        stdin: null,
+      });
+    assert.equal(checkInputs({ verb: "rehearse-restore", sha: SHA, repo: "" }).command, `rehearse-restore ${SHA}`);
+  });
+  for (const [what, inputs] of [
+    ["rehearse-restore from repo 4", { verb: "rehearse-restore", sha: SHA, repo: "4" }],
+    ["rehearse-restore from a shell word", { verb: "rehearse-restore", sha: SHA, repo: "2; rm -rf /" }],
+    ["rehearse with a repo", { verb: "rehearse", sha: SHA, repo: "2" }],
+    ["rehearsal-status with a repo", { verb: "rehearsal-status", sha: SHA, repo: "2" }],
+    ["host-state with a repo", { verb: "host-state", repo: "2" }],
+    ["repo2-tunnel-drill with a repo", { verb: "repo2-tunnel-drill", repo: "2" }],
+    ["repo2-tunnel-drill with a sha", { verb: "repo2-tunnel-drill", sha: SHA }],
+    ["repo2-tunnel-drill with a name", { verb: "repo2-tunnel-drill", name: "x" }],
+    ["repo2-tunnel-drill with params", { verb: "repo2-tunnel-drill", params: '{"a":1}' }],
+  ]) {
+    it(`refuses ${what}`, () => assert.equal(checkInputs(inputs).ok, false));
+  }
+  it("repo2-tunnel-drill takes nothing and is the bare verb", () =>
+    assert.deepEqual(checkInputs({ verb: "repo2-tunnel-drill" }), { ok: true, command: "repo2-tunnel-drill", stdin: null }));
+  it("the offsite refusals are fixed reasons", () => {
+    for (const reason of ["the offsite repo is off", "the repo2 tunnel is down", "repo2 is not reachable"]) {
+      assert.ok(READ_REASONS.includes(reason), reason);
+      assert.equal(failureReason(1, `ds-read-entrypoint: ${reason}\n`), reason);
+    }
+  });
+  it("the drill's verdict word is the last verdict line, only PASS or FAIL", () => {
+    assert.equal(verdictWord("ds-read-entrypoint: verdict PASS\n"), "PASS");
+    assert.equal(verdictWord("ds-read-entrypoint: verdict PASS\nds-read-entrypoint: verdict FAIL\n"), "FAIL");
+    assert.equal(verdictWord("ds-read-entrypoint: verdict FAIL archiver grew\n"), null);
+    assert.equal(verdictWord("verdict PASS\n"), null);
+    assert.equal(verdictWord(""), null);
+  });
+  it("a PASS drill uploads and passes; a FAIL drill uploads and fails the job; no verdict is not uploaded", () => {
+    const pass = statusLine({ verb: "repo2-tunnel-drill", rc: 0, cms, stderr: "ds-read-entrypoint: verdict PASS\n" });
+    assert.deepEqual(pass, {
+      upload: true,
+      failed: false,
+      line: `prod-observe: verb=repo2-tunnel-drill rc=0 verdict=PASS bytes=5 sha256=${sha256(cms)}`,
+    });
+    const fail = statusLine({ verb: "repo2-tunnel-drill", rc: 0, cms, stderr: "ds-read-entrypoint: verdict FAIL\n" });
+    assert.equal(fail.upload, true);
+    assert.equal(fail.failed, true);
+    assert.match(fail.line, / verdict=FAIL /);
+    const none = statusLine({ verb: "repo2-tunnel-drill", rc: 0, cms, stderr: "" });
+    assert.equal(none.upload, false);
+    assert.equal(none.failed, true);
+    assert.match(none.line, /reason=the answer carries no drill verdict$/);
+    const refused = statusLine({ verb: "repo2-tunnel-drill", rc: 1, cms: Buffer.alloc(0), stderr: "ds-read-entrypoint: repo2 is not reachable\n" });
+    assert.equal(refused.line, "prod-observe: verb=repo2-tunnel-drill rc=1 reason=repo2 is not reachable");
+  });
+  it("pnpm prod:read prints the drill's timeline, archiver counts and verdict", () => {
+    const answer = {
+      verb: "repo2-tunnel-drill",
+      takenAt: "2026-12-01T12:00:00Z",
+      boundSec: 480,
+      killed: 1,
+      timeline: {
+        drop: "2026-12-01T12:00:00Z",
+        firstUnreachable: { at: "2026-12-01T12:00:02Z", state: "tcp-refused" },
+        reconnect: { at: "2026-12-01T12:00:10Z", line: "repo2-tunnel: ssh exited 255; reconnecting in 10 s\u001b[2J" },
+        reachable: "2026-12-01T12:00:22Z",
+      },
+      archiver: { failedBefore: 3, failedAfter: 3 },
+      verdict: "PASS",
+      reason: null,
+    };
+    assert.deepEqual(tunnelDrillLines(answer), [
+      "repo2 tunnel drill, taken 2026-12-01T12:00:00Z (bound 480 s, ssh clients killed 1)",
+      "drop:              2026-12-01T12:00:00Z",
+      "first unreachable: 2026-12-01T12:00:02Z (tcp-refused)",
+      "reconnect line:    2026-12-01T12:00:10Z repo2-tunnel: ssh exited 255; reconnecting in 10 s[2J",
+      "reachable again:   2026-12-01T12:00:22Z",
+      "pg_stat_archiver failed_count: before 3, after 3",
+      "verdict: PASS",
+    ]);
+    const failed = tunnelDrillLines({
+      ...answer,
+      timeline: { drop: answer.timeline.drop, firstUnreachable: null, reconnect: null, reachable: null },
+      archiver: { failedBefore: 3, failedAfter: 5 },
+      verdict: "FAIL",
+      reason: "pg_stat_archiver failed_count grew",
+    });
+    assert.deepEqual(failed.slice(2), [
+      "first unreachable: -",
+      "reconnect line:    -",
+      "reachable again:   -",
+      "pg_stat_archiver failed_count: before 3, after 5",
+      "verdict: FAIL — pg_stat_archiver failed_count grew",
+    ]);
+    assert.throws(() => tunnelDrillLines({ verb: "host-state" }), /not a repo2-tunnel-drill answer/);
+  });
+});
+
 describe("3646: prod-observe.yml", () => {
   const wf = parse(
     readFileSync(join(REPO, ".github/workflows/prod-observe.yml"), "utf8"),
@@ -451,14 +558,17 @@ describe("3646: prod-observe.yml", () => {
       "observe",
       "case",
       "case-recipient",
+      "sql",
       "rehearse",
       "rehearse-restore",
       "rehearsal-status",
       "release-journal",
       "host-state",
+      "repo2-tunnel-drill",
     ]);
     assert.equal(inputs.params.default, "{}");
-    assert.deepEqual(Object.keys(inputs), ["verb", "name", "params", "sha"]);
+    assert.deepEqual(Object.keys(inputs), ["verb", "name", "params", "sha", "repo"]);
+    assert.equal(inputs.repo.default, "");
   });
   it("runs in Environment production-read without a Deployment record, its own concurrency group, never cancelled", () => {
     assert.deepEqual(job.environment, {
@@ -504,7 +614,10 @@ describe("3646: prod-observe.yml", () => {
     const read = job.steps.find((s) => s.name === "Read");
     assert.match(read.run, /if \{ \[ "\$VERB" = rehearse \] \|\| \[ "\$VERB" = rehearse-restore \]; \} && \[ "\$rc" -eq 0 \]; then/);
     assert.ok(read.run.includes(`deadline=$(( $(date +%s) + ${REHEARSAL_POLL_CAP_SEC} ))`), "the poll stops at the cap");
-    assert.match(read.run, /"rehearsal-status \$\{COMMAND#\* \}" <\/dev\/null/);
+    // #4413: the status read takes the SHA word alone, never rehearse-restore's repo word.
+    assert.ok(read.run.includes("sha=${COMMAND#* }\n"), "the SHA word follows the verb");
+    assert.ok(read.run.includes("sha=${sha%% *}\n"), "the repo word is cut off");
+    assert.match(read.run, /"rehearsal-status \$sha" <\/dev\/null/);
     assert.match(read.run, /prod-read\.mjs state "\$RUNNER_TEMP\/read\.err"/);
     assert.match(read.run, /echo "prod-observe: rehearsal state=\$state"/);
     assert.ok(job["timeout-minutes"] * 60 > REHEARSAL_POLL_CAP_SEC + 5 * 60, "the job outlives the poll");
@@ -964,5 +1077,152 @@ describe("4330: case — the runner never sees the person reference", () => {
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  });
+});
+
+// --- 4401: `sql [<run-id>]` — the free read-only query over agent_ro (spec A1 «Verb
+// contract»; ADR-0011 A1 channel #12) ----------------------------------------------------
+describe("4401: sql — the runner never sees the query", () => {
+  const RUN = "19876543211";
+  const der = Buffer.concat([Buffer.from([0x30, 0x82]), Buffer.alloc(300, 7)]);
+
+  it("sql takes the base64 ciphertext (up to 8 KiB), appends the run id, and sends the DER bytes as stdin", () => {
+    const r = checkInputs({ verb: "sql", params: der.toString("base64"), runId: RUN });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.command, `sql ${RUN}`);
+    assert.ok(Buffer.isBuffer(r.stdin) && r.stdin.equals(der));
+    const big = Buffer.concat([der, Buffer.alloc(6000)]);
+    assert.equal(checkInputs({ verb: "sql", params: big.toString("base64"), runId: RUN }).ok, true, "a 6 KiB envelope passes");
+  });
+
+  for (const [what, inputs] of [
+    ["a plaintext query for params", { verb: "sql", params: "SELECT 1", runId: RUN }],
+    ["a JSON query for params", { verb: "sql", params: '{"query":"SELECT 1"}', runId: RUN }],
+    ["base64 of plaintext (not DER)", { verb: "sql", params: Buffer.from('{"query":"SELECT 1"}').toString("base64"), runId: RUN }],
+    ["a ciphertext over 8 KiB", { verb: "sql", params: Buffer.concat([der, Buffer.alloc(8192)]).toString("base64"), runId: RUN }],
+    ["a name", { verb: "sql", name: "x", params: der.toString("base64"), runId: RUN }],
+    ["a sha", { verb: "sql", params: der.toString("base64"), sha: SHA, runId: RUN }],
+    ["no run id", { verb: "sql", params: der.toString("base64") }],
+  ]) {
+    it(`sql refuses ${what}`, () => assert.equal(checkInputs(inputs).ok, false));
+  }
+
+  it("prod:sql takes one non-empty query of at most 4 KiB and names no text in its refusal", () => {
+    assert.equal(sqlQuery("  SELECT 1\n"), "SELECT 1");
+    for (const bad of ["", "   \n", `SELECT '${"я".repeat(2100)}'`]) {
+      assert.throws(() => sqlQuery(bad), (e) => /^usage: pnpm prod:sql/.test(e.message) && !e.message.includes("я"), bad.slice(0, 20));
+    }
+  });
+
+  it("prod:sql reads the query from a file or the whole of stdin — never argv", async () => {
+    const { Readable } = await import("node:stream");
+    assert.equal(await readSqlQuery({ input: Readable.from(["SELECT 1\n", "FROM agent_ro.users\n"]) }), "SELECT 1\nFROM agent_ro.users\n");
+    const work = mkdtempSync(join(tmpdir(), "prod-sql-file-"));
+    try {
+      writeFileSync(join(work, "q.sql"), "SELECT 2\n");
+      assert.equal(await readSqlQuery({ file: join(work, "q.sql") }), "SELECT 2\n");
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+    const cli = resolve(here, "prod-read.mjs");
+    const r = spawnSync(process.execPath, [cli, "sql", "SELECT", "1"], { encoding: "utf8", input: "" });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /usage: pnpm prod:sql \[<file>\]/);
+  });
+
+  it("pnpm prod:read prints a sql answer: header, columns, one tab-separated line per row; truncation is named", () => {
+    assert.deepEqual(
+      sqlLines({
+        verb: "sql",
+        takenAt: "2026-12-01T09:00:00Z",
+        columns: [{ name: "id", type: "uuid" }, { name: "n", type: "bigint" }, { name: "meta", type: "jsonb" }],
+        rows: [["0e8c1b2a-1111-4222-8333-444455556666", 3, { a: 1 }], ["x", null, null]],
+        rowCount: 2,
+        truncated: true,
+        elapsedMs: 12,
+      }),
+      [
+        "sql taken 2026-12-01T09:00:00Z: 2 row(s) in 12 ms — TRUNCATED (1000 rows or 1 MiB)",
+        "id:uuid\tn:bigint\tmeta:jsonb",
+        '0e8c1b2a-1111-4222-8333-444455556666\t3\t{"a":1}',
+        "x\t-\t-",
+      ],
+    );
+    assert.deepEqual(sqlLines({ verb: "case" }), []);
+  });
+
+  it("pnpm prod:read prints a database-side sql outcome from the decrypted answer and exits non-zero on it", () => {
+    const base = { verb: "sql", takenAt: "2026-12-01T09:00:00Z", columns: [], rows: [], rowCount: 0, truncated: false, elapsedMs: 7 };
+    const refused = { ...base, outcome: "refused", reason: "the database refused the query (SQLSTATE 22012)", sqlstate: "22012" };
+    assert.deepEqual(sqlLines(refused), [
+      "sql taken 2026-12-01T09:00:00Z: refused — the database refused the query (SQLSTATE 22012) in 7 ms",
+    ]);
+    const late = { ...base, outcome: "timed-out", reason: "the read timed out", sqlstate: null };
+    assert.deepEqual(sqlLines(late), ["sql taken 2026-12-01T09:00:00Z: timed-out — the read timed out in 7 ms"]);
+    assert.equal(sqlAnswered(refused), false);
+    assert.equal(sqlAnswered(late), false);
+    assert.equal(sqlAnswered({ ...base, outcome: "answered" }), true);
+  });
+
+  it("prod:sql encrypts {query} to the case-reference certificate on openssl's stdin, dispatches verb=sql with the ciphertext only, waits and decrypts", () => {
+    const work = mkdtempSync(join(tmpdir(), "prod-sql-test-"));
+    try {
+      const home = join(work, "home");
+      const repo = join(work, "repo");
+      mkdirSync(join(repo, "infra/deploy/keys"), { recursive: true });
+      mkdirSync(join(home, ".ds-platform"), { recursive: true });
+      const caseKey = join(work, "case.key");
+      const caseCert = join(repo, "infra/deploy/keys/prod-case-box.pem");
+      const resultCert = join(repo, "infra/deploy/keys/prod-read-recipient.pem");
+      for (const [k, c] of [
+        [caseKey, caseCert],
+        [join(home, ".ds-platform/prod-read-result.key"), resultCert],
+      ]) {
+        const made = real("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", k, "-out", c, "-subj", "/CN=t", "-days", "1"]);
+        assert.equal(made.status, 0, made.stderr);
+      }
+      const QUERY = "SELECT count(*) FROM agent_ro.users WHERE id = '0e8c1b2a-1111-4222-8333-444455556666'";
+      const answer = { verb: "sql", takenAt: "t", columns: [{ name: "count", type: "bigint" }], rows: [[1]], rowCount: 1, truncated: false, elapsedMs: 3 };
+      const calls = [];
+      const ok = { status: 0, stdout: Buffer.alloc(0), stderr: "" };
+      const run = (cmd, args, opts = {}) => {
+        calls.push([cmd, ...args]);
+        if (cmd === "gh" && args[0] === "workflow") {
+          const params = args.find((a) => a.startsWith("params=")).slice("params=".length);
+          writeFileSync(join(work, "q.cms"), Buffer.from(params, "base64"));
+          const dec = real("openssl", ["cms", "-decrypt", "-binary", "-inform", "DER", "-in", join(work, "q.cms"), "-inkey", caseKey, "-recip", caseCert]);
+          assert.equal(dec.status, 0, dec.stderr);
+          assert.deepEqual(JSON.parse(dec.stdout.toString("utf8")), { query: QUERY });
+          return { ...ok, stdout: Buffer.from("https://github.com/doctor-school/ds-platform/actions/runs/333\n") };
+        }
+        if (cmd === "gh" && args[1] === "watch") return ok;
+        if (cmd === "gh" && args[1] === "download") {
+          writeFileSync(join(work, "answer.json"), JSON.stringify(answer));
+          const enc = real("openssl", ["cms", "-encrypt", "-binary", "-aes-256-gcm", "-outform", "DER", "-in", join(work, "answer.json"),
+            "-out", join(args[args.indexOf("-D") + 1], "result.cms"), resultCert]);
+          assert.equal(enc.status, 0, enc.stderr);
+          return ok;
+        }
+        return real(cmd, args, opts);
+      };
+      const r = prodSql({ query: `  ${QUERY}\n`, home, repoRoot: repo, run });
+      assert.equal(r.runId, "333");
+      assert.deepEqual(r.answer, answer);
+      const flat = calls.map((c) => c.join(" ")).join("\n");
+      assert.doesNotMatch(flat, /agent_ro\.users|0e8c1b2a/, "the query is on no command line");
+      assert.ok(flat.includes("gh workflow run prod-observe.yml --ref main -f verb=sql -f params="), flat);
+      assert.ok(flat.includes("gh run watch 333 --exit-status --interval 5"), flat);
+      rmSync(caseCert);
+      calls.length = 0;
+      assert.throws(() => prodSql({ query: "SELECT 1", home, repoRoot: repo, run }), /prod-case-box\.pem is not committed yet/);
+      assert.equal(calls.length, 0);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it("prod-observe.yml offers verb=sql", () => {
+    const wf = parse(readFileSync(resolve(here, "../../.github/workflows/prod-observe.yml"), "utf8"));
+    assert.ok(wf.on.workflow_dispatch.inputs.verb.options.includes("sql"));
   });
 });

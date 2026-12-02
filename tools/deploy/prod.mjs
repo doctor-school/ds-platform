@@ -798,7 +798,13 @@ export function apiProdPullScript({ sha, images }) {
 
 /** The retention script: keep the newest `keep` SHA tags of every retained repo. */
 export function retentionScript(keep = IMAGE_RETENTION) {
-  return `prune_repo() {
+  return `# Every image reference a container (running or stopped) was created from is kept
+# (#4383): an image unchanged across SHAs carries an old CreatedAt, so the live SHA's
+# tag can sort outside the newest N, and \`docker rmi <repo>:<tag>\` on an image other
+# tags share only untags it — the container keeps running, but the next compose
+# recreate of that SHA (a redeploy, an api-secret apply) has no local tag and pulls.
+in_use=$(sudo docker ps -a --format '{{.Image}}' | sort -u)
+prune_repo() {
   repo="$1"; keep="$2"
   # \`|| true\` on grep: under pipefail a grep that filters out EVERY line (e.g.
   # only a legacy \`:local\` tag exists — no SHA tags) exits 1, which would abort
@@ -808,11 +814,12 @@ export function retentionScript(keep = IMAGE_RETENTION) {
     | sort -r \\
     | awk -v k="$keep" -F'\\t' 'NR>k{print $2}' \\
     | while IFS= read -r tag; do
-        [ -n "$tag" ] && sudo docker rmi "$repo:$tag" >/dev/null 2>&1 || true
+        [ -n "$tag" ] || continue
+        if printf '%s\\n' "$in_use" | grep -Fxq "$repo:$tag"; then continue; fi
+        sudo docker rmi "$repo:$tag" >/dev/null 2>&1 || true
       done
 }
-# \`prune_repo\` is a no-op for a repo with no images; an image a running
-# container uses is refused by \`docker rmi\` (no -f) and kept.
+# \`prune_repo\` is a no-op for a repo with no images.
 ${RETAINED_IMAGE_REPOS.map((repo) => `prune_repo ${repo} ${keep}`).join("\n")}
 # A pull leaves the registry digest reference (\`<registry>/<image>@sha256:…\`)
 # beside the local tag; on this box's containerd image store it is a record of

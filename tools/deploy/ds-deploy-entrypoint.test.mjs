@@ -6,7 +6,7 @@
 // and the report upload are exercised end to end.
 // Needs bash, python3, find and install — CI Linux; skipped on Windows and where absent.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
 import {
   chmodSync,
@@ -37,11 +37,76 @@ const here = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = resolve(here, "../../infra/deploy/bin/ds-deploy-entrypoint");
 const READ_ENTRYPOINT = resolve(here, "../../infra/deploy/bin/ds-read-entrypoint");
 const DS_RELEASE = resolve(here, "../../infra/deploy/bin/ds-release");
+// #4400: the data box's tree-owned pg_hba.conf and agent_ro boundary SQL — outside
+// postgres/, whose files are the hashed image source (postgres-source-pin.test.mjs).
+const PG_TREE_DIR = resolve(here, "../../infra/deploy/compose/data-prod/pg-boundary");
+const PG_IMAGE_DIR = resolve(here, "../../infra/deploy/compose/data-prod/postgres");
 // #4298: backup-info's in-sidecar read of the offsite repos, as the entrypoint holds it.
 const OFFSITE_INFO_SH =
   readFileSync(ENTRYPOINT, "utf8").match(/^OFFSITE_INFO_SH='([^']*)'$/m)?.[1] ?? "OFFSITE_INFO_SH missing";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const ATTEMPT = "attempt-1-run-19876543210";
+
+// #4400: the official postgres:17 image's generated pg_hba.conf (POSTGRES_HOST_AUTH_METHOD
+// unset), as read from the dev stand's postgres container — the baseline the tree file keeps.
+const IMAGE_DEFAULT_HBA = [
+  "# comments and spacing differ; lines are compared single-spaced",
+  "local   all             all                                     trust",
+  "host    all             all             127.0.0.1/32            trust",
+  "host    all             all             ::1/128                 trust",
+  "local   replication     all                                     trust",
+  "host    replication     all             127.0.0.1/32            trust",
+  "host    replication     all             ::1/128                 trust",
+  "",
+  "host all all all scram-sha-256",
+  "",
+].join("\n");
+const hbaLines = (text) =>
+  text
+    .split("\n")
+    .map((l) => l.replace(/#.*/, "").trim().split(/\s+/).join(" "))
+    .filter(Boolean);
+
+describe("4400: the tree-owned pg_hba.conf of ds-data-prod", () => {
+  const lines = hbaLines(readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8"));
+  const agent = lines.filter((l) => l.split(" ")[2] === "agent_ro");
+
+  it("4400: agent_ro's lines come first and all reject: TCP, replication, and the socket to any database but ds_prod", () => {
+    assert.deepEqual(lines.slice(0, agent.length), agent, "no line for another role precedes an agent_ro line");
+    assert.ok(agent.every((l) => l.endsWith(" reject")), agent.join("\n"));
+    // `host` matches every TCP connection; a `hostssl` line fails to parse while ssl is off.
+    assert.ok(agent.includes("host all agent_ro all reject"));
+    assert.ok(!lines.some((l) => l.startsWith("hostssl ")), "no hostssl line: ssl is off on ds-data-prod");
+    assert.ok(agent.includes("host replication agent_ro all reject"));
+    assert.ok(agent.includes("local replication agent_ro reject"));
+    const local = agent.filter((l) => l.startsWith("local /"));
+    assert.equal(local.length, 1, "one local reject, a regex over the database name");
+    const re = new RegExp(local[0].split(" ")[1].slice(1));
+    assert.equal(re.test("ds_prod"), false, "ds_prod is the one database agent_ro reaches");
+    for (const db of ["zitadel", "postgres", "template1", "ds_prod_copy", "xds_prod", "ds_dev"]) assert.ok(re.test(db), db);
+  });
+
+  it("4400: below them the image-generated baseline stands unchanged", () => {
+    assert.deepEqual(lines.slice(agent.length), hbaLines(IMAGE_DEFAULT_HBA));
+  });
+
+  it("4401: every read of the activation marker goes through sudo, as /etc/ds-platform is 0700 root on ds-data-prod", () => {
+    // The data entrypoint runs as `deploy` (cloud-init data-prod.yaml: /etc/ds-platform
+    // 0700 root); a test without sudo reads false there forever, whatever the marker.
+    const text = readFileSync(ENTRYPOINT, "utf8").replace(/\r\n/g, "\n");
+    const uses = text.split("\n").filter((l) => /\$AGENT_RO_MARKER|\$\{AGENT_RO_MARKER\}/.test(l));
+    assert.ok(uses.length >= 2, uses.join("\n"));
+    for (const line of uses) assert.match(line, /\bsudo test -e "\$AGENT_RO_MARKER"/, line);
+    const readSql = text.match(/^read_sql\(\) \{\n([\s\S]*?)^\}$/m)?.[1] ?? "";
+    assert.match(readSql, /^ {2}sudo test -e "\$AGENT_RO_MARKER" \|\| refuse "\$SQL_INACTIVE"$/m);
+  });
+
+  it("4400: postgresql.conf's hba_file is the PGDATA path converge installs to", () => {
+    const conf = readFileSync(join(PG_IMAGE_DIR, "postgresql.conf"), "utf8");
+    assert.match(conf, /^hba_file = '\/var\/lib\/postgresql\/data\/pg_hba\.conf'/m);
+    assert.match(readFileSync(ENTRYPOINT, "utf8"), /^PG_HBA_LIVE=\/var\/lib\/postgresql\/data\/pg_hba\.conf$/m);
+  });
+});
 
 const toolsPresent =
   process.platform !== "win32" &&
@@ -121,6 +186,9 @@ function entrypointPy(file, name, code) {
 /** #4330: READ_CASE_PY (the data box's `read-case`) and CASE_REFERENCE_PY (ds-read-entrypoint's reference check). */
 const readCasePy = (code) => entrypointPy(ENTRYPOINT, "READ_CASE_PY", code);
 const caseReferencePy = (code) => entrypointPy(READ_ENTRYPOINT, "CASE_REFERENCE_PY", code);
+/** #4401: READ_SQL_PY (the data box's `read-sql`) and SQL_QUERY_PY (ds-read-entrypoint's query check). */
+const readSqlPy = (code) => entrypointPy(ENTRYPOINT, "READ_SQL_PY", code);
+const sqlQueryPy = (code) => entrypointPy(READ_ENTRYPOINT, "SQL_QUERY_PY", code);
 /** PROD_CASES as data: name -> {columns, window_days, windowed, found, ds_prod, zitadel}. */
 const prodCases = () => readCasePy("print(json.dumps(m.PROD_CASES))");
 // #4330: the parity vectors apps/api/src/auth/session/auth-audit.ledger.spec.ts pins for
@@ -1051,6 +1119,12 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
   };
   const shipped = (entries) =>
     gzipSync(tarArchive([{ name: "ds-platform/", type: "5" }, ...entries]));
+  // #4400: the tree's pg_hba.conf and agent-ro-boundary.sql, as ship leaves them.
+  const shipPgBoundary = () => {
+    const to = join(tree(), "infra/deploy/compose/data-prod/pg-boundary");
+    mkdirSync(to, { recursive: true });
+    for (const f of ["pg_hba.conf", "agent-ro-boundary.sql"]) copyFileSync(join(PG_TREE_DIR, f), join(to, f));
+  };
 
   it("3313: the data verbs refuse (exit 3) on any box but the data box", () => {
     for (const role of [undefined, "prod", "stage"]) {
@@ -1417,14 +1491,229 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
           : `# ${path}\n`,
       );
     }
+    shipPgBoundary();
+    dockerStub(); // postgres not running: the boundary waits for the next converge
     const r = run(`converge ${SHA}`);
     assert.equal(r.status, 0, String(r.stderr));
     assert.match(r.stdout, new RegExp(`box entrypoints of ${SHA} installed`));
+    assert.match(r.stdout, /pg boundary: postgres is not running; the next converge applies pg_hba\.conf and agent_ro/);
     assert.match(r.stdout, /harden-ssh: nothing to change/);
     assert.equal(log("harden"), "harden-ssh-called --role data --from-release\n");
     assert.match(log("sudo"), /usr\/local\/lib\/ds-platform\/harden-ssh\.sh --role data --from-release$/m);
     writeFileSync(join(tree(), "infra/deploy/bin/harden-ssh.sh"), "#!/usr/bin/env bash\necho refused >&2; exit 1\n");
     assert.equal(run(`converge ${SHA}`).status, 1, "the converge exits as harden-ssh.sh does");
+  });
+
+  // --- 4400: the agent_ro boundary of the data-prod converge -----------------------
+  const convergeTree = () => {
+    setRole("data");
+    for (const { path } of [...BOX_ENTRYPOINTS, ...DATA_BOX_ENTRYPOINTS]) {
+      mkdirSync(dirname(join(tree(), path)), { recursive: true });
+      writeFileSync(
+        join(tree(), path),
+        path.endsWith("harden-ssh.sh")
+          ? '#!/usr/bin/env bash\necho "harden-ssh-called $*" >> "$STUB_DIR/harden.log"\n'
+          : `# ${path}\n`,
+      );
+    }
+    shipPgBoundary();
+  };
+  // ps: "running" (postgres up), "stopped" (no running container), "fail" (compose errors).
+  // restore: false makes the in-container put-back of pg_hba.conf.prev fail.
+  const boundaryDocker = ({ live = IMAGE_DEFAULT_HBA, errors = "0", ps = "running", restore = true } = {}) => {
+    writeFileSync(join(dir, "live-hba"), live);
+    writeFileSync(
+      join(stubs, "docker"),
+      [
+        "#!/usr/bin/env bash",
+        'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
+        'case "$*" in',
+        `  "compose ps -q --status running postgres") ${
+          { running: "echo pgid", stopped: ":", fail: 'echo "no configuration file provided" >&2; exit 14' }[ps]
+        } ;;`,
+        '  "compose exec -T postgres cat /var/lib/postgresql/data/pg_hba.conf") cat "$STUB_DIR/live-hba" ;;',
+        '  "compose exec -T postgres sh -ec "*"cat > "*) cat > "$STUB_DIR/installed-hba" ;;',
+        `  "compose exec -T postgres sh -ec "*) ${restore ? 'echo restored >> "$STUB_DIR/restore.log"' : "exit 1"} ;;`,
+        `  *pg_hba_file_rules*) echo ${errors} ;;`,
+        '  *pg_reload_conf*) echo reload >> "$STUB_DIR/reload.log"; echo t ;;',
+        '  *"ALTER ROLE agent_ro"*) printf "%s" "${@: -1}" > "$STUB_DIR/boundary.sql" ;;',
+        "esac",
+      ].join("\n") + "\n",
+    );
+    chmodSync(join(stubs, "docker"), 0o755);
+  };
+  const marker = () => join(root, "etc/ds-platform/agent-ro-active");
+  const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
+
+  it("4400: converge installs the tree pg_hba.conf, checks it, reloads, then sets agent_ro NOLOGIN without the activation marker", () => {
+    convergeTree();
+    boundaryDocker();
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(read("installed-hba"), readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8"));
+    assert.equal(read("reload.log"), "reload\n");
+    const sql = read("boundary.sql");
+    assert.match(sql, /ALTER ROLE agent_ro NOLOGIN;/);
+    assert.match(sql, /REVOKE CONNECT ON DATABASE zitadel FROM PUBLIC;/);
+    assert.match(sql, /GRANT CONNECT ON DATABASE zitadel TO ds;/);
+    assert.doesNotMatch(sql, /@LOGIN@|ALTER ROLE agent_ro LOGIN/);
+    assert.match(r.stdout, /pg boundary: pg_hba\.conf installed and reloaded; .* agent_ro NOLOGIN$/m);
+    // The file is checked before the reload, the role set after it, harden-ssh last.
+    const calls = log("docker").split("\n");
+    const at = (re) => calls.findIndex((l) => re.test(l));
+    assert.ok(at(/sh -ec .*cat > /) < at(/pg_hba_file_rules/), log("docker"));
+    assert.ok(at(/pg_hba_file_rules/) < at(/pg_reload_conf/), log("docker"));
+    assert.ok(at(/pg_reload_conf/) < at(/ALTER ROLE agent_ro/), log("docker"));
+    assert.equal(log("harden"), "harden-ssh-called --role data --from-release\n");
+  });
+
+  it("4400: with /etc/ds-platform/agent-ro-active converge sets agent_ro LOGIN; removing it sets NOLOGIN again", () => {
+    convergeTree();
+    boundaryDocker();
+    writeFileSync(marker(), "");
+    const on = run(`converge ${SHA}`);
+    assert.equal(on.status, 0, on.stderr);
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro LOGIN;/);
+    assert.match(on.stdout, /agent_ro LOGIN$/m);
+    rmSync(marker());
+    // The live file is tree-owned now: converge replaces it whatever its lines.
+    boundaryDocker({ live: readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8") + "host all all 10.0.0.0/8 trust\n" });
+    const off = run(`converge ${SHA}`);
+    assert.equal(off.status, 0, off.stderr);
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro NOLOGIN;/);
+  });
+
+  it("4400: converge refuses to replace an image-generated pg_hba.conf whose lines differ from the tree baseline", () => {
+    convergeTree();
+    boundaryDocker({ live: IMAGE_DEFAULT_HBA + "host    all    ds    10.0.0.0/8    trust\n" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /the live pg_hba\.conf is not the image default the tree reproduces/);
+    assert.match(r.stderr, /host all ds 10\.0\.0\.0\/8 trust/);
+    assert.equal(read("installed-hba"), "");
+    assert.equal(read("reload.log"), "");
+    assert.equal(log("harden"), "", "harden-ssh does not run after a failed boundary");
+  });
+
+  it("4400: a pg_hba.conf that does not parse is put back and nothing is reloaded", () => {
+    convergeTree();
+    boundaryDocker({ errors: "2" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /does not parse \(2\); the previous one is back, nothing reloaded/);
+    assert.equal(read("restore.log"), "restored\n");
+    assert.equal(read("reload.log"), "");
+    assert.equal(read("boundary.sql"), "");
+  });
+
+  it("4400: a pg_hba.conf whose put-back fails says the bad file is still in place", () => {
+    convergeTree();
+    boundaryDocker({ errors: "2", restore: false });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /does not parse \(2\); putting the previous one back failed, the new file is still in place; nothing reloaded/);
+    assert.equal(read("reload.log"), "");
+  });
+
+  it("4400: a pg_hba_file_rules read with no answer refuses as an unchecked file, not an unparsable one", () => {
+    convergeTree();
+    boundaryDocker({ errors: "" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /could not be checked \(postgres gave no answer\); the previous one is back, nothing reloaded/);
+    assert.equal(read("reload.log"), "");
+  });
+
+  it("4400: a postgres that is not running is left to the next converge; converge goes on to harden-ssh", () => {
+    convergeTree();
+    boundaryDocker({ ps: "stopped" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /pg boundary: postgres is not running; the next converge applies pg_hba\.conf and agent_ro$/m);
+    assert.doesNotMatch(log("docker"), /exec/);
+    assert.equal(log("harden"), "harden-ssh-called --role data --from-release\n");
+  });
+
+  it("4400: a failing `docker compose ps` refuses the converge — never read as «not running»", () => {
+    convergeTree();
+    boundaryDocker({ ps: "fail" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /pg boundary: docker compose ps failed \(exit 14\); the boundary state is unknown, converge refuses/);
+    assert.doesNotMatch(r.stdout, /postgres is not running/);
+    assert.doesNotMatch(log("docker"), /exec/);
+    assert.equal(log("harden"), "", "harden-ssh does not run after a failed boundary");
+  });
+
+  it("4400: on a fixture cluster agent_ro reaches only ds_prod over the local socket, only with the marker; ds keeps every path", { skip: !PG_BIN && !process.env.CI && "needs PostgreSQL server binaries" }, () => {
+    assert.ok(PG_BIN, "CI Linux has the PostgreSQL server binaries (initdb, pg_ctl)");
+    convergeTree();
+    const data = join(dir, "pg");
+    const sock = mkdtempSync(join(tmpdir(), "pgs-"));
+    const PORT = "54331";
+    const pg = (bin, args) => {
+      const r = spawnSync(join(PG_BIN, bin), args, { encoding: "utf8" });
+      assert.equal(r.status, 0, `${bin}: ${r.stderr}`);
+      return r.stdout;
+    };
+    const connect = (user, db, host = sock) =>
+      spawnSync(join(PG_BIN, "psql"), ["-X", "-qAt", "-h", host, "-p", PORT, "-U", user, "-d", db, "-c", "SELECT current_user"], { encoding: "utf8" });
+    const psql = (db, sql) => pg("psql", ["-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", sock, "-p", PORT, "-U", "ds", "-d", db, "-c", sql]);
+    pg("initdb", ["-D", data, "-U", "ds", "-A", "trust", "-E", "UTF8", "--no-locale"]);
+    writeFileSync(join(data, "pg_hba.conf"), IMAGE_DEFAULT_HBA);
+    pg("pg_ctl", ["-D", data, "-l", join(dir, "pg.log"), "-w", "-o", `-c listen_addresses=127.0.0.1 -k ${sock} -p ${PORT} -c fsync=off`, "start"]);
+    try {
+      for (const db of ["ds_prod", "zitadel", "other_db"]) psql("postgres", `CREATE DATABASE ${db}`);
+      psql("postgres", "CREATE ROLE agent_ro NOLOGIN"); // as migration 0082 creates it
+      writeFileSync(
+        join(stubs, "docker"),
+        [
+          "#!/usr/bin/env bash",
+          'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
+          'case "$*" in',
+          '  "compose ps -q --status running postgres") echo pgid; exit 0 ;;',
+          `  "compose exec -T postgres cat /var/lib/postgresql/data/pg_hba.conf") exec cat "${data}/pg_hba.conf" ;;`,
+          '  "compose exec -T postgres sh -ec "*)',
+          '    s=${@: -1}; s=${s//chown postgres:postgres/true}',
+          `    exec sh -ec "\${s//\\/var\\/lib\\/postgresql\\/data/${data}}" ;;`,
+          "esac",
+          'args=("$@"); i=0',
+          'while [[ ${args[$i]} != psql ]]; do i=$((i + 1)); done',
+          `exec "${join(PG_BIN, "psql")}" -h "${sock}" -p ${PORT} "\${args[@]:$((i + 1))}"`,
+        ].join("\n") + "\n",
+      );
+      chmodSync(join(stubs, "docker"), 0o755);
+
+      let r = run(`converge ${SHA}`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /agent_ro NOLOGIN$/m);
+      assert.match(connect("agent_ro", "ds_prod").stderr, /not permitted to log in/);
+      assert.equal(psql("postgres", "SELECT has_database_privilege('agent_ro', 'zitadel', 'CONNECT')").trim(), "f");
+
+      writeFileSync(marker(), "");
+      r = run(`converge ${SHA}`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /agent_ro LOGIN$/m);
+      const own = connect("agent_ro", "ds_prod");
+      assert.equal(own.stdout.trim(), "agent_ro", own.stderr);
+      for (const db of ["zitadel", "other_db", "postgres"])
+        assert.match(connect("agent_ro", db).stderr, /pg_hba\.conf rejects connection/, db);
+      assert.match(connect("agent_ro", "ds_prod", "127.0.0.1").stderr, /pg_hba\.conf rejects connection/);
+      // Every existing path of ds (the API, the IdP, the backups, the box verbs) stays open.
+      for (const db of ["ds_prod", "zitadel", "postgres"])
+        for (const host of [sock, "127.0.0.1"]) {
+          const c = connect("ds", db, host);
+          assert.equal(c.stdout.trim(), "ds", `ds ${db} ${host}: ${c.stderr}`);
+        }
+
+      rmSync(marker());
+      r = run(`converge ${SHA}`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(connect("agent_ro", "ds_prod").stderr, /not permitted to log in/);
+    } finally {
+      spawnSync(join(PG_BIN, "pg_ctl"), ["-D", data, "-m", "immediate", "-w", "stop"]);
+      rmSync(sock, { recursive: true, force: true });
+    }
   });
 
   it("3313: data-up and backup start their durable unit with the fixed step script", () => {
@@ -2052,7 +2341,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.ok(existsSync(pending()) && !existsSync(applied()));
     assert.match(log("ds-release"), new RegExp(`check prod\nds-release-called release prod ${SHA} api-secret \\S+\n$`));
     const script = readFileSync(join(dir, "step.sh"), "utf8");
-    assert.match(script, /docker compose up -d --force-recreate --wait --wait-timeout 300/);
+    assert.match(script, /docker compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 300/);
     assert.match(script, /\/v1\/health/);
   });
 
@@ -2168,7 +2457,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(statSync(composeEnv()).mode & 0o777, 0o644);
     for (const f of [apiStaged(), composeStaged(), apiBackup(), composeBackup()]) assert.ok(!existsSync(f), f);
     const calls = log("docker").trim().split("\n");
-    assert.equal(calls[0], "docker compose up -d --force-recreate --wait --wait-timeout 300");
+    assert.equal(calls[0], "docker compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 300");
     assert.ok(
       calls.some((l) => l.startsWith("docker exec ds-api-prod-api-1 node -e ") && l.includes("/v1/health") && l.includes(SHA)),
       calls.join("\n"),
@@ -2588,7 +2877,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     readBoxes({ cert: false });
     const r = readRun("capabilities");
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(String(r.stdout)), { role: "prod", mode: "read", verbs: ["capabilities", "schema", "observe", "case", "case-recipient", "rehearse", "rehearse-restore", "rehearsal-status", "release-journal", "host-state", "recovery-bundle", "recovery-check"] });
+    assert.deepEqual(JSON.parse(String(r.stdout)), { role: "prod", mode: "read", verbs: ["capabilities", "schema", "observe", "case", "case-recipient", "sql", "rehearse", "rehearse-restore", "rehearsal-status", "release-journal", "host-state", "repo2-tunnel-drill", "recovery-bundle", "recovery-check"] });
     assert.match(log("logger"), /auth\.info accepted: capabilities/);
   });
 
@@ -2621,7 +2910,14 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     `rehearse-restore ${SHA.slice(0, 12)}`,
     `rehearse-restore ${SHA} now`,
     `rehearse-restore --apply ${SHA}`,
+    `rehearse-restore ${SHA} 4`,
+    `rehearse-restore ${SHA} 0`,
+    `rehearse-restore ${SHA} 2 2`,
+    `rehearse-restore ${SHA} repo2`,
     `rehearsal-status`,
+    `rehearsal-status ${SHA} 2`,
+    "repo2-tunnel-drill now",
+    `repo2-tunnel-drill ${SHA}`,
     "release-journal",
     `release-journal ${SHA.slice(0, 12)}`,
     `release-journal ${SHA} now`,
@@ -2807,7 +3103,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
   const HARNESS = resolve(here, "../../infra/deploy/bin/rehearse-migration.py");
   const CLEANUP = resolve(here, "../../infra/deploy/bin/rehearse-cleanup");
   const FAKE = resolve(here, "rehearse-migration-fake.py");
-  const rehearseBoxes = ({ compare = "behind", liveNewest = 3000 } = {}) => {
+  const rehearseBoxes = ({ compare = "behind", liveNewest = 3000, scenario = {} } = {}) => {
     readBoxes();
     const lib = join(dataRoot(), "usr/local/lib/ds-platform");
     mkdirSync(lib, { recursive: true });
@@ -2816,7 +3112,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     chmodSync(join(lib, "rehearse-cleanup"), 0o755);
     mkdirSync(join(dataRoot(), "proc"), { recursive: true });
     writeFileSync(join(dataRoot(), "proc/meminfo"), "MemAvailable: 4000000 kB\n");
-    writeFileSync(join(dir, "scenario.json"), JSON.stringify({ liveNewest }));
+    writeFileSync(join(dir, "scenario.json"), JSON.stringify({ liveNewest, ...scenario }));
     // A codeload tree: one top directory, the migrations among other files.
     const journal = { entries: [{ idx: 0, when: 1000, tag: "0000_init" }, { idx: 1, when: 3000, tag: "0001_users" }] };
     const made = spawnSync("python3", ["-I", "-c", [
@@ -2909,6 +3205,48 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     const unit = readFileSync(join(dir, "fake.log"), "utf8").trimEnd().split("\n").map((l) => JSON.parse(l)).find((c) => c.tool === "systemd-run");
     assert.ok(unit.args.includes(`--unit=ds-rehearse-${SHA.slice(0, 12)}`), "the same unit");
   });
+
+  // --- 4413: rehearse-restore from one offsite repo alone ---------------------------
+  const OFFSITE_CONF = (n) => `[global]\nrepo${n}-type=s3\nrepo${n}-path=/pgbackrest\n[ds]\npg1-path=/var/lib/postgresql/data\n`;
+
+  for (const n of ["2", "3"]) {
+    it(`4413: rehearse-restore <sha> ${n} carries the repository word over the hop to the harness's --repo=${n}`, () => {
+      rehearseBoxes({ scenario: { offsite: { [n]: OFFSITE_CONF(n) } } });
+      const r = readRun(`rehearse-restore ${SHA} ${n}`, { env: rehearseEnv() });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stderr, "ds-read-entrypoint: state started\n");
+      assert.deepEqual(decrypt(r.stdout), { verb: "rehearse-restore", sha: SHA, state: "started", pending: 0 });
+      assert.equal(log("ds-release"), "ds-release-called check prod\ndata-ds-release check prod\n");
+      const hops = log("ssh").trimEnd().split("\n").map((l) => l.split("deploy@192.168.0.10 ")[1]);
+      assert.deepEqual(hops, ["check", `rehearse-restore ${SHA} ${n}`]);
+      assert.match(log("flock"), new RegExp(`^flock -n -E 75 \\S*/run/ds-platform/ds-rehearsal\\.lock python3 -I \\S*rehearse-migration\\.py start ${SHA} \\S+ --restore-only --repo=${n}$`, "m"));
+    });
+  }
+
+  it("4413: rehearse-restore <sha> 1 is repo1's restore, the harness's --repo=1", () => {
+    rehearseBoxes();
+    const r = readRun(`rehearse-restore ${SHA} 1`, { env: rehearseEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(log("flock"), new RegExp(`rehearse-migration\\.py start ${SHA} \\S+ --restore-only --repo=1$`, "m"));
+  });
+
+  for (const [label, n, scenario, reason] of [
+    ["repo2 is off", "2", { offsite: {} }, "the offsite repo is off"],
+    ["repo3 is off", "3", { offsite: {} }, "the offsite repo is off"],
+    ["repo2's tunnel container is stopped", "2", { offsite: { 2: OFFSITE_CONF(2) }, tunnelRunning: false }, "the repo2 tunnel is down"],
+  ]) {
+    it(`4413: rehearse-restore <sha> ${n} fails (exit 1, ${reason}) when ${label}; no unit starts`, () => {
+      rehearseBoxes({ scenario });
+      const r = readRun(`rehearse-restore ${SHA} ${n}`, { env: rehearseEnv() });
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(r.stderr, `ds-read-entrypoint: ${reason}\n`);
+      assert.equal(r.stdout.length, 0);
+      const calls = existsSync(join(dir, "fake.log"))
+        ? readFileSync(join(dir, "fake.log"), "utf8").trimEnd().split("\n").filter(Boolean).map((l) => JSON.parse(l))
+        : [];
+      assert.ok(!calls.some((c) => c.tool === "systemd-run"), "no unit starts");
+    });
+  }
 
   for (const [label, compare] of [["ahead of main", "ahead"], ["diverged from main", "diverged"], ["unknown to GitHub", null]]) {
     it(`3648: rehearse-restore rejects (exit 2) a SHA ${label}, before any download or hop`, () => {
@@ -3479,6 +3817,213 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.doesNotMatch(log("curl"), /--connect-to/);
   });
 
+  // --- 4413: repo2's tunnel drop drill -------------------------------------------------
+  // tunnelBox's host state with curl's repo2 answers and psql's archiver row in sequence
+  // (one line per probe, the last line repeated), and the tunnel container's exec and logs.
+  const REACHABLE = "0 403 0.051 0.123";
+  const REFUSED = "7 000 0.000000 0.000000";
+  const ARCHIVER_OK = "42|0|2026-11-17T18:59:01Z||";
+  const DRILL_KILL_SH = readFileSync(ENTRYPOINT, "utf8").match(/^DRILL_KILL_SH='([^']*)'$/m)?.[1];
+  const DRILL_BACKUP_SH = readFileSync(ENTRYPOINT, "utf8").match(/^DRILL_BACKUP_SH='([^']*)'$/m)?.[1];
+  const drillBox = ({ curl = [REACHABLE, REFUSED, REACHABLE], archiver = [ARCHIVER_OK], killed = 1, tunnel = true, backups = "0" } = {}) => {
+    tunnelBox();
+    if (tunnel) writeFileSync(join(dir, "tunnel-ip"), "172.30.0.5\n");
+    writeFileSync(join(dir, `seq.curl.${IDRIVE}`), `${curl.join("\n")}\n`);
+    writeFileSync(join(dir, "seq.psql"), `${archiver.join("\n")}\n`);
+    writeFileSync(join(dir, "kill-count"), `${killed}\n`);
+    writeFileSync(join(dir, "backup-count"), `${backups}\n`);
+    const next =
+      'next() { local f=$STUB_DIR/seq.$1 n; n=$(cat "$f.n" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" >"$f.n"; ' +
+      'sed -n "${n}p" "$f" | grep . || tail -n 1 "$f"; }';
+    const stub = (name, lines) => {
+      writeFileSync(
+        join(stubs, name),
+        ["#!/usr/bin/env bash", `echo "$*" >> "$STUB_DIR/${name}.log"`, 'box=$(basename "$DS_ENTRYPOINT_ROOT")', next, ...lines].join("\n") + "\n",
+      );
+      chmodSync(join(stubs, name), 0o755);
+    };
+    stub("docker", [
+      "[[ $box == data-root ]] || exit 9",
+      'case " $* " in',
+      `  *" volume inspect "*) echo "${PG_VOLUME()}" ;;`,
+      '  *" psql "*) next psql ;;',
+      '  *" pgbackrest version "*) echo "pgBackRest 2.60.0" ;;',
+      '  " inspect --format "*) [[ -f $STUB_DIR/tunnel-ip ]] || exit 1; cat "$STUB_DIR/tunnel-ip" ;;',
+      '  " exec ds-data-prod-repo2-tunnel-1 sh -c "*) cat "$STUB_DIR/kill-count" ;;',
+      '  " compose exec -T pgbackrest sh -c "*) cat "$STUB_DIR/backup-count" ;;',
+      '  " logs --timestamps --since "*)',
+      '    echo "2026-12-01T12:00:09.500000000Z planted-noise from the tunnel"',
+      '    echo "2026-12-01T12:00:10.123456789Z repo2-tunnel: ssh exited 255; reconnecting in 10 s" ;;',
+      "  *) exit 7 ;;",
+      "esac",
+    ]);
+    stub("curl", [
+      "[[ $box == data-root ]] || exit 9",
+      'host=${*: -1}; host=${host#https://}; host=${host%/}',
+      '[[ -f $STUB_DIR/seq.curl.$host ]] || { printf "000 0.000000 0.000000"; exit 7; }',
+      'read -r rc out <<<"$(next "curl.$host")"',
+      'printf "%s" "$out"',
+      'exit "$rc"',
+    ]);
+  };
+  const drillEnv = (extra = {}) => ({ DS_ENTRYPOINT_DRILL_POLL_SEC: "0", DS_ENTRYPOINT_DRILL_MAX_SEC: "60", ...extra });
+  const dockerLines = () => log("docker").trimEnd().split("\n").filter(Boolean);
+
+  it("4413: the drill's kill script TERMs only processes named exactly ssh, inside the tunnel container", () => {
+    assert.ok(DRILL_KILL_SH, "the entrypoint defines DRILL_KILL_SH");
+    assert.match(DRILL_KILL_SH, /\[ "\$\(cat "\$p\/comm" 2>\/dev\/null\)" = ssh \] \|\| continue;/);
+    assert.match(DRILL_KILL_SH, /kill -TERM "\$\{p#\/proc\/\}"/);
+    assert.doesNotMatch(DRILL_KILL_SH, /pkill|killall|kill -9|KILL|tunnel\.sh/);
+  });
+
+  it("4413: repo2-tunnel-drill kills the tunnel's ssh client, times the drop and the reconnect, answers PASS encrypted", () => {
+    drillBox();
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "ds-read-entrypoint: verdict PASS\n", "the verdict word is the one plaintext");
+    assert.doesNotMatch(r.stdout.toString("latin1"), /reconnecting|repo2-tunnel/);
+    const a = decrypt(r.stdout);
+    assert.deepEqual(Object.keys(a).sort(), ["archiver", "boundSec", "killed", "reason", "takenAt", "timeline", "verb", "verdict"]);
+    assert.equal(a.verb, "repo2-tunnel-drill");
+    assert.equal(a.verdict, "PASS");
+    assert.equal(a.reason, null);
+    assert.equal(a.boundSec, 60);
+    assert.equal(a.killed, 1);
+    assert.deepEqual(a.archiver, { failedBefore: 0, failedAfter: 0 });
+    const t = a.timeline;
+    const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+    assert.match(t.drop, ISO);
+    assert.match(t.firstUnreachable.at, ISO);
+    assert.equal(t.firstUnreachable.state, "tcp-refused", "ssh down, container up: nothing listens on the tunnel's 443");
+    assert.match(t.reachable, ISO);
+    assert.ok(t.drop <= t.firstUnreachable.at && t.firstUnreachable.at <= t.reachable);
+    assert.deepEqual(t.reconnect, { at: "2026-12-01T12:00:10Z", line: "ssh exited 255; reconnecting in 10 s" });
+    assert.doesNotMatch(JSON.stringify(a), /planted-/, "no other log text leaves");
+    // Both boxes' release check, then the hop; on ds-data-prod the drill checks again.
+    assert.equal(log("ds-release"), "ds-release-called check prod\ndata-ds-release check prod\ndata-ds-release check prod\n");
+    const hops = log("ssh").trimEnd().split("\n").map((l) => l.split("deploy@192.168.0.10 ")[1]);
+    assert.deepEqual(hops, ["check", "repo2-tunnel-drill"]);
+    // One kill, of the ssh client inside the container; the container itself is never touched.
+    const docker = dockerLines();
+    assert.deepEqual(docker.filter((l) => l.startsWith("exec ")), [`exec ds-data-prod-repo2-tunnel-1 sh -c ${DRILL_KILL_SH}`]);
+    const backupAt = docker.indexOf(`compose exec -T pgbackrest sh -c ${DRILL_BACKUP_SH}`);
+    assert.ok(backupAt >= 0 && backupAt < docker.indexOf(`exec ds-data-prod-repo2-tunnel-1 sh -c ${DRILL_KILL_SH}`), "the backup check runs before the kill");
+    assert.deepEqual(docker.filter((l) => /^(stop|kill|restart|rm|start|compose (stop|kill|restart|down|up|rm))\b/.test(l)), []);
+    assert.equal(docker.filter((l) => /^logs --timestamps --since \d+ ds-data-prod-repo2-tunnel-1$/.test(l)).length, 1);
+    // The probe is host-state's: repo2 through the tunnel, the first probe before the kill.
+    const probes = log("curl").trim().split("\n").filter((l) => l.endsWith(`https://${IDRIVE}/`));
+    assert.ok(probes.length >= 3, log("curl"));
+    for (const p of probes) assert.match(p, / --connect-to /);
+  });
+
+  it("4413: repo2-tunnel-drill answers FAIL when pg_stat_archiver.failed_count grew during the drop", () => {
+    drillBox({ archiver: [ARCHIVER_OK, "43|2|2026-12-01T12:00:05Z|2026-12-01T12:00:04Z|000000010000000A00000042"] });
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "ds-read-entrypoint: verdict FAIL\n");
+    const a = decrypt(r.stdout);
+    assert.equal(a.verdict, "FAIL");
+    assert.equal(a.reason, "pg_stat_archiver.failed_count grew during the drill");
+    assert.deepEqual(a.archiver, { failedBefore: 0, failedAfter: 2 });
+    assert.match(a.timeline.reachable, /Z$/, "the tunnel itself came back");
+  });
+
+  it("4413: repo2-tunnel-drill answers FAIL when repo2 is not reachable again within its bound", () => {
+    drillBox({ curl: [REACHABLE, REFUSED] });
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv({ DS_ENTRYPOINT_DRILL_MAX_SEC: "1" }) });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "ds-read-entrypoint: verdict FAIL\n");
+    const a = decrypt(r.stdout);
+    assert.equal(a.boundSec, 1);
+    assert.equal(a.reason, "repo2 was not reachable again within 1 s");
+    assert.equal(a.timeline.firstUnreachable.state, "tcp-refused");
+    assert.equal(a.timeline.reachable, null);
+  });
+
+  it("4413: repo2-tunnel-drill answers FAIL when no ssh client was running to kill", () => {
+    drillBox({ killed: 0 });
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    const a = decrypt(r.stdout);
+    assert.equal(a.verdict, "FAIL");
+    assert.equal(a.reason, "no ssh client was running in the tunnel");
+    assert.equal(a.timeline.firstUnreachable, null);
+  });
+
+  for (const [label, setup, reason] of [
+    ["the tunnel container is not running", { tunnel: false }, "the repo2 tunnel is down"],
+    ["repo2 is not reachable before the drill", { curl: [REFUSED] }, "repo2 is not reachable"],
+    ["repo2 is off (no endpoint)", { off: true }, "the offsite repo is off"],
+  ]) {
+    it(`4413: repo2-tunnel-drill refuses (exit 1, ${reason}) when ${label}; nothing is killed`, () => {
+      drillBox(setup);
+      if (setup.off) writeFileSync(join(dataRoot(), "etc/ds-platform/data.env"), "");
+      const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(r.stderr, `ds-read-entrypoint: ${reason}\n`);
+      assert.equal(r.stdout.length, 0);
+      assert.deepEqual(dockerLines().filter((l) => l.startsWith("exec ")), []);
+    });
+  }
+
+  for (const [label, backups, reason] of [
+    ["a repo2 offsite backup runs in the sidecar", "1", "a repo2 backup is running"],
+    ["the sidecar's backup check does not answer", "", "the read failed"],
+  ]) {
+    it(`4413: repo2-tunnel-drill refuses (exit 1, ${reason}) when ${label}; nothing is killed`, () => {
+      drillBox({ backups });
+      const r = readRun("repo2-tunnel-drill", { env: drillEnv() });
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(r.stderr, `ds-read-entrypoint: ${reason}\n`);
+      assert.equal(r.stdout.length, 0);
+      assert.deepEqual(dockerLines().filter((l) => l.startsWith("exec ")), []);
+    });
+  }
+
+  it("4413: the drill's backup check counts the running backup.sh offsite jobs that back up repo2, and nothing else", async () => {
+    assert.ok(DRILL_BACKUP_SH, "the entrypoint defines DRILL_BACKUP_SH");
+    assert.doesNotMatch(DRILL_BACKUP_SH, /kill|flock|pgbackrest /, "read-only: never takes pgBackRest's lock");
+    // Real processes whose command line is the cron job's (bash keeps running: `; :`).
+    const job = async (...args) => {
+      const c = spawn("bash", ["-c", "sleep 30; :", "/usr/local/bin/backup.sh", ...args], { stdio: "ignore" });
+      for (let i = 0; i < 200; i++) {
+        const cmd = existsSync(`/proc/${c.pid}/cmdline`) ? readFileSync(`/proc/${c.pid}/cmdline`, "utf8") : "";
+        if (cmd.includes("backup.sh")) return c;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      c.kill();
+      throw new Error("the job did not start");
+    };
+    const count = () => spawnSync("sh", ["-c", DRILL_BACKUP_SH], { encoding: "utf8" }).stdout;
+    assert.equal(count(), "0\n");
+    for (const [args, expected] of [
+      [["full", "offsite"], "1\n"],
+      [["incr", "offsite"], "1\n"],
+      [["full", "offsite", "2"], "1\n"],
+      [["full", "offsite", "3", "2"], "1\n"],
+      [["full", "offsite", "3"], "0\n"],
+      [["full"], "0\n"],
+      [["incr"], "0\n"],
+    ]) {
+      const c = await job(...args);
+      try {
+        assert.equal(count(), expected, args.join(" "));
+      } finally {
+        c.kill();
+      }
+    }
+  });
+
+  it("4413: repo2-tunnel-drill refuses (exit 1) while a release step runs on either box, before any probe", () => {
+    drillBox();
+    const r = readRun("repo2-tunnel-drill", { env: drillEnv({ STUB_DATA_CHECK_RC: "3" }) });
+    assert.equal(r.status, 1);
+    assert.equal(r.stderr, "ds-read-entrypoint: a release step is running\n");
+    assert.ok(!log("ssh").includes("repo2-tunnel-drill"), "no drill hop");
+    assert.deepEqual(dockerLines().filter((l) => l.startsWith("exec ")), []);
+    assert.equal(log("curl"), "", "no probe");
+  });
+
   it("4144: host-state reports a dead resolver as measured values, never an aborted answer", () => {
     hostBox({ resolves: { root: [], "data-root": [] }, upstream: { root: "Global: 1.1.1.1\n", "data-root": null } });
     const r = readRun("host-state");
@@ -3590,7 +4135,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     const big = data(`rehearse-restore ${SHA}`, Buffer.alloc(16 * 1024 * 1024 + 1));
     assert.equal(big.status, 2, String(big.stderr));
     assert.match(String(big.stderr), /the migration archive exceeds 16777216 bytes/);
-    for (const command of ["rehearse-restore", `rehearse-restore ${SHA} --apply`, `rehearse-restore ${SHA.slice(0, 12)}`]) {
+    for (const command of ["rehearse-restore", `rehearse-restore ${SHA} --apply`, `rehearse-restore ${SHA.slice(0, 12)}`, `rehearse-restore ${SHA} 4`, `rehearse-restore ${SHA} 2 2`]) {
       assert.equal(data(command, Buffer.alloc(0)).status, 2, command);
     }
     assert.equal(log("flock"), "");
@@ -4122,6 +4667,211 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     }
   });
 
+  // --- 4401: sql [<run-id>] → read-sql [<run-id>] → agent_ro (spec A1) ---------------
+  const SQL_RUN = "19876543211";
+  const sqlMarker = () => join(dataRoot(), "etc/ds-platform/agent-ro-active");
+  const sqlBoxes = ({ marker = true, key = true } = {}) => {
+    caseBoxes({ key });
+    if (marker) writeFileSync(sqlMarker(), "");
+    else rmSync(sqlMarker(), { force: true });
+  };
+  const sqlRun = (query, opts = {}) =>
+    readRun(`sql ${SQL_RUN}`, { ...opts, input: Buffer.isBuffer(query) ? query : caseCiphertext({ query }) });
+  const sqlJournal = () => log("logger").split("\n").filter((l) => l.includes("-t ds-read-sql "));
+
+  it("4401: sql refuses a contact- or code-shaped literal, a non-object envelope and an oversized query on ds-api-prod, before any hop and without a journal line", () => {
+    sqlBoxes();
+    for (const [query, reason] of [
+      ["SELECT 1 WHERE 'doctor@example.test' = ''", "the query carries an email-shaped literal"],
+      ["SELECT '+79990001122'", "the query carries a phone-shaped literal"],
+      ["SELECT 79990001122", "the query carries a phone-shaped literal"],
+      ["SELECT 1 WHERE '482913' = ''", "the query carries a code-shaped literal"],
+      ["   ", "the query is not UTF-8 text of at most 4096 bytes"],
+      [`SELECT 1 -- ${"x".repeat(4100)}`, "the query is not UTF-8 text of at most 4096 bytes"],
+    ]) {
+      const r = sqlRun(query);
+      assert.equal(r.status, 2, `${query.slice(0, 40)}: ${r.stderr}`);
+      assert.equal(r.stderr.trim().split("\n").at(-1), `ds-read-entrypoint: rejected: ${reason}`);
+    }
+    let r = readRun(`sql ${SQL_RUN}`, { input: caseCiphertext({ ref: "x" }) });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /the sql envelope is not one \{"query"\} object/);
+    r = readRun(`sql ${SQL_RUN}`, { input: Buffer.alloc(8193, 0x30) });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /the query is not one ciphertext of at most 8192 bytes/);
+    assert.ok(!log("ssh").includes("read-sql"), "no hop");
+    assert.deepEqual(sqlJournal(), []);
+    assert.doesNotMatch(log("logger"), /doctor@example|79990001122|482913/);
+    for (const command of ["sql now", `sql ${SQL_RUN} extra`, "sql 1x"]) {
+      assert.equal(readRun(command, { input: caseCiphertext({ query: "SELECT 1" }) }).status, 2, command);
+    }
+  });
+
+  it("4401: sql refuses (exit 3) with no case-reference key, and passes on ds-data-prod's activation refusal while the agent_ro marker is absent", () => {
+    sqlBoxes({ key: false });
+    let r = readRun(`sql ${SQL_RUN}`, { input: Buffer.from([0x30, 0x00]) });
+    assert.equal(r.status, 3, r.stderr);
+    assert.match(r.stderr, /no case-reference key on this box/);
+    sqlBoxes({ marker: false });
+    r = sqlRun("SELECT 1");
+    assert.equal(r.status, 3, r.stderr);
+    assert.equal(r.stderr.trim().split("\n").at(-1), "ds-read-entrypoint: the agent_ro read is not active on this box");
+    assert.ok(log("ssh").includes(`read-sql ${SQL_RUN}`), log("ssh"));
+    assert.ok(!log("docker").includes("compose ps"), "no connection without the marker");
+    assert.deepEqual(sqlJournal(), [`-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=- truncated=- outcome=- exit=3 query="SELECT 1"`]);
+  });
+
+  it("4401: read-sql on the data box takes an optional run id only, refuses without the marker, and is no verb elsewhere", () => {
+    setRole("prod");
+    assert.equal(run("read-sql", { input: "SELECT 1" }).status, 3);
+    setRole("data");
+    for (const command of ["read-sql now", "read-sql 1 2"]) {
+      const r = run(command, { input: "SELECT 1" });
+      assert.equal(r.status, 2, command);
+      assert.match(r.stderr, /usage: read-sql \[<run-id>\]/);
+    }
+    const r = run("read-sql 42", { input: "SELECT 1" });
+    assert.equal(r.status, 3, r.stderr);
+    assert.match(r.stderr, /the agent_ro read is not active on this box/);
+    // The marker is read through sudo, as converge reads it (/etc/ds-platform is 0700 root).
+    assert.ok(log("sudo").split("\n").includes(`test -e ${join(root, "etc/ds-platform/agent-ro-active")}`), log("sudo"));
+  });
+
+  // A1 «CI test» → the read-sql leg through the real entrypoints: a throw-away cluster with
+  // the role agent_ro (LOGIN, as on an activated box) and one view; every refusal class.
+  it("4401: sql runs one read-only SELECT as agent_ro over the extended protocol; the database, the protocol and the ceilings refuse the rest", { skip: !PG_BIN && !process.env.CI && "needs PostgreSQL server binaries" }, () => {
+    assert.ok(PG_BIN, "CI Linux has the PostgreSQL server binaries (initdb, pg_ctl)");
+    sqlBoxes();
+    const data = join(dir, "pg");
+    const sock = mkdtempSync(join(tmpdir(), "pgs-"));
+    const pg = (bin, args) => {
+      const r = spawnSync(join(PG_BIN, bin), args, { encoding: "utf8" });
+      assert.equal(r.status, 0, `${bin}: ${r.stderr}`);
+      return r.stdout;
+    };
+    // No TCP listener: port 5432 names the socket file only (.s.PGSQL.5432, as on the box).
+    const psql = (db, sql) => pg("psql", ["-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", sock, "-p", "5432", "-U", "ds", "-d", db, "-c", sql]);
+    pg("initdb", ["-D", data, "-U", "ds", "-A", "trust", "-E", "UTF8", "--no-locale"]);
+    pg("pg_ctl", ["-D", data, "-l", join(dir, "pg.log"), "-w", "-o", `-c listen_addresses='' -k ${sock} -p 5432 -c fsync=off`, "start"]);
+    try {
+      psql("postgres", "CREATE DATABASE ds_prod");
+      psql("ds_prod", [
+        "CREATE ROLE agent_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION CONNECTION LIMIT 2",
+        "CREATE TABLE public.users (id uuid PRIMARY KEY, email text NOT NULL, status text NOT NULL)",
+        "INSERT INTO public.users VALUES ('00000000-0000-4000-8000-000000000001', 'one@example.test', 'active'), ('00000000-0000-4000-8000-000000000002', 'two@example.test', 'blocked')",
+        "CREATE SCHEMA agent_ro",
+        "CREATE VIEW agent_ro.users AS SELECT id, status = 'active' AS active FROM public.users",
+        "GRANT USAGE ON SCHEMA agent_ro TO agent_ro",
+        "GRANT SELECT ON agent_ro.users TO agent_ro",
+      ].join(";\n"));
+      writeFileSync(
+        join(stubs, "docker"),
+        [
+          "#!/usr/bin/env bash",
+          'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
+          'case "$1 ${2-}" in',
+          '  "compose ps") echo 0123456789abcdef ;;',
+          `  "inspect --format") echo "${sock}" ;;`,
+          "  *) exit 1 ;;",
+          "esac",
+        ].join("\n") + "\n",
+      );
+      chmodSync(join(stubs, "docker"), 0o755);
+      const ok = (query) => {
+        const r = sqlRun(query);
+        assert.equal(r.status, 0, `${query}: ${r.stderr}`);
+        assert.ok(!String(r.stdout).includes("00000000-0000-4000"), "only ciphertext on stdout");
+        return decrypt(r.stdout);
+      };
+      // A database-side outcome is inside the encrypted answer only: the plaintext (exit,
+      // stderr) is the same as for an answered query, so no job log carries the SQLSTATE.
+      const refused = (query, state) => {
+        const r = sqlRun(query);
+        assert.equal(r.status, 0, `${query}: ${r.stderr}`);
+        assert.doesNotMatch(r.stderr, /SQLSTATE|refused/, query);
+        const a = decrypt(r.stdout);
+        assert.deepEqual(
+          { outcome: a.outcome, reason: a.reason, sqlstate: a.sqlstate, rows: a.rows, rowCount: a.rowCount },
+          { outcome: "refused", reason: `the database refused the query (SQLSTATE ${state})`, sqlstate: state, rows: [], rowCount: 0 },
+          query,
+        );
+        assert.equal(sqlJournal().at(-1).split(" query=")[0], `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=0 truncated=false outcome=refused exit=0`);
+      };
+
+      // Accept: a declared view answers, with its columns' names and types.
+      const query = "SELECT id, active, 1764547200000::int8 AS at_ms, NULL::text AS none FROM agent_ro.users ORDER BY id;";
+      let a = ok(query);
+      assert.deepEqual(Object.keys(a), ["verb", "takenAt", "outcome", "columns", "rows", "rowCount", "truncated", "elapsedMs"]);
+      assert.equal(a.verb, "sql");
+      assert.deepEqual(a.columns, [
+        { name: "id", type: "uuid" }, { name: "active", type: "boolean" }, { name: "at_ms", type: "bigint" }, { name: "none", type: "text" },
+      ]);
+      assert.deepEqual(a.rows, [
+        ["00000000-0000-4000-8000-000000000001", true, 1764547200000, null],
+        ["00000000-0000-4000-8000-000000000002", false, 1764547200000, null],
+      ]);
+      assert.equal(a.rowCount, 2);
+      assert.equal(a.truncated, false);
+      assert.deepEqual(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=2 truncated=false outcome=answered exit=0 query=${JSON.stringify(query)}`);
+      // The connection is agent_ro's, named by the run, with the read-only default armed.
+      a = ok("SELECT current_user::text AS u, current_setting('application_name') AS app, current_setting('transaction_read_only') AS ro, current_setting('statement_timeout') AS st");
+      assert.deepEqual(a.rows, [["agent_ro", `agent_ro:${SQL_RUN}`, "on", "10s"]]);
+      // A source table outside agent_ro is refused by the database (the role is the boundary).
+      refused("SELECT email FROM public.users", "42501");
+      // One statement: a second one is refused by the protocol (one Parse message).
+      refused("SELECT 1; SELECT 2", "42601");
+      refused("SELECT 1) q; SELECT * FROM (SELECT 2", "42601");
+      // No psql: a backslash meta-command is SQL text the server refuses, never a command.
+      const marker = join(dir, "meta-command-ran");
+      refused(`\\! touch ${marker}`, "42601");
+      refused(`SELECT 1 \\g ${marker}`, "42601");
+      refused(`\\copy (SELECT 1) TO '${marker}'`, "42601");
+      assert.ok(!existsSync(marker), "no meta-command ran");
+      // Writes: a bare write is no subquery; a data-modifying CTE must be top level; the
+      // privileges refuse a row lock; the read-only transaction cannot be lowered after the
+      // box's check.
+      refused("DELETE FROM agent_ro.users", "42601");
+      refused("WITH d AS (DELETE FROM agent_ro.users RETURNING id) SELECT * FROM d", "0A000");
+      // A row lock needs UPDATE, which agent_ro lacks: the privilege check refuses it first.
+      refused("SELECT id FROM agent_ro.users FOR UPDATE", "42501");
+      refused("SELECT set_config('transaction_read_only', 'off', false)", "25001");
+      assert.equal(psql("ds_prod", "SELECT count(*) FROM public.users"), "2\n");
+      // Ceilings: 1000 rows, then 1 MiB of rows, each cut with truncated:true.
+      a = ok("SELECT g FROM generate_series(1, 5000) g");
+      assert.equal(a.rowCount, 1000);
+      assert.equal(a.rows.at(-1)[0], 1000);
+      assert.equal(a.truncated, true);
+      assert.equal(sqlJournal().at(-1).split(" query=")[0], `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=1000 truncated=true outcome=answered exit=0`);
+      a = ok("SELECT g, repeat('x', 4000) AS pad FROM generate_series(1, 400) g");
+      assert.equal(a.truncated, true);
+      assert.ok(a.rowCount > 200 && a.rowCount < 400, String(a.rowCount));
+      assert.ok(Buffer.byteLength(JSON.stringify(a.rows)) <= 1024 * 1024);
+      // The statement timeout (10 s) answers `the read timed out` inside the encrypted
+      // answer; the plaintext does not tell it from an answered query.
+      const slow = sqlRun("SELECT pg_sleep(15)");
+      assert.equal(slow.status, 0, slow.stderr);
+      assert.doesNotMatch(slow.stderr, /timed out|SQLSTATE/);
+      const late = decrypt(slow.stdout);
+      assert.deepEqual(
+        { outcome: late.outcome, reason: late.reason, sqlstate: late.sqlstate, rows: late.rows },
+        { outcome: "timed-out", reason: "the read timed out", sqlstate: "57014", rows: [] },
+      );
+      assert.equal(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=0 truncated=false outcome=timed-out exit=0 query="SELECT pg_sleep(15)"`);
+      // The wall clock cancels the backend itself (CancelRequest), not waiting for it.
+      const clock = readSqlPy(
+        `a = m.serve(${JSON.stringify(join(sock, ".s.PGSQL.5432"))}, "ds_prod", "7", "SELECT pg_sleep(30)", wall_clock=1.5)\nprint(json.dumps([a["outcome"], a["reason"], a["sqlstate"], a["rows"]]))`,
+      );
+      assert.deepEqual(clock, ["timed-out", "the read timed out", null, []]);
+      spawnSync("sleep", ["1"]);
+      assert.equal(psql("ds_prod", "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'agent_ro:7' AND state = 'active'"), "0\n");
+      // Nothing of the rows reached a log.
+      assert.doesNotMatch(everyLog(), /one@example|two@example|00000000-0000-4000-8000-000000000001/);
+    } finally {
+      spawnSync(join(PG_BIN, "pg_ctl"), ["-D", data, "-m", "immediate", "-w", "stop"]);
+      rmSync(sock, { recursive: true, force: true });
+    }
+  });
+
   it("3646: read-schema on the data box answers plaintext over the hop only to ds-read-entrypoint; elsewhere it is the data box's verb", () => {
     setRole("prod");
     const r = run("read-schema");
@@ -4338,5 +5088,79 @@ describe("4330: PROD_CASES", { skip: !PYTHON && "needs python3" }, () => {
     const verbs = text.match(/^READ_VERBS='([^']*)'$/m)[1].split(" ");
     assert.ok(verbs.includes("case") && verbs.includes("case-recipient"));
     assert.ok(DATA_READ_VERBS.includes("read-case"));
+  });
+});
+
+// --- 4401: the query checks of `sql` (spec A1 «Box-side query checks», «One statement,
+// box-side ceilings»). Static over READ_SQL_PY / SQL_QUERY_PY; the protocol, the role and
+// the ceilings run against a fixture cluster above (CI Linux) and the migrated fixture
+// database (apps/api/test/db/agent-ro.e2e-spec.ts).
+describe("4401: sql query checks", { skip: !PYTHON && "needs python3" }, () => {
+  const SAMPLES = [
+    ["SELECT count(*) FROM agent_ro.users", null],
+    ["SELECT * FROM agent_ro.users WHERE id = '00000000-0000-4000-8000-000000000001'", null],
+    ["SELECT to_timestamp(1764547200), 1764547200000, 12345, 123456, 12345678901", null],
+    ["SELECT 1 WHERE 'a.b+tag@mail.example.ru' <> ''", "the query carries an email-shaped literal"],
+    ["SELECT 1 WHERE x = 'doctor@example.test'", "the query carries an email-shaped literal"],
+    ["SELECT '+12025550123'", "the query carries a phone-shaped literal"],
+    ["SELECT 89990001122", "the query carries a phone-shaped literal"],
+    ["SELECT '79990001122'", "the query carries a phone-shaped literal"],
+    ["SELECT '4829'", "the query carries a code-shaped literal"],
+    ["SELECT '482913'", "the query carries a code-shaped literal"],
+    ["SELECT '4829137'", null],
+    ["SELECT '123'", null],
+    ["", "the query is not UTF-8 text of at most 4096 bytes"],
+    ["SELECT 1\u0000", "the query is not UTF-8 text of at most 4096 bytes"],
+    [`SELECT 1 -- ${"я".repeat(2100)}`, "the query is not UTF-8 text of at most 4096 bytes"],
+  ];
+
+  it("4401: both boxes refuse the same contact- and code-shaped literals and pass ordinary numeric literals", () => {
+    const texts = JSON.stringify(JSON.stringify(SAMPLES.map(([q]) => q)));
+    const api = sqlQueryPy(`print(json.dumps([m.check(q) for q in json.loads(${texts})]))`);
+    const box = readSqlPy(
+      `out = []\nfor q in json.loads(${texts}):\n    try:\n        m.check_query(q.encode("utf-8"))\n        out.append(None)\n    except m.Stop as err:\n        assert err.code == 2\n        out.append(err.reason)\nprint(json.dumps(out))`,
+    );
+    assert.deepEqual(api, SAMPLES.map(([, r]) => r));
+    assert.deepEqual(box, SAMPLES.map(([, r]) => r));
+    const shapes = (py) => py("print(json.dumps([[k, p.pattern] for k, p in m.SHAPES]))");
+    assert.deepEqual(shapes(readSqlPy), shapes(sqlQueryPy), "one shape set on both boxes");
+  });
+
+  it("4401: the box wraps the text as one bounded SELECT and arms the A1 ceilings", () => {
+    const got = readSqlPy(
+      `print(json.dumps([m.wrapped("SELECT 1;  "), m.wrapped("SELECT 1 -- trailing"), m.ROW_CAP, m.ANSWER_CAP, m.WALL_CLOCK, m.ROLE, m.DATABASE, m.OPTIONS]))`,
+    );
+    assert.deepEqual(got, [
+      "SELECT * FROM (\nSELECT 1\n) q LIMIT 1001",
+      "SELECT * FROM (\nSELECT 1 -- trailing\n) q LIMIT 1001",
+      1000,
+      1048576,
+      20,
+      "agent_ro",
+      "ds_prod",
+      "-c default_transaction_read_only=on -c statement_timeout=10s -c lock_timeout=2s -c idle_in_transaction_session_timeout=15s -c client_connection_check_interval=1s",
+    ]);
+  });
+
+  it("4401: a database error is an encrypted outcome with its SQLSTATE only; timeouts and server failures carry fixed reasons", () => {
+    const got = readSqlPy(
+      `out = []\nfor payload in [b"SERROR\\0C42501\\0Mpermission denied for table users\\0\\0", b"C57014\\0Mcanceling statement due to statement timeout\\0\\0", b"C55P03\\0\\0", b"C53200\\0\\0", b"Mno code\\0\\0"]:\n    e = m.refused(m.error_state(payload))\n    a = m.incomplete("t", 0, e.outcome, e.reason, e.state)\n    out.append([isinstance(e, m.Incomplete), a["outcome"], a["reason"], a["sqlstate"], a["rows"]])\nprint(json.dumps(out))`,
+    );
+    assert.deepEqual(got, [
+      [true, "refused", "the database refused the query (SQLSTATE 42501)", "42501", []],
+      [true, "timed-out", "the read timed out", "57014", []],
+      [true, "timed-out", "the read timed out", "55P03", []],
+      [true, "failed", "the read failed", "53200", []],
+      [true, "failed", "the read failed", "XX000", []],
+    ]);
+    // The api box forwards only input refusals as plaintext, never a SQLSTATE.
+    const re = readFileSync(READ_ENTRYPOINT, "utf8").match(/^SQL_REJECT_RE='([^']*)'$/m)[1];
+    assert.doesNotMatch(re, /SQLSTATE/);
+  });
+
+  it("4401: the read path names sql, and read-sql is a data read verb", () => {
+    const verbs = readFileSync(READ_ENTRYPOINT, "utf8").match(/^READ_VERBS='([^']*)'$/m)[1].split(" ");
+    assert.ok(verbs.includes("sql"));
+    assert.ok(DATA_READ_VERBS.includes("read-sql"));
   });
 });

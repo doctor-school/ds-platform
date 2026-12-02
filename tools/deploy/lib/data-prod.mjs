@@ -50,6 +50,8 @@ export const DATA_READ_VERBS = [
   "read-observe",
   // #4330: one named person-scoped read of PROD_CASES (spec §5 «Prod read verbs.» → `case <name>`).
   "read-case",
+  // #4401: one free read-only SELECT over the schema agent_ro (spec A1 «Verb contract» → `sql`).
+  "read-sql",
   // #3648: the migration rehearsal (spec §5 «Migration rehearsal.»).
   "rehearse",
   "rehearse-restore",
@@ -63,6 +65,8 @@ export const DATA_READ_VERBS = [
   "read-host-state",
   // #4280: the data-secret unit's journal, ds-data-prod's part of `release-journal`.
   "read-secret-journal",
+  // #4413: repo2's tunnel drop drill (spec §5 «Prod read verbs.» → `repo2-tunnel-drill`).
+  "repo2-tunnel-drill",
 ];
 
 /**

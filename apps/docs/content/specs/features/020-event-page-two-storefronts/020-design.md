@@ -102,7 +102,7 @@ Two properties of this trace are contract rather than convenience. The return ta
 
 ## 3. Lifecycle (EARS-10, LD-6)
 
-One machine — feature 004's `EventLifecycleState`, extended at its canonical owner with `cancelled-or-moved`. The page renders a state; it never computes one from `startsAt`.
+One machine — feature 004's `EventLifecycleState`, extended at its canonical owner with `cancelled-or-moved`. The page renders a state; it never computes one from `startsAt`. **[Amended 2026-12-01 ([#4412](https://github.com/doctor-school/ds-platform/issues/4412)) — the value is `cancelled`, reached only from `Published`; there is no `Live → CancelledOrMoved` and no «moved» state. Corrected diagram: «Amendment — 2026-12-01» below.]**
 
 ```mermaid
 stateDiagram-v2
@@ -314,3 +314,34 @@ sequenceDiagram
 > **Status:** the event page is live in production, so this is recorded as an amendment rather than an inline rewrite of the `pulCost` note of the read model and the feature-025 row of the deferrals table (AGENTS.md §6). The requirements-side counterpart is [`020-requirements-en.md`](./020-requirements-en.md) / [`020-requirements-ru.md`](./020-requirements-ru.md) → «Amendment — 2026-11-10».
 
 **The amendment.** `pulCost === 0` renders no «Участие» row: `eventSignupCardProps` (`@ds/design-system`) omits the row, and the copy key `priceFree` and the conditions row's `success` tone are removed; a positive cost renders «N Pul» in the default tone. The partner plate's eyebrow (`@ds/event-page` copy `page.sponsorEyebrow`) reads «Партнёрский материал». The eyebrow now matches the partner mark `design-source/event-page.dc.html` already draws («Партнёрский материал · Партнёр А»). The current canvas draws no «Бесплатно для врача» string (only the archived `design-source/archive/archive-event-page-variant-a.dc.html` did), so removing the zero-cost row needs no canvas change.
+
+## Amendment — 2026-12-01 — the cancelled page and the cancelled «Мои события» row ([#4412](https://github.com/doctor-school/ds-platform/issues/4412), [#1814](https://github.com/doctor-school/ds-platform/issues/1814))
+
+Read with 020 requirements «Amendment — 2026-12-01», EARS-30 and EARS-31. The page is live in production, so this is recorded as an amendment; §3's diagram is read under it. The state and its data are 007's ([`007-design.md`](../007-event-admin-minimal/007-design.md) → «Amendment — 2026-12-01»), the `cancellation` field of the public read and its visibility are 004's ([`004-design.md`](../004-event-page-listing/004-design.md) → «Amendment — 2026-12-01»).
+
+**Corrected lifecycle.** `CancelledOrMoved` becomes `Cancelled`, reached only from `Published`. There is no `Live → Cancelled` (a started broadcast ends by `CloseRoom`, 007 EARS-17) and no «moved» state (a date change is an in-place edit, 007 EARS-19). A draft cancelled before publication is `NotFound`, as a draft is.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Published: EventPublished
+  Draft --> NotFound: cancelled as a draft (004 EARS-20)
+  Published --> Live: RoomOpened (006)
+  Published --> Cancelled: EventCancelled (007 EARS-17)
+  Live --> Ended: RoomClosed
+  Ended --> Hidden: hidden by 007
+  Hidden --> [*]
+
+  state Cancelled {
+    [*] --> Notice: cancellation notice + public text, no CTA / room / «Вы записаны» / calendar / points
+    Notice --> MovedLink: replacement is published, live or ended → «перенесено →»
+  }
+```
+
+**Core.** `@ds/event-page` (`packages/event-page`) resolves the lifecycle render from the projection's `state`: `cancelled` selects the cancelled render, which replaces the participation area of the sticky card and the mobile bar with the notice block and suppresses the participation policy entirely (no CTA resolution runs, so a registration held by the viewer changes nothing on the page). The block reads `cancellation.publicText` and `cancellation.replacement`; the replacement link is built by the host's event-route helper, so it stays on the host the visitor is on. The rest of the decision set renders as on an upcoming page. Both hosts mount the same core unchanged (ADR-0013 A1); copy («Мероприятие отменено», «перенесено →») lives in the core's copy module.
+
+**«Мои события».** `my-events-items.ts` in `@ds/events-storefront` maps a registration whose event is `cancelled` to a «Предстоящие» item with a `cancelled` flag while its start is future, never to a «Записи» item; `my-events-list.tsx` renders the flag as the «Отменено» mark through the shared list unit and drops the room and calendar affordances on that row. The server change is the tab membership predicate `tabMembership` in `apps/api/src/registration/registration.repository.ts` — the one predicate of the 005-owned «Мои события» read (005 EARS-6, 014 EARS-9, both amended 2026-12-01) that serves the row query and the `MyEventsCounts` query alike: its `upcoming` branch admits `state = 'cancelled' AND cancelled_from = 'published'` beside `REGISTRABLE_EVENT_STATES` within the same `starts_at ≥ cutoff` window, and its `recordings` branch stays `ended`. The row and the count are therefore one set, so the «Предстоящие» count includes the cancelled row while it is listed. `MyEventItem.state` is on the read already, and `MY_EVENT_STATES` (`packages/schemas/src/events/registration.schema.ts`) gains `cancelled` so the row carries it; `isRegistrable` stays an allow-list, so sign-up on the row stays refused.
+
+**Stage A.** New states on `event-page.dc.html` (cancelled, with and without a replacement link) and `account-my-events.dc.html` (cancelled row) are the owner's picks before implementation, as are the two letters on the new `event-registrant-emails.dc.html` (007).
+
+**Tests.** Core unit tests for the cancelled render (guest and registered viewer, with and without a public replacement); Playwright on both hosts for the cancelled page; the «Мои события» item mapping and row render.

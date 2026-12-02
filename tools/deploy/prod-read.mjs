@@ -5,17 +5,20 @@
 //
 // Operator (workstation):
 //   pnpm prod:read <run-id>               download + decrypt one run's artifact (a
-//                                         release-journal (#4067) or host-state (#4144)
-//                                         answer is also printed)
+//                                         release-journal (#4067), host-state (#4144) or
+//                                         repo2-tunnel-drill (#4413) answer is also printed)
 //   pnpm prod:case <name>                a support case read (#4330): the person reference
 //                                         on the prompt or stdin (#4342: never argv), encrypt
 //                                         it, dispatch, wait, decrypt, print
+//   pnpm prod:sql [<file>]               a free read-only SELECT over agent_ro (#4401; spec
+//                                         A1): the query from the file, the prompt or stdin
+//                                         (never argv), encrypt it, dispatch, wait, decrypt, print
 //   pnpm prod:schema-drift <run-id>       drift of a `schema` answer or a rehearsal report's
 //                                         catalogueAfter vs the tree (exit 0 / 1 drift / 2 usage)
 //   pnpm prod:read-key                    the owner's step: the read ssh key pair
 //   pnpm prod:read-result-key [--rotate]  the lead's step: the result key pair
 // Runner (prod-observe.yml, node builtins only):
-//   node tools/deploy/prod-read.mjs check-inputs <stdin-file>       env VERB NAME PARAMS SHA
+//   node tools/deploy/prod-read.mjs check-inputs <stdin-file>       env VERB NAME PARAMS SHA REPO
 //   node tools/deploy/prod-read.mjs check-capabilities <verb>       stdin the capabilities answer
 //   node tools/deploy/prod-read.mjs status <verb> <rc> <cms> <stderr>
 //   node tools/deploy/prod-read.mjs state <stderr>                  a rehearsal's state word (#3648)
@@ -39,6 +42,10 @@ import {
   checkInputs,
   hostStateLines,
   prodCase,
+  prodSql,
+  readSqlQuery,
+  sqlAnswered,
+  sqlLines,
   readCaseReference,
   readKey,
   ReadError,
@@ -47,6 +54,7 @@ import {
   resultKey,
   stateWord,
   statusLine,
+  tunnelDrillLines,
 } from "./lib/prod-read.mjs";
 import {
   catalogueDrift,
@@ -118,9 +126,28 @@ function main(argv) {
       // #4144: both boxes' host state, likewise.
       if (answer.verb === "host-state")
         for (const line of hostStateLines(answer)) console.log(line);
+      // #4413: the tunnel drill's timeline and verdict, likewise.
+      if (answer.verb === "repo2-tunnel-drill")
+        for (const line of tunnelDrillLines(answer)) console.log(line);
       // #4330: a support case answer, likewise.
       if (answer.verb === "case") for (const line of caseLines(answer)) console.log(line);
+      // #4401: a sql answer, likewise.
+      if (answer.verb === "sql") {
+        for (const line of sqlLines(answer)) console.log(line);
+        return sqlAnswered(answer) ? 0 : 1;
+      }
       return 0;
+    }
+    case "sql": {
+      // #4401: the query comes from a file, the prompt or stdin, never argv (shell history).
+      if (rest.length > 1)
+        throw new ReadError("usage: pnpm prod:sql [<file>] — the query from the file, the prompt or stdin, never argv");
+      return readSqlQuery({ file: rest[0] ?? null }).then((query) => {
+        const { runId, path, answer } = prodSql({ query, home: home(), repoRoot: repoRoot() });
+        console.log(`prod:sql: run ${runId} decrypted to ${path}`);
+        for (const line of sqlLines(answer)) console.log(line);
+        return sqlAnswered(answer) ? 0 : 1;
+      });
     }
     case "case": {
       // #4342: the reference is read from the prompt or stdin, never argv (shell history).
@@ -196,6 +223,7 @@ function main(argv) {
         params: env.PARAMS ?? "",
         sha: env.SHA ?? "",
         runId: env.GITHUB_RUN_ID ?? "",
+        repo: env.REPO ?? "",
       });
       if (!r.ok) {
         console.log(`::error::prod-observe: bad inputs: ${r.error}`);
@@ -244,7 +272,7 @@ function main(argv) {
     }
     default:
       throw new ReadError(
-        "usage: prod-read.mjs read|case|schema-drift|read-key|result-key|check-inputs|check-capabilities|status|state",
+        "usage: prod-read.mjs read|case|sql|schema-drift|read-key|result-key|check-inputs|check-capabilities|status|state",
       );
   }
 }
@@ -259,7 +287,7 @@ if (
     process.exitCode = usage || process.argv[2] === "schema-drift" ? 2 : 1;
   };
   try {
-    // `case` answers a promise: it reads the reference from the prompt or stdin (#4342).
+    // `case` and `sql` answer a promise: they read the prompt or stdin (#4342, #4401).
     Promise.resolve(main(process.argv.slice(2))).then((code) => {
       process.exitCode = code;
     }, failed);

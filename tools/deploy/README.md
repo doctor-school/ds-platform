@@ -445,7 +445,10 @@ Pipeline, fail-closed, stops at the first red step and prints a rollback pointer
    `build`/`up -d` while the deploy still printed success — all remote scripts
    now drain stdin fully before executing.)
 7. **Retention (DSO-127)** — keeps the last **3** SHA-tagged images per repo
-   (`ds-api`, `ds-api-migrate`, `ds-portal`, `ds-admin`, `ds-doctor`) and drops
+   (`ds-api`, `ds-api-migrate`, `ds-portal`, `ds-admin`, `ds-doctor`, `ds-login`),
+   never the tag a container was created from — an image unchanged across SHAs
+   keeps its old CreatedAt, and untagging the live SHA would make the next
+   recreate (redeploy, `api-secret-apply`) pull (#4383) — and drops
    the registry digest references (`<registry>/<image>@sha256:…`) a pull left
    behind once no kept tag shares their image — on the containerd image store
    they are records of their own and would keep pruned content on disk.

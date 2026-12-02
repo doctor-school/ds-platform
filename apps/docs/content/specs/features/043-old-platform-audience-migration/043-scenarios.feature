@@ -5,6 +5,11 @@
 # stack with the fake identity provider and fake object storage. The exports are
 # synthetic fixtures shaped like the old-platform CSVs; no real export is ever
 # read by a test.
+#
+# SUPERSEDED (owner's restatement of 2026-12-01): the mapping register and the
+# people-domain SQL transform replace this importer; see the header note of
+# 043-requirements-en.md. EARS-7 (consent source) and EARS-16 (sponsor presence
+# export) stay in force.
 
 @host:admin
 Feature: The old platform's people are imported once and re-imported at cutover without duplicates

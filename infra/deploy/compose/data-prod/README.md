@@ -89,15 +89,15 @@ hash and needs an artifact certification (`tools/deploy/README.md`).
 `pg-boundary/pg_hba.conf` and `pg-boundary/agent-ro-boundary.sql` are not image
 inputs: `pg_boundary` of `infra/deploy/bin/ds-deploy-entrypoint` streams them into
 the running `postgres` on both postgres paths — the data-prod `converge` every
-release, and `data-up` once its unit has postgres healthy, before it reports success
-(a `data-up` that finds postgres not running then refuses) — release-pipeline spec
-A1 «Network and database boundary — both», «Activation order, enforced by the box».
-They live
-outside `postgres/` so a boundary change does not move the source hash above and
-does not recreate the database containers.
+release, and the `data-up` unit right after its `up --wait` has postgres healthy
+(there a postgres not running fails the unit, and so does any boundary failure) —
+release-pipeline spec A1 «Network and database boundary — both», «Activation order,
+enforced by the box». They live outside `postgres/` so a boundary change does not
+move the source hash above and does not recreate the database containers.
 
-A converge or data-up that refuses with «the live pg_hba.conf is not the image
-default the tree reproduces» prints the diff of the effective lines. Reconcile it in a tree PR
-that changes the baseline in `pg-boundary/pg_hba.conf`; never hand-edit the live
+A converge or `data-up` unit that refuses with «the live pg_hba.conf is not the image
+default the tree reproduces» prints the diff of the effective lines (the unit's in its
+journal). Reconcile it in a tree PR that changes the baseline in
+`pg-boundary/pg_hba.conf`; never hand-edit the live
 file once the tree owns it (its first line carries `tree-owned (#4400)`), since the
 next converge overwrites it.

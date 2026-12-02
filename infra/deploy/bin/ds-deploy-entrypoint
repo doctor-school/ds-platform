@@ -96,6 +96,8 @@ if [[ ${BASH_SOURCE[0]} != /usr/local/bin/ds-deploy-entrypoint ]]; then
 fi
 override() { [[ -n $ROOT ]] && printf '%s' "${!1:-$2}" || printf '%s' "$2"; }
 DS_RELEASE=$ROOT/usr/local/bin/ds-release
+# This file as install puts it (DATA_INSTALL): data-up's step script calls it (#4423).
+DS_DEPLOY_ENTRYPOINT=$ROOT/usr/local/bin/ds-deploy-entrypoint
 RELEASE_DRIVER=$ROOT/usr/local/lib/ds-platform/release-driver
 BOX_ROLE_FILE=$ROOT/etc/ds-platform/box-role
 REPORTS_PARENT=$ROOT/var/lib/ds-platform
@@ -134,6 +136,20 @@ COMMAND_MAX=200
 
 TAG=ds-deploy-entrypoint
 request=${SSH_ORIGINAL_COMMAND-}
+# #4423: the one internal call. sshd runs the forced command without arguments (the
+# client's request arrives in SSH_ORIGINAL_COMMAND only), and deploy's sudoers line
+# grants this file with no argument (`""`, harden-ssh.sh), so argv is never a key's
+# nor deploy's as root: data-up's durable unit runs `ds-deploy-entrypoint pg-boundary
+# data-up` from its step script, as root (the hop's `sudo -n` makes root ds-release's
+# caller), once postgres is healthy (see pg_boundary). It reads no input and applies
+# the box's own state, as every converge does; no verb serves it.
+internal=
+if (($# > 0)); then
+  [[ $# -eq 2 && $1 == pg-boundary && $2 == data-up ]] ||
+    { printf '%s: rejected: unknown internal call\n' "$TAG" >&2; exit 2; }
+  internal=pg-boundary
+  request='pg-boundary data-up'
+fi
 
 # Printable, length-capped copy of the request for the log line.
 sanitised() { printf '%s' "$request" | LC_ALL=C tr -c '[:alnum:] ._/=-' '?' | head -c 120; }
@@ -1362,9 +1378,12 @@ DATA_UP_TUNNEL="if test -s '$REPO2_TUNNEL_KEY'; then docker compose -f compose.y
 # --- the data box's Postgres boundary for agent_ro (#4400; spec A1 «Network and
 # database boundary — both», «Activation order, enforced by the box») -------------
 # Both postgres paths run it as `pg_boundary <verb>`: converge, every release, and
-# data-up (#4423), the start path, once its unit has postgres up and healthy and
-# before the verb reports success — a recreated container never serves on an older
-# boundary than the box's. (1) the tree's pg_hba.conf goes in at the path
+# data-up (#4423), the start path: the data-up unit's step script runs it through the
+# internal call `ds-deploy-entrypoint pg-boundary data-up` right after its persistence
+# line has postgres healthy (`--wait`), so its failure fails the unit's recorded
+# verdict and a marker change since the last converge takes effect on the next
+# data-up. Both run as root, where each `sudo` below is a no-op (a hop call runs this
+# file through `sudo -n`). (1) the tree's pg_hba.conf goes in at the path
 # postgresql.conf's hba_file names, is checked through pg_hba_file_rules and reloaded;
 # (2) agent-ro-boundary.sql revokes PUBLIC CONNECT on zitadel and sets agent_ro LOGIN
 # while the activation marker exists, NOLOGIN (its sessions ended) everywhere else.
@@ -1445,9 +1464,12 @@ data_step() {
       # The `.env` data-env wrote supplies VPC_IP (a hand-made glitchtip/.env does not
       # survive a ship). 300 s covers web's whole health window: start_period 90 s +
       # 5 retries x 30 s interval, after valkey turns healthy — a version bump migrates
-      # before the port opens.
+      # before the port opens. #4423: the agent_ro boundary goes on postgres right
+      # after `--wait` has it healthy, inside the unit: its failure is the unit's
+      # recorded verdict, its lines go to the unit's journal, never data-up's stdout.
       script="cd '$DATA_COMPOSE'
 $DATA_UP_PERSISTENCE
+'$DS_DEPLOY_ENTRYPOINT' pg-boundary data-up
 $DATA_UP_TUNNEL
 docker compose up -d --no-deps redis
 docker compose -f glitchtip/compose.yml --env-file .env up -d --no-build --pull missing --wait --wait-timeout 300"
@@ -2057,13 +2079,7 @@ data_verb() {
       # A subshell: its `cd` stays inside, its exit is the verb's.
       (pg_boundary converge) || exit
       exec sudo "$HARDEN_SSH" --role data --from-release </dev/null ;;
-    data-up)
-      # #4423: a failed unit's exit is the verb's. Once the unit passes (a recorded
-      # `succeeded` included, which ds-release does not re-run) postgres is up, and
-      # the boundary goes on the running container before data-up reports success.
-      # A subshell: its `cd` stays inside, its exit is the verb's.
-      data_step up "${words[1]}" "${words[2]-}" </dev/null || exit
-      (pg_boundary data-up) || exit ;;
+    data-up) data_step up "${words[1]}" "${words[2]-}" </dev/null ;;
     backup) data_step backup "${words[1]}" "${words[2]-}" </dev/null ;;
     backup-info)
       cd "$DATA_COMPOSE"
@@ -3550,6 +3566,14 @@ read_reason() {
   done
   printf 'the read failed'
 }
+
+# #4423: data-up's unit, after its persistence line; its exit fails the unit.
+if [[ -n $internal ]]; then
+  accepted
+  require_data_box
+  pg_boundary data-up
+  exit 0
+fi
 
 case "$verb" in
   status)

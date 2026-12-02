@@ -536,7 +536,7 @@ describe("3648: the rehearsal verbs end to end on a test root", { skip: SKIP }, 
 
   for (const [label, scenario, reason, restoreExit] of [
     ["`pgbackrest restore` fails (host connect, error 49)", { restoreRc: 49 }, "the restore failed", 49],
-    ["`pgbackrest restore` fails (file missing, error 39)", { restoreRc: 39 }, "the restore failed", 39],
+    ["`pgbackrest restore` fails (file missing, error 55)", { restoreRc: 55 }, "the restore failed", 55],
     ["the copy's `docker run -d` fails", { copyStartRc: 125 }, "the copy did not start", 0],
   ]) {
     it(`#4461: run fails (${reason}) when ${label}; restoreExit carries the restore's exit code, no text`, () => {

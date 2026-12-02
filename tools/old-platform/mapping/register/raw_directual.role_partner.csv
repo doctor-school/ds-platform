@@ -1,8 +1,8 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-bubble_id,undecided,,,
-delete,undecided,,,
-partner,undecided,,,
-title,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"Directual role_partner — 1 row, every field empty but the id/dates; partner roles are the partners domain (#4458); kept in raw"
+bubble_id,park,,,"Directual role_partner — 1 row, every field empty but the id/dates; partner roles are the partners domain (#4458); kept in raw"
+delete,park,,,"Directual role_partner — 1 row, every field empty but the id/dates; partner roles are the partners domain (#4458); kept in raw"
+partner,park,,,"Directual role_partner — 1 row, every field empty but the id/dates; partner roles are the partners domain (#4458); kept in raw"
+title,park,,,"Directual role_partner — 1 row, every field empty but the id/dates; partner roles are the partners domain (#4458); kept in raw"
+@dateCreated,park,,,"Directual role_partner — 1 row, every field empty but the id/dates; partner roles are the partners domain (#4458); kept in raw"
+@dateChanged,park,,,"Directual role_partner — 1 row, every field empty but the id/dates; partner roles are the partners domain (#4458); kept in raw"

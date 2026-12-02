@@ -1,69 +1,69 @@
 raw_column,decision,target,rule,reason
-email,undecided,,,
-add_emails,undecided,,,
-add_phones,undecided,,,
-associations,undecided,,,
-birthday,undecided,,,
-boss,undecided,,,
-city,undecided,,,
-city_text,undecided,,,
-comment,undecided,,,
-congress_reg_temp_email,undecided,,,
-congress_reg_temp_region,undecided,,,
-cookieExp,undecided,,,
-dependent_list,undecided,,,
-did,undecided,,,
-didText,undecided,,,
-docs,undecided,,,
-DS coins premium,undecided,,,
-DS coins qual,undecided,,,
-events,undecided,,,
-firstName,undecided,,,
-full_data,undecided,,,
-fullName,undecided,,,
-gender,undecided,,,
-getCourseID,undecided,,,
-how_know,undecided,,,
-instagram_link,undecided,,,
-lastName,undecided,,,
-middleName,undecided,,,
-nameCorrect,undecided,,,
-nmoPointsTrasactions,undecided,,,
-old_nmo,undecided,,,
-partner,undecided,,,
-password,undecided,,,
-phone,undecided,,,
-positions,undecided,,,
-profilePhoto,undecided,,,
-qr,undecided,,,
-qrFile,undecided,,,
-refUrl,undecided,,,
-regalia,undecided,,,
-request_event,undecided,,,
-request_team,undecided,,,
-role,undecided,,,
-role_partner,undecided,,,
-send_date_letter,undecided,,,
-show alert in reg,undecided,,,
-show reg popup,undecided,,,
-speaker,undecided,,,
-specialties,undecided,,,
-status_partner,undecided,,,
-support_questions,undecided,,,
-team_partner,undecided,,,
-telegram_link,undecided,,,
-temp,undecided,,,
-token,undecided,,,
-unauthorizedPostponedEventRegistrations,undecided,,,
-use_password,undecided,,,
-user-events,undecided,,,
-useragent,undecided,,,
-userSession,undecided,,,
-website_link,undecided,,,
-work_places,undecided,,,
-yandexmetrika_clientId,undecided,,,
-youtube_link,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-unique id,undecided,,,
+email,map,users.email,"person = Bubble Users ∪ WebUser-only rows, joined by WebUser.bubble_id then trimmed lower-cased e-mail; WebUser wins where filled, Bubble fills the gap — a joined WebUser e-mail wins, a differing Bubble address goes to user_contacts as an extra e-mail; trim + lower-case; email_verified = false (003)",
+add_emails,model-change,user_contacts.value,"split the comma list; kind = email, is_primary = false; contact data only, never a sign-in identifier (recon §7)","extra e-mails are profile contact data (В-5); 18 of them are another person's primary, so they cannot be sign-in identifiers or live in users.email"
+add_phones,model-change,user_contacts.value,"split the comma list; kind = phone, E.164, is_primary = false","extra phones are profile contact data (В-5); phones recur across people (recon §7), so never users.phone"
+associations,model-change,users.associations,"lookup through the association dictionary (#4456 decides the dictionary and the stored form); titles in source order; WebUser wins where filled, Bubble fills the gap",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it
+birthday,map,users.birth_date,"Bubble date text → date (Europe/Moscow calendar day); WebUser wins where filled, Bubble fills the gap (WebUser.birth_date)",
+boss,park,,,partner-team field (≤12 filled rows) — partners domain (#4458: organisations and memberships) decides partner teams; kept in raw
+city,model-change,users.city,"lookup through the city dictionary (#4456 decides the dictionary and the stored form) (Bubble holds the city title); WebUser wins where filled, Bubble fills the gap",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (city)
+city_text,model-change,users.city,"free-text city, used only when no dictionary city resolves",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (city)
+comment,park,,,staff note on 9 people — no staff note on accounts in DS yet (application notes are per application); kept in raw
+congress_reg_temp_email,park,,,past-congress registration staging (4 rows) — congress is a future platform event; kept in raw
+congress_reg_temp_region,park,,,"region typed into the past-congress registration form — congress staging, not the profile city; kept in raw"
+cookieExp,park,,,"old-platform service state (cookie expiry) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+dependent_list,park,,,partner-team field (≤12 filled rows) — partners domain (#4458: organisations and memberships) decides partner teams; kept in raw
+did,park,,,"old-platform service state (internal numeric id, 2 rows) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+didText,park,,,"internal numeric id text — matches no WebUser id (recon §2), not a key; kept in raw"
+docs,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+DS coins premium,park,,,DS coins balance — 025 has no «DS coins»; the coin ledger is the #4459 domain; kept in raw
+DS coins qual,park,,,DS coins balance — 025 has no «DS coins»; the coin ledger is the #4459 domain; kept in raw
+events,park,,,back-reference list of broadcast registrations — the registration rows come from the user-events / userevent join table (#4457 → registrations); kept in raw
+firstName,map,users.display_name,"«Surname First» with lastName (044 EARS-33 normalisation); the IdP profile gets given_name at account creation; WebUser wins where filled, Bubble fills the gap",
+full_data,park,,,old profile-completeness flag — DS computes completeness itself; kept in raw
+fullName,park,,,derived display string (holds the e-mail on most rows) — DS derives display_name from the names; kept in raw
+gender,model-change,users.gender,the two option values → enum female / male; anything else stays unset,owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (gender)
+getCourseID,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+how_know,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+instagram_link,model-change,users.social_links,"key instagram; an http(s) URL or a handle normalised to the URL, else unset; WebUser wins where filled, Bubble fills the gap",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (social links)
+lastName,map,users.display_name,"«Surname First» with firstName (044 EARS-33 normalisation); the IdP profile gets family_name at account creation; WebUser wins where filled, Bubble fills the gap",
+middleName,model-change,users.patronymic,"trim; WebUser wins where filled, Bubble fills the gap","patronymic is part of a Russian doctor's name (certificates, congress cards already ask it); neither users nor the IdP profile has a slot — В-5"
+nameCorrect,park,,,old name-check flag — DS normalises names itself (044 EARS-33); kept in raw
+nmoPointsTrasactions,park,,,"НМО code history — not platform points (025); its home is the НМО-codes domain (#4459), shown later (В-4); kept in raw (back-reference list; rows are in nmoPointsTrasactions)"
+old_nmo,park,,,"НМО code history — not platform points (025); its home is the НМО-codes domain (#4459), shown later (В-4); kept in raw"
+partner,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+password,park,,,"old password — never a sign-in credential (sign-in by e-mail code, 003); kept in raw only"
+phone,model-change,user_contacts.value,"kind = phone, E.164, is_primary = true; WebUser wins where filled, Bubble fills the gap","primary phone is contact data (В-6): 2,644 numbers recur across people (recon §7), so it cannot go into the unique sign-in users.phone"
+positions,model-change,users.positions,"lookup through the position dictionary (#4456 decides the dictionary and the stored form); titles in source order; WebUser wins where filled, Bubble fills the gap",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (positions)
+profilePhoto,model-change,users.avatar_key,"the file is fetched from the old CDN into object storage (files domain); the key is stored; WebUser wins where filled, Bubble fills the gap",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (photo)
+qr,park,,,"old-platform service state (personal QR image for offline check-in) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+qrFile,park,,,"old-platform service state (personal QR file) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+refUrl,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+regalia,map,experts.credentials,"person with a speaker link only: fills experts.credentials when empty (#4458's speaker title wins); without a link it stays in raw — regalia is expert-side (ADR-0016 §3); WebUser wins where filled, Bubble fills the gap",
+request_event,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+request_team,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+role,map,users.role,"enum map through raw roles: the ordinary-user role (98 %) / empty → doctor_guest; the 14 staff-role holders → doctor_guest too — DS staff grants are issued in the IdP by an admin, never carried from the old role (~15 internal accounts)",
+role_partner,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+send_date_letter,park,,,date of the last mailing sent — delivery history belongs to communications (#4459); kept in raw
+show alert in reg,park,,,"old-platform service state (registration-form UI flag) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+show reg popup,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+speaker,map,experts.user_id,Bubble speaker id → the expert #4458 creates from raw speakers; the old pair is the REQ-106 candidate and experts.user_id is set once an Academy admin confirms it,
+specialties,map,doctor_specialties.specialty_id,"split the comma list; lookup through the specialty dictionary (#4456 decides the dictionary and the stored form) → specialties_minzdrav crosswalk; first resolved = primary (only when none active), the rest need doctor_specialty_role = additional (follow-up); WebUser wins where filled, Bubble fills the gap",
+status_partner,park,,,partner-team field (≤12 filled rows) — partners domain (#4458: organisations and memberships) decides partner teams; kept in raw
+support_questions,park,,,back-reference list of support requests — the requests are communications (#4459); kept in raw
+team_partner,park,,,partner-team field (≤12 filled rows) — partners domain (#4458: organisations and memberships) decides partner teams; kept in raw
+telegram_link,model-change,users.social_links,"key telegram; an http(s) URL or @handle normalised to the t.me URL, else unset; WebUser wins where filled, Bubble fills the gap",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (social links)
+temp,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+token,park,,,"old-platform service state (auth token) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+unauthorizedPostponedEventRegistrations,park,,,broadcast registrations begun before sign-in (event ids) — registration intent is the participation domain (#4457); kept in raw
+use_password,park,,,"old-platform service state (password-login flag; DS signs in by code) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+user-events,park,,,back-reference list of broadcast registrations — the registration rows come from the user-events / userevent join table (#4457 → registrations); kept in raw
+useragent,park,,,"old-platform service state (browser user agent) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+userSession,park,,,"old-platform service state (session id) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+website_link,model-change,users.social_links,"key website; an http(s) URL else unset; WebUser wins where filled, Bubble fills the gap",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (social links)
+work_places,model-change,users.workplaces,"lookup through the work place dictionary (#4456 decides the dictionary and the stored form); titles in source order; WebUser wins where filled, Bubble fills the gap",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (workplaces)
+yandexmetrika_clientId,park,,,"old-platform service state (analytics client id) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
+youtube_link,model-change,users.social_links,"key youtube; an http(s) URL else unset; WebUser wins where filled, Bubble fills the gap",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (social links)
+Creation Date,map,old_platform_people.old_registered_at,"Bubble date → timestamptz, earliest of the person's rows; also decides old_platform_people.consent_source (bulk-2023 ⇔ [2023-08-13, 2023-08-15) Europe/Moscow, else form-registrant); users.created_at is the import time",
+Modified Date,map,old_platform_people.source_modified_at,"Bubble date → timestamptz, latest of the person's rows",
+Slug,park,,,"Bubble technical column (Slug), empty — kept in raw"
+unique id,map,old_platform_people.bubble_user_id,as is — the person crosswalk key (Bubble wins over WebUser.bubble_id),

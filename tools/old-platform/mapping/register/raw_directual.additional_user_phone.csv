@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-user_id,undecided,,,
-phone,undecided,,,
-bubble_id,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,Directual row id — the lookup key for WebUser.add_phones; kept in raw
+user_id,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+phone,model-change,user_contacts.value,"gap-fill after Bubble additionalUserPhones: a value not already there (2 numbers on 8 rows absent from Bubble) is added for the WebUser that lists the row id in add_phones; kind = phone, E.164, is_primary = false","extra phones are profile contact data (В-5); phones recur across people (recon §7), so never users.phone"
+bubble_id,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+@dateCreated,park,,,"creation time of an extra-contact row — provenance only, kept in raw"
+@dateChanged,park,,,"source-system change timestamp of a Directual extra-contact row — provenance only, kept in raw"

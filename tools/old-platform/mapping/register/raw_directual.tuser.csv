@@ -1,12 +1,12 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-lastChatKey,undecided,,,
-lastMessageKey,undecided,,,
-botName,undecided,,,
-firstName,undecided,,,
-lastName,undecided,,,
-userName,undecided,,,
-botId,undecided,,,
-Id,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+lastChatKey,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+lastMessageKey,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+botName,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+firstName,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+lastName,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+userName,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+botId,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+Id,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+@dateCreated,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+@dateChanged,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw

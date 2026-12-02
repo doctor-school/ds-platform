@@ -1,13 +1,13 @@
 raw_column,decision,target,rule,reason
-completed?,undecided,,,
-email,undecided,,,
-inValid?,undecided,,,
-linkQR,undecided,,,
-linkURL,undecided,,,
-phoneNumber,undecided,,,
-user,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+completed?,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+email,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+inValid?,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+linkQR,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+linkURL,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+phoneNumber,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+user,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+Creation Date,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+Modified Date,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+Slug,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+Creator,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"
+unique id,park,,,"Bubble `links` — 53 per-person link records (URL, QR image, completed / invalid flags) with no DS counterpart and no product feature that reads them; kept in raw"

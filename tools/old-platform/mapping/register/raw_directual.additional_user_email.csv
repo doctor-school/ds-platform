@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-user_id,undecided,,,
-email,undecided,,,
-bubble_id,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,Directual row id — the lookup key for WebUser.add_emails; kept in raw
+user_id,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+email,park,,,"mirror of Bubble additionalUserEmails.email — same 80 row ids, every filled address also there (gap check, #4455); used only as the value behind WebUser.add_emails ids — kept in raw"
+bubble_id,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
+@dateCreated,park,,,"creation time of an extra-contact row — provenance only, kept in raw"
+@dateChanged,park,,,"source-system change timestamp of a Directual extra-contact row — provenance only, kept in raw"

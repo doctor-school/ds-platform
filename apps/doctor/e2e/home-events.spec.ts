@@ -11,8 +11,10 @@ import {
  * day feed block (019 EARS-3/EARS-9, `@ds/events-storefront/feed`), capped to
  * three cards with «Все события». The upstream is the events tier's fixed
  * stand-in `e2e/support/doctor-events-api.mjs`; `POST /__e2e/feed` fails or
- * empties the feed read and `GET /__e2e/feed` reports the cookie the last
- * upcoming read relayed. Targeting itself is the service's, proven against the
+ * empties the feed reads — both tenses, or only the upcoming read so the block
+ * falls back to the latest ended events, or fails only that past-tense read
+ * (#4411) — and `GET /__e2e/feed` reports the cookie the last upcoming read
+ * relayed. Targeting itself is the service's, proven against the
  * real database in the api e2e spec; here the home relays the remembered
  * specialty and renders the read it answers.
  *
@@ -27,7 +29,12 @@ const CAP = 3;
 
 async function feedControl(
   request: APIRequestContext,
-  control: { failing?: boolean; empty?: boolean },
+  control: {
+    failing?: boolean;
+    empty?: boolean;
+    upcomingEmpty?: boolean;
+    pastFailing?: boolean;
+  },
 ) {
   await request.post(`${API}/__e2e/feed`, { data: control });
 }
@@ -143,7 +150,7 @@ for (const viewport of [
       );
     });
 
-    test("017 EARS-9: no upcoming event — the capped block states the feed's empty render (019 EARS-9)", async ({
+    test("017 EARS-9: neither an upcoming nor an ended event — the capped block states the feed's empty render (019 EARS-9)", async ({
       page,
       request,
     }) => {
@@ -151,8 +158,67 @@ for (const viewport of [
       await page.goto("/");
       await expect(block(page).getByTestId("events-feed-empty")).toBeVisible();
       await expect(cards(page)).toHaveCount(0);
+      await expect(
+        block(page).getByRole("heading", { level: 2, name: "Ближайшие события" }),
+      ).toBeVisible();
       await expectRestUsable(page);
       await capture(page, `home-events-empty-${viewport.width}`);
+    });
+
+    test("017 EARS-9: no upcoming event — the capped block shows the latest ended events, newest first, under «Последние события»", async ({
+      page,
+      request,
+    }) => {
+      await feedControl(request, { upcomingEmpty: true });
+      await page.goto("/");
+      await expect(
+        block(page).getByRole("heading", { level: 2, name: "Последние события" }),
+      ).toBeVisible();
+      await expect(
+        block(page).getByRole("heading", { name: "Ближайшие события" }),
+      ).toHaveCount(0);
+      await expect(cards(page)).toHaveCount(CAP);
+      await expect(cards(page).locator("h3")).toHaveText([
+        "Событие past-recorded",
+        "Событие past-no-cut",
+        "Событие past-fill-8",
+      ]);
+      await expect(
+        cards(page)
+          .first()
+          .getByRole("link", { name: "Смотреть запись" }),
+      ).toHaveAttribute("href", "/events/past-recorded");
+      await expect(block(page).getByTestId("events-feed-empty")).toHaveCount(0);
+      await expectRestUsable(page);
+      await capture(page, `home-events-past-${viewport.width}`);
+
+      const axe = await new AxeBuilder({ page })
+        .include('[data-testid="home-events"]')
+        .analyze();
+      expect(axe.violations).toEqual([]);
+    });
+
+    test("017 EARS-9: no upcoming event and a failed past read — the block states the feed's error, never an empty block, and «Повторить» recovers the ended events under «Последние события»", async ({
+      page,
+      request,
+    }) => {
+      await feedControl(request, { upcomingEmpty: true, pastFailing: true });
+      await page.goto("/");
+      const error = block(page).getByTestId("events-feed-error");
+      await expect(error).toContainText("Не удалось загрузить ленту событий");
+      await expect(block(page).getByTestId("events-feed-empty")).toHaveCount(0);
+      await expect(cards(page)).toHaveCount(0);
+      await expectRestUsable(page);
+
+      await feedControl(request, { upcomingEmpty: true });
+      const url = page.url();
+      await error.getByRole("button", { name: "Повторить" }).click();
+      await expect(cards(page)).toHaveCount(CAP);
+      await expect(
+        block(page).getByRole("heading", { level: 2, name: "Последние события" }),
+      ).toBeVisible();
+      await expect(block(page).getByTestId("events-feed-error")).toHaveCount(0);
+      expect(page.url()).toBe(url);
     });
 
     test("017 EARS-9: a failed read states the feed's cause, the page stays usable, and «Повторить» recovers the capped block in place", async ({

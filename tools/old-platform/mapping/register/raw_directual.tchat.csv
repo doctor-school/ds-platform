@@ -1,16 +1,16 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-lastMessageKey,undecided,,,
-chatId,undecided,,,
-botName,undecided,,,
-type,undecided,,,
-title,undecided,,,
-firstName,undecided,,,
-lastName,undecided,,,
-userName,undecided,,,
-context,undecided,,,
-botId,undecided,,,
-Id,undecided,,,
-key,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+lastMessageKey,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+chatId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+botName,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+type,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+title,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+firstName,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+lastName,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+userName,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+context,park,,,0 non-empty rows: never filled; kept in raw
+botId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+Id,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+key,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+@dateCreated,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+@dateChanged,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw

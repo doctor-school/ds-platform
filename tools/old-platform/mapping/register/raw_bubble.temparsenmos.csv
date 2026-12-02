@@ -1,8 +1,8 @@
 raw_column,decision,target,rule,reason
-json,undecided,,,
-raw,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+json,park,,,"staging e-mail of the old НМО code parse (one e-mail per row, 4,028 distinct; 30 match no Bubble / WebUser person) — a lookup key, not a person record or a code; the parse result is the nmoPointsTrasactions rows; kept in raw"
+raw,park,,,0 non-empty rows: never filled; kept in raw
+Creation Date,park,,,time of the staging row of the old НМО code parse — technical; kept in raw
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,0 non-empty rows: never filled; kept in raw
+unique id,park,,,Bubble id of a staging row — nothing references it; kept in raw

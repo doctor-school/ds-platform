@@ -1,9 +1,9 @@
 raw_column,decision,target,rule,reason
-code,undecided,,,
-owner,undecided,,,
-referals,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+code,park,,,"personal referral code — DS has no referral code yet: the doctor-to-doctor link is 021's `referral.attributed` (025 EARS-11) and the partner personal link is 021 US-12, neither shipped; `referals` is empty in both bases, so no inviter -> invitee pair exists to carry; kept in raw until that link ships (the old codes can then be honoured)"
+owner,park,,,"personal referral code — DS has no referral code yet: the doctor-to-doctor link is 021's `referral.attributed` (025 EARS-11) and the partner personal link is 021 US-12, neither shipped; `referals` is empty in both bases, so no inviter -> invitee pair exists to carry; kept in raw until that link ships (the old codes can then be honoured) (the code's owner, by e-mail)"
+referals,park,,,0 non-empty rows: never filled; kept in raw — no inviter -> invitee pair was ever recorded
+Creation Date,park,,,"personal referral code — DS has no referral code yet: the doctor-to-doctor link is 021's `referral.attributed` (025 EARS-11) and the partner personal link is 021 US-12, neither shipped; `referals` is empty in both bases, so no inviter -> invitee pair exists to carry; kept in raw until that link ships (the old codes can then be honoured)"
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,park,,,"personal referral code — DS has no referral code yet: the doctor-to-doctor link is 021's `referral.attributed` (025 EARS-11) and the partner personal link is 021 US-12, neither shipped; `referals` is empty in both bases, so no inviter -> invitee pair exists to carry; kept in raw until that link ships (the old codes can then be honoured) (Bubble id; equals Directual refCode.id on all 5,950 mirrored rows)"

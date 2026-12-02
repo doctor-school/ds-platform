@@ -1,9 +1,9 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-to,undecided,,,
-theme,undecided,,,
-mail,undecided,,,
-version,undecided,,,
-date_on_create,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
+to,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
+theme,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
+mail,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
+version,park,,,0 non-empty rows: never filled; kept in raw
+date_on_create,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

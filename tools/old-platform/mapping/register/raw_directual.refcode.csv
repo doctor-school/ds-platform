@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-code,undecided,,,
-owner,undecided,,,
-referals,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"personal referral code — DS has no referral code yet: the doctor-to-doctor link is 021's `referral.attributed` (025 EARS-11) and the partner personal link is 021 US-12, neither shipped; `referals` is empty in both bases, so no inviter -> invitee pair exists to carry; kept in raw until that link ships (the old codes can then be honoured); Directual mirror of Bubble refCodes (same id on all 5,950 rows, no Directual-only row)"
+code,park,,,"personal referral code — DS has no referral code yet: the doctor-to-doctor link is 021's `referral.attributed` (025 EARS-11) and the partner personal link is 021 US-12, neither shipped; `referals` is empty in both bases, so no inviter -> invitee pair exists to carry; kept in raw until that link ships (the old codes can then be honoured); Directual mirror of Bubble refCodes (identical on every row)"
+owner,park,,,"personal referral code — DS has no referral code yet: the doctor-to-doctor link is 021's `referral.attributed` (025 EARS-11) and the partner personal link is 021 US-12, neither shipped; `referals` is empty in both bases, so no inviter -> invitee pair exists to carry; kept in raw until that link ships (the old codes can then be honoured); Directual mirror of Bubble refCodes (owner filled on 202 rows only; Bubble holds it on 6,322)"
+referals,park,,,0 non-empty rows: never filled; kept in raw — no inviter -> invitee pair was ever recorded
+@dateCreated,park,,,"personal referral code — DS has no referral code yet: the doctor-to-doctor link is 021's `referral.attributed` (025 EARS-11) and the partner personal link is 021 US-12, neither shipped; `referals` is empty in both bases, so no inviter -> invitee pair exists to carry; kept in raw until that link ships (the old codes can then be honoured); Directual mirror of Bubble refCodes"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

@@ -1,14 +1,14 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-code,undecided,,,
-count,undecided,,,
-bubble_id,undecided,,,
-event,undecided,,,
-user,undecided,,,
-delete,undecided,,,
-date,undecided,,,
-dateText,undecided,,,
-email,undecided,,,
-eventOldText,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,model-change,nmo_codes.id,"equals Bubble unique id on 28,318 rows; the 1,966 Directual-only rows are added with a new uuid","НМО code history (owner В-4: it migrates now and is shown later with the lessons of 023/024); НМО codes are not platform points — 025 never sums, converts or posts them to the points ledger — and no DS table holds them; Directual mirror of Bubble nmoPointsTrasactions (same id on 28,318 rows): Bubble wins per field, this fills the gap"
+code,model-change,nmo_codes.code,Directual-only rows; identical to Bubble on every shared row,"НМО code history (owner В-4: it migrates now and is shown later with the lessons of 023/024); НМО codes are not platform points — 025 never sums, converts or posts them to the points ledger — and no DS table holds them; Directual mirror of Bubble nmoPointsTrasactions (same id on 28,318 rows): Bubble wins per field, this fills the gap"
+count,model-change,nmo_codes.credits,"integer cast; Directual-only rows only — on every shared row Bubble is filled (the 119 that differ have Directual empty), so Bubble wins","НМО code history (owner В-4: it migrates now and is shown later with the lessons of 023/024); НМО codes are not platform points — 025 never sums, converts or posts them to the points ledger — and no DS table holds them; Directual mirror of Bubble nmoPointsTrasactions (same id on 28,318 rows): Bubble wins per field, this fills the gap"
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+event,model-change,nmo_codes.event_id,through the event crosswalk (#4457); fills 851 shared rows Bubble left empty and the Directual-only rows,"НМО code history (owner В-4: it migrates now and is shown later with the lessons of 023/024); НМО codes are not platform points — 025 never sums, converts or posts them to the points ledger — and no DS table holds them; Directual mirror of Bubble nmoPointsTrasactions (same id on 28,318 rows): Bubble wins per field, this fills the gap"
+user,model-change,nmo_codes.user_id,holder's e-mail = WebUser id -> old_platform_people.webuser_id -> user_id (person crosswalk (old_platform_people -> users.id; people domain #4455)); fills 16 shared rows and the Directual-only rows,"НМО code history (owner В-4: it migrates now and is shown later with the lessons of 023/024); НМО codes are not platform points — 025 never sums, converts or posts them to the points ledger — and no DS table holds them; Directual mirror of Bubble nmoPointsTrasactions (same id on 28,318 rows): Bubble wins per field, this fills the gap"
+delete,park,,,0 non-empty rows: never filled; kept in raw
+date,park,,,0 non-empty rows: never filled; kept in raw
+dateText,model-change,nmo_codes.issued_on,ISO date text -> date; Directual-only rows only,"НМО code history (owner В-4: it migrates now and is shown later with the lessons of 023/024); НМО codes are not platform points — 025 never sums, converts or posts them to the points ledger — and no DS table holds them; Directual mirror of Bubble nmoPointsTrasactions (same id on 28,318 rows): Bubble wins per field, this fills the gap"
+email,park,,,0 non-empty rows: never filled; kept in raw
+eventOldText,model-change,nmo_codes.event_title,"trim; Directual-only rows only, used only when event is empty","НМО code history (owner В-4: it migrates now and is shown later with the lessons of 023/024); НМО codes are not platform points — 025 never sums, converts or posts them to the points ledger — and no DS table holds them; Directual mirror of Bubble nmoPointsTrasactions (same id on 28,318 rows): Bubble wins per field, this fills the gap"
+@dateCreated,model-change,nmo_codes.created_at,fallback for Directual-only rows; Directual date text -> timestamptz (UTC),"НМО code history (owner В-4: it migrates now and is shown later with the lessons of 023/024); НМО codes are not platform points — 025 never sums, converts or posts them to the points ledger — and no DS table holds them; Directual mirror of Bubble nmoPointsTrasactions (same id on 28,318 rows): Bubble wins per field, this fills the gap"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

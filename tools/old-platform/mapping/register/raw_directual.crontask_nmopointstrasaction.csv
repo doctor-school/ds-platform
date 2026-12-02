@@ -1,17 +1,17 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-dateStart,undecided,,,
-dateEnd,undecided,,,
-objectsCount,undecided,,,
-objectsUpdated,undecided,,,
-requestResult,undecided,,,
-prevUpdate,undecided,,,
-objectsCreated,undecided,,,
-objectsUpdatedLinks,undecided,,,
-objectsCreatedLinks,undecided,,,
-started,undecided,,,
-cursor,undecided,,,
-json,undecided,,,
-currentObjectJson,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+dateStart,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+dateEnd,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+objectsCount,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+objectsUpdated,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+requestResult,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+prevUpdate,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+objectsCreated,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+objectsUpdatedLinks,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+objectsCreatedLinks,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+started,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+cursor,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+json,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+currentObjectJson,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+@dateCreated,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"
+@dateChanged,park,,,"cron run log of the Bubble -> Directual НМО mirror sync — technical run record (times, counts, cursor, payload); the synced rows themselves are decided in nmopointstrasaction; kept in raw"

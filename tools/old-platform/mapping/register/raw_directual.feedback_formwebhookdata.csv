@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-body,undecided,,,
-headers,undecided,,,
-urlData,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,inbound webhook of the feedback form (2 rows) — technical; the submissions are feedback_form_ds; kept in raw
+body,park,,,0 non-empty rows: never filled; kept in raw
+headers,park,,,inbound webhook request headers (2 rows) — technical; kept in raw
+urlData,park,,,inbound webhook request URL data (2 rows) — technical; kept in raw
+@dateCreated,park,,,inbound webhook time (2 rows) — technical; kept in raw
+@dateChanged,park,,,technical change time of the Directual row; no product reader

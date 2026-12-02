@@ -1,0 +1,12 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+delete,undecided,,,
+comment,undecided,,,
+event,undecided,,,
+rating_speakers,undecided,,,
+star_all,undecided,,,
+star_organizers,undecided,,,
+star_program,undecided,,,
+user,undecided,,,
+@dateCreated,undecided,,,
+@dateChanged,undecided,,,

@@ -1,0 +1,13 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+user_id,undecided,,,
+event_id,undecided,,,
+time,undecided,,,
+trigger,undecided,,,
+start_time,undecided,,,
+end_time,undecided,,,
+test,undecided,,,
+test2,undecided,,,
+test3,undecided,,,
+@dateCreated,undecided,,,
+@dateChanged,undecided,,,

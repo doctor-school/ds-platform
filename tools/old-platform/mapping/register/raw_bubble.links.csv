@@ -1,0 +1,13 @@
+raw_column,decision,target,rule,reason
+completed?,undecided,,,
+email,undecided,,,
+inValid?,undecided,,,
+linkQR,undecided,,,
+linkURL,undecided,,,
+phoneNumber,undecided,,,
+user,undecided,,,
+Creation Date,undecided,,,
+Modified Date,undecided,,,
+Slug,undecided,,,
+Creator,undecided,,,
+unique id,undecided,,,

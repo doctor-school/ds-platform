@@ -1,0 +1,13 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+end_date,undecided,,,
+event,undecided,,,
+offlinePresence,undecided,,,
+postponed,undecided,,,
+start_date,undecided,,,
+time,undecided,,,
+user,undecided,,,
+presences,undecided,,,
+status,undecided,,,
+@dateCreated,undecided,,,
+@dateChanged,undecided,,,

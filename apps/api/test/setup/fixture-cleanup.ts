@@ -42,6 +42,9 @@ const EVENT_CHILDREN = [
   // fixture that was ever related to a project cannot be swept away until the
   // relationship row is named here first.
   "event_projects",
+  // 007 EARS-22 (#4432) — the event↔direction relationship, FK `ON DELETE
+  // RESTRICT` like its project sibling; a copied event carries these links.
+  "event_directions",
 ] as const;
 
 /** Child tables of `users`, in the order they must be removed. */

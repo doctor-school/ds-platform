@@ -3,6 +3,7 @@ import { FakeObjectStorage } from "./storage.fake.js";
 import { S3ObjectStorage } from "./storage.s3.js";
 import {
   ObjectAlreadyExistsError,
+  ObjectStorageError,
   SIGNED_URL_TTL_SECONDS,
 } from "./storage.types.js";
 
@@ -94,6 +95,30 @@ describe("004 EARS-2 program-PDF storage URL signing contract (#842)", () => {
     });
   });
 
+  describe("server-side copy (007 EARS-22)", () => {
+    it("007 EARS-22: copy puts the same bytes under a new key, leaves the source, and refuses an absent source", async () => {
+      const fake = new FakeObjectStorage();
+      const bytes = Buffer.from("%PDF-1.4 program");
+      await fake.put({
+        key: "events/programs/a/1-program.pdf",
+        body: bytes,
+        contentType: "application/pdf",
+      });
+      await fake.copy(
+        "events/programs/a/1-program.pdf",
+        "events/programs/b/2-program.pdf",
+      );
+      expect(await fake.getBytes("events/programs/b/2-program.pdf")).toEqual(
+        bytes,
+      );
+      expect(await fake.exists("events/programs/a/1-program.pdf")).toBe(true);
+      await expect(
+        fake.copy("events/programs/absent.pdf", "events/programs/c.pdf"),
+      ).rejects.toBeInstanceOf(ObjectStorageError);
+      expect(await fake.exists("events/programs/c.pdf")).toBe(false);
+    });
+  });
+
   describe("S3ObjectStorage — never emits the unsigned URL shape", () => {
     // SigV4 presigning is pure client-side crypto — no live store needed to
     // pin the SHAPE of the URL the adapter hands to the public projection.
@@ -113,9 +138,7 @@ describe("004 EARS-2 program-PDF storage URL signing contract (#842)", () => {
       // Addresses the right object…
       expect(url.pathname).toBe(`/${config.bucket}/${key}`);
       // …and is signed, time-boxed to the contract TTL (15 min).
-      expect(url.searchParams.get("X-Amz-Algorithm")).toBe(
-        "AWS4-HMAC-SHA256",
-      );
+      expect(url.searchParams.get("X-Amz-Algorithm")).toBe("AWS4-HMAC-SHA256");
       expect(url.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]+$/);
       expect(url.searchParams.get("X-Amz-Expires")).toBe(
         String(SIGNED_URL_TTL_SECONDS),

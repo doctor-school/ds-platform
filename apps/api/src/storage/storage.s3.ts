@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -187,6 +188,26 @@ export class S3ObjectStorage implements ObjectStorage {
     try {
       await this.client.send(
         new DeleteObjectCommand({ Bucket: this.config.bucket, Key: key }),
+      );
+    } catch (err) {
+      throw readable(err);
+    }
+  }
+
+  async copy(sourceKey: string, targetKey: string): Promise<void> {
+    // Server-side CopyObject: the bytes never leave the store. The source is
+    // `bucket/key` with the key URI-encoded per segment (S3 CopySource).
+    const source = `${this.config.bucket}/${sourceKey
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/")}`;
+    try {
+      await this.client.send(
+        new CopyObjectCommand({
+          Bucket: this.config.bucket,
+          Key: targetKey,
+          CopySource: source,
+        }),
       );
     } catch (err) {
       throw readable(err);

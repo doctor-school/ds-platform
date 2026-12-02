@@ -5,7 +5,10 @@ import type {
   StorageProbeResult,
   StoredObject,
 } from "./storage.types.js";
-import { ObjectAlreadyExistsError } from "./storage.types.js";
+import {
+  ObjectAlreadyExistsError,
+  ObjectStorageError,
+} from "./storage.types.js";
 
 /** What the fake store answers when a URL is dereferenced (mirrors an HTTP GET). */
 export interface FakeFetchResult {
@@ -63,6 +66,18 @@ export class FakeObjectStorage implements ObjectStorage {
 
   delete(key: string): Promise<void> {
     this.objects.delete(key);
+    return Promise.resolve();
+  }
+
+  copy(sourceKey: string, targetKey: string): Promise<void> {
+    const body = this.objects.get(sourceKey);
+    // Contract parity with S3 CopyObject: an absent source is a failure.
+    if (!body) {
+      return Promise.reject(
+        new ObjectStorageError(`copy source ${sourceKey} does not exist`),
+      );
+    }
+    this.objects.set(targetKey, Buffer.from(body));
     return Promise.resolve();
   }
 

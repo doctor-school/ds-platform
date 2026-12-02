@@ -9,8 +9,12 @@ import type {
 } from "@ds/db";
 import {
   auditLedger,
+  eventDirections,
+  eventExperts,
   eventKinds,
+  eventProjects,
   eventRecordings,
+  eventRoleGrants,
   events,
   streamConfig,
 } from "@ds/db";
@@ -71,6 +75,16 @@ export interface TransitionAudit {
   subjectId: string | null;
   from: Event["state"];
 }
+
+/** 007 EARS-22 — the `audit_ledger` type `CopyEvent` appends on the copy. */
+export const EVENT_COPIED_AUDIT_TYPE = "event.copied";
+
+/**
+ * 007 EARS-22 — the event-scoped roles a copy carries over: those that may bind
+ * more than one event. `event-registrar` is excluded — one registrar works
+ * exactly one congress (044 EARS-38, `event_role_grants_registrar_user_uniq`).
+ */
+const MULTI_EVENT_SCOPED_ROLES = ["congress-program-committee"] as const;
 
 /** Canonical UUID v-agnostic shape — used to decide whether `:idOrSlug` can match the uuid `id` column. */
 const UUID_RE =
@@ -289,6 +303,114 @@ export class EventsRepository {
         // A brand-new event carries no stream config until ConfigureStream runs.
         streamConfig: null,
       };
+    });
+  }
+
+  /**
+   * 007 EARS-22 (#4432) — `CopyEvent`'s write: the new `platform` `draft` row
+   * and its copied links in ONE transaction, so a copy never exists without its
+   * experts / projects / directions / grants, nor they without it.
+   *
+   * The classification is checked against the LOCKED kind exactly as
+   * {@link insert} checks a create (012 EARS-26): a retired kind or a format the
+   * kind no longer allows throws before anything is written. Only ACTIVE links
+   * are copied — a retired link is history of the source, not part of the
+   * template. Of the event-scoped grants only those whose role may bind more
+   * than one event are copied: a desk registrar binds exactly one congress
+   * (044 EARS-38, the partial unique index), so that grant stays with the
+   * source. One `event.copied` `audit_ledger` row naming the source is appended
+   * on the copy (ADR-0003 §6), and `fence` (the fenced `Idempotency-Key`
+   * completion) runs LAST in the same transaction.
+   */
+  async insertCopy(
+    event: NewEvent,
+    sourceId: string,
+    subjectId: string | null,
+    fence?: (tx: Tx, result: EventAggregate) => Promise<void>,
+  ): Promise<EventAggregate> {
+    return withRequestAuditContext(this.db, async (tx) => {
+      assertEventClassification(
+        await lockKind(tx, event.kindId),
+        event.participationFormat ?? "online",
+      );
+      const [row] = await tx.insert(events).values(event).returning();
+      if (!row) throw new Error("event copy insert returned no row");
+
+      const experts = await tx
+        .select()
+        .from(eventExperts)
+        .where(
+          and(
+            eq(eventExperts.eventId, sourceId),
+            eq(eventExperts.status, "active"),
+          ),
+        )
+        .orderBy(asc(eventExperts.position));
+      if (experts.length > 0) {
+        await tx.insert(eventExperts).values(
+          experts.map((link) => ({
+            eventId: row.id,
+            expertId: link.expertId,
+            programRole: link.programRole,
+            role: link.role,
+            position: link.position,
+          })),
+        );
+      }
+      const projects = await tx
+        .select({ projectId: eventProjects.projectId })
+        .from(eventProjects)
+        .where(
+          and(
+            eq(eventProjects.eventId, sourceId),
+            eq(eventProjects.status, "active"),
+          ),
+        );
+      if (projects.length > 0) {
+        await tx
+          .insert(eventProjects)
+          .values(projects.map((p) => ({ eventId: row.id, ...p })));
+      }
+      const directions = await tx
+        .select({ directionId: eventDirections.directionId })
+        .from(eventDirections)
+        .where(
+          and(
+            eq(eventDirections.eventId, sourceId),
+            eq(eventDirections.status, "active"),
+          ),
+        );
+      if (directions.length > 0) {
+        await tx
+          .insert(eventDirections)
+          .values(directions.map((d) => ({ eventId: row.id, ...d })));
+      }
+      const grants = await tx
+        .select({ userId: eventRoleGrants.userId, role: eventRoleGrants.role })
+        .from(eventRoleGrants)
+        .where(
+          and(
+            eq(eventRoleGrants.eventId, sourceId),
+            inArray(eventRoleGrants.role, [...MULTI_EVENT_SCOPED_ROLES]),
+          ),
+        );
+      if (grants.length > 0) {
+        await tx
+          .insert(eventRoleGrants)
+          .values(grants.map((g) => ({ eventId: row.id, ...g })));
+      }
+
+      await tx.insert(auditLedger).values({
+        eventId: randomUUID(),
+        eventType: EVENT_COPIED_AUDIT_TYPE,
+        subjectId,
+        // No PD — the copy's id and the source's id only (ADR-0003 §6).
+        metadata: { aggregateId: row.id, sourceEventId: sourceId },
+      });
+
+      const result: EventAggregate = { event: row, streamConfig: null };
+      await fence?.(tx, result);
+      return result;
     });
   }
 

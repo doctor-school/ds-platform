@@ -460,6 +460,19 @@ export const CreateEventRequestSchema = z.object({
 export type CreateEventRequest = z.infer<typeof CreateEventRequestSchema>;
 
 /**
+ * `CopyEvent` request (007 EARS-22, `POST /v1/admin/events/:id/copy`). The only
+ * input is the copy's start — required, never carried over from the source: the
+ * admin form takes a МСК date and time and sends the instant. Everything else
+ * comes from the source on the server. Strict: an unknown key is a 400.
+ */
+export const CopyEventRequestSchema = z
+  .object({
+    startsAt: z.iso.datetime({ offset: true }),
+  })
+  .strict();
+export type CopyEventRequest = z.infer<typeof CopyEventRequestSchema>;
+
+/**
  * `UpdateEvent` request (EARS-2). The edit form's JSON field — a **partial** of
  * the authored aggregate: every field is optional and carries **no default**, so
  * an omitted key leaves that field untouched (a `.partial()` of the create schema

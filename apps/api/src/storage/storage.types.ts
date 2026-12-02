@@ -128,6 +128,13 @@ export interface ObjectStorage {
    */
   delete(key: string): Promise<void>;
   /**
+   * Server-side copy of a stored object to a new key (007 EARS-22 — a copied
+   * event's program PDF gets its own object, so a later supersede of one
+   * event's file never deletes the other's). Rejects with
+   * {@link ObjectStorageError} on any failure, an absent source included.
+   */
+  copy(sourceKey: string, targetKey: string): Promise<void>;
+  /**
    * Bucket-level health probe (002 EARS-3): proves the store is reachable and
    * accepts the configured credentials for the uploads bucket. Never rejects —
    * a failure resolves `{ ok: false, reason }` with the

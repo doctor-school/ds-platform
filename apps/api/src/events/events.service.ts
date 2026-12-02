@@ -4,7 +4,9 @@ import type { Event, NewEvent } from "@ds/db";
 import {
   canTransition,
   type ConfigureStreamRequest,
+  type CopyEventRequest,
   type CreateEventRequest,
+  CreateEventRequestSchema,
   doctorEventsFeedDayOf,
   type EventAdminDetail,
   type EventAdminListItem,
@@ -333,6 +335,22 @@ export class EventNotFinishedError extends Error {
 }
 
 /**
+ * 007 EARS-22 (#4432) — the source's authored fields fail `CreateEvent`'s
+ * payload validation, so the copy is refused (400) with nothing written. The
+ * kind/format refusal is the separate {@link EventClassificationError}, raised
+ * against the locked kind inside the write transaction.
+ */
+export class EventCopyInvalidError extends Error {
+  constructor(readonly issues: unknown[]) {
+    super("the source event does not pass CreateEvent validation");
+    this.name = "EventCopyInvalidError";
+  }
+}
+
+/** The `CreateEvent` payload rules a copy re-runs — all but the МСК start, which the copy takes as an instant. */
+const COPY_VALIDATION = CreateEventRequestSchema.omit({ startsAtMsk: true });
+
+/**
  * A writer a transition command enlists in its OWN transaction — 014 EARS-18's
  * fenced `Idempotency-Key` completion (012-design §6). Structurally typed on the
  * drizzle transaction handle so this module keeps no dependency on 012's
@@ -515,6 +533,11 @@ function eventSlug(title: string): string {
   return `${base || "event"}-${suffix}`;
 }
 
+/** The last segment of an object key (the stored file name of a program PDF). */
+function basename(key: string): string {
+  return safeName(key.slice(key.lastIndexOf("/") + 1).replace(/^\d+-/, ""));
+}
+
 /** Sanitize an uploaded filename into a safe object-key segment. */
 function safeName(filename: string): string {
   return (
@@ -627,6 +650,103 @@ export class EventsService {
       showPresenceCount: input.showPresenceCount,
     });
 
+    return this.toDetail(aggregate);
+  }
+
+  /**
+   * 007 EARS-22 (#4432) — `CopyEvent`: a new `platform` `draft` from a source in
+   * any state of either machine, with the start the operator entered. The
+   * source's authored fields, classification and display flags are composed
+   * into a create input and validated as `CreateEvent` validates (the kind and
+   * format against the locked kind, in the write); none of the per-occasion
+   * data is carried — stream config, seats remainder, recording-readiness date,
+   * go-live instant, registrations, recordings, presence, state.
+   *
+   * The program PDF is copied server-side to a new key under the copy's own
+   * slug BEFORE the insert, so a later supersede of either event's file never
+   * deletes the other's (GC-on-supersede, EARS-2). If the write then fails, the
+   * new object is deleted best-effort and a failed delete is warn-logged with
+   * the orphan key (the posture of {@link update}).
+   *
+   * @returns the copy's `EventAdminDetail`, or `null` when the source does not exist.
+   */
+  async copy(
+    sourceId: string,
+    input: CopyEventRequest,
+    actor: string | null,
+    fence?: TransitionFence,
+  ): Promise<EventAdminDetail | null> {
+    const source = await this.repo.findById(sourceId);
+    if (!source) return null;
+    const e = source.event;
+
+    const parsed = COPY_VALIDATION.safeParse({
+      title: e.title,
+      school: e.school,
+      durationMin: e.durationMin,
+      description: e.description,
+      specialties: e.specialties,
+      partnerRef: e.partnerRef,
+      venue: e.venue,
+      kindId: e.kindId,
+      participationFormat: e.participationFormat,
+      audience: e.audience,
+      hideSignUpCount: e.hideSignUpCount,
+      showPresenceCount: e.showPresenceCount,
+    });
+    if (!parsed.success) throw new EventCopyInvalidError(parsed.error.issues);
+    const fields = parsed.data;
+
+    const slug = eventSlug(fields.title);
+    const programPdfRef = e.programPdfRef
+      ? `events/programs/${slug}/${Date.now()}-${basename(e.programPdfRef)}`
+      : null;
+    if (e.programPdfRef && programPdfRef) {
+      await this.storage.copy(e.programPdfRef, programPdfRef);
+    }
+
+    let aggregate: EventAggregate;
+    try {
+      aggregate = await this.repo.insertCopy(
+        {
+          slug,
+          title: fields.title,
+          school: fields.school,
+          startsAt: new Date(input.startsAt),
+          durationMin: fields.durationMin,
+          description: fields.description,
+          specialties: fields.specialties,
+          partnerRef: fields.partnerRef ?? null,
+          venue: fields.venue || null,
+          programPdfRef,
+          state: "draft",
+          origin: "platform",
+          kindId: fields.kindId,
+          participationFormat: fields.participationFormat,
+          audience: fields.audience,
+          hideSignUpCount: fields.hideSignUpCount,
+          showPresenceCount: fields.showPresenceCount,
+        },
+        sourceId,
+        actor,
+        fence
+          ? async (tx, row) => fence(tx, await this.toDetail(row))
+          : undefined,
+      );
+    } catch (err) {
+      if (programPdfRef) {
+        try {
+          await this.storage.delete(programPdfRef);
+        } catch (deleteErr) {
+          this.logger.warn(
+            `copied program-PDF delete failed after a refused copy — orphan object left in storage: key=${programPdfRef} sourceEventId=${sourceId} error=${
+              deleteErr instanceof Error ? deleteErr.message : String(deleteErr)
+            }`,
+          );
+        }
+      }
+      throw err;
+    }
     return this.toDetail(aggregate);
   }
 

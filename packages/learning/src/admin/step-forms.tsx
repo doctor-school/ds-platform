@@ -22,6 +22,7 @@ import {
   type CreateLearningStepRequest,
   type LearningCourseStepChoice,
   type LearningElementType,
+  type LearningLessonTestKind,
   type LearningStepAdmin,
   type LearningTestQuestionAdmin,
   type SetLearningStepSourceRequest,
@@ -44,14 +45,18 @@ import {
 // 024 EARS-28 / EARS-32 — the step inputs of the composition screen. The type
 // list is the catalog's (`LEARNING_ELEMENT_TYPES`), the inputs a type takes
 // besides its payload come from `LEARNING_STEP_INPUTS` (a provider source, an
-// uploaded file), the test's kind is the payload schema's own literal, and its
+// uploaded file), a new test's kind is the payload schema's exit kind and an edited test keeps its own, and its
 // questions are authored by format (`QuestionsEditor`); an image-choice
 // question's image is uploaded once the test is saved (`QuestionImageForm`).
 
-const EXIT_KIND = LearningTestPayloadSchema.shape.kind.value;
+const TEST_KIND = LearningTestPayloadSchema.shape.kind;
 
-const testPayloadOf = (questions: QuestionDraft[]) => ({
-  kind: EXIT_KIND,
+/** A new test step is the exit test; an edited test keeps its stored kind. */
+const testPayloadOf = (
+  questions: QuestionDraft[],
+  kind: LearningLessonTestKind = TEST_KIND.enum.exit,
+) => ({
+  kind,
   questions: questions.map(questionInputOf),
 });
 
@@ -230,7 +235,10 @@ export function TestQuestionsForm({
       data-testid={`edit-questions-${step.id}`}
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave({ payload: testPayloadOf(questions) });
+        const stored = TEST_KIND.safeParse(step.payload["kind"]);
+        void onSave({
+          payload: testPayloadOf(questions, stored.success ? stored.data : undefined),
+        });
       }}
     >
       <QuestionsEditor

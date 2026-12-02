@@ -34,6 +34,7 @@ import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import {
   clampReportedPosition,
   elementType,
+  isEntryTest,
   mediaLengthAtEnd,
   videoDurationSec,
   videoStepTargetSec,
@@ -625,7 +626,7 @@ export class LearningDoctorService {
     return {
       type: "test",
       testId: row.id,
-      kind: "exit",
+      kind: isEntryTest(step) ? "entry" : "exit",
       questionCount: drawnPerAttempt(perAttempt, questions.length),
       threshold,
       attemptsLeft: usage.attemptsLeft,

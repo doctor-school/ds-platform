@@ -9,6 +9,7 @@ import {
 import {
   LearningDocumentKindSchema,
   LearningQuestionFormatSchema,
+  LearningLessonTestKindSchema,
   LearningSchoolFactSchema,
 } from "./structure.js";
 
@@ -21,6 +22,8 @@ export const LearningLockReasonSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("date"), at: z.iso.datetime() }),
   z.strictObject({ kind: z.literal("expression") }),
   z.strictObject({ kind: z.literal("registration") }),
+  /** EARS-18 — held until the lesson's entry test (this step) is submitted. */
+  z.strictObject({ kind: z.literal("entry-test"), stepId: z.uuid() }),
 ]);
 export type LearningLockReason = z.infer<typeof LearningLockReasonSchema>;
 
@@ -327,7 +330,7 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("test"),
     testId: z.uuid(),
-    kind: z.literal("exit"),
+    kind: LearningLessonTestKindSchema,
     questionCount: z.number().int(),
     threshold: z.number().int(),
     /** null = unlimited. */

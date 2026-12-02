@@ -363,6 +363,32 @@ async function assertCorrectiveSteps(
     );
 }
 
+/**
+ * EARS-18 — a lesson has at most one entry test: a second one is a field
+ * error on `payload.kind`, and nothing is written.
+ */
+async function assertOneEntryTest(
+  tx: LearningTx,
+  lessonId: string,
+  testStepId: string | null,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  if (payload["kind"] !== "entry") return;
+  const others = await tx
+    .select({ id: learningSteps.id })
+    .from(learningSteps)
+    .where(
+      and(
+        eq(learningSteps.lessonId, lessonId),
+        eq(learningSteps.type, "test"),
+        isNull(learningSteps.removedAt),
+        sql`${learningSteps.payload}->>'kind' = 'entry'`,
+      ),
+    );
+  if (others.some((o) => o.id !== testStepId))
+    throw fieldError("payload.kind", "the lesson already has an entry test");
+}
+
 /** A reorder names every child of its parent exactly once (a field error otherwise). */
 function assertExactOrder(
   path: string,
@@ -1066,8 +1092,10 @@ export class LearningAdminService {
       const owner = await courseOfLesson(tx, input.lessonId);
       if (!owner) throw fieldError("lessonId", "unknown lesson");
       await this.lockDraftLesson(tx, input.lessonId);
-      if (input.type === "test")
+      if (input.type === "test") {
         await assertCorrectiveSteps(tx, owner.course, null, check.payload);
+        await assertOneEntryTest(tx, input.lessonId, null, check.payload);
+      }
       const [{ last } = { last: null }] = await tx
         .select({ last: max(learningSteps.position) })
         .from(learningSteps)
@@ -1125,6 +1153,7 @@ export class LearningAdminService {
           const owner = await courseOfStep(tx, stepId);
           if (!owner) throw notFound("step");
           await assertCorrectiveSteps(tx, owner.course, stepId, check.payload);
+          await assertOneEntryTest(tx, current.lessonId, stepId, check.payload);
           set.payload = { kind: check.payload["kind"] };
           await this.writeTest(tx, stepId, check.payload, true);
         } else {

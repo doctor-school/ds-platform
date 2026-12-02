@@ -18,6 +18,8 @@ export const LEARNING_COPY_RU = {
       `подкаст прослушан не менее чем на ${percent}\u00a0%`,
     downloadOpened: "материал открыт",
     testPassed: (threshold: number) => `тест сдан не ниже ${threshold}\u00a0%`,
+    /** EARS-18 — an entry test whose score does not count is done once submitted. */
+    entryTestSubmitted: "входной тест отправлен",
     clubAttended: "посещён клуб модуля",
     manualMark: "куратор отметил прохождение",
     allStepsDone: "пройдены все шаги",
@@ -53,5 +55,7 @@ export const LEARNING_COPY_RU = {
     date: (date: string) => `Шаг откроется ${date}.`,
     expression: "Шаг откроется, когда будут выполнены условия курса.",
     registration: "Чтобы пройти урок, нужна регистрация. Вернём вас сюда.",
+    /** EARS-18 — `design-source/doctor-lesson.dc.html` `entryLockedView`. */
+    entryTest: "Шаг откроется после входного теста",
   },
 } as const;

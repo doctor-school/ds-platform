@@ -5088,6 +5088,11 @@ export interface components {
                     } | {
                         /** @constant */
                         kind: "registration";
+                    } | {
+                        /** @constant */
+                        kind: "entry-test";
+                        /** Format: uuid */
+                        stepId: string;
                     };
                     /** @constant */
                     status: "locked";
@@ -5132,6 +5137,11 @@ export interface components {
                     } | {
                         /** @constant */
                         kind: "registration";
+                    } | {
+                        /** @constant */
+                        kind: "entry-test";
+                        /** Format: uuid */
+                        stepId: string;
                     };
                     /** @constant */
                     status: "locked";
@@ -5166,6 +5176,11 @@ export interface components {
                         } | {
                             /** @constant */
                             kind: "registration";
+                        } | {
+                            /** @constant */
+                            kind: "entry-test";
+                            /** Format: uuid */
+                            stepId: string;
                         };
                         /** @constant */
                         status: "locked";
@@ -5205,6 +5220,11 @@ export interface components {
                         } | {
                             /** @constant */
                             kind: "registration";
+                        } | {
+                            /** @constant */
+                            kind: "entry-test";
+                            /** Format: uuid */
+                            stepId: string;
                         };
                         /** @constant */
                         status: "locked";
@@ -5267,6 +5287,11 @@ export interface components {
                             } | {
                                 /** @constant */
                                 kind: "registration";
+                            } | {
+                                /** @constant */
+                                kind: "entry-test";
+                                /** Format: uuid */
+                                stepId: string;
                             };
                             /** @constant */
                             status: "locked";
@@ -5309,6 +5334,11 @@ export interface components {
                     } | {
                         /** @constant */
                         kind: "registration";
+                    } | {
+                        /** @constant */
+                        kind: "entry-test";
+                        /** Format: uuid */
+                        stepId: string;
                     };
                     /** @constant */
                     status: "locked";
@@ -5485,6 +5515,11 @@ export interface components {
                     } | {
                         /** @constant */
                         kind: "registration";
+                    } | {
+                        /** @constant */
+                        kind: "entry-test";
+                        /** Format: uuid */
+                        stepId: string;
                     };
                     /** @constant */
                     status: "locked";
@@ -5552,6 +5587,11 @@ export interface components {
                     } | {
                         /** @constant */
                         kind: "registration";
+                    } | {
+                        /** @constant */
+                        kind: "entry-test";
+                        /** Format: uuid */
+                        stepId: string;
                     };
                     /** @constant */
                     status: "locked";
@@ -6071,8 +6111,8 @@ export interface components {
                 type: "download";
             } | {
                 attemptsLeft: number | null;
-                /** @constant */
-                kind: "exit";
+                /** @enum {string} */
+                kind: "entry" | "exit";
                 lastResult: {
                     passed: boolean;
                     score: number;
@@ -6122,6 +6162,11 @@ export interface components {
                     } | {
                         /** @constant */
                         kind: "registration";
+                    } | {
+                        /** @constant */
+                        kind: "entry-test";
+                        /** Format: uuid */
+                        stepId: string;
                     };
                     /** @constant */
                     status: "locked";

@@ -109,6 +109,8 @@ export function lockReasonText(reason: LearningLockReason): string {
       return "Шаг откроется, когда будут выполнены условия курса.";
     case "registration":
       return "Чтобы пройти урок, нужна регистрация.";
+    case "entry-test":
+      return "Шаг откроется после входного теста";
   }
 }
 

@@ -8,7 +8,7 @@ import type { z } from "zod";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
 import { VIDEO_END_WINDOW_SEC } from "./video-end-window.js";
 import type { LearningStepModel } from "../model.js";
-import type { LearningEvalContext } from "../evaluator/context.js";
+import type { LearningEvalContext, LearningItemRef } from "../evaluator/context.js";
 
 // 024 EARS-2 — the element-type catalog as code. Each type declares its payload
 // schema, the progress facts a client may report on it and its «viewed»
@@ -169,10 +169,16 @@ export const LEARNING_ELEMENT_CATALOG: Readonly<
     payloadSchema: LEARNING_STEP_PAYLOAD_SCHEMAS.test,
     ...LEARNING_STEP_INPUTS.test,
     clientFacts: [],
+    // EARS-18 — an entry test whose score does not count (EARS-8) is done
+    // once submitted, whatever its score.
     viewed: (step, ctx) =>
-      ctx.facts.bestScore(step.id) >= ctx.setting("test.threshold", step),
+      isEntryTest(step) && !entryTestCounts(step, ctx)
+        ? ctx.facts.attempted(step.id)
+        : ctx.facts.bestScore(step.id) >= ctx.setting("test.threshold", step),
     viewedPhrase: (step, ctx) =>
-      LEARNING_COPY_RU.phrase.testPassed(ctx.setting("test.threshold", step)),
+      isEntryTest(step) && !entryTestCounts(step, ctx)
+        ? LEARNING_COPY_RU.phrase.entryTestSubmitted
+        : LEARNING_COPY_RU.phrase.testPassed(ctx.setting("test.threshold", step)),
   },
 };
 
@@ -186,4 +192,20 @@ export function elementType(type: string): LearningElementTypeDef | undefined {
 /** Whether a step is a lesson's exit test. */
 export function isExitTest(step: LearningStepModel): boolean {
   return step.type === "test" && step.payload["kind"] === "exit";
+}
+
+/** Whether a step is a lesson's entry test (EARS-18). */
+export function isEntryTest(step: LearningStepModel): boolean {
+  return step.type === "test" && step.payload["kind"] === "entry";
+}
+
+/**
+ * EARS-6, EARS-8 — an entry test's score counts toward completion only WHILE
+ * the resolved `test.entryRequired` and `test.entryCounts` are both on.
+ */
+export function entryTestCounts(
+  at: LearningStepModel | LearningItemRef,
+  ctx: LearningEvalContext,
+): boolean {
+  return ctx.setting("test.entryRequired", at) && ctx.setting("test.entryCounts", at);
 }

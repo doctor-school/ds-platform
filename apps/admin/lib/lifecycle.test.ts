@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { validTransitions } from "@ds/schemas";
+import { EVENT_LIFECYCLE_STATES, validTransitions } from "@ds/schemas";
 import { taxonomyErrorKey } from "./taxonomy-errors";
 import type { EventLifecycleState } from "@ds/schemas";
 import {
@@ -347,6 +347,19 @@ describe("014 EARS-25/27 legacy broadcast lifecycle commands", () => {
     expect(messages.events.action.hideLegacy).toBe("Скрыть");
     expect(messages.events.state.in_archive).toBe("Архивировано");
     expect(stateLabelKey("in_archive")).toBe("events.state.in_archive");
+  });
+
+  it("007 EARS-17: every lifecycle state, cancelled included, has a state label in the shipped RU catalogue", () => {
+    const messages = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL("../messages/ru.json", import.meta.url)),
+        "utf8",
+      ),
+    ) as { events: { state: Record<string, string> } };
+    for (const state of EVENT_LIFECYCLE_STATES) {
+      const [, , key] = stateLabelKey(state).split(".");
+      expect(messages.events.state[key!], state).toBeTruthy();
+    }
   });
 
   it("#1815 NIT D: a stale-detail EVENT_NOT_FINISHED refusal re-reads the event", () => {

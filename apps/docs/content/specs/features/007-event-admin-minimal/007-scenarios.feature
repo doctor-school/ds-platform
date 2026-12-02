@@ -15,7 +15,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
   Background:
     Given the admin app is served on its configured origin with a platform_admin session (feature 003)
     And the object storage (MinIO/Timeweb) is available for the program PDF
-    And EventLifecycleState has the closed set draft, published, live, ended, hidden, in_archive with origin selecting the disjoint platform lifecycle draft → published → live → ended → hidden or legacy lifecycle in_archive ⇄ hidden
+    And EventLifecycleState has the closed set draft, published, live, ended, hidden, cancelled, in_archive with origin selecting the disjoint platform lifecycle draft → published → live → ended → hidden, where draft and published may also move to the terminal cancelled, or legacy lifecycle in_archive ⇄ hidden
     And all absolute times are entered as МСК and stored as one canonical instant
     And the public event page and listing (feature 004), registration (feature 005), and the room (feature 006) read the state 007 writes
 

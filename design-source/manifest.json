@@ -187,9 +187,9 @@
       "remotePath": "project/doctor-home.dc.html"
     },
     "doctor-lesson.dc.html": {
-      "sha256": "db910c91280c5fcb106afe06cdeaf0142aa2c92ca39b6cfd8c03896e10664e3f",
-      "pulledSha256": "f497e11feb12ddad9573266b59ef6a8a189992e2533c19a9168c3cb1789d0b70",
-      "pulledAt": "2026-12-02T11:07:37.379Z",
+      "sha256": "c59ffdf338041069e3d2bc566dd1b047443d7bea77622f712ea7121040bdce59",
+      "pulledSha256": "d4fa0808314c6e4ede95c28714d43cbe51d582475845df377b2ec5f9beefe0a2",
+      "pulledAt": "2026-12-02T14:07:45.866Z",
       "remotePath": "project/doctor-lesson.dc.html"
     },
     "doctor-lk-congress.dc.html": {

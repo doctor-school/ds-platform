@@ -34,6 +34,7 @@ import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import {
   clampReportedPosition,
   elementType,
+  entryTestCounts,
   isEntryTest,
   mediaLengthAtEnd,
   videoDurationSec,
@@ -235,6 +236,7 @@ export class LearningDoctorService {
       if (step.type === "test")
         return {
           test: {
+            kind: isEntryTest(step) ? "entry" : "exit",
             questionCount: drawnPerAttempt(
               e.evaluator.setting("test.questions", step),
               counts.get(stepId) ?? 0,
@@ -620,6 +622,7 @@ export class LearningDoctorService {
       .orderBy(desc(learningFacts.recordedAt))
       .limit(1);
     const threshold = e.evaluator.setting("test.threshold", step);
+    const attemptsLimit = e.evaluator.setting("test.attempts", step);
     const lastScore = last
       ? Number((last.data as Record<string, unknown>)["score"] ?? 0)
       : null;
@@ -629,6 +632,9 @@ export class LearningDoctorService {
       kind: isEntryTest(step) ? "entry" : "exit",
       questionCount: drawnPerAttempt(perAttempt, questions.length),
       threshold,
+      counts: !isEntryTest(step) || entryTestCounts(step, e.evaluator),
+      attempts: attemptsLimit === "unlimited" ? null : attemptsLimit,
+      pauseMin: e.evaluator.setting("test.pauseMin", step),
       attemptsLeft: usage.attemptsLeft,
       lastResult:
         lastScore === null

@@ -8,6 +8,7 @@ import {
 import { z } from "zod";
 
 import {
+  ADMIN_COPY,
   FIELD_LABEL,
   questionFieldNeed,
   RULES_COPY,
@@ -69,6 +70,8 @@ export function refusedFieldLines(
       const qi = Number(q[1]);
       return `Вопрос ${qi + 1}: ${questionFieldNeed(q[2]!, formatAt(qi))}`;
     }
+    // EARS-18 — a lesson holds one entry test.
+    if (path === "payload.kind") return ADMIN_COPY.secondEntryTest;
     const field = path.split(".")[0] ?? path;
     return `${FIELD_LABEL[field] ?? path}: ${message}`;
   });

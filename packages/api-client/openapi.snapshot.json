@@ -6807,6 +6807,10 @@
                                 {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "kind": {
+                                      "enum": ["entry", "exit"],
+                                      "type": "string"
+                                    },
                                     "questionCount": {
                                       "maximum": 9007199254740991,
                                       "minimum": 0,
@@ -6818,7 +6822,11 @@
                                       "type": "integer"
                                     }
                                   },
-                                  "required": ["questionCount", "threshold"],
+                                  "required": [
+                                    "kind",
+                                    "questionCount",
+                                    "threshold"
+                                  ],
                                   "type": "object"
                                 },
                                 {
@@ -8142,6 +8150,10 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "kind": {
+                          "enum": ["entry", "exit"],
+                          "type": "string"
+                        },
                         "questionCount": {
                           "maximum": 9007199254740991,
                           "minimum": 0,
@@ -8153,7 +8165,7 @@
                           "type": "integer"
                         }
                       },
-                      "required": ["questionCount", "threshold"],
+                      "required": ["kind", "questionCount", "threshold"],
                       "type": "object"
                     },
                     {
@@ -10581,6 +10593,18 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "attempts": {
+                    "anyOf": [
+                      {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "attemptsLeft": {
                     "anyOf": [
                       {
@@ -10592,6 +10616,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "counts": {
+                    "type": "boolean"
                   },
                   "kind": {
                     "enum": ["entry", "exit"],
@@ -10619,6 +10646,11 @@
                       }
                     ]
                   },
+                  "pauseMin": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "questionCount": {
                     "maximum": 9007199254740991,
                     "minimum": -9007199254740991,
@@ -10645,6 +10677,9 @@
                   "kind",
                   "questionCount",
                   "threshold",
+                  "counts",
+                  "attempts",
+                  "pauseMin",
                   "attemptsLeft",
                   "lastResult"
                 ],
@@ -10847,6 +10882,10 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "kind": {
+                        "enum": ["entry", "exit"],
+                        "type": "string"
+                      },
                       "questionCount": {
                         "maximum": 9007199254740991,
                         "minimum": 0,
@@ -10858,7 +10897,7 @@
                         "type": "integer"
                       }
                     },
-                    "required": ["questionCount", "threshold"],
+                    "required": ["kind", "questionCount", "threshold"],
                     "type": "object"
                   },
                   {

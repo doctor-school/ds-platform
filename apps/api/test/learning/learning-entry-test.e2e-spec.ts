@@ -30,6 +30,7 @@ type TestQuestion = { id: string; options: { id: string; correct: boolean }[] };
 type StepNode = {
   id: string;
   state: { status: string; reason?: Record<string, unknown> };
+  test?: { kind: string } | null;
 };
 type PathBody = {
   modules: {
@@ -231,6 +232,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       const before = await stepsOf(c, d.headers);
       expect(before.byId[entryId]).toEqual({ status: "current" });
+      // The path names which test is the entry test (the strip's «Входной тест»).
+      const kinds = Object.fromEntries(
+        before.lesson.steps.map((s) => [s.id, s.test?.kind ?? null]),
+      );
+      expect(kinds[entryId]).toBe("entry");
+      expect(kinds[c.testId]).toBe("exit");
       for (const id of [c.videoId, c.downloadId, c.testId])
         expect(before.byId[id]).toEqual({
           status: "locked",
@@ -252,11 +259,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         d.headers,
       );
       expect(entryRead.status).toBe(200);
+      // EARS-8 — the read says the entry test does not count (only required)
+      // and carries the attempts and pause the intro names.
       expect(entryRead.body.body).toMatchObject({
         type: "test",
         kind: "entry",
         testId: entryId,
+        counts: false,
+        pauseMin: expect.any(Number),
       });
+      expect(entryRead.body.body).toHaveProperty("attempts");
 
       await takeTest(d.headers, entryId, entryQuestions, false);
       const after = await stepsOf(c, d.headers);
@@ -275,9 +287,23 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         unlock: { kind: "immediate" },
       });
       const d = await doctor(h);
+      const entryRead = await call<{ body: Record<string, unknown> }>(
+        h,
+        "GET",
+        `/me/learning/steps/${entryId}`,
+        d.headers,
+      );
+      expect(entryRead.body.body).toMatchObject({ kind: "entry", counts: true });
       await takeTest(d.headers, entryId, entryQuestions, false);
       // The failed entry test opens the steps; the rest of the lesson is done.
       await doContentSteps(c, d.headers);
+      const exitRead = await call<{ body: Record<string, unknown> }>(
+        h,
+        "GET",
+        `/me/learning/steps/${c.testId}`,
+        d.headers,
+      );
+      expect(exitRead.body.body).toMatchObject({ kind: "exit", counts: true });
       await takeTest(d.headers, c.testId, c.questions, true);
       const failed = await stepsOf(c, d.headers);
       expect(failed.byId[c.testId]).toEqual({ status: "done" });

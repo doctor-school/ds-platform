@@ -5300,6 +5300,8 @@ export interface components {
                             status: "test-out-reachable";
                         };
                         test: {
+                            /** @enum {string} */
+                            kind: "entry" | "exit";
                             questionCount: number;
                             threshold: number;
                         } | null;
@@ -5600,6 +5602,8 @@ export interface components {
                     status: "test-out-reachable";
                 };
                 test: {
+                    /** @enum {string} */
+                    kind: "entry" | "exit";
                     questionCount: number;
                     threshold: number;
                 } | null;
@@ -6110,13 +6114,16 @@ export interface components {
                 /** @constant */
                 type: "download";
             } | {
+                attempts: number | null;
                 attemptsLeft: number | null;
+                counts: boolean;
                 /** @enum {string} */
                 kind: "entry" | "exit";
                 lastResult: {
                     passed: boolean;
                     score: number;
                 } | null;
+                pauseMin: number;
                 questionCount: number;
                 /** Format: uuid */
                 testId: string;
@@ -6175,6 +6182,8 @@ export interface components {
                     status: "test-out-reachable";
                 };
                 test: {
+                    /** @enum {string} */
+                    kind: "entry" | "exit";
                     questionCount: number;
                     threshold: number;
                 } | null;

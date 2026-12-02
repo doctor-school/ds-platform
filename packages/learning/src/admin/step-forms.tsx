@@ -45,13 +45,13 @@ import {
 // 024 EARS-28 / EARS-32 — the step inputs of the composition screen. The type
 // list is the catalog's (`LEARNING_ELEMENT_TYPES`), the inputs a type takes
 // besides its payload come from `LEARNING_STEP_INPUTS` (a provider source, an
-// uploaded file), a new test's kind is the payload schema's exit kind and an edited test keeps its own, and its
+// uploaded file), a test's kind is the editor's pick (the exit test by default, an edited test reads its stored one), and its
 // questions are authored by format (`QuestionsEditor`); an image-choice
 // question's image is uploaded once the test is saved (`QuestionImageForm`).
 
 const TEST_KIND = LearningTestPayloadSchema.shape.kind;
 
-/** A new test step is the exit test; an edited test keeps its stored kind. */
+/** A test step's payload: its kind (a new test defaults to the exit test) and its questions. */
 const testPayloadOf = (
   questions: QuestionDraft[],
   kind: LearningLessonTestKind = TEST_KIND.enum.exit,
@@ -63,7 +63,12 @@ const testPayloadOf = (
 /** The payload of a new step, built from the type's own fields. */
 function payloadOf(
   type: LearningElementType,
-  fields: { videoSec: string; fileName: string; questions: QuestionDraft[] },
+  fields: {
+    videoSec: string;
+    fileName: string;
+    questions: QuestionDraft[];
+    testKind: LearningLessonTestKind;
+  },
 ): unknown {
   switch (type) {
     case "video":
@@ -71,8 +76,49 @@ function payloadOf(
     case "download":
       return { fileName: fields.fileName };
     case "test":
-      return testPayloadOf(fields.questions);
+      return testPayloadOf(fields.questions, fields.testKind);
   }
+}
+
+/** The exit test first: it is the default and the usual kind. */
+const TEST_KIND_ORDER = [TEST_KIND.enum.exit, TEST_KIND.enum.entry] as const;
+
+/** EARS-8 / EARS-18 — the test's kind: the exit test (the default) or the entry test. */
+function TestKindField({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: LearningLessonTestKind;
+  onChange: (kind: LearningLessonTestKind) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{C.testKind}</Label>
+      <NativeSelect
+        id={id}
+        value={value}
+        aria-describedby={`${id}-hint`}
+        onChange={(e) => onChange(TEST_KIND.parse(e.target.value))}
+      >
+        {TEST_KIND_ORDER.map((k) => (
+          <option key={k} value={k}>
+            {C.testKindLabel[k]}
+          </option>
+        ))}
+      </NativeSelect>
+      <p id={`${id}-hint`} className="m-0 text-sm text-muted-foreground">
+        {C.testKindHint}
+      </p>
+    </div>
+  );
+}
+
+/** The stored kind of an existing test step; a step saved before the kind existed reads as the exit test. */
+export function storedTestKind(step: Pick<LearningStepAdmin, "payload">): LearningLessonTestKind {
+  const stored = TEST_KIND.safeParse(step.payload["kind"]);
+  return stored.success ? stored.data : TEST_KIND.enum.exit;
 }
 
 export function AddStepForm({
@@ -103,6 +149,9 @@ export function AddStepForm({
   const [questions, setQuestions] = useState<QuestionDraft[]>([
     emptyQuestion(),
   ]);
+  const [testKind, setTestKind] = useState<LearningLessonTestKind>(
+    TEST_KIND.enum.exit,
+  );
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -111,7 +160,7 @@ export function AddStepForm({
       type,
       title,
       durationMin: Number(durationMin),
-      payload: payloadOf(type, { videoSec, fileName, questions }),
+      payload: payloadOf(type, { videoSec, fileName, questions, testKind }),
     });
     if (added) {
       setTitle("");
@@ -119,6 +168,7 @@ export function AddStepForm({
       setVideoSec("");
       setFileName("");
       setQuestions([emptyQuestion()]);
+      setTestKind(TEST_KIND.enum.exit);
     }
   }
 
@@ -175,6 +225,13 @@ export function AddStepForm({
               />
             </div>
           ) : null}
+          {type === "test" ? (
+            <TestKindField
+              id="new-step-test-kind"
+              value={testKind}
+              onChange={setTestKind}
+            />
+          ) : null}
           {type === "download" ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-step-file-name">{C.fileName}</Label>
@@ -229,18 +286,23 @@ export function TestQuestionsForm({
   const [questions, setQuestions] = useState<QuestionDraft[]>(() =>
     (step.questions ?? []).map(draftOfQuestion),
   );
+  const [kind, setKind] = useState<LearningLessonTestKind>(() =>
+    storedTestKind(step),
+  );
   return (
     <form
       className="flex flex-col gap-4"
       data-testid={`edit-questions-${step.id}`}
       onSubmit={(e) => {
         e.preventDefault();
-        const stored = TEST_KIND.safeParse(step.payload["kind"]);
-        void onSave({
-          payload: testPayloadOf(questions, stored.success ? stored.data : undefined),
-        });
+        void onSave({ payload: testPayloadOf(questions, kind) });
       }}
     >
+      <TestKindField
+        id={`step-${step.id}-test-kind`}
+        value={kind}
+        onChange={setKind}
+      />
       <QuestionsEditor
         idPrefix={`step-${step.id}`}
         questions={questions}

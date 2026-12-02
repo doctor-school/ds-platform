@@ -41,6 +41,7 @@ import {
   StepFileForm,
   StepSourceForm,
   TestQuestionsForm,
+  storedTestKind,
 } from "./step-forms";
 import { asRefusal, type LearningAdminTransport } from "./transport";
 
@@ -453,7 +454,9 @@ function StepRow({
               <p className="min-w-0 break-words font-bold text-foreground">
                 {C.stepLine(
                   no,
-                  STEP_TYPE_LABEL[step.type],
+                  step.type === "test"
+                    ? C.testKindLabel[storedTestKind(step)]
+                    : STEP_TYPE_LABEL[step.type],
                   step.title,
                   step.durationMin,
                 )}

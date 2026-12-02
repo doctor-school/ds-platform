@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { eventCopyErrorKey, eventCopyRequest } from "./event-copy";
+
+describe("007 EARS-22 — the «Копировать» request and its refusals", () => {
+  it("007 EARS-22: the МСК date and time entered in the copy form is sent as one instant to the copy route, with no If-Match", () => {
+    expect(eventCopyRequest("ev-1", "2027-03-04T19:30")).toEqual({
+      url: "/v1/admin/events/ev-1/copy",
+      method: "post",
+      values: { startsAt: "2027-03-04T16:30:00.000Z" },
+    });
+  });
+
+  it("007 EARS-22: an empty or malformed start builds no request", () => {
+    expect(eventCopyRequest("ev-1", "")).toBeNull();
+    expect(eventCopyRequest("ev-1", "2027-03-04")).toBeNull();
+  });
+
+  it("007 EARS-22: a 400 names the source's classification, a 404 the missing source, anything else the generic failure", () => {
+    expect(eventCopyErrorKey({ statusCode: 400 })).toBe(
+      "events.copy.errors.invalidSource",
+    );
+    expect(eventCopyErrorKey({ statusCode: 404 })).toBe(
+      "events.copy.errors.notFound",
+    );
+    expect(eventCopyErrorKey({ statusCode: 500 })).toBe(
+      "events.copy.errors.failed",
+    );
+    expect(eventCopyErrorKey(undefined)).toBe("events.copy.errors.failed");
+  });
+});

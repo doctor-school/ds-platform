@@ -189,7 +189,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         file: { format: "PDF", sizeBytes: PDF.length },
       });
       expect(guest[course.testId]).toMatchObject({
-        test: { kind: "exit", questionCount: 2, threshold: 80 },
+        test: { kind: "exit", questionCount: 2, threshold: 80, counts: true },
         file: null,
       });
 
@@ -212,6 +212,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           kind: "exit",
           questionCount: 1,
           threshold: 90,
+          counts: true,
         });
 
       // The lesson read's step list carries the same facts.
@@ -228,6 +229,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         kind: "exit",
         questionCount: 1,
         threshold: 90,
+        counts: true,
       });
     });
 

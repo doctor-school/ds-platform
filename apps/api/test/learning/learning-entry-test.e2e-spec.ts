@@ -38,7 +38,7 @@ type TestQuestion = { id: string; options: { id: string; correct: boolean }[] };
 type StepNode = {
   id: string;
   state: { status: string; reason?: Record<string, unknown> };
-  test?: { kind: string } | null;
+  test?: { kind: string; counts: boolean } | null;
 };
 type PathBody = {
   modules: {
@@ -247,6 +247,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(kinds[entryId]).toBe("entry");
       expect(kinds[c.testId]).toBe("exit");
+      // EARS-19 — the kicker facts say the entry test does not count (no pass mark named).
+      const counts = Object.fromEntries(
+        before.lesson.steps.map((s) => [s.id, s.test?.counts ?? null]),
+      );
+      expect(counts[entryId]).toBe(false);
+      expect(counts[c.testId]).toBe(true);
       for (const id of [c.videoId, c.downloadId, c.testId])
         expect(before.byId[id]).toEqual({
           status: "locked",

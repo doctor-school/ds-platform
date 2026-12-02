@@ -785,10 +785,13 @@ function TestBody({
     const passed = r ? r.passed : last!.passed;
     const score = r ? r.score : last!.score;
     const attemptsLeft = r ? r.attemptsLeft : body.attemptsLeft;
+    // EARS-19 — an entry test that does not count is blind: the score only.
+    const blind = r ? r.blind : !body.counts;
     return (
       <EntryTestResult
         passed={passed}
-        scoreLine={E.scoreLine(score, r ? r.threshold : body.threshold)}
+        blind={blind}
+        scoreLine={blind ? E.blindScoreLine(score) : E.scoreLine(score, r ? r.threshold : body.threshold)}
         afterLine={E.after({
           passed,
           counts: body.counts,
@@ -808,7 +811,7 @@ function TestBody({
         }
         error={error ? <Alert variant="danger">{error}</Alert> : null}
         list={
-          result ? (
+          result && !blind ? (
             <ResultList
               questions={result.result.questions}
               served={result.attempt.questions}
@@ -952,6 +955,7 @@ function TestBody({
 /** EARS-18 — the submitted entry test: its result and the open lesson (`doctor-lesson.dc.html` `entryResult`). */
 function EntryTestResult({
   passed,
+  blind,
   scoreLine,
   afterLine,
   next,
@@ -960,6 +964,8 @@ function EntryTestResult({
   list,
 }: {
   passed: boolean;
+  /** EARS-19 — «Ответы приняты» and the score only (`entryBlind`). */
+  blind: boolean;
   scoreLine: string;
   afterLine: string;
   next: { href: string; label: string } | null;
@@ -969,7 +975,13 @@ function EntryTestResult({
 }) {
   return (
     <div className="flex flex-col gap-4" data-testid="entry-test-result">
-      {passed ? (
+      {blind ? (
+        <Alert variant="info">
+          <b>{E.blindTitle}</b>
+          <br />
+          {scoreLine}
+        </Alert>
+      ) : passed ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-2 border-success bg-success-tint px-6 py-4">
           <Badge variant="success">{E.passedBadge}</Badge>
           <span className="min-w-0 flex-1 basis-48 text-base font-extrabold">{scoreLine}</span>

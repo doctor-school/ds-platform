@@ -82,12 +82,13 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And lesson 1 is not done on the path
     And feature 025 has received no fact for lesson 1
 
-  @EARS-19 @rule @proof:api
-  Scenario: An entry test that does not count toward the lesson returns the score only
+  @EARS-19 @rule @proof:api @proof:app-e2e
+  Scenario: An entry test that does not count toward the lesson shows the score only
     Given a lesson opens with an entry test that the rules require but do not count
     When a doctor submits the entry test
-    Then the result carries the score and is marked blind
-    And the result carries no question, no verdict, no correct answer, no explanation and no corrective step
+    Then the result reads «Ответы приняты» and «Входной тест: N %.» with no pass mark
+    And the result shows no verdict, no answer, no correct answer, no explanation and no corrective step, and the server returns none
+    And the result reads «Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.»
 
   @EARS-33 @EARS-18 @rule
   Scenario Outline: A question is right only as a whole, by its format

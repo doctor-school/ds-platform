@@ -5322,6 +5322,7 @@ export interface components {
                             status: "test-out-reachable";
                         };
                         test: {
+                            counts: boolean;
                             /** @enum {string} */
                             kind: "entry" | "exit";
                             questionCount: number;
@@ -5624,6 +5625,7 @@ export interface components {
                     status: "test-out-reachable";
                 };
                 test: {
+                    counts: boolean;
                     /** @enum {string} */
                     kind: "entry" | "exit";
                     questionCount: number;
@@ -6204,6 +6206,7 @@ export interface components {
                     status: "test-out-reachable";
                 };
                 test: {
+                    counts: boolean;
                     /** @enum {string} */
                     kind: "entry" | "exit";
                     questionCount: number;

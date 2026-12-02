@@ -85,6 +85,12 @@ export const LearningPathTestFactsSchema = z.strictObject({
   kind: LearningLessonTestKindSchema,
   questionCount: z.number().int().min(0),
   threshold: z.number().int().min(0).max(100),
+  /**
+   * EARS-8 / EARS-19 — whether the score counts toward the lesson: always for
+   * an exit test; for an entry test only WHILE it counts. One that does not
+   * names no pass mark in its kicker.
+   */
+  counts: z.boolean(),
 });
 
 /**

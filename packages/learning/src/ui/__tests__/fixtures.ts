@@ -97,7 +97,7 @@ export function coursePath(over: Partial<LearningCoursePath> = {}): LearningCour
                 id: ID.s4,
                 type: "test",
                 title: "Итоговый тест",
-                durationMin: 10, test: { kind: "exit", questionCount: 10, threshold: 80 }, file: null,
+                durationMin: 10, test: { kind: "exit", questionCount: 10, threshold: 80, counts: true }, file: null,
                 state: { status: "locked", reason: { kind: "previous" } },
               },
             ],
@@ -115,7 +115,7 @@ export function coursePath(over: Partial<LearningCoursePath> = {}): LearningCour
 const KICKER_FACTS = {
   video: { test: null, file: null },
   download: { test: null, file: { format: "PDF", sizeBytes: 1_258_291 } },
-  test: { test: { kind: "exit", questionCount: 10, threshold: 80 }, file: null },
+  test: { test: { kind: "exit", questionCount: 10, threshold: 80, counts: true }, file: null },
 } as const;
 
 export function lessonRead(over: Partial<LearningLessonRead> = {}): LearningLessonRead {

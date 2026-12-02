@@ -6828,6 +6828,9 @@
                                 {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "counts": {
+                                      "type": "boolean"
+                                    },
                                     "kind": {
                                       "enum": ["entry", "exit"],
                                       "type": "string"
@@ -6846,7 +6849,8 @@
                                   "required": [
                                     "kind",
                                     "questionCount",
-                                    "threshold"
+                                    "threshold",
+                                    "counts"
                                   ],
                                   "type": "object"
                                 },
@@ -8171,6 +8175,9 @@
                     {
                       "additionalProperties": false,
                       "properties": {
+                        "counts": {
+                          "type": "boolean"
+                        },
                         "kind": {
                           "enum": ["entry", "exit"],
                           "type": "string"
@@ -8186,7 +8193,12 @@
                           "type": "integer"
                         }
                       },
-                      "required": ["kind", "questionCount", "threshold"],
+                      "required": [
+                        "kind",
+                        "questionCount",
+                        "threshold",
+                        "counts"
+                      ],
                       "type": "object"
                     },
                     {
@@ -10903,6 +10915,9 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "counts": {
+                        "type": "boolean"
+                      },
                       "kind": {
                         "enum": ["entry", "exit"],
                         "type": "string"
@@ -10918,7 +10933,12 @@
                         "type": "integer"
                       }
                     },
-                    "required": ["kind", "questionCount", "threshold"],
+                    "required": [
+                      "kind",
+                      "questionCount",
+                      "threshold",
+                      "counts"
+                    ],
                     "type": "object"
                   },
                   {

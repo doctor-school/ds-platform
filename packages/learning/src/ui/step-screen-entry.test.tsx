@@ -9,7 +9,8 @@ import { CONFIG, ID, lessonRead, stubFetch, videoStep } from "./__tests__/fixtur
 // 024 EARS-8, EARS-15, EARS-18 — the lesson's entry test on the step screen,
 // per `design-source/doctor-lesson.dc.html`: the note under the strip, a held
 // step opened directly, the entry test's intro (counts / does not count) and
-// its submitted result, passed and failed.
+// its submitted result, passed and failed; EARS-19 — the result of one that
+// does not count is blind: the score only, no answers.
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -21,11 +22,11 @@ vi.mock("next/link", () => ({
 
 const START = `POST /v1/me/learning/tests/${ID.test}/attempts`;
 const SUBMIT = `POST /v1/me/learning/attempts/${ID.attempt}/submit`;
-const ENTRY_TEST = { kind: "entry", questionCount: 1, threshold: 70 } as const;
+const ENTRY_TEST = { kind: "entry", questionCount: 1, threshold: 70, counts: false } as const;
 const HELD = { status: "locked", reason: { kind: "entry-test", stepId: ID.s1 } } as const;
 
 /** Entry test (step 1) → video (step 2) → download (step 3); held until submitted unless `open`. */
-function entryLesson(open = false): LearningLessonRead {
+function entryLesson(open = false, counts = false): LearningLessonRead {
   const base = lessonRead();
   return lessonRead({
     lesson: { ...base.lesson, stepCount: 3, firstStepId: ID.s1 },
@@ -35,7 +36,7 @@ function entryLesson(open = false): LearningLessonRead {
         type: "test",
         title: "Входной тест урока 2",
         durationMin: 10,
-        test: ENTRY_TEST,
+        test: { ...ENTRY_TEST, counts },
         file: null,
         state: open ? { status: "done" } : { status: "current" },
         completionSentence: "Шаг засчитывается, когда входной тест отправлен.",
@@ -101,7 +102,13 @@ const ATTEMPT = {
     },
   ],
 };
-const result = (passed: boolean, attemptsLeft: number | null, nextAt: string | null = null) => ({
+const result = (
+  passed: boolean,
+  attemptsLeft: number | null,
+  nextAt: string | null = null,
+  blind = false,
+) => ({
+  blind,
   questions: [],
   score: passed ? 100 : 40,
   threshold: 70,
@@ -132,7 +139,14 @@ describe("024 EARS-18 — the lesson's entry test", () => {
       "Шаги 2–3 откроются после входного теста — при любом результате.",
     );
     expect(screen.getByText(/Урок 2 · 3 шага с входным тестом ·/)).toBeInTheDocument();
-    expect(screen.getByText("Шаг 1 из 3 · Входной тест · 1 вопрос · порог 70 %")).toBeInTheDocument();
+    // EARS-19 — an entry test that does not count names no pass mark.
+    expect(screen.getByText("Шаг 1 из 3 · Входной тест · 1 вопрос")).toBeInTheDocument();
+  });
+
+  it("EARS-18: the kicker of an entry test that counts names its pass mark", () => {
+    const counting = entryLesson(false, true);
+    renderScreen({ ...entryStep({ counts: true }), step: counting.steps[0]! }, ID.s1, counting);
+    expect(screen.getByText(/^Шаг 1 из 3 · Входной тест · 1 вопрос · порог 70\s%$/)).toBeInTheDocument();
   });
 
   it("EARS-18: once the entry test is submitted no step is held — no note", () => {
@@ -167,7 +181,11 @@ describe("024 EARS-18 — the lesson's entry test", () => {
     expect(within(intro).getByText("Вопросов").nextSibling).toHaveTextContent("1");
     expect(within(intro).getByText("Порог").nextSibling).toHaveTextContent("70 %");
     expect(within(intro).getByText("Время").nextSibling).toHaveTextContent("~10 мин");
-    expect(within(intro).getByText("Результат входного теста не влияет на зачёт урока.")).toBeInTheDocument();
+    expect(
+      within(intro).getByText(
+        "Результат входного теста не влияет на зачёт урока. После отправки вы увидите итог в процентах — без разбора ответов.",
+      ),
+    ).toBeInTheDocument();
     expect(within(intro).queryByText("Входной тест входит в зачёт урока")).toBeNull();
     expect(within(intro).getByRole("button", { name: "Начать входной тест" })).toBeInTheDocument();
   });
@@ -179,23 +197,54 @@ describe("024 EARS-18 — the lesson's entry test", () => {
     expect(alert).toHaveTextContent(
       "Чтобы урок засчитался, сдайте его не ниже 70 %. Попыток — 3, между попытками — 30 минут.",
     );
-    expect(screen.queryByText("Результат входного теста не влияет на зачёт урока.")).toBeNull();
+    expect(screen.queryByText(/Результат входного теста не влияет на зачёт урока/)).toBeNull();
   });
 
-  it("EARS-18: a failed entry test that does not count opens the lesson — the info alert, the after-line and the way to step 2", async () => {
-    stubFetch({ [START]: ATTEMPT, [SUBMIT]: result(false, 2) });
+  it("EARS-19: a submitted entry test that does not count is blind — «Ответы приняты» and the score only, no verdict, no answers, then the way to step 2", async () => {
+    stubFetch({ [START]: ATTEMPT, [SUBMIT]: result(false, 2, null, true) });
     renderScreen(entryStep(), ID.s1);
     await takeEntryTest();
     const done = await screen.findByTestId("entry-test-result");
-    expect(within(done).getByRole("status")).toHaveTextContent(
-      "Входной тест: 40 % при пороге 70 %.Урок открыт — его шаги разбирают темы, где были ошибки.",
-    );
-    expect(within(done).getByText("Результат входного теста не влияет на зачёт урока.")).toBeInTheDocument();
+    expect(within(done).getByRole("status")).toHaveTextContent("Ответы приняты" + "Входной тест: 40 %.");
+    expect(within(done).getByText("Ответы приняты").tagName).toBe("B");
+    expect(done).not.toHaveTextContent("при пороге");
+    expect(done).not.toHaveTextContent(/Тест (не )?сдан|Входной тест сдан/);
+    expect(done).not.toHaveTextContent("Урок открыт — его шаги разбирают темы, где были ошибки.");
+    expect(within(done).queryByText("Ответы по вопросам")).toBeNull();
+    expect(within(done).queryByText("Разбор по этой ошибке")).toBeNull();
+    expect(
+      within(done).getByText(
+        "Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.",
+      ),
+    ).toBeInTheDocument();
     expect(within(done).getByRole("link", { name: "Перейти к шагу 2 — видео" })).toHaveAttribute(
       "href",
       `/courses/kardio/steps/${ID.s2}`,
     );
     expect(within(done).queryByRole("button", { name: "Повторить тест" })).toBeNull();
+  });
+
+  it("EARS-19: a blind entry test reopened later shows the same blind result from its last score", () => {
+    renderScreen(entryStep({ lastResult: { score: 40, passed: false } }), ID.s1, entryLesson(true));
+    const done = screen.getByTestId("entry-test-result");
+    expect(within(done).getByRole("status")).toHaveTextContent("Ответы приняты" + "Входной тест: 40 %.");
+    expect(done).not.toHaveTextContent("при пороге");
+    expect(
+      within(done).getByText(
+        "Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("EARS-18: a failed entry test that counts keeps its score against the pass mark and the info alert", async () => {
+    stubFetch({ [START]: ATTEMPT, [SUBMIT]: result(false, 2) });
+    renderScreen(entryStep({ counts: true }), ID.s1);
+    await takeEntryTest();
+    const done = await screen.findByTestId("entry-test-result");
+    expect(within(done).getByRole("status")).toHaveTextContent(
+      "Входной тест: 40 % при пороге 70 %.Урок открыт — его шаги разбирают темы, где были ошибки.",
+    );
+    expect(within(done).queryByText("Ответы приняты")).toBeNull();
   });
 
   it("EARS-8/18: a failed entry test that counts asks for a retake after the steps — attempts left and the pause", async () => {
@@ -225,6 +274,7 @@ describe("024 EARS-18 — the lesson's entry test", () => {
 
   it("EARS-18: a submitted entry test reopened later shows its last result, not the intro", () => {
     renderScreen(entryStep({ lastResult: { score: 100, passed: true } }), ID.s1, entryLesson(true));
+    expect(screen.getByTestId("entry-test-result")).toHaveTextContent("Ответы приняты");
     expect(screen.queryByTestId("entry-test-intro")).toBeNull();
     expect(
       screen.getByText(

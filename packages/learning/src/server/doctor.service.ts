@@ -242,6 +242,7 @@ export class LearningDoctorService {
               counts.get(stepId) ?? 0,
             ),
             threshold: e.evaluator.setting("test.threshold", step),
+            counts: !isEntryTest(step) || entryTestCounts(step, e.evaluator),
           },
           file: null,
         };

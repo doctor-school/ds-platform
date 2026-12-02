@@ -106,8 +106,9 @@ describe("048 Telegram Bot API client", () => {
       const text = `${String(error)} ${JSON.stringify(error)} ${(error as Error).stack ?? ""}`;
       expect(text).not.toContain(TOKEN);
       expect(JSON.stringify(lines)).not.toContain(TOKEN);
-      expect(lines).toHaveLength(1);
-      expect(lines[0]!.outcome).not.toBe("ok");
+      // A network failure of a read is retried (#4472): one line per attempt.
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) expect(line.outcome).not.toBe("ok");
     }
   });
 
@@ -119,7 +120,9 @@ describe("048 Telegram Bot API client", () => {
       fetchImpl: (_url, init) =>
         new Promise((_resolve, reject) => {
           init?.signal?.addEventListener("abort", () =>
-            reject(new DOMException("This operation was aborted", "AbortError")),
+            reject(
+              new DOMException("This operation was aborted", "AbortError"),
+            ),
           );
         }),
       logger: {
@@ -251,5 +254,105 @@ describe("048 Telegram Bot API client", () => {
     expect(
       (await small.client.downloadFile("photos/file_1.jpg", 16)).length,
     ).toBe(8);
+  });
+});
+
+// #4472 — from the RF hosting about one in four NEW connections to
+// api.telegram.org never completes its TCP handshake, while an established one
+// never stalls; a fresh socket usually gets through. A read therefore gets a
+// short per-attempt budget and a bounded number of fresh attempts, each logged
+// as its own call; once they are used up the failure stands.
+describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4472)", () => {
+  /** A fetch whose n-th call stalls (settles only on abort) when `stalls(n)`. */
+  function stalling(
+    stalls: (attempt: number) => boolean,
+    answer: () => Response,
+  ) {
+    const lines: Record<string, unknown>[] = [];
+    let attempts = 0;
+    const client = new TelegramBotApiClient(TOKEN, {
+      fetchImpl: (_url, init) => {
+        attempts += 1;
+        if (!stalls(attempts)) return Promise.resolve(answer());
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(
+              init.signal?.reason ??
+                new DOMException("The operation timed out.", "TimeoutError"),
+            ),
+          );
+        });
+      },
+      logger: { log: (l) => lines.push(l), warn: (l) => lines.push(l) },
+      timeoutMs: 1000,
+      readAttemptTimeoutMs: 20,
+    });
+    return { client, lines, attempts: () => attempts };
+  }
+
+  it("048 EARS-31: when a read's connection stalls, the system shall retry it on a fresh attempt and log each attempt", async () => {
+    const h = stalling(
+      (n) => n <= 2,
+      () => ok({ id: -1001, type: "channel", username: "bbmacademy" }),
+    );
+    const chat = await h.client.getChat("@bbmacademy");
+    expect(chat.id).toBe(-1001);
+    expect(h.attempts()).toBe(3);
+    expect(h.lines.map((l) => [l.method, l.outcome])).toEqual([
+      ["getChat", "timeout"],
+      ["getChat", "timeout"],
+      ["getChat", "ok"],
+    ]);
+  });
+
+  it("048 EARS-31: when every attempt of a read stalls, the system shall give up after a bounded number of attempts and report the timeout", async () => {
+    const h = stalling(
+      () => true,
+      () => ok(true),
+    );
+    for (const read of [
+      () => h.client.getMe(),
+      () => h.client.getChatMember("@bbmacademy", 7),
+      () => h.client.getFile("AgAD"),
+      () => h.client.deleteWebhook(),
+    ]) {
+      const before = h.attempts();
+      await expect(read()).rejects.toMatchObject({ outcome: "timeout" });
+      expect(h.attempts() - before).toBe(4);
+    }
+  });
+
+  it("048 EARS-31: a read refused by Telegram is not retried", async () => {
+    const h = stalling(
+      () => false,
+      () =>
+        new Response(
+          JSON.stringify({ ok: false, error_code: 400, description: "nope" }),
+          { status: 400 },
+        ),
+    );
+    await expect(h.client.getChat("@bbmacademy")).rejects.toMatchObject({
+      outcome: "api_error",
+    });
+    expect(h.attempts()).toBe(1);
+  });
+
+  it("048 EARS-24: the long poll keeps its own single attempt and timeout", async () => {
+    const h = stalling(
+      () => true,
+      () => ok([]),
+    );
+    await expect(
+      h.client.getUpdates(
+        {
+          offset: 0,
+          limit: 100,
+          timeout: 0,
+          allowed_updates: ["channel_post"],
+        },
+        { timeoutMs: 30 },
+      ),
+    ).rejects.toMatchObject({ outcome: "timeout" });
+    expect(h.attempts()).toBe(1);
   });
 });

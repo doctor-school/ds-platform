@@ -12,7 +12,7 @@ lang: en
 
 > **EN (this)** · **RU:** [`brief-ru.md`](./brief-ru.md)
 
-> **Goal (owner, 2026-12-01).** The whole old Doctor.School platform moves into the one DS Platform database: «мы не должны потерять со старой платформы ни одного поля, ни одной таблицы, ни одной колонки, ни одной строки. Вообще ни одной, даже если это логи». Every source, nothing left outside: «никаких get-курсов, никаких супабейсов, никаких дирекшулов, никаких паблов. Все в одном месте, в одной базе». Timing: «Мы должны перенести это как можно скорее. Если мы перенесем это завтра, будет прекрасно. Мы не будем ждать конца января… Конец января уже должны быть рабочие эфиры на платформе». Mechanism: raw 1:1 schemas and plain SQL — «Добро на схему: сырые данные ложатся прямо в базу прода — даю».
+> **Goal (owner, 2026-12-01).** The whole old Doctor.School platform moves into the one DS Platform database: «мы не должны потерять со старой платформы ни одного поля, ни одной таблицы, ни одной колонки, ни одной строки. Вообще ни одной, даже если это логи». Every source, nothing left outside: «никаких get-курсов, никаких супабейсов, никаких дирекшулов, никаких паблов. Все в одном месте, в одной базе». Timing: «Мы должны перенести это как можно скорее. Если мы перенесем это завтра, будет прекрасно. Мы не будем ждать конца января… Конец января уже должны быть рабочие эфиры на платформе». Mechanism: raw 1:1 schemas and plain SQL — «создать… временную схему, которая будет просто 1 к 1 повторять эти базы и все, и загрузить туда, а дальше все работать путем… SQL-запросов простейших» (2026-12-01); the order, 2026-12-02: «Почему мы не можем просто в Stage базу добавить нужные схемы, а потом применить миграцию на продовую базу?» — everything is built and proven on the stage database first, and the production database receives the result at the end.
 
 ---
 
@@ -45,12 +45,12 @@ Counts and gaps: [`legacy-recon.md`](./legacy-recon.md) §1 and the inventory on
 
 ## Pipeline
 
-1. **Raw landing (#4420).** Each source table lands 1:1 in its own raw schema in the production database — every column as text, or one `jsonb` document per row for API sources, nothing cast or dropped. Raw is permanent: a row no feature uses yet stays queryable there.
+1. **Raw landing (#4420).** Each source table lands 1:1 in its own raw schema in the stage database — every column as text, or one `jsonb` document per row for API sources, nothing cast or dropped. Raw is permanent: a row no feature uses yet stays queryable there.
 2. **Exports (#4421).** Every non-empty table of every source, logs included, exported and loaded into raw, with the source row count captured at export.
 3. **Mapping register.** One row per source column: an existing DS Platform entity, a DS model change with its product reason, or parked in raw until its feature exists. The left side is generated from the raw schemas, so an unlisted column fails a check.
 4. **SQL transforms per domain.** `INSERT … SELECT` from raw into the DS model, joined through one person crosswalk (old ids → new account) that is kept for audit. Code runs only where an external side effect is unavoidable: identity-provider users and file copies to object storage.
-5. **Rehearsals.** The whole run — extract, load raw, transform, reconcile — is one re-runnable script; each rehearsal rebuilds the migration schemas and prints the reconciliation report.
-6. **Final run** at the old platform's shutdown: a final full extract and the same script, then the old platform is switched off.
+5. **Rehearsals.** The whole run — extract, load raw, transform, reconcile — is one re-runnable script; each rehearsal rebuilds the migration schemas and prints the reconciliation report. Rehearsals run on the stage database.
+6. **Final run** at the old platform's shutdown: a final full extract and the same script, applied to the production database on the owner's release word; then the old platform is switched off.
 
 ## Decomposition by domain
 

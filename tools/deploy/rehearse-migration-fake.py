@@ -92,7 +92,12 @@ if args[:2] == ["compose", "exec"]:
     if "psql" in args:
         newest(sc.get("liveNewest"))
 if args[0] == "run":
-    out("" if "-d" not in args else "c0ffee\n", sc.get("restoreRc", 0) if "-d" not in args else 0)
+    # #4461: a failing restore / copy start writes detail the report must never carry.
+    if "-d" in args:
+        rc = sc.get("copyStartRc", 0)
+        out("" if rc else "c0ffee\n", rc, "docker: fake-secret-detail\n" if rc else "")
+    rc = sc.get("restoreRc", 0)
+    out("", rc, "ERROR: [%03d]: fake-secret-detail\n" % rc if rc else "")
 if args[0] == "exec":
     if "-c" in args:
         out("t\n" if sc.get("neverPromotes") or sc.get("copyExits") else "f\n")

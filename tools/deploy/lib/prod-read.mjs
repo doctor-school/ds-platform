@@ -65,6 +65,8 @@ export const READ_REASONS = [
   "the repo2 tunnel is down",
   "repo2 is not reachable",
   "a repo2 backup is running",
+  "the restore failed",
+  "the copy did not start",
   "the read failed",
 ];
 export const BOX_TAG = "ds-read-entrypoint";

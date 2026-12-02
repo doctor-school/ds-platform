@@ -158,7 +158,7 @@ test("3648: the harness, the data and read entrypoints and prod-read.mjs carry t
     const start = text.indexOf("READ_REASONS=(\n");
     return [...text.slice(start, text.indexOf("\n)\n", start)).matchAll(/'([^']+)'/g)].map((m) => m[1]);
   };
-  for (const reason of ["copy exited before promotion", "copy did not promote in time", "copy behind prod"])
+  for (const reason of ["copy exited before promotion", "copy did not promote in time", "copy behind prod", "the restore failed", "the copy did not start"])
     assert.ok(READ_REASONS.includes(reason), reason);
   assert.deepEqual([...tuple.matchAll(/"([^"]+)"/g)].map((m) => m[1]), READ_REASONS);
   assert.deepEqual(bash(ENTRYPOINT), READ_REASONS);
@@ -434,7 +434,9 @@ describe("3648: the rehearsal verbs end to end on a test root", { skip: SKIP }, 
     const r = harness(["run", SHA]);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const report = reportOf();
-    assert.deepEqual(Object.keys(report), ["verb", "sha", "backup", "recoveredTo", "pending", "migrations", "catalogueAfter", "state", "reason", "restoreOnly", "headroom", "copyExit", "repo", "wal"]);
+    assert.deepEqual(Object.keys(report), ["verb", "sha", "backup", "recoveredTo", "pending", "migrations", "catalogueAfter", "state", "reason", "restoreOnly", "headroom", "restoreExit", "copyExit", "repo", "wal"]);
+    // #4461: the restore's exit code (pgBackRest's error code), 0 once it restored.
+    assert.equal(report.restoreExit, 0);
     assert.equal(report.copyExit, null);
     assert.equal(report.verb, "rehearse");
     assert.equal(report.restoreOnly, false);
@@ -523,11 +525,37 @@ describe("3648: the rehearsal verbs end to end on a test root", { skip: SKIP }, 
       assert.equal(report.state, "failed");
       assert.equal(report.reason, reason);
       assert.equal(report.copyExit, null);
+      assert.equal(report.restoreExit, restored ? 0 : null, "null when the restore was not reached");
       assert.deepEqual(report.migrations, []);
       assert.equal(dockerRuns().length > 0, restored);
       assert.ok(!calls().some((c) => c.stdin.includes("VERBOSITY verbose")), "nothing applied");
       assert.ok(scratchEmpty());
       assert.ok(calls().some((c) => c.args.join(" ") === `rm -f ds-rehearse-${SHA12}`));
+    });
+  }
+
+  for (const [label, scenario, reason, restoreExit] of [
+    ["`pgbackrest restore` fails (host connect, error 49)", { restoreRc: 49 }, "the restore failed", 49],
+    ["`pgbackrest restore` fails (file missing, error 55)", { restoreRc: 55 }, "the restore failed", 55],
+    ["the copy's `docker run -d` fails", { copyStartRc: 125 }, "the copy did not start", 0],
+  ]) {
+    it(`#4461: run fails (${reason}) when ${label}; restoreExit carries the restore's exit code, no text`, () => {
+      started();
+      const r = harness(["run", SHA], scenario);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      const report = reportOf();
+      assert.equal(report.state, "failed");
+      assert.equal(report.reason, reason);
+      assert.equal(report.restoreExit, restoreExit);
+      assert.equal(report.copyExit, null);
+      assert.equal(report.recoveredTo, null);
+      // Nothing of the restore's or docker's output reaches the report.
+      assert.doesNotMatch(JSON.stringify(report), /fake-secret-detail/);
+      assert.equal(dockerRuns().length, reason === "the restore failed" ? 1 : 2);
+      assert.ok(!calls().some((c) => c.stdin.includes("VERBOSITY verbose")), "nothing applied");
+      assert.ok(scratchEmpty());
+      for (const name of [`ds-rehearse-${SHA12}`, `ds-rehearse-${SHA12}-restore`])
+        assert.ok(calls().some((c) => c.args.join(" ") === `rm -f ${name}`), name);
     });
   }
 

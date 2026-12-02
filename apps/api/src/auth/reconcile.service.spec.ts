@@ -34,9 +34,22 @@ function fakeIdp(
     phoneVerified?: boolean;
     active?: boolean;
   }>,
-): { idp: IdpClient; granted: string[] } {
+  opts?: { holders?: string[]; holdersRead?: () => Promise<never> },
+): { idp: IdpClient; granted: string[]; holderReads: string[][] } {
   const granted: string[] = [];
+  const holderReads: string[][] = [];
   const idp = {
+    listProjectGrantsWithRoles: (roleKeys: readonly string[]) => {
+      holderReads.push([...roleKeys]);
+      if (opts?.holdersRead) return opts.holdersRead();
+      return Promise.resolve(
+        (opts?.holders ?? []).map((sub) => ({
+          grantId: `grant-${sub}`,
+          sub,
+          roleKeys: ["doctor_guest"],
+        })),
+      );
+    },
     listUsers: () =>
       Promise.resolve(
         users.map((u) => ({
@@ -53,7 +66,7 @@ function fakeIdp(
       return Promise.resolve();
     },
   } as unknown as IdpClient;
-  return { idp, granted };
+  return { idp, granted, holderReads };
 }
 
 /**
@@ -279,5 +292,46 @@ describe("ReconcileService.sweep — #119 EARS-19 backstop", () => {
     expect(softDeleted).toEqual([]);
     expect(result.reconciled).toBe(1);
     expect(result.deactivated).toBe(0);
+  });
+
+  // #4439: the grant is the backstop for a missed register/webhook grant, not a
+  // per-pass write. One paged holder read per pass replaces one IdP write per
+  // user — at 74k shared-stage users the per-user writes kept the IdP saturated.
+  it("EARS-19 (#4439): grants only the active users the doctor_guest holder read lacks, reading the holders once", async () => {
+    const { idp, granted, holderReads } = fakeIdp(
+      [
+        { sub: "held", email: "held@ds.test" },
+        { sub: "missing", email: "missing@ds.test" },
+        { sub: "held-phone", phone: "+79990000001" },
+      ],
+      { holders: ["held", "held-phone", "someone-else"] },
+    );
+    const { mirror, upserted } = fakeMirror();
+    const { audit } = fakeAudit();
+    const svc = new ReconcileService(idp, mirror, audit);
+
+    const result = await svc.sweep();
+
+    expect(holderReads).toEqual([["doctor_guest"]]);
+    expect(granted).toEqual(["missing"]);
+    // Every active human user is still mirrored and counted as reconciled.
+    expect(upserted).toEqual(["held", "missing", "held-phone"]);
+    expect(result.reconciled).toBe(3);
+  });
+
+  it("EARS-19 (#4439): a failed holder read fails the sweep before any grant or mirror write", async () => {
+    const { idp, granted } = fakeIdp([{ sub: "u1", email: "u1@ds.test" }], {
+      holdersRead: () => Promise.reject(new Error("idp unavailable")),
+    });
+    const { mirror, upserted, softDeleted } = fakeMirror({
+      activeSubs: ["ghost"],
+    });
+    const { audit } = fakeAudit();
+    const svc = new ReconcileService(idp, mirror, audit);
+
+    await expect(svc.sweep()).rejects.toThrow("idp unavailable");
+    expect(granted).toEqual([]);
+    expect(upserted).toEqual([]);
+    expect(softDeleted).toEqual([]);
   });
 });

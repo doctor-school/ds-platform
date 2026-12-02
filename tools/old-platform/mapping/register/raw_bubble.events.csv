@@ -1,79 +1,79 @@
 raw_column,decision,target,rule,reason
-accreditationStatus,undecided,,,
-address,undecided,,,
-archive,undecided,,,
-associations,undecided,,,
-chartBackgroundColor,undecided,,,
-chartColorText,undecided,,,
-chat,undecided,,,
-city,undecided,,,
-comment,undecided,,,
-congressBlock,undecided,,,
-count_to,undecided,,,
-counter,undecided,,,
-creator,undecided,,,
-desc,undecided,,,
-disable_reg,undecided,,,
-draft,undecided,,,
-duration,undecided,,,
-end_date,undecided,,,
-event_open,undecided,,,
-eventColor,undecided,,,
-eventOrders,undecided,,,
-eventProgramFiless,undecided,,,
-eventRequests,undecided,,,
-eventSpecialties,undecided,,,
-eventType,undecided,,,
-filterDay,undecided,,,
-filterDays,undecided,,,
-filterMonth,undecided,,,
-filterMonthInt,undecided,,,
-filterYear,undecided,,,
-format,undecided,,,
-logo,undecided,,,
-main_specialties,undecided,,,
-manager,undecided,,,
-members,undecided,,,
-nmo_codes,undecided,,,
-nmo_links,undecided,,,
-nmo_points,undecided,,,
-nmo_type,undecided,,,
-nmoDescription,undecided,,,
-offline_format_types,undecided,,,
-other_specialties,undecided,,,
-participantsLimit,undecided,,,
-partners,undecided,,,
-place_image,undecided,,,
-price,undecided,,,
-price_format,undecided,,,
-program_blocks,undecided,,,
-program_file,undecided,,,
-project,undecided,,,
-published?,undecided,,,
-qr,undecided,,,
-rated,undecided,,,
-rating_events,undecided,,,
-rating_partner,undecided,,,
-report_photos,undecided,,,
-report_videos,undecided,,,
-speakers,undecided,,,
-start_date,undecided,,,
-stepWizard,undecided,,,
-streamDateEnd,undecided,,,
-streamDateStart,undecided,,,
-streamWidgets,undecided,,,
-suppliers,undecided,,,
-template,undecided,,,
-time_blocks,undecided,,,
-timingsCollectedFinished,undecided,,,
-timingsCountFinished,undecided,,,
-title,undecided,,,
-user-events,undecided,,,
-userShow?,undecided,,,
-visible_in_rg,undecided,,,
-wizardFlow,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+accreditationStatus,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
+address,map,events.venue,trimmed text; null when empty (offline events),
+archive,map,events.state,every Bubble event lands origin=legacy (014 §3.1); state in_archive when the archive flag is set and its recording is published; otherwise hidden,
+associations,park,,,co-organising professional society named on 77 events; DS links organisations at project level only (project_organisations); future event-organisation feature
+chartBackgroundColor,park,,,Bubble poll-chart styling; no DS reader
+chartColorText,park,,,Bubble poll-chart styling; no DS reader
+chat,park,,,id of the Bubble chat object of the broadcast; the DS room chat is not persisted (006); chat messages are decided in the communications domain
+city,map,events.venue,"prefixed to address as 'city, address' when the address does not already name it",
+comment,park,,,internal admin note filled on 1 event; no DS reader
+congressBlock,park,,,0 non-empty rows: never filled
+count_to,park,,,constant on every row (Bubble list-paging setting); no information
+counter,park,,,0 non-empty rows: never filled
+creator,park,,,staff account that authored the event (64 rows); DS has no event-author column; authorship of platform events lives in the audit ledger
+desc,map,events.description,text as is; empty -> '',
+disable_reg,park,,,registration switch; legacy broadcasts take no registrations (014 §3.1 legacy machine)
+draft,park,,,the same value on every row (not a draft); the legacy machine has no draft state
+duration,map,events.duration_min,integer minutes; when empty -> (end_date - start_date) in minutes,
+end_date,map,events.duration_min,fallback for an empty duration: (end_date - start_date) in minutes; Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
+event_open,park,,,closed (invite-only) flag on 7 events; future closed-events feature
+eventColor,park,,,constant on every row (Bubble card colour); no information
+eventOrders,park,,,links to Bubble orders on 4 events; orders are decided in the orders domain (doctors buy nothing)
+eventProgramFiless,park,,,ids of Bubble programme-file objects; the programme PDF itself is program_file; files go through the files domain
+eventRequests,park,,,0 non-empty rows: never filled
+eventSpecialties,park,,,id-list mirror of main_specialties + other_specialties (titles); the titles are carried
+eventType,park,,,brand-line option on 566 events; the club line is a project fact; no DS reader
+filterDay,park,,,derived from start_date for Bubble list filters
+filterDays,park,,,derived from start_date for Bubble list filters
+filterMonth,park,,,derived from start_date for Bubble list filters
+filterMonthInt,park,,,derived from start_date for Bubble list filters
+filterYear,park,,,derived from start_date for Bubble list filters
+format,map,events.participation_format,enum map of the 2 Bubble options: online -> online; offline -> offline,
+logo,park,,,event logo on 2 events; DS events carry no logo (the cover is the project's)
+main_specialties,map,events.specialties,titles -> specialty codes through the dictionaries specialty crosswalk (#4456); main first then other; deduplicated,
+manager,park,,,staff member responsible for the event (internal accounts); DS has no event-manager role; future event-ownership feature
+members,park,,,invite list of closed events (26 rows); future closed-events feature together with event_open
+nmo_codes,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
+nmo_links,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
+nmo_points,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
+nmo_type,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
+nmoDescription,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
+offline_format_types,map,events.kind_id,lookup event_kinds by title (6 Bubble options); a title missing from the dictionary is added to it; empty -> the webinar kind,
+other_specialties,map,events.specialties,appended after main_specialties through the same specialty crosswalk (#4456),
+participantsLimit,park,,,seat limit on 4 events; legacy broadcasts take no registrations and seats_left is a live-sales counter
+partners,map,events.partner_ref,Bubble partner ids -> organisation titles through the partners crosswalk (partners domain); joined in list order,
+place_image,map,event_recordings.poster_ref,Bubble CDN file copied to object storage (files domain); poster of the event's recording row; an event without a recording keeps it in raw,
+price,park,,,price on 4 events; doctors buy nothing; the orders domain decides payments
+price_format,park,,,price option (all but 9 events carry the no-price option); doctors buy nothing; closed events are covered by event_open
+program_blocks,park,,,0 non-empty rows: never filled
+program_file,map,events.program_pdf_ref,Bubble CDN file copied to object storage (files domain); key stored,
+project,map,events.school,the project title as the series kicker; empty -> 'Doctor.School'; the event_projects link comes from raw_bubble.projects.events (ids) because titles repeat,
+published?,park,,,0 non-empty rows: never filled
+qr,park,,,0 non-empty rows: never filled
+rated,park,,,rating-collection flag on 3 events; ratings are decided in the speakers domain
+rating_events,park,,,links to Bubble rating objects; ratings are decided in the speakers domain
+rating_partner,park,,,0 non-empty rows: never filled
+report_photos,park,,,photo report of 9 offline events; future event-gallery feature; files go through the files domain
+report_videos,map,event_recordings.embed_ref,one event_recordings row (kind edited; status published): an 11-char id -> provider youtube + that id; a rutube URL -> provider rutube + its video id,
+speakers,map,event_experts.expert_id,Bubble speaker ids -> experts through the speakers crosswalk (speakers domain); position = list order,
+start_date,map,events.starts_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
+stepWizard,park,,,Bubble admin creation-wizard progress; no DS reader
+streamDateEnd,park,,,planned stream window used by the Bubble presence count; legacy broadcasts have no room or stream window (014 §3.1)
+streamDateStart,park,,,planned stream window used by the Bubble presence count; legacy broadcasts have no room or stream window (014 §3.1)
+streamWidgets,park,,,room widgets (polls; presence checks) of the broadcast; the DS room has no widgets (006); future room-polls feature
+suppliers,park,,,0 non-empty rows: never filled
+template,park,,,Bubble admin template flag; no DS reader
+time_blocks,park,,,programme time blocks on 31 events (Bubble time_blocks type); future event-programme schedule feature
+timingsCollectedFinished,park,,,Bubble presence-aggregation job flag; no product meaning
+timingsCountFinished,park,,,Bubble presence-aggregation job flag; no product meaning
+title,map,events.title,text as is,
+user-events,park,,,reverse list of user_events ids; registrations are built from raw_bubble.user_events
+userShow?,park,,,Bubble admin visibility toggle (one value or empty); visibility is the legacy state (archive)
+visible_in_rg,park,,,the same value on every row; no information
+wizardFlow,park,,,0 non-empty rows: never filled
+Creation Date,map,events.created_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
+Modified Date,map,events.updated_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
+Slug,map,events.slug,series code -> 'legacy-' + code; unique; the 004 page keys on it,
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,map,events.id,new uuid; the old id is the key of the event crosswalk (migration schema; kept for audit) every reference of this domain joins through,

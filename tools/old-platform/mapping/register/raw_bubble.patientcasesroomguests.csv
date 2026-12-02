@@ -1,9 +1,9 @@
 raw_column,decision,target,rule,reason
-patientCases,undecided,,,
-room,undecided,,,
-user,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+patientCases,park,,,guest list of the 2024-09 patient-case rooms; DS has no patient-case feature (the content domain decides patient cases)
+room,park,,,guest list of the 2024-09 patient-case rooms; DS has no patient-case feature (the content domain decides patient cases)
+user,park,,,0 non-empty rows: never filled
+Creation Date,park,,,guest list of the 2024-09 patient-case rooms; DS has no patient-case feature (the content domain decides patient cases)
+Modified Date,park,,,guest list of the 2024-09 patient-case rooms; DS has no patient-case feature (the content domain decides patient cases)
+Slug,park,,,0 non-empty rows: never filled
+Creator,park,,,guest list of the 2024-09 patient-case rooms; DS has no patient-case feature (the content domain decides patient cases)
+unique id,park,,,guest list of the 2024-09 patient-case rooms; DS has no patient-case feature (the content domain decides patient cases)

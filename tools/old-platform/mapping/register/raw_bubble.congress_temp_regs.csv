@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
-email,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+email,park,,,congress pre-registration e-mails of 2023-10…2024-04 with no event link; they become registrations only when the past congress exists as an event (congress history; REQ-86/REQ-105); the people domain resolves the persons
+Creation Date,park,,,time of the pre-registration; carried with email when the congress history lands
+Modified Date,park,,,technical timestamp of the Bubble row; no product reader
+Slug,park,,,0 non-empty rows: never filled
+Creator,park,,,the registering person on 201 rows; mirror of email
+unique id,park,,,Bubble row id; nothing references it

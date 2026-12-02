@@ -1,32 +1,32 @@
 raw_column,decision,target,rule,reason
-title,undecided,,,
-accreditation_status,undecided,,,
-archive,undecided,,,
-city,undecided,,,
-city_cover,undecided,,,
-counter,undecided,,,
-cover,undecided,,,
-desc,undecided,,,
-disable_reg,undecided,,,
-doctorClub,undecided,,,
-draft,undecided,,,
-events,undecided,,,
-eventsCounter,undecided,,,
-format,undecided,,,
-invite_desc,undecided,,,
-logo,undecided,,,
-manager,undecided,,,
-members,undecided,,,
-partners,undecided,,,
-payment_type,undecided,,,
-price,undecided,,,
-private_name,undecided,,,
-short_desc,undecided,,,
-speakers,undecided,,,
-specialties,undecided,,,
-supplier (speakers),undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+title,map,projects.title,text as is,
+accreditation_status,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
+archive,map,projects.stage,archive flag set -> completed; otherwise running,
+city,park,,,0 non-empty rows: never filled
+city_cover,park,,,0 non-empty rows: never filled
+counter,park,,,0 non-empty rows: never filled
+cover,map,projects.cover_ref,Bubble CDN file copied to object storage (files domain); key stored,
+desc,map,projects.description,text as is; null when empty,
+disable_reg,park,,,registration switch on 2 projects; projects take no registrations in DS (events do)
+doctorClub,park,,,club-line marker on 1 project; no DS reader
+draft,park,,,the same value on every row; no information
+events,map,event_projects.event_id,id list -> one event_projects row per event through the event crosswalk (Bubble events.unique id -> events.id; kept in the migration schema for audit),
+eventsCounter,park,,,derived count of events; recomputed from event_projects
+format,park,,,derived from its events; DS keeps the format on events
+invite_desc,park,,,0 non-empty rows: never filled
+logo,park,,,project logo on 12 projects; DS projects carry a cover only; future project-branding feature
+manager,park,,,staff member responsible for the project (internal accounts); DS has no project-manager role; future ownership feature
+members,park,,,invite list of closed projects (25 rows); future closed-events feature
+partners,map,project_organisations.organisation_id,Bubble partner ids -> organisations through the partners crosswalk (partners domain); the first is_primary,
+payment_type,park,,,0 non-empty rows: never filled
+price,park,,,0 non-empty rows: never filled
+private_name,park,,,internal admin name on 97 projects; DS projects have one public title
+short_desc,map,projects.description,fallback when desc is empty,
+speakers,map,project_experts.expert_id,Bubble speaker ids -> experts through the speakers crosswalk (speakers domain); role member,
+specialties,park,,,specialty titles on 27 projects; DS keeps specialties on events (events.specialties) and projects have none
+supplier (speakers),park,,,0 non-empty rows: never filled
+Creation Date,map,projects.created_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
+Modified Date,map,projects.updated_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
+Slug,map,projects.slug,series code -> 'legacy-' + code; unique,
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,map,projects.id,new uuid; the old id is the key of the project crosswalk (migration schema; kept for audit),

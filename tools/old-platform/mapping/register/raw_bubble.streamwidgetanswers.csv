@@ -1,13 +1,13 @@
 raw_column,decision,target,rule,reason
-dateCreated,undecided,,,
-event,undecided,,,
-pollOptions,undecided,,,
-streamWidget,undecided,,,
-streamWidgetType,undecided,,,
-user,undecided,,,
-visible,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+dateCreated,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+event,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+pollOptions,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+streamWidget,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+streamWidgetType,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+user,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+visible,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+Creation Date,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+Modified Date,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+Slug,park,,,0 non-empty rows: never filled
+Creator,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature
+unique id,park,,,room widget answers (polls; presence checks; greetings); the DS room has no widgets and no prove-you-are-here action (006); future room-polls feature

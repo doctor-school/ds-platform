@@ -653,6 +653,8 @@
       "surfacePaths": [
         "apps/admin/components/lifecycle-graph.tsx",
         "apps/admin/components/lifecycle-actions.tsx",
+        "apps/admin/components/event-copy-action.tsx",
+        "apps/admin/lib/event-copy.ts",
         "apps/admin/app/events/[id]/page.tsx",
         "apps/admin/messages/ru.json",
         "packages/design-system/src/blocks/lifecycle-stepper.tsx",
@@ -662,11 +664,18 @@
       "states": [
         "event-lifecycle-graph",
         "event-lifecycle-confirm",
-        "event-lifecycle-legacy"
+        "event-lifecycle-legacy",
+        "event-copy-action",
+        "event-copy-form",
+        "event-copy-validation",
+        "event-copy-submitting",
+        "event-copy-success",
+        "event-copy-refusal"
       ],
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/1749#issuecomment-7269254727",
-        "https://github.com/doctor-school/ds-platform/issues/1749#issuecomment-7272201587"
+        "https://github.com/doctor-school/ds-platform/issues/1749#issuecomment-7272201587",
+        "https://github.com/doctor-school/ds-platform/issues/4432#issuecomment-7333809635"
       ]
     },
     "feature-012-event-expert-role-admin-v1": {

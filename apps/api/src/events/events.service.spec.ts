@@ -1,4 +1,4 @@
-import type { EventRescheduleNotices } from "./event-reschedule-notices.js";
+import type { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { Logger } from "@nestjs/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Event } from "@ds/db";
@@ -202,7 +202,7 @@ function service(
     } as unknown as RecordingsProjectionService,
     { refresh: () => Promise.resolve() } as unknown as PresencePublisher,
     attendanceFacts as AttendanceFactsProducer,
-    { rescheduled: () => {} } as unknown as EventRescheduleNotices,
+    { rescheduled: () => {} } as unknown as EventRegistrantNotices,
   );
 }
 

@@ -3,8 +3,10 @@ import { type DrizzleHandle, type Event, users } from "@ds/db";
 import { inArray } from "drizzle-orm";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { MAILER, type Mailer } from "../mailer/mailer.types.js";
-import { doctorStorefrontOrigin } from "../taxonomy/doctor-storefront-origin.js";
-import { academyPublicOrigin } from "../applications/application-notices.js";
+import {
+  academyPublicOrigin,
+  doctorStorefrontOrigin,
+} from "../taxonomy/doctor-storefront-origin.js";
 import { ACADEMY_ROUTES, DOCTOR_ROUTES } from "./host-routes.js";
 import type { EventStartChange } from "./events.repository.js";
 
@@ -15,7 +17,9 @@ export interface EventRescheduledNotice {
 }
 
 /**
- * 007 EARS-20 — the reschedule letter to an event's registrants. The
+ * 007 «Letters» (007-design) — the one sender of the letters to an event's
+ * registrants; EARS-20 the reschedule letter (EARS-21's cancellation letter
+ * joins it). The
  * recipients were claimed in the `UpdateEvent` transaction (the active
  * registrations at the commit); this sender runs after that commit and off the
  * response path — the precedent of the 023 school-opened notice — so a slow
@@ -28,8 +32,8 @@ export interface EventRescheduledNotice {
  * it left unsent.
  */
 @Injectable()
-export class EventRescheduleNotices {
-  private readonly logger = new Logger(EventRescheduleNotices.name);
+export class EventRegistrantNotices {
+  private readonly logger = new Logger(EventRegistrantNotices.name);
 
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],

@@ -440,7 +440,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(lettersFor(event.slug)).toHaveLength(1);
     });
 
-    it.each(["draft", "live"] as const)(
+    it.each(["draft", "live", "ended"] as const)(
       "007 EARS-20: a start change on a %s event sends no letter",
       async (state) => {
         const { cookie } = await adminSession();

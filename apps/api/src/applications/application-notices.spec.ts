@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  academyPublicOrigin,
-  adminOriginOf,
-  receiptRecipient,
-} from "./application-notices.js";
+import { academyPublicOrigin } from "../taxonomy/doctor-storefront-origin.js";
+import { adminOriginOf, receiptRecipient } from "./application-notices.js";
 import { APPLICATION_KIND_TABLE } from "./applications.kinds.js";
 
 describe("033 application notices — resolvers", () => {

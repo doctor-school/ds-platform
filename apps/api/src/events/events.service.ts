@@ -51,7 +51,7 @@ import {
   EventsRepository,
   type Tx,
 } from "./events.repository.js";
-import { EventRescheduleNotices } from "./event-reschedule-notices.js";
+import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { eventEconomyFacts } from "./event-economy-facts.js";
 import { academyFacetsOf, NO_ACADEMY_FACETS } from "./academy-facets.js";
 import { denseMonthlyCounts } from "./monthly-counts.js";
@@ -597,8 +597,8 @@ export class EventsService {
     @Inject(AttendanceFactsProducer)
     private readonly attendanceFacts: AttendanceFactsProducer,
     // 007 EARS-20 (#4430) — the reschedule letter to the event's registrants.
-    @Inject(EventRescheduleNotices)
-    private readonly rescheduleNotices: EventRescheduleNotices,
+    @Inject(EventRegistrantNotices)
+    private readonly registrantNotices: EventRegistrantNotices,
   ) {}
 
   /**
@@ -895,7 +895,7 @@ export class EventsService {
     // response path, never failing the edit. A date correction (`live` /
     // `ended`) and an unchanged start send nothing.
     if (updated.startChange?.kind === EVENT_RESCHEDULED_AUDIT_TYPE) {
-      this.rescheduleNotices.rescheduled({
+      this.registrantNotices.rescheduled({
         event: updated.event,
         change: updated.startChange,
       });

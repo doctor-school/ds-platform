@@ -7,6 +7,7 @@ import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { IDP_CLIENT, type IdpClient } from "../auth/idp/idp.types.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { MAILER, type Mailer } from "../mailer/mailer.types.js";
+import { academyPublicOrigin } from "../taxonomy/doctor-storefront-origin.js";
 import {
   APPLICATION_KIND_TABLE,
   type ApplicationKindDefinition,
@@ -52,18 +53,6 @@ export function receiptRecipient(
     if (typeof email === "string" && email.trim()) return email;
   }
   return undefined;
-}
-
-/**
- * The configured Academy public origin (`ACADEMY_PUBLIC_ORIGIN`, the shared
- * `api.env` contract), read at send time. Unset is a refusal by name.
- */
-export function academyPublicOrigin(
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  const value = env.ACADEMY_PUBLIC_ORIGIN?.trim();
-  if (!value) throw new Error("ACADEMY_PUBLIC_ORIGIN is required");
-  return new URL(value).origin;
 }
 
 /**

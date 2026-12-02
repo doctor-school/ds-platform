@@ -207,7 +207,7 @@ start appends nothing, so a retried PATCH records once. **007 EARS-20:** the
 same transaction claims the reschedule letter's recipients — the event's active
 registrations (`record_status = 'active'`; a withdrawn row excluded) ride the result
 as `startChange.registrants` — and after the commit `EventsService.update` hands them
-to `EventRescheduleNotices` (`event-reschedule-notices.ts`), which sends one letter per
+to `EventRegistrantNotices` (`event-registrant-notices.ts`), which sends one letter per
 registrant off the response path through the `Mailer` (link: `DOCTOR_ROUTES` on
 `DOCTOR_PUBLIC_ORIGIN` for `doctors`, `ACADEMY_ROUTES` on `ACADEMY_PUBLIC_ORIGIN` for
 `experts`); a rejected letter is logged by registration id, a failure before the sends

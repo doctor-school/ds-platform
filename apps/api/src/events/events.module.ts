@@ -10,7 +10,7 @@ import { RegistrationModule } from "../registration/registration.module.js";
 import { RoomModule } from "../room/room.module.js";
 import { ParticipationService } from "./participation.service.js";
 import { EventsLiveService } from "./events-live.service.js";
-import { EventRescheduleNotices } from "./event-reschedule-notices.js";
+import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { MailerModule } from "../mailer/mailer.module.js";
 
 /**
@@ -67,7 +67,7 @@ import { MailerModule } from "../mailer/mailer.module.js";
     EventsRepository,
     ParticipationService,
     EventsLiveService,
-    EventRescheduleNotices,
+    EventRegistrantNotices,
   ],
   // `ParticipationService` and `EventsService` are exported for the DOCTOR
   // storefront's twin routes (020 LD-1): the doctor host mounts thin routes over

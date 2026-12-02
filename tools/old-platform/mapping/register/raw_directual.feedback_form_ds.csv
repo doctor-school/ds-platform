@@ -1,0 +1,10 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+email,undecided,,,
+email_user_base,undecided,,,
+theme,undecided,,,
+text,undecided,,,
+fio,undecided,,,
+phone,undecided,,,
+@dateCreated,undecided,,,
+@dateChanged,undecided,,,

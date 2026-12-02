@@ -1,0 +1,7 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+user_id,undecided,,,
+phone,undecided,,,
+bubble_id,undecided,,,
+@dateCreated,undecided,,,
+@dateChanged,undecided,,,

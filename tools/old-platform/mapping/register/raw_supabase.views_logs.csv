@@ -1,0 +1,5 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+created_at,undecided,,,
+user_id,undecided,,,
+event_id,undecided,,,

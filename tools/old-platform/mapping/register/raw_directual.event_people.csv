@@ -1,0 +1,13 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+event,undecided,,,
+project,undecided,,,
+rating,undecided,,,
+role,undecided,,,
+showInTop,undecided,,,
+speaker_suppler,undecided,,,
+user,undecided,,,
+bubble_id,undecided,,,
+delete,undecided,,,
+@dateCreated,undecided,,,
+@dateChanged,undecided,,,

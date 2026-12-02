@@ -1,0 +1,10 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+delete,undecided,,,
+event,undecided,,,
+event_people,undecided,,,
+speaker,undecided,,,
+star,undecided,,,
+user,undecided,,,
+@dateCreated,undecided,,,
+@dateChanged,undecided,,,

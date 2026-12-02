@@ -1,0 +1,11 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+replyToMessage,undecided,,,
+text,undecided,,,
+user,undecided,,,
+delete,undecided,,,
+chat,undecided,,,
+dateCreated,undecided,,,
+isModerator,undecided,,,
+@dateCreated,undecided,,,
+@dateChanged,undecided,,,

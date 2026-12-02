@@ -1,0 +1,12 @@
+raw_column,decision,target,rule,reason
+id,undecided,,,
+lastChatKey,undecided,,,
+lastMessageKey,undecided,,,
+botName,undecided,,,
+firstName,undecided,,,
+lastName,undecided,,,
+userName,undecided,,,
+botId,undecided,,,
+Id,undecided,,,
+@dateCreated,undecided,,,
+@dateChanged,undecided,,,

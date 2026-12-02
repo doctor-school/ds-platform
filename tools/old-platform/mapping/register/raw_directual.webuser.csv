@@ -42,7 +42,7 @@ events,park,,,back-reference list of broadcast registrations — the registratio
 full_data,park,,,old profile-completeness flag — DS computes completeness itself; kept in raw
 how_know,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
 instagram_link,model-change,users.social_links,"key instagram; URL or handle → URL, else unset; WebUser wins",owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (social links)
-nmoPointsTrasactions,park,,,"НМО code history — not platform points (025); its home is the НМО-codes domain (#4459), shown later (В-4); kept in raw (back-reference list; rows are in nmoPointsTrasactions)"
+nmoPointsTrasactions,park,,,"back-reference list of the person's НМО code rows — the rows themselves (Bubble nmoPointsTrasactions / Directual nmopointstrasaction) go to nmo_codes with their holder, so the list adds nothing; kept in raw"
 partner,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
 positions,model-change,users.positions,ids → lookup through the position dictionary (#4456 decides the dictionary and the stored form); WebUser wins,owner В-5 «Перенести всё»: the profile field is carried; users has no column for it (positions)
 postponed_reg_event,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"

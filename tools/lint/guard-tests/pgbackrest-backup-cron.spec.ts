@@ -318,6 +318,25 @@ describe("3670/4298: offsite pgBackRest repos follow their data.env names and st
     expect(r.on(3)).toBe(false);
   });
 
+  it("4489: offsite repos bundle their backups, repo1 does not, and every restore runs with a restore-scoped process-max", () => {
+    const conf = readFileSync(PGBACKREST_CONF, "utf8");
+    // repo1 (the prod primary path) stays unbundled; backups keep process-max=2.
+    expect(conf).not.toMatch(/^repo1-bundle/m);
+    const sections = conf.split(/^(?=\[)/m);
+    const global = sections.find((s) => s.startsWith("[global]\n") || s.startsWith("[global]\r\n")) ?? "";
+    expect(global).toMatch(/^process-max=2$/m);
+    const restore = sections.find((s) => s.startsWith("[global:restore]")) ?? "";
+    expect(restore).toMatch(/^process-max=4$/m);
+    const r = offsite({ ...OFFSITE_NAMES(2), ...OFFSITE_NAMES(3) });
+    for (const n of [2, 3]) {
+      const generated = r.conf(n) ?? "";
+      expect(generated).toMatch(new RegExp(`^repo${n}-bundle=y$`, "m"));
+      expect(generated).not.toMatch(/^repo1-/m);
+      // The restore section reaches each repo's own config, after [global], before [ds].
+      expect(generated).toMatch(/^\[global\]\n(?:.*\n)*\[global:restore\]\nprocess-max=4\n(?:.*\n)*\[ds\]$/m);
+    }
+  });
+
   it("both offsite repos' names → a config and a spool each, neither knowing the other", () => {
     const r = offsite({ ...OFFSITE_NAMES(2), ...OFFSITE_NAMES(3) });
     expect(r.conf(2)).toBe(repoOnlyConf(2));

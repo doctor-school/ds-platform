@@ -1037,7 +1037,10 @@ create-access-key` on the operator's workstation, as above. The values never ent
    backup. A repo1 outage still grows `pg_wal` up to `archive-push-queue-max`
    (16 GiB), where pgBackRest drops the queue to keep PostgreSQL up, until the next
    full. Offsite backups run weekly full / daily incremental (`crontab`), 35-day
-   retention. Each backup takes only its own repo's lock (`--repo=1` / `--repo=<N>`),
+   retention, bundled (`repoN-bundle=y`, #4489: a far object store is bound by request
+   count, so small files go into objects of up to 20 MiB from each repo's next full;
+   repo1 stays unbundled). Every restore, any repo, runs with `process-max=4` from
+   `pgbackrest.conf`'s `[global:restore]`; backups keep 2. Each backup takes only its own repo's lock (`--repo=1` / `--repo=<N>`),
    so an offsite backup still running at 06:00 never blocks repo1's incremental.
    Alerting on per-repo backup age, archive failures and `pg_wal` growth is #3671.
 

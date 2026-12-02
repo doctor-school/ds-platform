@@ -1,19 +1,19 @@
 raw_column,decision,target,rule,reason
-[deprecated] file,undecided,,,
-[deprecated] paid?,undecided,,,
-[deprecated] sum,undecided,,,
-[deprecated] type_payment,undecided,,,
-event,undecided,,,
-fullName,undecided,,,
-initialsName,undecided,,,
-project,undecided,,,
-rating,undecided,,,
-role,undecided,,,
-showInTop,undecided,,,
-speaker (suppler),undecided,,,
-user,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+[deprecated] file,park,,,0 non-empty rows: never filled; kept in raw
+[deprecated] paid?,park,,,0 non-empty rows: never filled; kept in raw
+[deprecated] sum,park,,,"deprecated speaker-fee amount, 0 on every filled row; DS models no speaker payments"
+[deprecated] type_payment,park,,,0 non-empty rows: never filled; kept in raw
+event,map,event_experts.event_id,"Bubble event id -> event crosswalk (#4457; 1583 of 1620 rows); a row without an event is project-scoped (project_experts); position = the row's index in events.speakers, which lists event_people ids; the 15 duplicate event+speaker pairs collapse to one link (unique pair)",
+fullName,park,,,copy of the speaker's name (equal to speakers.title after trim on 1532 of 1619); the name lives on experts
+initialsName,park,,,derived short form of fullName; the 012 initials fallback derives it
+project,map,project_experts.project_id,"project-scoped rows (29, no event): the project whose projects.speakers lists this row (29 of 29; the title is only a check - on 12 rows the title repeats across projects); role curator for the scientific project lead, else member",
+rating,park,,,0 non-empty rows: never filled; kept in raw
+role,map,event_experts.program_role,enum map of the old role labels (comma list): speaker / teacher / resident / scientific project lead / school curator -> speaker; moderator / event chair -> moderator; empty -> speaker; a label other than plain speaker or moderator is kept as the per-event caption event_experts.role; a label naming the scientific project lead or school curator also adds project_experts role curator on the event's project (event_projects),
+showInTop,park,,,0 non-empty rows: never filled; kept in raw
+speaker (suppler),map,event_experts.expert_id,Bubble speaker id -> speakers crosswalk (1619 of 1620 rows); the same expert goes to project_experts.expert_id on project-scoped rows,
+user,park,,,"e-mail of the speaker's person, equal to speakers.user on every linked row (1619); the account link is decided on speakers.user"
+Creation Date,map,event_experts.created_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
+Modified Date,map,event_experts.updated_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
+Slug,park,,,"Bubble technical column (Slug), empty - kept in raw"
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,map,event_experts.id,"new uuid (project_experts.id on project-scoped rows); the old id is what events.speakers and projects.speakers list, so those lists resolve through it",

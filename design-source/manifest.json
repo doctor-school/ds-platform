@@ -1,100 +1,96 @@
 {
   "version": 1,
-  "sourceArtifact": "https://claude.ai/artifact/LHpSoMqti9kRrhEbR9o2AQ",
+  "sourceArtifact": "https://claude.ai/artifact/ES95BBrwtBLCDtEZAB3YES",
   "files": {
     "academy-apply.dc.html": {
-      "sha256": "681893c3d12adcb1589a796ae94d1f0233bae32dea4e2c9ec9ffbd725c21e530",
-      "pulledSha256": "55c4640533bd4e0a2c77e5bc8ca96ae680729c29c4d58efbaf552fca3e06492a",
-      "pulledAt": "2026-11-25T10:39:37.856Z",
+      "sha256": "25eaa6bb6fd3f312ed9421ee1e41e394bec995aca4529acd927077da5b7b373d",
+      "pulledSha256": "76b11454954c75ac94889bbfe44a6b2cbcfa20b2c70262752402f3ee23a8ffe3",
+      "pulledAt": "2026-12-02T11:07:33.054Z",
       "remotePath": "project/academy-apply.dc.html"
     },
     "academy-docs.dc.html": {
-      "sha256": "bbca362a6d4763e706eef69f93bfb1812c4872e9ae8be508e0a56735af6629b5",
-      "pulledSha256": "5ff373829ab415781795eabcc91e96928ff2e5bb33d9a9c258e30a0d2f20f5f0",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "4fab9cf7dccfe0954705366c8b5018e6213f2c77255627bc1c82960935a9f886",
+      "pulledSha256": "455d23ee510cc720a28340a5464c3efeb8d7a9ce0706383582948e57b7be4c2b",
+      "pulledAt": "2026-12-02T11:07:33.226Z",
+      "remotePath": "project/academy-docs.dc.html"
     },
     "academy-expert.dc.html": {
-      "sha256": "a43634e7092c82045aa27d1bfa5eddc4f59a9683df946dc67b0c6fea8c270d7d",
-      "pulledSha256": "8bac7d7dc4f38ca7359e57ac8be320302fe08527dfa74631737cb64cc11d0861",
-      "pulledAt": "2026-11-26T03:22:07.394Z",
+      "sha256": "ade2667a01d6f0b7e4e5442ba4517ccee0b73976b36c839dd99e3283587c07e3",
+      "pulledSha256": "7f3761b028623b389b9937e7cc7df4c63dde0ba4e190f2e53d06e3ac0757acea",
+      "pulledAt": "2026-12-02T11:07:33.410Z",
       "remotePath": "project/academy-expert.dc.html"
     },
     "academy-experts.dc.html": {
-      "sha256": "bf63fcfe10ca7eca6a0ff10d9f3747fdca344bc44263150f9e1c89a19a2064ce",
-      "pulledSha256": "acd97634c40d8283d5cbea80b0136dbb5f27d0da5c2a9edafd81a90929f25375",
-      "pulledAt": "2026-11-26T03:22:06.396Z",
+      "sha256": "4fe07b439549639866efb5716c01dbf33625960a7d01b5e190d06d944218d327",
+      "pulledSha256": "2748d43d434e9f0bd17afb6f5c3f060da82ed2686ff31cc31e69dd234365e74b",
+      "pulledAt": "2026-12-02T11:07:33.585Z",
       "remotePath": "project/academy-experts.dc.html"
     },
     "academy-home.dc.html": {
-      "sha256": "1b4c011e40f08c3369664e0056ad57ff19d1a90d26c46293523314677d784976",
-      "pulledSha256": "b1a15a0ba52a8ef17ca175f4d07c5acef9a13eb0d82dc3f62a93ec37f6d10743",
-      "pulledAt": "2026-11-26T03:22:02.166Z",
+      "sha256": "aeb36cbb16ee2cbd32a14bc66fc3394b118f789e811a49df09872fbb55d36454",
+      "pulledSha256": "74261cf96fba9dafc76e29eba01fa1e500dc0fb7df5b3856f723589114a239a1",
+      "pulledAt": "2026-12-02T11:07:33.773Z",
       "remotePath": "project/academy-home.dc.html"
     },
     "academy-index-demo.dc.html": {
-      "sha256": "488f978760af88aed88108bd32cab4d0ac7235b2cc54145e2e57c45dba31a5f2",
-      "pulledSha256": "28b808314511664f5b11481bc10af332788f4ad28919e340901ec180f29b6b12",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "9dc40280ed121f67e058a5765f7c81f4eeae11c813b9a60b14aee33f63bf67ab",
+      "pulledSha256": "6782336cf99ee5a98614829a90ca7c36d0026941460ff76cd6ed9fb14fb7987d",
+      "pulledAt": "2026-12-02T11:07:33.961Z",
+      "remotePath": "project/academy-index-demo.dc.html"
     },
     "academy-invest.dc.html": {
-      "sha256": "6ef0f62e6bef6975b56a922a4b66fdb967d00c248c23839e1ad992867eaacbe8",
-      "pulledSha256": "e34c3006bc97f4ca418845fdddece834ed4fa27c5b939555014e3c9358dd5463",
-      "pulledAt": "2026-11-30T02:21:44.307Z",
+      "sha256": "8d2dc5991bb9de35c3f9a3cf184f194a2f46f118a38deaaaee0c11a293e05919",
+      "pulledSha256": "aec0682ee218340a3b2c9a6360c4656247b8506cbb46875df4582f4a2f7c8a9c",
+      "pulledAt": "2026-12-02T11:07:34.153Z",
       "remotePath": "project/academy-invest.dc.html"
     },
     "academy-investor-cabinet.dc.html": {
-      "sha256": "79fc7a32f571cc67eb6ba57e3bf54acee8503910c1f1960eaa59d07e89e860c0",
-      "pulledSha256": "ef0d002177204c6e9c8503d8b43deee4f6440d24e2bd5f424ad3861066884d7f",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "8c3c69fd4e9f862a1907caa14b0fc045b4611ec0bc24eb23f563846bd67ac2b7",
+      "pulledSha256": "b03485d41b087f8e76a2cfef9e4c2b9b12ee95473b431d376ab619fcf29ae5aa",
+      "pulledAt": "2026-12-02T11:07:34.304Z",
+      "remotePath": "project/academy-investor-cabinet.dc.html"
     },
     "academy-material.dc.html": {
-      "sha256": "116c7440d5c7da03eebd22e99b043bb40be03fa3d890d7b196e7dc4964a10ba4",
-      "pulledSha256": "2df4dc255c8ca9729d4b1a81fd96d939b7bb7b6aa01bf00c1640240ac90f52ce",
-      "pulledAt": "2026-10-29T12:25:23.590Z",
-      "remotePath": "academy-material.dc.html"
+      "sha256": "f12c744f4d23a1c54ec4e379bd5c1b06d59f93dd98e754139981693b577db440",
+      "pulledSha256": "6a00256e9f554e82c49d83dcf5cd5cba27e40eb55a94c37a63484a8581ef5876",
+      "pulledAt": "2026-12-02T11:07:34.467Z",
+      "remotePath": "project/academy-material.dc.html"
     },
     "academy-partner.dc.html": {
-      "sha256": "a1b703089beef83b4e68be3ed565c54e4e77526595fb2da135fc6e005a581347",
-      "pulledSha256": "8a4aa4b2f4f5fc9593f751bd15d469270bac6da849ff3f3a0dc6ed27b72ee3f5",
-      "pulledAt": "2026-11-26T03:34:52.216Z",
+      "sha256": "eab2508165cc2b67ff234ec88e173fb387fcce728d990a24410cb4c1c685a8bd",
+      "pulledSha256": "553f0abeda7b17db6d5df2bd73d740799b61d6388d8ab2f1d0cc4763ac0821a0",
+      "pulledAt": "2026-12-02T11:07:34.625Z",
       "remotePath": "project/academy-partner.dc.html"
     },
     "academy-partners.dc.html": {
-      "sha256": "ca85df0cbaa496bffba4eb52c1b90e7774d89cdfc46aeddd2d5e7d513aa0da9b",
-      "pulledSha256": "d4eaee9052e5f50871fa94dc1946afbed4f28cf361b970e727e8ce7ad771b011",
-      "pulledAt": "2026-11-26T03:22:10.329Z",
+      "sha256": "62a4bf12dd3c9665608205e402adf4c028b5ed9f91959eba2e4958d77f3c058b",
+      "pulledSha256": "e184b4e2749cbb89f2d8d6230bac3bcc989097fba79d84392c62ada232ef682a",
+      "pulledAt": "2026-12-02T11:07:34.784Z",
       "remotePath": "project/academy-partners.dc.html"
     },
     "academy-project.dc.html": {
-      "sha256": "f08bb82ac703bc4a9921be8c03d2e554cd86a73e28ad17ca6b440fefb866e13c",
-      "pulledSha256": "a4b0b2424838b235bc8701db1201aedcc772e1a1b88b1f21f7c692c4c2f7f7e0",
-      "pulledAt": "2026-10-28T12:21:57.404Z",
-      "remotePath": null
+      "sha256": "575aa3df6d3371eb68dda2f1cb7accbc371c44e71a306000e6b21ebf4f1167e7",
+      "pulledSha256": "2968adeea4b39e519ac54d231e90a609d719647e6a802b509411a1e63f2245d4",
+      "pulledAt": "2026-12-02T11:07:34.992Z",
+      "remotePath": "project/academy-project.dc.html"
     },
     "academy-projects.dc.html": {
-      "sha256": "600727f25b57e27f505715843eaf436157165a4159720ede9b4c726a795d89f8",
-      "pulledSha256": "23808b13bced993b864ff0e18049163deae12c9f212ab2fe59f7d2f4cb36e792",
-      "pulledAt": "2026-11-26T03:34:50.780Z",
+      "sha256": "c2f4281b3bf60bfa94ed2cb9b38ed3a076156fb48c74fc3e62ea28a764bb16c6",
+      "pulledSha256": "bd10daea6d91a5c389028823288d2925f49b08fec37ee5f358d4a35bdb2f0cbe",
+      "pulledAt": "2026-12-02T11:08:36.606Z",
       "remotePath": "project/academy-projects.dc.html"
     },
     "account-my-events.dc.html": {
-      "sha256": "22b60a89bb71b88c71504fa8d2080620d2b0b40cb3e6589c0cd6aad62f58e6dc",
-      "pulledSha256": "4c1219b0194d4037c56704065f4c52b2a6cfb23459a343903c4da1ee2bb6e49c",
-      "pulledAt": "2026-12-02T02:46:03.513Z",
+      "sha256": "b740199eec716dc25943d4ee317dc4cdc4e82c1391fea51af16c479f71932b0b",
+      "pulledSha256": "4fb3796cd44fba2ac76622e1b17ef0968df877a4683401fd671fe1d9ba7b1129",
+      "pulledAt": "2026-12-02T11:07:35.375Z",
       "remotePath": "project/account-my-events.dc.html"
     },
     "account-profile.dc.html": {
-      "sha256": "f495d3cab15de908e76cebffbbbb9acdb383c7b1f884605292368c7e213dc198",
-      "pulledSha256": "8dbb3466e3944322562c2272f8d2865c7d198a2001410c20abb30e8431f29981",
-      "pulledAt": "2026-11-09T07:49:55.391Z",
-      "remotePath": "account-profile.dc.html",
-      "note": "#3848: password-reset helper «ссылку» → «код для сброса пароля» (003 One code kind, owner decision #2636); host prop + doctor-only congress row from the #3078 redraw"
+      "sha256": "a4f35162cbc338688e10b608d888e43764edd9bba988581d32a494fad0c45031",
+      "pulledSha256": "d81fdb4450274f10cac90a82f23c2d2cb97e5a1ce9f9bd9bf015e07e176f3223",
+      "pulledAt": "2026-12-02T11:07:35.550Z",
+      "remotePath": "project/account-profile.dc.html"
     },
     "archive/archive-auth-v1.dc.html": {
       "sha256": "1bdd6860724481d8461e0c72c21f84076ba24d7cc627e3664b420749d2337def",
@@ -143,130 +139,123 @@
       "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
     },
     "auth.dc.html": {
-      "sha256": "2ca5992371a84f25230c65d2885ca95786b3421c105e311a716e95d43caf2895",
-      "pulledSha256": "7ea419ff4388393b3b45fa99bae6bd8ea1467948c4ab93704ecea47ed1c6974e",
-      "pulledAt": "2026-10-20T09:04:57.300Z",
-      "remotePath": null
+      "sha256": "801a10453337e96410d9ffd231725fa1721e9fd76484f6f44beaf3af0a50de5f",
+      "pulledSha256": "5a566a93828690355c4ee7789deb25463044140a6bcd66bba5e056f8803b99d8",
+      "pulledAt": "2026-12-02T11:07:35.724Z",
+      "remotePath": "project/auth.dc.html"
     },
     "doctor-cabinet.dc.html": {
-      "sha256": "dcf0e7cd868f5bb8ecd6d794e283e3238bfa2c8db5262a20fc5831343595464b",
-      "pulledSha256": "2792e7a0b64cf42d431889e5a4335e00bc0ab647775c00a09b8db86e1e70bff9",
-      "pulledAt": "2026-10-16T09:50:51.134Z",
-      "remotePath": "doctor-cabinet.dc.html"
+      "sha256": "2b964f35f0b4dc668a079ca5fb487ce01e5adfe76140f2d8f6e0ed321fc01e5b",
+      "pulledSha256": "3ab6504e32d795d8eb30a647408fb286103a61c98491219f20841e3b48913f83",
+      "pulledAt": "2026-12-02T11:07:35.911Z",
+      "remotePath": "project/doctor-cabinet.dc.html"
     },
     "doctor-community.dc.html": {
-      "sha256": "baa22a7df13b5a4c52e0056ee5d6e573bf97183944bcccefb325bf1cbb729f05",
-      "pulledSha256": "b80f040bffe656cdb3325ae629241528ffb7031ca52c473c1e737184eb4b98a2",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "221395cd37c1e461b93d2c06984fa78415798e1d1601cd63bd55dfac045b45e5",
+      "pulledSha256": "d5a14c04903081fe7bb875ee5407033173a41906d0340b83ddace5a7d0c9939a",
+      "pulledAt": "2026-12-02T11:07:36.092Z",
+      "remotePath": "project/doctor-community.dc.html"
     },
     "doctor-congress.dc.html": {
-      "sha256": "e853ba8ae032aa36acc94e2632ad9a1f187b970ab789159cc30c3bc4c1aaebd0",
-      "pulledSha256": "a34518e52f98479ce957c2fa21ba9183c8f3c8cfb9116ae84efedf3ff406ed10",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "2c78032af234000c6d07280bc63294a88f6fe74074a8718a12deee746e5bdb49",
+      "pulledSha256": "38b8b4492fe805a858fd68709c320a16096bc7439519515120795c45ab87b8f7",
+      "pulledAt": "2026-12-02T11:07:36.297Z",
+      "remotePath": "project/doctor-congress.dc.html"
     },
     "doctor-course.dc.html": {
       "sha256": "41ab9ae8671d6f6a09afc18a13b223ebd2113c0594659573aff67603a158db7c",
       "pulledSha256": "9dfbb44feae293caf86cb5dbb314f888ab97a73a8b4944527456baeacd55b73c",
-      "pulledAt": "2026-12-02T04:19:58.449Z",
+      "pulledAt": "2026-12-02T11:07:36.473Z",
       "remotePath": "project/doctor-course.dc.html"
     },
     "doctor-docs.dc.html": {
-      "sha256": "60c14ca459e4fbbf39496f74b49e66775b72ca656a1d68fa50ea3f02076f5391",
-      "pulledSha256": "157aa3ebacc91b2d9d8d1997b9f07c2201406e1650db8a50dc18b83d50d0ebeb",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "653887dc7c8b91dcf7b86354b5c0555c6fdb548ad3ee7311bea8aa8b135b2ae6",
+      "pulledSha256": "4566e87c3b90587d32fd8f7c75034c87a81415b750496aacbda0ae6b95f2a48b",
+      "pulledAt": "2026-12-02T11:07:36.725Z",
+      "remotePath": "project/doctor-docs.dc.html"
     },
     "doctor-feed.dc.html": {
-      "sha256": "c39565134fe5fe9f260caeaed52da5c532b49e2ed15a779b86f0328882de54d0",
-      "pulledSha256": "cba7a9f77a308e33e2105b2f99dedcc2520940a79f9527933fedea03d04f3b27",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "6901f7d01f3a962dca35f58d525d79413cc971173f8685fba7f4f0610fb928dd",
+      "pulledSha256": "c3d419c76e446fb4d0334aeb19bb6b06ca9b6fe8949d9365d6fbbe81929578ad",
+      "pulledAt": "2026-12-02T11:07:36.980Z",
+      "remotePath": "project/doctor-feed.dc.html"
     },
     "doctor-home.dc.html": {
-      "sha256": "155c9b8ab2ac5342ce377603c89fd42ccbcb00a0a5af93427734c61bf6a6bd25",
-      "pulledSha256": "20500d7c02b78f21ff7d5f54f5e346cc4e22034edc99e5ad5e530120431ed005",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "c3b93626431f0143a7a994187d866f3be8e110d865eb07a15ead310b37ddfb08",
+      "pulledSha256": "257d17ba673be35b241c3a7bf1c7084cb838eaa1eb5a02d38341bc03a1fa2e74",
+      "pulledAt": "2026-12-02T11:07:37.186Z",
+      "remotePath": "project/doctor-home.dc.html"
     },
     "doctor-lesson.dc.html": {
       "sha256": "db910c91280c5fcb106afe06cdeaf0142aa2c92ca39b6cfd8c03896e10664e3f",
       "pulledSha256": "f497e11feb12ddad9573266b59ef6a8a189992e2533c19a9168c3cb1789d0b70",
-      "pulledAt": "2026-12-02T04:17:47.758Z",
+      "pulledAt": "2026-12-02T11:07:37.379Z",
       "remotePath": "project/doctor-lesson.dc.html"
     },
     "doctor-lk-congress.dc.html": {
-      "sha256": "948210939ce9d9375bc3555013f2e3c5627980652b9c2f4b0b7dea93dadd651e",
-      "pulledSha256": "ef4c054f1ad561944c08e01dedb0608afc8b551092a1c9bc58105057242b2b58",
-      "pulledAt": "2026-10-01T04:35:30.781Z",
-      "remotePath": "doctor-lk-congress.dc.html"
+      "sha256": "5bb07004a9f801e9a6082196f8b7fcb51211b822a1b8630d530788fa93ad69d7",
+      "pulledSha256": "d62a2b8dacef2a1920216d77a9f40ab4228c7da3b740a405c643e259120a0b93",
+      "pulledAt": "2026-12-02T11:07:37.566Z",
+      "remotePath": "project/doctor-lk-congress.dc.html"
     },
     "doctor-school.dc.html": {
-      "sha256": "4ae98fff4c855ca92081f6d069ca8434fa821c57d9bb26c0b43c5a8de17bf63e",
-      "pulledSha256": "9fce91aba1d84c0cb9935df1123a3ed5fa12638533296d9fa5b50918df586567",
-      "pulledAt": "2026-11-12T13:14:58.011Z",
+      "sha256": "0a728deec464fb767f50eae3db3ddcf92374fc26d55875691263ee4471ffdae4",
+      "pulledSha256": "c7fb58c5a2d7af2fa3a91aff3d713f015fcf2e2fb2e2692f9206b4551e04c64c",
+      "pulledAt": "2026-12-02T11:07:37.738Z",
       "remotePath": "project/doctor-school.dc.html"
     },
     "document.dc.html": {
-      "sha256": "42e15de1293e293a6b8d967b641a5f7a09b9d18f7e14d91d9f051a463ee6250b",
-      "pulledSha256": "ece5facfc299c344485e552e35e4c7cedc41256ca9301673add622be96c7b7cc",
-      "pulledAt": "2026-10-29T12:25:27.483Z",
-      "remotePath": "document.dc.html"
+      "sha256": "17e0ce6d30762a767ddb7df64c4cca9889b0f878b8afb32557144fd8d1e952d3",
+      "pulledSha256": "75a2c868a47717a7ab7f6ea14368aeed58b135203a8bf2f518d422e50d94cae1",
+      "pulledAt": "2026-12-02T11:07:37.941Z",
+      "remotePath": "project/document.dc.html"
     },
     "ds-foundation.dc.html": {
-      "sha256": "6e8b7c5109d60b9d6e4bd608c6e31cc1686246d8da748a0410a32218ee92639c",
-      "pulledSha256": "e8a671146c0402964e4d92e9815cd3af28bd619937c1941f6729ffa22c8973d5",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "bffb212ef8bb5ead4ae6d33a96b56e20172dab5c8af7b8d972d259cf671ab417",
+      "pulledSha256": "833081dbebda189c2d5f0881451158233e638e00f98559b05107762cf8b8fe61",
+      "pulledAt": "2026-12-02T11:07:38.142Z",
+      "remotePath": "project/ds-foundation.dc.html"
     },
     "ds-shell.dc.html": {
-      "sha256": "b659e8be997070bcf9e1eeea28bd68e9961640c01deeea39d7595df2cd7ecaee",
-      "pulledSha256": "a6bfaff51b665dcc8b3d128f35bae89c355606b426b5b23ca6c5eba75f377077",
-      "pulledAt": "2026-10-29T12:25:25.429Z",
-      "remotePath": "ds-shell.dc.html"
+      "sha256": "8b7280ffcdcefba8e61017b8b52657bb3ea2a748f65354f21b0a546fa28fc5e3",
+      "pulledSha256": "0c817a0994fd562b6a43075a591cdd157274b6c79509daa15e9e09d3092b7ab2",
+      "pulledAt": "2026-12-02T11:07:38.318Z",
+      "remotePath": "project/ds-shell.dc.html"
     },
     "email-event-change.dc.html": {
-      "sha256": "1f80591f28b502e51c1815197d9092dda757d26dbfb30c954d451325a635c2b0",
-      "pulledSha256": "70def8829dc4e49fabddf68be9028dcfa6f76d6bea5661b62b8e325c475d8de0",
-      "pulledAt": "2026-12-02T02:54:32.789Z",
+      "sha256": "c28cb5c124d61aae53fef94db6e5a0061e26cc3810452f63c3103f70e123b4c6",
+      "pulledSha256": "67a2cc8dab81ec3fd77c51c96d68752941c1335f6edd18cda42e499200506dc4",
+      "pulledAt": "2026-12-02T11:07:38.521Z",
       "remotePath": "project/email-event-change.dc.html"
     },
     "event-page.dc.html": {
-      "sha256": "c6b2c20f40fd7d880b97665dddcccff4f6185c94ee564b507ec63ec3fdb03912",
-      "pulledSha256": "0eb07c7494b2e09c69a9ac677828655e4087f8d72ba95c9868d611199d4767ed",
-      "pulledAt": "2026-12-02T02:54:31.019Z",
+      "sha256": "cbbdeb5ace9139929c05fc498b4523d9d04925b5ca39727007ea9827209e597b",
+      "pulledSha256": "7ad2449d06cfa70137c56b9bfbb026752bea1da2cad62447ac53576b60d0269a",
+      "pulledAt": "2026-12-02T11:07:38.768Z",
       "remotePath": "project/event-page.dc.html"
     },
     "events-feed-kit.js": {
       "sha256": "24313dbd94a24368a5c9e5cb1e6fe5329f8e2873fde14254e78d4ec35773e355",
-      "pulledAt": "2026-12-02T03:34:19.849Z",
+      "pulledAt": "2026-12-02T11:07:41.625Z",
       "remotePath": "project/events-feed-kit.js"
     },
     "events-feed.dc.html": {
-      "sha256": "c77022c7bfcc10e952aff819836ccb372229880f98d3aea5d752173596bd10d0",
-      "pulledSha256": "e54ba4d7fd8570d1056cb55e178493d0c0a745811b358bb6e6fb44dad737a07c",
-      "pulledAt": "2026-12-02T03:34:20.879Z",
+      "sha256": "dbc622c685c0743ae33f7169b32fd12d3a1b437766230969d83cabaab8ca14a3",
+      "pulledSha256": "470e8f9b278f967c308495c2138fa64c21430d04363ba37f05f5d59398c6f929",
+      "pulledAt": "2026-12-02T11:07:39.078Z",
       "remotePath": "project/events-feed.dc.html"
     },
     "room.dc.html": {
       "sha256": "1ec30f4ca1073f607560b3456acb834d53ecb009a7f080a5f89f064df5086ab5",
       "pulledSha256": "c4412357fe81a2c26782d3835da3731e6cc4c3492ec8d5ea090b5be7a18abd63",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "pulledAt": "2026-12-02T11:07:39.403Z",
+      "remotePath": "project/room.dc.html"
     },
     "sign-in-refusal.dc.html": {
-      "sha256": "0d2bb2a346b222fa08e487bed7c894444ffa67ed3aef6c193ec37fe8036fc571",
-      "pulledSha256": "a69ba78b4e27a8dd81adbd36482ae9ccd2d2bad491cf5cc6529312f9e18c5587",
-      "pulledAt": "2026-10-29T08:34:31.916Z",
-      "remotePath": "sign-in-refusal.dc.html"
+      "sha256": "eb802f1cfcab052b4f426bed4c237a815222dbb43258fdcc48ea720d2000c59b",
+      "pulledSha256": "96ef52cef6e1ccaccebc25b68be903cc18efa27b38fe178c3e9436bc70a7fa57",
+      "pulledAt": "2026-12-02T11:07:39.757Z",
+      "remotePath": "project/sign-in-refusal.dc.html"
     },
     "support.js": {
       "sha256": "c2dad9138a0ba660b488702a7414e6116ec6e00a88d6ee6ae37728803c202c2b",
@@ -276,60 +265,55 @@
     "unit-chat-column.dc.html": {
       "sha256": "03329339e0de16f8dbae6bca495877dc401afe5dcd694252f423dcb80ae4c3f4",
       "pulledSha256": "1e888d5f45bc1d1e2afa077b03ae1d77cd2cfbe809139946886eaa74dedeedc5",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "pulledAt": "2026-12-02T11:07:39.980Z",
+      "remotePath": "project/unit-chat-column.dc.html"
     },
     "unit-content-card.dc.html": {
       "sha256": "365666ddc23bc1f592344ab3590f2d9b075602a9740c6de03ca9f79d5b1e5d5d",
       "pulledSha256": "28f18197d3dd17123531bca08450d7e5781b9674e20bd4bbc5b05d5e9a036409",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "pulledAt": "2026-12-02T11:07:40.154Z",
+      "remotePath": "project/unit-content-card.dc.html"
     },
     "unit-event-card-cancel.js": {
       "sha256": "ff820fc6b20611b498ce890745aed36d96360e6f68f089a54c9ebc3a7d6c7f4f",
-      "pulledAt": "2026-12-02T02:46:00.198Z",
+      "pulledAt": "2026-12-02T11:07:41.771Z",
       "remotePath": "project/unit-event-card-cancel.js"
     },
     "unit-event-card.dc.html": {
-      "sha256": "27132729a63f0e425942ab2d5edadaa6904754ab757a384d60b5353a116db796",
-      "pulledSha256": "34c53c64194c899cb65acabbcfef815cdb48247c24b23877bc0cc5c910cf0585",
-      "pulledAt": "2026-12-02T02:45:55.930Z",
+      "sha256": "bc929db53a22a9f28a77b9c817e10eb81fe61fc875b9068213e73001f3750743",
+      "pulledSha256": "b8e74845c3a00cf4e5c537754f83d4f4b02470fc10ad4f16b78c7583fe2d5c11",
+      "pulledAt": "2026-12-02T11:07:40.441Z",
       "remotePath": "project/unit-event-card.dc.html"
     },
     "unit-events-filter.dc.html": {
       "sha256": "f92a99722dc68e4cda59b7388b0e49e52b3aa1ae1c4c27f97531735b5d342277",
       "pulledSha256": "52f9bbf8c36e9ce722bc4a409251f62a923795c83963eb2644a1471b067dd3cf",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "pulledAt": "2026-12-02T11:07:40.685Z",
+      "remotePath": "project/unit-events-filter.dc.html"
     },
     "unit-expert-card.dc.html": {
       "sha256": "6edaa9ec841e5a9b5f9be18ed5b416e5baa533ce110151207ca6eb0e1ee2926d",
       "pulledSha256": "c386edab8a42451d4a7e7f25f04f957464c5e89a54d7b40e523682abe7845464",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "pulledAt": "2026-12-02T11:07:40.879Z",
+      "remotePath": "project/unit-expert-card.dc.html"
     },
     "unit-feed-card.dc.html": {
-      "sha256": "3298ad91d57d3d423f67189014e9f79698fb05b3238a4dfd67e67a6e68ee2a1f",
-      "pulledSha256": "e26d5c78987151e4b3bb69bab28743ee4c0700ce990cdbe2c05d1d485b5044f3",
-      "pulledAt": "2026-11-26T03:22:04.418Z",
+      "sha256": "d9203dab8c2997f5aa3aaf141d2533034e077f113df4bbcdb8a37f2255894412",
+      "pulledSha256": "4b3ca9f4448e8907ca20e0ac989ca0b5e12e8d64a59a5baca0b2f849df58cd25",
+      "pulledAt": "2026-12-02T11:07:41.079Z",
       "remotePath": "project/unit-feed-card.dc.html"
     },
     "unit-project-card.dc.html": {
-      "sha256": "533e4b7cf1febab031e9c4a2f6016bc72d447901ecdfb9adfb90cbb5028e738c",
-      "pulledSha256": "aca4645e8f7d2afa7835ee8edf829aca5dd5af69975ae8c6e239a46b83b2f1f0",
-      "pulledAt": "2026-11-26T03:22:03.248Z",
+      "sha256": "2a8e45e47d308803909e7fdd0402aab270c16a63cda2c2991feb230da4f9cfdd",
+      "pulledSha256": "4ef02aaac071f3eed614dbc4fd9dc56cdd929f4e7a5bead03d108d83ca8d5828",
+      "pulledAt": "2026-12-02T11:07:41.280Z",
       "remotePath": "project/unit-project-card.dc.html"
     },
     "unit-room-frame.dc.html": {
       "sha256": "b8b87e44f44df08c69e51bdbc14f23e0207ee8403132ec08e4dd8b01e201fb01",
       "pulledSha256": "0366525103046d0f8bb1b18686703fd02adcd95cb4a915efd9cfdd5f5fa7c5f2",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "pulledAt": "2026-12-02T11:07:41.469Z",
+      "remotePath": "project/unit-room-frame.dc.html"
     }
   }
 }

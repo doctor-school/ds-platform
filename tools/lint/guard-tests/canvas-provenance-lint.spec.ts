@@ -127,6 +127,12 @@ describe("canvas provenance check (#2389)", () => {
     );
   });
 
+  it("the source is the one Design board ES95 (#4468)", () => {
+    expect(CANVAS_SOURCE_ARTIFACT).toBe(
+      "https://claude.ai/artifact/ES95BBrwtBLCDtEZAB3YES",
+    );
+  });
+
   it("the committed manifest names the source the guard accepts (#3955)", () => {
     const committed = JSON.parse(
       readFileSync(join(REPO_ROOT, "design-source", "manifest.json"), "utf8"),
@@ -220,7 +226,7 @@ describe("pnpm design:vendor writer (#2389)", () => {
     expect(manifest.files["auth.dc.html"].pulledAt).toBe(now.toISOString());
   });
 
-  it("--remote names the canvases artifact's project/<file> path (#3955)", () => {
+  it("--remote names the Design board's project/<file> path (#3955)", () => {
     const root = tree(goodFiles, goodManifest);
     const pulled = join(root, "auth.dc.html");
     writeFileSync(pulled, canvas, "utf8");
@@ -314,6 +320,9 @@ describe("canvas-provenance guard (BLOCK)", () => {
     );
     expect(code).toBe(1);
     expect(stderr).toContain("design-source/auth.dc.html: sha256 mismatch");
+    expect(stderr).toContain(
+      "canvas changes happen on the Design board (https://claude.ai/artifact/ES95BBrwtBLCDtEZAB3YES)",
+    );
   });
 });
 

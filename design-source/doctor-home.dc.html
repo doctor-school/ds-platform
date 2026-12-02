@@ -268,10 +268,9 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;specialtyChosen&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;пусто&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;catalogVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — плитки&quot;,&quot;Б — поиск&quot;,&quot;В — алфавит&quot;],&quot;default&quot;:&quot;А — плитки&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;specialtyChosen&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;пусто&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;catalogVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — плитки&quot;,&quot;Б — поиск&quot;,&quot;В — алфавит&quot;],&quot;default&quot;:&quot;А — плитки&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     isMobile: false, q: '', catQ: '', expanded: false, changing: false
   };
   componentDidMount() {
@@ -285,7 +284,7 @@ class Component extends DCLogic {
   }
   renderVals() {
     const p = this.props;
-    const d = this.state.dark;
+    const d = this.state.darkV ?? (this.props.dark ?? false);
     const m = this.state.isMobile;
     const loggedIn = !!(p.loggedIn ?? false);
     const chosenProp = !!(p.specialtyChosen ?? false);
@@ -366,7 +365,7 @@ class Component extends DCLogic {
       dashedBorder: d ? 'rgba(255,255,255,.35)' : 'oklch(.75 .01 250)',
       logoSrc: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg',
       giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)',
-      toggleTheme: () => this.setState(s => { const dark = !s.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       q: this.state.q, setQ: e => this.setState({ q: e.target.value }),
       // каталог

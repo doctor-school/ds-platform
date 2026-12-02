@@ -62,10 +62,9 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script>
+<script type="text/x-dc" data-dc-script data-props="{&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     isMobile: false, q: '', proj: 'Все'
   };
   componentDidMount() {
@@ -75,7 +74,7 @@ class Component extends DCLogic {
     this.mq.addEventListener ? this.mq.addEventListener('change', this.upd) : this.mq.addListener(this.upd);
   }
   renderVals() {
-    const d = this.state.dark, m = this.state.isMobile;
+    const d = this.state.darkV ?? (this.props.dark ?? false), m = this.state.isMobile;
     const ink = d ? '#fff' : 'oklch(.21 .02 250)';
     const border = d ? '#fff' : 'oklch(.21 .02 250)';
     const btnBg = d ? '#6BB1F7' : '#114D9E';
@@ -124,7 +123,7 @@ class Component extends DCLogic {
       inkFaint: d ? 'rgba(255,255,255,.5)' : 'oklch(.556 .012 250)',
       dashedBorder: d ? 'rgba(255,255,255,.35)' : 'oklch(.8 .01 250)',
       btnBg, btnFg,
-      toggleTheme: () => this.setState(s => { const dark = !s.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       footLogoEl: React.createElement('img', { src: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg', alt: 'Doctor.School', style: { height: '22px', display: 'block' } }), giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)'
     };

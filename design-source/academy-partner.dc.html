@@ -239,25 +239,12 @@
   </main>
   </dc-import>
 
-  <!-- Панель развилок и состояний (для владельца) -->
-  <div style="position:fixed;bottom:16px;left:16px;z-index:50;background:{{ surface }};border:2px solid {{ border }};box-shadow:4px 4px 0 {{ shadow }};padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px">
-    <sc-for list="{{ panelRows }}" as="row" hint-placeholder-count="7">
-      <div style="display:flex;align-items:center;gap:8px">
-        <span style="width:80px;font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:{{ inkFaint }}">{{ row.label }}</span>
-        <span style="display:flex;gap:5px;flex-wrap:wrap">
-          <sc-for list="{{ row.btns }}" as="pb" hint-placeholder-count="3">
-            <button onClick="{{ pb.onClick }}" title="{{ pb.title }}" style="{{ pb.style }}">{{ pb.label }}</button>
-          </sc-for>
-        </span>
-      </div>
-    </sc-for>
-  </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;заполнена&quot;,&quot;загрузка&quot;,&quot;нет проектов&quot;,&quot;нет экспертов и событий&quot;,&quot;нет данных реестра&quot;],&quot;default&quot;:&quot;заполнена&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;authState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;logo&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;размещён&quot;,&quot;не разрешён комплаенсом&quot;],&quot;default&quot;:&quot;размещён&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;roles&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;одна — инвестор&quot;,&quot;две — инвестор · клиническая площадка&quot;],&quot;default&quot;:&quot;одна — инвестор&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;production&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — раздел-заготовка&quot;,&quot;Б — место зарезервировано&quot;,&quot;В — свёрнутая строка&quot;],&quot;default&quot;:&quot;А — раздел-заготовка&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;exclusivity&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — пометка на карточке&quot;,&quot;Б — не показывать&quot;],&quot;default&quot;:&quot;А — пометка на карточке&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;numbersPlacement&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — в шапке&quot;,&quot;Б — в блоке «О компании»&quot;],&quot;default&quot;:&quot;А — в шапке&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;production&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — раздел-заготовка&quot;,&quot;Б — место зарезервировано&quot;,&quot;В — свёрнутая строка&quot;],&quot;default&quot;:&quot;А — раздел-заготовка&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;exclusivity&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — пометка на карточке&quot;,&quot;Б — не показывать&quot;],&quot;default&quot;:&quot;А — пометка на карточке&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;numbersPlacement&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — в шапке&quot;,&quot;Б — в блоке «О компании»&quot;],&quot;default&quot;:&quot;А — в шапке&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;заполнена&quot;,&quot;загрузка&quot;,&quot;нет проектов&quot;,&quot;нет экспертов и событий&quot;,&quot;нет данных реестра&quot;],&quot;default&quot;:&quot;заполнена&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;authState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;logo&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;размещён&quot;,&quot;не разрешён комплаенсом&quot;],&quot;default&quot;:&quot;размещён&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;roles&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;одна — инвестор&quot;,&quot;две — инвестор · клиническая площадка&quot;],&quot;default&quot;:&quot;одна — инвестор&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
+    darkV: null,
     isMobile: false
   };
   componentDidMount() {
@@ -267,7 +254,7 @@ class Component extends DCLogic {
     this.mq.addEventListener ? this.mq.addEventListener('change', this.upd) : this.mq.addListener(this.upd);
   }
   renderVals() {
-    const s = this.state, p = this.props, d = s.dark, m = s.isMobile;
+    const s = this.state, p = this.props, d = s.darkV ?? (p.dark ?? false), m = s.isMobile;
     const pageBg = d ? 'oklch(.16 .02 250)' : '#fff';
     const surface = d ? 'oklch(.21 .02 250)' : '#fff';
     const ink = d ? '#fff' : 'oklch(.21 .02 250)';
@@ -285,14 +272,14 @@ class Component extends DCLogic {
     const tintInk = d ? '#6BB1F7' : '#114D9E';
     const sectionGray = d ? 'oklch(.185 .02 250)' : 'oklch(.972 .004 250)';
 
-    // ── состояния и развилки (панель > пропсы) ──
-    const ds = s.dataV || p.dataState || 'заполнена';
-    const logged = s.authV != null ? s.authV === 'in' : (p.authState || 'гость') === 'вошёл';
-    const logoOk = s.logoV != null ? s.logoV === 'ok' : (p.logo || 'размещён') === 'размещён';
-    const twoRoles = s.rolesV != null ? s.rolesV === 'two' : (p.roles || 'одна')[0] === 'д';
-    const prod = (s.prodV0 || p.production || 'А')[0];
-    const excl = (s.exclV0 || p.exclusivity || 'А')[0];
-    const numsHero = s.numsV != null ? s.numsV === 'hero' : (p.numbersPlacement || 'А — в шапке')[0] === 'А';
+    // ── состояния и развилки (пропсы) ──
+    const ds = p.dataState ?? 'заполнена';
+    const logged = (p.authState ?? 'гость') === 'вошёл';
+    const logoOk = (p.logo ?? 'размещён') === 'размещён';
+    const twoRoles = (p.roles ?? 'одна — инвестор')[0] === 'д';
+    const prod = (p.production ?? 'А — раздел-заготовка')[0];
+    const excl = (p.exclusivity ?? 'А — пометка на карточке')[0];
+    const numsHero = (p.numbersPlacement ?? 'А — в шапке')[0] === 'А';
 
     const loading = ds === 'загрузка';
     const noProjects = ds === 'нет проектов';
@@ -318,18 +305,6 @@ class Component extends DCLogic {
 
     const logoTile = 'flex:none;width:52px;height:52px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;letter-spacing:-.02em;background:' + tint + ';color:' + tintInk;
     const noLogoTile = 'flex:none;width:52px;height:52px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;border:2px dashed ' + (d ? 'rgba(255,255,255,.35)' : 'oklch(.8 .01 250)') + ';color:' + inkFaint;
-
-    const panelBtn = (active, wide) => 'font:inherit;font-size:11px;font-weight:800;' + (wide ? 'padding:0 9px;height:30px' : 'width:30px;height:30px') + ';cursor:pointer;border:2px solid ' + (active ? btnBg : border) + ';color:' + (active ? btnFg : ink) + ';background:' + (active ? btnBg : 'transparent');
-    const B = (label, title, active, patch, wide) => ({ label, title, onClick: () => this.setState(patch), style: panelBtn(active, wide !== false) });
-    const panelRows = [
-      { label: 'Данные', btns: [B('заполн.', 'Заполненная страница', ds === 'заполнена', { dataV: 'заполнена' }), B('загр.', 'Загрузка — скелет шапки и блоков', loading, { dataV: 'загрузка' }), B('нет проектов', 'Новый инвестор — проекты готовятся', noProjects, { dataV: 'нет проектов' }), B('нет эксп.', 'Нет экспертов и событий — блок сворачивается в строку', ds === 'нет экспертов и событий', { dataV: 'нет экспертов и событий' }), B('нет реестра', 'Нет данных реестра (blocked_by 036) — пояснение вместо процента', noReg, { dataV: 'нет данных реестра' })] },
-      { label: 'Вход', btns: [B('гость', 'Гость', !logged, { authV: 'out' }), B('вошёл', 'Вошедший', logged, { authV: 'in' })] },
-      { label: 'Логотип', btns: [B('есть', 'Логотип размещён по комплаенсу', logoOk, { logoV: 'ok' }), B('текст', 'Логотип не разрешён — текстовое название (REQ-70)', !logoOk, { logoV: 'no' })] },
-      { label: 'Роли', btns: [B('одна', 'Инвестор', !twoRoles, { rolesV: 'one' }), B('две', 'Инвестор · клиническая площадка (Q-40, REQ-28)', twoRoles, { rolesV: 'two' })] },
-      { label: 'Продукция', btns: [B('А', 'Видимый раздел-заготовка с пометкой «готовится»', prod === 'А', { prodV0: 'А' }, false), B('Б', 'Раздела нет — место зарезервировано, описано словами', prod === 'Б', { prodV0: 'Б' }, false), B('В', 'Свёрнутая строка «по запросу через менеджера»', prod === 'В', { prodV0: 'В' }, false)] },
-      { label: 'Эксклюзив', btns: [B('А', 'Пометка «годовой эксклюзив» на карточке проекта (CON-7)', excl === 'А', { exclV0: 'А' }, false), B('Б', 'Не показывать — эксклюзивность остаётся предметом договора', excl === 'Б', { exclV0: 'Б' }, false)] },
-      { label: 'Цифры', btns: [B('шапка', 'Витринные цифры в постер-шапке — читаются как рейтинговые', numsHero, { numsV: 'hero' }), B('о комп.', 'Строка лидерборда в блоке «О компании» — читается как справка', !numsHero, { numsV: 'block' })] }
-    ];
 
     return {
       dark: d, isMobile: m, isDesktop: !m,
@@ -369,11 +344,10 @@ class Component extends DCLogic {
       prodCard: m ? 'display:flex;flex-direction:column;padding:18px 16px;border-bottom:1px solid ' + hairline + ';background:' + surface : 'display:flex;flex-direction:column;background:' + surface + ';border:2px solid ' + border + ';box-shadow:5px 5px 0 ' + shadowSm + ';padding:22px;box-sizing:border-box',
       prodTile: 'flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;background:' + tint + ';color:' + tintInk,
       ctaBox: m ? 'margin:0 -16px;background:' + sectionGray + ';padding:24px 16px;display:flex;flex-direction:column;gap:20px;align-items:flex-start' : 'background:' + surface + ';border:2px solid ' + border + ';box-shadow:6px 6px 0 ' + shadow + ';padding:clamp(24px,4vw,36px);display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap',
-      toggleTheme: () => this.setState(x => { const dark = !x.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       footLogoEl: React.createElement('img', { src: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg', alt: 'Doctor.School', style: { height: '22px', display: 'block' } }),
-      giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)',
-      panelRows
+      giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)'
     };
   }
 }

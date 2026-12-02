@@ -5,8 +5,8 @@
 //   pnpm design:vendor --restamp
 //   pnpm design:vendor --check
 //
-// Vendoring = the lead's `Artifact read` of `project/<file>` on the canvases
-// artifact (CANVAS_SOURCE_ARTIFACT; lead-only tool) lands the canvas bytes on
+// Vendoring = the lead's `Artifact read` of `project/<file>` on the Design
+// board (CANVAS_SOURCE_ARTIFACT; lead-only tool) lands the canvas bytes on
 // disk; this script copies each pulled `*.dc.html` canvas — or
 // `*.js` canvas module a canvas loads via `<script src>` (#2076) — byte-exact
 // into `design-source/` (a file already under `design-source/` is recorded in
@@ -28,7 +28,7 @@
 // every entry has its file; plus the three #2221 state checks.
 // Honest limit: this proves the manifest and the bytes agree and that the
 // vendoring was an explicit recorded act; it cannot prove, without network,
-// that the bytes came from the canvases artifact. The structural control against a
+// that the bytes came from the Design board. The structural control against a
 // code-side canvas edit is ui-parity's co-edit BLOCK (a canvas never shares a
 // PR with UI) plus its base-ref canvas read.
 
@@ -60,9 +60,9 @@ import {
   stampCanvas,
 } from "./canvas-states.mjs";
 
-/** The Claude artifact holding every canvas under `project/` (#3955). */
+/** The one Design board holding every canon canvas under `project/` (#4468). */
 export const CANVAS_SOURCE_ARTIFACT =
-  "https://claude.ai/artifact/LHpSoMqti9kRrhEbR9o2AQ";
+  "https://claude.ai/artifact/ES95BBrwtBLCDtEZAB3YES";
 export const MANIFEST_REL = "design-source/manifest.json";
 /** A canvas page or a `*.js` canvas module it loads (#2076). */
 const CANVAS_RE = /\.(?:dc\.html|js)$/;
@@ -167,7 +167,7 @@ export function checkProvenance(root) {
       entry.sha256 !== sha256Hex(readFileSync(join(root, "design-source", rel)))
     )
       problems.push(
-        `${label}: sha256 mismatch — the file changed without a vendoring pass (canvases artifact → \`Artifact read\` of project/<file> → \`pnpm design:vendor\`)`,
+        `${label}: sha256 mismatch — the file changed without a vendoring pass (Design board → \`Artifact read\` of project/<file> → \`pnpm design:vendor\`)`,
       );
     if (
       typeof entry.pulledAt !== "string" ||
@@ -217,11 +217,11 @@ export function vendorCanvases(
     throw new Error("--remote names ONE pulled file's artifact path");
   if (remote !== null && !/^project\/(?!.*\.\.)[^/]/.test(remote))
     throw new Error(
-      `--remote ${remote}: the canvases artifact path is project/<file>`,
+      `--remote ${remote}: the Design board path is project/<file>`,
     );
   const base = join(root, "design-source");
   // A manifest written before #3955 names the standalone project; a pull
-  // rewrites that one field to the canvases artifact.
+  // rewrites that one field to the Design board.
   const manifest = {
     ...(readManifest(root) ?? { version: 1, files: {} }),
     sourceArtifact: CANVAS_SOURCE_ARTIFACT,
@@ -309,7 +309,7 @@ export function restampCanvases(root) {
       sha256Hex(readFileSync(join(root, "design-source", rel))) !== entry.sha256
     )
       drifted.push(
-        `design-source/${rel}: bytes differ from manifest sha256 — re-vendor it from the canvases artifact (\`pnpm design:vendor <pulled file>\`)`,
+        `design-source/${rel}: bytes differ from manifest sha256 — re-vendor it from the Design board (\`pnpm design:vendor <pulled file>\`)`,
       );
   }
   if (drifted.length) throw new Error(drifted.join("\n"));

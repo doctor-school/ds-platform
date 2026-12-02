@@ -1,6 +1,6 @@
 ---
 title: "operate-claude-design"
-description: "Procedural skill (inline): the single home of the Claude Design rules — where durable context lives, the canon rules for canvases, the reuse-unit registry, copy rules, the English drawing brief, how the lead draws and hands over a canvas, and the after-drawing steps. Read it before drawing or editing any canvas, any canvas review or vendoring."
+description: "Procedural skill (inline): the single home of the Design-board rules — the one board and its pages, the canon rules for canvases, the reuse-unit registry, copy rules, the English drawing brief, how the lead draws and hands over a canvas, and the after-drawing steps. Read it before drawing or editing any canvas, any canvas review or vendoring."
 name: operate-claude-design
 mode: inline
 ---
@@ -9,7 +9,7 @@ mode: inline
 
 **Execution contract:** Read [portable agent discipline](../../agent-discipline.md) before first use; map tools/models to the active harness and preserve its authorization, context and memory rules.
 
-**Kind:** procedural · **Mode:** inline. The lead does all drawing — text, blocks, new geometry or composition — on the owner's working board: the Design artifact the owner reviews (for 023/024 «Doctor.School уроки 023–024»; otherwise the canvases artifact), published with the Artifact tool per the Design type's own instructions in it. Open forks are toolbar switches whose values are the options. The owner does not draw; the owner's Stage-A act is the pick between switch values plus «вид годится» (**Drawing and hand-over**).
+**Kind:** procedural · **Mode:** inline. One Design board holds every canon canvas: «Doctor.School макеты» (<https://claude.ai/artifact/ES95BBrwtBLCDtEZAB3YES>). The lead does all drawing there — text, blocks, new geometry or composition — with the Artifact tool, following the instructions the Design type ships in the artifact; the owner reviews there, and canvases are vendored from there. Every variation is a native `data-props` tweak of the artboard (its Tweaks panel); an open fork is a tweak whose values are the options. The owner does not draw; the owner's Stage-A act is the pick between tweak values plus «вид годится» (**Drawing and hand-over**).
 
 ## When to read
 
@@ -22,61 +22,76 @@ Three layers, each carrying only what the layer above does not:
 | Layer                                                                                                 | Holds                                                                                                                                                                                                                                            | Maintained by                                                                                                                                                                                        |
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Design system** «Doctor.School Design System» (<https://claude.ai/artifact/XN7wqQUcA83AQyyUhqtoFs>) | The components and tokens of `@ds/design-system` — primitives, blocks, fields — as a bundle the lead draws with and checks a drawing against. It is a published copy: the package in the repository stays the single source of truth (ADR-0013). | The lead publishes it from `@ds/design-system` with `pnpm design:artifact` and the Artifact tool; pinned artifact, build sequence and conventions: `.design-sync/` (recipe `.design-sync/NOTES.md`). |
-| **Canvases** «Doctor.School визуальный язык» (<https://claude.ai/artifact/LHpSoMqti9kRrhEbR9o2AQ>)    | Every canvas: `ds-foundation` shows the visual language, the `unit-*` canvases carry the reuse units, and screen canvases dc-import those units (`ds-shell`, the screens). A canvas the brief names is already there — the lead opens it.        | The lead draws and vendors the canvases into the repository (see **After the drawing**).                                                                                                             |
-| **Drawing brief**                                                                                     | Only the delta for this one drawing: goal, audience, which canvas to edit, reuse units with what differs, content, switches.                                                                                                                     | The lead, from the template below, before it draws.                                                                                                                                                  |
+| **Design board** «Doctor.School макеты» (<https://claude.ai/artifact/ES95BBrwtBLCDtEZAB3YES>)         | Every canon canvas at `project/<file>`, on native pages (**Board pages**): `ds-foundation` shows the visual language, the `unit-*` canvases carry the reuse units, and screen canvases `<dc-import>` those units across pages.                   | The lead draws and vendors the canvases into the repository (see **After the drawing**).                                                                                                             |
+| **Drawing brief**                                                                                     | Only the delta for this one drawing: goal, audience, which canvas to edit, reuse units with what differs, content, tweaks.                                                                                                                       | The lead, from the template below, before it draws.                                                                                                                                                  |
 
 A brief that restates tokens, component anatomy or constraints the design system and the canvases already carry bloats the drawing context and drifts from the source of truth (owner correction 2026-07-13, #770): components and tokens come from «Doctor.School Design System», reuse units from the `unit-*` canvases. A brief names a design-system component by its export name (`EventSignupCard`, `Button`) instead of describing it, and states goal, layout, content and audience and the components and canvases to reuse.
 
 **Keep the design system current.** A merged change to `packages/design-system` that a canvas would draw (a new or changed component, block, field or token) ⇒ the lead re-syncs the bundle per `.design-sync/NOTES.md` before the next drawing that uses it. A drawing never runs against a bundle older than the component it shows.
 
-### Workspace state
+### Board pages
 
-- «Doctor.School Design System» (artifact above) is the design system every drawing uses. The as-is «DS Platform» seed is stale — never attach it to a drawing or cite it as canon.
-- The canvases artifact holds every canvas under `project/` (`ds-foundation`, `unit-*`, screens). The standalone Claude Design projects (`1366789c-…`, `8cc2f39a-…`) are history only, never a live source.
+The board groups its artboards into native pages, one per product section, at most ~8 artboards each:
+
+| Page id      | Page                                     | Canvases                                                                          |
+| ------------ | ---------------------------------------- | --------------------------------------------------------------------------------- |
+| `osnova`     | «Основа»                                 | `ds-foundation`, `ds-shell`                                                       |
+| `units`      | «Юниты»                                  | every `unit-*`                                                                    |
+| `v-learning` | «Витрина · Обучение»                     | `doctor-school`, `doctor-course`, `doctor-lesson`                                 |
+| `v-cabinet`  | «Витрина · Главная и кабинет»            | `doctor-home`, `doctor-feed`, `doctor-cabinet`, `doctor-community`, `doctor-docs` |
+| `v-congress` | «Витрина · Конгресс»                     | `doctor-congress`, `doctor-lk-congress`                                           |
+| `events`     | «Общие · События»                        | `event-page`, `events-feed`, `room`                                               |
+| `account`    | «Общие · Аккаунт и документы»            | `account-profile`, `account-my-events`, `document`                                |
+| `auth`       | «Вход и ошибки»                          | `auth`, `sign-in-refusal`                                                         |
+| `a-main`     | «Академия · Главная и материалы»         | Academy home, materials and documents                                             |
+| `a-people`   | «Академия · Эксперты, проекты, партнёры» | Academy experts, projects, partners and investors                                 |
+| `letters`    | «Письма»                                 | `email-*`                                                                         |
+
+A new canvas goes onto its section's page; a new page opens when a section passes ~8 artboards or a new section appears. Units stay single-sourced on «Юниты» (`<dc-import>` works across pages). The design system is installed on the board at `project/ds/dsdesignsystem/`; the as-is «DS Platform» seed is stale — never attach it or cite it as canon. The former canvases artifact «Doctor.School» (`LHpSoMqti9kRrhEbR9o2AQ`) and the standalone Claude Design projects (`1366789c-…`, `8cc2f39a-…`) are frozen history, never a live source.
 
 The copy rules below enter the brief only where the drawing touches them — never as a pasted rule block.
 
 ## Canvas inventory first
 
-Before claiming that a surface needs a **new** canvas or block, and before any Stage-A question to the owner, inventory what is already drawn: `Artifact list` with `scope: files` on the canvases artifact **and** `grep -niE "<route>|<toolbar label>|<state key>" design-source/*.dc.html` (search by toolbar labels and `isVerify`-style state keys, not only by canvas title). A "new block" claim or a Stage-A ask is licensed only when that inventory comes back empty (#779: the header and the discovery front door were already in the canvas). An affordance absent from every canvas is a question for the owner, not a fact to invent.
+Before claiming that a surface needs a **new** canvas or block, and before any Stage-A question to the owner, inventory what is already drawn: `Artifact list` with `scope: files` on the board **and** `grep -niE "<route>|<tweak name>|<state key>" design-source/*.dc.html` (search by `data-props` tweak names and `isVerify`-style state keys, not only by canvas title). A "new block" claim or a Stage-A ask is licensed only when that inventory comes back empty (#779: the header and the discovery front door were already in the canvas). An affordance absent from every canvas is a question for the owner, not a fact to invent.
 
 ## Canon rules
 
 One capability, one canvas — the same rule the code follows (ADR-0013 §A1: a capability both storefronts render lives in one feature package; hosts contribute a route file and a host-config object).
 
-1. **One canvas per capability, host as a prop.** A capability both storefronts render has one `.dc.html`; host differences are props / fork panels, never a second `doctor-*` / `academy-*` file. `event-page.dc.html` (`header` prop), `document.dc.html` (`shell` prop) and `auth.dc.html` (`host` prop) are the model. Host-only screens (`doctor-feed`, `doctor-school`, `academy-invest`, …) keep their host prefix.
+1. **One canvas per capability, host as a prop.** A capability both storefronts render has one `.dc.html`; host differences are `data-props` tweaks, never a second `doctor-*` / `academy-*` file. `event-page.dc.html` (`header` prop), `document.dc.html` (`shell` prop) and `auth.dc.html` (`host` prop) are the model. Host-only screens (`doctor-feed`, `doctor-school`, `academy-invest`, …) keep their host prefix.
 2. **Tokens only from the design system.** Colour, type, spacing, radii and shadows come only from «Doctor.School Design System» (published from `@ds/design-system`); `ds-foundation.dc.html` shows the visual language and is not a token source. No canvas defines or redefines a token value; a canvas that does is a vendoring defect, not a design decision.
 3. **Superseded and decision canvases move to `design-source/archive/`** in the PR that vendors the successor or records the decision. The `design-source/README.md` «Files» tables list canon only.
 4. **Vendoring writes the registry row.** The PR that vendors a canvas names in `apps/docs/content/specs/product/two-site-ia/capability-ownership.md` the **feature package** (not the host) that will build it; the registry row and the canvas tables stay in sync.
 5. **Draw once.** When a doctor screen equals an Academy screen, the drawing adds the host prop to `<canon>.dc.html` — never a separate doctor version. The same applies in the other direction: `auth.dc.html` (#2080) received the `host` prop and the doctor-only blocks; the doctor re-cut went to `archive/`.
 
-Canvas naming (title = vendored file name, group prefixes `ds-*` / no prefix + `host` / `unit-*` / `doctor-*` / `academy-*` / `archive-*`) and the pending consolidation sets: [`design-source/README.md`](../../../../../design-source/README.md) → «Naming convention», «Pending consolidation».
+Canvas naming (board file path = vendored file name, group prefixes `ds-*` / no prefix + `host` / `unit-*` / `doctor-*` / `academy-*` / `archive-*`) and the pending consolidation sets: [`design-source/README.md`](../../../../../design-source/README.md) → «Naming convention», «Pending consolidation».
 
 ## Reuse units
 
 Change in one place, apply everywhere. If a drawing shows one of these things, it shows **that** unit from the named canvas, inserted as is. The brief never re-describes its anatomy and the drawing never makes "something similar": the brief names the canvas file and states **only what differs** (facet set, content, state). "Rebuild", "inspired by", "similar to" for an existing unit are banned words. **A canvas never creates a new primitive.** `@ds/design-system` is the source of truth for components: a primitive a screen needs is built in the design system first, as its own task, and only then appears on a canvas (ADR-0013, ADR-0014 §4). Build screens from existing elements; a new value or element is a deliberate exception named in words in the brief and in the hand-over.
 
-| Unit                               | Canvas file                                                                         | How it is used                                                                                                                                        |
-| ---------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shell (header, footer, theme)      | `ds-shell.dc.html`                                                                  | As is, prop `host`; the screen wraps its content in it and draws no header/footer of its own.                                                         |
-| Visual language                    | `ds-foundation.dc.html`                                                             | Shows colour, type, spacing, radii, shadows and grid as drawn from the design-system tokens; not a token source, no value is invented.                |
-| Event card                         | `unit-event-card.dc.html`                                                           | As is, both storefronts; «идёт сейчас / запланировано / вы записаны / прошедшее» are states of the unit, not new cards.                               |
-| Events feed by day                 | `events-feed.dc.html`                                                               | As is, prop `host`; the screen sets only content and filters, never the rhythm or geometry of the feed.                                               |
-| Month / week calendar              | `events-feed.dc.html` (`view` `месяц`)                                              | The `view` switch of the one feed page; the compact month in the left column is the same calendar, not a second one.                                  |
-| Facet panel                        | `unit-events-filter.dc.html`                                                        | Panel geometry as is; only the **set** of facets differs per host.                                                                                    |
-| Event page                         | `event-page.dc.html`                                                                | One for both storefronts, and the past event with its recording; differs by storefront header and by the `format` switch (online / offline / hybrid). |
-| Past event and recording           | `event-page.dc.html` (`phase` «прошло», `recording` switch)                         | As is: recording, editing states, guest sign-in gate.                                                                                                 |
-| Live room and chat                 | `unit-room-frame.dc.html` + `unit-chat-column.dc.html` (composed by `room.dc.html`) | One for both storefronts, never redrawn.                                                                                                              |
-| Sign-in / registration             | `auth.dc.html`                                                                      | As is, prop `host`; differs only by return point and the content of the split's right half.                                                           |
-| Error page (refusal, not found, …) | `sign-in-refusal.dc.html`                                                           | As is, prop `host`; a new error or absence case is a new state with its own copy here, never a new page or canvas (owner 2026-11-05, #2478).          |
-| Profile and «Мои события»          | `account-profile.dc.html`, `account-my-events.dc.html`                              | As is; the doctor storefront reuses them as the base of its account.                                                                                  |
-| Expert card / project card         | `unit-expert-card.dc.html`, `unit-project-card.dc.html`                             | As is, no edits.                                                                                                                                      |
-| Doctor content card                | `unit-content-card.dc.html`                                                         | School, module and collections reuse it; never reinvented.                                                                                            |
-| Points badge (Pul · Bre · Con)     | `doctor-lesson.dc.html`                                                             | Three values with a caption and an entry to the accrual history; repeated in the signed-in header and on the module.                                  |
-| Offline participant ticket / QR    | `event-page.dc.html`                                                                | The same ticket in «Мои события»; states «действителен / использован / отменён».                                                                      |
-| Verification status row            | `doctor-cabinet.dc.html`                                                            | Repeated as a hint wherever verification is required (certificate, НМО).                                                                              |
-| Organisation leaderboard row       | `academy-partners.dc.html`                                                          | The partner page and the investor cabinet take it as is; only the row content differs.                                                                |
-| Document link row                  | `doctor-docs.dc.html`                                                               | Title, one-line note, revision date, «обновлено» / «готовится» marks; the Academy documents index and the community page take it as is.               |
+| Unit                               | Canvas file                                                                         | How it is used                                                                                                                                       |
+| ---------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shell (header, footer, theme)      | `ds-shell.dc.html`                                                                  | As is, prop `host`; the screen wraps its content in it and draws no header/footer of its own.                                                        |
+| Visual language                    | `ds-foundation.dc.html`                                                             | Shows colour, type, spacing, radii, shadows and grid as drawn from the design-system tokens; not a token source, no value is invented.               |
+| Event card                         | `unit-event-card.dc.html`                                                           | As is, both storefronts; «идёт сейчас / запланировано / вы записаны / прошедшее» are states of the unit, not new cards.                              |
+| Events feed by day                 | `events-feed.dc.html`                                                               | As is, prop `host`; the screen sets only content and filters, never the rhythm or geometry of the feed.                                              |
+| Month / week calendar              | `events-feed.dc.html` (`view` `месяц`)                                              | The `view` tweak of the one feed page; the compact month in the left column is the same calendar, not a second one.                                  |
+| Facet panel                        | `unit-events-filter.dc.html`                                                        | Panel geometry as is; only the **set** of facets differs per host.                                                                                   |
+| Event page                         | `event-page.dc.html`                                                                | One for both storefronts, and the past event with its recording; differs by storefront header and by the `format` tweak (online / offline / hybrid). |
+| Past event and recording           | `event-page.dc.html` (`phase` «прошло», `recording` tweak)                          | As is: recording, editing states, guest sign-in gate.                                                                                                |
+| Live room and chat                 | `unit-room-frame.dc.html` + `unit-chat-column.dc.html` (composed by `room.dc.html`) | One for both storefronts, never redrawn.                                                                                                             |
+| Sign-in / registration             | `auth.dc.html`                                                                      | As is, prop `host`; differs only by return point and the content of the split's right half.                                                          |
+| Error page (refusal, not found, …) | `sign-in-refusal.dc.html`                                                           | As is, prop `host`; a new error or absence case is a new state with its own copy here, never a new page or canvas (owner 2026-11-05, #2478).         |
+| Profile and «Мои события»          | `account-profile.dc.html`, `account-my-events.dc.html`                              | As is; the doctor storefront reuses them as the base of its account.                                                                                 |
+| Expert card / project card         | `unit-expert-card.dc.html`, `unit-project-card.dc.html`                             | As is, no edits.                                                                                                                                     |
+| Doctor content card                | `unit-content-card.dc.html`                                                         | School, module and collections reuse it; never reinvented.                                                                                           |
+| Points badge (Pul · Bre · Con)     | `doctor-lesson.dc.html`                                                             | Three values with a caption and an entry to the accrual history; repeated in the signed-in header and on the module.                                 |
+| Offline participant ticket / QR    | `event-page.dc.html`                                                                | The same ticket in «Мои события»; states «действителен / использован / отменён».                                                                     |
+| Verification status row            | `doctor-cabinet.dc.html`                                                            | Repeated as a hint wherever verification is required (certificate, НМО).                                                                             |
+| Organisation leaderboard row       | `academy-partners.dc.html`                                                          | The partner page and the investor cabinet take it as is; only the row content differs.                                                               |
+| Document link row                  | `doctor-docs.dc.html`                                                               | Title, one-line note, revision date, «обновлено» / «готовится» marks; the Academy documents index and the community page take it as is.              |
 
 A new unit has one owner canvas — the one where it is the main subject and its anatomy is complete; any other canvas imports it. Two definitions of one unit cannot exist.
 
@@ -95,12 +110,12 @@ A new unit has one owner canvas — the one where it is the main subject and its
 
 Before drawing, the lead writes its brief in **English**, in exactly these sections and this order. Fill every section; delete nothing. The brief is the lead's own working contract for the drawing; it is never handed to the owner to draw from.
 
-One canvas renders **one page** (owner 2026-10-05, #2562). The page is responsive to the preview width — the desktop layout from 1024 px up, the mobile layout below — and every variation is a toolbar switch on the canvas, never a separate drawing: the canon canvases already work this way (`host`, `dark`, `state`, `signedIn`, `screen` props). A `width` switch, where a canvas has one, only forces the preview width («авто | десктоп | мобильный»); it never adds fixed frames. Artboard grids and frame matrices (breakpoint × theme × state) are not drawn.
+One canvas renders **one page** (owner 2026-10-05, #2562). The page is responsive to the preview width — the desktop layout from 1024 px up, the mobile layout below — and every variation is a `data-props` tweak, never a separate artboard: the canon canvases already work this way (`host`, `dark`, `state`, `signedIn`, `screen` props). Artboard grids and frame matrices (breakpoint × theme × state) are not drawn.
 
 ```text
 Goal
 <Edit | Create> <canon>.dc.html — <one sentence: what the page must add or change>.
-One responsive page: desktop layout from 1024 px up, mobile layout below; every variation is a toolbar switch.
+One responsive page: desktop layout from 1024 px up, mobile layout below; every variation is a data-props tweak.
 
 Audience
 <who uses this screen, in one or two sentences; what they came to do>.
@@ -113,12 +128,12 @@ Content and host differences
 <blocks top to bottom with the Russian UI strings quoted verbatim, e.g. heading «Мои заявки на Конгресс»;
 then what changes per host value>.
 
-Switches
+Tweaks
 - host: <values, default first, or "single host: <host>">
 - signedIn: <guest | signed-in, default first>
 - dark: <off | on>
 - state: <обычное | загрузка | пусто | ошибка | …>
-- <screen-specific switch, e.g. tense / view / timezone / field state>: <values, default first>
+- <screen-specific tweak, e.g. tense / view / timezone / field state>: <values, default first>
 - <open fork, if any>: <option A | option B>
 
 Interactions
@@ -128,9 +143,10 @@ Interactions
 Rules the template encodes:
 
 - **One page, responsive.** The lead builds one page that reflows with the preview width; no fixed 1440 / 390 frames, no side-by-side copies.
-- **Every variation is a switch.** Host, signed-in, theme (`dark`), data `state` and screen-specific variations (tense, view, timezone, form-field state…) are toolbar switches, default value first. The state checklist lives as switch values: at least empty, loading, error and guest vs signed-in where the screen has them, and form fields «пусто / заполнено / ошибка / отправлено».
+- **No designer control in the markup.** A fixed panel, pill strip or host tabs drawn into the mockup, or a choice kept in `localStorage`, is banned — the `canvas-provenance` guard refuses it at vendoring. Product UI a site user clicks (tabs, sheets, a sticky CTA) stays.
+- **Every variation is a tweak.** Host, signed-in, theme (`dark`), data `state` and screen-specific variations (tense, view, timezone, form-field state…) are `data-props` tweaks in the artboard's Tweaks panel, default value first. The state checklist lives as tweak values: at least empty, loading, error and guest vs signed-in where the screen has them, and form fields «пусто / заполнено / ошибка / отправлено».
 - **Interactions work on the page.** Hover and focus, sheets, tabs and links between views are live on the page, not drawn as frozen copies.
-- **Open forks are switches.** A fork the owner has not decided is a switch whose values are the options («option A | B»); a decided fork has no switch — name the decision and its date. Open questions go into the hand-over, never onto the canvas.
+- **Open forks are tweaks.** A fork the owner has not decided is a tweak whose values are the options («option A | B»); a decided fork has no tweak — name the decision and its date. Open questions go into the hand-over, never onto the canvas.
 
 **Do not put into a brief:**
 
@@ -139,28 +155,27 @@ Rules the template encodes:
 - Russian prose outside quoted UI copy;
 - options for a decision the owner has already made — name the decision and its date instead;
 - the anatomy of a reuse unit — name its canvas file and the delta;
-- breakpoint or theme matrices, artboard naming or frame grids — one responsive page with switches replaces them.
+- breakpoint or theme matrices, artboard naming or frame grids — one responsive page with tweaks replaces them.
 
 ## Drawing and hand-over
 
-1. **Draw.** `Artifact read` the owner's working board, follow the Design type's instructions it carries, edit the artboard from the brief, and publish with the Artifact tool to the same url, keeping every rule above.
-2. **Check every switch value.** Before handing over, run `renderVals` across all switch values: no render error, every binding resolves, every handler fires; a failing canvas is fixed first.
-3. **Hand over.** One comment on the drawing Issue, sent to the owner in chat as well: the artboard link and version, what was added, the `renderVals` result, the lead's UX-mechanics decisions, and one line per owner pick — each open-fork switch with its values, then «вид годится». The owner's answer is the Stage-A pick; a change the owner asks for is redrawn by the lead and handed over again. A picked option becomes the canvas default and its fork switch is removed; then **Promote** and **Vendor** (**After the drawing**).
+1. **Draw.** Edit the artboard on its section's page of the board from the brief, keeping every rule above.
+2. **Check every tweak value.** Before handing over, run `renderVals` across all tweak values: no render error, every binding resolves, every handler fires; a failing canvas is fixed first.
+3. **Hand over.** One comment on the drawing Issue, sent to the owner in chat as well: the link `<board url>#artboard-<file>` (or `#page-<id>` for a whole section) and the version, what was added, the `renderVals` result, the lead's UX-mechanics decisions, and the tweak list — one line per open-fork tweak with its values, then «вид годится». The owner's answer is the Stage-A pick; a change the owner asks for is redrawn by the lead and handed over again. A picked option becomes the tweak default and the fork tweak is removed; then **Vendor** (**After the drawing**).
 
 ## Provenance
 
 The brief and the hand-over live on the drawing Issue. Neither is committed as a repository file — the canvas is the artifact; a brief has no consumer after the drawing exists. Specs and READMEs cite the vendored canvas, never a brief.
 
-Owner-facing framing: say who does what («я нарисовал канвас; выберите вариант переключателем»), never a bare tool verb.
+Owner-facing framing: say who does what («я нарисовал канвас; выберите вариант в панели Tweaks»), never a bare tool verb.
 
 ## After the drawing
 
-- **Promote:** the canvases artifact is the only vendoring source. After the pick, when the working board is another artifact, `Artifact read` the picked artboard file there and publish those saved bytes, never retyped, as `project/<file>` on the canvases artifact (a `files` copy from another artifact cannot carry HTML). On the canvases artifact itself Promote is a no-op.
-- **Vendor:** pull the exact bytes with an `Artifact read` of `project/<file>` on the canvases artifact, then `pnpm design:vendor <saved file> --remote project/<file>` in a design-source-only PR; recipe, drift check and convergence duty: [`design-source/README.md`](../../../../../design-source/README.md) → «Provenance & how to refresh»; canvas-source rules: [`canvas-source.md`](../build-ui-from-design-system/canvas-source.md). Canon rules 3–4 apply in the same PR.
+- **Vendor:** the board is the only vendoring source. Pull the exact bytes with an `Artifact read` of `project/<file>` on the board, then `pnpm design:vendor <saved file> --remote project/<file>` in a design-source-only PR; recipe, drift check and convergence duty: [`design-source/README.md`](../../../../../design-source/README.md) → «Provenance & how to refresh»; canvas-source rules: [`canvas-source.md`](../build-ui-from-design-system/canvas-source.md). Canon rules 3–4 apply in the same PR.
 - **Canvas = decision.** The canvas default is the decision; the date of the owner's pick is the approval date. A conflict between canvas and spec is resolved by a redraw and re-vendor, never by code divergence.
 - **Parity is driven, not screenshotted:** a real Playwright run drives the UI against the vendored canvas — [`parity-evidence.md`](../build-ui-from-design-system/parity-evidence.md).
 
 ## Related skills
 
 - [../build-ui-from-design-system/SKILL.md](../build-ui-from-design-system/SKILL.md) — the delivery-side gate (Stage A/B, canvas source, parity).
-- [../author-design-mockup/SKILL.md](../author-design-mockup/SKILL.md) — the discovery-time screen-composition procedure that uses this skill for every Claude Design step.
+- [../author-design-mockup/SKILL.md](../author-design-mockup/SKILL.md) — the discovery-time screen-composition procedure that uses this skill for every board step.

@@ -306,28 +306,12 @@
     </section>
   </main>
   </dc-import>
-
-  <!-- Переключатель композиции и состояний -->
-  <details open="{{ panelOpen }}" style="position:fixed;bottom:16px;left:16px;z-index:50;background:{{ surface }};border:2px solid {{ border }};box-shadow:4px 4px 0 {{ shadow }}">
-    <summary style="list-style:none;cursor:pointer;padding:10px 14px;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{ ink }}">Варианты и состояния</summary>
-    <div style="padding:2px 12px 12px;display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;max-width:360px">
-      <sc-for list="{{ ctrlGroups }}" as="g" hint-placeholder-count="9">
-        <div>
-          <div style="font-size:9.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{ inkFaint }};margin-bottom:6px">{{ g.label }}</div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap">
-            <sc-for list="{{ g.btns }}" as="vb" hint-placeholder-count="3"><button onClick="{{ vb.onClick }}" title="{{ vb.title }}" style="{{ vb.style }}">{{ vb.label }}</button></sc-for>
-          </div>
-        </div>
-      </sc-for>
-    </div>
-  </details>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;partner&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;],&quot;default&quot;:&quot;b&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Композиция&quot;},&quot;team&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;before&quot;,&quot;after&quot;],&quot;default&quot;:&quot;before&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Композиция&quot;},&quot;results&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Композиция&quot;},&quot;dashboard&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Композиция&quot;},&quot;status&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;active&quot;,&quot;recruiting&quot;,&quot;plan&quot;],&quot;default&quot;:&quot;active&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;investor&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;wide&quot;,&quot;square&quot;,&quot;name&quot;,&quot;empty&quot;],&quot;default&quot;:&quot;wide&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;screen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;norm&quot;,&quot;loading&quot;,&quot;error&quot;],&quot;default&quot;:&quot;norm&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;целиком&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Объём&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;partner&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;],&quot;default&quot;:&quot;b&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;team&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;before&quot;,&quot;after&quot;],&quot;default&quot;:&quot;before&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;results&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;dashboard&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;status&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;active&quot;,&quot;recruiting&quot;,&quot;plan&quot;],&quot;default&quot;:&quot;active&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;investor&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;wide&quot;,&quot;square&quot;,&quot;name&quot;,&quot;empty&quot;],&quot;default&quot;:&quot;wide&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;screen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;norm&quot;,&quot;loading&quot;,&quot;error&quot;],&quot;default&quot;:&quot;norm&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;целиком&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Витрина&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
-    isMobile: false, partnerV: null, teamV: null, resV: null, dashV: null, statusV: null, invV: null, scrV: null, authV: null, scopeV: null, dashOpen: false
+    darkS: null, isMobile: false, retriedFrom: null, dashOpen: false
   };
   componentDidMount() {
     this.mq = window.matchMedia('(max-width: 900px)');
@@ -336,7 +320,7 @@ class Component extends DCLogic {
     this.mq.addEventListener ? this.mq.addEventListener('change', this.upd) : this.mq.addListener(this.upd);
   }
   renderVals() {
-    const d = this.state.dark, m = this.state.isMobile, p = this.props, s = this.state;
+    const p = this.props, s = this.state, d = s.darkS ?? !!(p.dark ?? false), m = s.isMobile;
     const ink = d ? '#fff' : 'oklch(.21 .02 250)';
     const inkMuted = d ? 'rgba(255,255,255,.62)' : 'oklch(.45 .014 250)';
     const inkFaint = d ? 'rgba(255,255,255,.5)' : 'oklch(.556 .012 250)';
@@ -351,15 +335,16 @@ class Component extends DCLogic {
     const tintInk = d ? '#6BB1F7' : '#114D9E';
     const ruleFaint = d ? 'rgba(255,255,255,.2)' : 'oklch(.9 .012 250)';
 
-    const pv = s.partnerV || p.partner || 'b';
-    const tv = s.teamV || p.team || 'before';
-    const rv = s.resV || p.results || 'a';
-    const dv = s.dashV || p.dashboard || 'a';
-    const st = s.statusV || p.status || 'active';
-    const iv = s.invV || p.investor || 'wide';
-    const scr = s.scrV || p.screen || 'norm';
-    const logged = s.authV != null ? s.authV === 'in' : !!p.loggedIn;
-    const full = (s.scopeV || p.scope || 'срез 1') === 'целиком';
+    const pv = p.partner ?? 'b';
+    const tv = p.team ?? 'before';
+    const rv = p.results ?? 'a';
+    const dv = p.dashboard ?? 'a';
+    const st = p.status ?? 'active';
+    const iv = p.investor ?? 'wide';
+    const scrP = p.screen ?? 'norm';
+    const scr = s.retriedFrom === scrP ? 'norm' : scrP;
+    const logged = !!(p.loggedIn ?? false);
+    const full = (p.scope ?? 'срез 1') === 'целиком';
 
     const recruiting = st === 'recruiting';
     const statusBadge = { active: 'проект идёт', recruiting: 'набор экспертов', plan: 'в плане' }[st];
@@ -407,22 +392,6 @@ class Component extends DCLogic {
       : 'background:' + surface + ';border:2px solid ' + border + ';padding:20px;display:flex;flex-direction:column';
     const dashTiles = tiles.map(t => Object.assign({}, t, { wrap: tileWrap }));
 
-    const varBtn = (active, wide) => 'font:inherit;font-size:11px;font-weight:800;' + (wide ? 'padding:0 9px;height:30px' : 'width:30px;height:30px') + ';cursor:pointer;border:2px solid ' + (active ? btnBg : border) + ';color:' + (active ? btnFg : ink) + ';background:' + (active ? btnBg : 'transparent');
-    const G = (label, btns) => ({ label, btns });
-    const B = (label, title, active, onClick, wide) => ({ label, title, onClick, style: varBtn(active, wide !== false) });
-    const set = (k, v) => () => this.setState({ [k]: v, dashOpen: false });
-    const ctrlGroups = [
-      G('Объём', [B('срез 1', 'Срез 1: без ID проекта, команды, закулисья и дашборда', !full, set('scopeV', 'срез 1')), B('целиком', 'Целевая страница целиком', full, set('scopeV', 'целиком'))]),
-      G('Результаты', [B('А', 'Сетка равных карточек с бейджем типа', rv === 'a', set('resV', 'a'), false), B('Б', 'Группировка по типам', rv === 'b', set('resV', 'b'), false), B('В', 'Главный результат крупно + строки', rv === 'v', set('resV', 'v'), false)]),
-      G('Дашборд', [B('А', 'Весь дашборд публично', dv === 'a', set('dashV', 'a'), false), B('Б', 'Деньги — после входа', dv === 'b', set('dashV', 'b'), false), B('В', 'Главные цифры + раскрытие', dv === 'v', set('dashV', 'v'), false)]),
-      G('Статус', [B('идёт', 'Проект идёт', st === 'active', set('statusV', 'active')), B('набор', 'Набор экспертов', st === 'recruiting', set('statusV', 'recruiting')), B('план', 'Проект в плане', st === 'plan', set('statusV', 'plan'))]),
-      G('Инвестор', [B('лого', 'Широкий логотип', iv === 'wide', set('invV', 'wide')), B('кв.', 'Квадратный логотип', iv === 'square', set('invV', 'square')), B('текст', 'Логотип не разрешён — название текстом', iv === 'name', set('invV', 'name')), B('нет', 'Проект без инвестора', iv === 'empty', set('invV', 'empty'))]),
-      G('Партнёр', [B('А', 'Плашка в шапке', pv === 'a', set('partnerV', 'a'), false), B('Б', 'Отдельный блок', pv === 'b', set('partnerV', 'b'), false)]),
-      G('Команда', [B('до', 'Ряд блоков до результатов', tv === 'before', set('teamV', 'before')), B('после', 'Ряд блоков после результатов', tv === 'after', set('teamV', 'after'))]),
-      G('Экран', [B('норма', 'Обычная загрузка', scr === 'norm', set('scrV', 'norm')), B('скелет', 'Загрузка блоков', scr === 'loading', set('scrV', 'loading')), B('ошибка', 'Ошибка загрузки блока', scr === 'error', set('scrV', 'error'))]),
-      G('Шапка', [B('гость', 'Гость: Войти / Регистрация', !logged, set('authV', 'out')), B('вошёл', 'Вошедший: Кабинет', logged, set('authV', 'in'))])
-    ];
-
     const rowFirst = recruiting || tv === 'before';
     return {
       dark: d, isMobile: m, isDesktop: !m,
@@ -453,20 +422,19 @@ class Component extends DCLogic {
       resCards, resGroups, resRows,
       resGridWrap: m ? 'display:flex;flex-direction:column;gap:16px' : 'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px',
       skel4: [1, 2, 3, 4], skel6: [1, 2, 3, 4, 5, 6],
-      retryLoad: () => this.setState({ scrV: 'norm' }),
+      retryLoad: () => this.setState({ retriedFrom: scrP }),
       invFilled: iv !== 'empty', invEmpty: iv === 'empty',
       invWide: iv === 'wide', invSquare: iv === 'square', invName: iv === 'name',
       dashLoading: loading, dashShown: !loading,
       dashTiles, dashMoreBtn, dashMoreLabel,
       dashWrap: m ? 'display:flex;flex-direction:column;border-top:2px solid ' + border : 'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px',
       toggleDashMore: () => this.setState(x => ({ dashOpen: !x.dashOpen })),
-      ctrlGroups, panelOpen: !m,
       pageBg: d ? 'oklch(.16 .02 250)' : '#fff',
       headerShadow: d ? 'oklch(.16 .02 250)' : '#0D3A77',
       surface, ink, inkMuted, inkFaint, border, shadow, shadowSm, accent, btnBg, btnFg, tint, tintInk, ruleFaint,
       tintSoft: d ? 'rgba(107,177,247,.08)' : 'rgba(211,232,253,.35)',
       dashedBorder: d ? 'rgba(255,255,255,.35)' : 'oklch(.8 .01 250)',
-      toggleTheme: () => this.setState(x => { const dark = !x.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkS: !d }),
       themeIcon: d ? '☀' : '☾',
       footLogoEl: React.createElement('img', { src: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg', alt: 'Doctor.School', style: { height: '22px', display: 'block' } }),
       giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)'

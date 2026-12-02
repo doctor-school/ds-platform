@@ -101,7 +101,8 @@ export const CANVAS_NOT_ON_BASE =
 function withoutStatesBlock(text: string): string | null {
   const b = text.indexOf(STATES_BEGIN);
   const e = text.indexOf(STATES_END);
-  if (b === -1 || e < b || text.indexOf(STATES_BEGIN, b + 1) !== -1) return null;
+  if (b === -1 || e < b || text.indexOf(STATES_BEGIN, b + 1) !== -1)
+    return null;
   if (text.indexOf(STATES_END, e + 1) !== -1) return null;
   return text.slice(0, b) + text.slice(e);
 }
@@ -498,7 +499,7 @@ export async function runUiParityGuard(): Promise<void> {
       coEditCanvases
         .map(
           (file) =>
-            `canvas co-edit: ${file} is a vendored canvas; canvas changes happen in the canvases artifact → an Artifact read → a design-source-only vendoring PR (AGENTS.md §6, #2389). Split this PR.`,
+            `canvas co-edit: ${file} is a vendored canvas; canvas changes happen on the Design board → an Artifact read → a design-source-only vendoring PR (AGENTS.md §6, #2389). Split this PR.`,
         )
         .join("\n"),
     );

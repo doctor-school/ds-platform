@@ -202,23 +202,9 @@
     </section>
   </main>
   </dc-import>
-
-  <!-- Панель развилок и состояний (для владельца) -->
-  <div style="position:fixed;bottom:var(--space-4);left:var(--space-4);z-index:50;background:{{ surface }};border:var(--border-width-2) solid {{ border }};box-shadow:var(--shadow-md);padding:var(--space-2-5) var(--space-3) var(--space-3);display:grid;grid-template-columns:max-content auto;align-items:center;gap:var(--space-2)">
-    <sc-for list="{{ panelRows }}" as="row" hint-placeholder-count="5">
-      <div style="display:contents">
-        <span style="font-size:var(--font-size-2xs);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:{{ inkFaint }}">{{ row.label }}</span>
-        <span style="display:flex;gap:var(--space-1-5)">
-          <sc-for list="{{ row.btns }}" as="pb" hint-placeholder-count="3">
-            <button onClick="{{ pb.onClick }}" title="{{ pb.title }}" style="{{ pb.style }}">{{ pb.label }}</button>
-          </sc-for>
-        </span>
-      </div>
-    </sc-for>
-  </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;data&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;norm&quot;,&quot;load&quot;,&quot;empty&quot;,&quot;err&quot;],&quot;default&quot;:&quot;norm&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;все источники&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;railPosition&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;start&quot;,&quot;scrolled&quot;],&quot;default&quot;:&quot;start&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;goal&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;nav&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;goal&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;nav&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;все источники&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;railPosition&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;start&quot;,&quot;scrolled&quot;],&quot;default&quot;:&quot;start&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;data&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;norm&quot;,&quot;load&quot;,&quot;empty&quot;,&quot;err&quot;],&quot;default&quot;:&quot;norm&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;}}">
 const FEED_OWN = [
   { d: 1028, date: '28 октября', source: 'колонка', media: 'картинка', author: 'Страхов М. А.', title: 'Ортобиология в России: чего не хватает практике' },
   { d: 1027, date: '27 октября', source: 'академия', media: 'нет', title: 'Открыт набор центров в исследование эффективности PRP' },
@@ -254,15 +240,15 @@ const FEED_NET = [
 const FEED_FIRST = 12, FEED_PAGE = 8;
 class Component extends DCLogic {
   state = {
-    dark: this.props.dark != null ? !!this.props.dark : (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
+    dark: null,
     isMobile: false,
-    goal: null, nav: null, data: null, auth: null, scope: null, railPos: null,
+    retried: false,
     count: FEED_FIRST, loadingMore: false, dragging: false, atStart: true, atEnd: false, liveMsg: '', feedMobile: false
   };
   railRef = React.createRef();
-  scopeV() { return this.state.scope || this.props.scope || 'срез 1'; }
-  railPosV() { return this.state.railPos || this.props.railPosition || 'start'; }
-  dataV() { return this.state.data || this.props.data || 'norm'; }
+  scopeV() { return this.props.scope ?? 'срез 1'; }
+  railPosV() { return this.props.railPosition ?? 'start'; }
+  dataV() { const v = this.props.data ?? 'norm'; return v === 'err' && this.state.retried ? 'norm' : v; }
   feedAll() {
     const k = this.scopeV();
     if (this._fk !== k) { this._fk = k; this._fa = (k === 'все источники' ? FEED_OWN.concat(FEED_NET) : FEED_OWN.slice()).sort((a, b) => b.d - a.d); }
@@ -357,7 +343,7 @@ class Component extends DCLogic {
     this.componentDidUpdate();
   }
   renderVals() {
-    const d = this.state.dark, m = this.state.isMobile, p = this.props;
+    const p = this.props, d = this.state.dark ?? !!(p.dark ?? false), m = this.state.isMobile;
     const ink = 'var(--color-foreground)';
     const inkMuted = 'var(--color-muted-foreground)';
     const inkFaint = 'var(--color-faint)';
@@ -372,10 +358,10 @@ class Component extends DCLogic {
     const tint = 'var(--color-tint)';
     const tintInk = 'var(--color-primary-action)';
 
-    const goal = this.state.goal || p.goal || 'a';
-        const navV = this.state.nav || p.nav || 'a';
+    const goal = p.goal ?? 'a';
+        const navV = p.nav ?? 'a';
     const dataV = this.dataV();
-    const loggedIn = this.state.auth ? this.state.auth === 'in' : !!p.loggedIn;
+    const loggedIn = !!(p.loggedIn ?? false);
 
     const navSets = {
       a: [['Эфиры', 'events-feed.dc.html'], ['Проекты', 'academy-projects.dc.html'], ['Эксперты', 'academy-experts.dc.html']],
@@ -405,27 +391,6 @@ class Component extends DCLogic {
     const solidPanel = 'background:' + surface + ';' + (m ? 'border:0;box-shadow:none;background:' + tint + ';' : 'border:var(--border-width-2) solid ' + border + ';box-shadow:var(--shadow-lg);');
     const tintPanel = 'background:' + tint + ';';
 
-    const row = (label, key, opts, cur) => ({
-      label,
-      btns: opts.map(o => {
-        const active = cur === o.k;
-        return {
-          label: o.l, title: o.t,
-          onClick: () => { if (key === 'dark') { try { localStorage.setItem('ds-theme', o.k ? 'dark' : 'light'); } catch (e) {} } this.setState({ [key]: o.k }); },
-          style: 'font:inherit;font-size:var(--font-size-xs);font-weight:var(--font-weight-extrabold);min-width:var(--space-8);height:var(--space-8);padding:0 var(--space-1-5);cursor:pointer;border:var(--border-width-2) solid ' + (active ? btnBg : border) + ';color:' + (active ? btnFg : ink) + ';background:' + (active ? btnBg : 'transparent')
-        };
-      })
-    });
-    const panelRows = [
-      row('Цель', 'goal', [{ k: 'a', l: 'А', t: 'Ряд «Миссия | Цель» под «Кто мы»' }, { k: 'b', l: 'Б', t: 'Цель широкой плашкой под героем' }, { k: 'v', l: 'В', t: 'Цель в синей шапке над героем' }], goal),
-      row('Навигация', 'nav', [{ k: 'a', l: 'А', t: 'Три пункта, как в канвасе' }, { k: 'b', l: 'Б', t: 'Пять пунктов' }, { k: 'v', l: 'В', t: 'Четыре пункта + кнопка «Инвесторам»' }], navV),
-      row('Данные', 'data', [{ k: 'norm', l: 'Д', t: 'Данные' }, { k: 'load', l: 'З', t: 'Загрузка' }, { k: 'empty', l: 'П', t: 'Пусто в эфирах и ленте' }, { k: 'err', l: 'О', t: 'Ошибка ленты' }], dataV),
-      row('Срез', 'scope', [{ k: 'срез 1', l: '1', t: 'Срез 1: только свои материалы — новости и колонки' }, { k: 'все источники', l: 'Все', t: 'Все источники: + Telegram, VK, RuTube, VK Видео, Дзен' }], this.scopeV()),
-      row('Лента', 'railPos', [{ k: 'start', l: 'Нач', t: 'Лента в начале' }, { k: 'scrolled', l: 'Прок', t: 'Лента прокручена: активна «←», подгружены более ранние' }], this.railPosV()),
-      row('Тема', 'dark', [{ k: false, l: 'Св', t: 'Светлая' }, { k: true, l: 'Тм', t: 'Тёмная' }], d),
-      row('Вход', 'auth', [{ k: 'guest', l: 'Г', t: 'Гость' }, { k: 'in', l: 'В', t: 'Вошедший' }], loggedIn ? 'in' : 'guest')
-    ];
-
     return {
       dark: d, isMobile: m, isDesktop: !m,
       loggedIn, guest: !loggedIn,
@@ -452,7 +417,7 @@ class Component extends DCLogic {
       railStyle: 'width:100%;max-width:100%;box-sizing:border-box;contain:inline-size;cursor:' + (this.state.dragging ? 'grabbing' : 'grab') + ';user-select:' + (this.state.dragging ? 'none' : 'auto') + ';' + (fm ? 'display:grid;grid-auto-flow:column;grid-template-rows:auto;' : 'display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);') + 'grid-auto-columns:' + slot + ';gap:' + gap + ';overflow-x:' + (loading ? 'hidden' : 'auto') + ';scroll-snap-type:' + (this.state.dragging ? 'none' : 'x mandatory') + ';scroll-padding-left:' + lp + ';padding:var(--space-1-5) ' + lp + ' var(--space-4);overscroll-behavior-x:contain;scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch',
       slotStyle: 'min-width:0;scroll-snap-align:start',
       liveMsg: this.state.liveMsg, themeClass: d ? 'dark' : 'light', theme: d ? 'dark' : 'light',
-      retry: () => this.setState({ data: 'norm' }),
+      retry: () => this.setState({ retried: true }),
       noSec: false,
       pageBg: 'var(--color-background)',
       headerShadow: d ? 'var(--color-background)' : 'var(--color-header-topbar)',
@@ -469,9 +434,8 @@ class Component extends DCLogic {
       personaRowStyle: m ? 'display:flex;flex-direction:column;gap:var(--space-4)' : 'display:grid;grid-template-columns:1fr 1fr;gap:clamp(var(--space-5),3vw,var(--space-7));align-items:stretch',
       expertPanelStyle: solidPanel + plaque + ';display:flex;flex-direction:column',
       investPanelStyle: 'background:var(--color-primary-surface);' + plaque + ';display:flex;flex-direction:column' + (m ? '' : ';border:var(--border-width-2) solid ' + border + ';box-shadow:6px 6px 0 ' + border),
-      toggleTheme: () => this.setState(s => { const dark = !s.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
-      themeIcon: d ? '☀' : '☾',
-      panelRows
+      toggleTheme: () => this.setState({ dark: !d }),
+      themeIcon: d ? '☀' : '☾'
     };
   }
 }

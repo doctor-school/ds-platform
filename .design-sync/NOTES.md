@@ -58,7 +58,7 @@ Target: «Doctor.School Design System», the Design System artifact `https://cla
 - The bundle CSS only contains utilities used by DS sources + previews; designs that use other Tailwind classes silently get nothing (documented in `conventions.md`).
 - Inter loads from fonts.googleapis.com at runtime (network-fetched asset).
 - The `Artifact` tool lives in the lead's session only. Split the run: a dispatched subagent runs steps 1–5 into a scratch folder and returns the file count, total size, the `not placed` token list and the render-check warnings; the lead runs step 6.
-- A re-sync updates only the design-system artifact. The canvases artifact (`https://claude.ai/artifact/LHpSoMqti9kRrhEbR9o2AQ`) keeps its own copy of the system under `project/_ds/<ds-slug>/`; it is refreshed separately, never assumed to follow this publish.
+- A re-sync updates only the design-system artifact. The Design board (`https://claude.ai/artifact/ES95BBrwtBLCDtEZAB3YES`) keeps its own installed copy of the system under `project/ds/dsdesignsystem/`; it is refreshed separately, never assumed to follow this publish.
 - Libraries: the bundle is React 19 (jsDelivr has no React 19 UMD build, and an unlisted `react` 18 would load from there), so React ships as `components/lib/react.js` (react-dom merged in; `react-dom.js` is the converter's marker file) and the index lists both as `{name, version, global, file}` with the versions of `packages/design-system/node_modules`. The frame loads them in order, then `bundle.js`; a preview that loads a library or the bundle itself breaks that preload, so the build strips those tags and refuses a preview that keeps one.
 
 ## Themes on the page

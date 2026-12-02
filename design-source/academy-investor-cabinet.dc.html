@@ -428,38 +428,25 @@
   </main>
   </dc-import>
 
-  <!-- Панель владельца -->
-  <div style="position:fixed;left:16px;bottom:16px;z-index:60;background:{{ surface }};border:2px solid {{ border }};box-shadow:5px 5px 0 {{ shadow }};padding:12px 14px;display:flex;flex-direction:column;gap:8px;max-width:360px">
-    <div style="font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:{{ inkFaint }}">a-cabinet · панель владельца</div>
-    <sc-for list="{{ panelRows }}" as="pr" hint-placeholder-count="6">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <span style="font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:{{ inkMuted }};width:70px;flex:none">{{ pr.label }}</span>
-        <sc-for list="{{ pr.btns }}" as="pb" hint-placeholder-count="3">
-          <button onClick="{{ pb.onClick }}" title="{{ pb.title }}" style="{{ pb.style }}">{{ pb.label }}</button>
-        </sc-for>
-      </div>
-    </sc-for>
-  </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;role&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;администратор&quot;,&quot;медпред&quot;],&quot;default&quot;:&quot;администратор&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;заполнен&quot;,&quot;пуст&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;заполнен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;plan&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;в графике&quot;,&quot;недобор&quot;,&quot;перевыполнение&quot;],&quot;default&quot;:&quot;недобор&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;audienceVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;,&quot;В&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;signalVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;,&quot;В&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;ledgerVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;audienceVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;,&quot;В&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;signalVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;,&quot;В&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;ledgerVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;role&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;администратор&quot;,&quot;медпред&quot;],&quot;default&quot;:&quot;администратор&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;заполнен&quot;,&quot;пуст&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;заполнен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;plan&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;в графике&quot;,&quot;недобор&quot;,&quot;перевыполнение&quot;],&quot;default&quot;:&quot;недобор&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: false, isMobile: false,
-    roleV: null, dataV: null, planV: null, audV: null, sigV: null, ledV: null,
+    darkV: null, isMobile: false,
+    dataV: null,
     openLedger: { p1: true }, objFilter: 'Все', sortKey: null, sortDir: 1,
     exportPrep: false, copyDone: false,
     res: 'closed', resTopic: '', resComment: '', resAttempt: false
   };
   componentDidMount() {
-    try { this.setState({ dark: localStorage.getItem('ds-theme') === 'dark' }); } catch (e) {}
     this.mq = window.matchMedia('(max-width: 900px)');
     this.onMq = () => this.setState({ isMobile: this.mq.matches });
     this.mq.addEventListener('change', this.onMq); this.onMq();
   }
   componentWillUnmount() { if (this.mq) this.mq.removeEventListener('change', this.onMq); }
   renderVals() {
-    const s = this.state, p = this.props, d = s.dark, m = s.isMobile;
+    const s = this.state, p = this.props, d = s.darkV ?? (p.dark ?? false), m = s.isMobile;
     const pageBg = d ? 'oklch(.16 .02 250)' : '#fff';
     const surface = d ? 'oklch(.21 .02 250)' : '#fff';
     const ink = d ? '#fff' : 'oklch(.21 .02 250)';
@@ -480,13 +467,13 @@ class Component extends DCLogic {
     const success = d ? '#4ADE80' : '#009959';
     const successTint = d ? '#0e2a1c' : '#e6f6ee';
 
-    // состояния и развилки (панель > пропсы)
-    const role = s.roleV != null ? s.roleV : (p.role || 'администратор');
-    const dataSt = s.dataV != null ? s.dataV : (p.dataState || 'заполнен');
-    const plan = s.planV != null ? s.planV : (p.plan || 'недобор');
-    const aud = s.audV != null ? s.audV : (p.audienceVariant || 'А');
-    const sig = s.sigV != null ? s.sigV : (p.signalVariant || 'А');
-    const led = s.ledV != null ? s.ledV : (p.ledgerVariant || 'А');
+    // состояния и развилки (пропсы; dataV — только «Повторить» в блоке аналитики)
+    const role = p.role ?? 'администратор';
+    const dataSt = s.dataV ?? (p.dataState ?? 'заполнен');
+    const plan = p.plan ?? 'недобор';
+    const aud = p.audienceVariant ?? 'А';
+    const sig = p.signalVariant ?? 'А';
+    const led = p.ledgerVariant ?? 'А';
     const isAdmin = role === 'администратор', isRep = !isAdmin;
     const stEmpty = dataSt === 'пуст', stLoading = dataSt === 'загрузка';
     const stReady = !stEmpty && !stLoading;
@@ -611,24 +598,12 @@ class Component extends DCLogic {
     const resErr = s.resAttempt && !s.resTopic.trim();
     const fieldStyle = (err) => 'display:block;width:100%;box-sizing:border-box;margin-top:6px;font:inherit;font-size:13px;padding:10px 12px;border:2px solid ' + (err ? danger : hairline) + ';background:' + (err ? dangerTint : surface) + ';color:' + ink + ';resize:vertical';
 
-    // панель владельца
-    const panelBtn = (active) => 'font:inherit;font-size:10.5px;font-weight:800;padding:0 8px;height:26px;cursor:pointer;border:2px solid ' + (active ? btnBg : border) + ';color:' + (active ? btnFg : ink) + ';background:' + (active ? btnBg : 'transparent');
-    const B = (label, title, active, patch) => ({ label, title, onClick: () => this.setState(patch), style: panelBtn(active) });
-    const panelRows = [
-      { label: 'Роль', btns: [B('админ', 'Администратор организации — видит всё', isAdmin, { roleV: 'администратор' }), B('медпред', 'Медпред — только свои врачи, без финансовых блоков (REQ-114)', isRep, { roleV: 'медпред' })] },
-      { label: 'Данные', btns: [B('заполн.', 'Кабинет с данными', dataSt === 'заполнен', { dataV: 'заполнен' }), B('пуст', 'Договор подписан, проект не стартовал', stEmpty, { dataV: 'пуст' }), B('загр.', 'Скелет таблицы и графиков', stLoading, { dataV: 'загрузка' }), B('ошибка', 'Блок аналитики упал — остальные живут', anError, { dataV: 'ошибка' })] },
-      { label: 'План', btns: [B('график', 'Внимание в графике', plan === 'в графике', { planV: 'в графике' }), B('недобор', 'Отставание от плана — Q-37', plan === 'недобор', { planV: 'недобор' }), B('сверх', 'Перевыполнение — доплата к выставлению (REQ-90)', plan === 'перевыполнение', { planV: 'перевыполнение' })] },
-      { label: 'Аудитория', btns: [B('А', 'Единая таблица со столбцом «объект» и фильтром', aud === 'А', { audV: 'А' }), B('Б', 'Вкладки по объектам — пересечение не видно', aud === 'Б', { audV: 'Б' }), B('В', 'Таблица + сводка уникальных врачей сверху', aud === 'В', { audV: 'В' })] },
-      { label: 'Сигнал', btns: [B('А', 'Нейтральная плашка недобора: факт + что делает команда', sig === 'А', { sigV: 'А' }), B('Б', 'Сигнал только команде — инвестор видит цифры без плана', sig === 'Б', { sigV: 'Б' }), B('В', 'Шкала план/факт как постоянный элемент', sig === 'В', { sigV: 'В' })] },
-      { label: 'Реестр', btns: [B('А', 'Полный реестр обязательств: кому и сколько', led === 'А', { ledV: 'А' }), B('Б', 'Сводка «внесено → фонд → начислено» без персональных обязательств', led === 'Б', { ledV: 'Б' })] }
-    ];
-
     return {
       isMobile: m, isDesktop: !m,
       pageBg, surface, ink, inkMuted, inkFaint, border, hairline, accent, btnBg, btnFg, shadow, shadowSm, tint, tintFg, sectionGray, danger, dangerTint, success, successTint,
       headerShadow: d ? 'oklch(.16 .02 250)' : '#0D3A77',
       themeIcon: d ? '☾' : '☀', dark: d,
-      toggleTheme: () => { const nd = !d; try { localStorage.setItem('ds-theme', nd ? 'dark' : 'light'); } catch (e) {} this.setState({ dark: nd }); },
+      toggleTheme: () => this.setState({ darkV: !d }),
       footLogoSrc: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg',
       roleLabel: isAdmin ? 'администратор организации' : 'медпред',
       isAdmin, isRep, stEmpty, stLoading, stReady, anError, anOk: !anError,
@@ -665,8 +640,7 @@ class Component extends DCLogic {
       resTopicChange: (e) => this.setState({ resTopic: e.target.value }),
       resCommentChange: (e) => this.setState({ resComment: e.target.value }),
       resTopicStyle: fieldStyle(resErr), resCommentStyle: fieldStyle(false),
-      submitRes: () => { if (!s.resTopic.trim()) { this.setState({ resAttempt: true }); return; } this.setState({ res: 'sent' }); },
-      panelRows
+      submitRes: () => { if (!s.resTopic.trim()) { this.setState({ resAttempt: true }); return; } this.setState({ res: 'sent' }); }
     };
   }
 }

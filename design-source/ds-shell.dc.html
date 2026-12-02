@@ -107,31 +107,13 @@
   </footer>
 </div>
 
-<!-- ═══ Панель развилок и артбордов (для владельца) ═══ -->
-<sc-if value="{{ showPanel }}" hint-placeholder-val="{{ true }}">
-  <div style="position:fixed;bottom:16px;left:16px;z-index:50;background:{{ surface }};border:2px solid {{ border }};box-shadow:4px 4px 0 {{ shadow }};padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;max-width:320px">
-    <div style="font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:{{ inkFaint }}">{{ artboardName }}</div>
-    <sc-for list="{{ panelRows }}" as="row" hint-placeholder-count="4">
-      <div style="display:flex;align-items:center;gap:8px">
-        <span style="width:76px;font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:{{ inkFaint }}">{{ row.label }}</span>
-        <span style="display:flex;gap:5px;flex-wrap:wrap">
-          <sc-for list="{{ row.btns }}" as="pb" hint-placeholder-count="2">
-            <button onClick="{{ pb.onClick }}" title="{{ pb.title }}" style="{{ pb.style }}">{{ pb.label }}</button>
-          </sc-for>
-        </span>
-      </div>
-    </sc-for>
-  </div>
-</sc-if>
-
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;host&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;doctor&quot;,&quot;academy&quot;],&quot;default&quot;:&quot;doctor&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Хост&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;embedded&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;host&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;doctor&quot;,&quot;academy&quot;],&quot;default&quot;:&quot;doctor&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Витрина&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;embedded&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;width&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;по окну&quot;,&quot;1440&quot;,&quot;390&quot;],&quot;default&quot;:&quot;по окну&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
     darkS: null,
-    lsDark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     viewportMobile: false,
-    hostS: null, authS: null, widthS: null, q: ''
+    q: ''
   };
   componentDidMount() {
     this.mq = window.matchMedia('(max-width: 900px)');
@@ -163,12 +145,13 @@ class Component extends DCLogic {
   renderVals() {
     const p = this.props, s = this.state;
     const embedded = !!p.embedded;
-    const d = embedded ? !!p.dark : (s.darkS === null ? (s.lsDark || !!p.dark) : s.darkS);
-    const setDark = v => { try { localStorage.setItem('ds-theme', v ? 'dark' : 'light'); } catch (e) {} this.setState({ darkS: v }); };
-    const host = s.hostS || p.host || 'doctor';
+    const d = embedded ? !!p.dark : (s.darkS === null ? !!(p.dark ?? false) : s.darkS);
+    const setDark = v => this.setState({ darkS: v });
+    const host = p.host ?? 'doctor';
     const academy = host === 'academy';
-    const loggedIn = s.authS ? s.authS === 'in' : !!p.loggedIn;
-    const m = s.widthS ? s.widthS === 'm' : (p.mobile != null ? !!p.mobile : s.viewportMobile);
+    const loggedIn = !!(p.loggedIn ?? false);
+    const width = p.width ?? 'по окну';
+    const m = width === '390' ? true : width === '1440' ? false : (p.mobile != null ? !!p.mobile : s.viewportMobile);
 
     const ink = d ? '#fff' : 'oklch(.21 .02 250)';
     const inkFaint = d ? 'rgba(255,255,255,.5)' : 'oklch(.556 .012 250)';
@@ -225,29 +208,7 @@ class Component extends DCLogic {
       { label: 'Контакты', href: h.contactsHref }
     ];
 
-    const row = (label, key, opts, cur) => ({
-      label,
-      btns: opts.map(o => {
-        const active = cur === o.k;
-        return {
-          label: o.l, title: o.t,
-          onClick: () => this.setState({ [key]: o.k }),
-          style: 'font:inherit;font-size:12px;font-weight:800;min-width:30px;height:30px;padding:0 8px;cursor:pointer;border:2px solid ' + (active ? btnBg : border) + ';color:' + (active ? btnFg : ink) + ';background:' + (active ? btnBg : 'transparent')
-        };
-      })
-    });
-    const panelRows = [
-      row('Хост', 'hostS', [{ k: 'doctor', l: 'Врач', t: 'doctor.school — витрина врача' }, { k: 'academy', l: 'Академия', t: 'academy.doctor.school' }], host),
-      row('Вход', 'authS', [{ k: 'guest', l: 'Г', t: 'Гость' }, { k: 'in', l: 'В', t: 'Вошедший' }], loggedIn ? 'in' : 'guest'),
-      row('Ширина', 'widthS', [{ k: 'd', l: '1440', t: 'Десктоп' }, { k: 'm', l: '390', t: 'Мобильный' }], s.widthS || (s.viewportMobile ? 'm' : 'd')),
-      { label: 'Тема', btns: [{
-        label: d ? '☀' : '☾', title: 'Светлая / тёмная',
-        onClick: () => setDark(!d),
-        style: 'font:inherit;font-size:13px;font-weight:800;min-width:30px;height:30px;padding:0 8px;cursor:pointer;border:2px solid ' + border + ';color:' + ink + ';background:transparent'
-      }] }
-    ];
-
-    const forcedMobile = s.widthS === 'm' && !s.viewportMobile;
+    const forcedMobile = width === '390' && !s.viewportMobile;
 
     return {
       isMobile: m, isDesktop: !m,
@@ -275,9 +236,7 @@ class Component extends DCLogic {
       frameStyle: embedded ? 'background:' + pageBg : 'background:' + pageBg + ';' + (forcedMobile
         ? 'width:390px;margin:0 auto;border:2px solid ' + border + ';box-shadow:6px 6px 0 ' + shadow + ';overflow:hidden'
         : 'min-height:100vh'),
-      showPanel: !embedded,
-      artboardName: 'ds-shell · host=' + host + ' · ' + (loggedIn ? 'вошедший' : 'гость') + ' · ' + (m ? '390' : '1440') + ' · ' + (d ? 'dark' : 'light'),
-      ink, inkFaint, surface, border, shadow, accent, btnBg, btnFg, sectionGray, panelRows
+      ink, inkFaint, surface, border, shadow, accent, btnBg, btnFg, sectionGray
     };
   }
 }

@@ -271,25 +271,12 @@
   </main>
   </dc-import>
 
-  <!-- Панель развилок и состояний (для владельца) -->
-  <div style="position:fixed;bottom:16px;left:16px;z-index:50;background:{{ surface }};border:2px solid {{ border }};box-shadow:4px 4px 0 {{ shadow }};padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px">
-    <sc-for list="{{ panelRows }}" as="row" hint-placeholder-count="5">
-      <div style="display:flex;align-items:center;gap:8px">
-        <span style="width:76px;font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:{{ inkFaint }}">{{ row.label }}</span>
-        <span style="display:flex;gap:5px;flex-wrap:wrap">
-          <sc-for list="{{ row.btns }}" as="pb" hint-placeholder-count="3">
-            <button onClick="{{ pb.onClick }}" title="{{ pb.title }}" style="{{ pb.style }}">{{ pb.label }}</button>
-          </sc-for>
-        </span>
-      </div>
-    </sc-for>
-  </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;заполнен&quot;,&quot;загрузка&quot;,&quot;нет данных реестра&quot;,&quot;три участника&quot;,&quot;ошибка блока&quot;],&quot;default&quot;:&quot;заполнен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;authState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;geometryVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — таблица-рейтинг&quot;,&quot;Б — карточки в сетке&quot;,&quot;В — подиум топ-3&quot;],&quot;default&quot;:&quot;А — таблица-рейтинг&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;firstNumber&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — доля внимания&quot;,&quot;Б — объём инвестиций&quot;,&quot;В — единый индекс&quot;],&quot;default&quot;:&quot;А — доля внимания&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;clinicsPlacement&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;отдельный раздел&quot;,&quot;общий список&quot;],&quot;default&quot;:&quot;отдельный раздел&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;geometryVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — таблица-рейтинг&quot;,&quot;Б — карточки в сетке&quot;,&quot;В — подиум топ-3&quot;],&quot;default&quot;:&quot;А — таблица-рейтинг&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;firstNumber&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — доля внимания&quot;,&quot;Б — объём инвестиций&quot;,&quot;В — единый индекс&quot;],&quot;default&quot;:&quot;А — доля внимания&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;clinicsPlacement&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;отдельный раздел&quot;,&quot;общий список&quot;],&quot;default&quot;:&quot;отдельный раздел&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;заполнен&quot;,&quot;загрузка&quot;,&quot;нет данных реестра&quot;,&quot;три участника&quot;,&quot;ошибка блока&quot;],&quot;default&quot;:&quot;заполнен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;authState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
+    darkV: null,
     isMobile: false, retried: false
   };
   componentDidMount() {
@@ -299,7 +286,7 @@ class Component extends DCLogic {
     this.mq.addEventListener ? this.mq.addEventListener('change', this.upd) : this.mq.addListener(this.upd);
   }
   renderVals() {
-    const s = this.state, p = this.props, d = s.dark, m = s.isMobile;
+    const s = this.state, p = this.props, d = s.darkV ?? (p.dark ?? false), m = s.isMobile;
     const pageBg = d ? 'oklch(.16 .02 250)' : '#fff';
     const surface = d ? 'oklch(.21 .02 250)' : '#fff';
     const ink = d ? '#fff' : 'oklch(.21 .02 250)';
@@ -319,13 +306,13 @@ class Component extends DCLogic {
     const danger = '#C81E1E';
     const dangerTint = d ? '#3a1414' : '#fdecec';
 
-    // ── состояния и развилки (панель > пропсы) ──
-    let ds = s.dataV || p.dataState || 'заполнен';
+    // ── состояния и развилки (пропсы) ──
+    let ds = p.dataState ?? 'заполнен';
     if (ds === 'ошибка блока' && s.retried) ds = 'заполнен';
-    const logged = s.authV != null ? s.authV === 'in' : (p.authState || 'гость') === 'вошёл';
-    const geo = (s.geoV0 || p.geometryVariant || 'А')[0];
-    const num = (s.numV0 || p.firstNumber || 'А')[0];
-    const merged = s.clinV != null ? s.clinV === 'merged' : (p.clinicsPlacement || 'отдельный раздел')[0] === 'о' ? false : true;
+    const logged = (p.authState ?? 'гость') === 'вошёл';
+    const geo = (p.geometryVariant ?? 'А — таблица-рейтинг')[0];
+    const num = (p.firstNumber ?? 'А — доля внимания')[0];
+    const merged = (p.clinicsPlacement ?? 'отдельный раздел')[0] === 'о' ? false : true;
 
     // ── данные лидерборда ──
     const O = (name, mono, type, roles, att, invRange, invExact, idx, projN, logoOk) => ({ name, mono, type, roles, att, invRange, invExact, idx, projN, logoOk });
@@ -389,16 +376,6 @@ class Component extends DCLogic {
       : '34px 52px minmax(0,1fr) 140px 90px 20px';
     const headCap = 'font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:' + inkFaint;
 
-    const panelBtn = (active, wide) => 'font:inherit;font-size:11px;font-weight:800;' + (wide ? 'padding:0 9px;height:30px' : 'width:30px;height:30px') + ';cursor:pointer;border:2px solid ' + (active ? btnBg : border) + ';color:' + (active ? btnFg : ink) + ';background:' + (active ? btnBg : 'transparent');
-    const B = (label, title, active, patch, wide) => ({ label, title, onClick: () => this.setState(Object.assign({ retried: false }, patch)), style: panelBtn(active, wide !== false) });
-    const panelRows = [
-      { label: 'Данные', btns: [B('заполн.', 'Рейтинг заполнен', ds === 'заполнен', { dataV: 'заполнен' }), B('загр.', 'Загрузка — скелет строк', ds === 'загрузка', { dataV: 'загрузка' }), B('нет реестра', 'Данных для ранжирования нет (blocked_by 036)', ds === 'нет данных реестра', { dataV: 'нет данных реестра' }), B('три', 'Мало участников — три строки', few, { dataV: 'три участника' }), B('ошибка', 'Ошибка загрузки блока', ds === 'ошибка блока', { dataV: 'ошибка блока' })] },
-      { label: 'Вход', btns: [B('гость', 'Гость', !logged, { authV: 'out' }), B('вошёл', 'Вошедший', logged, { authV: 'in' })] },
-      { label: 'Геометрия', btns: [B('А', 'Таблица-рейтинг', geo === 'А', { geoV0: 'А' }, false), B('Б', 'Карточки в сетке (геометрия experts-listing)', geo === 'Б', { geoV0: 'Б' }, false), B('В', 'Подиум топ-3 + список', geo === 'В', { geoV0: 'В' }, false)] },
-      { label: '1-я цифра', btns: [B('А', 'Доля внимания первой', num === 'А', { numV0: 'А' }, false), B('Б', 'Объём инвестиций первым', num === 'Б', { numV0: 'Б' }, false), B('В', 'Единый индекс с расшифровкой', num === 'В', { numV0: 'В' }, false)] },
-      { label: 'Клиники', btns: [B('раздел', 'Отдельный раздел ниже лидерборда (R4)', !merged, { clinV: 'sep' }), B('список', 'Общий список организаций с пометкой роли (Q-40)', merged, { clinV: 'merged' })] }
-    ];
-
     return {
       dark: d, isMobile: m, isDesktop: !m,
       pageBg, surface, ink, inkMuted, inkFaint, border, hairline, accent, btnBg, btnFg, shadow, shadowSm, tint, tintFg, tintInk, sectionGray, danger, dangerTint,
@@ -438,11 +415,10 @@ class Component extends DCLogic {
       ctaBox: m
         ? 'margin:0 -16px;background:' + sectionGray + ';padding:24px 16px;display:flex;flex-direction:column;gap:20px;align-items:flex-start'
         : 'background:' + surface + ';border:2px solid ' + border + ';box-shadow:6px 6px 0 ' + shadow + ';padding:clamp(24px,4vw,36px);display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap',
-      toggleTheme: () => this.setState(x => { const dark = !x.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       footLogoEl: React.createElement('img', { src: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg', alt: 'Doctor.School', style: { height: '22px', display: 'block' } }),
-      giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)',
-      panelRows
+      giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)'
     };
   }
 }

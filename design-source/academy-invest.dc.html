@@ -343,26 +343,12 @@
       </div>
     </div>
   </sc-if>
-
-  <!-- Панель развилок и состояний (для владельца) -->
-  <div style="position:fixed;bottom:var(--space-4);left:var(--space-4);z-index:70;background:{{ surface }};border:var(--border-width-2) solid {{ border }};box-shadow:var(--shadow-md);padding:var(--space-2-5) var(--space-3) var(--space-3);display:flex;flex-direction:column;gap:var(--space-2)">
-    <sc-for list="{{ panelRows }}" as="row" hint-placeholder-count="6">
-      <div style="display:flex;align-items:center;gap:var(--space-2)">
-        <span style="width:80px;font-size:var(--font-size-2xs);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:{{ inkFaint }}">{{ row.label }}</span>
-        <span style="display:flex;gap:var(--space-1-5);flex-wrap:wrap">
-          <sc-for list="{{ row.btns }}" as="pb" hint-placeholder-count="3">
-            <button onClick="{{ pb.onClick }}" title="{{ pb.title }}" style="{{ pb.style }}">{{ pb.label }}</button>
-          </sc-for>
-        </span>
-      </div>
-    </sc-for>
-  </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;заполнен&quot;,&quot;загрузка&quot;,&quot;пуст&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;заполнен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;authState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;requestChannel&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — форма на экране&quot;,&quot;Б — контакт команды&quot;,&quot;В — модальное окно&quot;],&quot;default&quot;:&quot;А — форма на экране&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;investButton&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — заявка команде&quot;,&quot;Б — КП на экране&quot;],&quot;default&quot;:&quot;А — заявка команде&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;expertCatalog&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — вперемешку&quot;,&quot;Б — отдельная вкладка&quot;],&quot;default&quot;:&quot;А — вперемешку&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;целиком&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Объём&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;requestChannel&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — форма на экране&quot;,&quot;Б — контакт команды&quot;,&quot;В — модальное окно&quot;],&quot;default&quot;:&quot;А — форма на экране&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;investButton&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — заявка команде&quot;,&quot;Б — КП на экране&quot;],&quot;default&quot;:&quot;А — заявка команде&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;expertCatalog&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — вперемешку&quot;,&quot;Б — отдельная вкладка&quot;],&quot;default&quot;:&quot;А — вперемешку&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;целиком&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Объём&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;заполнен&quot;,&quot;загрузка&quot;,&quot;пуст&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;заполнен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;authState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
+    darkV: null,
     isMobile: false,
     form: { org: '', fio: '', role: '', email: '', phone: '', task: '' },
     touched: {}, submitAttempt: false, sent: false,
@@ -376,7 +362,7 @@ class Component extends DCLogic {
     this.mq.addEventListener ? this.mq.addEventListener('change', this.upd) : this.mq.addListener(this.upd);
   }
   renderVals() {
-    const s = this.state, p = this.props, d = s.dark, m = s.isMobile;
+    const s = this.state, p = this.props, d = s.darkV ?? (p.dark ?? false), m = s.isMobile;
     // Тема — семантическими токенами DS (tokens.css): класс .dark на корне страницы переключает значения.
     const pageBg = 'var(--color-background)';
     const surface = 'var(--color-card)';
@@ -401,14 +387,14 @@ class Component extends DCLogic {
     const successTint = 'var(--color-success-tint)';
     const headerShadow = d ? 'var(--color-background)' : 'var(--color-header-topbar)';
 
-    // ── состояния и развилки (панель > пропсы) ──
-    const ds = s.dataV || p.dataState || 'заполнен';
-    const logged = s.authV != null ? s.authV === 'in' : (p.authState || 'гость') === 'вошёл';
-    const req = (s.reqV || p.requestChannel || 'А')[0]; // А форма · Б контакт · В модал
-    const btn = (s.btnV || p.investButton || 'А')[0]; // А заявка · Б КП на экране
-    const cat = (s.catV || p.expertCatalog || 'А')[0]; // А вперемешку · Б вкладки
+    // ── состояния и развилки (пропсы) ──
+    const ds = s.dataV ?? (p.dataState ?? 'заполнен'); // dataV — только «Повторить» в маркетплейсе
+    const logged = (p.authState ?? 'гость') === 'вошёл';
+    const req = (p.requestChannel ?? 'А — форма на экране')[0]; // А форма · Б контакт · В модал
+    const btn = (p.investButton ?? 'А — заявка команде')[0]; // А заявка · Б КП на экране
+    const cat = (p.expertCatalog ?? 'А — вперемешку')[0]; // А вперемешку · Б вкладки
     const tab = s.tab || 'all';
-    const full = (s.scopeV || p.scope || 'срез 1') === 'целиком';
+    const full = (p.scope ?? 'срез 1') === 'целиком';
 
     const mpLoading = ds === 'загрузка';
     const mpEmpty = ds === 'пуст';
@@ -540,18 +526,6 @@ class Component extends DCLogic {
       }));
     };
 
-    // ── панель владельца ──
-    const panelBtn = (active, wide) => 'font:inherit;font-size:var(--font-size-eyebrow);font-weight:var(--font-weight-extrabold);' + (wide ? 'padding:0 var(--space-2);height:var(--space-8)' : 'width:var(--space-8);height:var(--space-8)') + ';cursor:pointer;border:var(--border-width-2) solid ' + (active ? btnBg : border) + ';color:' + (active ? btnFg : ink) + ';background:' + (active ? btnBg : 'transparent');
-    const B = (label, title, active, patch, wide) => ({ label, title, onClick: () => this.setState(patch), style: panelBtn(active, wide !== false) });
-    const panelRows = [
-      { label: 'Объём', btns: [B('срез 1', 'Срез 1: без маркетплейса и кабинета организации', !full, { scopeV: 'срез 1' }), B('целиком', 'Целевая страница целиком', full, { scopeV: 'целиком' })] },
-      { label: 'Данные', btns: [B('заполн.', 'Маркетплейс заполнен', mpFull, { dataV: 'заполнен' }), B('загр.', 'Загрузка — скелет сетки карточек', mpLoading, { dataV: 'загрузка' }), B('пуст', 'Открытых позиций нет — честная строка + CTA', mpEmpty, { dataV: 'пуст' }), B('ошибка', 'Ошибка загрузки — причина и повтор, модель читается', mpError, { dataV: 'ошибка' })] },
-      { label: 'Вход', btns: [B('гость', 'Гость — экран публичный целиком', !logged, { authV: 'out' }), B('вошёл', 'Сотрудник организации-инвестора — прямой вход в кабинет', logged, { authV: 'in' })] },
-      { label: 'Заявка', btns: [B('А', 'Форма на экране — данные сразу в CRM', req === 'А', { reqV: 'А' }, false), B('Б', 'Контакт команды без формы', req === 'Б', { reqV: 'Б' }, false), B('В', 'Форма в модальном окне, обе кнопки, продукт предзаполнен', req === 'В', { reqV: 'В' }, false)] },
-      { label: 'Кнопка', btns: [B('А', '«Хочу инвестировать» = заявка команде с подставленным продуктом', btn === 'А', { btnV: 'А' }, false), B('Б', 'Самостоятельное КП на экране: расчёт партии + «Скачать КП»', btn === 'Б', { btnV: 'Б' }, false)] },
-      { label: 'Каталог', btns: [B('А', 'Заявки экспертов вперемешку со школами и курсами', cat === 'А', { catV: 'А' }, false), B('Б', 'Отдельная вкладка «Заявки экспертов»', cat === 'Б', { catV: 'Б' }, false)] }
-    ];
-
     const R = React.createElement;
     const footLogoEl = R('img', { src: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo.svg', alt: 'Doctor.School · Академия', style: { height: 'var(--space-6)', display: 'block', flex: 'none' } });
 
@@ -564,7 +538,7 @@ class Component extends DCLogic {
       dashedBorder: 'var(--color-muted-2)',
       photoNote: 'var(--color-tint-foreground)',
       themeIcon: d ? '☾' : '☀',
-      toggleTheme: () => { const nd = !d; try { localStorage.setItem('ds-theme', nd ? 'dark' : 'light'); } catch (e) {} this.setState({ dark: nd }); },
+      toggleTheme: () => this.setState({ darkV: !d }),
       authHref: logged ? 'account-profile.dc.html' : 'auth.dc.html',
       authLabel: logged ? 'Кабинет' : 'Войти / Регистрация',
       isLogged: logged,
@@ -611,7 +585,6 @@ class Component extends DCLogic {
         boxStyle: 'flex:none;width:var(--space-6);height:var(--space-6);padding:0;display:flex;align-items:center;justify-content:center;font:inherit;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);cursor:pointer;border:var(--border-width-2) solid ' + (pdErr ? danger : (s.pdConsent ? btnBg : border)) + ';background:' + (s.pdConsent ? btnBg : surface) + ';color:' + btnFg,
         errStyle: pdErr ? 'display:flex;align-items:flex-start;gap:var(--space-1-5);font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);line-height:var(--font-line-height-label);color:' + dangerText + ';margin-top:var(--space-2)' : 'display:none'
       },
-      panelRows,
       giantInk: 'var(--color-footer-wordmark)',
       footLogoEl
     };

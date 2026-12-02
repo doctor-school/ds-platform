@@ -1,4 +1,4 @@
-// DS Platform — the control-state contract of vendored Claude Design canvases (#2221).
+// DS Platform — the control-state contract of vendored Design-board canvases (#2221).
 //
 // The canvas runtime has no shared style layer, so every canvas carries its own
 // copy of the control-state block in its helmet `<style>`, between
@@ -7,15 +7,19 @@
 // (`stampCanvas`, run by `pnpm design:vendor`), and the body of the three checks
 // `pnpm design:vendor --check` / the `canvas-provenance` guard run on every
 // non-archive canvas:
-//   1. untagged control — every `<a>`/`<button>` outside the designer toolbar
-//      carries `data-btn="primary|secondary"`, `data-tab`, `data-check`,
-//      `data-link` or `data-ghost`;
+//   1. untagged control — every `<a>`/`<button>` carries
+//      `data-btn="primary|secondary"`, `data-tab`, `data-check`, `data-link` or
+//      `data-ghost`;
 //   2. off-token native `style-hover`/`style-focus` — each declaration value is
 //      a `var(--token)` of tokens.css or a literal equal to a tokens.css value;
-//   3. state-block drift — the markers exist and re-stamping changes nothing.
+//   3. state-block drift — the markers exist and re-stamping changes nothing;
+//   4. designer control (#4468) — every variation is a native `data-props`
+//      tweak, so no `position:fixed` panel pinned to a corner (a modal overlay
+//      `inset:0` or a bar/drawer spanning a full edge is product UI) and no
+//      `localStorage` in a canvas script.
 // Checks 1+2 are BLOCK for every canvas not on the shrink-only legacy baseline
-// (`design-source/states-baseline.json`, exact counts per canvas); check 3 is
-// BLOCK for all. Tags are added in Claude Design, never here (#2389).
+// (`design-source/states-baseline.json`, exact counts per canvas); checks 3+4
+// are BLOCK for all. Tags are added on the Design board, never here (#2389).
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -40,9 +44,6 @@ const CANVAS_VARS = {
   "--color-tint-foreground": "--tint-fg",
 };
 
-/** Designer-toolbar controls (fork panel, state pills) — the #2221 reference allowlist. */
-const TOOLBAR =
-  /\{\{ (t|st)\.style \}\}|toggleTheme|\{\{ (e|c|g|r|p)\.style \}\}|pill\(|hostTab|scrTab|errTab|capTab/;
 const TAGGED =
   /\bdata-btn="(?:primary|secondary)"|\bdata-(?:tab|check|link|ghost)\b/;
 /** A helmet-style rule whose selector starts with one of these belongs to the block. */
@@ -224,7 +225,7 @@ export function measureCanvas(text, tokensCss = readDefaultTokens()) {
   const { names, values } = parseTokens(tokensCss);
   const untagged = [];
   for (const m of text.matchAll(/<(a|button)\b([^>]*)>/g))
-    if (!TOOLBAR.test(m[2]) && !TAGGED.test(m[2]))
+    if (!TAGGED.test(m[2]))
       untagged.push({ line: lineAt(text, m.index), tag: m[1] });
   const offToken = [];
   for (const m of text.matchAll(/\b(style-(?:hover|focus))="([^"]*)"/g))
@@ -247,6 +248,43 @@ export function measureCanvas(text, tokensCss = readDefaultTokens()) {
       if (!ok) offToken.push({ line: lineAt(text, m.index), attr: m[1], decl });
     }
   return { untagged, offToken };
+}
+
+/** A zero offset (`0`, `0px`, `0%`) of one inline-style declaration. */
+const isZero = (decls, prop) =>
+  /^0(?:px|%|rem|em)?$/.test(decls.get(prop) ?? "");
+
+/**
+ * Check 4 (#4468): designer controls drawn into the mockup instead of a
+ * `data-props` tweak — `[{line, what}]`. A `position:fixed` element is product
+ * UI when it covers the viewport (`inset:0`) or spans a full edge (a sticky
+ * bar: `left:0`+`right:0`; a drawer: `top:0`+`bottom:0`); anything else
+ * (a corner-pinned fork panel / pill strip) is a designer control.
+ */
+export function designerControls(text) {
+  const found = [];
+  for (const m of text.matchAll(/\bstyle="([^"]*)"/g)) {
+    const decls = new Map();
+    for (const d of m[1].split(";")) {
+      const colon = d.indexOf(":");
+      if (colon !== -1)
+        decls.set(
+          d.slice(0, colon).trim().toLowerCase(),
+          d.slice(colon + 1).trim(),
+        );
+    }
+    if (decls.get("position") !== "fixed") continue;
+    const inset = decls.get("inset");
+    const covers =
+      (inset !== undefined && /^0(?:px)?$/.test(inset)) ||
+      (isZero(decls, "left") && isZero(decls, "right")) ||
+      (isZero(decls, "top") && isZero(decls, "bottom"));
+    if (!covers)
+      found.push({ line: lineAt(text, m.index), what: "position:fixed panel" });
+  }
+  for (const m of text.matchAll(/\blocalStorage\b/g))
+    found.push({ line: lineAt(text, m.index), what: "localStorage" });
+  return found.sort((a, b) => a.line - b.line);
 }
 
 /** Non-archive `design-source/**\/*.dc.html` canvases, relative to design-source/, sorted. */
@@ -314,12 +352,16 @@ export function checkStates(root) {
     const label = `design-source/${rel}`;
     const text = readFileSync(join(root, "design-source", rel), "utf8");
     problems.push(...blockProblems(label, text, block));
+    for (const d of designerControls(text))
+      problems.push(
+        `${label}:${d.line}: designer control (${d.what}) — every variation is a data-props tweak; remove the control on the board and re-vendor`,
+      );
     const { untagged, offToken } = measureCanvas(text, tokensCss);
     const allowed = baseline.canvases[rel];
     if (!allowed || untagged.length > allowed.untagged)
       for (const u of untagged)
         problems.push(
-          `${label}:${u.line}: untagged control <${u.tag}> — tag it in Claude Design (data-btn="primary|secondary", data-tab, data-check, data-link, data-ghost) and re-vendor`,
+          `${label}:${u.line}: untagged control <${u.tag}> — tag it on the Design board (data-btn="primary|secondary", data-tab, data-check, data-link, data-ghost) and re-vendor`,
         );
     if (!allowed || offToken.length > allowed.offToken)
       for (const o of offToken)

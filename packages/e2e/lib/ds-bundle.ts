@@ -31,8 +31,13 @@ const DESIGN_SYSTEM = resolve(REPO, "packages/design-system");
 
 export const DS_BUNDLE_GLOBAL = "DsDesignSystem";
 
-/** A published DS bundle path a canvas loads, e.g. `_ds/<project>/_ds_bundle.js`. */
-export const DS_BUNDLE_PATH = /^_ds\/[^/]+\/_ds_bundle\.js$/;
+/**
+ * A published DS bundle path a canvas loads: `_ds/<project>/_ds_bundle.js`
+ * (canvases drawn before the Design board) or the board's installed design
+ * system `ds/<system>/components/bundle.js` (#4468).
+ */
+export const DS_BUNDLE_PATH =
+  /^(?:_ds\/[^/]+\/_ds_bundle|ds\/[^/]+\/components\/bundle)\.js$/;
 
 const REACT_SHIMS: Record<string, string> = {
   // Automatic-runtime jsx/jsxs → createElement: `key` is the 3rd argument,

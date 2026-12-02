@@ -169,9 +169,9 @@
       "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
     },
     "doctor-course.dc.html": {
-      "sha256": "26e0057ee096e15087e76a041e731a70e0998dd3a5d0a3ecac57d6fb245dbda6",
-      "pulledSha256": "7f577db6c60cc17eb19050d20b6e1db6e1cafd9b1b783c1304230d592628b9b2",
-      "pulledAt": "2026-11-23T06:56:55.143Z",
+      "sha256": "41ab9ae8671d6f6a09afc18a13b223ebd2113c0594659573aff67603a158db7c",
+      "pulledSha256": "9dfbb44feae293caf86cb5dbb314f888ab97a73a8b4944527456baeacd55b73c",
+      "pulledAt": "2026-12-02T04:19:58.449Z",
       "remotePath": "project/doctor-course.dc.html"
     },
     "doctor-docs.dc.html": {
@@ -196,9 +196,9 @@
       "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
     },
     "doctor-lesson.dc.html": {
-      "sha256": "197d064803a793be1545d761b9a19adf9982590e4f5bdb1a823b4d260dcb002c",
-      "pulledSha256": "8964103296dd41fc8a6c2f4fb384f026f300000ab0048be78c576e0c8c14435d",
-      "pulledAt": "2026-11-30T13:52:33.576Z",
+      "sha256": "db910c91280c5fcb106afe06cdeaf0142aa2c92ca39b6cfd8c03896e10664e3f",
+      "pulledSha256": "f497e11feb12ddad9573266b59ef6a8a189992e2533c19a9168c3cb1789d0b70",
+      "pulledAt": "2026-12-02T04:17:47.758Z",
       "remotePath": "project/doctor-lesson.dc.html"
     },
     "doctor-lk-congress.dc.html": {

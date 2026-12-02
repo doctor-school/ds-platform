@@ -70,6 +70,15 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <x-import component-from-global-scope="DsDesignSystem.Link" href="#doc">Документ по итогам</x-import>
 </sc-if>
 </div>
+<sc-if value="{{ toBannerPass }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: var(--space-4); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); background: var(--color-success-tint); border: var(--border-width-2) solid var(--color-success)">
+<x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">{{ toBadge }}</x-import>
+<span style="flex: 1 1 14rem; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">{{ toBannerText }}</span>
+</div>
+</sc-if>
+<sc-if value="{{ toBannerFail }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: var(--space-4)"><x-import component-from-global-scope="DsDesignSystem.Alert" variant="warn">{{ toBannerText }}</x-import></div>
+</sc-if>
 </div>
 </section>
 </sc-if>
@@ -203,7 +212,23 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <sc-if value="{{ sum.actContinue }}" hint-placeholder-val="{{ true }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="doctor-lesson.dc.html">Продолжить</a></sc-if>
 <sc-if value="{{ sum.actRepeat }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-ghost)" data-btn="secondary"href="doctor-lesson.dc.html">Повторить</a></sc-if>
 <sc-if value="{{ sum.actGuest }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="#gate">Открыть</a></sc-if>
-<sc-if value="{{ sum.testOut }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Button" variant="outline">Перейти сюда — сдать тест по пропущенному</x-import></sc-if>
+<sc-if value="{{ sum.testOut }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); border-top: var(--border-width-1) solid var(--color-hairline)">
+<div style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">Досрочная сдача</div>
+<p style="margin: 0; font-size: var(--font-size-sm); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">{{ sum.toIntro }}</p>
+<a data-btn="secondary" href="doctor-lesson.dc.html" style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-ghost)">Начать досрочную сдачу</a>
+</div>
+</sc-if>
+<sc-if value="{{ sum.toDone }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); background: var(--color-success-tint); border: var(--border-width-2) solid var(--color-success)">
+<x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">Засчитан досрочно</x-import>
+<span style="flex: 1 1 12rem; min-width: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose)">{{ sum.toDoneLine }}</span>
+</div>
+</sc-if>
+<sc-if value="{{ sum.toPaused }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="DsDesignSystem.Alert" variant="warn"><b>{{ sum.toFailLine }}</b><br>Следующая попытка досрочной сдачи — через 60 минут.</x-import>
+<a data-btn="primary" href="doctor-lesson.dc.html" style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)">{{ continueLabel }}</a>
+</sc-if>
 </div>
 <nav aria-label="Модули и уроки" style="flex: none; display: flex; flex-direction: column">
 <div style="padding: var(--space-3) var(--space-6); border-top: var(--border-width-2) solid var(--color-border); font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Модули и уроки</div>
@@ -276,7 +301,23 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <sc-if value="{{ sum.actContinue }}" hint-placeholder-val="{{ true }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="doctor-lesson.dc.html">Продолжить</a></sc-if>
 <sc-if value="{{ sum.actRepeat }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-ghost)" data-btn="secondary"href="doctor-lesson.dc.html">Повторить</a></sc-if>
 <sc-if value="{{ sum.actGuest }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="#gate">Открыть</a></sc-if>
-<sc-if value="{{ sum.testOut }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Button" variant="outline">Перейти сюда — сдать тест по пропущенному</x-import></sc-if>
+<sc-if value="{{ sum.testOut }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); border-top: var(--border-width-1) solid var(--color-hairline)">
+<div style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">Досрочная сдача</div>
+<p style="margin: 0; font-size: var(--font-size-sm); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">{{ sum.toIntro }}</p>
+<a data-btn="secondary" href="doctor-lesson.dc.html" style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-ghost)">Начать досрочную сдачу</a>
+</div>
+</sc-if>
+<sc-if value="{{ sum.toDone }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); background: var(--color-success-tint); border: var(--border-width-2) solid var(--color-success)">
+<x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">Засчитан досрочно</x-import>
+<span style="flex: 1 1 12rem; min-width: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose)">{{ sum.toDoneLine }}</span>
+</div>
+</sc-if>
+<sc-if value="{{ sum.toPaused }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="DsDesignSystem.Alert" variant="warn"><b>{{ sum.toFailLine }}</b><br>Следующая попытка досрочной сдачи — через 60 минут.</x-import>
+<a data-btn="primary" href="doctor-lesson.dc.html" style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)">{{ continueLabel }}</a>
+</sc-if>
 </div>
 </x-import>
 <x-import component-from-global-scope="DsDesignSystem.SheetFooter">
@@ -355,7 +396,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </dc-import>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"signedIn":{"editor":"boolean","default":false,"tsType":"boolean","section":"Состояние"},"dark":{"editor":"boolean","default":false,"tsType":"boolean","section":"Состояние"},"state":{"editor":"enum","options":["обычное","загрузка","пусто","ошибка"],"default":"обычное","tsType":"string","section":"Состояние"},"viewerState":{"editor":"enum","options":["не начат","в процессе","пройден · документ доступен","пройден · документы не подтверждены"],"default":"в процессе","tsType":"string","section":"Состояние"},"причина":{"editor":"enum","options":["нет","правило изменилось"],"default":"нет","tsType":"string","section":"Состояние"},"order":{"editor":"enum","options":["по порядку","в любом порядке"],"default":"по порядку","tsType":"string","section":"Правила курса"},"testOut":{"editor":"boolean","default":false,"tsType":"boolean","section":"Правила курса"},"singleModule":{"editor":"boolean","default":false,"tsType":"boolean","section":"Правила курса"},"$preview":{"width":1440,"height":8000}}'>
+<script type="text/x-dc" data-dc-script data-props="{&quot;signedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;state&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычное&quot;,&quot;загрузка&quot;,&quot;пусто&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычное&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;viewerState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не начат&quot;,&quot;в процессе&quot;,&quot;пройден · документ доступен&quot;,&quot;пройден · документы не подтверждены&quot;],&quot;default&quot;:&quot;в процессе&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;причина&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;правило изменилось&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;order&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;по порядку&quot;,&quot;в любом порядке&quot;],&quot;default&quot;:&quot;по порядку&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Правила курса&quot;},&quot;testOut&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Правила курса&quot;},&quot;singleModule&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Правила курса&quot;},&quot;досрочная сдача&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет попытки&quot;,&quot;сдана&quot;,&quot;не сдана · пауза&quot;],&quot;default&quot;:&quot;не сдана · пауза&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Досрочная сдача&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:8000}}">
 class Component extends DCLogic {
   state = { isMobile: false, darkS: null, sel: null, sheetOpen: false, flash: false, navN: null };
 
@@ -405,7 +446,7 @@ class Component extends DCLogic {
     const dataState = p.state || 'обычное';
     const vs = p.viewerState || 'в процессе';
     const sequential = (p.order || 'по порядку') === 'по порядку';
-    const testOut = !!(p.testOut ?? false);
+    const TO_RES = p['досрочная сдача'] || 'нет попытки';
     const single = !!(p.singleModule ?? false);
 
     const MODS = [
@@ -430,9 +471,15 @@ class Component extends DCLogic {
       { type: 'Подкаст', title: 'Что осталось за кадром', meta: '12 минут', ico: 'podcast' }
     ];
     const STEPS = 3;
-    const doneCount = completed ? total : inProgress ? (single ? 2 : 7) : 0;   // пройдено уроков
+    const baseDone = completed ? total : inProgress ? (single ? 2 : 7) : 0;
+    // досрочная сдача (024 EARS-20): её предмет — урок после текущего; сдана — засчитаны он и пропущенные шаги до него, не сдана — ничего не меняется, пауза
+    const toN0 = inProgress && sequential ? baseDone + 2 : 0;
+    const toRes = toN0 && toN0 < total && TO_RES !== 'нет попытки' ? TO_RES : '';
+    const toPassed = toRes === 'сдана', toPausedRes = toRes === 'не сдана · пауза';
+    const testOut = !!(p.testOut ?? false) || !!toRes;
+    const doneCount = toPassed ? toN0 : baseDone;   // пройдено уроков
     const totalSteps = total * STEPS;
-    const doneSteps = completed ? totalSteps : inProgress ? doneCount * STEPS + 1 : 0;
+    const doneSteps = completed ? totalSteps : toPassed ? doneCount * STEPS : inProgress ? doneCount * STEPS + 1 : 0;
     const hereG = inProgress ? doneSteps + 1 : 0;                              // шаг «Вы здесь»
     const hereN = inProgress ? doneCount + 1 : 0;                              // его урок
     // правило опубликованного курса изменилось: пройденный урок 2 снова открыт до повторного теста (024 EARS-24)
@@ -462,14 +509,16 @@ class Component extends DCLogic {
             else st = 'open';
           }
           const ruleStep = n === ruleN && si === steps.length - 1;
+          const toMark = !!toRes && n === toN0 && si === 0;
           if (ruleStep) st = 'open';
           nodes.push({
             id: 's' + g, kind: 'lesson', g, n, mod: mod.n, lessonTitle: title,
             stepNo: si + 1, first: si === 0,
             type: sp.type, title: sp.title, meta: sp.meta, ico: sp.ico, st,
-            reason: ruleStep ? 'Условия урока изменились' : st === 'closed' && g === doneSteps + 2 ? 'Откроется после предыдущего шага' : '',
+            reason: toMark && toPassed ? 'Засчитан досрочно' : toMark ? 'Досрочная сдача — снова через 60 минут' : ruleStep ? 'Условия урока изменились' : st === 'closed' && g === doneSteps + 2 ? 'Откроется после предыдущего шага' : '',
             ruleChanged: ruleStep,
-            testOut: testOut && si === 0 && n === testOutLesson && st === 'closed',
+            toDone: toMark && toPassed, toPaused: toMark && toPausedRes,
+            testOut: testOut && si === 0 && n === testOutLesson && st === 'closed' && !(toMark && toPausedRes),
             partner: sp.ico === 'pdf'
           });
         });
@@ -479,7 +528,8 @@ class Component extends DCLogic {
     });
     nodes.push({ id: 'doc', kind: 'doc', type: 'Документ', title: 'Удостоверение о повышении квалификации', st: certReady ? 'docReady' : 'doc', ico: 'doc', meta: single ? 'за весь курс' : 'за весь курс — все три модуля' });
 
-    const defaultSel = ruleN ? 's' + ((ruleN - 1) * STEPS + STEPS) : hereG ? 's' + hereG : completed ? 'doc' : 's1';
+    const toSel = toRes ? 's' + ((toN0 - 1) * STEPS + 1) : '';
+    const defaultSel = toSel ? toSel : ruleN ? 's' + ((ruleN - 1) * STEPS + STEPS) : hereG ? 's' + hereG : completed ? 'doc' : 's1';
     const sel = nodes.some(nd => nd.id === s.sel) ? s.sel : defaultSel;
     const selNode = nodes.find(nd => nd.id === sel);
     this.selId = sel;
@@ -676,7 +726,12 @@ class Component extends DCLogic {
       actContinue: isLesson && selNode.st === 'here',
       actRepeat: isLesson && selNode.st === 'done',
       actGuest: isLesson && guest,
-      testOut: isLesson && !!selNode.testOut
+      testOut: isLesson && !!selNode.testOut,
+      toIntro: isLesson ? 'Знаете тему урока ' + selNode.n + '? Сдайте его тест досрочно: 10 вопросов, порог 80 %. Сдадите — урок ' + selNode.n + ' и пропущенные шаги до него засчитаются. Не сдадите — на пути ничего не изменится.' : '',
+      toDone: isLesson && !!selNode.toDone,
+      toDoneLine: 'Досрочная сдача: 90 % при пороге 80 %. Вместе с уроком засчитаны пропущенные шаги урока ' + (toN0 - 1) + '.',
+      toPaused: isLesson && !!selNode.toPaused,
+      toFailLine: 'Досрочная сдача не засчитана: 60 % при пороге 80 %.'
     };
     // шаги урока, к которому относится выбранный шаг
     const materials = isLesson ? nodes.filter(nd => nd.kind === 'lesson' && nd.n === selNode.n).map(nd => ({ i: nd.stepNo, label: nd.type + ' · ' + nd.title })) : [];
@@ -700,7 +755,8 @@ class Component extends DCLogic {
     }
 
     const plural = n => (n % 10 === 1 && n % 100 !== 11 ? 'урок' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'урока' : 'уроков');
-    const hereMod = hereN ? nodes.find(nd => nd.id === 's' + hereG).mod : 0;
+    const hereNode = hereN ? nodes.find(nd => nd.id === 's' + hereG) : null;
+    const hereMod = hereNode ? hereNode.mod : 0;
     const stReady = dataState === 'обычное';
 
     return {
@@ -733,7 +789,10 @@ class Component extends DCLogic {
       sheetOpen: m && s.sheetOpen,
       onSheetChange: open => this.setState({ sheetOpen: !!open }),
       closeSheet: () => this.setState({ sheetOpen: false }),
-      verifyChip, verifyText, verifyChipStyle, verifyLink
+      verifyChip, verifyText, verifyChipStyle, verifyLink,
+      toBannerPass: stReady && toPassed, toBannerFail: stReady && toPausedRes,
+      toBadge: 'Урок ' + toN0 + ' засчитан',
+      toBannerText: toPassed ? 'Досрочная сдача: 90 % при пороге 80 %. Засчитаны урок ' + toN0 + ' и пропущенные шаги урока ' + (toN0 - 1) + '.' : 'Досрочная сдача урока ' + toN0 + ' не засчитана: 60 % при пороге 80 %. Следующая попытка — через 60 минут; продолжайте с урока ' + hereN + '.'
     };
   }
 }

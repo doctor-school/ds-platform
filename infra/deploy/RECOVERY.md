@@ -652,6 +652,12 @@ start reads `the copy did not start`. The §3.5 automated template gains one lin
 Repository: repo<N> alone; WAL replayed <wal.from>–<wal.to>
 ```
 
+Offsite backups are bundled from each repo's first full after #4489 (small files
+packed into objects of up to 20 MiB, so a restore makes hundreds of requests, not
+~15k); an older unbundled backup still restores, but slowly — a repo3 drill against
+one outran the 600 s restore bound. Every restore runs with `process-max=4` from
+`pgbackrest.conf`'s `[global:restore]`, on the drill and on the hand path below.
+
 Like the repo1 drill it proves the live passphrase, so the bundle-equals-live
 comparison of §3 step 2 still makes it a restore proof; it compares
 `PGBACKREST_REPO<N>_CIPHER_PASS` in place of repo1's. The manual path below stays for a

@@ -259,7 +259,7 @@ const isZero = (decls, prop) =>
  * `data-props` tweak — `[{line, what}]`. A `position:fixed` element is product
  * UI when it covers the viewport (`inset:0`) or spans a full edge (a sticky
  * bar: `left:0`+`right:0`; a drawer: `top:0`+`bottom:0`); anything else
- * (a corner-pinned fork panel / pill strip) is a designer control.
+ * (a corner-pinned review panel / pill strip) is a designer control.
  */
 export function designerControls(text) {
   const found = [];

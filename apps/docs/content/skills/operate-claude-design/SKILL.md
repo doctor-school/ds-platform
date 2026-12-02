@@ -129,7 +129,7 @@ Interactions
 Rules the template encodes:
 
 - **One page, responsive.** The lead builds one page that reflows with the preview width; no fixed 1440 / 390 frames, no side-by-side copies.
-- **No designer control in the markup.** A fixed panel, pill strip or host tabs drawn into the mockup, or a choice kept in `localStorage`, is banned — the `canvas-provenance` guard refuses it at vendoring. Product UI a site user clicks (tabs, sheets, a sticky CTA) stays.
+- **No designer control in the markup.** A fixed panel, pill strip or host tabs drawn into the mockup is banned; product UI a site user clicks (tabs, sheets, a sticky CTA) stays. At vendoring the `canvas-provenance` guard refuses, in a non-archive `.dc.html`, an inline `style="…"` with `position:fixed` that neither covers the viewport (`inset:0`) nor spans a full edge, and any `localStorage`; other designer controls are caught in review.
 - **Every variation is a tweak.** Host, signed-in, theme (`dark`), data `state` and screen-specific variations (tense, view, timezone, form-field state…) are `data-props` tweaks in the artboard's Tweaks panel, default value first. The state checklist lives as tweak values: at least empty, loading, error and guest vs signed-in where the screen has them, and form fields «пусто / заполнено / ошибка / отправлено».
 - **Interactions work on the page.** Hover and focus, sheets, tabs and links between views are live on the page, not drawn as frozen copies.
 - **Open forks are tweaks.** A fork the owner has not decided is a tweak whose values are the options («option A | B»); a decided fork has no tweak — name the decision and its date. Open questions go into the hand-over, never onto the canvas.

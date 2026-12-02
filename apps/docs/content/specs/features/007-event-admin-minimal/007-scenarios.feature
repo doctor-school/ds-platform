@@ -455,7 +455,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
       | live  |
       | ended |
 
-  @EARS-19 @EARS-20 @rule @edge
+  @EARS-19 @EARS-20 @rule @proof:api @edge
   Scenario: Saving a published event with its start unchanged sends nothing, so a repeated reschedule sends nothing again
     Given a published platform event with an active registration
     When an operator saves an edit that carries the stored start unchanged
@@ -463,7 +463,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When the operator changes its start and the same request is sent a second time
     Then exactly one event.rescheduled row exists and the registrant gets exactly one letter
 
-  @EARS-20 @rule @failure
+  @EARS-20 @rule @proof:api @failure
   Scenario: A rejected reschedule letter never fails the edit and is logged without the address
     Given a published platform event with two active registrations and a mailer that rejects one letter
     When an operator changes its start

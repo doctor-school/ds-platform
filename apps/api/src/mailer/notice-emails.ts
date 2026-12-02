@@ -433,3 +433,62 @@ export function applicationTeamNoticeMessage(
     footer: ["Doctor.School"],
   });
 }
+
+/**
+ * 007 EARS-20 — one start as the reschedule letter names it: «28 августа,
+ * пятница, 19:00 МСК». Emails keep МСК (004 EARS-12 as amended): the one
+ * event-time formatter, pinned to Moscow, with its explicit zone label.
+ */
+export function formatEventChangeStart(startsAt: Date): string {
+  const { date, weekday, time, zoneLabel } = formatEventTime({
+    startsAt,
+    viewerZone: MOSCOW_TIME_ZONE,
+  });
+  return `${date}, ${weekday}, ${time} ${zoneLabel}`;
+}
+
+/** 007 EARS-20 — what the reschedule letter is rendered from, and only that. */
+export interface EventRescheduledContent {
+  /** `events.title`. */
+  eventTitle: string;
+  /** The start the event had before the committed reschedule. */
+  previousStartsAt: Date;
+  /** The committed new start. */
+  startsAt: Date;
+  /** The event page on the event's storefront (by audience). */
+  eventUrl: string;
+}
+
+/**
+ * 007 EARS-20 — the letter every active registrant of a `published` event gets
+ * when its start is moved in place. A product notice: the event, the previous
+ * and the new start as a «было → стало» block, that the registration stands,
+ * one action to the event page and why the reader gets it. Copy and look: the
+ * owner's Stage-A pick on #4412 (variant «Блоком», GO 2026-12-02), vendored in
+ * `design-source/email-event-change.dc.html` (its `перенос` branch).
+ */
+export function eventRescheduledMessage(
+  content: EventRescheduledContent,
+): EmailMessage {
+  const was = formatEventChangeStart(content.previousStartsAt);
+  const now = formatEventChangeStart(content.startsAt);
+  const { date } = formatEventTime({
+    startsAt: content.startsAt,
+    viewerZone: MOSCOW_TIME_ZONE,
+  });
+  return composeEmail({
+    subject: `Doctor.School — «${content.eventTitle}» переносится на ${date}`,
+    preheader: `Новая дата: ${now}. Ваша запись сохранена.`,
+    intro: `Событие «${content.eventTitle}», на которое вы записаны, переносится.`,
+    change: { was, now },
+    paragraphs: [
+      "Ваша запись сохранена — записываться заново не нужно.",
+      "Если новая дата вам не подходит, отменить запись можно на странице события.",
+    ],
+    action: { label: "Открыть страницу события", url: content.eventUrl },
+    footer: [
+      "Команда Doctor.School",
+      "Вы получили это письмо, потому что записались на это событие.",
+    ],
+  });
+}

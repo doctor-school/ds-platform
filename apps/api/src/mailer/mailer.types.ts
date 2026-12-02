@@ -46,6 +46,20 @@ export interface SchoolOpenedNoticeRequest {
   schoolUrl: string;
 }
 
+/** 007 EARS-20 — one registrant's reschedule letter (see `eventRescheduledMessage`). */
+export interface EventRescheduledNoticeRequest {
+  /** The registrant's account email. */
+  email: string;
+  /** `events.title`. */
+  eventTitle: string;
+  /** The start before the committed reschedule. */
+  previousStartsAt: Date;
+  /** The committed new start. */
+  startsAt: Date;
+  /** The event page on the event's storefront (by audience). */
+  eventUrl: string;
+}
+
 /**
  * 033 EARS-11 — the team notification to one `platform_admin`: the kind, the
  * submission time and the admin detail link, never the application itself.
@@ -220,6 +234,16 @@ export interface Mailer {
    * like the receipt.
    */
   sendSchoolOpenedNotice(input: SchoolOpenedNoticeRequest): Promise<void>;
+
+  /**
+   * 007 EARS-20: tell one active registrant of a `published` event that its
+   * start moved — a **product notice**, sent after the `UpdateEvent` commit and
+   * off the response path. Resolves on acceptance, rejects on a relay failure
+   * after failover; MUST reject an invalid email like the receipt.
+   */
+  sendEventRescheduledNotice(
+    input: EventRescheduledNoticeRequest,
+  ): Promise<void>;
 
   /**
    * 033 EARS-11: tell one `platform_admin` that an application was committed —

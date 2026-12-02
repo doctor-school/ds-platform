@@ -203,8 +203,16 @@ the row lock the new `starts_at` is compared with the stored one, and a differen
 value appends one `event.rescheduled` row on a `published` event or one
 `event.date_corrected` row on a `live` / `ended` one (`{ aggregateId, from, to }`,
 the acting admin as subject) in the edit's transaction; a `draft` or an equal
-start appends nothing, so a retried PATCH records once. The reschedule letter
-(EARS-20) is sent after the commit from the hook point in `EventsService.update`.
+start appends nothing, so a retried PATCH records once. **007 EARS-20:** the
+same transaction claims the reschedule letter's recipients — the event's active
+registrations (`record_status = 'active'`; a withdrawn row excluded) ride the result
+as `startChange.registrants` — and after the commit `EventsService.update` hands them
+to `EventRescheduleNotices` (`event-reschedule-notices.ts`), which sends one letter per
+registrant off the response path through the `Mailer` (link: `DOCTOR_ROUTES` on
+`DOCTOR_PUBLIC_ORIGIN` for `doctors`, `ACADEMY_ROUTES` on `ACADEMY_PUBLIC_ORIGIN` for
+`experts`); a rejected letter is logged by registration id, a failure before the sends
+by count, never by address, never retried, and the edit never fails. A date correction
+and an unchanged start send nothing.
 The admin edit **form** (stock Refine, incl. the PDF
 re-upload affordance) + its browser E2E are the integration slice (#595); this
 handler ships the backend command + its Vitest e2e.

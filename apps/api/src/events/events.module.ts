@@ -10,6 +10,8 @@ import { RegistrationModule } from "../registration/registration.module.js";
 import { RoomModule } from "../room/room.module.js";
 import { ParticipationService } from "./participation.service.js";
 import { EventsLiveService } from "./events-live.service.js";
+import { EventRescheduleNotices } from "./event-reschedule-notices.js";
+import { MailerModule } from "../mailer/mailer.module.js";
 
 /**
  * Event module. Hosts both the 007 admin authoring surface (write side) and the
@@ -43,7 +45,15 @@ import { EventsLiveService } from "./events-live.service.js";
   // events → room and never back (the room module reads the events table
   // through its own thin repository and imports no event module), so there is
   // no cycle.
-  imports: [TaxonomyModule, RecordingsModule, RegistrationModule, RoomModule],
+  // 007 EARS-20 (#4430): `MailerModule` for the reschedule letter to the
+  // event's registrants, sent after the `UpdateEvent` commit.
+  imports: [
+    TaxonomyModule,
+    RecordingsModule,
+    RegistrationModule,
+    RoomModule,
+    MailerModule,
+  ],
   // 014 EARS-24 (#1741): the «Архивный эфир» creation entry is its own
   // controller because it is the entry to the LEGACY machine, not a variant of
   // `POST /v1/admin/events` (which is the entry to the platform one).
@@ -57,6 +67,7 @@ import { EventsLiveService } from "./events-live.service.js";
     EventsRepository,
     ParticipationService,
     EventsLiveService,
+    EventRescheduleNotices,
   ],
   // `ParticipationService` and `EventsService` are exported for the DOCTOR
   // storefront's twin routes (020 LD-1): the doctor host mounts thin routes over

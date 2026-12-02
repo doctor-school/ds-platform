@@ -16,6 +16,7 @@ import {
   eventRecordings,
   eventRoleGrants,
   events,
+  registrations,
   streamConfig,
 } from "@ds/db";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
@@ -116,6 +117,12 @@ export interface EventStartChange {
     | typeof EVENT_DATE_CORRECTED_AUDIT_TYPE;
   from: Date;
   to: Date;
+  /**
+   * 007 EARS-20 — the active registrations (feature 005) on the event at the
+   * commit, read under the same row lock: the reschedule letter's recipients.
+   * Empty for `event.date_corrected` — a correction sends no letter.
+   */
+  registrants: Array<{ registrationId: string; userId: string }>;
 }
 
 /** The start-change audit type per lifecycle state; an absent state records none. */
@@ -597,6 +604,23 @@ export class EventsRepository {
           kind: startChangeKind,
           from: current.startsAt,
           to: patch.startsAt,
+          // 007 EARS-20 — recipients claimed at the commit: the event's active
+          // registrations (a withdrawn row is `retired`, excluded).
+          registrants:
+            startChangeKind === EVENT_RESCHEDULED_AUDIT_TYPE
+              ? await tx
+                  .select({
+                    registrationId: registrations.id,
+                    userId: registrations.userId,
+                  })
+                  .from(registrations)
+                  .where(
+                    and(
+                      eq(registrations.eventId, id),
+                      eq(registrations.recordStatus, "active"),
+                    ),
+                  )
+              : [],
         };
         await tx.insert(auditLedger).values({
           eventId: randomUUID(),

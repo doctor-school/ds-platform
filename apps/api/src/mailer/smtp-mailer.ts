@@ -13,6 +13,7 @@ import {
   formatCongressEventDate,
   formatRevisionLastDay,
   schoolOpenedMessage,
+  eventRescheduledMessage,
 } from "./notice-emails.js";
 import {
   resolveFallbackSmtp,
@@ -34,6 +35,7 @@ import {
   type CongressSubmissionDecisionRequest,
   type CongressSubmissionReceiptRequest,
   type SchoolOpenedNoticeRequest,
+  type EventRescheduledNoticeRequest,
   type ApplicationReceiptRequest,
   type ApplicationTeamNoticeRequest,
   type CongressSubmissionReminderRequest,
@@ -308,6 +310,21 @@ export class SmtpMailer implements Mailer {
         schoolUrl: input.schoolUrl,
       }),
       "school-opened notice",
+    );
+  }
+  async sendEventRescheduledNotice(
+    input: EventRescheduledNoticeRequest,
+  ): Promise<void> {
+    assertSendableEmail(input.email);
+    await this.dispatch(
+      input.email,
+      eventRescheduledMessage({
+        eventTitle: input.eventTitle,
+        previousStartsAt: input.previousStartsAt,
+        startsAt: input.startsAt,
+        eventUrl: input.eventUrl,
+      }),
+      "event-rescheduled notice",
     );
   }
   async sendCongressSubmissionDecision(

@@ -9,6 +9,8 @@ import {
   formatClosingLastDay,
   formatCongressEventDate,
   formatRevisionLastDay,
+  eventRescheduledMessage,
+  formatEventChangeStart,
   phoneConfirmedNoticeMessage,
 } from "./notice-emails.js";
 
@@ -375,5 +377,70 @@ describe("046 EARS-33: the deadline reminder", () => {
     expect(message.text).not.toContain("«»");
     expect(message.text).toContain("черновик без названия");
     expectNoLinkOnlyTheDomainAsText(message);
+  });
+});
+
+/**
+ * 007 EARS-20 (#4430) — the reschedule letter. Copy and look: the owner's
+ * Stage-A pick on #4412 (variant «Блоком», GO 2026-12-02), vendored in
+ * `design-source/email-event-change.dc.html` (the `перенос` branch). Both
+ * starts are МСК through the one event-time formatter.
+ */
+describe("007 EARS-20: the reschedule letter", () => {
+  // 28 Aug 2026 19:00 МСК → 11 Sep 2026 19:00 МСК (both Fridays).
+  const CONTENT = {
+    eventTitle: "PRP при гонартрозе",
+    previousStartsAt: new Date("2026-08-28T16:00:00.000Z"),
+    startsAt: new Date("2026-09-11T16:00:00.000Z"),
+    eventUrl: "https://doctor.example.test/events/prp-pri-gonartroze",
+  };
+
+  it("007 EARS-20: the start reads date, weekday, time and МСК in Moscow wall-clock", () => {
+    expect(formatEventChangeStart(new Date("2026-08-28T16:00:00.000Z"))).toBe(
+      "28 августа, пятница, 19:00 МСК",
+    );
+    // 23:30 UTC is already the next Moscow day.
+    expect(formatEventChangeStart(new Date("2026-09-10T23:30:00.000Z"))).toBe(
+      "11 сентября, пятница, 02:30 МСК",
+    );
+  });
+
+  it("007 EARS-20: the subject, preheader and the whole text part follow the approved copy", () => {
+    const message = eventRescheduledMessage(CONTENT);
+    expect(message.subject).toBe(
+      "Doctor.School — «PRP при гонартрозе» переносится на 11 сентября",
+    );
+    expect(message.html).toContain(
+      "Новая дата: 11 сентября, пятница, 19:00 МСК. Ваша запись сохранена.",
+    );
+    expect(message.text).toBe(
+      [
+        "Здравствуйте!",
+        "",
+        "Событие «PRP при гонартрозе», на которое вы записаны, переносится.",
+        "",
+        "Было: 28 августа, пятница, 19:00 МСК",
+        "Стало: 11 сентября, пятница, 19:00 МСК",
+        "",
+        "Ваша запись сохранена — записываться заново не нужно.",
+        "Если новая дата вам не подходит, отменить запись можно на странице события.",
+        "",
+        "Открыть страницу события: https://doctor.example.test/events/prp-pri-gonartroze",
+        "",
+        "Команда Doctor.School",
+        "Вы получили это письмо, потому что записались на это событие.",
+      ].join("\n"),
+    );
+  });
+
+  it("007 EARS-20: the HTML carries the block, the event-page link and no «Новая дата —» paragraph", () => {
+    const { html } = eventRescheduledMessage(CONTENT);
+    expect(html).toMatch(/>Было<\/td>[\s\S]*28 августа, пятница, 19:00 МСК/);
+    expect(html).toContain("<strong>11 сентября, пятница, 19:00 МСК</strong>");
+    expect(html).toContain(
+      '<a href="https://doctor.example.test/events/prp-pri-gonartroze" style="color:#2d84f2;">Открыть страницу события</a>',
+    );
+    expect(html).not.toContain("Новая дата —");
+    expect(html).not.toContain("Было назначено");
   });
 });

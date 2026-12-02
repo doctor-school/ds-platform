@@ -6,6 +6,7 @@ import {
   type CongressSubmissionReceiptRequest,
   type CongressSubmissionReminderRequest,
   type SchoolOpenedNoticeRequest,
+  type EventRescheduledNoticeRequest,
   type ApplicationReceiptRequest,
   type ApplicationTeamNoticeRequest,
   type Mailer,
@@ -72,6 +73,14 @@ export class FakeMailer implements Mailer {
   private nextSchoolOpenedFailure: Error | undefined;
   /** While set, every school-opened notice waits on it (023 EARS-7). */
   private schoolOpenedHold: Promise<void> | undefined;
+  /** Every accepted 007 EARS-20 reschedule letter, in order. */
+  readonly eventRescheduledNotices: Array<
+    EventRescheduledNoticeRequest & { to: string }
+  > = [];
+  /** When set, the NEXT reschedule letter rejects with it (007 EARS-20). */
+  private nextEventRescheduledFailure: Error | undefined;
+  /** While set, every reschedule letter waits on it (007 EARS-20). */
+  private eventRescheduledHold: Promise<void> | undefined;
   /** When set, the NEXT submission receipt rejects with it (046 EARS-14). */
   private nextSubmissionReceiptFailure: Error | undefined;
   /** Every accepted 046 EARS-29 / EARS-35 decision or extension letter, in order. */
@@ -222,6 +231,27 @@ export class FakeMailer implements Mailer {
     };
   }
 
+  /** Test control for 007 EARS-20: make the NEXT reschedule letter reject with `error`. */
+  failNextEventRescheduledNotice(error: Error): void {
+    this.nextEventRescheduledFailure = error;
+  }
+
+  /**
+   * Test control for 007 EARS-20: hold every reschedule letter until the
+   * returned release is called — a slow relay, so a test can prove the edit
+   * response never waits on the letters.
+   */
+  holdEventRescheduledNotices(): () => void {
+    let release!: () => void;
+    this.eventRescheduledHold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return () => {
+      this.eventRescheduledHold = undefined;
+      release();
+    };
+  }
+
   /** Test control for 033 EARS-11: the NEXT team notification rejects. */
   failNextApplicationTeamNotice(error: Error): void {
     this.nextApplicationTeamNoticeFailure = error;
@@ -271,6 +301,22 @@ export class FakeMailer implements Mailer {
       throw failure;
     }
     this.schoolOpenedNotices.push({
+      ...input,
+      to: input.email.trim().toLowerCase(),
+    });
+  }
+
+  async sendEventRescheduledNotice(
+    input: EventRescheduledNoticeRequest,
+  ): Promise<void> {
+    assertSendableEmail(input.email);
+    if (this.eventRescheduledHold) await this.eventRescheduledHold;
+    if (this.nextEventRescheduledFailure) {
+      const failure = this.nextEventRescheduledFailure;
+      this.nextEventRescheduledFailure = undefined;
+      throw failure;
+    }
+    this.eventRescheduledNotices.push({
       ...input,
       to: input.email.trim().toLowerCase(),
     });

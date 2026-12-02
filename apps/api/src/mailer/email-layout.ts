@@ -10,6 +10,12 @@ interface EmailContent {
   preheader: string;
   intro: string;
   code?: { value: string; expiry: string };
+  /**
+   * 007 EARS-20 — a «было → стало» block between the intro and the paragraphs
+   * (the owner's Stage-A pick «Блоком», #4412): `was` struck through and muted,
+   * `now` bold; in the text part a `Было:` and a `Стало:` line.
+   */
+  change?: { was: string; now: string };
   paragraphs: string[];
   action?: { label: string; url: string };
   footer: string[];
@@ -34,6 +40,9 @@ export function composeEmail(content: EmailContent): EmailMessage {
     "",
     content.intro + (content.code ? ` ${content.code.value}` : ""),
     "",
+    ...(content.change
+      ? [`Было: ${content.change.was}`, `Стало: ${content.change.now}`, ""]
+      : []),
     ...paragraphs,
     ...(action ? ["", `${action.label}: ${action.url}`] : []),
     "",
@@ -51,6 +60,18 @@ export function composeEmail(content: EmailContent): EmailMessage {
     ...(content.code
       ? [
           `<tr><td align="center" style="padding:16px 32px 0 32px;font-family:Arial,Helvetica,sans-serif;font-size:32px;letter-spacing:6px;color:#111827;"><strong>${escapeHtml(content.code.value)}</strong></td></tr>`,
+        ]
+      : []),
+    ...(content.change
+      ? [
+          `<tr><td style="padding:16px 32px 0 32px;">`,
+          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e5e7eb;border-radius:6px;">`,
+          `<tr><td style="padding:12px 0 0 16px;width:56px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#6b7280;">Было</td>`,
+          `<td style="padding:12px 16px 0 12px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;text-decoration:line-through;color:#6b7280;">${escapeHtml(content.change.was)}</td></tr>`,
+          `<tr><td style="padding:4px 0 12px 16px;width:56px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#6b7280;">Стало</td>`,
+          `<td style="padding:4px 16px 12px 12px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f2937;"><strong>${escapeHtml(content.change.now)}</strong></td></tr>`,
+          `</table>`,
+          `</td></tr>`,
         ]
       : []),
     // Keep the original code instruction and expiry in one row.

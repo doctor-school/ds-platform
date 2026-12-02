@@ -149,14 +149,14 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
     @recording-origin-invariants
     Scenario Outline: Each event is routed to exactly one lifecycle by its immutable origin
       Given an event created with origin <origin>
-      Then its lifecycle states are drawn only from <machine>
+      Then its lifecycle states are drawn only from the main line <machine> and the terminal branch <branch>
       And no state of the other machine is ever reachable for it
       And every update path that tries to change origin is rejected
 
       Examples:
-        | origin   | machine                                    |
-        | platform | draft, published, live, ended, hidden      |
-        | legacy   | hidden, in_archive                         |
+        | origin   | machine                               | branch    |
+        | platform | draft, published, live, ended, hidden | cancelled |
+        | legacy   | hidden, in_archive                    | none      |
 
     @EARS-24 @core @happy
     Scenario: An archival broadcast is created with «Это архивный эфир» checked and is born hidden

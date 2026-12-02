@@ -10,6 +10,7 @@ it("loads the actual compiled lifecycle enum and both origin machines through th
     "live",
     "ended",
     "hidden",
+    "cancelled",
     "in_archive",
   ];
   expect(EventLifecycleStateSchema.options).toEqual(states);
@@ -19,7 +20,9 @@ it("loads the actual compiled lifecycle enum and both origin machines through th
     );
   expect(edges("platform")).toEqual([
     "draft>published",
+    "draft>cancelled",
     "published>live",
+    "published>cancelled",
     "live>ended",
     "ended>hidden",
   ]);

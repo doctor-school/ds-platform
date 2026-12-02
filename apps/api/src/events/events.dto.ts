@@ -1,5 +1,6 @@
 import { createZodDto } from "nestjs-zod";
 import {
+  CancelEventRequestSchema,
   ConfigureStreamRequestSchema,
   EventAdminListSchema,
   EventLiveStripSchema,
@@ -25,6 +26,15 @@ export class EventAdminListDto extends createZodDto(EventAdminListSchema) {}
 /** `POST /v1/admin/events/:id/transition` body — the target lifecycle state (EARS-7). */
 export class TransitionEventRequestDto extends createZodDto(
   TransitionEventRequestSchema,
+) {}
+
+/**
+ * 007 EARS-17 (#4427) — `POST /v1/admin/events/:id/cancel` body. Strict: a
+ * missing or unknown category, an over-long public text or a stray key is a
+ * 400 at the `ZodValidationPipe`, before the handler runs.
+ */
+export class CancelEventRequestDto extends createZodDto(
+  CancelEventRequestSchema,
 ) {}
 
 /**

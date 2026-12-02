@@ -21,6 +21,20 @@ it("requires the complete own machine, shared hidden, real foreign-command refus
           origin === "platform" ? "in_archive" : "live",
         );
       },
+      // 007 EARS-17: a platform `draft` that is not offered its `cancelled`
+      // branch, or a legacy эфир that is, fails the receipt.
+      (r: OriginReceipt) => {
+        const s0 = r.states[0]!;
+        s0.validTransitions =
+          origin === "platform"
+            ? s0.validTransitions.filter((t) => t !== "cancelled")
+            : [...s0.validTransitions, "cancelled"];
+      },
+      // 014 EARS-23 Examples: the walked branch column names the origin's
+      // own terminal branch exactly — `cancelled` for platform, none for legacy.
+      (r: OriginReceipt) => {
+        r.branch = origin === "platform" ? "none" : "cancelled";
+      },
       (r: OriginReceipt) => {
         r.states[0]!.refusals[0]!.answer.status = 200;
       },

@@ -852,6 +852,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/events/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EventsAdminController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/events/{id}/close": {
         parameters: {
             query?: never;
@@ -4043,6 +4059,11 @@ export interface components {
             /** Format: date-time */
             submittedAt: string;
         };
+        CancelEventRequestDto: {
+            publicText?: string;
+            /** @enum {string} */
+            reason: "moved" | "partner" | "speaker" | "other";
+        };
         ConfigureStreamRequestDto: {
             embedRef: string;
             /** @enum {string} */
@@ -4650,9 +4671,9 @@ export interface components {
                 /** Format: date-time */
                 startsAt: string;
                 /** @enum {string} */
-                state: "draft" | "published" | "live" | "ended" | "hidden" | "in_archive";
+                state: "draft" | "published" | "live" | "ended" | "hidden" | "cancelled" | "in_archive";
                 title: string;
-                validTransitions: ("draft" | "published" | "live" | "ended" | "hidden" | "in_archive")[];
+                validTransitions: ("draft" | "published" | "live" | "ended" | "hidden" | "cancelled" | "in_archive")[];
             }[];
             page: number;
             pageSize: number;
@@ -7885,7 +7906,7 @@ export interface operations {
                 sort?: "startsAt" | "title" | "school" | "state";
                 startsFrom?: string;
                 startsTo?: string;
-                state?: "draft" | "published" | "live" | "ended" | "hidden" | "in_archive";
+                state?: "draft" | "published" | "live" | "ended" | "hidden" | "cancelled" | "in_archive";
             };
             header?: never;
             path?: never;
@@ -8047,6 +8068,29 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EventsAdminController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelEventRequestDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {

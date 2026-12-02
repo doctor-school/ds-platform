@@ -1,7 +1,8 @@
 # 007 — Minimal event admin scenarios
 # Gherkin for the authoring vertical of the Webinars epic wave 1 (create/edit an event, configure
 # the stream from an explicit provider enum, drive the origin-selected disjoint lifecycles:
-# platform draft → published → live → ended → hidden; legacy in_archive ⇄ hidden,
+# platform draft → published → live → ended → hidden, with the terminal cancelled reached from
+# draft or published; legacy in_archive ⇄ hidden,
 # and open/close the platform live room). Happy path = the full
 # arc one operator/director runs for the 2026-07-17 webinar; plus failure branches. Translated to
 # Playwright via playwright-bdd against the Refine admin app — this is a user-facing spec, so the
@@ -15,7 +16,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
   Background:
     Given the admin app is served on its configured origin with a platform_admin session (feature 003)
     And the object storage (MinIO/Timeweb) is available for the program PDF
-    And EventLifecycleState has the closed set draft, published, live, ended, hidden, in_archive with origin selecting the disjoint platform lifecycle draft → published → live → ended → hidden or legacy lifecycle in_archive ⇄ hidden
+    And EventLifecycleState has the closed set draft, published, live, ended, hidden, cancelled, in_archive with origin selecting the disjoint platform lifecycle draft → published → live → ended → hidden, where draft and published may also move to the terminal cancelled, or legacy lifecycle in_archive ⇄ hidden
     And all absolute times are entered as МСК and stored as one canonical instant
     And the public event page and listing (feature 004), registration (feature 005), and the room (feature 006) read the state 007 writes
 

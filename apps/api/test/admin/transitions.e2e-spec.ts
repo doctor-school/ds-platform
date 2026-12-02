@@ -238,7 +238,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             ? // 014 EARS-23 — `published` has ONE forward move again: the
               // off-platform эфир moved onto its own `legacy` machine, so the
               // MarkEventEnded edge is gone from this one.
-              ["live"]
+              // 007 EARS-17 adds `published → cancelled` (CancelEvent).
+              ["live", "cancelled"]
             : to === "live"
               ? ["ended"]
               : to === "ended"
@@ -320,7 +321,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     it("EARS-7.4: a self-transition is refused from every state", async () => {
       const cookie = await session(uniqueEmail("admin"), "platform_admin");
       const id = await createDraft(cookie);
-      for (const s of EVENT_LIFECYCLE_STATES) {
+      // `cancelled` is not a target the generic body accepts (a 400, covered by
+      // the case below and `cancel-event.e2e-spec.ts`), and its row needs the
+      // cancellation columns the table CHECKs tie to it.
+      for (const s of EVENT_LIFECYCLE_STATES.filter((x) => x !== "cancelled")) {
         await forceState(id, s);
         const res = await transition(cookie, id, s);
         expect(res.statusCode, `${s}→${s} must be refused`).toBe(409);

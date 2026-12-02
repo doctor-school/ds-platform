@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -46,7 +47,8 @@ import { eventKinds } from "./taxonomy.js";
  * domain rule (`@ds/schemas` `LIFECYCLE_TRANSITIONS`, enforced server-side and
  * verified by 014 EARS-23/27), not something the enum can express:
  *
- * * `platform` — `draft → published → live → ended → hidden` (007);
+ * * `platform` — `draft → published → live → ended → hidden` (007), with the
+ *   terminal `cancelled` reached from `draft` or `published` (007 EARS-17);
  * * `legacy` — `hidden ⇄ in_archive` (014 §3.1 machine 2).
  *
  * `hidden` is the one value both machines share, and it means the same thing in
@@ -58,7 +60,23 @@ export const eventLifecycleState = pgEnum("event_lifecycle_state", [
   "live",
   "ended",
   "hidden",
+  // 007 EARS-17 (#4427) — the terminal `platform` state reached only by
+  // `CancelEvent`. Placed before `in_archive` so the admin list's state sort,
+  // which orders by this enum's declared order, puts it after `hidden`.
+  "cancelled",
   "in_archive",
+]);
+
+/**
+ * 007 EARS-17 (#4427) — the internal reason category of a cancellation
+ * («Перенос», «Решение партнёра», «Спикер», «Иное»). Mirrors
+ * `EventCancellationReasonSchema` in `@ds/schemas`; never read publicly.
+ */
+export const eventCancellationReason = pgEnum("event_cancellation_reason", [
+  "moved",
+  "partner",
+  "speaker",
+  "other",
 ]);
 
 /**
@@ -208,6 +226,29 @@ export const events = pgTable(
      */
     recordingExpectedBy: date("recording_expected_by"),
     /**
+     * 007 EARS-17 (#4427) — the state a cancelled event left (`draft` or
+     * `published`), so a draft cancelled before it was announced stays
+     * non-public and a published one keeps its page with the notice. Non-null
+     * iff `state = 'cancelled'` (table CHECK below).
+     */
+    cancelledFrom: eventLifecycleState("cancelled_from"),
+    /** 007 EARS-17 — the internal reason category; non-null iff cancelled. */
+    cancellationReason: eventCancellationReason("cancellation_reason"),
+    /**
+     * 007 EARS-17 — the operator's optional sentence for viewers (≤1000
+     * characters, a blank text stored as null); null unless cancelled.
+     */
+    cancellationPublicText: text("cancellation_public_text"),
+    /**
+     * 007 EARS-23 — the event marked as this cancelled event's replacement.
+     * Declared by the EARS-17 data model; written only by `CopyEvent` with
+     * `asReplacement` (#4433). Null unless cancelled, never the row itself.
+     */
+    replacementEventId: uuid("replacement_event_id").references(
+      (): AnyPgColumn => events.id,
+      { onDelete: "restrict" },
+    ),
+    /**
      * #1278 retained-row lifecycle (ADR-0003 design §3.6). Removing an event is
      * `record_status = 'retired'` + `deleted_at = now()` in one transaction; the
      * row, its id and its slug survive forever, so a bookmarked event URL can
@@ -241,6 +282,30 @@ export const events = pgTable(
     // 020 LD-5: seats are a count, never a negative. `null` (no limit) passes —
     // a CHECK is not violated by an unknown.
     check("events_seats_left_non_negative", sql`${t.seatsLeft} >= 0`),
+    // 007 EARS-17 (#4427) — the cancellation columns travel with the state.
+    // `state` is compared as text: the label `cancelled` is added to the enum
+    // in the same migration, and Postgres refuses to cast a value added in the
+    // running transaction to the enum type.
+    check(
+      "events_cancelled_from_draft_or_published",
+      sql`${t.cancelledFrom} IN ('draft', 'published')`,
+    ),
+    check(
+      "events_cancellation_iff_cancelled",
+      sql`(${t.state}::text = 'cancelled') = (${t.cancelledFrom} IS NOT NULL AND ${t.cancellationReason} IS NOT NULL)`,
+    ),
+    check(
+      "events_cancellation_fields_only_when_cancelled",
+      sql`${t.state}::text = 'cancelled' OR (${t.cancelledFrom} IS NULL AND ${t.cancellationReason} IS NULL AND ${t.cancellationPublicText} IS NULL AND ${t.replacementEventId} IS NULL)`,
+    ),
+    check(
+      "events_cancellation_public_text_length",
+      sql`char_length(${t.cancellationPublicText}) <= 1000`,
+    ),
+    check(
+      "events_replacement_not_self",
+      sql`${t.replacementEventId} <> ${t.id}`,
+    ),
     index("events_active_starts_at_idx")
       .on(t.startsAt)
       .where(sql`${t.recordStatus} = 'active'`),

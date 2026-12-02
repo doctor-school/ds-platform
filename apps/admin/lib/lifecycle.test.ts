@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { validTransitions } from "@ds/schemas";
+import { EVENT_LIFECYCLE_STATES, validTransitions } from "@ds/schemas";
 import { taxonomyErrorKey } from "./taxonomy-errors";
 import type { EventLifecycleState } from "@ds/schemas";
 import {
@@ -72,8 +72,13 @@ describe("007 EARS-7 admin lifecycle action derivation", () => {
     for (const from of states) {
       const legal = validTransitions(from, "platform");
       const offered = actionsFor(from, legal).map((a) => a.to);
-      // The UI offer is exactly the server's legal set — no extra, no missing.
-      expect(offered.slice().sort()).toEqual([...legal].sort());
+      // The forward offer is exactly the server's legal set — no extra, no
+      // missing — except 007 EARS-17's `cancelled`, which is never a forward
+      // edge of this table: it needs a reason category, so it runs through its
+      // own `CancelEvent` control (EARS-18), not a bar action.
+      expect(offered.slice().sort()).toEqual(
+        legal.filter((to) => to !== "cancelled").sort(),
+      );
     }
   });
 
@@ -342,6 +347,19 @@ describe("014 EARS-25/27 legacy broadcast lifecycle commands", () => {
     expect(messages.events.action.hideLegacy).toBe("Скрыть");
     expect(messages.events.state.in_archive).toBe("Архивировано");
     expect(stateLabelKey("in_archive")).toBe("events.state.in_archive");
+  });
+
+  it("007 EARS-17: every lifecycle state, cancelled included, has a state label in the shipped RU catalogue", () => {
+    const messages = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL("../messages/ru.json", import.meta.url)),
+        "utf8",
+      ),
+    ) as { events: { state: Record<string, string> } };
+    for (const state of EVENT_LIFECYCLE_STATES) {
+      const [, , key] = stateLabelKey(state).split(".");
+      expect(messages.events.state[key!], state).toBeTruthy();
+    }
   });
 
   it("#1815 NIT D: a stale-detail EVENT_NOT_FINISHED refusal re-reads the event", () => {

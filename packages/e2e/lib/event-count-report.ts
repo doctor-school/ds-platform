@@ -564,14 +564,17 @@ export function assertEventCountEvidence(value: {
             "live",
             "ended",
             "hidden",
+            "cancelled",
             "in_archive",
           ]),
-          "closed six-value enum without alias",
+          "closed seven-value enum without alias",
         );
         requireEvidence(
           same(e.platform, [
             "draft>published",
+            "draft>cancelled",
             "published>live",
+            "published>cancelled",
             "live>ended",
             "ended>hidden",
           ]) && same(e.legacy, ["hidden>in_archive", "in_archive>hidden"]),

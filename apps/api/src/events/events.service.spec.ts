@@ -64,6 +64,11 @@ function baseEvent(programPdfRef: string | null): Event {
     liveAt: null,
     // 014 (#1339) — the operator's recording-readiness date; unset here.
     recordingExpectedBy: null,
+    // 007 EARS-17 (#4427) — not cancelled: the cancellation columns are null.
+    cancelledFrom: null,
+    cancellationReason: null,
+    cancellationPublicText: null,
+    replacementEventId: null,
     // #1278 — the ADR-0003 §3.6 retained-row lifecycle. A fixture event is a
     // live record, so it is `active` with no `deleted_at`.
     recordStatus: "active",

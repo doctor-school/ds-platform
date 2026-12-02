@@ -255,9 +255,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         validTransitions: EventLifecycleState[];
       };
       // draft → published through the EARS-7 guard; the read model now offers
-      // only the next currently-valid move (open room → live).
+      // only the next currently-valid moves (open room → live, and 007 EARS-17
+      // CancelEvent → cancelled).
       expect(body.state).toBe("published");
-      expect(body.validTransitions).toEqual(["live"]);
+      expect(body.validTransitions).toEqual(["live", "cancelled"]);
       expect(await currentState(id)).toBe("published");
 
       // The single visibility signal: the 004 public page is now reachable and
@@ -333,6 +334,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "live",
         "ended",
         "hidden",
+        // 007 EARS-17 (#4427) — the platform machine's terminal cancel state.
+        "cancelled",
         "in_archive",
       ]);
     });

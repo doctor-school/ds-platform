@@ -128,10 +128,22 @@ function proof() {
         },
         { status: 200, bytes: 52, sha256: sha },
         {
-          enum: ["draft", "published", "live", "ended", "hidden", "in_archive"],
+          // 007 EARS-17 (#4427): the native enum and the platform graph carry
+          // the terminal `cancelled`, reached from `draft` and `published`.
+          enum: [
+            "draft",
+            "published",
+            "live",
+            "ended",
+            "hidden",
+            "cancelled",
+            "in_archive",
+          ],
           platform: [
             "draft>published",
+            "draft>cancelled",
             "published>live",
+            "published>cancelled",
             "live>ended",
             "ended>hidden",
           ],
@@ -216,6 +228,23 @@ describe("4061 original-owned evidence", () => {
   });
   it("accepts exactly the complete four original-owned cases and twenty ordered witnesses", () =>
     expect(() => assertEventAuthoringEvidence(proof())).not.toThrow());
+  it("rejects a lifecycles witness whose native enum and platform graph lack the 007 EARS-17 cancelled state", () => {
+    const p = proof();
+    for (const background of p.backgrounds) {
+      const evidence = background.evidence as {
+        enum?: string[];
+        platform?: string[];
+      };
+      if (!evidence.enum) continue;
+      evidence.enum = evidence.enum.filter((state) => state !== "cancelled");
+      evidence.platform = evidence.platform!.filter(
+        (edge) => !edge.endsWith(">cancelled"),
+      );
+    }
+    expect(() => assertEventAuthoringEvidence(p)).toThrow(
+      /native enum and disjoint graphs/,
+    );
+  });
   it("rejects four passing counters when all twenty Background witnesses are missing", () => {
     const p = proof();
     p.backgrounds = [];

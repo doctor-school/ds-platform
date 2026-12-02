@@ -214,7 +214,8 @@ describe.skipIf(
     expect(body.durationMin).toBe(90);
     expect(body.specialties).toEqual(["cardiology", "therapy"]);
     expect(body.partnerRef).toBe("sponsor:acme-pharma");
-    expect(body.validTransitions).toEqual(["published"]);
+    // 007 EARS-17 — a draft may also be cancelled.
+    expect(body.validTransitions).toEqual(["published", "cancelled"]);
 
     // МСК → one canonical instant: 19:00 МСК (UTC+3) == 16:00Z.
     expect(body.startsAt).toBe("2026-07-17T16:00:00.000Z");

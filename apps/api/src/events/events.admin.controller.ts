@@ -41,6 +41,7 @@ import {
   ConfigureStreamRequestDto,
   EventAdminListDto,
   TransitionEventRequestDto,
+  CancelEventRequestDto,
 } from "./events.dto.js";
 import {
   EventCopyInvalidError,
@@ -749,6 +750,51 @@ export class EventsAdminController {
   }
 
   /**
+   * 007 EARS-17 (#4427) — `CancelEvent` (`POST /v1/admin/events/:id/cancel`):
+   * the `draft → cancelled` / `published → cancelled` move of a `platform`
+   * event, with a required internal reason category and an optional public
+   * text. Refusals: 400 on a missing or unknown category or a text over 1000
+   * characters (the DTO, before anything else), 409 `INVALID_TRANSITION` with
+   * no mutation from any other state and on every `legacy` event, 412 on a
+   * stale `If-Match`. Same fenced protocol as the legacy commands
+   * ({@link fencedTransition}) — the body joins the fingerprint, so one key
+   * cannot replay a different category.
+   */
+  @Post(":id/cancel")
+  @HttpCode(200)
+  @Authz({
+    access: "authenticated",
+    // 049 EARS-7: the director is admitted only on the «Director reach» rows
+    // of 049-design, and `cancel` is not one of them.
+    roles: ["platform_admin"],
+    check: "fast-path",
+    // Endpoint-authz AUTH-audit tier (ADR-0001 §2.5/§8): an admin write, not
+    // an auth security event — no AuthAuditLog emission (low-stakes, as every
+    // sibling lifecycle command). The `event.cancelled` domain row is the
+    // ADR-0003 §6 obligation written atomically in the service.
+    audit: "low-stakes",
+    // #1304 default-deny: a brand-new admin mutation revalidates live.
+    revalidate: "live",
+    tests: ["EARS-17", "EARS-8"],
+  })
+  async cancel(
+    @Param("id") id: string,
+    @Body() dto: CancelEventRequestDto,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<EventAdminDetail> {
+    return this.fencedTransition(
+      id,
+      req,
+      reply,
+      "cancel",
+      (eventId, actor, fence, version) =>
+        this.events.cancel(eventId, dto, actor, fence, version),
+      dto,
+    );
+  }
+
+  /**
    * The shared body of a FENCED lifecycle command (014-design §3.1): a
    * canonical-UUID `Idempotency-Key` AND an `If-Match` are both required, over
    * the ONE retained fenced record 012-design §6 owns — the same
@@ -782,6 +828,7 @@ export class EventsAdminController {
       fence: TransitionFence,
       expectedVersion: number,
     ) => Promise<EventAdminDetail | null>,
+    payload?: unknown,
   ): Promise<EventAdminDetail> {
     const actor = actorSub(req);
     // The protocol refusals (428 key required, 400 malformed key, 409 reuse /
@@ -804,13 +851,14 @@ export class EventsAdminController {
         actorId: actor,
         method: "POST",
         route: `/v1/admin/events/:id/${command}`,
-        // The command has no body, so the concrete path plus the validator IS
-        // the whole bound input: the same key against a different event — or
-        // against a different revision of this one — is a reuse, not a replay.
+        // The concrete path, the validator and the parsed body (only
+        // `CancelEvent` has one) ARE the whole bound input: the same key against
+        // a different event, revision or category is a reuse, not a replay.
         fingerprint: this.idempotency.fingerprint({
           method: "POST",
           path: `/v1/admin/events/${id}/${command}`,
           ifMatch: rawIfMatch,
+          payload,
         }),
       });
     });

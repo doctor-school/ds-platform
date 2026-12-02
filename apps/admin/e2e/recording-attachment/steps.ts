@@ -51,6 +51,9 @@ import {
   assertOriginReceipt,
   assertLegacyBarReceipt,
   originMachines,
+  originStates,
+  originBranchStates,
+  foreignCommandBody,
   foreignLifecycleAttempts,
   type OriginReceipt,
   type LegacyBarReceipt,
@@ -1450,11 +1453,16 @@ Given(
   },
 );
 Then(
-  /^its lifecycle states are drawn only from (.+)$/,
-  async ({ page }, machine: string) => {
+  /^its lifecycle states are drawn only from the main line (.+) and the terminal branch (.+)$/,
+  async ({ page }, machine: string, branch: string) => {
     const value = state(page),
       origin = value.originSelected!;
     value.originMachine = machine;
+    // 007 EARS-17: the platform machine's terminal `cancelled` branch; the
+    // legacy machine has none. The walk covers the main line; the branch is
+    // witnessed by the offered transitions in the next step.
+    const ownBranch = originBranchStates(origin);
+    expect(branch).toBe(ownBranch.length ? ownBranch.join(", ") : "none");
     const states: OriginReceipt["states"] = [];
     for (const status of originMachines[origin]) {
       let target: Event;
@@ -1477,7 +1485,7 @@ Then(
             "POST",
             command.startsWith("transition:")
               ? { to: command.split(":")[1] }
-              : undefined,
+              : foreignCommandBody[command],
             Number(before.version),
           ),
         });
@@ -1492,6 +1500,7 @@ Then(
     value.origin = {
       origin,
       machine,
+      branch,
       states,
       update: undefined as unknown as OriginReceipt["update"],
     };
@@ -1505,8 +1514,10 @@ Then(
   async ({ page }) => {
     const r = state(page).origin!;
     for (const state of r.states) {
+      // 007 EARS-17: the platform machine's own states include its terminal
+      // `cancelled` branch; nothing of the other machine is ever offered.
       for (const next of state.validTransitions)
-        expect(originMachines[r.origin]).toContain(next);
+        expect(originStates(r.origin)).toContain(next);
       for (const refusal of state.refusals) {
         expect(refusal.answer.status).toBe(409);
         expect(refusal.answer.body.errorCode ?? refusal.answer.body.code).toBe(

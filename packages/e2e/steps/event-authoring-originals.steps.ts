@@ -65,7 +65,7 @@ Given(
   async ({ authoring }) => authoring.background("pdf"),
 );
 Given(
-  "EventLifecycleState has the closed set draft, published, live, ended, hidden, in_archive with origin selecting the disjoint platform lifecycle draft → published → live → ended → hidden or legacy lifecycle in_archive ⇄ hidden",
+  "EventLifecycleState has the closed set draft, published, live, ended, hidden, cancelled, in_archive with origin selecting the disjoint platform lifecycle draft → published → live → ended → hidden, where draft and published may also move to the terminal cancelled, or legacy lifecycle in_archive ⇄ hidden",
   async ({ authoring }) => authoring.background("lifecycles"),
 );
 Given(

@@ -390,10 +390,22 @@ function proof() {
         },
         { status: 200, bytes: 52, sha256: "b".repeat(64) },
         {
-          enum: ["draft", "published", "live", "ended", "hidden", "in_archive"],
+          // 007 EARS-17 (#4427): the terminal `cancelled` joins the native
+          // enum and the platform graph from `draft` and `published`.
+          enum: [
+            "draft",
+            "published",
+            "live",
+            "ended",
+            "hidden",
+            "cancelled",
+            "in_archive",
+          ],
           platform: [
             "draft>published",
+            "draft>cancelled",
             "published>live",
+            "published>cancelled",
             "live>ended",
             "ended>hidden",
           ],

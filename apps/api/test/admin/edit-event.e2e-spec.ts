@@ -290,8 +290,8 @@ describe.skipIf(
     // clock says. An эфир held off the platform is a `legacy` event on its own
     // machine, reached through `POST /v1/admin/legacy-broadcasts`, never by
     // shortcutting a published platform event to `ended`. The edit still does
-    // not unpublish.
-    expect(body.validTransitions).toEqual(["live"]);
+    // not unpublish. 007 EARS-17 adds the cancel edge beside it.
+    expect(body.validTransitions).toEqual(["live", "cancelled"]);
 
     // The 004 public event page reflects the edit.
     const pub = await app.inject({

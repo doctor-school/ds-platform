@@ -513,6 +513,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
         "POST /v1/admin/legacy-broadcasts",
         "POST /v1/admin/events/:id/archive-legacy",
         "POST /v1/admin/events/:id/hide-legacy",
+        // 007 EARS-17's `CancelEvent` is not a «Director reach» row (049-design).
+        "POST /v1/admin/events/:id/cancel",
         "POST /v1/admin/projects",
         "PATCH /v1/admin/experts/:id",
         "POST /v1/admin/directions",

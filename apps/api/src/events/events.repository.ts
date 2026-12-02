@@ -74,6 +74,22 @@ export interface TransitionAudit {
   eventType: string;
   subjectId: string | null;
   from: Event["state"];
+  /**
+   * Command-specific, PD-free facts the row carries beside `from`/`to` — e.g.
+   * 007 EARS-17's cancellation `reason`. Never free text an operator typed.
+   */
+  extra?: Record<string, string>;
+}
+
+/**
+ * 007 EARS-17 (#4427) — the cancellation columns `CancelEvent` writes in the
+ * same statement as `state = 'cancelled'` (the table CHECKs require them to
+ * travel together).
+ */
+export interface CancellationWrite {
+  cancelledFrom: "draft" | "published";
+  cancellationReason: NonNullable<Event["cancellationReason"]>;
+  cancellationPublicText: string | null;
 }
 
 /** 007 EARS-22 — the `audit_ledger` type `CopyEvent` appends on the copy. */
@@ -942,6 +958,7 @@ export class EventsRepository {
     audit: TransitionAudit,
     fence?: (tx: Tx, result: EventAggregate) => Promise<void>,
     expectedVersion?: number,
+    cancellation?: CancellationWrite,
   ): Promise<EventAggregate | null> {
     // 010 EARS-3/EARS-5 — run the state write inside the audit-context wrapper
     // so the generic capture trigger attributes the resulting
@@ -963,6 +980,8 @@ export class EventsRepository {
           ...(state === "live"
             ? { liveAt: sql`coalesce(${events.liveAt}, now())` }
             : {}),
+          // 007 EARS-17 — the cancellation record lands with the state itself.
+          ...(cancellation ?? {}),
           // #1593 — the committed transition invalidates every validator issued
           // before it, inside the very transaction that applies it.
           version: sql`${events.version} + 1`,
@@ -983,7 +1002,12 @@ export class EventsRepository {
         eventType: audit.eventType,
         subjectId: audit.subjectId,
         // No PD — only the aggregate id + the from/to states (ADR-0003 §6).
-        metadata: { aggregateId: id, from: audit.from, to: state },
+        metadata: {
+          ...audit.extra,
+          aggregateId: id,
+          from: audit.from,
+          to: state,
+        },
       });
       const [streamRow] = await tx
         .select()
@@ -1055,7 +1079,7 @@ function escapeLike(value: string): string {
  *   (`ru-x-icu`, as the 044 roster sort does): case-insensitive, «ё» beside
  *   «е», whatever the database's default collation is.
  * - The state orders by the lifecycle enum's declared order (draft → published
- *   → live → ended → hidden → in_archive), not by its spelling.
+ *   → live → ended → hidden → cancelled → in_archive), not by its spelling.
  * - The school and the state group many events, so inside a group the start
  *   date decides before the id.
  */

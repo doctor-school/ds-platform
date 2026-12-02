@@ -7,7 +7,13 @@ export function originFixture(origin: "platform" | "legacy"): OriginReceipt {
       : ["hidden", "in_archive"];
   const transitions =
     origin === "platform"
-      ? [["published"], ["live"], ["ended"], ["hidden"], []]
+      ? [
+          ["published", "cancelled"],
+          ["live", "cancelled"],
+          ["ended"],
+          ["hidden"],
+          [],
+        ]
       : [["in_archive"], ["hidden"]];
   const commands =
     origin === "platform"
@@ -17,6 +23,7 @@ export function originFixture(origin: "platform" | "legacy"): OriginReceipt {
           "open",
           "close",
           "hide",
+          "cancel",
           "transition:draft",
           "transition:published",
           "transition:live",
@@ -50,6 +57,7 @@ export function originFixture(origin: "platform" | "legacy"): OriginReceipt {
   return {
     origin,
     machine: states.join(", "),
+    branch: origin === "platform" ? "cancelled" : "none",
     states: states.map((state, i) => {
       const row = { id: state, origin, state, version: 1 };
       return {

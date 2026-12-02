@@ -39,6 +39,26 @@ import {
 const API_ORIGIN = "https://api.telegram.org";
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+// #4472 — from the RF hosting about one in four NEW connections to
+// api.telegram.org never completes its TCP handshake (the flow is dead: SYN
+// retransmits on it never recover), while an established connection never
+// stalls and a fresh socket usually gets through. A healthy short call answers
+// in ~150 ms on a new connection, so an idempotent read gets a short budget per
+// attempt and a bounded number of fresh attempts (the aborted socket is
+// dropped, the next attempt opens its own). Each attempt is logged as its own
+// call; after the last one the failure stands. Worst case per read:
+// READ_ATTEMPTS × READ_ATTEMPT_TIMEOUT_MS = 12 s. The long poll and the file
+// download keep their single attempt.
+const READ_ATTEMPT_TIMEOUT_MS = 3_000;
+const READ_ATTEMPTS = 4;
+const IDEMPOTENT_READS: ReadonlySet<string> = new Set([
+  "getMe",
+  "getChat",
+  "getChatMember",
+  "getFile",
+  "deleteWebhook",
+]);
+
 export type FetchLike = (
   url: string,
   init?: {
@@ -59,6 +79,8 @@ export interface TelegramBotApiClientOptions {
   fetchImpl?: FetchLike;
   logger?: TelegramCallLogger;
   timeoutMs?: number;
+  /** Budget of one attempt of an idempotent read (#4472). */
+  readAttemptTimeoutMs?: number;
 }
 
 const EnvelopeSchema = z.union([
@@ -82,6 +104,7 @@ export class TelegramBotApiClient implements TelegramBotApi {
   private readonly fetchImpl: FetchLike;
   private readonly logger: TelegramCallLogger;
   private readonly timeoutMs: number;
+  private readonly readAttemptTimeoutMs: number;
 
   constructor(
     private readonly token: string | null,
@@ -90,6 +113,8 @@ export class TelegramBotApiClient implements TelegramBotApi {
     this.fetchImpl = options.fetchImpl ?? (globalThis.fetch as FetchLike);
     this.logger = options.logger ?? nestLogger();
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.readAttemptTimeoutMs =
+      options.readAttemptTimeoutMs ?? READ_ATTEMPT_TIMEOUT_MS;
   }
 
   async getUpdates(
@@ -175,6 +200,31 @@ export class TelegramBotApiClient implements TelegramBotApi {
     params: Record<string, unknown>,
     resultSchema: z.ZodType<T>,
     options: TelegramCallOptions = {},
+  ): Promise<T> {
+    if (!IDEMPOTENT_READS.has(method) || options.timeoutMs !== undefined) {
+      return this.attempt(method, params, resultSchema, options);
+    }
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.attempt(method, params, resultSchema, {
+          ...options,
+          timeoutMs: this.readAttemptTimeoutMs,
+        });
+      } catch (error) {
+        const transient =
+          error instanceof TelegramBotApiError &&
+          (error.outcome === "timeout" || error.outcome === "network_error");
+        if (!transient || attempt >= READ_ATTEMPTS) throw error;
+      }
+    }
+  }
+
+  /** One HTTP exchange, logged as one call (EARS-36). */
+  private async attempt<T>(
+    method: string,
+    params: Record<string, unknown>,
+    resultSchema: z.ZodType<T>,
+    options: TelegramCallOptions,
   ): Promise<T> {
     const token = this.requireToken();
     const timeout = AbortSignal.timeout(options.timeoutMs ?? this.timeoutMs);

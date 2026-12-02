@@ -506,8 +506,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "GET",
         "/presets",
       );
-      const dpo = presets.body.data.find((p) => p.name === "ДПО / аккредитация")!;
-      const current = await admin<Rules>(h, "GET", `/rules/course/${c.courseId}`);
+      const dpo = presets.body.data.find(
+        (p) => p.name === "ДПО / аккредитация",
+      )!;
+      const current = await admin<Rules>(
+        h,
+        "GET",
+        `/rules/course/${c.courseId}`,
+      );
       const applied = await admin<Problem>(
         h,
         "POST",
@@ -540,6 +546,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(saved.status, JSON.stringify(saved.body)).toBe(200);
       const change = (await changesOf(c.courseId)).at(-1)!;
+      // The save's own background recompute must be over before the
+      // interruption is simulated: still in flight, it would write the
+      // projection and `recomputed_at` after the reset below, leaving the
+      // change finished and the stale projection unrepaired.
+      await recomputed(change.id);
       // The process stopped after COMMIT, before the recompute: the change is
       // unfinished and the doctor's projection still says what it said before.
       await h.pool.query(
@@ -553,18 +564,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       h.app.get(LearningModule).onApplicationBootstrap();
 
-      const deadline = Date.now() + 15_000;
-      let recomputed: string | null = null;
-      while (Date.now() < deadline) {
-        const row = await h.pool.query<{ recomputed_at: string | null }>(
-          "SELECT recomputed_at FROM learning_rule_changes WHERE id = $1",
-          [change.id],
-        );
-        recomputed = row.rows[0]!.recomputed_at;
-        if (recomputed) break;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      expect(recomputed).not.toBeNull();
+      // Nothing else is left to finish the change, so `recomputed_at` is
+      // written only by the resume, after it has rewritten the projection.
+      await recomputed(change.id);
       const projected = await h.pool.query<{
         status: string;
         cause_kind: string;
@@ -921,12 +923,18 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("EARS-31: a change no doctor's status depends on is finished in the save itself, without walking the learners", async () => {
       const { c, d } = await finishedAtHalf();
-      const current = await admin<Rules>(h, "GET", `/rules/course/${c.courseId}`);
+      const current = await admin<Rules>(
+        h,
+        "GET",
+        `/rules/course/${c.courseId}`,
+      );
       const preview = await admin<Preview>(
         h,
         "POST",
         `/rules/course/${c.courseId}/preview`,
-        { payload: { values: { ...current.body.values, "test.threshold": 40 } } },
+        {
+          payload: { values: { ...current.body.values, "test.threshold": 40 } },
+        },
       );
       expect(preview.body.affectedDoctors).toBe(0);
       // A walk would wait on this doctor's projection lock.
@@ -966,12 +974,18 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "done",
       );
       const facts = await factCount(d.personId);
-      const current = await admin<Rules>(h, "GET", `/rules/course/${c.courseId}`);
+      const current = await admin<Rules>(
+        h,
+        "GET",
+        `/rules/course/${c.courseId}`,
+      );
       const preview = await admin<Preview>(
         h,
         "POST",
         `/rules/course/${c.courseId}/preview`,
-        { payload: { values: { ...current.body.values, "test.threshold": 90 } } },
+        {
+          payload: { values: { ...current.body.values, "test.threshold": 90 } },
+        },
       );
       expect(preview.status, JSON.stringify(preview.body)).toBe(200);
       expect(preview.body).toMatchObject({ affectedDoctors: 1, toNotDone: 1 });

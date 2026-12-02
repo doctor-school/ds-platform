@@ -507,3 +507,164 @@ test("024 EARS-28 / EARS-32 / EARS-4 — a staff member authors a test of the si
   await page.getByRole("button", { name: "Опубликовать урок" }).click();
   await expect(page.getByTestId("lesson-state")).toHaveText("Опубликован");
 });
+
+/** Remove a step through the admin API (its row's version as `If-Match`). */
+async function removeStep(page: Page, stepId: string, version: number) {
+  const status = await page.evaluate(
+    async ({ stepId, version }) => {
+      const csrf =
+        document.cookie
+          .split("; ")
+          .find((pair) => pair.startsWith("__Host-ds_admin_csrf="))
+          ?.split("=")[1] ?? "";
+      const res = await fetch(`/v1/admin/learning/steps/${stepId}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: {
+          accept: "application/json",
+          "x-ds-admin-csrf": decodeURIComponent(csrf),
+          "idempotency-key": crypto.randomUUID(),
+          "if-match": `W/"${version}"`,
+        },
+      });
+      return res.status;
+    },
+    { stepId, version },
+  );
+  expect(status).toBe(200);
+}
+
+test("024 EARS-28 / EARS-19 — a staff member picks each question's corrective step among the course's steps, is refused a step that left the course, and reads the pick back on edit", async ({
+  page,
+}) => {
+  await page.setViewportSize(WIDE);
+  await signInAsAdmin(page);
+  await page.goto("/learning");
+  const run = `${RUN}c`;
+  const { courseId, projectId } = await authorCourse(page, run);
+  const module = await adminWrite(page, {
+    path: "/v1/admin/learning/modules",
+    payload: { courseId, title: "Колено" },
+  });
+  const lesson = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: module.id, projectId, title: "Травма колена" },
+  });
+  const rehab = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: module.id, projectId, title: "Реабилитация" },
+  });
+  const video = (lessonId: string, title: string) =>
+    adminWrite(page, {
+      path: "/v1/admin/learning/steps",
+      payload: { lessonId, type: "video", title, durationMin: 4, payload: { durationSec: 240 } },
+    });
+  const lachman = await video(lesson.id, "Разбор: тест Лахмана");
+  const bracing = await video(rehab.id, "Ортез после травмы");
+  const squats = await video(rehab.id, "Приседания у стены");
+  // A step of another course is refused through the API on its field.
+  const other = await authorCourse(page, `${run}o`);
+  const otherModule = await adminWrite(page, {
+    path: "/v1/admin/learning/modules",
+    payload: { courseId: other.courseId, title: "Чужой модуль" },
+  });
+  const otherLesson = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: otherModule.id, projectId: other.projectId, title: "Чужой урок" },
+  });
+  const foreign = await video(otherLesson.id, "Чужое видео");
+  const opt = (text: string, correct: boolean) => ({ text, correct });
+  const crossCourse = await adminRefusal(page, {
+    method: "POST",
+    path: "/v1/admin/learning/steps",
+    payload: {
+      lessonId: lesson.id,
+      type: "test",
+      title: "Тест",
+      durationMin: 1,
+      payload: {
+        kind: "exit",
+        questions: [{ text: "Вопрос", options: [opt("А", true), opt("Б", false)], correctiveStepId: foreign.id }],
+      },
+    },
+  });
+  expect(crossCourse).toEqual({
+    status: 400,
+    errorCode: "VALIDATION_FAILED",
+    paths: ["payload.questions.0.correctiveStepId"],
+  });
+
+  await page.goto(`/learning/lessons/${lesson.id}`);
+  await expect(page.getByTestId("step-row-1")).toContainText("Разбор: тест Лахмана");
+  const tick = (root: ReturnType<Page["getByTestId"]>, label: string) =>
+    root.getByLabel(label, { exact: true }).locator("xpath=ancestor::label[1]").click();
+  const form = page.getByTestId("add-step-form");
+  await form.getByLabel("Тип шага").selectOption("test");
+  await form.getByLabel("Название шага").fill("Итоговый тест");
+  await form.getByLabel("Длительность шага, мин").fill("4");
+  await form.getByLabel("Вопрос 1", { exact: true }).fill("Какой тест первым?");
+  await form.getByLabel("Вопрос 1, вариант 1", { exact: true }).fill("Лахмана");
+  await form.getByLabel("Вопрос 1, вариант 2", { exact: true }).fill("Апли");
+  await tick(form, "Вопрос 1, вариант 1 — верный");
+  // The picker: «Без разбора» first, then the course's steps by module › lesson.
+  const picker1 = form.getByLabel("Вопрос 1: разбор при ошибке");
+  await expect(picker1).toHaveValue("");
+  expect(
+    await picker1.locator("optgroup").evaluateAll((gs) => gs.map((g) => (g as HTMLOptGroupElement).label)),
+  ).toEqual(["Колено › Травма колена", "Колено › Реабилитация"]);
+  await expect(picker1.locator("option")).toHaveText([
+    "Без разбора",
+    "Разбор: тест Лахмана",
+    "Ортез после травмы",
+    "Приседания у стены",
+  ]);
+  await picker1.selectOption(lachman.id);
+  await form.getByRole("button", { name: "Добавить вопрос" }).click();
+  await form.getByLabel("Вопрос 2: формат").selectOption("statement");
+  await form.getByLabel("Вопрос 2", { exact: true }).fill("Ортез носят первые две недели.");
+  await tick(form, "Вопрос 2: верно");
+  await form.getByLabel("Вопрос 2: разбор при ошибке").selectOption(bracing.id);
+  await shots(page, "corrective-step-picker");
+
+  // Reject: the step picked for question 2 leaves the course before the save —
+  // refused on the picker, nothing added.
+  await removeStep(page, bracing.id, bracing.version);
+  await form.getByRole("button", { name: "Добавить шаг" }).click();
+  await expect(form.getByTestId("q-1-correctiveStepId-error")).toHaveText(
+    "Разбор — шаг этого курса, кроме самого теста",
+  );
+  await expect(form.getByLabel("Вопрос 2: разбор при ошибке")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(page.getByTestId("step-row-2")).toHaveCount(0);
+  await shots(page, "corrective-step-refused");
+
+  // Accept: another step of the course picked, the test is saved.
+  await form.getByLabel("Вопрос 2: разбор при ошибке").selectOption(squats.id);
+  await form.getByRole("button", { name: "Добавить шаг" }).click();
+  const step = page.getByTestId("step-row-2");
+  await expect(step).toContainText("Итоговый тест");
+  const saved = (await adminLesson(page, lesson.id)) as unknown as {
+    steps: { questions: { correctiveStepId: string | null }[] | null }[];
+  };
+  expect(saved.steps[1]!.questions!.map((q) => q.correctiveStepId)).toEqual([lachman.id, squats.id]);
+
+  // Edit: the picks read back; the removed step and the test itself are not offered.
+  await step.getByRole("button", { name: "Изменить вопросы шага 2" }).click();
+  await expect(step.getByLabel("Вопрос 1: разбор при ошибке")).toHaveValue(lachman.id);
+  await expect(step.getByLabel("Вопрос 2: разбор при ошибке")).toHaveValue(squats.id);
+  await expect(step.getByLabel("Вопрос 1: разбор при ошибке").locator("option")).toHaveText([
+    "Без разбора",
+    "Разбор: тест Лахмана",
+    "Приседания у стены",
+  ]);
+  await step.getByLabel("Вопрос 1: разбор при ошибке").selectOption("");
+  await shots(page, "corrective-step-edit");
+  await step.getByRole("button", { name: "Сохранить вопросы" }).click();
+  await expect(step.locator('[data-testid^="edit-questions-"]')).toHaveCount(0);
+  const edited = (await adminLesson(page, lesson.id)) as unknown as {
+    steps: { questions: { correctiveStepId: string | null }[] | null }[];
+  };
+  expect(edited.steps[1]!.questions!.map((q) => q.correctiveStepId)).toEqual([null, squats.id]);
+});

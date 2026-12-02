@@ -17,12 +17,16 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *  - staff author a one-lesson course whose exit test holds one question of
  *    each format — `choice`, `multi`, `statement`, `order`, `match`,
  *    `image-choice` (its image uploaded with its alt text) — each with an
- *    explanation, and publish it through the admin API (no fixture SQL);
+ *    explanation, the `choice` question naming the lesson's second step — a
+ *    video — as its corrective step, and publish it through the admin API
+ *    (no fixture SQL);
  *  - reject: a doctor answers every question wrong in its own control — the
  *    «выше» / «ниже» buttons of `order` left in the served order, `match`
  *    paired off by one — and the result fails with «Пройденные шаги
  *    сохранены.» and lists every question «Неверно» with the doctor's answer,
- *    the correct answer and the explanation;
+ *    the correct answer and the explanation; the `choice` row alone offers
+ *    «Разбор по этой ошибке» with the video's title and «Посмотреть разбор»,
+ *    which leads to that step (EARS-19, #4014);
  *  - accept: «Повторить тест», every question right — `order` sorted with the
  *    buttons from the keyboard, `match` tapped left → right — passes at 100 %
  *    with every question «Верно».
@@ -31,9 +35,9 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * ответ / вопросов в результате), the owner's Stage-A pick (#4272
  * c.7279880625). Desktop 1280 px and phone 390 px, axe clean on every
  * question; `E2E_THEME=dark` runs the same journey in the dark theme. The
- * corrective step «Разбор по этой ошибке» is not authorable through the admin
- * until #4014, so its render is held by the step-screen unit tier and the api
- * e2e; its browser clause of V-10 lands with #4014.
+ * course's rules free the step order and complete the lesson on the passed
+ * test, so the corrective video after the test opens from the result and the
+ * lesson completes without watching it.
  *
  * Harness: the `learning-path-live.spec.ts` stand (api, doctor host, sign-in
  * host) plus the admin host at `E2E_ADMIN_URL`; IdP service token for the
@@ -143,7 +147,7 @@ interface Reply {
 /** One admin API call from the admin origin: CSRF + `Idempotency-Key` on a write; `file` sends multipart. */
 async function api(
   page: Page,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "PATCH",
   path: string,
   payload?: unknown,
   ifMatch?: string | null,
@@ -205,6 +209,8 @@ const MATCH = {
 };
 const IMAGE = { text: "Какой тейп работает как амортизатор?", wrong: "Кинезиотейп", right: "Динамический тейп", alt: "Тейп на тыльной стороне кисти" };
 const EXPLAIN = (n: number) => `Пояснение к вопросу ${n}.`;
+/** EARS-19 — the `choice` question's corrective step, the lesson's second step. */
+const FIX = { title: "Разбор: возврат к бегу после пластики ПКС", durationMin: 3 };
 
 /** One published course of one lesson: the six-format exit test, the image uploaded. */
 async function authorCourse(page: Page) {
@@ -247,16 +253,37 @@ async function authorCourse(page: Page) {
     "lesson",
   );
   const opt = (text: string, correct: boolean) => ({ text, correct });
-  const step = await ok(
+  const test = await ok(
     api(page, "POST", `${A}/learning/steps`, {
       lessonId: lesson.json.id,
       type: "test",
       title: "Итоговый тест",
       durationMin: 5,
+      payload: { kind: "exit", questions: [{ text: "Черновик", options: [opt("А", true), opt("Б", false)] }] },
+    }),
+    "test",
+  );
+  // The corrective step: a video after the test in the same lesson.
+  const fix = await ok(
+    api(page, "POST", `${A}/learning/steps`, {
+      lessonId: lesson.json.id,
+      type: "video",
+      title: FIX.title,
+      durationMin: FIX.durationMin,
+      payload: { durationSec: FIX.durationMin * 60 },
+    }),
+    "corrective video",
+  );
+  await ok(
+    api(page, "PUT", `${A}/learning/steps/${fix.json.id}/source`, { provider: "youtube", embedRef: "dQw4w9WgXcQ" }, fix.etag),
+    "corrective video source",
+  );
+  const step = await ok(
+    api(page, "PATCH", `${A}/learning/steps/${test.json.id}`, {
       payload: {
         kind: "exit",
         questions: [
-          { format: "choice", context: "Пациентка 34 лет, пластика ПКС", text: CHOICE.text, options: [opt(CHOICE.wrong, false), opt(CHOICE.right, true)], correctiveText: EXPLAIN(1) },
+          { format: "choice", context: "Пациентка 34 лет, пластика ПКС", text: CHOICE.text, options: [opt(CHOICE.wrong, false), opt(CHOICE.right, true)], correctiveText: EXPLAIN(1), correctiveStepId: fix.json.id },
           { format: "multi", text: MULTI.text, options: [opt(MULTI.right[0], true), opt(MULTI.wrong[0], false), opt(MULTI.right[1], true)], correctiveText: EXPLAIN(2) },
           { format: "statement", text: STATEMENT.text, statementTrue: STATEMENT.truth, correctiveText: EXPLAIN(3) },
           { format: "order", context: "Баскетболист: травма на паркете", text: ORDER.text, items: ORDER.items, correctiveText: EXPLAIN(4) },
@@ -264,7 +291,7 @@ async function authorCourse(page: Page) {
           { format: "image-choice", text: IMAGE.text, options: [opt(IMAGE.wrong, false), opt(IMAGE.right, true)], correctiveText: EXPLAIN(6) },
         ],
       },
-    }),
+    }, test.etag),
     "six-format test",
   );
   const image = (step.json.questions as { id: string; format: string }[]).find((q) => q.format === "image-choice")!;
@@ -276,6 +303,19 @@ async function authorCourse(page: Page) {
       alt: IMAGE.alt,
     }),
     "question image",
+  );
+  // Free order (the video after the test opens from the result) and the lesson
+  // done on the passed test (the corrective video is not watched here).
+  const rules = await ok(api(page, "GET", `${A}/learning/rules/course/${courseId}`), "course rules");
+  await ok(
+    api(
+      page,
+      "PUT",
+      `${A}/learning/rules/course/${courseId}`,
+      { values: { ...rules.json.values, order: "free", "completion.lesson": { condition: "test-passed", test: "exit" } } },
+      rules.etag,
+    ),
+    "course rules",
   );
   const read = await ok(api(page, "GET", `${A}/learning/lessons/${lesson.json.id}`), "lesson read");
   await ok(api(page, "POST", `${A}/learning/lessons/${lesson.json.id}/publish`, undefined, read.etag), "lesson publish");
@@ -379,7 +419,7 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
   await signInPageThroughHost(page, DOCTOR_URL, doctor);
   await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
   await page.getByRole("link", { name: "Начать курс" }).click();
-  await expect(page.getByText(/^Шаг 1 из 1 · Тест · 6 вопросов · порог \d+\s%$/)).toBeVisible();
+  await expect(page.getByText(/^Шаг 1 из 2 · Тест · 6 вопросов · порог \d+\s%$/)).toBeVisible();
 
   // Reject: every question wrong, in its own control.
   await page.getByRole("button", { name: "Начать тест" }).click();
@@ -417,12 +457,30 @@ test("024 EARS-34/19/18 — a doctor answers an exit test of the six question fo
   await expect(field(MATCH.text, "Правильный ответ")).toHaveText(MATCH.pairs.map(([l, r]) => `${l} — ${r}`).join("\n"), { useInnerText: true });
   await expect(field(IMAGE.text, "Правильный ответ")).toHaveText(IMAGE.right);
   for (let n = 1; n <= 6; n++) await expect(results.getByText(EXPLAIN(n), { exact: true })).toBeVisible();
+  // EARS-19 — the wrong `choice` answer offers its corrective step, named by
+  // its title and length; no other row (none carries one) does.
+  const fixRow = rows.filter({ hasText: CHOICE.text });
+  await expect(fixRow.getByText("Разбор по этой ошибке")).toBeVisible();
+  await expect(fixRow.getByText(FIX.title, { exact: true })).toBeVisible();
+  await expect(results.getByText("Разбор по этой ошибке")).toHaveCount(1);
+  const fixLink = fixRow.getByRole("link", { name: "Посмотреть разбор" });
+  await expect(results.getByRole("link", { name: "Посмотреть разбор" })).toHaveCount(1);
   await axeClean(page);
   await shoot(page, "result-failed-1280");
   await page.setViewportSize(PHONE);
   await axeClean(page);
   await shoot(page, "result-failed-390");
   await page.setViewportSize(DESKTOP);
+  // «Посмотреть разбор» leads to the corrective step's own screen (opened in a
+  // second tab, so this result stays for the retry below).
+  const href = await fixLink.getAttribute("href");
+  expect(href).toBeTruthy();
+  const fixPage = await context.newPage();
+  await fixPage.goto(new URL(href!, page.url()).toString());
+  await expect(fixPage.getByText(/^Шаг 2 из 2 · Серия · видео/)).toBeVisible();
+  await expect(fixPage.getByRole("heading", { level: 2, name: FIX.title })).toBeVisible();
+  await shoot(fixPage, "corrective-step-1280");
+  await fixPage.close();
 
   // Accept: «Повторить тест», every question right.
   await page.getByRole("button", { name: "Повторить тест" }).click();

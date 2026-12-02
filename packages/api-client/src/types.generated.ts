@@ -5309,6 +5309,15 @@ export interface components {
             signedIn: boolean;
         };
         LearningLessonAdminDto: {
+            courseSteps: {
+                /** Format: uuid */
+                id: string;
+                lessonTitle: string;
+                moduleTitle: string;
+                title: string;
+                /** @enum {string} */
+                type: "video" | "download" | "test";
+            }[];
             description: string;
             durationMin: number;
             /** Format: uuid */
@@ -5336,6 +5345,7 @@ export interface components {
                 position: number;
                 questions: ({
                     context: string | null;
+                    correctiveStepId: string | null;
                     correctiveText: string | null;
                     /** @enum {string} */
                     format: "choice" | "multi";
@@ -5350,6 +5360,7 @@ export interface components {
                     text: string;
                 } | {
                     context: string | null;
+                    correctiveStepId: string | null;
                     correctiveText: string | null;
                     /** @constant */
                     format: "image-choice";
@@ -5367,6 +5378,7 @@ export interface components {
                     text: string;
                 } | {
                     context: string | null;
+                    correctiveStepId: string | null;
                     correctiveText: string | null;
                     /** @constant */
                     format: "statement";
@@ -5376,6 +5388,7 @@ export interface components {
                     text: string;
                 } | {
                     context: string | null;
+                    correctiveStepId: string | null;
                     correctiveText: string | null;
                     /** @constant */
                     format: "order";
@@ -5389,6 +5402,7 @@ export interface components {
                     text: string;
                 } | {
                     context: string | null;
+                    correctiveStepId: string | null;
                     correctiveText: string | null;
                     /** @constant */
                     format: "match";
@@ -5941,6 +5955,7 @@ export interface components {
             position: number;
             questions: ({
                 context: string | null;
+                correctiveStepId: string | null;
                 correctiveText: string | null;
                 /** @enum {string} */
                 format: "choice" | "multi";
@@ -5955,6 +5970,7 @@ export interface components {
                 text: string;
             } | {
                 context: string | null;
+                correctiveStepId: string | null;
                 correctiveText: string | null;
                 /** @constant */
                 format: "image-choice";
@@ -5972,6 +5988,7 @@ export interface components {
                 text: string;
             } | {
                 context: string | null;
+                correctiveStepId: string | null;
                 correctiveText: string | null;
                 /** @constant */
                 format: "statement";
@@ -5981,6 +5998,7 @@ export interface components {
                 text: string;
             } | {
                 context: string | null;
+                correctiveStepId: string | null;
                 correctiveText: string | null;
                 /** @constant */
                 format: "order";
@@ -5994,6 +6012,7 @@ export interface components {
                 text: string;
             } | {
                 context: string | null;
+                correctiveStepId: string | null;
                 correctiveText: string | null;
                 /** @constant */
                 format: "match";

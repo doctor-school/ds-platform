@@ -6949,6 +6949,34 @@
       "LearningLessonAdminDto": {
         "additionalProperties": false,
         "properties": {
+          "courseSteps": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "lessonTitle": {
+                  "type": "string"
+                },
+                "moduleTitle": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": ["video", "download", "test"],
+                  "type": "string"
+                }
+              },
+              "required": ["id", "moduleTitle", "lessonTitle", "type", "title"],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "description": {
             "type": "string"
           },
@@ -7052,6 +7080,18 @@
                                   }
                                 ]
                               },
+                              "correctiveStepId": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "correctiveText": {
                                 "anyOf": [
                                   {
@@ -7102,6 +7142,7 @@
                               "context",
                               "text",
                               "correctiveText",
+                              "correctiveStepId",
                               "options"
                             ],
                             "type": "object"
@@ -7112,6 +7153,18 @@
                               "context": {
                                 "anyOf": [
                                   {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "correctiveStepId": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                                     "type": "string"
                                   },
                                   {
@@ -7186,6 +7239,7 @@
                               "context",
                               "text",
                               "correctiveText",
+                              "correctiveStepId",
                               "options",
                               "image"
                             ],
@@ -7197,6 +7251,18 @@
                               "context": {
                                 "anyOf": [
                                   {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "correctiveStepId": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                                     "type": "string"
                                   },
                                   {
@@ -7236,6 +7302,7 @@
                               "context",
                               "text",
                               "correctiveText",
+                              "correctiveStepId",
                               "statementTrue"
                             ],
                             "type": "object"
@@ -7246,6 +7313,18 @@
                               "context": {
                                 "anyOf": [
                                   {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "correctiveStepId": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                                     "type": "string"
                                   },
                                   {
@@ -7300,6 +7379,7 @@
                               "context",
                               "text",
                               "correctiveText",
+                              "correctiveStepId",
                               "items"
                             ],
                             "type": "object"
@@ -7310,6 +7390,18 @@
                               "context": {
                                 "anyOf": [
                                   {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "correctiveStepId": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                                     "type": "string"
                                   },
                                   {
@@ -7367,6 +7459,7 @@
                               "context",
                               "text",
                               "correctiveText",
+                              "correctiveStepId",
                               "pairs"
                             ],
                             "type": "object"
@@ -7454,6 +7547,7 @@
           "state",
           "durationMin",
           "steps",
+          "courseSteps",
           "version"
         ],
         "type": "object"
@@ -9838,6 +9932,18 @@
                             }
                           ]
                         },
+                        "correctiveStepId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "correctiveText": {
                           "anyOf": [
                             {
@@ -9888,6 +9994,7 @@
                         "context",
                         "text",
                         "correctiveText",
+                        "correctiveStepId",
                         "options"
                       ],
                       "type": "object"
@@ -9898,6 +10005,18 @@
                         "context": {
                           "anyOf": [
                             {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "correctiveStepId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
                             {
@@ -9972,6 +10091,7 @@
                         "context",
                         "text",
                         "correctiveText",
+                        "correctiveStepId",
                         "options",
                         "image"
                       ],
@@ -9983,6 +10103,18 @@
                         "context": {
                           "anyOf": [
                             {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "correctiveStepId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
                             {
@@ -10022,6 +10154,7 @@
                         "context",
                         "text",
                         "correctiveText",
+                        "correctiveStepId",
                         "statementTrue"
                       ],
                       "type": "object"
@@ -10032,6 +10165,18 @@
                         "context": {
                           "anyOf": [
                             {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "correctiveStepId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
                             {
@@ -10086,6 +10231,7 @@
                         "context",
                         "text",
                         "correctiveText",
+                        "correctiveStepId",
                         "items"
                       ],
                       "type": "object"
@@ -10096,6 +10242,18 @@
                         "context": {
                           "anyOf": [
                             {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "correctiveStepId": {
+                          "anyOf": [
+                            {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                               "type": "string"
                             },
                             {
@@ -10153,6 +10311,7 @@
                         "context",
                         "text",
                         "correctiveText",
+                        "correctiveStepId",
                         "pairs"
                       ],
                       "type": "object"

@@ -20,6 +20,7 @@ import {
   STREAM_PROVIDERS,
   STREAM_PROVIDERS_WITH_CLOCK,
   type CreateLearningStepRequest,
+  type LearningCourseStepChoice,
   type LearningElementType,
   type LearningStepAdmin,
   type LearningTestQuestionAdmin,
@@ -71,12 +72,15 @@ function payloadOf(
 
 export function AddStepForm({
   lessonId,
+  courseSteps,
   busy,
   questionErrors,
   onQuestionsShift,
   onAdd,
 }: {
   lessonId: string;
+  /** EARS-28 — the course's steps a question may name as its corrective step. */
+  courseSteps: readonly LearningCourseStepChoice[];
   busy: boolean;
   /** The last refused write's question field errors, by question and field. */
   questionErrors: QuestionErrors;
@@ -182,6 +186,7 @@ export function AddStepForm({
           <QuestionsEditor
             idPrefix="new"
             questions={questions}
+            courseSteps={courseSteps}
             errors={questionErrors}
             onChange={setQuestions}
             onShift={onQuestionsShift}
@@ -200,6 +205,7 @@ export function AddStepForm({
 /** EARS-28 — an existing test's questions, rewritten in place under the step's version. */
 export function TestQuestionsForm({
   step,
+  courseSteps,
   busy,
   questionErrors,
   onQuestionsShift,
@@ -207,6 +213,8 @@ export function TestQuestionsForm({
   onCancel,
 }: {
   step: LearningStepAdmin;
+  /** EARS-28 — the course's steps; the test itself is never its own corrective step. */
+  courseSteps: readonly LearningCourseStepChoice[];
   busy: boolean;
   questionErrors: QuestionErrors;
   onQuestionsShift: () => void;
@@ -228,6 +236,7 @@ export function TestQuestionsForm({
       <QuestionsEditor
         idPrefix={`step-${step.id}`}
         questions={questions}
+        courseSteps={courseSteps.filter((s) => s.id !== step.id)}
         errors={questionErrors}
         onChange={setQuestions}
         onShift={onQuestionsShift}

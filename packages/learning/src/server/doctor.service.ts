@@ -1005,6 +1005,11 @@ export class LearningDoctorService {
           "an answer does not fit its question",
           issues,
         );
+      // EARS-19 — a corrective step is offered only while a doctor can open
+      // it: a live step of a published lesson of this course (the doctor-view
+      // tree). A step removed or left in a draft lesson after the test was
+      // saved is not "a corrective step of the same course" any more.
+      const readable = new Set(current.loaded.steps.map((s) => s.id));
       const graded: LearningAttemptResultQuestion[] = [];
       for (const p of presented) {
         const q = byId.get(p.questionId);
@@ -1022,7 +1027,10 @@ export class LearningDoctorService {
           answer,
           correctAnswer: q ? correctAnswer(q, p) : {},
           explanation: q?.correctiveText ?? null,
-          correctiveStepId: right ? null : (q?.correctiveStepId ?? null),
+          correctiveStepId:
+            !right && q?.correctiveStepId && readable.has(q.correctiveStepId)
+              ? q.correctiveStepId
+              : null,
           image,
         });
       }

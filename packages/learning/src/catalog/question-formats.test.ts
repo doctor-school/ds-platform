@@ -1,4 +1,4 @@
-import { LearningTestQuestionInputSchema } from "@ds/schemas";
+import { LEARNING_QUESTION_FORMATS, LearningTestQuestionInputSchema } from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 import {
   LEARNING_QUESTION_FORMAT_CATALOG,
@@ -185,6 +185,33 @@ describe("024 EARS-32: the question-format catalog", () => {
 
   it("024 EARS-32: an unknown format is refused on the format field", () => {
     expect(issuesOf({ format: "essay", text: "Э" })).toContain("format");
+  });
+
+  it("024 EARS-28: every format takes an optional corrective step id or null; a non-uuid is refused on its field", () => {
+    const step = "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+    const questions = [
+      { text: "В", options: [{ text: "А", correct: true }, { text: "Б", correct: false }] },
+      { format: "multi", text: "В", options: [{ text: "А", correct: true }, { text: "Б", correct: true }, { text: "Г", correct: false }] },
+      { format: "statement", text: "В", statementTrue: true },
+      { format: "order", text: "В", items: ["1", "2", "3"] },
+      {
+        format: "match",
+        text: "В",
+        pairs: [{ left: "А", right: "1" }, { left: "Б", right: "2" }, { left: "Г", right: "3" }],
+      },
+      { format: "image-choice", text: "В", options: [{ text: "А", correct: true }, { text: "Б", correct: false }] },
+    ];
+    expect(questions.map((q) => q.format ?? "choice").sort()).toEqual(
+      [...LEARNING_QUESTION_FORMATS].sort(),
+    );
+    for (const q of questions) {
+      for (const correctiveStepId of [step, null]) {
+        const parsed = LearningTestQuestionInputSchema.safeParse({ ...q, correctiveStepId });
+        expect(parsed.success).toBe(true);
+        expect((parsed.data as { correctiveStepId?: unknown }).correctiveStepId).toBe(correctiveStepId);
+      }
+      expect(issuesOf({ ...q, correctiveStepId: "урок-3" })).toContain("correctiveStepId");
+    }
   });
 });
 

@@ -197,7 +197,10 @@ export class EventsAdminController {
     if (begun.kind === "replay") {
       void reply.status(begun.replay.status);
       const replayed = begun.replay.body as EventAdminDetail;
-      return this.withETag(reply, replayed);
+      // A stored 400 refusal carries no aggregate, so no validator either.
+      return begun.replay.status < 300
+        ? this.withETag(reply, replayed)
+        : replayed;
     }
     try {
       const created = await this.events.copy(
@@ -210,19 +213,31 @@ export class EventsAdminController {
             body: detail,
           }),
       );
+      // A 404 stays unstored, as on the lifecycle commands: the source may
+      // exist later, so the answer is not a property of the bound request.
       if (!created) throw new NotFoundException("event not found");
       return this.withETag(reply, created);
     } catch (err) {
-      if (err instanceof EventClassificationError) {
-        throw new BadRequestException(classificationProblem(err));
-      }
-      if (err instanceof EventCopyInvalidError) {
-        throw new BadRequestException({
-          message: "invalid event payload",
-          issues: err.issues,
+      const problem =
+        err instanceof EventClassificationError
+          ? classificationProblem(err)
+          : err instanceof EventCopyInvalidError
+            ? { message: "invalid event payload", issues: err.issues }
+            : null;
+      if (!problem) throw err;
+      // A 400 refusal wrote nothing and is deterministic for the bound
+      // request, so it is the key's terminal outcome (as on the legacy-
+      // broadcast create): an exact retry replays the 400 instead of meeting a
+      // key left `processing`. A store failure never suppresses the answer.
+      try {
+        await this.idempotency.storeTerminalOutcome(begun.lease, {
+          status: 400,
+          body: problem,
         });
+      } catch {
+        // Logged by the service; the caller still gets its answer.
       }
-      throw err;
+      throw new BadRequestException(problem);
     }
   }
 

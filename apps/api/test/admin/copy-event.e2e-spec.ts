@@ -467,11 +467,24 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         [kindId],
       );
       const before = await eventCount();
-      const res = await copy(cookie, source.id, {
-        startsAt: "2027-05-01T09:00:00.000Z",
-      });
+      const key = randomUUID();
+      const body = { startsAt: "2027-05-01T09:00:00.000Z" };
+      const res = await copy(cookie, source.id, body, key);
       expect(res.statusCode).toBe(400);
       expect(JSON.stringify(res.json())).toContain("kindId");
+      expect(await eventCount()).toBe(before);
+      // The refusal is the key's terminal outcome (as on the legacy-broadcast
+      // create): an exact retry replays the 400 instead of hitting a key left
+      // `processing` (409 in progress).
+      const { rows: record } = await pool.query<{ execution_state: string }>(
+        "SELECT execution_state FROM idempotency_keys WHERE key = $1",
+        [key],
+      );
+      expect(record[0]?.execution_state).toBe("completed");
+      const retry = await copy(cookie, source.id, body, key);
+      expect(retry.statusCode).toBe(400);
+      expect(retry.json()).toEqual(res.json());
+      expect(retry.headers.etag).toBeUndefined();
       expect(await eventCount()).toBe(before);
       // Cleanup order: the event first (FK restrict), then the kind.
       for (const id of createdEventIds.splice(0))

@@ -610,6 +610,14 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
   is the ops manual trigger — not an HTTP endpoint, since v1 has no admin-auth
   surface. Operating detail: `apps/docs/content/operations/auth-operations.md`.
 
+- **Grant backstop, not a per-pass write (#4439)** — each pass reads the project's
+  `doctor_guest` holders once (`listProjectGrantsWithRoles`, the paged grant
+  search) and grants only the enumerated active users missing from that set. A
+  failed holder read fails the pass before any write. One `CreateAuthorization`
+  per user per pass (the earlier shape) grew with the user population. On the
+  shared stage IdP (74k users, one sweep per slot api) that kept Zitadel
+  saturated, and the sweeps never finished inside the interval.
+
 - **Conflict-resolution policy (#753, design §11)** — Zitadel is the identity SoT
   (ADR-0001), so `UserMirrorService.upsert` resolves a mirror-vs-Zitadel
   divergence **Zitadel-wins** on the identity fields and **mirror-owns** the

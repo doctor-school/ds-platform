@@ -764,7 +764,9 @@ export class EventsAdminController {
   @HttpCode(200)
   @Authz({
     access: "authenticated",
-    roles: ["platform_admin", "broadcast_director"],
+    // 049 EARS-7: the director is admitted only on the «Director reach» rows
+    // of 049-design, and `cancel` is not one of them.
+    roles: ["platform_admin"],
     check: "fast-path",
     // Endpoint-authz AUTH-audit tier (ADR-0001 §2.5/§8): an admin write, not
     // an auth security event — no AuthAuditLog emission (low-stakes, as every

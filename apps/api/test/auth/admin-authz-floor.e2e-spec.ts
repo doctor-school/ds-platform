@@ -135,11 +135,6 @@ const DIRECTOR_REACH = [
   "POST /v1/admin/events/:id/close",
   "POST /v1/admin/events/:id/hide",
   "POST /v1/admin/events/:id/transition",
-  // 007 EARS-17 (#4427) — `CancelEvent`. The 2026-12-01 amendment gives the new
-  // commands EARS-8's role set («Prior decisions in force»), which since the
-  // 2026-11-05 amendment admits `broadcast_director` beside `platform_admin` —
-  // the same row as its `publish` / `hide` / `transition` siblings.
-  "POST /v1/admin/events/:id/cancel",
   ...["event-experts", "event-projects", "event-directions"].flatMap((r) => [
     `GET /v1/admin/${r}`,
     `GET /v1/admin/${r}/:id`,
@@ -1795,8 +1790,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           !r.endpoint.includes("/congress-submissions"),
       );
       // 14 since 007 EARS-17 (#4427) added `CancelEvent` (`:id/cancel`) and
-      // 007 EARS-22 (#4432) added `CopyEvent` (`:id/copy`), two 007 event
-      // commands on the platform machine carrying EARS-8's set.
+      // 007 EARS-22 (#4432) added `CopyEvent` (`:id/copy`). Both are outside
+      // 049 EARS-7's «Director reach», so they stay `platform_admin` alone and
+      // fall to the default expectation below.
       expect(events.length).toBe(14);
       for (const row of events) {
         // 007 EARS-8's classification, unchanged: only the floor beneath it rose.

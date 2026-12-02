@@ -1,7 +1,7 @@
 -- The database half of the `agent_ro` boundary and its activation state (#4400;
 -- release-pipeline spec A1 «Network and database boundary — both», «Activation
 -- order, enforced by the box»). One statement, run as the cluster superuser `ds`
--- by the data-prod `converge` of infra/deploy/bin/ds-deploy-entrypoint and by
+-- by the data-prod `converge` and `data-up` unit of infra/deploy/bin/ds-deploy-entrypoint and by
 -- `pnpm dev:up` (tools/dev/run.mjs) on the dev stand. The caller replaces
 -- @LOGIN@ with LOGIN (the activation marker exists) or NOLOGIN (anywhere else).
 --

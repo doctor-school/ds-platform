@@ -1716,6 +1716,152 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     }
   });
 
+  // --- 4423: data-up, the postgres start path, applies the same boundary ------------
+  // ds-release as it is: `release` keeps a copy of the step script, says the unit
+  // started and returns at once — it runs nothing (systemd-run without --wait). The
+  // test then runs the kept script as the unit's _exec does (`runUpUnit`), with the
+  // entrypoint at its installed path, so the boundary's place in the unit is what
+  // orders it after postgres is healthy.
+  const UNIT_STARTED = `ds-release: ds-prod-${SHA.slice(0, 12)}-up started\n`;
+  const installedEntrypoint = () => join(root, "usr/local/bin/ds-deploy-entrypoint");
+  const dataUpBox = () => {
+    setRole("data");
+    writeFileSync(join(root, "etc/ds-platform/glitchtip.env"), "SECRET_KEY=x\n");
+    writeFileSync(
+      join(root, "usr/local/bin/ds-release"),
+      "#!/usr/bin/env bash\n" +
+        'echo "ds-release-called ${@:1:$#-1}" >> "$STUB_DIR/ds-release.log"\n' +
+        'cp -- "${@: -1}" "$STUB_DIR/unit.sh"\n' +
+        `printf '%s' '${UNIT_STARTED}'\n`,
+    );
+    copyFileSync(ENTRYPOINT, installedEntrypoint());
+    chmodSync(installedEntrypoint(), 0o755);
+    shipPgBoundary();
+  };
+  const runUpUnit = () => {
+    const r = spawnSync("bash", ["--norc", "-euo", "pipefail", "-c", read("unit.sh")], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${stubs}${delimiter}${process.env.PATH}`, STUB_DIR: dir, DS_ENTRYPOINT_ROOT: root },
+    });
+    return { status: r.status, stdout: String(r.stdout), stderr: String(r.stderr) };
+  };
+  const PERSISTENCE_RE = /^compose -f compose\.yml -f \.postgres-artifacts\.json up -d .* postgres pgbackrest$/;
+
+  it("4423: data-up only starts the unit — its step script runs the boundary right after the persistence line, its stdout is ds-release's alone", () => {
+    dataUpBox();
+    boundaryDocker();
+    const r = run(`data-up ${SHA}`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, UNIT_STARTED, "no pg boundary line on the verb's stdout (runDurableStep reads its last line)");
+    assert.equal(log("docker"), "", "the verb itself touches no container");
+    const lines = read("unit.sh").split("\n");
+    assert.match(lines[1], /--wait --wait-timeout 120 postgres pgbackrest$/);
+    assert.equal(lines[2], `'${installedEntrypoint()}' pg-boundary data-up`);
+  });
+
+  it("4423: inside the data-up unit the boundary follows the healthy postgres — agent_ro NOLOGIN without the activation marker", () => {
+    dataUpBox();
+    boundaryDocker();
+    assert.equal(run(`data-up ${SHA}`).status, 0);
+    assert.equal(read("installed-hba"), "", "nothing applied before the unit runs");
+    const u = runUpUnit();
+    assert.equal(u.status, 0, u.stderr);
+    assert.equal(read("installed-hba"), readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8"));
+    assert.equal(read("reload.log"), "reload\n");
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro NOLOGIN;/);
+    assert.doesNotMatch(read("boundary.sql"), /@LOGIN@|ALTER ROLE agent_ro LOGIN/);
+    assert.match(u.stdout, /pg boundary: pg_hba\.conf installed and reloaded; .* agent_ro NOLOGIN$/m);
+    const calls = log("docker").split("\n");
+    const at = (re) => calls.findIndex((l) => re.test(l));
+    assert.ok(at(PERSISTENCE_RE) >= 0, log("docker"));
+    assert.ok(at(PERSISTENCE_RE) < at(/^compose ps -q --status running postgres$/), log("docker"));
+    assert.ok(at(/ALTER ROLE agent_ro/) < at(/^compose up -d --no-deps redis$/), log("docker"));
+  });
+
+  it("4423: with the activation marker the data-up unit sets agent_ro LOGIN", () => {
+    dataUpBox();
+    boundaryDocker();
+    writeFileSync(marker(), "");
+    assert.equal(run(`data-up ${SHA}`).status, 0);
+    const u = runUpUnit();
+    assert.equal(u.status, 0, u.stderr);
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro LOGIN;/);
+    assert.match(u.stdout, /agent_ro LOGIN$/m);
+  });
+
+  it("4423: data-up <sha> retry-failed re-runs the unit, whose script applies the boundary", () => {
+    dataUpBox();
+    boundaryDocker();
+    const r = run(`data-up ${SHA} retry-failed`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, UNIT_STARTED);
+    assert.match(log("ds-release"), new RegExp(`^ds-release-called release --retry-failed prod ${SHA} up$`, "m"));
+    const u = runUpUnit();
+    assert.equal(u.status, 0, u.stderr);
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro NOLOGIN;/);
+  });
+
+  it("4423: a failing boundary fails the data-up unit before the rest of the bring-up", () => {
+    dataUpBox();
+    boundaryDocker({ errors: "2" });
+    assert.equal(run(`data-up ${SHA}`).status, 0);
+    const u = runUpUnit();
+    assert.equal(u.status, 1);
+    assert.match(u.stderr, /pg boundary: the installed pg_hba\.conf does not parse \(2\)/);
+    assert.equal(read("reload.log"), "");
+    assert.equal(read("boundary.sql"), "");
+    assert.doesNotMatch(log("docker"), /redis|glitchtip/);
+  });
+
+  it("4423: postgres not running in the data-up unit after --wait refuses — never left to the next converge", () => {
+    dataUpBox();
+    boundaryDocker({ ps: "stopped" });
+    assert.equal(run(`data-up ${SHA}`).status, 0);
+    const u = runUpUnit();
+    assert.equal(u.status, 1);
+    assert.match(u.stderr, /pg boundary: postgres is not running after data-up started it; the boundary is not applied, data-up refuses/);
+    assert.doesNotMatch(u.stdout, /the next converge applies/);
+    assert.doesNotMatch(log("docker"), /compose exec/);
+  });
+
+  it("4423: a failing `docker compose ps` in the data-up unit fails it", () => {
+    dataUpBox();
+    boundaryDocker({ ps: "fail" });
+    assert.equal(run(`data-up ${SHA}`).status, 0);
+    const u = runUpUnit();
+    assert.equal(u.status, 1);
+    assert.match(u.stderr, /docker compose ps failed \(exit 14\); the boundary state is unknown, data-up refuses/);
+  });
+
+  it("4423: the internal call takes exactly `pg-boundary data-up` on the data box; no key reaches it", () => {
+    dataUpBox();
+    boundaryDocker();
+    const call = (...args) => {
+      const r = spawnSync("bash", [installedEntrypoint(), ...args], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${stubs}${delimiter}${process.env.PATH}`, STUB_DIR: dir, DS_ENTRYPOINT_ROOT: root },
+      });
+      return { status: r.status, stderr: String(r.stderr) };
+    };
+    for (const args of [["pg-boundary", "converge"], ["pg-boundary"], ["pg-boundary", "data-up", "x"], ["converge", SHA]]) {
+      const r = call(...args);
+      assert.equal(r.status, 2, args.join(" "));
+      assert.match(r.stderr, /rejected: unknown internal call/);
+    }
+    const ssh = run("pg-boundary data-up");
+    assert.equal(ssh.status, 2);
+    assert.match(ssh.stderr, /rejected: unknown command/);
+    assert.equal(log("docker"), "", "nothing applied by a rejected call");
+    setRole("prod");
+    const other = call("pg-boundary", "data-up");
+    assert.equal(other.status, 3);
+    assert.match(other.stderr, /pg-boundary is served by the data box only/);
+    setRole("data");
+    assert.equal(call("pg-boundary", "data-up").status, 0);
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro NOLOGIN;/);
+  });
+
   it("3313: data-up and backup start their durable unit with the fixed step script", () => {
     setRole("data");
     writeFileSync(
@@ -1730,6 +1876,8 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       log("ds-release"),
       `ds-release-called release prod ${SHA} up\ncd '${compose}'\n` +
         "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --wait --wait-timeout 120 postgres pgbackrest\n" +
+        // #4423: the agent_ro boundary on the healthy postgres, inside the unit.
+        `'${join(root, "usr/local/bin/ds-deploy-entrypoint")}' pg-boundary data-up\n` +
         // #4287: the repo2 tunnel once its key exists, never waited on.
         `if test -s '${join(root, "etc/ds-platform/repo2-tunnel/id_ed25519")}'; then ` +
         "docker compose -f compose.yml -f .postgres-artifacts.json up -d --no-build --pull never --no-deps --force-recreate repo2-tunnel" +

@@ -642,7 +642,10 @@ never read. For repo2 every one-shot container and the copy join the tunnel's ne
 reason, nothing started, when repo N is off (the sidecar holds no derived config) or,
 for repo2, when the tunnel container is not running. The report names `repo`, the
 backup label and `wal` (`from` the backup's first archived segment `to` the forced
-one: the range replayed from repo N). The §3.5 automated template gains one line:
+one: the range replayed from repo N). A run whose restore fails reads `the restore failed`
+with `restoreExit` the restore's exit code, pgBackRest's error code (49 a host it cannot
+connect to, 39 a file missing in repo N, 41 a file it cannot read); a copy that does not
+start reads `the copy did not start`. The §3.5 automated template gains one line:
 
 ```text
 Repository: repo<N> alone; WAL replayed <wal.from>–<wal.to>

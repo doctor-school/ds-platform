@@ -115,6 +115,8 @@ READ_REASONS = (
     "the repo2 tunnel is down",
     "repo2 is not reachable",
     "a repo2 backup is running",
+    "the restore failed",
+    "the copy did not start",
     "the read failed",
 )
 # The run's own reasons in a report beside them (never a row value).
@@ -305,16 +307,18 @@ def parse_apply(stdout, stderr, tags, returncode=0):
 
 
 def report(sha, *, pending, state, backup=None, recovered_to=None, migrations=(),
-           catalogue_after=None, reason=None, restore_only=False, headroom=None, copy_exit=None,
-           repo=1, wal=None):
+           catalogue_after=None, reason=None, restore_only=False, headroom=None, restore_exit=None,
+           copy_exit=None, repo=1, wal=None):
     """The report shape of spec «Report.»: `repo` the repository read (#4413), `wal` the
-    replayed range — the backup's first segment to the one the archive check switched."""
+    replayed range — the backup's first segment to the one the archive check switched;
+    `restoreExit` the restore's exit code, pgBackRest's error code (#4461), null when
+    the run did not reach it — a number, never its output."""
     if state not in ("succeeded", "failed"):
         raise ValueError(state)
     return {"verb": "rehearse", "sha": sha, "backup": backup, "recoveredTo": recovered_to,
             "pending": pending, "migrations": list(migrations), "catalogueAfter": catalogue_after,
             "state": state, "reason": reason, "restoreOnly": bool(restore_only), "headroom": headroom,
-            "copyExit": copy_exit, "repo": repo, "wal": wal}
+            "restoreExit": restore_exit, "copyExit": copy_exit, "repo": repo, "wal": wal}
 
 
 def headroom_required(db_size):
@@ -726,7 +730,8 @@ def cmd_run(sha):
     repo = plan.get("repo", 1)
     if repo not in (1, 2, 3):
         repo = 1
-    ctx = {"backup": backup, "recovered_to": None, "migrations": [], "copy_exit": None, "wal": None}
+    ctx = {"backup": backup, "recovered_to": None, "migrations": [], "restore_exit": None,
+           "copy_exit": None, "wal": None}
 
     def measured():
         # The plan's headroom inputs plus the scratch the run occupies now, read before
@@ -738,7 +743,8 @@ def cmd_run(sha):
     def done_report(state, **kw):
         write_report(sha, report(sha, pending=len(pending), state=state, backup=backup,
                                  recovered_to=ctx["recovered_to"], restore_only=restore_only,
-                                 headroom=measured(), copy_exit=ctx["copy_exit"], repo=repo,
+                                 headroom=measured(), restore_exit=ctx["restore_exit"],
+                                 copy_exit=ctx["copy_exit"], repo=repo,
                                  wal=ctx["wal"], **kw))
 
     try:
@@ -774,8 +780,9 @@ def cmd_run(sha):
                       "--user", "postgres", "--entrypoint", "pgbackrest", br_image,
                       "--stanza=ds", "--log-level-file=off", "--type=default", "--archive-mode=off", "restore",
                       timeout=600)
+        ctx["restore_exit"] = done.returncode
         if done.returncode != 0:
-            raise Stop(1, "the read failed")
+            raise Stop(1, "the restore failed")
         # No --rm: a copy that stops stays inspectable for its exit; the `finally` below,
         # rehearse-cleanup and the next start's remove_leftovers remove it.
         # hot_standby=off: with hot standby on, recovery requires max_connections & co.
@@ -789,7 +796,7 @@ def cmd_run(sha):
                       "-c", "hot_standby=off", "-c", "shared_buffers=128MB", "-c", "max_connections=10",
                       timeout=60)
         if done.returncode != 0:
-            raise Stop(1, "the read failed")
+            raise Stop(1, "the copy did not start")
         wait_promoted(sha, promote_deadline(started), ctx)
         # The copy replayed WAL past the backup end up to the switch `check` forced.
         logs = docker("logs", "ds-rehearse-" + sha12(sha), timeout=60)

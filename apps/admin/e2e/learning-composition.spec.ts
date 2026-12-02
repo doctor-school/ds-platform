@@ -668,3 +668,81 @@ test("024 EARS-28 / EARS-19 — a staff member picks each question's corrective 
   };
   expect(edited.steps[1]!.questions!.map((q) => q.correctiveStepId)).toEqual([null, squats.id]);
 });
+
+test("024 EARS-8 / EARS-18 — a staff member makes a lesson's entry test, reads its kind back on edit and is refused a second one", async ({
+  page,
+}) => {
+  await page.setViewportSize(WIDE);
+  await signInAsAdmin(page);
+  await page.goto("/learning");
+  const run = `${RUN}e`;
+  const { courseId, projectId } = await authorCourse(page, run);
+  const module = await adminWrite(page, {
+    path: "/v1/admin/learning/modules",
+    payload: { courseId, title: "Колено" },
+  });
+  const lesson = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: module.id, projectId, title: "Травма колена" },
+  });
+  await adminWrite(page, {
+    path: "/v1/admin/learning/steps",
+    payload: { lessonId: lesson.id, type: "video", title: "Разбор травмы", durationMin: 4, payload: { durationSec: 240 } },
+  });
+
+  await page.goto(`/learning/lessons/${lesson.id}`);
+  await expect(page.getByTestId("step-row-1")).toContainText("Разбор травмы");
+  const tick = (root: ReturnType<Page["getByTestId"]>, label: string) =>
+    root.getByLabel(label, { exact: true }).locator("xpath=ancestor::label[1]").click();
+  const form = page.getByTestId("add-step-form");
+  const addTest = async (title: string, kind: "entry" | "exit") => {
+    await form.getByLabel("Тип шага").selectOption("test");
+    const picker = form.getByLabel("Вид теста");
+    // The exit test is the default; the entry test is the other choice.
+    await expect(picker).toHaveValue("exit");
+    await expect(picker.locator("option")).toHaveText(["Итоговый тест", "Входной тест"]);
+    await picker.selectOption(kind);
+    await form.getByLabel("Название шага").fill(title);
+    await form.getByLabel("Длительность шага, мин").fill("10");
+    await form.getByLabel("Вопрос 1", { exact: true }).fill("С чего начать осмотр?");
+    await form.getByLabel("Вопрос 1, вариант 1", { exact: true }).fill("С теста Лахмана");
+    await form.getByLabel("Вопрос 1, вариант 2", { exact: true }).fill("С МРТ");
+    await tick(form, "Вопрос 1, вариант 1 — верный");
+  };
+
+  // Accept: the entry test is written as `kind: entry` and named so in its row.
+  await addTest("Входной тест урока", "entry");
+  await shots(page, "test-kind-entry-picked");
+  await form.getByRole("button", { name: "Добавить шаг" }).click();
+  const entry = page.getByTestId("step-row-2");
+  await expect(entry).toContainText("Входной тест · Входной тест урока");
+  const saved = (await adminLesson(page, lesson.id)) as unknown as {
+    steps: { payload: { kind?: string } }[];
+  };
+  expect(saved.steps[1]!.payload.kind).toBe("entry");
+
+  // Edit: the stored kind reads back and stays on save.
+  await entry.getByRole("button", { name: "Изменить вопросы шага 2" }).click();
+  await expect(entry.getByLabel("Вид теста")).toHaveValue("entry");
+  await shots(page, "test-kind-edit");
+  await entry.getByRole("button", { name: "Сохранить вопросы" }).click();
+  await expect(entry.locator('[data-testid^="edit-questions-"]')).toHaveCount(0);
+  const edited = (await adminLesson(page, lesson.id)) as unknown as {
+    steps: { payload: { kind?: string } }[];
+  };
+  expect(edited.steps[1]!.payload.kind).toBe("entry");
+
+  // Reject: a second entry test in the lesson is refused in words, nothing added.
+  await addTest("Ещё один входной", "entry");
+  await form.getByRole("button", { name: "Добавить шаг" }).click();
+  await expect(page.getByTestId("write-refusal")).toContainText(
+    "В уроке уже есть входной тест — второй сделайте итоговым.",
+  );
+  await expect(page.getByTestId("step-row-3")).toHaveCount(0);
+  await shots(page, "test-kind-second-entry-refused");
+
+  // The same test as the exit test is accepted.
+  await form.getByLabel("Вид теста").selectOption("exit");
+  await form.getByRole("button", { name: "Добавить шаг" }).click();
+  await expect(page.getByTestId("step-row-3")).toContainText("Итоговый тест · Ещё один входной");
+});

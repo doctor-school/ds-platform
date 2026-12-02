@@ -826,7 +826,8 @@ function TestBody({
     return (
       <div className="flex flex-col gap-4" data-testid="entry-test-intro">
         <p className="m-0 max-w-2xl text-lead leading-prose">{E.lead}</p>
-        <dl className="m-0 grid grid-cols-3 border-2 border-border bg-card">
+        {/* Below `sm` the three facts do not fit side by side (the canvas draws desktop only): label and value share a row. */}
+        <dl className="m-0 grid grid-cols-1 border-2 border-border bg-card sm:grid-cols-3">
           {(
             [
               [E.questions, String(body.questionCount)],
@@ -834,9 +835,15 @@ function TestBody({
               [E.time, E.timeValue(durationMin)],
             ] as const
           ).map(([term, value], i) => (
-            <div key={term} className={cn("min-w-0 p-4", i > 0 && "border-l border-hairline")}>
+            <div
+              key={term}
+              className={cn(
+                "flex min-w-0 items-baseline justify-between gap-4 p-4 sm:block",
+                i > 0 && "border-t border-hairline sm:border-l sm:border-t-0",
+              )}
+            >
               <dt className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-muted-foreground">{term}</dt>
-              <dd className="m-0 mt-1 whitespace-nowrap text-xl font-extrabold tabular-nums">{value}</dd>
+              <dd className="m-0 whitespace-nowrap text-xl font-extrabold tabular-nums sm:mt-1">{value}</dd>
             </div>
           ))}
         </dl>

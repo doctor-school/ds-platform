@@ -5,10 +5,7 @@ import {
   type IdpClient,
 } from "./idp/idp.types.js";
 import { UserMirrorService } from "./user-mirror.service.js";
-import {
-  AUTH_AUDIT,
-  type AuthAuditLog,
-} from "./session/auth-audit.types.js";
+import { AUTH_AUDIT, type AuthAuditLog } from "./session/auth-audit.types.js";
 
 /**
  * Reconciliation sweep (EARS-19). The Zitadel Action webhook is the primary,
@@ -67,6 +64,14 @@ export class ReconcileService {
    */
   async sweep(): Promise<{ reconciled: number; deactivated: number }> {
     const idpUsers = await this.idp.listUsers();
+    // #4439: one paged holder read per pass instead of one IdP write per user —
+    // the write cost grew with the user population and kept the IdP saturated.
+    // Read before any write so a failed read fails the pass, never a guess.
+    const holders = new Set(
+      (await this.idp.listProjectGrantsWithRoles([DOCTOR_GUEST_ROLE])).map(
+        (holder) => holder.sub,
+      ),
+    );
     // The set of EVERY enumerated Zitadel sub, built BEFORE the machine-account
     // skip below — an absent mirror row is detected against the *complete*
     // enumeration. A machine account has no mirror row, so including its sub in
@@ -114,8 +119,11 @@ export class ReconcileService {
       // eventual-consistency backstop that closes a webhook-miss divergence, so
       // a user whose register/webhook grant never landed becomes authorized here
       // (the OIDC token's project-roles claim is the authz source the guard reads;
-      // the mirror row is a downstream projection). Idempotent re-grant.
-      await this.idp.grantProjectRole(u.sub, DOCTOR_GUEST_ROLE);
+      // the mirror row is a downstream projection). Only a missing grant is
+      // written (#4439).
+      if (!holders.has(u.sub)) {
+        await this.idp.grantProjectRole(u.sub, DOCTOR_GUEST_ROLE);
+      }
       reconciled += 1;
     }
 

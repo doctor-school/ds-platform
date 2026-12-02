@@ -2914,10 +2914,12 @@ read_case() {
 # Exit 0 = the plaintext answer on stdout (ds-read-entrypoint encrypts it), also for
 # every database-side outcome — a refusal (its SQLSTATE only, never the server's
 # message, which may echo a value), a statement or wall-clock timeout, a server
-# failure: `outcome` refused / timed-out / failed with `reason` and `sqlstate`, no rows.
+# failure, an oversized / malformed / unexpected reply or a lost backend once the query
+# was sent: `outcome` refused / timed-out / failed with `reason` and `sqlstate`, no rows.
 # Such an outcome depends on the data, so it never reaches a plaintext reason (an
 # error oracle around the encrypted channel, spec §4). 1 = one fixed reason of
-# READ_REASONS (the box's own failure) · 2 = refused by a box-side input check (a shape,
+# READ_REASONS (the box's own failure before the query is sent, or its read-only
+# transaction check) · 2 = refused by a box-side input check (a shape,
 # the size: the query text the operator already holds) · 3 = not servable. Importable: the entry point runs only as `python3 -c`.
 SQL_INACTIVE='the agent_ro read is not active on this box'
 MAX_SQL_QUERY_BYTES=4096
@@ -3203,9 +3205,12 @@ def serve(path, database, run_id, text, wall_clock=WALL_CLOCK):
     start = time.monotonic()
     taken = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     conn = Connection(path, start + wall_clock)
+    asked = False
     try:
         startup(conn, database, ROLE + ":" + run_id)
-        # The query: ONE Parse message, then its row description.
+        # The query: ONE Parse message, then its row description. From here on every
+        # reply is the backend's to this query, so its failure depends on the data.
+        asked = True
         conn.send(message(b"P", cstr("q") + cstr(wrapped(text)) + struct.pack("!H", 0))
                   + message(b"D", b"S" + cstr("q")) + message(b"H"))
         expect(conn, (b"1",))
@@ -3269,9 +3274,20 @@ def serve(path, database, run_id, text, wall_clock=WALL_CLOCK):
     except Stop as e:
         # The wall clock, once the backend is up: whether the query outlives it depends
         # on the data, so it is an encrypted outcome like the statement timeout.
-        if e.reason != TIMED_OUT or conn.key is None:
-            raise
-        return incomplete(taken, start, "timed-out", TIMED_OUT, None)
+        if e.reason == TIMED_OUT and conn.key is not None:
+            return incomplete(taken, start, "timed-out", TIMED_OUT, None)
+        # An oversized, malformed or unexpected reply, or a lost backend, once the query
+        # was sent: a plaintext exit would be the same one-bit oracle as a SQLSTATE
+        # (spec §4). The box's own check (CHECK_FAILED) reads its configuration, not the data.
+        if asked and e.reason == FAILED:
+            return incomplete(taken, start, "failed", FAILED, None)
+        raise
+    except (struct.error, ValueError, IndexError, RecursionError):
+        # A reply the parser cannot take apart (a truncated description, a value its type
+        # does not parse): the same failure as a malformed message.
+        if asked:
+            return incomplete(taken, start, "failed", FAILED, None)
+        raise Stop(1, FAILED)
     finally:
         conn.close()
     return {

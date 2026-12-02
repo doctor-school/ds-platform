@@ -388,7 +388,7 @@ class Component extends DCLogic {
     if (ch('screen')) Object.assign(st, this.presetState(p.screen || 'список'));
     
     if (ch('width')) st.widthS = p.width === '390' ? '390' : p.width === '1440' ? '1440' : null;
-    if (ch('dark') && p.dark != null) st.dark = !!p.dark;
+    if (ch('dark') && prev) st.darkV = undefined;
     if (ch('showNotes')) st.notes = p.showNotes ?? true;
     if (ch('today') && p.today) { const x = this.data().DATES.find(dd => dd.label === p.today); if (x) st.date = x.k; }
     if (ch('over40') && p.over40 != null) st.over40 = !!p.over40;
@@ -396,7 +396,6 @@ class Component extends DCLogic {
     return st;
   }
   state = Object.assign({
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     vpMobile: false, widthS: null, notes: true, saveFail: false, saving: false, savedAt: '14:32'
   }, this.propState(this.props, null));
   componentDidMount() {
@@ -419,7 +418,7 @@ class Component extends DCLogic {
   }
   top() { try { window.scrollTo(0, 0); } catch (e) {} }
   renderVals() {
-    const D = this.data(), s = this.state, d = s.dark;
+    const D = this.data(), s = this.state, d = s.darkV ?? (this.props.dark ?? false);
     const m = s.widthS ? s.widthS === '390' : s.vpMobile;
     const forced = s.widthS === '390' && !s.vpMobile;
     const ink = d ? '#fff' : 'oklch(.21 .02 250)', inkBody = d ? 'rgba(255,255,255,.8)' : 'oklch(.32 .016 250)';
@@ -748,7 +747,7 @@ class Component extends DCLogic {
       dark: d, m,
       artboard: 'd-lk-congress · ' + w + ' · ' + th + ' · ' + s.screen + '',
       outerStyle: 'background:' + pageBg + ';--lk-ink:' + ink + ';--lk-row:' + sectionGray + ';--lk-border:' + border + ';--lk-pri-h:' + priH + ';--lk-danger-h:' + dangerH + ';' + (forced ? 'width:390px;margin:24px auto;border:2px solid ' + border + ';box-shadow:6px 6px 0 ' + shadow + ';overflow:hidden' : 'min-height:100vh'),
-      toggleTheme: () => { const nd = !d; try { localStorage.setItem('ds-theme', nd ? 'dark' : 'light'); } catch (e) {} this.setState({ dark: nd }); },
+      toggleTheme: () => this.setState({ darkV: !d }),
       posterList: !isOpen, posterApp: isOpen,
       posterPad: m ? '22px 16px 26px' : 'clamp(28px,4vw,40px) clamp(16px,4vw,48px) clamp(36px,5vw,48px)',
       mainPad: m ? '0 16px 48px' : 'clamp(36px,5vw,52px) clamp(16px,4vw,48px) 96px',

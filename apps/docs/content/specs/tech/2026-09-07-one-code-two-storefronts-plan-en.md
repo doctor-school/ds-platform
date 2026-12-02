@@ -209,11 +209,11 @@ The same duplication exists in `design-source/` and confuses vendoring (tokens a
 
 Rules (land in `design-source/README.md`, stage 1):
 
-1. **One canvas per capability, host as a prop.** A capability both storefronts render has one `.dc.html`; host differences are props / fork panels, never a second `doctor-*` / `academy-*` file. Host-only screens (`doctor-feed`, `doctor-school`, `academy-invest`, …) keep their host prefix.
+1. **One canvas per capability, host as a prop.** A capability both storefronts render has one `.dc.html`; host differences are `data-props` tweaks, never a second `doctor-*` / `academy-*` file. Host-only screens (`doctor-feed`, `doctor-school`, `academy-invest`, …) keep their host prefix.
 2. **Tokens only from the design system.** Tokens come only from «Doctor.School Design System» (published from `@ds/design-system`); `ds-foundation.dc.html` shows the visual language and is not a token source. No canvas defines or redefines a token value; a canvas that does is a vendoring defect, not a design decision.
 3. **Superseded and decision canvases move to `design-source/archive/`** in the PR that vendors the successor or records the decision; the README table lists only canon.
 4. **Vendoring writes the registry row.** The PR that vendors a canvas names the feature package (not the host) that will build it; the registry row and the canvas table stay in sync.
-5. **Draw once.** When a doctor screen equals an Academy screen, the lead adds the host prop / fork panel to `<canon>.dc.html`, never draws a doctor version.
+5. **Draw once.** When a doctor screen equals an Academy screen, the lead adds the host tweak to `<canon>.dc.html`, never draws a doctor version.
 6. **Stage A for a shared capability is the host-switched canvas.** A capability both storefronts render is designed once, in one canvas whose `host` prop shows/hides the host-specific blocks (e.g. the 021 medical-worker declaration on `витрина врача`, absent on `Академия`); a canvas drawn for one host is not Stage-A approval for the other, and the wave that builds the package does not start until that canvas exists (#2076 events feed, #2080 auth).
 
 ## 7. Backlog reconciliation (open Issues, 2026-09-07)

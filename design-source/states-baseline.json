@@ -2,7 +2,7 @@
   "version": 1,
   "canvases": {
     "academy-apply.dc.html": {
-      "untagged": 11,
+      "untagged": 10,
       "offToken": 3
     },
     "academy-docs.dc.html": {
@@ -10,7 +10,7 @@
       "offToken": 11
     },
     "academy-expert.dc.html": {
-      "untagged": 13,
+      "untagged": 12,
       "offToken": 11
     },
     "academy-experts.dc.html": {
@@ -18,36 +18,36 @@
       "offToken": 4
     },
     "academy-home.dc.html": {
-      "untagged": 7,
+      "untagged": 6,
       "offToken": 0
     },
     "academy-index-demo.dc.html": {
-      "untagged": 9,
+      "untagged": 8,
       "offToken": 6
     },
     "academy-invest.dc.html": {
-      "untagged": 19,
+      "untagged": 18,
       "offToken": 9
     },
     "academy-investor-cabinet.dc.html": {
-      "untagged": 15,
+      "untagged": 14,
       "offToken": 14
     },
     "academy-partner.dc.html": {
-      "untagged": 10,
+      "untagged": 9,
       "offToken": 3
     },
     "academy-partners.dc.html": {
-      "untagged": 13,
+      "untagged": 12,
       "offToken": 13
     },
     "academy-project.dc.html": {
-      "untagged": 15,
+      "untagged": 14,
       "offToken": 14
     },
     "academy-projects.dc.html": {
-      "untagged": 2,
-      "offToken": 4
+      "untagged": 3,
+      "offToken": 3
     },
     "account-my-events.dc.html": {
       "untagged": 10,
@@ -62,7 +62,7 @@
       "offToken": 0
     },
     "doctor-cabinet.dc.html": {
-      "untagged": 29,
+      "untagged": 30,
       "offToken": 18
     },
     "doctor-community.dc.html": {
@@ -102,11 +102,11 @@
       "offToken": 9
     },
     "ds-foundation.dc.html": {
-      "untagged": 12,
+      "untagged": 13,
       "offToken": 4
     },
     "ds-shell.dc.html": {
-      "untagged": 12,
+      "untagged": 13,
       "offToken": 15
     },
     "event-page.dc.html": {

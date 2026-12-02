@@ -130,10 +130,9 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;cancelled&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;cancelled&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     isMobile: false, tab: 'upcoming', spec: 'Все', filterOpen: false
   };
   componentDidMount() {
@@ -143,7 +142,7 @@ class Component extends DCLogic {
     this.mq.addEventListener ? this.mq.addEventListener('change', this.upd) : this.mq.addListener(this.upd);
   }
   renderVals() {
-    const d = this.state.dark, m = this.state.isMobile, tab = this.state.tab;
+    const d = this.state.darkV ?? (this.props.dark ?? false), m = this.state.isMobile, tab = this.state.tab;
     const ink = d ? '#fff' : 'oklch(.21 .02 250)';
     const surface = d ? 'oklch(.21 .02 250)' : '#fff';
     const border = d ? '#fff' : 'oklch(.21 .02 250)';
@@ -200,7 +199,7 @@ class Component extends DCLogic {
       resetSpec: () => this.setState({ spec: 'Все', filterOpen: false }),
       filterBadgeWrap: m ? 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 2px' : 'display:flex;align-items:center;gap:12px;margin:24px 0 0',
       upEmptyWrap: 'text-align:center;padding:' + (m ? '36px 16px' : '48px 24px') + ';border:2px dashed ' + (d ? 'rgba(255,255,255,.3)' : 'oklch(.8 .01 250)') + ';margin-top:' + (m ? '18px' : '28px'),
-      toggleTheme: () => this.setState(s => { const dark=!s.dark; try{localStorage.setItem('ds-theme',dark?'dark':'light');}catch(e){} return {dark}; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       tabUpcoming: () => this.setState({ tab: 'upcoming' }),
       tabRecordings: () => this.setState({ tab: 'recordings' }),

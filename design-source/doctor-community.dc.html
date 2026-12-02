@@ -239,10 +239,9 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;membership&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не член&quot;,&quot;заявка отправлена&quot;,&quot;член сообщества&quot;,&quot;отклонено&quot;],&quot;default&quot;:&quot;не член&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;нет стандартов&quot;,&quot;ошибка блока&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;adjacentSpecialty&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;membershipVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — модерация платформой&quot;,&quot;Б — модерация сообществом&quot;,&quot;В — свободное вступление&quot;],&quot;default&quot;:&quot;А — модерация платформой&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;benefitsVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — одна сильная формулировка&quot;,&quot;Б — список равного веса&quot;],&quot;default&quot;:&quot;А — одна сильная формулировка&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;compositionVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — карточки экспертов&quot;,&quot;Б — только число&quot;],&quot;default&quot;:&quot;А — карточки экспертов&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;membership&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не член&quot;,&quot;заявка отправлена&quot;,&quot;член сообщества&quot;,&quot;отклонено&quot;],&quot;default&quot;:&quot;не член&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;нет стандартов&quot;,&quot;ошибка блока&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;adjacentSpecialty&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;membershipVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — модерация платформой&quot;,&quot;Б — модерация сообществом&quot;,&quot;В — свободное вступление&quot;],&quot;default&quot;:&quot;А — модерация платформой&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;benefitsVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — одна сильная формулировка&quot;,&quot;Б — список равного веса&quot;],&quot;default&quot;:&quot;А — одна сильная формулировка&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;compositionVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — карточки экспертов&quot;,&quot;Б — только число&quot;],&quot;default&quot;:&quot;А — карточки экспертов&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     isMobile: false, q: '', localMembership: null
   };
   componentDidMount() {
@@ -256,7 +255,7 @@ class Component extends DCLogic {
   }
   renderVals() {
     const p = this.props;
-    const d = this.state.dark;
+    const d = this.state.darkV ?? (this.props.dark ?? false);
     const m = this.state.isMobile;
     const loggedIn = !!(p.loggedIn ?? false);
     const membership = loggedIn ? (this.state.localMembership || p.membership || 'не член') : 'не член';
@@ -325,7 +324,7 @@ class Component extends DCLogic {
       rowHover: d ? 'oklch(.24 .02 250)' : 'oklch(.965 .006 250)',
       logoSrc: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg',
       giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)',
-      toggleTheme: () => this.setState(s => { const dark = !s.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       q: this.state.q, setQ: e => this.setState({ q: e.target.value }),
       adjacent: !!(p.adjacentSpecialty ?? false),

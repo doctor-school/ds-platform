@@ -347,7 +347,6 @@
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:900},&quot;host&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Академия&quot;,&quot;витрина врача&quot;],&quot;default&quot;:&quot;Академия&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Витрина&quot;},&quot;congress&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;есть заявка&quot;,&quot;нет заявки&quot;],&quot;default&quot;:&quot;есть заявка&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Витрина&quot;},&quot;variant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Анкета&quot;,&quot;Разделы&quot;,&quot;Визитка&quot;],&quot;default&quot;:&quot;Разделы&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Композиция&quot;},&quot;phone&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не указан&quot;,&quot;из заявки&quot;,&quot;ввод номера&quot;,&quot;код отправлен&quot;,&quot;не подтверждён&quot;,&quot;подтверждён&quot;],&quot;default&quot;:&quot;из заявки&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Телефон&quot;},&quot;error&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;неверный код&quot;,&quot;лимит&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Телефон&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Тема&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     isMobile: false,
     name: 'Виктор Ковалёв',
     editing: false,
@@ -355,7 +354,6 @@ class Component extends DCLogic {
   };
   componentDidMount() {
     this.seed();
-    if (this.props.dark !== undefined) this.setState({ dark: !!this.props.dark });
     this.timer = setInterval(() => this.setState(s => (s.cooldown > 0 ? { cooldown: s.cooldown - 1 } : null)), 1000);
     this.mq = window.matchMedia('(max-width: 1023px)');
     this.upd = () => this.setState({ isMobile: this.mq.matches });
@@ -365,7 +363,7 @@ class Component extends DCLogic {
   componentWillUnmount() { clearInterval(this.timer); }
   componentDidUpdate(pp) {
     if (pp.phone !== this.props.phone || pp.error !== this.props.error) this.seed();
-    if (pp.dark !== this.props.dark && this.props.dark !== undefined) this.setState({ dark: !!this.props.dark });
+    if (pp.dark !== this.props.dark) this.setState({ darkV: undefined });
   }
   errProp() { return ({ 'нет': '', 'неверный код': 'wrong', 'лимит': 'limit' })[this.props.error ?? 'нет'] || ''; }
   seed() {
@@ -380,7 +378,7 @@ class Component extends DCLogic {
   }
   focusLater(id) { setTimeout(() => { const el = document.getElementById(id); if (el) el.focus(); }, 30); }
   renderVals() {
-    const d = this.state.dark, m = this.state.isMobile;
+    const d = this.state.darkV ?? (this.props.dark ?? false), m = this.state.isMobile;
     const variant = this.props.variant ?? 'Анкета';
     const isDoctor = (this.props.host ?? 'Академия') === 'витрина врача';
     const showCongress = isDoctor && (this.props.congress ?? 'есть заявка') === 'есть заявка';
@@ -545,7 +543,7 @@ class Component extends DCLogic {
         if (e.key === 'Escape') this.setState({ editing: false });
       },
       noop: () => {},
-      toggleTheme: () => this.setState(s => { const dark = !s.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       pageBg: d ? 'oklch(.16 .02 250)' : '#fff',
       headerBg: '#114D9E',

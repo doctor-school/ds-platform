@@ -278,10 +278,9 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;viewerState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл · документы не загружены&quot;,&quot;курс начат&quot;,&quot;пройден · сертификат доступен&quot;,&quot;пройден · документы не подтверждены&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;школа готовится&quot;,&quot;ошибка блока отзывов&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;courseCount&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;3&quot;,&quot;22&quot;,&quot;62&quot;],&quot;default&quot;:&quot;3&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;viewerState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл · документы не загружены&quot;,&quot;курс начат&quot;,&quot;пройден · сертификат доступен&quot;,&quot;пройден · документы не подтверждены&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;школа готовится&quot;,&quot;ошибка блока отзывов&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;courseCount&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;3&quot;,&quot;22&quot;,&quot;62&quot;],&quot;default&quot;:&quot;22&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     isMobile: false, q: '', shown: 10
   };
   componentDidMount() {
@@ -295,7 +294,7 @@ class Component extends DCLogic {
   }
   renderVals() {
     const p = this.props;
-    const d = this.state.dark;
+    const d = this.state.darkV ?? (this.props.dark ?? false);
     const m = this.state.isMobile;
 
     const vs = p.viewerState || 'гость';
@@ -397,7 +396,7 @@ class Component extends DCLogic {
     return {
       dark: d, isDesktop: !m, isMobile: m,
       q: this.state.q, setQ: e => this.setState({ q: e.target.value }),
-      toggleTheme: () => this.setState(s => { const dark = !s.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       guest, loggedIn, started, completed, certReady, certWaiting,
       stLoading, stReady, stEmpty, notEmpty: !stEmpty,

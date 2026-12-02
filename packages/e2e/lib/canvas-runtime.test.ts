@@ -66,6 +66,19 @@ describe("#3793 the runtime canvas page answers every request locally", () => {
     ).toEqual({ kind: "missing" });
   });
 
+  it("#4468: answers the design system the Design board installs at ds/<system>/ with the same bundle", () => {
+    expect(
+      decideCanvasRequest(
+        `${CANVAS_ORIGIN}/ds/dsdesignsystem/components/bundle.js`,
+      ),
+    ).toEqual({ kind: "ds-bundle" });
+    expect(
+      decideCanvasRequest(
+        `${CANVAS_ORIGIN}/ds/dsdesignsystem/components/bundle.css`,
+      ),
+    ).toEqual({ kind: "missing" });
+  });
+
   it("serves React/ReactDOM 18.3.1 from the npm aliases, matching the SRI support.js pins", () => {
     const runtime = readFileSync(join(DESIGN_SOURCE, "support.js"), "utf8");
     const urls = Object.keys(RUNTIME_VENDOR);

@@ -17,6 +17,7 @@ import {
   TOKENS_REL,
   checkStates,
   generateStatesBlock,
+  designerControls,
   measureCanvas,
   stampCanvas,
 } from "../../design/canvas-states.mjs";
@@ -48,7 +49,7 @@ const BLOCK = generateStatesBlock(TOKENS);
 
 const helmet = (css: string) =>
   `<x-dc>\n<helmet><style>body{margin:0}${css}</style></helmet>\n`;
-const clean = `${helmet(BLOCK)}<button data-btn="primary">Go</button>\n<a href="#" data-link>More</a>\n<button style="{{ t.style }}" onclick="toggleTheme()">Theme</button>\n</x-dc>\n`;
+const clean = `${helmet(BLOCK)}<button data-btn="primary">Go</button>\n<a href="#" data-link>More</a>\n<div style="position:fixed;inset:0;z-index:60">Modal</div>\n</x-dc>\n`;
 
 function tree(
   canvases: Record<string, string>,
@@ -261,8 +262,72 @@ describe("states check (#2221)", () => {
     ).toContain("design-source/gone.dc.html: stale baseline entry");
   });
 
-  it("measures untagged controls and off-token values, skipping toolbar controls", () => {
+  it("measures untagged controls and off-token values", () => {
     expect(measureCanvas(clean)).toEqual({ untagged: [], offToken: [] });
+  });
+
+  it("a former designer-toolbar control is an ordinary control now — no allowlist (#4468)", () => {
+    const theme = clean.replace(
+      "</x-dc>",
+      '<button style="{{ t.style }}" onclick="toggleTheme()">Theme</button>\n</x-dc>',
+    );
+    expect(measureCanvas(theme).untagged).toEqual([{ line: 6, tag: "button" }]);
+  });
+});
+
+describe("designer-control check (#4468)", () => {
+  const panel = clean.replace(
+    "</x-dc>",
+    '<div style="position:fixed;bottom:16px;left:16px;z-index:50">Fork</div>\n</x-dc>',
+  );
+
+  it("red: a corner-pinned position:fixed panel, with file:line, even on a baseline canvas", () => {
+    expect(designerControls(panel)).toEqual([
+      { line: 6, what: "position:fixed panel" },
+    ]);
+    expect(
+      problems(
+        tree(
+          { "auth.dc.html": panel },
+          { "auth.dc.html": { untagged: 1, offToken: 0 } },
+        ),
+      ),
+    ).toContain(
+      "design-source/auth.dc.html:6: designer control (position:fixed panel) — every variation is a data-props tweak; remove the control on the board and re-vendor",
+    );
+  });
+
+  it("red: localStorage anywhere in a canvas script", () => {
+    const stored = clean.replace(
+      "</x-dc>",
+      '<script>const v = localStorage.getItem("fork");</script>\n</x-dc>',
+    );
+    expect(designerControls(stored)).toEqual([
+      { line: 6, what: "localStorage" },
+    ]);
+    expect(problems(tree({ "auth.dc.html": stored }))).toContain(
+      "design-source/auth.dc.html:6: designer control (localStorage)",
+    );
+  });
+
+  it("green: a modal overlay (inset:0) and a full-width sticky bar are product UI", () => {
+    const product = clean.replace(
+      "</x-dc>",
+      '<div style="position:fixed;bottom:0;left:0;right:0;z-index:40">CTA</div>\n<div style="position: fixed; top: 0; bottom: 0; left: 0; width: 280px">Drawer</div>\n</x-dc>',
+    );
+    expect(designerControls(product)).toEqual([]);
+    expect(checkStates(tree({ "auth.dc.html": product }))).toEqual({
+      ok: true,
+      problems: [],
+    });
+  });
+
+  it("archive canvases are out of scope", () => {
+    expect(
+      checkStates(
+        tree({ "auth.dc.html": clean, "archive/old.dc.html": panel }),
+      ),
+    ).toEqual({ ok: true, problems: [] });
   });
 });
 
@@ -329,7 +394,7 @@ describe("pnpm design:vendor stamps at vendoring (#2221)", () => {
     const manifestPath = join(root, "design-source/manifest.json");
     const manifestBefore = readFileSync(manifestPath, "utf8");
     expect(() => restampCanvases(root)).toThrow(
-      /design-source\/a\.dc\.html.*re-vendor it from the canvases artifact/,
+      /design-source\/a\.dc\.html.*re-vendor it from the Design board/,
     );
     const read = (rel: string) => readFileSync(join(root, rel), "utf8");
     expect(read("design-source/a.dc.html")).toBe(edited);

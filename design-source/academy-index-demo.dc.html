@@ -512,26 +512,11 @@
 
   </dc-import>
 </div>
-
-  <!-- Панель развилок -->
-  <div style="position:fixed;left:16px;bottom:16px;z-index:60;background:{{ surface }};border:2px solid {{ border }};box-shadow:5px 5px 0 {{ shadow }};padding:12px 14px;display:flex;flex-direction:column;gap:8px;max-width:340px">
-    <div style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:{{ inkFaint }}">{{ artboard }}</div>
-    <sc-for list="{{ panelRows }}" as="pr" hint-placeholder-count="6">
-      <div style="display:flex;align-items:center;gap:8px">
-        <span style="font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:{{ inkMuted }};width:74px;flex:none">{{ pr.label }}</span>
-        <span style="display:flex;gap:5px;flex:none">
-          <sc-for list="{{ pr.btns }}" as="pb" hint-placeholder-count="2">
-            <button onClick="{{ pb.onClick }}" title="{{ pb.title }}" style="{{ pb.style }}">{{ pb.label }}</button>
-          </sc-for>
-        </span>
-      </div>
-    </sc-for>
-  </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;screen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;публичный&quot;,&quot;кабинет&quot;],&quot;default&quot;:&quot;публичный&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;viewport&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;1440&quot;,&quot;390&quot;],&quot;default&quot;:&quot;1440&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;podium&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;money&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;awareness&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;podium&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;money&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;awareness&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А&quot;,&quot;Б&quot;],&quot;default&quot;:&quot;А&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;screen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;публичный&quot;,&quot;кабинет&quot;],&quot;default&quot;:&quot;публичный&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;viewport&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;1440&quot;,&quot;390&quot;],&quot;default&quot;:&quot;1440&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;}}">
 class Component extends DCLogic {
-  state = { screenV: null, vpV: null, darkV: null, podV: null, monV: null, awV: null, open: { 'Ортелла Биотех': true }, mq: false };
+  state = { screenV: null, darkV: null, open: { 'Ортелла Биотех': true }, mq: false };
   componentDidMount() {
     this.m = window.matchMedia('(max-width: 900px)');
     this.u = () => this.setState({ mq: this.m.matches });
@@ -540,12 +525,12 @@ class Component extends DCLogic {
   componentWillUnmount() { this.m && this.m.removeEventListener('change', this.u); }
   renderVals() {
     const s = this.state, p = this.props;
-    const screen = s.screenV || p.screen || 'публичный';
-    const vp = s.vpV || String(p.viewport || '1440');
-    const d = s.darkV != null ? s.darkV : (p.theme || 'light') === 'dark';
-    const podium = s.podV || p.podium || 'А';
-    const money = s.monV || p.money || 'А';
-    const awv = s.awV || p.awareness || 'А';
+    const screen = s.screenV || (p.screen ?? 'публичный');
+    const vp = String(p.viewport ?? '1440');
+    const d = s.darkV != null ? s.darkV : (p.theme ?? 'light') === 'dark';
+    const podium = p.podium ?? 'А';
+    const money = p.money ?? 'А';
+    const awv = p.awareness ?? 'А';
     const m = vp === '390' || s.mq;
     const framed = vp === '390' && !s.mq;
 
@@ -713,18 +698,7 @@ class Component extends DCLogic {
       ['Соколова Анна Викторовна', 'врач ЛФК', 'Новосибирск', 'реабилитационный центр «Движение»', 'подкаст и 2 урока']
     ].map(([fio, spec, city, work, act]) => ({ fio, spec, city, work, act, metaLine: spec + ' · ' + city + ' · ' + work }));
 
-    // панель развилок
-    const pbs = a => 'font:inherit;font-size:10.5px;font-weight:800;padding:0 9px;height:28px;cursor:pointer;border:2px solid ' + (a ? btnBg : border) + ';color:' + (a ? btnFg : ink) + ';background:' + (a ? btnBg : 'transparent');
-    const B = (label, title, a, patch) => ({ label, title, onClick: () => this.setState(patch), style: pbs(a) });
     const isPub = screen !== 'кабинет';
-    const panelRows = [
-      { label: 'Экран', btns: [B('публичный', '/education-index', isPub, { screenV: 'публичный' }), B('кабинет', '/education-index/partner-demo', !isPub, { screenV: 'кабинет' })] },
-      { label: 'Ширина', btns: [B('1440', 'Десктоп', vp !== '390', { vpV: '1440' }), B('390', 'Мобильный', vp === '390', { vpV: '390' })] },
-      { label: 'Тема', btns: [B('light', 'Светлая', !d, { darkV: false }), B('dark', 'Тёмная', d, { darkV: true })] },
-      { label: 'podium', btns: [B('А', 'Без подиума — таблица сразу', podium === 'А', { podV: 'А' }), B('Б', 'Подиум топ-3 над таблицей', podium === 'Б', { podV: 'Б' })] },
-      { label: 'money', btns: [B('А', 'Абсолют + доля', money === 'А', { monV: 'А' }), B('Б', 'Только доля', money === 'Б', { monV: 'Б' })] },
-      { label: 'awareness', btns: [B('А', 'Две полосы до/после', awv === 'А', { awV: 'А' }), B('Б', 'Одна шкала со стрелкой', awv === 'Б', { awV: 'Б' })] }
-    ];
     const goPublic = e => { if (e && e.preventDefault) e.preventDefault(); this.setState({ screenV: 'публичный' }); try { window.scrollTo(0, 0); } catch (x) {} };
 
     return {
@@ -770,9 +744,7 @@ class Component extends DCLogic {
       audCols: '1.4fr 1fr .9fr 1.5fr 1.1fr',
       disabledBtn: 'font:inherit;font-size:13.5px;font-weight:800;color:' + inkFaint + ';background:' + sectionGray + ';border:2px solid ' + hairline + ';padding:12px 20px;cursor:not-allowed',
       twoGrid: m ? 'display:flex;flex-direction:column;gap:18px' : 'display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:stretch',
-      goPublic,
-      artboard: 'a-index-demo · ' + (m ? '390' : '1440') + ' · ' + (d ? 'dark' : 'light') + ' · ' + screen,
-      panelRows
+      goPublic
     };
   }
 }

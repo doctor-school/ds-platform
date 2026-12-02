@@ -149,10 +149,9 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;docsVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — общий список&quot;,&quot;Б — проекция витрины&quot;,&quot;В — с группировкой&quot;],&quot;default&quot;:&quot;Б — проекция витрины&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилка 1 · состав документов&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;docsVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — общий список&quot;,&quot;Б — проекция витрины&quot;,&quot;В — с группировкой&quot;],&quot;default&quot;:&quot;Б — проекция витрины&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилка 1 · состав документов&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     isMobile: false, q: ''
   };
   componentDidMount() {
@@ -166,7 +165,7 @@ class Component extends DCLogic {
   }
   renderVals() {
     const p = this.props;
-    const d = this.state.dark;
+    const d = this.state.darkV ?? (this.props.dark ?? false);
     const m = this.state.isMobile;
     const loggedIn = !!(p.loggedIn ?? false);
     const stKey = p.dataState || 'обычно';
@@ -213,7 +212,7 @@ class Component extends DCLogic {
       danger: '#C81E1E', dangerTint: d ? '#3a1414' : '#fdecec',
       logoSrc: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg',
       giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)',
-      toggleTheme: () => this.setState(s => { const dark = !s.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       q: this.state.q, setQ: e => this.setState({ q: e.target.value }),
       stLoading, stError, stReady: !stLoading && !stError,

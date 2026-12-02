@@ -188,10 +188,9 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;shell&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;витрина врача&quot;,&quot;Академия&quot;],&quot;default&quot;:&quot;витрина врача&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Оболочка&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;doc&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;длинный — политика (с оглавлением)&quot;,&quot;короткий — текст согласия&quot;],&quot;default&quot;:&quot;длинный — политика (с оглавлением)&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Документ&quot;},&quot;updated&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Документ&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;,&quot;не найден&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;tocVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — колонка слева&quot;,&quot;Б — колонка справа&quot;,&quot;В — сверху, без прилипания&quot;],&quot;default&quot;:&quot;А — колонка слева&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилка 1 · оглавление на 1440&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;shell&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;витрина врача&quot;,&quot;Академия&quot;],&quot;default&quot;:&quot;витрина врача&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Оболочка&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;doc&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;длинный — политика (с оглавлением)&quot;,&quot;короткий — текст согласия&quot;],&quot;default&quot;:&quot;длинный — политика (с оглавлением)&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Документ&quot;},&quot;updated&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Документ&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;,&quot;не найден&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;tocVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — колонка слева&quot;,&quot;Б — колонка справа&quot;,&quot;В — сверху, без прилипания&quot;],&quot;default&quot;:&quot;А — колонка слева&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилка 1 · оглавление на 1440&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
     isMobile: false, q: ''
   };
   componentDidMount() {
@@ -205,7 +204,7 @@ class Component extends DCLogic {
   }
   renderVals() {
     const p = this.props;
-    const d = this.state.dark;
+    const d = this.state.darkV ?? (this.props.dark ?? false);
     const m = this.state.isMobile;
     const loggedIn = !!(p.loggedIn ?? false);
     const shell = p.shell || 'витрина врача';
@@ -328,7 +327,7 @@ class Component extends DCLogic {
       danger: '#C81E1E', dangerTint: d ? '#3a1414' : '#fdecec',
       giantInk: d ? 'rgba(174,212,251,.09)' : 'oklch(.945 .018 250)',
       logoSrc: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg',
-      toggleTheme: () => this.setState(s => { const dark = !s.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       q: this.state.q, setQ: e => this.setState({ q: e.target.value }),
       navItems: [

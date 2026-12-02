@@ -287,26 +287,12 @@
     </section>
   </main>
   </dc-import>
-
-  <!-- Панель развилок и состояний (для владельца) -->
-  <div style="position:fixed;bottom:var(--space-4);left:var(--space-4);z-index:50;background:{{ surface }};border:var(--border-width-2) solid {{ border }};box-shadow:var(--shadow-md);padding:var(--space-2-5) var(--space-3) var(--space-3);display:flex;flex-direction:column;gap:var(--space-2)">
-    <sc-for list="{{ panelRows }}" as="row" hint-placeholder-count="8">
-      <div style="display:flex;align-items:center;gap:var(--space-2)">
-        <span style="width:76px;font-size:9.5px;font-weight:var(--font-weight-extrabold);letter-spacing:.1em;text-transform:uppercase;color:{{ inkFaint }}">{{ row.label }}</span>
-        <span style="display:flex;gap:5px;flex-wrap:wrap">
-          <sc-for list="{{ row.btns }}" as="pb" hint-placeholder-count="3">
-            <button onClick="{{ pb.onClick }}" title="{{ pb.title }}" style="{{ pb.style }}">{{ pb.label }}</button>
-          </sc-for>
-        </span>
-      </div>
-    </sc-for>
-  </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;authState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;formState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;пусто&quot;,&quot;заполнено&quot;,&quot;ошибки&quot;,&quot;сбой сети&quot;,&quot;черновик&quot;,&quot;отправлено&quot;],&quot;default&quot;:&quot;пусто&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;repeatApplication&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;growthVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — горизонтальная лестница&quot;,&quot;Б — список с действиями&quot;,&quot;В — компактно рядом с формой&quot;],&quot;default&quot;:&quot;А — горизонтальная лестница&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;caseRequired&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;blockOrder&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;форма первой&quot;,&quot;путь заявки первым&quot;],&quot;default&quot;:&quot;форма первой&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;целиком&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Объём&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;growthVariant&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;А — горизонтальная лестница&quot;,&quot;Б — список с действиями&quot;,&quot;В — компактно рядом с формой&quot;],&quot;default&quot;:&quot;А — горизонтальная лестница&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;caseRequired&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;blockOrder&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;форма первой&quot;,&quot;путь заявки первым&quot;],&quot;default&quot;:&quot;форма первой&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;целиком&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Объём&quot;},&quot;authState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;formState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;пусто&quot;,&quot;заполнено&quot;,&quot;ошибки&quot;,&quot;сбой сети&quot;,&quot;черновик&quot;,&quot;отправлено&quot;],&quot;default&quot;:&quot;пусто&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;screen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;по форме&quot;,&quot;гейт учётки&quot;,&quot;черновик&quot;,&quot;отправлено&quot;],&quot;default&quot;:&quot;по форме&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;repeatApplication&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    dark: (() => { try { return localStorage.getItem('ds-theme') === 'dark'; } catch (e) { return false; } })(),
+    dark: null,
     isMobile: false,
     values: {}, touched: {}, attempted: false, serverHidden: false,
     scr: null, spec: null, format: null, pdConsent: false
@@ -318,7 +304,7 @@ class Component extends DCLogic {
     this.mq.addEventListener ? this.mq.addEventListener('change', this.upd) : this.mq.addListener(this.upd);
   }
   renderVals() {
-    const s = this.state, p = this.props, d = s.dark, m = s.isMobile;
+    const s = this.state, p = this.props, d = s.dark ?? (p.dark ?? false), m = s.isMobile;
     const pageBg = 'var(--color-background)';
     const surface = 'var(--color-card)';
     const ink = 'var(--color-foreground)';
@@ -343,16 +329,17 @@ class Component extends DCLogic {
     const sectionGap = m ? 'var(--space-section-sm)' : 'var(--space-section)';
     const stack = m ? 'var(--space-stack-sm)' : 'var(--space-stack)';
 
-    // ── развилки и состояния (панель > пропсы) ──
-    const logged = s.authV != null ? s.authV === 'in' : (p.authState || 'гость') === 'вошёл';
-    const fs = s.formV || p.formState || 'пусто';
-    const repeatBanner = s.repV != null ? s.repV === 'on' : !!p.repeatApplication;
-    const gv = (s.growV0 || p.growthVariant || 'А')[0];
-    const caseReq = s.caseV != null ? s.caseV === 'req' : (p.caseRequired !== undefined ? !!p.caseRequired : true);
-    const formFirst = s.ordV != null ? s.ordV === 'form' : (p.blockOrder || 'форма первой')[0] === 'ф';
-    const full = (s.scopeV || p.scope || 'срез 1') === 'целиком';
+    // ── развилки и состояния (пропсы; продуктовые переходы — гейт → черновик, «подать ещё» — поверх) ──
+    const logged = s.authV != null ? s.authV === 'in' : (p.authState ?? 'гость') === 'вошёл';
+    const fs = s.formV || (p.formState ?? 'пусто');
+    const repeatBanner = s.repV != null ? s.repV === 'on' : !!(p.repeatApplication ?? false);
+    const gv = (p.growthVariant ?? 'А — горизонтальная лестница')[0];
+    const caseReq = !!(p.caseRequired ?? true);
+    const formFirst = (p.blockOrder ?? 'форма первой')[0] === 'ф';
+    const full = (p.scope ?? 'срез 1') === 'целиком';
+    const screenP = { 'гейт учётки': 'gate', 'черновик': 'draft', 'отправлено': 'sent' }[p.screen ?? 'по форме'];
     // срез 1: без черновика; гость видит гейт учётки вместо формы (033 US-2)
-    const scr0 = s.scr || (fs === 'отправлено' ? 'sent' : fs === 'черновик' ? 'draft' : 'form');
+    const scr0 = s.scr || screenP || (fs === 'отправлено' ? 'sent' : fs === 'черновик' ? 'draft' : 'form');
     const scr = full ? scr0 : (scr0 === 'sent' ? 'sent' : (logged ? 'form' : 'gate'));
 
     const seeds = (fs === 'пусто') ? {} : (fs === 'ошибки')
@@ -446,20 +433,6 @@ class Component extends DCLogic {
       };
     });
 
-    // панель владельца
-    const varBtn = (active, wide) => 'font:inherit;font-size:var(--font-size-eyebrow);font-weight:var(--font-weight-extrabold);' + (wide ? 'padding:0 9px;height:30px' : 'width:30px;height:30px') + ';cursor:pointer;border:var(--border-width-2) solid ' + (active ? btnBg : border) + ';color:' + (active ? btnFg : ink) + ';background:' + (active ? btnBg : 'transparent');
-    const B = (label, title, active, patch, wide) => ({ label, title, onClick: () => this.setState(Object.assign({ attempted: false, serverHidden: false }, patch)), style: varBtn(active, wide !== false) });
-    const panelRows = [
-      { label: 'Объём', btns: [B('срез 1', 'Срез 1: без клинического случая, пути роста, черновика и экспертов', !full, { scopeV: 'срез 1' }), B('целиком', 'Целевая страница целиком', full, { scopeV: 'целиком' })] },
-      { label: 'Экран', btns: [B('форма', 'Форма заявки', scr === 'form', { scr: 'form', formV: s.formV }), B('гейт', 'Гейт учётки', scr === 'gate', { scr: 'gate', formV: 'заполнено', authV: 'out' }), B('чернов.', 'Возврат с сохранённым черновиком', scr === 'draft', { scr: 'draft', formV: 'черновик', authV: 'in' }), B('отпр.', 'Заявка отправлена', scr === 'sent', { scr: 'sent' })] },
-      { label: 'Форма', btns: [B('пусто', 'Пустая форма', fs === 'пусто', { formV: 'пусто', scr: 'form', values: {}, touched: {}, format: null }), B('запол.', 'Заполнено', fs === 'заполнено', { formV: 'заполнено', scr: 'form', values: {}, touched: {} }), B('ошибки', 'Ошибки валидации', fs === 'ошибки', { formV: 'ошибки', scr: 'form', values: {}, touched: {}, format: null }), B('сбой', 'Ошибка отправки', fs === 'сбой сети', { formV: 'сбой сети', scr: 'form' })] },
-      { label: 'Вход', btns: [B('гость', 'Гость', !logged, { authV: 'out' }), B('вошёл', 'Вошедший', logged, { authV: 'in' })] },
-      { label: 'Повторная', btns: [B('нет', 'Первая заявка', !repeatBanner, { repV: 'off' }), B('да', 'Предыдущая заявка в работе', repeatBanner, { repV: 'on' })] },
-      { label: 'Рост', btns: [B('А', 'Горизонтальная лестница', gv === 'А', { growV0: 'А' }, false), B('Б', 'Вертикальный список с действиями', gv === 'Б', { growV0: 'Б' }, false), B('В', 'Компактный блок рядом с формой', gv === 'В', { growV0: 'В' }, false)] },
-      { label: 'Кейс', btns: [B('обяз.', 'Клинический случай обязателен', caseReq, { caseV: 'req' }), B('желат.', 'Желателен с сильной подсказкой', !caseReq, { caseV: 'opt' })] },
-      { label: 'Порядок', btns: [B('форма', 'Форма первым экраном', formFirst, { ordV: 'form' }), B('путь', 'Путь заявки первым', !formFirst, { ordV: 'path' })] }
-    ];
-
     return {
       dark: d, isMobile: m, isDesktop: !m,
       pageBg, surface, ink, inkMuted, inkFaint, border, hairline, accent, btnBg, btnFg, shadow, shadowSm, tint, tintFg, tintInk, sectionGray, danger, dangerTint, success, successTint,
@@ -509,11 +482,10 @@ class Component extends DCLogic {
       ladderGrid: m ? 'display:flex;flex-direction:column;border-top:var(--border-width-2) solid ' + hairline : 'display:grid;grid-template-columns:repeat(5,1fr);gap:var(--space-4)',
       exitGrid: m ? 'display:flex;flex-direction:column;gap:var(--space-6)' : 'display:grid;grid-template-columns:repeat(2,minmax(300px,1fr));gap:clamp(var(--space-5),3vw,var(--space-8));align-items:start',
       formOrd: formFirst ? 1 : 2, pathOrd: formFirst ? 2 : 1, growOrd: 3, termsOrd: 4, exitOrd: 5,
-      toggleTheme: () => this.setState(x => { const dark = !x.dark; try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) {} return { dark }; }),
+      toggleTheme: () => this.setState({ dark: !d }),
       themeIcon: d ? '☀' : '☾',
       footLogoEl: React.createElement('img', { src: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg', alt: 'Doctor.School', style: { height: '22px', display: 'block' } }),
-      giantInk: 'var(--color-footer-wordmark)',
-      panelRows
+      giantInk: 'var(--color-footer-wordmark)'
     };
   }
 }

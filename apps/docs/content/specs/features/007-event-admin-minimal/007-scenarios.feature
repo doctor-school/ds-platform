@@ -485,8 +485,10 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
   @EARS-22 @rule @edge
   Scenario: A copy carries the authored data and none of the per-occasion data
     Given a published platform event with registrations, a seats remainder, a recording-readiness date, congress submission settings and a program PDF
+    And active and retired expert, project and direction links, a programme-committee grant and a desk registrar's event-registrar grant
     When an operator copies it with a new start
-    Then the copy is a platform draft with a new slug, the entered start and the source's title, school, duration, description, specialties, partner, venue, kind, format, audience, both display flags, experts, projects, directions and event-scoped role grants
+    Then the copy is a platform draft with a new slug, the entered start and the source's title, school, duration, description, specialties, partner, venue, kind, format, audience, both display flags, the active experts in their order, the active projects and directions, and the programme-committee grant
+    And the event-registrar grant stays with the source only
     And it has no registrations, no seats remainder, no recording-readiness date, no congress submission settings, no stream config and no cancellation data
     And its program PDF is a different stored object with the same content, so replacing the source's PDF leaves the copy's file served
 

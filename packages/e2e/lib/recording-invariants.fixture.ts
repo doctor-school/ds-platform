@@ -57,6 +57,7 @@ export function originFixture(origin: "platform" | "legacy"): OriginReceipt {
   return {
     origin,
     machine: states.join(", "),
+    branch: origin === "platform" ? "cancelled" : "none",
     states: states.map((state, i) => {
       const row = { id: state, origin, state, version: 1 };
       return {

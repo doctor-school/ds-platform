@@ -52,6 +52,7 @@ import {
   assertLegacyBarReceipt,
   originMachines,
   originStates,
+  originBranchStates,
   foreignCommandBody,
   foreignLifecycleAttempts,
   type OriginReceipt,
@@ -1452,11 +1453,16 @@ Given(
   },
 );
 Then(
-  /^its lifecycle states are drawn only from (.+)$/,
-  async ({ page }, machine: string) => {
+  /^its lifecycle states are drawn only from the main line (.+) and the terminal branch (.+)$/,
+  async ({ page }, machine: string, branch: string) => {
     const value = state(page),
       origin = value.originSelected!;
     value.originMachine = machine;
+    // 007 EARS-17: the platform machine's terminal `cancelled` branch; the
+    // legacy machine has none. The walk covers the main line; the branch is
+    // witnessed by the offered transitions in the next step.
+    const ownBranch = originBranchStates(origin);
+    expect(branch).toBe(ownBranch.length ? ownBranch.join(", ") : "none");
     const states: OriginReceipt["states"] = [];
     for (const status of originMachines[origin]) {
       let target: Event;
@@ -1494,6 +1500,7 @@ Then(
     value.origin = {
       origin,
       machine,
+      branch,
       states,
       update: undefined as unknown as OriginReceipt["update"],
     };

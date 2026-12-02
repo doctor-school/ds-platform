@@ -30,6 +30,11 @@ it("requires the complete own machine, shared hidden, real foreign-command refus
             ? s0.validTransitions.filter((t) => t !== "cancelled")
             : [...s0.validTransitions, "cancelled"];
       },
+      // 014 EARS-23 Examples: the walked branch column names the origin's
+      // own terminal branch exactly — `cancelled` for platform, none for legacy.
+      (r: OriginReceipt) => {
+        r.branch = origin === "platform" ? "none" : "cancelled";
+      },
       (r: OriginReceipt) => {
         r.states[0]!.refusals[0]!.answer.status = 200;
       },

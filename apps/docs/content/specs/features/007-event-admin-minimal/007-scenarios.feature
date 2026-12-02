@@ -1,7 +1,8 @@
 # 007 — Minimal event admin scenarios
 # Gherkin for the authoring vertical of the Webinars epic wave 1 (create/edit an event, configure
 # the stream from an explicit provider enum, drive the origin-selected disjoint lifecycles:
-# platform draft → published → live → ended → hidden; legacy in_archive ⇄ hidden,
+# platform draft → published → live → ended → hidden, with the terminal cancelled reached from
+# draft or published; legacy in_archive ⇄ hidden,
 # and open/close the platform live room). Happy path = the full
 # arc one operator/director runs for the 2026-07-17 webinar; plus failure branches. Translated to
 # Playwright via playwright-bdd against the Refine admin app — this is a user-facing spec, so the

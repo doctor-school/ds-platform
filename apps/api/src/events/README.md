@@ -90,7 +90,9 @@ module), only its reference on the aggregate.
 ## EARS-7 — the closed-set lifecycle guard
 
 Lifecycle is one `EventLifecycleState` field with a **closed** transition set —
-`draft→published→live→ended→hidden` on the platform machine (the SSOT map
+`draft→published→live→ended→hidden` on the platform machine, plus its terminal
+`draft→cancelled` / `published→cancelled` branch that only `CancelEvent`
+(EARS-17) takes (the SSOT map
 `LIFECYCLE_TRANSITIONS` in `@ds/schemas`, which also holds the 014 legacy
 machine's `in_archive` edges), so `live → ended` is the ONLY edge into `ended`
 for a platform event. `POST /v1/admin/events/:id/transition` applies a move

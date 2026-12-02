@@ -47,7 +47,8 @@ import { eventKinds } from "./taxonomy.js";
  * domain rule (`@ds/schemas` `LIFECYCLE_TRANSITIONS`, enforced server-side and
  * verified by 014 EARS-23/27), not something the enum can express:
  *
- * * `platform` — `draft → published → live → ended → hidden` (007);
+ * * `platform` — `draft → published → live → ended → hidden` (007), with the
+ *   terminal `cancelled` reached from `draft` or `published` (007 EARS-17);
  * * `legacy` — `hidden ⇄ in_archive` (014 §3.1 machine 2).
  *
  * `hidden` is the one value both machines share, and it means the same thing in

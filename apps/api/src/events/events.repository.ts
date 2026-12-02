@@ -1079,7 +1079,7 @@ function escapeLike(value: string): string {
  *   (`ru-x-icu`, as the 044 roster sort does): case-insensitive, «ё» beside
  *   «е», whatever the database's default collation is.
  * - The state orders by the lifecycle enum's declared order (draft → published
- *   → live → ended → hidden → in_archive), not by its spelling.
+ *   → live → ended → hidden → cancelled → in_archive), not by its spelling.
  * - The school and the state group many events, so inside a group the start
  *   date decides before the id.
  */

@@ -226,6 +226,22 @@
     var h = 0; for (var i = 0; i < e.id.length; i++) h = (h * 31 + e.id.charCodeAt(i)) % 9973;
     var r = h % 10; return r === 0 ? 0 : r < 4 ? 1 + h % 9 : r < 8 ? 10 + h % 80 : 100 + h % 160;
   }
+  // ---------- 004 EARS-21 · отменённые события (#4412, Stage A) ----------
+  // Объём — переключатель холста: «нет» / «одно» / «несколько» (3 из первых 20 карточек ленты).
+  // Отменяются только будущие, не идущие сейчас и без записи зрителя события той витрины.
+  var CXC = {};
+  function cxIds(host, mode) {
+    if (!mode || mode === 'none') return {};
+    var key = host + ':' + mode;
+    if (CXC[key]) return CXC[key];
+    var a = K.defaultApplied();
+    var pool = EV[host].filter(function (e) { return !e.past && !e.live && !e.registered && match(e, a, host); })
+      .sort(function (x, y) { return parseMsk(x.msk) - parseMsk(y.msk); });
+    var at3 = mode === 'one' ? [3] : [3, 9, 16], r = {};
+    at3.forEach(function (i) { if (pool[i]) r[pool[i].id] = true; });
+    return (CXC[key] = r);
+  }
+  K.cancelLabel = 'Отменено';
   function card(e, o) {
     var utc = parseMsk(e.msk), z = e.format === 'офлайн' ? 3 : o.tz, p = at(utc, z);
     var c = { variant: e.past ? 'past' : 'upcoming', href: e.past ? 'event-page.dc.html' : 'event-page.dc.html', time: p.time, tzLabel: zl(z),
@@ -239,7 +255,9 @@
     if (e.live && !e.past) { var reg = o.signedIn && e.registered; c.live = true; c.liveLabel = 'В эфире'; c.ctaHref = reg ? 'room.dc.html' : 'event-page.dc.html'; c.ctaLabel = reg ? 'Войти в комнату эфира' : 'Открыть страницу события'; }
     if (!e.past) { c.signUpCount = signUps(e); c.signUpLabel = 'Коллег записались'; }
     if (o.signedIn && e.registered && !e.past) { c.registered = true; c.registeredLabel = 'Вы записаны'; }
-    return { e: e, c: c, p: p, utc: utc };
+    var cx = !e.past && !!cxIds(o.host, o.cancel)[e.id];
+    if (cx && typeof window !== 'undefined' && window.ECX) c = window.ECX.apply(c);
+    return { e: e, c: c, p: p, utc: utc, cx: cx };
   }
   function listFor(o) {
     var past = o.tense === 'past';
@@ -283,7 +301,7 @@
   K.monthOf = function (tense) { return tense === 'past' ? { y: 2026, m: 8 } : { y: 2026, m: 9 }; };
   K.monthLabel = function (ym) { return MN[ym.m] + ' ' + ym.y; };
   K.weekdays = WD;
-  function byDay(xs, y, m) { var r = {}; xs.forEach(function (x) { if (x.p.y === y && x.p.m === m) (r[x.p.d] = r[x.p.d] || []).push(x); }); Object.keys(r).forEach(function (k) { r[k].sort(function (a, b) { return (b.c.live ? 1 : 0) - (a.c.live ? 1 : 0) || a.utc - b.utc; }); }); return r; }
+  function byDay(xs, y, m) { var r = {}; xs.forEach(function (x) { if (x.p.y === y && x.p.m === m) (r[x.p.d] = r[x.p.d] || []).push(x); }); Object.keys(r).forEach(function (k) { r[k].sort(function (a, b) { return (b.c.live && !b.cx ? 1 : 0) - (a.c.live && !a.cx ? 1 : 0) || a.utc - b.utc; }); }); return r; }
   function eachWeek(y, m, fn) {
     var first = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7, dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), weeks = [], i = 1 - first;
     while (i <= dim) { var w = []; for (var k = 0; k < 7; k++, i++) { var dt = new Date(Date.UTC(y, m, i)); w.push(fn(dt.getUTCDate(), dt.getUTCMonth() === m, k, dt.getUTCMonth(), i)); } weeks.push(w); }
@@ -294,8 +312,8 @@
     var bd = byDay(xs, ym.y, ym.m);
     return eachWeek(ym.y, ym.m, function (d, inM, k, mm) {
       var evs = inM ? (bd[d] || []) : [];
-      return { day: d, inMonth: inM, today: isToday(ym.y, ym.m, d, inM), dots: evs.slice(0, 3).map(function (x) { return x.c.live ? 'live' : x.e.past ? 'past' : 'planned'; }),
-        ariaLabel: d + ' ' + MG[mm] + (evs.length ? ', ' + evs.length + ' ' + plural(evs.length, ['событие', 'события', 'событий']) : '') };
+      return { day: d, inMonth: inM, today: isToday(ym.y, ym.m, d, inM), dots: evs.slice(0, 3).map(function (x) { return x.cx ? 'past' : x.c.live ? 'live' : x.e.past ? 'past' : 'planned'; }),
+        ariaLabel: d + ' ' + MG[mm] + (evs.length ? ', ' + evs.length + ' ' + plural(evs.length, ['событие', 'события', 'событий']) : '') + (function () { var n = evs.filter(function (x) { return x.cx; }).length; return n ? ', отменено: ' + n : ''; })() };
     });
   };
   K.gridWeeks = function (ym, xs) {
@@ -303,14 +321,14 @@
     return eachWeek(ym.y, ym.m, function (d, inM, k, mm, i) {
       var evs = inM ? (bd[d] || []) : [], t = isToday(ym.y, ym.m, d, inM);
       return { dateLabel: t ? d + ' · сегодня' : String(d), muted: !inM || k >= 5, mutedDate: !inM || dayNo(ym.y, ym.m, i) < TODAY_NO, today: t,
-        pills: evs.slice(0, 3).map(function (x) { return { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, title: x.c.title, live: !!x.c.live, past: !!x.e.past }; }),
+        pills: evs.slice(0, 3).map(function (x) { return x.cx ? { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, title: K.cancelLabel + ' · ' + x.c.title, live: false, past: true } : { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, title: x.c.title, live: !!x.c.live, past: !!x.e.past }; }),
         more: evs.length > 3 ? { href: '#feed-day-' + ym.y + '-' + pad(ym.m + 1) + '-' + pad(d), label: '+' + (evs.length - 3) + ' ещё' } : undefined };
     });
   };
   K.agenda = function (ym, d, xs) {
     var bd = byDay(xs, ym.y, ym.m), dow = new Date(Date.UTC(ym.y, ym.m, d)).getUTCDay();
     return { title: d + ' ' + MG[ym.m] + ', ' + DF[dow] + (isToday(ym.y, ym.m, d, true) ? ' · сегодня' : ''), emptyText: 'В этот день событий нет',
-      rows: (bd[d] || []).map(function (x) { return { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, school: x.c.school, title: x.c.title, live: !!x.c.live, liveLabel: 'В эфире' }; }) };
+      rows: (bd[d] || []).map(function (x) { return { href: x.c.href, time: x.c.time + ' ' + x.c.tzLabel, school: x.c.school, title: x.cx ? K.cancelLabel + ' · ' + x.c.title : x.c.title, live: !x.cx && !!x.c.live, liveLabel: 'В эфире' }; }) };
   };
   // ---------- state ----------
   K.initState = function (P) {

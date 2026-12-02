@@ -84,11 +84,10 @@
       "remotePath": "project/academy-projects.dc.html"
     },
     "account-my-events.dc.html": {
-      "sha256": "fbdd09693f364c683194ca1bd166a514b9df2370dcf3a85befddcc5e2e4f6ad1",
-      "pulledSha256": "450211de03f083a56d30018508c8b1129799c54c987962433c92759ea6026434",
-      "pulledAt": "2026-09-28",
-      "remotePath": null,
-      "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
+      "sha256": "22b60a89bb71b88c71504fa8d2080620d2b0b40cb3e6589c0cd6aad62f58e6dc",
+      "pulledSha256": "4c1219b0194d4037c56704065f4c52b2a6cfb23459a343903c4da1ee2bb6e49c",
+      "pulledAt": "2026-12-02T02:46:03.513Z",
+      "remotePath": "project/account-my-events.dc.html"
     },
     "account-profile.dc.html": {
       "sha256": "f495d3cab15de908e76cebffbbbb9acdb383c7b1f884605292368c7e213dc198",
@@ -233,23 +232,28 @@
       "pulledAt": "2026-10-29T12:25:25.429Z",
       "remotePath": "ds-shell.dc.html"
     },
+    "email-event-change.dc.html": {
+      "sha256": "dc7e216b18d3bab38b33badf49b16fb0157a9a853acdbeb27931496f274b9077",
+      "pulledSha256": "6b5911a1b44020a49fcdb1bec6a280a2e7aab43fb5677124b60f342d0867fcde",
+      "pulledAt": "2026-12-02T02:46:07.684Z",
+      "remotePath": "project/email-event-change.dc.html"
+    },
     "event-page.dc.html": {
-      "sha256": "d2f498160fc8e1bf29a3a0cb1af2a015de2155028998b42adb51ed44552da2f8",
-      "pulledSha256": "f9f7c1e4db8d2b841a26e92625729303e5db46482ecfdb8a92042a4101fcb1ab",
-      "pulledAt": "2026-10-20T03:10:13.656Z",
-      "remotePath": "event-page.dc.html"
+      "sha256": "2817b0e649858dba16f94b46c5483ddce1ac67fe4f5a00e34c852ec5eb1f20de",
+      "pulledSha256": "e0cc2ced5daf59e18c9562acf7d5bd2e8b0f2503a05873a6d53fcc4679a005b3",
+      "pulledAt": "2026-12-02T02:45:44.567Z",
+      "remotePath": "project/event-page.dc.html"
     },
     "events-feed-kit.js": {
-      "sha256": "2b9e961b9cf958f99aa51f479c5ac69c2460015183fd02d42622e46421ffc31f",
-      "pulledAt": "2026-10-16T09:50:48.778Z",
-      "remotePath": "events-feed-kit.js"
+      "sha256": "33a314d56f889d05fd2213ce5fb1b4ad93e890af05892e3758167335ca3400ec",
+      "pulledAt": "2026-12-02T02:45:52.635Z",
+      "remotePath": "project/events-feed-kit.js"
     },
     "events-feed.dc.html": {
-      "sha256": "8cef506ce5f87ce6e901da8a19fd5206d4b9ac8b24087a35193246178ca6bacd",
-      "pulledSha256": "82396e254ab27a4e20e40c3d11e9967db827ac9916ea75efac84e1350ecb78b3",
-      "pulledAt": "2026-10-13T02:09:20.595Z",
-      "remotePath": null,
-      "note": "#2843: lead-edited in repo (sign-up DOM rewrite removed) and pushed to the project by localPath"
+      "sha256": "404e355c723c4d880c8b33c287c91dfdb8d8d75322aed85dee0d527fcf1c45f3",
+      "pulledSha256": "ba821da40f299f87ae78bf3ce06f06a09e1175d8fb83f90c44c113ffcb0f589b",
+      "pulledAt": "2026-12-02T02:45:47.914Z",
+      "remotePath": "project/events-feed.dc.html"
     },
     "room.dc.html": {
       "sha256": "1ec30f4ca1073f607560b3456acb834d53ecb009a7f080a5f89f064df5086ab5",
@@ -283,11 +287,16 @@
       "remotePath": null,
       "note": "backfill 2026-09-28 from repo bytes (#2389); not re-pulled"
     },
+    "unit-event-card-cancel.js": {
+      "sha256": "ff820fc6b20611b498ce890745aed36d96360e6f68f089a54c9ebc3a7d6c7f4f",
+      "pulledAt": "2026-12-02T02:46:00.198Z",
+      "remotePath": "project/unit-event-card-cancel.js"
+    },
     "unit-event-card.dc.html": {
-      "sha256": "d1f9e830b4bf44b3e4a5236b20419a042e4c6be1a7417929c7d30471c9bafe85",
-      "pulledSha256": "d0f00ce3bd0f5991481ac5ae0439be82af089bffd4974deb5d9bec84b5cdf9b7",
-      "pulledAt": "2026-10-29T08:18:04.134Z",
-      "remotePath": "unit-event-card.dc.html"
+      "sha256": "27132729a63f0e425942ab2d5edadaa6904754ab757a384d60b5353a116db796",
+      "pulledSha256": "34c53c64194c899cb65acabbcfef815cdb48247c24b23877bc0cc5c910cf0585",
+      "pulledAt": "2026-12-02T02:45:55.930Z",
+      "remotePath": "project/unit-event-card.dc.html"
     },
     "unit-events-filter.dc.html": {
       "sha256": "f92a99722dc68e4cda59b7388b0e49e52b3aa1ae1c4c27f97531735b5d342277",

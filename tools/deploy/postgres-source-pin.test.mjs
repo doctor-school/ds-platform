@@ -28,11 +28,12 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
  * openssh-client and its tunnel network, the repo2-tunnel service in its own compose
  * profile), and whose sidecar marks the end of its start-up stanza-create for the
  * pgBackRest runs exec'd into it (#4340: startup-wait.sh), and an earlier one for repo1's
- * alone, which a repo1-only backup.sh waits for (#4347), certified by
+ * alone, which a repo1-only backup.sh waits for (#4347), whose offsite repos bundle and
+ * whose restores run with a restore-scoped process-max (#4489), certified by
  * postgres-artifact.yml before the release that ships them.
  */
 const ACCEPTED_SOURCE_HASH =
-  "2a097f63466e710bd2695ad97770d274056b8777b852259dd2e0692c8c6a1971";
+  "60841d001e8aa40c7b6c929154f902a0064a6fe2c2e5ec104491092aaa03ba94";
 
 test("3418: the committed data-prod postgres source hash is the accepted one", () => {
   const { sourceHash } = readPostgresTarget("HEAD", REPO_ROOT);

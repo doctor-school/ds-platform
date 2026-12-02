@@ -127,6 +127,8 @@ describe("3648: the failure note of a rehearsal", () => {
       "archive check failed",
       REHEARSAL_UNFINISHED,
       "insufficient headroom (disk)",
+      "the restore failed",
+      "the copy did not start",
     ])
       assert.equal(
         rehearsalFailureReason({

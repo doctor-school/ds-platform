@@ -37,6 +37,8 @@ export const REHEARSAL_REASONS = Object.freeze([
   "copy exited before promotion",
   "copy did not promote in time",
   "archive check failed",
+  "the restore failed",
+  "the copy did not start",
   "the read failed",
   REHEARSAL_UNFINISHED,
 ]);

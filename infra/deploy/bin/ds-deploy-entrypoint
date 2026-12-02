@@ -1361,13 +1361,18 @@ DATA_UP_TUNNEL="if test -s '$REPO2_TUNNEL_KEY'; then docker compose -f compose.y
 
 # --- the data box's Postgres boundary for agent_ro (#4400; spec A1 «Network and
 # database boundary — both», «Activation order, enforced by the box») -------------
-# converge, every release: (1) the tree's pg_hba.conf goes in at the path
+# Both postgres paths run it as `pg_boundary <verb>`: converge, every release, and
+# data-up (#4423), the start path, once its unit has postgres up and healthy and
+# before the verb reports success — a recreated container never serves on an older
+# boundary than the box's. (1) the tree's pg_hba.conf goes in at the path
 # postgresql.conf's hba_file names, is checked through pg_hba_file_rules and reloaded;
 # (2) agent-ro-boundary.sql revokes PUBLIC CONNECT on zitadel and sets agent_ro LOGIN
 # while the activation marker exists, NOLOGIN (its sessions ended) everywhere else.
-# The first adoption replaces the image-generated file only while its lines equal the
-# tree's baseline, so no existing role's access changes unseen. A postgres that is
-# not running (a fresh box, before its first data-up) is left to the next converge.
+# Every failure exits non-zero, the verb's exit. The first adoption replaces the
+# image-generated file only while its lines equal the tree's baseline, so no existing
+# role's access changes unseen. A postgres that is not running is left to the next
+# converge on converge (a fresh box, before its first data-up); data-up has just
+# started it, so there it refuses.
 AGENT_RO_MARKER=$ROOT/etc/ds-platform/agent-ro-active
 PG_HBA_LIVE=/var/lib/postgresql/data/pg_hba.conf
 PG_HBA_MARK='tree-owned (#4400)'
@@ -1376,7 +1381,7 @@ PG_HBA_RESTORE="f=$PG_HBA_LIVE; mv \"\$f.prev\" \"\$f\""
 # The effective lines of a pg_hba file, single-spaced; `baseline` drops agent_ro's.
 hba_lines() { awk -v only="${1-}" '{ sub(/#.*/, "") } NF { $1 = $1; if (!(only == "baseline" && $3 == "agent_ro")) print }'; }
 pg_boundary() {
-  local hba="$DATA_COMPOSE/pg-boundary/pg_hba.conf" sql="$DATA_COMPOSE/pg-boundary/agent-ro-boundary.sql"
+  local verb=$1 hba="$DATA_COMPOSE/pg-boundary/pg_hba.conf" sql="$DATA_COMPOSE/pg-boundary/agent-ro-boundary.sql"
   local live login errors running rc=0
   sudo test -f "$hba" && sudo test -f "$sql" || refuse "the shipped tree has no pg_hba.conf / agent-ro-boundary.sql (ship first)"
   cd "$DATA_COMPOSE"
@@ -1384,7 +1389,11 @@ pg_boundary() {
   # setting NOLOGIN, so an unknown state refuses instead of skipping.
   running=$(sudo docker compose ps -q --status running postgres </dev/null) || rc=$?
   if ((rc != 0)); then
-    printf '%s: pg boundary: docker compose ps failed (exit %s); the boundary state is unknown, converge refuses\n' "$TAG" "$rc" >&2
+    printf '%s: pg boundary: docker compose ps failed (exit %s); the boundary state is unknown, %s refuses\n' "$TAG" "$rc" "$verb" >&2
+    exit 1
+  fi
+  if [[ -z $running && $verb == data-up ]]; then
+    printf '%s: pg boundary: postgres is not running after data-up started it; the boundary is not applied, data-up refuses\n' "$TAG" >&2
     exit 1
   fi
   if [[ -z $running ]]; then
@@ -1395,7 +1404,7 @@ pg_boundary() {
     { printf '%s: pg boundary: the live pg_hba.conf could not be read\n' "$TAG" >&2; exit 1; }
   if [[ $(head -n 1 <<<"$live") != *"$PG_HBA_MARK"* ]] &&
     [[ $(hba_lines <<<"$live") != "$(sudo cat -- "$hba" | hba_lines baseline)" ]]; then
-    printf '%s: pg boundary: the live pg_hba.conf is not the image default the tree reproduces; converge does not replace it\n' "$TAG" >&2
+    printf '%s: pg boundary: the live pg_hba.conf is not the image default the tree reproduces; %s does not replace it\n' "$TAG" "$verb" >&2
     diff <(hba_lines <<<"$live") <(sudo cat -- "$hba" | hba_lines baseline) >&2
     exit 1
   fi
@@ -2046,9 +2055,15 @@ data_verb() {
       sudo "$DS_RECOVERY" install-age </dev/null || true
       # #4400: the agent_ro boundary and its LOGIN by the activation marker.
       # A subshell: its `cd` stays inside, its exit is the verb's.
-      (pg_boundary) || exit
+      (pg_boundary converge) || exit
       exec sudo "$HARDEN_SSH" --role data --from-release </dev/null ;;
-    data-up) data_step up "${words[1]}" "${words[2]-}" </dev/null ;;
+    data-up)
+      # #4423: a failed unit's exit is the verb's. Once the unit passes (a recorded
+      # `succeeded` included, which ds-release does not re-run) postgres is up, and
+      # the boundary goes on the running container before data-up reports success.
+      # A subshell: its `cd` stays inside, its exit is the verb's.
+      data_step up "${words[1]}" "${words[2]-}" </dev/null || exit
+      (pg_boundary data-up) || exit ;;
     backup) data_step backup "${words[1]}" "${words[2]-}" </dev/null ;;
     backup-info)
       cd "$DATA_COMPOSE"

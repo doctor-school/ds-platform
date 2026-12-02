@@ -1716,6 +1716,90 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     }
   });
 
+  // --- 4423: data-up, the postgres start path, applies the same boundary ------------
+  // A data box whose ds-release records the unit into docker.log (one log orders the
+  // unit and the boundary), prints `out` and exits `rc`.
+  const dataUpBox = ({ rc = 0, out = "" } = {}) => {
+    setRole("data");
+    writeFileSync(join(root, "etc/ds-platform/glitchtip.env"), "SECRET_KEY=x\n");
+    writeFileSync(
+      join(root, "usr/local/bin/ds-release"),
+      `#!/usr/bin/env bash\necho "ds-release-called \${@:1:$#-1}" >> "$STUB_DIR/docker.log"\nprintf '%s' '${out}'\nexit ${rc}\n`,
+    );
+    shipPgBoundary();
+  };
+
+  it("4423: data-up applies the boundary after its unit passes — agent_ro NOLOGIN without the activation marker", () => {
+    dataUpBox();
+    boundaryDocker();
+    const r = run(`data-up ${SHA}`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(read("installed-hba"), readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8"));
+    assert.equal(read("reload.log"), "reload\n");
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro NOLOGIN;/);
+    assert.doesNotMatch(read("boundary.sql"), /@LOGIN@|ALTER ROLE agent_ro LOGIN/);
+    assert.match(r.stdout, /pg boundary: pg_hba\.conf installed and reloaded; .* agent_ro NOLOGIN$/m);
+    const calls = log("docker").split("\n");
+    const at = (re) => calls.findIndex((l) => re.test(l));
+    assert.ok(at(new RegExp(`^ds-release-called release prod ${SHA} up$`)) >= 0, log("docker"));
+    assert.ok(at(/^ds-release-called/) < at(/compose ps -q --status running postgres/), log("docker"));
+  });
+
+  it("4423: with the activation marker data-up sets agent_ro LOGIN", () => {
+    dataUpBox();
+    boundaryDocker();
+    writeFileSync(marker(), "");
+    const r = run(`data-up ${SHA}`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro LOGIN;/);
+    assert.match(r.stdout, /agent_ro LOGIN$/m);
+  });
+
+  it("4423: a retry whose unit ds-release reports as already succeeded still applies the boundary", () => {
+    dataUpBox({ out: "ds-release: ds-prod-unit succeeded (recorded verdict; not re-run)" });
+    boundaryDocker();
+    const r = run(`data-up ${SHA} retry`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(log("docker"), new RegExp(`^ds-release-called release --retry-failed prod ${SHA} up$`, "m"));
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro NOLOGIN;/);
+  });
+
+  it("4423: a failing boundary fails data-up", () => {
+    dataUpBox();
+    boundaryDocker({ errors: "2" });
+    const r = run(`data-up ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /pg boundary: the installed pg_hba\.conf does not parse \(2\)/);
+    assert.equal(read("reload.log"), "");
+    assert.equal(read("boundary.sql"), "");
+  });
+
+  it("4423: a data-up whose unit fails exits as the unit does and applies no boundary", () => {
+    dataUpBox({ rc: 5 });
+    boundaryDocker();
+    const r = run(`data-up ${SHA}`);
+    assert.equal(r.status, 5);
+    assert.doesNotMatch(log("docker"), /compose (ps|exec)/);
+  });
+
+  it("4423: postgres not running after data-up's unit passed refuses — never left to the next converge", () => {
+    dataUpBox();
+    boundaryDocker({ ps: "stopped" });
+    const r = run(`data-up ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /pg boundary: postgres is not running after data-up started it; the boundary is not applied, data-up refuses/);
+    assert.doesNotMatch(r.stdout, /the next converge applies/);
+    assert.doesNotMatch(log("docker"), /compose exec/);
+  });
+
+  it("4423: a failing `docker compose ps` after the unit refuses data-up", () => {
+    dataUpBox();
+    boundaryDocker({ ps: "fail" });
+    const r = run(`data-up ${SHA}`);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /docker compose ps failed \(exit 14\); the boundary state is unknown, data-up refuses/);
+  });
+
   it("3313: data-up and backup start their durable unit with the fixed step script", () => {
     setRole("data");
     writeFileSync(
@@ -1723,6 +1807,8 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       '#!/usr/bin/env bash\necho "ds-release-called ${@:1:$#-1}" >> "$STUB_DIR/ds-release.log"\ncat "${@: -1}" >> "$STUB_DIR/ds-release.log"\n',
     );
     writeFileSync(join(root, "etc/ds-platform/glitchtip.env"), "SECRET_KEY=x\n");
+    shipPgBoundary();
+    boundaryDocker(); // #4423: data-up applies the boundary once its unit passes
     assert.equal(run(`data-up ${SHA}`).status, 0);
     assert.equal(run(`backup ${SHA} retry-failed`).status, 0);
     const compose = join(tree(), "infra/deploy/compose/data-prod");

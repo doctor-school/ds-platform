@@ -349,11 +349,17 @@ function liveBody(cookie) {
 let feedFailing = false;
 let monthFailing = false;
 /**
- * 017 EARS-9 (#1485) — the same control may also empty the upcoming read
- * (`"empty": true` — no matching event), so a spec sees the capped feed block
- * on the home state its empty render.
+ * 017 EARS-9 (#1485, #4411) — the same control may also empty the reads the
+ * home's nearest-events block makes: `"empty": true` empties BOTH the upcoming
+ * and the past-tense read (no event either way), so a spec sees the capped
+ * block state its empty render; `"upcomingEmpty": true` empties only the
+ * upcoming read, so the block falls back to the latest ended events; and
+ * `"pastFailing": true` fails only the past-tense read, so the fallback's
+ * failure states the block's error.
  */
 let feedEmpty = false;
+let feedUpcomingEmpty = false;
+let feedPastFailing = false;
 /**
  * The cookie header the last upcoming feed read carried (`GET /__e2e/feed`):
  * the route relays the remembered `__Host-ds_specialty`, which the real
@@ -519,11 +525,20 @@ const server = createServer((request, response) => {
         const control = JSON.parse(body || "{}");
         feedFailing = control.failing === true;
         feedEmpty = control.empty === true;
+        feedUpcomingEmpty = control.upcomingEmpty === true;
+        feedPastFailing = control.pastFailing === true;
       } catch {
         feedFailing = false;
         feedEmpty = false;
+        feedUpcomingEmpty = false;
+        feedPastFailing = false;
       }
-      json(response, 200, { failing: feedFailing, empty: feedEmpty });
+      json(response, 200, {
+        failing: feedFailing,
+        empty: feedEmpty,
+        upcomingEmpty: feedUpcomingEmpty,
+        pastFailing: feedPastFailing,
+      });
     });
     return undefined;
   }
@@ -624,11 +639,33 @@ const server = createServer((request, response) => {
     }
     if (feedFailing) return json(response, 500, { status: 500 });
     if (url.searchParams.get("tense") === "past") {
+      if (feedPastFailing) return json(response, 500, { status: 500 });
       // «Прошедшие» widens BACKWARD by a count step: `from` moves, `to` stays
       // (019 LD-2, D2).
       const to = url.searchParams.get("to") ?? PAST_DEFAULT_TO;
       const from =
         url.searchParams.get("from") ?? pastStepFrom(to) ?? addDays(to, -15);
+      if (feedEmpty) {
+        // No ended event at all: nothing served, nothing beyond.
+        return json(response, 200, {
+          tense: "past",
+          today: MONTH_TODAY,
+          from,
+          to,
+          days: [],
+          totalCount: 0,
+          nextCount: null,
+          nextFrom: null,
+          remaining: 0,
+          nextBatch: 0,
+          targeting: {
+            mode: "general",
+            specialtyReference: null,
+            directionIds: [],
+            adjacentDirectionIds: [],
+          },
+        });
+      }
       const days = PAST_DAYS.filter(
         (group) => group.day >= from && group.day < to,
       );
@@ -673,7 +710,7 @@ const server = createServer((request, response) => {
     const matched = ALL_DAYS.map((group) => ({
       ...group,
       items: group.items.filter(
-        (item) => !feedEmpty && matchesFacets(item, url),
+        (item) => !feedEmpty && !feedUpcomingEmpty && matchesFacets(item, url),
       ),
     }));
     const from = url.searchParams.get("from") ?? DEFAULT_FROM;

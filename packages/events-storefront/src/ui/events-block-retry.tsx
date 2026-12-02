@@ -20,6 +20,7 @@ import {
 import { FeedBlock, MyEventsBlock, readMyEvents } from "./feed-sections";
 import { RecoveredFeedRead } from "./feed-read-scope";
 import { MonthGridBlock } from "./month-view";
+import { NearestEventsBlock, readNearestEvents } from "./nearest-events";
 import { SpecialtyEventsList } from "./specialty-events";
 
 const RawQuerySchema = z.record(
@@ -60,6 +61,7 @@ const EventsBlockRetryInputSchema = z.discriminatedUnion("block", [
     raw: RawQuerySchema,
     registeredSlugs: z.array(z.string()),
     limit: z.number().int().positive().optional(),
+    nearest: z.literal(true).optional(),
   }),
   z.object({ block: z.literal("my-events") }),
   // 018 EARS-4 — the specialty feed's nearest-events block. The specialty is a
@@ -89,6 +91,8 @@ export type EventsBlockRetryInput =
       readonly registeredSlugs: string[];
       /** A capped feed's cap (017 EARS-9): the recovered block stays capped. */
       readonly limit?: number;
+      /** A home's nearest-events block (#4411): re-runs the nearest read, upcoming else the latest ended. */
+      readonly nearest?: true;
     }
   | { readonly block: "my-events" }
   | {
@@ -155,6 +159,19 @@ export async function renderEventsBlock(
         retry,
       });
     case "feed": {
+      if (parsed.nearest === true && parsed.limit !== undefined) {
+        // A home's nearest events (#4411): the block's own read, re-run.
+        return NearestEventsBlock({
+          config,
+          read: await readNearestEvents(config, request),
+          registeredSlugs: parsed.registeredSlugs,
+          specialties,
+          kinds,
+          request,
+          retry,
+          limit: parsed.limit,
+        });
+      }
       // The page's one feed read, re-run: the day feed renders from it, and
       // what the page derives from it (facets, «Показать N», the subline)
       // takes the same answer — no other read.

@@ -42,7 +42,7 @@ nmoDescription,park,,,НМО configuration (codes; points; accreditation) is 007
 offline_format_types,map,events.kind_id,lookup event_kinds by title (6 Bubble options); a title missing from the dictionary is added to it; empty -> the webinar kind,
 other_specialties,map,events.specialties,appended after main_specialties through the same specialty crosswalk (#4456),
 participantsLimit,park,,,seat limit on 4 events; legacy broadcasts take no registrations and seats_left is a live-sales counter
-partners,map,events.partner_ref,Bubble partner ids -> organisation titles through the partners crosswalk (partners domain); joined in list order,
+partners,map,events.partner_ref,"ids of the Bubble event-partner link object, not partner ids (0 resolve to partners; the object is not in the 2026-11 export): resolves only where partners.events holds the same id (#4458; 406 links of 42 partners), value = that organisation's title, joined in list order; the rest waits on that object's export (#4421)",
 place_image,map,event_recordings.poster_ref,Bubble CDN file copied to object storage (files domain); poster of the event's recording row; an event without a recording keeps it in raw,
 price,park,,,price on 4 events; doctors buy nothing; the orders domain decides payments
 price_format,park,,,price option (all but 9 events carry the no-price option); doctors buy nothing; closed events are covered by event_open
@@ -56,7 +56,7 @@ rating_events,park,,,links to Bubble rating objects; ratings are decided in the 
 rating_partner,park,,,0 non-empty rows: never filled
 report_photos,park,,,photo report of 9 offline events; future event-gallery feature; files go through the files domain
 report_videos,map,event_recordings.embed_ref,one event_recordings row (kind edited; status published): an 11-char id -> provider youtube + that id; a rutube URL -> provider rutube + its video id,
-speakers,map,event_experts.expert_id,Bubble speaker ids -> experts through the speakers crosswalk (speakers domain); position = list order,
+speakers,map,event_experts.expert_id,"list of Bubble event_people ids, not speaker ids (1573 of 1575 resolve to event_people, 0 to speakers): each id -> event_people row -> its speaker -> speakers crosswalk (#4458); position = list order, program_role / caption per event_people.role (#4458 rows)",
 start_date,map,events.starts_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
 stepWizard,park,,,Bubble admin creation-wizard progress; no DS reader
 streamDateEnd,park,,,planned stream window used by the Bubble presence count; legacy broadcasts have no room or stream window (014 §3.1)

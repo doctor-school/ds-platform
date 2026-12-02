@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-id,map,event_experts.id,equals Bubble event_people.unique id on 1434 rows - Bubble wins there; the 346 Directual-only rows (2025-04..09) are added as links,
+id,map,event_experts.id,"equals Bubble event_people.unique id on 1434 rows - Bubble wins there; the 346 Directual-only rows (2025-04..09) are added as links, their position appended after the listed ones in @dateCreated order (Bubble event_people.event rule)",
 event,map,event_experts.event_id,"Directual-only rows: event id -> event crosswalk (#4457; 115 of 219 resolve, the rest stay raw); mirrored rows: Bubble wins (3 rows fill a Bubble gap - fallback)",
 project,map,project_experts.project_id,Directual-only project-scoped rows: Bubble project id -> project crosswalk (116 of 123 resolve); mirrored rows: mirror of Bubble,
 rating,park,,,0 non-empty rows: never filled; kept in raw

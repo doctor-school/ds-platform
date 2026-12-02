@@ -96,6 +96,38 @@ export interface CancellationWrite {
 export const EVENT_COPIED_AUDIT_TYPE = "event.copied";
 
 /**
+ * 007 EARS-19 — the `audit_ledger` types a committed start change appends in
+ * the `UpdateEvent` transaction: a `published` event is rescheduled (its
+ * registrants get the EARS-20 letter), a `live` / `ended` one has its date
+ * corrected (no letter). Distinct from `event.cancelled`, so reschedules and
+ * cancellations are counted apart.
+ */
+export const EVENT_RESCHEDULED_AUDIT_TYPE = "event.rescheduled";
+export const EVENT_DATE_CORRECTED_AUDIT_TYPE = "event.date_corrected";
+
+/**
+ * 007 EARS-19 — a start change `UpdateEvent` committed and recorded: which
+ * audit type it wrote and the previous / new instant. `null` on the aggregate
+ * when the start did not change value or the state records none (`draft`).
+ */
+export interface EventStartChange {
+  kind:
+    | typeof EVENT_RESCHEDULED_AUDIT_TYPE
+    | typeof EVENT_DATE_CORRECTED_AUDIT_TYPE;
+  from: Date;
+  to: Date;
+}
+
+/** The start-change audit type per lifecycle state; an absent state records none. */
+const START_CHANGE_AUDIT_TYPE: Partial<
+  Record<Event["state"], EventStartChange["kind"]>
+> = {
+  published: EVENT_RESCHEDULED_AUDIT_TYPE,
+  live: EVENT_DATE_CORRECTED_AUDIT_TYPE,
+  ended: EVENT_DATE_CORRECTED_AUDIT_TYPE,
+};
+
+/**
  * 007 EARS-22 — the event-scoped roles a copy carries over: those that may bind
  * more than one event. `event-registrar` is excluded — one registrar works
  * exactly one congress (044 EARS-38, `event_role_grants_registrar_user_uniq`).
@@ -481,6 +513,14 @@ export class EventsRepository {
    * service) has already validated the pre-hide edit window and folded any
    * program-PDF replacement into `patch.programPdfRef`. Returns the updated
    * aggregate, or `null` when the id does not exist.
+   *
+   * 007 EARS-19 — under the same row lock the new `startsAt` is compared with
+   * the stored instant: a different value on a `published` event appends one
+   * `event.rescheduled` row, on a `live` / `ended` one `event.date_corrected`,
+   * both `{ from, to }`, in THIS transaction; a `draft` or an equal value
+   * appends nothing. The lock serialises two concurrent requests, so a doubled
+   * PATCH carrying one new start records a single change. The recorded change
+   * rides the result as `startChange` for the post-commit letter (EARS-20).
    */
   async updateEvent(
     id: string,
@@ -504,13 +544,21 @@ export class EventsRepository {
         | "showPresenceCount"
       >
     >,
-  ): Promise<EventAggregate | null> {
+    subjectId: string | null = null,
+  ): Promise<
+    (EventAggregate & { startChange: EventStartChange | null }) | null
+  > {
     return withRequestAuditContext(this.db, async (tx) => {
       // 012 EARS-26 — EVERY save re-checks the EFFECTIVE (kind, format) pair
       // under the row lock: a patch that changes only the kind or only the
       // format is checked against the stored other half.
       const [current] = await tx
-        .select({ kindId: events.kindId, format: events.participationFormat })
+        .select({
+          kindId: events.kindId,
+          format: events.participationFormat,
+          state: events.state,
+          startsAt: events.startsAt,
+        })
         .from(events)
         .where(and(eq(events.id, id), ACTIVE_EVENT))
         .for("update");
@@ -537,6 +585,32 @@ export class EventsRepository {
         .returning();
       if (!row) return null;
 
+      // 007 EARS-19 — a start equal to the stored instant is not a change.
+      const startChangeKind = START_CHANGE_AUDIT_TYPE[current.state];
+      let startChange: EventStartChange | null = null;
+      if (
+        startChangeKind &&
+        patch.startsAt !== undefined &&
+        patch.startsAt.getTime() !== current.startsAt.getTime()
+      ) {
+        startChange = {
+          kind: startChangeKind,
+          from: current.startsAt,
+          to: patch.startsAt,
+        };
+        await tx.insert(auditLedger).values({
+          eventId: randomUUID(),
+          eventType: startChangeKind,
+          subjectId,
+          // No PD — the aggregate id and the two instants only (ADR-0003 §6).
+          metadata: {
+            aggregateId: id,
+            from: startChange.from.toISOString(),
+            to: startChange.to.toISOString(),
+          },
+        });
+      }
+
       const [streamRow] = await tx
         .select()
         .from(streamConfig)
@@ -546,6 +620,7 @@ export class EventsRepository {
         streamConfig: streamRow
           ? { provider: streamRow.provider, embedRef: streamRow.embedRef }
           : null,
+        startChange,
       };
     });
   }

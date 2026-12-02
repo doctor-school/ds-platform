@@ -358,7 +358,9 @@ export class EventsAdminController {
    * edit to a `hidden` event is a 409 ({@link EventNotEditableError}). A
    * missing event id is a 404. Reach: 007 EARS-8 + 049 EARS-7 (the `@Authz` role
    * set below). Like create it is an authoring write, not a lifecycle transition, so it owes no
-   * terminal `audit_ledger` row (that obligation attaches to EARS-4/5/6).
+   * terminal `audit_ledger` row (that obligation attaches to EARS-4/5/6); a committed start
+   * change on a `published` / `live` / `ended` event appends `event.rescheduled` /
+   * `event.date_corrected` in the edit's transaction (EARS-19), attributed to the actor.
    */
   @Patch(":id")
   @HttpCode(200)
@@ -367,7 +369,7 @@ export class EventsAdminController {
     roles: ["platform_admin", "broadcast_director"],
     check: "fast-path",
     audit: "low-stakes",
-    tests: ["EARS-2", "EARS-8", "EARS-7"],
+    tests: ["EARS-2", "EARS-8", "EARS-7", "EARS-19"],
   })
   async update(
     @Param("id") id: string,
@@ -387,7 +389,12 @@ export class EventsAdminController {
       });
     }
     try {
-      const updated = await this.events.update(id, parsed.data, pdf);
+      const updated = await this.events.update(
+        id,
+        parsed.data,
+        pdf,
+        actorSub(req),
+      );
       if (!updated) throw new NotFoundException("event not found");
       return this.withETag(reply, updated);
     } catch (err) {

@@ -5007,7 +5007,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       assert.equal(sqlJournal().at(-1), `-S 16384 -t ds-read-sql -p auth.info run=${SQL_RUN} rows=0 truncated=false outcome=timed-out exit=0 query="SELECT pg_sleep(15)"`);
       // The wall clock cancels the backend itself (CancelRequest), not waiting for it.
       const clock = readSqlPy(
-        `a = m.serve(${JSON.stringify(join(sock, ".s.PGSQL.5432"))}, "ds_prod", "7", "SELECT pg_sleep(30)", wall_clock=1.5)\nprint(json.dumps([a["outcome"], a["reason"], a["sqlstate"], a["rows"]]))`,
+        `a = json.loads(m.serve(${JSON.stringify(join(sock, ".s.PGSQL.5432"))}, "ds_prod", "7", "SELECT pg_sleep(30)", wall_clock=1.5))\nprint(json.dumps([a["outcome"], a["reason"], a["sqlstate"], a["rows"]]))`,
       );
       assert.deepEqual(clock, ["timed-out", "the read timed out", null, []]);
       spawnSync("sleep", ["1"]);
@@ -5408,6 +5408,55 @@ def read(phases, startup=STARTUP):
         names[i],
       );
     });
+  });
+
+  it("4438: a value nested to the serialiser's depth limit is answered or an encrypted `failed` outcome, never a plaintext exit", { skip: UNIX_SOCKETS }, () => {
+    // The band is derived from this interpreter: the depths where a row serialises on its
+    // own but not nested in the answer (rows → row), and where the type names parse but
+    // not nested in the answer (columns → column).
+    const got = readSqlPy(`${FAKE_BACKEND}
+import re
+def nested(d):
+    v = []
+    for _ in range(d):
+        v = [v]
+    return v
+def fits(v):
+    try:
+        json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+        return True
+    except RecursionError:
+        return False
+lo, hi = 1, 1
+while fits([nested(hi)]):
+    hi *= 2
+while hi - lo > 1:
+    mid = (lo + hi) // 2
+    lo, hi = (mid, hi) if fits([nested(mid)]) else (lo, mid)
+band = [d for d in range(lo - 24, lo + 5) if fits([nested(d)]) and not fits({"rows": [[nested(d)]]})]
+JDESC = msg(b"T", struct.pack("!H", 1) + b"n\\0" + struct.pack("!IhIhih", 0, 0, 114, -1, -1, 0))
+def deep(d):
+    return ("[" * d + "]" * d).encode()
+def seen(code, out):
+    o = re.search(r'"outcome":"([a-z-]+)"', out)
+    return [code, out.count("\\n"), o.group(1) if o else out[-200:]]
+rows, types = [], []
+for d in range(lo - 24, lo + 5):
+    phases = [msg(b"1") + msg(b"t", b"\\0\\0") + JDESC, checked(CHECK[:3] + [b'["json"]']),
+              msg(b"2") + row([deep(d)]) + msg(b"C", b"SELECT 1\\0") + msg(b"Z", b"I")]
+    rows.append(seen(*read(phases)))
+    types.append(seen(*read([PARSE, checked(CHECK[:3] + [b"[" + deep(d) + b"]"]), RUN])))
+print(json.dumps([band, rows, types]))`);
+    const [band, rows, types] = got;
+    assert.ok(band.length > 0, "this interpreter has depths a row serialises at but the answer around it does not");
+    for (const [name, seen] of [["a deep json value", rows], ["deep type names", types]]) {
+      const outcomes = new Set(seen.map(([, , outcome]) => outcome));
+      seen.forEach(([code, lines, outcome], i) => {
+        assert.deepEqual([code, lines], [0, 1], `${name}, depth offset ${i}: exit 0 and one answer line (${outcome})`);
+        assert.ok(["answered", "failed"].includes(outcome), `${name}, depth offset ${i}: ${outcome}`);
+      });
+      assert.ok(outcomes.has("answered") && outcomes.has("failed"), `${name}: the window spans the limit`);
+    }
   });
 
   it("4438: a failure before the query is sent, or of the box's own check, stays a plaintext exit 1", { skip: UNIX_SOCKETS }, () => {

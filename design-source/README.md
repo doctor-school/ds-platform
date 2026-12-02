@@ -76,7 +76,7 @@ Owner-drawn screens for the two storefronts (ADR-0015): `doctor-*` = doctor.scho
 
 ### Archive (`design-source/archive/`)
 
-Archive canvases are history: vendored from the former canvases artifact `LHpSoMqti9kRrhEbR9o2AQ` (frozen) or the standalone project before it, never re-pulled, and outside the control-state and designer-control checks.
+Archive canvases are history: vendored from the former canvases artifact `LHpSoMqti9kRrhEbR9o2AQ` (deleted 2026-12-02; its archive canvases and `support.js` exist only as the vendored bytes here) or the standalone project before it (history only, never a live source), never re-pulled, and outside the control-state and designer-control checks.
 
 | File | Why it is here | What it is |
 | --- | --- | --- |
@@ -118,7 +118,7 @@ Duplicate sets recorded by the two-storefronts plan (`specs/tech/2026-09-07-one-
 
 ## Provenance & how to refresh
 
-- **Source:** the Design board <https://claude.ai/artifact/ES95BBrwtBLCDtEZAB3YES>, every canon canvas at `project/<file>`; `manifest.json` `sourceArtifact` pins it and the `canvas-provenance` guard refuses any other source. The board is where the lead draws and the owner picks. History: every canon canvas was re-vendored from the board by #4468; until then they came from the canvases artifact `LHpSoMqti9kRrhEbR9o2AQ` (frozen; archive entries and `support.js` keep their pulls from it), and until #3955 from the standalone Claude Design project `8cc2f39a-d58e-4491-b539-4337881ced4f` — `remotePath` values without the `project/` prefix are pulls from it.
+- **Source:** the Design board <https://claude.ai/artifact/ES95BBrwtBLCDtEZAB3YES>, every canon canvas at `project/<file>`; `manifest.json` `sourceArtifact` pins it and the `canvas-provenance` guard refuses any other source. The board is where the lead draws and the owner picks. History: every canon canvas was re-vendored from the board by #4468; until then they came from the canvases artifact `LHpSoMqti9kRrhEbR9o2AQ` (deleted 2026-12-02; archive entries and `support.js` exist only as the vendored bytes in `design-source/`), and until #3955 from the standalone Claude Design project `8cc2f39a-d58e-4491-b539-4337881ced4f` — `remotePath` values without the `project/` prefix are pulls from it.
 - **Canvas names are ASCII since 2026-09-09** (#2150): the canvas file name on the board (`project/<file>`) equals the file name here, so there is no name map to consult — the «Naming convention» section above is the whole rule. A canvas whose title still reads in Cyrillic is a canvas to rename, not a file to transliterate.
 - **Re-pull the exact bytes:** the lead's `Artifact read` with `url` = the board and `path` = `project/<file>` (e.g. `project/ds-foundation.dc.html`) saves the file locally; vendor that saved file with `pnpm design:vendor <saved file> --remote project/<file>`.
 - **Never re-type a canvas.** Vendor the file the `Artifact read` saved, never a copy written from its inline text: a small text file also comes back inline, and a hand-retyped copy is not the source (the first #1450 attempt injected a stray line into `doctor-home.dc.html` before the bytes were re-pulled properly).

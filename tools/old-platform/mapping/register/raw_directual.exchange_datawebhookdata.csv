@@ -1,19 +1,19 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-body,undecided,,,
-headers,undecided,,,
-urlData,undecided,,,
-ids,undecided,,,
-login,undecided,,,
-first_name,undecided,,,
-second_name,undecided,,,
-family_name,undecided,,,
-birth_date,undecided,,,
-sex,undecided,,,
-phones,undecided,,,
-emails,undecided,,,
-city,undecided,,,
-nmoPoints,undecided,,,
-all_user_link,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw"
+body,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw (the whole payload, whose fields landed as the columns of this table)"
+headers,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw (request headers — technical)"
+urlData,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw (request URL data — technical)"
+ids,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw (the person's id in the source base — matches no Bubble or WebUser id; not a DS key)"
+login,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw"
+first_name,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw"
+second_name,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw"
+family_name,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw"
+birth_date,park,,,0 non-empty rows: never filled; kept in raw
+sex,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw"
+phones,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw"
+emails,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw; 140 of its 42,005 addresses are in none of Bubble Users, WebUser and all_users — whether such people become DS accounts is the owner's open scope question (#4486), so they stay in raw with it"
+city,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw"
+nmoPoints,model-change,nmo_codes.code,"gap fill: one row per list element whose code is in neither Bubble nmoPointsTrasactions nor Directual nmopointstrasaction (2,949 of 6,967 distinct codes; 571 of them in no other source); element code -> code, points -> credits, created_at -> issued_on, event public_name -> event_title (the source event matches no Bubble event); holder = the row's e-mails -> person crosswalk (old_platform_people -> users.id; people domain #4455), unresolved (17 addresses) -> user_id null","НМО code history (owner В-4: it migrates now and is shown later with the lessons of 023/024); НМО codes are not platform points — 025 never sums, converts or posts them to the points ledger — and no DS table holds them; this pre-Bubble НМО history is the only copy of 571 codes"
+all_user_link,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw (link to the all_users row, 33,475 rows — resolves on every filled row)"
+@dateCreated,park,,,"2024 intake webhook payload (Bubble -> Directual exchange_data scenario); its records reached all_users / WebUser, whose columns the people domain (#4455) decided; kept in raw (intake time, 2024-01)"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

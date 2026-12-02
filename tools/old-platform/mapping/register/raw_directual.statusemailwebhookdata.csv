@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-body,undecided,,,
-headers,undecided,,,
-urlData,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,inbound webhook payload of the old mail sender's delivery status — technical; delivery history is kept in raw
+body,park,,,inbound webhook payload of the old mail sender's delivery status — technical; delivery history is kept in raw
+headers,park,,,inbound webhook payload of the old mail sender's delivery status — technical; delivery history is kept in raw (request headers)
+urlData,park,,,inbound webhook payload of the old mail sender's delivery status — technical; delivery history is kept in raw (request URL data)
+@dateCreated,park,,,inbound webhook payload of the old mail sender's delivery status — technical; delivery history is kept in raw
+@dateChanged,park,,,technical change time of the Directual row; no product reader

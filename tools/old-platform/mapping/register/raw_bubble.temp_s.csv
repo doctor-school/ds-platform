@@ -1,8 +1,8 @@
 raw_column,decision,target,rule,reason
-email,undecided,,,
-raw resp,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+email,park,,,"e-mail looked up against Directual WebUser (4,031 distinct; 33 match no Bubble / WebUser person) — a lookup key of the old Bubble -> Directual sync, not a person record; kept in raw"
+raw resp,park,,,"cached Directual WebUser lookup response (paged payload of WebUser profile fields) — a mirror of WebUser, whose columns the people domain (#4455) decided; kept in raw"
+Creation Date,park,,,time of the lookup — technical; kept in raw
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,the signed-in person who triggered the lookup (112 distinct) — technical; kept in raw
+unique id,park,,,Bubble id of a lookup row — nothing references it; kept in raw

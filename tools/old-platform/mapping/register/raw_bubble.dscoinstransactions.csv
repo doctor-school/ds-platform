@@ -1,13 +1,13 @@
 raw_column,decision,target,rule,reason
-amount,undecided,,,
-coinType,undecided,,,
-comment,undecided,,,
-date,undecided,,,
-event,undecided,,,
-triggerType,undecided,,,
-user,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+amount,park,,,"DS coins — owner decision #1794 recorded in 025: no legacy points concept, nothing migrates into the points ledger (the starter bonus EARS-43 is a new grant, not a conversion); the coin history is kept in raw"
+coinType,park,,,"DS coins — owner decision #1794 recorded in 025: no legacy points concept, nothing migrates into the points ledger (the starter bonus EARS-43 is a new grant, not a conversion); the coin history is kept in raw"
+comment,park,,,"DS coins — owner decision #1794 recorded in 025: no legacy points concept, nothing migrates into the points ledger (the starter bonus EARS-43 is a new grant, not a conversion); the coin history is kept in raw"
+date,park,,,"DS coins — owner decision #1794 recorded in 025: no legacy points concept, nothing migrates into the points ledger (the starter bonus EARS-43 is a new grant, not a conversion); the coin history is kept in raw"
+event,park,,,"DS coins — owner decision #1794 recorded in 025: no legacy points concept, nothing migrates into the points ledger (the starter bonus EARS-43 is a new grant, not a conversion); the coin history is kept in raw (the event the coins were earned on)"
+triggerType,park,,,"DS coins — owner decision #1794 recorded in 025: no legacy points concept, nothing migrates into the points ledger (the starter bonus EARS-43 is a new grant, not a conversion); the coin history is kept in raw"
+user,park,,,"DS coins — owner decision #1794 recorded in 025: no legacy points concept, nothing migrates into the points ledger (the starter bonus EARS-43 is a new grant, not a conversion); the coin history is kept in raw (the coin holder)"
+Creation Date,park,,,"DS coins — owner decision #1794 recorded in 025: no legacy points concept, nothing migrates into the points ledger (the starter bonus EARS-43 is a new grant, not a conversion); the coin history is kept in raw"
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,park,,,"DS coins — owner decision #1794 recorded in 025: no legacy points concept, nothing migrates into the points ledger (the starter bonus EARS-43 is a new grant, not a conversion); the coin history is kept in raw (Bubble id of a coin row; nothing in DS references it)"

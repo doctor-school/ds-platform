@@ -1,14 +1,14 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-template_id,undecided,,,
-usersList,undecided,,,
-resend_id,undecided,,,
-email_bounced,undecided,,,
-email_clicked,undecided,,,
-email_complained,undecided,,,
-email_delivered,undecided,,,
-email_delivery_delayed,undecided,,,
-email_opened,undecided,,,
-email_sent,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,newsletter campaign of the old mail sender (23 rows) — DS has no newsletter feature; kept in raw
+template_id,park,,,newsletter campaign template — DS has no newsletter feature; kept in raw
+usersList,park,,,"newsletter campaign audience list — delivery history, not consent evidence (recon §6); kept in raw"
+resend_id,park,,,old mail sender's campaign id (4 rows) — technical; kept in raw
+email_bounced,park,,,0 non-empty rows: never filled; kept in raw
+email_clicked,park,,,0 non-empty rows: never filled; kept in raw
+email_complained,park,,,0 non-empty rows: never filled; kept in raw
+email_delivered,park,,,0 non-empty rows: never filled; kept in raw
+email_delivery_delayed,park,,,0 non-empty rows: never filled; kept in raw
+email_opened,park,,,0 non-empty rows: never filled; kept in raw
+email_sent,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,newsletter campaign time — delivery history; kept in raw
+@dateChanged,park,,,technical change time of the Directual row; no product reader

@@ -1,17 +1,17 @@
 raw_column,decision,target,rule,reason
-admin_opened,undecided,,,
-answer,undecided,,,
-email,undecided,,,
-event,undecided,,,
-heading,undecided,,,
-id,undecided,,,
-message,undecided,,,
-phone,undecided,,,
-status,undecided,,,
-type,undecided,,,
-username,undecided,,,
-Creation Date,undecided,,,
-Modified Date,undecided,,,
-Slug,undecided,,,
-Creator,undecided,,,
-unique id,undecided,,,
+admin_opened,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (staff read flag)"
+answer,park,,,0 non-empty rows: never filled; kept in raw
+email,park,,,contact typed into the support form — the person's contacts are carried by the people domain (#4455); kept in raw with the request
+event,park,,,0 non-empty rows: never filled; kept in raw
+heading,park,,,0 non-empty rows: never filled; kept in raw
+id,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (the request's number)"
+message,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists"
+phone,park,,,contact typed into the support form — the person's contacts are carried by the people domain (#4455); kept in raw with the request
+status,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (2 states)"
+type,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (one type)"
+username,park,,,contact typed into the support form — the person's contacts are carried by the people domain (#4455); kept in raw with the request
+Creation Date,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists"
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (the signed-in sender, when there was one)"
+unique id,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (Bubble id; equals Directual support_question.id on all 111 mirrored rows)"

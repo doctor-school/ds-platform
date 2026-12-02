@@ -1,22 +1,22 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-userId,undecided,,,
-chatKey,undecided,,,
-text,undecided,,,
-botName,undecided,,,
-date,undecided,,,
-phone_number,undecided,,,
-API_response,undecided,,,
-longitude,undecided,,,
-latitude,undecided,,,
-fromId,undecided,,,
-messageId,undecided,,,
-botId,undecided,,,
-fileUrl,undecided,,,
-key,undecided,,,
-photo_id,undecided,,,
-file_id,undecided,,,
-file_name,undecided,,,
-file_type,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+userId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+chatKey,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+text,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+botName,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+date,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+phone_number,park,,,0 non-empty rows: never filled; kept in raw
+API_response,park,,,0 non-empty rows: never filled; kept in raw
+longitude,park,,,0 non-empty rows: never filled; kept in raw
+latitude,park,,,0 non-empty rows: never filled; kept in raw
+fromId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+messageId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+botId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+fileUrl,park,,,0 non-empty rows: never filled; kept in raw
+key,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+photo_id,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+file_id,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+file_name,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+file_type,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+@dateCreated,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+@dateChanged,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw

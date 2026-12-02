@@ -1,11 +1,11 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-replyToMessage,undecided,,,
-text,undecided,,,
-user,undecided,,,
-delete,undecided,,,
-chat,undecided,,,
-dateCreated,undecided,,,
-isModerator,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"broadcast chat message (Directual mirror of Bubble messages) — the DS room chat (006) keeps its history in the realtime channel, no Postgres table holds chat messages; kept in raw until a stored chat history exists"
+replyToMessage,park,,,"broadcast chat message (Directual mirror of Bubble messages) — the DS room chat (006) keeps its history in the realtime channel, no Postgres table holds chat messages; kept in raw until a stored chat history exists (the message replied to)"
+text,park,,,"broadcast chat message (Directual mirror of Bubble messages) — the DS room chat (006) keeps its history in the realtime channel, no Postgres table holds chat messages; kept in raw until a stored chat history exists"
+user,park,,,"broadcast chat message (Directual mirror of Bubble messages) — the DS room chat (006) keeps its history in the realtime channel, no Postgres table holds chat messages; kept in raw until a stored chat history exists (the author)"
+delete,park,,,0 non-empty rows: never filled; kept in raw
+chat,park,,,"broadcast chat message (Directual mirror of Bubble messages) — the DS room chat (006) keeps its history in the realtime channel, no Postgres table holds chat messages; kept in raw until a stored chat history exists (the Bubble chat id, 574 chats; the chat type is not exported yet, #4421)"
+dateCreated,park,,,"broadcast chat message (Directual mirror of Bubble messages) — the DS room chat (006) keeps its history in the realtime channel, no Postgres table holds chat messages; kept in raw until a stored chat history exists"
+isModerator,park,,,"broadcast chat message (Directual mirror of Bubble messages) — the DS room chat (006) keeps its history in the realtime channel, no Postgres table holds chat messages; kept in raw until a stored chat history exists (moderator flag)"
+@dateCreated,park,,,"broadcast chat message (Directual mirror of Bubble messages) — the DS room chat (006) keeps its history in the realtime channel, no Postgres table holds chat messages; kept in raw until a stored chat history exists"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

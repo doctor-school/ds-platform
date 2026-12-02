@@ -1,17 +1,17 @@
 raw_column,decision,target,rule,reason
-id,undecided,,,
-networkID,undecided,,,
-autopilotID,undecided,,,
-qID,undecided,,,
-emailFrom,undecided,,,
-emailTo,undecided,,,
-title,undecided,,,
-body,undecided,,,
-status,undecided,,,
-autopilotName,undecided,,,
-autopilotUUID,undecided,,,
-dateCreated,undecided,,,
-open,undecided,,,
-emailGatewayID,undecided,,,
-@dateCreated,undecided,,,
-@dateChanged,undecided,,,
+id,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw"
+networkID,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (Directual network id — technical)"
+autopilotID,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (sending scenario id — technical)"
+qID,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (queue id — technical)"
+emailFrom,park,,,0 non-empty rows: never filled; kept in raw
+emailTo,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw"
+title,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
+body,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
+status,park,,,0 non-empty rows: never filled; kept in raw
+autopilotName,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (sending scenario name)"
+autopilotUUID,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (sending scenario id — technical)"
+dateCreated,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw"
+open,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (open flag)"
+emailGatewayID,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

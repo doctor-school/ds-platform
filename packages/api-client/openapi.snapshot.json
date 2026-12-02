@@ -14935,6 +14935,27 @@
         "tags": ["CongressIntakeSettingsAdmin"]
       }
     },
+    "/v1/admin/events/{id}/copy": {
+      "post": {
+        "operationId": "EventsAdminController_copy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": ["EventsAdmin"]
+      }
+    },
     "/v1/admin/events/{id}/hide": {
       "post": {
         "operationId": "EventsAdminController_hide",

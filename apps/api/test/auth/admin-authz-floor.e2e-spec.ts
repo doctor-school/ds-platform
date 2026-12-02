@@ -396,6 +396,14 @@ const FLOOR_ROUTES: {
     url: `/v1/admin/events/${ABSENT_ID}/transition`,
     payload: { to: "published" },
   },
+  // 007 EARS-22 (#4432) — CopyEvent, a 007 event command: counted by EARS-11.7
+  // and `platform_admin` only (not a 049 «Director reach» row).
+  {
+    endpoint: "POST /v1/admin/events/:id/copy",
+    method: "POST",
+    url: `/v1/admin/events/${ABSENT_ID}/copy`,
+    payload: { startsAt: "2030-01-01T09:00:00.000Z" },
+  },
   // 044 EARS-18 — the congress roster read. It hangs under the `admin/events`
   // prefix but is a 044 read model rather than a 007 event command, so it is
   // listed here and excluded from the EARS-11.7 command-shape count below.
@@ -1662,7 +1670,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           !r.endpoint.endsWith("/congress-intake-settings") &&
           !r.endpoint.includes("/congress-submissions"),
       );
-      expect(events.length).toBe(12);
+      expect(events.length).toBe(13);
       for (const row of events) {
         // 007 EARS-8's classification, unchanged: only the floor beneath it rose.
         expect(row.meta.access, row.endpoint).toBe("authenticated");

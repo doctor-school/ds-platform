@@ -20,6 +20,7 @@ import {
 import type { EventAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
+import { EventCopyAction } from "@/components/event-copy-action";
 import { EventExpertsPanel } from "@/components/event-experts-panel";
 import { EventForm } from "@/components/event-form";
 import { StreamConfigForm } from "@/components/stream-config-form";
@@ -130,7 +131,14 @@ export default function EventEditPage() {
                   </div>
                 ) : null}
               </div>
-              <StateBadge state={detail.state} />
+              {/* 007 EARS-22 — «Копировать» sits beside the state badge, OUTSIDE
+                  the lifecycle bar: a copy moves no state of this event.
+                  Platform administrator only (049 EARS-7/EARS-8): CopyEvent is
+                  not a director row, so a director is not offered it. */}
+              <div className="flex flex-col items-start gap-3 sm:items-end">
+                <StateBadge state={detail.state} />
+                {full ? <EventCopyAction sourceId={id} /> : null}
+              </div>
             </div>
 
             <Tabs defaultValue="main">

@@ -110,6 +110,11 @@ class RecordingStorage implements ObjectStorage {
     return Promise.resolve();
   }
 
+  copy(sourceKey: string, targetKey: string): Promise<void> {
+    this.ops.push(`copy:${sourceKey}->${targetKey}`);
+    return Promise.resolve();
+  }
+
   probe(): Promise<StorageProbeResult> {
     return Promise.resolve({ ok: true });
   }
@@ -401,5 +406,63 @@ describe("025 EARS-9 — the event's end reports attendance (unit; #3845)", () =
     await expect(svc.closeRoom(ID, null)).rejects.toThrow("rolled back");
 
     expect(ops).toEqual(["record"]);
+  });
+});
+
+describe("007 EARS-22 — CopyEvent program-PDF copy (unit; #4432)", () => {
+  const SOURCE_ID = "11111111-1111-4111-8111-111111111111";
+  const startsAt = "2027-03-04T16:30:00.000Z";
+
+  function copyRepo(storage: RecordingStorage, fail: Error | null) {
+    return {
+      findById: vi.fn(() => Promise.resolve(aggregate(baseEvent(OLD_KEY)))),
+      findKinds: vi.fn(() => Promise.resolve(new Map([[KIND.id, KIND]]))),
+      insertCopy: vi.fn((row: Event) => {
+        storage.ops.push("insert");
+        if (fail) return Promise.reject(fail);
+        return Promise.resolve(
+          aggregate({ ...baseEvent(row.programPdfRef), ...row } as Event),
+        );
+      }),
+    };
+  }
+
+  it("007 EARS-22: the PDF is copied to a new key BEFORE the insert, and the copy references the new key", async () => {
+    const storage = new RecordingStorage();
+    const svc = service(storage, copyRepo(storage, null));
+    const detail = await svc.copy(SOURCE_ID, { startsAt }, null);
+    expect(detail?.programPdfRef).toBeTruthy();
+    expect(detail?.programPdfRef).not.toBe(OLD_KEY);
+    expect(storage.ops).toEqual([
+      `copy:${OLD_KEY}->${detail!.programPdfRef}`,
+      "insert",
+    ]);
+    expect(storage.deleted).toEqual([]);
+  });
+
+  it("007 EARS-22: a refused insert deletes the copied object best-effort; a failed delete is warn-logged with the orphan key and the refusal still surfaces", async () => {
+    const refusal = new Error("kind retired");
+    const storage = new RecordingStorage();
+    const svc = service(storage, copyRepo(storage, refusal));
+    await expect(svc.copy(SOURCE_ID, { startsAt }, null)).rejects.toBe(refusal);
+    const copied = storage.ops[0]!.split("->")[1]!;
+    expect(storage.deleted).toEqual([copied]);
+
+    const failing = new RecordingStorage();
+    failing.deleteError = new Error("minio: connection reset");
+    const warn = vi
+      .spyOn(Logger.prototype, "warn")
+      .mockImplementation(() => undefined);
+    await expect(
+      service(failing, copyRepo(failing, refusal)).copy(
+        SOURCE_ID,
+        { startsAt },
+        null,
+      ),
+    ).rejects.toBe(refusal);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain(
+      failing.ops[0]!.split("->")[1]!,
+    );
   });
 });

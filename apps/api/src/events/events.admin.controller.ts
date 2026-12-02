@@ -18,6 +18,7 @@ import {
 import { ApiOkResponse, ApiQuery } from "@nestjs/swagger";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import {
+  CopyEventRequestSchema,
   CreateEventRequestSchema,
   EVENT_ADMIN_LIST_SORT_KEYS,
   EVENT_LIFECYCLE_STATES,
@@ -42,6 +43,7 @@ import {
   TransitionEventRequestDto,
 } from "./events.dto.js";
 import {
+  EventCopyInvalidError,
   EventNotEditableError,
   EventNotFinishedError,
   EventsService,
@@ -126,6 +128,118 @@ export class EventsAdminController {
         throw new BadRequestException(classificationProblem(err));
       }
       throw err;
+    }
+  }
+
+  /**
+   * 007 EARS-22 (#4432) — `CopyEvent` (`POST /v1/admin/events/:id/copy`): a new
+   * `platform` `draft` from a source in any state of either machine, with the
+   * start the operator entered (`{ startsAt }`, strict). Answers `201` with the
+   * copy's `EventAdminDetail` and its `ETag`.
+   *
+   * **Protocol** — a canonical-UUID `Idempotency-Key` is REQUIRED (428 absent,
+   * 400 malformed) over the ONE shared fenced record (012-design §6): a retry
+   * replays the first copy instead of making a second one. The command creates
+   * a new aggregate rather than conditioning a write on the source's revision,
+   * so it takes no `If-Match` (007-design «Amendment — 2026-12-01»). The body
+   * joins the fingerprint — the same key with a different start is a reuse.
+   *
+   * Refusals write nothing: 400 on a missing / malformed start or an unknown
+   * key, 400 on the `CreateEvent` validation of the source's fields (a retired
+   * kind, a format the kind no longer allows), 404 on an unknown source.
+   */
+  @Post(":id/copy")
+  @HttpCode(201)
+  @Authz({
+    access: "authenticated",
+    // `platform_admin` only: 049 EARS-7 admits `broadcast_director` on exactly
+    // the «Director reach» rows of 049-design.md, and CopyEvent is not one.
+    roles: ["platform_admin"],
+    check: "fast-path",
+    // Endpoint-authz AUTH-audit tier (ADR-0001 §2.5/§8): an admin write, not an
+    // auth security event. The `event.copied` domain `audit_ledger` row is a
+    // separate ADR-0003 §6 obligation written atomically in the repository.
+    audit: "low-stakes",
+    // #1304 default-deny: a brand-new admin mutation revalidates live.
+    revalidate: "live",
+    tests: ["EARS-22", "EARS-8"],
+  })
+  async copy(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<EventAdminDetail> {
+    const actor = actorSub(req);
+    // Key shape first, then the body: both refusals precede the reservation,
+    // so a malformed request burns no key.
+    const key = await withProtocolRefusalShape(async () =>
+      this.idempotency.requireKey(req.headers[IDEMPOTENCY_KEY_HEADER]),
+    );
+    const parsed = CopyEventRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: "invalid copy payload",
+        issues: parsed.error.issues,
+      });
+    }
+    const begun = await withProtocolRefusalShape(() =>
+      this.idempotency.begin({
+        key,
+        scope: "events",
+        actorId: actor,
+        method: "POST",
+        route: "/v1/admin/events/:id/copy",
+        fingerprint: this.idempotency.fingerprint({
+          method: "POST",
+          path: `/v1/admin/events/${id}/copy`,
+          payload: parsed.data,
+        }),
+      }),
+    );
+    if (begun.kind === "replay") {
+      void reply.status(begun.replay.status);
+      const replayed = begun.replay.body as EventAdminDetail;
+      // A stored 400 refusal carries no aggregate, so no validator either.
+      return begun.replay.status < 300
+        ? this.withETag(reply, replayed)
+        : replayed;
+    }
+    try {
+      const created = await this.events.copy(
+        id,
+        parsed.data,
+        actor,
+        (tx, detail) =>
+          this.idempotency.complete(tx, begun.lease, {
+            status: 201,
+            body: detail,
+          }),
+      );
+      // A 404 stays unstored, as on the lifecycle commands: the source may
+      // exist later, so the answer is not a property of the bound request.
+      if (!created) throw new NotFoundException("event not found");
+      return this.withETag(reply, created);
+    } catch (err) {
+      const problem =
+        err instanceof EventClassificationError
+          ? classificationProblem(err)
+          : err instanceof EventCopyInvalidError
+            ? { message: "invalid event payload", issues: err.issues }
+            : null;
+      if (!problem) throw err;
+      // A 400 refusal wrote nothing and is deterministic for the bound
+      // request, so it is the key's terminal outcome (as on the legacy-
+      // broadcast create): an exact retry replays the 400 instead of meeting a
+      // key left `processing`. A store failure never suppresses the answer.
+      try {
+        await this.idempotency.storeTerminalOutcome(begun.lease, {
+          status: 400,
+          body: problem,
+        });
+      } catch {
+        // Logged by the service; the caller still gets its answer.
+      }
+      throw new BadRequestException(problem);
     }
   }
 

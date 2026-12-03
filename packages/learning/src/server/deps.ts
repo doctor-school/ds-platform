@@ -108,7 +108,9 @@ export type LearningServerErrorCode =
   | "LEARNING_STEP_LOCKED"
   | "LEARNING_ATTEMPT_UNAVAILABLE"
   | "LEARNING_ANSWER_INVALID"
-  | "EVENT_ID_RESERVED";
+  | "EVENT_ID_RESERVED"
+  | "LEARNING_SERIES_PART_INVALID"
+  | "LEARNING_SERIES_OPTION_REMOVAL_REFUSED";
 
 /** Event ids the server writes itself (an attempt's fact); a client may never use the prefix. */
 export const SERVER_EVENT_PREFIX = "learning:";

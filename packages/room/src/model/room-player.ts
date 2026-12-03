@@ -80,6 +80,17 @@ const AUTOPLAY_PARAM: Partial<Record<StreamProvider, string>> = {
   vk: "autoplay=1",
 };
 
+/**
+ * 024 EARS-40 (#4517) — each provider's own «start at» embed parameter, so a
+ * series branch resumes from its saved position: YouTube `start=<s>`, Rutube
+ * `t=<s>`, VK `t=<s>s`. cdnvideo's provisioned URL is embedded verbatim.
+ */
+const START_PARAM: Partial<Record<StreamProvider, (sec: number) => string>> = {
+  youtube: (s) => `start=${s}`,
+  rutube: (s) => `t=${s}`,
+  vk: (s) => `t=${s}s`,
+};
+
 function withParam(src: string, param: string): string {
   return `${src}${src.includes("?") ? "&" : "?"}${param}`;
 }
@@ -96,7 +107,7 @@ function withParam(src: string, param: string): string {
  */
 export function resolveEmbed(
   stream: StreamConfig | null | undefined,
-  options: { playerApi?: boolean; autoplay?: boolean } = {},
+  options: { playerApi?: boolean; autoplay?: boolean; startSec?: number } = {},
 ): ResolvedEmbed {
   // Absent / unknown stream → the truthful "stream unavailable" room state
   // (the server already fails closed on an unknown provider, EARS-2). The portal
@@ -110,5 +121,8 @@ export function resolveEmbed(
   }
   const autoplay = AUTOPLAY_PARAM[stream.provider];
   if (src && options.autoplay && autoplay) src = withParam(src, autoplay);
+  const start = START_PARAM[stream.provider];
+  const at = Math.floor(options.startSec ?? 0);
+  if (src && start && at > 0) src = withParam(src, start(at));
   return { kind: stream.provider, src };
 }

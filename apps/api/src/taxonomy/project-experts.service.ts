@@ -25,6 +25,7 @@ import {
   type ProjectLifecycle,
 } from "./project-experts.repository.js";
 import { PublicProjectSummaryService } from "./public-project-summary.service.js";
+import { decodeCursor, encodeCursor } from "./public-cursor.js";
 import { markReplayable, TaxonomyError } from "./taxonomy.errors.js";
 
 // 012 EARS-9 (#1291) — the project↔expert relationship commands and both §5.2
@@ -741,15 +742,6 @@ function toDetail(row: ProjectExpertRow): ProjectExpertAdminDetail {
 }
 
 /**
- * The §5.2 cursor is opaque BY CONTRACT: it encodes the stable order tuple the
- * server chose, and a client that decodes and edits it is holding a value the
- * server refuses with 400 `CURSOR_INVALID` rather than one it silently trusts.
- */
-function encodeCursor(value: Record<string, string>): string {
-  return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
-}
-
-/**
  * The two order tuples, as SHAPES rather than casts. A cursor is caller-supplied
  * bytes on a ZERO-AUTH route, so "decodes to an object" is not enough: the
  * decoded values become SQL operands, and an `id` that is not a UUID reaches a
@@ -761,20 +753,3 @@ const EXPERT_CURSOR_SHAPE = z
 const PROJECT_CURSOR_SHAPE = z
   .object({ title: z.string(), id: z.uuid() })
   .strict();
-
-function decodeCursor<T>(
-  cursor: string | undefined,
-  shape: z.ZodType<T>,
-): T | null {
-  if (cursor === undefined) return null;
-  try {
-    return shape.parse(
-      JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")),
-    );
-  } catch {
-    throw new TaxonomyError(
-      "CURSOR_INVALID",
-      "this cursor was not issued by this API; start from the first page",
-    );
-  }
-}

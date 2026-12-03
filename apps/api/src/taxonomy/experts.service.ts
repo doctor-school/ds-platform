@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
+import { z } from "zod";
 import type { Expert } from "@ds/db";
 import {
   type AdminTaxonomyListQuery,
@@ -9,6 +10,9 @@ import {
   type ExpertAdminList,
   expertDisplayName,
   type PublicExpertCount,
+  type PublicExpertList,
+  type PublicExpertListQuery,
+  SlugSchema,
   expertInitials,
   taxonomyETag,
   type UpdateExpertRequest,
@@ -32,6 +36,7 @@ import {
   StillImageNormalizer,
   type UploadedImage,
 } from "./media/still-image-normalizer.js";
+import { decodeCursor, encodeCursor } from "./public-cursor.js";
 import { markReplayable, TaxonomyError } from "./taxonomy.errors.js";
 import { allocateTaxonomySlug, taxonomySlugBase } from "./taxonomy-slug.js";
 
@@ -446,6 +451,55 @@ export class ExpertsService {
     return { count: await this.repo.countPublished() };
   }
 
+  /**
+   * `GET /v1/public/experts` (029 EARS-16) — a cursor page of the published
+   * experts, earliest `first_published_at` first (slug tie-break), each item
+   * exactly the 012 public summary + `initials` + `firstProject`. Read live, so
+   * a publish, a retire or a link change shows on the next read.
+   */
+  async publicList(query: PublicExpertListQuery): Promise<PublicExpertList> {
+    const after = decodeCursor(query.cursor, EXPERT_LIST_CURSOR_SHAPE);
+    const rows = await this.repo.listPublished(query.limit + 1, after);
+    const page = rows.slice(0, query.limit);
+    const hasMore = rows.length > query.limit;
+    const firstProjects = await this.repo.firstPublicProjects(
+      page.map((row) => row.expert.id),
+    );
+    const last = page.at(-1);
+    return {
+      data: await Promise.all(
+        page.map(async ({ expert }) => {
+          // The query excludes rows with no display name; the optional regalia
+          // become "" exactly as the 012 §5.2 public summary does.
+          const name = expertDisplayName(expert) ?? "";
+          return {
+            id: expert.id,
+            slug: expert.slug,
+            name,
+            professionalRole: expert.professionalRole ?? "",
+            credentials: expert.credentials ?? "",
+            affiliation: expert.affiliation ?? "",
+            photoUrl: expert.photoRef
+              ? await this.storage.urlFor(expert.photoRef)
+              : null,
+            initials: expertInitials(name),
+            firstProject: firstProjects.get(expert.id) ?? null,
+          };
+        }),
+      ),
+      pagination: {
+        nextCursor:
+          hasMore && last
+            ? encodeCursor({
+                firstPublishedAt: last.firstPublishedAtKey,
+                slug: last.expert.slug,
+              })
+            : null,
+        hasMore,
+      },
+    };
+  }
+
   /** `GET /v1/admin/experts/:id` — detail by stable id, retired rows included. */
   async detail(id: string): Promise<ExpertCommandResult> {
     const row = await this.repo.findById(id);
@@ -635,3 +689,19 @@ function sameSlotSet(
   });
 }
 
+/**
+ * 029 EARS-16 — the experts-list order tuple as a SHAPE, not a cast: the cursor
+ * is caller-supplied bytes on a zero-auth route and its values become SQL
+ * operands, so a value Postgres cannot read as `timestamptz` is refused here as
+ * 400 `CURSOR_INVALID` rather than reaching the query as a 500.
+ */
+const EXPERT_LIST_CURSOR_SHAPE = z
+  .object({
+    firstPublishedAt: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2}){0,2}$/,
+      ),
+    slug: SlugSchema,
+  })
+  .strict();

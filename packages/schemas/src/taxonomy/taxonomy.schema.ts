@@ -900,6 +900,43 @@ export const PublicExpertCountSchema = z
 export type PublicExpertCount = z.infer<typeof PublicExpertCountSchema>;
 
 /**
+ * 029 EARS-16 — one item of `GET /v1/public/experts`: exactly the 012 §5.2
+ * public expert summary made strict (no admin field can be spread in), plus the
+ * server-computed 012 `initials` and the expert's first public project — the
+ * first item the reverse read `GET /v1/public/experts/{slug}/projects` returns,
+ * or null.
+ */
+export const PublicExpertListItemSchema = PublicExpertSummarySchema.extend({
+  initials: z.string(),
+  firstProject: z
+    .object({ slug: SlugSchema, title: z.string() })
+    .strict()
+    .nullable(),
+}).strict();
+export type PublicExpertListItem = z.infer<typeof PublicExpertListItemSchema>;
+
+/** 029 EARS-16 page size: default 12, at most 48 (route-local, not §5.2's 20/50). */
+export const PUBLIC_EXPERT_LIST_LIMIT_DEFAULT = 12;
+export const PUBLIC_EXPERT_LIST_LIMIT_MAX = 48;
+
+/**
+ * 029 EARS-16 — the `limit` + opaque `cursor` query of `GET /v1/public/experts`.
+ * Same cursor rule as the shared §5.2 `PublicCursorQuerySchema`, own bounds.
+ */
+export const PublicExpertListQuerySchema = z
+  .object({
+    limit: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(PUBLIC_EXPERT_LIST_LIMIT_MAX)
+      .default(PUBLIC_EXPERT_LIST_LIMIT_DEFAULT),
+    cursor: z.string().min(1).max(512).optional(),
+  })
+  .strict();
+export type PublicExpertListQuery = z.infer<typeof PublicExpertListQuerySchema>;
+
+/**
  * `/events/:key/experts` → `PublicExpertSummary + { role, position }`
  * (012-design §5.2). The resolver behind it is EARS-8's (#1290); this is the
  * item shape it must produce.
@@ -1012,6 +1049,12 @@ export function publicCursorPageSchema<T extends z.ZodTypeAny>(item: T) {
     }),
   });
 }
+
+/** 029 EARS-16 — the cursor page of `GET /v1/public/experts`. */
+export const PublicExpertListSchema = publicCursorPageSchema(
+  PublicExpertListItemSchema,
+);
+export type PublicExpertList = z.infer<typeof PublicExpertListSchema>;
 
 export const PublicProjectSummaryPageSchema = publicCursorPageSchema(
   PublicProjectSummarySchema,

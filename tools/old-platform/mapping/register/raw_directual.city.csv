@@ -1,6 +1,6 @@
 raw_column,decision,target,rule,reason
 id,park,,,join key only: resolves webuser.city to this row's fullName in the transform; DS stores the city as profile text not as a dictionary id
-fullName,map,users.city,webuser.city id -> this fullName (btrim); an empty fullName falls back to the person's city_text,owner 2026-11-26 В-5 «Перенести всё»: the doctor's city becomes a profile field (043 design §4); the source wins over raw_bubble.cities because Directual persons link it by id
+fullName,model-change,users.city,webuser.city id -> this fullName (btrim); an empty fullName falls back to the person's city_text,owner 2026-11-26 В-5 «Перенести всё»: the doctor's city becomes a profile field (043 design §4); the source wins over raw_bubble.cities because Directual persons link it by id
 shortName,park,,,0 non-empty rows: never filled
 dadataCode,park,,,0 non-empty rows: the DaData code was never filled; a city code belongs to a future profile-geography feature
 delete,park,,,soft-delete flag; 0 non-empty rows so no entry was ever deleted

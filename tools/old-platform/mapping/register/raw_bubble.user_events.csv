@@ -7,10 +7,10 @@ offlinePresence,map,registration_attendance.present,yes -> true; no -> false; em
 order,park,,,link to a Bubble order on 6 rows; orders are decided in the orders domain (doctors buy nothing)
 postponed,park,,,Bubble postponed marker (2299 rows); no DS meaning; the history feature (В-4) reads raw if it needs it
 start_date,park,,,first watch instant of the Bubble presence aggregate; see end_date
-time,map,registrations.legacy_watched_min,integer minutes; empty -> null,per-doctor watched minutes are the sponsor-report evidence (006 US-3/US-4) and part of the broadcast history (owner В-4); broadcasts outside the views_logs ping window (before 2024-02-06 and after 2025-12-30) have only this aggregate
+time,model-change,registrations.legacy_watched_min,integer minutes; empty -> null,per-doctor watched minutes are the sponsor-report evidence (006 US-3/US-4) and part of the broadcast history (owner В-4); broadcasts outside the views_logs ping window (before 2024-02-06 and after 2025-12-30) have only this aggregate
 user,map,registrations.user_id,person lookup by e-mail through the person crosswalk (old_platform_people -> users.id; people domain #4455); one registration per (user; event): the earliest Creation Date wins and later duplicates stay raw,
 присутствия,park,,,count of answered presence checks in the room; the DS room has no prove-you-are-here action (006); the answers stay raw in streamwidgetanswers
-статус,map,registrations.legacy_attendance_status,enum map of the 3 Bubble statuses: registered -> registered; attended -> attended; passed -> completed,the broadcast history a doctor sees later (owner В-4) needs the old platform's attended/completed verdict; it is the only attendance evidence outside the views_logs ping window and on offline events
+статус,model-change,registrations.legacy_attendance_status,enum map of the 3 Bubble statuses: registered -> registered; attended -> attended; passed -> completed,the broadcast history a doctor sees later (owner В-4) needs the old platform's attended/completed verdict; it is the only attendance evidence outside the views_logs ping window and on offline events
 Creation Date,map,registrations.registered_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
 Modified Date,park,,,technical timestamp of the Bubble row; no product reader
 Slug,park,,,0 non-empty rows: never filled

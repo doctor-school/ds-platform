@@ -3,7 +3,6 @@ import {
   boolean,
   check,
   index,
-  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -111,16 +110,6 @@ export const confirmationMailStatus = pgEnum("confirmation_mail_status", [
  */
 export const INTAKE_ORIGINS = ["site", "desk", "platform"] as const;
 export type IntakeOrigin = (typeof INTAKE_ORIGINS)[number];
-
-/**
- * The old platform's attendance verdict of a registration (Bubble
- * `user_events` status; ADR-0016 design §5).
- */
-export const legacyAttendanceStatus = pgEnum("legacy_attendance_status", [
-  "registered",
-  "attended",
-  "completed",
-]);
 
 export const registrations = pgTable(
   "registrations",
@@ -230,17 +219,6 @@ export const registrations = pgTable(
       .$type<IntakeOrigin>()
       .notNull()
       .default("platform"),
-    /**
-     * The old platform's attendance evidence of a migrated registration
-     * (mapping register, #4491): its verdict ({@link legacyAttendanceStatus})
-     * and the doctor's watched minutes. The only attendance evidence outside
-     * the `views_logs` ping window and on offline events, and the sponsor-report
-     * minutes (006 US-3/US-4) for broadcasts before 2024-02-06 and after
-     * 2025-12-30. Written only by the old-platform migration; NULL on every
-     * DS-native registration and where the old platform recorded none.
-     */
-    legacyAttendanceStatus: legacyAttendanceStatus("legacy_attendance_status"),
-    legacyWatchedMin: integer("legacy_watched_min"),
   },
   (table) => [
     // The one-registration invariant (EARS-3, ADR-0003 §5): at most one
@@ -263,10 +241,6 @@ export const registrations = pgTable(
     check(
       "registrations_intake_origin_check",
       sql`${table.intakeOrigin} IN ('site', 'desk', 'platform')`,
-    ),
-    check(
-      "registrations_legacy_watched_min_non_negative",
-      sql`${table.legacyWatchedMin} >= 0`,
     ),
     index("registrations_active_event_idx")
       .on(table.eventId)

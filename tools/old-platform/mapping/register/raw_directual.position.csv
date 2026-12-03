@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
 id,park,,,join key only: resolves the ids in webuser.positions to titles in the transform; DS stores positions as profile text
 bubble_id,park,,,0 non-empty rows: the Directual-to-Bubble link was never filled
-title,map,users.positions,webuser.positions id list -> titles in source order (text[]),owner 2026-11-26 В-5 «Перенести всё»: the doctor's position becomes a profile field (043 design §4); wins over raw_bubble.positions (identical titles; linked by id)
+title,model-change,users.positions,webuser.positions id list -> titles in source order (text[]),owner 2026-11-26 В-5 «Перенести всё»: the doctor's position becomes a profile field (043 design §4); wins over raw_bubble.positions (identical titles; linked by id)
 delete,park,,,soft-delete flag; 0 non-empty rows so no entry was ever deleted
 @dateCreated,park,,,technical timestamp of the dictionary entry; no product reader
 @dateChanged,park,,,technical timestamp of the dictionary entry; no product reader

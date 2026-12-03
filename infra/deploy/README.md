@@ -885,9 +885,12 @@ nl-1` — **NOT `ru-2`** (Novosibirsk has no private network). RF-only (152-ФЗ
    other bucket, and every IAM call.
 
    **The read-only uploads S3 user for BBM's offsite copy (#4263).** The offsite copy
-   of `ds-prod-uploads` (the api's user uploads, `twc_s3_bucket.uploads`) runs in
-   BBM's offsite engine (`sidorovanthon/bbm` `infra/backup-offsite`), not on a DS
-   box. That engine reads the bucket with the access key of an additional S3 user,
+   of `ds-prod-uploads` (the api's user uploads, `twc_s3_bucket.uploads`) is made by
+   BBM's offsite engine (`sidorovanthon/bbm` `infra/backup-offsite`) on a BBM host,
+   never on a DS box. BBM's engine is per-host, and its `hostio.py` registers
+   `ds-uploads` with `host: "data-prod"` today: moving that entry to a BBM host before
+   it turns `deliver=True` is part of BBM's half (BBMP-272, #4263). That engine reads
+   the bucket with the access key of an additional S3 user,
    `bbm-offsite-ds-uploads-read`, created with the same IAM API. IAM calls need
    `--region ru-1`; without it the CLI stops with «You must specify a region»:
 
@@ -923,15 +926,17 @@ nl-1` — **NOT `ru-2`** (Novosibirsk has no private network). RF-only (152-ФЗ
 
    Checked on creation (2026-12-03): the key lists the bucket and reads its objects,
    and is refused (403 AccessDenied) `PutObject`, `DeleteObject` and
-   `put-bucket-versioning` on `ds-prod-uploads`, any access to another bucket, and
-   every IAM call. A leaked key therefore exposes the uploads to reading but cannot
-   change or delete them.
+   `put-bucket-versioning` on `ds-prod-uploads`, listing the other bucket
+   `ds-prod-pgbackrest`, and the IAM call `list-users`; the policy grants nothing
+   else, so other buckets and IAM calls fall outside it too. A leaked key therefore
+   exposes the uploads to reading but cannot change or delete them.
 
    The key is handed over on the owner's workstation only: the operator writes it to
    `~/.secrets/bbm-storage/ds-uploads-read.env` (mode 0600) as
    `DS_UPLOADS_S3_ENDPOINT`, `DS_UPLOADS_S3_REGION`, `DS_UPLOADS_S3_BUCKET`,
    `DS_UPLOADS_S3_KEY` and `DS_UPLOADS_S3_KEY_SECRET`, and BBM's engine takes it from
-   there. It never enters GitHub, a DS box or a committed file. The account's main
+   there, onto the BBM host that runs the copy. It never enters GitHub, a DS box or a
+   committed file. The account's main
    S3 key (the Terraform `*_s3_access_key` outputs), which these IAM calls run under,
    never leaves the workstation either.
 

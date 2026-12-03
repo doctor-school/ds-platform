@@ -141,9 +141,11 @@ not secrets; their values are in the templates or derive from the environment.
   removes the marker. repo1 is never affected.
 - **User uploads have no offsite copy yet (#4263).** `ds-prod-uploads` lives in one
   Timeweb bucket without versioning or a lock. Its offsite copy is planned in BBM's
-  offsite engine (BBMP-272), reading the bucket with the read-only key that exists
-  since 2026-12-03 (README → «The read-only uploads S3 user for BBM's offsite
-  copy»); until BBM delivers it, a lost or overwritten upload cannot be restored.
+  offsite engine on a BBM host (BBMP-272): BBM moves the `ds-uploads` entry of its
+  `hostio.py` off `host: "data-prod"` to a BBM host before `deliver=True`. It reads
+  the bucket with the read-only key that exists since 2026-12-03 (README → «The
+  read-only uploads S3 user for BBM's offsite copy»); until BBM delivers it, a lost
+  or overwritten upload cannot be restored.
   The restore procedure is §3.7; a sample restore closes this gap.
 - **Restore proof runs on the source host.** The automated drill (§3) restores a
   throw-away copy on ds-data-prod itself; a restore onto a different host is the
@@ -785,16 +787,21 @@ the tmpfs `restore.env`.
 
 ### 3.7 User uploads (`ds-prod-uploads`, #4263)
 
-The api keeps user uploads (program PDFs of events) in the Timeweb bucket
-`ds-prod-uploads` (`twc_s3_bucket.uploads`, `infra/deploy/terraform/s3.tf`) and only
-their object keys in the database (`programPdfRef` of an event). The bucket is not
-in pgBackRest and not in the recovery bundle; its versioning is off, so a deleted or
-overwritten object has no previous version in it.
+The api keeps every user upload in the Timeweb bucket `ds-prod-uploads`
+(`twc_s3_bucket.uploads`, `infra/deploy/terraform/s3.tf`): program PDFs of events,
+material covers and images, learning media and Telegram link previews. The database
+holds only their object keys (e.g. `programPdfRef` of an event, the materials' and
+learning media's object references). The bucket is not in pgBackRest and not in the
+recovery bundle; its versioning is off, so a deleted or overwritten object has no
+previous version in it.
 
-**Where the copies live.** BBM's offsite engine (`sidorovanthon/bbm`
-`infra/backup-offsite`, service `ds-uploads`) copies the bucket into BBM's
-`bbm-ds-uploads` buckets at IDrive e2 (Object Lock `GOVERNANCE`, 30 days) and at
-Onidel (Object Lock `COMPLIANCE`, 30 days). It reads the bucket with the read-only key
+**Where the copies will live.** Once delivered, BBM's offsite engine
+(`sidorovanthon/bbm` `infra/backup-offsite`, service `ds-uploads`), running on a BBM
+host and never on a DS box, copies the bucket into BBM's `bbm-ds-uploads` buckets at
+IDrive e2 (Object Lock `GOVERNANCE`, 30 days) and at Onidel (Object Lock
+`COMPLIANCE`, 30 days). Its `hostio.py` still registers `ds-uploads` on
+`host: "data-prod"`; moving that entry to a BBM host before `deliver=True` is part
+of BBM's half (BBMP-272, #4263). It reads the bucket with the read-only key
 of README → «The read-only uploads S3 user for BBM's offsite copy». The copy format
 (the tool and its encryption) is BBM's choice and BBM's runbook is its reference; the
 copy is live only once BBM delivers it (§1.4).
@@ -820,14 +827,18 @@ original keys.
    the object count with the copy's.
 3. **Point the api at it** when the bucket changed. On a rebuilt box `api.env` is
    filled at README → «Apply order» step 6 with the new `S3_ENDPOINT`,
-   `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. On a live box the lines
+   `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`; `S3_REGION` and
+   `S3_FORCE_PATH_STYLE` of the six-key set stay as they are for a new Timeweb
+   bucket. On a live box the lines
    change through README → «Changing an api.env or compose .env line»; the `S3_*`
    names are not yet on its accepted list, so they join it (`BOXES.api` and the
    entrypoint's `API_SECRETS`) in the PR that first needs them.
 4. **Verify.** Open a published event that has a program PDF on the site (or read
    its public event card from the API) and fetch its `programPdfUrl`: HTTP 200 and a
    PDF. The api serves that URL from the bucket and the stored key, so this checks
-   the bucket, the keys and the api's `S3_*` together.
+   the bucket, the keys and the api's `S3_*` together. Then open one material with a
+   cover and one lesson with media: their images and media load from the same
+   bucket.
 
 ## 4. Full host-loss path
 

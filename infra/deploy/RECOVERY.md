@@ -141,22 +141,27 @@ not secrets; their values are in the templates or derive from the environment.
   removes the marker. repo1 is never affected.
 - **Offsite Object Lock is extended daily (#4281).** The offsite buckets
   (`bbm-ds-pgbackrest`: repo2 IDrive e2 `GOVERNANCE`, repo3 Onidel `COMPLIANCE`, 30
-  days each) lock a version only once, at upload, while pgBackRest keeps a backup's
-  objects up to 35 days and rewrites its info files in place; past 30 days a current
-  version would be deletable by anyone holding the bucket key, which no provider lets
-  us narrow. The sidecar's `lock-extend.py` (cron, 05:47 MSK, after the 04:30 offsite
-  backup) therefore lists every current version of each offsite repo that is on (the
-  `pgbackrest-offsite.sh` rule: all four data.env names present) and moves a
-  retain-until under 25 days to now + 30 days in the bucket's own mode; it never
-  shortens one. A version under a delete-marker older than the repo's
-  `retention-full` (35 days) + 2 is pgBackRest's own expire and is left to lapse; a
-  younger one was deleted by someone holding the key, so it keeps being extended and
-  its marker is an anomaly (`young delete markers N`, exit 1) — find who deleted it. A
-  version without a `VersionId`, one locked in the other mode, a refused HEAD/PUT or
-  an unreachable repo is a counted failure and exits 1. Its one summary line per repo
-  (`repoN: current versions …, extended …, failed …, min remaining … days`) and any
-  `PROBLEM` lines go to `/var/log/pgbackrest/lock-extend.log`; the metrics
-  `backup_offsite_lock_refresh_{success,timestamp_seconds,extended_objects,failed_objects,min_remaining_days,young_delete_markers}`
+  days each) lock a version only once, at upload, while pgBackRest needs a backup's
+  objects longer: time retention (`retention-full`, 35 days) keeps the oldest needed
+  weekly full up to 35 + 7 days. An unlocked version is deletable by anyone holding
+  the bucket key, which no provider lets us narrow. The sidecar's `lock-extend.py`
+  (cron, 05:47 MSK, after the 04:30 offsite backup) therefore lists every version of
+  each offsite repo that is on (the `pgbackrest-offsite.sh` rule: all four data.env
+  names present) and keeps locked every current version and every noncurrent one
+  younger than 44 days (35 + 7 + 2), whatever sits on top of it: a retain-until under
+  25 days moves to now + 30 days in the bucket's own mode, never shorter. Older
+  noncurrent versions lapse (pgBackRest's expire). A delete marker or a newer version
+  over a version younger than 35 days is an anomaly (`young delete markers N` /
+  `young overwrites N`, exit 1) — pgBackRest's expire never deletes that young, so
+  find who wrote it; the keys pgBackRest rewrites in place (`backup.info`,
+  `archive.info`, their `.copy`, a backup's `backup.manifest.copy`) and the recovery
+  bundle's `latest.json` are exempt. 35 and 7 are pinned by a test to
+  `pgbackrest.conf` and the crontab. A version without a `VersionId`, one locked in
+  the other mode, a refused HEAD/PUT or an unreachable repo is a counted failure and
+  exits 1. Its one summary line per repo (`repoN: versions kept …, extended …,
+failed …, young delete markers …, young overwrites …, min remaining … days`) and
+  any `PROBLEM` lines go to `/var/log/pgbackrest/lock-extend.log`; the metrics
+  `backup_offsite_lock_refresh_{success,timestamp_seconds,extended_objects,failed_objects,min_remaining_days,young_delete_markers,young_overwrites}`
   (labels `service="ds-pgbackrest"`, `dest`, `repo`) go to Alloy's textfile collector
   (`/var/lib/alloy/textfile`, mounted into the sidecar); alerting on them is #3671.
   Read the log, or count without changing anything:
@@ -166,10 +171,10 @@ not secrets; their values are in the templates or derive from the environment.
   docker exec ds-data-prod-pgbackrest-1 /usr/local/bin/lock-extend.py --dry-run
   ```
 
-  The measure that it works: every current object keeps at least 20 days of lock,
-  i.e. the `--dry-run` line of each repo shows `failed 0`, `young delete markers 0`
-  and `min remaining` ≥ 20 days (a run
-  leaves ≥ 25; under 20 means it has not run for 5 days).
+  The measure that it works: every object that must survive keeps at least 20 days
+  of lock, i.e. the `--dry-run` line of each repo shows `failed 0`, `young delete
+markers 0`, `young overwrites 0` and `min remaining` ≥ 20 days (a run leaves ≥ 25;
+  under 20 means it has not run for 5 days).
 
 - **User uploads have no offsite copy yet (#4263).** `ds-prod-uploads` lives in one
   Timeweb bucket without versioning or a lock. Its offsite copy is planned in BBM's

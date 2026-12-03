@@ -2,25 +2,31 @@
 """DS Platform data-prod — daily Object Lock extension of the offsite buckets (#4281).
 
 The offsite buckets (repo2 IDrive e2 GOVERNANCE, repo3 Onidel COMPLIANCE, both 30 d)
-set their default retention once, at upload. pgBackRest keeps a backup's objects for
-up to 35 days (retention-full, pgbackrest.conf) and its info files are rewritten in
-place, so after 30 days a current version would be unlocked and anyone holding the
-bucket key (provider keys cannot be narrowed to forbid version deletes) could delete
-it. Once a day, therefore, every CURRENT version whose retain-until is under
-REFRESH_BELOW_DAYS gets RetainUntilDate = now + LOCK_DAYS in the bucket's own mode:
-both modes allow extending, neither allows shortening, and this never shortens.
-After a run every current version keeps >= 25 days; the acceptance floor is 20.
+set their default retention once, at upload. pgBackRest needs a backup's objects for
+longer — time retention (retention-full, 35 d) keeps the oldest needed weekly full up
+to retention-full + the full interval — and anyone holding the bucket key (provider
+keys cannot be narrowed to forbid version deletes) can delete an unlocked version.
+Once a day, therefore, every version that must survive gets RetainUntilDate = now +
+LOCK_DAYS in the bucket's own mode once it has under REFRESH_BELOW_DAYS left: both
+modes allow extending, neither allows shortening, and this never shortens. After a
+run every such version keeps >= 25 days; the acceptance floor is 20.
+
+Versions that must survive: every current version, and every noncurrent one younger
+than KEEP_DAYS = retention-full + FULL_INTERVAL_DAYS + KEEP_MARGIN_DAYS (44 d),
+whatever sits on top of it (a newer version, a delete marker) — a marker or overwrite
+must not turn a still-needed version deletable. Older noncurrent versions lapse
+(pgBackRest's own expire; the 35-day noncurrent lifecycle reaps them).
+
+Anomalies (counted per key, metric, exit 1): a delete marker or a newer version on
+top of a version younger than retention-full. pgBackRest's expire removes only
+backups and WAL past retention, so it never trips this; what it rewrites in place
+(REWRITTEN_IN_PLACE: its info files and the in-progress manifest copy) and the
+recovery bundle's `latest.json` pointer are exempt.
 
 The algorithm mirrors BBM's lock-refresh.py (sidorovanthon/bbm
 infra/backup-offsite/lock-refresh.py + offsite_s3.py), copied, not imported: the
 two repos ship separately.
 
-Delete-markers: pgBackRest's expire deletes only backups past retention-full (35 d,
-`#repoN:` policy), so a version under a marker older than that + YOUNG_MARGIN_DAYS is
-its expire and is left to lapse (the 35-day noncurrent lifecycle reaps it). A younger
-version under a marker means someone holding the key deleted a fresh object: it keeps
-being extended like a current one, and each such marker is an anomaly (counted,
-metric, exit 1) — otherwise a marker would turn the version deletable within 30 d.
 Counted failures (exit 1, never a silent skip): a version without a VersionId
 (versioning off), a version locked in a mode other than the bucket's (a manual
 case), a refused HEAD or PUT, an unreachable repo.
@@ -35,20 +41,29 @@ which reads the env entrypoint.sh froze (0600) and writes the textfile metrics.
 
 Metrics (gauges, BBM's names; labels service, host, dest, repo):
 backup_offsite_lock_refresh_{success,timestamp_seconds,extended_objects,
-failed_objects,min_remaining_days,young_delete_markers}. No value from the env is ever printed.
+failed_objects,min_remaining_days,young_delete_markers,young_overwrites}. No value from the env is ever printed.
 """
 import argparse
 import datetime as dt
 import os
+import re
 import sys
 import tempfile
 import time
 
 LOCK_DAYS = 30
 REFRESH_BELOW_DAYS = 25
-# A version under a delete-marker younger than retention-full + this was not deleted
-# by pgBackRest's expire (the margin covers the expire running after the cron day).
-YOUNG_MARGIN_DAYS = 2
+# The offsite full's interval: weekly (crontab `backup.sh full offsite`, Sunday).
+FULL_INTERVAL_DAYS = 7
+# The expire may run a day after the full it keeps; 2 covers it with a day to spare.
+KEEP_MARGIN_DAYS = 2
+# Keys pgBackRest overwrites in normal operation: the info files and their copies on
+# every backup/expire/archive-push of a new timeline, and the manifest copy a backup
+# saves as it goes (manifest-save-threshold); by basename under the repo path.
+REWRITTEN_IN_PLACE = frozenset({"backup.info", "backup.info.copy", "archive.info",
+                                "archive.info.copy", "backup.manifest.copy"})
+# ds-recovery's weekly copy (RECOVERY.md §2) rewrites only this pointer.
+RECOVERY_POINTER = re.compile(r"^recovery-bundle/[^/]+/latest\.json$")
 # repo -> (dest label, the bucket's Object Lock mode; README «offsite repos»).
 REPOS = {2: ("idrive", "GOVERNANCE"), 3: ("onidel", "COMPLIANCE")}
 ENV_NAMES = ("S3_KEY", "S3_KEY_SECRET", "S3_ENDPOINT", "CIPHER_PASS")
@@ -77,7 +92,7 @@ def enabled_repos(env):
 
 
 def repo_policy(conf_path, n):
-    """bucket / region / uri_style / retention_full from pgbackrest.conf's `#repoN:` lines."""
+    """bucket / region / uri_style / repo_path / retention_full from `#repoN:` lines."""
     opts = {}
     prefix = f"#repo{n}: repo{n}-"
     with open(conf_path, encoding="utf-8") as f:
@@ -87,7 +102,8 @@ def repo_policy(conf_path, n):
                 opts[k] = v
     try:
         policy = {"bucket": opts["s3-bucket"], "region": opts["s3-region"],
-                  "uri_style": opts.get("s3-uri-style", "host")}
+                  "uri_style": opts.get("s3-uri-style", "host"),
+                  "repo_path": opts["path"].strip("/") + "/"}
         if opts.get("retention-full-type") != "time":
             raise ConfigError(f"{conf_path}: #repo{n}: retention-full-type is not time")
         policy["retention_full"] = int(opts["retention-full"])
@@ -130,39 +146,57 @@ def make_client(env, n, policy):
     )
 
 
-def versions_to_keep(c, bucket, now, young_days):
-    """(current versions, versions under a young delete-marker, keys of those markers).
+def rewritten_in_place(key, repo_path):
+    if RECOVERY_POINTER.match(key):
+        return True
+    return key.startswith(repo_path) and key.rsplit("/", 1)[-1] in REWRITTEN_IN_PLACE
 
-    Every page. A version under a marker counts as young unless its LastModified says
-    it is older than young_days — a missing date errs on the side of keeping the lock.
+
+def versions_to_keep(c, bucket, now, retention_full, repo_path):
+    """(versions to keep locked, keys with a young delete marker, keys young-overwritten).
+
+    Every page. A noncurrent version without a LastModified counts as young — a
+    missing date errs on the side of keeping the lock and naming the key.
     """
     versions, marked = [], set()
     for page in c.get_paginator("list_object_versions").paginate(Bucket=bucket):
         versions += page.get("Versions", [])
         marked |= {d["Key"] for d in page.get("DeleteMarkers", []) if d.get("IsLatest")}
-    cutoff = now - dt.timedelta(days=young_days)
-    current = [v for v in versions if v.get("IsLatest")]
-    under = [v for v in versions if not v.get("IsLatest") and v["Key"] in marked
-             and not (v.get("LastModified") and v["LastModified"] <= cutoff)]
-    return current, under, sorted({v["Key"] for v in under})
+    keep_cut = now - dt.timedelta(days=retention_full + FULL_INTERVAL_DAYS + KEEP_MARGIN_DAYS)
+    young_cut = now - dt.timedelta(days=retention_full)
+    keep, deleted, overwritten = [], set(), set()
+    for v in versions:
+        if v.get("IsLatest"):
+            keep.append(v)
+            continue
+        modified = v.get("LastModified")
+        if modified and modified <= keep_cut:
+            continue
+        keep.append(v)
+        if (not modified or modified > young_cut) and not rewritten_in_place(v["Key"], repo_path):
+            (deleted if v["Key"] in marked else overwritten).add(v["Key"])
+    return keep, sorted(deleted), sorted(overwritten)
 
 
 def remaining_days(until, now):
     return (until - now).total_seconds() / 86400 if until else 0.0
 
 
-def refresh(c, bucket, mode, dry_run, now, retention_full):
-    """(current versions, extended, failed, young markers, min_remaining_days, problems)."""
+def refresh(c, bucket, mode, dry_run, now, policy):
+    """A dict of the run's counts, min_remaining_days and problems for one bucket."""
     threshold = now + dt.timedelta(days=REFRESH_BELOW_DAYS)
     new_until = now + dt.timedelta(days=LOCK_DAYS)
-    young_days = retention_full + YOUNG_MARGIN_DAYS
-    current, under, young = versions_to_keep(c, bucket, now, young_days)
+    days = policy["retention_full"]
+    keep, deleted, overwritten = versions_to_keep(c, bucket, now, days, policy["repo_path"])
     extended = failed = 0
     min_left = None
-    problems = [f"{k}: delete marker over a version younger than {young_days} days — "
-                "not pgBackRest's expire; its versions stay locked, find who deleted it"
-                for k in young]
-    for v in current + under:
+    problems = [f"{k}: delete marker over a version younger than {days} days — not "
+                "pgBackRest's expire; the version stays locked, find who deleted it"
+                for k in deleted]
+    problems += [f"{k}: overwritten while younger than {days} days — pgBackRest never "
+                 "rewrites it; the old version stays locked, find who wrote it"
+                 for k in overwritten]
+    for v in keep:
         key, vid = v["Key"], v.get("VersionId")
         if not vid or vid == "null":
             failed += 1
@@ -197,8 +231,9 @@ def refresh(c, bucket, mode, dry_run, now, retention_full):
                 problems.append(f"{key}: put_object_retention refused ({code(e)})")
                 left = remaining_days(until, now)
         min_left = left if min_left is None else min(min_left, left)
-    return (len(current), extended, failed, len(young),
-            (0.0 if min_left is None else min_left), problems)
+    return {"versions": len(keep), "extended": extended, "failed": failed,
+            "young_delete_markers": len(deleted), "young_overwrites": len(overwritten),
+            "min_left": 0.0 if min_left is None else min_left, "problems": problems}
 
 
 def metrics_file(n):
@@ -232,16 +267,18 @@ def run_repo(env, n, conf, dry_run):
     try:
         policy = repo_policy(conf, n)
         c = make_client(env, n, policy)
-        total, extended, failed, young, min_left, problems = refresh(
-            c, policy["bucket"], mode, dry_run, dt.datetime.now(dt.timezone.utc),
-            policy["retention_full"])
-        print(f"{name}: current versions {total}, {'would extend' if dry_run else 'extended'} "
-              f"{extended}, failed {failed}, young delete markers {young}, "
-              f"min remaining {min_left:.1f} days ({mode})")
-        m["backup_offsite_lock_refresh_extended_objects"] = extended
-        m["backup_offsite_lock_refresh_failed_objects"] = failed
-        m["backup_offsite_lock_refresh_young_delete_markers"] = young
-        m["backup_offsite_lock_refresh_min_remaining_days"] = round(min_left, 2)
+        r = refresh(c, policy["bucket"], mode, dry_run, dt.datetime.now(dt.timezone.utc), policy)
+        problems = r["problems"]
+        print(f"{name}: versions kept {r['versions']}, "
+              f"{'would extend' if dry_run else 'extended'} {r['extended']}, "
+              f"failed {r['failed']}, young delete markers {r['young_delete_markers']}, "
+              f"young overwrites {r['young_overwrites']}, "
+              f"min remaining {r['min_left']:.1f} days ({mode})")
+        m["backup_offsite_lock_refresh_extended_objects"] = r["extended"]
+        m["backup_offsite_lock_refresh_failed_objects"] = r["failed"]
+        m["backup_offsite_lock_refresh_young_delete_markers"] = r["young_delete_markers"]
+        m["backup_offsite_lock_refresh_young_overwrites"] = r["young_overwrites"]
+        m["backup_offsite_lock_refresh_min_remaining_days"] = round(r["min_left"], 2)
     except ConfigError as e:
         problems.append(f"failed: {e}")
     except Exception as e:  # noqa: BLE001 — any fault must reach the exit code and metric

@@ -333,6 +333,17 @@ When(
   async ({ request, page, host, world }) => {
     const state = fixtureState(world);
     state.upcomingCards = rows(await publicRead(request, "/v1/public/events"));
+    // 004 EARS-20/21: every listed cancelled slot links a public page; its
+    // body is allowlist-checked like the fixtures' pages.
+    state.cancelledPages = [];
+    for (const card of state.upcomingCards.filter(
+      (c) => c.state === "cancelled",
+    ))
+      state.cancelledPages.push(
+        row(
+          await publicRead(request, `/v1/public/events/${String(card.slug)}`),
+        ),
+      );
     state.projections = [];
     for (const month of state.months)
       state.projections.push(
@@ -378,6 +389,22 @@ Then(
   },
 );
 
+// 004 EARS-20: `cancellation` is present on every page — `null` unless the
+// event was cancelled from `published`, then only the public text and the
+// publish-safe replacement; no reason category, no left state.
+function expectCancellationAllowlist(event: PublicRow) {
+  if (event.state !== "cancelled") {
+    expect(event.cancellation, "non-cancelled page carries null").toBeNull();
+    return;
+  }
+  exactKeys(event.cancellation, ["publicText", "replacement"]);
+  const cancellation = row(event.cancellation);
+  if (cancellation.publicText !== null)
+    expect(typeof cancellation.publicText).toBe("string");
+  if (cancellation.replacement !== null)
+    exactKeys(cancellation.replacement, ["slug", "title", "startsAt"]);
+}
+
 function expectPageAllowlist(event: PublicRow) {
   exactKeys(
     event,
@@ -401,9 +428,11 @@ function expectPageAllowlist(event: PublicRow) {
       "signUps",
       "viewers",
       "links",
+      "cancellation",
     ],
     ["programPdfUrl"],
   );
+  expectCancellationAllowlist(event);
   expect(Array.isArray(event.specialties)).toBe(true);
   for (const speaker of rows(event.speakers))
     exactKeys(speaker, [
@@ -442,6 +471,12 @@ Then(
     const state = fixtureState(world);
     expectPageAllowlist(state.upcoming);
     expectPageAllowlist(state.hidden);
+    for (const page of state.cancelledPages!) {
+      expect(page.state, "listed cancelled card has a public page").toBe(
+        "cancelled",
+      );
+      expectPageAllowlist(page);
+    }
     expect(
       rows(state.upcoming.speakers).length,
       "positive nested expert control",
@@ -460,7 +495,8 @@ Then(
         "format",
         "signUpCount",
       ]);
-      expect(["published", "live"]).toContain(card.state);
+      // 004 EARS-21: an event cancelled from `published` keeps its slot.
+      expect(["published", "live", "cancelled"]).toContain(card.state);
       exactKeys(card.kind, ["id", "slug", "title"]);
       for (const speaker of rows(card.speakers)) exactKeys(speaker, ["name"]);
     }
@@ -474,9 +510,13 @@ Then(
         "state",
         "participationFormat",
       ]);
-      expect(["published", "live", "ended", "in_archive"]).toContain(
-        entry.state,
-      );
+      expect([
+        "published",
+        "live",
+        "ended",
+        "in_archive",
+        "cancelled",
+      ]).toContain(entry.state);
     }
   },
 );

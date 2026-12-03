@@ -41,6 +41,7 @@ export interface StepWorld {
     months: string[];
     projections?: Record<string, unknown>[][];
     upcomingCards?: Record<string, unknown>[];
+    cancelledPages?: Record<string, unknown>[];
   };
   /** Real public horizon and selected month for one 004 calendar journey. */
   publicCalendar?: {

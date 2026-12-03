@@ -84,8 +84,10 @@ export function SeriesBody({
   stepCount,
   nextHref,
   pathHref,
+  preview = false,
 }: {
-  step: LearningStepRead;
+  /** The step's id, title and completion sentence (the admin preview builds them from the draft). */
+  step: { step: Pick<LearningStepRead["step"], "id" | "title" | "completionSentence"> };
   body: SeriesBodyRead;
   onChanged: (changed: readonly unknown[]) => void;
   lessonNo: number;
@@ -93,6 +95,8 @@ export function SeriesBody({
   stepCount: number;
   nextHref: string | null;
   pathHref: string;
+  /** EARS-42 — the admin preview: the same presentation, recording no fact and leaving no way out. */
+  preview?: boolean;
 }) {
   const hydrated = useHydrated();
   const stepId = step.step.id;
@@ -149,8 +153,12 @@ export function SeriesBody({
   /** EARS-37 — a pick records `branch-chosen` before the branch's first position, then plays it from the start. */
   const choose = useCallback(
     (partId: string) => {
-      setBusy(true);
       setClock(0);
+      if (preview) {
+        setPhase({ kind: "branch", partId, startSec: 0 });
+        return;
+      }
+      setBusy(true);
       void createLearningClient()
         .recordFact({
           eventId: newLearningEventId(stepId),
@@ -167,7 +175,7 @@ export function SeriesBody({
           setPhase({ kind: "branch", partId, startSec: 0 });
         });
     },
-    [stepId, onChanged],
+    [stepId, onChanged, preview],
   );
 
   const options = body.options;
@@ -307,7 +315,7 @@ export function SeriesBody({
               {S.closing.choose}
             </Button>
           ) : null}
-          {resuming ? null : (
+          {resuming || preview ? null : (
             <Button asChild variant={nextHref ? "default" : "outline"}>
               <NextLink href={nextHref ?? pathHref}>{nextHref ? C.next : C.toPath}</NextLink>
             </Button>
@@ -352,6 +360,7 @@ export function SeriesBody({
               title={step.step.title}
               stepId={stepId}
               startSec={phase.kind === "branch" ? phase.startSec : 0}
+              silent={preview}
               onChanged={onChanged}
               onProgress={onProgress}
               onTime={setClock}
@@ -516,6 +525,7 @@ function SeriesPlayer({
   title,
   stepId,
   startSec,
+  silent,
   onChanged,
   onProgress,
   onTime,
@@ -525,6 +535,7 @@ function SeriesPlayer({
   title: string;
   stepId: string;
   startSec: number;
+  silent: boolean;
   onChanged: (changed: readonly unknown[]) => void;
   onProgress: (p: PositionProgress) => void;
   onTime: (sec: number) => void;
@@ -535,6 +546,7 @@ function SeriesPlayer({
     partId: part.partId,
     durationSec: part.durationSec,
     startSec,
+    silent,
     onChanged,
     onProgress,
     onEnd,

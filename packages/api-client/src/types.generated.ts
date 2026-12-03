@@ -5429,6 +5429,7 @@ export interface components {
                 payload: {
                     [key: string]: unknown;
                 };
+                playedPartIds: string[] | null;
                 position: number;
                 questions: ({
                     context: string | null;
@@ -6052,6 +6053,7 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+            playedPartIds: string[] | null;
             position: number;
             questions: ({
                 context: string | null;

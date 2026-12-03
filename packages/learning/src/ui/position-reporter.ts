@@ -39,6 +39,8 @@ export interface PositionReporterInput {
   onProgress: (progress: PositionProgress) => void;
   /** Called once when the player reaches the end of the media (the clock or «ended»). */
   onEnd?: () => void;
+  /** EARS-42 — the admin preview: the player runs, no position is reported. */
+  silent?: boolean;
 }
 
 /**
@@ -57,6 +59,7 @@ export function usePositionReporter({
   onChanged,
   onProgress,
   onEnd,
+  silent = false,
 }: PositionReporterInput): { onClock: (sec: number) => void; onMedia: (m: ProviderMedia) => void } {
   // The player position last attempted. The cadence is measured on the
   // player's own clock, never on the server's clamped answer: after a forward
@@ -113,6 +116,7 @@ export function usePositionReporter({
   const report = useCallback(
     (first: number) => {
       const attempt = (positionSec: number) => {
+        if (silent) return;
         if (retry.current) clearTimeout(retry.current);
         retry.current = null;
         sent.current = positionSec;
@@ -165,7 +169,7 @@ export function usePositionReporter({
       };
       attempt(first);
     },
-    [stepId, partId, onChanged, due],
+    [stepId, partId, onChanged, due, silent],
   );
 
   const onClock = useCallback(

@@ -786,6 +786,11 @@ export const LearningStepAdminSchema = z.strictObject({
   media: LearningStepMediaAdminSchema.nullable(),
   /** The provider source of a `video` step; null = none yet (or another type). */
   source: LearningStepSourceSchema.nullable(),
+  /**
+   * EARS-42 — the parts of an `interactive-series` step any doctor holds a
+   * fact on (their options cannot be removed, EARS-35); null for any other type.
+   */
+  playedPartIds: z.array(z.uuid()).nullable(),
   version: z.number().int(),
 });
 export type LearningStepAdmin = z.infer<typeof LearningStepAdminSchema>;

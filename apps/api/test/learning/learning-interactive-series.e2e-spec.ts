@@ -38,6 +38,8 @@ interface SeriesStep {
     choice: { heading: string; prompt: string };
     options: (StoredPart & { expertId: string; approach: string })[];
   };
+  /** EARS-42 — the series parts a doctor holds a fact on. */
+  playedPartIds: string[] | null;
 }
 interface PartRead {
   partId: string;
@@ -295,7 +297,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       s = ok(await patchSeries(s, [...keep(s), { expertId: added.id, approach: "Третий" }]));
       expect(s.payload.options).toHaveLength(3);
       expect(s.payload.options[2]!.provider).toBeNull();
-      expect((await getStep(s.id, c.lessonId)).payload.options).toHaveLength(3);
+      const read = await getStep(s.id, c.lessonId);
+      expect(read.payload.options).toHaveLength(3);
+      expect(read.playedPartIds).toEqual([]);
     });
 
     // ── Publish (EARS-36) ──────────────────────────────────────────────────
@@ -340,7 +344,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ── Option removal (EARS-35) ───────────────────────────────────────────
 
-    it("024 EARS-35: removing an option of a published series is 409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED with nothing changed; its approach, expert and branch source stay editable", async () => {
+    it("024 EARS-35: removing an option of a published series is 409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED and adding one 409 INVALID_TRANSITION, with nothing changed; its approach, expert and branch source stay editable", async () => {
       const { c, step } = await seriesCourse({ options: 3 });
       const removed = await patchSeries(step, keep(step).slice(0, 2));
       expect(removed.status).toBe(409);
@@ -351,6 +355,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const unchanged = await getStep(step.id, c.lessonId);
       expect(unchanged.version).toBe(step.version);
       expect(unchanged.payload.options).toHaveLength(3);
+      // A live lesson never carries a half-filled option: adding one is refused.
+      const added = await patchSeries(step, [...keep(step), { expertId: (await expert()).id, approach: "Четвёртый" }]);
+      expect(added.status).toBe(409);
+      expect(added.body.errorCode).toBe("INVALID_TRANSITION");
+      expect((await getStep(step.id, c.lessonId)).payload.options).toHaveLength(3);
       // The step's own fields stay read-only on a published lesson.
       const title = await admin<Problem>(h, "PATCH", `/steps/${step.id}`, {
         payload: { title: "Другое" },
@@ -367,13 +376,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(s.payload.options[0]!.durationSec).toBe(BRANCH_SEC + 5);
     });
 
-    it("024 EARS-35: on an unpublished lesson an option a doctor holds a fact on is refused removal; an unplayed one is removed", async () => {
+    it("024 EARS-35: on an unpublished lesson an option a doctor holds a fact on is read as played and refused removal; an unplayed one is removed", async () => {
       const { c, step } = await seriesCourse({ options: 3 });
       const d = await doctor(h);
       await watchVideo(d.headers, c);
       ok(await choose(d.headers, step.id, step.payload.options[0]!.partId));
       const lesson = await admin(h, "GET", `/lessons/${c.lessonId}`);
       ok(await admin(h, "POST", `/lessons/${c.lessonId}/unpublish`, { ifMatch: lesson.etag! }));
+      expect((await getStep(step.id, c.lessonId)).playedPartIds).toEqual([step.payload.options[0]!.partId]);
       const played = await patchSeries(step, keep(step).slice(1));
       expect(played.status).toBe(409);
       expect(played.body.errorCode).toBe("LEARNING_SERIES_OPTION_REMOVAL_REFUSED");

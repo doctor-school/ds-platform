@@ -1192,6 +1192,10 @@ export const projectOutputKindsUrl = {
 
 export const expertsUrl = {
   publish: (id: string) => `${ADMIN_BASE}/experts/${id}/publish`,
+  /** 024 EARS-42 — the registry search a series option's expert is picked from: published experts only. */
+  published: (q: string) =>
+    `${ADMIN_BASE}/experts?status=published&pageSize=20${q ? `&q=${encodeURIComponent(q)}` : ""}`,
+  one: (id: string) => `${ADMIN_BASE}/experts/${encodeURIComponent(id)}`,
 };
 
 export const organisationsUrl = {
@@ -1291,6 +1295,8 @@ export const learningUrl = {
   step: (id: string) => `${LEARNING_BASE}/steps/${encodeURIComponent(id)}`,
   stepSource: (id: string) =>
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/source`,
+  seriesPartSource: (id: string, partId: string) =>
+    `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/parts/${encodeURIComponent(partId)}/source`,
   stepMedia: (id: string) =>
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/media`,
   questionMedia: (id: string) =>

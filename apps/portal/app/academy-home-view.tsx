@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import NextLink from "next/link";
 import { Button } from "@ds/design-system/button";
 import { Container } from "@ds/design-system/container";
@@ -9,10 +10,15 @@ import {
   expertCountLine,
   partnerCountLine,
   readPublicExpertCount,
+  readPublicExperts,
   readPublicOrganisationCount,
   readPublicProjects,
   runningProjectCount,
 } from "./academy-home-counts";
+import {
+  ExpertsSection,
+  ExpertsSectionSkeleton,
+} from "./academy-experts-section";
 import { MaterialsFeedSection } from "./materials-feed-section";
 import { retryAcademyEventsBlock } from "./webinars/retry-block-action";
 
@@ -50,8 +56,7 @@ const HERO_HEADING =
 const PERSONA_HEADING =
   "text-xl font-extrabold leading-title tracking-display layout:text-2xl";
 /** The count line under a hero action. */
-const COUNT_LINE =
-  "mt-4 text-pill font-extrabold uppercase tracking-micro";
+const COUNT_LINE = "mt-4 text-pill font-extrabold uppercase tracking-micro";
 
 /**
  * 029 EARS-2 / EARS-3 / EARS-5 / EARS-8 — the split hero: «Экспертам» on the
@@ -174,8 +179,8 @@ function WhoSection() {
             <p className={`mb-3 ${KICKER}`}>Миссия</p>
             <p className="text-pretty text-base font-semibold leading-prose text-foreground layout:text-lg">
               Создать равную свободную среду для самореализации врачей, где
-              талант важнее связей, а качественное образование доступно
-              каждому. Сделать медобразование децентрализованным и открытым и
+              талант важнее связей, а качественное образование доступно каждому.
+              Сделать медобразование децентрализованным и открытым и
               минимизировать врачебные ошибки.
             </p>
           </div>
@@ -256,8 +261,8 @@ function PersonaSection() {
             </h3>
             <p className="mt-3 flex-1 text-body-compact leading-relaxed text-muted-foreground">
               Участвуйте в подкасте, создайте курс или школу, выступите на
-              конгрессе. К проекту эксперт присоединяется как автор или
-              соавтор — с командой производства.
+              конгрессе. К проекту эксперт присоединяется как автор или соавтор
+              — с командой производства.
             </p>
             <Button asChild size="lg" className="mt-6 self-start">
               <NextLink href={APPLY_HREF}>
@@ -272,7 +277,9 @@ function PersonaSection() {
             <p className="mb-3 text-pill font-extrabold uppercase tracking-eyebrow text-primary-surface-soft">
               Инвесторам
             </p>
-            <h3 className={`${PERSONA_HEADING} text-primary-surface-foreground`}>
+            <h3
+              className={`${PERSONA_HEADING} text-primary-surface-foreground`}
+            >
               Внимание врачей для вашего бренда — этично и прозрачно
             </h3>
             <p className="mt-3 flex-1 text-body-compact leading-relaxed text-primary-surface-soft">
@@ -295,12 +302,15 @@ function PersonaSection() {
 }
 
 /**
- * 029 EARS-1 — the home in its order: hero, «Кто мы», «Что мы делаем» (030
- * EARS-12), «Ближайшие эфиры», «Новости, блог и видео», persona entries.
+ * 029 EARS-1 — the home in its order: hero, «Кто мы», «Кто стоит за
+ * Doctor.School» (EARS-12), «Что мы делаем» (030 EARS-12), «Ближайшие эфиры»,
+ * «Новости, блог и видео», persona entries.
  *
  * The 030 catalog read is started ONCE here and shared: the hero counts its
  * `running` items, and the 030 EARS-12 «Что мы делаем» block (#3506) mounts
- * between `WhoSection` and `EventsSection` over the same `projects` promise.
+ * between the experts block and `EventsSection` over the same `projects`
+ * promise. The experts block streams in its own Suspense boundary, its
+ * skeleton showing while the EARS-16 read is pending (EARS-15).
  */
 export function AcademyHomeView() {
   const projects = readPublicProjects();
@@ -316,6 +326,9 @@ export function AcademyHomeView() {
           partners={readPublicOrganisationCount()}
         />
         <WhoSection />
+        <Suspense fallback={<ExpertsSectionSkeleton />}>
+          <ExpertsSection experts={readPublicExperts()} />
+        </Suspense>
         <EventsSection />
         <MaterialsFeedSection />
         <PersonaSection />

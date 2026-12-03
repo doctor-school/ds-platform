@@ -1,8 +1,10 @@
 import type { paths } from "@ds/api-client";
 import {
   PublicExpertCountSchema,
+  PublicExpertListSchema,
   PublicOrganisationCountSchema,
   PublicProjectCatalogSchema,
+  type PublicExpertList,
   type PublicProjectCatalog,
 } from "@ds/schemas";
 
@@ -20,6 +22,7 @@ const API_BASE = (
 const PUBLIC_PROJECTS_PATH = "/v1/public/projects" satisfies keyof paths;
 const PUBLIC_EXPERT_COUNT_PATH =
   "/v1/public/experts/count" satisfies keyof paths;
+const PUBLIC_EXPERTS_PATH = "/v1/public/experts" satisfies keyof paths;
 const PUBLIC_ORGANISATION_COUNT_PATH =
   "/v1/public/organisations/count" satisfies keyof paths;
 
@@ -56,6 +59,21 @@ export function readPublicExpertCount(): Promise<number | null> {
   return readPublic(
     PUBLIC_EXPERT_COUNT_PATH,
     (body) => PublicExpertCountSchema.parse(body).count,
+  );
+}
+
+/**
+ * 029 EARS-12 / EARS-16 — the first page of published experts for the home's
+ * «Кто стоит за Doctor.School» block: at most `HOME_EXPERTS_LIMIT` (7 — the
+ * desktop grid's two rows less the invite cell, EARS-13), earliest-published
+ * first; `null` when the read failed, so the block is left out (EARS-15).
+ */
+export const HOME_EXPERTS_LIMIT = 7;
+
+export function readPublicExperts(): Promise<PublicExpertList | null> {
+  return readPublic(
+    `${PUBLIC_EXPERTS_PATH}?limit=${HOME_EXPERTS_LIMIT}`,
+    (body) => PublicExpertListSchema.parse(body),
   );
 }
 
@@ -109,7 +127,9 @@ export function expertCountLine({
 }): string | null {
   const segments: string[] = [];
   if (counted(running)) {
-    segments.push(`${running} ${pluralRu(running, PROJECT_FORMS)} в производстве`);
+    segments.push(
+      `${running} ${pluralRu(running, PROJECT_FORMS)} в производстве`,
+    );
   }
   if (counted(experts)) {
     segments.push(`${experts} ${pluralRu(experts, EXPERT_FORMS)}`);

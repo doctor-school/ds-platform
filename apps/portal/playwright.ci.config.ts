@@ -13,7 +13,11 @@ import { defineConfig, devices } from "@playwright/test";
  * (029: readability / axe, the 048 rail layout and the shell slots) and the
  * storefront entries. The home spec answers its feed, session and profile reads
  * in the browser, the auth spec mocks its mount-time BFF read, and the entry
- * spec runs against the internal-API double. So this tier remains hermetic: no
+ * spec runs against the internal-API double. The home's server-side public
+ * reads reach the session double, which drops them (each block's failed
+ * state) — except the 029 experts read, which a spec can switch to the empty
+ * page (EARS-15); the experts block's present state, which needs the real API
+ * and the golden seed, runs on the live tier only (`playwright.config.ts`). So this tier remains hermetic: no
  * Postgres / Zitadel / Mailpit / API. The showcase `playwright-axe` gate
  * covers DS primitives; this tier covers the composed product pages that
  * primitives cannot assert.

@@ -34,6 +34,8 @@ type Counts = {
   soon?: number;
   experts: number | "fail";
   partners: number | "fail";
+  /** The EARS-16 experts list (`GET /v1/public/experts?limit=7`). */
+  list?: number | "fail";
 };
 
 function json(body: unknown, status = 200): Response {
@@ -77,6 +79,23 @@ function stubPlatform(counts: Counts) {
       if (counts.experts === "fail") throw new TypeError("fetch failed");
       return json({ count: counts.experts });
     }
+    if (url.endsWith("/v1/public/experts?limit=7")) {
+      if (counts.list === "fail") return json({}, 503);
+      return json({
+        data: Array.from({ length: counts.list ?? 0 }, (_, i) => ({
+          id: `6f1c2b3a-0000-4000-8000-00000000000${i}`,
+          slug: `expert-${i}`,
+          name: `Эксперт ${i}`,
+          professionalRole: "Врач, который делится опытом",
+          credentials: "",
+          affiliation: "",
+          photoUrl: null,
+          initials: "Э",
+          firstProject: null,
+        })),
+        pagination: { nextCursor: null, hasMore: false },
+      });
+    }
     if (url.endsWith("/v1/public/organisations/count")) {
       if (counts.partners === "fail") return json({}, 500);
       return json({ count: counts.partners });
@@ -87,7 +106,13 @@ function stubPlatform(counts: Counts) {
   return fetchMock;
 }
 
-const BACKGROUND: Counts = { running: 3, soon: 1, experts: 12, partners: 14 };
+const BACKGROUND: Counts = {
+  running: 3,
+  soon: 1,
+  experts: 12,
+  partners: 14,
+  list: 7,
+};
 
 /** Resolves the async server components of a tree the way the RSC renderer does. */
 async function resolveServer(node: React.ReactNode): Promise<React.ReactNode> {
@@ -95,10 +120,7 @@ async function resolveServer(node: React.ReactNode): Promise<React.ReactNode> {
   if (!React.isValidElement(node)) return node;
   const element = node as React.ReactElement<{ children?: React.ReactNode }>;
   const { type } = element;
-  if (
-    typeof type === "function" &&
-    type.constructor.name === "AsyncFunction"
-  ) {
+  if (typeof type === "function" && type.constructor.name === "AsyncFunction") {
     const rendered = await (
       type as (props: unknown) => Promise<React.ReactNode>
     )(element.props);
@@ -139,7 +161,14 @@ describe("029 V-3 — the Academy home composition", () => {
         '[data-testid="academy-home-sections"] > [data-academy-section]',
       ),
     ).map((section) => section.getAttribute("data-academy-section"));
-    expect(order).toEqual(["hero", "who", "events", "feed", "personas"]);
+    expect(order).toEqual([
+      "hero",
+      "who",
+      "experts",
+      "events",
+      "feed",
+      "personas",
+    ]);
 
     // Scenario «The home carries none of the 013 landing».
     const copy = text(container);
@@ -158,6 +187,18 @@ describe("029 V-3 — the Academy home composition", () => {
       expect(copy).not.toContain(gone);
     }
     expect(copy.toLowerCase()).not.toContain("бесплатн");
+  });
+
+  it("029 EARS-15: with the experts read failing the block is left out and every other section renders", async () => {
+    stubPlatform({ ...BACKGROUND, list: "fail" });
+    const { container } = await renderHome();
+    const order = Array.from(
+      container.querySelectorAll(
+        '[data-testid="academy-home-sections"] > [data-academy-section]',
+      ),
+    ).map((section) => section.getAttribute("data-academy-section"));
+    expect(order).toEqual(["hero", "who", "events", "feed", "personas"]);
+    expect(text(container)).not.toContain("Кто стоит за Doctor.School");
   });
 
   it("029 EARS-1: no fixture data is left in apps/portal", () => {
@@ -260,7 +301,7 @@ describe("029 V-3 — the Academy home composition", () => {
       view.container.querySelectorAll(
         '[data-testid="academy-home-sections"] > [data-academy-section]',
       ),
-    ).toHaveLength(5);
+    ).toHaveLength(6);
   });
 
   it("029 EARS-3: the catalog is read once per render", async () => {
@@ -359,9 +400,9 @@ describe("029 V-3 — the Academy home composition", () => {
       '[data-academy-section="personas"]',
     );
 
-    const blocks = Array.from(
-      personas!.querySelectorAll("[data-persona]"),
-    ).map((block) => block.getAttribute("data-persona"));
+    const blocks = Array.from(personas!.querySelectorAll("[data-persona]")).map(
+      (block) => block.getAttribute("data-persona"),
+    );
     expect(blocks).toEqual(["experts", "investors"]);
 
     const experts = personas!.querySelector('[data-persona="experts"]');

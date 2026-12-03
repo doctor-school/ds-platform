@@ -118,7 +118,7 @@ Feature: 029 — Academy home relaunch after the narrowing to backstage
     And the cell "Здесь может быть ваше имя" spans the full width under them
     And the page has no horizontal scroll
 
-  @rule @EARS-16 @proof:api
+  @rule @EARS-16
   Scenario: The public experts list discloses only published people
     When a caller reads the public experts list
     Then it returns the 12 published experts, earliest published first

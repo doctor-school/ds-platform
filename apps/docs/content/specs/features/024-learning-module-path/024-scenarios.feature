@@ -435,9 +435,19 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the doctor opens the step again
     Then the series plays from the start of the intro
 
-  @EARS-35 @EARS-38 @rule
-  Scenario: A removed option keeps its facts but no longer counts
+  @EARS-35 @EARS-38 @EARS-31 @rule
+  Scenario: Removing an option from a published series keeps earned completions by default
     Given a doctor has done the series step "Частичный разрыв ПКС: две тактики" by the branch «Стандартный подход» only
     When a staff member removes the option «Стандартный подход» from the step
-    Then the doctor's facts on that branch are still stored
-    And the series step is not done for the doctor
+    Then the change dialog shows 1 doctor whose status would change and «Сохранить заработанные зачёты» chosen
+    When the staff member confirms the change
+    Then the series step stays done for the doctor
+    And the doctor's facts on that branch are still stored
+
+  @EARS-35 @EARS-38 @EARS-31 @EARS-24 @rule
+  Scenario: Removing an option with «Потребовать заново» tells the doctor why
+    Given a doctor has done the series step "Частичный разрыв ПКС: две тактики" by the branch «Стандартный подход» only
+    When a staff member removes the option «Стандартный подход» from the step choosing «Потребовать заново»
+    Then the series step is not done for the doctor
+    And the lesson shows the reason built from that change
+    And the doctor's facts on that branch are still stored

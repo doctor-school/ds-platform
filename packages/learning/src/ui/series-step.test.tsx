@@ -251,6 +251,49 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     expect(screen.getByText("Мнение 1 из 2")).toBeTruthy();
   });
 
+  it("024 EARS-39: canvas parity — the series step's eyebrow names its parts, «вступление и два мнения», never the type twice", () => {
+    stubFetch({});
+    const words = { 2: "два", 3: "три", 4: "четыре" } as const;
+    const keys = ["a", "b", "c", "a"] as const;
+    for (const n of [2, 3, 4] as const) {
+      const options = keys.slice(0, n).map((k, i) => option(k, i === 3 ? { partId: "00000000-0000-4000-a000-000000000005" } : {}));
+      const { unmount } = renderSeries(seriesStep(seriesBody({ options })));
+      expect(screen.getByText(`Шаг 1 из 2 · Интерактивная серия · вступление и ${words[n]} мнения`)).toBeTruthy();
+      expect(screen.queryByText(/интерактивная серия · интерактивная серия/i)).toBeNull();
+      unmount();
+    }
+  });
+
+  it("024 EARS-39: canvas parity — the closing screen holds one «Дальше»: in its own actions once a branch is heard, in the footer under the resume form", async () => {
+    const done = seriesStep(
+      seriesBody({
+        done: true,
+        firstChosenPartId: PART.b,
+        options: [option("a"), option("b", { chosen: true, positionSec: 360, watchedPercent: 100 })],
+      }),
+    );
+    stubFetch({
+      [FACTS]: () => ({
+        outcome: "recorded",
+        changed: [{ itemKind: "step", itemId: ID.s2, status: "done" }],
+        progress: { partId: PART.b, positionSec: 360, watchedPercent: 100 },
+      }),
+      [STEP_GET]: done,
+      [LESSON_GET]: seriesLesson(),
+    });
+    renderSeries(seriesStep(seriesBody({ firstChosenPartId: PART.b, options: [option("a"), option("b", { chosen: true, positionSec: 300, watchedPercent: 83 })] })));
+    // The resume form: its «Дальше» is the footer's (the canvas `footNext`).
+    expect(screen.getAllByRole("link", { name: "Дальше" })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Дальше" }).closest("footer")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Продолжить с 05:00" }));
+    tick(360);
+    expect(await screen.findByText("Шаг засчитан")).toBeTruthy();
+    // The heard closing screen: its «Дальше» stands in its actions, the footer holds none.
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Дальше" })).toHaveLength(1));
+    const links = screen.getAllByRole("link", { name: "Дальше" });
+    expect(links[0]!.closest("footer")).toBeNull();
+  });
+
   it("024 EARS-40: a not-done series with nothing chosen starts from the intro, its position not resumed", () => {
     stubFetch({});
     renderSeries(

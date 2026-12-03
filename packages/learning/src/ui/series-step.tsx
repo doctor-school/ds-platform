@@ -85,6 +85,7 @@ export function SeriesBody({
   nextHref,
   pathHref,
   preview = false,
+  onHoldsNext,
 }: {
   /** The step's id, title and completion sentence (the admin preview builds them from the draft). */
   step: { step: Pick<LearningStepRead["step"], "id" | "title" | "completionSentence"> };
@@ -97,6 +98,8 @@ export function SeriesBody({
   pathHref: string;
   /** EARS-42 — the admin preview: the same presentation, recording no fact and leaving no way out. */
   preview?: boolean;
+  /** Whether the series' closing screen holds the step's «Дальше» (the host footer then shows none). */
+  onHoldsNext?: (holds: boolean) => void;
 }) {
   const hydrated = useHydrated();
   const stepId = step.step.id;
@@ -241,12 +244,20 @@ export function SeriesBody({
   );
 
   // ── the closing screen (EARS-39) and its resume form (EARS-40) ──
+  const closingLast = phase.kind === "closing" ? (options.find((o) => o.partId === phase.lastPartId) ?? options[0]!) : null;
+  const closingResuming =
+    closingLast !== null && !watchedEnd(progress, closingLast.partId) && (progress[closingLast.partId]?.positionSec ?? 0) > 0;
+  // Canvas parity (`doctor-series.dc.html` `cl.showNext` / `footNext`): the
+  // closing screen holds the step's one «Дальше» in its own actions; under
+  // the resume form it stays the host footer's.
+  const holdsNext = closingLast !== null && !closingResuming && !preview;
+  useEffect(() => onHoldsNext?.(holdsNext), [holdsNext, onHoldsNext]);
   const closing = (() => {
-    if (phase.kind !== "closing") return null;
-    const last = options.find((o) => o.partId === phase.lastPartId) ?? options[0]!;
+    if (closingLast === null) return null;
+    const last = closingLast;
     const lastWatched = watchedEnd(progress, last.partId);
     const lastPos = progress[last.partId]?.positionSec ?? 0;
-    const resuming = !lastWatched && lastPos > 0;
+    const resuming = closingResuming;
     const allWatched = options.every((o) => watchedEnd(progress, o.partId));
     const others = options.filter((o) => !watchedEnd(progress, o.partId) && !(resuming && o.partId === last.partId));
     const otherOne = others.length === 1 ? others[0]! : null;

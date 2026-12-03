@@ -179,7 +179,10 @@ export const testMetaParts = (questions: number, threshold: number, counts = tru
  * минут», a test «10 вопросов · порог 80 %», a download «PDF · 1,2 МБ». The
  * duration stands in only where the read carries no such fact.
  */
-export function stepMetaParts(step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">): string[] {
+export function stepMetaParts(
+  step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">,
+  seriesOptions?: number,
+): string[] {
   switch (step.type) {
     case "video":
       return ["видео", durationText(step.durationMin)];
@@ -192,9 +195,16 @@ export function stepMetaParts(step: Pick<LearningPathStep, "type" | "durationMin
         ? [step.file.format, fileSizeText(step.file.sizeBytes)]
         : [durationText(step.durationMin)];
     case "interactive-series":
-      return ["интерактивная серия", durationText(step.durationMin)];
+      // `doctor-series.dc.html`: «вступление и два мнения» where the step's
+      // options are read; the path read carries no count — its duration then.
+      return seriesOptions ? [seriesPartsText(seriesOptions)] : [durationText(step.durationMin)];
   }
 }
+
+/** 024 EARS-39 — a series' parts: «вступление и два мнения» (2–4 options, LEARNING_SERIES_OPTIONS_MIN…MAX). */
+const OPINION_COUNT_WORD: Record<number, string> = { 2: "два", 3: "три", 4: "четыре" };
+const seriesPartsText = (options: number) =>
+  `вступление и ${OPINION_COUNT_WORD[options] ?? options} ${plural(options, "мнение", "мнения", "мнений")}`;
 
 /** EARS-11 / EARS-14 — a locked node's reason in the doctor's words. */
 export function lockReasonText(reason: LearningLockReason): string {
@@ -377,8 +387,12 @@ export const LEARNING_UI_COPY = {
     `Урок ${n} · ${stepCountText(steps)}${withEntry ? ENTRY_TEST_COPY.withEntry : ""} · ${durationText(min)}`,
   stepsLabel: "Шаги урока",
   /** «Шаг 2 из 3 · Тест · 10 вопросов · порог 80 %» (`doctor-lesson.dc.html` `sv.kicker`). */
-  stepKicker: (no: number, of: number, step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">) =>
-    [`Шаг ${no} из ${of}`, stepTypeLabel(step), ...stepMetaParts(step)].join(" · "),
+  stepKicker: (
+    no: number,
+    of: number,
+    step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">,
+    seriesOptions?: number,
+  ) => [`Шаг ${no} из ${of}`, stepTypeLabel(step), ...stepMetaParts(step, seriesOptions)].join(" · "),
   stepLoading: "Шаг загружается",
   errorStep: {
     title: "Не удалось загрузить шаг.",

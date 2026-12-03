@@ -428,7 +428,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(report.consentSource).toEqual({
         "form-registrant": 3,
         "bulk-2023": 0,
-        "intake-2024": 0,
       });
       // EARS-1: the dry run counts the recorded source too, so its report
       // equals the real run's.

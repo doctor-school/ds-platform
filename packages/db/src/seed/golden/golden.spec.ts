@@ -3706,14 +3706,6 @@ describe("#4172 golden volume covers the schema", () => {
       "the VK API client's own monthly call count (048 EARS-44); a seeded count would misstate the real account's budget",
     old_platform_people:
       "provenance of a migrated account (043), written only by the operator import; no screen reads it until #4356 (the account notice), which loses this exemption",
-    // Old-platform migration data (#4490/#4500): written only by the migration
-    // transforms; no screen reads them yet (migration track = data, not UI).
-    user_contacts:
-      "a migrated person's additional contacts, written only by the old-platform migration; no screen reads them — seed with their first read",
-    user_workplaces:
-      "a migrated person's workplaces, written only by the old-platform migration; no screen reads them — seed with their first read",
-    nmo_codes:
-      "the old platform's НМО codes, written only by the old-platform migration; shown later with 023/024 — seed with their first read",
     event_role_grants:
       "an authorization binding read only by the access check; no list screen ships (#2378) — the stage committee grant is the named one",
     // 025 holds: a price on a golden event changes its registration on every

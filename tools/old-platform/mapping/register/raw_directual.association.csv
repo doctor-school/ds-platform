@@ -1,6 +1,6 @@
 raw_column,decision,target,rule,reason
 id,park,,,join key only: resolves the ids in webuser.associations to titles in the transform; DS stores associations as profile text
-title,map,users.associations,webuser.associations id list -> titles in source order (text[]); an empty title is skipped,owner 2026-11-26 В-5 «Перенести всё» names associations explicitly as a profile field (043 design §4); wins over raw_bubble.associations (linked by id)
+title,model-change,users.associations,webuser.associations id list -> titles in source order (text[]); an empty title is skipped,owner 2026-11-26 В-5 «Перенести всё» names associations explicitly as a profile field (043 design §4); wins over raw_bubble.associations (linked by id)
 bubble_id,park,,,0 non-empty rows: the Directual-to-Bubble link was never filled
 logo,park,,,0 non-empty rows: no association logo was uploaded
 websiteURL,park,,,0 non-empty rows: never filled

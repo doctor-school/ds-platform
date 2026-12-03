@@ -604,27 +604,52 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await row(id)).state).toBe("draft");
     });
 
-    it("007 EARS-17: no public read carries the category", async () => {
+    it("007 EARS-17: no public read carries the category — cancelled from published the page is public and category-free, cancelled from draft it is 404 (004 EARS-20)", async () => {
       const cookie = await adminSession();
-      const id = await createDraft(cookie);
-      await forceState(id, "published");
-      const { rows } = await pool.query<{ slug: string }>(
-        "SELECT slug FROM events WHERE id = $1",
-        [id],
-      );
-      expect((await cancel(cookie, id, { reason: "partner" })).statusCode).toBe(
-        200,
-      );
+      const slugOf = async (id: string) =>
+        (
+          await pool.query<{ slug: string }>(
+            "SELECT slug FROM events WHERE id = $1",
+            [id],
+          )
+        ).rows[0]!.slug;
+
+      // Cancelled from `published`: 004 EARS-20 keeps the public page, marked
+      // cancelled, carrying only the public text — never the category.
+      const published = await createDraft(cookie);
+      await forceState(published, "published");
+      expect(
+        (await cancel(cookie, published, { reason: "partner" })).statusCode,
+      ).toBe(200);
       const page = await app.inject({
         method: "GET",
-        url: `/v1/public/events/${rows[0]!.slug}`,
+        url: `/v1/public/events/${await slugOf(published)}`,
         headers: device,
       });
-      // The public cancelled rendering is 004 EARS-20 / 020 EARS-30; on this
-      // slice the state is outside the public allow-list, and no public body
-      // names the category either way.
-      expect(page.body).not.toContain("partner");
-      expect(page.body).not.toContain("cancellationReason");
+      expect(page.statusCode).toBe(200);
+      const body = page.json() as Record<string, unknown>;
+      expect(body.state).toBe("cancelled");
+      expect(body.cancellation).toEqual({
+        publicText: null,
+        replacement: null,
+      });
+      expect(page.body).not.toContain('"partner"');
+      expect(page.body).not.toMatch(
+        /"reason"|cancellationReason|cancelledFrom/,
+      );
+
+      // Cancelled from `draft`: never public — a plain 404 naming nothing.
+      const draft = await createDraft(cookie);
+      expect(
+        (await cancel(cookie, draft, { reason: "partner" })).statusCode,
+      ).toBe(200);
+      const gone = await app.inject({
+        method: "GET",
+        url: `/v1/public/events/${await slugOf(draft)}`,
+        headers: device,
+      });
+      expect(gone.statusCode).toBe(404);
+      expect(gone.body).not.toContain('"partner"');
     });
 
     it("007 EARS-17: an unauthenticated caller and a doctor session are refused 401 (EARS-8)", async () => {

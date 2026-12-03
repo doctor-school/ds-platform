@@ -508,7 +508,9 @@ describe("007 EARS-21: the cancellation letter", () => {
       ].join("\n"),
     );
     expect(message.html).toContain(">Сообщение организаторов:</td>");
-    expect(message.html).toContain("Эфир проведём &lt;позже&gt; &amp; сообщим.");
+    expect(message.html).toContain(
+      "Эфир проведём &lt;позже&gt; &amp; сообщим.",
+    );
     expect(message.html).not.toContain("<позже>");
   });
 

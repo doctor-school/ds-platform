@@ -154,6 +154,8 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     expect(screen.getByTestId("recording-player-rutube")).toBeTruthy();
     expect(within(choice).getByRole("img", { name: "Кривов Михаил Маркович" })).toBeTruthy();
     expect(within(choice).getByText("ГТ")).toBeTruthy();
+    // a long registry name wraps inside the option card instead of running past it
+    expect(within(choice).getByText("Гаев Тимур Георгиевич").className).toContain("break-words");
     fireEvent.click(within(choice).getByRole("button", { name: "Выбрать мнение: Гаев Тимур Георгиевич, регенеративный подход" }));
     await waitFor(() =>
       expect(within(screen.getByRole("region", { name: "Видео серии" })).getByText("Мнение 2 из 2")).toBeTruthy(),

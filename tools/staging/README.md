@@ -701,7 +701,9 @@ environment:
 - `DS_STAGE_AGENT_COMMITTEE_PASSWORD` and `DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET` for
   the committee decision on the doctor congress.
 
-The runner forwards the staff keys only to the admin leg. Both specs disable
+The runner forwards the staff keys only to the admin leg, and the admin's keys alone
+(never the committee member's) to a tier marked `staffAdmin` — `live/doctor/learning`,
+whose interactive-series journey authors its course as the stage agent admin (#4517). The specs disable
 trace, screenshot and video capture. The runner sets
 `PLAYWRIGHT_NO_COPY_PROMPT=1` to keep the MFA form out of Playwright's error-time
 accessibility snapshot.

@@ -5,7 +5,10 @@
 // against an in-memory bucket (pgbackrest-lock-extend-fake.py):
 // - a current version with < 25 days left gets RetainUntilDate = now + 30 d in the
 //   bucket's own mode; one with more is left alone, so nothing is ever shortened;
-// - delete-markers and the versions under them are not touched;
+// - a version under a delete-marker is left to lapse when it is older than the repo's
+//   retention-full (35 d, pgbackrest.conf) + 2 d — pgBackRest's own expire; a younger
+//   one is still extended, and its marker is an anomaly (a key holder deleting a
+//   fresh object): counted, metric, exit 1;
 // - a null VersionId, a mode other than the bucket's, a refused HEAD or PUT are
 //   counted failures and exit 1; --dry-run counts and writes nothing;
 // - a repo is processed only while data.env holds all four of its names — the rule
@@ -99,7 +102,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
       assert.equal(p.VersionId, `v-${p.Key}`);
       assert.ok(Math.abs(p.days - 30) < 0.01, `${p.Key}: ${p.days}`);
     }
-    assert.match(r.out, /repo3: current versions 5, extended 3, failed 0, min remaining 25\.5 days/);
+    assert.match(r.out, /repo3: current versions 5, extended 3, failed 0, young delete markers 0, min remaining 25\.5 days/);
   });
 
   it("uses GOVERNANCE for repo2 (IDrive e2) and COMPLIANCE for repo3 (Onidel)", (t) => {
@@ -117,18 +120,53 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     );
   });
 
-  it("skips delete-markers and the versions under them", (t) => {
+  it("leaves a version under an old delete-marker to lapse (pgBackRest's expire)", (t) => {
     const r = run(t, {
       env: envFile([3]),
       scenario: {
         repo3: {
-          versions: [v("live", 2), v("gone", 2, { IsLatest: false })],
-          markers: [{ Key: "gone", VersionId: "dm-1" }],
+          versions: [v("live", 2), v("gone", 2, { IsLatest: false, age_days: 37.5 })],
+          markers: [{ Key: "gone", VersionId: "dm-1", age_days: 1 }],
         },
       },
     });
     assert.equal(r.exit, 0, r.out);
     assert.deepEqual(r.puts.map((p) => p.Key), ["live"]);
+    assert.match(r.out, /young delete markers 0/);
+  });
+
+  it("extends a version under a young delete-marker and counts the marker as an anomaly, exit 1", (t) => {
+    const r = run(t, {
+      env: envFile([3]),
+      scenario: {
+        repo3: {
+          versions: [
+            v("fresh", 3, { IsLatest: false, age_days: 10, VersionId: "v1" }),
+            v("fresh", 3, { IsLatest: false, age_days: 12, VersionId: "v0" }),
+            v("fresh2", 28, { IsLatest: false, age_days: 2 }),
+            v("old", 2, { IsLatest: false, age_days: 40 }),
+            v("over", 2, { IsLatest: false, age_days: 5 }),
+            v("over", 27, { VersionId: "v-over-new" }),
+          ],
+          markers: [
+            { Key: "fresh", VersionId: "dm-1", age_days: 1 },
+            { Key: "fresh2", VersionId: "dm-2", age_days: 1 },
+            { Key: "old", VersionId: "dm-3", age_days: 1 },
+          ],
+        },
+      },
+    });
+    assert.equal(r.exit, 1, r.out);
+    // Both young versions under "fresh"; "fresh2" keeps its 28 days (never shortened);
+    // "old" lapses; the noncurrent "over" sits under a live version, not a marker.
+    assert.deepEqual(r.puts.map((p) => `${p.Key}/${p.VersionId}`).sort(), ["fresh/v0", "fresh/v1"]);
+    for (const p of r.puts) assert.equal(p.Mode, "COMPLIANCE");
+    assert.match(r.out, /young delete markers 2/);
+    assert.match(r.out, /fresh: delete marker over a version younger than 37 days/);
+    const m3 = r.metrics["backup_offsite_lockrefresh_ds-pgbackrest_repo3.prom"];
+    assert.match(m3, /^backup_offsite_lock_refresh_young_delete_markers\{.*\} 2$/m);
+    assert.match(m3, /^backup_offsite_lock_refresh_failed_objects\{.*\} 0$/m);
+    assert.match(m3, /^backup_offsite_lock_refresh_success\{.*\} 0$/m);
   });
 
   it("counts a null VersionId and a mode other than the bucket's as failures, exit 1", (t) => {
@@ -214,7 +252,13 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     assert.equal(r.exit, 0, r.out);
     for (const c of r.clients) {
       assert.equal(c.endpoint, `s3.repo${c.repo}.example`);
-      assert.deepEqual(c.policy, { bucket: "bbm-ds-pgbackrest", region: "ap-southeast-2", uri_style: "path" });
+      // retention_full is the young-marker horizon's base: pinned to pgbackrest.conf.
+      assert.deepEqual(c.policy, {
+        bucket: "bbm-ds-pgbackrest",
+        region: "ap-southeast-2",
+        uri_style: "path",
+        retention_full: 35,
+      });
     }
   });
 

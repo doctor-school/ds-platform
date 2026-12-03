@@ -7,7 +7,9 @@ repo, runs its main() with the given argv and writes what happened as JSON.
 
 scenario.json: {"repo2": {"versions": [...], "markers": [...]}, "repo3": {...}}; a
 version is {"Key", "VersionId", "mode", "until_days", "head_error", "put_error"}
-(until_days relative to now, null = no retention). result.json: {"exit", "puts",
+(until_days relative to now, null = no retention), plus "IsLatest" (default true) and
+"age_days" (LastModified, days before now); a marker is {"Key", "VersionId",
+"age_days"}. result.json: {"exit", "puts",
 "clients"} — puts as {"repo", "Key", "VersionId", "Mode", "days"}, clients as the
 arguments each factory call got, secrets included, for the test to compare.
 """
@@ -35,7 +37,7 @@ class Paginator:
         # Two pages, so the script must follow the paginator.
         half = len(vs) // 2
         yield {"Versions": [self.bucket.listing(v) for v in vs[:half]],
-               "DeleteMarkers": self.bucket.markers}
+               "DeleteMarkers": [self.bucket.listing(m) for m in self.bucket.markers]}
         yield {"Versions": [self.bucket.listing(v) for v in vs[half:]]}
 
 
@@ -43,11 +45,11 @@ class Bucket:
     def __init__(self, repo, name, spec, now, puts):
         self.repo, self.name, self.now, self.puts = repo, name, now, puts
         self.versions = spec.get("versions", [])
-        self.markers = [dict(m, IsLatest=m.get("IsLatest", True)) for m in spec.get("markers", [])]
+        self.markers = spec.get("markers", [])
 
-    @staticmethod
-    def listing(v):
-        out = {"Key": v["Key"], "IsLatest": v.get("IsLatest", True), "Size": 1}
+    def listing(self, v):
+        out = {"Key": v["Key"], "IsLatest": v.get("IsLatest", True),
+               "LastModified": self.now - dt.timedelta(days=v.get("age_days", 1))}
         if "VersionId" in v:
             out["VersionId"] = v["VersionId"]
         return out

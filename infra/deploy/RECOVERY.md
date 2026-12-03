@@ -148,12 +148,15 @@ not secrets; their values are in the templates or derive from the environment.
   backup) therefore lists every current version of each offsite repo that is on (the
   `pgbackrest-offsite.sh` rule: all four data.env names present) and moves a
   retain-until under 25 days to now + 30 days in the bucket's own mode; it never
-  shortens one and leaves delete-markers and the versions under them to age out. A
+  shortens one. A version under a delete-marker older than the repo's
+  `retention-full` (35 days) + 2 is pgBackRest's own expire and is left to lapse; a
+  younger one was deleted by someone holding the key, so it keeps being extended and
+  its marker is an anomaly (`young delete markers N`, exit 1) — find who deleted it. A
   version without a `VersionId`, one locked in the other mode, a refused HEAD/PUT or
   an unreachable repo is a counted failure and exits 1. Its one summary line per repo
   (`repoN: current versions …, extended …, failed …, min remaining … days`) and any
   `PROBLEM` lines go to `/var/log/pgbackrest/lock-extend.log`; the metrics
-  `backup_offsite_lock_refresh_{success,timestamp_seconds,extended_objects,failed_objects,min_remaining_days}`
+  `backup_offsite_lock_refresh_{success,timestamp_seconds,extended_objects,failed_objects,min_remaining_days,young_delete_markers}`
   (labels `service="ds-pgbackrest"`, `dest`, `repo`) go to Alloy's textfile collector
   (`/var/lib/alloy/textfile`, mounted into the sidecar); alerting on them is #3671.
   Read the log, or count without changing anything:
@@ -164,7 +167,8 @@ not secrets; their values are in the templates or derive from the environment.
   ```
 
   The measure that it works: every current object keeps at least 20 days of lock,
-  i.e. the `--dry-run` line of each repo shows `min remaining` ≥ 20 days (a run
+  i.e. the `--dry-run` line of each repo shows `failed 0`, `young delete markers 0`
+  and `min remaining` ≥ 20 days (a run
   leaves ≥ 25; under 20 means it has not run for 5 days).
 
 - **User uploads have no offsite copy yet (#4263).** `ds-prod-uploads` lives in one

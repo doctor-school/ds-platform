@@ -438,4 +438,106 @@ test.describe("Academy home at /", () => {
     await expect(page.getByTestId("storefront-footer")).toBeVisible();
     await expect(page.getByRole("contentinfo")).toHaveCount(1);
   });
+  test("029 EARS-12 @journey: a guest meets the people behind Doctor.School right after «Кто мы», in the read's order, and «Присоединиться» opens /apply", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // The real read the block mounts (029 EARS-16), through the portal rewrite.
+    const read = await page.request.get("/v1/public/experts?limit=7");
+    expect(read.ok()).toBe(true);
+    const { data } = (await read.json()) as {
+      data: Array<{ name: string; firstProject: { title: string } | null }>;
+    };
+    expect(data.length, "the golden seed publishes experts").toBeGreaterThan(0);
+
+    await page.goto("/");
+    const order = await page
+      .locator('[data-testid="academy-home-sections"] > [data-academy-section]')
+      .evaluateAll((sections) =>
+        sections.map((s) => s.getAttribute("data-academy-section")),
+      );
+    expect(order.indexOf("experts")).toBe(order.indexOf("who") + 1);
+
+    const block = page.getByRole("region", {
+      name: "Кто стоит за Doctor.School",
+    });
+    await expect(block).toBeVisible();
+    // Desktop: K + 1 fills whole rows of 4 (K ∈ {3, 7}), fewer → all (EARS-13).
+    const shown = data.length >= 7 ? 7 : data.length >= 3 ? 3 : data.length;
+    const cards = block.locator("[data-expert-cell]:visible");
+    await expect(cards).toHaveCount(shown);
+    expect(
+      await cards.evaluateAll((cells) =>
+        cells.map((c) => c.querySelector("[data-expert-card] p")?.textContent),
+      ),
+    ).toEqual(data.slice(0, shown).map((e) => e.name));
+    const first = data[0]!;
+    if (first.firstProject !== null) {
+      await expect(cards.first()).toContainText(
+        `Проект «${first.firstProject.title}»`,
+      );
+    }
+    // No card is a link: the block's one link is the invite's «Присоединиться».
+    await expect(block.getByRole("link")).toHaveCount(1);
+
+    const invite = block.locator("[data-experts-invite]");
+    await expect(invite).toContainText("Здесь может быть ваше имя");
+    await invite.getByRole("link", { name: "Присоединиться" }).click();
+    await expect(page).toHaveURL(/\/apply$/);
+  });
+
+  test("029 EARS-13 @rule: on a 390 px phone the experts grid has 2 columns, at most 4 cards and the full-width invite, no page scroll and no axe violation", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const read = await page.request.get("/v1/public/experts?limit=7");
+    const { data } = (await read.json()) as { data: unknown[] };
+    const n = Math.min(data.length, 4);
+    const shown = n > 1 ? n - (n % 2) : n;
+
+    await page.goto("/");
+    const block = page.getByRole("region", {
+      name: "Кто стоит за Doctor.School",
+    });
+    await expect(block).toBeVisible();
+    const cards = block.locator("[data-expert-cell]:visible");
+    await expect(cards).toHaveCount(shown);
+    const geometry = await block.evaluate((el) => {
+      const cells = [...el.querySelectorAll("[data-expert-cell]")]
+        .map((c) => c.getBoundingClientRect())
+        .filter((r) => r.width > 0);
+      const grid = el
+        .querySelector("[data-experts-grid]")!
+        .getBoundingClientRect();
+      const invite = el
+        .querySelector("[data-experts-invite]")!
+        .getBoundingClientRect();
+      return {
+        columns: new Set(cells.map((r) => Math.round(r.left))).size,
+        inviteFullWidth: Math.abs(invite.width - grid.width) < 1,
+        inviteUnder: cells.every((r) => invite.top >= r.bottom),
+      };
+    });
+    expect(geometry).toEqual({
+      columns: Math.min(shown, 2),
+      inviteFullWidth: true,
+      inviteUnder: true,
+    });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+
+    const results = await new AxeBuilder({ page })
+      .include('[data-academy-section="experts"]')
+      .withTags(WCAG_TAGS)
+      .analyze();
+    expect(
+      results.violations.map((violation) => ({
+        id: violation.id,
+        nodes: violation.nodes.flatMap((node) => node.target),
+      })),
+    ).toEqual([]);
+  });
 });

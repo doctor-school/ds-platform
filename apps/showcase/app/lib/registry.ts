@@ -159,6 +159,9 @@ export const SHOWCASE_REGISTRY: ShowcaseEntry[] = [
   //    (academy-material.dc.html «текст»): every allowlisted node, link targets.
   { id: "rich-text-content", section: "blocks" },
   { id: "RichTextContent", section: "blocks" },
+  // 029 EARS-14 (#4513) — the shared expert card (unit-expert-card.dc.html).
+  { id: "ExpertCard", section: "blocks" },
+  { id: "ExpertCardSkeleton", section: "blocks" },
   // 048 EARS-13..16 / EARS-19 (#3516) — the shared feed card and the Academy
   //    home rail (unit-feed-card.dc.html, academy-home.dc.html «Новости»).
   { id: "FeedCard", section: "blocks" },

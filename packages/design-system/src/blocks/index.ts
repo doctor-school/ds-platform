@@ -378,6 +378,14 @@ export type {
   FeedContentCardData,
   FeedContentRowData,
 } from "./feed-card";
+// 029 EARS-14 (#4513) — the ONE shared expert card
+// (`design-source/unit-expert-card.dc.html`): Academy home, 031 catalog, team.
+export {
+  ExpertCard,
+  ExpertCardSkeleton,
+  EXPERT_CARD_COPY,
+} from "./expert-card";
+export type { ExpertCardProps } from "./expert-card";
 // 048 EARS-14 / EARS-15 / EARS-16 (#3516) — the Academy home rail
 // «Новости, блог и видео» (`design-source/academy-home.dc.html`).
 export { FeedRail, FEED_RAIL_COPY, FEED_RAIL_SIZES } from "./feed-rail";

@@ -24,6 +24,8 @@ import {
   EmailConfirmCard,
   EmptyState,
   LifecycleStepper,
+  ExpertCard,
+  ExpertCardSkeleton,
   FeedCard,
   FeedCardSkeleton,
   FeedRail,
@@ -83,6 +85,7 @@ import {
   type PasswordRecoveryCompleteValues,
   type PasswordRecoveryRequestValues,
   type PasswordRecoveryStage,
+  type ExpertCardProps,
 } from "@ds/design-system/blocks";
 import type { MyProfile } from "@ds/schemas";
 import { Badge } from "@ds/design-system/badge";
@@ -4855,6 +4858,115 @@ const FEED_ACADEMY_LOGO = (
   <span className="text-2xs font-extrabold text-tint-foreground">DS</span>
 );
 
+const EXPERT_CARD_PROPS: PropRow[] = [
+  {
+    name: "name",
+    type: "string",
+    required: true,
+    description: "The full display name.",
+  },
+  {
+    name: "role",
+    type: "string",
+    required: true,
+    description:
+      "professional_role as a plain sentence line — never an uppercase specialty eyebrow.",
+  },
+  {
+    name: "credentials",
+    type: "string | null",
+    required: false,
+    description: "Shown only when non-empty.",
+  },
+  {
+    name: "affiliation",
+    type: "string | null",
+    required: false,
+    description: "The status line (canvas org); shown only when non-empty.",
+  },
+  {
+    name: "photoUrl",
+    type: "string | null",
+    required: false,
+    description:
+      "A signed photo at 3:4; without it the initials fill the tinted frame.",
+  },
+  {
+    name: "initials",
+    type: "string",
+    required: true,
+    description: "The 012 initials shown when there is no photo.",
+  },
+  {
+    name: "project",
+    type: "string | null",
+    required: false,
+    description:
+      "The first public project's title → «Проект «<title>»» as plain text; left out when null.",
+  },
+];
+
+/** 029 EARS-14 (#4513) — the shared expert card (unit-expert-card.dc.html). */
+function ExpertCardSection() {
+  const cases: Array<[string, ExpertCardProps]> = [
+    [
+      "all fields · initials",
+      {
+        name: "Анна Соколова",
+        role: "Главный врач баскетбольного клуба, травматолог-ортопед",
+        credentials: "к.м.н.",
+        affiliation: "Независимый эксперт",
+        photoUrl: null,
+        initials: "АС",
+        project: "Кто стоит за брендом",
+      },
+    ],
+    [
+      "no credentials / affiliation / project",
+      {
+        name: "Игорь Петров",
+        role: "Делится опытом ведения сложных пациентов",
+        credentials: "",
+        affiliation: "",
+        photoUrl: null,
+        initials: "ИП",
+        project: null,
+      },
+    ],
+  ];
+  return (
+    <BlockSection
+      title="Карточка эксперта"
+      exportsLine="ExpertCard — props: name · role · credentials · affiliation · photoUrl · initials · project; ExpertCardSkeleton"
+    >
+      <p className="text-sm text-muted-foreground">
+        The ONE shared expert card (029 EARS-14), canvas
+        unit-expert-card.dc.html: a person, never a profession. No link and no
+        figure in this slice; the participation line is plain text.
+      </p>
+      <SubRow label="State matrix">
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+          {cases.map(([label, props]) => (
+            <StateCase key={label} label={label}>
+              <div className="w-64 max-w-full">
+                <ExpertCard {...props} />
+              </div>
+            </StateCase>
+          ))}
+          <StateCase label="skeleton">
+            <div className="w-64 max-w-full">
+              <ExpertCardSkeleton />
+            </div>
+          </StateCase>
+        </div>
+      </SubRow>
+      <SubRow label="Slots / props">
+        <PropsTable rows={EXPERT_CARD_PROPS} />
+      </SubRow>
+    </BlockSection>
+  );
+}
+
 const FEED_CARD_PROPS: PropRow[] = [
   {
     name: "card",
@@ -5157,6 +5269,7 @@ export function BlocksView({ legalDocument, legalOthers }: BlocksViewProps) {
       />
       <RichTextContentSection />
       <PointsPlateSection />
+      <ExpertCardSection />
       <FeedCardSection />
       <FeedRailSection />
       <AccountProfileCardSection />

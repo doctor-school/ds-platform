@@ -45,6 +45,7 @@ import {
 } from "./events.dto.js";
 import {
   EventCopyInvalidError,
+  EventNotCancelledError,
   EventNotEditableError,
   EventNotFinishedError,
   EventsService,
@@ -142,12 +143,20 @@ export class EventsAdminController {
    * 400 malformed) over the ONE shared fenced record (012-design §6): a retry
    * replays the first copy instead of making a second one. The command creates
    * a new aggregate rather than conditioning a write on the source's revision,
-   * so it takes no `If-Match` (007-design «Amendment — 2026-12-01»). The body
-   * joins the fingerprint — the same key with a different start is a reuse.
+   * so a plain copy takes no `If-Match` (007-design «Amendment — 2026-12-01»).
+   * The body joins the fingerprint — the same key with a different start is a
+   * reuse.
+   *
+   * 007 EARS-23 (#4433) — `{ asReplacement: true }` also marks the copy as the
+   * replacement of a `cancelled` source in the same transaction. That DOES
+   * write the source, so it requires the source's `If-Match` (428 absent, 412
+   * stale or foreign), and the raw validator joins the fingerprint.
    *
    * Refusals write nothing: 400 on a missing / malformed start or an unknown
    * key, 400 on the `CreateEvent` validation of the source's fields (a retired
-   * kind, a format the kind no longer allows), 404 on an unknown source.
+   * kind, a format the kind no longer allows), 404 on an unknown source, 409
+   * `EVENT_NOT_CANCELLED` on a replacement copy of a source that is not
+   * cancelled.
    */
   @Post(":id/copy")
   @HttpCode(201)
@@ -163,7 +172,7 @@ export class EventsAdminController {
     audit: "low-stakes",
     // #1304 default-deny: a brand-new admin mutation revalidates live.
     revalidate: "live",
-    tests: ["EARS-22", "EARS-8"],
+    tests: ["EARS-22", "EARS-23", "EARS-8"],
   })
   async copy(
     @Param("id") id: string,
@@ -183,6 +192,12 @@ export class EventsAdminController {
         issues: parsed.error.issues,
       });
     }
+    // EARS-23 — only a replacement copy writes the source, so only it is
+    // conditional on the source's revision. Checked before the reservation, so
+    // a missing / foreign validator burns no key.
+    const ifMatch = parsed.data.asReplacement
+      ? await withProtocolRefusalShape(async () => this.requireIfMatch(req))
+      : undefined;
     const begun = await withProtocolRefusalShape(() =>
       this.idempotency.begin({
         key,
@@ -193,6 +208,7 @@ export class EventsAdminController {
         fingerprint: this.idempotency.fingerprint({
           method: "POST",
           path: `/v1/admin/events/${id}/copy`,
+          ...(ifMatch ? { ifMatch: ifMatch.raw } : {}),
           payload: parsed.data,
         }),
       }),
@@ -215,12 +231,34 @@ export class EventsAdminController {
             status: 201,
             body: detail,
           }),
+        ifMatch?.version,
       );
       // A 404 stays unstored, as on the lifecycle commands: the source may
       // exist later, so the answer is not a property of the bound request.
       if (!created) throw new NotFoundException("event not found");
       return this.withETag(reply, created);
     } catch (err) {
+      if (err instanceof EventNotCancelledError) {
+        // A domain 409 against the source's state: fenced-stored so an exact
+        // retry replays it, as the lifecycle commands store theirs.
+        const refusal = new ConflictException({
+          code: "EVENT_NOT_CANCELLED",
+          message: "only a cancelled event can be replaced by a copy",
+          eventId: err.eventId,
+        });
+        try {
+          await this.idempotency.storeTerminalOutcome(begun.lease, {
+            status: refusal.getStatus(),
+            body: refusal.getResponse(),
+          });
+        } catch {
+          // Logged by the service; the caller still gets its answer.
+        }
+        throw refusal;
+      }
+      // #1593 — a stale source validator: 412, never stored (reload and retry).
+      if (err instanceof EventVersionConflictError)
+        throw asTransitionRefusal(err);
       const problem =
         err instanceof EventClassificationError
           ? classificationProblem(err)

@@ -536,6 +536,193 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(noKey.statusCode).toBe(428);
     });
 
+    /** Cancel the source through `CancelEvent` (EARS-17) and return the cancelled detail. */
+    async function cancelSource(
+      cookie: string,
+      source: EventAdminDetail,
+    ): Promise<EventAdminDetail> {
+      const res = await app.inject({
+        method: "POST",
+        url: `/v1/admin/events/${source.id}/cancel`,
+        headers: {
+          ...device,
+          ...authHeaders(cookie),
+          "idempotency-key": randomUUID(),
+          "if-match": `W/"${source.version}"`,
+          "content-type": "application/json",
+        },
+        payload: JSON.stringify({ reason: "moved" }),
+      });
+      expect(res.statusCode).toBe(200);
+      return res.json() as EventAdminDetail;
+    }
+
+    async function copyAsReplacement(
+      cookie: string,
+      source: { id: string; version: number },
+      startsAt: string,
+      key: string = randomUUID(),
+    ) {
+      const res = await app.inject({
+        method: "POST",
+        url: `/v1/admin/events/${source.id}/copy`,
+        headers: {
+          ...device,
+          ...authHeaders(cookie),
+          "idempotency-key": key,
+          "if-match": `W/"${source.version}"`,
+          "content-type": "application/json",
+        },
+        payload: JSON.stringify({ startsAt, asReplacement: true }),
+      });
+      if (res.statusCode === 201) {
+        createdEventIds.push((res.json() as EventAdminDetail).id);
+      }
+      return res;
+    }
+
+    async function replacementOf(eventId: string) {
+      const { rows } = await pool.query<{
+        replacement_event_id: string | null;
+        version: number;
+      }>("SELECT replacement_event_id, version FROM events WHERE id = $1", [
+        eventId,
+      ]);
+      return rows[0]!;
+    }
+
+    async function replacementRows(eventId: string) {
+      const { rows } = await pool.query<{
+        subject_id: string | null;
+        metadata: Record<string, unknown>;
+      }>(
+        `SELECT subject_id, metadata FROM audit_ledger
+           WHERE event_type = 'event.replacement_marked' AND metadata->>'aggregateId' = $1
+           ORDER BY created_at`,
+        [eventId],
+      );
+      return rows;
+    }
+
+    async function auditRowCount(): Promise<number> {
+      const { rows } = await pool.query<{ n: string }>(
+        "SELECT count(*)::text AS n FROM audit_ledger WHERE event_type IN ('event.copied', 'event.replacement_marked')",
+      );
+      return Number(rows[0]!.n);
+    }
+
+    it("007 EARS-23: a replacement copy of a cancelled event sets the link and appends event.replacement_marked; a second replacement copy re-points it", async () => {
+      const cookie = await session(uniqueEmail("admin"), "platform_admin");
+      const cancelled = await cancelSource(cookie, await createSource(cookie));
+      expect(cancelled.state).toBe("cancelled");
+
+      const first = await copyAsReplacement(
+        cookie,
+        cancelled,
+        "2027-05-01T09:00:00.000Z",
+      );
+      expect(first.statusCode).toBe(201);
+      const copy1 = first.json() as EventAdminDetail;
+      expect(copy1.state).toBe("draft");
+      expect(copy1.origin).toBe("platform");
+      expect(await copiedRows(copy1.id)).toHaveLength(1);
+      const afterFirst = await replacementOf(cancelled.id);
+      expect(afterFirst.replacement_event_id).toBe(copy1.id);
+      // The source's revision moves with the link, so its old validator is stale.
+      expect(afterFirst.version).toBe(cancelled.version + 1);
+      const marked = await replacementRows(cancelled.id);
+      expect(marked).toHaveLength(1);
+      expect(marked[0]!.metadata).toMatchObject({
+        aggregateId: cancelled.id,
+        replacementEventId: copy1.id,
+      });
+      expect(marked[0]!.subject_id).not.toBeNull();
+
+      // The admin read of the cancelled event names its replacement (EARS-18).
+      const read = await app.inject({
+        method: "GET",
+        url: `/v1/admin/events/${cancelled.id}`,
+        headers: { ...device, ...authHeaders(cookie) },
+      });
+      expect(read.statusCode).toBe(200);
+      const detail = read.json() as EventAdminDetail;
+      expect(detail.cancellation?.replacement?.id).toBe(copy1.id);
+
+      const second = await copyAsReplacement(
+        cookie,
+        detail,
+        "2027-06-01T09:00:00.000Z",
+      );
+      expect(second.statusCode).toBe(201);
+      const copy2 = second.json() as EventAdminDetail;
+      expect((await replacementOf(cancelled.id)).replacement_event_id).toBe(
+        copy2.id,
+      );
+      const markedTwice = await replacementRows(cancelled.id);
+      expect(markedTwice).toHaveLength(2);
+      expect(markedTwice[1]!.metadata).toMatchObject({
+        replacementEventId: copy2.id,
+      });
+    });
+
+    it("007 EARS-23: the option on a non-cancelled source is 409 EVENT_NOT_CANCELLED with nothing written", async () => {
+      const cookie = await session(uniqueEmail("admin"), "platform_admin");
+      const source = await createSource(cookie);
+      const before = await eventCount();
+      const auditBefore = await auditRowCount();
+      const res = await copyAsReplacement(
+        cookie,
+        source,
+        "2027-05-01T09:00:00.000Z",
+      );
+      expect(res.statusCode).toBe(409);
+      expect((res.json() as { code: string }).code).toBe("EVENT_NOT_CANCELLED");
+      expect(await eventCount()).toBe(before);
+      expect(await auditRowCount()).toBe(auditBefore);
+      const row = await replacementOf(source.id);
+      expect(row.replacement_event_id).toBeNull();
+      expect(row.version).toBe(source.version);
+    });
+
+    it("007 EARS-23: a stale source If-Match is 412, a missing one is 428 — nothing written either way", async () => {
+      const cookie = await session(uniqueEmail("admin"), "platform_admin");
+      const cancelled = await cancelSource(cookie, await createSource(cookie));
+      const before = await eventCount();
+      const auditBefore = await auditRowCount();
+
+      const stale = await copyAsReplacement(
+        cookie,
+        { id: cancelled.id, version: cancelled.version - 1 },
+        "2027-05-01T09:00:00.000Z",
+      );
+      expect(stale.statusCode).toBe(412);
+
+      const missing = await copy(cookie, cancelled.id, {
+        startsAt: "2027-05-01T09:00:00.000Z",
+        asReplacement: true,
+      });
+      expect(missing.statusCode).toBe(428);
+
+      expect(await eventCount()).toBe(before);
+      expect(await auditRowCount()).toBe(auditBefore);
+      expect(
+        (await replacementOf(cancelled.id)).replacement_event_id,
+      ).toBeNull();
+    });
+
+    it("007 EARS-23: a plain copy of a cancelled event marks nothing", async () => {
+      const cookie = await session(uniqueEmail("admin"), "platform_admin");
+      const cancelled = await cancelSource(cookie, await createSource(cookie));
+      const res = await copy(cookie, cancelled.id, {
+        startsAt: "2027-05-01T09:00:00.000Z",
+      });
+      expect(res.statusCode).toBe(201);
+      const row = await replacementOf(cancelled.id);
+      expect(row.replacement_event_id).toBeNull();
+      expect(row.version).toBe(cancelled.version);
+      expect(await replacementRows(cancelled.id)).toHaveLength(0);
+    });
+
     it("007 EARS-22: an unknown source is 404", async () => {
       const cookie = await session(uniqueEmail("admin"), "platform_admin");
       const res = await copy(cookie, randomUUID(), {

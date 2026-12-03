@@ -96,6 +96,23 @@ export interface CancellationWrite {
 /** 007 EARS-22 — the `audit_ledger` type `CopyEvent` appends on the copy. */
 export const EVENT_COPIED_AUDIT_TYPE = "event.copied";
 
+/** 007 EARS-23 — the `audit_ledger` type a replacement copy appends on the cancelled source. */
+export const EVENT_REPLACEMENT_MARKED_AUDIT_TYPE = "event.replacement_marked";
+
+/**
+ * 007 EARS-23 — a replacement copy's compare-and-set on the source matched no
+ * row: the source moved past the caller's `If-Match` (or left `cancelled`)
+ * between the service's read and the write. Thrown inside the copy's
+ * transaction, so the copy, its links and both audit rows roll back with it;
+ * the service re-reads the source to answer 409 or 412.
+ */
+export class EventReplacementSourceMovedError extends Error {
+  constructor(readonly sourceId: string) {
+    super(`replacement source ${sourceId} moved since it was read`);
+    this.name = "EventReplacementSourceMovedError";
+  }
+}
+
 /**
  * 007 EARS-19 — the `audit_ledger` types a committed start change appends in
  * the `UpdateEvent` transaction: a `published` event is rescheduled (its
@@ -376,12 +393,20 @@ export class EventsRepository {
    * source. One `event.copied` `audit_ledger` row naming the source is appended
    * on the copy (ADR-0003 §6), and `fence` (the fenced `Idempotency-Key`
    * completion) runs LAST in the same transaction.
+   *
+   * 007 EARS-23 — with `replacement` the same transaction points the CANCELLED
+   * source's `replacement_event_id` at the copy (overwriting an earlier one) as
+   * a compare-and-set on the source's `version` (its `If-Match`) and state,
+   * bumps that version, and appends one `event.replacement_marked` row on the
+   * source. A CAS miss throws {@link EventReplacementSourceMovedError}, which
+   * rolls the whole copy back.
    */
   async insertCopy(
     event: NewEvent,
     sourceId: string,
     subjectId: string | null,
     fence?: (tx: Tx, result: EventAggregate) => Promise<void>,
+    replacement?: { expectedSourceVersion: number },
   ): Promise<EventAggregate> {
     return withRequestAuditContext(this.db, async (tx) => {
       assertEventClassification(
@@ -462,6 +487,35 @@ export class EventsRepository {
         // No PD — the copy's id and the source's id only (ADR-0003 §6).
         metadata: { aggregateId: row.id, sourceEventId: sourceId },
       });
+
+      if (replacement) {
+        const [marked] = await tx
+          .update(events)
+          .set({
+            replacementEventId: row.id,
+            updatedAt: new Date(),
+            // #1593 — the link is a change of the source, so every validator
+            // issued for it before this transaction goes stale.
+            version: sql`${events.version} + 1`,
+          })
+          .where(
+            and(
+              eq(events.id, sourceId),
+              ACTIVE_EVENT,
+              eq(events.state, "cancelled"),
+              eq(events.version, replacement.expectedSourceVersion),
+            ),
+          )
+          .returning({ id: events.id });
+        if (!marked) throw new EventReplacementSourceMovedError(sourceId);
+        await tx.insert(auditLedger).values({
+          eventId: randomUUID(),
+          eventType: EVENT_REPLACEMENT_MARKED_AUDIT_TYPE,
+          subjectId,
+          // No PD — the cancelled event's id and its replacement's id only.
+          metadata: { aggregateId: sourceId, replacementEventId: row.id },
+        });
+      }
 
       const result: EventAggregate = { event: row, streamConfig: null };
       await fence?.(tx, result);

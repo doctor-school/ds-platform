@@ -506,7 +506,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When an operator copies it with a new start
     Then the copy is refused and no event, no link row, no audit row and no stored object is left
 
-  @EARS-23 @rule @failure
+  @EARS-23 @rule @proof:api @failure
   Scenario: The replacement option on a source that is not cancelled is refused
     Given a published platform event
     When an operator sends the copy command for it with the replacement option

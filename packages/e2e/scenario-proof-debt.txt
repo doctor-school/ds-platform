@@ -210,7 +210,6 @@
 007 | The cancel command refuses a missing category, an unknown one and an over-long public text | #4412
 007 | The generic transition route does not move an event to cancelled | #4412
 007 | The produced public projection stays publicly readable
-007 | The replacement option on a source that is not cancelled is refused | #4412
 007 | The two lifecycles are disjoint - a command of the other machine is refused
 007 | There is no unpublish transition
 008 | A doctor logs in, lands on the discovery front-door, and navigates the shell

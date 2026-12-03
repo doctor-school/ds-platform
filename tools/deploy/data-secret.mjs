@@ -173,6 +173,32 @@ export const BOXES = Object.freeze({
         shape: "[0-9]{1,20}:[A-Za-z0-9_-]{30,100}",
         hint: "<digits>:<30-100 characters of A-Z a-z 0-9 _ ->",
       }),
+      // The uploads bucket the api reads (README «Apply order» step 1's terraform
+      // outputs) — repointed here after an uploads restore (RECOVERY.md §3.7).
+      S3_ENDPOINT: inApiEnv({
+        shape: "https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[1-9][0-9]{0,4})?",
+        hint: "https://<terraform output -raw uploads_s3_hostname>, without a path",
+      }),
+      S3_REGION: inApiEnv({
+        shape: "[a-z0-9][a-z0-9-]{0,62}",
+        hint: "a region id such as ru-1",
+      }),
+      S3_BUCKET_UPLOADS: inApiEnv({
+        shape: "[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]",
+        hint: "terraform output -raw uploads_bucket_full_name (3-63 characters of a-z 0-9 . -)",
+      }),
+      S3_ACCESS_KEY: inApiEnv({
+        shape: TOKEN.shape,
+        hint: `terraform output -raw uploads_s3_access_key (${TOKEN.hint})`,
+      }),
+      S3_SECRET_KEY: inApiEnv({
+        shape: TOKEN.shape,
+        hint: `terraform output -raw uploads_s3_secret_key (${TOKEN.hint})`,
+      }),
+      S3_FORCE_PATH_STYLE: inApiEnv({
+        shape: "true|false",
+        hint: "true or false",
+      }),
     }),
   }),
 });

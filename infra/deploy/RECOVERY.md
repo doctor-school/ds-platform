@@ -829,10 +829,11 @@ original keys.
    filled at README → «Apply order» step 6 with the new `S3_ENDPOINT`,
    `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`; `S3_REGION` and
    `S3_FORCE_PATH_STYLE` of the six-key set stay as they are for a new Timeweb
-   bucket. On a live box the lines
-   change through README → «Changing an api.env or compose .env line»; the `S3_*`
-   names are not yet on its accepted list, so they join it (`BOXES.api` and the
-   entrypoint's `API_SECRETS`) in the PR that first needs them.
+   bucket. On a live box the lines change through README → «Changing an api.env or
+   compose .env line», with no break-glass key: `pnpm prod:api-secret <live sha>`
+   encrypts the new `S3_*` lines and `data-secret.yml` with `box=api`,
+   `action=apply` sets them in `api.env` and recreates the api stack at the live SHA,
+   on the owner's word.
 4. **Verify.** Open a published event that has a program PDF on the site (or read
    its public event card from the API) and fetch its `programPdfUrl`: HTTP 200 and a
    PDF. The api serves that URL from the bucket and the stored key, so this checks

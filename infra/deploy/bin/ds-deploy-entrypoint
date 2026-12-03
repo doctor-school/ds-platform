@@ -931,6 +931,12 @@ API_SECRETS = {
     "SMARTCAPTCHA_SERVER_KEY": ("api", r"(ysc2_[A-Za-z0-9_-]{20,250})?", None),
     "SMARTCAPTCHA_SITE_KEY": ("compose", r"(ysc1_[A-Za-z0-9_-]{20,250})?", None),
     "TELEGRAM_BOT_TOKEN": ("api", r"[0-9]{1,20}:[A-Za-z0-9_-]{30,100}", None),
+    "S3_ENDPOINT": ("api", r"https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[1-9][0-9]{0,4})?", None),
+    "S3_REGION": ("api", r"[a-z0-9][a-z0-9-]{0,62}", None),
+    "S3_BUCKET_UPLOADS": ("api", r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", None),
+    "S3_ACCESS_KEY": ("api", r"[A-Za-z0-9+/=_.-]{8,256}", None),
+    "S3_SECRET_KEY": ("api", r"[A-Za-z0-9+/=_.-]{8,256}", None),
+    "S3_FORCE_PATH_STYLE": ("api", r"true|false", None),
 }
 # secret-stage's boxes: NAME → (file tag, compiled shape, generator).
 SECRET_BOXES = {

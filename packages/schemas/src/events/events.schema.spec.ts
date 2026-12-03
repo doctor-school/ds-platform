@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PublicEventCancellationSchema } from "./public-page.schema.js";
 import {
   canTransition,
   ConfigureStreamRequestSchema,
@@ -9,6 +10,8 @@ import {
   EVENT_ORIGINS,
   EventAdminListQuerySchema,
   isPubliclyReachable,
+  isPublicEventPageReachable,
+  isPublicCancelled,
   CancelEventRequestSchema,
   EVENT_CANCELLATION_REASONS,
   LIFECYCLE_TRANSITIONS,
@@ -397,6 +400,62 @@ describe("007 events schema", () => {
           (PUBLIC_EVENT_STATES as readonly string[]).includes(s),
         );
       }
+    });
+  });
+
+  describe("isPublicEventPageReachable (004 EARS-20 — a cancelled event by the state it left)", () => {
+    it("EARS-20: an event cancelled from published has a public page; one cancelled from draft does not", () => {
+      expect(
+        isPublicEventPageReachable({
+          state: "cancelled",
+          cancelledFrom: "published",
+        }),
+      ).toBe(true);
+      expect(
+        isPublicEventPageReachable({
+          state: "cancelled",
+          cancelledFrom: "draft",
+        }),
+      ).toBe(false);
+      // A malformed cancelled row (no left state) is not public — fail closed.
+      expect(
+        isPublicEventPageReachable({ state: "cancelled", cancelledFrom: null }),
+      ).toBe(false);
+    });
+
+    it("EARS-20: the page gate and the listing slot (EARS-21) share isPublicCancelled", () => {
+      for (const cancelledFrom of ["published", "draft", null] as const) {
+        expect(
+          isPublicEventPageReachable({ state: "cancelled", cancelledFrom }),
+        ).toBe(isPublicCancelled({ state: "cancelled", cancelledFrom }));
+      }
+      // Only a `cancelled` row can be a public cancelled one.
+      for (const s of EVENT_LIFECYCLE_STATES.filter((x) => x !== "cancelled")) {
+        expect(
+          isPublicCancelled({ state: s, cancelledFrom: "published" }),
+        ).toBe(false);
+      }
+    });
+
+    it("EARS-20: every other state answers exactly as isPubliclyReachable", () => {
+      for (const s of EVENT_LIFECYCLE_STATES.filter((x) => x !== "cancelled")) {
+        expect(
+          isPublicEventPageReachable({ state: s, cancelledFrom: null }),
+        ).toBe(isPubliclyReachable(s));
+      }
+    });
+
+    it("EARS-20: the public cancellation shape refuses the reason category and the left state", () => {
+      const ok = { publicText: null, replacement: null };
+      expect(PublicEventCancellationSchema.safeParse(ok).success).toBe(true);
+      expect(
+        PublicEventCancellationSchema.safeParse({ ...ok, reason: "partner" })
+          .success,
+      ).toBe(false);
+      expect(
+        PublicEventCancellationSchema.safeParse({ ...ok, from: "published" })
+          .success,
+      ).toBe(false);
     });
   });
 

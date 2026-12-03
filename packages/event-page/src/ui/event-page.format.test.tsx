@@ -109,6 +109,7 @@ const BASE: EventPageView = {
   seatsLeft: null,
   signUps: null,
   viewers: null,
+  cancellation: null,
   links: { speakerPages: [] },
 };
 

@@ -42,7 +42,10 @@ export const PUBLIC_EVENT_STATES = ["published", "live", "ended"] as const;
 /** One relationship joined to both endpoints' display forms (§5.1, §3.1). */
 export interface EventProjectRow {
   relation: EventProject;
-  event: Pick<Event, "id" | "slug" | "title" | "state" | "recordStatus">;
+  event: Pick<
+    Event,
+    "id" | "slug" | "title" | "state" | "recordStatus" | "cancelledFrom"
+  >;
   project: Pick<Project, "id" | "slug" | "title" | "status">;
 }
 
@@ -137,6 +140,7 @@ export class EventProjectsRepository {
         eventTitle: events.title,
         eventState: events.state,
         eventRecordStatus: events.recordStatus,
+        eventCancelledFrom: events.cancelledFrom,
         projectId: projects.id,
         projectSlug: projects.slug,
         projectTitle: projects.title,
@@ -159,6 +163,7 @@ export class EventProjectsRepository {
         title: row.eventTitle,
         state: row.eventState,
         recordStatus: row.eventRecordStatus,
+        cancelledFrom: row.eventCancelledFrom,
       },
       project: {
         id: row.projectId,
@@ -269,6 +274,7 @@ export class EventProjectsRepository {
         eventTitle: events.title,
         eventState: events.state,
         eventRecordStatus: events.recordStatus,
+        eventCancelledFrom: events.cancelledFrom,
         projectId: projects.id,
         projectSlug: projects.slug,
         projectTitle: projects.title,
@@ -293,6 +299,7 @@ export class EventProjectsRepository {
         title: row.eventTitle,
         state: row.eventState,
         recordStatus: row.eventRecordStatus,
+        cancelledFrom: row.eventCancelledFrom,
       },
       project: {
         id: row.projectId,
@@ -327,6 +334,7 @@ export class EventProjectsRepository {
         eventTitle: events.title,
         eventState: events.state,
         eventRecordStatus: events.recordStatus,
+        eventCancelledFrom: events.cancelledFrom,
         projectId: projects.id,
         projectSlug: projects.slug,
         projectTitle: projects.title,
@@ -356,6 +364,7 @@ export class EventProjectsRepository {
           title: row.eventTitle,
           state: row.eventState,
           recordStatus: row.eventRecordStatus,
+          cancelledFrom: row.eventCancelledFrom,
         },
         project: {
           id: row.projectId,

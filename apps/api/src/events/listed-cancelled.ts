@@ -6,6 +6,9 @@ import { and, eq, inArray, or, type SQL } from "drizzle-orm";
  * listing slot: cancelled from `published` (it was announced; its link and its
  * slot circulate). One cancelled from `draft` was never announced and stays on
  * no public read (EARS-20). 004-design «Amendment — 2026-12-01» → «Reads».
+ * The same selection keeps a page sub-read (speakers, 004 EARS-20) answering
+ * for a cancelled page; its in-memory twin is `isPublicCancelled` of
+ * `@ds/schemas`.
  *
  * The state constants of `@ds/schemas` are deliberately NOT widened: a bare
  * `cancelled` would admit the draft-cancelled event too.

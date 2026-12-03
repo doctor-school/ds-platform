@@ -88,6 +88,8 @@ const EVENT = {
   // there is nothing to state — the double serves the honest-absent shape.
   signUps: null,
   viewers: null,
+  // 004 EARS-20 (#4434): required on the public page read; `null` = not cancelled.
+  cancellation: null,
   recording: {
     state: "preparing",
     primaryKind: null,

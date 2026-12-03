@@ -17,6 +17,7 @@ import {
   type PublicDirectionSummaryPage,
   type TaxonomyLifecycleTransition,
   taxonomyETag,
+  isPublicCancelled,
 } from "@ds/schemas";
 import { PUBLIC_EVENT_STATES } from "./event-projects.repository.js";
 import {
@@ -406,11 +407,18 @@ export interface PublicKey {
   slug?: string;
 }
 
-/** The publish-visible test a traversal source must pass (§5.2). */
-function isPublicEvent(event: Pick<Event, "state" | "recordStatus">): boolean {
+/**
+ * The publish-visible test a traversal source must pass (§5.2). An event
+ * cancelled from `published` keeps its public page (004 EARS-20), so the
+ * page's chips answer for it too; one cancelled from `draft` does not.
+ */
+function isPublicEvent(
+  event: Pick<Event, "state" | "recordStatus" | "cancelledFrom">,
+): boolean {
   return (
     event.recordStatus === "active" &&
-    (PUBLIC_EVENT_STATES as readonly string[]).includes(event.state)
+    ((PUBLIC_EVENT_STATES as readonly string[]).includes(event.state) ||
+      isPublicCancelled(event))
   );
 }
 

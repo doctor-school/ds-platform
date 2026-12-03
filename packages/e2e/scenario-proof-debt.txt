@@ -100,7 +100,6 @@
 003 | With the suppression toggle off, the seam is inert for every recipient
 003 | With the suppression toggle on, a synthetic-tagged send is dropped before the relay
 003 | With the suppression toggle on, an untagged send proceeds normally
-004 | A cancelled draft stays not-found and is on no public read | #4412
 004 | A guest opens a sponsor-distributed link and reads the full page without logging in
 004 | A live event routes toward the room
 004 | A visitor finds a cancelled published event in its feed and calendar slot and reads its cancelled page | #4412
@@ -108,7 +107,6 @@
 004 | The month read rejects an unknown timezone
 004 | The page and card render to the vendored canvas at both breakpoints and themes
 004 | The page offers exactly one «Участвовать» CTA that enters registration
-004 | The public projection of a cancelled event carries no internal cancellation data | #4412
 004 | Times render in МСК regardless of the viewer's timezone
 004 | Webinar surfaces use Russian copy from the typed message catalogue
 005 | A doctor cannot read another doctor's registration state or the roster

@@ -95,6 +95,7 @@ describe("EventPageView economy facts", () => {
     seatsLeft: null,
     signUps: null,
     viewers: null,
+    cancellation: null,
     links: { speakerPages: [] },
   };
 
@@ -153,6 +154,7 @@ describe("EventPageView social proof and viewers count", () => {
     seatsLeft: null,
     signUps: null,
     viewers: null,
+    cancellation: null,
     links: { speakerPages: [] },
   };
 

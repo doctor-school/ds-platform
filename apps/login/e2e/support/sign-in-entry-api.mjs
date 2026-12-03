@@ -117,6 +117,8 @@ const EVENT = {
   seatsLeft: null,
   signUps: null,
   viewers: null,
+  // 004 EARS-20 (#4434): required on the public page read; `null` = not cancelled.
+  cancellation: null,
   recording: {
     state: "preparing",
     primaryKind: null,

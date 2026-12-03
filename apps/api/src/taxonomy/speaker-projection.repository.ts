@@ -1,9 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DrizzleHandle } from "@ds/db";
 import { eventExperts, events, experts } from "@ds/db";
 import { PUBLIC_EVENT_STATES } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { LISTED_CANCELLED } from "../events/listed-cancelled.js";
 
 // 012 EARS-8 (#1290) — the data access behind the ONE canonical merged speaker
 // projection (012-design §4). ONE bounded read per request, keyed by the event
@@ -55,7 +56,9 @@ export class SpeakerProjectionRepository {
         and(
           "id" in key ? eq(events.id, key.id) : eq(events.slug, key.slug),
           eq(events.recordStatus, "active"),
-          inArray(events.state, [...PUBLIC_EVENT_STATES]),
+          // 004 EARS-20 — an event cancelled from `published` keeps its
+          // public page, so its speakers read answers for it too.
+          or(inArray(events.state, [...PUBLIC_EVENT_STATES]), LISTED_CANCELLED),
         ),
       )
       .limit(1);

@@ -62,6 +62,7 @@ const VIEW: HostFreeEventPageView = {
   seatsLeft: null,
   signUps: null,
   viewers: null,
+  cancellation: null,
 };
 
 describe("resolveAroundEvent", () => {

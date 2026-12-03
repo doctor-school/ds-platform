@@ -36,7 +36,10 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** One relationship joined to both endpoints' display forms (§5.1, §3.1). */
 export interface EventDirectionRow {
   relation: EventDirection;
-  event: Pick<Event, "id" | "slug" | "title" | "state" | "recordStatus">;
+  event: Pick<
+    Event,
+    "id" | "slug" | "title" | "state" | "recordStatus" | "cancelledFrom"
+  >;
   direction: Pick<Direction, "id" | "slug" | "title" | "status">;
 }
 
@@ -136,6 +139,7 @@ export class EventDirectionsRepository {
         eventTitle: events.title,
         eventState: events.state,
         eventRecordStatus: events.recordStatus,
+        eventCancelledFrom: events.cancelledFrom,
         directionId: directions.id,
         directionSlug: directions.slug,
         directionTitle: directions.title,
@@ -158,6 +162,7 @@ export class EventDirectionsRepository {
         title: row.eventTitle,
         state: row.eventState,
         recordStatus: row.eventRecordStatus,
+        cancelledFrom: row.eventCancelledFrom,
       },
       direction: {
         id: row.directionId,
@@ -268,6 +273,7 @@ export class EventDirectionsRepository {
         eventTitle: events.title,
         eventState: events.state,
         eventRecordStatus: events.recordStatus,
+        eventCancelledFrom: events.cancelledFrom,
         directionId: directions.id,
         directionSlug: directions.slug,
         directionTitle: directions.title,
@@ -292,6 +298,7 @@ export class EventDirectionsRepository {
         title: row.eventTitle,
         state: row.eventState,
         recordStatus: row.eventRecordStatus,
+        cancelledFrom: row.eventCancelledFrom,
       },
       direction: {
         id: row.directionId,
@@ -325,6 +332,7 @@ export class EventDirectionsRepository {
         eventTitle: events.title,
         eventState: events.state,
         eventRecordStatus: events.recordStatus,
+        eventCancelledFrom: events.cancelledFrom,
         directionId: directions.id,
         directionSlug: directions.slug,
         directionTitle: directions.title,
@@ -358,6 +366,7 @@ export class EventDirectionsRepository {
           title: row.eventTitle,
           state: row.eventState,
           recordStatus: row.eventRecordStatus,
+          cancelledFrom: row.eventCancelledFrom,
         },
         direction: {
           id: row.directionId,

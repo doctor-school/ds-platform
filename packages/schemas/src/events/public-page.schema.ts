@@ -8,6 +8,30 @@ import {
 import { EventParticipationFormatSchema } from "./participation.schema.js";
 
 /**
+ * 004 EARS-20 (#4434) — the cancellation a public page carries on an event
+ * cancelled from `published`: the operator's public text (`null` when none was
+ * given) and the replacement event once one is marked and public (007 EARS-23;
+ * `null` otherwise). Strict and category-free: the internal reason category,
+ * the left state and every operator field stay on the admin read (EARS-10).
+ */
+export const PublicEventCancellationSchema = z
+  .object({
+    publicText: z.string().nullable(),
+    replacement: z
+      .object({
+        slug: z.string(),
+        title: z.string(),
+        startsAt: z.iso.datetime({ offset: true }),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type PublicEventCancellation = z.infer<
+  typeof PublicEventCancellationSchema
+>;
+
+/**
  * The public event-page projection lives in its own module for the same reason
  * `public-listing.schema.ts` does: it composes an EVENT contract with the
  * RECORDINGS contract, and `recordings.schema.ts` already imports the event
@@ -139,6 +163,12 @@ export const EventPageViewBaseSchema = z.object({
   partners: z.array(PublicPartnerSchema),
   programPdfUrl: z.string().optional(),
   state: PublicEventStateSchema,
+  /**
+   * 004 EARS-20 (#4434) — non-null exactly when `state` is `cancelled`; every
+   * other state carries `null` (never omitted, so a consumer cannot mistake «not
+   * cancelled» for «this read does not know»).
+   */
+  cancellation: PublicEventCancellationSchema.nullable(),
   /**
    * 014 EARS-4 (#1341) — the SOURCE-FREE recording projection of 014-design §4,
    * carried by this one public read for every publicly reachable state. It is

@@ -880,7 +880,18 @@ export const PUBLIC_EVENT_STATES = [
   "hidden",
   "in_archive",
 ] as const;
-export const PublicEventStateSchema = z.enum(PUBLIC_EVENT_STATES);
+/**
+ * The `state` a `PublicEventPage` body carries: the reachable
+ * {@link PUBLIC_EVENT_STATES} plus `cancelled` (004 EARS-20, #4434). `cancelled`
+ * is NOT in the state-only allow-list above, because the state alone does not
+ * decide it: only an event cancelled from `published` has a public page — one
+ * cancelled from `draft` is not-found exactly as a draft is. The page gate is
+ * {@link isPublicEventPageReachable}.
+ */
+export const PublicEventStateSchema = z.enum([
+  ...PUBLIC_EVENT_STATES,
+  "cancelled",
+]);
 export type PublicEventState = z.infer<typeof PublicEventStateSchema>;
 
 /**
@@ -900,6 +911,61 @@ export function isPubliclyReachable(state: EventLifecycleState): boolean {
   return (PUBLIC_EVENT_STATES as readonly EventLifecycleState[]).includes(
     state,
   );
+}
+
+/**
+ * 004 EARS-20 + EARS-21 — the ONE test of a cancelled event that stays public:
+ * cancelled from `published` (it was announced; its link and its slot
+ * circulate). Such an event keeps its public page (EARS-20) and its listing
+ * slot (EARS-21); one cancelled from `draft` was never announced and is on no
+ * public surface. Every in-memory public-visibility check reads this predicate;
+ * the SQL reads use its fragment twin `LISTED_CANCELLED` of
+ * `apps/api/src/events/listed-cancelled.ts`.
+ */
+export function isPublicCancelled(event: {
+  state: string;
+  cancelledFrom: string | null;
+}): boolean {
+  return (
+    event.state === LISTED_CANCELLED_STATE &&
+    event.cancelledFrom === ("published" satisfies CancelledFrom)
+  );
+}
+
+/**
+ * 004 EARS-20 (#4434) — the event-page gate over a whole event row: a
+ * `cancelled` event answers by the state it left (007 EARS-17) — it has a
+ * public page exactly when {@link isPublicCancelled}; one cancelled from
+ * `draft` is not-found, indistinguishable from a non-existent event (EARS-6).
+ * Every other state defers to {@link isPubliclyReachable}.
+ */
+export function isPublicEventPageReachable(event: {
+  state: EventLifecycleState;
+  cancelledFrom: CancelledFrom | null;
+}): boolean {
+  if (event.state === LISTED_CANCELLED_STATE) return isPublicCancelled(event);
+  return isPubliclyReachable(event.state);
+}
+
+/**
+ * 007 EARS-23 — the states in which a cancelled page names its replacement:
+ * only `published`, `live` or `ended`. A replacement that is a draft copy,
+ * hidden, in the archive or itself cancelled is never named
+ * (`cancellation.replacement: null`).
+ */
+export const CANCELLATION_REPLACEMENT_STATES = [
+  "published",
+  "live",
+  "ended",
+] as const satisfies readonly EventLifecycleState[];
+
+/** 007 EARS-23 — `true` iff a replacement in `state` is named on the cancelled page. */
+export function isNamedCancellationReplacement(
+  state: EventLifecycleState,
+): boolean {
+  return (
+    CANCELLATION_REPLACEMENT_STATES as readonly EventLifecycleState[]
+  ).includes(state);
 }
 
 /**
@@ -1003,7 +1069,8 @@ export type UpcomingBroadcastState = z.infer<
  * cancelled from `published` keeps its slot on the date-ordered public lists
  * (the «Будущие» feed, the month grid, the project and direction lists), marked
  * «Отменено»; one cancelled from `draft` is on none. The selection is the SQL
- * fragment `LISTED_CANCELLED` of `apps/api/src/events/` — the read sets
+ * fragment `LISTED_CANCELLED` of `apps/api/src/events/` (in-memory twin:
+ * {@link isPublicCancelled}) — the read sets
  * ({@link UPCOMING_BROADCAST_STATES}, {@link MONTH_BROADCAST_STATES}) are NOT
  * widened, because a bare `cancelled` would also admit a draft-cancelled event.
  * Only the projections' `state` gains the value.

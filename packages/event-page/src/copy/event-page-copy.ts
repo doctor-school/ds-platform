@@ -18,6 +18,8 @@ export const EVENT_PAGE_COPY = {
     live: "В эфире",
     ended: "Эфир завершён",
     hidden: "Скрыто",
+    // 004 EARS-20 (#4434) — the canvas «отменено» phase hero badge.
+    cancelled: "Отменено",
   },
   recordingBadge: {
     available: "Запись доступна",

@@ -22,7 +22,7 @@ Owner principle, 2026-10-28: «не городить временные кост
 
 The page, top to bottom, follows the canvas switch defaults (#1799: «its switch defaults are the decision»; goal = variant А):
 
-1. **Split hero** — the line «Академия Doctor.School · закулисье платформы» and two cards: **«Экспертам»** («Создавайте образование вместе с нами», «Подать заявку», a line with the number of projects in production and of experts) and **«Партнёрам»** («Постройте репутацию в экспертной среде», «Как это работает», a line with the number of partners and «прозрачная модель»).
+1. **Split hero** — the line «Академия Doctor.School · закулисье платформы» and two cards: **«Экспертам»** («Поделитесь опытом — в эфире, советом, идеей или своим проектом», «Подать заявку», a line with the number of projects in production and of experts) and **«Партнёрам»** («Постройте репутацию в экспертной среде», «Как это работает», a line with the number of partners and «прозрачная модель»).
 2. **«Кто мы»** — what Doctor.School is, with the row «Миссия | Эволюционная цель».
    **[Amended 2026-12-03 ([#1799](https://github.com/doctor-school/ds-platform/issues/1799#issuecomment-7367816067))]** — right after it, **«Кто стоит за Doctor.School»**: the people of the Academy community — published experts as cards, closed by the invite «Здесь может быть ваше имя» → «Присоединиться» (US-12).
 3. **«Что мы делаем»** — the first three projects of the «Все проекты» catalog with «Все проекты →» (feature 030).

@@ -217,7 +217,7 @@ describe("029 V-3 — the Academy home composition", () => {
     const experts = hero!.querySelector('[data-hero-card="experts"]');
     expect(text(experts)).toContain("Экспертам");
     expect(text(experts!.querySelector("h1"))).toBe(
-      "Создавайте образование вместе с нами",
+      "Поделитесь опытом — в эфире, советом, идеей или своим проектом",
     );
     expect(text(experts)).toContain(
       "Участвуйте в подкасте, создайте курс или школу, выступите на конгрессе — с командой производства, как автор или соавтор проекта.",

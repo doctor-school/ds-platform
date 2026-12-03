@@ -376,6 +376,47 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(s.payload.options[0]!.durationSec).toBe(BRANCH_SEC + 5);
     });
 
+    it("024 EARS-35/36: on a published series an option switched to an expert that is not publishable — unpublished, retired or without a photo — is refused with a field error naming that expert, nothing changed", async () => {
+      const { c, step } = await seriesCourse();
+      const bad = [
+        await expert({ status: "draft" }),
+        await expert({ status: "retired" }),
+        await expert({ photo: false }),
+      ];
+      for (const e of bad) {
+        const options = keep(step);
+        options[1] = { ...options[1]!, expertId: e.id };
+        const r = await patchSeries(step, options);
+        expect(r.status, JSON.stringify(r.body)).toBe(400);
+        expect(r.body.errorCode).toBe("VALIDATION_FAILED");
+        expect(r.body.errors).toEqual([
+          { path: "payload.options.1.expertId", message: expect.stringContaining(e.name) },
+        ]);
+      }
+      const unchanged = await getStep(step.id, c.lessonId);
+      expect(unchanged.version).toBe(step.version);
+      expect(unchanged.payload.options.map((o) => o.expertId)).toEqual(step.payload.options.map((o) => o.expertId));
+    });
+
+    it("024 EARS-35/42: on a published series the choice heading, its prompt line and the intro's video source stay editable", async () => {
+      const { step } = await seriesCourse();
+      let s = ok(
+        await admin<SeriesStep & Problem>(h, "PATCH", `/steps/${step.id}`, {
+          payload: {
+            payload: {
+              intro: { partId: step.payload.intro.partId },
+              choice: { heading: "Кто прав в этом случае?", prompt: "Два врача — две тактики" },
+              options: keep(step),
+            },
+          },
+          ifMatch: `W/"${step.version}"`,
+        }),
+      );
+      expect(s.payload.choice).toEqual({ heading: "Кто прав в этом случае?", prompt: "Два врача — две тактики" });
+      s = ok(await setSource(s, s.payload.intro.partId, INTRO_SEC + 7));
+      expect(s.payload.intro.durationSec).toBe(INTRO_SEC + 7);
+    });
+
     it("024 EARS-35: on an unpublished lesson an option a doctor holds a fact on is read as played and refused removal; an unplayed one is removed", async () => {
       const { c, step } = await seriesCourse({ options: 3 });
       const d = await doctor(h);

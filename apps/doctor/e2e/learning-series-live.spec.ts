@@ -7,6 +7,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from "@pla
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { requireLiveStandEnv } from "./support/live-stand-env";
+import { EXPERT_PORTRAIT_PNG_BASE64 } from "@ds/e2e/expert-portrait";
 
 /**
  * 024 V-19 (#4517) — EARS-37…41, EARS-25: a doctor plays an interactive series
@@ -71,9 +72,6 @@ const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const RUN = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
-const PNG_1x1 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
-
 /** The provider ids of the parts and their typed lengths (seconds). */
 const PARTS = {
   intro: { embedRef: "seriesIntro", durationSec: 20 },
@@ -113,6 +111,9 @@ async function routeProvider(context: BrowserContext) {
 async function shoot(page: Page, name: string, fullPage = true) {
   if (!SHOT_DIR) return;
   mkdirSync(SHOT_DIR, { recursive: true });
+  // An expert photo mounts with its screen (the choice opens at the intro's
+  // end): a capture taken before it arrives shows an empty slot (#4517).
+  await page.waitForFunction(() => [...document.images].every((i) => i.complete));
   await page.screenshot({ path: join(SHOT_DIR, `${name}${DARK ? "-dark" : ""}.png`), fullPage });
 }
 
@@ -230,16 +231,18 @@ async function authorCourse(browser: Browser): Promise<Course> {
         credentials: "к.м.н.",
         affiliation: "ГКБ № 1",
         bio: "Травматолог-ортопед, спортивная травма.",
-      }, null, PNG_1x1),
+      }, null, EXPERT_PORTRAIT_PNG_BASE64),
       `expert ${familyName}`,
     );
     await ok(api(page, "POST", `${A}/experts/${e.json.id}/publish`, undefined, e.etag), `expert ${familyName} publish`);
     return { id: e.json.id as string, name: `${familyName} ${givenName} ${patronymic}` };
   };
-  const a = await person(`Кривов${RUN}`, "Михаил", "Маркович");
-  const b = await person(`Гаев${RUN}`, "Тимур", "Георгиевич");
+  // The visible names stay realistic; the run's uniqueness lives in the slugs
+  // and the doctor's email (the registry allocates each expert its own slug).
+  const a = await person("Кривов", "Михаил", "Маркович");
+  const b = await person("Гаев", "Тимур", "Георгиевич");
   const project = await ok(
-    api(page, "POST", `${A}/projects`, { title: `Школа ортопедии ${RUN}`, stage: "running", defaultAudience: "doctors" }),
+    api(page, "POST", `${A}/projects`, { title: "Школа ортопедии", stage: "running", defaultAudience: "doctors" }),
     "project",
   );
   const projectId = project.json.id as string;
@@ -249,13 +252,13 @@ async function authorCourse(browser: Browser): Promise<Course> {
       leadExpertId: a.id,
       projectId,
       slug: `school-series-${RUN}`,
-      title: `Школа ортопедии ${RUN}`,
+      title: "Школа ортопедии",
     }),
     "school",
   );
   const slug = `series-${RUN}`;
   const course = await ok(
-    api(page, "POST", `${A}/learning/courses`, { schoolId: school.json.id, projectId, slug, title: `Ортопедия ${RUN}` }),
+    api(page, "POST", `${A}/learning/courses`, { schoolId: school.json.id, projectId, slug, title: "Спортивная травма колена" }),
     "course",
   );
   const courseId = course.json.id as string;
@@ -356,19 +359,50 @@ test.describe("024 V-19 — the interactive series on the doctor storefront", ()
     await expect(choice).toBeVisible({ timeout: 30_000 });
     await expect(frame).toBeVisible();
     await expect(choice.getByText(SERIES.prompt)).toBeVisible();
-    await expect(choice.getByRole("img", { name: c.names[0] })).toBeVisible();
+    // Every option card shows its expert's registry photo, loaded — not an empty slot.
+    for (const name of c.names) {
+      const img = choice.getByRole("img", { name });
+      await expect(img).toBeVisible();
+      await expect
+        .poll(() => img.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0))
+        .toBe(true);
+    }
     await expect(page.getByText(/Пропустить/)).toHaveCount(0);
     await evidence(page, "series-choice");
 
-    // Pick «Стандартный подход»; leave half-way once a position past 10 s is stored.
+    // EARS-37 reject path — the API cannot take the pick (one network failure):
+    // the choice stays open with the error and no branch plays; picked again,
+    // the same event goes out and the branch starts.
+    const pickName = `Выбрать мнение: ${c.names[0]}, стандартный подход`;
+    const pickIds: string[] = [];
+    let dropPick = true;
+    await page.route("**/v1/me/learning/facts", async (route) => {
+      const body = route.request().postDataJSON() as { kind?: string; eventId?: string } | null;
+      if (body?.kind === "branch-chosen") {
+        pickIds.push(body.eventId ?? "");
+        if (dropPick) {
+          dropPick = false;
+          return route.abort("failed");
+        }
+      }
+      return route.continue();
+    });
+    await choice.getByRole("button", { name: pickName }).click();
+    await expect(choice.getByText("Не получилось. Попробуйте ещё раз.")).toBeVisible();
+    await expect(region.getByText("Мнение 1 из 2")).toHaveCount(0);
+
+    // Pick «Стандартный подход» again; leave half-way once a position past 10 s is stored.
     const stored = page.waitForResponse(
       async (r) =>
         r.url().endsWith("/v1/me/learning/facts") &&
         r.request().postDataJSON()?.kind === "position" &&
         ((await r.json().catch(() => null))?.progress?.positionSec ?? 0) >= 10,
     );
-    await choice.getByRole("button", { name: `Выбрать мнение: ${c.names[0]}, стандартный подход` }).click();
+    await choice.getByRole("button", { name: pickName }).click();
     await expect(region.getByText("Мнение 1 из 2")).toBeVisible();
+    expect(pickIds).toHaveLength(2);
+    expect(pickIds[1]).toBe(pickIds[0]);
+    await page.unroute("**/v1/me/learning/facts");
     const positionSec = ((await (await stored).json()) as { progress: { positionSec: number } }).progress.positionSec;
     expect(positionSec).toBeLessThan(PARTS.a.durationSec);
     await page.getByRole("link", { name: /^(Дальше|К пути курса)$/ }).click();

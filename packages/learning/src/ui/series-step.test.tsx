@@ -172,6 +172,74 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     ]);
   });
 
+  it("024 EARS-37: a pick the server cannot record keeps the choice open with an error, plays nothing and sends no branch position; picked again it goes out under the same event id and the branch plays", async () => {
+    let failing = false;
+    const fetch = stubFetch({
+      [FACTS]: () => {
+        if (failing) throw new TypeError("network down");
+        return { outcome: "recorded", changed: [], progress: null };
+      },
+    });
+    renderSeries(seriesStep());
+    fireEvent.click(screen.getByRole("button", { name: "Смотреть серию" }));
+    tick(130);
+    const choice = await screen.findByRole("group", { name: "Кто прав?" });
+    failing = true;
+    const pickB = () =>
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "Кто прав?" })).getByRole("button", {
+          name: "Выбрать мнение: Гаев Тимур Георгиевич, регенеративный подход",
+        }),
+      );
+    pickB();
+    expect(await within(choice).findByText("Не получилось. Попробуйте ещё раз.")).toBeTruthy();
+    // the branch never starts on an unrecorded pick
+    expect(screen.queryByText("Мнение 2 из 2")).toBeNull();
+    expect(screen.getByRole("group", { name: "Кто прав?" })).toBeTruthy();
+    failing = false;
+    pickB();
+    await waitFor(() =>
+      expect(within(screen.getByRole("region", { name: "Видео серии" })).getByText("Мнение 2 из 2")).toBeTruthy(),
+    );
+    expect(screen.queryByText("Не получилось. Попробуйте ещё раз.")).toBeNull();
+    const picks = (bodiesOf(fetch, FACTS) as (Fact & { eventId: string })[]).filter((f) => f.kind === "branch-chosen");
+    expect(picks).toHaveLength(2);
+    expect(picks[1]!.eventId).toBe(picks[0]!.eventId);
+  });
+
+  it("024 EARS-37: a pick refused by a transient failure is retried on its own after the backoff, under the same event id, and the branch then plays", async () => {
+    let failing = true;
+    const fetch = stubFetch({
+      [FACTS]: () => {
+        if (failing) throw new TypeError("network down");
+        return { outcome: "duplicate", changed: [], progress: null };
+      },
+    });
+    renderSeries(
+      seriesStep(seriesBody({ options: [option("a", { chosen: true, watchedPercent: 100, positionSec: 360 }), option("b")], firstChosenPartId: PART.a })),
+    );
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Посмотреть другое мнение" }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText("Не получилось. Попробуйте ещё раз.")).toBeTruthy();
+      expect(screen.queryByText("Мнение 2 из 2")).toBeNull();
+      failing = false;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(within(screen.getByRole("region", { name: "Видео серии" })).getByText("Мнение 2 из 2")).toBeTruthy();
+      const picks = (bodiesOf(fetch, FACTS) as (Fact & { eventId: string })[]).filter((f) => f.kind === "branch-chosen");
+      expect(picks).toHaveLength(2);
+      expect(picks[1]!.eventId).toBe(picks[0]!.eventId);
+      expect(picks[0]!.data.partId).toBe(PART.b);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("024 EARS-39: a branch watched to its end shows the closing screen — «Шаг засчитан», the branch «Просмотрено» and «Посмотреть другое мнение», which plays the other", async () => {
     const done = seriesStep(
       seriesBody({

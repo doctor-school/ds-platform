@@ -2614,7 +2614,8 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       const lines = staged.split("\n").filter((l) => l.startsWith(`${n}=`));
       assert.deepEqual(lines, [`${n}=${v}`], n);
     }
-    assert.equal(readFileSync(composeStaged(), "utf8"), OLD_COMPOSE, "the compose .env is untouched");
+    assert.ok(!existsSync(composeStaged()), "the compose .env is not touched");
+    assert.equal(readFileSync(composeEnv(), "utf8"), OLD_COMPOSE);
     assert.match(log("ds-release"), new RegExp(`ds-release-called release prod ${SHA} api-secret \\S+\n$`));
   });
 

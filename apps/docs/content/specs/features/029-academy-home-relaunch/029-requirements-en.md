@@ -7,7 +7,7 @@ surface: user-facing
 storefronts: academy-only
 storefronts_reason: "The Academy home at / of apps/portal only; the doctor storefront home is feature 017, which mounts the same 019 nearest-events block (#1485)."
 tracker: https://github.com/doctor-school/ds-platform/issues/1799
-issues: [4242, 4243, 4244]
+issues: [4242, 4243, 4244, 4512, 4513]
 prior_decisions:
   - "ADR-0016 §2, §4, §8 — the Academy is the backstage for experts and partners; the project is the single container; the home is an `academy` surface"
   - "ADR-0015 — two storefronts from one code; the doctor storefront home (017) is untouched"
@@ -131,10 +131,10 @@ lang: en
 
 The home ships as one delivery slice, together with 034 slice 1; packages and dependencies: [`029-design.md`](./029-design.md) «Delivery slices». Each Issue is a sub-issue of #1799.
 
-| EARS                                         | Issue  | Work package                                                                                                                                                                                                    |
-| -------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| EARS-4; V-1                                  | #4242  | **Expert count read** — `GET /v1/public/experts/count` over the 012 registry                                                                                                                                    |
-| EARS-1…EARS-3, EARS-5…EARS-9; V-2, V-3       | #4243  | **Home composition** — hero with count lines, «Кто мы», mounted blocks, expert entries to `/apply`, partner entries to `/investors`, retirement of the 013 fixture sections and of the interim partnership form |
-| EARS-11; V-4…V-8                             | #4244  | **Home browser journeys** — Academy and doctor-host journeys, narrow screens and axe                                                                                                                            |
-| EARS-16; V-9                                 | #TBD-A | **Public experts list read** — `GET /v1/public/experts` with `firstProject` over the 012 registry (delta 2026-12-03)                                                                                            |
-| EARS-1 (amended), EARS-12…EARS-15; V-10…V-12 | #TBD-B | **Experts block** — «Кто стоит за Doctor.School» after «Кто мы», the shared expert card unit, the grid, the invite cell and the states, with its browser journey (delta 2026-12-03)                             |
+| EARS                                         | Issue | Work package                                                                                                                                                                                                    |
+| -------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| EARS-4; V-1                                  | #4242 | **Expert count read** — `GET /v1/public/experts/count` over the 012 registry                                                                                                                                    |
+| EARS-1…EARS-3, EARS-5…EARS-9; V-2, V-3       | #4243 | **Home composition** — hero with count lines, «Кто мы», mounted blocks, expert entries to `/apply`, partner entries to `/investors`, retirement of the 013 fixture sections and of the interim partnership form |
+| EARS-11; V-4…V-8                             | #4244 | **Home browser journeys** — Academy and doctor-host journeys, narrow screens and axe                                                                                                                            |
+| EARS-16; V-9                                 | #4512 | **Public experts list read** — `GET /v1/public/experts` with `firstProject` over the 012 registry (delta 2026-12-03)                                                                                            |
+| EARS-1 (amended), EARS-12…EARS-15; V-10…V-12 | #4513 | **Experts block** — «Кто стоит за Doctor.School» after «Кто мы», the shared expert card unit, the grid, the invite cell and the states, with its browser journey (delta 2026-12-03)                             |

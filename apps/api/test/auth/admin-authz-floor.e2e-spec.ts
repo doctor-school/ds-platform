@@ -1336,6 +1336,12 @@ const FLOOR_ROUTES: {
         "/v1/admin/learning/steps/:id/source",
         `/v1/admin/learning/steps/${ABSENT_ID}/source`,
       ],
+      // 024 EARS-35 (#4517) — an interactive series part's 006 source.
+      [
+        "PUT",
+        "/v1/admin/learning/steps/:id/parts/:partId/source",
+        `/v1/admin/learning/steps/${ABSENT_ID}/parts/${ABSENT_ID}/source`,
+      ],
       [
         "PUT",
         "/v1/admin/learning/steps/:id/media",

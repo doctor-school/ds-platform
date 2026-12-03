@@ -212,6 +212,50 @@ export function activeRunTargets(runs, workflow) {
   });
 }
 
+/**
+ * The SHAs to treat as targets of the queued or in-progress `stage.yml` runs. A
+ * run's title names its target (`activeRunTargets`); its `head_sha` is kept as well.
+ * A `Stage main` run (`workflow_run`) takes `head_sha` from the `main` tip when it is
+ * created, not from the triggering Runtime images run — the two differ on most runs —
+ * so the target is the head or one of its first-parent ancestors. A run whose title
+ * names no SHA (a run GitHub created but never started evaluates no `run-name`, #4508)
+ * therefore keeps its head and every older `main` commit, and the prune goes on:
+ * waiting for it to complete would wait forever. Only a run with neither a title SHA
+ * nor a `head_sha` on `main` leaves its target unknown and refuses the run.
+ * `deploy-prod` gets no such fallback: its target is a dispatch input that may lie
+ * anywhere in history, unrelated to the ref it ran on.
+ *
+ * @param {{id: number, title?: string, url?: string, head_sha?: string}[]} runs
+ * @param {string[]} mainHistory first-parent `main` commits, newest first
+ * @returns {string[]}
+ */
+export function activeStageRunTargets(runs, mainHistory) {
+  const workflow = "Stage main";
+  if (!Array.isArray(runs))
+    throw new RetentionError(
+      `queued or running ${workflow} runs not listed — refusing to delete anything`,
+    );
+  assertShaList(mainHistory, "main history");
+  const out = [];
+  for (const run of runs) {
+    const head = String(run?.head_sha ?? "");
+    const headOk = FULL_SHA_RE.test(head);
+    const m = String(run?.title ?? "").match(/ ([0-9a-f]{40})$/);
+    if (m) {
+      out.push(m[1]);
+      if (headOk && head !== m[1]) out.push(head);
+      continue;
+    }
+    const at = headOk ? mainHistory.indexOf(head) : -1;
+    if (at < 0)
+      throw new RetentionError(
+        `${workflow} run ${run?.url ?? run?.id ?? "?"} is queued or running, but neither its title ${JSON.stringify(run?.title ?? null)} nor its head_sha ${JSON.stringify(run?.head_sha ?? null)} names a target on main — refusing to delete anything until it completes`,
+      );
+    out.push(...mainHistory.slice(at));
+  }
+  return out;
+}
+
 const FULL_SHA_RE = /^[0-9a-f]{40}$/;
 const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
 const RELEASE_TAG_RE = /^release-(\d{4})\.(\d{2})\.(\d{2})-(\d+)$/;
@@ -309,7 +353,7 @@ function assertTagListing(tags, repos) {
  * @param {object} input.stageSuite the `findGreenStageSuite` result over
  *   `mainHistory`
  * @param {string[]} input.activeStageShas targets of the queued or running Stage
- *   main runs (`activeRunTargets`)
+ *   main runs (`activeStageRunTargets`)
  * @param {string[]} input.deployTargets targets of the queued or running
  *   `deploy-prod.yml` runs (`activeRunTargets`)
  */

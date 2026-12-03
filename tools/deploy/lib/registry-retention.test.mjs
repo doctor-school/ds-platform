@@ -11,6 +11,7 @@ import {
   STAGE_SUITE_WALK_DEPTH,
   TIMEWEB_REGISTRY_ID,
   activeRunTargets,
+  activeStageRunTargets,
   assessRegistryDisk,
   findGreenStageSuite,
   readRegistryDisk,
@@ -764,6 +765,71 @@ test("fail closed: an active run whose target SHA cannot be determined deletes n
       () => activeRunTargets(runs, "deploy-prod"),
       (error) =>
         error instanceof RetentionError && /deploy-prod/.test(error.message),
+    );
+  }
+});
+
+test("activeStageRunTargets reads a Stage main run's target from its title, and keeps its head_sha too (#4508)", () => {
+  const history = Array.from({ length: 20 }, (_, i) => sha(20 - i));
+  assert.deepEqual(
+    activeStageRunTargets(
+      [
+        { id: 1, title: `Stage main ${sha(16)}` },
+        { id: 2, title: `Stage main ${sha(17)}`, head_sha: sha(19) },
+        { id: 3, title: `Stage pr-12 ${sha(18)}`, head_sha: sha(18) },
+      ],
+      history,
+    ),
+    [sha(16), sha(17), sha(19), sha(18)],
+  );
+  assert.deepEqual(activeStageRunTargets([], history), []);
+});
+
+test("a Stage main run whose title names no SHA protects its head_sha and every older main commit — the prune proceeds (#4508)", () => {
+  const history = Array.from({ length: 20 }, (_, i) => sha(20 - i));
+  // a GitHub-side ghost run: queued forever, `run-name` never evaluated
+  const ghost = { id: 45651862266, title: "Stage main", head_sha: sha(15) };
+  const targets = activeStageRunTargets([ghost], history);
+  assert.deepEqual(targets, history.slice(history.indexOf(sha(15))));
+  const plan = planRetention(
+    baseInput({
+      stageSuite: {
+        greenSha: sha(10),
+        walked: 11,
+        ahead: [
+          { sha: sha(17), state: null },
+          { sha: sha(16), state: null },
+          { sha: sha(15), state: null },
+          { sha: sha(14), state: null },
+        ],
+      },
+      activeStageShas: targets,
+    }),
+  );
+  // the run's target is unknown but is its head or an ancestor: all of them are kept
+  assert.deepEqual(plan.inFlightShas, [sha(15), sha(14)]);
+  const api = plan.repos.find((r) => r.repo === "api");
+  const deleted = api.delete.flatMap((d) => d.tags);
+  assert.ok(
+    deleted.includes(sha(16)) && deleted.includes(sha(17)),
+    "a commit newer than the run's head is not its target",
+  );
+  assert.ok(!deleted.includes(sha(15)) && !deleted.includes(sha(14)));
+});
+
+test("fail closed: a Stage main run with neither a title SHA nor a main head_sha deletes nothing (#4508)", () => {
+  const history = Array.from({ length: 20 }, (_, i) => sha(20 - i));
+  for (const runs of [
+    [{ id: 7, title: "Stage main" }],
+    [{ id: 7, title: "Stage main", head_sha: `${sha(17)}x` }],
+    [{ id: 7, title: "Stage main", head_sha: sha(99) }],
+    [{ id: 7 }],
+    "not a list",
+  ]) {
+    assert.throws(
+      () => activeStageRunTargets(runs, history),
+      (error) =>
+        error instanceof RetentionError && /Stage main/.test(error.message),
     );
   }
 });

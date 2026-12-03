@@ -440,6 +440,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         payload: edit.body,
       });
       expect(patch.statusCode).toBe(409);
+      // 007 EARS-18 (#4428) — the refusal names the state the event is in.
+      expect(patch.json<{ message: string; state: string }>()).toMatchObject({
+        message: "event is cancelled — editing is refused",
+        state: "cancelled",
+      });
 
       // ConfigureStream.
       const stream = await app.inject({

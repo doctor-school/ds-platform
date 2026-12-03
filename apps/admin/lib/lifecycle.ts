@@ -1,4 +1,10 @@
-import type { EventLifecycleState, EventOrigin } from "@ds/schemas";
+import {
+  EVENT_CANCELLATION_REASONS,
+  type CancelledFrom,
+  type EventCancellationReason,
+  type EventLifecycleState,
+  type EventOrigin,
+} from "@ds/schemas";
 import type { TaxonomyHttpError } from "@/providers/data-provider";
 import { taxonomyErrorKey } from "./taxonomy-errors";
 
@@ -13,6 +19,16 @@ import { taxonomyErrorKey } from "./taxonomy-errors";
  * it invents no transition the schema does not permit.
  */
 
+/**
+ * 007 EARS-17/18 — the `CancelEvent` request body as sent on the wire (the
+ * schema's INPUT shape: `publicText` omitted when there is none; the server's
+ * `CancelEventRequestSchema` trims and validates it).
+ */
+export interface CancelCommandBody {
+  readonly reason: EventCancellationReason;
+  readonly publicText?: string;
+}
+
 /** The named transition command a legal `(from, to)` edge fires (design §5, §7). */
 export interface LifecycleAction {
   /** The origin `EventLifecycleState` this action is offered from. */
@@ -24,11 +40,23 @@ export interface LifecycleAction {
    * design §3.1 for the two `*-legacy` commands of the second machine).
    */
   readonly command:
-    "publish" | "open" | "close" | "hide" | "archive-legacy" | "hide-legacy";
+    | "publish"
+    | "open"
+    | "close"
+    | "hide"
+    | "cancel"
+    | "archive-legacy"
+    | "hide-legacy";
   /** The message-catalog key (under `events.action.*`) for the button label. */
   readonly labelKey: string;
   /** A stable test id / data attribute so the e2e can address the button. */
   readonly testId: string;
+  /**
+   * The bar button's `@ds/design-system` variant: the forward step is the
+   * primary `default`; cancel is a destructive branch, so it stands beside it as
+   * the secondary `outline` (007-design §Admin UI).
+   */
+  readonly variant: "default" | "outline";
 }
 
 /**
@@ -65,6 +93,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "publish",
     labelKey: "events.action.publish",
     testId: "action-publish",
+    variant: "default",
   },
   {
     from: "published",
@@ -72,6 +101,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "open",
     labelKey: "events.action.open",
     testId: "action-open",
+    variant: "default",
   },
   {
     from: "live",
@@ -79,6 +109,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "close",
     labelKey: "events.action.close",
     testId: "action-close",
+    variant: "default",
   },
   {
     from: "ended",
@@ -86,6 +117,28 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "hide",
     labelKey: "events.action.hide",
     testId: "action-hide",
+    variant: "default",
+  },
+  // ── 007 EARS-17/18: the two cancel edges into the terminal `cancelled` ─────
+  // Branches off the main line, never a step of it: {@link lifecycleSteps}
+  // walks the main line without them and draws «Отменено» only for an event
+  // that is cancelled. Listed after the forward rows; the bar's order is the
+  // server's `validTransitions` order, which lists the forward edge first.
+  {
+    from: "draft",
+    to: "cancelled",
+    command: "cancel",
+    labelKey: "events.action.cancel",
+    testId: "action-cancel",
+    variant: "outline",
+  },
+  {
+    from: "published",
+    to: "cancelled",
+    command: "cancel",
+    labelKey: "events.action.cancel",
+    testId: "action-cancel",
+    variant: "outline",
   },
   // ── 014 EARS-25: the legacy (off-platform) эфир machine ────────────────────
   {
@@ -94,6 +147,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "archive-legacy",
     labelKey: "events.action.archiveLegacy",
     testId: "action-archive-legacy",
+    variant: "default",
   },
   {
     from: "in_archive",
@@ -101,6 +155,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "hide-legacy",
     labelKey: "events.action.hideLegacy",
     testId: "action-hide-legacy",
+    variant: "default",
   },
 ];
 
@@ -121,21 +176,30 @@ export function actionsFor(
   state: EventLifecycleState,
   validTransitions: readonly EventLifecycleState[],
   /**
-   * 049 EARS-8 — `legacy: false` withholds the legacy machine's commands
-   * («Архивировать» / «Скрыть» of an архивный эфир): a broadcast director is
-   * not admitted to them, so its bar never offers them.
+   * 049 EARS-8 — `legacy: false` withholds the platform-administrator-only
+   * commands: the legacy machine's («Архивировать» / «Скрыть» of an архивный
+   * эфир) and 007 EARS-18's `CancelEvent` — a broadcast director is not
+   * admitted to them (049 EARS-7 «Director reach»), so its bar never offers them.
    */
   opts: { legacy?: boolean } = {},
 ): LifecycleAction[] {
   return validTransitions
     .map((to) => ACTIONS.find((a) => a.from === state && a.to === to))
     .filter((a): a is LifecycleAction => a !== undefined)
-    .filter((a) => opts.legacy !== false || !LEGACY_COMMANDS.has(a.command));
+    .filter(
+      (a) => opts.legacy !== false || !ADMIN_ONLY_COMMANDS.has(a.command),
+    );
 }
 
 const LEGACY_COMMANDS: ReadonlySet<LifecycleAction["command"]> = new Set([
   "archive-legacy",
   "hide-legacy",
+]);
+
+/** The commands whose route admits `platform_admin` only (049 EARS-7). */
+const ADMIN_ONLY_COMMANDS: ReadonlySet<LifecycleAction["command"]> = new Set([
+  ...LEGACY_COMMANDS,
+  "cancel",
 ]);
 
 /**
@@ -159,18 +223,48 @@ export function lifecycleCommandRequest(
   // to the full DTO.
   detail: { readonly id: string; readonly version: number },
   command: LifecycleAction["command"],
+  /** 007 EARS-17/18 — the `CancelEvent` body; every other command has none. */
+  body?: CancelCommandBody,
 ): {
   url: string;
   method: "post";
-  values: Record<string, never>;
+  values: CancelCommandBody | Record<string, never>;
   meta: { version: number };
 } {
   return {
     url: `/v1/admin/events/${detail.id}/${command}`,
     method: "post",
-    values: {},
+    values: body ?? {},
     meta: { version: detail.version },
   };
+}
+
+/**
+ * 007 EARS-18 — the cancel confirm is enabled only once a category of the
+ * closed set is picked (the select starts on an empty placeholder).
+ */
+export function cancelConfirmReady(
+  reason: string,
+): reason is EventCancellationReason {
+  return (EVENT_CANCELLATION_REASONS as readonly string[]).includes(reason);
+}
+
+/**
+ * 007 EARS-17/18 — the `CancelEvent` body from the confirm's two fields: the
+ * category, and the public text trimmed with a blank one omitted (the server
+ * reads a blank text as none too; omitting it keeps the request honest).
+ */
+export function cancelRequestBody(
+  reason: EventCancellationReason,
+  publicText: string,
+): CancelCommandBody {
+  const text = publicText.trim();
+  return text ? { reason, publicText: text } : { reason };
+}
+
+/** The message-catalog key of a cancellation reason category's RU label. */
+export function cancellationReasonKey(reason: EventCancellationReason): string {
+  return `events.cancellation.reason.${reason}`;
 }
 
 /** What the action bar does with one refused lifecycle command. */
@@ -317,6 +411,11 @@ const MACHINE_START: Record<EventOrigin, EventLifecycleState> = {
   legacy: "hidden",
 };
 
+/** Whether the action is a cancel edge — a branch, never the main line (EARS-18). */
+function isCancel(action: LifecycleAction): boolean {
+  return action.command === "cancel";
+}
+
 function machineActions(origin: EventOrigin): LifecycleAction[] {
   return ACTIONS.filter(
     (a) => LEGACY_COMMANDS.has(a.command) === (origin === "legacy"),
@@ -338,12 +437,27 @@ function isReversible(origin: EventOrigin, action: LifecycleAction): boolean {
  * draft → published → live → ended → hidden, the legacy one hidden ⇄ in_archive.
  * A machine whose every edge has its opposite is drawn as a two-way `pair`.
  */
-export function lifecycleSteps(origin: EventOrigin): LifecycleGraph {
+export function lifecycleSteps(
+  origin: EventOrigin,
+  /**
+   * 007 EARS-18 — the state a cancelled event left (`EventAdminDetail
+   * .cancellation.from`), or `null` / absent for an event that is not
+   * cancelled. A cancelled event's graph is the main line up to that state,
+   * then «Отменено» (the cancel edge the event took), and nothing after it.
+   */
+  cancelledFrom?: CancelledFrom | null,
+): LifecycleGraph {
   const edges = machineActions(origin);
+  const mainLine = edges.filter((a) => !isCancel(a));
   const order: EventLifecycleState[] = [MACHINE_START[origin]];
   for (;;) {
     const last = order[order.length - 1]!;
-    const next = edges.find((a) => a.from === last && !order.includes(a.to));
+    if (cancelledFrom && last === cancelledFrom) {
+      const cancel = edges.find((a) => isCancel(a) && a.from === last);
+      if (cancel) order.push(cancel.to);
+      break;
+    }
+    const next = mainLine.find((a) => a.from === last && !order.includes(a.to));
     if (!next) break;
     order.push(next.to);
   }
@@ -376,6 +490,11 @@ export interface TransitionConfirmation {
   readonly afterKey: string;
   /** A one-way edge adds «Вернуть предыдущий статус будет нельзя.». */
   readonly oneWay: boolean;
+  /**
+   * 007 EARS-18 — the cancel confirm also holds the required reason-category
+   * select and the optional public-text field.
+   */
+  readonly cancellation: boolean;
 }
 
 /**
@@ -393,5 +512,6 @@ export function transitionConfirmation(
     toKey: stateLabelKey(action.to),
     afterKey: lifecycleHintKey(origin, action.to),
     oneWay: !isReversible(origin, action),
+    cancellation: isCancel(action),
   };
 }

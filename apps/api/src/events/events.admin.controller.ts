@@ -441,7 +441,7 @@ export class EventsAdminController {
       }
       if (err instanceof EventNotEditableError) {
         throw new ConflictException({
-          message: "event is hidden — editing is refused",
+          message: `event is ${err.state} — editing is refused`,
           state: err.state,
         });
       }

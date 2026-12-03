@@ -15,6 +15,9 @@ import {
   lifecycleSteps,
   lifecycleHintKey,
   transitionConfirmation,
+  cancelConfirmReady,
+  cancelRequestBody,
+  cancellationReasonKey,
 } from "./lifecycle";
 
 /**
@@ -33,16 +36,18 @@ import {
  */
 describe("007 EARS-7 admin lifecycle action derivation", () => {
   it("EARS-7: maps each legal forward edge to its named command in state order", () => {
+    // 007 EARS-18 — «Отменить мероприятие» stands beside the forward action of
+    // a draft / published event (the server lists the forward edge first).
     expect(
       actionsFor("draft", validTransitions("draft", "platform")).map(
         (a) => a.command,
       ),
-    ).toEqual(["publish"]);
+    ).toEqual(["publish", "cancel"]);
     expect(
       actionsFor("published", validTransitions("published", "platform")).map(
         (a) => a.command,
       ),
-    ).toEqual(["open"]);
+    ).toEqual(["open", "cancel"]);
     expect(
       actionsFor("live", validTransitions("live", "platform")).map(
         (a) => a.command,
@@ -72,13 +77,9 @@ describe("007 EARS-7 admin lifecycle action derivation", () => {
     for (const from of states) {
       const legal = validTransitions(from, "platform");
       const offered = actionsFor(from, legal).map((a) => a.to);
-      // The forward offer is exactly the server's legal set — no extra, no
-      // missing — except 007 EARS-17's `cancelled`, which is never a forward
-      // edge of this table: it needs a reason category, so it runs through its
-      // own `CancelEvent` control (EARS-18), not a bar action.
-      expect(offered.slice().sort()).toEqual(
-        legal.filter((to) => to !== "cancelled").sort(),
-      );
+      // The offer is exactly the server's legal set — no extra, no missing —
+      // `cancelled` included since 007 EARS-18 put its `CancelEvent` on the bar.
+      expect(offered.slice().sort()).toEqual(legal.slice().sort());
     }
   });
 
@@ -406,9 +407,11 @@ describe("049 EARS-8 lifecycle actions offered to a broadcast director", () => {
           legacy: false,
         }).map((a) => a.command),
       ).toEqual(
-        actionsFor(state, validTransitions(state, "platform")).map(
-          (a) => a.command,
-        ),
+        actionsFor(state, validTransitions(state, "platform"))
+          .map((a) => a.command)
+          // `CancelEvent` is platform-administrator only (049 EARS-7 — not a
+          // «Director reach» row), asserted in the 007 EARS-18 block.
+          .filter((command) => command !== "cancel"),
       );
     }
     for (const state of ["hidden", "in_archive"] as const) {
@@ -499,6 +502,7 @@ describe("007 EARS-15/16 — lifecycle graph, hint and confirmation", () => {
       toKey: "events.state.live",
       afterKey: "events.lifecycle.hint.platform.live",
       oneWay: true,
+      cancellation: false,
     });
   });
 
@@ -510,5 +514,152 @@ describe("007 EARS-15/16 — lifecycle graph, hint and confirmation", () => {
       afterKey: "events.lifecycle.hint.legacy.hidden",
       oneWay: false,
     });
+  });
+});
+
+/**
+ * 007 EARS-18 (#4428) — the admin cancel action. «Отменить мероприятие» is a
+ * lifecycle-bar action beside the forward one on a `draft` / `published`
+ * `platform` event; it enters the EARS-16 inline confirm with the no-return
+ * line plus a required reason-category select and an optional public text; the
+ * graph of a cancelled event ends on «Отменено» after the state it left.
+ */
+describe("007 EARS-18 — the cancel action, its confirm and the cancelled graph", () => {
+  const ru = JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL("../messages/ru.json", import.meta.url)),
+      "utf8",
+    ),
+  ) as Record<string, unknown>;
+  const lookup = (key: string): unknown =>
+    key
+      .split(".")
+      .reduce<unknown>(
+        (node, part) =>
+          node && typeof node === "object"
+            ? (node as Record<string, unknown>)[part]
+            : undefined,
+        ru,
+      );
+
+  it("007 EARS-18: the bar offers «Отменить мероприятие» only on draft / published platform events", () => {
+    for (const state of EVENT_LIFECYCLE_STATES) {
+      for (const origin of ["platform", "legacy"] as const) {
+        const offered = actionsFor(state, validTransitions(state, origin)).some(
+          (a) => a.command === "cancel",
+        );
+        expect(offered, `${origin}/${state}`).toBe(
+          origin === "platform" && (state === "draft" || state === "published"),
+        );
+      }
+    }
+    const [, cancel] = actionsFor(
+      "draft",
+      validTransitions("draft", "platform"),
+    );
+    expect(cancel).toMatchObject({
+      command: "cancel",
+      to: "cancelled",
+      labelKey: "events.action.cancel",
+      testId: "action-cancel",
+    });
+    expect(lookup("events.action.cancel")).toBe("Отменить мероприятие");
+  });
+
+  it("007 EARS-18: «Отменить мероприятие» is the outline secondary action beside the primary forward one", () => {
+    for (const state of ["draft", "published"] as const) {
+      const [forward, cancel] = actionsFor(
+        state,
+        validTransitions(state, "platform"),
+      );
+      expect(forward, state).toMatchObject({ variant: "default" });
+      expect(cancel, state).toMatchObject({
+        command: "cancel",
+        variant: "outline",
+      });
+    }
+  });
+
+  it("007 EARS-18: a broadcast director is not offered the cancel action (CancelEvent is platform-administrator only)", () => {
+    for (const state of ["draft", "published"] as const) {
+      expect(
+        actionsFor(state, validTransitions(state, "platform"), {
+          legacy: false,
+        }).map((a) => a.command),
+      ).not.toContain("cancel");
+    }
+  });
+
+  it("007 EARS-18: the cancel confirm is one-way, names draft/published → «Отменено» and asks for the category", () => {
+    for (const state of ["draft", "published"] as const) {
+      const cancel = actionsFor(state, ["cancelled"])[0]!;
+      expect(transitionConfirmation("platform", cancel)).toEqual({
+        labelKey: "events.action.cancel",
+        fromKey: `events.state.${state}`,
+        toKey: "events.state.cancelled",
+        afterKey: "events.lifecycle.hint.platform.cancelled",
+        oneWay: true,
+        cancellation: true,
+      });
+    }
+    expect(typeof lookup("events.lifecycle.hint.platform.cancelled")).toBe(
+      "string",
+    );
+  });
+
+  it("007 EARS-18: the confirm stays disabled until a category of the closed set is picked", () => {
+    expect(cancelConfirmReady("")).toBe(false);
+    expect(cancelConfirmReady("weather")).toBe(false);
+    for (const reason of ["moved", "partner", "speaker", "other"]) {
+      expect(cancelConfirmReady(reason)).toBe(true);
+    }
+  });
+
+  it("007 EARS-18: the four categories carry the spec's RU labels", () => {
+    expect(
+      ["moved", "partner", "speaker", "other"].map((r) =>
+        lookup(cancellationReasonKey(r as "moved")),
+      ),
+    ).toEqual(["Перенос", "Решение партнёра", "Спикер", "Иное"]);
+  });
+
+  it("007 EARS-18: the cancel command posts the category and the trimmed public text, a blank text omitted", () => {
+    const detail = { id: "evt-9", version: 3 };
+    expect(
+      lifecycleCommandRequest(
+        detail,
+        "cancel",
+        cancelRequestBody("speaker", "  Спикер заболел.  "),
+      ),
+    ).toEqual({
+      url: "/v1/admin/events/evt-9/cancel",
+      method: "post",
+      values: { reason: "speaker", publicText: "Спикер заболел." },
+      meta: { version: 3 },
+    });
+    expect(cancelRequestBody("other", "   ")).toEqual({ reason: "other" });
+  });
+
+  it("007 EARS-18: a cancelled event's graph runs up to the state it left, then «Отменено» as the last step", () => {
+    expect(lifecycleSteps("platform", "draft")).toEqual({
+      variant: "linear",
+      steps: [
+        { key: "draft", labelKey: "events.state.draft" },
+        { key: "cancelled", labelKey: "events.state.cancelled" },
+      ],
+    });
+    expect(
+      lifecycleSteps("platform", "published").steps.map((s) => s.key),
+    ).toEqual(["draft", "published", "cancelled"]);
+  });
+
+  it("007 EARS-18: an event that is not cancelled keeps the main line, with no «Отменено» step", () => {
+    expect(lifecycleSteps("platform", null).steps.map((s) => s.key)).toEqual([
+      "draft",
+      "published",
+      "live",
+      "ended",
+      "hidden",
+    ]);
   });
 });

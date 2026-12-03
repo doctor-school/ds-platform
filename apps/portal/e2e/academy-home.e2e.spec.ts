@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
@@ -9,7 +9,34 @@ const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
  * readability / axe sweep, the 048 rail layout and the shell slots. The 029
  * browser journeys (V-4…V-8) land with #4244; the 013 section, portrait and
  * partnership-form checks retired with those sections (029 EARS-1, EARS-8).
+ *
+ * Two tiers run this file. The backend-free CI tier (`playwright.ci.config.ts`)
+ * has no API: the server-side public reads go to the session double
+ * (`packages/e2e/doubles/storefront-session-api.mjs`), so the 029 experts
+ * block (EARS-12…15) shows there only its FAILED state (the double drops the
+ * read) and, switched on by the spec, its EMPTY state. The live tier
+ * (`playwright.config.ts`, `E2E_PORTAL_URL` set — a dev stand or a slot's
+ * `live/academy/default`) reads the real API and the golden seed, so the
+ * present-state journey and the 390 px rule run there only (V-11 / V-12).
  */
+const LIVE_PORTAL = Boolean(process.env.E2E_PORTAL_URL);
+/** The backend-free tier's session double, which answers the experts read. */
+const SESSION_DOUBLE = `http://127.0.0.1:${process.env.STOREFRONT_SESSION_DOUBLE_PORT ?? 3218}`;
+const EXPERTS_REGION = { name: "Кто стоит за Doctor.School" } as const;
+
+async function expectNoWcagViolation(page: Page, scope: string) {
+  const results = await new AxeBuilder({ page })
+    .include(scope)
+    .withTags(WCAG_TAGS)
+    .analyze();
+  expect(
+    results.violations.map((violation) => ({
+      id: violation.id,
+      nodes: violation.nodes.flatMap((node) => node.target),
+    })),
+  ).toEqual([]);
+}
+
 test.describe("Academy home at /", () => {
   test.describe.configure({ mode: "serial" });
   test("EARS-4: the home shall remain readable at desktop and mobile in light and dark themes and pass axe", async ({
@@ -438,6 +465,95 @@ test.describe("Academy home at /", () => {
     await expect(page.getByTestId("storefront-footer")).toBeVisible();
     await expect(page.getByRole("contentinfo")).toHaveCount(1);
   });
+});
+
+/**
+ * 029 V-12 — the block's FAILED and EMPTY states on the backend-free tier,
+ * where the session double answers the server-side experts read.
+ */
+test.describe("Academy home at / — experts block without the API", () => {
+  test.describe.configure({ mode: "serial" });
+  test.skip(
+    LIVE_PORTAL,
+    "the live tier reads the real API; its present state is the live describe",
+  );
+
+  test("029 EARS-15: when the experts read fails, the home leaves the block out with no error message and renders the rest", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/");
+    await expect(page.getByRole("main")).toBeVisible();
+    const order = await page
+      .locator('[data-testid="academy-home-sections"] > [data-academy-section]')
+      .evaluateAll((sections) =>
+        sections.map((s) => s.getAttribute("data-academy-section")),
+      );
+    expect(order).toContain("who");
+    expect(order).not.toContain("experts");
+    await expect(page.getByRole("region", EXPERTS_REGION)).toHaveCount(0);
+    await expect(page.locator("[data-experts-empty]")).toHaveCount(0);
+    // No trace of the block — no heading, no error line in its place (the
+    // other blocks' own failed reads keep their own states on this tier).
+    await expect(page.getByText("Кто стоит за Doctor.School")).toHaveCount(0);
+    await expect(
+      page.locator('[data-academy-section="who"] + [data-academy-section]'),
+    ).not.toHaveAttribute("data-academy-section", "experts");
+    await expect(
+      page.getByRole("heading", { name: "Новости, блог и видео" }),
+    ).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toBeVisible();
+    await expectNoWcagViolation(page, "main");
+  });
+
+  for (const viewport of [
+    { name: "desktop", width: 1280, height: 900 },
+    { name: "phone", width: 390, height: 844 },
+  ] as const) {
+    test(`029 EARS-15: with no published experts the block shows the dashed «Сообщество Академии только собирается.» panel and «Присоединиться» opens /apply (${viewport.name})`, async ({
+      page,
+      request,
+    }) => {
+      await page.setViewportSize(viewport);
+      const on = await request.put(`${SESSION_DOUBLE}/__public-experts/empty`);
+      expect(on.ok()).toBe(true);
+      try {
+        await page.goto("/");
+        const block = page.getByRole("region", EXPERTS_REGION);
+        await expect(block).toBeVisible();
+        const empty = block.locator("[data-experts-empty]");
+        await expect(empty).toContainText(
+          "Сообщество Академии только собирается.",
+        );
+        await expect(empty).toHaveCSS("border-top-style", "dashed");
+        await expect(block.locator("[data-expert-cell]")).toHaveCount(0);
+        await expect(block.locator("[data-experts-invite]")).toHaveCount(0);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+        ).toBe(true);
+        await expectNoWcagViolation(page, '[data-academy-section="experts"]');
+        await empty.getByRole("link", { name: "Присоединиться" }).click();
+        await expect(page).toHaveURL(/\/apply$/);
+      } finally {
+        await request.delete(`${SESSION_DOUBLE}/__public-experts/empty`);
+      }
+    });
+  }
+});
+
+/**
+ * 029 V-11 / V-12 — the present state over the real EARS-16 read and the
+ * golden seed's published experts: the live tier only.
+ */
+test.describe("Academy home at / — experts block over the real API", () => {
+  test.describe.configure({ mode: "serial" });
+  test.skip(
+    !LIVE_PORTAL,
+    "requires a live Academy portal over the real API (E2E_PORTAL_URL)",
+  );
+
   test("029 EARS-12 @journey: a guest meets the people behind Doctor.School right after «Кто мы», in the read's order, and «Присоединиться» opens /apply", async ({
     page,
   }) => {
@@ -491,7 +607,9 @@ test.describe("Academy home at /", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const read = await page.request.get("/v1/public/experts?limit=7");
+    expect(read.ok()).toBe(true);
     const { data } = (await read.json()) as { data: unknown[] };
+    expect(data.length, "the golden seed publishes experts").toBeGreaterThan(0);
     const n = Math.min(data.length, 4);
     const shown = n > 1 ? n - (n % 2) : n;
 
@@ -529,15 +647,6 @@ test.describe("Academy home at /", () => {
       ),
     ).toBe(true);
 
-    const results = await new AxeBuilder({ page })
-      .include('[data-academy-section="experts"]')
-      .withTags(WCAG_TAGS)
-      .analyze();
-    expect(
-      results.violations.map((violation) => ({
-        id: violation.id,
-        nodes: violation.nodes.flatMap((node) => node.target),
-      })),
-    ).toEqual([]);
+    await expectNoWcagViolation(page, '[data-academy-section="experts"]');
   });
 });

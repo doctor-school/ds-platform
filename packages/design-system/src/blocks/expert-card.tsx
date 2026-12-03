@@ -83,7 +83,7 @@ export function ExpertCard({
       <div className="flex min-w-0 flex-1 flex-col gap-2 px-4 pt-4 pb-5">
         <p
           lang="ru"
-          className="m-0 text-lg leading-title font-extrabold tracking-tight text-balance break-words hyphens-auto text-card-foreground"
+          className="m-0 text-lead leading-title font-extrabold tracking-tight text-balance break-words hyphens-auto text-card-foreground"
         >
           {name}
         </p>

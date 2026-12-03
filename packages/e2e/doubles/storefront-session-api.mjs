@@ -3,7 +3,8 @@
 // for its auth cluster — `GET /v1/auth/session` (the principal) and
 // `GET /v1/me/profile` (the Academy chip's initials, the applicant's email) —
 // from the forwarded `__Host-ds_session` cookie: present ⇒ a signed-in doctor,
-// absent ⇒ 401; and the public specialty book `GET /v1/public/specialties`.
+// absent ⇒ 401; the public specialty book `GET /v1/public/specialties`; and,
+// on request, the empty published-experts page `GET /v1/public/experts`.
 //
 // Every other path drops the connection, exactly what the tier's absent API
 // did before this double existed (a refused connection), so a server read of
@@ -18,6 +19,9 @@ function json(res, status, body) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
 }
+
+/** Whether `GET /v1/public/experts` answers the empty page (else it fails). */
+let expertsEmpty = false;
 
 createServer((req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
@@ -44,12 +48,41 @@ createServer((req, res) => {
   // (033 EARS-4); three entries plus the book's own «Другое» row.
   if (url.pathname === "/v1/public/specialties") {
     const entries = [
-      ["00000000-0000-4000-8000-000000000101", "cardiology", "Кардиология", false],
-      ["00000000-0000-4000-8000-000000000102", "neurology", "Неврология", false],
-      ["00000000-0000-4000-8000-000000000103", "pediatrics", "Педиатрия", false],
+      [
+        "00000000-0000-4000-8000-000000000101",
+        "cardiology",
+        "Кардиология",
+        false,
+      ],
+      [
+        "00000000-0000-4000-8000-000000000102",
+        "neurology",
+        "Неврология",
+        false,
+      ],
+      [
+        "00000000-0000-4000-8000-000000000103",
+        "pediatrics",
+        "Педиатрия",
+        false,
+      ],
       ["00000000-0000-4000-8000-000000000199", "other", "Другое", true],
     ].map(([id, code, name, isOther]) => ({ id, code, name, isOther }));
     return json(res, 200, { entries, total: entries.length });
+  }
+  // 029 EARS-15 — the published-experts read the Academy home makes server-side
+  // (029 EARS-16). It drops the connection like any unanswered path (the
+  // block's FAILED state) until a spec switches it to the empty page with
+  // `PUT /__public-experts/empty`, and back with `DELETE /__public-experts/empty`.
+  if (url.pathname === "/__public-experts/empty") {
+    expertsEmpty = req.method === "PUT";
+    return json(res, 200, { empty: expertsEmpty });
+  }
+  if (url.pathname === "/v1/public/experts" && expertsEmpty) {
+    return json(res, 200, {
+      data: [],
+      pagination: { nextCursor: null, hasMore: false },
+    });
   }
   req.socket.destroy();
 }).listen(PORT, "127.0.0.1");

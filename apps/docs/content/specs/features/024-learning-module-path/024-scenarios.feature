@@ -321,3 +321,150 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
   Scenario: The Academy has no course path
     When a visitor opens "/courses/ortho-basic" on the Academy host
     Then the Academy not-found page is shown
+
+  @EARS-35 @EARS-37 @EARS-38 @EARS-39 @EARS-43 @learning-doctor-journeys @journey
+  Scenario: A doctor plays an interactive series, picks an opinion and the step counts at its end
+    Given lesson 1 of "ortho-basic" has after its video the interactive series "Частичный разрыв ПКС: две тактики" with an intro, the choice «Кто прав?» and the options «Стандартный подход» and «Регенеративный подход»
+    And a doctor is signed in on the doctor storefront and has done the video of lesson 1
+    When the doctor opens the step "Частичный разрыв ПКС: две тактики"
+    Then the series plays inside the lesson step with the player labelled «Вступление»
+    And the step shows no «Пропустить»
+    When the intro ends
+    Then the choice «Кто прав?» opens over the paused frame with both options, each with the expert's photo, name and approach
+    When the doctor picks «Регенеративный подход» and watches that branch to its end
+    Then the closing screen shows «Шаг засчитан», the branch «Регенеративный подход» as «Просмотрено» and «Посмотреть другое мнение»
+    And the step is done on the lesson's step strip
+    And the step read names «Регенеративный подход» as the branch chosen first
+
+  @EARS-38 @EARS-39 @rule
+  Scenario: The intro alone and a branch short of the end do not count
+    Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor is signed in on the doctor storefront
+    When the doctor seeks the intro to its end
+    Then the choice opens
+    When the doctor watches the branch «Стандартный подход» to 95 %
+    Then the step is not done
+    And the step's completion line reads «Шаг засчитывается, когда одно из мнений досмотрено до конца»
+
+  @EARS-40 @EARS-37 @learning-doctor-journeys @journey
+  Scenario: A doctor leaves a branch half-way and later continues it from the same moment
+    Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor is signed in on the doctor storefront
+    And the doctor has picked «Стандартный подход» and watched it to 02:40
+    When the doctor leaves the step through the lesson's step strip
+    Then the step is not done
+    When the doctor opens the step "Частичный разрыв ПКС: две тактики" again
+    Then the closing screen shows «Шаг пока не засчитан», «Вы остановились на 02:40» with the expert's name in the nominative and «Стандартный подход», and «Продолжить с 02:40»
+    When the doctor chooses «Продолжить с 02:40»
+    Then the branch «Стандартный подход» plays from 02:40
+    When the branch ends
+    Then the closing screen shows «Шаг засчитан»
+
+  @EARS-41 @rule
+  Scenario: Full screen and «Свернуть» keep the part and the moment
+    Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor is signed in on the doctor storefront and is watching the branch «Стандартный подход» at 01:10
+    When the doctor activates «На весь экран»
+    Then the same branch shows full screen at 01:10 with «Свернуть» and the kicker «Урок 1 · шаг 2 из 4 · Интерактивная серия»
+    And the address of the page is unchanged
+    When the doctor activates «Свернуть»
+    Then the lesson step shows the same branch still playing from the moment it was collapsed
+    And no fact was recorded by either switch
+
+  @EARS-40 @EARS-21 @rule
+  Scenario: A done series replays from the intro and offers every opinion
+    Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor is signed in on the doctor storefront and the series step is done by the branch «Регенеративный подход»
+    When the doctor opens the step again
+    Then the series plays from the intro
+    And at the choice both «Стандартный подход» and «Регенеративный подход» can be picked
+    And the step stays done whatever the doctor watches
+
+  @EARS-37 @rule
+  Scenario: A position on an opinion the doctor did not choose is refused
+    Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor is signed in and has chosen no branch of it
+    When the doctor's client reports a position on the branch «Стандартный подход»
+    Then the report is refused with "422 LEARNING_SERIES_PART_INVALID" and nothing is stored
+    When the doctor's client reports a choice of the intro or of a part of another step
+    Then the report is refused with "422 LEARNING_SERIES_PART_INVALID" and nothing is stored
+
+  @EARS-43 @EARS-22 @rule
+  Scenario: The mobile app reads the same series and a guest reads none of it
+    Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor has watched the branch «Стандартный подход» to 02:40 on the website
+    When the doctor's mobile app reads the step
+    Then the answer carries the intro and both options with their sources, each option's expert name and signed photo from the expert registry, the choice heading and prompt, and the branch «Стандартный подход» chosen first at 02:40
+    When a guest reads the step
+    Then the read is refused with "401" and no part is served
+
+  @EARS-35 @EARS-36 @EARS-42 @learning-admin-journeys @journey
+  Scenario: A staff member authors an interactive series and publishes it once it is complete
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    When the staff member adds an interactive-series step with the intro's source, the heading «Кто прав?», a prompt line and two options, each with an expert picked from the expert registry and an approach
+    Then adding a fifth option or removing one of two is unavailable
+    And each option shows its expert's name and photo from the registry
+    When the staff member publishes the lesson while the second option's expert has no photo in the registry
+    Then publishing is refused with "409 PUBLISH_REQUIREMENTS_NOT_MET" naming the expert photo of the second option
+    When the staff member picks for the second option an expert with a photo, sets its branch source and publishes
+    Then the lesson is published
+    And the preview renders the series inside the lesson step
+
+  @EARS-35 @rule
+  Scenario: A series with one option or with five is refused on write
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    When the staff member saves an interactive-series step with one option
+    Then the write is refused with a field error on the options and nothing changes
+    When the staff member saves an interactive-series step with five options
+    Then the write is refused with a field error on the options and nothing changes
+
+  @EARS-39 @rule
+  Scenario: With two or more opinions left the closing screen reopens the choice
+    Given lesson 1 of "ortho-basic" has the interactive series "Три тактики" with three options
+    And a doctor is signed in on the doctor storefront and has watched one branch of it to its end
+    When the closing screen shows
+    Then it offers «Выбрать другое мнение» and no «Посмотреть другое мнение»
+    When the doctor chooses «Выбрать другое мнение»
+    Then the choice opens with the watched option marked
+    When the doctor watches a second branch to its end
+    Then the closing screen offers «Посмотреть другое мнение», which plays the one option left
+
+  @EARS-40 @rule
+  Scenario: A not-done series with nothing chosen starts from the intro
+    Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor is signed in on the doctor storefront and left the step during the intro at 01:24 without choosing
+    When the doctor opens the step again
+    Then the series plays from the start of the intro
+
+  @EARS-35 @EARS-42 @rule
+  Scenario: Removing an option from a published series is refused, editing it is not
+    Given lesson 1 of "ortho-basic" is published with the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor has done the series step by the branch «Стандартный подход» only
+    And a staff member who may edit the course "ortho-basic" is signed in to the admin with a second factor
+    When the staff member saves the series without the option «Стандартный подход»
+    Then the write is refused with "409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED" naming the option «Стандартный подход» and nothing changes
+    And the series step stays done for the doctor
+    When the staff member edits the approach line of «Стандартный подход» and saves
+    Then the write is accepted
+
+  @EARS-35 @EARS-37 @rule
+  Scenario: An option of an unpublished series that a doctor has played cannot be removed
+    Given lesson 1 of "ortho-basic" holds the interactive series "Частичный разрыв ПКС: две тактики" and was unpublished after a doctor picked «Стандартный подход»
+    And a staff member who may edit the course "ortho-basic" is signed in to the admin with a second factor
+    When the staff member saves the series without the option «Стандартный подход»
+    Then the write is refused with "409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED" and nothing changes
+
+  @EARS-35 @rule
+  Scenario: A draft series nobody has played adds and removes options freely
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    And the draft course holds an interactive-series step with three options and no doctor's fact
+    When the staff member removes the third option and saves
+    Then the write is accepted and the step has two options
+    When the staff member adds an option with an expert from the registry and saves
+    Then the write is accepted and the step has three options
+
+  @EARS-35 @rule
+  Scenario: An option naming an expert outside the registry is refused
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    When the staff member saves an interactive-series option with an expert id that is unknown or retired in the expert registry
+    Then the write is refused with a field error on that option's expert and nothing changes

@@ -2,6 +2,13 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signInAsAdmin } from "@ds/e2e/admin-events";
 import { adminWrite, expectNoPageSideScroll } from "./support/admin-write";
 import { evidenceShot } from "./support/evidence-shot";
+import { EXPERT_PORTRAIT_PNG_BASE64 } from "@ds/e2e/expert-portrait";
+
+interface Expert {
+  id: string;
+  name: string;
+  slug: string;
+}
 
 /**
  * 024 V-20 (#4517) — the `interactive-series` editor on the REAL Refine →
@@ -36,9 +43,6 @@ const WIDE = { width: 1280, height: 900 };
 const RUN = Date.now().toString(36);
 /** A valid 32-hex RuTube video id (the 006 embed reference). */
 const REF = "0123456789abcdef0123456789abcdef";
-const PNG_1x1 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
-
 async function shots(page: Page, name: string): Promise<void> {
   await page.setViewportSize(NARROW);
   await expectNoPageSideScroll(page);
@@ -52,11 +56,11 @@ async function shots(page: Page, name: string): Promise<void> {
  */
 async function publishedExpert(
   page: Page,
-  familyName: string,
+  person: { familyName: string; givenName: string; patronymic: string },
   photo: boolean,
-): Promise<{ id: string; name: string }> {
+): Promise<Expert> {
   const created = await page.evaluate(
-    async ({ familyName, photo, png }) => {
+    async ({ person, photo, png }) => {
       const csrf =
         document.cookie
           .split("; ")
@@ -68,8 +72,7 @@ async function publishedExpert(
         "idempotency-key": crypto.randomUUID(),
       };
       const payload = {
-        familyName,
-        givenName: "Анна",
+        ...person,
         professionalRole: "Травматолог-ортопед",
         // a published registry expert requires these three (012)
         credentials: "к.м.н.",
@@ -95,15 +98,15 @@ async function publishedExpert(
       });
       return { status: res.status, json: await res.json().catch(() => null) };
     },
-    { familyName, photo, png: PNG_1x1 },
+    { person, photo, png: EXPERT_PORTRAIT_PNG_BASE64 },
   );
   expect(created.status, JSON.stringify(created.json)).toBe(201);
-  const expert = created.json as { id: string; version: number; name: string };
+  const expert = created.json as { id: string; version: number; name: string; slug: string };
   await adminWrite(page, {
     path: `/v1/admin/experts/${expert.id}/publish`,
     version: expert.version,
   });
-  return { id: expert.id, name: expert.name };
+  return { id: expert.id, name: expert.name, slug: expert.slug };
 }
 
 /** School → course → module → lesson with an exit test, through the admin API. */
@@ -114,11 +117,11 @@ async function authorLesson(page: Page): Promise<string> {
   });
   const lead = await adminWrite(page, {
     path: "/v1/admin/experts",
-    payload: { familyName: `Ведущая${RUN}`, givenName: "Анна", professionalRole: "Ортопед" },
+    payload: { familyName: "Белова", givenName: "Анна", professionalRole: "Ортопед" },
   });
   const project = await adminWrite(page, {
     path: "/v1/admin/projects",
-    payload: { title: `Школа ортопедии ${RUN}`, stage: "running", defaultAudience: "doctors" },
+    payload: { title: "Школа ортопедии", stage: "running", defaultAudience: "doctors" },
   });
   const school = await adminWrite(page, {
     path: "/v1/admin/learning/schools",
@@ -127,12 +130,12 @@ async function authorLesson(page: Page): Promise<string> {
       leadExpertId: lead.id,
       projectId: project.id,
       slug: `ortho-${RUN}`,
-      title: `Школа ортопедии ${RUN}`,
+      title: "Школа ортопедии",
     },
   });
   const course = await adminWrite(page, {
     path: "/v1/admin/learning/courses",
-    payload: { schoolId: school.id, projectId: project.id, slug: `pks-${RUN}`, title: `Колено ${RUN}` },
+    payload: { schoolId: school.id, projectId: project.id, slug: `pks-${RUN}`, title: "Спортивная травма колена" },
   });
   const module = await adminWrite(page, {
     path: "/v1/admin/learning/modules",
@@ -160,10 +163,12 @@ async function authorLesson(page: Page): Promise<string> {
 }
 
 /** Pick an expert in an option's registry picker through its server search. */
-async function pickExpert(root: Locator, page: Page, n: number, name: string) {
+async function pickExpert(root: Locator, page: Page, n: number, expert: Expert) {
   await root.getByRole("combobox", { name: `Эксперт варианта ${n}` }).click();
-  await page.getByPlaceholder("Фамилия или имя").fill(name.split(" ")[0]!);
-  await page.getByRole("option", { name }).click();
+  // The registry search also matches the slug, the one field unique to this
+  // run; the option is picked by its id (cmdk's `data-value`), its name shown.
+  await page.getByPlaceholder("Фамилия или имя").fill(expert.slug);
+  await page.locator(`[role="option"][data-value="${expert.id}"]`).filter({ hasText: expert.name }).click();
 }
 
 /** A part's 006 source with its media length. */
@@ -181,9 +186,10 @@ test("024 V-20 — a staff member composes an interactive series, is refused pub
   await signInAsAdmin(page, STAGE_ADMIN);
   await page.goto("/learning");
   const lessonId = await authorLesson(page);
-  const withPhoto = await publishedExpert(page, `Кривов${RUN}`, true);
-  const noPhoto = await publishedExpert(page, `Гаев${RUN}`, false);
-  const another = await publishedExpert(page, `Орлова${RUN}`, true);
+  // Realistic visible names; the registry gives each run's expert its own slug.
+  const withPhoto = await publishedExpert(page, { familyName: "Кривов", givenName: "Михаил", patronymic: "Маркович" }, true);
+  const noPhoto = await publishedExpert(page, { familyName: "Гаев", givenName: "Тимур", patronymic: "Георгиевич" }, false);
+  const another = await publishedExpert(page, { familyName: "Орлова", givenName: "Анна", patronymic: "Сергеевна" }, true);
 
   await page.goto(`/learning/lessons/${lessonId}`);
   await expect(page.getByTestId("lesson-state")).toHaveText("Черновик");
@@ -195,9 +201,9 @@ test("024 V-20 — a staff member composes an interactive series, is refused pub
   await form.getByLabel("Длительность шага, мин").fill("14");
   await form.getByLabel("Заголовок выбора").fill("Кто прав?");
   await form.getByLabel("Строка подсказки").fill("Два врача — две тактики. Выберите подход.");
-  await pickExpert(form, page, 1, withPhoto.name);
+  await pickExpert(form, page, 1, withPhoto);
   await form.getByLabel("Подход варианта 1").fill("Стандартный подход");
-  await pickExpert(form, page, 2, noPhoto.name);
+  await pickExpert(form, page, 2, noPhoto);
   await form.getByLabel("Подход варианта 2").fill("Регенеративный подход");
 
   // The bounds: two options cannot lose one; four cannot gain a fifth.
@@ -233,7 +239,7 @@ test("024 V-20 — a staff member composes an interactive series, is refused pub
   await shots(page, "learning-series-publish-refused");
 
   // Accept: an expert with a photo, saved, then the lesson publishes.
-  await pickExpert(editor, page, 2, another.name);
+  await pickExpert(editor, page, 2, another);
   await editor.getByRole("button", { name: "Сохранить серию" }).click();
   await expect(editor.getByTestId("series-option-2").getByTestId("series-expert")).toContainText(another.name);
   await page.getByRole("button", { name: "Опубликовать урок" }).click();

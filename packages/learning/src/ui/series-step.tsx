@@ -7,10 +7,15 @@ import { expertInitials } from "@ds/schemas";
 import { Alert, Avatar, Badge, Button, cn, interactiveBase } from "@ds/design-system";
 import { RecordingPlayer } from "@ds/event-page/recording-player";
 
-import { createLearningClient, newLearningEventId } from "../client/index";
+import { LearningClientError, createLearningClient, newLearningEventId } from "../client/index";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C, SERIES_COPY as S, clockText } from "./learning-ui-copy";
-import { usePositionReporter, type PositionProgress } from "./position-reporter";
+import {
+  REPORT_RETRY_FIRST_MS,
+  REPORT_RETRY_MAX_MS,
+  usePositionReporter,
+  type PositionProgress,
+} from "./position-reporter";
 
 // 024 EARS-39…41 (#4517) — the `interactive-series` step per
 // `design-source/doctor-series.dc.html`: the intro (9:16, seekable, no
@@ -153,33 +158,90 @@ export function SeriesBody({
     setProgress((cur) => ({ ...cur, [id]: { positionSec: p.positionSec, watchedPercent: p.watchedPercent } }));
   }, []);
 
-  /** EARS-37 — a pick records `branch-chosen` before the branch's first position, then plays it from the start. */
+  // EARS-37 — the pick in flight or waiting for its retry. A retried pick keeps
+  // its event id (the server answers it `duplicate`); a different pick starts anew.
+  const pick = useRef<{ partId: string; eventId: string } | null>(null);
+  const pickRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pickBackoff = useRef(REPORT_RETRY_FIRST_MS);
+  const [pickFailed, setPickFailed] = useState(false);
+  const alive = useRef(true);
+  const cancelPick = useCallback(() => {
+    if (pickRetry.current) clearTimeout(pickRetry.current);
+    pickRetry.current = null;
+    pick.current = null;
+    pickBackoff.current = REPORT_RETRY_FIRST_MS;
+    setPickFailed(false);
+  }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      if (pickRetry.current) clearTimeout(pickRetry.current);
+      pickRetry.current = null;
+    };
+  }, []);
+
+  /**
+   * EARS-37 — a pick records `branch-chosen` and the branch plays from its
+   * start only once the server answered it `recorded` or `duplicate`: no branch
+   * position can go out ahead of its pick. Until then the choice stays open
+   * with the error; a network error, a 5xx or a 429 is retried on its own after
+   * the reporter's backoff, and a pick made again goes out at once.
+   */
   const choose = useCallback(
     (partId: string) => {
-      setClock(0);
       if (preview) {
+        setClock(0);
         setPhase({ kind: "branch", partId, startSec: 0 });
         return;
       }
+      if (pickRetry.current) clearTimeout(pickRetry.current);
+      pickRetry.current = null;
+      if (pick.current?.partId !== partId) {
+        pick.current = { partId, eventId: newLearningEventId(stepId) };
+        pickBackoff.current = REPORT_RETRY_FIRST_MS;
+      }
+      const current = pick.current;
       setBusy(true);
       void createLearningClient()
         .recordFact({
-          eventId: newLearningEventId(stepId),
+          eventId: current.eventId,
           stepId,
           source: "web",
           kind: "branch-chosen",
           clientOccurredAt: new Date().toISOString(),
           data: { partId },
         })
-        .then((res) => onChanged(res.changed))
-        .catch(() => undefined)
-        .finally(() => {
-          setBusy(false);
+        .then((res) => {
+          if (!alive.current || pick.current !== current) return;
+          pick.current = null;
+          pickBackoff.current = REPORT_RETRY_FIRST_MS;
+          setPickFailed(false);
+          onChanged(res.changed);
+          setClock(0);
           setPhase({ kind: "branch", partId, startSec: 0 });
+        })
+        .catch((e: unknown) => {
+          if (!alive.current || pick.current !== current) return;
+          setPickFailed(true);
+          const transient = !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
+          if (!transient) return;
+          const wait = pickBackoff.current;
+          pickBackoff.current = Math.min(wait * 2, REPORT_RETRY_MAX_MS);
+          pickRetry.current = setTimeout(() => {
+            pickRetry.current = null;
+            if (alive.current && pick.current === current) chooseRef.current(partId);
+          }, wait);
+        })
+        .finally(() => {
+          if (alive.current) setBusy(false);
         });
     },
     [stepId, onChanged, preview],
   );
+  const chooseRef = useRef(choose);
+  chooseRef.current = choose;
+  const pickError = pickFailed ? <Alert variant="danger">{C.actionFailed}</Alert> : null;
 
   const options = body.options;
   const n = options.length;
@@ -304,12 +366,14 @@ export function SeriesBody({
             );
           })}
         </ul>
+        {pickError}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           {resuming ? (
             <Button
               type="button"
               disabled={!hydrated}
               onClick={() => {
+                cancelPick();
                 setClock(lastPos);
                 setPhase({ kind: "branch", partId: last.partId, startSec: lastPos });
               }}
@@ -415,6 +479,7 @@ export function SeriesBody({
                 {body.choice.heading}
               </h3>
               <p className="m-0 text-sm font-semibold leading-prose">{body.choice.prompt}</p>
+              {pickError}
               {options.map((o) => (
                 <button
                   key={o.partId}

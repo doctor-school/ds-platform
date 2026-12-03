@@ -243,10 +243,16 @@ function mergeSeriesPayload(
   };
 }
 
-/** EARS-35 — a series option's expert must be a published, non-retired, non-removed registry row. */
+/**
+ * EARS-35 — a series option's expert must be a published, non-retired,
+ * non-removed registry row. On a published lesson (`live`) an option switched
+ * to another expert also needs that expert's photo: the live lesson always
+ * meets EARS-36, and the refusal names the expert.
+ */
 async function assertSeriesExperts(
   tx: LearningTx,
   options: readonly { expertId: string }[],
+  live: { before: readonly { expertId: string }[] } | null = null,
 ): Promise<void> {
   const ids = [...new Set(options.map((o) => o.expertId))];
   const rows = await tx
@@ -255,24 +261,31 @@ async function assertSeriesExperts(
       status: experts.status,
       deletedAt: experts.deletedAt,
       contentRemovedAt: experts.contentRemovedAt,
+      photoRef: experts.photoRef,
+      familyName: experts.familyName,
+      givenName: experts.givenName,
+      patronymic: experts.patronymic,
     })
     .from(experts)
     .where(inArray(experts.id, ids));
-  const usable = new Set(
-    rows
-      .filter((r) => r.status === "published" && !r.deletedAt && !r.contentRemovedAt)
-      .map((r) => r.id),
-  );
-  const issues = options.flatMap((o, i) =>
-    usable.has(o.expertId)
-      ? []
-      : [
-          {
-            path: `payload.options.${i}.expertId`,
-            message: "name a published expert of the registry",
-          },
-        ],
-  );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const usable = (r: (typeof rows)[number] | undefined) =>
+    r !== undefined && r.status === "published" && !r.deletedAt && !r.contentRemovedAt;
+  const kept = new Set(live?.before.map((o) => o.expertId) ?? []);
+  const issues = options.flatMap((o, i) => {
+    const r = byId.get(o.expertId);
+    const path = `payload.options.${i}.expertId`;
+    if (live && !kept.has(o.expertId) && r && !(usable(r) && r.photoRef !== null)) {
+      const name = [r.familyName, r.givenName, r.patronymic].filter(Boolean).join(" ") || r.id;
+      return [
+        {
+          path,
+          message: `the lesson is published; ${name} is not publishable (published, not retired, with a photo)`,
+        },
+      ];
+    }
+    return usable(r) ? [] : [{ path, message: "name a published expert of the registry" }];
+  });
   if (issues.length > 0)
     throw new LearningServerError("VALIDATION_FAILED", "the step is refused", issues);
 }
@@ -1278,8 +1291,10 @@ export class LearningAdminService {
       const current = await this.lockStep(tx, stepId, expectedVersion, {
         seriesOnPublished: true,
       });
-      // EARS-35 — a series on a published lesson takes only an option edit
-      // (approach, expert, order); everything else stays read-only (EARS-4).
+      // EARS-35 — a series on a published lesson takes its payload edits: an
+      // option's approach, expert and order, the choice heading and prompt line
+      // (none touches completion); options are neither added nor removed, and
+      // the step's own title and length stay read-only (EARS-4).
       const published =
         current.type === SERIES &&
         (await this.lessonStateOf(tx, current.lessonId)) === "published";
@@ -1328,7 +1343,13 @@ export class LearningAdminService {
               "INVALID_TRANSITION",
               "the lesson is published; unpublish it to add an option",
             );
-          await assertSeriesExperts(tx, series.options);
+          await assertSeriesExperts(
+            tx,
+            series.options,
+            published
+              ? { before: LearningSeriesPayloadStoredSchema.parse(current.payload).options }
+              : null,
+          );
           set.payload = merged.payload;
         } else {
           set.payload = check.payload;
@@ -1551,6 +1572,8 @@ export class LearningAdminService {
       });
       if (current.type !== SERIES)
         throw fieldError("partId", "this step type has no series parts");
+      // EARS-35/42 — on a published lesson too: a replaced intro or branch
+      // video is a legitimate edit of a live lesson and touches no completion.
       const stored = LearningSeriesPayloadStoredSchema.parse(current.payload);
       const source = {
         provider: parsed.data.provider,

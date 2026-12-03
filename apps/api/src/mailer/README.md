@@ -9,7 +9,12 @@ The BFF's **own** transactional-email channel (003 EARS-23/29, [003 design][desi
   the event title, the previous and the new start in МСК as a «было → стало»
   block — `EmailContent.change` in `email-layout.ts` — and the event page on the
   storefront the event's audience names; sent by `events/event-registrant-notices.ts`
-  after the `UpdateEvent` commit, one per active registrant).
+  after the `UpdateEvent` commit, one per active registrant), and the 007
+  EARS-21 cancellation letter (`sendEventCancelledNotice` /
+  `eventCancelledMessage`: the title, the start that will not take place in
+  МСК, the operator's public text under «Сообщение организаторов:» when given,
+  and the cancelled event page; sent by the same sender after the `CancelEvent`
+  commit of a `published` event, one per active registrant).
 - **One-time-code credential emails** (EARS-23/29/34, #910/#1045): the
   email-verify, login, re-registration and password-reset codes are obtained from Zitadel via `returnCode` (Zitadel
   generates/stores/expires/verifies the code but **sends nothing**) and

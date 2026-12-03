@@ -47,6 +47,20 @@ export interface SchoolOpenedNoticeRequest {
 }
 
 /** 007 EARS-20 — one registrant's reschedule letter (see `eventRescheduledMessage`). */
+/** 007 EARS-21 — one cancellation letter to one active registrant. */
+export interface EventCancelledNoticeRequest {
+  /** The registrant's account email. */
+  email: string;
+  /** `events.title`. */
+  eventTitle: string;
+  /** The start that will not take place. */
+  startsAt: Date;
+  /** The operator's public text, or `null` when none was given. */
+  publicText: string | null;
+  /** The cancelled event page on the event's storefront (by audience). */
+  eventUrl: string;
+}
+
 export interface EventRescheduledNoticeRequest {
   /** The registrant's account email. */
   email: string;
@@ -244,6 +258,14 @@ export interface Mailer {
   sendEventRescheduledNotice(
     input: EventRescheduledNoticeRequest,
   ): Promise<void>;
+
+  /**
+   * 007 EARS-21: tell one active registrant of a `published` event that it was
+   * cancelled — a **product notice**, sent after the `CancelEvent` commit and
+   * off the response path. Resolves on acceptance, rejects on a relay failure
+   * after failover; MUST reject an invalid email like the receipt.
+   */
+  sendEventCancelledNotice(input: EventCancelledNoticeRequest): Promise<void>;
 
   /**
    * 033 EARS-11: tell one `platform_admin` that an application was committed —

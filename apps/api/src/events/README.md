@@ -237,9 +237,17 @@ category and the text are written on the row with the state (`cancelled_from`,
 `cancelled` and on every `legacy` event. `cancelled` has no exit: every named
 command, the generic transition route (whose body excludes `cancelled` as a
 target, 400), `UpdateEvent` and `ConfigureStream` are refused on it.
-`EventAdminDetail.cancellation` reads the record back. The letters (EARS-21),
-the admin controls (EARS-18) and the public rendering (004 EARS-20 / 020
-EARS-30) are separate slices.
+`EventAdminDetail.cancellation` reads the record back. **007 EARS-21:** on a
+`published → cancelled` move the same transaction claims the cancellation
+letter's recipients (the active registrations, after the state write locked the
+row) and `updateStateWithAudit` returns them as `cancelledRegistrants`; after the
+commit `namedTransition` hands them with the committed row to
+`EventRegistrantNotices.cancelled`, under the EARS-20 delivery rules (title, the
+start that will not take place in МСК, the public text when given, the cancelled
+page by audience; never the category). A cancelled `draft` claims and sends
+nothing; a replayed `Idempotency-Key` replays the stored response and a second
+cancel is refused 409, so neither sends again. The admin controls (EARS-18) and
+the public rendering (004 EARS-20 / 020 EARS-30) are separate slices.
 
 ## EARS-6 — the hide transition (`HideEvent`)
 

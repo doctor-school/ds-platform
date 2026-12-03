@@ -9,6 +9,7 @@ import {
   formatClosingLastDay,
   formatCongressEventDate,
   formatRevisionLastDay,
+  eventCancelledMessage,
   eventRescheduledMessage,
   formatEventChangeStart,
   phoneConfirmedNoticeMessage,
@@ -442,5 +443,83 @@ describe("007 EARS-20: the reschedule letter", () => {
     );
     expect(html).not.toContain("Новая дата —");
     expect(html).not.toContain("Было назначено");
+  });
+});
+
+/**
+ * 007 EARS-21 (#4431) — the cancellation letter. Copy and look: the owner's
+ * Stage-A pick on #4412, vendored in `design-source/email-event-change.dc.html`
+ * (the `отмена` branch). The start that will not take place is МСК through the
+ * one event-time formatter; the public text, when given, follows under its own
+ * line; the internal category never reaches the letter (it is not an input).
+ */
+describe("007 EARS-21: the cancellation letter", () => {
+  const CONTENT = {
+    eventTitle: "PRP при гонартрозе",
+    startsAt: new Date("2026-08-28T16:00:00.000Z"),
+    publicText: null as string | null,
+    eventUrl: "https://doctor.example.test/events/prp-pri-gonartroze",
+  };
+
+  it("007 EARS-21: without a public text, the subject, preheader and the whole text part follow the approved copy", () => {
+    const message = eventCancelledMessage(CONTENT);
+    expect(message.subject).toBe(
+      "Doctor.School — событие «PRP при гонартрозе» отменено",
+    );
+    expect(message.html).toContain(
+      "28 августа, пятница, 19:00 МСК — событие не состоится.",
+    );
+    expect(message.text).toBe(
+      [
+        "Здравствуйте!",
+        "",
+        "Событие «PRP при гонартрозе», на которое вы записаны, отменено: 28 августа, пятница, 19:00 МСК оно не состоится.",
+        "",
+        "Если событие проведут в другой день, ссылка на него появится на странице события.",
+        "",
+        "Открыть страницу события: https://doctor.example.test/events/prp-pri-gonartroze",
+        "",
+        "Команда Doctor.School",
+        "Вы получили это письмо, потому что записались на это событие.",
+      ].join("\n"),
+    );
+  });
+
+  it("007 EARS-21: a public text follows «Сообщение организаторов:» one paragraph per blank-line block, escaped in the HTML", () => {
+    const message = eventCancelledMessage({
+      ...CONTENT,
+      publicText: "Лектор заболел.\n\nЭфир проведём <позже> & сообщим.",
+    });
+    expect(message.text).toBe(
+      [
+        "Здравствуйте!",
+        "",
+        "Событие «PRP при гонартрозе», на которое вы записаны, отменено: 28 августа, пятница, 19:00 МСК оно не состоится.",
+        "",
+        "Сообщение организаторов:",
+        "Лектор заболел.",
+        "Эфир проведём <позже> & сообщим.",
+        "Если событие проведут в другой день, ссылка на него появится на странице события.",
+        "",
+        "Открыть страницу события: https://doctor.example.test/events/prp-pri-gonartroze",
+        "",
+        "Команда Doctor.School",
+        "Вы получили это письмо, потому что записались на это событие.",
+      ].join("\n"),
+    );
+    expect(message.html).toContain(">Сообщение организаторов:</td>");
+    expect(message.html).toContain(
+      "Эфир проведём &lt;позже&gt; &amp; сообщим.",
+    );
+    expect(message.html).not.toContain("<позже>");
+  });
+
+  it("007 EARS-21: the HTML carries the cancelled page link and no «было → стало» block", () => {
+    const { html } = eventCancelledMessage(CONTENT);
+    expect(html).toContain(
+      '<a href="https://doctor.example.test/events/prp-pri-gonartroze" style="color:#2d84f2;">Открыть страницу события</a>',
+    );
+    expect(html).not.toMatch(/>Было<\/td>/);
+    expect(html).not.toContain("Стало");
   });
 });

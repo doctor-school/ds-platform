@@ -14,6 +14,7 @@ import {
   congressSubmissionDecisionMessage,
   congressSubmissionReceiptMessage,
   congressSubmissionReminderMessage,
+  eventCancelledMessage,
   eventRescheduledMessage,
 } from "./notice-emails.js";
 
@@ -46,6 +47,15 @@ describe("transactional HTML/plain-text content parity", () => {
         eventTitle: "PRP при гонартрозе",
         previousStartsAt: new Date("2026-08-28T16:00:00.000Z"),
         startsAt: new Date("2026-09-11T16:00:00.000Z"),
+        eventUrl: "https://doctor.example.test/events/prp",
+      }),
+    ],
+    [
+      "event-cancelled",
+      eventCancelledMessage({
+        eventTitle: "PRP при гонартрозе",
+        startsAt: new Date("2026-08-28T16:00:00.000Z"),
+        publicText: "Лектор заболел.\n\nЭфир проведём в другой день.",
         eventUrl: "https://doctor.example.test/events/prp",
       }),
     ],
@@ -416,6 +426,44 @@ describe("007 EARS-20: event-rescheduled FakeMailer ↔ SmtpMailer contract pari
       smtp.sendEventRescheduledNotice({ ...NOTICE, email: VALID_EMAIL }),
     ).resolves.toBeUndefined();
     expect(fake.eventRescheduledNotices).toEqual([
+      { ...NOTICE, email: VALID_EMAIL, to: VALID_EMAIL },
+    ]);
+  });
+});
+
+// 007 EARS-21: the cancellation letter joins the same parity contract.
+describe("007 EARS-21: event-cancelled FakeMailer ↔ SmtpMailer contract parity", () => {
+  const NOTICE = {
+    eventTitle: "PRP при гонартрозе",
+    startsAt: new Date("2026-08-28T16:00:00.000Z"),
+    publicText: "Лектор заболел.",
+    eventUrl: "https://doctor.example.test/events/prp",
+  };
+
+  it("007 EARS-21: when the recipient is invalid, both adapters shall reject", async () => {
+    const fake = new FakeMailer();
+    const smtp = buildSmtp();
+    for (const bad of INVALID_EMAILS) {
+      await expect(
+        fake.sendEventCancelledNotice({ ...NOTICE, email: bad }),
+      ).rejects.toThrow();
+      await expect(
+        smtp.sendEventCancelledNotice({ ...NOTICE, email: bad }),
+      ).rejects.toThrow();
+    }
+    expect(fake.eventCancelledNotices).toEqual([]);
+  });
+
+  it("007 EARS-21: when the recipient is valid, both adapters shall accept; the fake records the send", async () => {
+    const fake = new FakeMailer();
+    const smtp = buildSmtp();
+    await expect(
+      fake.sendEventCancelledNotice({ ...NOTICE, email: VALID_EMAIL }),
+    ).resolves.toBeUndefined();
+    await expect(
+      smtp.sendEventCancelledNotice({ ...NOTICE, email: VALID_EMAIL }),
+    ).resolves.toBeUndefined();
+    expect(fake.eventCancelledNotices).toEqual([
       { ...NOTICE, email: VALID_EMAIL, to: VALID_EMAIL },
     ]);
   });

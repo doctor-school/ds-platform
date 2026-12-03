@@ -388,6 +388,7 @@ describe("AuthService.register — re-registration code mail (003 EARS-23)", () 
         Promise.reject(new Error("smtp down")),
       sendSchoolOpenedNotice: () => Promise.reject(new Error("smtp down")),
       sendEventRescheduledNotice: () => Promise.reject(new Error("smtp down")),
+      sendEventCancelledNotice: () => Promise.reject(new Error("smtp down")),
       sendApplicationTeamNotice: () => Promise.reject(new Error("smtp down")),
       sendApplicationReceipt: () => Promise.reject(new Error("smtp down")),
       sendCongressSubmissionDecision: () =>
@@ -1079,6 +1080,7 @@ describe("AuthService.requestLoginOtp — email unverified out-of-band recovery 
         Promise.reject(new Error("smtp down")),
       sendSchoolOpenedNotice: () => Promise.reject(new Error("smtp down")),
       sendEventRescheduledNotice: () => Promise.reject(new Error("smtp down")),
+      sendEventCancelledNotice: () => Promise.reject(new Error("smtp down")),
       sendApplicationTeamNotice: () => Promise.reject(new Error("smtp down")),
       sendApplicationReceipt: () => Promise.reject(new Error("smtp down")),
       sendCongressSubmissionDecision: () =>

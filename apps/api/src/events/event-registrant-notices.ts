@@ -8,7 +8,10 @@ import {
   doctorStorefrontOrigin,
 } from "../taxonomy/doctor-storefront-origin.js";
 import { ACADEMY_ROUTES, DOCTOR_ROUTES } from "./host-routes.js";
-import type { EventStartChange } from "./events.repository.js";
+import type {
+  CancelledRegistrants,
+  EventStartChange,
+} from "./events.repository.js";
 
 /** 007 EARS-20 — what one committed reschedule's letters are sent from. */
 export interface EventRescheduledNotice {
@@ -17,12 +20,24 @@ export interface EventRescheduledNotice {
 }
 
 /**
+ * 007 EARS-21 — what one committed `published → cancelled` move's letters are
+ * sent from: the committed row (its title, start and public text — the
+ * internal category is never read) and the recipients claimed at the commit.
+ */
+export interface EventCancelledNotice {
+  event: Pick<
+    Event,
+    "slug" | "title" | "audience" | "startsAt" | "cancellationPublicText"
+  >;
+  registrants: CancelledRegistrants;
+}
+
+/**
  * 007 «Letters» (007-design) — the one sender of the letters to an event's
- * registrants; EARS-20 the reschedule letter (EARS-21's cancellation letter
- * joins it). The
- * recipients were claimed in the `UpdateEvent` transaction (the active
- * registrations at the commit); this sender runs after that commit and off the
- * response path — the precedent of the 023 school-opened notice — so a slow
+ * registrants: EARS-20 the reschedule letter, EARS-21 the cancellation letter.
+ * The recipients were claimed in the command's transaction (`UpdateEvent` /
+ * `CancelEvent` — the active registrations at the commit); this sender runs
+ * after that commit and off the response path — the precedent of the 023 school-opened notice — so a slow
  * relay never holds the edit and no lookup or relay failure turns a committed
  * edit into a failed one. Each registrant's account email is resolved from
  * `users`; the link is the event page on the storefront the audience names
@@ -41,21 +56,62 @@ export class EventRegistrantNotices {
   ) {}
 
   rescheduled(
-    notice: EventRescheduledNotice,
+    { event, change }: EventRescheduledNotice,
     env: NodeJS.ProcessEnv = process.env,
   ): void {
-    const count = notice.change.registrants.length;
+    this.sendAll("event-rescheduled", event, change.registrants, env, (to) =>
+      this.mailer.sendEventRescheduledNotice({
+        ...to,
+        eventTitle: event.title,
+        previousStartsAt: change.from,
+        startsAt: change.to,
+      }),
+    );
+  }
+
+  /**
+   * 007 EARS-21 — the cancellation letter: the title, the start that will not
+   * take place, the public text when one was given and the cancelled page (the
+   * same event path; the page shows the cancellation notice, 020 EARS-30).
+   */
+  cancelled(
+    { event, registrants }: EventCancelledNotice,
+    env: NodeJS.ProcessEnv = process.env,
+  ): void {
+    this.sendAll("event-cancelled", event, registrants, env, (to) =>
+      this.mailer.sendEventCancelledNotice({
+        ...to,
+        eventTitle: event.title,
+        startsAt: event.startsAt,
+        publicText: event.cancellationPublicText,
+      }),
+    );
+  }
+
+  private sendAll(
+    kind: "event-rescheduled" | "event-cancelled",
+    event: Pick<Event, "slug" | "audience">,
+    registrants: CancelledRegistrants,
+    env: NodeJS.ProcessEnv,
+    sendOne: (to: { email: string; eventUrl: string }) => Promise<void>,
+  ): void {
+    const count = registrants.length;
     if (count === 0) return;
-    void this.send(notice, env).catch((err: unknown) => {
-      this.logger.error(
-        `event-rescheduled notices not sent (${count}): ${err instanceof Error ? err.message : String(err)}`,
-      );
-    });
+    void this.send(kind, event, registrants, env, sendOne).catch(
+      (err: unknown) => {
+        this.logger.error(
+          `${kind} notices not sent (${count}): ${err instanceof Error ? err.message : String(err)}`,
+        );
+      },
+    );
   }
 
   private async send(
-    { event, change }: EventRescheduledNotice,
+    kind: "event-rescheduled" | "event-cancelled",
+    event: Pick<Event, "slug" | "audience">,
+    registrants: CancelledRegistrants,
     env: NodeJS.ProcessEnv,
+    sendOne: (to: { email: string; eventUrl: string }) => Promise<void>,
   ): Promise<void> {
     const eventUrl =
       event.audience === "experts"
@@ -73,24 +129,21 @@ export class EventRegistrantNotices {
       .where(
         inArray(
           users.id,
-          change.registrants.map((r) => r.userId),
+          registrants.map((r) => r.userId),
         ),
       );
     const emailOf = new Map(rows.map((r) => [r.id, r.email] as const));
-    for (const registrant of change.registrants) {
+    for (const registrant of registrants) {
       try {
-        await this.mailer.sendEventRescheduledNotice({
+        await sendOne({
           email: emailOf.get(registrant.userId) ?? "",
-          eventTitle: event.title,
-          previousStartsAt: change.from,
-          startsAt: change.to,
           eventUrl,
         });
       } catch {
         // The mailer's own diagnostics carry the sanitized provider outcome;
         // re-logging the error could put the recipient address in a log line.
         this.logger.warn(
-          `event-rescheduled notice rejected for registration ${registrant.registrationId}`,
+          `${kind} notice rejected for registration ${registrant.registrationId}`,
         );
       }
     }

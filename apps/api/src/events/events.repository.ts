@@ -94,6 +94,16 @@ export interface CancellationWrite {
   cancellationPublicText: string | null;
 }
 
+/**
+ * 007 EARS-21 — the active registrations (feature 005) on an event a
+ * `published → cancelled` move committed, read in that transaction after the
+ * state write locked the row: the cancellation letter's recipients.
+ */
+export type CancelledRegistrants = Array<{
+  registrationId: string;
+  userId: string;
+}>;
+
 /** 007 EARS-22 — the `audit_ledger` type `CopyEvent` appends on the copy. */
 export const EVENT_COPIED_AUDIT_TYPE = "event.copied";
 
@@ -1121,7 +1131,9 @@ export class EventsRepository {
     fence?: (tx: Tx, result: EventAggregate) => Promise<void>,
     expectedVersion?: number,
     cancellation?: CancellationWrite,
-  ): Promise<EventAggregate | null> {
+  ): Promise<
+    (EventAggregate & { cancelledRegistrants?: CancelledRegistrants }) | null
+  > {
     // 010 EARS-3/EARS-5 — run the state write inside the audit-context wrapper
     // so the generic capture trigger attributes the resulting
     // `data.events.update` row to the acting admin (`subject_id` = sub) with a
@@ -1175,12 +1187,32 @@ export class EventsRepository {
         .select()
         .from(streamConfig)
         .where(activeStreamOf(id));
-      const result: EventAggregate = {
+      const result: EventAggregate & {
+        cancelledRegistrants?: CancelledRegistrants;
+      } = {
         event: row,
         streamConfig: streamRow
           ? { provider: streamRow.provider, embedRef: streamRow.embedRef }
           : null,
       };
+      // 007 EARS-21 — a `published` event's cancellation claims its letter's
+      // recipients at the commit: the active registrations (a withdrawn row is
+      // `retired`, excluded). A cancelled `draft` has no public page and gets
+      // no letter, so nothing is read for it.
+      if (cancellation?.cancelledFrom === "published") {
+        result.cancelledRegistrants = await tx
+          .select({
+            registrationId: registrations.id,
+            userId: registrations.userId,
+          })
+          .from(registrations)
+          .where(
+            and(
+              eq(registrations.eventId, id),
+              eq(registrations.recordStatus, "active"),
+            ),
+          );
+      }
       // Fenced idempotency completion, enlisted in this very transaction and run
       // LAST so it stores the committed outcome (012-design §6). It throws when a
       // newer lease owns the record, which rolls the state change and the audit

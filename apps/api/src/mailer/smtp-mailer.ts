@@ -13,6 +13,7 @@ import {
   formatCongressEventDate,
   formatRevisionLastDay,
   schoolOpenedMessage,
+  eventCancelledMessage,
   eventRescheduledMessage,
 } from "./notice-emails.js";
 import {
@@ -35,6 +36,7 @@ import {
   type CongressSubmissionDecisionRequest,
   type CongressSubmissionReceiptRequest,
   type SchoolOpenedNoticeRequest,
+  type EventCancelledNoticeRequest,
   type EventRescheduledNoticeRequest,
   type ApplicationReceiptRequest,
   type ApplicationTeamNoticeRequest,
@@ -325,6 +327,21 @@ export class SmtpMailer implements Mailer {
         eventUrl: input.eventUrl,
       }),
       "event-rescheduled notice",
+    );
+  }
+  async sendEventCancelledNotice(
+    input: EventCancelledNoticeRequest,
+  ): Promise<void> {
+    assertSendableEmail(input.email);
+    await this.dispatch(
+      input.email,
+      eventCancelledMessage({
+        eventTitle: input.eventTitle,
+        startsAt: input.startsAt,
+        publicText: input.publicText,
+        eventUrl: input.eventUrl,
+      }),
+      "event-cancelled notice",
     );
   }
   async sendCongressSubmissionDecision(

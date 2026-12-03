@@ -1558,6 +1558,15 @@ export class EventsService {
       expectedVersion,
     );
     if (updated) await end.publish();
+    // 007 EARS-21 (#4431) — a committed `published → cancelled` move sends the
+    // cancellation letter to the registrants claimed in that transaction:
+    // after the commit above, off the response path (the sender never throws).
+    if (updated?.cancelledRegistrants) {
+      this.registrantNotices.cancelled({
+        event: updated.event,
+        registrants: updated.cancelledRegistrants,
+      });
+    }
     return outcome;
   }
 

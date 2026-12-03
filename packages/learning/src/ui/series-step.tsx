@@ -341,17 +341,6 @@ export function SeriesBody({
         aria-label={S.region}
         className={cn("flex w-full flex-none flex-col gap-2", im ? "lg:w-90" : "lg:w-80")}
       >
-        <div className={cn("flex min-h-11 flex-col justify-end gap-0.5", im ? "px-4 lg:px-0" : undefined)}>
-          <span className="flex flex-wrap gap-x-3 gap-y-1 text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
-            <span>{branch ? S.optionLabel(branchNo, n) : S.intro}</span>
-            {phase.kind === "choice" ? <span>{S.paused}</span> : null}
-          </span>
-          {branch ? (
-            <span className="text-sm font-semibold leading-snug">
-              {[branch.expert.name, branch.approach].filter(Boolean).join(" · ")}
-            </span>
-          ) : null}
-        </div>
         <div className="relative">
           {playingPart ? (
             <SeriesPlayer
@@ -386,6 +375,24 @@ export function SeriesBody({
               </Button>
             </div>
           )}
+          {/* canvas parity: the part label lies over the 9:16 frame and never takes the provider's clicks */}
+          <div
+            data-part-label=""
+            className={cn(
+              "pointer-events-none absolute left-0 top-0 z-20 flex flex-col gap-0.5 bg-linear-to-b from-neutral-950/60 to-transparent p-3 pb-6 text-white",
+              phase.kind === "choice" ? "right-14" : "right-0",
+            )}
+          >
+            <span className="flex flex-wrap gap-x-3 gap-y-1 text-eyebrow font-extrabold uppercase tracking-eyebrow">
+              <span>{branch ? S.optionLabel(branchNo, n) : S.intro}</span>
+              {phase.kind === "choice" ? <span>{S.paused}</span> : null}
+            </span>
+            {branch ? (
+              <span className="text-sm font-semibold leading-snug">
+                {[branch.expert.name, branch.approach].filter(Boolean).join(" · ")}
+              </span>
+            ) : null}
+          </div>
           {phase.kind === "choice" ? (
             <div
               role="group"

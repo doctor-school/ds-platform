@@ -125,6 +125,11 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     expect(screen.getByText(/^Шаг 1 из 2 · Интерактивная серия/)).toBeTruthy();
     const region = screen.getByRole("region", { name: "Видео серии" });
     expect(within(region).getByText("Вступление")).toBeTruthy();
+    // canvas parity: the part label is overlaid on the 9:16 frame and never takes
+    // the provider's clicks
+    const overlay = within(region).getByText("Вступление").closest("[data-part-label]");
+    expect(overlay?.className).toContain("pointer-events-none");
+    expect(overlay?.parentElement?.querySelector(".aspect-9\\/16")).toBeTruthy();
     const parts = screen.getByRole("list", { name: "Части серии" });
     const rows = within(parts).getAllByRole("listitem");
     expect(rows).toHaveLength(3);

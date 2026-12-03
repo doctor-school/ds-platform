@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
 import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
 import { provisionConfirmedAccount, signInPageThroughHost } from "@ds/e2e/host-sign-in";
+import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -33,13 +34,27 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * `start`, so the run is deterministic and offline-safe.
  *
  * ENV SET (`requireLiveStandEnv`: bare → skip, partial → loud failure):
- * E2E_DOCTOR_URL, E2E_ADMIN_URL, MAILPIT_URL, IDP_ISSUER, IDP_SERVICE_TOKEN.
- * Harness: the `learning-entry-test-live.spec.ts` stand.
+ * E2E_DOCTOR_URL, E2E_ADMIN_URL, MAILPIT_URL, IDP_ISSUER and the stage agent
+ * admin (E2E_STAGE_ADMIN_EMAIL, DS_STAGE_AGENT_ADMIN_PASSWORD,
+ * DS_STAGE_AGENT_ADMIN_TOTP_SECRET) — the slot's `live/doctor/learning` leg
+ * hands all of them (`staffAdmin`, `tools/staging/live-tiers.mjs`); D15 of the
+ * key-journey register. Locally: `pnpm e2e:stage pr-<N> --local --grep series`.
  *   E2E_SHOT_DIR=<dir> pnpm --filter @ds/doctor exec \
  *   playwright test --config=playwright.learning-live.config.ts learning-series
  */
 
-requireLiveStandEnv(["E2E_DOCTOR_URL", "E2E_ADMIN_URL", "MAILPIT_URL", "IDP_ISSUER", "IDP_SERVICE_TOKEN"]);
+requireLiveStandEnv([
+  "E2E_DOCTOR_URL",
+  "E2E_ADMIN_URL",
+  "MAILPIT_URL",
+  "IDP_ISSUER",
+  "E2E_STAGE_ADMIN_EMAIL",
+  "DS_STAGE_AGENT_ADMIN_PASSWORD",
+  "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
+]);
+
+// The slot reports are published: keep the staff sign-in and MFA out of them.
+test.use({ trace: "off", screenshot: "off", video: "off" });
 
 const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
@@ -190,9 +205,17 @@ interface Course {
 
 /** One published course of one lesson: the interactive series → an exit test. */
 async function authorCourse(browser: Browser): Promise<Course> {
-  const admin = await browser.newContext({ baseURL: ADMIN_ORIGIN, viewport: DESKTOP });
+  const admin = await browser.newContext({
+    baseURL: ADMIN_ORIGIN,
+    viewport: DESKTOP,
+    httpCredentials: standHttpCredentials(),
+  });
   const page = await admin.newPage();
-  await signInAsAdmin(page);
+  await signInAsAdmin(page, {
+    email: process.env.E2E_STAGE_ADMIN_EMAIL ?? "",
+    password: process.env.DS_STAGE_AGENT_ADMIN_PASSWORD ?? "",
+    totpSecret: process.env.DS_STAGE_AGENT_ADMIN_TOTP_SECRET ?? "",
+  });
   const A = "/v1/admin";
   const direction = await ok(api(page, "POST", `${A}/directions`, { title: `Спортивная медицина ${RUN}` }), "direction");
   const person = async (familyName: string, givenName: string, patronymic: string) => {
@@ -291,7 +314,11 @@ test.describe("024 V-19 — the interactive series on the doctor storefront", ()
     const c = await authorCourse(browser);
     const doctor = { email: `e2e-4517-${RUN}@ds.test`, password: `Doc-${RUN}-aA1!` };
     await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
-    const context = await browser.newContext({ locale: "ru-RU", viewport: DESKTOP });
+    const context = await browser.newContext({
+      locale: "ru-RU",
+      viewport: DESKTOP,
+      httpCredentials: standHttpCredentials(),
+    });
     if (DARK) await context.addInitScript(DARK_INIT);
     await routeProvider(context);
     const page = await context.newPage();

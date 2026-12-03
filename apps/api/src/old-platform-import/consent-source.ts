@@ -1,8 +1,16 @@
+import type { oldPlatformConsentSource } from "@ds/db";
+
 import type { JoinedPerson } from "./join.js";
 import { parseBubbleDate } from "./source-dates.js";
 
-/** 043 EARS-7 — the values of the `old_platform_consent_source` enum. */
-export type OldPlatformConsentSource = "form-registrant" | "bulk-2023";
+/**
+ * 043 EARS-7 — the values of the `old_platform_consent_source` enum. This
+ * import writes only `form-registrant` / `bulk-2023` ({@link consentSource});
+ * `intake-2024` is written by the 2024-intake transform (#4505) and is read
+ * back here when such a person is met again.
+ */
+export type OldPlatformConsentSource =
+  (typeof oldPlatformConsentSource.enumValues)[number];
 
 /**
  * The bulk load: [2023-08-13 00:00, 2023-08-15 00:00) Europe/Moscow, as UTC
@@ -26,7 +34,7 @@ const BULK_TO = Date.UTC(2023, 7, 14, 21, 0, 0);
  */
 export function consentSource(
   members: readonly Pick<JoinedPerson, "bubbleRow">[],
-): OldPlatformConsentSource {
+): Exclude<OldPlatformConsentSource, "intake-2024"> {
   const dates = members.flatMap((m) => {
     const d = parseBubbleDate(m.bubbleRow?.["Creation Date"] ?? "");
     return d === null ? [] : [d.getTime()];

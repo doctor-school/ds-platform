@@ -54,6 +54,7 @@ export const OldPlatformImportReportSchema = z.strictObject({
   consentSource: z.strictObject({
     "form-registrant": count,
     "bulk-2023": count,
+    "intake-2024": count,
   }),
   /** Per field of the 043-design §4 field map (EARS-8). */
   fields: z.record(
@@ -90,7 +91,7 @@ export function emptyOldPlatformImportReport(opts: {
     created: 0,
     updated: 0,
     unchanged: 0,
-    consentSource: { "form-registrant": 0, "bulk-2023": 0 },
+    consentSource: { "form-registrant": 0, "bulk-2023": 0, "intake-2024": 0 },
     fields: {},
     phone: { stored: 0, "phone-unparsed": 0 },
     specialty: { primary: 0, additional: 0, "specialty-unmapped": 0 },

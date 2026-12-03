@@ -7,7 +7,8 @@
 /**
  * PD-column registry (EARS-7, ADR-0009 §2.4): per PD-bearing table, the columns
  * whose values are masked out of audit diffs (`{masked: true}`, no old/new).
- * As-built PD-bearing tables: `users`, `consent_records`, `registrations`,
+ * As-built PD-bearing tables: `users`, `user_contacts`, `user_workplaces`,
+ * `consent_records`, `registrations`,
  * `congress_submissions` (046: `authors`), `learning_feedback` (024: `text`,
  * the doctor's free-text comment on a step — it can carry anything the doctor
  * types, names and contacts included), `applications` / `application_notes`
@@ -27,7 +28,23 @@
  * erase the diff without protecting anything (the 012-design §6 reasoning).
  */
 export const AUDIT_PD_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  users: ["email", "phone", "display_name"],
+  // The profile fields of ADR-0016 design §2.1 (the old-platform migration,
+  // #4490) are PD alongside the identifiers.
+  users: [
+    "email",
+    "phone",
+    "display_name",
+    "patronymic",
+    "gender",
+    "city",
+    "positions",
+    "associations",
+    "social_links",
+    "avatar_key",
+  ],
+  // #4490: a person's additional contacts and workplaces.
+  user_contacts: ["value"],
+  user_workplaces: ["title"],
   consent_records: ["user_id"],
   registrations: ["answers"],
   congress_submissions: ["authors"],

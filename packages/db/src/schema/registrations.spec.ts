@@ -34,7 +34,8 @@ describe("044 EARS-5: registrations.answers", () => {
   });
 
   it("044 EARS-5.9: the registration column list is exactly the pinned set", () => {
-    // The 005 columns plus the 044 adds and nothing else. The mail trio
+    // The 005 columns, the 044 adds and the old-platform legacy attendance pair
+    // (#4491), and nothing else. The mail trio
     // (`confirmation_mail_status`, `confirmation_mail_at`,
     // `account_created_by_intake`) is listed here rather than left to the
     // migration diff for the same reason `answers` is: each of the three is
@@ -49,6 +50,8 @@ describe("044 EARS-5: registrations.answers", () => {
       "event_id",
       "id",
       "intake_origin",
+      "legacy_attendance_status",
+      "legacy_watched_min",
       "record_status",
       "registered_at",
       "user_id",

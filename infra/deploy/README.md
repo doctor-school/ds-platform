@@ -884,6 +884,74 @@ nl-1` — **NOT `ru-2`** (Novosibirsk has no private network). RF-only (152-ФЗ
    versioning, lifecycle, lock or bucket policy, deleting the bucket, touching any
    other bucket, and every IAM call.
 
+   **The read-only uploads S3 user for BBM's offsite copy (#4263).** The offsite copy
+   of `ds-prod-uploads` (the api's user uploads, `twc_s3_bucket.uploads`) is made by
+   BBM's offsite engine (`sidorovanthon/bbm` `infra/backup-offsite`) on a BBM host,
+   never on a DS box. BBM's engine is per-host, and its `hostio.py` registers
+   `ds-uploads` with `host: "data-prod"` today: moving that entry to a BBM host before
+   it turns `deliver=True` is part of BBM's half (BBMP-272, #4263). That engine reads
+   the bucket with the access key of an additional S3 user,
+   `bbm-offsite-ds-uploads-read`, created with the same IAM API. IAM calls need
+   `--region ru-1`; without it the CLI stops with «You must specify a region»:
+
+   ```bash
+   E='--endpoint-url https://s3.twcstorage.ru --region ru-1'
+   aws iam create-user --user-name bbm-offsite-ds-uploads-read $E
+   aws iam create-access-key --user-name bbm-offsite-ds-uploads-read $E   # → the handover file below
+   aws iam put-user-policy --user-name bbm-offsite-ds-uploads-read $E \
+     --policy-name ds-uploads-read-only --policy-document file://policy.json
+   ```
+
+   `policy.json`:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Sid": "List",
+         "Effect": "Allow",
+         "Action": ["s3:ListBucket"],
+         "Resource": "arn:aws:s3:::ds-prod-uploads"
+       },
+       {
+         "Sid": "Read",
+         "Effect": "Allow",
+         "Action": ["s3:GetObject"],
+         "Resource": "arn:aws:s3:::ds-prod-uploads/*"
+       }
+     ]
+   }
+   ```
+
+   Checked on creation (2026-12-03): the key lists the bucket and reads its objects,
+   and is refused (403 AccessDenied) `PutObject`, `DeleteObject` and
+   `put-bucket-versioning` on `ds-prod-uploads`, listing the other bucket
+   `ds-prod-pgbackrest`, and the IAM call `list-users`; the policy grants nothing
+   else, so other buckets and IAM calls fall outside it too. A leaked key therefore
+   exposes the uploads to reading but cannot change or delete them.
+
+   The key is handed over on the owner's workstation only: the operator writes it to
+   `~/.secrets/bbm-storage/ds-uploads-read.env` (mode 0600) as
+   `DS_UPLOADS_S3_ENDPOINT`, `DS_UPLOADS_S3_REGION`, `DS_UPLOADS_S3_BUCKET`,
+   `DS_UPLOADS_S3_KEY` and `DS_UPLOADS_S3_KEY_SECRET`, and BBM's engine takes it from
+   there, onto the BBM host that runs the copy. It never enters GitHub, a DS box or a
+   committed file. The account's main
+   S3 key (the Terraform `*_s3_access_key` outputs), which these IAM calls run under,
+   never leaves the workstation either.
+
+   **Rotating or revoking it.** `aws iam create-access-key` for the same user (as
+   above), write the new pair into the handover file, let BBM pick it up and confirm a
+   copy run with it, then delete the old one:
+
+   ```bash
+   aws iam delete-access-key --user-name bbm-offsite-ds-uploads-read --access-key-id <old id> $E
+   ```
+
+   To revoke the access
+   altogether, delete its access keys and then the user (`aws iam delete-user-policy`,
+   `aws iam delete-user`); the offsite copy then stops at its last run.
+
    **Rotating the box's pgBackRest S3 key** (release path, no break-glass key and no
    hand-run `docker compose` on data-prod — #4068; release pipeline spec §5
    «Data-prod verbs.» → `secret-apply`). A new key comes from `aws iam

@@ -941,6 +941,22 @@ export function keyJourneyTests(manifest) {
   return citations;
 }
 
+/**
+ * A `--grep` run's selection: the suite leg passes with no test (the grep may
+ * select live-leg tests only), so a grep that ran no test in ANY leg fails here
+ * instead of reading green.
+ */
+export function grepSelection({ grep, summary, live }) {
+  const ran =
+    summary.projects.some((p) => p.passed + p.failed > 0) ||
+    live.some((leg) => leg.state !== "skipped");
+  return {
+    name: "grep",
+    ok: ran,
+    detail: ran ? "" : `--grep selected no test in any leg: ${grep}`,
+  };
+}
+
 export function exitCodeFor({ preflightOk, legs }) {
   if (!preflightOk) return 2;
   if (legs.length === 0) return 1;
@@ -1883,6 +1899,10 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
   effects.removeReport(verdictFile);
   const suiteArgv = ["pnpm", "--filter", "@ds/e2e", "test:e2e"];
   if (options.project) suiteArgv.push("--project", options.project);
+  // A `--grep` may select a live leg's tests only (024 V-19 / V-20): the suite leg
+  // then has nothing to run, which is not a failure. An empty selection across
+  // every leg still is — see `grepSelection` below.
+  if (options.grep) suiteArgv.push("--pass-with-no-tests");
   effects.removeReport(suiteReport);
   legs.push({
     name: "suite",
@@ -2047,6 +2067,11 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
     legs.push(required);
   }
   const summary = summarizeReport(reports.get("suite"));
+  if (options.grep) {
+    const selection = grepSelection({ grep: options.grep, summary, live });
+    if (!selection.ok) effects.log(selection.detail);
+    legs.push(selection);
+  }
   const block = renderVerdictBlock({
     slot,
     healthUrl,

@@ -858,9 +858,32 @@ describe("runE2eStage", () => {
     );
     // An alternation on a shell command line would be a PIPELINE; the config
     // compiles `E2E_GREP` instead, so the operator's regex stays a regex.
-    assert.deepEqual(calls[0].argv.slice(4), ["--project", "academy"]);
+    assert.deepEqual(calls[0].argv.slice(4), [
+      "--project",
+      "academy",
+      "--pass-with-no-tests",
+    ]);
     assert.equal(calls[0].env.E2E_GREP, "вход|выход");
     assert.equal(calls[0].argv.join(" ").includes("вход"), false);
+  });
+
+  it("lets a --grep select a live leg's test only — the suite leg passes with none (#4517)", async () => {
+    const { calls, effects } = harness();
+    await runE2eStage(["main"], {
+      env: { STAGE_BASIC_AUTH_PASS: "s3cret" },
+      effects,
+    });
+    assert.equal(calls[0].argv.includes("--pass-with-no-tests"), false);
+  });
+
+  it("fails a --grep that selected no test in any leg — an empty selection is never green (#4517)", async () => {
+    const { effects, lines } = harness({ readReport: () => ({ suites: [] }) });
+    const code = await runE2eStage(["main", "--grep", "no such test"], {
+      env: { STAGE_BASIC_AUTH_PASS: "s3cret" },
+      effects,
+    });
+    assert.equal(code, 1);
+    assert.ok(lines.some((line) => line.includes("--grep selected no test")));
   });
 
   it("hands Playwright an ABSOLUTE report dir — it resolves reporters against the config dir", async () => {

@@ -82,7 +82,15 @@ export type MyEventsQuery = z.infer<typeof MyEventsQuerySchema>;
  * filter and the contract cannot drift apart. `draft` is unreachable: it is never
  * publicly registrable in the first place.
  */
-export const MY_EVENT_STATES = ["published", "live", "ended"] as const;
+export const MY_EVENT_STATES = [
+  "published",
+  "live",
+  "ended",
+  // 020 EARS-31 (#4437): a registration on an event cancelled from `published`
+  // stays in «Предстоящие» while its start is ahead, marked. A draft-cancelled
+  // event is never public, so its registration is in neither tab.
+  "cancelled",
+] as const;
 export const MyEventStateSchema = z.enum(MY_EVENT_STATES);
 export type MyEventState = z.infer<typeof MyEventStateSchema>;
 

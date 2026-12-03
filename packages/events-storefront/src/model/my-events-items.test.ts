@@ -22,6 +22,7 @@ const COPY = {
   recordingLabel: (state: string) => `recording:${state}`,
   recordingCta: "Смотреть запись ↗",
   roomCta: "Войти в эфир",
+  cancelled: "Отменено",
 } as const;
 
 /** The server render and the first client render: the Moscow zone (gate row 26). */
@@ -256,6 +257,36 @@ describe("014 EARS-9 my events tab projection (unit)", () => {
       "/events/cardio-hsn",
       "/events/endo-insulin",
     ]);
+  });
+
+  it("020 EARS-31: a cancelled registration keeps its Предстоящие slot, marked «Отменено», linking its cancelled page with no room CTA or live signal", () => {
+    const cancelled: MyEventItem = {
+      ...upcoming[1]!,
+      state: "cancelled",
+      // Even a stale room href never surfaces on a cancelled row.
+      roomHref: "/webinars/cardio-hsn/room",
+    };
+    const items = buildMyEventListItems(
+      [upcoming[0]!, cancelled, upcoming[2]!],
+      "upcoming",
+      CTX,
+    );
+    expect(items.map((i) => i.id)).toEqual([
+      upcoming[0]!.eventId,
+      cancelled.eventId,
+      upcoming[2]!.eventId,
+    ]);
+    const row = items[1]!;
+    expect(row.cancelled).toBe(true);
+    expect(row.cancelledLabel).toBe("Отменено");
+    expect(row.href).toBe("/webinars/cardio-hsn");
+    expect(row.live).toBe(false);
+    expect(row.ctaHref).toBeUndefined();
+    expect(row.ctaLabel).toBeUndefined();
+    expect(row.groupKey).toBe("2026-07-17");
+    // The other rows carry no cancelled mark.
+    expect(items[0]!.cancelled).toBeFalsy();
+    expect(items[2]!.cancelled).toBeFalsy();
   });
 
   it("014 EARS-9.6: an empty tab yields no items (the surface renders that tab's empty-state)", () => {

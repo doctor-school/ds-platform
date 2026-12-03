@@ -43,6 +43,8 @@ import { forwardedSessionFrom, withReturnTarget } from "@ds/schemas";
 import { EVENT_PAGE_COPY as COPY } from "../copy/event-page-copy";
 import type { EventPageHostConfig } from "../host-config";
 import { fetchEventPlayback } from "../server/event-playback";
+import { cancelledNotice } from "../model/cancelled-notice";
+import { EventCancelledCard } from "./event-cancelled-card";
 import { FormatTabs } from "./format-tabs";
 import { RecordingGate } from "./recording-gate";
 import { RecordingPlayer } from "./recording-player";
@@ -160,18 +162,24 @@ export async function EventPage({
   // included, so an authed read is not 401'd (#2054).
   const session = forwardedSessionFrom(h);
 
+  // 020 EARS-30 (#4436) — a cancelled event resolves NO participation policy:
+  // the notice replaces the participation area, so neither the CTA read nor
+  // the per-user read runs, and a registration the viewer holds changes
+  // nothing on the page («Вы записаны» cannot render).
+  const cancelled = cancelledNotice(event, config.routes.eventPage);
+
   // The ONE participation decision, resolved server-side for this
   // viewer on this event. A `null` here would mean the event vanished between
   // the two reads; the page keeps rendering and simply carries no control.
-  const serverCta = await fetchParticipationCta(
-    slug,
-    session,
-    config.contentSet.pagePath,
-  );
+  const serverCta = cancelled
+    ? null
+    : await fetchParticipationCta(slug, session, config.contentSet.pagePath);
   // A non-null per-user state means a session rode the request. The CTA already
   // says WHAT to render; this read survives only to gate the authenticated
   // playback call and to choose the one-tap ELEMENT below.
-  const registrationState = await fetchEventRegistrationState(slug, session);
+  const registrationState = cancelled
+    ? null
+    : await fetchEventRegistrationState(slug, session);
   const isAuthenticated = registrationState !== null;
 
   // The canvas lifecycle enum drives the hero status plate and the recording
@@ -240,7 +248,7 @@ export async function EventPage({
     format: event.format,
     durationMin: event.durationMin,
   };
-  const socialProof = eventSocialProof(event);
+  const socialProof = cancelled ? null : eventSocialProof(event);
   const viewersMeta = eventViewersMeta(event);
   const airedMeta = eventAiredMeta(event);
   // Wave-3 gate H2 (row 43) — the ended meta row under the player: «Эфир
@@ -344,7 +352,9 @@ export async function EventPage({
           />
         }
         aside={
-          cta ? (
+          cancelled ? (
+            <EventCancelledCard notice={cancelled} pinned />
+          ) : cta ? (
             <EventSignupCard
               {...eventSignupCardProps(event, cta, {
                 signedIn: isAuthenticated,

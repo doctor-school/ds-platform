@@ -43,7 +43,9 @@ type SeriesOption = SeriesBodyRead["options"][number];
 
 type Phase =
   | { kind: "intro"; started: boolean }
-  | { kind: "choice" }
+  // `fromIntro`: the intro just ended under it (its frame stays, paused); reopened
+  // from the closing screen the choice stands over a still frame — no replay.
+  | { kind: "choice"; fromIntro: boolean }
   | { kind: "branch"; partId: string; startSec: number }
   | { kind: "closing"; lastPartId: string };
 
@@ -174,7 +176,7 @@ export function SeriesBody({
   const branch = phase.kind === "branch" ? (options.find((o) => o.partId === phase.partId) ?? null) : null;
   const branchNo = branch ? options.indexOf(branch) + 1 : 0;
   const playingPart: SeriesPart | null =
-    phase.kind === "branch" ? branch : phase.kind === "choice" || (introNow && phase.started) ? body.intro : null;
+    phase.kind === "branch" ? branch : (phase.kind === "choice" && phase.fromIntro) || (introNow && phase.started) ? body.intro : null;
   const partDuration = playingPart?.durationSec ?? body.intro.durationSec;
   const watchedPct = playingPart ? (progress[playingPart.partId]?.watchedPercent ?? 0) : 0;
 
@@ -301,7 +303,7 @@ export function SeriesBody({
               {S.closing.other}
             </Button>
           ) : others.length >= 2 ? (
-            <Button type="button" variant="outline" disabled={!hydrated} onClick={() => setPhase({ kind: "choice" })}>
+            <Button type="button" variant="outline" disabled={!hydrated} onClick={() => setPhase({ kind: "choice", fromIntro: false })}>
               {S.closing.choose}
             </Button>
           ) : null}
@@ -356,13 +358,15 @@ export function SeriesBody({
               onEnd={() =>
                 setPhase((cur) =>
                   cur.kind === "intro"
-                    ? { kind: "choice" }
+                    ? { kind: "choice", fromIntro: true }
                     : cur.kind === "branch"
                       ? { kind: "closing", lastPartId: cur.partId }
                       : cur,
                 )
               }
             />
+          ) : phase.kind === "choice" ? (
+            <div aria-hidden="true" className="aspect-9/16 w-full border-2 border-border bg-primary-surface" />
           ) : (
             <div className="flex aspect-9/16 w-full items-center justify-center border-2 border-border bg-primary-surface text-primary-surface-foreground">
               <Button size="lg" disabled={!hydrated} onClick={() => setPhase({ kind: "intro", started: true })}>

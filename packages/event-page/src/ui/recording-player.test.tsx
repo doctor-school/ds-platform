@@ -232,6 +232,16 @@ describe("024 EARS-10 — the recording player reports the provider clock", () =
     );
   });
 
+  it("024 EARS-40/39: a series part starts at its saved position and plays in the 9:16 frame", () => {
+    renderPlayer({ provider: "youtube", embedRef: "dQw4w9WgXcQ", onClock: vi.fn(), autoplay: true, startSec: 160, aspect: "portrait" });
+    expect(screen.getByTestId("recording-player-youtube")).toHaveAttribute(
+      "src",
+      "https://www.youtube.com/embed/dQw4w9WgXcQ?enablejsapi=1&autoplay=1&start=160",
+    );
+    expect(screen.getByTestId("recording-player").className).toContain("aspect-9/16");
+    expect(screen.getByTestId("recording-player").className).not.toContain("aspect-video");
+  });
+
   it("EARS-10: without onClock the YouTube src stays as the 014 recording plays it", () => {
     renderPlayer({ provider: "youtube", embedRef: "dQw4w9WgXcQ" });
     expect(screen.getByTestId("recording-player-youtube")).toHaveAttribute(

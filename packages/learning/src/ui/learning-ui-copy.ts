@@ -61,6 +61,7 @@ export const STEP_TYPE_LABEL: Record<LearningElementType, string> = {
   video: "Серия",
   download: "Материал для скачивания",
   test: "Тест",
+  "interactive-series": "Интерактивная серия",
 };
 
 /** EARS-18 — the label of a step's type; a lesson's entry test is «Входной тест» (`doctor-lesson.dc.html` `ENTRY.type`). */
@@ -73,6 +74,7 @@ const NEXT_STEP_WORD: Record<LearningElementType, { to: string; from: string }> 
   video: { to: "видео", from: "видео" },
   download: { to: "материал", from: "материала" },
   test: { to: "тест", from: "теста" },
+  "interactive-series": { to: "серия", from: "серии" },
 };
 
 /** «Шаги 2–7» / «Шаг 2» — the steps the entry test holds, by their numbers. */
@@ -177,7 +179,10 @@ export const testMetaParts = (questions: number, threshold: number, counts = tru
  * минут», a test «10 вопросов · порог 80 %», a download «PDF · 1,2 МБ». The
  * duration stands in only where the read carries no such fact.
  */
-export function stepMetaParts(step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">): string[] {
+export function stepMetaParts(
+  step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">,
+  seriesOptions?: number,
+): string[] {
   switch (step.type) {
     case "video":
       return ["видео", durationText(step.durationMin)];
@@ -189,8 +194,17 @@ export function stepMetaParts(step: Pick<LearningPathStep, "type" | "durationMin
       return step.file
         ? [step.file.format, fileSizeText(step.file.sizeBytes)]
         : [durationText(step.durationMin)];
+    case "interactive-series":
+      // `doctor-series.dc.html`: «вступление и два мнения» where the step's
+      // options are read; the path read carries no count — its duration then.
+      return seriesOptions ? [seriesPartsText(seriesOptions)] : [durationText(step.durationMin)];
   }
 }
+
+/** 024 EARS-39 — a series' parts: «вступление и два мнения» (2–4 options, LEARNING_SERIES_OPTIONS_MIN…MAX). */
+const OPINION_COUNT_WORD: Record<number, string> = { 2: "два", 3: "три", 4: "четыре" };
+const seriesPartsText = (options: number) =>
+  `вступление и ${OPINION_COUNT_WORD[options] ?? options} ${plural(options, "мнение", "мнения", "мнений")}`;
 
 /** EARS-11 / EARS-14 — a locked node's reason in the doctor's words. */
 export function lockReasonText(reason: LearningLockReason): string {
@@ -234,6 +248,7 @@ const STEP_NOUN: Record<LearningElementType, string> = {
   video: "видео",
   download: "материал",
   test: "тест",
+  "interactive-series": "серию",
 };
 
 /**
@@ -372,8 +387,12 @@ export const LEARNING_UI_COPY = {
     `Урок ${n} · ${stepCountText(steps)}${withEntry ? ENTRY_TEST_COPY.withEntry : ""} · ${durationText(min)}`,
   stepsLabel: "Шаги урока",
   /** «Шаг 2 из 3 · Тест · 10 вопросов · порог 80 %» (`doctor-lesson.dc.html` `sv.kicker`). */
-  stepKicker: (no: number, of: number, step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">) =>
-    [`Шаг ${no} из ${of}`, stepTypeLabel(step), ...stepMetaParts(step)].join(" · "),
+  stepKicker: (
+    no: number,
+    of: number,
+    step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">,
+    seriesOptions?: number,
+  ) => [`Шаг ${no} из ${of}`, stepTypeLabel(step), ...stepMetaParts(step, seriesOptions)].join(" · "),
   stepLoading: "Шаг загружается",
   errorStep: {
     title: "Не удалось загрузить шаг.",
@@ -540,4 +559,77 @@ export const COURSE_HEADER_COPY = {
   document: "Документ по итогам",
   prerequisites: "Что нужно для документа",
   rules: "Как проходить курс",
+} as const;
+
+/** «02:40» — a part's clock, minutes and seconds (`doctor-series.dc.html`). */
+export function clockText(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** «Кривов М.М., стандартный подход» — an option in a sentence; the name stays in the nominative (EARS-39). */
+function optionPhrase(name: string | null, approach: string): string {
+  const a = approach.charAt(0).toLowerCase() + approach.slice(1);
+  return name ? `${name}, ${a}` : approach;
+}
+
+/** 024 EARS-39…41 — the interactive series step (`design-source/doctor-series.dc.html`). */
+export const SERIES_COPY = {
+  watch: "Смотреть серию",
+  region: "Видео серии",
+  intro: "Вступление",
+  optionLabel: (no: number, of: number) => `Мнение ${no} из ${of}`,
+  paused: "Пауза",
+  parts: "Части серии",
+  introMeta: (sec: number) => `видео · ${clockText(sec)}`,
+  optionMeta: (sec: number) => `мнение · ${clockText(sec)}`,
+  partTitle: (name: string | null, approach: string) =>
+    name ? `${name} — ${approach.charAt(0).toLowerCase()}${approach.slice(1)}` : approach,
+  state: {
+    now: "Идёт",
+    done: "Просмотрено",
+    paused: (sec: number) => `Остановились на ${clockText(sec)}`,
+    none: "Не просмотрено",
+  },
+  side: {
+    intro:
+      "Сначала вступление: клиническая ситуация, в которой врачи расходятся во мнениях. В конце вступления вы выберете, чьё мнение услышать.",
+    choice:
+      "Вступление закончилось. Выберите врача — его мнение откроется следующим видео. Другое мнение можно посмотреть потом.",
+    branch: (name: string | null, approach: string) =>
+      `Вы смотрите мнение: ${optionPhrase(name, approach)}. Досмотрите его до конца, чтобы шаг засчитался.`,
+  },
+  watched: (pct: number) => `Просмотрено ${pct}\u00a0%`,
+  pick: (name: string | null, approach: string) => `Выбрать мнение: ${optionPhrase(name, approach)}`,
+  photo: "Фото эксперта",
+  expand: "На весь экран",
+  collapse: "Свернуть",
+  collapseLabel: "Свернуть — вернуться к шагу урока",
+  immersiveKicker: (lesson: number, no: number, of: number) =>
+    `Урок ${lesson} · шаг ${no} из ${of} · Интерактивная серия`,
+  closing: {
+    counted: "Шаг засчитан",
+    notCounted: "Шаг пока не засчитан",
+    rule: "Шаг засчитается, когда вы досмотрите одно из мнений.",
+    heard: "Мнения врачей",
+    allTitle: (n: number) => (n === 2 ? "Вы услышали оба мнения" : "Вы услышали все мнения"),
+    allText: (n: number) =>
+      n === 2
+        ? "Вы досмотрели оба мнения и можете сравнить подходы."
+        : "Вы досмотрели все мнения и можете сравнить подходы.",
+    oneTitle: "Вы услышали одно мнение",
+    oneText: (name: string | null, approach: string, other: { name: string | null; approach: string } | null) =>
+      `Вы досмотрели мнение: ${optionPhrase(name, approach)}.` +
+      (other
+        ? ` Другое мнение — ${optionPhrase(other.name, other.approach)}: посмотрите его, чтобы сравнить тактики.`
+        : " Посмотрите другие мнения, чтобы сравнить тактики."),
+    resumeTitle: "Мнение не досмотрено",
+    resumeText: (sec: number, name: string | null, approach: string) =>
+      `Вы остановились на ${clockText(sec)} · ${optionPhrase(name, approach)}. Продолжите с этого места или посмотрите другое мнение.`,
+    notWatchedText: (name: string | null, approach: string) =>
+      `Вы ещё не досмотрели мнение: ${optionPhrase(name, approach)}.`,
+    resume: (sec: number) => `Продолжить с ${clockText(sec)}`,
+    other: "Посмотреть другое мнение",
+    choose: "Выбрать другое мнение",
+  },
 } as const;

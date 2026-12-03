@@ -620,3 +620,65 @@ export const STRUCTURE_COPY = {
     "Данные изменили в другом окне — показана текущая версия, повторите изменение.",
   alreadyInState: "Состояние уже изменено — показана текущая версия.",
 } as const;
+
+/** 024 EARS-42 (#4517) — the `interactive-series` editor on the lesson composition screen. */
+export const SERIES_ADMIN_COPY = {
+  heading: "Серия",
+  intro: "Вступление",
+  choiceHeading: "Заголовок выбора",
+  prompt: "Строка подсказки",
+  optionsLegend: "Варианты",
+  optionsHint: "От двух до четырёх вариантов: эксперт из реестра и его подход в одну строку.",
+  option: (n: number) => `Вариант ${n}`,
+  expert: (n: number) => `Эксперт варианта ${n}`,
+  approach: (n: number) => `Подход варианта ${n}`,
+  expertPlaceholder: "Выберите эксперта",
+  expertSearch: "Поиск эксперта",
+  expertSearchHint: "Фамилия или имя",
+  expertsEmpty: "Никого не нашли среди опубликованных экспертов.",
+  expertsLoading: "Ищем…",
+  expertsFailed: "Не удалось загрузить экспертов — попробуйте ещё раз.",
+  expertRemoved: "[удалён]",
+  noPhoto: "Нет фото в реестре",
+  noPhotoHint: "Для публикации нужно фото эксперта — добавьте его в карточке эксперта.",
+  optionUp: (n: number) => `Вариант ${n} выше`,
+  optionDown: (n: number) => `Вариант ${n} ниже`,
+  removeOption: (n: number) => `Удалить вариант ${n}`,
+  addOption: "Добавить вариант",
+  atMost: "В серии не больше четырёх вариантов.",
+  atLeast: "В серии не меньше двух вариантов.",
+  published:
+    "Урок опубликован: варианты серии нельзя удалить или добавить — снимите урок с публикации, чтобы добавить вариант.",
+  played: "Этот вариант уже смотрели врачи — удалить его нельзя.",
+  save: "Сохранить серию",
+  sources: "Видео частей",
+  sourcesHint: "Видео каждой части задаётся после сохранения серии.",
+  branch: (n: number) => `Ветка варианта ${n}`,
+  partSource: (provider: string, ref: string, sec: number) =>
+    `Видео: ${provider}, ${ref}, ${sec} с`,
+  partNoSource: "Видео не задано",
+  savedOptionFirst: "Сохраните серию, чтобы задать видео этой ветки.",
+  preview: "Предпросмотр",
+  hidePreview: "Скрыть предпросмотр",
+  previewUnavailable:
+    "Предпросмотр появится, когда у вступления и у каждой ветки будет видео.",
+  previewHint: "Так шаг увидит врач. Выбор в предпросмотре ничего не записывает.",
+  /** EARS-36 — what a refused publish still needs of a series step. */
+  publishNeed: {
+    introSource: "укажите площадку, ссылку и длину видео вступления.",
+    heading: "напишите заголовок выбора.",
+    prompt: "напишите строку подсказки.",
+    options: "добавьте хотя бы два варианта.",
+    expertUnpublished: "выберите опубликованного эксперта из реестра.",
+    expertNoPhoto: "у эксперта нет фото в реестре — добавьте его в карточке эксперта.",
+    approach: "напишите подход.",
+    branchSource: "укажите площадку, ссылку и длину видео ветки.",
+  },
+  /** EARS-35 — what a refused series write needs, by field. */
+  writeNeed: {
+    expertId: "выберите опубликованного эксперта из реестра",
+    approach: "напишите подход в одну строку, до 120 знаков",
+    partId: "часть не из этой серии — обновите страницу",
+    removal: "вариант, который уже смотрели врачи или который есть в опубликованном уроке, удалить нельзя",
+  },
+} as const;

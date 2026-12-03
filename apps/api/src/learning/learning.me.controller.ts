@@ -62,7 +62,7 @@ export class LearningMeController {
 
   @Get("steps/:stepId")
   @Header("Cache-Control", "no-store")
-  @Authz({ ...ME, audit: "none", tests: ["EARS-15", "EARS-16", "EARS-22"] })
+  @Authz({ ...ME, audit: "none", tests: ["EARS-15", "EARS-16", "EARS-22", "EARS-43"] })
   @ApiOkResponse({ type: LearningStepReadDto })
   async step(
     @Param("stepId") stepId: string,
@@ -75,7 +75,7 @@ export class LearningMeController {
 
   @Post("facts")
   @HttpCode(200)
-  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-10", "EARS-22"] })
+  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-10", "EARS-22", "EARS-37"] })
   @ApiOkResponse({ type: RecordLearningFactResponseDto })
   async fact(@Req() req: FastifyRequest): Promise<RecordLearningFactResponse> {
     const personId = await callerPersonId(this.db, req);

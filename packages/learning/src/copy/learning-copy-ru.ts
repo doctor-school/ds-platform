@@ -17,6 +17,11 @@ export const LEARNING_COPY_RU = {
     podcastListenedAtLeast: (percent: number) =>
       `подкаст прослушан не менее чем на ${percent}\u00a0%`,
     downloadOpened: "материал открыт",
+    /** EARS-38 — an interactive series: one chosen branch watched to the percent. */
+    seriesWatched: (percent: number) =>
+      percent >= 100
+        ? "одно из мнений досмотрено до конца"
+        : `одно из мнений просмотрено на ${percent}\u00a0%`,
     testPassed: (threshold: number) => `тест сдан не ниже ${threshold}\u00a0%`,
     /** EARS-18 — an entry test whose score does not count is done once submitted. */
     entryTestSubmitted: "входной тест отправлен",

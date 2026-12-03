@@ -35,6 +35,7 @@ import {
   publishRefusalItems,
   refusedFieldLines,
 } from "./refusals";
+import { SeriesStepEditor } from "./series-editor";
 import {
   AddStepForm,
   QuestionImageForm,
@@ -89,6 +90,8 @@ export function LessonCompositionScreen({
   const [lesson, setLesson] = useState<LearningLessonAdmin | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [threshold, setThreshold] = useState<number | null>(null);
+  // EARS-38 — the resolved «viewed» percent the series preview's sentence names.
+  const [watchedPercent, setWatchedPercent] = useState(100);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [questionErrors, setQuestionErrors] = useState<{
@@ -132,6 +135,8 @@ export function LessonCompositionScreen({
       .then((r) => {
         const v = r.effective.find((s) => s.key === "test.threshold")?.value;
         setThreshold(typeof v === "number" ? v : null);
+        const w = r.effective.find((s) => s.key === "viewed.video.percent")?.value;
+        if (typeof w === "number") setWatchedPercent(w);
       })
       .catch(() => setThreshold(null));
   }, [lessonId, load, transport]);
@@ -339,6 +344,26 @@ export function LessonCompositionScreen({
               step={step}
               rulesHref={rulesHref}
               no={i + 1}
+              lessonNo={lesson.position}
+              stepCount={steps.length}
+              published={lesson.state === "published"}
+              watchedPercent={watchedPercent}
+              transport={transport}
+              onSeriesSave={(payload) =>
+                void write(() =>
+                  transport.updateStep(step.id, { payload }, step.version),
+                )
+              }
+              onPartSource={(partId, body) =>
+                void write(() =>
+                  transport.setSeriesPartSource(
+                    step.id,
+                    partId,
+                    body,
+                    step.version,
+                  ),
+                )
+              }
               last={i === steps.length - 1}
               busy={busy}
               editable={editable}
@@ -391,6 +416,7 @@ export function LessonCompositionScreen({
           busy={busy}
           questionErrors={errorsFor("new")}
           onQuestionsShift={clearErrorsOf("new")}
+          experts={transport}
           onAdd={(body: CreateLearningStepRequest) =>
             write(() => transport.createStep(body), false, {
               key: "new",
@@ -422,7 +448,21 @@ function StepRow({
   onSaveQuestions,
   onQuestionImage,
   rulesHref,
+  lessonNo,
+  stepCount,
+  published,
+  watchedPercent,
+  transport,
+  onSeriesSave,
+  onPartSource,
 }: {
+  lessonNo: number;
+  stepCount: number;
+  published: boolean;
+  watchedPercent: number;
+  transport: LearningAdminTransport;
+  onSeriesSave: Parameters<typeof SeriesStepEditor>[0]["onSave"];
+  onPartSource: Parameters<typeof SeriesStepEditor>[0]["onPartSource"];
   questionErrors: QuestionErrors;
   onQuestionsShift: () => void;
   /** Resolves `true` once the write is saved (the editor then closes). */
@@ -553,6 +593,21 @@ function StepRow({
                   if (await onSaveQuestions(body)) setEditing(false);
                 }}
                 onCancel={() => setEditing(false)}
+              />
+            ) : null}
+            {step.type === "interactive-series" ? (
+              <SeriesStepEditor
+                step={step}
+                no={no}
+                lessonNo={lessonNo}
+                stepCount={stepCount}
+                published={published}
+                busy={busy}
+                port={transport}
+                providerLabels={providerLabels}
+                watchedPercent={watchedPercent}
+                onSave={onSeriesSave}
+                onPartSource={onPartSource}
               />
             ) : null}
             {step.source ? (

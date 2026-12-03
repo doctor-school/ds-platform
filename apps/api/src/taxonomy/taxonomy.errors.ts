@@ -36,6 +36,7 @@ export const TAXONOMY_ERROR_STATUS: Readonly<
   CONTENT_REMOVED: 409,
   RECORDING_KIND_OCCUPIED: 409,
   EVENT_NOT_FINISHED: 409,
+  LEARNING_SERIES_OPTION_REMOVAL_REFUSED: 409,
   IDEMPOTENCY_KEY_REUSED: 409,
   IDEMPOTENCY_REQUEST_IN_PROGRESS: 409,
   PRECONDITION_FAILED: 412,
@@ -69,6 +70,7 @@ const TAXONOMY_ERROR_TITLE: Readonly<Record<TaxonomyErrorCode, string>> = {
   CONTENT_REMOVED: "Content was editorially removed",
   RECORDING_KIND_OCCUPIED: "Recording kind already occupied",
   EVENT_NOT_FINISHED: "Event is not finished",
+  LEARNING_SERIES_OPTION_REMOVAL_REFUSED: "Series option removal refused",
   IDEMPOTENCY_KEY_REUSED: "Idempotency-Key reused with different input",
   IDEMPOTENCY_REQUEST_IN_PROGRESS: "Request already in progress",
   PRECONDITION_FAILED: "Precondition failed",
@@ -138,6 +140,8 @@ export const DETERMINISTIC_TERMINAL_ERROR_CODES: ReadonlySet<TaxonomyErrorCode> 
     // bound request against a row state, so an exact retry gets the same refusal.
     "RECORDING_KIND_OCCUPIED",
     "EVENT_NOT_FINISHED",
+    // 409 — 024 EARS-35: the step's lesson state and its facts decide it
+    "LEARNING_SERIES_OPTION_REMOVAL_REFUSED",
     // 412 — both kinds
     "PRECONDITION_FAILED",
     "LIFECYCLE_IMPACT_STALE",

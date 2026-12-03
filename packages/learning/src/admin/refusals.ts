@@ -12,6 +12,7 @@ import {
   FIELD_LABEL,
   questionFieldNeed,
   RULES_COPY,
+  SERIES_ADMIN_COPY as SC,
   SETTING_LABEL,
   STRUCTURE_COPY,
 } from "./admin-copy";
@@ -41,6 +42,8 @@ export function publishRefusalItems(
       if (m[2] === "media") return `${head}: загрузите файл.`;
       if (m[2] === "source")
         return `${head}: укажите площадку и ссылку на видео.`;
+      const series = seriesPublishNeed(m[2]!, message);
+      if (series) return `${head}${series}`;
       // EARS-4 / EARS-32 — a test question: its image or one of its fields.
       const q = /^payload\.questions\.(\d+)\.([A-Za-z]+)/.exec(m[2]!);
       if (q) {
@@ -70,11 +73,53 @@ export function refusedFieldLines(
       const qi = Number(q[1]);
       return `Вопрос ${qi + 1}: ${questionFieldNeed(q[2]!, formatAt(qi))}`;
     }
+    const series = seriesWriteLine(path, message);
+    if (series) return series;
     // EARS-18 — a lesson holds one entry test.
     if (path === "payload.kind") return ADMIN_COPY.secondEntryTest;
     const field = path.split(".")[0] ?? path;
     return `${FIELD_LABEL[field] ?? path}: ${message}`;
   });
+}
+
+/**
+ * EARS-36 — a missing series item of a publish (`payload.intro.source`,
+ * `payload.choice.*`, `payload.options[.<i>.<field>]`), as the tail after
+ * «Шаг N «…»»; null for any other path.
+ */
+function seriesPublishNeed(path: string, message: string): string | null {
+  const need = SC.publishNeed;
+  if (path === "payload.intro.source") return `: ${need.introSource}`;
+  if (path === "payload.choice.heading") return `: ${need.heading}`;
+  if (path === "payload.choice.prompt") return `: ${need.prompt}`;
+  if (path === "payload.options") return `: ${need.options}`;
+  const o = /^payload\.options\.(\d+)\.(expertId|approach|source)$/.exec(path);
+  if (!o) return null;
+  const tail =
+    o[2] === "approach"
+      ? need.approach
+      : o[2] === "source"
+        ? need.branchSource
+        : message.includes("photo")
+          ? need.expertNoPhoto
+          : need.expertUnpublished;
+  return `, ${SC.option(Number(o[1]) + 1).toLowerCase()}: ${tail}`;
+}
+
+/** EARS-35 — a refused series write's field error in words; null for any other path. */
+function seriesWriteLine(path: string, message: string): string | null {
+  if (path === "payload.choice.heading") return `${SC.choiceHeading}: ${message}`;
+  if (path === "payload.choice.prompt") return `${SC.prompt}: ${message}`;
+  if (path === "payload.options") return `${SC.optionsLegend}: ${SC.writeNeed.removal}`;
+  const o = /^payload\.options\.(\d+)\.(expertId|approach|partId)$/.exec(path);
+  if (o) {
+    const n = Number(o[1]) + 1;
+    if (o[2] === "expertId") return `${SC.option(n)}, эксперт: ${SC.writeNeed.expertId}`;
+    if (o[2] === "approach") return `${SC.option(n)}, подход: ${SC.writeNeed.approach}`;
+    return `${SC.option(n)}: ${SC.writeNeed.partId}`;
+  }
+  if (path === "payload.intro.partId") return `${SC.intro}: ${SC.writeNeed.partId}`;
+  return null;
 }
 
 /** A step write refused because the lesson is published (EARS-4). */

@@ -144,3 +144,22 @@ describe("024 EARS-16 resolveEmbed autoplay — the doctor's tap starts playback
     expect(resolveEmbed({ provider: "rutube", embedRef: "abc" })).toEqual({ kind: "rutube", src: "https://rutube.ru/play/embed/abc" });
   });
 });
+
+describe("024 EARS-40 resolveEmbed startSec — a series branch resumes from its saved position", () => {
+  it("asks each provider to start at the position by its own start parameter; 0 or none adds nothing", () => {
+    expect(resolveEmbed({ provider: "youtube", embedRef: "dQw4w9WgXcQ" }, { playerApi: true, autoplay: true, startSec: 160 })).toEqual({
+      kind: "youtube",
+      src: "https://www.youtube.com/embed/dQw4w9WgXcQ?enablejsapi=1&autoplay=1&start=160",
+    });
+    expect(resolveEmbed({ provider: "rutube", embedRef: "abc" }, { startSec: 160 })).toMatchObject({ src: "https://rutube.ru/play/embed/abc?t=160" });
+    expect(resolveEmbed({ provider: "rutube", embedRef: "abc" }, { startSec: 0 })).toMatchObject({ src: "https://rutube.ru/play/embed/abc" });
+    // VK documents `t` as 00h00m00s (dev.vk.com/ru/widgets/video, «Параметры»).
+    expect(resolveEmbed({ provider: "vk", embedRef: "-22822305_456241864" }, { startSec: 3790 })).toMatchObject({
+      src: "https://vk.com/video_ext.php?oid=-22822305&id=456241864&js_api=1&t=01h03m10s",
+    });
+    expect(resolveEmbed({ provider: "vk", embedRef: "-22822305_456241864" }, { startSec: 160 })).toMatchObject({
+      src: "https://vk.com/video_ext.php?oid=-22822305&id=456241864&js_api=1&t=00h02m40s",
+    });
+    expect(resolveEmbed({ provider: "cdnvideo", embedRef: "https://cdn.example/v.mp4" }, { startSec: 160 })).toMatchObject({ src: "https://cdn.example/v.mp4" });
+  });
+});

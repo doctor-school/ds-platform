@@ -245,6 +245,68 @@ export function validateStepPayload(
   return { ok: true, payload: parsed.data as Record<string, unknown> };
 }
 
+/** EARS-36 — what the 012 registry holds of a series option's expert. */
+export interface LearningSeriesExpertFacts {
+  /** `published`, neither retired nor removed. */
+  publishable: boolean;
+  /** The registry's photo slot is filled. */
+  hasPhoto: boolean;
+}
+
+const filled = (v: unknown): boolean =>
+  typeof v === "string" ? v.trim().length > 0 : v !== null && v !== undefined;
+
+/**
+ * EARS-36 — the series items a publish still misses, as payload field paths:
+ * the intro's source and length, the heading, the prompt, at least two
+ * options and, per option, its expert (published, not retired, with a photo),
+ * its approach and its branch source and length.
+ */
+export function seriesPublishIssues(
+  stored: unknown,
+  expertOf: (expertId: string) => LearningSeriesExpertFacts | undefined,
+): LearningFieldIssue[] {
+  const issues: LearningFieldIssue[] = [];
+  const p = (stored ?? {}) as Record<string, unknown>;
+  const hasSource = (raw: unknown): boolean => {
+    const part = (raw ?? {}) as Record<string, unknown>;
+    return filled(part["provider"]) && filled(part["embedRef"]) && filled(part["durationSec"]);
+  };
+  if (!hasSource(p["intro"]))
+    issues.push({ path: "payload.intro.source", message: "set the intro's video source and length" });
+  const choice = (p["choice"] ?? {}) as Record<string, unknown>;
+  if (!filled(choice["heading"]))
+    issues.push({ path: "payload.choice.heading", message: "write the choice heading" });
+  if (!filled(choice["prompt"]))
+    issues.push({ path: "payload.choice.prompt", message: "write the choice prompt line" });
+  const options = Array.isArray(p["options"]) ? (p["options"] as unknown[]) : [];
+  if (options.length < 2)
+    issues.push({ path: "payload.options", message: "a series has at least two options" });
+  options.forEach((raw, i) => {
+    const o = (raw ?? {}) as Record<string, unknown>;
+    const expertId = o["expertId"];
+    const expert = typeof expertId === "string" ? expertOf(expertId) : undefined;
+    if (!expert || !expert.publishable)
+      issues.push({
+        path: `payload.options.${i}.expertId`,
+        message: "pick a published expert of the registry",
+      });
+    else if (!expert.hasPhoto)
+      issues.push({
+        path: `payload.options.${i}.expertId`,
+        message: "the expert has no photo in the registry",
+      });
+    if (!filled(o["approach"]))
+      issues.push({ path: `payload.options.${i}.approach`, message: "write the approach" });
+    if (!hasSource(raw))
+      issues.push({
+        path: `payload.options.${i}.source`,
+        message: "set the branch's video source and length",
+      });
+  });
+  return issues;
+}
+
 /**
  * EARS-4 — what a lesson still misses before it may be published: at least one
  * step, every step's required payload, and — where the resolved rules require
@@ -260,11 +322,21 @@ export function publishRequirements(
   hasMedia: (stepId: string) => boolean,
   /** Whether the step's provider source is set (a provider-sourced type requires it). */
   hasSource: (stepId: string) => boolean,
+  /** EARS-36 — a series option's expert as the registry holds it; undefined = unknown. */
+  seriesExpertOf: (expertId: string) => LearningSeriesExpertFacts | undefined = () =>
+    undefined,
 ): LearningFieldIssue[] {
   const issues: LearningFieldIssue[] = [];
   if (lesson.steps.length === 0)
     issues.push({ path: "steps", message: "a lesson has at least one step" });
   lesson.steps.forEach((step, i) => {
+    if (step.type === "interactive-series") {
+      // The stored series carries server-held part ids and sources, so it is
+      // judged by its publish items, not by the write schema.
+      for (const issue of seriesPublishIssues(storedPayloadOf(step.id), seriesExpertOf))
+        issues.push({ path: `steps.${i}.${issue.path}`, message: issue.message });
+      return;
+    }
     const check = validateStepPayload(step.type, storedPayloadOf(step.id));
     if (!check.ok) {
       for (const issue of check.issues)

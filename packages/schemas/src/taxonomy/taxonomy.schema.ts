@@ -1792,6 +1792,8 @@ export const TAXONOMY_ERROR_CODES = [
   // 409 — 014 recordings (014-design §3/§11)
   "RECORDING_KIND_OCCUPIED",
   "EVENT_NOT_FINISHED",
+  // 409 — 024 EARS-35: removing a published or played series option
+  "LEARNING_SERIES_OPTION_REMOVAL_REFUSED",
   "IDEMPOTENCY_KEY_REUSED",
   "IDEMPOTENCY_REQUEST_IN_PROGRESS",
   // 412

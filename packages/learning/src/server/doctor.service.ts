@@ -1,4 +1,5 @@
 import {
+  experts,
   learningAttempts,
   learningFacts,
   learningTests,
@@ -27,16 +28,22 @@ import type {
   SubmitLearningAttemptRequest,
 } from "@ds/schemas";
 import {
+  LearningSeriesPayloadStoredSchema,
   RecordLearningFactRequestSchema,
   expertDisplayName,
+  type LearningSeriesPartStored,
 } from "@ds/schemas";
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import type { LearningStepModel } from "../model.js";
 import {
   clampReportedPosition,
   elementType,
   entryTestCounts,
   isEntryTest,
   mediaLengthAtEnd,
+  seriesPartOf,
+  seriesPartTargetSec,
+  seriesPartWatchedPercent,
   videoDurationSec,
   videoStepTargetSec,
   watchedPercent,
@@ -125,6 +132,12 @@ const drawnPerAttempt = (perAttempt: number | "all", live: number): number =>
 
 const notFound = (what: string) =>
   new LearningServerError("NOT_FOUND", `${what} not found`);
+
+/** EARS-37 — a series fact naming a part it may not name; nothing is stored. */
+const partInvalid = (message: string) =>
+  new LearningServerError("LEARNING_SERIES_PART_INVALID", message, [
+    { path: "data.partId", message },
+  ]);
 
 const locked = () =>
   new LearningServerError(
@@ -595,6 +608,7 @@ export class LearningDoctorService {
         positionSec: Math.min(e.evaluator.facts.maxPosition(step.id), duration),
       };
     }
+    if (step.type === "interactive-series") return this.seriesBody(step, e);
     if (step.type === "download") {
       // A published download always carries its file (EARS-4); sign it per read.
       if (!row.mediaRef) throw notFound("step media");
@@ -644,6 +658,86 @@ export class LearningDoctorService {
     };
   }
 
+  /**
+   * EARS-43 — a series step for the website and the app alike: every part
+   * with its source, length and the doctor's progress, the choice, and each
+   * option's expert read from the 012 registry now (the photo signed per read).
+   */
+  private async seriesBody(
+    step: LearningStepModel,
+    e: Evaluated,
+  ): Promise<LearningStepBody> {
+    const stored = LearningSeriesPayloadStoredSchema.safeParse(step.payload);
+    if (!stored.success) throw notFound("step source");
+    const payload = stored.data;
+    const facts = e.evaluator.facts;
+    const partRead = (raw: LearningSeriesPartStored) => {
+      // A published series always carries every part's source (EARS-36).
+      if (!raw.provider || !raw.embedRef || !raw.durationSec)
+        throw notFound("step source");
+      const part = { partId: raw.partId, durationSec: raw.durationSec };
+      const target = seriesPartTargetSec(step, part, e.evaluator);
+      return {
+        partId: raw.partId,
+        provider: raw.provider,
+        embedRef: raw.embedRef,
+        durationSec: target,
+        positionSec: Math.min(facts.maxPosition(step.id, raw.partId), target),
+        watchedPercent: Math.min(
+          100,
+          seriesPartWatchedPercent(step, part, e.evaluator),
+        ),
+      };
+    };
+    const ids = [...new Set(payload.options.map((o) => o.expertId))];
+    const rows =
+      ids.length === 0
+        ? []
+        : await this.deps.db
+            .select({
+              id: experts.id,
+              familyName: experts.familyName,
+              givenName: experts.givenName,
+              patronymic: experts.patronymic,
+              photoRef: experts.photoRef,
+              deletedAt: experts.deletedAt,
+              contentRemovedAt: experts.contentRemovedAt,
+            })
+            .from(experts)
+            .where(inArray(experts.id, ids));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const expertOf = async (id: string) => {
+      const r = byId.get(id);
+      // A retired expert keeps its name and photo; an editorially removed one reads with neither.
+      const name =
+        r && !r.deletedAt && !r.contentRemovedAt ? expertDisplayName(r) : null;
+      return {
+        id,
+        name,
+        photo:
+          name && r?.photoRef
+            ? { url: await this.deps.media.signedUrl(r.photoRef), alt: name }
+            : null,
+      };
+    };
+    const options = [];
+    for (const o of payload.options)
+      options.push({
+        ...partRead(o),
+        approach: o.approach,
+        chosen: facts.chosen(step.id, o.partId),
+        expert: await expertOf(o.expertId),
+      });
+    return {
+      type: "interactive-series",
+      intro: partRead(payload.intro),
+      choice: { heading: payload.choice.heading, prompt: payload.choice.prompt },
+      options,
+      firstChosenPartId: facts.firstChosen(step.id),
+      done: this.stateOf(e, step.id).status === "done",
+    };
+  }
+
   // ── Facts intake (EARS-10) ────────────────────────────────────────────────
 
   /** EARS-10 — validate, store append-only (a replay is a duplicate), re-evaluate, project. */
@@ -674,17 +768,43 @@ export class LearningDoctorService {
           ],
         );
       }
+      // EARS-37 — a series fact names its part; no other type's fact does.
+      const series = owner.step.type === "interactive-series";
+      const partId =
+        "partId" in fact.data ? (fact.data.partId as string | undefined) : undefined;
+      if (!series && partId !== undefined)
+        throw new LearningServerError("VALIDATION_FAILED", "this step has no parts", [
+          { path: "data.partId", message: "only a series step's progress names a part" },
+        ]);
+      if (series && partId === undefined)
+        throw new LearningServerError("VALIDATION_FAILED", "name the series part", [
+          { path: "data.partId", message: "a series position names its part" },
+        ]);
       await lockPersonCourse(tx, personId, owner.course.id);
       const before = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(before, fact.stepId).status === "locked") throw locked();
+      const stepModel = before.evaluator.index.steps.get(fact.stepId)!.step;
+      const seriesAt = series ? seriesPartOf(stepModel, partId!) : null;
+      if (series) {
+        if (!seriesAt) throw partInvalid("the part is not of this step");
+        if (fact.kind === "branch-chosen" && seriesAt.intro)
+          throw partInvalid("the intro is not an option to choose");
+        if (
+          fact.kind === "position" &&
+          !seriesAt.intro &&
+          !before.evaluator.facts.chosen(fact.stepId, partId!)
+        )
+          throw partInvalid("choose the branch before reporting a position on it");
+      }
       // The server's clock is the fact's time; the client's is informational.
       const occurredAt = this.now();
       const data: Record<string, unknown> = fact.clientOccurredAt
         ? { clientOccurredAt: fact.clientOccurredAt }
         : {};
+      if (partId !== undefined) data["partId"] = partId;
       if (fact.kind === "position") {
-        const step = before.evaluator.index.steps.get(fact.stepId)!.step;
-        // The allowance is anchored on the step's first accepted report.
+        const step = stepModel;
+        // The allowance is anchored on the step's (a series: the part's) first accepted report.
         const [first] = await tx
           .select({ at: learningFacts.occurredAt })
           .from(learningFacts)
@@ -693,6 +813,9 @@ export class LearningDoctorService {
               eq(learningFacts.personId, personId),
               eq(learningFacts.stepId, fact.stepId),
               eq(learningFacts.kind, "position"),
+              partId !== undefined
+                ? sql`${learningFacts.data}->>'partId' = ${partId}`
+                : undefined,
             ),
           )
           .orderBy(asc(learningFacts.occurredAt))
@@ -707,8 +830,10 @@ export class LearningDoctorService {
         if (mediaSec !== undefined) data["mediaDurationSec"] = mediaSec;
         data["positionSec"] = clampReportedPosition({
           reportedSec: fact.data.positionSec,
-          durationSec: videoDurationSec(step),
-          previousMaxSec: before.evaluator.facts.maxPosition(fact.stepId),
+          durationSec: seriesAt
+            ? seriesAt.part.durationSec
+            : videoDurationSec(step),
+          previousMaxSec: before.evaluator.facts.maxPosition(fact.stepId, partId),
           sinceFirstSec: first
             ? (occurredAt.getTime() - first.at.getTime()) / 1000
             : null,
@@ -735,6 +860,23 @@ export class LearningDoctorService {
         })
         .returning({ id: learningFacts.id });
       const progressOf = (evaluator: typeof before.evaluator) => {
+        if (seriesAt) {
+          // EARS-37 — a series position answers with its part's progress; a choice with none.
+          if (fact.kind !== "position") return null;
+          const step = evaluator.index.steps.get(fact.stepId)!.step;
+          const target = seriesPartTargetSec(step, seriesAt.part, evaluator);
+          return {
+            partId: seriesAt.part.partId,
+            positionSec: Math.min(
+              evaluator.facts.maxPosition(fact.stepId, seriesAt.part.partId),
+              target,
+            ),
+            watchedPercent: Math.min(
+              100,
+              seriesPartWatchedPercent(step, seriesAt.part, evaluator),
+            ),
+          };
+        }
         if (owner.step.type !== "video") return null;
         const step = evaluator.index.steps.get(fact.stepId)!.step;
         return {

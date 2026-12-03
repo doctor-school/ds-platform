@@ -307,7 +307,9 @@ export async function loadFactRecords(
           inArray(learningFacts.itemRef, itemIds),
         ),
       ),
-    );
+    )
+    // EARS-37 — in recorded order, so the first `branch-chosen` read is the first chosen.
+    .orderBy(asc(learningFacts.recordedAt), asc(learningFacts.id));
   for (const id of personIds) out.set(id, courses.map(() => []));
   for (const r of rows) {
     const i =
@@ -423,7 +425,14 @@ function toFact(r: {
             ...(typeof data["mediaDurationSec"] === "number"
               ? { mediaDurationSec: data["mediaDurationSec"] }
               : {}),
+            ...(typeof data["partId"] === "string"
+              ? { partId: data["partId"] }
+              : {}),
           }
+        : null;
+    case "branch-chosen":
+      return r.stepId && typeof data["partId"] === "string"
+        ? { kind: "branch-chosen", stepId: r.stepId, partId: data["partId"] }
         : null;
     case "opened":
       return r.stepId ? { kind: "opened", stepId: r.stepId } : null;

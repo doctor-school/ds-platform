@@ -83,10 +83,6 @@ import {
 } from "./slot-hold.mjs";
 import { boxSpawnArgs, remoteBash, sshCapture } from "../deploy/lib/remote.mjs";
 
-const STAGE_STAFF_SECRET_NAMES = [STAGE_AGENT_ADMIN, STAGE_AGENT_COMMITTEE].flatMap(
-  ({ passwordEnvVar, totpEnvVar }) => [passwordEnvVar, totpEnvVar],
-);
-
 function isStageStaffEnv(name) {
   return /^DS_STAGE_AGENT_(ADMIN|COMMITTEE)_/i.test(name);
 }
@@ -943,6 +939,22 @@ export function keyJourneyTests(manifest) {
   });
   keyJourneyVerdict(citations, new Map());
   return citations;
+}
+
+/**
+ * A `--grep` run's selection: the suite leg passes with no test (the grep may
+ * select live-leg tests only), so a grep that ran no test in ANY leg fails here
+ * instead of reading green.
+ */
+export function grepSelection({ grep, summary, live }) {
+  const ran =
+    summary.projects.some((p) => p.passed + p.failed > 0) ||
+    live.some((leg) => leg.state !== "skipped");
+  return {
+    name: "grep",
+    ok: ran,
+    detail: ran ? "" : `--grep selected no test in any leg: ${grep}`,
+  };
 }
 
 export function exitCodeFor({ preflightOk, legs }) {
@@ -1887,6 +1899,10 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
   effects.removeReport(verdictFile);
   const suiteArgv = ["pnpm", "--filter", "@ds/e2e", "test:e2e"];
   if (options.project) suiteArgv.push("--project", options.project);
+  // A `--grep` may select a live leg's tests only (024 V-19 / V-20): the suite leg
+  // then has nothing to run, which is not a failure. An empty selection across
+  // every leg still is — see `grepSelection` below.
+  if (options.grep) suiteArgv.push("--pass-with-no-tests");
   effects.removeReport(suiteReport);
   legs.push({
     name: "suite",
@@ -1969,14 +1985,23 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
         E2E_API_URL: env.E2E_API_URL || new URL(healthUrl).origin,
         ...reporting.env,
       };
-      if (tier.host === "admin") {
+      // `staffAdmin`: a non-admin tier whose journey authors its own content as
+      // the stage agent admin on the slot's admin host (024 V-19, #4517) — the
+      // admin's origin and secrets only, never the committee member's.
+      if (tier.host === "admin" || tier.staffAdmin) {
+        const staff =
+          tier.host === "admin"
+            ? [STAGE_AGENT_ADMIN, STAGE_AGENT_COMMITTEE]
+            : [STAGE_AGENT_ADMIN];
         legEnv.E2E_ADMIN_URL = `https://${slotHostnames(slot, baseDomain).admin}`;
         legEnv.E2E_STAGE_ADMIN_EMAIL = STAGE_AGENT_ADMIN.username;
-        legEnv.E2E_STAGE_COMMITTEE_EMAIL = STAGE_AGENT_COMMITTEE.username;
+        if (tier.host === "admin")
+          legEnv.E2E_STAGE_COMMITTEE_EMAIL = STAGE_AGENT_COMMITTEE.username;
         // Playwright's error-time ARIA snapshot is independent of trace and
         // screenshot settings. Keep the MFA form out of published reports.
         legEnv.PLAYWRIGHT_NO_COPY_PROMPT = "1";
-        for (const name of STAGE_STAFF_SECRET_NAMES) legEnv[name] = env[name];
+        for (const { passwordEnvVar, totpEnvVar } of staff)
+          for (const name of [passwordEnvVar, totpEnvVar]) legEnv[name] = env[name];
       }
       const plan = planLiveLeg(tier, { ...env, ...legEnv });
       if (!plan.run) {
@@ -2042,6 +2067,11 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
     legs.push(required);
   }
   const summary = summarizeReport(reports.get("suite"));
+  if (options.grep) {
+    const selection = grepSelection({ grep: options.grep, summary, live });
+    if (!selection.ok) effects.log(selection.detail);
+    legs.push(selection);
+  }
   const block = renderVerdictBlock({
     slot,
     healthUrl,

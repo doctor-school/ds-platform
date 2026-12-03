@@ -546,3 +546,76 @@ export const COURSE_HEADER_COPY = {
   prerequisites: "Что нужно для документа",
   rules: "Как проходить курс",
 } as const;
+
+/** «02:40» — a part's clock, minutes and seconds (`doctor-series.dc.html`). */
+export function clockText(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** «Кривов М.М., стандартный подход» — an option in a sentence; the name stays in the nominative (EARS-39). */
+function optionPhrase(name: string | null, approach: string): string {
+  const a = approach.charAt(0).toLowerCase() + approach.slice(1);
+  return name ? `${name}, ${a}` : approach;
+}
+
+/** 024 EARS-39…41 — the interactive series step (`design-source/doctor-series.dc.html`). */
+export const SERIES_COPY = {
+  watch: "Смотреть серию",
+  region: "Видео серии",
+  intro: "Вступление",
+  optionLabel: (no: number, of: number) => `Мнение ${no} из ${of}`,
+  paused: "Пауза",
+  parts: "Части серии",
+  introMeta: (sec: number) => `видео · ${clockText(sec)}`,
+  optionMeta: (sec: number) => `мнение · ${clockText(sec)}`,
+  partTitle: (name: string | null, approach: string) =>
+    name ? `${name} — ${approach.charAt(0).toLowerCase()}${approach.slice(1)}` : approach,
+  state: {
+    now: "Идёт",
+    done: "Просмотрено",
+    paused: (sec: number) => `Остановились на ${clockText(sec)}`,
+    none: "Не просмотрено",
+  },
+  side: {
+    intro:
+      "Сначала вступление: клиническая ситуация, в которой врачи расходятся во мнениях. В конце вступления вы выберете, чьё мнение услышать.",
+    choice:
+      "Вступление закончилось. Выберите врача — его мнение откроется следующим видео. Другое мнение можно посмотреть потом.",
+    branch: (name: string | null, approach: string) =>
+      `Вы смотрите мнение: ${optionPhrase(name, approach)}. Досмотрите его до конца, чтобы шаг засчитался.`,
+  },
+  watched: (pct: number) => `Просмотрено ${pct}\u00a0%`,
+  pick: (name: string | null, approach: string) => `Выбрать мнение: ${optionPhrase(name, approach)}`,
+  photo: "Фото эксперта",
+  expand: "На весь экран",
+  collapse: "Свернуть",
+  collapseLabel: "Свернуть — вернуться к шагу урока",
+  immersiveKicker: (lesson: number, no: number, of: number) =>
+    `Урок ${lesson} · шаг ${no} из ${of} · Интерактивная серия`,
+  closing: {
+    counted: "Шаг засчитан",
+    notCounted: "Шаг пока не засчитан",
+    rule: "Шаг засчитается, когда вы досмотрите одно из мнений.",
+    heard: "Мнения врачей",
+    allTitle: (n: number) => (n === 2 ? "Вы услышали оба мнения" : "Вы услышали все мнения"),
+    allText: (n: number) =>
+      n === 2
+        ? "Вы досмотрели оба мнения и можете сравнить подходы."
+        : "Вы досмотрели все мнения и можете сравнить подходы.",
+    oneTitle: "Вы услышали одно мнение",
+    oneText: (name: string | null, approach: string, other: { name: string | null; approach: string } | null) =>
+      `Вы досмотрели мнение: ${optionPhrase(name, approach)}.` +
+      (other
+        ? ` Другое мнение — ${optionPhrase(other.name, other.approach)}: посмотрите его, чтобы сравнить тактики.`
+        : " Посмотрите другие мнения, чтобы сравнить тактики."),
+    resumeTitle: "Мнение не досмотрено",
+    resumeText: (sec: number, name: string | null, approach: string) =>
+      `Вы остановились на ${clockText(sec)} · ${optionPhrase(name, approach)}. Продолжите с этого места или посмотрите другое мнение.`,
+    notWatchedText: (name: string | null, approach: string) =>
+      `Вы ещё не досмотрели мнение: ${optionPhrase(name, approach)}.`,
+    resume: (sec: number) => `Продолжить с ${clockText(sec)}`,
+    other: "Посмотреть другое мнение",
+    choose: "Выбрать другое мнение",
+  },
+} as const;

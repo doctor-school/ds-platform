@@ -95,7 +95,11 @@ export function LifecycleActions({
 }: {
   detail: EventAdminDetail;
   refetch: () => void;
-  /** 049 EARS-8 — offer the legacy machine's commands (platform administrator only). */
+  /**
+   * The platform-administrator gate: offer the commands only a platform
+   * administrator may send — the legacy machine's (049 EARS-8) and `cancel`
+   * (`CancelEvent`, 049 EARS-7).
+   */
   legacy: boolean;
 }) {
   const t = useTranslations();
@@ -201,6 +205,7 @@ export function LifecycleActions({
                 else actionButtons.current.delete(action.command);
               }}
               type="button"
+              variant={action.variant}
               disabled={mutation.isPending}
               data-testid={action.testId}
               onClick={() => setConfirming(action)}
@@ -217,7 +222,9 @@ export function LifecycleActions({
 /**
  * 007 EARS-16 — the inline confirmation of one transition, in place of the
  * action bar. The confirm button takes the focus on entry, so the operator's
- * next keystroke is a deliberate answer; Esc inside the group is a cancel.
+ * next keystroke is a deliberate answer — except on the cancel confirm (EARS-18),
+ * where the confirm is disabled until a category is picked and the focus goes to
+ * the category select instead. Esc inside the group is a cancel.
  *
  * The confirm button stands where the pressed action button stood, so the
  * second click of a double-click on the action would land on it: a click whose

@@ -17,7 +17,8 @@ import { evidenceShot } from "./support/evidence-shot";
  * a required category select and an optional public text with its character
  * limit; the confirm stays disabled — and nothing is sent — until a category is
  * picked; «Отмена» and Esc return the bar; a confirmed cancel sends exactly one
- * `CancelEvent` carrying the category and the text, and the cancelled page then
+ * `CancelEvent` carrying the category and the text, every field and button of
+ * the confirm is disabled while it is in flight, and the cancelled page then
  * shows the graph ending on «Отменено», no edit or stream form, and the
  * cancellation read-only.
  *
@@ -153,7 +154,25 @@ test.describe("007 EARS-18 — «Отменить мероприятие» in th
       (response) =>
         response.request().method() === "POST" && CANCEL.test(response.url()),
     );
+    // Hold the command in flight: while it is pending the select, the text, the
+    // confirm and «Отмена» are all disabled, so nothing can change or resend it.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(CANCEL, async (route) => {
+      await held;
+      await route.continue();
+    });
     await confirm.getByTestId("transition-confirm-submit").click();
+    await expect.poll(() => sent.length).toBe(1);
+    for (const testId of [
+      "cancel-reason",
+      "cancel-public-text",
+      "transition-confirm-submit",
+      "transition-confirm-cancel",
+    ]) {
+      await expect(confirm.getByTestId(testId), testId).toBeDisabled();
+    }
+    release();
     expect((await answered).status()).toBe(200);
     await expect(page.getByTestId("state-cancelled")).toBeVisible({
       timeout: 20_000,

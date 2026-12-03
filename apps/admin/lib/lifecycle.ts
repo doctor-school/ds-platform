@@ -51,6 +51,12 @@ export interface LifecycleAction {
   readonly labelKey: string;
   /** A stable test id / data attribute so the e2e can address the button. */
   readonly testId: string;
+  /**
+   * The bar button's `@ds/design-system` variant: the forward step is the
+   * primary `default`; cancel is a destructive branch, so it stands beside it as
+   * the secondary `outline` (007-design §Admin UI).
+   */
+  readonly variant: "default" | "outline";
 }
 
 /**
@@ -87,6 +93,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "publish",
     labelKey: "events.action.publish",
     testId: "action-publish",
+    variant: "default",
   },
   {
     from: "published",
@@ -94,6 +101,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "open",
     labelKey: "events.action.open",
     testId: "action-open",
+    variant: "default",
   },
   {
     from: "live",
@@ -101,6 +109,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "close",
     labelKey: "events.action.close",
     testId: "action-close",
+    variant: "default",
   },
   {
     from: "ended",
@@ -108,6 +117,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "hide",
     labelKey: "events.action.hide",
     testId: "action-hide",
+    variant: "default",
   },
   // ── 007 EARS-17/18: the two cancel edges into the terminal `cancelled` ─────
   // Branches off the main line, never a step of it: {@link lifecycleSteps}
@@ -120,6 +130,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "cancel",
     labelKey: "events.action.cancel",
     testId: "action-cancel",
+    variant: "outline",
   },
   {
     from: "published",
@@ -127,6 +138,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "cancel",
     labelKey: "events.action.cancel",
     testId: "action-cancel",
+    variant: "outline",
   },
   // ── 014 EARS-25: the legacy (off-platform) эфир machine ────────────────────
   {
@@ -135,6 +147,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "archive-legacy",
     labelKey: "events.action.archiveLegacy",
     testId: "action-archive-legacy",
+    variant: "default",
   },
   {
     from: "in_archive",
@@ -142,6 +155,7 @@ const ACTIONS: readonly LifecycleAction[] = [
     command: "hide-legacy",
     labelKey: "events.action.hideLegacy",
     testId: "action-hide-legacy",
+    variant: "default",
   },
 ];
 
@@ -397,7 +411,7 @@ const MACHINE_START: Record<EventOrigin, EventLifecycleState> = {
   legacy: "hidden",
 };
 
-/** The states of a cancel edge's target — a branch, never the main line (EARS-18). */
+/** Whether the action is a cancel edge — a branch, never the main line (EARS-18). */
 function isCancel(action: LifecycleAction): boolean {
   return action.command === "cancel";
 }

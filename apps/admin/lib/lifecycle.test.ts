@@ -566,6 +566,20 @@ describe("007 EARS-18 — the cancel action, its confirm and the cancelled graph
     expect(lookup("events.action.cancel")).toBe("Отменить мероприятие");
   });
 
+  it("007 EARS-18: «Отменить мероприятие» is the outline secondary action beside the primary forward one", () => {
+    for (const state of ["draft", "published"] as const) {
+      const [forward, cancel] = actionsFor(
+        state,
+        validTransitions(state, "platform"),
+      );
+      expect(forward, state).toMatchObject({ variant: "default" });
+      expect(cancel, state).toMatchObject({
+        command: "cancel",
+        variant: "outline",
+      });
+    }
+  });
+
   it("007 EARS-18: a broadcast director is not offered the cancel action (CancelEvent is platform-administrator only)", () => {
     for (const state of ["draft", "published"] as const) {
       expect(

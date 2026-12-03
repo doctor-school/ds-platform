@@ -25,6 +25,7 @@
     "./admin-events": "./admin/index.ts",
     "./feed-card": "./lib/feed-card.ts",
     "./host-sign-in": "./lib/host-sign-in.ts",
+    "./cancelled-event-page": "./lib/cancelled-event-page.ts",
     "./storefront-session-seed": "./lib/storefront-session-seed.ts",
     "./canvas-structure": "./lib/rendered-structure.ts",
     "./canvas-slots": "./lib/rendered-slots.ts",

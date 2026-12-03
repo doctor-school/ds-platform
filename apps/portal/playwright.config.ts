@@ -118,6 +118,8 @@ const OWN_CONFIG_SPECS = [
   /a11y-axe\.e2e\.spec\.ts/,
   /account-auth-paths-live\.spec\.ts/,
   /[\\/]event-page\.e2e\.spec\.ts$/,
+  // 020 EARS-30 (#4436): the cancelled page rides the live event-page tier.
+  /[\\/]event-page\.spec\.ts$/,
   /event-page-020\.e2e\.spec\.ts/,
   /event-page-canvas-structure\.e2e\.spec\.ts/,
   /storefront-entry\.e2e\.spec\.ts/,

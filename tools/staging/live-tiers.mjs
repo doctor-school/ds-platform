@@ -472,7 +472,21 @@ export const LIVE_TIERS = Object.freeze([
     config: "playwright.event-page.config.ts",
     rootDir: "e2e",
     // The specs `test.skip` with a reason when their stand inputs are absent.
-    gated: [],
+    gated: [
+      {
+        // 020 EARS-30 (#4436): an admin cancels events through the real
+        // command; the doctor host renders the cancelled page.
+        file: "e2e/event-page-states.spec.ts",
+        slotReason:
+          "the spec bootstraps a platform admin through the IdP management API, whose service token is kept out of a public repo's Actions env, and a storefront event-page leg is given no admin origin",
+        requires: [
+          URL_DOCTOR,
+          "E2E_ADMIN_URL",
+          ...IDP_MAIL,
+          "IDP_SERVICE_TOKEN",
+        ],
+      },
+    ],
     // #2996: a `published` online doctors-audience event with speakers.
     // #3889: an ended online doctors-audience event with a published montage.
     seededEnv: {
@@ -490,7 +504,21 @@ export const LIVE_TIERS = Object.freeze([
     pkg: "@ds/portal",
     config: "playwright.event-page.config.ts",
     rootDir: "e2e",
-    gated: [],
+    gated: [
+      {
+        // 020 EARS-30 (#4436): an admin cancels events through the real
+        // command; the Academy host renders the cancelled page.
+        file: "e2e/event-page.spec.ts",
+        slotReason:
+          "the spec bootstraps a platform admin through the IdP management API, whose service token is kept out of a public repo's Actions env, and a storefront event-page leg is given no admin origin",
+        requires: [
+          URL_ACADEMY,
+          "E2E_ADMIN_URL",
+          "IDP_ISSUER",
+          "IDP_SERVICE_TOKEN",
+        ],
+      },
+    ],
     seededEnv: {
       E2E_WEBINAR_SLUG: GOLDEN_SLUGS.academyUpcoming,
       E2E_WEBINAR_SLUG_ENDED: GOLDEN_SLUGS.academyEndedRecorded,

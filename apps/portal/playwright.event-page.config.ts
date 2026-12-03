@@ -38,8 +38,9 @@ export default defineConfig({
   // `pnpm e2e:stage --grep` narrows this leg; the box-observing tests stay out (#4096).
   ...standRunFilter(),
   testDir: "./e2e",
+  // 020 EARS-30 (#4436): `event-page.spec.ts` — the cancelled page.
   testMatch:
-    /(^|[/\\])(event-page\.e2e|event-page-020\.e2e|event-page-canvas-structure\.e2e|webinar-archive)\.spec\.ts$/,
+    /(^|[/\\])(event-page|event-page\.e2e|event-page-020\.e2e|event-page-canvas-structure\.e2e|webinar-archive)\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

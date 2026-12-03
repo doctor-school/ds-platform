@@ -4,8 +4,8 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Button, Input, Label } from "@ds/design-system";
-import type { EventAdminDetail } from "@ds/schemas";
+import { Alert, Button, Checkbox, Input, Label } from "@ds/design-system";
+import type { EventAdminDetail, EventLifecycleState } from "@ds/schemas";
 import { eventCopyErrorKey, eventCopyRequest } from "@/lib/event-copy";
 
 /**
@@ -17,13 +17,27 @@ import { eventCopyErrorKey, eventCopyRequest } from "@/lib/event-copy";
  * button opens an inline form with the one required input — the copy's date and
  * time in МСК (the start is never carried over). On success the operator lands
  * on the new draft's page; a refusal keeps the form open with its reason.
+ *
+ * 007 EARS-23 (#4433) — on a `cancelled` source (and only there) the form also
+ * offers «Это замена отменённого мероприятия»; checked, the copy is marked as
+ * the cancelled event's replacement under the version this page rendered.
  */
-export function EventCopyAction({ sourceId }: { sourceId: string }) {
+export function EventCopyAction({
+  sourceId,
+  sourceState,
+  sourceVersion,
+}: {
+  sourceId: string;
+  sourceState: EventLifecycleState;
+  sourceVersion: number;
+}) {
   const t = useTranslations();
   const router = useRouter();
   const { mutate, mutation } = useCustomMutation<EventAdminDetail>();
   const [open, setOpen] = useState(false);
   const [startsAtMsk, setStartsAtMsk] = useState("");
+  const [asReplacement, setAsReplacement] = useState(false);
+  const replaceable = sourceState === "cancelled";
   const [error, setError] = useState<string | null>(null);
   const pending = mutation.isPending;
 
@@ -47,7 +61,10 @@ export function EventCopyAction({ sourceId }: { sourceId: string }) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (pending) return;
-    const request = eventCopyRequest(sourceId, startsAtMsk);
+    const request = eventCopyRequest(sourceId, startsAtMsk, {
+      asReplacement: replaceable && asReplacement,
+      sourceVersion,
+    });
     if (!request) {
       setError(t("events.copy.errors.required"));
       return;
@@ -85,6 +102,15 @@ export function EventCopyAction({ sourceId }: { sourceId: string }) {
         />
         <p className="text-sm text-muted-foreground">{t("events.copy.hint")}</p>
       </div>
+      {replaceable ? (
+        <Checkbox
+          checked={asReplacement}
+          onChange={(e) => setAsReplacement(e.target.checked)}
+          data-testid="event-copy-as-replacement"
+        >
+          {t("events.copy.asReplacement")}
+        </Checkbox>
+      ) : null}
       <div className="flex flex-wrap gap-3">
         <Button
           type="submit"

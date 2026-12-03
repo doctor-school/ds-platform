@@ -48,6 +48,7 @@ import {
   type EventKindProjection,
   type EventListingCursor,
   EVENT_RESCHEDULED_AUDIT_TYPE,
+  EventReplacementSourceMovedError,
   EventsRepository,
   type Tx,
 } from "./events.repository.js";
@@ -358,6 +359,18 @@ export class EventCopyInvalidError extends Error {
   constructor(readonly issues: unknown[]) {
     super("the source event does not pass CreateEvent validation");
     this.name = "EventCopyInvalidError";
+  }
+}
+
+/**
+ * 007 EARS-23 — a copy asked to be the replacement («Это замена отменённого
+ * мероприятия») of a source that is not `cancelled`. Refused 409
+ * `EVENT_NOT_CANCELLED` with nothing written.
+ */
+export class EventNotCancelledError extends Error {
+  constructor(readonly eventId: string) {
+    super(`event ${eventId} is not cancelled, so a copy cannot replace it`);
+    this.name = "EventNotCancelledError";
   }
 }
 
@@ -685,6 +698,14 @@ export class EventsService {
    * new object is deleted best-effort and a failed delete is warn-logged with
    * the orphan key (the posture of {@link update}).
    *
+   * 007 EARS-23 (#4433) — with `input.asReplacement` the copy is also marked as
+   * the replacement of the source: the source must be `cancelled` (else
+   * {@link EventNotCancelledError}, nothing written) and at
+   * `expectedSourceVersion` (its `If-Match`; else
+   * {@link EventVersionConflictError}). Both are checked before the PDF copy
+   * and again as a compare-and-set inside the copy's transaction, which sets
+   * the link and appends `event.replacement_marked` on the source.
+   *
    * @returns the copy's `EventAdminDetail`, or `null` when the source does not exist.
    */
   async copy(
@@ -692,10 +713,21 @@ export class EventsService {
     input: CopyEventRequest,
     actor: string | null,
     fence?: TransitionFence,
+    expectedSourceVersion?: number,
   ): Promise<EventAdminDetail | null> {
     const source = await this.repo.findById(sourceId);
     if (!source) return null;
     const e = source.event;
+    const replacement = input.asReplacement === true;
+    if (replacement) {
+      if (expectedSourceVersion === undefined) {
+        // The controller requires the header before calling; a caller that
+        // skipped it must not get an unconditional write.
+        throw new Error("a replacement copy requires the source's If-Match");
+      }
+      if (e.state !== "cancelled") throw new EventNotCancelledError(e.id);
+      assertVersion(e, expectedSourceVersion);
+    }
 
     const parsed = COPY_VALIDATION.safeParse({
       title: e.title,
@@ -749,8 +781,24 @@ export class EventsService {
         fence
           ? async (tx, row) => fence(tx, await this.toDetail(row))
           : undefined,
+        replacement && expectedSourceVersion !== undefined
+          ? { expectedSourceVersion }
+          : undefined,
       );
-    } catch (err) {
+    } catch (caught) {
+      let err = caught;
+      if (caught instanceof EventReplacementSourceMovedError) {
+        // The CAS missed: the source moved after the read above. Re-read to
+        // answer with the refusal that now holds.
+        const now = (await this.repo.findById(sourceId))?.event;
+        err =
+          now && now.state !== "cancelled"
+            ? new EventNotCancelledError(sourceId)
+            : new EventVersionConflictError(
+                expectedSourceVersion ?? -1,
+                now?.version ?? -1,
+              );
+      }
       if (programPdfRef) {
         try {
           await this.storage.delete(programPdfRef);

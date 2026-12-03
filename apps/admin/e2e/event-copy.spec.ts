@@ -1,7 +1,4 @@
-import {
-  chooseEventClassification,
-  signInAsAdmin,
-} from "@ds/e2e/admin-events";
+import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -16,6 +13,10 @@ import { expect, test, type Page } from "@playwright/test";
  * (an empty submit is refused with a reason and sends nothing), and a valid
  * submit lands on the NEW draft's page — same title, the entered start, state
  * «Черновик» — while the source stays as it was.
+ *
+ * 007 EARS-23 (#4433): «Это замена отменённого мероприятия» is offered only on a
+ * cancelled source; checked, the copy lands as a draft and the cancelled
+ * event's admin read names it as the replacement.
  *
  * `E2E_SHOT_DIR` opts into the render evidence the PR body cites.
  *
@@ -61,6 +62,48 @@ async function createEvent(page: Page, title: string): Promise<string> {
   return page.url().split("/").pop()!;
 }
 
+/**
+ * An admin API call from inside the signed-in page (the session cookie and the
+ * admin CSRF proof ride along, as in `packages/e2e/lib/event-authoring-world.ts`).
+ * Used only for the precondition the copy form does not own: the cancellation.
+ */
+async function adminFetch(
+  page: Page,
+  method: string,
+  url: string,
+  init: { body?: unknown; version?: number } = {},
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  return page.evaluate(
+    async (input) => {
+      const response = await fetch(input.url, {
+        method: input.method,
+        credentials: "include",
+        headers: {
+          accept: "application/json",
+          ...(input.body ? { "content-type": "application/json" } : {}),
+          ...(input.method === "GET"
+            ? {}
+            : {
+                "x-ds-admin-csrf": decodeURIComponent(
+                  document.cookie
+                    .split("; ")
+                    .find((row) => row.startsWith("__Host-ds_admin_csrf="))
+                    ?.split("=")[1] ?? "",
+                ),
+                "idempotency-key": crypto.randomUUID(),
+              }),
+          ...(input.version !== undefined
+            ? { "if-match": `W/"${input.version}"` }
+            : {}),
+        },
+        ...(input.body ? { body: JSON.stringify(input.body) } : {}),
+      });
+      return { status: response.status, body: await response.json() };
+    },
+    { method, url, ...init },
+  );
+}
+
 test.describe("007 EARS-22 — «Копировать» in the live admin", () => {
   test("007 EARS-22: an empty start is refused in the form; a valid start creates the copy as a draft and opens its page", async ({
     page,
@@ -84,6 +127,8 @@ test.describe("007 EARS-22 — «Копировать» in the live admin", () =
     // ── Reject: the start is required, nothing is sent. ────────────────────
     await open.click();
     await expect(page.getByTestId("event-copy-form")).toBeVisible();
+    // EARS-23: a source that is not cancelled offers no replacement option.
+    await expect(page.getByTestId("event-copy-as-replacement")).toHaveCount(0);
     let copyRequests = 0;
     page.on("request", (req) => {
       if (req.method() === "POST" && /\/events\/[^/]+\/copy$/.test(req.url()))
@@ -127,5 +172,65 @@ test.describe("007 EARS-22 — «Копировать» in the live admin", () =
     await expect(page.getByTestId("event-detail-header")).toContainText(
       "19:00",
     );
+  });
+
+  test("007 EARS-23: on a cancelled source the copy form offers «Это замена отменённого мероприятия»; checked, the copy lands as a draft and becomes the replacement", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const title = `Отменённое мероприятие ${Date.now()}`;
+    const sourceId = await createEvent(page, title);
+
+    // Precondition (EARS-17): the source is cancelled through `CancelEvent`.
+    const before = await adminFetch(
+      page,
+      "GET",
+      `/v1/admin/events/${sourceId}`,
+    );
+    expect(before.status).toBe(200);
+    const cancelled = await adminFetch(
+      page,
+      "POST",
+      `/v1/admin/events/${sourceId}/cancel`,
+      { body: { reason: "moved" }, version: before.body.version as number },
+    );
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+
+    await page.goto(`/events/${sourceId}`);
+    await page.getByTestId("event-copy-open").click();
+    const option = page.getByTestId("event-copy-as-replacement");
+    await expect(option).toBeVisible();
+    await expect(page.getByTestId("event-copy-form")).toContainText(
+      "Это замена отменённого мероприятия",
+    );
+    await expect(option).not.toBeChecked();
+    await page.getByTestId("event-copy-starts-at").fill(mskDay(30, "11:00"));
+    // The native input is `sr-only` behind the painted box; the operator
+    // clicks the label, as a mouse would.
+    await page
+      .getByTestId("event-copy-form")
+      .getByText("Это замена отменённого мероприятия")
+      .click();
+    await expect(option).toBeChecked();
+    await shot(page, "copy-replacement-filled");
+    await page.getByTestId("event-copy-submit").click();
+    await page.waitForURL(
+      (url) =>
+        /\/events\/[0-9a-f-]{36}$/.test(url.pathname) &&
+        !url.pathname.endsWith(sourceId),
+      { timeout: 20_000 },
+    );
+    const copyId = page.url().split("/").pop()!;
+    await expect(page.getByTestId("state-draft")).toBeVisible();
+    await shot(page, "copy-replacement-landed");
+
+    // The cancelled event now names the copy as its replacement.
+    const after = await adminFetch(page, "GET", `/v1/admin/events/${sourceId}`);
+    expect(after.status).toBe(200);
+    const cancellation = after.body.cancellation as {
+      replacement: { id: string } | null;
+    } | null;
+    expect(cancellation?.replacement?.id).toBe(copyId);
   });
 });

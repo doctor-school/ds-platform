@@ -561,10 +561,16 @@ export type CreateEventRequest = z.infer<typeof CreateEventRequestSchema>;
  * input is the copy's start — required, never carried over from the source: the
  * admin form takes a МСК date and time and sends the instant. Everything else
  * comes from the source on the server. Strict: an unknown key is a 400.
+ *
+ * `asReplacement` (007 EARS-23, «Это замена отменённого мероприятия») marks the
+ * copy as the replacement of a `cancelled` source in the same transaction; it
+ * then requires the source's `If-Match`, and a source that is not cancelled
+ * answers 409 `EVENT_NOT_CANCELLED` with nothing written.
  */
 export const CopyEventRequestSchema = z
   .object({
     startsAt: z.iso.datetime({ offset: true }),
+    asReplacement: z.boolean().optional(),
   })
   .strict();
 export type CopyEventRequest = z.infer<typeof CopyEventRequestSchema>;

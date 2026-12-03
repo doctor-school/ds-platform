@@ -28,3 +28,38 @@ describe("007 EARS-22 — the «Копировать» request and its refusals"
     expect(eventCopyErrorKey(undefined)).toBe("events.copy.errors.failed");
   });
 });
+
+describe("007 EARS-23 — «Это замена отменённого мероприятия»", () => {
+  it("007 EARS-23: a replacement copy sends asReplacement under the source's rendered version as If-Match", () => {
+    expect(
+      eventCopyRequest("ev-1", "2027-03-04T19:30", {
+        asReplacement: true,
+        sourceVersion: 7,
+      }),
+    ).toEqual({
+      url: "/v1/admin/events/ev-1/copy",
+      method: "post",
+      values: { startsAt: "2027-03-04T16:30:00.000Z", asReplacement: true },
+      meta: { version: 7 },
+    });
+  });
+
+  it("007 EARS-23: an unchecked option sends a plain copy with no If-Match", () => {
+    expect(
+      eventCopyRequest("ev-1", "2027-03-04T19:30", {
+        asReplacement: false,
+        sourceVersion: 7,
+      }),
+    ).toEqual({
+      url: "/v1/admin/events/ev-1/copy",
+      method: "post",
+      values: { startsAt: "2027-03-04T16:30:00.000Z" },
+    });
+  });
+
+  it("007 EARS-23: a stale source (412) asks for a reload", () => {
+    expect(eventCopyErrorKey({ statusCode: 412 })).toBe(
+      "events.copy.errors.stale",
+    );
+  });
+});

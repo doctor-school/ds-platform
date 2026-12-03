@@ -137,7 +137,13 @@ export default function EventEditPage() {
                   not a director row, so a director is not offered it. */}
               <div className="flex flex-col items-start gap-3 sm:items-end">
                 <StateBadge state={detail.state} />
-                {full ? <EventCopyAction sourceId={id} /> : null}
+                {full ? (
+                  <EventCopyAction
+                    sourceId={id}
+                    sourceState={detail.state}
+                    sourceVersion={detail.version}
+                  />
+                ) : null}
               </div>
             </div>
 

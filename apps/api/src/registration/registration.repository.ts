@@ -95,15 +95,12 @@ export type MyEventRow = Omit<MyEventItem, "recording" | "roomHref">;
  * by the row query and the count query so a listed row and a counted row can never
  * be different sets.
  *
- * - `upcoming` — `published`/`live` still inside the 004 upcoming window
- *   (`starts_at ≥ now − AIR_WINDOW_MS`): an event appears here iff it would still
- *   appear as upcoming/live publicly (the shipped EARS-6 rule).
+ * - `upcoming` — `published`/`live`, plus an event cancelled from `published`
+ *   (020 EARS-31: the row stays, marked), still inside the 004 upcoming window
+ *   (`starts_at ≥ now − AIR_WINDOW_MS`). A draft-cancelled event was never public
+ *   and is in neither tab.
  * - `recordings` — every `ended` registration, with NO temporal window: the Записи
  *   tab is the doctor's whole finished history, so a two-year-old эфир is listed.
- *
- * - 020 EARS-31 — `upcoming` also admits an event cancelled from `published`
- *   inside the same window, so the cancelled row and the tab count stay one set;
- *   it never enters `recordings` (only `ended` does).
  *
  * `hidden` satisfies NEITHER predicate — feature 004's visibility policy hides an
  * hidden event from every listing, so it is in neither tab and in neither count.

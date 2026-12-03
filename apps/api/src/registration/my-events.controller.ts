@@ -13,7 +13,8 @@ import { RegistrationService } from "./registration.service.js";
  * - `GET /v1/me/events?tab=upcoming|recordings` → `MyEvents` (005 EARS-6;
  *   014 EARS-9, 014-design §8.3): ONE tab of the caller's «Мои события» plus both
  *   tabs' counts. `upcoming` (the default when `?tab=` is absent) is their
- *   registered `published`/`live` events nearest first; `recordings` is their FULL
+ *   registered `published`/`live` events, plus any cancelled from `published`
+ *   (020 EARS-31, marked), nearest first; `recordings` is their FULL
  *   `ended` history newest first, each row carrying feature 014's source-free
  *   recording projection so a finished event with nothing published is still
  *   listed with the `preparing` badge. `hidden` registrations are in neither tab.

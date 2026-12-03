@@ -347,10 +347,10 @@ class Component extends DCLogic {
     // The player's full-screen button and «Свернуть» switch the presentation; phase, video and progress (view) carry over.
     const immersive = (s.presS || p.presentation || 'in-step') === 'immersive';
 
-    // ── мнения: имя, подход, родительный падеж для текста, длительность ──
+    // ── мнения: имя (в тексте всегда в именительном падеже, 024 EARS-39), подход, длительность ──
     const OPS = [
-      { name: 'Кривов М.М.', gen: 'Кривова М.М.', approach: 'Стандартный подход', total: '06:00', time: '02:40', pct: 44 },
-      { name: 'Гаев Т.Г.', gen: 'Гаева Т.Г.', approach: 'Регенеративный подход', total: '05:40', time: '02:15', pct: 40 }
+      { name: 'Кривов М.М.', approach: 'Стандартный подход', total: '06:00', time: '02:40', pct: 44 },
+      { name: 'Гаев Т.Г.', approach: 'Регенеративный подход', total: '05:40', time: '02:15', pct: 40 }
     ];
 
     // ── состояние: заготовка из переключателя state, пока на странице ничего не нажато ──
@@ -386,7 +386,7 @@ class Component extends DCLogic {
       : isChoice
       ? 'Вступление закончилось. Выберите врача — его мнение откроется следующим видео. Второе мнение можно посмотреть потом.'
       : !op ? ''
-      : 'Вы смотрите мнение ' + op.gen.replace(/\.$/, '') + '. Досмотрите его до конца, чтобы шаг засчитался.';
+      : 'Вы смотрите мнение: ' + op.name + ', ' + op.approach.toLowerCase() + '. Досмотрите его до конца, чтобы шаг засчитался.';
 
     const bw = 'var(--border-width-2)';
     const optStyle = 'appearance:none;margin:0;width:100%;box-sizing:border-box;display:flex;align-items:center;gap:var(--space-3);min-height:2.75rem;padding:var(--space-3);cursor:pointer;font:inherit;text-align:left;background:var(--color-card);color:var(--color-foreground);border:' + bw + ' solid var(--color-border);box-shadow:var(--shadow-btn)';
@@ -423,16 +423,16 @@ class Component extends DCLogic {
     const resuming = hl === 'p';
     const cl = {
       counted, notCounted: !counted,
-      title: bothW ? 'Вы услышали оба мнения' : hl === 'w' ? 'Вы услышали одно мнение' : resuming ? 'Мнение ' + OPS[last].gen + ' не досмотрено' : 'Шаг пока не засчитан',
+      title: bothW ? 'Вы услышали оба мнения' : hl === 'w' ? 'Вы услышали одно мнение' : resuming ? 'Мнение не досмотрено' : 'Шаг пока не засчитан',
       text: bothW
         ? 'Два врача — две тактики. Вы досмотрели оба мнения и можете сравнить стандартный и регенеративный подходы.'
         : hl === 'w'
-        ? 'Вы досмотрели мнение ' + OPS[last].gen + ' — ' + OPS[last].approach.toLowerCase() + '. ' + OPS[other].name + ' предлагает другую тактику: посмотрите его мнение, чтобы сравнить.'
+        ? 'Вы досмотрели мнение: ' + OPS[last].name + ', ' + OPS[last].approach.toLowerCase() + '. Другое мнение — ' + OPS[other].name + ', ' + OPS[other].approach.toLowerCase() + ': посмотрите его, чтобы сравнить тактики.'
         : resuming
-        ? 'Вы остановились на ' + OPS[last].time + ' в мнении ' + OPS[last].gen + ' Продолжите с этого места или посмотрите мнение ' + OPS[other].gen
-        : 'Мнение ' + OPS[last].gen + ' ещё не досмотрено.',
+        ? 'Вы остановились на ' + OPS[last].time + ' · ' + OPS[last].name + ', ' + OPS[last].approach.toLowerCase() + '. Продолжите с этого места или посмотрите другое мнение.'
+        : 'Вы ещё не досмотрели мнение: ' + OPS[last].name + ', ' + OPS[last].approach.toLowerCase() + '.',
       showOther: ho !== 'w',
-      otherLabel: resuming ? 'Посмотреть мнение ' + OPS[other].gen : 'Посмотреть другое мнение',
+      otherLabel: 'Посмотреть другое мнение',
       showResume: resuming,
       showNext: !resuming,
       resumeLabel: 'Продолжить с ' + OPS[last].time

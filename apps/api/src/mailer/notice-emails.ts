@@ -482,8 +482,8 @@ export function eventCancelledMessage(
     subject: `Doctor.School — событие «${content.eventTitle}» отменено`,
     preheader: `${was} — событие не состоится.`,
     intro: `Событие «${content.eventTitle}», на которое вы записаны, отменено: ${was} оно не состоится.`,
+    preface: organisers,
     paragraphs: [
-      ...organisers,
       "Если событие проведут в другой день, ссылка на него появится на странице события.",
     ],
     action: { label: "Открыть страницу события", url: content.eventUrl },

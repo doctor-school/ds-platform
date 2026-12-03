@@ -195,7 +195,7 @@ test.describe("007 EARS-18 — «Отменить мероприятие» in th
         .locator('[data-step-key="cancelled"]')
         .getByTestId("lifecycle-step-description"),
     ).toHaveText(
-      "Мероприятие отменено: на платформе его нет среди предстоящих, на его странице — пометка об отмене, записаться нельзя.",
+      "Мероприятие отменено, записаться нельзя. Опубликованное до своего начала остаётся в «Будущих» и в «Моих событиях» у записавшихся с пометкой «Отменено», его страница открыта и сообщает об отмене, записавшимся приходит письмо. Отменённый черновик нигде не появляется.",
     );
     await expect(page.getByTestId("no-transitions")).toBeVisible();
     await expect(page.getByTestId("lifecycle-actions")).toHaveCount(0);

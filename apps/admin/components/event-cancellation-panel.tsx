@@ -36,7 +36,7 @@ export function EventCancellationPanel({
       </div>
       <div className="flex flex-col gap-1 sm:col-span-2">
         <dt className="text-muted-foreground">
-          {t("events.cancellation.publicTextLabel")}
+          {t("events.cancellation.publicTextReadLabel")}
         </dt>
         <dd
           className="whitespace-pre-line break-words"

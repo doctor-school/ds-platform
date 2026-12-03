@@ -394,18 +394,19 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
     And a doctor has watched the branch «Стандартный подход» to 02:40 on the website
     When the doctor's mobile app reads the step
-    Then the answer carries the intro and both options with their sources, the choice heading and prompt, and the branch «Стандартный подход» chosen first at 02:40
+    Then the answer carries the intro and both options with their sources, each option's expert name and signed photo from the expert registry, the choice heading and prompt, and the branch «Стандартный подход» chosen first at 02:40
     When a guest reads the step
     Then the read is refused with "401" and no part is served
 
   @EARS-35 @EARS-36 @EARS-42 @learning-admin-journeys @journey
   Scenario: A staff member authors an interactive series and publishes it once it is complete
     Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
-    When the staff member adds an interactive-series step with the intro's source, the heading «Кто прав?», a prompt line and two options with names and approaches
+    When the staff member adds an interactive-series step with the intro's source, the heading «Кто прав?», a prompt line and two options, each with an expert picked from the expert registry and an approach
     Then adding a fifth option or removing one of two is unavailable
-    When the staff member publishes the lesson with the photo of the second option missing
-    Then publishing is refused with "409 PUBLISH_REQUIREMENTS_NOT_MET" naming the photo of the second option
-    When the staff member uploads the photo with its alt text, sets the second option's branch source and publishes
+    And each option shows its expert's name and photo from the registry
+    When the staff member publishes the lesson while the second option's expert has no photo in the registry
+    Then publishing is refused with "409 PUBLISH_REQUIREMENTS_NOT_MET" naming the expert photo of the second option
+    When the staff member picks for the second option an expert with a photo, sets its branch source and publishes
     Then the lesson is published
     And the preview renders the series inside the lesson step
 
@@ -435,19 +436,35 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the doctor opens the step again
     Then the series plays from the start of the intro
 
-  @EARS-35 @EARS-38 @EARS-31 @rule
-  Scenario: Removing an option from a published series keeps earned completions by default
-    Given a doctor has done the series step "Частичный разрыв ПКС: две тактики" by the branch «Стандартный подход» only
-    When a staff member removes the option «Стандартный подход» from the step
-    Then the change dialog shows 1 doctor whose status would change and «Сохранить заработанные зачёты» chosen
-    When the staff member confirms the change
-    Then the series step stays done for the doctor
-    And the doctor's facts on that branch are still stored
+  @EARS-35 @EARS-42 @rule
+  Scenario: Removing an option from a published series is refused, editing it is not
+    Given lesson 1 of "ortho-basic" is published with the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor has done the series step by the branch «Стандартный подход» only
+    And a staff member who may edit the course "ortho-basic" is signed in to the admin with a second factor
+    When the staff member saves the series without the option «Стандартный подход»
+    Then the write is refused with "409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED" naming the option «Стандартный подход» and nothing changes
+    And the series step stays done for the doctor
+    When the staff member edits the approach line of «Стандартный подход» and saves
+    Then the write is accepted
 
-  @EARS-35 @EARS-38 @EARS-31 @EARS-24 @rule
-  Scenario: Removing an option with «Потребовать заново» tells the doctor why
-    Given a doctor has done the series step "Частичный разрыв ПКС: две тактики" by the branch «Стандартный подход» only
-    When a staff member removes the option «Стандартный подход» from the step choosing «Потребовать заново»
-    Then the series step is not done for the doctor
-    And the lesson shows the reason built from that change
-    And the doctor's facts on that branch are still stored
+  @EARS-35 @EARS-37 @rule
+  Scenario: An option of an unpublished series that a doctor has played cannot be removed
+    Given lesson 1 of "ortho-basic" holds the interactive series "Частичный разрыв ПКС: две тактики" and was unpublished after a doctor picked «Стандартный подход»
+    And a staff member who may edit the course "ortho-basic" is signed in to the admin with a second factor
+    When the staff member saves the series without the option «Стандартный подход»
+    Then the write is refused with "409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED" and nothing changes
+
+  @EARS-35 @rule
+  Scenario: A draft series nobody has played adds and removes options freely
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    And the draft course holds an interactive-series step with three options and no doctor's fact
+    When the staff member removes the third option and saves
+    Then the write is accepted and the step has two options
+    When the staff member adds an option with an expert from the registry and saves
+    Then the write is accepted and the step has three options
+
+  @EARS-35 @rule
+  Scenario: An option naming an expert outside the registry is refused
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    When the staff member saves an interactive-series option with an expert id that is unknown or retired in the expert registry
+    Then the write is refused with a field error on that option's expert and nothing changes

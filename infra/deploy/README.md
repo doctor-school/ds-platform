@@ -624,6 +624,7 @@ The names the box accepts, each pinned to its file and value shape (`BOXES.api` 
 | `api.env`      | `IDP_SERVICE_TOKEN`, `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET`, `IDP_PROJECT_ID` (an IdP re-provision)                                                 |
 | `api.env`      | `BOT_PROTECTION_ENABLED`, `SMARTCAPTCHA_SERVER_KEY` (the captcha toggle; the key may be empty)                                                    |
 | `api.env`      | `TELEGRAM_BOT_TOKEN` (048's connector)                                                                                                            |
+| `api.env`      | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_FORCE_PATH_STYLE` (the uploads bucket, RECOVERY.md §3.7)   |
 | compose `.env` | `SMARTCAPTCHA_SITE_KEY` (may be empty)                                                                                                            |
 
 A name off this list is refused; it joins the list in the PR that needs it (both

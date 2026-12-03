@@ -314,7 +314,7 @@ test("4153: the api box accepts exactly the names, files, shapes and generators 
   const table = {};
   for (const line of body.split("\n")) {
     if (line.trim().startsWith("#")) continue;
-    const m = line.match(/^ {4}"([A-Z_]+)": \("(api|compose)", r"(.*)", (None|"hex32"|"base64-32")\),$/);
+    const m = line.match(/^ {4}"([A-Z][A-Z0-9_]*)": \("(api|compose)", r"(.*)", (None|"hex32"|"base64-32")\),$/);
     assert.ok(m, `one entry per line: ${line}`);
     table[m[1]] = { file: m[2], shape: m[3], ...(m[4] === "None" ? {} : { generate: JSON.parse(m[4]) }) };
   }
@@ -2585,6 +2585,37 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(again.status, 2, again.stderr);
     assert.match(again.stderr, /AUDIT_IDENTIFIER_PEPPER already has a value/);
     assert.ok(!existsSync(apiStaged()) && !existsSync(pending()), "nothing staged");
+  });
+
+  it("4523: api-secret-apply repoints the uploads bucket — the api's S3_* lines into api.env, replaced and appended; no value printed", async () => {
+    apiBox();
+    writeFileSync(apiEnv(), `${OLD_API}S3_ENDPOINT=https://s3.old.example\nS3_BUCKET_UPLOADS=old-uploads\n`, { mode: 0o600 });
+    const S3 = {
+      S3_ENDPOINT: "https://s3.twcstorage.ru",
+      S3_REGION: "ru-1",
+      S3_BUCKET_UPLOADS: "b8f2c1d4-ds-uploads",
+      S3_ACCESS_KEY: "JK7QX2M9RT4VZ8LP3NWA",
+      S3_SECRET_KEY: "q9W2e8R4t6Y1u3I5o7P0a2S4d6F8g0H1j3K5l7Z9",
+      S3_FORCE_PATH_STYLE: "true",
+    };
+    const r = run(`api-secret-apply prod ${SHA}`, { input: await apiCipher(S3) });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(
+      r.stdout,
+      /staged: S3_ACCESS_KEY, S3_BUCKET_UPLOADS, S3_ENDPOINT, S3_FORCE_PATH_STYLE, S3_REGION, S3_SECRET_KEY\n/,
+    );
+    noValueIn(r.stdout + r.stderr);
+    for (const v of [S3.S3_ACCESS_KEY, S3.S3_SECRET_KEY, S3.S3_BUCKET_UPLOADS]) {
+      assert.ok(!(r.stdout + r.stderr).includes(v), "no S3 value in the output");
+    }
+    const staged = readFileSync(apiStaged(), "utf8");
+    assert.ok(staged.startsWith(OLD_API), "every other api.env line is kept");
+    for (const [n, v] of Object.entries(S3)) {
+      const lines = staged.split("\n").filter((l) => l.startsWith(`${n}=`));
+      assert.deepEqual(lines, [`${n}=${v}`], n);
+    }
+    assert.equal(readFileSync(composeStaged(), "utf8"), OLD_COMPOSE, "the compose .env is untouched");
+    assert.match(log("ds-release"), new RegExp(`ds-release-called release prod ${SHA} api-secret \\S+\n$`));
   });
 
   it("4153: api-secret-apply refuses an off-list name, a bad shape, a stale or foreign ciphertext and stages nothing", async () => {

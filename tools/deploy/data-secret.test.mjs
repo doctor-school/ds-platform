@@ -526,3 +526,52 @@ describe("4153: the committed api intake certificate", () => {
     },
   );
 });
+
+// --- Issue #4523: the uploads bucket's S3_* lines repoint through the api-secret path ---
+describe("4523: the api box takes the api's uploads-bucket S3_* lines", () => {
+  // Realistic Timeweb values: README «Apply order» step 1's terraform outputs.
+  const S3 = {
+    S3_ENDPOINT: "https://s3.twcstorage.ru",
+    S3_REGION: "ru-1",
+    S3_BUCKET_UPLOADS: "b8f2c1d4-ds-uploads",
+    S3_ACCESS_KEY: "JK7QX2M9RT4VZ8LP3NWA",
+    S3_SECRET_KEY: "q9W2e8R4t6Y1u3I5o7P0a2S4d6F8g0H1j3K5l7Z9",
+    S3_FORCE_PATH_STYLE: "true",
+  };
+
+  it("names each S3_* line the api reads from api.env, in api.env", () => {
+    for (const name of Object.keys(S3)) {
+      assert.equal(BOXES.api.names[name]?.file, "api", name);
+      assert.equal(BOXES.api.names[name]?.generate, undefined, `${name} is supplied, never generated`);
+    }
+  });
+
+  it("accepts a realistic value for each S3_* line", () => {
+    const text = Object.entries(S3)
+      .map(([n, v]) => `${n}=${v}`)
+      .join("\n");
+    assert.deepEqual(parseSecretLines(text, "api"), S3);
+  });
+
+  it("refuses an S3_* value with a quote, a space, a path or a non-https endpoint — naming the name, never the value", () => {
+    const cases = [
+      ['S3_SECRET_KEY=abc"defgh123', /S3_SECRET_KEY is not/],
+      ["S3_ACCESS_KEY=ABCD EFGH1234", /S3_ACCESS_KEY is not/],
+      ["S3_BUCKET_UPLOADS=Uploads_Bucket", /S3_BUCKET_UPLOADS is not/],
+      ["S3_ENDPOINT=http://s3.twcstorage.ru", /S3_ENDPOINT is not/],
+      ["S3_ENDPOINT=https://s3.twcstorage.ru/bucket", /S3_ENDPOINT is not/],
+      ["S3_REGION=ru 1", /S3_REGION is not/],
+      ["S3_FORCE_PATH_STYLE=yes", /S3_FORCE_PATH_STYLE is not/],
+    ];
+    for (const [text, reason] of cases) {
+      assert.throws(
+        () => parseSecretLines(text, "api"),
+        (err) =>
+          err instanceof SecretError &&
+          reason.test(err.message) &&
+          !/abc"defgh|ABCD EFGH|Uploads_Bucket|twcstorage|ru 1|=yes/.test(err.message),
+        text,
+      );
+    }
+  });
+});

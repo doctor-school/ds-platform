@@ -32,6 +32,9 @@ a value.
 | `park`         | empty — the column stays in raw        | required — why, or which future feature |
 | `undecided`    | —                                      | — (only until its domain Issue lands)   |
 
+A `model-change` row becomes `map` in the PR that adds its column to the schema, so the
+check then resolves its target like any other `map` row; its reason stays.
+
 There is no drop: a technical column (a Bubble `Modified Date`, an internal flag) is
 `park` with that reason. `rule` is the transform in one line — a cast, a lookup
 through the person crosswalk, an enum map. `table` and `column` are the database

@@ -265,6 +265,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(dry.consentSource).toEqual({
         "form-registrant": 2,
         "bulk-2023": 1,
+        "intake-2024": 0,
       });
 
       const report = await app
@@ -274,6 +275,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(report.consentSource).toEqual({
         "form-registrant": 2,
         "bulk-2023": 1,
+        "intake-2024": 0,
       });
 
       const prov = await pool.query<{

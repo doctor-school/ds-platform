@@ -23,18 +23,24 @@ import { users } from "./users.js";
 // `primary`) is dropping one index and widening one enum — additive — instead of
 // re-modelling a column into a table and rewriting every read that resolved it.
 //
-// No second-specialty control, field or flag ships with it: `role` has exactly
-// one member today, and the partial unique index means the database itself
-// refuses a second active primary row. The shape is a storage choice, not a
+// No second-specialty control, field or flag ships with it: the partial unique
+// index means the database itself refuses a second active primary row, and the
+// `additional` role is written only by the old-platform migration (a migrated
+// person's second and later specialties). The shape is a storage choice, not a
 // hidden feature (LD-1).
 
 /**
- * The role a link row expresses. Exactly one member in 017 — `primary`, the
- * single specialty every targeting read resolves. It is an ENUM rather than a
+ * The role a link row expresses: `primary` — the single specialty every
+ * targeting read resolves (017); `additional` — a specialty the doctor holds
+ * besides it (any number of active rows; the old-platform migration's second and
+ * later specialties, ADR-0016 design §2.1). It is an ENUM rather than a
  * free-text column so that widening it later is a reviewed migration and not an
  * arbitrary string a caller can invent.
  */
-export const doctorSpecialtyRole = pgEnum("doctor_specialty_role", ["primary"]);
+export const doctorSpecialtyRole = pgEnum("doctor_specialty_role", [
+  "primary",
+  "additional",
+]);
 
 /**
  * `doctor_specialties` — a doctor's chosen specialty, as a link row.

@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-email,model-change,user_contacts.value,"owner = the person whose Users.add_emails lists this value (recon §7: 45 of 46 listed); kind = email, lower-cased, is_primary = false; Bubble wins; Directual additional_user_email only fills gaps","extra e-mails are profile contact data (В-5); 18 of them are another person's primary, so they cannot be sign-in identifiers or live in users.email"
+email,map,user_contacts.value,"owner = the person whose Users.add_emails lists this value (recon §7: 45 of 46 listed); kind = email, lower-cased, is_primary = false; Bubble wins; Directual additional_user_email only fills gaps","extra e-mails are profile contact data (В-5); 18 of them are another person's primary, so they cannot be sign-in identifiers or live in users.email"
 Creation Date,park,,,"creation time of an extra-contact row — provenance only, kept in raw"
 Modified Date,park,,,"source-system change timestamp of a Bubble extra-contact row — provenance only, kept in raw"
 Slug,park,,,"Bubble technical column (Slug), empty — kept in raw"

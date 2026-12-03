@@ -196,3 +196,54 @@ export async function eventSlugFromRoster(
   expect(read.status, "roster route for the admin").toBe(200);
   return read.slug;
 }
+
+/**
+ * 007 EARS-17 (#4427) — cancel the event through the real `CancelEvent`
+ * command (`POST /v1/admin/events/:id/cancel`) under its current If-Match,
+ * with the signed-in admin's session on the admin origin. `publicText` is the
+ * operator's optional public text; the reason category stays internal.
+ */
+export async function cancelEvent(
+  page: Page,
+  eventId: string,
+  options: {
+    reason?: "moved" | "partner" | "speaker" | "other";
+    publicText?: string;
+  } = {},
+): Promise<void> {
+  const result = await page.evaluate(
+    async ({ id, body }) => {
+      const read = await fetch(`/v1/admin/events/${id}`, {
+        credentials: "include",
+        headers: { accept: "application/json" },
+      });
+      const { version } = (await read.json()) as { version: number };
+      const csrf =
+        document.cookie
+          .split("; ")
+          .find((pair) => pair.startsWith("__Host-ds_admin_csrf="))
+          ?.split("=")[1] ?? "";
+      const res = await fetch(`/v1/admin/events/${id}/cancel`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          "x-ds-admin-csrf": decodeURIComponent(csrf),
+          "idempotency-key": crypto.randomUUID(),
+          "if-match": `W/"${version}"`,
+        },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, text: await res.text() };
+    },
+    {
+      id: eventId,
+      body: {
+        reason: options.reason ?? "speaker",
+        ...(options.publicText ? { publicText: options.publicText } : {}),
+      },
+    },
+  );
+  expect(result.status, `CancelEvent: ${result.text}`).toBe(200);
+}

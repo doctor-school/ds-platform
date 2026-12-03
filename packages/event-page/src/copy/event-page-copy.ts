@@ -77,6 +77,29 @@ export const EVENT_PAGE_COPY = {
   },
   /** The segment's loading skeleton, announced to assistive tech only (row 29). */
   loading: "Загружаем событие",
+  /**
+   * 020 EARS-30 (#4436) — the cancelled page's notice, verbatim from the
+   * owner-approved `event-page.dc.html` «отменено» phase (#4412 Stage A). The
+   * plate's struck time and date read in the viewer's zone like the hero (the
+   * page's time island); the sentence and the replacement start name МСК
+   * explicitly. The plate's sub-line is long on desktop and short on mobile
+   * (canvas `regTimeSub` / `regTimeSubM`).
+   */
+  cancelled: {
+    stateLabel: "Отменено",
+    scheduled: { desktop: "было назначено на", mobile: "было на" },
+    title: "Событие отменено",
+    body: (date: string, time: string, zone: string) =>
+      `Оно не состоится ${date} в ${time} ${zone}. Всем, кто записался, мы отправили письмо.`,
+    publicTextLabel: "Сообщение организаторов",
+    replacementEyebrow: "Перенесено",
+    replacementStart: (
+      date: string,
+      weekday: string,
+      time: string,
+      zone: string,
+    ) => `${date}, ${weekday}, ${time} ${zone}`,
+  },
   /** The room access-branch guidance shown above the page on `?from=room`. */
   accessGuidance: {
     title: "Чтобы войти в эфир, сначала зарегистрируйтесь",

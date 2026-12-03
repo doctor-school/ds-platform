@@ -98,7 +98,7 @@ export async function AcademyHero({
             <div className="light h-full border-2 border-card bg-card p-6 text-foreground layout:p-10">
               <p className={`mb-3 ${KICKER}`}>Экспертам</p>
               <h1 className={`${HERO_HEADING} text-foreground`}>
-                Создавайте образование вместе с нами
+                Поделитесь опытом — в эфире, советом, идеей или своим проектом
               </h1>
               <p className="mt-4 text-body-compact leading-relaxed text-muted-foreground">
                 Участвуйте в подкасте, создайте курс или школу, выступите на

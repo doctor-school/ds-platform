@@ -139,6 +139,12 @@ not secrets; their values are in the templates or derive from the environment.
   dropped and named in `offsite-spool/repoN.gap`, and PITR on that repo then starts
   again only from its next backup (the 04:30 offsite incremental or full), which
   removes the marker. repo1 is never affected.
+- **User uploads have no offsite copy yet (#4263).** `ds-prod-uploads` lives in one
+  Timeweb bucket without versioning or a lock. Its offsite copy is planned in BBM's
+  offsite engine (BBMP-272), reading the bucket with the read-only key that exists
+  since 2026-12-03 (README → «The read-only uploads S3 user for BBM's offsite
+  copy»); until BBM delivers it, a lost or overwritten upload cannot be restored.
+  The restore procedure is §3.7; a sample restore closes this gap.
 - **Restore proof runs on the source host.** The automated drill (§3) restores a
   throw-away copy on ds-data-prod itself; a restore onto a different host is the
   fresh-host drill above.
@@ -777,6 +783,52 @@ while no RU box can reach repo2. The rebuilt box restores from repo2 itself (§4
 step 3) once the relay holds its new key. Tear down by §3.4 on that machine, including
 the tmpfs `restore.env`.
 
+### 3.7 User uploads (`ds-prod-uploads`, #4263)
+
+The api keeps user uploads (program PDFs of events) in the Timeweb bucket
+`ds-prod-uploads` (`twc_s3_bucket.uploads`, `infra/deploy/terraform/s3.tf`) and only
+their object keys in the database (`programPdfRef` of an event). The bucket is not
+in pgBackRest and not in the recovery bundle; its versioning is off, so a deleted or
+overwritten object has no previous version in it.
+
+**Where the copies live.** BBM's offsite engine (`sidorovanthon/bbm`
+`infra/backup-offsite`, service `ds-uploads`) copies the bucket into BBM's
+`bbm-ds-uploads` buckets at IDrive e2 (Object Lock `GOVERNANCE`, 30 days) and at
+Onidel (Object Lock `COMPLIANCE`, 30 days). It reads the bucket with the read-only key
+of README → «The read-only uploads S3 user for BBM's offsite copy». The copy format
+(the tool and its encryption) is BBM's choice and BBM's runbook is its reference; the
+copy is live only once BBM delivers it (§1.4).
+
+**Getting the files out of the copy** is BBM's procedure: `sidorovanthon/bbm`
+`infra/backup-offsite/README.md`, restore of service `ds-uploads`, into a local
+directory on the operator's machine. Its result is the bucket's objects with their
+original keys.
+
+**Putting them back (the DS part).**
+
+1. **Target bucket.** The existing `ds-prod-uploads` when it survived (an accidental
+   delete or overwrite); on host or account loss a new bucket from Terraform
+   (`twc_s3_bucket.uploads`, README → «Wave-1 apply order» step 1), whose
+   `terraform output -raw uploads_bucket_full_name` / `uploads_s3_hostname` /
+   `uploads_s3_access_key` / `uploads_s3_secret_key` are the new `S3_*` values.
+2. **Upload with the keys unchanged.** Every object goes back under exactly the key it
+   had: the database holds these keys and the api resolves an upload by them, so a
+   changed prefix, a stripped directory or a renamed file is an upload the app can no
+   longer find. With the bucket's own key from step 1, for example
+   `aws s3 sync <restored dir> s3://<bucket full name> --endpoint-url https://<uploads_s3_hostname>`,
+   where the paths under `<restored dir>` are exactly the object keys; then compare
+   the object count with the copy's.
+3. **Point the api at it** when the bucket changed. On a rebuilt box `api.env` is
+   filled at README → «Apply order» step 6 with the new `S3_ENDPOINT`,
+   `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. On a live box the lines
+   change through README → «Changing an api.env or compose .env line»; the `S3_*`
+   names are not yet on its accepted list, so they join it (`BOXES.api` and the
+   entrypoint's `API_SECRETS`) in the PR that first needs them.
+4. **Verify.** Open a published event that has a program PDF on the site (or read
+   its public event card from the API) and fetch its `programPdfUrl`: HTTP 200 and a
+   PDF. The api serves that URL from the bucket and the stored key, so this checks
+   the bucket, the keys and the api's `S3_*` together.
+
 ## 4. Full host-loss path
 
 Each step is an existing section; this list only orders them.
@@ -800,7 +852,10 @@ Each step is an existing section; this list only orders them.
    (`tools/deploy/README.md`).
 4. **App.** The live SHA from §1.1 through `deploy-prod.yml` (README → «Release»),
    then README → «Verify-on-box». The `ds` role keeps its restored password (§1.3).
-5. **Afterwards.** Dispatch `recovery-bundle`, then `recovery-check` (§2): a rebuilt
+5. **Uploads** (after the data and the app). When `ds-prod-uploads` was lost with
+   the account, §3.7: a new bucket, the objects from BBM's copy with their keys
+   unchanged, the new `S3_*` values in `api.env`, one program PDF downloaded.
+6. **Afterwards.** Dispatch `recovery-bundle`, then `recovery-check` (§2): a rebuilt
    box has a new fingerprint key, so its first check after the rebuild reports
    `MISMATCH fingerprint-key` until it has bundled once. Record the drill outcome
    on #3671.

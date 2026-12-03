@@ -35,8 +35,8 @@ and the [`run-prod-deploy` skill](../skills/run-prod-deploy/SKILL.md).
   A figure or a row from a decrypted answer never goes into a commit, Issue, PR
   or other public place. A free read-only `SELECT` over the `agent_ro` schema
   is `pnpm prod:sql` (§4 «Free read-only query»; release pipeline spec amendment
-  A1; ADR-0011 A1); it stays inactive on prod until the RKN-notice gate #4336
-  closes.
+  A1; ADR-0011 A1); it is active on prod while the shipped tree carries the
+  activation flag (§4 «Free read-only query», «Activation and rollback»).
 - **Break-glass keys** (user `breakglass`) are held offline by the owner. A
   break-glass session is the owner's action, never the lead agent's.
 - **The read path is the monitoring box `mon-prod-tw`** (operator ssh alias
@@ -181,8 +181,10 @@ refused reference or entry name, exit 3 a missing case key.
   `ds-read-case` is not a Loki label and not in the line text, so the query
   matches the line itself:
   `{host="api-prod", source="journald"} |~ "^run=[0-9]+ entry="`.
-- **Real persons wait for #4336.** Until the owner confirms the RKN
-  cross-border notification there, `case` runs only on a synthetic test account.
+- **Real persons.** `case` was verified on a synthetic test account; real
+  persons are read on the owner's decision of 2026-12-03 (chat): «Окей,
+  уведомление сделаем, пусть тебя это не останавливает». The operator's RKN
+  cross-border notification follows on #4336 and gates no read.
 
 ### Free read-only query
 
@@ -218,8 +220,10 @@ the read-only transaction; `timed-out — the read timed out` (the statement
 timeout or the wall clock); `failed — the read failed (SQLSTATE <code>)`. The
 server's message is never returned (it may echo a value): fix the query from the
 SQLSTATE. Exit 3 `the agent_ro read is not active on this box` means
-ds-data-prod has no activation marker `/etc/ds-platform/agent-ro-active` (A1
-«Activation order»).
+ds-data-prod has no activation marker `/etc/ds-platform/agent-ro-active`: the
+released tree carries no `infra/deploy/compose/data-prod/pg-boundary/agent-ro-active`,
+or the release that ships it has not converged the box yet (A1 «Activation
+order»).
 
 - **Accounting.** Every read that passed the shape checks writes one root-owned
   journal line on ds-api-prod under the tag `ds-read-sql`:
@@ -227,9 +231,15 @@ ds-data-prod has no activation marker `/etc/ds-platform/agent-ro-active` (A1
   shipped to Loki; Postgres names the connection `agent_ro:<run-id>`
   (`application_name`). Query:
   `{host="api-prod", source="journald"} |~ "^run=[0-9]+ rows="`.
-- **Real persons wait for #4336.** Until then the marker is absent on prod and
-  `sql` refuses; the dev stand runs the data verb `read-sql` against its own
-  database.
+- **Activation and rollback.** Both are one tree change shipped by a release:
+  the committed flag `infra/deploy/compose/data-prod/pg-boundary/agent-ro-active`
+  makes every data-box converge install the marker and set `agent_ro` `LOGIN`;
+  deleting the flag makes the next release's converge remove the marker and set
+  `NOLOGIN`, after which `sql` refuses with exit 3 (A1 «Rollback»). The converge
+  log names the marker state (`agent_ro marker installed|removed|kept|absent`).
+  `data-up` only reads the marker. Activated by the owner's decision of
+  2026-12-03 (#4402); the operator's RKN notice follows on #4336. The dev stand
+  runs the data verb `read-sql` against its own database.
 
 ### Provider log
 

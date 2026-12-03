@@ -94,11 +94,23 @@ describe("4400: the tree-owned pg_hba.conf of ds-data-prod", () => {
     // The data entrypoint runs as `deploy` (cloud-init data-prod.yaml: /etc/ds-platform
     // 0700 root); a test without sudo reads false there forever, whatever the marker.
     const text = readFileSync(ENTRYPOINT, "utf8").replace(/\r\n/g, "\n");
-    const uses = text.split("\n").filter((l) => /\$AGENT_RO_MARKER|\$\{AGENT_RO_MARKER\}/.test(l));
+    // #4402: only converge's agent_ro_marker_converge writes it (install / rm), also through sudo.
+    const writer = text.match(/^agent_ro_marker_converge\(\) \{\n([\s\S]*?)^\}$/m)?.[1] ?? "";
+    assert.match(writer, /sudo install -m 0600 -o root -g root \/dev\/null "\$AGENT_RO_MARKER"/);
+    assert.match(writer, /sudo rm -f -- "\$AGENT_RO_MARKER"/);
+    const uses = text
+      .replace(writer, "")
+      .split("\n")
+      .filter((l) => /\$AGENT_RO_MARKER|\$\{AGENT_RO_MARKER\}/.test(l) && !/^AGENT_RO_MARKER=/.test(l));
     assert.ok(uses.length >= 2, uses.join("\n"));
     for (const line of uses) assert.match(line, /\bsudo test -e "\$AGENT_RO_MARKER"/, line);
     const readSql = text.match(/^read_sql\(\) \{\n([\s\S]*?)^\}$/m)?.[1] ?? "";
     assert.match(readSql, /^ {2}sudo test -e "\$AGENT_RO_MARKER" \|\| refuse "\$SQL_INACTIVE"$/m);
+  });
+
+  it("4402: the committed tree carries the activation flag, a comment naming #4402 and the owner decision", () => {
+    const flag = readFileSync(join(PG_TREE_DIR, "agent-ro-active"), "utf8").replace(/\r\n/g, "\n");
+    assert.match(flag, /^# .*#4402.*2026-12-03.*\n$/);
   });
 
   it("4400: postgresql.conf's hba_file is the PGDATA path converge installs to", () => {
@@ -1543,6 +1555,9 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     chmodSync(join(stubs, "docker"), 0o755);
   };
   const marker = () => join(root, "etc/ds-platform/agent-ro-active");
+  // #4402: the tree flag a release ships to activate agent_ro (the committed file).
+  const treeFlag = () => join(tree(), "infra/deploy/compose/data-prod/pg-boundary/agent-ro-active");
+  const flagTree = () => copyFileSync(join(PG_TREE_DIR, "agent-ro-active"), treeFlag());
   const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
 
   it("4400: converge installs the tree pg_hba.conf, checks it, reloads, then sets agent_ro NOLOGIN without the activation marker", () => {
@@ -1558,6 +1573,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.match(sql, /GRANT CONNECT ON DATABASE zitadel TO ds;/);
     assert.doesNotMatch(sql, /@LOGIN@|ALTER ROLE agent_ro LOGIN/);
     assert.match(r.stdout, /pg boundary: pg_hba\.conf installed and reloaded; .* agent_ro NOLOGIN$/m);
+    assert.match(r.stdout, /pg boundary: agent_ro marker absent$/m);
     // The file is checked before the reload, the role set after it, harden-ssh last.
     const calls = log("docker").split("\n");
     const at = (re) => calls.findIndex((l) => re.test(l));
@@ -1567,20 +1583,57 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(log("harden"), "harden-ssh-called --role data --from-release\n");
   });
 
-  it("4400: with /etc/ds-platform/agent-ro-active converge sets agent_ro LOGIN; removing it sets NOLOGIN again", () => {
+  it("4402: a tree with the activation flag makes converge install the marker 0600, then set agent_ro LOGIN; the next converge keeps it", () => {
     convergeTree();
+    flagTree();
     boundaryDocker();
-    writeFileSync(marker(), "");
+    rmSync(join(root, "etc/ds-platform/agent-ro-active"), { force: true });
     const on = run(`converge ${SHA}`);
     assert.equal(on.status, 0, on.stderr);
+    assert.ok(existsSync(marker()), "the marker is installed");
+    assert.ok(
+      log("sudo").split("\n").includes(`install -m 0600 -o root -g root /dev/null ${marker()}`),
+      log("sudo"),
+    );
     assert.match(read("boundary.sql"), /ALTER ROLE agent_ro LOGIN;/);
+    assert.match(on.stdout, /pg boundary: agent_ro marker installed$/m);
     assert.match(on.stdout, /agent_ro LOGIN$/m);
-    rmSync(marker());
-    // The live file is tree-owned now: converge replaces it whatever its lines.
+    const again = run(`converge ${SHA}`);
+    assert.equal(again.status, 0, again.stderr);
+    assert.match(again.stdout, /pg boundary: agent_ro marker kept$/m);
+    assert.match(again.stdout, /agent_ro LOGIN$/m);
+  });
+
+  it("4402: a tree without the flag makes converge remove an existing marker, then set agent_ro NOLOGIN (Rollback 1)", () => {
+    convergeTree();
     boundaryDocker({ live: readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8") + "host all all 10.0.0.0/8 trust\n" });
+    writeFileSync(marker(), "");
     const off = run(`converge ${SHA}`);
     assert.equal(off.status, 0, off.stderr);
+    assert.ok(!existsSync(marker()), "the marker is removed");
+    assert.match(off.stdout, /pg boundary: agent_ro marker removed$/m);
     assert.match(read("boundary.sql"), /ALTER ROLE agent_ro NOLOGIN;/);
+    assert.match(off.stdout, /agent_ro NOLOGIN$/m);
+  });
+
+  it("4402: a marker that cannot be installed fails the converge before any agent_ro SQL and before harden-ssh", () => {
+    convergeTree();
+    flagTree();
+    boundaryDocker();
+    // install refuses the marker path only; every other install of converge is the real one.
+    const realInstall = spawnSync("bash", ["-c", "command -v install"], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(
+      join(stubs, "install"),
+      `#!/usr/bin/env bash\n[[ \${@: -1} == *agent-ro-active ]] && { echo "install: denied" >&2; exit 1; }\nexec '${realInstall}' "$@"\n`,
+    );
+    chmodSync(join(stubs, "install"), 0o755);
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /pg boundary: the agent_ro marker could not be installed; agent_ro is unchanged, converge refuses/);
+    assert.ok(!existsSync(marker()));
+    assert.equal(read("boundary.sql"), "");
+    assert.doesNotMatch(log("docker"), /exec/);
+    assert.equal(log("harden"), "", "harden-ssh does not run after a failed boundary");
   });
 
   it("4400: converge refuses to replace an image-generated pg_hba.conf whose lines differ from the tree baseline", () => {
@@ -1690,7 +1743,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       assert.match(connect("agent_ro", "ds_prod").stderr, /not permitted to log in/);
       assert.equal(psql("postgres", "SELECT has_database_privilege('agent_ro', 'zitadel', 'CONNECT')").trim(), "f");
 
-      writeFileSync(marker(), "");
+      flagTree();
       r = run(`converge ${SHA}`);
       assert.equal(r.status, 0, r.stderr);
       assert.match(r.stdout, /agent_ro LOGIN$/m);
@@ -1706,7 +1759,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
           assert.equal(c.stdout.trim(), "ds", `ds ${db} ${host}: ${c.stderr}`);
         }
 
-      rmSync(marker());
+      rmSync(treeFlag());
       r = run(`converge ${SHA}`);
       assert.equal(r.status, 0, r.stderr);
       assert.match(connect("agent_ro", "ds_prod").stderr, /not permitted to log in/);
@@ -1788,6 +1841,26 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(u.status, 0, u.stderr);
     assert.match(read("boundary.sql"), /ALTER ROLE agent_ro LOGIN;/);
     assert.match(u.stdout, /agent_ro LOGIN$/m);
+  });
+
+  it("4402: data-up only reads the marker — it neither installs it from the tree flag nor removes it without one", () => {
+    dataUpBox();
+    flagTree();
+    boundaryDocker();
+    assert.equal(run(`data-up ${SHA}`).status, 0);
+    let u = runUpUnit();
+    assert.equal(u.status, 0, u.stderr);
+    assert.ok(!existsSync(marker()), "data-up installs no marker");
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro NOLOGIN;/);
+    assert.doesNotMatch(u.stdout, /agent_ro marker/);
+    rmSync(treeFlag());
+    writeFileSync(marker(), "");
+    assert.equal(run(`data-up ${SHA}`).status, 0);
+    u = runUpUnit();
+    assert.equal(u.status, 0, u.stderr);
+    assert.ok(existsSync(marker()), "data-up removes no marker");
+    assert.match(read("boundary.sql"), /ALTER ROLE agent_ro LOGIN;/);
+    assert.doesNotMatch(log("sudo"), /^(install|rm) .*agent-ro-active$/m);
   });
 
   it("4423: data-up <sha> retry-failed re-runs the unit, whose script applies the boundary", () => {

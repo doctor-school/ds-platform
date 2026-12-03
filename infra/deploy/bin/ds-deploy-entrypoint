@@ -1392,6 +1392,11 @@ DATA_UP_TUNNEL="if test -s '$REPO2_TUNNEL_KEY'; then docker compose -f compose.y
 # role's access changes unseen. A postgres that is not running is left to the next
 # converge on converge (a fresh box, before its first data-up); data-up has just
 # started it, so there it refuses.
+# Activation is a tree flag (#4402): converge alone, every release, installs the
+# root-only marker while the shipped tree carries pg-boundary/agent-ro-active and
+# removes it while the tree does not, before the LOGIN decision; a failure to change
+# it fails the converge before any SQL. data-up only reads the marker. So activation
+# and Rollback (1) are each one tree change shipped by a release.
 AGENT_RO_MARKER=$ROOT/etc/ds-platform/agent-ro-active
 PG_HBA_LIVE=/var/lib/postgresql/data/pg_hba.conf
 PG_HBA_MARK='tree-owned (#4400)'
@@ -1399,10 +1404,35 @@ PG_HBA_INSTALL="f=$PG_HBA_LIVE; cp -p \"\$f\" \"\$f.prev\"; cat > \"\$f.new\"; c
 PG_HBA_RESTORE="f=$PG_HBA_LIVE; mv \"\$f.prev\" \"\$f\""
 # The effective lines of a pg_hba file, single-spaced; `baseline` drops agent_ro's.
 hba_lines() { awk -v only="${1-}" '{ sub(/#.*/, "") } NF { $1 = $1; if (!(only == "baseline" && $3 == "agent_ro")) print }'; }
+# converge only: the marker follows the shipped tree's flag; one status line.
+agent_ro_marker_converge() {
+  local state
+  if sudo test -f "$DATA_COMPOSE/pg-boundary/agent-ro-active"; then
+    if sudo test -e "$AGENT_RO_MARKER"; then
+      state=kept
+    else
+      { sudo test -d "${AGENT_RO_MARKER%/*}" || sudo install -d -m 0700 -o root -g root "${AGENT_RO_MARKER%/*}"; } &&
+        sudo install -m 0600 -o root -g root /dev/null "$AGENT_RO_MARKER" ||
+        { printf '%s: pg boundary: the agent_ro marker could not be installed; agent_ro is unchanged, converge refuses
+' "$TAG" >&2; exit 1; }
+      state=installed
+    fi
+  elif sudo test -e "$AGENT_RO_MARKER"; then
+    sudo rm -f -- "$AGENT_RO_MARKER" ||
+      { printf '%s: pg boundary: the agent_ro marker could not be removed; agent_ro is unchanged, converge refuses
+' "$TAG" >&2; exit 1; }
+    state=removed
+  else
+    state=absent
+  fi
+  printf '%s: pg boundary: agent_ro marker %s
+' "$TAG" "$state"
+}
 pg_boundary() {
   local verb=$1 hba="$DATA_COMPOSE/pg-boundary/pg_hba.conf" sql="$DATA_COMPOSE/pg-boundary/agent-ro-boundary.sql"
   local live login errors running rc=0
   sudo test -f "$hba" && sudo test -f "$sql" || refuse "the shipped tree has no pg_hba.conf / agent-ro-boundary.sql (ship first)"
+  [[ $verb != converge ]] || agent_ro_marker_converge
   cd "$DATA_COMPOSE"
   # A failing ps is not «not running»: Rollback (1) relies on the next converge
   # setting NOLOGIN, so an unknown state refuses instead of skipping.

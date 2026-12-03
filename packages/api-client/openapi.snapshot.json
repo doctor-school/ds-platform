@@ -19863,6 +19863,18 @@
         "tags": ["EventsPublic"]
       }
     },
+    "/v1/public/experts": {
+      "get": {
+        "operationId": "ExpertsPublicController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ExpertsPublic"]
+      }
+    },
     "/v1/public/experts/{idOrSlug}/projects": {
       "get": {
         "operationId": "ExpertProjectsPublicController_projects",
@@ -19886,14 +19898,14 @@
     },
     "/v1/public/experts/count": {
       "get": {
-        "operationId": "ExpertCountPublicController_count",
+        "operationId": "ExpertsPublicController_count",
         "parameters": [],
         "responses": {
           "200": {
             "description": ""
           }
         },
-        "tags": ["ExpertCountPublic"]
+        "tags": ["ExpertsPublic"]
       }
     },
     "/v1/public/feed": {

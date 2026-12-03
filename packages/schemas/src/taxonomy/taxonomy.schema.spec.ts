@@ -15,6 +15,9 @@ import {
   ExpertAdminDetailSchema,
   ExpertAdminListItemSchema,
   PublicExpertCountSchema,
+  PublicExpertListItemSchema,
+  PublicExpertListQuerySchema,
+  PublicExpertListSchema,
   EligibleExpertUserListSchema,
   EligibleExpertUserQuerySchema,
   CreateDirectionRequestSchema,
@@ -1033,6 +1036,60 @@ describe("029 public expert count contract", () => {
     expect(
       PublicExpertCountSchema.safeParse({ count: 1, total: 1 }).success,
     ).toBe(false);
+  });
+});
+
+describe("029 public experts list contract", () => {
+  const item = {
+    id: "0190a000-0000-7000-8000-000000000001",
+    slug: "ivanova-anna",
+    name: "Иванова Анна",
+    professionalRole: "Ведёт школу эндокринолога.",
+    credentials: "",
+    affiliation: "",
+    photoUrl: null,
+    initials: "ИА",
+    firstProject: { slug: "diabet-school", title: "Школа диабета" },
+  };
+
+  it("EARS-16: the list item is exactly the public summary + initials + firstProject, strict", () => {
+    expect(PublicExpertListItemSchema.parse(item)).toEqual(item);
+    expect(
+      PublicExpertListItemSchema.parse({ ...item, firstProject: null })
+        .firstProject,
+    ).toBeNull();
+    for (const extra of ["photoRef", "status", "userId", "bio", "version"]) {
+      expect(
+        PublicExpertListItemSchema.safeParse({ ...item, [extra]: "x" }).success,
+        extra,
+      ).toBe(false);
+    }
+    expect(
+      PublicExpertListItemSchema.safeParse({
+        ...item,
+        firstProject: { ...item.firstProject, id: item.id },
+      }).success,
+    ).toBe(false);
+    expect(
+      PublicExpertListSchema.parse({
+        data: [item],
+        pagination: { nextCursor: null, hasMore: false },
+      }).data,
+    ).toHaveLength(1);
+  });
+
+  it("EARS-16: the list query defaults limit to 12, refuses above 48 and unknown keys", () => {
+    expect(PublicExpertListQuerySchema.parse({}).limit).toBe(12);
+    expect(PublicExpertListQuerySchema.parse({ limit: "48" }).limit).toBe(48);
+    expect(PublicExpertListQuerySchema.safeParse({ limit: "49" }).success).toBe(
+      false,
+    );
+    expect(PublicExpertListQuerySchema.safeParse({ limit: "0" }).success).toBe(
+      false,
+    );
+    expect(PublicExpertListQuerySchema.safeParse({ page: "2" }).success).toBe(
+      false,
+    );
   });
 });
 

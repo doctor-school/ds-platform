@@ -4,7 +4,9 @@ import {
   asc,
   count,
   eq,
+  gt,
   ilike,
+  isNotNull,
   inArray,
   isNull,
   ne,
@@ -12,7 +14,14 @@ import {
   sql,
 } from "drizzle-orm";
 import type { DrizzleHandle, Expert } from "@ds/db";
-import { eventExperts, events, experts, users } from "@ds/db";
+import {
+  eventExperts,
+  events,
+  experts,
+  projectExperts,
+  projects,
+  users,
+} from "@ds/db";
 import type {
   AdminTaxonomyListQuery,
   EligibleExpertUserOption,
@@ -20,6 +29,10 @@ import type {
 } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
+import {
+  publicExpertProjectLinkFilters,
+  publicExpertProjectOrder,
+} from "./project-experts.repository.js";
 
 // 012 EARS-2 (#1284) — Drizzle data access for the `experts` aggregate, shaped
 // exactly like `ProjectsRepository`: every mutating path runs through
@@ -27,6 +40,12 @@ import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 // resulting `data.experts.*` ledger rows to the acting admin without this layer
 // knowing who that is. Expert values are ordinary audited columns (012-design
 // §6) — no masked-column registry entry, no separate classification workflow.
+
+/** 029 EARS-16 — a listed expert plus its exact keyset timestamp text. */
+export interface PublishedExpertRow {
+  expert: Expert;
+  firstPublishedAtKey: string;
+}
 
 type Db = DrizzleHandle["db"];
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -106,6 +125,83 @@ export class ExpertsRepository {
       .from(experts)
       .where(eq(experts.status, "published"));
     return Number(row?.value ?? 0);
+  }
+
+  /**
+   * 029 EARS-16 — one keyset page of the `published` experts, ordered by
+   * `first_published_at` then slug. Besides `published` (which already
+   * excludes drafts and retired rows), a content-removed row and a row with no
+   * display name are excluded explicitly, mirroring the 012 public projection
+   * rather than relying on `experts_content_removed_shape` alone.
+   */
+  async listPublished(
+    limit: number,
+    after: { firstPublishedAt: string; slug: string } | null,
+  ): Promise<PublishedExpertRow[]> {
+    const filters = [
+      eq(experts.status, "published"),
+      isNull(experts.deletedAt),
+      isNull(experts.contentRemovedAt),
+      isNotNull(experts.familyName),
+      isNotNull(experts.givenName),
+      isNotNull(experts.firstPublishedAt),
+    ];
+    if (after) {
+      // The cursor carries Postgres's own text of the timestamp, so the keyset
+      // compares at full microsecond precision (a JS Date would truncate to ms
+      // and repeat or skip rows published within the same millisecond).
+      const at = sql`${after.firstPublishedAt}::timestamptz`;
+      filters.push(
+        or(
+          sql`${experts.firstPublishedAt} > ${at}`,
+          and(
+            sql`${experts.firstPublishedAt} = ${at}`,
+            gt(experts.slug, after.slug),
+          ),
+        )!,
+      );
+    }
+    return this.db
+      .select({
+        expert: experts,
+        firstPublishedAtKey: sql<string>`${experts.firstPublishedAt}::text`,
+      })
+      .from(experts)
+      .where(and(...filters))
+      .orderBy(asc(experts.firstPublishedAt), asc(experts.slug))
+      .limit(limit);
+  }
+
+  /**
+   * 029 EARS-16 — each expert's first public project, in ONE query for the
+   * whole page: exactly the filters and order of the reverse traversal
+   * `GET /v1/public/experts/:key/projects`
+   * (`ProjectExpertsRepository.listProjectsForExpert`), first row per expert
+   * via `DISTINCT ON (expert_id)`. An expert with no public project is absent
+   * from the map.
+   */
+  async firstPublicProjects(
+    expertIds: readonly string[],
+  ): Promise<Map<string, { slug: string; title: string }>> {
+    if (expertIds.length === 0) return new Map();
+    const rows = await this.db
+      .selectDistinctOn([projectExperts.expertId], {
+        expertId: projectExperts.expertId,
+        slug: projects.slug,
+        title: projects.title,
+      })
+      .from(projectExperts)
+      .innerJoin(projects, eq(projects.id, projectExperts.projectId))
+      .where(
+        and(
+          inArray(projectExperts.expertId, [...expertIds]),
+          ...publicExpertProjectLinkFilters(),
+        ),
+      )
+      .orderBy(asc(projectExperts.expertId), ...publicExpertProjectOrder());
+    return new Map(
+      rows.map((row) => [row.expertId, { slug: row.slug, title: row.title }]),
+    );
   }
 
   async findById(id: string): Promise<Expert | null> {

@@ -1,5 +1,17 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, count, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { DrizzleHandle, Expert, Project, ProjectExpert } from "@ds/db";
 import { experts, projectExperts, projects } from "@ds/db";
 import type { ProjectExpertAdminListQuery } from "@ds/schemas";
@@ -29,6 +41,25 @@ import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 // is the parent EVENT, here it is the parent PROJECT. The two orders never
 // interleave against each other because no single transaction locks both an
 // event and a project through this join.
+
+/**
+ * The link filters of the §5.2 reverse traversal `GET /v1/public/experts/:key/projects`
+ * (active, non-deleted link to a publicly visible project) — ONE definition,
+ * shared with the 029 EARS-16 batched `firstProject` read
+ * (`ExpertsRepository.firstPublicProjects`), so the two reads cannot drift.
+ */
+export function publicExpertProjectLinkFilters(): SQL[] {
+  return [
+    eq(projectExperts.status, "active"),
+    isNull(projectExperts.deletedAt),
+    projectPubliclyVisible,
+  ];
+}
+
+/** The order of that reverse traversal: alphabetical by title, id tie-break. */
+export function publicExpertProjectOrder(): SQL[] {
+  return [asc(projects.title), asc(projects.id)];
+}
 
 type Db = DrizzleHandle["db"];
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -156,7 +187,10 @@ export class ProjectExpertsRepository {
    * Returned as a set (`[...new Set]`, sorted) so a duplicated link cannot make
    * the same expert look like two curators.
    */
-  async activeCuratorExpertIds(tx: Tx | Db, projectId: string): Promise<string[]> {
+  async activeCuratorExpertIds(
+    tx: Tx | Db,
+    projectId: string,
+  ): Promise<string[]> {
     const rows = await tx
       .select({ expertId: projectExperts.expertId })
       .from(projectExperts)
@@ -433,9 +467,7 @@ export class ProjectExpertsRepository {
   ): Promise<PublicExpertProjectRow[]> {
     const filters = [
       eq(projectExperts.expertId, expertId),
-      eq(projectExperts.status, "active"),
-      isNull(projectExperts.deletedAt),
-      projectPubliclyVisible,
+      ...publicExpertProjectLinkFilters(),
     ];
     if (after) {
       filters.push(
@@ -450,7 +482,7 @@ export class ProjectExpertsRepository {
       .from(projectExperts)
       .innerJoin(projects, eq(projects.id, projectExperts.projectId))
       .where(and(...filters))
-      .orderBy(asc(projects.title), asc(projects.id))
+      .orderBy(...publicExpertProjectOrder())
       .limit(limit);
     return rows.map((row) => ({ role: row.role, project: row.project }));
   }
@@ -465,7 +497,9 @@ export class ProjectExpertsRepository {
         projectTitle: projects.title,
         expertId: experts.id,
         expertSlug: experts.slug,
-        expertName: sql<string | null>`CASE WHEN ${experts.familyName} IS NULL OR ${experts.givenName} IS NULL THEN NULL ELSE concat_ws(' ', ${experts.familyName}, ${experts.givenName}, ${experts.patronymic}) END`,
+        expertName: sql<
+          string | null
+        >`CASE WHEN ${experts.familyName} IS NULL OR ${experts.givenName} IS NULL THEN NULL ELSE concat_ws(' ', ${experts.familyName}, ${experts.givenName}, ${experts.patronymic}) END`,
       })
       .from(projectExperts)
       .innerJoin(projects, eq(projects.id, projectExperts.projectId))

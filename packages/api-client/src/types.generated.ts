@@ -3204,6 +3204,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/experts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ExpertsPublicController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/experts/{idOrSlug}/projects": {
         parameters: {
             query?: never;
@@ -3227,7 +3243,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["ExpertCountPublicController_count"];
+        get: operations["ExpertsPublicController_count"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11878,6 +11894,23 @@ export interface operations {
             };
         };
     };
+    ExpertsPublicController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ExpertProjectsPublicController_projects: {
         parameters: {
             query?: never;
@@ -11897,7 +11930,7 @@ export interface operations {
             };
         };
     };
-    ExpertCountPublicController_count: {
+    ExpertsPublicController_count: {
         parameters: {
             query?: never;
             header?: never;

@@ -16,7 +16,7 @@ Feature: 029 — Academy home relaunch after the narrowing to backstage
     Then the hero shows the line "Академия Doctor.School · закулисье платформы"
     And the "Экспертам" card reads "3 проекта в производстве · 12 экспертов"
     And the "Партнёрам" card reads "14 партнёров · прозрачная модель"
-    And the sections follow in order "Кто мы", "Что мы делаем", "Ближайшие эфиры", "Новости, блог и видео", persona entries
+    And the sections follow in order "Кто мы", "Кто стоит за Doctor.School", "Что мы делаем", "Ближайшие эфиры", "Новости, блог и видео", persona entries
     When the guest taps "Подать заявку" in the "Экспертам" card
     Then the guest is on "/apply"
     When the guest returns to the home and taps "Подать заявку на участие в проекте"
@@ -81,3 +81,45 @@ Feature: 029 — Academy home relaunch after the narrowing to backstage
     Then the page has no horizontal scroll
     And the hero cards and the persona blocks are stacked
     And the page passes the accessibility check
+
+  # Delta 2026-12-03 — the experts block «Кто стоит за Doctor.School» (EARS-12…EARS-16).
+
+  @journey @EARS-1 @EARS-12 @EARS-14 @EARS-16
+  Scenario: A visitor meets the people behind Doctor.School and is invited to join
+    Given the earliest-published expert takes part in the public project "Школа спортивной медицины"
+    And a guest opens the Academy home on a desktop
+    Then right after "Кто мы" the block "Кто стоит за Doctor.School" shows 7 expert cards and the cell "Здесь может быть ваше имя"
+    And the first card shows that expert's name, role, credentials, affiliation and "Проект «Школа спортивной медицины»"
+    And no draft expert is shown
+    And no expert card is a link
+    When the guest taps "Присоединиться" in the cell "Здесь может быть ваше имя"
+    Then the guest is on "/apply"
+
+  @rule @EARS-15
+  Scenario: With no published expert the block invites the first ones
+    Given the platform has no published expert
+    When a guest opens the Academy home
+    Then the block "Кто стоит за Doctor.School" reads "Сообщество Академии только собирается."
+    When the guest taps "Присоединиться" in that block
+    Then the guest is on "/apply"
+
+  @rule @EARS-15
+  Scenario: A failed experts read leaves the block out
+    Given the public experts list read fails
+    When a guest opens the Academy home
+    Then the page has no block "Кто стоит за Doctor.School" and no error message for it
+    And every other section renders
+
+  @rule @EARS-11 @EARS-13
+  Scenario: The experts grid on a phone
+    Given the viewport is 390 px wide
+    When a guest opens the Academy home
+    Then the block "Кто стоит за Doctor.School" shows 4 expert cards in 2 columns
+    And the cell "Здесь может быть ваше имя" spans the full width under them
+    And the page has no horizontal scroll
+
+  @rule @EARS-16
+  Scenario: The public experts list discloses only published people
+    When a caller reads the public experts list
+    Then it returns the 12 published experts, earliest published first
+    And no item carries a storage key or an unpublished expert

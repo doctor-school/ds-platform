@@ -804,12 +804,19 @@ export class EventsService {
    * with the orphan key and the edit still succeeds (a rare orphan from a
    * failed delete is acceptable by documented policy — design §3).
    *
+   * **Start change (007 EARS-19).** A new start instant committed on a
+   * `published` event is recorded as `event.rescheduled`, on a `live` / `ended`
+   * one as `event.date_corrected`, in the edit's own transaction and attributed
+   * to `actor` ({@link EventsRepository.updateEvent}); a `draft` or an unchanged
+   * start records nothing.
+   *
    * @returns the updated `EventAdminDetail`, or `null` when the id does not exist.
    */
   async update(
     id: string,
     input: UpdateEventRequest,
     pdf?: UploadedPdf,
+    actor: string | null = null,
   ): Promise<EventAdminDetail | null> {
     const current = await this.repo.findById(id);
     if (!current) return null;
@@ -874,9 +881,14 @@ export class EventsService {
     if (pdf)
       patch.programPdfRef = await this.storeProgramPdf(current.event.slug, pdf);
 
-    const updated = await this.repo.updateEvent(id, patch);
+    const updated = await this.repo.updateEvent(id, patch, actor);
     // The row existed a moment ago; a concurrent delete is the only null path.
     if (!updated) return null;
+
+    // 007 EARS-20 (#4430) hook point — the reschedule letter to the event's
+    // registrants is sent from here: after the commit above, off the response
+    // path, when `updated.startChange?.kind` is `event.rescheduled`. Until
+    // EARS-20 lands, a reschedule is recorded (EARS-19) and no letter is sent.
 
     // 006 EARS-19 (#2911) — a change of «Показывать зрителям число участников»
     // on a live event re-publishes the live count to the audience the new value

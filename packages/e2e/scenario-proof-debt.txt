@@ -191,8 +191,6 @@
 007 | A legacy эфир is copied into a platform draft | #4412
 007 | A non-admin caller cannot author or transition an event
 007 | A rejected reschedule letter never fails the edit and is logged without the address | #4412
-007 | A start change on a draft is an ordinary edit | #4412
-007 | A start change on a live or ended event is recorded as a date correction without a letter | #4412
 007 | Absolute admin times render in МСК regardless of the operator's timezone
 007 | Admin state is exactly what the portal surfaces reflect
 007 | An event that existed before the default changed reads hidden

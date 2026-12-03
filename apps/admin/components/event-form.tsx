@@ -49,6 +49,7 @@ import {
   EventFormSchema,
   type EventFormFields,
 } from "@/lib/form-schemas";
+import { showsRescheduleHint } from "@/lib/event-reschedule-hint";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 
 /**
@@ -220,6 +221,9 @@ export function EventForm({
   // The recording block exists only while the эфир is being CREATED: after that
   // its recordings belong to the «Записи» tab, which owns publish/retire too.
   const isCreateLegacy = !detail && legacyChecked;
+  // 007 EARS-19 — a changed start on a published event is a reschedule, and
+  // its registrants get a letter about the new date (EARS-20).
+  const rescheduleHint = showsRescheduleHint(detail, form.watch("startsAtMsk"));
 
   useEffect(() => {
     if (!savedAt || !submitted.current) return;
@@ -425,7 +429,16 @@ export function EventForm({
                 <FormControl>
                   <Input id="startsAtMsk" type="datetime-local" {...field} />
                 </FormControl>
-                <FormMessage>{t("events.fields.startsAtHint")}</FormMessage>
+                {/* One helper element per field (one description id): the
+                    EARS-19 reschedule line joins the МСК helper. */}
+                <FormMessage>
+                  {t("events.fields.startsAtHint")}
+                  {rescheduleHint && (
+                    <span className="block">
+                      {t("events.fields.rescheduleHint")}
+                    </span>
+                  )}
+                </FormMessage>
               </FormItem>
             )}
           />

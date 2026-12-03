@@ -437,13 +437,13 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     And one event.rescheduled audit row records the previous and the new start
     And each active registrant gets one letter with the title, the previous and the new start in МСК and the link to the event page on the doctor storefront
 
-  @EARS-19 @rule @edge
+  @EARS-19 @rule @proof:api @edge
   Scenario: A start change on a draft is an ordinary edit
     Given a draft platform event
     When an operator changes its start
     Then no event.rescheduled row is written and no letter is sent
 
-  @EARS-19 @rule @edge
+  @EARS-19 @rule @proof:api @edge
   Scenario Outline: A start change on a live or ended event is recorded as a date correction without a letter
     Given a platform event in the <state> state with an active registration
     When an operator changes its start

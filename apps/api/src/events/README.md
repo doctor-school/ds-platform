@@ -197,8 +197,15 @@ succeeds — a rare orphan from a failed delete is acceptable; the upload is nev
 failed over GC. Full rationale: 007 design §3.
 
 Reach: 007 EARS-8 + 049 EARS-7 (endpoint table). Like create it is an authoring write, not a
-lifecycle transition, so it owes **no** `audit_ledger` row (that obligation
-attaches to EARS-4/5/6). The admin edit **form** (stock Refine, incl. the PDF
+lifecycle transition, so it owes **no** terminal `audit_ledger` row (that obligation
+attaches to EARS-4/5/6). **007 EARS-19:** a start change is the exception — under
+the row lock the new `starts_at` is compared with the stored one, and a different
+value appends one `event.rescheduled` row on a `published` event or one
+`event.date_corrected` row on a `live` / `ended` one (`{ aggregateId, from, to }`,
+the acting admin as subject) in the edit's transaction; a `draft` or an equal
+start appends nothing, so a retried PATCH records once. The reschedule letter
+(EARS-20) is sent after the commit from the hook point in `EventsService.update`.
+The admin edit **form** (stock Refine, incl. the PDF
 re-upload affordance) + its browser E2E are the integration slice (#595); this
 handler ships the backend command + its Vitest e2e.
 

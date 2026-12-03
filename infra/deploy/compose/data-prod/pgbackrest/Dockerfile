@@ -21,6 +21,9 @@
 FROM postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
 
 ARG PGBACKREST_PACKAGE=2.60.0-1.pgdg12+1
+# lock-extend.py's S3 client (#4281): bookworm's own boto3 (botocore 1.29), pinned
+# like pgbackrest, so a rebuild cannot change the client that writes Object Lock.
+ARG PYTHON3_BOTO3_PACKAGE=1.26.27+dfsg-1
 
 # ca-certificates is REQUIRED: the postgres:17-bookworm base ships no TLS trust
 # store, so pgbackrest's OpenSSL cannot verify the (publicly-valid GlobalSign)
@@ -29,6 +32,8 @@ ARG PGBACKREST_PACKAGE=2.60.0-1.pgdg12+1
 # openssh-client is the repo2-tunnel service's (#4287, ../repo2-tunnel/tunnel.sh): that
 # service runs this same certified image with its own entrypoint, so the forward to
 # IDrive needs no further image; Debian's security updates own its version.
+# python3-boto3 runs lock-extend.py, the daily Object Lock extension of the offsite
+# buckets (#4281).
 # The version step fails the build unless the pgbackrest on PATH is the pinned one.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -55,6 +60,8 @@ COPY wal-offsite-push.sh /usr/local/bin/wal-offsite-push.sh
 COPY repo-check.sh /usr/local/bin/repo-check.sh
 # #4340: exec'd pgBackRest runs wait for the start-up's stanza-create to end.
 COPY startup-wait.sh /usr/local/bin/startup-wait.sh
+# #4281: keeps every current version in the offsite buckets locked (crontab, daily).
+COPY lock-extend.py /usr/local/bin/lock-extend.py
 # User-crontab format (no user column) — installed into ROOT's crontab, which the
 # `cron -f` daemon (entrypoint) reads. Not placed in /etc/cron.d (that needs a user
 # column + would be double-processed).

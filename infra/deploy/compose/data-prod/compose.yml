@@ -105,7 +105,8 @@
         "pgdata:/var/lib/postgresql/data:ro",
         "pgsocket:/var/run/postgresql",
         "./pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro",
-        "pgbackrest_log:/var/log/pgbackrest"
+        "pgbackrest_log:/var/log/pgbackrest",
+        "/var/lib/alloy/textfile:/var/lib/alloy/textfile"
       ],
       "depends_on": {
         "postgres": {

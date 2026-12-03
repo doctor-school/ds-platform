@@ -52,7 +52,8 @@ infra/deploy/
                       `migrate` service, plus centrifugo/config.json (non-secret)
     data-prod/        compose: postgres + redis + pgbackrest, plus
                       postgres/  (Dockerfile pgvector+partman+pgbackrest, postgresql.conf, init.sql)
-                      pgbackrest/(Dockerfile, pgbackrest.conf, crontab, entrypoint.sh, backup.sh)
+                      pgbackrest/(Dockerfile, pgbackrest.conf, crontab, entrypoint.sh, backup.sh,
+                                  lock-extend.py)
     stg-infra/        STAGE stand shared services — see «Staging box» below
   stage.env.example   /etc/ds-platform/stage.env template (STAGE box; sinks and the
                       stand's own captcha keys only, never a production credential)
@@ -1113,6 +1114,12 @@ create-access-key` on the operator's workstation, as above. The values never ent
    repo1 stays unbundled). Every restore, any repo, runs with `process-max=4` from
    `pgbackrest.conf`'s `[global:restore]`; backups keep 2. Each backup takes only its own repo's lock (`--repo=1` / `--repo=<N>`),
    so an offsite backup still running at 06:00 never blocks repo1's incremental.
+   The offsite buckets lock a version once, at upload, for 30 days: the sidecar's
+   `lock-extend.py` (cron, daily 05:47 MSK) extends every current version of each
+   offsite repo that is on back to 30 days once it has under 25 left, in the
+   bucket's own mode, never shortening (RECOVERY.md §1.4, #4281); its log is
+   `/var/log/pgbackrest/lock-extend.log`, its metrics go to Alloy's textfile dir
+   `/var/lib/alloy/textfile`, which the sidecar mounts.
    Alerting on per-repo backup age, archive failures and `pg_wal` growth is #3671.
 
    **repo2 through the tunnel** (#4287). IDrive e2 drops connections from RU source

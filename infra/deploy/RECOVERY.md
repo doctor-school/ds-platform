@@ -139,6 +139,34 @@ not secrets; their values are in the templates or derive from the environment.
   dropped and named in `offsite-spool/repoN.gap`, and PITR on that repo then starts
   again only from its next backup (the 04:30 offsite incremental or full), which
   removes the marker. repo1 is never affected.
+- **Offsite Object Lock is extended daily (#4281).** The offsite buckets
+  (`bbm-ds-pgbackrest`: repo2 IDrive e2 `GOVERNANCE`, repo3 Onidel `COMPLIANCE`, 30
+  days each) lock a version only once, at upload, while pgBackRest keeps a backup's
+  objects up to 35 days and rewrites its info files in place; past 30 days a current
+  version would be deletable by anyone holding the bucket key, which no provider lets
+  us narrow. The sidecar's `lock-extend.py` (cron, 05:47 MSK, after the 04:30 offsite
+  backup) therefore lists every current version of each offsite repo that is on (the
+  `pgbackrest-offsite.sh` rule: all four data.env names present) and moves a
+  retain-until under 25 days to now + 30 days in the bucket's own mode; it never
+  shortens one and leaves delete-markers and the versions under them to age out. A
+  version without a `VersionId`, one locked in the other mode, a refused HEAD/PUT or
+  an unreachable repo is a counted failure and exits 1. Its one summary line per repo
+  (`repoN: current versions …, extended …, failed …, min remaining … days`) and any
+  `PROBLEM` lines go to `/var/log/pgbackrest/lock-extend.log`; the metrics
+  `backup_offsite_lock_refresh_{success,timestamp_seconds,extended_objects,failed_objects,min_remaining_days}`
+  (labels `service="ds-pgbackrest"`, `dest`, `repo`) go to Alloy's textfile collector
+  (`/var/lib/alloy/textfile`, mounted into the sidecar); alerting on them is #3671.
+  Read the log, or count without changing anything:
+
+  ```sh
+  docker exec ds-data-prod-pgbackrest-1 tail -n 20 /var/log/pgbackrest/lock-extend.log
+  docker exec ds-data-prod-pgbackrest-1 /usr/local/bin/lock-extend.py --dry-run
+  ```
+
+  The measure that it works: every current object keeps at least 20 days of lock,
+  i.e. the `--dry-run` line of each repo shows `min remaining` ≥ 20 days (a run
+  leaves ≥ 25; under 20 means it has not run for 5 days).
+
 - **User uploads have no offsite copy yet (#4263).** `ds-prod-uploads` lives in one
   Timeweb bucket without versioning or a lock. Its offsite copy is planned in BBM's
   offsite engine on a BBM host (BBMP-272): BBM moves the `ds-uploads` entry of its

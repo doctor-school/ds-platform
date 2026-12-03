@@ -4,7 +4,12 @@ The BFF's **own** transactional-email channel (003 EARS-23/29, [003 design][desi
 §4, §13.3/§13.4, §14). Two mail classes ride it:
 
 - **Product / security notices** that must never carry a secret — the admin
-  MFA lockout notice (011 EARS-7) and the congress letters.
+  MFA lockout notice (011 EARS-7), the congress letters, and the 007 EARS-20
+  reschedule letter (`sendEventRescheduledNotice` / `eventRescheduledMessage`:
+  the event title, the previous and the new start in МСК as a «было → стало»
+  block — `EmailContent.change` in `email-layout.ts` — and the event page on the
+  storefront the event's audience names; sent by `events/event-registrant-notices.ts`
+  after the `UpdateEvent` commit, one per active registrant).
 - **One-time-code credential emails** (EARS-23/29/34, #910/#1045): the
   email-verify, login, re-registration and password-reset codes are obtained from Zitadel via `returnCode` (Zitadel
   generates/stores/expires/verifies the code but **sends nothing**) and
@@ -151,7 +156,7 @@ Detail: `infra/dev-stand/README.md` → delivery flags.
 | Port + shared send-time validation                 | `mailer.types.ts`             |
 | §13.3/§13.4 code-only artifact templates           | `code-emails.ts`              |
 | Shared existing HTML/plain-text layout and sender  | `email-layout.ts`             |
-| Admin-lockout content                              | `notice-emails.ts`            |
+| Admin-lockout and product-notice content           | `notice-emails.ts`            |
 | Production nodemailer adapter (chain + transports) | `smtp-mailer.ts`              |
 | Per-provider relay-channel contract                | `relay-channel.ts`            |
 | Resend channel (HTTPS adapter, key probe)          | `resend-transport.ts`         |

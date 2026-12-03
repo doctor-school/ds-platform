@@ -13,6 +13,20 @@ export function doctorStorefrontOrigin(
 }
 
 /**
+ * The configured Academy public origin (`ACADEMY_PUBLIC_ORIGIN`, the shared
+ * `api.env` contract), read at send time. Unset is a refusal by name. Kept
+ * beside the doctor-storefront origin: the one home of the storefront origins
+ * the API builds links on (033 notices, 007 registrant letters).
+ */
+export function academyPublicOrigin(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const value = env.ACADEMY_PUBLIC_ORIGIN?.trim();
+  if (!value) throw new Error("ACADEMY_PUBLIC_ORIGIN is required");
+  return new URL(value).origin;
+}
+
+/**
  * Whether `storefrontUrl` sits on `doctorOrigin`. Both must parse; the
  * comparison is on the normalized `URL.origin`, so `https://host:443` and
  * `https://host` agree and a look-alike host (`host.evil.example`) does not.

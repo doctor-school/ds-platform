@@ -190,7 +190,6 @@
 007 | A legacy broadcast is born hidden and enters the shown archive by an explicit command
 007 | A legacy эфир is copied into a platform draft | #4412
 007 | A non-admin caller cannot author or transition an event
-007 | A rejected reschedule letter never fails the edit and is logged without the address | #4412
 007 | Absolute admin times render in МСК regardless of the operator's timezone
 007 | Admin state is exactly what the portal surfaces reflect
 007 | An event that existed before the default changed reads hidden
@@ -206,7 +205,6 @@
 007 | Opening and closing the room are the live and ended transitions
 007 | Publish is refused unless the event is in draft
 007 | Replacing the program PDF after publish serves the current file on the public page
-007 | Saving a published event with its start unchanged sends nothing, so a repeated reschedule sends nothing again | #4412
 007 | Speakers are stored as an ordered list of free-text entries in wave 1
 007 | The admin surface is built on stock Refine with no canvas-fidelity gate
 007 | The cancel command refuses a missing category, an unknown one and an over-long public text | #4412

@@ -3,15 +3,25 @@ import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
-import { VersioningType } from "@nestjs/common";
+import { Logger, VersioningType } from "@nestjs/common";
 import multipart from "@fastify/multipart";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type pg from "pg";
 import type { EventAdminDetail } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import { FakeMailer } from "../../src/mailer/mailer.fake.js";
+import { MAILER } from "../../src/mailer/mailer.types.js";
 import { withSignInHost } from "../setup/storefront-harness.js";
 import { authHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
@@ -31,15 +41,29 @@ import { eventClassification } from "../setup/event-classification.js";
 // the previous and the new instant; on a `live` / `ended` event one
 // `event.date_corrected` row with both instants; on a `draft` nothing extra.
 // An edit carrying the stored start is not a change and writes no row, so a
-// retried PATCH records nothing a second time. The reschedule letter is
-// EARS-20 (#4430) and is not asserted here. Runs against dev-stand Postgres +
-// the fake IdP session; skips when absent.
+// retried PATCH records nothing a second time.
+//
+// 007 EARS-20 (#4430) — a committed reschedule sends, after the commit and off
+// the response path, one letter to every user holding an active registration
+// on the event at the commit (a withdrawn one excluded), with the title, both
+// starts and the event page on the storefront the audience names. A rejected
+// letter is logged by registration id, never by address, never retried, and
+// never fails the edit. Asserted through the fake mailer.
+//
+// Runs against dev-stand Postgres + the fake IdP session; skips when absent.
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
-  "007 EARS-19 UpdateEvent start change audit (e2e)",
+  "007 EARS-19 / EARS-20 UpdateEvent start change audit and reschedule letter (e2e)",
   () => {
     let app: NestFastifyApplication;
     let pool: pg.Pool;
     const fake = new FakeIdpClient();
+    const mailer = new FakeMailer();
+    const DOCTOR_ORIGIN = "https://doctor.ears20.test";
+    const ACADEMY_ORIGIN = "https://academy.ears20.test";
+    const savedOrigins = {
+      doctor: process.env.DOCTOR_PUBLIC_ORIGIN,
+      academy: process.env.ACADEMY_PUBLIC_ORIGIN,
+    };
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
     const consent = [{ purpose: "tos", version: "2026-01" }];
@@ -104,13 +128,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     async function createEvent(
       cookie: string,
       state: "draft" | "published" | "live" | "ended",
+      audience: "doctors" | "experts" = "doctors",
     ): Promise<EventAdminDetail> {
       const mp = multipartBody({
         payload: JSON.stringify({
           title: "ХСН: разбор рекомендаций",
           school: "Кардиология сегодня",
           startsAtMsk: ORIGINAL_START,
-          ...eventClassification("doctors"),
+          ...eventClassification(audience),
           participationFormat: "online",
           durationMin: 75,
         }),
@@ -174,11 +199,55 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return rows;
     }
 
+    /** A registered account holding a registration on `eventId`. */
+    async function registrant(
+      eventId: string,
+      status: "active" | "retired" = "active",
+    ): Promise<{ email: string; registrationId: string }> {
+      const email = uniqueEmail("registrant");
+      const reg = await app.inject({
+        method: "POST",
+        url: "/v1/auth/register",
+        payload: { email, password, consent },
+      });
+      expect(reg.statusCode).toBe(200);
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO registrations (user_id, event_id, record_status, deleted_at)
+           SELECT id, $2, $3::record_status,
+                  CASE WHEN $3 = 'retired' THEN now() END
+             FROM users WHERE email = $1
+         RETURNING id`,
+        [email, eventId, status],
+      );
+      return { email, registrationId: rows[0]!.id };
+    }
+
+    /** The reschedule letters the fake mailer accepted for one event page. */
+    function lettersFor(slug: string) {
+      return mailer.eventRescheduledNotices.filter((n) =>
+        n.eventUrl.endsWith(`/${encodeURIComponent(slug)}`),
+      );
+    }
+
+    /** Let any fire-and-forget send settle before asserting an absence. */
+    async function settle(): Promise<void> {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+
+    /** Every logged line of a spy, its arguments joined. */
+    function linesOf(spy: { mock: { calls: unknown[][] } }): string[] {
+      return spy.mock.calls.map((c) => c.map(String).join(" "));
+    }
+
     beforeAll(async () => {
+      process.env.DOCTOR_PUBLIC_ORIGIN = DOCTOR_ORIGIN;
+      process.env.ACADEMY_PUBLIC_ORIGIN = ACADEMY_ORIGIN;
       const moduleRef: TestingModule = await withSignInHost(
         Test.createTestingModule({ imports: [AppModule] })
           .overrideProvider(IDP_CLIENT)
           .useValue(fake)
+          .overrideProvider(MAILER)
+          .useValue(mailer)
           .overrideProvider(RATE_LIMIT_THRESHOLDS)
           .useValue(RELAXED_RATE_LIMIT),
       ).compile();
@@ -201,6 +270,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     afterAll(async () => {
       await app?.close();
+      for (const [key, value] of [
+        ["DOCTOR_PUBLIC_ORIGIN", savedOrigins.doctor],
+        ["ACADEMY_PUBLIC_ORIGIN", savedOrigins.academy],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     });
 
     it("007 EARS-19: a start change on a published event writes one event.rescheduled row with the previous and the new instant, attributed to the operator", async () => {
@@ -295,6 +371,164 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(res.statusCode).toBe(400);
       expect(await storedStart(event.id)).toBe(before);
       expect(await auditRows("event.rescheduled", event.id)).toHaveLength(0);
+    });
+
+    it("007 EARS-20: each active registrant gets one letter with the title, the previous and the new start and the doctor-storefront event page; a withdrawn registrant gets none", async () => {
+      const { cookie } = await adminSession();
+      const event = await createEvent(cookie, "published", "doctors");
+      const a = await registrant(event.id);
+      const b = await registrant(event.id);
+      const withdrawn = await registrant(event.id, "retired");
+      const before = await storedStart(event.id);
+
+      const res = await patch(cookie, event.id, { startsAtMsk: NEW_START });
+      expect(res.statusCode).toBe(200);
+      const after = await storedStart(event.id);
+
+      await expect.poll(() => lettersFor(event.slug).length).toBe(2);
+      await settle();
+      const letters = lettersFor(event.slug);
+      expect(letters.map((l) => l.to).sort()).toEqual(
+        [a.email, b.email].sort(),
+      );
+      expect(letters.map((l) => l.to)).not.toContain(withdrawn.email);
+      for (const letter of letters) {
+        expect(letter.eventTitle).toBe("ХСН: разбор рекомендаций");
+        expect(letter.previousStartsAt.toISOString()).toBe(before);
+        expect(letter.startsAt.toISOString()).toBe(after);
+        expect(letter.eventUrl).toBe(
+          `${DOCTOR_ORIGIN}/events/${encodeURIComponent(event.slug)}`,
+        );
+      }
+    });
+
+    it("007 EARS-20: an experts event's letter links its page on the Academy", async () => {
+      const { cookie } = await adminSession();
+      const event = await createEvent(cookie, "published", "experts");
+      const r = await registrant(event.id);
+
+      const res = await patch(cookie, event.id, { startsAtMsk: NEW_START });
+      expect(res.statusCode).toBe(200);
+
+      await expect.poll(() => lettersFor(event.slug).length).toBe(1);
+      const [letter] = lettersFor(event.slug);
+      expect(letter!.to).toBe(r.email);
+      expect(letter!.eventUrl).toBe(
+        `${ACADEMY_ORIGIN}/webinars/${encodeURIComponent(event.slug)}`,
+      );
+    });
+
+    it("007 EARS-20: an edit carrying the stored start sends nothing, and the same reschedule request sent twice sends exactly one letter", async () => {
+      const { cookie } = await adminSession();
+      const event = await createEvent(cookie, "published");
+      await registrant(event.id);
+
+      const same = await patch(cookie, event.id, {
+        startsAtMsk: ORIGINAL_START,
+        title: "ХСН: разбор рекомендаций — обновлено",
+      });
+      expect(same.statusCode).toBe(200);
+      await settle();
+      expect(lettersFor(event.slug)).toHaveLength(0);
+
+      const first = await patch(cookie, event.id, { startsAtMsk: NEW_START });
+      const second = await patch(cookie, event.id, { startsAtMsk: NEW_START });
+      expect(first.statusCode).toBe(200);
+      expect(second.statusCode).toBe(200);
+      await expect.poll(() => lettersFor(event.slug).length).toBe(1);
+      await settle();
+      expect(lettersFor(event.slug)).toHaveLength(1);
+    });
+
+    it.each(["draft", "live", "ended"] as const)(
+      "007 EARS-20: a start change on a %s event sends no letter",
+      async (state) => {
+        const { cookie } = await adminSession();
+        const event = await createEvent(cookie, state);
+        await registrant(event.id);
+
+        const res = await patch(cookie, event.id, { startsAtMsk: NEW_START });
+        expect(res.statusCode).toBe(200);
+        await settle();
+        expect(lettersFor(event.slug)).toHaveLength(0);
+      },
+    );
+
+    it("007 EARS-20: a rejected letter leaves the edit 200, the other registrant still gets one, and the rejection is logged once by registration id without the address", async () => {
+      const warn = vi.spyOn(Logger.prototype, "warn");
+      const error = vi.spyOn(Logger.prototype, "error");
+      try {
+        const { cookie } = await adminSession();
+        const event = await createEvent(cookie, "published");
+        const a = await registrant(event.id);
+        const b = await registrant(event.id);
+        mailer.failNextEventRescheduledNotice(new Error("relay down"));
+
+        const res = await patch(cookie, event.id, { startsAtMsk: NEW_START });
+        expect(res.statusCode).toBe(200);
+
+        await expect.poll(() => lettersFor(event.slug).length).toBe(1);
+        await settle();
+        // Never retried: the rejected letter is not sent a second time.
+        expect(lettersFor(event.slug)).toHaveLength(1);
+        const lines = [...linesOf(warn), ...linesOf(error)];
+        const rejection = lines.filter((l) => l.includes("rescheduled"));
+        expect(rejection).toHaveLength(1);
+        expect(
+          [a.registrationId, b.registrationId].some((id) =>
+            rejection[0]!.includes(id),
+          ),
+        ).toBe(true);
+        for (const line of lines) {
+          expect(line).not.toContain(a.email);
+          expect(line).not.toContain(b.email);
+        }
+      } finally {
+        warn.mockRestore();
+        error.mockRestore();
+      }
+    });
+
+    it("007 EARS-20: a send that fails before any letter (no storefront origin) leaves the edit 200 and is logged by count", async () => {
+      const error = vi.spyOn(Logger.prototype, "error");
+      delete process.env.DOCTOR_PUBLIC_ORIGIN;
+      try {
+        const { cookie } = await adminSession();
+        const event = await createEvent(cookie, "published");
+        const r = await registrant(event.id);
+
+        const res = await patch(cookie, event.id, { startsAtMsk: NEW_START });
+        expect(res.statusCode).toBe(200);
+        await expect
+          .poll(
+            () =>
+              linesOf(error).filter((l) => l.includes("rescheduled")).length,
+          )
+          .toBe(1);
+        const line = linesOf(error).find((l) => l.includes("rescheduled"))!;
+        expect(line).toContain("(1)");
+        expect(line).not.toContain(r.email);
+        expect(lettersFor(event.slug)).toHaveLength(0);
+      } finally {
+        process.env.DOCTOR_PUBLIC_ORIGIN = DOCTOR_ORIGIN;
+        error.mockRestore();
+      }
+    });
+
+    it("007 EARS-20: the edit response never waits on the letters", async () => {
+      const { cookie } = await adminSession();
+      const event = await createEvent(cookie, "published");
+      await registrant(event.id);
+      const release = mailer.holdEventRescheduledNotices();
+      try {
+        // The relay is held: an edit that awaited it would never answer.
+        const res = await patch(cookie, event.id, { startsAtMsk: NEW_START });
+        expect(res.statusCode).toBe(200);
+        expect(lettersFor(event.slug)).toHaveLength(0);
+      } finally {
+        release();
+      }
+      await expect.poll(() => lettersFor(event.slug).length).toBe(1);
     });
   },
 );

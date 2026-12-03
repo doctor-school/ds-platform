@@ -14,6 +14,7 @@ import {
   congressSubmissionDecisionMessage,
   congressSubmissionReceiptMessage,
   congressSubmissionReminderMessage,
+  eventRescheduledMessage,
 } from "./notice-emails.js";
 
 // Contract parity (a test fake must be no more permissive than the real
@@ -39,6 +40,15 @@ describe("transactional HTML/plain-text content parity", () => {
     ],
     ["admin-lockout", adminLockoutMessage()],
     ["phone-confirmed", phoneConfirmedNoticeMessage(new Date())],
+    [
+      "event-rescheduled",
+      eventRescheduledMessage({
+        eventTitle: "PRP при гонартрозе",
+        previousStartsAt: new Date("2026-08-28T16:00:00.000Z"),
+        startsAt: new Date("2026-09-11T16:00:00.000Z"),
+        eventUrl: "https://doctor.example.test/events/prp",
+      }),
+    ],
     [
       "congress-confirmation",
       congressConfirmationMessage({
@@ -82,7 +92,13 @@ describe("transactional HTML/plain-text content parity", () => {
         .replace(/<[^>]*>/g, " ")
         .replace(/\s+/g, " ")
         .trim();
-      expect(visibleHtml).toBe(message.text.replace(/\s+/g, " ").trim());
+      const visibleText = message.text
+        // 007 EARS-20: the change block's label column in HTML is the
+        // `Было:` / `Стало:` line prefix in text (the approved look).
+        .replace(/^(Было|Стало): /gm, "$1 ")
+        .replace(/\s+/g, " ")
+        .trim();
+      expect(visibleHtml).toBe(visibleText);
     });
   }
 });
@@ -363,6 +379,44 @@ describe("046 EARS-33: deadline-reminder FakeMailer ↔ SmtpMailer contract pari
     ).resolves.toBeUndefined();
     expect(fake.congressSubmissionReminders).toEqual([
       { ...REMINDER, email: VALID_EMAIL, to: VALID_EMAIL },
+    ]);
+  });
+});
+
+// 007 EARS-20: the reschedule letter joins the same parity contract.
+describe("007 EARS-20: event-rescheduled FakeMailer ↔ SmtpMailer contract parity", () => {
+  const NOTICE = {
+    eventTitle: "PRP при гонартрозе",
+    previousStartsAt: new Date("2026-08-28T16:00:00.000Z"),
+    startsAt: new Date("2026-09-11T16:00:00.000Z"),
+    eventUrl: "https://doctor.example.test/events/prp",
+  };
+
+  it("007 EARS-20: when the recipient is invalid, both adapters shall reject", async () => {
+    const fake = new FakeMailer();
+    const smtp = buildSmtp();
+    for (const bad of INVALID_EMAILS) {
+      await expect(
+        fake.sendEventRescheduledNotice({ ...NOTICE, email: bad }),
+      ).rejects.toThrow();
+      await expect(
+        smtp.sendEventRescheduledNotice({ ...NOTICE, email: bad }),
+      ).rejects.toThrow();
+    }
+    expect(fake.eventRescheduledNotices).toEqual([]);
+  });
+
+  it("007 EARS-20: when the recipient is valid, both adapters shall accept; the fake records the send", async () => {
+    const fake = new FakeMailer();
+    const smtp = buildSmtp();
+    await expect(
+      fake.sendEventRescheduledNotice({ ...NOTICE, email: VALID_EMAIL }),
+    ).resolves.toBeUndefined();
+    await expect(
+      smtp.sendEventRescheduledNotice({ ...NOTICE, email: VALID_EMAIL }),
+    ).resolves.toBeUndefined();
+    expect(fake.eventRescheduledNotices).toEqual([
+      { ...NOTICE, email: VALID_EMAIL, to: VALID_EMAIL },
     ]);
   });
 });

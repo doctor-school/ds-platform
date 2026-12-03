@@ -47,9 +47,11 @@ import {
   type EventAggregate,
   type EventKindProjection,
   type EventListingCursor,
+  EVENT_RESCHEDULED_AUDIT_TYPE,
   EventsRepository,
   type Tx,
 } from "./events.repository.js";
+import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { eventEconomyFacts } from "./event-economy-facts.js";
 import { academyFacetsOf, NO_ACADEMY_FACETS } from "./academy-facets.js";
 import { denseMonthlyCounts } from "./monthly-counts.js";
@@ -594,6 +596,9 @@ export class EventsService {
     // 025 EARS-9 (#3845) — the event's end reports every doctor's attendance.
     @Inject(AttendanceFactsProducer)
     private readonly attendanceFacts: AttendanceFactsProducer,
+    // 007 EARS-20 (#4430) — the reschedule letter to the event's registrants.
+    @Inject(EventRegistrantNotices)
+    private readonly registrantNotices: EventRegistrantNotices,
   ) {}
 
   /**
@@ -885,10 +890,16 @@ export class EventsService {
     // The row existed a moment ago; a concurrent delete is the only null path.
     if (!updated) return null;
 
-    // 007 EARS-20 (#4430) hook point — the reschedule letter to the event's
-    // registrants is sent from here: after the commit above, off the response
-    // path, when `updated.startChange?.kind` is `event.rescheduled`. Until
-    // EARS-20 lands, a reschedule is recorded (EARS-19) and no letter is sent.
+    // 007 EARS-20 (#4430) — a committed reschedule sends its letter to the
+    // registrants claimed in that transaction: after the commit above, off the
+    // response path, never failing the edit. A date correction (`live` /
+    // `ended`) and an unchanged start send nothing.
+    if (updated.startChange?.kind === EVENT_RESCHEDULED_AUDIT_TYPE) {
+      this.registrantNotices.rescheduled({
+        event: updated.event,
+        change: updated.startChange,
+      });
+    }
 
     // 006 EARS-19 (#2911) — a change of «Показывать зрителям число участников»
     // on a live event re-publishes the live count to the audience the new value

@@ -21,9 +21,10 @@
 FROM postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
 
 ARG PGBACKREST_PACKAGE=2.60.0-1.pgdg12+1
-# lock-extend.py's S3 client (#4281): bookworm's own boto3 (botocore 1.29), pinned
-# like pgbackrest, so a rebuild cannot change the client that writes Object Lock.
+# lock-extend.py's S3 client (#4281): bookworm's own boto3 and botocore, pinned like
+# pgbackrest, so a rebuild cannot change the client that writes Object Lock.
 ARG PYTHON3_BOTO3_PACKAGE=1.26.27+dfsg-1
+ARG PYTHON3_BOTOCORE_PACKAGE=1.29.27+repack-1
 
 # ca-certificates is REQUIRED: the postgres:17-bookworm base ships no TLS trust
 # store, so pgbackrest's OpenSSL cannot verify the (publicly-valid GlobalSign)
@@ -41,7 +42,10 @@ RUN apt-get update \
        cron \
        ca-certificates \
        openssh-client \
+       "python3-boto3=${PYTHON3_BOTO3_PACKAGE}" \
+       "python3-botocore=${PYTHON3_BOTOCORE_PACKAGE}" \
     && rm -rf /var/lib/apt/lists/* \
+    && python3 -I -c 'import boto3, botocore.config' \
     && v="$(pgbackrest version)" \
     && { [ "$v" = "pgBackRest ${PGBACKREST_PACKAGE%%-*}" ] \
          || { echo "pgbackrest on PATH is '$v', pinned ${PGBACKREST_PACKAGE}" >&2; exit 1; }; } \
@@ -69,7 +73,8 @@ COPY crontab /etc/pgbackrest.crontab
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/backup.sh \
        /usr/local/bin/pgbackrest-offsite.sh /usr/local/bin/pgbackrest-repo.sh \
        /usr/local/bin/wal-offsite-push.sh /usr/local/bin/repo-check.sh \
-       /usr/local/bin/startup-wait.sh \
+       /usr/local/bin/startup-wait.sh /usr/local/bin/lock-extend.py \
+    && /usr/local/bin/lock-extend.py --help >/dev/null \
     && crontab /etc/pgbackrest.crontab
 
 # cron must run as root (it drops to `postgres` via gosu per job — see backup.sh).

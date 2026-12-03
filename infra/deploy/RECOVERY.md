@@ -153,9 +153,14 @@ not secrets; their values are in the templates or derive from the environment.
   noncurrent versions lapse (pgBackRest's expire). A delete marker or a newer version
   over a version younger than 35 days is an anomaly (`young delete markers N` /
   `young overwrites N`, exit 1) — pgBackRest's expire never deletes that young, so
-  find who wrote it; the keys pgBackRest rewrites in place (`backup.info`,
-  `archive.info`, their `.copy`, a backup's `backup.manifest.copy`) and the recovery
-  bundle's `latest.json` are exempt. 35 and 7 are pinned by a test to
+  find who wrote it. Exempt, though still kept locked: the keys pgBackRest rewrites
+  in place (`backup.info`, `archive.info`, their `.copy`, a backup's
+  `backup.manifest.copy`), the recovery bundle's `latest.json`, and pgBackRest's
+  clean-up of a backup that never completed (a resumed or aborted backup's files,
+  expire's removal of a set missing from `backup.info`): a file under
+  `backup/<stanza>/<label>/` whose set had no completed `backup.manifest` (written
+  only when a backup ends) before the marker or newer version covered it. A marker
+  inside a completed set is an anomaly. 35 and 7 are pinned by a test to
   `pgbackrest.conf` and the crontab. A version without a `VersionId`, one locked in
   the other mode, a refused HEAD/PUT or an unreachable repo is a counted failure and
   exits 1. Its one summary line per repo (`repoN: versions kept …, extended …,

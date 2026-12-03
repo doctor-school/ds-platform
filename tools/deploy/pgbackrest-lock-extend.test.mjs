@@ -236,6 +236,84 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     assert.match(m3, /^backup_offsite_lock_refresh_young_delete_markers\{.*\} 2$/m);
   });
 
+  it("pgBackRest's clean-up of an aborted backup set (no completed manifest): extended, no anomaly", (t) => {
+    const set = "pgbackrest/backup/ds/20261129-043000F_20261202-043000I/";
+    const r = run(t, {
+      env: envFile([3]),
+      scenario: {
+        repo3: {
+          versions: [
+            v(`${set}bundle/1`, 3, { IsLatest: false, age_days: 2 }),
+            v(`${set}backup.manifest.copy`, 3, { IsLatest: false, age_days: 2 }),
+          ],
+          markers: [
+            { Key: `${set}bundle/1`, VersionId: "dm-1", age_days: 1 },
+            { Key: `${set}backup.manifest.copy`, VersionId: "dm-2", age_days: 1 },
+          ],
+        },
+      },
+    });
+    assert.equal(r.exit, 0, r.out);
+    assert.equal(r.puts.length, 2);
+    assert.match(r.out, /young delete markers 0, young overwrites 0/);
+  });
+
+  it("a set resumed and completed after the clean-up: no anomaly", (t) => {
+    const set = "pgbackrest/backup/ds/20261129-043000F/";
+    const r = run(t, {
+      env: envFile([3]),
+      scenario: {
+        repo3: {
+          versions: [
+            v(`${set}bundle/7`, 3, { IsLatest: false, age_days: 4 }),
+            v(`${set}bundle/7`, 30, { age_days: 3.5, VersionId: "rewritten" }),
+            v(`${set}backup.manifest`, 30, { age_days: 3, VersionId: "done" }),
+          ],
+        },
+      },
+    });
+    assert.equal(r.exit, 0, r.out);
+    assert.match(r.out, /young delete markers 0, young overwrites 0/);
+  });
+
+  it("a delete marker inside a completed backup set: anomaly, exit 1", (t) => {
+    const set = "pgbackrest/backup/ds/20261129-043000F/";
+    const r = run(t, {
+      env: envFile([3]),
+      scenario: {
+        repo3: {
+          versions: [
+            v(`${set}bundle/1`, 3, { IsLatest: false, age_days: 5 }),
+            v(`${set}backup.manifest`, 30, { age_days: 5, VersionId: "done" }),
+          ],
+          markers: [{ Key: `${set}bundle/1`, VersionId: "dm", age_days: 1 }],
+        },
+      },
+    });
+    assert.equal(r.exit, 1, r.out);
+    assert.deepEqual(r.puts.map((p) => p.Key), [`${set}bundle/1`]);
+    assert.match(r.out, /young delete markers 1, young overwrites 0/);
+  });
+
+  it("the image installs the pinned boto3 + botocore and fails its build without them", () => {
+    const df = readFileSync(join(SIDECAR, "Dockerfile"), "utf8");
+    assert.match(df, /^ARG PYTHON3_BOTO3_PACKAGE=1\.26\.27\+dfsg-1$/m);
+    assert.match(df, /^ARG PYTHON3_BOTOCORE_PACKAGE=1\.29\.27\+repack-1$/m);
+    // Inside the apt-get install of the RUN, not merely declared.
+    const install = df.match(/apt-get install -y --no-install-recommends \\\n([\s\S]*?)\n\s*&&/);
+    assert.ok(install, "apt-get install block");
+    assert.match(install[1], /"python3-boto3=\$\{PYTHON3_BOTO3_PACKAGE\}"/);
+    assert.match(install[1], /"python3-botocore=\$\{PYTHON3_BOTOCORE_PACKAGE\}"/);
+    assert.match(df, /&& python3 -I -c 'import boto3, botocore\.config' \\$/m);
+    assert.match(df, /^COPY lock-extend\.py \/usr\/local\/bin\/lock-extend\.py$/m);
+    assert.match(df, /&& \/usr\/local\/bin\/lock-extend\.py --help >\/dev\/null \\$/m);
+    assert.match(readFileSync(SCRIPT, "utf8"), /^#!\/usr\/bin\/python3 -I\n/);
+    assert.match(
+      readFileSync(join(SIDECAR, "crontab"), "utf8"),
+      /^47 5 \* \* \* \/usr\/local\/bin\/lock-extend\.py --textfile-dir \/var\/lib\/alloy\/textfile >> \/var\/log\/pgbackrest\/lock-extend\.log 2>&1$/m,
+    );
+  });
+
   it("pins 35 and 7 to their sources: pgbackrest.conf's retention and the weekly offsite full", () => {
     const conf = readFileSync(CONF, "utf8");
     for (const n of [2, 3]) {

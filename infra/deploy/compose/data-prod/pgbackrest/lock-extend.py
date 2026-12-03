@@ -19,9 +19,14 @@ must not turn a still-needed version deletable. Older noncurrent versions lapse
 
 Anomalies (counted per key, metric, exit 1): a delete marker or a newer version on
 top of a version younger than retention-full. pgBackRest's expire removes only
-backups and WAL past retention, so it never trips this; what it rewrites in place
-(REWRITTEN_IN_PLACE: its info files and the in-progress manifest copy) and the
-recovery bundle's `latest.json` pointer are exempt.
+backups and WAL past retention, so it never trips this. Exempt (still kept locked):
+what it rewrites in place (REWRITTEN_IN_PLACE: its info files and the in-progress
+manifest copy), the recovery bundle's `latest.json` pointer, and its clean-up of a
+backup that never completed — a resumed or aborted backup's files, and expire's
+removal of a set missing from backup.info (pgBackRest 2.60 command/backup resume,
+command/expire): a file inside `backup/<stanza>/<label>/` whose set had no
+completed `backup.manifest` (written only when a backup ends) before the marker or
+newer version covered it.
 
 The algorithm mirrors BBM's lock-refresh.py (sidorovanthon/bbm
 infra/backup-offsite/lock-refresh.py + offsite_s3.py), copied, not imported: the
@@ -64,6 +69,9 @@ REWRITTEN_IN_PLACE = frozenset({"backup.info", "backup.info.copy", "archive.info
                                 "archive.info.copy", "backup.manifest.copy"})
 # ds-recovery's weekly copy (RECOVERY.md §2) rewrites only this pointer.
 RECOVERY_POINTER = re.compile(r"^recovery-bundle/[^/]+/latest\.json$")
+# A backup set's directory, `backup/<stanza>/<label>/` under the repo path: a full
+# label, or a full label + `_` + a diff/incr label.
+BACKUP_SET = re.compile(r"^backup/[^/]+/\d{8}-\d{6}F(?:_\d{8}-\d{6}[DI])?/")
 # repo -> (dest label, the bucket's Object Lock mode; README «offsite repos»).
 REPOS = {2: ("idrive", "GOVERNANCE"), 3: ("onidel", "COMPLIANCE")}
 ENV_NAMES = ("S3_KEY", "S3_KEY_SECRET", "S3_ENDPOINT", "CIPHER_PASS")
@@ -158,10 +166,19 @@ def versions_to_keep(c, bucket, now, retention_full, repo_path):
     Every page. A noncurrent version without a LastModified counts as young — a
     missing date errs on the side of keeping the lock and naming the key.
     """
-    versions, marked = [], set()
+    versions, marked, stamps = [], set(), {}
     for page in c.get_paginator("list_object_versions").paginate(Bucket=bucket):
         versions += page.get("Versions", [])
-        marked |= {d["Key"] for d in page.get("DeleteMarkers", []) if d.get("IsLatest")}
+        for d in page.get("DeleteMarkers", []):
+            if d.get("IsLatest"):
+                marked.add(d["Key"])
+            stamps.setdefault(d["Key"], []).append(d.get("LastModified"))
+    manifests = {}
+    for v in versions:
+        stamps.setdefault(v["Key"], []).append(v.get("LastModified"))
+        label = backup_label(v["Key"], repo_path)
+        if label and v["Key"] == f"{label}backup.manifest" and v.get("LastModified"):
+            manifests.setdefault(label, []).append(v["LastModified"])
     keep_cut = now - dt.timedelta(days=retention_full + FULL_INTERVAL_DAYS + KEEP_MARGIN_DAYS)
     young_cut = now - dt.timedelta(days=retention_full)
     keep, deleted, overwritten = [], set(), set()
@@ -173,9 +190,35 @@ def versions_to_keep(c, bucket, now, retention_full, repo_path):
         if modified and modified <= keep_cut:
             continue
         keep.append(v)
-        if (not modified or modified > young_cut) and not rewritten_in_place(v["Key"], repo_path):
-            (deleted if v["Key"] in marked else overwritten).add(v["Key"])
+        if modified and modified <= young_cut or rewritten_in_place(v["Key"], repo_path):
+            continue
+        label = backup_label(v["Key"], repo_path)
+        if label and not completed_before(manifests.get(label, []),
+                                          covered_at(stamps[v["Key"]], modified)):
+            continue  # pgBackRest's own clean-up of a backup that never completed
+        (deleted if v["Key"] in marked else overwritten).add(v["Key"])
     return keep, sorted(deleted), sorted(overwritten)
+
+
+def backup_label(key, repo_path):
+    """`<repo>/backup/<stanza>/<label>/` for a key inside a backup set, else None."""
+    m = BACKUP_SET.match(key[len(repo_path):]) if key.startswith(repo_path) else None
+    return f"{repo_path}{m.group(0)}" if m else None
+
+
+def covered_at(stamps, modified):
+    """When the version was covered: the next newer entry (version or marker) of its
+    key; None when its own date or that entry's is unknown."""
+    if not modified:
+        return None
+    later = [t for t in stamps if t and t > modified]
+    return min(later) if later else None
+
+
+def completed_before(manifest_stamps, at):
+    """Whether the backup set had a completed backup.manifest (pgBackRest writes it
+    only when the backup ends) before `at`. An unknown `at` counts any manifest."""
+    return any(at is None or t < at for t in manifest_stamps)
 
 
 def remaining_days(until, now):

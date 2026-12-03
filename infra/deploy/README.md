@@ -1119,8 +1119,9 @@ create-access-key` on the operator's workstation, as above. The values never ent
    offsite repo that is on back to 30 days once it has under 25 left, in the
    bucket's own mode, never shortening; it keeps locked every noncurrent version
    younger than `retention-full` + the full interval + 2 (44 days) too, and counts a
-   delete marker or overwrite over a version younger than 35 days as an anomaly
-   (RECOVERY.md §1.4, #4281); its log is `/var/log/pgbackrest/lock-extend.log`, its
+   delete marker or overwrite over a version younger than 35 days as an anomaly,
+   except what pgBackRest itself rewrites in place or cleans up from a backup that
+   never completed (RECOVERY.md §1.4, #4281); its log is `/var/log/pgbackrest/lock-extend.log`, its
    metrics go to Alloy's textfile dir `/var/lib/alloy/textfile`, which the sidecar
    mounts read-write. That Alloy config is BBM's (`host-config.alloy.tpl`, one
    textfile directory), so the mount is the whole dir: the sidecar can rewrite the

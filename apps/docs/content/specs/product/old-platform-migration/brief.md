@@ -84,12 +84,12 @@ The DS home below is the candidate; the mapping register decides each column.
 
 - Every source table: rows in raw = rows counted at export.
 - Every raw table: rows mapped + rows parked = rows in raw; every raw column has a register row.
-- Every old-platform person with a primary e-mail signs in on the doctor storefront with the e-mail code — no registration form; a 2024 intake person identified by a phone only signs in with the SMS code once the phone-only account path exists (a follow-up of #4505).
+- Every old-platform person with a primary e-mail signs in on the doctor storefront with the e-mail code — no registration form; a 2024 intake person identified by a phone only signs in with the SMS code once the phone-only account path exists (#4510).
 - Zero partner transfers of a person who has not accepted the partner data-sharing consent.
 
 ## Prior art — source system
 
-The mined record is [`legacy-recon.md`](./legacy-recon.md) (#4316 inventory, 2026-11-27 exports). In short: Bubble `Users` (39,933 rows) and Directual `WebUser` (10,303) join by `WebUser.bubble_id`, then by e-mail, into 40,158 people; ~29.9k of them are one bulk load of 2023-08-13/14. Every person but 38 carries a primary e-mail; phones recur across people (2,644 shared numbers); additional e-mails often equal another person's primary. The 2024 intake adds about 33.3k accounts — 8,570 by e-mail (`all_users`, `new_users`) and 24,743 by a phone only (`loose_users`); 2,888 `loose_users` rows merge into people already known. Consents live nowhere as rows: the registration checkbox is the evidence for form registrants. The personal-data operator is the same on both platforms. The recon is a reference for what exists, not a target schema.
+The mined record is [`legacy-recon.md`](./legacy-recon.md) (#4316 inventory, 2026-11-27 exports). In short: Bubble `Users` (39,933 rows) and Directual `WebUser` (10,303) join by `WebUser.bubble_id`, then by e-mail, into 40,158 people; ~29.9k of them are one bulk load of 2023-08-13/14. Every person but 38 carries a primary e-mail; phones recur across people (2,644 shared numbers); additional e-mails often equal another person's primary. The 2024 intake adds about 33.3k accounts — 8,582 by e-mail (`all_users`, `new_users`, 12 intake payloads) plus 6 more from `loose_users`, and 24,752 by a mobile number only (`loose_users`); 2,889 `loose_users` rows merge into people already known. Consents live nowhere as rows: the registration checkbox is the evidence for form registrants. The personal-data operator is the same on both platforms. The recon is a reference for what exists, not a target schema.
 
 ---
 

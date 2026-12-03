@@ -485,6 +485,7 @@ describe("ZitadelIdpClient email/phone verification wire shape (#148)", () => {
       sendCongressSubmissionReceipt: () => Promise.resolve(),
       sendSchoolOpenedNotice: () => Promise.resolve(),
       sendEventRescheduledNotice: () => Promise.resolve(),
+      sendEventCancelledNotice: () => Promise.resolve(),
       sendApplicationTeamNotice: () => Promise.resolve(),
       sendApplicationReceipt: () => Promise.resolve(),
       sendCongressSubmissionDecision: () => Promise.resolve(),

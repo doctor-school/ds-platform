@@ -6,6 +6,7 @@ import {
   type CongressSubmissionReceiptRequest,
   type CongressSubmissionReminderRequest,
   type SchoolOpenedNoticeRequest,
+  type EventCancelledNoticeRequest,
   type EventRescheduledNoticeRequest,
   type ApplicationReceiptRequest,
   type ApplicationTeamNoticeRequest,
@@ -81,6 +82,14 @@ export class FakeMailer implements Mailer {
   private nextEventRescheduledFailure: Error | undefined;
   /** While set, every reschedule letter waits on it (007 EARS-20). */
   private eventRescheduledHold: Promise<void> | undefined;
+  /** Every accepted 007 EARS-21 cancellation letter, in order. */
+  readonly eventCancelledNotices: Array<
+    EventCancelledNoticeRequest & { to: string }
+  > = [];
+  /** When set, the NEXT cancellation letter rejects with it (007 EARS-21). */
+  private nextEventCancelledFailure: Error | undefined;
+  /** While set, every cancellation letter waits on it (007 EARS-21). */
+  private eventCancelledHold: Promise<void> | undefined;
   /** When set, the NEXT submission receipt rejects with it (046 EARS-14). */
   private nextSubmissionReceiptFailure: Error | undefined;
   /** Every accepted 046 EARS-29 / EARS-35 decision or extension letter, in order. */
@@ -252,6 +261,27 @@ export class FakeMailer implements Mailer {
     };
   }
 
+  /** Test control for 007 EARS-21: make the NEXT cancellation letter reject with `error`. */
+  failNextEventCancelledNotice(error: Error): void {
+    this.nextEventCancelledFailure = error;
+  }
+
+  /**
+   * Test control for 007 EARS-21: hold every cancellation letter until the
+   * returned release is called — a slow relay, so a test can prove the cancel
+   * response never waits on the letters.
+   */
+  holdEventCancelledNotices(): () => void {
+    let release!: () => void;
+    this.eventCancelledHold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return () => {
+      this.eventCancelledHold = undefined;
+      release();
+    };
+  }
+
   /** Test control for 033 EARS-11: the NEXT team notification rejects. */
   failNextApplicationTeamNotice(error: Error): void {
     this.nextApplicationTeamNoticeFailure = error;
@@ -317,6 +347,22 @@ export class FakeMailer implements Mailer {
       throw failure;
     }
     this.eventRescheduledNotices.push({
+      ...input,
+      to: input.email.trim().toLowerCase(),
+    });
+  }
+
+  async sendEventCancelledNotice(
+    input: EventCancelledNoticeRequest,
+  ): Promise<void> {
+    assertSendableEmail(input.email);
+    if (this.eventCancelledHold) await this.eventCancelledHold;
+    if (this.nextEventCancelledFailure) {
+      const failure = this.nextEventCancelledFailure;
+      this.nextEventCancelledFailure = undefined;
+      throw failure;
+    }
+    this.eventCancelledNotices.push({
       ...input,
       to: input.email.trim().toLowerCase(),
     });

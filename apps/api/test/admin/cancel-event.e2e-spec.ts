@@ -4,15 +4,25 @@ import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
-import { VersioningType } from "@nestjs/common";
+import { Logger, VersioningType } from "@nestjs/common";
 import multipart from "@fastify/multipart";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type pg from "pg";
 import type { EventAdminDetail, EventLifecycleState } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import { FakeMailer } from "../../src/mailer/mailer.fake.js";
+import { MAILER } from "../../src/mailer/mailer.types.js";
 import { signIn, withSignInHost } from "../setup/storefront-harness.js";
 import { authHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
@@ -31,12 +41,28 @@ import { eventClassification } from "../setup/event-classification.js";
 // public text, one `event.cancelled` ledger row, and no exit. Runs against the
 // dev-stand Postgres + the fake IdP session; skips when absent so the shared CI
 // unit job stays green (requirements Verification, row 17).
+//
+// 007 EARS-21 (#4431) — cancelling a `published` event sends, after the commit
+// and off the response path, one cancellation letter to every user holding an
+// active registration on it at the commit (a withdrawn one excluded), with the
+// title, the start that will not take place, the public text when given and
+// the cancelled page on the storefront the audience names; cancelling a
+// `draft` sends nothing. Delivery rules as EARS-20: a rejected letter is logged
+// by registration id, never by address, never retried, never fails the
+// command. Asserted through the fake mailer.
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
-  "007 EARS-17 CancelEvent (e2e)",
+  "007 EARS-17 / EARS-21 CancelEvent and the cancellation letter (e2e)",
   () => {
     let app: NestFastifyApplication;
     let pool: pg.Pool;
     const fake = new FakeIdpClient();
+    const mailer = new FakeMailer();
+    const DOCTOR_ORIGIN = "https://doctor.ears21.test";
+    const ACADEMY_ORIGIN = "https://academy.ears21.test";
+    const savedOrigins = {
+      doctor: process.env.DOCTOR_PUBLIC_ORIGIN,
+      academy: process.env.ACADEMY_PUBLIC_ORIGIN,
+    };
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
     const consent = [{ purpose: "tos", version: "2026-01" }];
@@ -103,13 +129,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       };
     }
 
-    async function createDraft(cookie: string): Promise<string> {
+    async function createDraft(
+      cookie: string,
+      audience: "doctors" | "experts" = "experts",
+    ): Promise<string> {
       const mp = multipartBody({
         payload: JSON.stringify({
           title: "ХСН: отмена мероприятия",
           school: "Кардиология",
           startsAtMsk: "2026-07-17T19:00",
-          ...eventClassification(),
+          ...eventClassification(audience),
           durationMin: 90,
           specialties: ["cardiology"],
         }),
@@ -194,11 +223,71 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return rows;
     }
 
+    async function slugOf(id: string): Promise<string> {
+      const { rows } = await pool.query<{ slug: string }>(
+        "SELECT slug FROM events WHERE id = $1",
+        [id],
+      );
+      return rows[0]!.slug;
+    }
+
+    async function storedStart(id: string): Promise<string> {
+      const { rows } = await pool.query<{ starts_at: Date }>(
+        "SELECT starts_at FROM events WHERE id = $1",
+        [id],
+      );
+      return rows[0]!.starts_at.toISOString();
+    }
+
+    /** A registered account holding a registration on `eventId`. */
+    async function registrant(
+      eventId: string,
+      status: "active" | "retired" = "active",
+    ): Promise<{ email: string; registrationId: string }> {
+      const email = uniqueEmail("registrant");
+      const reg = await app.inject({
+        method: "POST",
+        url: "/v1/auth/register",
+        payload: { email, password, consent },
+      });
+      expect(reg.statusCode).toBe(200);
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO registrations (user_id, event_id, record_status, deleted_at)
+           SELECT id, $2, $3::record_status,
+                  CASE WHEN $3 = 'retired' THEN now() END
+             FROM users WHERE email = $1
+         RETURNING id`,
+        [email, eventId, status],
+      );
+      return { email, registrationId: rows[0]!.id };
+    }
+
+    /** The cancellation letters the fake mailer accepted for one event page. */
+    function lettersFor(slug: string) {
+      return mailer.eventCancelledNotices.filter((n) =>
+        n.eventUrl.endsWith(`/${encodeURIComponent(slug)}`),
+      );
+    }
+
+    /** Let any fire-and-forget send settle before asserting an absence. */
+    async function settle(): Promise<void> {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+
+    /** Every logged line of a spy, its arguments joined. */
+    function linesOf(spy: { mock: { calls: unknown[][] } }): string[] {
+      return spy.mock.calls.map((c) => c.map(String).join(" "));
+    }
+
     beforeAll(async () => {
+      process.env.DOCTOR_PUBLIC_ORIGIN = DOCTOR_ORIGIN;
+      process.env.ACADEMY_PUBLIC_ORIGIN = ACADEMY_ORIGIN;
       const moduleRef: TestingModule = await withSignInHost(
         Test.createTestingModule({ imports: [AppModule] })
           .overrideProvider(IDP_CLIENT)
           .useValue(fake)
+          .overrideProvider(MAILER)
+          .useValue(mailer)
           .overrideProvider(RATE_LIMIT_THRESHOLDS)
           .useValue(RELAXED_RATE_LIMIT),
       ).compile();
@@ -220,7 +309,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     afterAll(async () => {
-      await app.close();
+      await app?.close();
+      for (const [key, value] of [
+        ["DOCTOR_PUBLIC_ORIGIN", savedOrigins.doctor],
+        ["ACADEMY_PUBLIC_ORIGIN", savedOrigins.academy],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     });
 
     it("007 EARS-17: cancelling a draft stores the left state and the category, reads the cancellation back and appends one event.cancelled row", async () => {
@@ -548,6 +644,193 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         reason: "other",
       });
       expect(res.statusCode).toBe(404);
+    });
+
+    it("007 EARS-21: each active registrant of a cancelled published event gets one letter with the title, the start, the public text and the doctor-storefront page; a withdrawn registrant gets none", async () => {
+      const cookie = await adminSession();
+      const id = await createDraft(cookie, "doctors");
+      await forceState(id, "published");
+      const slug = await slugOf(id);
+      const a = await registrant(id);
+      const b = await registrant(id);
+      const withdrawn = await registrant(id, "retired");
+      const start = await storedStart(id);
+
+      const res = await cancel(cookie, id, {
+        reason: "speaker",
+        publicText: "  Спикер заболел, эфир не состоится.  ",
+      });
+      expect(res.statusCode).toBe(200);
+
+      await expect.poll(() => lettersFor(slug).length).toBe(2);
+      await settle();
+      const letters = lettersFor(slug);
+      expect(letters.map((l) => l.to).sort()).toEqual(
+        [a.email, b.email].sort(),
+      );
+      expect(letters.map((l) => l.to)).not.toContain(withdrawn.email);
+      for (const letter of letters) {
+        expect(letter.eventTitle).toBe("ХСН: отмена мероприятия");
+        expect(letter.startsAt.toISOString()).toBe(start);
+        expect(letter.publicText).toBe("Спикер заболел, эфир не состоится.");
+        expect(letter.eventUrl).toBe(
+          `${DOCTOR_ORIGIN}/events/${encodeURIComponent(slug)}`,
+        );
+        // The internal category never reaches the letter.
+        expect(JSON.stringify(letter)).not.toContain("speaker");
+      }
+    });
+
+    it("007 EARS-21: an experts event's letter links its cancelled page on the Academy and carries no public text when none was given", async () => {
+      const cookie = await adminSession();
+      const id = await createDraft(cookie, "experts");
+      await forceState(id, "published");
+      const slug = await slugOf(id);
+      const r = await registrant(id);
+
+      const res = await cancel(cookie, id, { reason: "partner" });
+      expect(res.statusCode).toBe(200);
+
+      await expect.poll(() => lettersFor(slug).length).toBe(1);
+      const [letter] = lettersFor(slug);
+      expect(letter!.to).toBe(r.email);
+      expect(letter!.publicText).toBeNull();
+      expect(letter!.eventUrl).toBe(
+        `${ACADEMY_ORIGIN}/webinars/${encodeURIComponent(slug)}`,
+      );
+    });
+
+    it("007 EARS-21: cancelling a draft sends no letter", async () => {
+      const cookie = await adminSession();
+      const id = await createDraft(cookie, "doctors");
+      const slug = await slugOf(id);
+      await registrant(id);
+
+      const res = await cancel(cookie, id, { reason: "other" });
+      expect(res.statusCode).toBe(200);
+      await settle();
+      expect(lettersFor(slug)).toHaveLength(0);
+    });
+
+    it("007 EARS-21: a replayed Idempotency-Key and a second cancel send no second letter", async () => {
+      const cookie = await adminSession();
+      const id = await createDraft(cookie, "doctors");
+      await forceState(id, "published");
+      const slug = await slugOf(id);
+      await registrant(id);
+
+      const key = randomUUID();
+      const headers = {
+        ...device,
+        ...authHeaders(cookie),
+        ...(await ifMatch(id)),
+        "idempotency-key": key,
+        "content-type": "application/json",
+      };
+      const first = await app.inject({
+        method: "POST",
+        url: `/v1/admin/events/${id}/cancel`,
+        headers,
+        payload: { reason: "moved" },
+      });
+      expect(first.statusCode).toBe(200);
+      const replay = await app.inject({
+        method: "POST",
+        url: `/v1/admin/events/${id}/cancel`,
+        headers,
+        payload: { reason: "moved" },
+      });
+      expect(replay.statusCode).toBe(200);
+      const again = await cancel(cookie, id, { reason: "moved" });
+      expect(again.statusCode).toBe(409);
+
+      await expect.poll(() => lettersFor(slug).length).toBe(1);
+      await settle();
+      expect(lettersFor(slug)).toHaveLength(1);
+    });
+
+    it("007 EARS-21: a rejected letter leaves the cancel 200, the other registrant still gets one, and the rejection is logged once by registration id without the address", async () => {
+      const warn = vi.spyOn(Logger.prototype, "warn");
+      const error = vi.spyOn(Logger.prototype, "error");
+      try {
+        const cookie = await adminSession();
+        const id = await createDraft(cookie, "doctors");
+        await forceState(id, "published");
+        const slug = await slugOf(id);
+        const a = await registrant(id);
+        const b = await registrant(id);
+        mailer.failNextEventCancelledNotice(new Error("relay down"));
+
+        const res = await cancel(cookie, id, { reason: "other" });
+        expect(res.statusCode).toBe(200);
+
+        await expect.poll(() => lettersFor(slug).length).toBe(1);
+        await settle();
+        // Never retried: the rejected letter is not sent a second time.
+        expect(lettersFor(slug)).toHaveLength(1);
+        const lines = [...linesOf(warn), ...linesOf(error)];
+        const rejection = lines.filter((l) => l.includes("event-cancelled"));
+        expect(rejection).toHaveLength(1);
+        expect(
+          [a.registrationId, b.registrationId].some((rid) =>
+            rejection[0]!.includes(rid),
+          ),
+        ).toBe(true);
+        for (const line of lines) {
+          expect(line).not.toContain(a.email);
+          expect(line).not.toContain(b.email);
+        }
+      } finally {
+        warn.mockRestore();
+        error.mockRestore();
+      }
+    });
+
+    it("007 EARS-21: a send that fails before any letter (no storefront origin) leaves the cancel 200 and is logged by count", async () => {
+      const error = vi.spyOn(Logger.prototype, "error");
+      delete process.env.DOCTOR_PUBLIC_ORIGIN;
+      try {
+        const cookie = await adminSession();
+        const id = await createDraft(cookie, "doctors");
+        await forceState(id, "published");
+        const slug = await slugOf(id);
+        const r = await registrant(id);
+
+        const res = await cancel(cookie, id, { reason: "other" });
+        expect(res.statusCode).toBe(200);
+        await expect
+          .poll(
+            () =>
+              linesOf(error).filter((l) => l.includes("event-cancelled"))
+                .length,
+          )
+          .toBe(1);
+        const line = linesOf(error).find((l) => l.includes("event-cancelled"))!;
+        expect(line).toContain("(1)");
+        expect(line).not.toContain(r.email);
+        expect(lettersFor(slug)).toHaveLength(0);
+      } finally {
+        process.env.DOCTOR_PUBLIC_ORIGIN = DOCTOR_ORIGIN;
+        error.mockRestore();
+      }
+    });
+
+    it("007 EARS-21: the cancel response never waits on the letters", async () => {
+      const cookie = await adminSession();
+      const id = await createDraft(cookie, "doctors");
+      await forceState(id, "published");
+      const slug = await slugOf(id);
+      await registrant(id);
+      const release = mailer.holdEventCancelledNotices();
+      try {
+        // The relay is held: a cancel that awaited it would never answer.
+        const res = await cancel(cookie, id, { reason: "other" });
+        expect(res.statusCode).toBe(200);
+        expect(lettersFor(slug)).toHaveLength(0);
+      } finally {
+        release();
+      }
+      await expect.poll(() => lettersFor(slug).length).toBe(1);
     });
   },
 );

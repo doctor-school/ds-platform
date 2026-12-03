@@ -447,6 +447,53 @@ export function formatEventChangeStart(startsAt: Date): string {
   return `${date}, ${weekday}, ${time} ${zoneLabel}`;
 }
 
+/**
+ * 007 EARS-21 — what the cancellation letter is rendered from, and only that:
+ * the internal reason category is not an input, so it can never reach it.
+ */
+export interface EventCancelledContent {
+  /** `events.title`. */
+  eventTitle: string;
+  /** The start that will not take place. */
+  startsAt: Date;
+  /** The operator's public text (EARS-17), or `null` when none was given. */
+  publicText: string | null;
+  /** The cancelled event page on the event's storefront (by audience). */
+  eventUrl: string;
+}
+
+/**
+ * 007 EARS-21 — the letter every active registrant of a `published` event gets
+ * when it is cancelled. A product notice: the event and the start that will
+ * not take place, the operator's public text when given (one paragraph per
+ * blank-line block under «Сообщение организаторов:»), that a re-run is linked
+ * from the page, one action to the cancelled page and why the reader gets it.
+ * Copy and look: the owner's Stage-A pick on #4412, vendored in
+ * `design-source/email-event-change.dc.html` (its `отмена` branch).
+ */
+export function eventCancelledMessage(
+  content: EventCancelledContent,
+): EmailMessage {
+  const was = formatEventChangeStart(content.startsAt);
+  const organisers = content.publicText
+    ? ["Сообщение организаторов:", ...content.publicText.split("\n\n")]
+    : [];
+  return composeEmail({
+    subject: `Doctor.School — событие «${content.eventTitle}» отменено`,
+    preheader: `${was} — событие не состоится.`,
+    intro: `Событие «${content.eventTitle}», на которое вы записаны, отменено: ${was} оно не состоится.`,
+    paragraphs: [
+      ...organisers,
+      "Если событие проведут в другой день, ссылка на него появится на странице события.",
+    ],
+    action: { label: "Открыть страницу события", url: content.eventUrl },
+    footer: [
+      "Команда Doctor.School",
+      "Вы получили это письмо, потому что записались на это событие.",
+    ],
+  });
+}
+
 /** 007 EARS-20 — what the reschedule letter is rendered from, and only that. */
 export interface EventRescheduledContent {
   /** `events.title`. */

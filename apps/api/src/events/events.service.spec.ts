@@ -202,7 +202,7 @@ function service(
     } as unknown as RecordingsProjectionService,
     { refresh: () => Promise.resolve() } as unknown as PresencePublisher,
     attendanceFacts as AttendanceFactsProducer,
-    { rescheduled: () => {} } as unknown as EventRegistrantNotices,
+    { rescheduled: () => {}, cancelled: () => {} } as unknown as EventRegistrantNotices,
   );
 }
 

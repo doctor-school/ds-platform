@@ -1,13 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Button } from "@ds/design-system";
-import type { EventAdminDetail } from "@ds/schemas";
+import {
+  Alert,
+  Button,
+  Label,
+  NativeSelect,
+  Textarea,
+} from "@ds/design-system";
+import {
+  CANCELLATION_PUBLIC_TEXT_MAX,
+  EVENT_CANCELLATION_REASONS,
+  type EventAdminDetail,
+} from "@ds/schemas";
 import {
   REFUSAL_DISMISS_MS,
   actionsFor,
+  cancelConfirmReady,
+  cancelRequestBody,
+  cancellationReasonKey,
+  type CancelCommandBody,
   lifecycleBarContent,
   lifecycleCommandRequest,
   lifecycleErrorOutcome,
@@ -62,6 +76,13 @@ import {
  * refusal lands in the same `transition-error` alert as before. The facts come
  * from {@link transitionConfirmation} — the same edge table, nothing re-derived
  * here.
+ *
+ * «Отменить мероприятие» (007 EARS-18) is one more action of the same bar,
+ * offered beside the forward action on a `draft` / `published` `platform`
+ * event and entering the same inline confirm, which for it also holds the
+ * required reason-category select and the optional public text (with its
+ * character limit); the confirm stays disabled until a category is picked, and
+ * the command carries the two fields as its body.
  *
  * `detail.state` is passed alongside the transitions because the edge→command
  * table is keyed on the `(from, to)` PAIR, not on the target alone — the ORIGIN
@@ -141,7 +162,7 @@ export function LifecycleActions({
             restoreFocusTo.current = confirming.command;
             setConfirming(null);
           }}
-          onConfirm={() => {
+          onConfirm={(body) => {
             if (inFlight.current) return;
             inFlight.current = true;
             const action = confirming;
@@ -150,7 +171,7 @@ export function LifecycleActions({
             // operator clicked on, and the refetch that follows a refusal is
             // exactly what makes that screen obsolete.
             const raisedAgainst = signature;
-            mutate(lifecycleCommandRequest(detail, action.command), {
+            mutate(lifecycleCommandRequest(detail, action.command, body), {
               onSettled: () => {
                 inFlight.current = false;
               },
@@ -214,14 +235,26 @@ function TransitionConfirm({
   action: LifecycleAction;
   pending: boolean;
   onCancel: () => void;
-  onConfirm: () => void;
+  /** The `CancelEvent` body for the cancel action (EARS-18); none otherwise. */
+  onConfirm: (body?: CancelCommandBody) => void;
 }) {
   const t = useTranslations();
   const c = transitionConfirmation(origin, action);
   const confirmButton = useRef<HTMLButtonElement>(null);
+  // 007 EARS-18 — the cancel confirm's two fields. The select starts on the
+  // empty placeholder: no category is pre-picked on the operator's behalf.
+  const [reason, setReason] = useState("");
+  const [publicText, setPublicText] = useState("");
+  const fieldId = useId();
+  const ready = !c.cancellation || cancelConfirmReady(reason);
+  const reasonSelect = useRef<HTMLSelectElement>(null);
+  // The confirm takes the focus on entry (EARS-16) — except on the cancel
+  // confirm, whose confirm is disabled (and so unfocusable) until a category is
+  // picked: there the focus goes to the category select, the operator's first
+  // required answer (EARS-18).
   useEffect(() => {
-    confirmButton.current?.focus();
-  }, []);
+    (c.cancellation ? reasonSelect.current : confirmButton.current)?.focus();
+  }, [c.cancellation]);
   return (
     <div
       role="group"
@@ -251,15 +284,76 @@ function TransitionConfirm({
           </p>
         ) : null}
       </div>
+      {c.cancellation ? (
+        <div className="flex flex-col gap-4" data-testid="cancel-fields">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${fieldId}-reason`}>
+              {t("events.cancellation.reasonLabel")}
+            </Label>
+            <NativeSelect
+              ref={reasonSelect}
+              id={`${fieldId}-reason`}
+              required
+              aria-describedby={`${fieldId}-reason-hint`}
+              disabled={pending}
+              value={reason}
+              data-testid="cancel-reason"
+              onChange={(event) => setReason(event.target.value)}
+            >
+              <option value="">
+                {t("events.cancellation.reasonPlaceholder")}
+              </option>
+              {EVENT_CANCELLATION_REASONS.map((value) => (
+                <option key={value} value={value}>
+                  {t(cancellationReasonKey(value))}
+                </option>
+              ))}
+            </NativeSelect>
+            <p
+              id={`${fieldId}-reason-hint`}
+              className="text-xs text-muted-foreground"
+            >
+              {t("events.cancellation.reasonHint")}
+            </p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${fieldId}-text`}>
+              {t("events.cancellation.publicTextLabel")}
+            </Label>
+            <Textarea
+              id={`${fieldId}-text`}
+              rows={3}
+              maxLength={CANCELLATION_PUBLIC_TEXT_MAX}
+              aria-describedby={`${fieldId}-text-count`}
+              disabled={pending}
+              value={publicText}
+              data-testid="cancel-public-text"
+              onChange={(event) => setPublicText(event.target.value)}
+            />
+            <p
+              id={`${fieldId}-text-count`}
+              className="text-xs text-muted-foreground"
+              data-testid="cancel-public-text-count"
+            >
+              {t("events.cancellation.publicTextCount", {
+                count: publicText.length,
+                max: CANCELLATION_PUBLIC_TEXT_MAX,
+              })}
+            </p>
+          </div>
+        </div>
+      ) : null}
       <div className="flex flex-wrap gap-3">
         <Button
           ref={confirmButton}
           type="button"
-          disabled={pending}
+          disabled={pending || !ready}
           data-testid="transition-confirm-submit"
           onClick={(event: MouseEvent<HTMLButtonElement>) => {
             if (event.detail > 1) return;
-            onConfirm();
+            if (!c.cancellation) return onConfirm();
+            if (!cancelConfirmReady(reason)) return;
+            onConfirm(cancelRequestBody(reason, publicText));
           }}
         >
           {t(c.labelKey)}

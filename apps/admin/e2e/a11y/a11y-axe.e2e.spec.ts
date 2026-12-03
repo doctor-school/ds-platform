@@ -221,6 +221,29 @@ test.describe("007 EARS-11 axe-core a11y scan of the admin event surface", () =>
     for (const theme of THEMES) await scan(page, theme);
   });
 
+  // 007 EARS-18 (#4428): the cancel confirm brings a required select and a
+  // counted textarea into the lifecycle card, and the cancelled page a read-only
+  // cancellation panel — each scanned as its own state.
+  test("007 EARS-18: the cancel confirm and the cancelled event page pass WCAG 2 A/AA (light)", async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+    const id = await createEventForScan(page);
+    await page.goto(`/events/${id}`);
+    await page.getByTestId("action-cancel").click();
+    const confirm = page.getByTestId("transition-confirm");
+    await expect(confirm.getByTestId("cancel-reason")).toBeVisible();
+    await confirm.getByTestId("cancel-public-text").fill("Эфир переносится.");
+    for (const theme of THEMES) await scan(page, theme);
+
+    await confirm.getByTestId("cancel-reason").selectOption("moved");
+    await confirm.getByTestId("transition-confirm-submit").click();
+    await expect(page.getByTestId("event-cancellation-reason")).toBeVisible({
+      timeout: 20_000,
+    });
+    for (const theme of THEMES) await scan(page, theme);
+  });
+
   // 012 EARS-1 (#1283) — the taxonomy surfaces added by the project vertical: the
   // shared admin list shell (search box, state select, retired toggle, pagination)
   // and the tabbed detail with the character counter and the media dropzone. They

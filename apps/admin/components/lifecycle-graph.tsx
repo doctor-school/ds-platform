@@ -11,10 +11,17 @@ import { lifecycleHintKey, lifecycleSteps } from "@/lib/lifecycle";
  * carrying its own sentence on who sees the event in it and where. A thin admin
  * projection of the shared `LifecycleStepper` block: the order and the sentence
  * keys come from `lib/lifecycle` (the one edge table), the copy from the catalog.
+ * A cancelled event's graph runs up to the state it left, then «Отменено» as
+ * the current, last step (EARS-18).
  */
 export function LifecycleGraph({ detail }: { detail: EventAdminDetail }) {
   const t = useTranslations();
-  const graph = lifecycleSteps(detail.origin);
+  // 007 EARS-18 — a cancelled event's graph ends on «Отменено» after the state
+  // it left; every other event keeps the main line.
+  const graph = lifecycleSteps(
+    detail.origin,
+    detail.state === "cancelled" ? detail.cancellation?.from : null,
+  );
   return (
     <LifecycleStepper
       data-testid="lifecycle-graph"

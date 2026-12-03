@@ -20,6 +20,7 @@ import {
 import type { EventAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
+import { EventCancellationPanel } from "@/components/event-cancellation-panel";
 import { EventCopyAction } from "@/components/event-copy-action";
 import { EventExpertsPanel } from "@/components/event-experts-panel";
 import { EventForm } from "@/components/event-form";
@@ -68,6 +69,10 @@ export default function EventEditPage() {
   // Bumped on each landed save so the form can re-baseline itself clean (#1593)
   // — the mutation lives here, so success is this page's fact to report.
   const [savedAt, setSavedAt] = useState(0);
+  // 007 EARS-17/18 — `cancelled` is terminal: no edit, no stream change. The
+  // page offers neither form on it (the server would refuse both 409) and
+  // shows the cancellation read-only instead.
+  const cancelled = detail?.state === "cancelled";
 
   return (
     <Authenticated key="events-edit" redirectOnFail="/login">
@@ -189,6 +194,20 @@ export default function EventEditPage() {
                   </CardContent>
                 </Card>
 
+                {/* 007 EARS-18 — category, public text and replacement, read-only. */}
+                {cancelled && detail.cancellation ? (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>{t("events.cancellation.title")}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <EventCancellationPanel
+                        cancellation={detail.cancellation}
+                      />
+                    </CardContent>
+                  </Card>
+                ) : null}
+
                 {/* Stream config (EARS-3) — platform эфир only (014 EARS-27).
                     An off-platform (`legacy`) эфир never went live through the
                     006 room and never will: it is an archived recording that
@@ -196,7 +215,7 @@ export default function EventEditPage() {
                     трансляцию» would put the platform machine's vocabulary on a
                     screen that runs the legacy one, which is exactly what
                     EARS-27 forbids. */}
-                {detail.origin === "legacy" ? null : (
+                {detail.origin === "legacy" || cancelled ? null : (
                   <Card>
                     <CardHeader>
                       <CardTitle>{t("events.sections.stream")}</CardTitle>
@@ -210,64 +229,67 @@ export default function EventEditPage() {
                   </Card>
                 )}
 
-                {/* Aggregate edit + program-PDF replace (EARS-2). */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>{t("events.editTitle")}</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {editError ? (
-                      <Alert
-                        variant="danger"
-                        className="mb-4"
-                        data-testid="edit-error"
-                      >
-                        {editError}
-                      </Alert>
-                    ) : null}
-                    {editOk ? (
-                      <Alert
-                        variant="success"
-                        className="mb-4"
-                        data-testid="edit-ok"
-                      >
-                        {t("events.toast.updated")}
-                      </Alert>
-                    ) : null}
-                    <EventForm
-                      detail={detail}
-                      submitLabel={t("common.save")}
-                      submitting={updating}
-                      savedAt={savedAt}
-                      onSubmit={(values) => {
-                        setEditError(null);
-                        setEditOk(false);
-                        // The body is projected by `eventUpdateVars`, which owns
-                        // the one branch that is a contract and not a rename: an
-                        // архивный эфир may legitimately have no «Школа / серия»,
-                        // and `UpdateEventRequest.school` is `.min(1).optional()`
-                        // — so the key is OMITTED rather than sent empty (014
-                        // EARS-24). `origin` is the server's fact, which is why
-                        // it comes from the detail and not from the form.
-                        const vars = eventUpdateVars(values, {
-                          legacy: detail.origin === "legacy",
-                        });
-                        update(
-                          { resource: "events", id, values: vars },
-                          {
-                            onSuccess: () => {
-                              setEditOk(true);
-                              setSavedAt(Date.now());
-                              refetch();
+                {/* Aggregate edit + program-PDF replace (EARS-2) — not on a
+                    cancelled event (EARS-17: no edit on the terminal state). */}
+                {cancelled ? null : (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>{t("events.editTitle")}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {editError ? (
+                        <Alert
+                          variant="danger"
+                          className="mb-4"
+                          data-testid="edit-error"
+                        >
+                          {editError}
+                        </Alert>
+                      ) : null}
+                      {editOk ? (
+                        <Alert
+                          variant="success"
+                          className="mb-4"
+                          data-testid="edit-ok"
+                        >
+                          {t("events.toast.updated")}
+                        </Alert>
+                      ) : null}
+                      <EventForm
+                        detail={detail}
+                        submitLabel={t("common.save")}
+                        submitting={updating}
+                        savedAt={savedAt}
+                        onSubmit={(values) => {
+                          setEditError(null);
+                          setEditOk(false);
+                          // The body is projected by `eventUpdateVars`, which owns
+                          // the one branch that is a contract and not a rename: an
+                          // архивный эфир may legitimately have no «Школа / серия»,
+                          // and `UpdateEventRequest.school` is `.min(1).optional()`
+                          // — so the key is OMITTED rather than sent empty (014
+                          // EARS-24). `origin` is the server's fact, which is why
+                          // it comes from the detail and not from the form.
+                          const vars = eventUpdateVars(values, {
+                            legacy: detail.origin === "legacy",
+                          });
+                          update(
+                            { resource: "events", id, values: vars },
+                            {
+                              onSuccess: () => {
+                                setEditOk(true);
+                                setSavedAt(Date.now());
+                                refetch();
+                              },
+                              onError: () =>
+                                setEditError(t("events.errors.updateFailed")),
                             },
-                            onError: () =>
-                              setEditError(t("events.errors.updateFailed")),
-                          },
-                        );
-                      }}
-                    />
-                  </CardContent>
-                </Card>
+                          );
+                        }}
+                      />
+                    </CardContent>
+                  </Card>
+                )}
               </TabsContent>
 
               {/* «Записи» (014 EARS-1/EARS-2) — the recordings panel and the

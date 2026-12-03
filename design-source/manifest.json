@@ -205,6 +205,12 @@
       "pulledAt": "2026-12-02T11:07:37.738Z",
       "remotePath": "project/doctor-school.dc.html"
     },
+    "doctor-series.dc.html": {
+      "sha256": "563e3a9f78925057a555b9f464c20efc868ce7a62640f69c57d0c17944da3d9d",
+      "pulledSha256": "a0f85ddddf05807a3e6c23050ff7c025efdc1cae5c2a9443c97df9c747c20602",
+      "pulledAt": "2026-12-03T05:25:39.431Z",
+      "remotePath": "project/doctor-series.dc.html"
+    },
     "document.dc.html": {
       "sha256": "17e0ce6d30762a767ddb7df64c4cca9889b0f878b8afb32557144fd8d1e952d3",
       "pulledSha256": "75a2c868a47717a7ab7f6ea14368aeed58b135203a8bf2f518d422e50d94cae1",

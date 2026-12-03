@@ -24,6 +24,7 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 
 1. **Split hero** — the line «Академия Doctor.School · закулисье платформы» and two cards: **«Экспертам»** («Создавайте образование вместе с нами», «Подать заявку», a line with the number of projects in production and of experts) and **«Партнёрам»** («Постройте репутацию в экспертной среде», «Как это работает», a line with the number of partners and «прозрачная модель»).
 2. **«Кто мы»** — what Doctor.School is, with the row «Миссия | Эволюционная цель».
+   **[Amended 2026-12-03 ([#1799](https://github.com/doctor-school/ds-platform/issues/1799#issuecomment-7367816067))]** — right after it, **«Кто стоит за Doctor.School»**: the people of the Academy community — published experts as cards, closed by the invite «Здесь может быть ваше имя» → «Присоединиться» (US-12).
 3. **«Что мы делаем»** — the first three projects of the «Все проекты» catalog with «Все проекты →» (feature 030).
 4. **«Ближайшие эфиры»** — the nearest events through the shared events block with a cap and «Все события» (feature 019, owner decision 2026-11-03, #1485).
 5. **«Новости, блог и видео»** — the one horizontal materials rail (feature 048; it replaced the canvas blocks «Новости и блог» and «Рилсы и видео», owner decision 2026-10-29, #3403). Networks join it as later 048 slices and do not change the home.
@@ -41,6 +42,7 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 - **US-8** — As a **partner**, both partner entries — the «Партнёрам» hero card and the «Инвесторам» persona block — take me to the real «Как это работает» page (034), never to a dead end.
 - **US-9** — As a **product owner**, publishing, retiring or reordering a project, publishing an expert or an organisation, or publishing a material changes the home on its next read with no release and no page editing.
 - **US-10** — As a **visitor on a phone**, the whole page reads and works as well as on a desktop, and it passes the platform's accessibility bar.
+- **US-12** — As an **expert** or a **partner** who opens the Academy, I see the real people behind Doctor.School — not professions, but persons whose work the community values: an academician, a head physician of a sports club, a pharma marketing director, a medical lawyer, a game designer, the team and the founder — and an open invitation to join them, so that I think «о, круто, я хочу сюда тоже попасть». «Эксперт» here is not a profession and not «a course author»: it is anyone whose experience the community values and who shares it. _(Owner Stage A 2026-12-03, «Вот так, го».)_
 - **US-11** — As a **product owner**, the 013 landing's doctor-first argument, fixture texts, fixture experts and fixture events are gone from `/`; the home holds no content of its own besides its fixed copy.
 
 ## Flows
@@ -54,6 +56,8 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 
 1. The visitor opens `/` → the «Партнёрам» card reads «K партнёров · прозрачная модель».
 2. The visitor taps «Как это работает» in the hero or in the «Инвесторам» persona block → `/investors`, the 034 investor page, with its «Обсудить проект» form into the shared application queue.
+
+**Experts (US-12):** the visitor scrolls past «Кто мы» → «Кто стоит за Doctor.School» shows the published experts as cards (photo or initials, name, role in plain words, credentials, affiliation, the project they take part in) and the invite cell → «Присоединиться» → `/apply` (033). With no published expert yet, the block reads «Сообщество Академии только собирается.» with the same «Присоединиться»; if the experts read fails, the block is simply not shown.
 
 **Content (US-4, US-5, US-6):** «Что мы делаем» → a project card → `/projects/{slug}`, or «Все проекты →» → `/projects`; an event card → its event page, or «Все события» → `/webinars`; a material card → its reading page or its original.
 
@@ -74,6 +78,7 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 - Both «Экспертам» entries lead to `/apply`; both partner entries lead to `/investors` (034); no entry leads to a dead link or an in-page placeholder.
 - The mission, the evolutionary goal and «Кто мы» use the owner's texts with no «готовится» mark and with no statement about money: «бесплатное» / «бесплатным» is removed from them (owner, chat 2026-11-10: «вообще убираем эти фразы… Просто убрать и всё»).
 - The 013 sections built on fixtures — «Что такое Doctor.School», «Зачем», the fixture experts, the fixture events, the fixture projects, «Выгоды», «Форматы» — and their fixture data are gone from the home.
+- Right after «Кто мы» the home shows «Кто стоит за Doctor.School»: only published experts, earliest community members first, as person cards — the role is a plain sentence, never a specialty label; the participation line names the expert's first public project or is absent; no invented counters. Up to seven cards and the invite on a desktop, up to four and a full-width invite on a phone, never a half-empty row; «Присоединиться» leads to `/apply`. The cards are not links and there is no «Все эксперты» link until the 031 expert pages exist (#1801). _(Order, participation line and no-links: lead decisions, 2026-12-03.)_
 - At a phone width there is no horizontal page scroll, every action is keyboard-reachable, and the page passes the `playwright-axe` gate.
 
 ## Out of scope
@@ -82,6 +87,7 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 - The Academy navigation and the shell (`@ds/storefront-shell`, its Academy config): the nav items and their targets belong to the shell and to the features that ship the pages.
 - The background inscription «BBM: Академия смыслов» (REQ-123): the canvas does not draw it, and the canvas is the composition of record. `agent-proposed — UNCONFIRMED`; see Open questions.
 - The doctor storefront home (017).
+- The expert page and the experts catalog (031, [#1801](https://github.com/doctor-school/ds-platform/issues/1801)), and so the links from the experts block to them; 031 reuses the experts list read and the expert card of this delta.
 - Final marketing copy beyond the canvas texts — a later owner pass; copy is content, not structure.
 
 ## Open questions
@@ -94,6 +100,7 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 The canvas `design-source/academy-home.dc.html` is **owner-drawn** (vendored by #1450 / #2161, re-pulled with the feed rail by PR #3500 on 2026-10-29), and #1799 «Discovery decisions» records that its switch defaults are the decision. Recorded Stage-A approvals:
 
 - **The materials rail** («Новости, блог и видео», `scope` = «срез 1», states norm / load / empty / err) — approved by the owner on 2026-11-11 ([#3516 comment 6796895267](https://github.com/doctor-school/ds-platform/issues/3516#issuecomment-6796895267)).
+- **The experts block «Кто стоит за Doctor.School»** — approved by the owner on 2026-12-03 («Вот так, го», [#1799 comment 7367816067](https://github.com/doctor-school/ds-platform/issues/1799#issuecomment-7367816067)) on the ES95 canvas artboard `academy-home` v`1796272254-82df` with the switches `expertsCopy` = «кто стоит за», `expertsAt` = «после «Кто мы»», `expertsLayout` = «сетка».
 - **The split-hero composition «в»** — approved on 2026-08-13 for the 013 canvas «Главная» (013-product «Approved mockup»); the canvas comment keeps it («Stage A, остаётся»).
 
 There is **no recorded Stage-A approval of the current canvas as a whole** (the backstage hero texts, «Кто мы» with the goal row, the persona entries). The 030 and 033 specs carry their home entries as «Stage A pending» too. The owner's Stage-A pick on the full current canvas, with the data mapping of this PRD (count lines, the events cap, «бесплатное» removed), is recorded here before the home is built.

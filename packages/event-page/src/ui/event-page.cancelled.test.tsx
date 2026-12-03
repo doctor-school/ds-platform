@@ -14,8 +14,13 @@ const reads = vi.hoisted(() => ({
   fetchEventRegistrationState: vi.fn(),
 }));
 const playback = vi.hoisted(() => ({ fetchEventPlayback: vi.fn() }));
+const viewerZone = vi.hoisted(() => ({ current: "Europe/Moscow" }));
 
 vi.mock("@ds/events-storefront/server", () => reads);
+vi.mock("@ds/events-storefront/ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ds/events-storefront/ui")>()),
+  useViewerZone: () => viewerZone.current,
+}));
 vi.mock("../server/event-playback", () => playback);
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
@@ -98,6 +103,7 @@ async function mount(config: EventPageHostConfig, view: EventPageView) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  viewerZone.current = "Europe/Moscow";
   cleanup();
 });
 
@@ -168,6 +174,34 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     );
     expect(screen.queryByTestId("event-cancelled-text")).toBeNull();
     expect(screen.queryByTestId("event-cancelled-replacement")).toBeNull();
+  });
+
+  it("EARS-30: the plate's struck time and date read in the viewer's zone like the hero, while the sentence and the replacement start stay explicit МСК", async () => {
+    viewerZone.current = "Asia/Yekaterinburg";
+    await mount(ACADEMY, CANCELLED);
+    expect(screen.getByTestId("event-page-hero")).toHaveTextContent(
+      "28 августа, 21:00 (GMT+5)",
+    );
+    const plate = screen.getByTestId("event-cancelled-time");
+    expect(
+      within(plate).getByTestId("event-cancelled-time-value"),
+    ).toHaveTextContent(/^21:00$/u);
+    const card = screen.getByTestId("event-cancelled-card");
+    expect(card).toHaveTextContent("Оно не состоится 28 августа в 19:00 МСК.");
+    expect(screen.getByTestId("event-cancelled-replacement")).toHaveTextContent(
+      "2 октября, пятница, 19:00 МСК",
+    );
+  });
+
+  it("EARS-30: the plate's sub-line reads «было назначено на …» on desktop and the short «было на …» on mobile, per the canvas", async () => {
+    await mount(DOCTOR, CANCELLED);
+    const plate = screen.getByTestId("event-cancelled-time");
+    expect(
+      within(plate).getByTestId("event-cancelled-scheduled-desktop"),
+    ).toHaveTextContent(/^было назначено на 28 августа$/u);
+    expect(
+      within(plate).getByTestId("event-cancelled-scheduled-mobile"),
+    ).toHaveTextContent(/^было на 28 августа$/u);
   });
 
   it("EARS-30: the hero marks the event «Отменено» with no countdown", async () => {

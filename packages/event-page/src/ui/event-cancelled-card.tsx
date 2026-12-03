@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Link } from "@ds/design-system/link";
 
 import type { CancelledNotice } from "../model/cancelled-notice";
@@ -14,9 +16,15 @@ import type { CancelledNotice } from "../model/cancelled-notice";
  */
 export function EventCancelledCard({
   notice,
+  timeLabel,
+  dateLabel,
   pinned = false,
 }: {
   notice: CancelledNotice;
+  /** The struck start — the page's viewer-zone time island, as the hero. */
+  timeLabel: ReactNode;
+  /** The sub-line's date — the same island. */
+  dateLabel: ReactNode;
   /** Sticks to the viewport on desktop, as the sign-up card does. */
   pinned?: boolean;
 }) {
@@ -34,11 +42,25 @@ export function EventCancelledCard({
             {notice.stateLabel}
           </span>
           <div className="flex items-center gap-3.5">
-            <s className="text-3xl font-extrabold leading-none tracking-tight tabular-nums text-muted-foreground">
-              {notice.time}
+            <s
+              data-testid="event-cancelled-time-value"
+              className="text-3xl font-extrabold leading-none tracking-tight tabular-nums text-muted-foreground"
+            >
+              {timeLabel}
             </s>
             <span className="text-caption font-extrabold uppercase leading-snug tracking-wider text-muted-foreground">
-              {notice.scheduled}
+              <span
+                data-testid="event-cancelled-scheduled-desktop"
+                className="hidden layout:inline"
+              >
+                {notice.scheduled.desktop} {dateLabel}
+              </span>
+              <span
+                data-testid="event-cancelled-scheduled-mobile"
+                className="layout:hidden"
+              >
+                {notice.scheduled.mobile} {dateLabel}
+              </span>
             </span>
           </div>
         </div>

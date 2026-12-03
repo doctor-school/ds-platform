@@ -14,10 +14,12 @@ import { EVENT_PAGE_COPY } from "../copy/event-page-copy";
 export interface CancelledNotice {
   /** The plate's mark — «Отменено». */
   stateLabel: string;
-  /** The struck start time, МСК — «19:00». */
-  time: string;
-  /** «было назначено на 28 августа». */
-  scheduled: string;
+  /**
+   * The plate sub-line's words before the date — «было назначено на» on
+   * desktop, «было на» on mobile. The struck time and the date themselves are
+   * the page's viewer-zone island, so the plate agrees with the hero.
+   */
+  scheduled: { desktop: string; mobile: string };
   /** «Событие отменено». */
   title: string;
   /** «Оно не состоится 28 августа в 19:00 МСК. …». */
@@ -35,7 +37,7 @@ export interface CancelledNotice {
 
 type CancelledCopy = typeof EVENT_PAGE_COPY.cancelled;
 
-/** One instant in Moscow — the cancelled card states every time in МСК. */
+/** One instant in Moscow — the sentence and the replacement start name МСК. */
 function inMoscow(startsAt: string) {
   return formatEventTime({ startsAt, viewerZone: MOSCOW_TIME_ZONE });
 }
@@ -56,8 +58,7 @@ export function cancelledNotice(
   const next = replacement ? inMoscow(replacement.startsAt) : null;
   return {
     stateLabel: copy.stateLabel,
-    time: start.time,
-    scheduled: copy.scheduled(start.date),
+    scheduled: copy.scheduled,
     title: copy.title,
     body: copy.body(start.date, start.time, start.zoneLabel),
     publicText: text ? { label: copy.publicTextLabel, text } : null,

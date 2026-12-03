@@ -50,8 +50,12 @@ describe("020 EARS-30 cancelledNotice — the cancelled render's facts", () => {
     const notice = cancelledNotice(CANCELLED, "/events");
     expect(notice).not.toBeNull();
     expect(notice?.stateLabel).toBe("Отменено");
-    expect(notice?.time).toBe("19:00");
-    expect(notice?.scheduled).toBe("было назначено на 28 августа");
+    // The plate's time and date are the page's viewer-zone island; the notice
+    // carries only the sub-line's words around them.
+    expect(notice?.scheduled).toEqual({
+      desktop: "было назначено на",
+      mobile: "было на",
+    });
     expect(notice?.title).toBe("Событие отменено");
     expect(notice?.body).toBe(
       "Оно не состоится 28 августа в 19:00 МСК. Всем, кто записался, мы отправили письмо.",

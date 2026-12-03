@@ -353,7 +353,12 @@ export async function EventPage({
         }
         aside={
           cancelled ? (
-            <EventCancelledCard notice={cancelled} pinned />
+            <EventCancelledCard
+              notice={cancelled}
+              timeLabel={<ViewerZoneTime moment={moment} part="time" />}
+              dateLabel={<ViewerZoneTime moment={moment} part="date" />}
+              pinned
+            />
           ) : cta ? (
             <EventSignupCard
               {...eventSignupCardProps(event, cta, {

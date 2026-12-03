@@ -80,12 +80,14 @@ export const EVENT_PAGE_COPY = {
   /**
    * 020 EARS-30 (#4436) — the cancelled page's notice, verbatim from the
    * owner-approved `event-page.dc.html` «отменено» phase (#4412 Stage A). The
-   * start is stated in МСК: the event no longer takes place, so there is no
-   * viewer-zone time to convert to.
+   * plate's struck time and date read in the viewer's zone like the hero (the
+   * page's time island); the sentence and the replacement start name МСК
+   * explicitly. The plate's sub-line is long on desktop and short on mobile
+   * (canvas `regTimeSub` / `regTimeSubM`).
    */
   cancelled: {
     stateLabel: "Отменено",
-    scheduled: (date: string) => `было назначено на ${date}`,
+    scheduled: { desktop: "было назначено на", mobile: "было на" },
     title: "Событие отменено",
     body: (date: string, time: string, zone: string) =>
       `Оно не состоится ${date} в ${time} ${zone}. Всем, кто записался, мы отправили письмо.`,

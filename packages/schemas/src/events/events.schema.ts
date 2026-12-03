@@ -948,6 +948,27 @@ export function isPublicEventPageReachable(event: {
 }
 
 /**
+ * 007 EARS-23 — the states in which a cancelled page names its replacement:
+ * only `published`, `live` or `ended`. A replacement that is a draft copy,
+ * hidden, in the archive or itself cancelled is never named
+ * (`cancellation.replacement: null`).
+ */
+export const CANCELLATION_REPLACEMENT_STATES = [
+  "published",
+  "live",
+  "ended",
+] as const satisfies readonly EventLifecycleState[];
+
+/** 007 EARS-23 — `true` iff a replacement in `state` is named on the cancelled page. */
+export function isNamedCancellationReplacement(
+  state: EventLifecycleState,
+): boolean {
+  return (
+    CANCELLATION_REPLACEMENT_STATES as readonly EventLifecycleState[]
+  ).includes(state);
+}
+
+/**
  * A publish-safe speaker entry (004 design §3) — display `name` + `credentials`
  * only. The internal write model's free-text `regalia` is projected to
  * `credentials`; no contact detail or other PII is ever exposed (EARS-10).

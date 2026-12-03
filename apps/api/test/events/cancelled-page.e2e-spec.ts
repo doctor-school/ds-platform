@@ -8,6 +8,7 @@ import { VersioningType } from "@nestjs/common";
 import multipart from "@fastify/multipart";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
+import type { EventLifecycleState } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
@@ -45,7 +46,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const createdExpertIds: string[] = [];
 
     interface SeedOptions {
-      state: "draft" | "published" | "cancelled";
+      state: EventLifecycleState;
       cancelledFrom?: "draft" | "published";
       publicText?: string | null;
       replacementId?: string | null;
@@ -256,43 +257,61 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
     });
 
-    it("004 EARS-20: the cancellation names a public replacement by slug, title and start, and never a replacement that is not public", async () => {
-      const replacement = await seedEvent({ state: "published" });
-      const { slug } = await seedEvent({
-        state: "cancelled",
-        cancelledFrom: "published",
-        publicText: "Переносим.",
-        replacementId: replacement.id,
-      });
-      const res = await app.inject({ method: "GET", url: academy(slug) });
-      expect(res.statusCode).toBe(200);
-      expect((res.json() as { cancellation: unknown }).cancellation).toEqual({
-        publicText: "Переносим.",
-        replacement: {
-          slug: replacement.slug,
-          title: replacement.title,
-          startsAt: replacement.startsAt,
-        },
-      });
+    it.each(["published", "live", "ended"] as const)(
+      "004 EARS-20: the cancellation names a replacement that is %s by slug, title and start",
+      async (replacementState) => {
+        const replacement = await seedEvent({ state: replacementState });
+        const { slug } = await seedEvent({
+          state: "cancelled",
+          cancelledFrom: "published",
+          publicText: "Переносим.",
+          replacementId: replacement.id,
+        });
+        const res = await app.inject({ method: "GET", url: academy(slug) });
+        expect(res.statusCode).toBe(200);
+        expect((res.json() as { cancellation: unknown }).cancellation).toEqual({
+          publicText: "Переносим.",
+          replacement: {
+            slug: replacement.slug,
+            title: replacement.title,
+            startsAt: replacement.startsAt,
+          },
+        });
+      },
+    );
 
-      // A replacement still in draft (a fresh copy) is not public: the
-      // cancelled page must not leak it.
-      const draftCopy = await seedEvent({ state: "draft" });
-      const other = await seedEvent({
-        state: "cancelled",
-        cancelledFrom: "published",
-        replacementId: draftCopy.id,
-      });
-      const hiddenRepl = await app.inject({
-        method: "GET",
-        url: academy(other.slug),
-      });
-      expect(hiddenRepl.statusCode).toBe(200);
-      expect(hiddenRepl.payload).not.toContain(draftCopy.slug);
-      expect(
-        (hiddenRepl.json() as { cancellation: unknown }).cancellation,
-      ).toEqual({ publicText: null, replacement: null });
-    });
+    // 007 EARS-23: the replacement shows only while it is published, live or
+    // ended — a draft copy, a hidden event and a cancelled one are never named.
+    it.each([
+      { label: "draft", seed: { state: "draft" } },
+      { label: "hidden", seed: { state: "hidden" } },
+      { label: "in_archive", seed: { state: "in_archive" } },
+      {
+        label: "cancelled from published",
+        seed: { state: "cancelled", cancelledFrom: "published" },
+      },
+      {
+        label: "cancelled from draft",
+        seed: { state: "cancelled", cancelledFrom: "draft" },
+      },
+    ] as const)(
+      "004 EARS-20: the cancellation never names a replacement that is $label",
+      async ({ seed }) => {
+        const replacement = await seedEvent(seed);
+        const { slug } = await seedEvent({
+          state: "cancelled",
+          cancelledFrom: "published",
+          replacementId: replacement.id,
+        });
+        const res = await app.inject({ method: "GET", url: academy(slug) });
+        expect(res.statusCode).toBe(200);
+        expect(res.payload).not.toContain(replacement.slug);
+        expect((res.json() as { cancellation: unknown }).cancellation).toEqual({
+          publicText: null,
+          replacement: null,
+        });
+      },
+    );
 
     it("004 EARS-20: a page that is not cancelled carries no cancellation", async () => {
       const { slug } = await seedEvent({ state: "published" });

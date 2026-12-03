@@ -15,6 +15,7 @@ import {
   type EventAdminListQuery,
   type EventLifecycleState,
   type EventOrigin,
+  isNamedCancellationReplacement,
   isPublicEventPageReachable,
   type CancelledFrom,
   type PublicEventCancellation,
@@ -1635,8 +1636,9 @@ export class EventsService {
    * 004 EARS-20 (#4434) — the cancellation a public page carries: non-null
    * only on a `cancelled` event (the gate has already refused one cancelled
    * from `draft`). It projects the public text and, when one is marked, the
-   * replacement's slug, title and start — only while the replacement itself
-   * has a public page, so a replacement copy still in draft never leaks. The
+   * replacement's slug, title and start — only while the replacement is
+   * `published`, `live` or `ended` (007 EARS-23); a draft copy, a hidden or
+   * archived event and a cancelled one are never named. The
    * internal reason category and the left state are never read onto it
    * (EARS-10); the admin read keeps them ({@link cancellationOf}).
    */
@@ -1651,7 +1653,7 @@ export class EventsService {
       publicText: e.cancellationPublicText,
       replacement:
         replacement &&
-        isPublicEventPageReachable(publicPageGateOf(replacement))
+        isNamedCancellationReplacement(replacement.state as EventLifecycleState)
           ? {
               slug: replacement.slug,
               title: replacement.title,

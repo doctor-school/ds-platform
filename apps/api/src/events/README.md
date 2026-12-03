@@ -67,10 +67,14 @@ The webinar event module. It hosts two surfaces over one aggregate:
   a 400. A horizon listing page also carries the facet `options` block
   (`facets`, each option counted under the other facets' selections). All are
   unauthenticated, cacheable, with no per-session variation (004 EARS-10). The
-  page's **non-public visibility policy** (004 EARS-6: `draft`/unknown → 404,
-  byte-for-byte indistinguishable so a hidden draft leaks no oracle; hidden →
-  200 notice body) and the listing's filter both derive from a single `@ds/schemas`
-  SSOT — the page gate is the `isPubliclyReachable(state)` predicate (built from the
+  page's **non-public visibility policy** (004 EARS-6 + EARS-20: `draft`/unknown
+  → 404, byte-for-byte indistinguishable so a hidden draft leaks no oracle; hidden →
+  200 notice body; `cancelled` answers by the state it left — cancelled from
+  `draft` → 404 exactly as a draft, cancelled from `published` → 200 with a
+  category-free `cancellation` whose `replacement` is named only while that event
+  is `published`/`live`/`ended`, 007 EARS-23) and the listing's filter both derive
+  from a single `@ds/schemas` SSOT — the page gate is the
+  `isPublicEventPageReachable({ state, cancelledFrom })` predicate (over the
   `PUBLIC_EVENT_STATES` allow-list, not a `draft` denylist), the listing reads the
   `UPCOMING_BROADCAST_STATES` set (`published`/`live` at or after the air-window
   cutoff, ordered nearest air date first; `draft`/`ended`/`hidden` never list;
@@ -341,11 +345,13 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   same guarded, audited path via `namedTransition()`, appending `event.hidden`;
   after it the event leaves all public surfaces off the single
   `EventLifecycleState`, LD-2 — no scheduler), and
-  `publicEventPage()` (004 EARS-1 + EARS-6:
+  `publicEventPage()` (004 EARS-1 + EARS-6 + EARS-20:
   applies the non-public
-  visibility policy via the `isPubliclyReachable` SSOT predicate — a
-  non-publicly-reachable state (`draft`) → null → 404, indistinguishable from an
-  unknown id — and projects the publish-safe
+  visibility policy via the `isPublicEventPageReachable` SSOT predicate — a
+  `draft` event or one cancelled from `draft` → null → 404, indistinguishable
+  from an unknown id; one cancelled from `published` → 200 carrying
+  `cancellation` (public text + the replacement only while it is
+  `published`/`live`/`ended`) — and projects the publish-safe
   allow-list `PublicEventPage`, mapping the internal `regalia`/`partnerRef` to
   the public `credentials`/`partners[].label`, omitting `programPdfUrl` when
   absent), and `listUpcoming()` (004 EARS-7: reads the `published`/`live` events,

@@ -158,6 +158,16 @@ describe("old-platform model: old_platform_people intake provenance (#4509)", ()
     );
   });
 
+  it("the old-platform person keys are masked in the audit ledger", () => {
+    // Each key names one person on the old platform; `intake_table` (which
+    // intake table) and the dates are structure, not PD.
+    expect(AUDIT_PD_COLUMNS.old_platform_people).toEqual([
+      "webuser_id",
+      "bubble_user_id",
+      "intake_row_id",
+    ]);
+  });
+
   it("consent source carries intake-2024", () => {
     expect(oldPlatformConsentSource.enumValues).toEqual([
       "form-registrant",
@@ -187,6 +197,15 @@ describe("old-platform model: registrations legacy attendance (#4491)", () => {
       "registrations_legacy_watched_min_non_negative",
     );
   });
+
+  it("the legacy attendance verdict and watched minutes are masked in the audit ledger", () => {
+    // A named doctor's attendance and viewing time on one event.
+    expect(AUDIT_PD_COLUMNS.registrations).toEqual([
+      "answers",
+      "legacy_attendance_status",
+      "legacy_watched_min",
+    ]);
+  });
 });
 
 describe("old-platform model: nmo_codes (#4500)", () => {
@@ -209,6 +228,10 @@ describe("old-platform model: nmo_codes (#4500)", () => {
     const code = column(nmoCodes, "code");
     expect(code?.notNull).toBe(true);
     expect(code?.isUnique).toBe(true);
+  });
+
+  it("the code and its holder are masked in the audit ledger", () => {
+    expect(AUDIT_PD_COLUMNS.nmo_codes).toEqual(["code", "user_id"]);
   });
 
   it("holder and event are nullable — a pool code not yet issued has no holder", () => {

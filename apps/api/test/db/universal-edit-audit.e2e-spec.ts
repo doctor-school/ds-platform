@@ -434,6 +434,63 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(JSON.stringify(trail[0]!.metadata.diff)).not.toContain(userId);
     });
 
+    it("010 EARS-7: the old-platform migration tables mask their PD columns (nmo_codes code + holder, user_contacts value, user_workplaces title)", async () => {
+      const { id: userId } = await insertUser();
+      const code = `audit-e2e-nmo-${randomUUID()}`;
+      const nmo = await pool.query<{ id: string }>(
+        `INSERT INTO nmo_codes (code, user_id, event_title)
+         VALUES ($1, $2, 'audit-e2e-event') RETURNING id`,
+        [code, userId],
+      );
+      const nmoTrail = await trailRows(
+        "nmo_codes",
+        "insert",
+        "id",
+        nmo.rows[0]!.id,
+      );
+      expect(nmoTrail).toHaveLength(1);
+      expect(nmoTrail[0]!.metadata.diff["code"]).toEqual({ masked: true });
+      expect(nmoTrail[0]!.metadata.diff["user_id"]).toEqual({ masked: true });
+      expect(nmoTrail[0]!.metadata.diff["event_title"]).toEqual({
+        new: "audit-e2e-event",
+      });
+      expect(JSON.stringify(nmoTrail[0])).not.toContain(code);
+
+      const contactValue = `audit-e2e-${randomUUID()}@example.test`;
+      const contact = await pool.query<{ id: string }>(
+        `INSERT INTO user_contacts (user_id, kind, value)
+         VALUES ($1, 'email', $2) RETURNING id`,
+        [userId, contactValue],
+      );
+      const contactTrail = await trailRows(
+        "user_contacts",
+        "insert",
+        "id",
+        contact.rows[0]!.id,
+      );
+      expect(contactTrail[0]!.metadata.diff["value"]).toEqual({
+        masked: true,
+      });
+      expect(JSON.stringify(contactTrail[0])).not.toContain(contactValue);
+
+      const workplaceTitle = `audit-e2e-${randomUUID()}`;
+      const workplace = await pool.query<{ id: string }>(
+        `INSERT INTO user_workplaces (user_id, title, position)
+         VALUES ($1, $2, 0) RETURNING id`,
+        [userId, workplaceTitle],
+      );
+      const workplaceTrail = await trailRows(
+        "user_workplaces",
+        "insert",
+        "id",
+        workplace.rows[0]!.id,
+      );
+      expect(workplaceTrail[0]!.metadata.diff["title"]).toEqual({
+        masked: true,
+      });
+      expect(JSON.stringify(workplaceTrail[0])).not.toContain(workplaceTitle);
+    });
+
     it("010 EARS-7: the SQL masking registry (audit_pd_columns) mirrors the packages/db registry — no silent drift", async () => {
       for (const [table, columns] of Object.entries(AUDIT_PD_COLUMNS)) {
         const { rows } = await pool.query<{ cols: string[] }>(

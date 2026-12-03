@@ -59,16 +59,19 @@ ALTER TABLE "old_platform_people" ADD CONSTRAINT "old_platform_people_intake_pai
 ALTER TABLE "old_platform_people" ADD CONSTRAINT "old_platform_people_intake_table_check" CHECK ("old_platform_people"."intake_table" IN ('all_users', 'new_users', 'loose_users', 'exchange_datawebhookdata'));--> statement-breakpoint
 ALTER TABLE "old_platform_people" ADD CONSTRAINT "old_platform_people_old_id_present" CHECK ("old_platform_people"."webuser_id" IS NOT NULL OR "old_platform_people"."bubble_user_id" IS NOT NULL OR "old_platform_people"."intake_row_id" IS NOT NULL);--> statement-breakpoint
 -- ── feature-010 PD registry (010 EARS-7, ADR-0009 §2.4) ─────────────────────
--- The ADR-0016 design §2.1 profile fields on `users` and the new contact /
--- workplace tables are personal data: masked in audit diffs. Mirrors
+-- The ADR-0016 design §2.1 profile fields on `users`, the new contact /
+-- workplace tables, the old-platform person keys, the legacy attendance of a
+-- registration and the НМО code with its holder are personal data: masked in audit diffs. Mirrors
 -- `AUDIT_PD_COLUMNS` (packages/db/src/audit.ts); the parity e2e asserts both.
 CREATE OR REPLACE FUNCTION audit_pd_columns(p_table text) RETURNS text[] AS $$
   SELECT CASE p_table
     WHEN 'users' THEN ARRAY['email', 'phone', 'display_name', 'patronymic', 'gender', 'city', 'positions', 'associations', 'social_links', 'avatar_key']
     WHEN 'user_contacts' THEN ARRAY['value']
     WHEN 'user_workplaces' THEN ARRAY['title']
+    WHEN 'old_platform_people' THEN ARRAY['webuser_id', 'bubble_user_id', 'intake_row_id']
+    WHEN 'nmo_codes' THEN ARRAY['code', 'user_id']
     WHEN 'consent_records' THEN ARRAY['user_id']
-    WHEN 'registrations' THEN ARRAY['answers']
+    WHEN 'registrations' THEN ARRAY['answers', 'legacy_attendance_status', 'legacy_watched_min']
     WHEN 'congress_submissions' THEN ARRAY['authors']
     WHEN 'learning_feedback' THEN ARRAY['text']
     WHEN 'applications' THEN ARRAY['payload', 'contact', 'subject_line']

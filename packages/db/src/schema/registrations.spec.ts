@@ -73,7 +73,7 @@ describe("044 EARS-5: registrations.answers", () => {
     // entry every edit of a registration would copy that payload into an
     // `audit_ledger` diff in the clear. SQL ⇄ TS agreement of this registry is
     // asserted by `apps/api/test/db/universal-edit-audit.e2e-spec.ts`.
-    expect(AUDIT_PD_COLUMNS.registrations).toEqual(["answers"]);
+    expect(AUDIT_PD_COLUMNS.registrations).toContain("answers");
     // The structural facts stay readable — masking them would erase the diff
     // without protecting anything.
     expect(AUDIT_PD_COLUMNS.registrations).not.toContain("user_id");

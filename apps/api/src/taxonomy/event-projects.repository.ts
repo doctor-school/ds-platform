@@ -432,9 +432,10 @@ export class EventProjectsRepository {
   }
 
   /**
-   * §5.2 — the publish-visible events related to one project, keyset-paginated
-   * on `(startsAt, id)`: a broadcast list is read chronologically, so the
-   * cursor order is the order the reader already sees.
+   * §5.2 — the publish-visible events related to one project, plus the event
+   * cancelled from `published` (004 EARS-21), keyset-paginated on
+   * `(startsAt, id)`: a broadcast list is read chronologically, so the cursor
+   * order is the order the reader already sees.
    */
   async listEventsForProject(
     projectId: string,

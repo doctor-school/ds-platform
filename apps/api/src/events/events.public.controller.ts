@@ -115,10 +115,12 @@ export class EventsPublicController {
    * 004 EARS-7 + EARS-15 — the bare-path public read (`GET /v1/public/events`).
    * Two shapes off one route:
    * - no query → the wave-1 upcoming-broadcasts listing (`UpcomingBroadcastCard[]`):
-   *   `published`/`live` events at or after the air-window cutoff, nearest air date
+   *   `published`/`live` events, plus the event cancelled from `published` (004
+   *   EARS-21), at or after the air-window cutoff, nearest air date
    *   first; an empty result is a valid `200 []` (EARS-7/EARS-11).
    * - `?month=YYYY-MM` → the month-grid projection (`MonthBroadcastEntry[]`,
-   *   EARS-15): every publish-visible (`published`/`live`/`ended`) event whose
+   *   EARS-15): every publish-visible (`published`/`live`/`ended`) event, plus the
+   *   event cancelled from `published` (EARS-21), whose
    *   start instant falls in the requested МСК month, INCLUDING the month's
    *   already-past events, ordered nearest first; an empty month is a valid
    *   `200 []`. A malformed `month` is a 400 before any read.
@@ -226,8 +228,9 @@ export class EventsPublicController {
   /**
    * 004 EARS-16 — the month-picker counts (`GET /v1/public/events/month-counts`,
    * the `?year=YYYY` selector). Returns exactly 12 rows `{ month, count }` for the
-   * requested year, counting only publish-visible (`published`/`live`/`ended`)
-   * events grouped by МСК calendar month; months with no events carry `count: 0`.
+   * requested year, counting the month read's events (publish-visible plus the
+   * event cancelled from `published`, EARS-21) grouped by МСК calendar month;
+   * months with no events carry `count: 0`.
    * A missing/malformed `year` is a 400 before any read. Public + cacheable like
    * the sibling reads. MUST be declared BEFORE `:idOrSlug` or the param route
    * would capture the literal `month-counts` segment.

@@ -427,7 +427,8 @@ export class EventDirectionsRepository {
   }
 
   /**
-   * §5.2 — the publish-visible events carrying one direction, keyset-paginated on
+   * §5.2 — the publish-visible events carrying one direction, plus the event
+   * cancelled from `published` (004 EARS-21), keyset-paginated on
    * `(startsAt, id)`: a broadcast list is read chronologically, so the cursor
    * order is the order the reader already sees.
    */

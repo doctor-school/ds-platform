@@ -218,7 +218,8 @@ export interface EventListingWindow {
  * The ONE selection predicate of the Academy listing tabs — shared by the
  * pages, their counts and the «Показать ещё» probe, so a widening can only be
  * offered for events the very same predicate would then list (#1803).
- * «Будущие»: `published`/`live` at or after the air-window `cutoff`;
+ * «Будущие»: `published`/`live` — plus the event cancelled from `published`
+ * (004 EARS-21) — at or after the air-window `cutoff`;
  * «Прошедшие»: the {@link PAST_BROADCAST_STATES} set. A `window` (the horizon)
  * narrows either by start instant; `facets` (014 EARS-12, built by
  * {@link academyFacetClauses}) narrow it by the Academy facets.
@@ -817,14 +818,15 @@ export class EventsRepository {
   }
 
   /**
-   * 004 EARS-7 + EARS-6 — the upcoming-broadcasts read. Returns every `published`
-   * or `live` event whose `starts_at` is at or after `cutoff` (`now − airWindow`,
-   * so a recently-started live event still lists), ordered NEAREST air date first
-   * (`starts_at ASC`). The state filter is the {@link UPCOMING_BROADCAST_STATES}
-   * SSOT (the same closed set the `UpcomingBroadcastState` card type derives from,
-   * so the query and the projection can never disagree about what may appear) —
-   * applied in SQL, so a `draft`/`ended`/`hidden` event drops from the listing
-   * by STATE, never by time (EARS-6: draft/ended/hidden never list). Speakers are
+   * 004 EARS-7 + EARS-6 + EARS-21 — the upcoming-broadcasts read. Returns every
+   * `published` or `live` event, plus the event cancelled from `published`, whose
+   * `starts_at` is at or after `cutoff` (`now − airWindow`, so a recently-started
+   * live event still lists), ordered NEAREST air date first (`starts_at ASC`).
+   * The state filter is {@link listedStateWhere} over the
+   * {@link UPCOMING_BROADCAST_STATES} SSOT — the states the
+   * `UpcomingBroadcastCardState` card type carries — applied in SQL, so a
+   * `draft`/`ended`/`hidden` event and one cancelled from `draft` drop from the
+   * listing by STATE, never by time (EARS-6, EARS-20). Speakers are
    * NOT read here: the card speaker names come from the one canonical
    * `event_experts` projection, resolved for the whole page in two bounded
    * queries by the service. An empty match is a valid empty list (EARS-11).
@@ -1019,7 +1021,8 @@ export class EventsRepository {
 
   /**
    * 004 EARS-15 — the month-range read. Every publish-visible event
-   * (`published`/`live`/`ended`, the {@link MONTH_BROADCAST_STATES} SSOT) whose
+   * (the {@link MONTH_BROADCAST_STATES} SSOT), plus the event cancelled from
+   * `published` on its day (004 EARS-21, {@link listedStateWhere}), whose
    * `starts_at` falls in the half-open UTC range `[start, end)` — the МСК month
    * boundaries computed by the caller ({@link import("@ds/schemas").mskMonthRange})
    * — ordered NEAREST air date first (`starts_at ASC`, then `id` so rooms that
@@ -1052,13 +1055,14 @@ export class EventsRepository {
   }
 
   /**
-   * 004 EARS-16 — per-month counts of publish-visible events across one МСК year.
+   * 004 EARS-16 — per-month counts of the month read's events across one МСК
+   * year: the {@link MONTH_BROADCAST_STATES} set plus the event cancelled from
+   * `published` (004 EARS-21), in the half-open year range `[start, end)`.
    * Groups by the 1-based МСК calendar month — `starts_at` (a `timestamptz`) is
    * folded to Moscow wall-clock with `AT TIME ZONE 'Europe/Moscow'` (a fixed +3,
-   * DST-free), so the grouping month matches the month read's МСК boundaries —
-   * counting only `published`/`live`/`ended` events in the half-open year range
-   * `[start, end)`. Returns a `month → count` map for the months that HAVE events
-   * only; the service fills the zero months so the response is always 12 rows.
+   * DST-free), so the grouping month matches the month read's МСК boundaries.
+   * Returns a `month → count` map for the months that HAVE events only; the
+   * service fills the zero months so the response is always 12 rows.
    */
   async monthlyCounts(
     start: Date,

@@ -371,6 +371,39 @@ describe("EventsFeed — the capped feed block a home mounts (017 EARS-9)", () =
     expect(more).toHaveAttribute("href", "/events");
   });
 
+  it("004 EARS-21: when every upcoming event of the read is cancelled the home falls back to the latest ended events under «Последние события» (017 EARS-9)", async () => {
+    readsByTense({
+      upcoming: {
+        ok: true,
+        value: {
+          ...PAGE,
+          matching: 2,
+          cards: [1, 2].map((n) => ({
+            ...card(n),
+            state: "cancelled" as const,
+          })),
+          remaining: 0,
+          nextBatch: 0,
+        },
+      },
+      past: { ok: true, value: PAST },
+    });
+    await renderHomeBlock();
+    expect(mocks.fetchEventsFeed).toHaveBeenLastCalledWith(
+      DOCTOR,
+      { tense: "past" },
+      expect.anything(),
+    );
+    expect(shownTitles()).toEqual([
+      "Разбор прошедший 1",
+      "Разбор прошедший 2",
+      "Разбор прошедший 3",
+    ]);
+    expect(screen.getByTestId("home-heading")).toHaveTextContent(
+      "Последние события",
+    );
+  });
+
   it("017 EARS-9: with neither upcoming nor ended events the home shows the empty state under its upcoming heading", async () => {
     readsByTense({
       upcoming: { ok: true, value: EMPTY },

@@ -1178,8 +1178,9 @@ export type MonthBroadcastList = z.infer<typeof MonthBroadcastListSchema>;
  * `MonthlyEventCount` — one row of the month-picker projection returned by
  * `GET /v1/public/events/month-counts?year=YYYY` (004 design §3, EARS-16).
  * `month` is the 1-based calendar month (1..12); `count` is the number of
- * publish-visible (`published`/`live`/`ended`) events whose start instant (МСК)
- * falls in that month. Months with no events carry `count: 0` — the response is
+ * publish-visible (`published`/`live`/`ended`) events, plus the event cancelled
+ * from `published` (004 EARS-21), whose start instant (МСК) falls in that
+ * month. Months with no events carry `count: 0` — the response is
  * always exactly 12 rows ({@link MonthlyEventCountsSchema}), so the picker never
  * has to fill gaps.
  */

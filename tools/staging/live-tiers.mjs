@@ -542,12 +542,13 @@ export const LIVE_TIERS = Object.freeze([
         // a registration on; «Мои события» keeps it, marked.
         file: "e2e/my-events-cancelled-live.spec.ts",
         slotReason:
-          "the spec bootstraps a platform admin through the IdP management API, whose service token is kept out of a public repo's Actions env, and a doctor-host leg is given no admin origin",
+          "the spec bootstraps a platform admin through the IdP management API, whose service token is kept out of a public repo's Actions env, a doctor-host leg is given no admin origin, and the draft-cancelled contrast writes one registration on the branch DATABASE_URL",
         requires: [
           URL_DOCTOR,
           "E2E_ADMIN_URL",
           ...IDP_MAIL,
           "IDP_SERVICE_TOKEN",
+          "DATABASE_URL",
         ],
       },
       {

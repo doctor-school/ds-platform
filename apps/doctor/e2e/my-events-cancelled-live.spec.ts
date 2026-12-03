@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import pg from "pg";
 import {
   ADMIN_ORIGIN,
+  createDraftEvent,
   createPublishedEvent,
   eventSlugFromDetail,
   signInAsAdmin,
@@ -30,6 +32,12 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * `apps/api/test/registration/my-events.e2e-spec.ts`; this tier proves the
  * doctor host renders it.
  *
+ * Reject contrast: an event cancelled from `draft` stays out of both tabs and
+ * both counts even when the doctor holds a registration on it. The sign-up
+ * command refuses a draft, so that one registration row is written on the
+ * stand database (`DATABASE_URL`, the branch database) exactly as the api e2e
+ * seeds it; the draft itself is created and cancelled through the admin.
+ *
  * ENV SET — export ALL of these to run this spec (a bare environment stays
  * inert-green, the #1871 gate, `support/live-stand-env.ts`):
  *
@@ -40,9 +48,10 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * | `MAILPIT_URL`       | the stand's Mailpit (account confirmation)      |
  * | `IDP_ISSUER`        | the stand's IdP (admin bootstrap)               |
  * | `IDP_SERVICE_TOKEN` | the IdP service token (admin bootstrap)         |
+ * | `DATABASE_URL`      | the api's branch database (draft registration)  |
  *
- * `E2E_SHOT_DIR` opts into the PR evidence screenshots; unset, the spec still
- * asserts.
+ * `E2E_SHOT_DIR` opts into the PR evidence screenshots (light and dark at 1280
+ * and 390); unset, the spec still asserts.
  */
 requireLiveStandEnv([
   "E2E_DOCTOR_URL",
@@ -50,6 +59,7 @@ requireLiveStandEnv([
   "MAILPIT_URL",
   "IDP_ISSUER",
   "IDP_SERVICE_TOKEN",
+  "DATABASE_URL",
 ]);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -83,6 +93,21 @@ async function cancelEvent(admin: Page, id: string): Promise<void> {
     return res.status;
   }, id);
   expect(status, "CancelEvent").toBe(200);
+}
+
+/** Write the registration the sign-up command would refuse (a draft event). */
+async function seedRegistration(email: string, eventId: string): Promise<void> {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO registrations (user_id, event_id)
+         SELECT id, $2 FROM users WHERE email = $1`,
+      [email, eventId],
+    );
+  } finally {
+    await client.end();
+  }
 }
 
 async function withAdmin<T>(
@@ -124,9 +149,19 @@ test("020 EARS-31: a cancelled registration stays in «Предстоящие» 
       });
       created.push({ id, slug: await eventSlugFromDetail(admin, id) });
     }
+    const draftId = await createDraftEvent(
+      admin,
+      `Отменённый черновик ${RUN}`,
+      { startsInMs: 5 * DAY_MS, audience: "doctors" },
+    );
+    created.push({
+      id: draftId,
+      slug: await eventSlugFromDetail(admin, draftId),
+    });
     return created;
   });
-  const [cancelled, upcoming] = events as [
+  const [cancelled, upcoming, cancelledDraft] = events as [
+    { id: string; slug: string },
     { id: string; slug: string },
     { id: string; slug: string },
   ];
@@ -140,8 +175,12 @@ test("020 EARS-31: a cancelled registration stays in «Предстоящие» 
   await signInPageThroughHost(page, DOCTOR_BASE, account);
   await registerOneTap(page, cancelled.slug);
   await registerOneTap(page, upcoming.slug);
+  await seedRegistration(account.email, cancelledDraft.id);
 
-  await withAdmin(browser, (admin) => cancelEvent(admin, cancelled.id));
+  await withAdmin(browser, async (admin) => {
+    await cancelEvent(admin, cancelled.id);
+    await cancelEvent(admin, cancelledDraft.id);
+  });
 
   const myEventsUrl = new URL("/account/events", DOCTOR_BASE).href;
   const cardOf = (slug: string) =>
@@ -182,27 +221,47 @@ test("020 EARS-31: a cancelled registration stays in «Предстоящие» 
       .locator("[data-time-plate] .tabular-nums")
       .evaluate((el) => getComputedStyle(el).textDecorationLine);
     expect(timeDecoration).toContain("line-through");
-    await expect(
-      card.getByRole("link", { name: "Войти в эфир" }),
-    ).toHaveCount(0);
+    await expect(card.getByRole("link", { name: "Войти в эфир" })).toHaveCount(
+      0,
+    );
     await expect(cardOf(upcoming.slug)).not.toHaveAttribute(
       "data-cancelled",
       "",
     );
-    await shot(page, "my-events-cancelled-1280");
+    // Reject contrast: the draft-cancelled registration is in no row.
+    await expect(cardOf(cancelledDraft.slug)).toHaveCount(0);
+    await shot(page, "my-events-cancelled-1280-light");
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await expect(
       cardOf(cancelled.slug).locator("[data-cancelled-badge]"),
     ).toBeVisible();
-    await shot(page, "my-events-cancelled-390");
+    await shot(page, "my-events-cancelled-390-light");
+
+    // Dark: the doctor host reads the theme before paint from `ds-theme`.
+    await page.evaluate(() => localStorage.setItem("ds-theme", "dark"));
+    await page.reload();
+    await expect(page.locator("html")).toHaveClass(/(^| )dark( |$)/);
+    await expect(
+      cardOf(cancelled.slug).locator("[data-cancelled-badge]"),
+    ).toBeVisible();
+    await shot(page, "my-events-cancelled-390-dark");
     await page.setViewportSize({ width: 1280, height: 900 });
+    await page.reload();
+    await expect(
+      cardOf(cancelled.slug).locator("[data-cancelled-badge]"),
+    ).toBeVisible();
+    await shot(page, "my-events-cancelled-1280-dark");
+    await page.evaluate(() => localStorage.removeItem("ds-theme"));
   });
 
-  await test.step("«Записи» does not list the cancelled event", async () => {
+  await test.step("«Записи» lists neither cancelled event", async () => {
     await page.goto(`${myEventsUrl}?tab=recordings`);
+    const tabs = page.getByTestId("event-list-tabs").getByRole("tab");
+    await expect(tabs.nth(1)).toHaveText("Записи · 0");
     await expect(cardOf(cancelled.slug)).toHaveCount(0);
+    await expect(cardOf(cancelledDraft.slug)).toHaveCount(0);
   });
 
   await test.step("the cancelled row opens the cancelled event page", async () => {

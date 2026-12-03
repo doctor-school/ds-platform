@@ -40,13 +40,17 @@ A repo is processed only while the env holds all four of its names — the rule
 pgbackrest-offsite.sh turns it on by — and is reached at the endpoint, bucket,
 region and URI style its pgBackRest uses (data.env + pgbackrest.conf `#repoN:`;
 repo2's endpoint name is the repo2-tunnel's alias, #4287). Run by cron as root,
-which reads the env entrypoint.sh froze (0600) and writes the textfile metrics.
+which reads the env entrypoint.sh froze (0600).
 
-    lock-extend.py [--repo N] [--dry-run] [--textfile-dir /var/lib/alloy/textfile]
+    lock-extend.py [--repo N] [--dry-run] [--textfile-dir DIR]
 
-Metrics (gauges, BBM's names; labels service, host, dest, repo):
-backup_offsite_lock_refresh_{success,timestamp_seconds,extended_objects,
-failed_objects,min_remaining_days,young_delete_markers,young_overwrites}. No value from the env is ever printed.
+Each run prints one `lock-extend: repo=N …` line per repo (summary_line), which
+cron sends to the container log: the job's freshness and health signal (#3671).
+--textfile-dir also writes them as node-exporter textfile gauges (BBM's names;
+labels service, host, dest, repo): backup_offsite_lock_refresh_{success,
+timestamp_seconds,extended_objects,failed_objects,min_remaining_days,
+young_delete_markers,young_overwrites}; the sidecar has no textfile dir mounted
+today, so cron does not pass it. No value from the env is ever printed.
 """
 import argparse
 import datetime as dt
@@ -302,21 +306,30 @@ def write_metrics(textfile_dir, n, metrics):
         raise
 
 
+SUMMARY_FIELDS = ("versions", "extended", "failed", "young_delete_markers",
+                  "young_overwrites")
+
+
+def summary_line(n, mode, dry_run, success, r):
+    """The one line per repo per run that reaches the container log (crontab) — the
+    job's freshness and health signal; its format is pinned by a test. A repo that
+    failed before counting shows `na`; under --dry-run `extended` is what would be."""
+    fields = [f"repo={n}", f"mode={mode}", f"dry_run={int(dry_run)}", f"success={success}"]
+    fields += [f"{k}={r[k] if r else 'na'}" for k in SUMMARY_FIELDS]
+    fields.append(f"min_remaining_days={r['min_left']:.2f}" if r else "min_remaining_days=na")
+    return "lock-extend: " + " ".join(fields)
+
+
 def run_repo(env, n, conf, dry_run):
     """(ok, metrics) for one repo; prints its summary and problems."""
     name = f"repo{n}"
     mode = REPOS[n][1]
-    problems, m = [], {}
+    problems, m, r = [], {}, None
     try:
         policy = repo_policy(conf, n)
         c = make_client(env, n, policy)
         r = refresh(c, policy["bucket"], mode, dry_run, dt.datetime.now(dt.timezone.utc), policy)
         problems = r["problems"]
-        print(f"{name}: versions kept {r['versions']}, "
-              f"{'would extend' if dry_run else 'extended'} {r['extended']}, "
-              f"failed {r['failed']}, young delete markers {r['young_delete_markers']}, "
-              f"young overwrites {r['young_overwrites']}, "
-              f"min remaining {r['min_left']:.1f} days ({mode})")
         m["backup_offsite_lock_refresh_extended_objects"] = r["extended"]
         m["backup_offsite_lock_refresh_failed_objects"] = r["failed"]
         m["backup_offsite_lock_refresh_young_delete_markers"] = r["young_delete_markers"]
@@ -331,6 +344,7 @@ def run_repo(env, n, conf, dry_run):
     if len(problems) > 50:
         print(f"{name}: … and {len(problems) - 50} more", file=sys.stderr)
     m["backup_offsite_lock_refresh_success"] = 0 if problems else 1
+    print(summary_line(n, mode, dry_run, m["backup_offsite_lock_refresh_success"], r))
     m["backup_offsite_lock_refresh_timestamp_seconds"] = int(time.time())
     return not problems, m
 
@@ -353,7 +367,7 @@ def main(argv=None):
     ok = True
     for n in [a.repo] if a.repo else sorted(REPOS):
         if n not in on:
-            print(f"repo{n}: off (data.env lacks one of its four names)")
+            print(f"lock-extend: repo={n} off (data.env lacks one of its four names)")
             if a.textfile_dir and not a.dry_run:
                 try:
                     os.unlink(os.path.join(a.textfile_dir, metrics_file(n)))

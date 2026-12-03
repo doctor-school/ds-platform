@@ -163,13 +163,13 @@ not secrets; their values are in the templates or derive from the environment.
   inside a completed set is an anomaly. 35 and 7 are pinned by a test to
   `pgbackrest.conf` and the crontab. A version without a `VersionId`, one locked in
   the other mode, a refused HEAD/PUT or an unreachable repo is a counted failure and
-  exits 1. Its one summary line per repo (`repoN: versions kept …, extended …,
-failed …, young delete markers …, young overwrites …, min remaining … days`) and
-  any `PROBLEM` lines go to `/var/log/pgbackrest/lock-extend.log`; the metrics
-  `backup_offsite_lock_refresh_{success,timestamp_seconds,extended_objects,failed_objects,min_remaining_days,young_delete_markers,young_overwrites}`
-  (labels `service="ds-pgbackrest"`, `dest`, `repo`) go to Alloy's textfile collector
-  (`/var/lib/alloy/textfile`, mounted into the sidecar); alerting on them is #3671.
-  Read the log, or count without changing anything:
+  exits 1. Each run prints one line per repo, `lock-extend: repo=N mode=… dry_run=…
+success=0|1 versions=… extended=… failed=… young_delete_markers=…
+young_overwrites=… min_remaining_days=…` (`na` where a repo failed before counting),
+  plus any `PROBLEM` lines; cron sends them to the container log (`docker logs
+ds-data-prod-pgbackrest-1`, which Alloy ships to Loki) and to
+  `/var/log/pgbackrest/lock-extend.log`. That line is the job's freshness and health
+  signal; alerting on it is #3671. Read it, or count without changing anything:
 
   ```sh
   docker exec ds-data-prod-pgbackrest-1 tail -n 20 /var/log/pgbackrest/lock-extend.log
@@ -177,9 +177,9 @@ failed …, young delete markers …, young overwrites …, min remaining … da
   ```
 
   The measure that it works: every object that must survive keeps at least 20 days
-  of lock, i.e. the `--dry-run` line of each repo shows `failed 0`, `young delete
-markers 0`, `young overwrites 0` and `min remaining` ≥ 20 days (a run leaves ≥ 25;
-  under 20 means it has not run for 5 days).
+  of lock, i.e. the `--dry-run` line of each repo shows `success=1 … failed=0
+young_delete_markers=0 young_overwrites=0 min_remaining_days=` ≥ 20 (a run leaves
+  ≥ 25; under 20 means it has not run for 5 days).
 
 - **User uploads have no offsite copy yet (#4263).** `ds-prod-uploads` lives in one
   Timeweb bucket without versioning or a lock. Its offsite copy is planned in BBM's

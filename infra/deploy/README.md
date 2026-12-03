@@ -1121,12 +1121,9 @@ create-access-key` on the operator's workstation, as above. The values never ent
    younger than `retention-full` + the full interval + 2 (44 days) too, and counts a
    delete marker or overwrite over a version younger than 35 days as an anomaly,
    except what pgBackRest itself rewrites in place or cleans up from a backup that
-   never completed (RECOVERY.md §1.4, #4281); its log is `/var/log/pgbackrest/lock-extend.log`, its
-   metrics go to Alloy's textfile dir `/var/lib/alloy/textfile`, which the sidecar
-   mounts read-write. That Alloy config is BBM's (`host-config.alloy.tpl`, one
-   textfile directory), so the mount is the whole dir: the sidecar can rewrite the
-   box's other `.prom` files too. Not an escalation — the sidecar already holds every
-   offsite key and cipher pass — and a dedicated dir is a BBM change (DEBT.md).
+   never completed (RECOVERY.md §1.4, #4281). Its `lock-extend: repo=N success=…`
+   line per repo goes to the container log (Loki) and
+   `/var/log/pgbackrest/lock-extend.log`.
    Alerting on per-repo backup age, archive failures and `pg_wal` growth is #3671.
 
    **repo2 through the tunnel** (#4287). IDrive e2 drops connections from RU source

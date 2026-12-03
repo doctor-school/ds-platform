@@ -86,7 +86,7 @@ function run(t, { env, scenario = {}, args = [], textfileDir }) {
   const metrics = existsSync(textfile)
     ? Object.fromEntries(readdirSync(textfile).map((f) => [f, readFileSync(join(textfile, f), "utf8")]))
     : {};
-  return { ...result, out: r.stdout + r.stderr, textfile, metrics };
+  return { ...result, out: (r.stdout + r.stderr).replace(/\r\n/g, "\n"), textfile, metrics };
 }
 
 const v = (Key, until_days, extra = {}) => ({ Key, VersionId: `v-${Key}`, mode: "COMPLIANCE", until_days, ...extra });
@@ -104,7 +104,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
       assert.equal(p.VersionId, `v-${p.Key}`);
       assert.ok(Math.abs(p.days - 30) < 0.01, `${p.Key}: ${p.days}`);
     }
-    assert.match(r.out, /repo3: versions kept 5, extended 3, failed 0, young delete markers 0, young overwrites 0, min remaining 25\.5 days/);
+    assert.match(r.out, /^lock-extend: repo=3 mode=COMPLIANCE dry_run=0 success=1 versions=5 extended=3 failed=0 young_delete_markers=0 young_overwrites=0 min_remaining_days=25\.50$/m);
   });
 
   it("uses GOVERNANCE for repo2 (IDrive e2) and COMPLIANCE for repo3 (Onidel)", (t) => {
@@ -137,7 +137,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     });
     assert.equal(r.exit, 1, r.out);
     assert.deepEqual(r.puts.map((p) => `${p.Key}/${p.VersionId}/${p.Mode}`), [`${k}/old/COMPLIANCE`]);
-    assert.match(r.out, /young delete markers 0, young overwrites 1/);
+    assert.match(r.out, /young_delete_markers=0 young_overwrites=1/);
     assert.match(r.out, /000000010000000100000042-abc\.gz: overwritten while younger than 35 days/);
     const m3 = r.metrics["backup_offsite_lockrefresh_ds-pgbackrest_repo3.prom"];
     assert.match(m3, /^backup_offsite_lock_refresh_young_overwrites\{.*\} 1$/m);
@@ -162,7 +162,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     assert.equal(r.exit, 0, r.out);
     assert.deepEqual(r.puts.map((p) => p.Key).sort(), [...rewritten].sort());
     assert.ok(r.puts.every((p) => p.VersionId === "old"));
-    assert.match(r.out, /young delete markers 0, young overwrites 0/);
+    assert.match(r.out, /young_delete_markers=0 young_overwrites=0/);
   });
 
   it("the allowlist is by basename under the repo path only", (t) => {
@@ -178,7 +178,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
       },
     });
     assert.equal(r.exit, 1, r.out);
-    assert.match(r.out, /young overwrites 1/);
+    assert.match(r.out, /young_overwrites=1/);
   });
 
   it("a delete marker over a 40-day version: extended (still needed), no anomaly", (t) => {
@@ -193,7 +193,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     });
     assert.equal(r.exit, 0, r.out);
     assert.equal(r.puts.length, 1);
-    assert.match(r.out, /young delete markers 0, young overwrites 0/);
+    assert.match(r.out, /young_delete_markers=0 young_overwrites=0/);
   });
 
   it("a delete marker over a 50-day version: left to lapse", (t) => {
@@ -230,7 +230,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     assert.equal(r.exit, 1, r.out);
     // "fresh2" keeps its 28 days: never shortened, not re-put.
     assert.deepEqual(r.puts.map((p) => `${p.Key}/${p.VersionId}`).sort(), ["fresh/v0", "fresh/v1"]);
-    assert.match(r.out, /young delete markers 2, young overwrites 0/);
+    assert.match(r.out, /young_delete_markers=2 young_overwrites=0/);
     assert.match(r.out, /fresh: delete marker over a version younger than 35 days/);
     const m3 = r.metrics["backup_offsite_lockrefresh_ds-pgbackrest_repo3.prom"];
     assert.match(m3, /^backup_offsite_lock_refresh_young_delete_markers\{.*\} 2$/m);
@@ -255,7 +255,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     });
     assert.equal(r.exit, 0, r.out);
     assert.equal(r.puts.length, 2);
-    assert.match(r.out, /young delete markers 0, young overwrites 0/);
+    assert.match(r.out, /young_delete_markers=0 young_overwrites=0/);
   });
 
   it("a set resumed and completed after the clean-up: no anomaly", (t) => {
@@ -273,7 +273,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
       },
     });
     assert.equal(r.exit, 0, r.out);
-    assert.match(r.out, /young delete markers 0, young overwrites 0/);
+    assert.match(r.out, /young_delete_markers=0 young_overwrites=0/);
   });
 
   it("a delete marker inside a completed backup set: anomaly, exit 1", (t) => {
@@ -292,7 +292,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     });
     assert.equal(r.exit, 1, r.out);
     assert.deepEqual(r.puts.map((p) => p.Key), [`${set}bundle/1`]);
-    assert.match(r.out, /young delete markers 1, young overwrites 0/);
+    assert.match(r.out, /young_delete_markers=1 young_overwrites=0/);
   });
 
   it("the image installs the pinned boto3 + botocore and fails its build without them", () => {
@@ -310,7 +310,8 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     assert.match(readFileSync(SCRIPT, "utf8"), /^#!\/usr\/bin\/python3 -I\n/);
     assert.match(
       readFileSync(join(SIDECAR, "crontab"), "utf8"),
-      /^47 5 \* \* \* \/usr\/local\/bin\/lock-extend\.py --textfile-dir \/var\/lib\/alloy\/textfile >> \/var\/log\/pgbackrest\/lock-extend\.log 2>&1$/m,
+      // The summary line reaches the container log (cron's PID 1 stdout) and the file.
+      /^47 5 \* \* \* \/usr\/local\/bin\/lock-extend\.py 2>&1 \| tee -a \/var\/log\/pgbackrest\/lock-extend\.log >\/proc\/1\/fd\/1$/m,
     );
   });
 
@@ -355,7 +356,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     });
     assert.equal(r.exit, 1, r.out);
     assert.deepEqual(r.puts.map((p) => p.Key), ["ok"]);
-    assert.match(r.out, /failed 3/);
+    assert.match(r.out, /failed=3/);
     assert.match(r.out, /nullver/);
     assert.match(r.out, /gov: retention GOVERNANCE, bucket COMPLIANCE/);
   });
@@ -374,7 +375,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
       },
     });
     assert.equal(r.exit, 1, r.out);
-    assert.match(r.out, /failed 2/);
+    assert.match(r.out, /failed=2/);
     assert.match(r.out, /head: HEAD failed \(AccessDenied\)/);
     assert.match(r.out, /put: put_object_retention refused \(AccessDenied\)/);
   });
@@ -387,6 +388,11 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     assert.equal(r.exit, 1, r.out);
     assert.deepEqual(r.puts.map((p) => p.Key), ["y"]);
     assert.match(r.out, /repo2: .*EndpointConnectionError/);
+    assert.match(
+      r.out,
+      /^lock-extend: repo=2 mode=GOVERNANCE dry_run=0 success=0 versions=na extended=na failed=na young_delete_markers=na young_overwrites=na min_remaining_days=na$/m,
+    );
+    assert.match(r.out, /^lock-extend: repo=3 mode=COMPLIANCE dry_run=0 success=1 versions=1 extended=1 /m);
   });
 
   it("--dry-run counts what it would extend and writes nothing", (t) => {
@@ -397,7 +403,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     });
     assert.equal(r.exit, 0, r.out);
     assert.deepEqual(r.puts, []);
-    assert.match(r.out, /repo3: versions kept 2, would extend 1, failed 0/);
+    assert.match(r.out, /^lock-extend: repo=3 mode=COMPLIANCE dry_run=1 success=1 versions=2 extended=1 failed=0 /m);
     assert.deepEqual(r.metrics, {});
   });
 
@@ -408,7 +414,7 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     });
     assert.equal(r.exit, 0, r.out);
     assert.deepEqual(r.clients.map((c) => c.repo), [3]);
-    assert.match(r.out, /repo2: off/);
+    assert.match(r.out, /^lock-extend: repo=2 off/m);
   });
 
   it("no offsite repo on: nothing to do, exit 0", (t) => {

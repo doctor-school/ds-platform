@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { requireLiveStandEnv } from "./support/live-stand-env";
 
 /**
- * 024 EARS-8, EARS-15, EARS-18 (#4014) — the lesson's entry test on the REAL
+ * 024 EARS-8, EARS-15, EARS-18 (#4014), EARS-19 (#4482) — the lesson's entry test on the REAL
  * admin → NestJS → Postgres → doctor-host path. Staff author a one-lesson
  * course through the admin API (no fixture SQL): the entry test (2 questions)
  * → a video → the exit test, with `test.entryRequired` on, and publish it.
@@ -21,9 +21,12 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *    любом результате.» under the strip; the video opened directly shows the
  *    reason, the entry test's facts and «К входному тесту» — no player
  *    (reject); «К входному тесту» leads to the intro with «Результат входного
- *    теста не влияет на зачёт урока.»; every answer wrong fails the entry
- *    test, the result says the lesson is open, and «Перейти к шагу 2 — видео»
- *    opens the video (accept);
+ *    теста не влияет на зачёт урока. После отправки вы увидите итог в
+ *    процентах — без разбора ответов.» and a kicker with no pass mark; every
+ *    answer wrong submits it and the result is blind (EARS-19): «Ответы
+ *    приняты» and «Входной тест: 0 %.» only — no pass mark, verdict or
+ *    answers —, the same after a reload, and «Перейти к шагу 2 — видео» opens
+ *    the video (accept);
  *  - the entry test counts (`test.entryCounts` on): the intro shows the
  *    counts alert with the pass mark; a fail asks for a retake after the steps
  *    (reject), «Повторить тест» with every answer right passes it — «Входной
@@ -31,7 +34,7 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *
  * Canvas: `design-source/doctor-lesson.dc.html` — `entryLockNote`,
  * `entryLockedView`, `entryIntro`, `entryResult` (owner GO #4014
- * c.7334706797). Desktop 1280 px and phone 390 px, axe clean;
+ * c.7334706797); `entryBlind` (Stage A «Го» #4482 c.7347959086). Desktop 1280 px and phone 390 px, axe clean;
  * `E2E_THEME=dark` runs the same journey in the dark theme.
  *
  * ENV SET (`requireLiveStandEnv`: bare → skip, partial → loud failure):
@@ -291,7 +294,7 @@ async function answerAll(page: Page, right: boolean) {
 test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
   test.describe.configure({ mode: "serial" });
 
-  test("EARS-15/18: the other steps wait for the entry test; a failed entry test that does not count opens them", async ({ browser }) => {
+  test("024 EARS-15/18/19: the other steps wait for the entry test; one that does not count, failed, opens them with a blind result — the score only", async ({ browser }) => {
     test.setTimeout(240_000);
     const c = await authorCourse(browser, false);
     const page = await signedInDoctor(browser, "n");
@@ -321,24 +324,47 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
     await held.getByRole("link", { name: "К входному тесту" }).click();
     const intro = page.getByTestId("entry-test-intro");
     await expect(intro).toBeVisible();
-    await expect(page.getByText(/^Шаг 1 из 3 · Входной тест · 2 вопроса · порог \d+\s%$/)).toBeVisible();
-    await expect(intro.getByText("Результат входного теста не влияет на зачёт урока.")).toBeVisible();
+    // EARS-19 — no pass mark in the kicker of an entry test that does not count.
+    await expect(page.getByText(/^Шаг 1 из 3 · Входной тест · 2 вопроса$/)).toBeVisible();
+    await expect(
+      intro.getByText(
+        "Результат входного теста не влияет на зачёт урока. После отправки вы увидите итог в процентах — без разбора ответов.",
+        { exact: true },
+      ),
+    ).toBeVisible();
     await expect(intro.getByText("Входной тест входит в зачёт урока")).toHaveCount(0);
     await expect(intro.locator("dt")).toHaveText(["Вопросов", "Порог", "Время"]);
     await expect(intro.locator("dd").first()).toHaveText("2");
     await expect(intro.locator("dd").nth(2)).toHaveText(/^~10\sмин$/);
     await evidence(page, "entry-intro-not-counts");
 
-    // Accept: every answer wrong — the entry test fails, and the lesson opens anyway.
+    // Accept: every answer wrong — the answers are taken, the result is blind and the lesson opens.
     await intro.getByRole("button", { name: "Начать входной тест" }).click();
     await answerAll(page, false);
-    const result = page.getByTestId("entry-test-result");
-    await expect(result.getByRole("status")).toContainText("Урок открыт — его шаги разбирают темы, где были ошибки.");
-    await expect(result.getByRole("status")).toContainText(/Входной тест: 0\s% при пороге \d+\s%\./);
-    await expect(result.getByText("Результат входного теста не влияет на зачёт урока.", { exact: true })).toBeVisible();
-    await expect(result.getByRole("button", { name: "Повторить тест" })).toHaveCount(0);
-    await expect(page.getByTestId("entry-lock-note")).toHaveCount(0);
-    await evidence(page, "entry-result-failed-not-counts");
+    const blind = async () => {
+      const result = page.getByTestId("entry-test-result");
+      const status = result.getByRole("status");
+      await expect(status.locator("b")).toHaveText("Ответы приняты");
+      await expect(status).toContainText(/Входной тест: 0\s%\.$/);
+      await expect(result).not.toContainText("при пороге");
+      await expect(result).not.toContainText(/Тест (не )?сдан|Входной тест сдан|разбирают темы, где были ошибки/);
+      await expect(result.getByText("Ответы по вопросам")).toHaveCount(0);
+      await expect(result.getByText("Разбор по этой ошибке")).toHaveCount(0);
+      await expect(
+        result.getByText(
+          "Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await expect(result.getByRole("button", { name: "Повторить тест" })).toHaveCount(0);
+      await expect(page.getByTestId("entry-lock-note")).toHaveCount(0);
+      return result;
+    };
+    await blind();
+    await evidence(page, "entry-result-blind");
+    // The same blind result from the stored attempt after a reload.
+    await page.reload();
+    const result = await blind();
     await result.getByRole("link", { name: "Перейти к шагу 2 — видео" }).click();
     await expect(page.getByRole("button", { name: "Смотреть видео" })).toBeVisible();
     await expect(page.getByTestId("entry-locked-step")).toHaveCount(0);

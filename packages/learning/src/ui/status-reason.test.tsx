@@ -56,7 +56,7 @@ function reopenedPath(withReason = true): LearningCoursePath {
         type: "test",
         title: "Тест по уроку 1",
         durationMin: 10,
-        test: { kind: "exit", questionCount: 10, threshold: 80 },
+        test: { kind: "exit", questionCount: 10, threshold: 80, counts: true },
         file: null,
         state: { status: withReason ? "open" : "done" },
       },
@@ -79,7 +79,7 @@ function reopenedLesson(withReason = true): LearningLessonRead {
     },
     steps: [
       { id: ID.s1, type: "video", title: "Сбор анамнеза", durationMin: 12, test: null, file: null, state: { status: "done" }, completionSentence: "Досмотрите видео до конца." },
-      { id: S1_TEST, type: "test", title: "Тест по уроку 1", durationMin: 10, test: { kind: "exit", questionCount: 1, threshold: 80 }, file: null, state: { status: withReason ? "open" : "done" }, completionSentence: "Сдайте тест на 80\u00a0% и выше." },
+      { id: S1_TEST, type: "test", title: "Тест по уроку 1", durationMin: 10, test: { kind: "exit", questionCount: 1, threshold: 80, counts: true }, file: null, state: { status: withReason ? "open" : "done" }, completionSentence: "Сдайте тест на 80\u00a0% и выше." },
     ],
   });
 }
@@ -204,7 +204,7 @@ describe("024 EARS-24 — the reason on the lesson", () => {
         type: "test",
         title: "Тест по уроку 1",
         durationMin: 10,
-        test: { kind: "exit", questionCount: 1, threshold: 80 },
+        test: { kind: "exit", questionCount: 1, threshold: 80, counts: true },
         file: null,
         state: { status: "open" },
         completionSentence: "Сдайте тест на 80\u00a0% и выше.",

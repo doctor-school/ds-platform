@@ -85,6 +85,12 @@ export const LearningPathTestFactsSchema = z.strictObject({
   kind: LearningLessonTestKindSchema,
   questionCount: z.number().int().min(0),
   threshold: z.number().int().min(0).max(100),
+  /**
+   * EARS-8 / EARS-19 — whether the score counts toward the lesson: always for
+   * an exit test; for an entry test only WHILE it counts. One that does not
+   * names no pass mark in its kicker.
+   */
+  counts: z.boolean(),
 });
 
 /**
@@ -534,7 +540,13 @@ export type LearningAttemptResultQuestion = z.infer<
 >;
 
 export const LearningAttemptResultSchema = z.strictObject({
-  /** EARS-19 — every asked question, in the order served. */
+  /**
+   * EARS-19 — true for an entry test that does not count toward the lesson:
+   * its result is the score only, so `questions` is empty and no verdict,
+   * correct answer, explanation or corrective step leaves the server.
+   */
+  blind: z.boolean(),
+  /** EARS-19 — every asked question, in the order served; empty WHILE `blind`. */
   questions: z.array(LearningAttemptResultQuestionSchema),
   score: z.number().int().min(0).max(100),
   threshold: z.number().int(),

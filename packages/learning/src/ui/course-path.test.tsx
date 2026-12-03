@@ -292,7 +292,7 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
     const kickers = (facts: { questionCount: number; threshold: number }, file = { format: "PDF", sizeBytes: 1_258_291 }) => {
       const path = coursePath();
       path.modules[0]!.lessons[1]!.steps[1]!.file = file;
-      path.modules[0]!.lessons[2]!.steps[0]!.test = { kind: "exit", ...facts };
+      path.modules[0]!.lessons[2]!.steps[0]!.test = { kind: "exit", counts: true, ...facts };
       const nodes = buildPathView(path).sections[0]!.nodes;
       return [ID.s3, ID.s4].map((id) => nodes.find((n) => n.id === id)!.kicker);
     };

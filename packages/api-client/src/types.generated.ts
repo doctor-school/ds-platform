@@ -4918,6 +4918,7 @@ export interface components {
         };
         LearningAttemptResultDto: {
             attemptsLeft: number | null;
+            blind: boolean;
             changed: {
                 /** Format: uuid */
                 itemId: string;
@@ -5321,6 +5322,7 @@ export interface components {
                             status: "test-out-reachable";
                         };
                         test: {
+                            counts: boolean;
                             /** @enum {string} */
                             kind: "entry" | "exit";
                             questionCount: number;
@@ -5623,6 +5625,7 @@ export interface components {
                     status: "test-out-reachable";
                 };
                 test: {
+                    counts: boolean;
                     /** @enum {string} */
                     kind: "entry" | "exit";
                     questionCount: number;
@@ -6203,6 +6206,7 @@ export interface components {
                     status: "test-out-reachable";
                 };
                 test: {
+                    counts: boolean;
                     /** @enum {string} */
                     kind: "entry" | "exit";
                     questionCount: number;

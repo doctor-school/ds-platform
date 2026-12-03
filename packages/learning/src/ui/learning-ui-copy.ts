@@ -121,12 +121,16 @@ export const ENTRY_TEST_COPY = {
     ]
       .filter(Boolean)
       .join(" "),
-  notCounts: "Результат входного теста не влияет на зачёт урока.",
+  notCounts:
+    "Результат входного теста не влияет на зачёт урока. После отправки вы увидите итог в процентах — без разбора ответов.",
   start: "Начать входной тест",
   passedBadge: "Входной тест сдан",
   scoreLine: (score: number, threshold: number) =>
     `Входной тест: ${score}\u00a0% при пороге ${threshold}\u00a0%.`,
   failedBody: "Урок открыт — его шаги разбирают темы, где были ошибки.",
+  /** EARS-19 — the blind result of an entry test that does not count (`entryBlind`). */
+  blindTitle: "Ответы приняты",
+  blindScoreLine: (score: number) => `Входной тест: ${score}\u00a0%.`,
   after: (o: {
     passed: boolean;
     counts: boolean;
@@ -135,11 +139,10 @@ export const ENTRY_TEST_COPY = {
     pauseMin: number;
   }) => {
     const from = o.next ? ` — начиная с ${NEXT_STEP_WORD[o.next].from}` : "";
-    if (o.passed)
-      return o.counts
-        ? `Урок открыт, входной тест засчитан в урок. Дальше по шагам${from}.`
-        : `Урок открыт — дальше по шагам${o.next ? `, начиная с ${NEXT_STEP_WORD[o.next].from}` : ""}. Результат входного теста не влияет на зачёт урока.`;
-    if (!o.counts) return "Результат входного теста не влияет на зачёт урока.";
+    // EARS-19 — one that does not count reads the same at any score (`entryAfterLine`).
+    if (!o.counts)
+      return `Урок открыт — дальше по шагам${o.next ? `, начиная с ${NEXT_STEP_WORD[o.next].from}` : ""}. Результат входного теста не влияет на зачёт урока.`;
+    if (o.passed) return `Урок открыт, входной тест засчитан в урок. Дальше по шагам${from}.`;
     return [
       "Входной тест входит в зачёт урока: пересдайте его после шагов.",
       o.attemptsLeft === null ? "" : `Осталось попыток: ${o.attemptsLeft}.`,
@@ -162,9 +165,10 @@ export function fileSizeText(bytes: number): string {
 }
 
 /** «10 вопросов · порог 80 %» — a test's meta as the canvas writes it. */
-export const testMetaParts = (questions: number, threshold: number): string[] => [
+export const testMetaParts = (questions: number, threshold: number, counts = true): string[] => [
   `${questions} ${plural(questions, "вопрос", "вопроса", "вопросов")}`,
-  `порог ${threshold}\u00a0%`,
+  // EARS-19 — an entry test that does not count names no pass mark.
+  ...(counts ? [`порог ${threshold}\u00a0%`] : []),
 ];
 
 /**
@@ -179,7 +183,7 @@ export function stepMetaParts(step: Pick<LearningPathStep, "type" | "durationMin
       return ["видео", durationText(step.durationMin)];
     case "test":
       return step.test
-        ? testMetaParts(step.test.questionCount, step.test.threshold)
+        ? testMetaParts(step.test.questionCount, step.test.threshold, step.test.counts)
         : [durationText(step.durationMin)];
     case "download":
       return step.file

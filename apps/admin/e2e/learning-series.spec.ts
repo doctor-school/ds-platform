@@ -71,6 +71,10 @@ async function publishedExpert(
         familyName,
         givenName: "Анна",
         professionalRole: "Травматолог-ортопед",
+        // a published registry expert requires these three (012)
+        credentials: "к.м.н.",
+        affiliation: "ГКБ № 1",
+        bio: "Травматолог-ортопед, спортивная травма.",
       };
       let body: BodyInit;
       if (photo) {

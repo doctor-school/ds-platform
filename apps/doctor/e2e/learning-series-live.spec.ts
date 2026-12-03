@@ -109,10 +109,11 @@ async function routeProvider(context: BrowserContext) {
   });
 }
 
-async function shoot(page: Page, name: string) {
+/** `fullPage: false` for the immersive stage: it is fixed to the viewport, which a full-page capture stretches. */
+async function shoot(page: Page, name: string, fullPage = true) {
   if (!SHOT_DIR) return;
   mkdirSync(SHOT_DIR, { recursive: true });
-  await page.screenshot({ path: join(SHOT_DIR, `${name}${DARK ? "-dark" : ""}.png`), fullPage: true });
+  await page.screenshot({ path: join(SHOT_DIR, `${name}${DARK ? "-dark" : ""}.png`), fullPage });
 }
 
 async function axeClean(page: Page) {
@@ -220,7 +221,16 @@ async function authorCourse(browser: Browser): Promise<Course> {
   const direction = await ok(api(page, "POST", `${A}/directions`, { title: `Спортивная медицина ${RUN}` }), "direction");
   const person = async (familyName: string, givenName: string, patronymic: string) => {
     const e = await ok(
-      api(page, "POST", `${A}/experts`, { familyName, givenName, patronymic, professionalRole: "Травматолог-ортопед" }, null, PNG_1x1),
+      api(page, "POST", `${A}/experts`, {
+        familyName,
+        givenName,
+        patronymic,
+        professionalRole: "Травматолог-ортопед",
+        // a published registry expert requires these three (012)
+        credentials: "к.м.н.",
+        affiliation: "ГКБ № 1",
+        bio: "Травматолог-ортопед, спортивная травма.",
+      }, null, PNG_1x1),
       `expert ${familyName}`,
     );
     await ok(api(page, "POST", `${A}/experts/${e.json.id}/publish`, undefined, e.etag), `expert ${familyName} publish`);
@@ -386,7 +396,11 @@ test.describe("024 V-19 — the interactive series on the doctor storefront", ()
     await expect(frame).toHaveAttribute("data-e2e-mark", "kept");
     await expect(page).toHaveURL(stepUrl);
     await axeClean(page);
-    await shoot(page, "series-immersive-1280");
+    await shoot(page, "series-immersive-1280", false);
+    await page.setViewportSize(PHONE);
+    await expect(collapse).toBeVisible();
+    await shoot(page, "series-immersive-390", false);
+    await page.setViewportSize(DESKTOP);
     await page.keyboard.press("Enter");
     await expect(stage).toHaveCount(0);
     await expect(frame).toHaveAttribute("data-e2e-mark", "kept");

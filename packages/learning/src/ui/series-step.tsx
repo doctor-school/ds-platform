@@ -279,7 +279,7 @@ export function SeriesBody({
               >
                 {photo(o)}
                 <span className="flex min-w-0 flex-1 basis-36 flex-col gap-0.5">
-                  {o.expert.name ? <span className="text-base font-extrabold leading-snug">{o.expert.name}</span> : null}
+                  {o.expert.name ? <span className="break-words text-base font-extrabold leading-snug">{o.expert.name}</span> : null}
                   <span className="text-sm font-semibold text-muted-foreground">{o.approach}</span>
                 </span>
                 {st === "done" ? (
@@ -415,7 +415,7 @@ export function SeriesBody({
                 >
                   {photo(o)}
                   <span className="flex min-w-0 flex-auto flex-col gap-0.5">
-                    {o.expert.name ? <span className="text-base font-extrabold leading-snug">{o.expert.name}</span> : null}
+                    {o.expert.name ? <span className="break-words text-base font-extrabold leading-snug">{o.expert.name}</span> : null}
                     <span className="text-sm font-semibold text-muted-foreground">{o.approach}</span>
                   </span>
                   {watchedEnd(progress, o.partId) ? <Badge variant="success">{S.state.done}</Badge> : null}
@@ -468,7 +468,7 @@ export function SeriesBody({
                   )}
                 >
                   <span className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
-                    <span className="text-sm font-extrabold leading-snug">{S.partTitle(o.expert.name, o.approach)}</span>
+                    <span className="break-words text-sm font-extrabold leading-snug">{S.partTitle(o.expert.name, o.approach)}</span>
                     <span className={cn("text-caption font-semibold tabular-nums", muted)}>{S.optionMeta(o.durationSec)}</span>
                   </span>
                   {stateMark(st, o.partId)}

@@ -221,6 +221,8 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     expect(screen.queryByRole("button", { name: "Посмотреть другое мнение" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Выбрать другое мнение" }));
     expect(await screen.findByRole("group", { name: "Кто прав?" })).toBeTruthy();
+    // The reopened choice stands over a still frame: the intro is not played again under it.
+    expect(screen.queryByTestId("recording-player-rutube")).toBeNull();
   });
 
   it("024 EARS-40: a not-done series with a chosen branch short of its end opens at the closing screen's resume form; «Продолжить с 02:40» plays that branch from its position", () => {

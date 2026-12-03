@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-phone,map,user_contacts.value,"owner = the person whose Users.add_phones lists this value (recon §7: 48 of 49 listed); kind = phone, E.164, is_primary = false; Bubble wins; Directual additional_user_phone only fills gaps","extra phones are profile contact data (В-5); phones recur across people (recon §7), so never users.phone"
+phone,model-change,user_contacts.value,"owner = the person whose Users.add_phones lists this value (recon §7: 48 of 49 listed); kind = phone, E.164, is_primary = false; Bubble wins; Directual additional_user_phone only fills gaps","extra phones are profile contact data (В-5); phones recur across people (recon §7), so never users.phone"
 Creation Date,park,,,"creation time of an extra-contact row — provenance only, kept in raw"
 Modified Date,park,,,"source-system change timestamp of a Bubble extra-contact row — provenance only, kept in raw"
 Slug,park,,,"Bubble technical column (Slug), empty — kept in raw"

@@ -5,13 +5,9 @@ import {
   date,
   customType,
   index,
-  integer,
-  jsonb,
-  pgEnum,
   pgTable,
   text,
   timestamp,
-  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -27,20 +23,6 @@ const citext = customType<{ data: string }>({
     return "citext";
   },
 });
-
-/** The person's gender as the old platform recorded it (ADR-0016 design §2.1). */
-export const userGender = pgEnum("user_gender", ["female", "male"]);
-
-/**
- * `users.social_links` — the person's public profile links, each an `http(s)`
- * URL; a key is absent when the person has none.
- */
-export type UserSocialLinks = {
-  telegram?: string;
-  instagram?: string;
-  youtube?: string;
-  website?: string;
-};
 
 // Domain mirror of the Zitadel identity (003-design §5). `apps/api` (the BFF)
 // owns this row; Zitadel owns the credential. `zitadel_sub` is the join key back
@@ -62,20 +44,6 @@ export const users = pgTable(
     // `PUT /v1/me/birth-date`. Nullable:
     // no backfill, an account without it is asked before its first poster.
     birthDate: date("birth_date", { mode: "string" }),
-    // Profile fields (ADR-0016 design §2.1). The old-platform migration fills
-    // them for the old platform's people (owner В-5 «Перенести всё», mapping
-    // register `tools/old-platform/mapping/register/`); nullable personal data
-    // under ADR-0009, masked in the audit ledger (`AUDIT_PD_COLUMNS`).
-    patronymic: text("patronymic"),
-    gender: userGender("gender"),
-    // The city title (the old city dictionary's title, else the free text).
-    city: text("city"),
-    // Position and association titles, in source order.
-    positions: text("positions").array(),
-    associations: text("associations").array(),
-    socialLinks: jsonb("social_links").$type<UserSocialLinks>(),
-    // Object-storage key of the profile photo.
-    avatarKey: text("avatar_key"),
     emailVerified: boolean("email_verified").notNull().default(false),
     phoneVerified: boolean("phone_verified").notNull().default(false),
     role: text("role").notNull().default("doctor_guest"),
@@ -140,80 +108,3 @@ export const users = pgTable(
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
-
-/**
- * `user_workplaces` — a person's places of work, one row per workplace in
- * source order (ADR-0016 design §2.1). A row, not a `users` array, because each
- * workplace carries its own kind.
- *
- * - `kind` — the old platform's workplace kind as its dictionary names it; null
- *   when the title is held under both kinds of that dictionary.
- * - `position` — the workplace's place in the person's list, from 0.
- *
- * Personal data under ADR-0009 (`title` masked in the audit ledger); retained
- * with `users` (`restrict`).
- */
-export const userWorkplaces = pgTable(
-  "user_workplaces",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
-    title: text("title").notNull(),
-    kind: text("kind"),
-    position: integer("position").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    unique("user_workplaces_user_id_position_unique").on(t.userId, t.position),
-    check("user_workplaces_position_non_negative", sql`${t.position} >= 0`),
-  ],
-);
-
-/** The kind of an additional contact. */
-export const userContactKind = pgEnum("user_contact_kind", ["email", "phone"]);
-
-/**
- * `user_contacts` — a person's contact e-mails and phones besides the sign-in
- * identifiers (ADR-0016 design §2.1).
- *
- * Contact data, never a sign-in identifier: neither 003 sign-in nor the IdP
- * reads it, and no value moves into `users.email` / `users.phone`. Unique per
- * `(user_id, kind, value)`, not across accounts — one address may be one
- * person's primary e-mail and another person's additional one, and the old
- * platform's phones recur across people.
- *
- * - `value` — an e-mail lower-cased, a phone in E.164.
- * - `is_primary` — the source's primary phone of the person.
- *
- * Personal data under ADR-0009 (`value` masked in the audit ledger); retained
- * with `users` (`restrict`).
- */
-export const userContacts = pgTable(
-  "user_contacts",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
-    kind: userContactKind("kind").notNull(),
-    value: text("value").notNull(),
-    isPrimary: boolean("is_primary").notNull().default(false),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    unique("user_contacts_user_id_kind_value_unique").on(
-      t.userId,
-      t.kind,
-      t.value,
-    ),
-  ],
-);
-
-export type UserWorkplace = typeof userWorkplaces.$inferSelect;
-export type UserContact = typeof userContacts.$inferSelect;

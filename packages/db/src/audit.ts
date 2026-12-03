@@ -7,8 +7,7 @@
 /**
  * PD-column registry (EARS-7, ADR-0009 §2.4): per PD-bearing table, the columns
  * whose values are masked out of audit diffs (`{masked: true}`, no old/new).
- * As-built PD-bearing tables: `users`, `user_contacts`, `user_workplaces`,
- * `old_platform_people`, `nmo_codes`, `consent_records`, `registrations`,
+ * As-built PD-bearing tables: `users`, `consent_records`, `registrations`,
  * `congress_submissions` (046: `authors`), `learning_feedback` (024: `text`,
  * the doctor's free-text comment on a step — it can carry anything the doctor
  * types, names and contacts included), `applications` / `application_notes`
@@ -23,39 +22,14 @@
  * the congress answer sheet carries a participant's surname, patronymic, phone
  * (twice) and email inside one jsonb value, so the table crossed from
  * «FK-only, no denormalized PII» to PD-bearing the moment the column landed.
- * The old platform's attendance evidence (#4491: `legacy_attendance_status`,
- * `legacy_watched_min`) is masked too — a named doctor's attendance and
- * viewing time. The row's own `user_id` / `event_id` / timestamps
+ * Only `answers` is masked — the row's own `user_id` / `event_id` / timestamps
  * are the structural facts the ledger exists to answer, and masking them would
  * erase the diff without protecting anything (the 012-design §6 reasoning).
  */
 export const AUDIT_PD_COLUMNS: Readonly<Record<string, readonly string[]>> = {
-  // The profile fields of ADR-0016 design §2.1 (the old-platform migration,
-  // #4490) are PD alongside the identifiers.
-  users: [
-    "email",
-    "phone",
-    "display_name",
-    "patronymic",
-    "gender",
-    "city",
-    "positions",
-    "associations",
-    "social_links",
-    "avatar_key",
-  ],
-  // #4490: a person's additional contacts and workplaces.
-  user_contacts: ["value"],
-  user_workplaces: ["title"],
-  // The old-platform person keys: each names one person on the old platform
-  // (#4509 adds the intake row id). `intake_table` and the dates are structure.
-  old_platform_people: ["webuser_id", "bubble_user_id", "intake_row_id"],
-  // #4500: an НМО code certifies one doctor's credits, and its holder.
-  nmo_codes: ["code", "user_id"],
+  users: ["email", "phone", "display_name"],
   consent_records: ["user_id"],
-  // #4491: the old platform's attendance verdict and watched minutes of a
-  // named doctor on one event.
-  registrations: ["answers", "legacy_attendance_status", "legacy_watched_min"],
+  registrations: ["answers"],
   congress_submissions: ["authors"],
   learning_feedback: ["text"],
   // 033 EARS-25: the application queue — the request content, the no-account

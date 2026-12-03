@@ -6,7 +6,7 @@ epic: ../../product/two-site-ia/brief.md
 status: Draft
 surface: user-facing
 storefronts: academy-only
-storefronts_reason: "The Academy home at / of apps/portal only; the doctor storefront home is feature 017, which mounts the same 019 nearest-events block (#1485)."
+storefronts_reason: "The Academy home at / of apps/portal only; the doctor storefront home is feature 017, which mounts the same 019 nearest-events block (#1485). The experts block and the public experts list read are Academy-only too: the doctor storefront audience is doctors (ADR-0016 §2 / OWD-5)."
 lang: en
 ---
 
@@ -42,8 +42,8 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 - **US-8** — As a **partner**, both partner entries — the «Партнёрам» hero card and the «Инвесторам» persona block — take me to the real «Как это работает» page (034), never to a dead end.
 - **US-9** — As a **product owner**, publishing, retiring or reordering a project, publishing an expert or an organisation, or publishing a material changes the home on its next read with no release and no page editing.
 - **US-10** — As a **visitor on a phone**, the whole page reads and works as well as on a desktop, and it passes the platform's accessibility bar.
-- **US-12** — As an **expert** or a **partner** who opens the Academy, I see the real people behind Doctor.School — not professions, but persons whose work the community values: an academician, a head physician of a sports club, a pharma marketing director, a medical lawyer, a game designer, the team and the founder — and an open invitation to join them, so that I think «о, круто, я хочу сюда тоже попасть». «Эксперт» here is not a profession and not «a course author»: it is anyone whose experience the community values and who shares it. _(Owner Stage A 2026-12-03, «Вот так, го».)_
 - **US-11** — As a **product owner**, the 013 landing's doctor-first argument, fixture texts, fixture experts and fixture events are gone from `/`; the home holds no content of its own besides its fixed copy.
+- **US-12** — As an **expert** or a **partner** who opens the Academy, I see the real people behind Doctor.School — not professions, but persons whose work the community values: an academician, a head physician of a sports club, a pharma marketing director, a medical lawyer, a game designer, the team and the founder — and an open invitation to join them, so that I think «о, круто, я хочу сюда тоже попасть». «Эксперт» here is not a profession and not «a course author»: it is anyone whose experience the community values and who shares it. _(Owner Stage A 2026-12-03, «Вот так, го».)_
 
 ## Flows
 
@@ -78,7 +78,7 @@ The page, top to bottom, follows the canvas switch defaults (#1799: «its switch
 - Both «Экспертам» entries lead to `/apply`; both partner entries lead to `/investors` (034); no entry leads to a dead link or an in-page placeholder.
 - The mission, the evolutionary goal and «Кто мы» use the owner's texts with no «готовится» mark and with no statement about money: «бесплатное» / «бесплатным» is removed from them (owner, chat 2026-11-10: «вообще убираем эти фразы… Просто убрать и всё»).
 - The 013 sections built on fixtures — «Что такое Doctor.School», «Зачем», the fixture experts, the fixture events, the fixture projects, «Выгоды», «Форматы» — and their fixture data are gone from the home.
-- Right after «Кто мы» the home shows «Кто стоит за Doctor.School»: only published experts, earliest community members first, as person cards — the role is a plain sentence, never a specialty label; the participation line names the expert's first public project or is absent; no invented counters. Up to seven cards and the invite on a desktop, up to four and a full-width invite on a phone, never a half-empty row; «Присоединиться» leads to `/apply`. The cards are not links and there is no «Все эксперты» link until the 031 expert pages exist (#1801). _(Order, participation line and no-links: lead decisions, 2026-12-03.)_
+- Right after «Кто мы» the home shows «Кто стоит за Doctor.School»: only published experts, earliest community members first, as person cards — the role is a plain sentence, never a specialty label; the participation line names the expert's first public project or is absent; no invented counters. Up to seven cards and the invite on a desktop, up to four and a full-width invite on a phone; rows are filled whole whenever there are enough experts — only with one or two experts does the invite close a part-empty row on a desktop; «Присоединиться» leads to `/apply`. The cards are not links and there is no «Все эксперты» link until the 031 expert pages exist (#1801). _(Order, participation line and no-links: lead decisions, 2026-12-03.)_
 - At a phone width there is no horizontal page scroll, every action is keyboard-reachable, and the page passes the `playwright-axe` gate.
 
 ## Out of scope

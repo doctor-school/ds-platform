@@ -88,8 +88,14 @@ const AUTOPLAY_PARAM: Partial<Record<StreamProvider, string>> = {
 const START_PARAM: Partial<Record<StreamProvider, (sec: number) => string>> = {
   youtube: (s) => `start=${s}`,
   rutube: (s) => `t=${s}`,
-  vk: (s) => `t=${s}s`,
+  // VK documents `t` in the 00h00m00s form (dev.vk.com/ru/widgets/video).
+  vk: (s) => `t=${hms(s)}`,
 };
+
+function hms(sec: number): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(Math.floor(sec / 3600))}h${two(Math.floor((sec % 3600) / 60))}m${two(sec % 60)}s`;
+}
 
 function withParam(src: string, param: string): string {
   return `${src}${src.includes("?") ? "&" : "?"}${param}`;

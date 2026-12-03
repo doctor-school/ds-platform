@@ -153,6 +153,13 @@ describe("024 EARS-40 resolveEmbed startSec — a series branch resumes from its
     });
     expect(resolveEmbed({ provider: "rutube", embedRef: "abc" }, { startSec: 160 })).toMatchObject({ src: "https://rutube.ru/play/embed/abc?t=160" });
     expect(resolveEmbed({ provider: "rutube", embedRef: "abc" }, { startSec: 0 })).toMatchObject({ src: "https://rutube.ru/play/embed/abc" });
+    // VK documents `t` as 00h00m00s (dev.vk.com/ru/widgets/video, «Параметры»).
+    expect(resolveEmbed({ provider: "vk", embedRef: "-22822305_456241864" }, { startSec: 3790 })).toMatchObject({
+      src: "https://vk.com/video_ext.php?oid=-22822305&id=456241864&js_api=1&t=01h03m10s",
+    });
+    expect(resolveEmbed({ provider: "vk", embedRef: "-22822305_456241864" }, { startSec: 160 })).toMatchObject({
+      src: "https://vk.com/video_ext.php?oid=-22822305&id=456241864&js_api=1&t=00h02m40s",
+    });
     expect(resolveEmbed({ provider: "cdnvideo", embedRef: "https://cdn.example/v.mp4" }, { startSec: 160 })).toMatchObject({ src: "https://cdn.example/v.mp4" });
   });
 });

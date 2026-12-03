@@ -1576,7 +1576,7 @@ export class LearningAdminService {
 
   /** EARS-35 — which of these series parts any doctor holds a fact on. */
   private async playedParts(
-    tx: LearningTx,
+    tx: LearningServerDeps["db"] | LearningTx,
     stepId: string,
     partIds: readonly string[],
   ): Promise<string[]> {
@@ -2390,11 +2390,14 @@ export class LearningAdminService {
     const tests = steps.filter((s) => s.type === "test").map((s) => s.id);
     const questions = new Map<string, LearningStepAdmin["questions"]>();
     for (const id of tests) questions.set(id, await this.questionsOf(db, id));
+    const played = new Map<string, string[] | null>();
+    for (const s of steps) played.set(s.id, await this.seriesPlayedOf(db, s));
     return this.toLessonAdmin(
       row,
       steps,
       questions,
       await courseStepsOf(db, row.id),
+      played,
     );
   }
 
@@ -2405,7 +2408,21 @@ export class LearningAdminService {
     return this.toStepAdmin(
       row,
       row.type === "test" ? await this.questionsOf(db, row.id) : null,
+      await this.seriesPlayedOf(db, row),
     );
+  }
+
+  /** EARS-42 — the parts of a series step any doctor holds a fact on; null for any other type. */
+  private async seriesPlayedOf(
+    db: LearningServerDeps["db"] | LearningTx,
+    row: LearningStepRow,
+  ): Promise<string[] | null> {
+    if (row.type !== SERIES) return null;
+    const stored = LearningSeriesPayloadStoredSchema.parse(row.payload);
+    return this.playedParts(db, row.id, [
+      stored.intro.partId,
+      ...stored.options.map((o) => o.partId),
+    ]);
   }
 
   private async questionsOf(
@@ -2464,6 +2481,7 @@ export class LearningAdminService {
   private toStepAdmin(
     row: LearningStepRow,
     questions: LearningStepAdmin["questions"],
+    playedPartIds: string[] | null,
   ): LearningStepAdmin {
     return {
       id: row.id,
@@ -2482,6 +2500,7 @@ export class LearningAdminService {
         row.provider && row.embedRef
           ? { provider: row.provider, embedRef: row.embedRef }
           : null,
+      playedPartIds,
       version: row.version,
     };
   }
@@ -2491,6 +2510,7 @@ export class LearningAdminService {
     steps: LearningStepRow[],
     questions: Map<string, LearningStepAdmin["questions"]>,
     courseSteps: LearningCourseStepChoice[],
+    played: Map<string, string[] | null> = new Map(),
   ): LearningLessonAdmin {
     return {
       id: row.id,
@@ -2502,7 +2522,9 @@ export class LearningAdminService {
       teaser: row.teaser,
       state: row.state,
       durationMin: steps.reduce((sum, s) => sum + s.durationMin, 0),
-      steps: steps.map((s) => this.toStepAdmin(s, questions.get(s.id) ?? null)),
+      steps: steps.map((s) =>
+        this.toStepAdmin(s, questions.get(s.id) ?? null, played.get(s.id) ?? null),
+      ),
       courseSteps,
       version: row.version,
     };

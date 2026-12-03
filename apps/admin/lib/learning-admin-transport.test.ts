@@ -147,4 +147,36 @@ describe("learningAdminTransport", () => {
       fieldErrors: [{ path: "exitTest", message: "the rules require an exit test" }],
     });
   });
+  it("024 EARS-42: sets a series part's source under the step's If-Match and reads the expert registry", async () => {
+    const PART = "00000000-0000-4000-8000-000000000002";
+    let stub = stubFetch();
+    await learningAdminTransport.setSeriesPartSource(
+      ID,
+      PART,
+      { provider: "rutube", embedRef: "0123456789abcdef0123456789abcdef", durationSec: 130 },
+      7,
+    );
+    const [url, init] = stub.mock.calls[0]!;
+    expect(url).toBe(`/v1/admin/learning/steps/${ID}/parts/${PART}/source`);
+    expect(init?.method).toBe("PUT");
+    expect(headersOf(init)["if-match"]).toBe('W/"7"');
+    stub = stubFetch(200, {
+      data: [{ id: ID, slug: "krivov", name: "Кривов М. М.", professionalRole: null, status: "published", version: 1, updatedAt: "" }],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    });
+    expect(await learningAdminTransport.experts("Крив")).toEqual([{ id: ID, name: "Кривов М. М." }]);
+    expect(String(stub.mock.calls[0]![0])).toBe(
+      `/v1/admin/experts?status=published&pageSize=20&q=${encodeURIComponent("Крив")}`,
+    );
+    stub = stubFetch(200, { id: ID, name: "Кривов М. М.", photoUrl: "https://cdn.example/a.webp", initials: "КМ", status: "published" });
+    expect(await learningAdminTransport.expert(ID)).toEqual({
+      id: ID,
+      name: "Кривов М. М.",
+      photoUrl: "https://cdn.example/a.webp",
+      initials: "КМ",
+    });
+    expect(String(stub.mock.calls[0]![0])).toBe(`/v1/admin/experts/${ID}`);
+  });
 });

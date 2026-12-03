@@ -1345,7 +1345,9 @@ describe("runE2eStage — the live legs", () => {
           run: (argv, { env }) => {
             const isAdmin = argv.includes("@ds/admin");
             if (isAdmin) admin = true;
-            assert.deepEqual(probe(env), isAdmin ? keys : []);
+            // 024 V-19 (#4517): the doctor learning leg gets the admin's secrets only.
+            const isLearning = argv.includes("--config=playwright.learning-live.config.ts");
+            assert.deepEqual(probe(env), isAdmin ? keys : isLearning ? keys.slice(0, 2) : []);
             return { status: 0 };
           },
           writeFile: () => {},
@@ -1391,7 +1393,7 @@ describe("runE2eStage — the live legs", () => {
     assert.ok(selection);
     assert.equal(
       writes.find(({ file }) => selection === `--test-list=${file}`)?.content,
-      "stage-event-lifecycle.spec.ts\nstage-congress-review.spec.ts\nstage-recording-publish.spec.ts\nstage-feed-post-visibility.spec.ts\n",
+      "stage-event-lifecycle.spec.ts\nstage-congress-review.spec.ts\nstage-recording-publish.spec.ts\nstage-feed-post-visibility.spec.ts\nlearning-series.spec.ts\n",
     );
     assert.ok(!admin.argv.includes("--pass-with-no-tests"));
     assert.equal(
@@ -1420,7 +1422,29 @@ describe("runE2eStage — the live legs", () => {
       env.DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET,
     );
     assert.equal(admin.env.PLAYWRIGHT_NO_COPY_PROMPT, "1");
-    for (const call of calls.filter((call) => call !== admin)) {
+    // 024 V-19 (#4517): the doctor learning leg authors its series as the stage
+    // agent admin on the slot's admin host, so it carries the same staff scope.
+    const learning = calls.find((call) =>
+      call.argv.includes("--config=playwright.learning-live.config.ts"),
+    );
+    assert.ok(learning, "the complete slot run must launch the doctor learning leg");
+    assert.equal(
+      learning.env.E2E_ADMIN_URL,
+      "https://admin-pr-4122.stage.doctor.school",
+    );
+    assert.equal(learning.env.E2E_STAGE_ADMIN_EMAIL, admin.env.E2E_STAGE_ADMIN_EMAIL);
+    assert.equal(
+      learning.env.DS_STAGE_AGENT_ADMIN_PASSWORD,
+      env.DS_STAGE_AGENT_ADMIN_PASSWORD,
+    );
+    assert.equal(
+      learning.env.DS_STAGE_AGENT_ADMIN_TOTP_SECRET,
+      env.DS_STAGE_AGENT_ADMIN_TOTP_SECRET,
+    );
+    assert.equal(learning.env.PLAYWRIGHT_NO_COPY_PROMPT, "1");
+    assert.equal(learning.env.DS_STAGE_AGENT_COMMITTEE_PASSWORD, undefined);
+    assert.equal(learning.env.DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET, undefined);
+    for (const call of calls.filter((call) => call !== admin && call !== learning)) {
       // A set E2E_ADMIN_URL tells the read-only BDD suite it owns an admin
       // origin, so its @editor-write scenarios run and fail (#4157).
       assert.equal(call.env.E2E_ADMIN_URL, undefined);

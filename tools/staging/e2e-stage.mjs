@@ -83,10 +83,6 @@ import {
 } from "./slot-hold.mjs";
 import { boxSpawnArgs, remoteBash, sshCapture } from "../deploy/lib/remote.mjs";
 
-const STAGE_STAFF_SECRET_NAMES = [STAGE_AGENT_ADMIN, STAGE_AGENT_COMMITTEE].flatMap(
-  ({ passwordEnvVar, totpEnvVar }) => [passwordEnvVar, totpEnvVar],
-);
-
 function isStageStaffEnv(name) {
   return /^DS_STAGE_AGENT_(ADMIN|COMMITTEE)_/i.test(name);
 }
@@ -1969,14 +1965,23 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
         E2E_API_URL: env.E2E_API_URL || new URL(healthUrl).origin,
         ...reporting.env,
       };
-      if (tier.host === "admin") {
+      // `staffAdmin`: a non-admin tier whose journey authors its own content as
+      // the stage agent admin on the slot's admin host (024 V-19, #4517) — the
+      // admin's origin and secrets only, never the committee member's.
+      if (tier.host === "admin" || tier.staffAdmin) {
+        const staff =
+          tier.host === "admin"
+            ? [STAGE_AGENT_ADMIN, STAGE_AGENT_COMMITTEE]
+            : [STAGE_AGENT_ADMIN];
         legEnv.E2E_ADMIN_URL = `https://${slotHostnames(slot, baseDomain).admin}`;
         legEnv.E2E_STAGE_ADMIN_EMAIL = STAGE_AGENT_ADMIN.username;
-        legEnv.E2E_STAGE_COMMITTEE_EMAIL = STAGE_AGENT_COMMITTEE.username;
+        if (tier.host === "admin")
+          legEnv.E2E_STAGE_COMMITTEE_EMAIL = STAGE_AGENT_COMMITTEE.username;
         // Playwright's error-time ARIA snapshot is independent of trace and
         // screenshot settings. Keep the MFA form out of published reports.
         legEnv.PLAYWRIGHT_NO_COPY_PROMPT = "1";
-        for (const name of STAGE_STAFF_SECRET_NAMES) legEnv[name] = env[name];
+        for (const { passwordEnvVar, totpEnvVar } of staff)
+          for (const name of [passwordEnvVar, totpEnvVar]) legEnv[name] = env[name];
       }
       const plan = planLiveLeg(tier, { ...env, ...legEnv });
       if (!plan.run) {

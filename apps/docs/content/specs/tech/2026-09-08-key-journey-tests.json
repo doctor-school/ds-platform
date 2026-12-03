@@ -61,6 +61,10 @@
       "status": "FULL",
       "gap": null
     },
+    "D15": {
+      "status": "FULL",
+      "gap": null
+    },
     "A1": {
       "status": "FULL",
       "gap": null
@@ -106,6 +110,10 @@
       "gap": null
     },
     "S5": {
+      "status": "FULL",
+      "gap": null
+    },
+    "S6": {
       "status": "FULL",
       "gap": null
     }
@@ -2331,6 +2339,29 @@
         [
           "023 EARS-6/7 — the «скоро» school and the doctor's interest",
           "EARS-7: a signed-in doctor whose interest write fails sees the alert and keeps the capture"
+        ]
+      ]
+    },
+    {
+      "rows": ["D15"],
+      "leg": "live/doctor/learning",
+      "file": "learning-series-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 V-19 — the interactive series on the doctor storefront",
+          "024 EARS-37…41: intro → choice → a branch left half-way and resumed → «Шаг засчитан» → the other opinion; full screen keeps the frame; a done series replays from the intro"
+        ]
+      ]
+    },
+    {
+      "rows": ["S6"],
+      "leg": "live/admin/event-lifecycle",
+      "file": "learning-series.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 V-20 — a staff member composes an interactive series, is refused publish for an expert without a photo, then publishes it"
         ]
       ]
     }

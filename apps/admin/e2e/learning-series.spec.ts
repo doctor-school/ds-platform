@@ -17,8 +17,20 @@ import { evidenceShot } from "./support/evidence-shot";
  * experts are authored through the admin API — no fixture SQL. Dev-stand-gated
  * like every `apps/admin/e2e` flow spec: run with
  * `--config=playwright.flows.config.ts` against a booted admin + api.
- * `E2E_SHOT_DIR` opts into the captures the PR body cites.
+ * `E2E_SHOT_DIR` opts into the captures the PR body cites. On a slot (S6 of the
+ * key-journey register) the `live/admin/event-lifecycle` leg runs it signed in
+ * as the stage agent admin (`E2E_STAGE_ADMIN_EMAIL`).
  */
+/** A slot run signs in as the stage agent admin; its reports are published. */
+const STAGE_ADMIN = process.env.E2E_STAGE_ADMIN_EMAIL
+  ? {
+      email: process.env.E2E_STAGE_ADMIN_EMAIL,
+      password: process.env.DS_STAGE_AGENT_ADMIN_PASSWORD ?? "",
+      totpSecret: process.env.DS_STAGE_AGENT_ADMIN_TOTP_SECRET ?? "",
+    }
+  : undefined;
+if (STAGE_ADMIN) test.use({ trace: "off", screenshot: "off", video: "off" });
+
 const NARROW = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
 const RUN = Date.now().toString(36);
@@ -162,7 +174,7 @@ test("024 V-20 — a staff member composes an interactive series, is refused pub
   page,
 }) => {
   await page.setViewportSize(WIDE);
-  await signInAsAdmin(page);
+  await signInAsAdmin(page, STAGE_ADMIN);
   await page.goto("/learning");
   const lessonId = await authorLesson(page);
   const withPhoto = await publishedExpert(page, `Кривов${RUN}`, true);

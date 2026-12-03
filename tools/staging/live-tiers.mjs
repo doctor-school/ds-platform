@@ -151,6 +151,8 @@ export const LIVE_TIERS = Object.freeze([
       "e2e/stage-congress-review.spec.ts",
       "e2e/stage-recording-publish.spec.ts",
       "e2e/stage-feed-post-visibility.spec.ts",
+      // 024 V-20 (#4517): staff compose and publish an interactive series (S6).
+      "e2e/learning-series.spec.ts",
     ],
     seededEnv: { E2E_DOCTOR_CONGRESS_SLUG: GOLDEN_SLUGS.doctorCongress },
     gated: [],
@@ -350,6 +352,10 @@ export const LIVE_TIERS = Object.freeze([
     pkg: "@ds/doctor",
     config: "playwright.learning-live.config.ts",
     rootDir: "e2e",
+    // 024 V-19 (#4517): the interactive-series journey authors its course as
+    // the stage agent admin on the slot's admin host, so this doctor leg gets
+    // the admin origin and the staff credentials the admin legs get.
+    staffAdmin: true,
     // #4059: the journey reads the golden course. It registers a FRESH doctor,
     // so the course's progress on a slot is never shared between runs.
     seededEnv: {
@@ -379,6 +385,19 @@ export const LIVE_TIERS = Object.freeze([
         requires: [URL_DOCTOR, ...IDP_MAIL, "E2E_LEARNING_MULTI_COURSE_SLUG"],
       },
       {
+        // 024 V-19 (#4517): the interactive series, authored by the stage agent
+        // admin on the admin host and played by a fresh doctor (D15).
+        file: "e2e/learning-series-live.spec.ts",
+        requires: [
+          URL_DOCTOR,
+          "E2E_ADMIN_URL",
+          ...IDP_MAIL,
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
+        ],
+      },
+      {
         // 023 EARS-5 (#4017): the school screen at the golden volume schools 22 / 62 / 200.
         file: "e2e/school-volume-live.spec.ts",
         requires: [URL_DOCTOR, ...IDP_MAIL, "E2E_LEARNING_VOLUME_SCHOOL_SLUGS"],
@@ -393,7 +412,7 @@ export const LIVE_TIERS = Object.freeze([
         // authored by staff on the admin host and answered on the doctor host.
         file: "e2e/learning-question-formats-live.spec.ts",
         slotReason:
-          "the spec grants staff through the IdP management API, whose service token is kept out of a public repo's Actions env, and a doctor-host leg is given no admin origin",
+          "the spec grants staff through the IdP management API, whose service token is kept out of a public repo's Actions env",
         requires: [
           URL_DOCTOR,
           "E2E_ADMIN_URL",
@@ -406,7 +425,7 @@ export const LIVE_TIERS = Object.freeze([
         // on the admin host and taken on the doctor host.
         file: "e2e/learning-entry-test-live.spec.ts",
         slotReason:
-          "the spec grants staff through the IdP management API, whose service token is kept out of a public repo's Actions env, and a doctor-host leg is given no admin origin",
+          "the spec grants staff through the IdP management API, whose service token is kept out of a public repo's Actions env",
         requires: [
           URL_DOCTOR,
           "E2E_ADMIN_URL",
@@ -419,7 +438,7 @@ export const LIVE_TIERS = Object.freeze([
         // editor on the admin host and read on the doctor host.
         file: "e2e/learning-rule-change-live.spec.ts",
         slotReason:
-          "the spec grants `learning_rules_editor` through the IdP management API, whose service token is kept out of a public repo's Actions env, and a doctor-host leg is given no admin origin",
+          "the spec grants `learning_rules_editor` through the IdP management API, whose service token is kept out of a public repo's Actions env",
         requires: [
           URL_DOCTOR,
           "E2E_ADMIN_URL",

@@ -88,7 +88,12 @@ export class SpecialtyFeedService {
       specialtyReference: null,
     });
     return {
-      items: feed.days.flatMap((day) => day.items).slice(0, FEED_EVENTS_LIMIT),
+      // 004 EARS-21 — a teaser skips a cancelled event; the cap is filled from
+      // the events that run (the full feed one click away keeps it).
+      items: feed.days
+        .flatMap((day) => day.items)
+        .filter((item) => item.state !== "cancelled")
+        .slice(0, FEED_EVENTS_LIMIT),
       allEventsHref: specialtyEventsHref(specialty.code),
     };
   }

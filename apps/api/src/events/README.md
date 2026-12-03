@@ -49,12 +49,14 @@ The webinar event module. It hosts two surfaces over one aggregate:
   setting is off and the reader is not staff — 019 EARS-30 / 020 EARS-24 /
   006 EARS-19), the
   month-range read (`GET /v1/public/events?month=YYYY-MM` →
-  `MonthBroadcastEntry[]`, 004 EARS-15: every `published`/`live`/`ended` event
+  `MonthBroadcastEntry[]`, 004 EARS-15: every `published`/`live`/`ended` event,
+  plus the event cancelled from `published` on its day (004 EARS-21),
   whose start instant falls in the requested month — МСК month boundaries via the
   `mskMonthRange` SSOT helper — **including the month's already-past events**),
   and the per-month counts for the month picker
   (`GET /v1/public/events/month-counts?year=YYYY` → `MonthlyEventCount[12]`,
-  004 EARS-16: 12 rows incl. zero months, counting only publish-visible states,
+  004 EARS-16: 12 rows incl. zero months, counting the month read's events —
+  the listed cancelled one included (004 EARS-21) —
   grouped by МСК month; the 12-row fill `denseMonthlyCounts` in
   `monthly-counts.ts` is shared with the doctor counts read). The listing, the
   month read and the counts take the 014 EARS-12 Academy facets `project`,
@@ -72,7 +74,9 @@ The webinar event module. It hosts two surfaces over one aggregate:
   `PUBLIC_EVENT_STATES` allow-list, not a `draft` denylist), the listing reads the
   `UPCOMING_BROADCAST_STATES` set (`published`/`live` at or after the air-window
   cutoff, ordered nearest air date first; `draft`/`ended`/`hidden` never list;
-  empty → `[]`, EARS-11). 004 owns no
+  empty → `[]`, EARS-11) plus the event cancelled from `published`, kept in its
+  slot (004 EARS-21, `listedStateWhere` in `listed-cancelled.ts`; one cancelled
+  from `draft` never lists). 004 owns no
   write path — it reads the state 007's transitions leave; until the 007 admin
   surface ships end-to-end, the read side is driven against **seeded fixture
   events** (seam → parent #549).
@@ -336,14 +340,16 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   unknown id — and projects the publish-safe
   allow-list `PublicEventPage`, mapping the internal `regalia`/`partnerRef` to
   the public `credentials`/`partners[].label`, omitting `programPdfUrl` when
-  absent), and `listUpcoming()` (004 EARS-7: reads the `published`/`live` events
+  absent), and `listUpcoming()` (004 EARS-7: reads the `published`/`live` events,
+  plus the event cancelled from `published` (004 EARS-21),
   at or after `now − AIR_WINDOW_MS`, nearest air date first, and projects the
   thin `UpcomingBroadcastCard` allow-list — name-only speakers, no
   operator/commercial field), `listMonthBroadcasts()` (004 EARS-15: the month-range read —
-  `published`/`live`/`ended` events inside the МСК month window from
+  `published`/`live`/`ended` events, plus the event cancelled from `published`
+  (004 EARS-21), inside the МСК month window from
   `mskMonthRange`, past events of the month included, projected to the
   `MonthBroadcastEntry` allow-list) and `monthlyEventCounts()` (004 EARS-16: the
-  per-month counts over publish-visible events for the picker year, zero-months
+  per-month counts over the month read's events for the picker year, zero-months
   filled to exactly 12 `MonthlyEventCount` rows). Projects rows to the `@ds/schemas` read models,
   including `validTransitions` from the shared closed transition map.
   `configureStream()` (007 EARS-3: the closed-provider-enum stream config — validates
@@ -369,11 +375,13 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   a single transaction — behind the named transition commands, EARS-4, and the
   generic `:id/transition` guard, 049 EARS-7),
   `findByIdOrSlug()` (resolves the public read by stable slug or id), and
-  `listUpcoming()` (the `published`/`live`-at-or-after-cutoff read ordered nearest
+  `listUpcoming()` (the `published`/`live`-at-or-after-cutoff read, plus the event
+  cancelled from `published` (004 EARS-21), ordered nearest
   first, with speaker rows batched in one query — no N+1), `listMonthBroadcasts()`
-  (the publish-visible read inside a `[start, end)` МСК month window, `starts_at ASC`)
-  and `monthlyCounts()` (the МСК-month-grouped count of publish-visible events
-  inside a year window) over the `events` / `event_experts` tables.
+  (the publish-visible read, plus the event cancelled from `published`, inside a
+  `[start, end)` МСК month window, `starts_at ASC`) and `monthlyCounts()` (the
+  МСК-month-grouped count of the same events inside a year window) over the
+  `events` / `event_experts` tables.
 
 ## Endpoints
 
@@ -394,7 +402,7 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
 | `GET /v1/public/events` (`?upcoming`)          | **public** (no auth)                                    | `UpcomingBroadcastCard[]` (004 EARS-7) — nearest first; empty → `[]`                                                                                                                            |
 | `GET /v1/public/events?timeframe=upcoming      | past`                                                   | **public** (no auth)                                                                                                                                                                            | `PublicEventListingPage` (014 EARS-11) — opaque cursor, both tab counts; past is ended-only newest-first with canonical recording state |
 | `GET /v1/public/events?month=YYYY-MM`          | **public** (no auth)                                    | `MonthBroadcastEntry[]` (004 EARS-15) — МСК month window incl. the month's past events; malformed month → 400; empty → `[]`                                                                     |
-| `GET /v1/public/events/month-counts?year=YYYY` | **public** (no auth)                                    | `MonthlyEventCount[12]` (004 EARS-16) — publish-visible counts per МСК month, zero months included; malformed year → 400                                                                        |
+| `GET /v1/public/events/month-counts?year=YYYY` | **public** (no auth)                                    | `MonthlyEventCount[12]` (004 EARS-16) — publish-visible counts per МСК month (the listed cancelled event included, 004 EARS-21), zero months included; malformed year → 400                     |
 
 ### The admin write precondition (`ETag` / `If-Match`)
 

@@ -1,4 +1,5 @@
 import type { EventParticipationFormat } from "@ds/schemas";
+import { LISTING_COPY } from "./listing-copy";
 
 /**
  * The events feed view's copy — one module for both storefronts (wave-2 entry
@@ -20,6 +21,8 @@ export const FEED_COPY = {
       hybrid: "Гибрид",
     } satisfies Record<EventParticipationFormat, string>,
     live: "В эфире",
+    /** 004 EARS-21 — the cancelled card's badge. */
+    cancelled: LISTING_COPY.cancelled,
     registered: "Вы записаны",
     signUp: "Коллег записались",
     nmo: "НМО",

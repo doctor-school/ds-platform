@@ -24,6 +24,7 @@ import {
   type EventKindRef,
   type EventParticipationFormat,
   MONTH_BROADCAST_STATES,
+  type MonthBroadcastEntryState,
   type PublicEventFacetOption,
   UPCOMING_BROADCAST_STATES,
 } from "@ds/schemas";
@@ -36,6 +37,7 @@ export type DoctorFeedStates =
   readonly (typeof MONTH_BROADCAST_STATES)[number][];
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { eventsOnActiveDirections } from "../events/event-direction-restriction.js";
+import { listedStateWhere } from "../events/listed-cancelled.js";
 import { countEventSignUps } from "../events/event-sign-ups.js";
 import type { EventHorizonReach } from "../events/event-horizon.js";
 import { eventStartsInRange } from "../events/event-horizon-where.js";
@@ -63,7 +65,8 @@ export interface DoctorFeedRow {
   school: string;
   startsAt: Date;
   durationMin: number;
-  state: (typeof MONTH_BROADCAST_STATES)[number];
+  /** The read set's state, or `cancelled` for the listed cancelled slot (004 EARS-21). */
+  state: MonthBroadcastEntryState;
   /** 019 amendment — the event's own attendance mode (`online|offline|hybrid`). */
   participationFormat: EventParticipationFormat;
   /** 012 EARS-28 — the event's kind, read from the dictionary. */
@@ -155,7 +158,9 @@ export class DoctorEventsRepository {
     const where = [
       eq(events.recordStatus, "active"),
       DOCTOR_AUDIENCE,
-      inArray(events.state, [...filters.states]),
+      // 004 EARS-21 — a schedule set (upcoming, month) also keeps the event
+      // cancelled from `published` in its slot; the live and past sets do not.
+      listedStateWhere(filters.states),
     ];
     where.push(...eventStartsInRange(filters));
 

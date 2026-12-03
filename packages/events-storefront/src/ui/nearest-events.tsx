@@ -31,8 +31,10 @@ export const NEAREST_QUERY: Readonly<Record<FeedTense, RawQueryRecord>> = {
  * feed read; when it succeeds with nothing upcoming, the same read in the past
  * tense — the latest ended events, newest first. A failed upcoming read is the
  * block's failure (no fallback on a failure); a failed past read is too, never
- * an empty block. With neither upcoming nor ended events the upcoming read's
- * empty answer stands.
+ * an empty block. A cancelled card (004 EARS-21) is not an upcoming event the
+ * capped block shows — it skips it — so an upcoming read holding only cancelled
+ * cards falls back too. With neither upcoming nor ended events the upcoming
+ * read's answer stands.
  */
 export async function readNearestEvents(
   config: EventsStorefrontHostConfig,
@@ -44,7 +46,12 @@ export async function readNearestEvents(
     request,
   );
   if (!upcoming.ok) return upcoming;
-  if (!feedReadsEmpty(upcoming.value)) {
+  const running = upcoming.value.cards.filter(
+    (card) => card.state !== "cancelled",
+  );
+  if (
+    !feedReadsEmpty({ cards: running, remaining: upcoming.value.remaining })
+  ) {
     return { ok: true, value: { tense: "upcoming", page: upcoming.value } };
   }
   const past = await fetchEventsFeed(config, NEAREST_QUERY.past, request);

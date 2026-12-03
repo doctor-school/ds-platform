@@ -81,11 +81,12 @@ export class StatisticsRepository {
   }
 
   /**
-   * Events over the trailing year: present rows that have left `draft` and
-   * whose scheduled instant falls inside the window up to now.
+   * Events over the trailing year: present rows that are neither `draft` nor
+   * `cancelled` and whose scheduled instant falls inside the window up to now.
    *
-   * A draft is not an event that happened; a future date has not happened yet.
-   * Both would inflate a figure a doctor reads as track record.
+   * A draft or a cancelled event (004 EARS-21) is not an event that happened; a
+   * future date has not happened yet. Each would inflate a figure a doctor
+   * reads as track record.
    *
    * 012 EARS-29 (#2509): a doctor-storefront figure counts only events whose
    * audience is `doctors` — an Academy (`experts`) event is not on this
@@ -99,6 +100,9 @@ export class StatisticsRepository {
         and(
           eq(events.recordStatus, "active"),
           ne(events.state, "draft"),
+          // 004 EARS-21 — a cancelled event did not take place, whatever state
+          // it was cancelled from.
+          ne(events.state, "cancelled"),
           eq(events.audience, "doctors"),
           gte(events.startsAt, EVENTS_WINDOW),
           lte(events.startsAt, sql`now()`),

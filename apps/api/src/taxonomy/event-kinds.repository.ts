@@ -230,6 +230,7 @@ export class EventKindsRepository {
         title: events.title,
         slug: events.slug,
         state: events.state,
+        cancelledFrom: events.cancelledFrom,
         recordStatus: events.recordStatus,
       })
       .from(events)
@@ -240,8 +241,12 @@ export class EventKindsRepository {
       version: row.version,
       title: row.title,
       slug: row.slug,
+      // 004 EARS-21 — an event cancelled from `published` keeps its public
+      // listing slot, so a kind incident reports it as visible.
       publiclyVisible:
-        row.recordStatus === "active" && PUBLIC_STATES.has(row.state),
+        row.recordStatus === "active" &&
+        (PUBLIC_STATES.has(row.state) ||
+          (row.state === "cancelled" && row.cancelledFrom === "published")),
       eligibility: `${row.recordStatus}:${row.state}`,
     }));
   }

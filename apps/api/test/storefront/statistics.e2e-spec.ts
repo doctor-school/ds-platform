@@ -10,7 +10,11 @@ import {
   ScaleStatisticsSchema,
   SpecialtyBookSchema,
 } from "@ds/schemas";
+import { randomUUID } from "node:crypto";
+import type pg from "pg";
 import { AppModule } from "../../src/app.module.js";
+import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
+import { eventClassificationSql } from "../setup/event-classification.js";
 import { StatisticsService } from "../../src/storefront/statistics.service.js";
 
 // 017 EARS-2 / LD-3 (#1480) — the scale statistics over the REAL stack:
@@ -182,6 +186,44 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(new Date(refreshed.computedAt).getTime()).toBeGreaterThanOrEqual(
         new Date(first.computedAt).getTime(),
       );
+    });
+
+    it("004 EARS-21: the «событий за год» counter counts no cancelled event — neither one cancelled from `published` nor one cancelled from `draft` (004 EARS-21)", async () => {
+      const pool = app.get<pg.Pool>(DRIZZLE_POOL);
+      const statistics = app.get(StatisticsService);
+      const eventsPerYear = async () => {
+        await statistics.refresh();
+        return ScaleStatisticsSchema.parse((await readStatistics()).body)
+          .eventsPerYear;
+      };
+      const ids = [randomUUID(), randomUUID(), randomUUID()];
+      const startsAt = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+      try {
+        const before = await eventsPerYear();
+        // Three doctor-audience events whose start is inside the window and
+        // has passed; the first one took place and moves the counter.
+        for (const id of ids) {
+          await pool.query(
+            `INSERT INTO events (id, slug, title, school, starts_at, duration_min, state, kind_id, audience)
+             VALUES ($1, $2, 'Счётчик 4435', 'Школа 4435', $3, 60, 'ended', ${eventClassificationSql("doctors")})`,
+            [id, `stat-4435-${id.slice(0, 8)}`, startsAt.toISOString()],
+          );
+        }
+        await pool.query(
+          "UPDATE events SET state = 'cancelled', cancelled_from = 'published', cancellation_reason = 'speaker' WHERE id = $1",
+          [ids[1]],
+        );
+        await pool.query(
+          "UPDATE events SET state = 'cancelled', cancelled_from = 'draft', cancellation_reason = 'other' WHERE id = $1",
+          [ids[2]],
+        );
+        expect(await eventsPerYear()).toBe((before ?? 0) + 1);
+      } finally {
+        await pool.query("DELETE FROM events WHERE id = ANY($1::uuid[])", [
+          ids,
+        ]);
+        await statistics.refresh();
+      }
     });
 
     it("EARS-2.6: exposes no write path — a counter cannot be typed in", async () => {

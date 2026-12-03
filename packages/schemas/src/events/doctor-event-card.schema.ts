@@ -33,6 +33,8 @@ export const DoctorEventCardStateSchema = z.enum([
   "soldOut",
   "live",
   "recorded",
+  /** 004 EARS-21 (#4435) — an event cancelled from `published`, kept in its slot marked «Отменено». */
+  "cancelled",
 ]);
 export type DoctorEventCardState = z.infer<typeof DoctorEventCardStateSchema>;
 

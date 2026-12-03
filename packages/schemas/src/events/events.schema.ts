@@ -999,6 +999,27 @@ export type UpcomingBroadcastState = z.infer<
 >;
 
 /**
+ * 004 EARS-21 (#4435) — the state a LISTED cancelled event carries. An event
+ * cancelled from `published` keeps its slot on the date-ordered public lists
+ * (the «Будущие» feed, the month grid, the project and direction lists), marked
+ * «Отменено»; one cancelled from `draft` is on none. The selection is the SQL
+ * fragment `LISTED_CANCELLED` of `apps/api/src/events/` — the read sets
+ * ({@link UPCOMING_BROADCAST_STATES}, {@link MONTH_BROADCAST_STATES}) are NOT
+ * widened, because a bare `cancelled` would also admit a draft-cancelled event.
+ * Only the projections' `state` gains the value.
+ */
+export const LISTED_CANCELLED_STATE = "cancelled" as const;
+
+/** The upcoming card's `state`: the read set plus the listed cancelled slot (EARS-21). */
+export const UpcomingBroadcastCardStateSchema = z.enum([
+  ...UPCOMING_BROADCAST_STATES,
+  LISTED_CANCELLED_STATE,
+]);
+export type UpcomingBroadcastCardState = z.infer<
+  typeof UpcomingBroadcastCardStateSchema
+>;
+
+/**
  * 014 EARS-26 (#1741) — the states a broadcast is read under «Прошедшие»: the
  * platform machine's terminal-but-visible `ended` AND the legacy machine's
  * `in_archive`.
@@ -1055,7 +1076,7 @@ export const UpcomingBroadcastCardSchema = z.object({
   startsAt: z.iso.datetime({ offset: true }),
   specialties: z.array(z.string()),
   speakers: z.array(UpcomingBroadcastSpeakerSchema),
-  state: UpcomingBroadcastStateSchema,
+  state: UpcomingBroadcastCardStateSchema,
   /**
    * Wave-2 entry gate §4.3 D3 — the event's 012 kind (`{ id, slug, title }`)
    * and its attendance mode, the two card labels (019 «Amendment —
@@ -1112,6 +1133,15 @@ export const MONTH_BROADCAST_STATES = [
 export const MonthBroadcastStateSchema = z.enum(MONTH_BROADCAST_STATES);
 export type MonthBroadcastState = z.infer<typeof MonthBroadcastStateSchema>;
 
+/** The month entry's `state`: the read set plus the listed cancelled slot (EARS-21). */
+export const MonthBroadcastEntryStateSchema = z.enum([
+  ...MONTH_BROADCAST_STATES,
+  LISTED_CANCELLED_STATE,
+]);
+export type MonthBroadcastEntryState = z.infer<
+  typeof MonthBroadcastEntryStateSchema
+>;
+
 /**
  * `MonthBroadcastEntry` — the month-grid projection returned by
  * `GET /v1/public/events?month=YYYY-MM` (004 design §3, EARS-15). A THIN
@@ -1134,7 +1164,7 @@ export const MonthBroadcastEntrySchema = z.object({
   title: z.string(),
   school: z.string(),
   startsAt: z.iso.datetime({ offset: true }),
-  state: MonthBroadcastStateSchema,
+  state: MonthBroadcastEntryStateSchema,
   /** Picks the pill's time zone like the feed card: offline = МСК, else the viewer's (004). */
   participationFormat: EventParticipationFormatSchema,
 });
@@ -1148,8 +1178,9 @@ export type MonthBroadcastList = z.infer<typeof MonthBroadcastListSchema>;
  * `MonthlyEventCount` — one row of the month-picker projection returned by
  * `GET /v1/public/events/month-counts?year=YYYY` (004 design §3, EARS-16).
  * `month` is the 1-based calendar month (1..12); `count` is the number of
- * publish-visible (`published`/`live`/`ended`) events whose start instant (МСК)
- * falls in that month. Months with no events carry `count: 0` — the response is
+ * publish-visible (`published`/`live`/`ended`) events, plus the event cancelled
+ * from `published` (004 EARS-21), whose start instant (МСК) falls in that
+ * month. Months with no events carry `count: 0` — the response is
  * always exactly 12 rows ({@link MonthlyEventCountsSchema}), so the picker never
  * has to fill gaps.
  */

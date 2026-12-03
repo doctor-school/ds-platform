@@ -18,7 +18,7 @@ import {
   isPubliclyReachable,
   type LegacyBroadcastCreateBody,
   type MonthBroadcastEntry,
-  type MonthBroadcastState,
+  type MonthBroadcastEntryState,
   type AcademyEventFacets,
   type MonthlyEventCount,
   type PastBroadcastCard,
@@ -33,7 +33,7 @@ import {
   type PublicEventState,
   slugifyTaxonomyTitle,
   type UpcomingBroadcastCard,
-  type UpcomingBroadcastState,
+  type UpcomingBroadcastCardState,
   type UpdateEventRequest,
   validTransitions,
 } from "@ds/schemas";
@@ -1620,8 +1620,9 @@ export class EventsService {
 
   /**
    * 004 EARS-7 — the upcoming-broadcasts listing. Returns the thin
-   * {@link UpcomingBroadcastCard} projection for every `published`/`live` event
-   * at or after the air-window cutoff (`now − {@link AIR_WINDOW_MS}`), ordered
+   * {@link UpcomingBroadcastCard} projection for every `published`/`live` event,
+   * plus the event cancelled from `published` (004 EARS-21), at or after the
+   * air-window cutoff (`now − {@link AIR_WINDOW_MS}`), ordered
    * nearest air date first. An empty result is a valid `[]` (the portal renders
    * the empty-state, EARS-11). `now` is injectable for deterministic tests.
    */
@@ -1848,7 +1849,8 @@ export class EventsService {
   /**
    * 004 EARS-15 — the month-range read. Returns the thin
    * {@link MonthBroadcastEntry} projection for every publish-visible
-   * (`published`/`live`/`ended`) event whose start instant falls in the requested
+   * (`published`/`live`/`ended`) event, plus the event cancelled from `published`
+   * (004 EARS-21), whose start instant falls in the requested
    * МСК month, ordered nearest air date first — the month's already-past `ended`
    * events INCLUDED by design (§3). The МСК month boundaries are the single SSOT
    * {@link mskMonthRange} half-open `[start, end)` range; the caller (controller)
@@ -1866,8 +1868,9 @@ export class EventsService {
 
   /**
    * 004 EARS-16 — the month-picker counts. Returns exactly 12 rows
-   * `{ month, count }` for the requested year, counting only publish-visible
-   * (`published`/`live`/`ended`) events grouped by МСК calendar month. The repo
+   * `{ month, count }` for the requested year, counting the publish-visible
+   * (`published`/`live`/`ended`) events and the event cancelled from `published`
+   * (004 EARS-21) grouped by МСК calendar month. The repo
    * returns only the months that have events; the zero months are filled here so
    * the picker always receives a dense 12-row response. The caller (controller)
    * has already validated the `YYYY` shape (a malformed year is a 400).
@@ -1890,9 +1893,10 @@ export class EventsService {
       school: e.school,
       startsAt: e.startsAt.toISOString(),
       participationFormat: e.participationFormat,
-      // The repo filters to published/live/ended, so the residual is the month
-      // entry subset (draft/hidden have no month projection — EARS-15).
-      state: e.state as MonthBroadcastState,
+      // The repo filters to published/live/ended and the event cancelled from
+      // `published` (EARS-21), so the residual is the month entry subset
+      // (draft/hidden have no month projection — EARS-15).
+      state: e.state as MonthBroadcastEntryState,
     };
   }
 
@@ -1915,8 +1919,9 @@ export class EventsService {
       // membership are the merged resolver's (012 EARS-8); only the projection
       // is thinner.
       speakers: merged.map((s) => ({ name: s.name })),
-      // The repo filters to published/live, so the residual is the card subset.
-      state: e.state as UpcomingBroadcastState,
+      // The repo filters to published/live and the event cancelled from
+      // `published` (EARS-21), so the residual is the card subset.
+      state: e.state as UpcomingBroadcastCardState,
       // Wave-2 gate D3 — the event's own kind and attendance mode.
       kind: { id: kind.id, slug: kind.slug, title: kind.title },
       format: e.participationFormat,

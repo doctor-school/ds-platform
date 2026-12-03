@@ -3393,7 +3393,8 @@
                           "registered",
                           "soldOut",
                           "live",
-                          "recorded"
+                          "recorded",
+                          "cancelled"
                         ],
                         "type": "string"
                       },
@@ -3649,7 +3650,13 @@
                   "type": "string"
                 },
                 "state": {
-                  "enum": ["published", "live", "ended", "in_archive"],
+                  "enum": [
+                    "published",
+                    "live",
+                    "ended",
+                    "in_archive",
+                    "cancelled"
+                  ],
                   "type": "string"
                 },
                 "title": {
@@ -4730,7 +4737,8 @@
                     "registered",
                     "soldOut",
                     "live",
-                    "recorded"
+                    "recorded",
+                    "cancelled"
                   ],
                   "type": "string"
                 },
@@ -11123,7 +11131,7 @@
               "type": "string"
             },
             "state": {
-              "enum": ["published", "live", "ended", "in_archive"],
+              "enum": ["published", "live", "ended", "in_archive", "cancelled"],
               "type": "string"
             },
             "title": {
@@ -12135,7 +12143,7 @@
                       "type": "string"
                     },
                     "state": {
-                      "enum": ["published", "live"],
+                      "enum": ["published", "live", "cancelled"],
                       "type": "string"
                     },
                     "title": {
@@ -13542,7 +13550,7 @@
               "type": "string"
             },
             "state": {
-              "enum": ["published", "live"],
+              "enum": ["published", "live", "cancelled"],
               "type": "string"
             },
             "title": {

@@ -14,8 +14,8 @@
     <span style="position:absolute;bottom:8px;right:10px;font-size:9.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:{{ photoNote }}">фото</span>
   </div>
   <div style="padding:16px 18px 20px;display:flex;flex-direction:column;gap:8px;flex:1;min-width:0">
-    <div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{ accent }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ role }}">{{ role }}</div>
     <div lang="ru" style="font-size:18px;font-weight:800;letter-spacing:-.02em;color:{{ ink }};line-height:1.25;overflow-wrap:break-word;hyphens:auto;text-wrap:balance">{{ fullName }}</div>
+    <div title="{{ role }}" style="font-size:14px;line-height:1.45;color:{{ ink }};display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;text-wrap:pretty">{{ role }}</div>
     <sc-if value="{{ hasCred }}" hint-placeholder-val="{{ true }}">
       <div title="{{ credentials }}" style="font-size:13px;line-height:1.5;color:{{ inkMuted }};display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">{{ credentials }}</div>
     </sc-if>

@@ -4574,7 +4574,7 @@ export interface components {
                     speaker: string;
                     startsAt: string;
                     /** @enum {string} */
-                    state: "normal" | "registered" | "soldOut" | "live" | "recorded";
+                    state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
                     title: string;
                 }[];
                 label: string;
@@ -4627,7 +4627,7 @@ export interface components {
                 /** Format: date-time */
                 startsAt: string;
                 /** @enum {string} */
-                state: "published" | "live" | "ended" | "in_archive";
+                state: "published" | "live" | "ended" | "in_archive" | "cancelled";
                 title: string;
             }[];
             month: string;
@@ -4835,7 +4835,7 @@ export interface components {
                 speaker: string;
                 startsAt: string;
                 /** @enum {string} */
-                state: "normal" | "registered" | "soldOut" | "live" | "recorded";
+                state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
                 title: string;
             }[];
         };
@@ -6278,7 +6278,7 @@ export interface components {
             /** Format: date-time */
             startsAt: string;
             /** @enum {string} */
-            state: "published" | "live" | "ended" | "in_archive";
+            state: "published" | "live" | "ended" | "in_archive" | "cancelled";
             title: string;
         }[];
         MonthlyEventCountsDto: {
@@ -6514,7 +6514,7 @@ export interface components {
                 /** Format: date-time */
                 startsAt: string;
                 /** @enum {string} */
-                state: "published" | "live";
+                state: "published" | "live" | "cancelled";
                 title: string;
             } | {
                 /** @enum {string} */
@@ -6844,7 +6844,7 @@ export interface components {
             /** Format: date-time */
             startsAt: string;
             /** @enum {string} */
-            state: "published" | "live";
+            state: "published" | "live" | "cancelled";
             title: string;
         }[];
         UpdateExpertRequestDto: {

@@ -223,6 +223,27 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(ids).not.toContain(unreachableId);
     });
 
+    it("004 EARS-21: the nearest-events block skips an event cancelled from `published` and fills its cap from the events that run (004 EARS-21)", async () => {
+      await pool.query(
+        "UPDATE events SET state = 'cancelled', cancelled_from = 'published', cancellation_reason = 'speaker' WHERE id = $1",
+        [hiddenCountId],
+      );
+      try {
+        const { block } = await readBlock();
+        expect(block.items.map((item) => item.id)).toEqual([
+          shownCountId,
+          offlineId,
+          fourthId,
+        ]);
+        expect(block.items).toHaveLength(FEED_EVENTS_LIMIT);
+      } finally {
+        await pool.query(
+          "UPDATE events SET state = 'published', cancelled_from = NULL, cancellation_reason = NULL WHERE id = $1",
+          [hiddenCountId],
+        );
+      }
+    });
+
     it("EARS-4: an event of an adjacent area only is absent from the nearest events — adjacent areas are their own block (F-018-3), never mixed into this one", async () => {
       const { block } = await readBlock();
       expect(block.items.map((item) => item.id)).not.toContain(adjacentOnlyId);

@@ -320,14 +320,14 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       When a guest and a signed-in doctor read its public page projection
       Then both receive the same body with the public text and no reason category, left state or operator field
 
-    @EARS-21 @rule @edge
+    @EARS-21 @rule @edge @proof:api
     Scenario: A cancelled event whose date has passed is not listed with the events that took place
       Given a published event cancelled before its start, whose start is now in the past
       When the visitor opens the «Прошедшие» tense
       Then the event is not listed there
       And the month view of its month still shows it marked «Отменено»
 
-    @EARS-21 @rule @edge
+    @EARS-21 @rule @edge @proof:api
     Scenario: A cancelled event keeps its slot on the doctor feed, the project and direction lists and the facet counts
       Given a published upcoming doctor-audience event of one kind, linked to a project and a direction, that an operator has cancelled
       When a visitor reads the doctor storefront's «Будущие» feed, its month grid and its kind facet
@@ -335,14 +335,14 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       When a visitor reads the project's event list and the direction's event list
       Then each lists the event in its date slot marked «Отменено»
 
-    @EARS-21 @rule @edge
+    @EARS-21 @rule @edge @proof:api @proof:unit
     Scenario: The nearest-events teasers skip a cancelled event and fill their cap from the others
       Given four published upcoming events, the nearest of which an operator has cancelled
       When a visitor opens the Academy home, the doctor home and the specialty feed
       Then each «Ближайшие эфиры» or nearest-events block shows the three nearest events that are not cancelled
       And none of those blocks shows the cancelled event
 
-    @EARS-21 @rule @edge
+    @EARS-21 @rule @edge @proof:api
     Scenario: The doctor home's events-per-year counter counts no cancelled event
       Given two doctor-audience events whose start is inside the counter's window and has passed, one cancelled from published and one cancelled from draft
       When a visitor opens the doctor home

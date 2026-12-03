@@ -154,6 +154,43 @@ describe("the feed block with a cap (017 EARS-9, #1485)", () => {
     expect(more).toHaveAttribute("href", "/events");
   });
 
+  it("004 EARS-21: a capped block skips the cancelled card and fills its cap from the events that run, while the uncapped feed keeps it in its slot marked «Отменено» (004)", async () => {
+    const withCancelled: EventsFeedPage = {
+      ...PAGE,
+      cards: PAGE.cards.map((c, i) =>
+        i === 0 ? { ...c, state: "cancelled" as const } : c,
+      ),
+    };
+    const section = async (limit?: number) =>
+      FeedSection({
+        config: DOCTOR,
+        query: {},
+        feed: Promise.resolve({ ok: true as const, value: withCancelled }),
+        mine: Promise.resolve({ ok: true as const, value: null }),
+        specialties: NONE,
+        kinds: NONE,
+        request: REQUEST,
+        retry: hostAction(),
+        ...(limit === undefined ? {} : { limit }),
+      });
+    const capped = render(<>{await section(3)}</>);
+    expect(shownTitles()).toEqual(["Разбор 2", "Разбор 3", "Разбор 4"]);
+    expect(screen.queryByText("Отменено")).toBeNull();
+    capped.unmount();
+
+    render(<>{await section()}</>);
+    expect(shownTitles()[0]).toBe("Разбор 1");
+    const feed = screen.getByTestId("events-feed");
+    const marked = feed.querySelector("[data-webinar-card][data-cancelled]");
+    expect(marked).not.toBeNull();
+    expect(within(marked as HTMLElement).getByRole("status")).toHaveTextContent(
+      "Отменено",
+    );
+    expect(
+      within(marked as HTMLElement).getByRole("link", { name: "Разбор 1" }),
+    ).toHaveAttribute("href", "/events/e-1");
+  });
+
   it("017 EARS-9: without a cap the same read renders every card and the forward «Показать ещё» (019 EARS-3)", async () => {
     render(
       <>

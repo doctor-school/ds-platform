@@ -38,7 +38,9 @@ export const adaptPublicEventListing: EventsStorefrontAdapter = (
         ? "past"
         : card.state === "live"
           ? "live"
-          : "upcoming",
+          : card.state === "cancelled"
+            ? "cancelled"
+            : "upcoming",
     signUpCount: card.signUpCount,
     recording: "recording" in card ? card.recording : null,
   }));
@@ -77,6 +79,7 @@ export const adaptPublicEventListing: EventsStorefrontAdapter = (
 function doctorState(card: DoctorEventCard): EventsFeedCard["state"] {
   if (card.state === "live") return "live";
   if (card.state === "recorded") return "past";
+  if (card.state === "cancelled") return "cancelled";
   return "upcoming";
 }
 

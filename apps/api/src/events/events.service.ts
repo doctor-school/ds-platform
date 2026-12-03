@@ -18,7 +18,7 @@ import {
   isPubliclyReachable,
   type LegacyBroadcastCreateBody,
   type MonthBroadcastEntry,
-  type MonthBroadcastState,
+  type MonthBroadcastEntryState,
   type AcademyEventFacets,
   type MonthlyEventCount,
   type PastBroadcastCard,
@@ -33,7 +33,7 @@ import {
   type PublicEventState,
   slugifyTaxonomyTitle,
   type UpcomingBroadcastCard,
-  type UpcomingBroadcastState,
+  type UpcomingBroadcastCardState,
   type UpdateEventRequest,
   validTransitions,
 } from "@ds/schemas";
@@ -1890,9 +1890,10 @@ export class EventsService {
       school: e.school,
       startsAt: e.startsAt.toISOString(),
       participationFormat: e.participationFormat,
-      // The repo filters to published/live/ended, so the residual is the month
-      // entry subset (draft/hidden have no month projection — EARS-15).
-      state: e.state as MonthBroadcastState,
+      // The repo filters to published/live/ended and the event cancelled from
+      // `published` (EARS-21), so the residual is the month entry subset
+      // (draft/hidden have no month projection — EARS-15).
+      state: e.state as MonthBroadcastEntryState,
     };
   }
 
@@ -1915,8 +1916,9 @@ export class EventsService {
       // membership are the merged resolver's (012 EARS-8); only the projection
       // is thinner.
       speakers: merged.map((s) => ({ name: s.name })),
-      // The repo filters to published/live, so the residual is the card subset.
-      state: e.state as UpcomingBroadcastState,
+      // The repo filters to published/live and the event cancelled from
+      // `published` (EARS-21), so the residual is the card subset.
+      state: e.state as UpcomingBroadcastCardState,
       // Wave-2 gate D3 — the event's own kind and attendance mode.
       kind: { id: kind.id, slug: kind.slug, title: kind.title },
       format: e.participationFormat,

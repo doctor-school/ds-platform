@@ -99,6 +99,9 @@ export class StatisticsRepository {
         and(
           eq(events.recordStatus, "active"),
           ne(events.state, "draft"),
+          // 004 EARS-21 — a cancelled event did not take place, whatever state
+          // it was cancelled from.
+          ne(events.state, "cancelled"),
           eq(events.audience, "doctors"),
           gte(events.startsAt, EVENTS_WINDOW),
           lte(events.startsAt, sql`now()`),

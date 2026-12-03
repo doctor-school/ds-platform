@@ -27,6 +27,8 @@ export const LISTING_COPY = {
   cardTz: "МСК",
   cardDate: (date: string, weekday: string) => `${date} · ${weekday}`,
   live: "В эфире",
+  /** 004 EARS-21 — the mark of an event cancelled after it was announced (card badge, month pill, agenda row). */
+  cancelled: "Отменено",
   tabs: { upcoming: "Расписание", past: "Архив записей" },
   recordingCta: "Смотреть запись ↗",
   recording: {
@@ -70,6 +72,10 @@ export const LISTING_COPY = {
     pickerPast: "архив",
     pickerEmpty: (noun: PluralNoun) => `нет ${noun.many}`,
     moreLink: (count: number) => `+${count} ещё`,
+    /** 004 EARS-21 — a pill or agenda row of a cancelled event: «Отменено · title». */
+    cancelledTitle: (title: string) => `Отменено · ${title}`,
+    /** 004 EARS-21 — the day cell's accessible-name tail for its cancelled events. */
+    dayCancelledLabel: (count: number) => `отменено: ${count}`,
     nextMonthLink: (month: string) => `${month} →`,
     prevMonthLink: (month: string) => `← ${month}`,
     prevMonth: "Предыдущий месяц",

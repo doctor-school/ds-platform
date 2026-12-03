@@ -124,6 +124,71 @@ describe("WebinarCard — live variant (EARS-9)", () => {
   });
 });
 
+describe("020 EARS-31 / 004 EARS-21 WebinarCard — cancelled mark (canvas unit-event-card-cancel)", () => {
+  it("EARS-31: a cancelled card carries the badge inside the time plate, the struck time and the muted card together", () => {
+    const { container } = render(
+      <WebinarCard {...BASE} cancelled cancelledLabel="Отменено" />,
+    );
+    const card = container.firstElementChild as HTMLElement;
+    expect(card).toHaveAttribute("data-cancelled");
+    // One badge, inside the time plate on every width — never a sticker
+    // poking above the card edge (the owner-flagged clipping defect).
+    const badges = screen.getAllByText("Отменено");
+    expect(badges).toHaveLength(1);
+    const plate = card.querySelector("[data-time-plate]") as HTMLElement;
+    expect(plate.contains(badges[0]!)).toBe(true);
+    expect(badges[0]!.className).not.toMatch(/layout:hidden|-top-/);
+    expect(badges[0]!.className).toContain("bg-foreground");
+    expect(badges[0]!.className).toContain("text-background");
+    // Struck time.
+    expect(screen.getByText("19:00").className).toContain("line-through");
+    // Muted card: the past plate and a muted title.
+    expect(plate.className).toContain("bg-muted");
+    expect(
+      screen.getByRole("link", { name: BASE.title }).className,
+    ).toContain("text-muted-foreground");
+  });
+
+  it("EARS-31: a cancelled card renders no live signal, CTA, sign-up proof, registered marker, cost or seats", () => {
+    render(
+      <WebinarCard
+        {...BASE}
+        cancelled
+        cancelledLabel="Отменено"
+        live
+        liveLabel="В эфире"
+        ctaHref="/webinars/ahilles-plastika/room"
+        ctaLabel="Войти в эфир"
+        signUpCount={12}
+        signUpLabel="записались"
+        registered
+        registeredLabel="Вы записаны"
+        pulCost={5}
+        pulCostLabel="5 Pul"
+        seatsLeft={3}
+        seatsLeftLabel="3 места"
+      />,
+    );
+    for (const text of [
+      "В эфире",
+      "Войти в эфир",
+      "Вы записаны",
+      "5 Pul",
+      "3 места",
+    ]) {
+      expect(screen.queryByText(text)).toBeNull();
+    }
+    expect(screen.queryByText(/записались/)).toBeNull();
+    // The title stays the one link, to the cancelled page.
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("EARS-31: the cancelled mark never renders without its catalog label (no hardcoded copy)", () => {
+    const { container } = render(<WebinarCard {...BASE} cancelled />);
+    expect(container.querySelector("[data-cancelled-badge]")).toBeNull();
+  });
+});
+
 describe("014 EARS-11 WebinarCard — archive variant", () => {
   it("EARS-11: the past canvas variant is muted and exposes an explicit recording CTA", () => {
     const { container } = render(

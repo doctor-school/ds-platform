@@ -50,6 +50,7 @@ import {
 } from "drizzle-orm";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { eventsOnActiveDirections } from "./event-direction-restriction.js";
+import { listedStateWhere } from "./listed-cancelled.js";
 import { countEventSignUps, partitionEventSignUps } from "./event-sign-ups.js";
 import { countEventViewers } from "./event-viewers.js";
 import { eventStartsInRange } from "./event-horizon-where.js";
@@ -232,9 +233,11 @@ function listingWhere(
     ...facets,
     ACTIVE_EVENT,
     ACADEMY_AUDIENCE,
+    // 004 EARS-21 — «Будущие» also keeps an event cancelled from `published` in
+    // its slot ({@link listedStateWhere}); «Прошедшие» never lists it.
     timeframe === "upcoming"
-      ? inArray(events.state, [...UPCOMING_BROADCAST_STATES])
-      : inArray(events.state, [...PAST_BROADCAST_STATES]),
+      ? listedStateWhere(UPCOMING_BROADCAST_STATES)
+      : listedStateWhere(PAST_BROADCAST_STATES),
   ];
   if (cutoff !== null) where.push(gte(events.startsAt, cutoff));
   if (window !== undefined) where.push(...eventStartsInRange(window));
@@ -1039,7 +1042,8 @@ export class EventsRepository {
           ACTIVE_EVENT,
           ACADEMY_AUDIENCE,
           ...this.facetWhere(facets),
-          inArray(events.state, [...MONTH_BROADCAST_STATES]),
+          // 004 EARS-21 — plus the event cancelled from `published`, on its day.
+          listedStateWhere(MONTH_BROADCAST_STATES),
           gte(events.startsAt, start),
           lt(events.startsAt, end),
         ),
@@ -1070,7 +1074,8 @@ export class EventsRepository {
           ACTIVE_EVENT,
           ACADEMY_AUDIENCE,
           ...this.facetWhere(facets),
-          inArray(events.state, [...MONTH_BROADCAST_STATES]),
+          // 004 EARS-21 — plus the event cancelled from `published`, on its day.
+          listedStateWhere(MONTH_BROADCAST_STATES),
           gte(events.startsAt, start),
           lt(events.startsAt, end),
         ),

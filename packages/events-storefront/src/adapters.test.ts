@@ -41,6 +41,12 @@ describe("adaptPublicEventListing — the Academy read onto the one feed model",
             slug: "a-2",
             state: "live",
           },
+          {
+            ...base,
+            id: "33333333-3333-4333-8333-333333333333",
+            slug: "a-3",
+            state: "cancelled",
+          },
         ],
         counts: { upcoming: 30, past: 4, upcomingSchools: 3, pastSchools: 2 },
         pagination: { nextCursor: null, hasMore: true },
@@ -56,7 +62,12 @@ describe("adaptPublicEventListing — the Academy read onto the one feed model",
       },
       { tense: "upcoming" },
     );
-    expect(page.cards.map((c) => c.state)).toEqual(["upcoming", "live"]);
+    // 004 EARS-21 — a cancelled card keeps its slot as the `cancelled` card.
+    expect(page.cards.map((c) => c.state)).toEqual([
+      "upcoming",
+      "live",
+      "cancelled",
+    ]);
     expect(page.cards[0]).toMatchObject({
       kindTitle: "Вебинар",
       format: "online",
@@ -250,7 +261,12 @@ describe("adaptDoctorEventsFeed — the doctor read onto the one feed model", ()
           {
             day: "2026-10-20",
             label: "20 октября",
-            items: [card, { ...card, id: "d-2", slug: "d-2", state: "live" }],
+            items: [
+              card,
+              { ...card, id: "d-2", slug: "d-2", state: "live" },
+              // 004 EARS-21 — the doctor read's cancelled card.
+              { ...card, id: "d-3", slug: "d-3", state: "cancelled" },
+            ],
           },
         ],
         totalCount: 2,
@@ -267,7 +283,11 @@ describe("adaptDoctorEventsFeed — the doctor read onto the one feed model", ()
       },
       { tense: "upcoming" },
     );
-    expect(page.cards.map((c) => c.state)).toEqual(["upcoming", "live"]);
+    expect(page.cards.map((c) => c.state)).toEqual([
+      "upcoming",
+      "live",
+      "cancelled",
+    ]);
     expect(page.cards[0]).toMatchObject({
       school: "Проект",
       speakers: ["Петров П. П."],

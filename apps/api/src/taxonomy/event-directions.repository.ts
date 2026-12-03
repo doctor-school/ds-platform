@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull, or, sql } from "drizzle-orm";
 // #1483 (ADR-0016 §5) renamed the `topics` book to `directions`; #1645
 // completed the rename through this vertical, so the join, its column and its
 // public route all speak `direction` and no bridge alias survives at the
@@ -16,6 +16,7 @@ import {
   type PublicEventRow,
 } from "./public-event-cursor.js";
 import { PUBLIC_EVENT_STATES } from "./event-projects.repository.js";
+import { listedStateWhere } from "../events/listed-cancelled.js";
 
 // 012 EARS-11 (#1293) — Drizzle data access for the `event_directions` join. Same
 // posture as the sibling `event_projects` repository: every mutating path opens
@@ -439,7 +440,8 @@ export class EventDirectionsRepository {
       eq(eventDirections.directionId, directionId),
       eq(eventDirections.status, "active"),
       eq(events.recordStatus, "active"),
-      inArray(events.state, [...PUBLIC_EVENT_STATES]),
+      // 004 EARS-21 — the event cancelled from `published` keeps its date slot.
+      listedStateWhere(PUBLIC_EVENT_STATES),
     ];
     if (after) {
       filters.push(afterEventCursor(after));

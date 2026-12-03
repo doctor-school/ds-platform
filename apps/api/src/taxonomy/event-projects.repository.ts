@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull, or, sql } from "drizzle-orm";
 import type { DrizzleHandle, Event, EventProject, Project } from "@ds/db";
 import { eventKinds, eventProjects, events, projects } from "@ds/db";
 import type { EventProjectAdminListQuery } from "@ds/schemas";
@@ -12,6 +12,7 @@ import {
   eventCursorInstant,
   type PublicEventRow,
 } from "./public-event-cursor.js";
+import { listedStateWhere } from "../events/listed-cancelled.js";
 
 // 012 EARS-6 (#1288) — Drizzle data access for the `event_projects` join, the
 // first relationship aggregate of the feature. Same posture as the entity
@@ -444,7 +445,8 @@ export class EventProjectsRepository {
       eq(eventProjects.projectId, projectId),
       eq(eventProjects.status, "active"),
       eq(events.recordStatus, "active"),
-      inArray(events.state, [...PUBLIC_EVENT_STATES]),
+      // 004 EARS-21 — the event cancelled from `published` keeps its date slot.
+      listedStateWhere(PUBLIC_EVENT_STATES),
     ];
     if (after) {
       filters.push(afterEventCursor(after));

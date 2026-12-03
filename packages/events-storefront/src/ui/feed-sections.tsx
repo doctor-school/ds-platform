@@ -407,8 +407,13 @@ export async function FeedBlock({
     );
   }
   const page = read.value;
+  // 004 EARS-21 — a capped block is a teaser (017 EARS-9, 029 EARS-7): it
+  // skips a cancelled card before the cut, so the cap is filled from the
+  // events that run; the full listing one click away keeps it in its slot.
   const cards =
-    limit === undefined ? page.cards : page.cards.slice(0, limit);
+    limit === undefined
+      ? page.cards
+      : page.cards.filter((card) => card.state !== "cancelled").slice(0, limit);
   const more =
     limit === undefined
       ? showMoreHref(config.routes.listing, query, page.horizon)

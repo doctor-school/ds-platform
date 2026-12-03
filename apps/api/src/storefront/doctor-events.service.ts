@@ -667,12 +667,16 @@ export class DoctorEventsService {
       // on the platform machine — so it projects to the SAME `recorded` card.
       // A separate card state would be the second surface 014-design §3.1
       // forbids.
+      // 004 EARS-21 — an event cancelled from `published` keeps its slot as
+      // its own `cancelled` card: no live signal, no participation affordance.
       state:
         row.state === "live"
           ? "live"
-          : isEnded(row.state)
-            ? "recorded"
-            : "normal",
+          : row.state === "cancelled"
+            ? "cancelled"
+            : isEnded(row.state)
+              ? "recorded"
+              : "normal",
       // Whether that recording is PLAYABLE is not this service's call: the card
       // carries the 014 projection and the shared package applies the one rule
       // (`isRecordingPlayable`) on both hosts (gate rows 10, 31).

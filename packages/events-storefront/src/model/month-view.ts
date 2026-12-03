@@ -71,9 +71,10 @@ export function gridWeeksOf(
               pills: visible.map((entry) => ({
                 href: links.event(entry.slug),
                 time: pillTime(entry, viewerZone),
-                title: entry.title,
+                title: entryTitle(entry),
                 live: entry.state === "live",
-                past: cell.isPast || isEnded(entry),
+                // 004 EARS-21 — a cancelled pill is the muted past pill.
+                past: cell.isPast || isEnded(entry) || isCancelled(entry),
               })),
             }
           : {}),
@@ -89,6 +90,20 @@ function isEnded(entry: MonthBroadcastEntry): boolean {
   return entry.state === "ended" || entry.state === "in_archive";
 }
 
+/** 004 EARS-21 — an event cancelled after it was announced keeps its day, marked. */
+function isCancelled(entry: MonthBroadcastEntry): boolean {
+  return entry.state === "cancelled";
+}
+
+/** The pill / agenda title — «Отменено · title» for a cancelled event (the canvas kit). */
+function entryTitle(entry: MonthBroadcastEntry): string {
+  return isCancelled(entry) ? t.cancelledTitle(entry.title) : entry.title;
+}
+
+function cancelledCount(entries: readonly MonthBroadcastEntry[]): number {
+  return entries.filter(isCancelled).length;
+}
+
 /** The dot grid (below 1024 px, and the compact month of the feed column). */
 export function dotWeeksOf(grid: MonthGrid, noun: PluralNoun): DotGridCell[][] {
   return grid.weeks.map((week) =>
@@ -101,7 +116,7 @@ export function dotWeeksOf(grid: MonthGrid, noun: PluralNoun): DotGridCell[][] {
         dots: capDayEntries(entries).visible.map((entry) =>
           entry.state === "live"
             ? "live"
-            : cell.isPast || isEnded(entry)
+            : cell.isPast || isEnded(entry) || isCancelled(entry)
               ? "past"
               : "event",
         ),
@@ -111,6 +126,9 @@ export function dotWeeksOf(grid: MonthGrid, noun: PluralNoun): DotGridCell[][] {
             : [
                 formatAgendaDayTitle(cell.isoDay),
                 entries.length > 0 ? t.dayEventsLabel(entries.length, noun) : null,
+                cancelledCount(entries) > 0
+                  ? t.dayCancelledLabel(cancelledCount(entries))
+                  : null,
               ]
                 .filter(Boolean)
                 .join(", "),
@@ -142,7 +160,7 @@ export function agendaDaysOf(
         href: links.event(entry.slug),
         time: pillTime(entry, viewerZone),
         school: entry.school,
-        title: entry.title,
+        title: entryTitle(entry),
         live: entry.state === "live",
         liveLabel: t.agendaLive,
       })),

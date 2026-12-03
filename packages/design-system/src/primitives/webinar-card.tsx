@@ -159,6 +159,20 @@ export interface WebinarCardProps extends Omit<
   seatsLeftLabel?: string;
   /** Catalog copy for the sold-out state — «мест не осталось». */
   soldOutLabel?: string;
+  /**
+   * 020 EARS-31 / 004 EARS-21 (#4412) — the event was cancelled after it was
+   * announced. The card keeps its slot and carries the owner's Stage-A mark
+   * (`design-source/unit-event-card-cancel.js`, 2026-12-02 «всё перечисленное
+   * вместе»): the «Отменено» badge inside the time plate on every width, the
+   * struck time and the muted (past) card. It suppresses every participation
+   * signal — live, CTA, sign-up proof, registered marker, cost, seats, the
+   * recording and venue-time lines — so a caller cannot render a cancelled
+   * card that still invites participation. The title stays the card's link
+   * (to the cancelled page).
+   */
+  cancelled?: boolean;
+  /** Cancelled-badge copy — «Отменено» (from the catalog); required visually when `cancelled`. */
+  cancelledLabel?: string;
   /** Contextual CTA target: room entry for live cards, event page for past cards. */
   ctaHref?: string;
   /**
@@ -196,11 +210,11 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
       title,
       specialties = [],
       speakers = [],
-      live = false,
+      live: liveProp = false,
       liveLabel,
-      recordingLabel,
-      venueTimeLabel,
-      registered = false,
+      recordingLabel: recordingLabelProp,
+      venueTimeLabel: venueTimeLabelProp,
+      registered: registeredProp = false,
       registeredLabel,
       kindLabel,
       formatLabel,
@@ -208,26 +222,37 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
       venueLabel,
       pulCost,
       pulCostLabel,
-      signUpCount,
+      signUpCount: signUpCountProp,
       signUpLabel,
       city,
-      seatsLeft,
+      seatsLeft: seatsLeftProp,
       seatsLeftLabel,
       soldOutLabel,
-      ctaHref,
+      cancelled = false,
+      cancelledLabel,
+      ctaHref: ctaHrefProp,
       ctaLabel,
       ...props
     },
     ref,
   ) => {
-    const past = variant === "past";
+    // A cancelled card is drawn as the muted past card and carries no
+    // participation signal at all (canvas `unit-event-card-cancel.js`).
+    const past = variant === "past" || cancelled;
+    const live = !cancelled && liveProp;
+    const registered = !cancelled && registeredProp;
+    const recordingLabel = cancelled ? undefined : recordingLabelProp;
+    const venueTimeLabel = cancelled ? undefined : venueTimeLabelProp;
+    const signUpCount = cancelled ? undefined : signUpCountProp;
+    const seatsLeft = cancelled ? undefined : seatsLeftProp;
+    const ctaHref = cancelled ? undefined : ctaHrefProp;
     // Past = the muted archive anatomy, drawn with full-strength muted tokens on
     // the time plate (WCAG AA) — never a whole-card opacity, which pushes the
     // plate ink below 4.5:1 (#2565; the canvas .82 opacity is a canvas defect).
     const plateInk = past ? "text-muted-foreground" : "text-tint-foreground";
     // EARS-2: the cost reads in Pul, and a zero cost reads nothing (#2534).
     // There is no rouble branch because there is no rouble input.
-    const costLabel = pulCost === 0 ? undefined : pulCostLabel;
+    const costLabel = cancelled || pulCost === 0 ? undefined : pulCostLabel;
     // «мест не осталось» is the seat count reaching zero — one state, one source.
     const soldOut = seatsLeft === 0;
     // The canvas venue chip carries the city inside it («Офлайн · Казань»); the
@@ -246,6 +271,7 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
       <div
         ref={ref}
         data-webinar-card=""
+        data-cancelled={cancelled ? "" : undefined}
         className={cn(
           // Base (≤900px): flat, full-bleed, borderless with a bottom divider that
           // drops on the last card of a day group (the canvas mobile rhythm).
@@ -287,6 +313,19 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
               {liveLabel}
             </span>
           ) : null}
+          {/* Cancelled badge — inside the time plate on EVERY width (no
+            sticker over the card edge: it clipped, owner-flagged on the
+            canvas). Dark plate: foreground ink as the fill, background as the
+            text — the canvas's inverted tokens. */}
+          {cancelled && cancelledLabel ? (
+            <span
+              role="status"
+              data-cancelled-badge=""
+              className="inline-flex items-center self-start bg-foreground px-[11px] py-[5px] text-2xs font-extrabold uppercase tracking-micro text-background"
+            >
+              {cancelledLabel}
+            </span>
+          ) : null}
           {/* `display:contents` on desktop lets the time + meta lay out directly in
             the time-column flex; on mobile they stack inside their own column. */}
           <div className="flex w-full flex-col items-start gap-1 layout:contents">
@@ -294,6 +333,7 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
               className={cn(
                 "text-3xl font-extrabold leading-none tracking-tighter tabular-nums layout:text-4xl",
                 plateInk,
+                cancelled && "line-through decoration-[3px]",
               )}
             >
               {time}
@@ -390,7 +430,10 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
             {navigable && href ? (
               <a
                 href={href}
-                className="text-card-foreground no-underline outline-none after:absolute after:inset-0 after:content-[''] group-hover:text-primary-action focus-visible:text-primary-action focus-visible:after:shadow-focus"
+                className={cn(
+                  "no-underline outline-none after:absolute after:inset-0 after:content-[''] group-hover:text-primary-action focus-visible:text-primary-action focus-visible:after:shadow-focus",
+                  cancelled ? "text-muted-foreground" : "text-card-foreground",
+                )}
               >
                 {title}
               </a>
@@ -399,7 +442,13 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
               // link removed, not a disabled or `aria-disabled` anchor — a control
               // that announces itself and does nothing is exactly the dead
               // affordance the owner's condition rules out.
-              <span className="text-card-foreground">{title}</span>
+              <span
+                className={
+                  cancelled ? "text-muted-foreground" : "text-card-foreground"
+                }
+              >
+                {title}
+              </span>
             )}
           </h3>
 

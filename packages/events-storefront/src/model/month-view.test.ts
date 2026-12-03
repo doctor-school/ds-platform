@@ -133,3 +133,43 @@ describe("NEW: defaultDisplayedMonth — the month the view opens on without an 
     expect(defaultDisplayedMonth(read(["2026-12-01T09:00:00.000Z"]), "upcoming", today)).toBe("2026-10");
   });
 });
+
+describe("004 EARS-21 — a cancelled event on the month grid, dot grid and agenda", () => {
+  const cancelledDay = [
+    entry(1, "2026-10-21T09:00:00.000Z", "cancelled"),
+    entry(2, "2026-10-21T12:00:00.000Z"),
+  ];
+  const grid = buildMonthGrid({ month: "2026-10", today, entries: cancelledDay });
+
+  it("004 EARS-21: the grid keeps the cancelled pill on its day, muted, «Отменено · title», linking its page", () => {
+    const cell = gridWeeksOf(grid, links, MSK)
+      .flat()
+      .find((c) => c.dateLabel === "21")!;
+    expect(cell.pills).toHaveLength(2);
+    expect(cell.pills![0]).toMatchObject({
+      href: "/events/e1",
+      title: "Отменено · Событие 1",
+      live: false,
+      past: true,
+    });
+    expect(cell.pills![1]).toMatchObject({ title: "Событие 2", past: false });
+  });
+
+  it("004 EARS-21: the dot grid draws the cancelled event as a muted dot and names it in the day's label", () => {
+    const cell = dotWeeksOf(grid, EVENT)
+      .flat()
+      .find((c) => c.inMonth && c.day === 21)!;
+    expect(cell.dots).toEqual(["past", "event"]);
+    expect(cell.ariaLabel).toContain("2 события");
+    expect(cell.ariaLabel).toContain("отменено: 1");
+  });
+
+  it("004 EARS-21: the selected-day agenda lists the cancelled row marked, with no live signal", () => {
+    const day = agendaDaysOf(grid, links, EVENT, MSK)[21]!;
+    expect(day.rows[0]).toMatchObject({
+      title: "Отменено · Событие 1",
+      live: false,
+      href: "/events/e1",
+    });
+  });
+});

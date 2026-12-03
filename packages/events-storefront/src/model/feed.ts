@@ -42,7 +42,12 @@ export interface EventsFeedCard {
   readonly school: string;
   readonly speakers: readonly string[];
   readonly specialties?: readonly string[];
-  readonly state: "upcoming" | "live" | "past";
+  /**
+   * `cancelled` (004 EARS-21) — an event cancelled after it was announced keeps
+   * its slot on the date-ordered lists, marked; the shared card drops its live
+   * signal and every participation affordance.
+   */
+  readonly state: "upcoming" | "live" | "past" | "cancelled";
   /**
    * Colleagues signed up; `null` while the event's «Скрыть число
    * записавшихся» option is on (019 EARS-19) — the card then has no count line.
@@ -249,6 +254,11 @@ export function buildFeedItems(
         : {}),
       registered: !isPast && registeredSlugs.has(card.slug),
       registeredLabel: copy.card.registered,
+      // 004 EARS-21 — the one cancelled mark of the shared card (badge, struck
+      // time, muted card); the card itself withholds the participation props.
+      ...(card.state === "cancelled"
+        ? { cancelled: true, cancelledLabel: copy.card.cancelled }
+        : {}),
     };
   });
 }

@@ -113,7 +113,8 @@ async function shoot(page: Page, name: string, fullPage = true) {
   mkdirSync(SHOT_DIR, { recursive: true });
   // An expert photo mounts with its screen (the choice opens at the intro's
   // end): a capture taken before it arrives shows an empty slot (#4517).
-  await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+  // A lazy image off the viewport never loads, so only the eager ones are awaited.
+  await page.waitForFunction(() => [...document.images].every((i) => i.loading === "lazy" || i.complete));
   await page.screenshot({ path: join(SHOT_DIR, `${name}${DARK ? "-dark" : ""}.png`), fullPage });
 }
 

@@ -27,11 +27,11 @@
       "remotePath": "project/academy-experts.dc.html"
     },
     "academy-home.dc.html": {
-      "sha256": "e28a658a53629101a5ed1b28d8935ce62620ec621d75e8b5e3c4805c682232d0",
-      "pulledSha256": "9ff6f132b9c9600c9ce69bfd834b379bf67d898bb7b4e7acffe1e7cf05fbaccc",
-      "pulledAt": "2026-12-03T04:39:02.250Z",
+      "sha256": "91fa6dd6f4125a1b028fa76336b972e3c3f52ea9cc4d8b211095d98e5cc4d2e4",
+      "pulledSha256": "afc8b9a6b818896f593e25572ec05ef0abe832988e77eb42fa75c7e1ab9cd53c",
+      "pulledAt": "2026-12-03T04:57:44.198Z",
       "remotePath": "project/academy-home.dc.html",
-      "note": "029 experts block Stage A (#1799 comment 7367816067), board v1796272254-82df"
+      "note": "029 experts block Stage A (#1799 comment 7367816067); settled on board v1796273858-feca"
     },
     "academy-index-demo.dc.html": {
       "sha256": "9dc40280ed121f67e058a5765f7c81f4eeae11c813b9a60b14aee33f63bf67ab",
@@ -293,11 +293,11 @@
       "remotePath": "project/unit-events-filter.dc.html"
     },
     "unit-expert-card.dc.html": {
-      "sha256": "47e835a23ea76a6bc7f80bd952d4eb65504f922256c113fde117c04a848eeea9",
-      "pulledSha256": "965e4099c629d7cd014956c185751ece0a0f2c59e639027a66078f08998dfa4f",
-      "pulledAt": "2026-12-03T04:39:02.339Z",
+      "sha256": "ed8aedbc0b6f92e3c6b9716ba5dfa2301b4dcf954d07d376ad7102db29207564",
+      "pulledSha256": "92e350d476708442e46dbcc2b5de791c3eb5c3530f9071e2a57b373491a9e66a",
+      "pulledAt": "2026-12-03T04:57:44.322Z",
       "remotePath": "project/unit-expert-card.dc.html",
-      "note": "029 experts block Stage A (#1799 comment 7367816067), board v1796272254-82df"
+      "note": "029 experts block Stage A (#1799 comment 7367816067); settled on board v1796273858-feca"
     },
     "unit-feed-card.dc.html": {
       "sha256": "d9203dab8c2997f5aa3aaf141d2533034e077f113df4bbcdb8a37f2255894412",

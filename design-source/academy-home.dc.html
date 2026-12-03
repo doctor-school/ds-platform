@@ -46,65 +46,6 @@
 
   <!-- Ритм секций: clamp(--space-section-sm → --space-section); нижний отступ main отделяет последнюю секцию от футера оболочки -->
   <main style="padding-bottom:clamp(var(--space-section-sm),4vw,var(--space-section))">
-    <!-- Эксперты — люди, чьим опытом дорожит сообщество (не профессии): юнит unit-expert-card как есть (главная, каталог и команда проекта — три экземпляра одной карточки) -->
-    <sc-if value="{{ exAtHero }}" hint-placeholder-val="{{ true }}">
-      <section aria-labelledby="experts-h" style="padding:0 var(--space-gutter);margin-top:clamp(var(--space-section-sm),4vw,var(--space-section))">
-        <div style="max-width:var(--container-content);margin:0 auto">
-          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;margin-bottom:clamp(var(--space-5),4vw,var(--space-8))">
-            <div style="min-width:0;max-width:720px">
-              <div style="font-size:var(--font-size-pill);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-eyebrow);text-transform:uppercase;color:{{ accent }};margin-bottom:var(--space-2-5)">Эксперты</div>
-              <h2 id="experts-h" style="margin:0;font-size:clamp(var(--font-size-title-xl),4vw,var(--font-size-3xl));line-height:var(--font-line-height-display);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-display);color:{{ ink }};text-wrap:balance">{{ exTitle }}</h2>
-              <p style="margin:var(--space-3) 0 0;font-size:clamp(var(--font-size-body-compact),2vw,var(--font-size-lead));line-height:var(--font-line-height-reading-list);color:{{ inkMuted }};text-wrap:pretty">{{ exLead }}</p>
-            </div>
-            <div style="display:flex;align-items:center;gap:var(--space-4);flex:none">
-              <sc-if value="{{ exShowAll }}" hint-placeholder-val="{{ true }}">
-                <a data-link href="academy-experts.dc.html" style="font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);color:{{ accent }};text-decoration:underline;text-decoration-thickness:var(--border-width-2);text-underline-offset:var(--space-1);white-space:nowrap">{{ exAllLabel }}</a>
-              </sc-if>
-              <sc-if value="{{ exArrows }}" hint-placeholder-val="{{ false }}">
-                <div style="display:flex;gap:var(--space-2-5);flex:none">
-                  <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" size="icon" aria-label="Назад" aria-controls="experts-rail" disabled="{{ exPrevDisabled }}" onClick="{{ exPrev }}" hint-size="40px,40px">←</x-import>
-                  <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" size="icon" aria-label="Дальше" aria-controls="experts-rail" disabled="{{ exNextDisabled }}" onClick="{{ exNext }}" hint-size="40px,40px">→</x-import>
-                </div>
-              </sc-if>
-            </div>
-          </div>
-          <sc-if value="{{ stLoading }}" hint-placeholder-val="{{ false }}">
-            <div aria-hidden="true" style="{{ exSkelGridStyle }}">
-              <sc-for list="{{ exSkeletons }}" as="sk" hint-placeholder-count="4">
-                <div style="{{ exSkelCellStyle }}"><x-import component-from-global-scope="DsDesignSystem.Skeleton" dc-props="{{ fill }}" hint-size="100%,100%"></x-import></div>
-              </sc-for>
-            </div>
-          </sc-if>
-          <sc-if value="{{ stEvEmpty }}" hint-placeholder-val="{{ false }}">
-            <div style="border:var(--border-width-2) dashed {{ dashedBorder }};padding:var(--space-6);display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap">
-              <div style="min-width:0">
-                <div style="font-size:var(--font-size-body-compact);font-weight:var(--font-weight-bold);color:{{ ink }};line-height:var(--font-line-height-prose)">Сообщество Академии только собирается.</div>
-                <div style="margin-top:var(--space-2);font-size:var(--font-size-chip);line-height:var(--font-line-height-assurance);color:{{ inkMuted }}">Поделитесь опытом одним из первых — расскажите о себе.</div>
-              </div>
-              <a data-btn="primary" href="academy-apply.dc.html" class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm transition-all focus-visible:outline-none border-2 border-primary-action bg-primary-action text-primary-foreground font-extrabold shadow-btn hover:bg-primary-hover hover:border-primary-hover hover:shadow-btn-hover focus-visible:shadow-btn-focus hover:translate-x-0.5 hover:translate-y-0.5 active:translate-x-1 active:translate-y-1 active:shadow-none px-6 py-3" style="color:var(--color-primary-foreground);text-decoration:none">Присоединиться</a>
-            </div>
-          </sc-if>
-          <sc-if value="{{ stEvData }}" hint-placeholder-val="{{ true }}">
-            <div id="experts-rail" ref="{{ exRailRef }}" tabIndex="{{ exRailTab }}" role="{{ exRailRole }}" aria-label="{{ exRailLabel }}" onScroll="{{ exOnScroll }}" style="{{ exListStyle }}">
-              <sc-for list="{{ exItems }}" as="ex" hint-placeholder-count="7">
-                <div data-slot="1" style="{{ exSlotStyle }}">
-                  <dc-import name="unit-expert-card" dark="{{ dark }}" full-name="{{ ex.fullName }}" role="{{ ex.role }}" credentials="{{ ex.credentials }}" org="{{ ex.org }}" meta="{{ ex.meta }}" href="{{ ex.href }}" hint-size="100%,420px"></dc-import>
-                </div>
-              </sc-for>
-              <!-- Приглашение: последняя ячейка ряда — сетка без полупустых рядов, лента заканчивается призывом -->
-              <div style="{{ exInviteStyle }}">
-                <div>
-                  <div style="font-size:var(--font-size-pill);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-eyebrow);text-transform:uppercase;color:{{ accent }};margin-bottom:var(--space-3)">Экспертам</div>
-                  <div style="font-size:clamp(var(--font-size-lg),2.2vw,var(--font-size-xl));font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-heading);line-height:var(--font-line-height-title);color:{{ tintInk }};text-wrap:balance">Здесь может быть ваше имя</div>
-                  <p style="margin:var(--space-3) 0 0;font-size:var(--font-size-caption);line-height:var(--font-line-height-relaxed);color:{{ ink }};text-wrap:pretty">Поделитесь опытом — в эфире, советом, идеей или своим проектом. Мы расскажем о вас здесь.</p>
-                </div>
-                <a data-btn="primary" href="academy-apply.dc.html" class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm transition-all focus-visible:outline-none border-2 border-primary-action bg-primary-action text-primary-foreground font-extrabold shadow-btn hover:bg-primary-hover hover:border-primary-hover hover:shadow-btn-hover focus-visible:shadow-btn-focus hover:translate-x-0.5 hover:translate-y-0.5 active:translate-x-1 active:translate-y-1 active:shadow-none px-6 py-3" style="align-self:flex-start;margin-top:var(--space-5);color:var(--color-primary-foreground);text-decoration:none">Присоединиться</a>
-              </div>
-            </div>
-          </sc-if>
-        </div>
-      </section>
-    </sc-if>
 
     <!-- Вариант Б: цель широкой плашкой сразу под героем -->
     <sc-if value="{{ goalB }}" hint-placeholder-val="{{ false }}">
@@ -149,7 +90,7 @@
     </section>
 
     <!-- Эксперты — люди, чьим опытом дорожит сообщество (не профессии): юнит unit-expert-card как есть (главная, каталог и команда проекта — три экземпляра одной карточки) -->
-    <sc-if value="{{ exAtWho }}" hint-placeholder-val="{{ false }}">
+    <sc-if value="{{ exAtWho }}" hint-placeholder-val="{{ true }}">
       <section aria-labelledby="experts-h" style="padding:0 var(--space-gutter);margin-top:clamp(var(--space-section-sm),4vw,var(--space-section))">
         <div style="max-width:var(--container-content);margin:0 auto">
           <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;margin-bottom:clamp(var(--space-5),4vw,var(--space-8))">
@@ -324,7 +265,7 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;goal&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;nav&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;expertsCopy&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;кто стоит за&quot;,&quot;я с вами&quot;,&quot;делятся опытом&quot;],&quot;default&quot;:&quot;кто стоит за&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Эксперты&quot;},&quot;expertsAt&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;после героя&quot;,&quot;после «Кто мы»&quot;],&quot;default&quot;:&quot;после героя&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Эксперты&quot;},&quot;expertsLayout&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;сетка&quot;,&quot;лента&quot;],&quot;default&quot;:&quot;сетка&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Эксперты&quot;},&quot;experts&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;12&quot;,&quot;3&quot;,&quot;22&quot;,&quot;62&quot;],&quot;default&quot;:&quot;12&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Эксперты&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;все источники&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;railPosition&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;start&quot;,&quot;scrolled&quot;],&quot;default&quot;:&quot;start&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;data&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;norm&quot;,&quot;load&quot;,&quot;empty&quot;,&quot;err&quot;],&quot;default&quot;:&quot;norm&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;goal&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;nav&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;experts&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;12&quot;,&quot;3&quot;,&quot;22&quot;,&quot;62&quot;],&quot;default&quot;:&quot;12&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Эксперты&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;все источники&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;railPosition&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;start&quot;,&quot;scrolled&quot;],&quot;default&quot;:&quot;start&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;data&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;norm&quot;,&quot;load&quot;,&quot;empty&quot;,&quot;err&quot;],&quot;default&quot;:&quot;norm&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;}}">
 const FEED_OWN = [
   { d: 1028, date: '28 октября', source: 'колонка', media: 'картинка', author: 'Страхов М. А.', title: 'Ортобиология в России: чего не хватает практике' },
   { d: 1027, date: '27 октября', source: 'академия', media: 'нет', title: 'Открыт набор центров в исследование эффективности PRP' },
@@ -394,11 +335,7 @@ const EXPERTS = (() => {
   // Ссылка карточки — будущая страница эксперта /experts/<slug>; на доске ведёт на канвас страницы эксперта.
   return out.map(x => ({ fullName: x[0], role: x[1], credentials: x[2], org: x[3], meta: x[4], slug: exSlug(x[0]), href: 'academy-expert.dc.html' }));
 })();
-const EX_COPY = {
-  'кто стоит за': ['Кто стоит за Doctor.School', 'Люди, которых вы могли не знать по имени, но результат их работы видели все. Здесь они открыто делятся опытом — и ваш опыт здесь тоже нужен.'],
-  'я с вами': ['Они сказали: «я с вами»', 'Нас собрала одна цель: сохранить опыт врачей и сделать его доступным каждому. Каждый вкладывает то, что знает и умеет.'],
-  'делятся опытом': ['Здесь делятся опытом', 'Академия — это когда человек открыто делится опытом и вовлекает других в свои идеи. Ваш опыт здесь тоже нужен.']
-};
+const EX_COPY = ['Кто стоит за Doctor.School', 'Люди, которых вы могли не знать по имени, но результат их работы видели все. Здесь они открыто делятся опытом — и ваш опыт здесь тоже нужен.'];
 const exPlural = (n) => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? 'эксперт' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'эксперта' : 'экспертов'); };
 const FEED_FIRST = 12, FEED_PAGE = 8;
 class Component extends DCLogic {
@@ -488,7 +425,7 @@ class Component extends DCLogic {
     if (rp === 'scrolled' && this.state.count < 20) this.setState({ count: 20 }, go); else go();
   }
   componentDidUpdate() {
-    const ek = [this.props.expertsLayout, this.props.experts, this.props.expertsAt, this.props.data, this.state.isMobile, this.state.feedMobile].join('|');
+    const ek = [this.props.experts, this.props.data, this.state.isMobile, this.state.feedMobile].join('|');
     if (ek !== this._ek) { this._ek = ek; requestAnimationFrame(() => { const r = this.exRailRef.current; if (r) r.scrollLeft = 0; this.exMeasure(); }); }
     const key = this.scopeV() + '|' + this.dataV();
     if (key !== this._key) {
@@ -566,8 +503,8 @@ class Component extends DCLogic {
       if (this.state.loadingMore) railItems.push(...Array.from({ length: fm ? 2 : 4 }, () => ({ skeleton: true })));
     }
     const exN = parseInt(p.experts ?? '12', 10) || 12;
-    const exStrip = (p.expertsLayout ?? 'сетка') === 'лента';
-    const exAtWho = (p.expertsAt ?? 'после героя') === 'после «Кто мы»';
+    const exStrip = false;
+    const exAtWho = true;
     const exCols = m ? 2 : (fm ? 3 : 4);
     let exShown;
     if (exStrip) exShown = Math.min(exN, 12);
@@ -585,9 +522,9 @@ class Component extends DCLogic {
 
     return {
       dark: d, isMobile: m, isDesktop: !m,
-      exAtHero: !exAtWho, exAtWho,
-      exTitle: EX_COPY[p.expertsCopy ?? 'кто стоит за'][0],
-      exLead: EX_COPY[p.expertsCopy ?? 'кто стоит за'][1],
+      exAtWho,
+      exTitle: EX_COPY[0],
+      exLead: EX_COPY[1],
       exCountLabel: exPlural(exN),
       exItems: EXPERTS.slice(0, exShown),
       exShowAll: exN > exShown,

@@ -181,8 +181,10 @@ refused reference or entry name, exit 3 a missing case key.
   `ds-read-case` is not a Loki label and not in the line text, so the query
   matches the line itself:
   `{host="api-prod", source="journald"} |~ "^run=[0-9]+ entry="`.
-- **Real persons wait for #4336.** Until the owner confirms the RKN
-  cross-border notification there, `case` runs only on a synthetic test account.
+- **Real persons.** `case` was verified on a synthetic test account; real
+  persons are read on the owner's decision of 2026-12-03 (chat): «Окей,
+  уведомление сделаем, пусть тебя это не останавливает». The operator's RKN
+  cross-border notification follows on #4336 and gates no read.
 
 ### Free read-only query
 

@@ -307,14 +307,14 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       When the visitor activates the cancelled card's pill
       Then the visitor lands on the event page showing the cancellation notice and the public text
 
-    @EARS-20 @rule @edge
+    @EARS-20 @rule @edge @proof:api
     Scenario: A cancelled draft stays not-found and is on no public read
       Given a draft event that an operator has cancelled
       When a visitor requests its page by slug and by id
       Then both answer not-found, the same as for a non-existent event
       And the event is in no listing, month, count or «Идёт сейчас» read
 
-    @EARS-20 @rule @edge
+    @EARS-20 @rule @edge @proof:api
     Scenario: The public projection of a cancelled event carries no internal cancellation data
       Given a published event cancelled with the category partner and a public text
       When a guest and a signed-in doctor read its public page projection

@@ -306,6 +306,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // The exposed key set is exactly the publish-safe allow-list.
       expect(Object.keys(body).sort()).toEqual(
         [
+          // 004 EARS-20 (#4434): `null` unless the event is cancelled; when it
+          // is, only the public text and the public replacement — never the
+          // reason category, the left state or an operator field.
+          "cancellation",
           "description",
           "durationMin",
           // 020 EARS-1 (#1764): the participation format and the remaining

@@ -89,6 +89,7 @@ const EVENT: EventPageView = {
   seatsLeft: null,
   signUps: null,
   viewers: null,
+  cancellation: null,
   links: { speakerPages: [] },
 };
 

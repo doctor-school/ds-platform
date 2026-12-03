@@ -20,7 +20,8 @@ import type { PublicEventState } from "@ds/schemas";
  */
 
 /** The canvas `status` render enum (`event-page.dc.html`). */
-export type CanvasStatus = "upcoming" | "live" | "ended" | "hidden";
+export type CanvasStatus =
+  "upcoming" | "live" | "ended" | "hidden" | "cancelled";
 
 /**
  * Map the publish-safe projection `state` onto the canvas `status` render enum.
@@ -33,6 +34,9 @@ export type CanvasStatus = "upcoming" | "live" | "ended" | "hidden";
  * the only remaining affordance. The canvas has no separate archive artboard
  * because there is no separate render; the distinction is an ADMIN lifecycle fact
  * (014-design §3.1), not a public one.
+ *
+ * `cancelled` (004 EARS-20, #4434) maps through unchanged: the canvas has its
+ * own «отменено» phase, whose render is 020 EARS-30's (#4436).
  */
 export function toCanvasStatus(state: PublicEventState): CanvasStatus {
   if (state === "published") return "upcoming";

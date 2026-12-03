@@ -15,7 +15,9 @@ import {
   type EventAdminListQuery,
   type EventLifecycleState,
   type EventOrigin,
-  isPubliclyReachable,
+  isPublicEventPageReachable,
+  type CancelledFrom,
+  type PublicEventCancellation,
   type LegacyBroadcastCreateBody,
   type MonthBroadcastEntry,
   type MonthBroadcastEntryState,
@@ -1601,7 +1603,7 @@ export class EventsService {
   /**
    * 004 EARS-1 + EARS-6 — the public event-page projection resolved by slug or
    * id, under the non-public visibility policy (004 design §2). The reachability
-   * gate is the {@link isPubliclyReachable} SSOT predicate (derived from the
+   * gate is the {@link isPublicEventPageReachable} SSOT predicate (derived from the
    * publicly-renderable allow-list, not a `draft` denylist): a state outside that
    * allow-list has no public projection (returns null → the controller answers
    * 404, indistinguishable from an unknown id — a hidden `draft` leaks no oracle,
@@ -1623,8 +1625,40 @@ export class EventsService {
     const found = await this.repo.findByIdOrSlug(idOrSlug);
     if (!found) return null;
     const state = found.event.state as EventLifecycleState;
-    if (!isPubliclyReachable(state)) return null;
+    // 004 EARS-20 — a `cancelled` event answers by the state it left: one
+    // cancelled from `draft` is not-found exactly as a draft is (EARS-6).
+    if (!isPublicEventPageReachable(publicPageGateOf(found.event))) return null;
     return this.toPublicPage(found, state);
+  }
+
+  /**
+   * 004 EARS-20 (#4434) — the cancellation a public page carries: non-null
+   * only on a `cancelled` event (the gate has already refused one cancelled
+   * from `draft`). It projects the public text and, when one is marked, the
+   * replacement's slug, title and start — only while the replacement itself
+   * has a public page, so a replacement copy still in draft never leaks. The
+   * internal reason category and the left state are never read onto it
+   * (EARS-10); the admin read keeps them ({@link cancellationOf}).
+   */
+  private async publicCancellationOf(
+    e: Event,
+  ): Promise<PublicEventCancellation | null> {
+    if (e.state !== "cancelled") return null;
+    const replacement = e.replacementEventId
+      ? ((await this.repo.findById(e.replacementEventId))?.event ?? null)
+      : null;
+    return {
+      publicText: e.cancellationPublicText,
+      replacement:
+        replacement &&
+        isPublicEventPageReachable(publicPageGateOf(replacement))
+          ? {
+              slug: replacement.slug,
+              title: replacement.title,
+              startsAt: replacement.startsAt.toISOString(),
+            }
+          : null,
+    };
   }
 
   /**
@@ -1986,6 +2020,9 @@ export class EventsService {
       // Wave-3 gate H2 (row 43): «Смотрели N коллег» belongs to an ended эфир
       // only; an upcoming or live page carries none, and zero renders nothing.
       viewers: await this.viewersOf(e.id, state),
+      // 004 EARS-20 (#4434): the category-free cancellation, `null` unless
+      // the event is cancelled.
+      cancellation: await this.publicCancellationOf(e),
     };
     // Omit (not null) the field when the event carries no program PDF (EARS-2).
     // Signed at read time — the bucket is private, an unsigned URL is dead (#842).
@@ -2091,4 +2128,18 @@ export class EventsService {
       await this.recordingsProjection.resolveRecordingProjection(e.id);
     return projection.state !== "preparing";
   }
+}
+
+/**
+ * 004 EARS-20 — the two columns the event-page gate reads off a row, typed
+ * for {@link isPublicEventPageReachable}.
+ */
+function publicPageGateOf(e: Event): {
+  state: EventLifecycleState;
+  cancelledFrom: CancelledFrom | null;
+} {
+  return {
+    state: e.state as EventLifecycleState,
+    cancelledFrom: e.cancelledFrom as CancelledFrom | null,
+  };
 }

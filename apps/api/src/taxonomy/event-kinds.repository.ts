@@ -2,7 +2,11 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, asc, count, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DrizzleHandle, EventKind } from "@ds/db";
 import { eventKinds, events } from "@ds/db";
-import type { AdminTaxonomyListQuery, EventParticipationFormat } from "@ds/schemas";
+import {
+  type AdminTaxonomyListQuery,
+  type EventParticipationFormat,
+  isPublicCancelled,
+} from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 
@@ -245,8 +249,7 @@ export class EventKindsRepository {
       // listing slot, so a kind incident reports it as visible.
       publiclyVisible:
         row.recordStatus === "active" &&
-        (PUBLIC_STATES.has(row.state) ||
-          (row.state === "cancelled" && row.cancelledFrom === "published")),
+        (PUBLIC_STATES.has(row.state) || isPublicCancelled(row)),
       eligibility: `${row.recordStatus}:${row.state}`,
     }));
   }

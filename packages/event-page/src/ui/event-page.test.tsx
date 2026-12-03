@@ -63,6 +63,7 @@ const ENDED_WITH_RECORDING: EventPageView = {
   seatsLeft: null,
   signUps: null,
   viewers: null,
+  cancellation: null,
   links: { speakerPages: [] },
 };
 

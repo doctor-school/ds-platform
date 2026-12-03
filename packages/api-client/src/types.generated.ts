@@ -4707,6 +4707,15 @@ export interface components {
             viewerIsRegistered: boolean;
         };
         EventPageViewDto: {
+            cancellation: {
+                publicText: string | null;
+                replacement: {
+                    slug: string;
+                    /** Format: date-time */
+                    startsAt: string;
+                    title: string;
+                } | null;
+            } | null;
             description: string;
             durationMin: number;
             /** @enum {string} */
@@ -4762,7 +4771,7 @@ export interface components {
             /** Format: date-time */
             startsAt: string;
             /** @enum {string} */
-            state: "published" | "live" | "ended" | "hidden" | "in_archive";
+            state: "published" | "live" | "ended" | "hidden" | "in_archive" | "cancelled";
             title: string;
             viewers: number | null;
         };

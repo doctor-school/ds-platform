@@ -465,9 +465,11 @@ post-merge acceptance remains tracked by #3144 until that observation is recorde
     status is `success` (the release candidate — a release refuses any other, so it
     survives `main` moving past it with red suites) ∪ every newer first-parent `main`
     commit whose `stage-suite` is still in flight — `pending`, or not yet set while a
-    Stage main run for it is queued or running (its title ends with the SHA) — so a
-    candidate whose suite is still running keeps its images however far `main` moves
-    (#3752) ∪ the target of every queued or running `deploy-prod.yml` run, read from its
+    Stage main run for it is queued or running (its title ends with the SHA; its
+    `head_sha` counts too, and a run whose title names no SHA — one GitHub created
+    but never started — counts as its `head_sha` and every older `main` commit, #4508)
+    — so a candidate whose suite is still running keeps its images however far `main`
+    moves (#3752) ∪ the target of every queued or running `deploy-prod.yml` run, read from its
     title (`run-name` ends with the target SHA), so a dispatched release, rollback or
     redeploy keeps its images (#3654) ∪ the heads of the open `hotfix/*`
     branches (a pending `pnpm deploy:prod --ref` candidate) ∪ the open PR heads;

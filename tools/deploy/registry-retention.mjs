@@ -44,6 +44,7 @@ import { MANIFEST_ACCEPT, registryClient } from "./lib/registry-client.mjs";
 import {
   RetentionError,
   activeRunTargets,
+  activeStageRunTargets,
   assessRegistryDisk,
   findGreenStageSuite,
   nextTagRequest,
@@ -189,7 +190,7 @@ const ACTIVE_RUN_STATUSES = [
   "pending",
 ];
 
-/** The queued or in-progress runs of `workflow`, as `{id, title, url}`. */
+/** The queued or in-progress runs of `workflow`, as `{id, title, url, head_sha}`. */
 async function listActiveRuns(repo, workflow) {
   const runs = [];
   for (const status of ACTIVE_RUN_STATUSES) {
@@ -198,7 +199,7 @@ async function listActiveRuns(repo, workflow) {
       "--paginate",
       `repos/${repo}/actions/workflows/${workflow}/runs?status=${status}&per_page=100`,
       "--jq",
-      ".workflow_runs[] | {id, title: .display_title, url: .html_url}",
+      ".workflow_runs[] | {id, title: .display_title, url: .html_url, head_sha}",
     ]);
     runs.push(...lines.map((line) => JSON.parse(line)));
   }
@@ -285,7 +286,7 @@ async function prune() {
     hotfixHeads,
     productionSha,
     stageSuite,
-    activeStageShas: activeRunTargets(stageRuns, "Stage main"),
+    activeStageShas: activeStageRunTargets(stageRuns, history),
     deployTargets: activeRunTargets(deployRuns, "deploy-prod"),
   });
   summarize(renderPlanSummary(plan, { dryRun }));

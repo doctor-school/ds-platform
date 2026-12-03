@@ -340,7 +340,9 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
   Scenario: The intro alone and a branch short of the end do not count
     Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
     And a doctor is signed in on the doctor storefront
-    When the doctor watches the intro to its end and the branch «Стандартный подход» to 95 %
+    When the doctor seeks the intro to its end
+    Then the choice opens
+    When the doctor watches the branch «Стандартный подход» to 95 %
     Then the step is not done
     And the step's completion line reads «Шаг засчитывается, когда одно из мнений досмотрено до конца»
 
@@ -352,7 +354,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the doctor leaves the step through the lesson's step strip
     Then the step is not done
     When the doctor opens the step "Частичный разрыв ПКС: две тактики" again
-    Then the closing screen shows «Шаг пока не засчитан», the branch «Стандартный подход» with «Остановились на 02:40» and «Продолжить с 02:40»
+    Then the closing screen shows «Шаг пока не засчитан», «Вы остановились на 02:40» with the expert's name in the nominative and «Стандартный подход», and «Продолжить с 02:40»
     When the doctor chooses «Продолжить с 02:40»
     Then the branch «Стандартный подход» plays from 02:40
     When the branch ends
@@ -414,3 +416,28 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Then the write is refused with a field error on the options and nothing changes
     When the staff member saves an interactive-series step with five options
     Then the write is refused with a field error on the options and nothing changes
+
+  @EARS-39 @rule
+  Scenario: With two or more opinions left the closing screen reopens the choice
+    Given lesson 1 of "ortho-basic" has the interactive series "Три тактики" with three options
+    And a doctor is signed in on the doctor storefront and has watched one branch of it to its end
+    When the closing screen shows
+    Then it offers «Выбрать другое мнение» and no «Посмотреть другое мнение»
+    When the doctor chooses «Выбрать другое мнение»
+    Then the choice opens with the watched option marked
+    When the doctor watches a second branch to its end
+    Then the closing screen offers «Посмотреть другое мнение», which plays the one option left
+
+  @EARS-40 @rule
+  Scenario: A not-done series with nothing chosen starts from the intro
+    Given lesson 1 of "ortho-basic" has the interactive series "Частичный разрыв ПКС: две тактики"
+    And a doctor is signed in on the doctor storefront and left the step during the intro at 01:24 without choosing
+    When the doctor opens the step again
+    Then the series plays from the start of the intro
+
+  @EARS-35 @EARS-38 @rule
+  Scenario: A removed option keeps its facts but no longer counts
+    Given a doctor has done the series step "Частичный разрыв ПКС: две тактики" by the branch «Стандартный подход» only
+    When a staff member removes the option «Стандартный подход» from the step
+    Then the doctor's facts on that branch are still stored
+    And the series step is not done for the doctor

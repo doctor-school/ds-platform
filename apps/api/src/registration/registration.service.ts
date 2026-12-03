@@ -199,9 +199,11 @@ export class RegistrationService {
    * next read (005 EARS-7).
    *
    * Tab membership and ordering are the repository's single `tabMembership`
-   * predicate: `upcoming` is `published`/`live` inside the 004 upcoming window
+   * predicate: `upcoming` is `published`/`live` plus an event cancelled from
+   * `published` (020 EARS-31) inside the 004 upcoming window
    * (`starts_at ≥ now − {@link AIR_WINDOW_MS}`) nearest-first, `recordings` is the
-   * doctor's FULL `ended` history newest-first, and `hidden` is in neither.
+   * doctor's FULL `ended` history newest-first, and `hidden` and a draft-cancelled
+   * event are in neither.
    *
    * The `recording` badge is resolved through feature 014's own canonical
    * projection service (#1340) in ONE batched statement for the whole page — the

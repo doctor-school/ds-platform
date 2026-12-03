@@ -47,6 +47,7 @@ export const MY_EVENTS_COPY = {
   } satisfies Record<NonNullable<MyEventItem["recording"]>["state"], string>,
   recordingCta: "Смотреть запись ↗",
   roomCta: "Войти в эфир",
+  cancelled: "Отменено",
   pagination: {
     label: "Страницы моих событий",
     previous: "Назад",

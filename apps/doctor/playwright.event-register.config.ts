@@ -42,6 +42,8 @@ export default defineConfig({
     /(^|\/)event-register-one-tap\.spec\.ts$/,
     /(^|\/)event-register-one-tap-live\.spec\.ts$/,
     /(^|\/)my-events\.spec\.ts$/,
+    // 020 EARS-31 (#4437): the cancelled registration's «Мои события» row.
+    /(^|\/)my-events-cancelled-live\.spec\.ts$/,
     // #2073 (wave-4 gate row 19): the signed-in `/account` cabinet — its axe
     // scan and its 390 px check — on the same reused doctor account.
     /(^|\/)a11y\/account-axe\.e2e\.spec\.ts$/,

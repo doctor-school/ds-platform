@@ -17,6 +17,8 @@ export interface MyEventListCopy {
   ) => string;
   readonly recordingCta: string;
   readonly roomCta: string;
+  /** 020 EARS-31 — the «Отменено» mark of a cancelled row. */
+  readonly cancelled: string;
 }
 
 /** What the projection reads besides the rows: copy, the host's routes, the zone. */
@@ -56,7 +58,10 @@ export function buildMyEventListItems(
       participationFormat: event.participationFormat,
       viewerZone,
     });
-    const roomHref = past ? null : event.roomHref;
+    // 020 EARS-31 — a cancelled row keeps its slot, marked, with no room or
+    // live affordance; its link opens the cancelled page (020 EARS-30).
+    const cancelled = event.state === "cancelled";
+    const roomHref = past || cancelled ? null : event.roomHref;
     const href = eventPageHref({ routes }, event.slug);
     const ctaHref = past ? href : roomHref;
     const ctaLabel = past
@@ -85,6 +90,7 @@ export function buildMyEventListItems(
         ? { recordingLabel: copy.recordingLabel(event.recording.state) }
         : {}),
       variant: past ? ("past" as const) : ("upcoming" as const),
+      ...(cancelled ? { cancelled: true, cancelledLabel: copy.cancelled } : {}),
       // The card renders its CTA only on `ctaHref && ctaLabel`.
       ...(ctaHref ? { ctaHref } : {}),
       ...(ctaLabel ? { ctaLabel } : {}),

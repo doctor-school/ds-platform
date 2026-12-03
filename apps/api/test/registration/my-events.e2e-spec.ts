@@ -361,6 +361,90 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
     });
 
+    it("020 EARS-31: a registration on an event cancelled from published stays in «Предстоящие» while its start is ahead, counted in the tab and never in «Записи»", async () => {
+      const upcoming = await seedEvent(
+        "published",
+        iso(2 * DAY),
+        "Предстоящий эфир",
+        "Школа терапии",
+      );
+      const cancelled = await seedEvent(
+        "published",
+        iso(1 * DAY),
+        "Отменённый эфир",
+        "Школа неврологии",
+      );
+      const cancelledDraft = await seedEvent(
+        "draft",
+        iso(1 * DAY),
+        "Отменённый черновик",
+        "Школа неврологии",
+      );
+      const cancelledPast = await seedEvent(
+        "published",
+        iso(-2 * DAY),
+        "Отменённый прошедший",
+        "Школа кардиологии",
+      );
+
+      const email = uniqueEmail("doc");
+      const cookie = await doctorSession(email);
+      await register(cookie, upcoming.slug);
+      await register(cookie, cancelled.slug);
+      const userId = (
+        await pool.query<{ id: string }>(
+          "SELECT id FROM users WHERE email = $1",
+          [email],
+        )
+      ).rows[0]!.id;
+      // The sign-up command refuses a draft and a past start, so seed those two
+      // registrations directly, then cancel each event from where it stood
+      // (the CancelEvent write itself is 007 EARS-17's, proven in its own suite).
+      for (const ev of [cancelledDraft, cancelledPast]) {
+        await pool.query(
+          "INSERT INTO registrations (user_id, event_id) VALUES ($1,$2)",
+          [userId, ev.id],
+        );
+      }
+      for (const [ev, from] of [
+        [cancelled, "published"],
+        [cancelledDraft, "draft"],
+        [cancelledPast, "published"],
+      ] as const) {
+        await pool.query(
+          `UPDATE events SET state = 'cancelled', cancelled_from = $2,
+             cancellation_reason = 'speaker' WHERE id = $1`,
+          [ev.id, from],
+        );
+      }
+
+      const read = async (tab: "upcoming" | "recordings") => {
+        const res = await app.inject({
+          method: "GET",
+          url: `/v1/me/events?tab=${tab}`,
+          headers: { ...device, cookie: `${SESSION_COOKIE_NAME}=${cookie}` },
+        });
+        expect(res.statusCode).toBe(200);
+        return res.json() as MyEvents;
+      };
+
+      const upcomingTab = await read("upcoming");
+      // Nearest first: the cancelled event keeps its slot among the others.
+      expect(upcomingTab.data.map((e) => [e.eventId, e.state])).toEqual([
+        [cancelled.id, "cancelled"],
+        [upcoming.id, "published"],
+      ]);
+      // A cancelled row offers no room entry.
+      expect(upcomingTab.data[0]!.roomHref).toBeNull();
+      // The tab count equals the rows shown; a cancelled draft and a cancelled
+      // event whose start has passed are in neither tab and neither count.
+      expect(upcomingTab.counts).toEqual({ upcoming: 2, recordings: 0 });
+
+      const recordingsTab = await read("recordings");
+      expect(recordingsTab.data).toEqual([]);
+      expect(recordingsTab.counts).toEqual({ upcoming: 2, recordings: 0 });
+    });
+
     it("EARS-10: an unauthenticated doctor-storefront MyEvents read is refused (401)", async () => {
       const res = await app.inject({
         method: "GET",

@@ -2292,7 +2292,12 @@ function WebinarCardSection() {
         <span className="font-medium text-foreground">live + room-CTA</span>{" "}
         variant (006 EARS-6, «мои события») adds the sibling «Войти в эфир»
         room-entry button that routes to{" "}
-        <code className="font-mono text-xs">/webinars/:slug/room</code>.
+        <code className="font-mono text-xs">/webinars/:slug/room</code>. The{" "}
+        <span className="font-medium text-foreground">cancelled</span> variant
+        (020 EARS-31 / 004 EARS-21) keeps the card in its slot with the
+        «Отменено» badge inside the time plate, the struck time and the muted
+        card, and drops every participation signal (live, CTA, sign-up count,
+        registered marker) even when the caller passes them.
       </p>
       <p className="text-sm text-muted-foreground">
         019 EARS-2 widens the same unit for the doctor feed exactly as the
@@ -2308,14 +2313,17 @@ function WebinarCardSection() {
           { key: "scheduled", live: false, cta: false },
           { key: "live", live: true, cta: false },
           { key: "live + room-CTA", live: true, cta: true },
+          { key: "cancelled", live: true, cta: true, cancelled: true },
         ] as const
       ).map((variant) => (
         <SubRow
           key={variant.key}
           label={
-            variant.cta
-              ? 'live + ctaHref/ctaLabel="Войти в эфир"'
-              : `variant="${variant.key}"`
+            "cancelled" in variant
+              ? 'cancelled cancelledLabel="Отменено" (live + CTA passed, suppressed)'
+              : variant.cta
+                ? 'live + ctaHref/ctaLabel="Войти в эфир"'
+                : `variant="${variant.key}"`
           }
         >
           <ThemePair
@@ -2340,6 +2348,8 @@ function WebinarCardSection() {
                   liveLabel="В эфире"
                   ctaHref={variant.cta ? "#room" : undefined}
                   ctaLabel={variant.cta ? "Войти в эфир" : undefined}
+                  cancelled={"cancelled" in variant}
+                  cancelledLabel="Отменено"
                 />
               </div>
             )}

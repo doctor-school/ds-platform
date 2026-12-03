@@ -95,9 +95,10 @@ export type MyEventRow = Omit<MyEventItem, "recording" | "roomHref">;
  * by the row query and the count query so a listed row and a counted row can never
  * be different sets.
  *
- * - `upcoming` — `published`/`live` still inside the 004 upcoming window
- *   (`starts_at ≥ now − AIR_WINDOW_MS`): an event appears here iff it would still
- *   appear as upcoming/live publicly (the shipped EARS-6 rule).
+ * - `upcoming` — `published`/`live`, plus an event cancelled from `published`
+ *   (020 EARS-31: the row stays, marked), still inside the 004 upcoming window
+ *   (`starts_at ≥ now − AIR_WINDOW_MS`). A draft-cancelled event was never public
+ *   and is in neither tab.
  * - `recordings` — every `ended` registration, with NO temporal window: the Записи
  *   tab is the doctor's whole finished history, so a two-year-old эфир is listed.
  *
@@ -107,7 +108,15 @@ export type MyEventRow = Omit<MyEventItem, "recording" | "roomHref">;
 function tabMembership(tab: MyEventsTab, cutoff: Date): SQL {
   if (tab === "upcoming") {
     return and(
-      inArray(events.state, [...REGISTRABLE_EVENT_STATES]),
+      or(
+        inArray(events.state, [...REGISTRABLE_EVENT_STATES]),
+        // 020 EARS-31 — an event cancelled after it was announced keeps its
+        // slot, marked; one cancelled as a draft was never public (004 EARS-20).
+        and(
+          eq(events.state, "cancelled"),
+          eq(events.cancelledFrom, "published"),
+        ),
+      ),
       gte(events.startsAt, cutoff),
     )!;
   }
@@ -470,8 +479,9 @@ export class RegistrationRepository {
   /**
    * The `MyEvents` read (EARS-6; design §4/§5): the caller's registered
    * **upcoming** events — `published`/`live` (the {@link REGISTRABLE_EVENT_STATES}
-   * SSOT, the same closed set the {@link MyEventItem} `state` type derives from, so
-   * the query and the projection can never disagree about what may appear) whose
+   * SSOT) plus an event cancelled from `published` (020 EARS-31), each a member
+   * of the {@link MyEventItem} `state` set, so the query and the projection can
+   * never disagree about what may appear — whose
    * `starts_at` is at or after `cutoff` (`now − airWindow`, so a recently-started
    * live event still lists — mirrors the 004 upcoming listing) — ordered NEAREST
    * air date first (`starts_at ASC`). A `draft`/`ended`/`hidden` registration

@@ -75,14 +75,21 @@ export type MyEventsQuery = z.infer<typeof MyEventsQuerySchema>;
 
 /**
  * The lifecycle states a «Мои события» row can carry (014 EARS-9). The union of
- * the two tabs' membership rules: `published`/`live` on the Предстоящие side and
- * `ended` on the Записи side. `hidden` is deliberately ABSENT — feature 004's
+ * the two tabs' membership rules: `published`/`live` and an event cancelled from
+ * `published` (020 EARS-31) on the Предстоящие side, and `ended` on the Записи
+ * side. `hidden` is deliberately ABSENT — feature 004's
  * visibility policy hides a hidden event from every listing surface, so it
  * belongs to NEITHER tab, and leaving it out of the field type means the SQL
  * filter and the contract cannot drift apart. `draft` is unreachable: it is never
  * publicly registrable in the first place.
  */
-export const MY_EVENT_STATES = ["published", "live", "ended"] as const;
+export const MY_EVENT_STATES = [
+  "published",
+  "live",
+  "ended",
+  // A draft-cancelled event is never public, so its registration is in neither tab.
+  "cancelled",
+] as const;
 export const MyEventStateSchema = z.enum(MY_EVENT_STATES);
 export type MyEventState = z.infer<typeof MyEventStateSchema>;
 

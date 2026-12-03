@@ -40,6 +40,7 @@ export function MyEventsList({
       recordingLabel: (state) => COPY.recording[state],
       recordingCta: COPY.recordingCta,
       roomCta: COPY.roomCta,
+      cancelled: COPY.cancelled,
     },
     routes,
     viewerZone,

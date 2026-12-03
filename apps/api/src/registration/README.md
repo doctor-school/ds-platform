@@ -62,9 +62,11 @@ state, recording, participationFormat, roomHref }`. `roomHref` is the CALLING
   (`apps/api/src/events/host-routes.ts`). `?tab=` is optional and defaults to `upcoming`, so the bare
   call 005 shipped keeps returning the Предстоящие side; anything outside the
   closed two-value set is a 400, never coerced to the default.
-  - **`upcoming`** — `published`/`live` inside the 004 upcoming window
-    (`starts_at ≥ now − AIR_WINDOW_MS`), **nearest `startsAt` first**, `recording`
-    always `null`.
+  - **`upcoming`** — `published`/`live`, plus an event cancelled from
+    `published` (020 EARS-31: the row stays, marked «Отменено», and is counted),
+    inside the 004 upcoming window (`starts_at ≥ now − AIR_WINDOW_MS`),
+    **nearest `startsAt` first**, `recording` always `null`. An event cancelled
+    as a draft is in neither tab.
   - **`recordings`** — the doctor's **full** `ended` history, **newest first**,
     with NO temporal window: an эфир from two years ago is still listed. Each row
     carries feature 014's source-free `RecordingProjection`, resolved through

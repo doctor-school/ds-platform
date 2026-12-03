@@ -336,7 +336,9 @@ export function liveStripView(
 /**
  * The «Мои события» cut (019 EARS-11 as amended 2026-10-05): the nearest
  * {@link MY_EVENTS_CUT} registered upcoming events, a live one excluded — it is
- * in the live block already.
+ * in the live block already — and a cancelled one excluded: the cut is a teaser,
+ * and teasers skip a cancelled event (004 EARS-21; 020 EARS-31 keeps it in the
+ * «Предстоящие» tab only).
  */
 export function myEventsCut(
   events: readonly MyEventItem[],
@@ -347,7 +349,7 @@ export function myEventsCut(
   }: { viewerZone: string; routes: Routes; copy: FeedCopy },
 ): DayAgendaRow[] {
   return [...events]
-    .filter((event) => event.state !== "live")
+    .filter((event) => event.state !== "live" && event.state !== "cancelled")
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     .slice(0, MY_EVENTS_CUT)
     .map((event) => {

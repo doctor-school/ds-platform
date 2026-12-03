@@ -362,6 +362,19 @@ describe("myEventsCut — 019 EARS-11", () => {
       }),
     ).toEqual([]);
   });
+
+  it("020 EARS-31: a cancelled registration is skipped — the cut is a teaser (004 «Teasers skip it»)", () => {
+    const rows = myEventsCut(
+      [
+        row(1, "2026-10-21T10:00:00.000Z", "cancelled"),
+        row(2, "2026-10-22T10:00:00.000Z"),
+        row(3, "2026-10-23T10:00:00.000Z"),
+        row(4, "2026-10-24T10:00:00.000Z"),
+      ] as never,
+      { viewerZone: "Europe/Moscow", routes: ROUTES, copy: FEED_COPY },
+    );
+    expect(rows.map((r) => r.title)).toEqual(["Моё 2", "Моё 3", "Моё 4"]);
+  });
 });
 
 describe("emptyFeedState — 019 EARS-9, LD-9", () => {

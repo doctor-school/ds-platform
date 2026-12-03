@@ -29,11 +29,13 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
  * profile), and whose sidecar marks the end of its start-up stanza-create for the
  * pgBackRest runs exec'd into it (#4340: startup-wait.sh), and an earlier one for repo1's
  * alone, which a repo1-only backup.sh waits for (#4347), whose offsite repos bundle and
- * whose restores run with a restore-scoped process-max (#4489), certified by
+ * whose restores run with a restore-scoped process-max (#4489), and whose sidecar
+ * extends the offsite buckets' Object Lock daily (#4281: lock-extend.py, its cron line
+ * and the pinned python3-boto3/botocore), certified by
  * postgres-artifact.yml before the release that ships them.
  */
 const ACCEPTED_SOURCE_HASH =
-  "60841d001e8aa40c7b6c929154f902a0064a6fe2c2e5ec104491092aaa03ba94";
+  "5bfa038dedc1b395c17113dcae9cc92ffaabf53766ac664d67237541542081cc";
 
 test("3418: the committed data-prod postgres source hash is the accepted one", () => {
   const { sourceHash } = readPostgresTarget("HEAD", REPO_ROOT);

@@ -139,6 +139,48 @@ not secrets; their values are in the templates or derive from the environment.
   dropped and named in `offsite-spool/repoN.gap`, and PITR on that repo then starts
   again only from its next backup (the 04:30 offsite incremental or full), which
   removes the marker. repo1 is never affected.
+- **Offsite Object Lock is extended daily (#4281).** The offsite buckets
+  (`bbm-ds-pgbackrest`: repo2 IDrive e2 `GOVERNANCE`, repo3 Onidel `COMPLIANCE`, 30
+  days each) lock a version only once, at upload, while pgBackRest needs a backup's
+  objects longer: time retention (`retention-full`, 35 days) keeps the oldest needed
+  weekly full up to 35 + 7 days. An unlocked version is deletable by anyone holding
+  the bucket key, which no provider lets us narrow. The sidecar's `lock-extend.py`
+  (cron, 05:47 MSK, after the 04:30 offsite backup) therefore lists every version of
+  each offsite repo that is on (the `pgbackrest-offsite.sh` rule: all four data.env
+  names present) and keeps locked every current version and every noncurrent one
+  younger than 44 days (35 + 7 + 2), whatever sits on top of it: a retain-until under
+  25 days moves to now + 30 days in the bucket's own mode, never shorter. Older
+  noncurrent versions lapse (pgBackRest's expire). A delete marker or a newer version
+  over a version younger than 35 days is an anomaly (`young delete markers N` /
+  `young overwrites N`, exit 1) — pgBackRest's expire never deletes that young, so
+  find who wrote it. Exempt, though still kept locked: the keys pgBackRest rewrites
+  in place (`backup.info`, `archive.info`, their `.copy`, a backup's
+  `backup.manifest.copy`), the recovery bundle's `latest.json`, and pgBackRest's
+  clean-up of a backup that never completed (a resumed or aborted backup's files,
+  expire's removal of a set missing from `backup.info`): a file under
+  `backup/<stanza>/<label>/` whose set had no completed `backup.manifest` (written
+  only when a backup ends) before the marker or newer version covered it. A marker
+  inside a completed set is an anomaly. 35 and 7 are pinned by a test to
+  `pgbackrest.conf` and the crontab. A version without a `VersionId`, one locked in
+  the other mode, a refused HEAD/PUT or an unreachable repo is a counted failure and
+  exits 1. Each run prints one line per repo, `lock-extend: repo=N mode=… dry_run=…
+success=0|1 versions=… extended=… failed=… young_delete_markers=…
+young_overwrites=… min_remaining_days=…` (`na` where a repo failed before counting),
+  plus any `PROBLEM` lines; cron sends them to the container log (`docker logs
+ds-data-prod-pgbackrest-1`, which Alloy ships to Loki) and to
+  `/var/log/pgbackrest/lock-extend.log`. That line is the job's freshness and health
+  signal; alerting on it is #3671. Read it, or count without changing anything:
+
+  ```sh
+  docker exec ds-data-prod-pgbackrest-1 tail -n 20 /var/log/pgbackrest/lock-extend.log
+  docker exec ds-data-prod-pgbackrest-1 /usr/local/bin/lock-extend.py --dry-run
+  ```
+
+  The measure that it works: every object that must survive keeps at least 20 days
+  of lock, i.e. the `--dry-run` line of each repo shows `success=1 … failed=0
+young_delete_markers=0 young_overwrites=0 min_remaining_days=` ≥ 20 (a run leaves
+  ≥ 25; under 20 means it has not run for 5 days).
+
 - **User uploads have no offsite copy yet (#4263).** `ds-prod-uploads` lives in one
   Timeweb bucket without versioning or a lock. Its offsite copy is planned in BBM's
   offsite engine on a BBM host (BBMP-272): BBM moves the `ds-uploads` entry of its

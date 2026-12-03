@@ -95,6 +95,8 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
   const [lesson, setLesson] = useState(initial.lesson);
   const [step, setStep] = useState(initial.step);
   const [points, setPoints] = useState(initial.points);
+  // Canvas parity: a series' closing screen holds the step's «Дальше» itself.
+  const [bodyHoldsNext, setBodyHoldsNext] = useState(false);
   const lessonId = initial.lesson.lesson.id;
   const hasPlate = initial.points != null;
   const onChanged = useCallback<OnChanged>(
@@ -261,7 +263,12 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
             <article className="border-2 border-border bg-card shadow-lg">
               <header className="flex flex-col gap-2 border-b-2 border-border px-6 py-5">
                 <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
-                  {C.stepKicker(index + 1, lesson.steps.length, step.step)}
+                  {C.stepKicker(
+                    index + 1,
+                    lesson.steps.length,
+                    step.step,
+                    step.body.type === "interactive-series" ? step.body.options.length : undefined,
+                  )}
                 </div>
                 <h2 className="m-0 text-xl font-extrabold leading-tight">{step.step.title}</h2>
               </header>
@@ -275,6 +282,7 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                   stepId={stepId}
                   config={config}
                   courseSlug={courseSlug}
+                  onHoldsNext={setBodyHoldsNext}
                 />
               </div>
               <footer className="flex flex-wrap items-center gap-4 border-t-2 border-border px-6 py-4">
@@ -288,7 +296,7 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                 </div>
                 {/* The move to the next step or the path is the host's router
                     navigation: the doctor app stays loaded (no full page load). */}
-                {step.nextStepId ? (
+                {bodyHoldsNext ? null : step.nextStepId ? (
                   <Button asChild>
                     <NextLink href={stepHref(config, courseSlug, step.nextStepId)}>{C.next}</NextLink>
                   </Button>
@@ -424,10 +432,12 @@ function StepBody({
   onChanged,
   statusReason,
   lessonNo,
+  onHoldsNext,
   ...test
 }: {
   step: LearningStepRead;
   onChanged: OnChanged;
+  onHoldsNext: (holds: boolean) => void;
   statusReason: LearningStatusReason | undefined;
   lessonNo: number;
 } & TestContext) {
@@ -447,6 +457,7 @@ function StepBody({
           stepCount={test.steps.length}
           nextHref={step.nextStepId ? stepHref(test.config, test.courseSlug, step.nextStepId) : null}
           pathHref={coursePathHref(test.config, test.courseSlug)}
+          onHoldsNext={onHoldsNext}
         />
       );
     case "test":

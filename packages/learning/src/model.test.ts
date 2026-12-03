@@ -93,7 +93,7 @@ function run(facts: LearningFactModel[], l = layers()) {
 
 describe("024 learning model", () => {
   it("EARS-2: when a step names a type the element catalog does not declare, system shall refuse it with a field error", () => {
-    expect(Object.keys(LEARNING_ELEMENT_CATALOG).sort()).toEqual(["download", "test", "video"]);
+    expect(Object.keys(LEARNING_ELEMENT_CATALOG).sort()).toEqual(["download", "interactive-series", "test", "video"]);
     expect(elementType("podcast-x")).toBeUndefined();
     const refused = validateStepPayload("hologram", {});
     expect(refused).toEqual({ ok: false, issues: [{ path: "type", message: expect.stringContaining("hologram") }] });

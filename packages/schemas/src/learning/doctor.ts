@@ -316,6 +316,42 @@ export type LearningLessonRead = z.infer<typeof LearningLessonReadSchema>;
 
 // ── The step payload (EARS-15, EARS-16, EARS-18) ────────────────────────────
 
+/** EARS-43 — one series part with the doctor's progress on it. */
+export const LearningSeriesPartReadSchema = z.strictObject({
+  partId: z.uuid(),
+  /** The 006 provider abstraction, as a `video` step (EARS-22: signed-in reads only). */
+  provider: StreamProviderSchema,
+  embedRef: z.string(),
+  /** The length the part is watched to (EARS-10, per part). */
+  durationSec: z.number().int(),
+  /** The clamped position, capped at `durationSec`. */
+  positionSec: z.number().int().min(0),
+  watchedPercent: z.number().int().min(0).max(100),
+});
+export type LearningSeriesPartRead = z.infer<typeof LearningSeriesPartReadSchema>;
+
+/**
+ * EARS-43 — a series option: its branch part, the approach and its expert as
+ * the 012 registry holds it at read time. `name` is null for an editorially
+ * removed expert; `photo` is a short-lived signed URL of the registry's photo
+ * slot with the name as its alt text, or null (the client renders initials).
+ */
+export const LearningSeriesOptionReadSchema = LearningSeriesPartReadSchema.extend(
+  {
+    approach: z.string(),
+    /** Whether the doctor holds a `branch-chosen` fact on this branch. */
+    chosen: z.boolean(),
+    expert: z.strictObject({
+      id: z.uuid(),
+      name: z.string().nullable(),
+      photo: z.strictObject({ url: z.string(), alt: z.string() }).nullable(),
+    }),
+  },
+);
+export type LearningSeriesOptionRead = z.infer<
+  typeof LearningSeriesOptionReadSchema
+>;
+
 export const LearningStepBodySchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("video"),
@@ -355,6 +391,16 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
     lastResult: z
       .strictObject({ score: z.number().int(), passed: z.boolean() })
       .nullable(),
+  }),
+  z.strictObject({
+    type: z.literal("interactive-series"),
+    intro: LearningSeriesPartReadSchema,
+    choice: z.strictObject({ heading: z.string(), prompt: z.string() }),
+    options: z.array(LearningSeriesOptionReadSchema),
+    /** EARS-37 — the branch the doctor chose first (the earliest `branch-chosen`); null = none yet. */
+    firstChosenPartId: z.uuid().nullable(),
+    /** EARS-38 — whether a chosen branch is watched to `viewed.video.percent`. */
+    done: z.boolean(),
   }),
 ]);
 export type LearningStepBody = z.infer<typeof LearningStepBodySchema>;
@@ -399,12 +445,23 @@ export const RecordLearningFactRequestSchema = z.discriminatedUnion("kind", [
        * under half of it, and never moves a position past the time clamp.
        */
       mediaDurationSec: z.number().int().min(1).max(86_400).optional(),
+      /**
+       * EARS-37 — the part of an `interactive-series` step the position is on
+       * (the intro or a chosen branch); required there, refused on any other type.
+       */
+      partId: z.uuid().optional(),
     }),
   }),
   z.strictObject({
     ...factBase,
     kind: z.literal("opened"),
     data: z.strictObject({}).default({}),
+  }),
+  /** EARS-37 — the doctor picked a series option: its branch part. */
+  z.strictObject({
+    ...factBase,
+    kind: z.literal("branch-chosen"),
+    data: z.strictObject({ partId: z.uuid() }),
   }),
 ]);
 export type RecordLearningFactRequest = z.input<
@@ -427,6 +484,8 @@ export const RecordLearningFactResponseSchema = z.strictObject({
    */
   progress: z
     .strictObject({
+      /** EARS-37 — the series part the position is on; present only for a series step. */
+      partId: z.uuid().optional(),
       positionSec: z.number().int().min(0),
       watchedPercent: z.number().int().min(0).max(100),
     })

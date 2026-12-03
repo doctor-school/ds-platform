@@ -61,6 +61,7 @@ export const STEP_TYPE_LABEL: Record<LearningElementType, string> = {
   video: "Серия",
   download: "Материал для скачивания",
   test: "Тест",
+  "interactive-series": "Интерактивная серия",
 };
 
 /** EARS-18 — the label of a step's type; a lesson's entry test is «Входной тест» (`doctor-lesson.dc.html` `ENTRY.type`). */
@@ -73,6 +74,7 @@ const NEXT_STEP_WORD: Record<LearningElementType, { to: string; from: string }> 
   video: { to: "видео", from: "видео" },
   download: { to: "материал", from: "материала" },
   test: { to: "тест", from: "теста" },
+  "interactive-series": { to: "серия", from: "серии" },
 };
 
 /** «Шаги 2–7» / «Шаг 2» — the steps the entry test holds, by their numbers. */
@@ -189,6 +191,8 @@ export function stepMetaParts(step: Pick<LearningPathStep, "type" | "durationMin
       return step.file
         ? [step.file.format, fileSizeText(step.file.sizeBytes)]
         : [durationText(step.durationMin)];
+    case "interactive-series":
+      return ["интерактивная серия", durationText(step.durationMin)];
   }
 }
 
@@ -234,6 +238,7 @@ const STEP_NOUN: Record<LearningElementType, string> = {
   video: "видео",
   download: "материал",
   test: "тест",
+  "interactive-series": "серию",
 };
 
 /**

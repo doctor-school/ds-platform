@@ -15,7 +15,7 @@ import type { LearningEvalContext, LearningItemRef } from "../evaluator/context.
 // definition with its default; a percentage is the setting of EARS-5, never a
 // literal here. Adding a type is a code change (#4013 adds the rest).
 
-export type LearningClientFactKind = "position" | "opened";
+export type LearningClientFactKind = "position" | "opened" | "branch-chosen";
 
 /** A type's media slot under the 012 media contract (an uploaded object, never a URL). */
 export interface LearningMediaDef {
@@ -141,6 +141,65 @@ export function watchedPercent(
   return watchedShare(videoStepTargetSec(step, ctx), ctx.facts.maxPosition(step.id));
 }
 
+/** EARS-35 — one part of a stored `interactive-series` payload, as the evaluator reads it. */
+export interface LearningSeriesPart {
+  partId: string;
+  /** The part's typed media length, 0 while no source is set. */
+  durationSec: number;
+}
+
+function seriesPart(raw: unknown): LearningSeriesPart | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r["partId"] !== "string") return null;
+  const d = r["durationSec"];
+  return { partId: r["partId"], durationSec: typeof d === "number" && d > 0 ? d : 0 };
+}
+
+/** EARS-35 — a series step's intro part, or null when the payload holds none. */
+export function seriesIntro(step: LearningStepModel): LearningSeriesPart | null {
+  return seriesPart(step.payload["intro"]);
+}
+
+/** EARS-35 — a series step's branch parts, in the options' order. */
+export function seriesBranches(step: LearningStepModel): LearningSeriesPart[] {
+  const options = step.payload["options"];
+  if (!Array.isArray(options)) return [];
+  return options.map(seriesPart).filter((p): p is LearningSeriesPart => p !== null);
+}
+
+/** EARS-37 — a series step's part by id (the intro or a branch), or null when not of the step. */
+export function seriesPartOf(
+  step: LearningStepModel,
+  partId: string,
+): { part: LearningSeriesPart; intro: boolean } | null {
+  const intro = seriesIntro(step);
+  if (intro?.partId === partId) return { part: intro, intro: true };
+  const branch = seriesBranches(step).find((b) => b.partId === partId);
+  return branch ? { part: branch, intro: false } : null;
+}
+
+/** EARS-10 per part (EARS-37) — the length a series part is watched to. */
+export function seriesPartTargetSec(
+  step: LearningStepModel,
+  part: LearningSeriesPart,
+  ctx: LearningEvalContext,
+): number {
+  return videoTargetSec(part.durationSec, ctx.facts.mediaLength(step.id, part.partId));
+}
+
+/** EARS-38 — a series part's watched share, its clamped position counted up to its target. */
+export function seriesPartWatchedPercent(
+  step: LearningStepModel,
+  part: LearningSeriesPart,
+  ctx: LearningEvalContext,
+): number {
+  return watchedShare(
+    seriesPartTargetSec(step, part, ctx),
+    ctx.facts.maxPosition(step.id, part.partId),
+  );
+}
+
 export const LEARNING_ELEMENT_CATALOG: Readonly<
   Record<LearningElementType, LearningElementTypeDef>
 > = {
@@ -179,6 +238,27 @@ export const LEARNING_ELEMENT_CATALOG: Readonly<
       isEntryTest(step) && !entryTestCounts(step, ctx)
         ? LEARNING_COPY_RU.phrase.entryTestSubmitted
         : LEARNING_COPY_RU.phrase.testPassed(ctx.setting("test.threshold", step)),
+  },
+  "interactive-series": {
+    type: "interactive-series",
+    payloadSchema: LEARNING_STEP_PAYLOAD_SCHEMAS["interactive-series"],
+    ...LEARNING_STEP_INPUTS["interactive-series"],
+    clientFacts: ["branch-chosen", "position"],
+    // EARS-38 — one chosen branch watched to `viewed.video.percent`; the intro
+    // is never read. Facts only grow and positions are maxima, so once true it
+    // stays true (an option holding a fact is never removed, EARS-35).
+    viewed: (step, ctx) => {
+      const percent = ctx.setting("viewed.video.percent", step);
+      return seriesBranches(step).some(
+        (b) =>
+          ctx.facts.chosen(step.id, b.partId) &&
+          seriesPartWatchedPercent(step, b, ctx) >= percent,
+      );
+    },
+    viewedPhrase: (step, ctx) =>
+      LEARNING_COPY_RU.phrase.seriesWatched(
+        ctx.setting("viewed.video.percent", step),
+      ),
   },
 };
 

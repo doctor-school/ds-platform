@@ -1732,6 +1732,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/learning/steps/{id}/parts/{partId}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["LearningAdminController_setSeriesPartSource"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/learning/steps/{id}/source": {
         parameters: {
             query?: never;
@@ -5330,7 +5346,7 @@ export interface components {
                         } | null;
                         title: string;
                         /** @enum {string} */
-                        type: "video" | "download" | "test";
+                        type: "video" | "download" | "test" | "interactive-series";
                     }[];
                     title: string;
                 }[];
@@ -5387,7 +5403,7 @@ export interface components {
                 moduleTitle: string;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test";
+                type: "video" | "download" | "test" | "interactive-series";
             }[];
             description: string;
             durationMin: number;
@@ -5494,7 +5510,7 @@ export interface components {
                 } | null;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test";
+                type: "video" | "download" | "test" | "interactive-series";
                 version: number;
             }[];
             teaser: string;
@@ -5633,7 +5649,7 @@ export interface components {
                 } | null;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test";
+                type: "video" | "download" | "test" | "interactive-series";
             }[];
         };
         LearningModuleAdminDto: {
@@ -6117,7 +6133,7 @@ export interface components {
             } | null;
             title: string;
             /** @enum {string} */
-            type: "video" | "download" | "test";
+            type: "video" | "download" | "test" | "interactive-series";
             version: number;
         };
         LearningStepReadDto: {
@@ -6154,6 +6170,46 @@ export interface components {
                 threshold: number;
                 /** @constant */
                 type: "test";
+            } | {
+                choice: {
+                    heading: string;
+                    prompt: string;
+                };
+                done: boolean;
+                firstChosenPartId: string | null;
+                intro: {
+                    durationSec: number;
+                    embedRef: string;
+                    /** Format: uuid */
+                    partId: string;
+                    positionSec: number;
+                    /** @enum {string} */
+                    provider: "rutube" | "youtube" | "vk" | "cdnvideo";
+                    watchedPercent: number;
+                };
+                options: {
+                    approach: string;
+                    chosen: boolean;
+                    durationSec: number;
+                    embedRef: string;
+                    expert: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string | null;
+                        photo: {
+                            alt: string;
+                            url: string;
+                        } | null;
+                    };
+                    /** Format: uuid */
+                    partId: string;
+                    positionSec: number;
+                    /** @enum {string} */
+                    provider: "rutube" | "youtube" | "vk" | "cdnvideo";
+                    watchedPercent: number;
+                }[];
+                /** @constant */
+                type: "interactive-series";
             };
             courseSlug: string;
             lessonCompletionSentence: string;
@@ -6214,7 +6270,7 @@ export interface components {
                 } | null;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test";
+                type: "video" | "download" | "test" | "interactive-series";
             };
         };
         LegacyBroadcastCreateDto: {
@@ -6609,6 +6665,8 @@ export interface components {
             /** @enum {string} */
             outcome: "recorded" | "duplicate";
             progress: {
+                /** Format: uuid */
+                partId?: string;
                 positionSec: number;
                 watchedPercent: number;
             } | null;
@@ -9553,6 +9611,28 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningStepAdminDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_setSeriesPartSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                partId: string;
             };
             cookie?: never;
         };

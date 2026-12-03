@@ -21,8 +21,14 @@ export interface LearningItemRef {
 }
 
 /** The doctor's facts, indexed for the evaluator. */
+/** A position key: the step, or a series step's part (EARS-37: the clamp and length per part). */
+const positionKey = (stepId: string, partId?: string): string =>
+  partId === undefined ? stepId : `${stepId}:${partId}`;
+
 export class LearningFactIndex {
   private readonly positions = new Map<string, number>();
+  private readonly chosenParts = new Set<string>();
+  private readonly firstChosenParts = new Map<string, string>();
   private readonly mediaLengths = new Map<string, number>();
   private readonly openedSteps = new Set<string>();
   private readonly scores = new Map<string, number>();
@@ -33,13 +39,20 @@ export class LearningFactIndex {
   constructor(facts: Iterable<LearningFactModel>) {
     for (const f of facts) {
       switch (f.kind) {
-        case "position":
-          this.positions.set(f.stepId, Math.max(this.positions.get(f.stepId) ?? 0, f.positionSec));
+        case "position": {
+          const key = positionKey(f.stepId, f.partId);
+          this.positions.set(key, Math.max(this.positions.get(key) ?? 0, f.positionSec));
           if (f.mediaDurationSec !== undefined && f.mediaDurationSec > 0)
             this.mediaLengths.set(
-              f.stepId,
-              Math.min(this.mediaLengths.get(f.stepId) ?? Infinity, f.mediaDurationSec),
+              key,
+              Math.min(this.mediaLengths.get(key) ?? Infinity, f.mediaDurationSec),
             );
+          break;
+        }
+        case "branch-chosen":
+          // Facts arrive in recorded order (loadFactRecords), so the first seen is the first chosen.
+          this.chosenParts.add(positionKey(f.stepId, f.partId));
+          if (!this.firstChosenParts.has(f.stepId)) this.firstChosenParts.set(f.stepId, f.partId);
           break;
         case "opened":
           this.openedSteps.add(f.stepId);
@@ -61,12 +74,21 @@ export class LearningFactIndex {
     }
   }
 
-  maxPosition(stepId: string): number {
-    return this.positions.get(stepId) ?? 0;
+  /** The furthest accepted position on the step — or, with `partId`, on that series part. */
+  maxPosition(stepId: string, partId?: string): number {
+    return this.positions.get(positionKey(stepId, partId)) ?? 0;
   }
-  /** The shortest media length the provider's player reported on the step (#4060), or null. */
-  mediaLength(stepId: string): number | null {
-    return this.mediaLengths.get(stepId) ?? null;
+  /** The shortest media length the provider's player reported on the step (or series part, #4060), or null. */
+  mediaLength(stepId: string, partId?: string): number | null {
+    return this.mediaLengths.get(positionKey(stepId, partId)) ?? null;
+  }
+  /** EARS-37 — whether the doctor chose this series branch. */
+  chosen(stepId: string, partId: string): boolean {
+    return this.chosenParts.has(positionKey(stepId, partId));
+  }
+  /** EARS-37 — the branch the doctor chose first on a series step (the earliest `branch-chosen`), or null. */
+  firstChosen(stepId: string): string | null {
+    return this.firstChosenParts.get(stepId) ?? null;
   }
   opened(stepId: string): boolean {
     return this.openedSteps.has(stepId);

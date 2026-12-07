@@ -485,7 +485,7 @@ describe("007 EARS-21: the cancellation letter", () => {
     );
   });
 
-  it("007 EARS-21: a public text follows «Сообщение организаторов:» one paragraph per blank-line block, escaped in the HTML", () => {
+  it("007 EARS-21: a public text follows «Сообщение организаторов:» one paragraph per blank-line block, set apart by a blank line in the text part, escaped in the HTML", () => {
     const message = eventCancelledMessage({
       ...CONTENT,
       publicText: "Лектор заболел.\n\nЭфир проведём <позже> & сообщим.",
@@ -499,6 +499,7 @@ describe("007 EARS-21: the cancellation letter", () => {
         "Сообщение организаторов:",
         "Лектор заболел.",
         "Эфир проведём <позже> & сообщим.",
+        "",
         "Если событие проведут в другой день, ссылка на него появится на странице события.",
         "",
         "Открыть страницу события: https://doctor.example.test/events/prp-pri-gonartroze",

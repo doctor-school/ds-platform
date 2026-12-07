@@ -16,6 +16,12 @@ interface EmailContent {
    * `now` bold; in the text part a `Было:` and a `Стало:` line.
    */
   change?: { was: string; now: string };
+  /**
+   * 007 EARS-21 — a block set apart before the paragraphs (the organisers'
+   * message in the cancellation letter): in HTML one paragraph row per entry,
+   * in text one line per entry closed by a blank line.
+   */
+  preface?: string[];
   paragraphs: string[];
   action?: { label: string; url: string };
   footer: string[];
@@ -43,6 +49,7 @@ export function composeEmail(content: EmailContent): EmailMessage {
     ...(content.change
       ? [`Было: ${content.change.was}`, `Стало: ${content.change.now}`, ""]
       : []),
+    ...(content.preface?.length ? [...content.preface, ""] : []),
     ...paragraphs,
     ...(action ? ["", `${action.label}: ${action.url}`] : []),
     "",
@@ -75,7 +82,10 @@ export function composeEmail(content: EmailContent): EmailMessage {
         ]
       : []),
     // Keep the original code instruction and expiry in one row.
-    ...(content.code ? [paragraphs.join(" ")] : paragraphs).map(
+    ...[
+      ...(content.preface ?? []),
+      ...(content.code ? [paragraphs.join(" ")] : paragraphs),
+    ].map(
       (paragraph) =>
         `<tr><td style="padding:16px 32px 0 32px;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#1f2937;">${escapeHtml(paragraph)}</td></tr>`,
     ),

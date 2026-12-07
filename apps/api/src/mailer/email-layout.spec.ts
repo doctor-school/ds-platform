@@ -70,3 +70,37 @@ it("007 EARS-20: a letter without a change block renders neither row", () => {
     expect(body).not.toContain("Стало");
   }
 });
+
+// 007 EARS-21 (#4549) — a preface (the organisers' message in the cancellation
+// letter) is set apart from the paragraphs: a blank line closes it in the text
+// part; in HTML its entries are paragraph rows like any other.
+it("007 EARS-21: a preface is closed by a blank line in text and renders as paragraph rows in HTML", () => {
+  const message = composeEmail({
+    subject: "s",
+    preheader: "p",
+    intro: "Вступление.",
+    preface: ["Заголовок:", "Строка <один>."],
+    paragraphs: ["Абзац."],
+    footer: ["Команда Doctor.School"],
+  });
+  expect(message.text).toBe(
+    [
+      "Здравствуйте!",
+      "",
+      "Вступление.",
+      "",
+      "Заголовок:",
+      "Строка <один>.",
+      "",
+      "Абзац.",
+      "",
+      "Команда Doctor.School",
+    ].join("\n"),
+  );
+  const html = message.html;
+  expect(html).toContain(">Заголовок:</td>");
+  expect(html).toContain(">Строка &lt;один&gt;.</td>");
+  expect(html.indexOf("Строка &lt;один&gt;.")).toBeLessThan(
+    html.indexOf("Абзац."),
+  );
+});

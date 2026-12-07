@@ -256,9 +256,14 @@ Then(
     for (const [index, entries] of state.projections!.entries()) {
       expectExcluded(entries);
       for (const entry of entries) {
-        expect(["published", "live", "ended", "in_archive"]).toContain(
-          entry.state,
-        );
+        // 004 EARS-21: an event cancelled from `published` keeps its month slot.
+        expect([
+          "published",
+          "live",
+          "ended",
+          "in_archive",
+          "cancelled",
+        ]).toContain(entry.state);
         expect(moscowMonth(String(entry.startsAt))).toBe(state.months[index]);
       }
     }

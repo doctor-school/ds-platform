@@ -79,6 +79,12 @@ describe("#4349 month pill plan (004 EARS-19, the product's capDayEntries)", () 
       "live",
     );
   });
+
+  it("gives a future cancelled event's pill the muted past class (004 EARS-21)", () => {
+    expect(pillClassOf(at("2026-12-05T19:39", "cancelled"), "2026-11-30")).toBe(
+      "past",
+    );
+  });
 });
 
 describe("#4372 a month with no past entry yet (004 EARS-15)", () => {

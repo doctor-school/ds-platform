@@ -46,10 +46,15 @@ export function mskDayOf(entry: Pick<PillEntry, "startsAt">): string {
 const isEnded = (entry: PillEntry) =>
   entry.state === "ended" || entry.state === "in_archive";
 
-/** The pill class the month cell gives an entry (`gridWeeksOf`: live, else past day or ended, else planned). */
+/** 004 EARS-21 — an event cancelled from `published` keeps its day as the muted past pill. */
+const isCancelled = (entry: PillEntry) => entry.state === "cancelled";
+
+/** The pill class the month cell gives an entry (`gridWeeksOf`: live, else past day, ended or cancelled, else planned). */
 export function pillClassOf(entry: PillEntry, today: string): PillClass {
   if (entry.state === "live") return "live";
-  return mskDayOf(entry) < today || isEnded(entry) ? "past" : "planned";
+  return mskDayOf(entry) < today || isEnded(entry) || isCancelled(entry)
+    ? "past"
+    : "planned";
 }
 
 /** `entries` in the read's own order (the month read is nearest-first). */

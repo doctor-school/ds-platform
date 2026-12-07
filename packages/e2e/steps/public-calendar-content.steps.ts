@@ -207,12 +207,12 @@ Given(
     expect(response.status()).toBe(200);
     state.entries = (await response.json()) as Entry[];
     expect(state.entries.length).toBeGreaterThan(0);
-    for (const entry of state.entries) {
-      expect(isGoldenUuid(entry.id), "only real golden calendar fixtures").toBe(
-        true,
-      );
+    // Every entry of the month read is modelled below, a non-golden one too:
+    // the shared stage stand keeps real public events its drives leave, e.g.
+    // one cancelled from `published`, which keeps its day (004 EARS-21). The
+    // controls the scenario demands must still be real golden fixtures.
+    for (const entry of state.entries)
       expect(dayOf(entry).slice(0, 7)).toBe(state.month);
-    }
     // The month's past control is demanded on every day but one: on the
     // month's first МСК day before its first эфир has ended, nothing of the
     // month is past yet (#4372) — the reason names that day, or the control
@@ -226,8 +226,10 @@ Given(
       ? ["published", "live"]
       : ["published", "live", "ended"])
       expect(
-        state.entries.some((entry) => entry.state === status),
-        `required ${status} control`,
+        state.entries.some(
+          (entry) => entry.state === status && isGoldenUuid(entry.id),
+        ),
+        `required golden ${status} control`,
       ).toBe(true);
     expect(state.entries).toContainEqual(
       expect.objectContaining({ ...golden.events.academyLive, state: "live" }),
@@ -381,8 +383,10 @@ Then(
     const upcoming = pastDay
       ? []
       : selectedOverflow.entries.filter((entry) => !isEnded(entry));
+    // 004 EARS-21: a cancelled event keeps its day in «Будущие» only;
+    // «Прошедшие» never lists it.
     const pastEntries = pastDay
-      ? selectedOverflow.entries
+      ? selectedOverflow.entries.filter((entry) => entry.state !== "cancelled")
       : selectedOverflow.entries.filter(isEnded);
     // The month grid keys its cells by the МСК day (`dayOf`), but the feed
     // groups a card under its day in the PAGE zone — the viewer's for an
@@ -475,7 +479,8 @@ Then(
       const pastCount = summary.filter(
         (entry) =>
           entry.state !== "live" &&
-          (["ended", "in_archive"].includes(entry.state) ||
+          // 004 EARS-21: a cancelled event's dot is the muted past dot.
+          (["ended", "in_archive", "cancelled"].includes(entry.state) ||
             day < calendar(world).today),
       ).length;
       await expect(button.locator("span.bg-live")).toHaveCount(liveCount);

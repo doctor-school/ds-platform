@@ -252,7 +252,8 @@ Then(
   async ({ world, page, host }) => {
     const cards = state(world).cards!;
     for (const card of cards) {
-      expect(["published", "live"]).toContain(card.state);
+      // 004 EARS-21: an event cancelled from `published` keeps its listing slot.
+      expect(["published", "live", "cancelled"]).toContain(card.state);
       expect(Date.parse(card.startsAt)).toBeGreaterThanOrEqual(
         state(world).readAt! - 6 * 60 * 60 * 1000,
       );

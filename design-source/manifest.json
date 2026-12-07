@@ -27,11 +27,11 @@
       "remotePath": "project/academy-experts.dc.html"
     },
     "academy-home.dc.html": {
-      "sha256": "91fa6dd6f4125a1b028fa76336b972e3c3f52ea9cc4d8b211095d98e5cc4d2e4",
-      "pulledSha256": "afc8b9a6b818896f593e25572ec05ef0abe832988e77eb42fa75c7e1ab9cd53c",
-      "pulledAt": "2026-12-03T04:57:44.198Z",
+      "sha256": "25378aff7ad0a83c9dfe7fdf3a71ce5ef36be03176c7d5209f8ef44744d43559",
+      "pulledSha256": "d479756a46234af1a0e475096268e564c00268bff8f40e24d1f69bceb975d884",
+      "pulledAt": "2026-12-07T08:49:45.299Z",
       "remotePath": "project/academy-home.dc.html",
-      "note": "029 experts block Stage A (#1799 comment 7367816067); settled on board v1796273858-feca"
+      "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633136-3ed6"
     },
     "academy-index-demo.dc.html": {
       "sha256": "9dc40280ed121f67e058a5765f7c81f4eeae11c813b9a60b14aee33f63bf67ab",
@@ -76,10 +76,11 @@
       "remotePath": "project/academy-project.dc.html"
     },
     "academy-projects.dc.html": {
-      "sha256": "c2f4281b3bf60bfa94ed2cb9b38ed3a076156fb48c74fc3e62ea28a764bb16c6",
-      "pulledSha256": "bd10daea6d91a5c389028823288d2925f49b08fec37ee5f358d4a35bdb2f0cbe",
-      "pulledAt": "2026-12-02T11:08:36.606Z",
-      "remotePath": "project/academy-projects.dc.html"
+      "sha256": "1c1f89318f2e69c5e8e728675187b8368526321024fb2e24d275fec3add8f960",
+      "pulledSha256": "5ae69a8b5cdfb01471dd2f4632335e01dc14c074824a00ae538e4d8e7a2545f5",
+      "pulledAt": "2026-12-07T08:49:44.370Z",
+      "remotePath": "project/academy-projects.dc.html",
+      "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633136-3ed6"
     },
     "account-my-events.dc.html": {
       "sha256": "b740199eec716dc25943d4ee317dc4cdc4e82c1391fea51af16c479f71932b0b",
@@ -224,10 +225,11 @@
       "remotePath": "project/ds-foundation.dc.html"
     },
     "ds-shell.dc.html": {
-      "sha256": "8b7280ffcdcefba8e61017b8b52657bb3ea2a748f65354f21b0a546fa28fc5e3",
-      "pulledSha256": "0c817a0994fd562b6a43075a591cdd157274b6c79509daa15e9e09d3092b7ab2",
-      "pulledAt": "2026-12-02T11:07:38.318Z",
-      "remotePath": "project/ds-shell.dc.html"
+      "sha256": "3738cd526942e90d3a4371af53a50aa50bf7d04651f0e9f852a033982cea48e4",
+      "pulledSha256": "446ef798e62c71bbf5dbb4aea8d32acae6d74e55e6eea596d19d1d82e80bbd2b",
+      "pulledAt": "2026-12-07T08:49:46.231Z",
+      "remotePath": "project/ds-shell.dc.html",
+      "note": "footer note without «Бесплатное» (owner rule 2026-11-10); vendored with 030 (#3506), board v1796633136-3ed6"
     },
     "email-event-change.dc.html": {
       "sha256": "c28cb5c124d61aae53fef94db6e5a0061e26cc3810452f63c3103f70e123b4c6",
@@ -312,10 +314,11 @@
       "remotePath": "project/unit-feed-card.dc.html"
     },
     "unit-project-card.dc.html": {
-      "sha256": "2a8e45e47d308803909e7fdd0402aab270c16a63cda2c2991feb230da4f9cfdd",
-      "pulledSha256": "4ef02aaac071f3eed614dbc4fd9dc56cdd929f4e7a5bead03d108d83ca8d5828",
-      "pulledAt": "2026-12-02T11:07:41.280Z",
-      "remotePath": "project/unit-project-card.dc.html"
+      "sha256": "7a70dd33f2a1e986a7aa6fb6f2f67c44b5149e55e2814fe94518c05ceacf18fe",
+      "pulledSha256": "89093823af553b74fd0df67fc0f495ce65ff8aec7e98b3e4fa63f7de31fd3ac7",
+      "pulledAt": "2026-12-07T08:49:43.420Z",
+      "remotePath": "project/unit-project-card.dc.html",
+      "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633136-3ed6"
     },
     "unit-room-frame.dc.html": {
       "sha256": "b8b87e44f44df08c69e51bdbc14f23e0207ee8403132ec08e4dd8b01e201fb01",

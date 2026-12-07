@@ -308,6 +308,22 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
     // The whole card is one keyboard-reachable link to its page.
     await runningCard.focus();
     await expect(runningCard).toBeFocused();
+    if (SHOT_DIR) {
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(runningCard).toBeFocused();
+      // The card's focus ring and cast sit outside its box: clip around it.
+      const box = (await runningCard.boundingBox())!;
+      await page.screenshot({
+        path: `${SHOT_DIR}/projects-card-focus.png`,
+        clip: {
+          x: box.x - 16,
+          y: box.y - 16,
+          width: box.width + 32,
+          height: box.height + 32,
+        },
+      });
+    }
 
     await expectNoAxeViolations(page, "/projects");
     await page.setViewportSize(NARROW);

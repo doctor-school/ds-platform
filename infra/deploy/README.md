@@ -676,8 +676,9 @@ tables and the test that pins them equal). Values never carry whitespace or quot
    After a successful apply the same run re-bundles the recovery keys: its jobs
    `recovery-bundle` and then `recovery-check` call `recovery-custody.yml` (RECOVERY.md
    §2), so the bundle carries the new lines and both boxes read `MATCH` before the run
-   ends. A red bundle or check turns the run red and rolls nothing back — the applied
-   values stay live; dispatch `recovery-custody.yml` `recovery-bundle`, then
+   ends. A red bundle or check turns the run red; a cancelled one (grey: a newer
+   pending `prod-observe` run replaced it in that concurrency group) leaves the run
+   cancelled. Neither rolls anything back — the applied values stay live; dispatch `recovery-custody.yml` `recovery-bundle`, then
    `recovery-check`, once the cause is fixed.
 
 Evidence is the green run (apply, bundle and check jobs) and `/v1/health`, never a value.
@@ -1011,7 +1012,8 @@ create-access-key` on the operator's workstation, as above. The values never ent
       the run reads the unit's recorded verdict and closes the attempt.
    4. The same run then re-bundles: its jobs `recovery-bundle` and then
       `recovery-check` (`recovery-custody.yml`) store the new `data.env` in the bundle
-      and read `MATCH` on both boxes. A red bundle or check rolls nothing back — the
+      and read `MATCH` on both boxes. A red or cancelled (grey) bundle or check rolls
+      nothing back — the
       new key stays live; dispatch `recovery-custody.yml` with `recovery-bundle`, then
       `recovery-check`, once the cause is fixed.
 

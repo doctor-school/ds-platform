@@ -162,12 +162,24 @@ async function cleanup(): Promise<void> {
   }
 }
 
+/**
+ * Switches the Academy scheme (`<html class="dark">`) and waits out the cards'
+ * 150 ms colour transition, so a scan or capture sees the settled scheme, not
+ * a mid-transition blend of the two.
+ */
+async function setScheme(page: Page, dark: boolean): Promise<void> {
+  await page.evaluate((on) => {
+    document.documentElement.classList.toggle("dark", on);
+  }, dark);
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running"),
+  );
+}
+
 /** axe WCAG 2 A/AA in both Academy schemes (`<html class="dark">`). */
 async function expectNoAxeViolations(page: Page, label: string) {
   for (const dark of [false, true]) {
-    await page.evaluate((on) => {
-      document.documentElement.classList.toggle("dark", on);
-    }, dark);
+    await setScheme(page, dark);
     const results = await new AxeBuilder({ page })
       .withTags(WCAG_TAGS)
       // The leaf exclusions of every portal axe scan: the BBM topbar's
@@ -191,9 +203,7 @@ async function shots(page: Page, name: string): Promise<void> {
   ] as const) {
     await page.setViewportSize(size);
     for (const dark of [false, true]) {
-      await page.evaluate((on) => {
-        document.documentElement.classList.toggle("dark", on);
-      }, dark);
+      await setScheme(page, dark);
       await page.screenshot({
         path: `${SHOT_DIR}/${name}-${viewport}-${dark ? "dark" : "light"}.png`,
         fullPage: true,

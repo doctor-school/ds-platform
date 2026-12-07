@@ -2,13 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import type { PublicProjectCatalogItem } from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 
-import {
-  FEED_CARD_COPY,
-  FeedCard,
-  FeedCardSkeleton,
-  projectEmblem,
-  projectFeedCard,
-} from "./feed-card";
+import { FEED_CARD_COPY, FeedCard, FeedCardSkeleton } from "./feed-card";
+import { projectEmblem, projectFeedCard } from "./feed-card-project";
 
 // 030 V-8 — the `project` variant of the shared feed card, built from
 // `design-source/unit-project-card.dc.html` (030 EARS-11, #3506).

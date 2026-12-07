@@ -30,7 +30,7 @@ Feature: Persistent portal app-shell header and public discovery front-door
       Given a registered doctor who is not yet signed in
       When the doctor completes login via the feature-003 auth flow
       Then the doctor lands on "/webinars" showing the discovery listing of upcoming broadcasts
-      And the persistent header shows the logo, the top-nav [Эфиры], a theme toggle, and the signed-in auth cluster («Мои события» plus an avatar icon with the doctor's initials)
+      And the persistent header shows the logo, the top-nav [Эфиры · Проекты], a theme toggle, and the signed-in auth cluster («Мои события» plus an avatar icon with the doctor's initials)
       When the doctor activates «Мои события» in the auth cluster
       Then the portal lands on "/account/events" showing "Мои события"
       When the doctor activates the avatar icon
@@ -72,7 +72,7 @@ Feature: Persistent portal app-shell header and public discovery front-door
       Given a user on a viewport at or below the mobile breakpoint (≤900px)
       When the user opens the header navigation
       Then the top-nav is collapsed into a ≡ dropdown
-      And the dropdown carries the same items [Эфиры] plus the signed-in auth cluster («Мои события», the avatar target)
+      And the dropdown carries the same items [Эфиры · Проекты] plus the signed-in auth cluster («Мои события», the avatar target)
       When the user selects «Мои события»
       Then the portal lands on "/account/events" showing "Мои события"
 

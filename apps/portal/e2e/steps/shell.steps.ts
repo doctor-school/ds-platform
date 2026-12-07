@@ -200,9 +200,9 @@ Then(
   "the ≡ dropdown carries the same nav items as the desktop bar",
   async ({ page }) => {
     // ONE host config value feeds both lists, so they cannot drift apart: the
-    // configured «Эфиры» (owner decision 2026-09-10, #2180) plus the signed-in
-    // auth link «Мои события» the canvas draws as a ≡ row (canvas line 50, 008
-    // EARS-11/#2243) — the same pair the desktop bar shows to this doctor.
+    // configured «Эфиры» and «Проекты» (030 EARS-10) plus the signed-in auth
+    // link «Мои события» the canvas draws as a ≡ row (canvas line 50, 008
+    // EARS-11/#2243) — the same items the desktop bar shows to this doctor.
     const mobileNav = page.getByTestId("shell-nav-mobile");
     await expect(mobileNav).toBeVisible();
     const broadcasts = mobileNav.getByRole("link", { name: NAV_BROADCASTS });
@@ -213,6 +213,7 @@ Then(
     await expect(myEvents).toHaveAttribute("href", MY_EVENTS_HREF);
     await expect(mobileNav.getByRole("link")).toHaveText([
       NAV_BROADCASTS,
+      NAV_PROJECTS,
       MY_EVENTS_LABEL,
     ]);
   },

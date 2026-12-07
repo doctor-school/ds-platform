@@ -24,7 +24,7 @@ flowchart TB
     subgraph headerbits[Header contents]
       TOPBAR["BBM topbar (host-agnostic)"]
       LOGO["Logo → /"]
-      NAV["Top-nav: Эфиры (v1) — grows to Эфиры · Проекты · Эксперты · Партнёры as features 015 / 016 / the partner surface ship"]
+      NAV["Top-nav: Эфиры · Проекты (030 EARS-10) — Эксперты · Партнёры join as their surfaces ship"]
       THEME["Theme toggle (localStorage['ds-theme'])"]
       ACCT["Account affordance (auth-cluster host-config slot)"]
     end
@@ -123,7 +123,7 @@ sequenceDiagram
 
 _[Amended 2026-09-14 — the guest control is one «Войти / Регистрация» button. See the Amendment at the end of this document.]_
 
-At the canvas mobile breakpoint (`≤900px`) the top-nav collapses into a `≡` dropdown carrying the same **[Эфиры]** plus the signed-in auth cluster (**«Мои события»**, the avatar target) or «Войти» for a guest (EARS-11). Every target's resolution (§2) is preserved inside the dropdown. The geometry (the flat, full-bleed mobile treatment of the listing and header) is specified in the vendored canvas (`events-feed.dc.html` mobile band + the header's responsive rules); this feature reproduces it element-by-element, verified at Stage-B across both breakpoints × both themes (EARS-12, ADR-0013).
+At the canvas mobile breakpoint (`≤900px`) the top-nav collapses into a `≡` dropdown carrying the same **[Эфиры · Проекты]** plus the signed-in auth cluster (**«Мои события»**, the avatar target) or «Войти» for a guest (EARS-11). Every target's resolution (§2) is preserved inside the dropdown. The geometry (the flat, full-bleed mobile treatment of the listing and header) is specified in the vendored canvas (`events-feed.dc.html` mobile band + the header's responsive rules); this feature reproduces it element-by-element, verified at Stage-B across both breakpoints × both themes (EARS-12, ADR-0013).
 
 ## 6. What this feature does NOT own (seams & boundaries)
 
@@ -144,7 +144,7 @@ At the canvas mobile breakpoint (`≤900px`) the top-nav collapses into a `≡` 
 - **`/` = Academy landing; `/webinars` = the discovery listing.** The listing surface is unchanged (feature 004); the header logo and the «Эфиры» target resolve to `/webinars`. §4's sequence therefore ends on `/webinars` (or the captured return target) rather than on `/`, and §3's state edge «completes login → land on `/`» reads «→ land on the return target, `/webinars` by default».
 - **The landing target comes from feature 014's return-to-origin mechanism** (014 EARS-6): a signed same-origin `returnTo` carried through the auth flow, with `/webinars` as the fallback. This shell still mints no session and still only reads `GET /v1/auth/session`.
 
-**What does not change.** Header composition, theme persistence, guest «Войти», the initials-avatar icon-link to `/account`, the absence of a dropdown and of a header sign-out, the `≤900px` `≡` collapse, canvas parity at Stage-B, and the auth-independent rendering of the listing. The scaffold stays retired. No nav entry appears for a route that does not exist — `/projects` and `/experts` arrive with features 015 and 016.
+**What does not change.** Header composition, theme persistence, guest «Войти», the initials-avatar icon-link to `/account`, the absence of a dropdown and of a header sign-out, the `≤900px` `≡` collapse, canvas parity at Stage-B, and the auth-independent rendering of the listing. The scaffold stays retired. No nav entry appears for a route that does not exist — «Проекты» → `/projects` is on the nav because the 030 catalog ships it (030 EARS-10); «Эксперты» arrives with its own surface.
 
 ### Amendment — 2026-09-14: the guest header control is one «Войти / Регистрация» button (source: canvas `ds-shell.dc.html` line 220 `guestCluster.primary`, owner Stage-B round 1 on PR [#2198](https://github.com/doctor-school/ds-platform/pull/2198), 017 US-7)
 

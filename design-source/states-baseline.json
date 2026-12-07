@@ -46,8 +46,8 @@
       "offToken": 14
     },
     "academy-projects.dc.html": {
-      "untagged": 2,
-      "offToken": 3
+      "untagged": 0,
+      "offToken": 2
     },
     "account-my-events.dc.html": {
       "untagged": 10,
@@ -130,7 +130,7 @@
       "offToken": 2
     },
     "unit-project-card.dc.html": {
-      "untagged": 1,
+      "untagged": 0,
       "offToken": 1
     },
     "unit-room-frame.dc.html": {

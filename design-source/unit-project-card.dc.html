@@ -32,7 +32,7 @@
   </sc-if>
 
   <sc-if value="{{ isCard }}" hint-placeholder-val="{{ true }}">
-    <a href="{{ href }}" style="display:flex;flex-direction:column;color:inherit;background:var(--color-card);border:var(--border-width-2) solid var(--color-border);box-shadow:var(--shadow-lg);text-decoration:none;height:100%;box-sizing:border-box;transition:box-shadow var(--duration-fast),transform var(--duration-fast)" style-hover="transform:translate(var(--space-0-5),var(--space-0-5));box-shadow:var(--shadow-md)" style-focus="outline:none;box-shadow:var(--shadow-focus)">
+    <a data-link href="{{ href }}" style="display:flex;flex-direction:column;color:inherit;background:var(--color-card);border:var(--border-width-2) solid var(--color-border);box-shadow:var(--shadow-lg);text-decoration:none;height:100%;box-sizing:border-box;transition:box-shadow var(--duration-fast),transform var(--duration-fast)" style-hover="transform:translate(var(--space-0-5),var(--space-0-5));box-shadow:var(--shadow-md)" style-focus="box-shadow:var(--shadow-focus)">
 
       <sc-if value="{{ hasCover }}" hint-placeholder-val="{{ false }}">
         <div style="aspect-ratio:16/9;background:var(--color-hero);border-bottom:var(--border-width-2) solid var(--color-border);overflow:hidden;flex:none">

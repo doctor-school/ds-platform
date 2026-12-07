@@ -76,11 +76,11 @@
       "remotePath": "project/academy-project.dc.html"
     },
     "academy-projects.dc.html": {
-      "sha256": "1c1f89318f2e69c5e8e728675187b8368526321024fb2e24d275fec3add8f960",
-      "pulledSha256": "5ae69a8b5cdfb01471dd2f4632335e01dc14c074824a00ae538e4d8e7a2545f5",
-      "pulledAt": "2026-12-07T08:49:44.370Z",
+      "sha256": "dc0aafe317ab2e1b2b01ecde9e7da9cb7d9a4559267d7e11eb0788afa09806e9",
+      "pulledSha256": "2fe1db9d0b0e9963f0b7b828f2a51abc4960ef9c4b742e80411aaa2da158d4ad",
+      "pulledAt": "2026-12-07T09:02:40.835Z",
       "remotePath": "project/academy-projects.dc.html",
-      "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633136-3ed6"
+      "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633657-49ca"
     },
     "account-my-events.dc.html": {
       "sha256": "b740199eec716dc25943d4ee317dc4cdc4e82c1391fea51af16c479f71932b0b",
@@ -314,11 +314,11 @@
       "remotePath": "project/unit-feed-card.dc.html"
     },
     "unit-project-card.dc.html": {
-      "sha256": "7a70dd33f2a1e986a7aa6fb6f2f67c44b5149e55e2814fe94518c05ceacf18fe",
-      "pulledSha256": "89093823af553b74fd0df67fc0f495ce65ff8aec7e98b3e4fa63f7de31fd3ac7",
-      "pulledAt": "2026-12-07T08:49:43.420Z",
+      "sha256": "b66680f53e8361e47692299eaf104167ced20b25a24f3546a85f6f278e598a86",
+      "pulledSha256": "b80295f0a056c55b0e6fd43447ade5cecea91f21be87f12cd0c70a46cd786b62",
+      "pulledAt": "2026-12-07T09:02:39.789Z",
       "remotePath": "project/unit-project-card.dc.html",
-      "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633136-3ed6"
+      "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633657-49ca"
     },
     "unit-room-frame.dc.html": {
       "sha256": "b8b87e44f44df08c69e51bdbc14f23e0207ee8403132ec08e4dd8b01e201fb01",

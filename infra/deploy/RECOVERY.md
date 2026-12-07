@@ -275,7 +275,10 @@ rule: two distinct native recipients, nothing but comments besides them.
 
 **After a change.** Any change to a file under `/etc/ds-platform/` on either box — a
 rotation, a new key, a reissue from §1.3 — makes the next daily check report
-`MISMATCH`. Dispatch `recovery-bundle`, then `recovery-check`, in the same session:
+`MISMATCH`. A `data-secret.yml` `action=apply` (either box) re-bundles and checks in
+its own run, after a successful apply (#4554). After any other change — a reissue from
+§1.3, a release that changes a file, or a red bundle/check job of an apply run —
+dispatch `recovery-bundle`, then `recovery-check`, in the same session:
 
 ```bash
 gh workflow run recovery-custody.yml --ref main -f verb=recovery-bundle

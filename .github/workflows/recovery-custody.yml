@@ -34,6 +34,16 @@ on:
         type: choice
         options: [recovery-check, recovery-bundle]
         default: recovery-check
+  # data-secret.yml calls it after a successful apply (#4554): recovery-bundle, then
+  # recovery-check. A called run sees the caller's event (workflow_dispatch), so the
+  # verb step runs it as a dispatch; its job names production-read itself, whose
+  # Environment secret PROD_READ_SSH_KEY it reads — the caller passes none.
+  workflow_call:
+    inputs:
+      verb:
+        description: "recovery-bundle or recovery-check."
+        required: true
+        type: string
 
 permissions:
   contents: read

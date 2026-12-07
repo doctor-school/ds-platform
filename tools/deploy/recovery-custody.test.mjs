@@ -126,6 +126,43 @@ describe("3662: recovery-custody.yml", () => {
       "recovery-bundle",
     ]);
   });
+  it("4554: is callable with a verb, so data-secret.yml re-bundles and checks after an apply", () => {
+    assert.deepEqual(WORKFLOW.on.workflow_call, {
+      inputs: {
+        verb: {
+          description: WORKFLOW.on.workflow_call.inputs.verb.description,
+          required: true,
+          type: "string",
+        },
+      },
+    });
+    // In a called workflow github.event_name is the caller's (data-secret.yml's
+    // workflow_dispatch) and inputs.verb is the caller's `with.verb`: the verb step
+    // reads both unchanged, and a call always reaches the boxes.
+    const pick = WORKFLOW.jobs.custody.steps.find((s) => s.id === "verb");
+    assert.equal(pick.env.EVENT, "${{ github.event_name }}");
+    assert.equal(pick.env.INPUT_VERB, "${{ inputs.verb }}");
+    const dir = mkdtempSync(join(tmpdir(), "recovery-custody-"));
+    try {
+      const out = join(dir, "out");
+      const custodians = join(dir, "custodians.txt");
+      writeFileSync(custodians, "# role: first custodian\n");
+      for (const verb of ["recovery-bundle", "recovery-check"])
+        assert.equal(
+          main(["verb", "workflow_dispatch", "", verb], {
+            output: out,
+            custodians,
+          }),
+          0,
+        );
+      assert.equal(
+        readFileSync(out, "utf8"),
+        "verb=recovery-bundle\nrun=true\nverb=recovery-check\nrun=true\n",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("reuses the read key, its Environment and prod-observe's concurrency group; uploads no artifact", () => {
     const job = WORKFLOW.jobs.custody;
     assert.deepEqual(job.environment, {

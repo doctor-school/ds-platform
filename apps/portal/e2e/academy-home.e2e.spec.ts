@@ -408,7 +408,7 @@ test.describe("Academy home at /", () => {
     await menu.locator("summary").click();
     const mobileNav = page.getByTestId("shell-nav-mobile");
     await expect(mobileNav).toBeVisible();
-    await expect(mobileNav.getByRole("link")).toHaveText(["Эфиры"]);
+    await expect(mobileNav.getByRole("link")).toHaveText(["Эфиры", "Проекты"]);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     // The non-root probe is `/documents`, not `/account`. Since #2027 PR 1.4 the

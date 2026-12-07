@@ -46,6 +46,7 @@ export type ShellConfigKey =
   | "logoAlt"
   | "topbar"
   | "navBroadcasts"
+  | "navProjects"
   | "footerSections"
   | "footerDocumentsTitle"
   | "footerDocuments"
@@ -114,11 +115,10 @@ export function academyShellConfig(
     search: null,
 
     /**
-     * «Эфиры» alone. The canvas draws four items on the academy artboard; the
-     * owner decision of 2026-09-10 (Issue #2180, merged 008 deltas) is the
-     * single shipped destination on this storefront, the nav growing with
-     * features 015 / 016 and the partner surface. The doctor host carries its
-     * own set («Эфиры» + «Моя лента», 017 EARS-1, #3674).
+     * «Эфиры» and «Проекты» (030 EARS-10, #3506), in the order of the
+     * academy-home canvas nav; the nav grows with each delivered section. The
+     * footer's «Разделы» lists the same items. The doctor host carries its own
+     * set («Эфиры» + «Моя лента», 017 EARS-1, #3674).
      */
     nav: portalTopNav.map((item) => ({
       label: t(item.label),

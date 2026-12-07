@@ -55,6 +55,12 @@ routes:
     route: /investors
     file: apps/portal/app/investors/page.tsx
     status: product-ready
+  # 030 EARS-10 (#3506) — the Academy «Все проекты» catalog, built from the
+  # Stage-A-approved canvas `design-source/academy-projects.dc.html`.
+  - app: portal
+    route: /projects
+    file: apps/portal/app/projects/page.tsx
+    status: product-ready
   # 048 EARS-12 (#3514) — the Academy reading page of a material, built from
   # the Stage-A-approved canvas `design-source/academy-material.dc.html`.
   - app: portal

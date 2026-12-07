@@ -63,6 +63,14 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
     And "Ортобиология" carries no badge
     And no card names a project kind
 
+  @EARS-10 @rule @proof:unit @proof:app-e2e
+  Scenario: «Показать ещё» reveals the rest of the catalog
+    Given there are 26 public projects
+    When a visitor opens the catalog
+    Then the catalog shows the first 12 cards and «Показать ещё»
+    When the visitor presses «Показать ещё» twice
+    Then the catalog shows all 26 cards in the read's order and no «Показать ещё»
+
   @EARS-9 @EARS-10
   Scenario: The scale line is computed from the platform
     Given there are 3 public projects and 4 published organizations

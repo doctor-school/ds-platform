@@ -4,8 +4,10 @@ import {
   PublicExpertListSchema,
   PublicOrganisationCountSchema,
   PublicProjectCatalogSchema,
+  PublicProjectScaleSchema,
   type PublicExpertList,
   type PublicProjectCatalog,
+  type PublicProjectScale,
 } from "@ds/schemas";
 
 /**
@@ -20,6 +22,8 @@ const API_BASE = (
 ).replace(/\/$/, "");
 
 const PUBLIC_PROJECTS_PATH = "/v1/public/projects" satisfies keyof paths;
+const PUBLIC_PROJECT_SCALE_PATH =
+  "/v1/public/projects/scale" satisfies keyof paths;
 const PUBLIC_EXPERT_COUNT_PATH =
   "/v1/public/experts/count" satisfies keyof paths;
 const PUBLIC_EXPERTS_PATH = "/v1/public/experts" satisfies keyof paths;
@@ -51,6 +55,13 @@ async function readPublic<T>(
 export function readPublicProjects(): Promise<PublicProjectCatalog | null> {
   return readPublic(PUBLIC_PROJECTS_PATH, (body) =>
     PublicProjectCatalogSchema.parse(body),
+  );
+}
+
+/** 030 EARS-9 — the catalog's scale figures, or `null` when the read failed. */
+export function readPublicProjectScale(): Promise<PublicProjectScale | null> {
+  return readPublic(PUBLIC_PROJECT_SCALE_PATH, (body) =>
+    PublicProjectScaleSchema.parse(body),
   );
 }
 
@@ -108,6 +119,7 @@ export function pluralRu(n: number, [one, few, many]: PluralForms): string {
 const PROJECT_FORMS = ["проект", "проекта", "проектов"] as const;
 const EXPERT_FORMS = ["эксперт", "эксперта", "экспертов"] as const;
 const PARTNER_FORMS = ["партнёр", "партнёра", "партнёров"] as const;
+const BROADCAST_FORMS = ["эфир", "эфира", "эфиров"] as const;
 
 function counted(n: number | null): n is number {
   return n !== null && n > 0;
@@ -144,4 +156,22 @@ export function expertCountLine({
 export function partnerCountLine(partners: number | null): string {
   if (!counted(partners)) return "Прозрачная модель";
   return `${partners} ${pluralRu(partners, PARTNER_FORMS)} · прозрачная модель`;
+}
+
+/**
+ * 030 EARS-10 — the catalog's scale line: «N проектов · M партнёров» and,
+ * only when `broadcasts` is above zero, «K эфиров с <год> года».
+ */
+export function projectScaleLine(scale: PublicProjectScale): {
+  main: string;
+  broadcasts: string | null;
+} {
+  const { projects, partners, broadcasts, firstBroadcastYear } = scale;
+  return {
+    main: `${projects} ${pluralRu(projects, PROJECT_FORMS)} · ${partners} ${pluralRu(partners, PARTNER_FORMS)}`,
+    broadcasts:
+      broadcasts > 0 && firstBroadcastYear !== null
+        ? `${broadcasts} ${pluralRu(broadcasts, BROADCAST_FORMS)} с ${firstBroadcastYear} года`
+        : null,
+  };
 }

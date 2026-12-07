@@ -372,11 +372,14 @@ export {
   FeedCardSkeleton,
   FEED_CARD_COPY,
   formatFeedCardDate,
+  projectEmblem,
+  projectFeedCard,
 } from "./feed-card";
 export type {
   FeedCardProps,
   FeedContentCardData,
   FeedContentRowData,
+  FeedProjectCardData,
 } from "./feed-card";
 // 029 EARS-14 (#4513) — the ONE shared expert card
 // (`design-source/unit-expert-card.dc.html`): Academy home, 031 catalog, team.

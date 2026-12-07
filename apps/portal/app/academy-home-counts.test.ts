@@ -4,7 +4,9 @@ import {
   expertCountLine,
   partnerCountLine,
   pluralRu,
+  projectScaleLine,
   readPublicExpertCount,
+  readPublicProjectScale,
   readPublicOrganisationCount,
   readPublicProjects,
   runningProjectCount,
@@ -160,5 +162,81 @@ describe("029 V-2 — the three public reads, each settled on its own", () => {
       vi.fn(async () => json({ count: "many" })),
     );
     await expect(readPublicExpertCount()).resolves.toBeNull();
+  });
+});
+
+describe("030 V-9 — the catalog scale line", () => {
+  it("EARS-10: «N проектов · M партнёров» takes the Russian plural form of each number", () => {
+    const cases: Array<[number, string, string]> = [
+      [1, "1 проект", "1 партнёр"],
+      [3, "3 проекта", "3 партнёра"],
+      [5, "5 проектов", "5 партнёров"],
+      [11, "11 проектов", "11 партнёров"],
+      [22, "22 проекта", "22 партнёра"],
+    ];
+    for (const [n, projects, partners] of cases) {
+      expect(
+        projectScaleLine({
+          projects: n,
+          partners: n,
+          broadcasts: 0,
+          firstBroadcastYear: null,
+        }).main,
+      ).toBe(`${projects} · ${partners}`);
+    }
+  });
+
+  it("EARS-10: «K эфиров с <год> года» shows only when broadcasts is above zero", () => {
+    expect(
+      projectScaleLine({
+        projects: 6,
+        partners: 4,
+        broadcasts: 21,
+        firstBroadcastYear: 2024,
+      }).broadcasts,
+    ).toBe("21 эфир с 2024 года");
+    expect(
+      projectScaleLine({
+        projects: 6,
+        partners: 4,
+        broadcasts: 104,
+        firstBroadcastYear: 2024,
+      }).broadcasts,
+    ).toBe("104 эфира с 2024 года");
+    expect(
+      projectScaleLine({
+        projects: 6,
+        partners: 4,
+        broadcasts: 0,
+        firstBroadcastYear: null,
+      }).broadcasts,
+    ).toBeNull();
+  });
+
+  it("EARS-10: the scale read parses GET /v1/public/projects/scale, and is null when it fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).endsWith("/v1/public/projects/scale")
+          ? json({
+              projects: 6,
+              partners: 4,
+              broadcasts: 21,
+              firstBroadcastYear: 2024,
+            })
+          : json({}, 404),
+      ),
+    );
+    expect(await readPublicProjectScale()).toEqual({
+      projects: 6,
+      partners: 4,
+      broadcasts: 21,
+      firstBroadcastYear: 2024,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({}, 503)),
+    );
+    expect(await readPublicProjectScale()).toBeNull();
   });
 });

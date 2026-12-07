@@ -248,10 +248,15 @@ describe("deploy-prod.yml", () => {
     }
     // #4068: data-secret.yml applies a box-encrypted data.env change over the
     // same deploy hop; it shares Environment production and the deploy-prod
-    // concurrency group, and only its one `data-secret` job may hold the key.
+    // concurrency group, and only its one `data-secret` job may hold the key; its
+    // #4554 re-bundle jobs call recovery-custody.yml, which holds the read key only.
     const dataSecret = parse(read("data-secret.yml"));
-    assert.deepEqual(Object.keys(dataSecret.jobs), ["data-secret"]);
     assert.equal(environmentOf(dataSecret.jobs["data-secret"]), "production");
+    for (const [name, job] of Object.entries(dataSecret.jobs)) {
+      if (name === "data-secret") continue;
+      assert.equal(job.uses, "./.github/workflows/recovery-custody.yml", name);
+      assert.equal(JSON.stringify(job).includes("PROD_SSH_KEY"), false, name);
+    }
     for (const file of readdirSync(WORKFLOWS).filter((f) =>
       /\.ya?ml$/.test(f),
     )) {

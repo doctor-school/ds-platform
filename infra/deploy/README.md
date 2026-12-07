@@ -673,7 +673,15 @@ tables and the test that pins them equal). Values never carry whitespace or quot
    a code delivery, a bot update) and is changed again through this path. The run log carries names and status lines
    only. No separate redeploy is needed: the unit recreated the stack.
 
-Evidence is the green run and `/v1/health`, never a value.
+   After a successful apply the same run re-bundles the recovery keys: its jobs
+   `recovery-bundle` and then `recovery-check` call `recovery-custody.yml` (RECOVERY.md
+   §2), so the bundle carries the new lines and both boxes read `MATCH` before the run
+   ends. A red bundle or check turns the run red; a cancelled one (grey: a newer
+   pending `prod-observe` run replaced it in that concurrency group) leaves the run
+   cancelled. Neither rolls anything back — the applied values stay live; dispatch `recovery-custody.yml` `recovery-bundle`, then
+   `recovery-check`, once the cause is fixed.
+
+Evidence is the green run (apply, bundle and check jobs) and `/v1/health`, never a value.
 
 ## Apply order
 
@@ -1002,10 +1010,14 @@ create-access-key` on the operator's workstation, as above. The values never ent
       ended (while it runs, the apply is refused) and within the 6 h:
       the box answers «already applied» for the last applied line, starts nothing, and
       the run reads the unit's recorded verdict and closes the attempt.
-   4. Dispatch `recovery-custody.yml` with `recovery-bundle`, then `recovery-check`:
-      the bundle fingerprints `data.env`.
+   4. The same run then re-bundles: its jobs `recovery-bundle` and then
+      `recovery-check` (`recovery-custody.yml`) store the new `data.env` in the bundle
+      and read `MATCH` on both boxes. A red or cancelled (grey) bundle or check rolls
+      nothing back — the
+      new key stays live; dispatch `recovery-custody.yml` with `recovery-bundle`, then
+      `recovery-check`, once the cause is fixed.
 
-   Once the apply run and both jobs are green, revoke the previous key on the
+   Once the apply run is green (all three jobs), revoke the previous key on the
    operator's workstation with the account main key (never on the box):
 
    ```bash
@@ -1077,8 +1089,8 @@ create-access-key` on the operator's workstation, as above. The values never ent
       the repo is off again.
    3. Read `docker compose exec -T -u postgres pgbackrest /usr/local/bin/pgbackrest-repo.sh <N> info`
       (ds-read): the new repo's stanza has status ok and one full backup.
-   4. Dispatch `recovery-custody.yml` with `recovery-bundle`, then `recovery-check`:
-      the new pass exists only in `data.env` until then. From then on every bundle is
+   4. The apply run's jobs `recovery-bundle` and then `recovery-check` bundle the new
+      pass, which until then exists only in `data.env`. From then on every bundle is
       also stored in each offsite repo's bucket (RECOVERY.md §2).
 
    **A failed first enable** keeps the generated pass. `stanza-create` may already have
@@ -1256,9 +1268,10 @@ offsite` or the rotation's first full reaches IDrive only through the tunnel, so
      backup in flight, a drop costs repo2's WAL pusher one retry from its spool; a restore from repo2 alone
      (`verb=rehearse-restore -f repo=2`, RECOVERY.md §3.6) then shows the archive whole.
 
-   **Bundle the irreplaceable keys** before you leave this step, and again after any
-   later change to these files: dispatch `recovery-custody.yml` with `recovery-bundle`,
-   then `recovery-check`. `PGBACKREST_REPO1_CIPHER_PASS`, `ZITADEL_MASTERKEY`,
+   **Bundle the irreplaceable keys** before you leave this step: dispatch
+   `recovery-custody.yml` with `recovery-bundle`, then `recovery-check`. A later change
+   through `data-secret.yml` `action=apply` re-bundles in its own run; any other change
+   to these files needs the same dispatch. `PGBACKREST_REPO1_CIPHER_PASS`, `ZITADEL_MASTERKEY`,
    `PGBACKREST_REPO2_CIPHER_PASS`, `PGBACKREST_REPO3_CIPHER_PASS`, `SIGN_IN_RECORD_KEY` and
    `AUDIT_IDENTIFIER_PEPPER` cannot be regenerated without
    losing the data they bind → [`RECOVERY.md`](./RECOVERY.md) §2.

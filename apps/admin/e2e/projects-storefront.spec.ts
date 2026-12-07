@@ -237,9 +237,8 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
     await page.goto(`${PORTAL}/`);
     // «Проекты» from the Academy navigation.
     await page
-      .getByRole("banner")
+      .getByTestId("shell-nav-desktop")
       .getByRole("link", { name: "Проекты", exact: true })
-      .first()
       .click();
     await expect(page).toHaveURL(`${PORTAL}/projects`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(

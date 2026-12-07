@@ -149,7 +149,8 @@
       </section>
     </sc-if>
 
-    <!-- Что мы делаем — анонсы проектов -->
+    <!-- Что мы делаем — первые три проекта из чтения каталога (030 EARS-12); блок скрыт, когда публичных проектов нет -->
+    <sc-if value="{{ hasProjects }}" hint-placeholder-val="{{ true }}">
     <section style="padding:0 var(--space-gutter);margin-top:clamp(var(--space-section-sm),4vw,var(--space-section))">
       <div style="max-width:var(--container-content);margin:0 auto">
         <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;margin-bottom:clamp(var(--space-5),4vw,var(--space-8))">
@@ -160,12 +161,13 @@
           <a href="academy-projects.dc.html" style="font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);color:{{ accent }};text-decoration:underline;text-decoration-thickness:var(--border-width-2);text-underline-offset:var(--space-1);white-space:nowrap">Все проекты →</a>
         </div>
         <div style="{{ projGridStyle }}">
-          <dc-import name="unit-project-card" dark="{{ dark }}" kind="Проект" title="Ортобиология" emblem="Ор" description="Направление регенеративной медицины: PRP, клеточные технологии и доказательная практика." count="школа · конгресс · клуб" href="academy-project.dc.html" hint-size="100%,420px"></dc-import>
-          <dc-import name="unit-project-card" dark="{{ dark }}" kind="Проект" title="Кто стоит за брендом" emblem="Кт" description="Подкаст об экспертах: разговоры с врачами о том, как рождаются школы и направления." count="подкаст" href="academy-project.dc.html" hint-size="100%,420px"></dc-import>
-          <dc-import name="unit-project-card" dark="{{ dark }}" kind="Скоро" title="RheumoSchool" emblem="Rh" description="Школа ревматологии: идёт набор команды проекта — экспертов и соавторов." count="готовится" href="academy-project.dc.html" hint-size="100%,420px"></dc-import>
+          <sc-for list="{{ homeProjects }}" as="pr" hint-placeholder-count="3">
+            <dc-import name="unit-project-card" dark="{{ dark }}" stage="{{ pr.stage }}" cover="{{ pr.cover }}" title="{{ pr.title }}" description="{{ pr.description }}" outputs="{{ pr.outputs }}" stage-note="{{ pr.note }}" partner-name="{{ pr.partner }}" href="academy-project.dc.html" hint-size="100%,460px"></dc-import>
+          </sc-for>
         </div>
       </div>
     </section>
+    </sc-if>
 
     <!-- Ближайшие эфиры -->
     <section style="padding:0 var(--space-gutter);margin-top:clamp(var(--space-section-sm),4vw,var(--space-section))">
@@ -265,7 +267,7 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;goal&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;nav&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;experts&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;12&quot;,&quot;3&quot;,&quot;22&quot;,&quot;62&quot;],&quot;default&quot;:&quot;12&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Эксперты&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;все источники&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;railPosition&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;start&quot;,&quot;scrolled&quot;],&quot;default&quot;:&quot;start&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;data&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;norm&quot;,&quot;load&quot;,&quot;empty&quot;,&quot;err&quot;],&quot;default&quot;:&quot;norm&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;goal&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;nav&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;v&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Развилки&quot;},&quot;experts&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;12&quot;,&quot;3&quot;,&quot;22&quot;,&quot;62&quot;],&quot;default&quot;:&quot;12&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Эксперты&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;срез 1&quot;,&quot;все источники&quot;],&quot;default&quot;:&quot;срез 1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;railPosition&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;start&quot;,&quot;scrolled&quot;],&quot;default&quot;:&quot;start&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Лента&quot;},&quot;loggedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;data&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;norm&quot;,&quot;load&quot;,&quot;empty&quot;,&quot;err&quot;],&quot;default&quot;:&quot;norm&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;projects&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;есть&quot;,&quot;нет&quot;],&quot;default&quot;:&quot;есть&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Проекты&quot;}}">
 const FEED_OWN = [
   { d: 1028, date: '28 октября', source: 'колонка', media: 'картинка', author: 'Страхов М. А.', title: 'Ортобиология в России: чего не хватает практике' },
   { d: 1027, date: '27 октября', source: 'академия', media: 'нет', title: 'Открыт набор центров в исследование эффективности PRP' },
@@ -579,6 +581,13 @@ class Component extends DCLogic {
       missionStyle: solidPanel + plaque,
       missionWideStyle: 'margin-top:clamp(var(--space-6),4vw,var(--space-10));' + tintPanel + plaque,
       pairRowStyle: 'margin-top:clamp(var(--space-6),4vw,var(--space-10));display:' + (m ? 'flex;flex-direction:column;gap:var(--space-4)' : 'grid;grid-template-columns:1fr 1fr;gap:clamp(var(--space-5),3vw,var(--space-7));align-items:stretch'),
+      hasProjects: (p.projects ?? 'есть') !== 'нет',
+      // Первые три элемента чтения каталога (academy-projects, порядок оператора) — та же карточка unit-project-card.
+      homeProjects: [
+        { stage: 'running', cover: true, title: 'Ортобиология', description: 'Регенеративная медицина в ортопедии: PRP, клеточные технологии и доказательная практика.', outputs: 'школа · конгресс · клуб', note: '', partner: 'Ортелла Биотех' },
+        { stage: 'running', cover: false, title: 'Школа травматологии и ортопедии', description: 'Разборы клинических случаев от артроскопии до эндопротезирования — каждую неделю в прямом эфире.', outputs: 'школа · конгресс · клуб', note: '', partner: 'Санофарм' },
+        { stage: 'soon', cover: true, title: 'Школа ревматологии', description: 'Ревматология для врачей первичного звена: проект собирает команду экспертов и соавторов.', outputs: '', note: 'идёт набор команды проекта', partner: '' }
+      ],
       projGridStyle: m ? 'display:flex;flex-direction:column;gap:var(--space-5)' : 'display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(var(--space-4),2.5vw,var(--space-6))',
       evListStyle: m ? 'display:flex;flex-direction:column;margin:0 calc(-1 * var(--space-gutter));border-top:var(--border-width-2) solid ' + border : 'display:flex;flex-direction:column;gap:var(--space-6)',
       personaRowStyle: m ? 'display:flex;flex-direction:column;gap:var(--space-4)' : 'display:grid;grid-template-columns:1fr 1fr;gap:clamp(var(--space-5),3vw,var(--space-7));align-items:stretch',

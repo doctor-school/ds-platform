@@ -1,11 +1,13 @@
 <!DOCTYPE html>
-<html>
+<html lang="ru">
 <head>
+<title>Проекты платформы</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="./support.js"></script>
 <link rel="stylesheet" href="ds/dsdesignsystem/tokens.css">
 <link rel="stylesheet" href="ds/dsdesignsystem/components/bundle.css">
+<script src="ds/dsdesignsystem/components/bundle.js"></script>
 </head>
 <body>
 <x-dc>
@@ -17,59 +19,88 @@
   <!-- Плакатное поле -->
   <div style="background:var(--color-hero);padding:clamp(var(--space-10),6vw,var(--space-16)) var(--space-gutter) clamp(var(--space-10),6vw,var(--space-16))">
     <div style="max-width:var(--container-content);margin:0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:var(--space-8);flex-wrap:wrap">
-      <div>
-        <div style="font-size:var(--font-size-xs);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-eyebrow);text-transform:uppercase;color:var(--color-hero-muted);margin-bottom:var(--space-4)">Проекты платформы</div>
-        <h1 style="margin:0;font-size:clamp(var(--font-size-2xl),6vw,var(--font-size-4xl));line-height:var(--font-line-height-none);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-display);color:var(--color-hero-foreground)">Все проекты</h1>
-        <div style="font-size:var(--font-size-body-compact);font-weight:var(--font-weight-semibold);color:var(--color-hero-muted);margin-top:var(--space-4);max-width:560px;line-height:var(--font-line-height-assurance)">У каждого проекта — своя команда экспертов и программа эфиров.</div>
+      <div style="min-width:0">
+        <h1 style="margin:0;font-size:clamp(var(--font-size-2xl),6vw,var(--font-size-4xl));line-height:var(--font-line-height-none);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-display);color:var(--color-hero-foreground)">Проекты платформы</h1>
+        <div style="font-size:clamp(var(--font-size-lg),2.4vw,var(--font-size-title-xl));font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-heading);color:var(--color-hero-foreground);margin-top:var(--space-3)">Школы, программы и медиа</div>
+        <p style="margin:var(--space-4) 0 0;font-size:var(--font-size-body-compact);font-weight:var(--font-weight-semibold);color:var(--color-hero-muted);max-width:var(--container-panel-assurance);line-height:var(--font-line-height-assurance)">У каждого проекта — своя команда экспертов, программа эфиров и партнёр индустрии.</p>
       </div>
-      <div style="font-size:var(--font-size-xs);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-hero-muted);line-height:var(--font-line-height-reading);padding-bottom:var(--space-1-5)">{{ scaleMain }}<sc-if value="{{ hasBroadcasts }}" hint-placeholder-val="{{ true }}"><br><span style="color:var(--color-hero-foreground)">{{ scaleBroadcasts }}</span></sc-if></div>
+      <sc-if value="{{ showScale }}" hint-placeholder-val="{{ true }}">
+        <p style="margin:0;font-size:var(--font-size-xs);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-hero-muted);line-height:var(--font-line-height-reading);padding-bottom:var(--space-1-5)">{{ scaleMain }}<sc-if value="{{ hasBroadcasts }}" hint-placeholder-val="{{ true }}"><br><span style="color:var(--color-hero-foreground)">{{ scaleBroadcasts }}</span></sc-if></p>
+      </sc-if>
     </div>
   </div>
 
   <main style="flex:1;padding:0 var(--space-gutter);padding-bottom:clamp(var(--space-section-sm),4vw,var(--space-section))">
     <div style="max-width:var(--container-content);margin:clamp(var(--space-section-sm),6vw,var(--space-section)) auto 0">
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:clamp(var(--space-4),3vw,var(--space-6))">
-        <sc-for list="{{ visibleProjects }}" as="pr" hint-placeholder-count="6">
-          <dc-import name="unit-project-card" dark="{{ dark }}" kind="{{ pr.kind }}" title="{{ pr.title }}" description="{{ pr.description }}" count="{{ pr.count }}" partner-name="{{ pr.partner }}" stage="{{ pr.stage }}" emblem="{{ pr.emblem }}" href="{{ pr.href }}" hint-size="100%,440px"></dc-import>
-        </sc-for>
-      </div>
 
-      <!-- Много проектов: первые 12, «Показать ещё» добавляет по 12 -->
-      <sc-if value="{{ hasMore }}" hint-placeholder-val="{{ false }}">
-        <div data-more style="display:flex;justify-content:center;margin-top:clamp(var(--space-6),4vw,var(--space-8))">
-          <button type="button" onClick="{{ showMore }}" style="font-family:inherit;font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:{{ ink }};background:{{ surface }};border:var(--border-width-2) solid {{ border }};padding:var(--space-3) var(--space-6);box-shadow:var(--shadow-sm);white-space:nowrap;cursor:pointer" style-hover="transform:translate(var(--space-px),var(--space-px));box-shadow:var(--shadow-base)">Показать ещё</button>
+      <!-- Загрузка: скелеты карточек в форме сетки -->
+      <sc-if value="{{ isLoading }}" hint-placeholder-val="{{ false }}">
+        <div role="status" aria-busy="true" aria-label="Загружаем проекты" style="{{ gridStyle }}">
+          <sc-for list="{{ skeletons }}" as="sk" hint-placeholder-count="6">
+            <dc-import name="unit-project-card" dark="{{ dark }}" skeleton="{{ true }}" hint-size="100%,460px"></dc-import>
+          </sc-for>
         </div>
       </sc-if>
 
-      <!-- CTA-полоса -->
-      <div style="margin-top:clamp(var(--space-10),6vw,var(--space-16));background:{{ surface }};border:var(--border-width-2) solid {{ border }};box-shadow:var(--shadow-lg);padding:clamp(var(--space-6),4vw,var(--space-8));display:flex;align-items:center;justify-content:space-between;gap:var(--space-5);flex-wrap:wrap">
-        <div style="min-width:260px;flex:1">
-          <div style="font-size:var(--font-size-lg);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-heading);color:{{ ink }}">Не нашли свою специальность?</div>
-          <div style="font-size:var(--font-size-sm);line-height:var(--font-line-height-assurance);color:{{ inkMuted }};margin-top:var(--space-2);max-width:520px">Проекты запускаются вместе с экспертами и партнёрами индустрии. Расскажите, какого направления не хватает.</div>
+      <!-- Пусто: проекты готовятся; без сетки и строки масштаба, плашка остаётся -->
+      <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+        <div style="border:var(--border-width-2) dashed var(--color-border);background:var(--color-card)">
+          <x-import component-from-global-scope="DsDesignSystem.EmptyState" dc-props="{{ emptyProps }}" hint-size="100%,160px"></x-import>
         </div>
-        <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
-          <a href="academy-apply.dc.html" style="font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:{{ ink }};background:{{ surface }};border:var(--border-width-2) solid {{ border }};padding:var(--space-3) var(--space-6);text-decoration:none;box-shadow:var(--shadow-sm);white-space:nowrap" style-hover="transform:translate(var(--space-px),var(--space-px));box-shadow:var(--shadow-base)">Предложить проект</a>
-          <a href="academy-invest.dc.html" style="font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);color:{{ btnFg }};background:{{ btnBg }};border:var(--border-width-2) solid {{ btnBg }};padding:var(--space-3) var(--space-6);text-decoration:none;box-shadow:var(--shadow-btn);white-space:nowrap" style-hover="transform:translate(var(--space-px),var(--space-px));box-shadow:var(--shadow-btn-hover)">Стать партнёром</a>
+      </sc-if>
+
+      <!-- Ошибка чтения -->
+      <sc-if value="{{ isError }}" hint-placeholder-val="{{ false }}">
+        <x-import component-from-global-scope="DsDesignSystem.EmptyState" dc-props="{{ errorProps }}" hint-size="100%,96px"></x-import>
+      </sc-if>
+
+      <!-- Сетка карточек: идущие и «Скоро» в порядке оператора, «Завершён» — в конце -->
+      <sc-if value="{{ isNormal }}" hint-placeholder-val="{{ true }}">
+        <div style="{{ gridStyle }}">
+          <sc-for list="{{ visibleProjects }}" as="pr" hint-placeholder-count="6">
+            <dc-import name="unit-project-card" dark="{{ dark }}" stage="{{ pr.stage }}" cover="{{ pr.cover }}" title="{{ pr.title }}" description="{{ pr.description }}" outputs="{{ pr.outputs }}" stage-note="{{ pr.note }}" partner-name="{{ pr.partner }}" href="{{ pr.href }}" hint-size="100%,460px"></dc-import>
+          </sc-for>
         </div>
-      </div>
+
+        <!-- Много проектов: первые 12, «Показать ещё» добавляет по 12 -->
+        <sc-if value="{{ hasMore }}" hint-placeholder-val="{{ false }}">
+          <div data-more style="display:flex;justify-content:center;margin-top:clamp(var(--space-6),4vw,var(--space-8))">
+            <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ showMore }}" hint-size="auto,44px">Показать ещё</x-import>
+          </div>
+        </sc-if>
+      </sc-if>
+
+      <!-- Закрывающая плашка: всегда, кроме загрузки -->
+      <sc-if value="{{ showPlate }}" hint-placeholder-val="{{ true }}">
+        <div style="margin-top:clamp(var(--space-10),6vw,var(--space-16));background:var(--color-card);border:var(--border-width-2) solid var(--color-border);box-shadow:var(--shadow-lg);padding:clamp(var(--space-6),4vw,var(--space-8));display:flex;align-items:center;justify-content:space-between;gap:var(--space-5);flex-wrap:wrap">
+          <div style="min-width:0;flex:1 1 var(--container-search)">
+            <h2 style="margin:0;font-size:var(--font-size-lg);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-heading);color:var(--color-foreground)">Не нашли нужное направление?</h2>
+            <p style="font-size:var(--font-size-sm);line-height:var(--font-line-height-assurance);color:var(--color-muted-foreground);margin:var(--space-2) 0 0;max-width:var(--container-panel-assurance)">Проекты запускаются вместе с экспертами и партнёрами индустрии. Расскажите, какого направления не хватает.</p>
+          </div>
+          <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+            <a data-btn="secondary" href="academy-apply.dc.html" style="display:inline-flex;align-items:center;min-height:var(--space-10);font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--color-foreground);background:var(--color-card);border:var(--border-width-2) solid var(--color-border);padding:var(--space-3) var(--space-6);text-decoration:none;box-shadow:var(--shadow-sm);white-space:nowrap;box-sizing:border-box" style-hover="transform:translate(var(--space-px),var(--space-px));box-shadow:var(--shadow-base)" style-focus="box-shadow:var(--shadow-focus)">Предложить проект</a>
+            <a data-btn="primary" href="academy-invest.dc.html" style="display:inline-flex;align-items:center;min-height:var(--space-10);font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);color:var(--color-primary-foreground);background:var(--color-primary-action);border:var(--border-width-2) solid var(--color-primary-action);padding:var(--space-3) var(--space-6);text-decoration:none;box-shadow:var(--shadow-btn);white-space:nowrap;box-sizing:border-box" style-hover="transform:translate(var(--space-px),var(--space-px));box-shadow:var(--shadow-btn-hover)" style-focus="box-shadow:var(--shadow-btn-focus)">Стать партнёром</a>
+          </div>
+        </div>
+      </sc-if>
     </div>
   </main>
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;projectCount&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;6&quot;,&quot;22&quot;,&quot;62&quot;],&quot;default&quot;:&quot;6&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;}}">
-// Проекты в порядке оператора: [название, описание, результаты, партнёр, стадия r|s|c, эфиров, год первого эфира, заметка стадии, эмблема]
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false,"tsType":"boolean","section":"Состояние"},"state":{"editor":"enum","options":["обычное","загрузка","пусто","ошибка"],"default":"обычное","tsType":"string","section":"Состояние"},"projectCount":{"editor":"enum","options":["6","22","62"],"default":"6","tsType":"string","section":"Данные"},"broadcasts":{"editor":"enum","options":[">0","0"],"default":">0","tsType":"string","section":"Данные"}}'>
+// Проекты в порядке оператора: [название, описание, результаты, инвестор, стадия r|s|c, эфиров, год первого эфира, заметка стадии]. Обложка — у каждого второго.
 // r — идёт, s — «Скоро» (вместо результатов — заметка стадии), c — «Завершён». Каталог: идущие и «Скоро», затем завершённые.
 const PROJECTS = [
+  ['Ортобиология', 'Регенеративная медицина в ортопедии: PRP, клеточные технологии и доказательная практика.', 'школа · конгресс · клуб', 'Ортелла Биотех', 'r', 26, 2024, ''],
   ['Школа травматологии и ортопедии', 'Разборы клинических случаев от артроскопии до эндопротезирования — каждую неделю в прямом эфире.', 'школа · конгресс · клуб', 'Санофарм', 'r', 24, 2024, '', 'Тр'],
-  ['Школа гастроэнтерологии', 'СИБР, СРК, ВЗК: практические алгоритмы, которые можно применить на следующем приёме.', 'школа · курс', 'Гастролаб', 'r', 18, 2024, '', 'Га'],
+  ['Школа ревматологии', 'Ревматология для врачей первичного звена: проект собирает команду экспертов и соавторов.', '', '', 's', 0, null, 'идёт набор команды проекта'],
   ['Школа кардиологии', 'ХСН, аритмии, липидология — амбулаторная кардиология на практике.', 'школа · конгресс', 'Кардиомед', 'r', 21, 2025, '', 'Ка'],
-  ['Школа педиатрии', 'Типичные ошибки и сложные случаи амбулаторного приёма — от практиков детских стационаров.', '', '', 's', 0, null, 'идёт набор команды', 'Пе'],
   ['Клиническое мышление', 'Шестимесячный трек с куратором: от жалобы к диагнозу через разбор реальных историй болезни.', 'курс · клуб', 'Нейрофарм', 'r', 15, 2025, '', 'Кл'],
   ['Подкаст «Кто стоит за брендом»', 'Разговоры с врачами и людьми индустрии о том, как устроено медицинское образование.', 'подкаст', '', 'c', 20, 2024, '', 'По'],
   ['Школа неврологии', 'Головная боль, головокружение, нейропатии: разборы пациентов, с которыми приходят на первичный приём.', 'школа · курс', 'Нейрофарм', 'r', 16, 2024, ''],
   ['Эндокринология на приёме', 'Сахарный диабет 2 типа, щитовидная железа, ожирение — решения для терапевта и эндокринолога.', 'курс · клуб', 'Эндомед', 'r', 12, 2025, ''],
-  ['Ревматология: от симптома к диагнозу', 'Суставной синдром, ранний артрит, подагра: как не пропустить системное заболевание.', 'школа', '', 'r', 9, 2025, ''],
+  ['Школа гастроэнтерологии', 'СИБР, СРК, ВЗК: практические алгоритмы, которые можно применить на следующем приёме.', 'школа · курс', 'Гастролаб', 'r', 18, 2024, ''],
   ['Школа дерматологии', 'Атопический дерматит, акне, псориаз: дерматоскопия и тактика лечения на клинических примерах.', 'школа · конгресс', 'Дермалайн', 'r', 14, 2024, ''],
   ['Пульмонология сегодня', 'Астма, ХОБЛ и постковидные осложнения: функциональная диагностика и подбор терапии.', 'курс', 'Пульмофарм', 'r', 8, 2025, ''],
   ['Школа урологии', 'Мочекаменная болезнь, ДГПЖ, инфекции мочевых путей — алгоритмы амбулаторного уролога.', '', '', 's', 0, null, 'готовится'],
@@ -80,14 +111,14 @@ const PROJECTS = [
   ['Медицинская реабилитация', 'Восстановление после инсульта и эндопротезирования: программы, шкалы, работа команды.', 'курс', 'Реабмед', 'r', 6, 2025, ''],
   ['Психиатрия в общей практике', 'Тревога, депрессия, нарушения сна: как распознать и помочь в рамках обычного приёма.', '', '', 's', 0, null, 'идёт набор команды'],
   ['Нефрология для терапевта', 'ХБП, протеинурия, лекарственная нагрузка на почки — что важно на каждом этапе.', 'курс', '', 'r', 5, 2025, ''],
-  ['Конгресс «Ортобиология»', 'Клеточные технологии и PRP в ортопедии: доказательная база и клинический опыт.', 'конгресс', 'Ортелла Биотех', 'c', 4, 2024, ''],
+  ['Конгресс «Спортивная травма»', 'Повреждения связок и менисков, возвращение к нагрузкам: доказательная база и клинический опыт.', 'конгресс', 'Санофарм', 'c', 4, 2024, ''],
   ['Школа оториноларингологии', 'Синуситы, отиты, нарушения слуха: эндоскопия и тактика амбулаторного ЛОР-врача.', 'школа', '', 'r', 9, 2025, ''],
   ['Гериатрия: пациент 75+', 'Полипрагмазия, падения, когнитивные нарушения: комплексная оценка пожилого пациента.', 'курс · клуб', '', 'c', 7, 2024, ''],
   ['Школа анестезиологии и реаниматологии', 'Регионарная анестезия, седация, интенсивная терапия: протоколы и разборы критических ситуаций.', 'школа · событие', 'Медитекс', 'r', 13, 2024, ''],
   ['Онкология: ранняя диагностика', 'Онконастороженность на первичном приёме: скрининги, тревожные симптомы, маршрутизация пациента.', 'курс · конгресс', 'Биокор', 'r', 15, 2024, ''],
   ['Гематология для практиков', 'Анемии, тромбоцитопении, изменения в общем анализе крови — что делать с результатом.', 'курс', '', 'r', 6, 2025, ''],
   ['Школа флебологии', 'Варикозная болезнь, тромбозы, компрессионная терапия: УЗ-диагностика и малоинвазивное лечение.', 'школа', 'Кардиомед', 'r', 8, 2025, ''],
-  ['Детская неврология', 'Задержка развития, судороги, головные боли у детей: разборы с практикующими неврологами.', '', '', 's', 0, null, 'готовится'],
+  ['Школа педиатрии', 'Типичные ошибки и сложные случаи амбулаторного приёма — от практиков детских стационаров.', '', '', 's', 0, null, 'идёт набор команды'],
   ['Аллергология и иммунология', 'Пищевая аллергия, крапивница, аллерген-специфическая иммунотерапия на клинических примерах.', 'курс', 'Иммунотек', 'r', 9, 2025, ''],
   ['Клуб функциональной диагностики', 'ЭКГ, суточное мониторирование, нагрузочные пробы: разбор записей вместе с экспертами.', 'клуб', '', 'r', 12, 2024, ''],
   ['Школа колопроктологии', 'Геморрой, анальные трещины, скрининг колоректального рака: амбулаторная тактика.', 'школа', 'Гастролаб', 'r', 7, 2025, ''],
@@ -126,40 +157,55 @@ const PROJECTS = [
 ];
 const FIRST = 12, PAGE = 12;
 const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many); };
-const emblemOf = (t) => { const l = t.replace(/^Школа\s+/, '').replace(/[^А-Яа-яЁёA-Za-z]/g, ''); return l.charAt(0).toUpperCase() + l.charAt(1).toLowerCase(); };
 class Component extends DCLogic {
-  state = {
-    isMobile: false, shown: FIRST
-  };
+  state = { isMobile: false, cols: 3, shown: FIRST, retried: false };
   countV() { return Number(this.props.projectCount || '6'); }
   componentDidMount() {
-    this.mq = window.matchMedia('(max-width: 900px)');
-    this.upd = () => this.setState({ isMobile: this.mq.matches });
+    // Брейкпоинты — из токенов дизайн-системы: < --breakpoint-md одна колонка, < --breakpoint-lg две, иначе три.
+    const bp = (name, fb) => { try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb; } catch (e) { return fb; } };
+    this.mqM = window.matchMedia('(width < ' + bp('--breakpoint-md', '48rem') + ')');
+    this.mqL = window.matchMedia('(width < ' + bp('--breakpoint-lg', '64rem') + ')');
+    this.upd = () => this.setState({ isMobile: this.mqL.matches, cols: this.mqM.matches ? 1 : this.mqL.matches ? 2 : 3 });
     this.upd();
-    this.mq.addEventListener ? this.mq.addEventListener('change', this.upd) : this.mq.addListener(this.upd);
-    this._pDark = this.props.dark; this._n = this.countV();
+    [this.mqM, this.mqL].forEach(q => q.addEventListener ? q.addEventListener('change', this.upd) : q.addListener(this.upd));
+    this._pDark = this.props.dark; this._key = this.countV() + '|' + this.props.state;
+  }
+  componentWillUnmount() {
+    [this.mqM, this.mqL].forEach(q => q && (q.removeEventListener ? q.removeEventListener('change', this.upd) : q.removeListener(this.upd)));
   }
   componentDidUpdate() {
     if (this.props.dark !== this._pDark) { this._pDark = this.props.dark; if (this.state.darkV !== undefined) this.setState({ darkV: undefined }); }
-    const n = this.countV();
-    if (n !== this._n) { this._n = n; if (this.state.shown !== FIRST) this.setState({ shown: FIRST }); }
+    const k = this.countV() + '|' + this.props.state;
+    if (k !== this._key) { this._key = k; this.setState({ shown: FIRST, retried: false }); }
   }
   renderVals() {
     const d = this.state.darkV ?? (this.props.dark ?? false), m = this.state.isMobile;
-    const set = PROJECTS.slice(0, this.countV()).map(([title, description, outputs, partner, st, broadcasts, year, note, emblem]) => ({
-      kind: 'Проект', title, description, partner, broadcasts, year, st,
-      stage: st === 's' ? 'Скоро' : st === 'c' ? 'Завершён' : '',
-      count: st === 's' ? note : outputs,
-      emblem: emblem || emblemOf(title), href: 'academy-project.dc.html'
+    const DS = window.DsDesignSystem, h = React.createElement;
+    let st = this.props.state || 'обычное';
+    if (st === 'ошибка' && this.state.retried) st = 'обычное';
+    const noBroadcasts = this.props.broadcasts === '0';
+    const set = PROJECTS.slice(0, this.countV()).map(([title, description, outputs, partner, s, broadcasts, year, note], i) => ({
+      title, description, outputs, partner, note, year, s,
+      broadcasts: noBroadcasts ? 0 : broadcasts,
+      stage: s === 's' ? 'soon' : s === 'c' ? 'completed' : 'running',
+      cover: i % 2 === 0,
+      href: 'academy-project.dc.html'
     }));
-    const projects = set.filter(p => p.st !== 'c').concat(set.filter(p => p.st === 'c'));
+    const projects = set.filter(p => p.s !== 'c').concat(set.filter(p => p.s === 'c'));
     const partners = new Set(projects.map(p => p.partner).filter(Boolean)).size;
-    const broadcasts = projects.reduce((s, p) => s + p.broadcasts, 0);
-    const since = Math.min(...projects.filter(p => p.broadcasts > 0).map(p => p.year));
-    const shown = this.state.shown;
+    const broadcasts = projects.reduce((sum, p) => sum + p.broadcasts, 0);
+    const since = broadcasts > 0 ? Math.min(...projects.filter(p => p.broadcasts > 0).map(p => p.year)) : null;
+    const shown = this.state.shown, cols = this.state.cols;
+    const normal = st === 'обычное';
     return {
-      dark: d, isMobile: m, isDesktop: !m,
+      dark: d, isMobile: m,
       themeClass: d ? 'dark' : 'light', theme: d ? 'dark' : 'light',
+      isNormal: normal, isLoading: st === 'загрузка', isEmpty: st === 'пусто', isError: st === 'ошибка',
+      showScale: normal, showPlate: st !== 'загрузка',
+      gridStyle: 'display:grid;grid-template-columns:repeat(' + cols + ',minmax(0,1fr));gap:clamp(var(--space-4),3vw,var(--space-6))',
+      skeletons: Array.from({ length: cols === 1 ? 2 : 6 }, (_, i) => ({ i })),
+      emptyProps: { variant: 'no-records', title: 'Проекты готовятся', description: 'Первые проекты Академии появятся здесь вместе с командами экспертов и партнёрами индустрии.' },
+      errorProps: { variant: 'error', title: 'Не удалось загрузить проекты', description: 'Проверьте соединение и попробуйте ещё раз.', action: DS ? h(DS.Button, { variant: 'outline', onClick: () => this.setState({ retried: true }) }, 'Повторить') : null },
       projects, visibleProjects: projects.slice(0, shown),
       hasMore: shown < projects.length,
       showMore: () => this.setState(s => ({ shown: s.shown + PAGE })),
@@ -167,20 +213,7 @@ class Component extends DCLogic {
       hasBroadcasts: broadcasts > 0,
       scaleBroadcasts: broadcasts > 0 ? plural(broadcasts, 'эфир', 'эфира', 'эфиров') + ' с ' + since + ' года' : '',
       pageBg: 'var(--color-background)',
-      headerShadow: d ? 'var(--color-background)' : 'var(--color-header-topbar)',
-      surface: 'var(--color-card)',
-      border: 'var(--color-border)',
-      shadow: 'var(--color-elevation)',
-      shadowSm: 'var(--color-elevation-soft)',
-      accent: 'var(--color-info)',
-      ink: 'var(--color-foreground)',
-      inkMuted: 'var(--color-muted-foreground)',
-      inkFaint: 'var(--color-faint)',
-      btnBg: 'var(--color-primary-action)',
-      btnFg: 'var(--color-primary-foreground)',
-      toggleTheme: () => this.setState({ darkV: !d }),
-      themeIcon: d ? '☀' : '☾',
-      footLogoEl: React.createElement('img', { src: d ? 'assets/ds-logo-white.svg' : 'assets/ds-logo-color.svg', alt: 'Doctor.School', style: { height: '22px', display: 'block' } }), giantInk: 'var(--color-footer-wordmark)'
+      toggleTheme: () => this.setState({ darkV: !d })
     };
   }
 }

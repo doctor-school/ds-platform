@@ -9,11 +9,13 @@ import { ACADEMY_EVENTS_STOREFRONT } from "../lib/events-storefront.host-config"
 import {
   expertCountLine,
   partnerCountLine,
+  runningProjectCount,
+} from "./academy-count-lines";
+import {
   readPublicExpertCount,
   readPublicExperts,
   readPublicOrganisationCount,
   readPublicProjects,
-  runningProjectCount,
 } from "./academy-home-counts";
 import {
   ExpertsSection,
@@ -309,8 +311,9 @@ function PersonaSection() {
  *
  * The 030 catalog read is started ONCE here and shared: the hero counts its
  * `running` items, and the 030 EARS-12 «Что мы делаем» block mounts between
- * the experts block and `EventsSection` over the same `projects` promise. The experts block streams in its own Suspense boundary, its
- * skeleton showing while the EARS-16 read is pending (EARS-15).
+ * the experts block and `EventsSection` over the same `projects` promise. The
+ * experts block streams in its own Suspense boundary, its skeleton showing
+ * while the EARS-16 read is pending (EARS-15).
  */
 export function AcademyHomeView() {
   const projects = readPublicProjects();

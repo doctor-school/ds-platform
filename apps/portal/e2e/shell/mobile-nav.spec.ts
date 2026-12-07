@@ -3,6 +3,8 @@ import {
   shellHeader,
   DISCOVERY_HREF,
   NAV_BROADCASTS,
+  NAV_PROJECTS,
+  PROJECTS_HREF,
 } from "../support/shell";
 
 /**
@@ -11,9 +13,8 @@ import {
  * and every nav target still resolves (EARS-2). Driven at a 375px viewport
  * against the shipped header's native `<details>` dropdown.
  *
- * Since #2180 that shared list is «Эфиры» alone (owner decision 2026-09-10), so
- * the dropdown's contract is «exactly what the host config declares», not a
- * hardcoded pair. The signed-in doctor additionally gets the auth link «Мои
+ * On the Academy that shared list is «Эфиры» and «Проекты» (030 EARS-10), and
+ * the dropdown's contract is «exactly what the host config declares». The signed-in doctor additionally gets the auth link «Мои
  * события» as a ≡ row (#2243) — driven by `shell/doctor-header.spec.ts`. The doctor-side collapse is owned by the shell journey.
  *
  * Public-surface tier: only a running portal is needed (`E2E_PORTAL_URL`). The
@@ -43,12 +44,18 @@ test.describe("008 EARS-11 mobile nav collapses into a ≡ dropdown (e2e)", () =
     const mobileNav = page.getByTestId("shell-nav-mobile");
     await expect(mobileNav).toBeVisible();
     // The SAME configured targets as the desktop nav — one host config value
-    // feeds both, so the two lists cannot drift apart. Since #2180 that list is
-    // «Эфиры» alone (owner decision 2026-09-10); this drive is a GUEST, so the
+    // feeds both, so the two lists cannot drift apart. On the Academy that list
+    // is «Эфиры» and «Проекты» (030 EARS-10); this drive is a GUEST, so the
     // signed-in auth link «Мои события» (#2243) is absent by design.
-    await expect(mobileNav.getByRole("link")).toHaveCount(1);
+    await expect(mobileNav.getByRole("link")).toHaveText([
+      NAV_BROADCASTS,
+      NAV_PROJECTS,
+    ]);
     const broadcasts = mobileNav.getByRole("link", { name: NAV_BROADCASTS });
     await expect(broadcasts).toHaveAttribute("href", DISCOVERY_HREF);
+    await expect(
+      mobileNav.getByRole("link", { name: NAV_PROJECTS }),
+    ).toHaveAttribute("href", PROJECTS_HREF);
 
     // It closes again — a native `<details>`, trapping nothing.
     await menu.locator("summary").click();

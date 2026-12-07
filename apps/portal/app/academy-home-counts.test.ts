@@ -5,11 +5,13 @@ import {
   partnerCountLine,
   pluralRu,
   projectScaleLine,
+  runningProjectCount,
+} from "./academy-count-lines";
+import {
   readPublicExpertCount,
   readPublicProjectScale,
   readPublicOrganisationCount,
   readPublicProjects,
-  runningProjectCount,
 } from "./academy-home-counts";
 
 afterEach(() => {

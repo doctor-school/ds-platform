@@ -254,6 +254,8 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Проекты платформы",
     );
+    // One main landmark: the root layout's; the catalog renders none of its own.
+    await expect(page.getByRole("main")).toHaveCount(1);
 
     // EARS-9 / EARS-10 — the scale line in Russian plural forms.
     await expect(page.locator("[data-projects-scale]")).toHaveText(

@@ -13,7 +13,7 @@ import { Button } from "@ds/design-system/button";
 import { Container } from "@ds/design-system/container";
 import type { PublicProjectCatalogItem, PublicProjectScale } from "@ds/schemas";
 
-import { projectScaleLine } from "../academy-home-counts";
+import { projectScaleLine } from "../academy-count-lines";
 
 /**
  * 030 EARS-10 — «Все проекты», `academy.doctor.school/projects`, built from
@@ -162,7 +162,7 @@ export function ProjectsCatalog({ state }: { state: ProjectsCatalogState }) {
   return (
     <div lang="ru" className="bg-background text-foreground">
       <ProjectsHeader scale={hasItems ? ready.scale : null} />
-      <main className="pb-section-sm layout:pb-section">
+      <div className="pb-section-sm layout:pb-section">
         <Container className="mt-section-sm layout:mt-section">
           {state.kind === "loading" ? (
             <div
@@ -200,7 +200,7 @@ export function ProjectsCatalog({ state }: { state: ProjectsCatalogState }) {
           {hasItems ? <ProjectsGrid items={ready.items} /> : null}
           {state.kind !== "loading" ? <ProjectsPlate /> : null}
         </Container>
-      </main>
+      </div>
     </div>
   );
 }

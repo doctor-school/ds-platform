@@ -168,6 +168,25 @@ describe("030 V-9 — the «Все проекты» catalog", () => {
     ).toBeGreaterThan(0);
     expect(container.querySelector("[data-projects-plate]")).toBeNull();
   });
+  it("EARS-10: renders no main landmark of its own in any state — the root layout's main holds the page", () => {
+    const states = [
+      <ProjectsCatalog
+        key="ready"
+        state={{ kind: "ready", items: items(3), scale: SCALE }}
+      />,
+      <ProjectsCatalog
+        key="empty"
+        state={{ kind: "ready", items: [], scale: SCALE }}
+      />,
+      <ProjectsCatalog key="error" state={{ kind: "error" }} />,
+      <ProjectsLoading key="loading" />,
+    ];
+    for (const node of states) {
+      const { container, unmount } = render(node);
+      expect(container.querySelector("main")).toBeNull();
+      unmount();
+    }
+  });
 });
 
 describe("030 V-9 — the /projects route", () => {

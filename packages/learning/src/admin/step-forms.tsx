@@ -17,8 +17,6 @@ import {
   LEARNING_ELEMENT_TYPES,
   LEARNING_STEP_INPUTS,
   LearningTestPayloadSchema,
-  STREAM_PROVIDERS,
-  STREAM_PROVIDERS_WITH_CLOCK,
   type CreateLearningStepRequest,
   type LearningCourseStepChoice,
   type LearningElementType,
@@ -32,7 +30,7 @@ import {
 
 import { LEARNING_QUESTION_FORMAT_CATALOG } from "../catalog/question-formats";
 import { STEP_TYPE_LABEL } from "../ui/learning-ui-copy";
-import { ADMIN_COPY as C } from "./admin-copy";
+import { ADMIN_COPY as C, SERIES_ADMIN_COPY as SC } from "./admin-copy";
 import {
   QuestionsEditor,
   draftOfQuestion,
@@ -41,6 +39,14 @@ import {
   type QuestionDraft,
   type QuestionErrors,
 } from "./question-editor";
+import {
+  SeriesFields,
+  emptySeriesDraft,
+  seriesPayloadOf,
+  type SeriesDraft,
+} from "./series-editor";
+import { ProviderSourceForm } from "./source-form";
+import type { LearningAdminTransport } from "./transport";
 
 // 024 EARS-28 / EARS-32 — the step inputs of the composition screen. The type
 // list is the catalog's (`LEARNING_ELEMENT_TYPES`), the inputs a type takes
@@ -68,6 +74,7 @@ function payloadOf(
     fileName: string;
     questions: QuestionDraft[];
     testKind: LearningLessonTestKind;
+    series: SeriesDraft;
   },
 ): unknown {
   switch (type) {
@@ -77,6 +84,8 @@ function payloadOf(
       return { fileName: fields.fileName };
     case "test":
       return testPayloadOf(fields.questions, fields.testKind);
+    case "interactive-series":
+      return seriesPayloadOf(fields.series);
   }
 }
 
@@ -128,7 +137,10 @@ export function AddStepForm({
   questionErrors,
   onQuestionsShift,
   onAdd,
+  experts,
 }: {
+  /** EARS-42 — the 012 registry an `interactive-series` option's expert is picked from. */
+  experts: Pick<LearningAdminTransport, "experts" | "expert">;
   lessonId: string;
   /** EARS-28 — the course's steps a question may name as its corrective step. */
   courseSteps: readonly LearningCourseStepChoice[];
@@ -152,6 +164,7 @@ export function AddStepForm({
   const [testKind, setTestKind] = useState<LearningLessonTestKind>(
     TEST_KIND.enum.exit,
   );
+  const [series, setSeries] = useState<SeriesDraft>(emptySeriesDraft);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -160,7 +173,13 @@ export function AddStepForm({
       type,
       title,
       durationMin: Number(durationMin),
-      payload: payloadOf(type, { videoSec, fileName, questions, testKind }),
+      payload: payloadOf(type, {
+        videoSec,
+        fileName,
+        questions,
+        testKind,
+        series,
+      }),
     });
     if (added) {
       setTitle("");
@@ -169,6 +188,7 @@ export function AddStepForm({
       setFileName("");
       setQuestions([emptyQuestion()]);
       setTestKind(TEST_KIND.enum.exit);
+      setSeries(emptySeriesDraft());
     }
   }
 
@@ -253,6 +273,17 @@ export function AddStepForm({
             onChange={setQuestions}
             onShift={onQuestionsShift}
           />
+        ) : null}
+        {type === "interactive-series" ? (
+          <div className="flex flex-col gap-2">
+            <SeriesFields
+              idPrefix="new-series"
+              draft={series}
+              port={experts}
+              onChange={setSeries}
+            />
+            <p className="m-0 text-sm text-muted-foreground">{SC.sourcesHint}</p>
+          </div>
         ) : null}
       </FormSection>
       <FormActions>
@@ -405,60 +436,15 @@ export function StepSourceForm({
   providerLabels: Record<StreamProvider, string>;
   onSave: (body: SetLearningStepSourceRequest) => void;
 }) {
-  // EARS-10 — a step video is credited from the player's own clock; a
-  // provider whose embed reports none (cdnvideo, #4055) is not offered.
-  const offered = STREAM_PROVIDERS_WITH_CLOCK;
-  const silent = STREAM_PROVIDERS.filter((p) => !offered.includes(p));
-  const [provider, setProvider] = useState<StreamProvider>(
-    step.source && offered.includes(step.source.provider)
-      ? step.source.provider
-      : offered[0]!,
-  );
-  const [embedRef, setEmbedRef] = useState(step.source?.embedRef ?? "");
   if (!LEARNING_STEP_INPUTS[step.type].providerSource) return null;
-  const id = `step-${step.id}`;
   return (
-    <form
-      className="flex flex-col gap-3 sm:flex-row sm:items-end"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave({ provider, embedRef });
-      }}
-    >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-provider`}>{C.provider}</Label>
-        <NativeSelect
-          id={`${id}-provider`}
-          value={provider}
-          onChange={(e) => setProvider(e.target.value as StreamProvider)}
-        >
-          {offered.map((p) => (
-            <option key={p} value={p}>
-              {providerLabels[p]}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <Label htmlFor={`${id}-embed`}>{C.embedRef}</Label>
-        <Input
-          id={`${id}-embed`}
-          value={embedRef}
-          required
-          onChange={(e) => setEmbedRef(e.target.value)}
-        />
-      </div>
-      <Button type="submit" size="field" variant="outline" disabled={busy}>
-        {C.saveSource}
-      </Button>
-      {silent.length > 0 ? (
-        <p className="basis-full text-sm text-muted-foreground sm:order-last">
-          {C.providersWithoutClock(
-            silent.map((p) => providerLabels[p]).join(", "),
-          )}
-        </p>
-      ) : null}
-    </form>
+    <ProviderSourceForm
+      id={`step-${step.id}`}
+      initial={step.source}
+      busy={busy}
+      providerLabels={providerLabels}
+      onSave={onSave}
+    />
   );
 }
 

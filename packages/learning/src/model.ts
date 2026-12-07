@@ -38,8 +38,17 @@ export interface LearningCourseModel {
 
 /** The progress facts the evaluator reads (024-design §2 «Facts»). */
 export type LearningFactModel =
-  | { kind: "position"; stepId: string; positionSec: number; mediaDurationSec?: number }
+  | {
+      kind: "position";
+      stepId: string;
+      positionSec: number;
+      mediaDurationSec?: number;
+      /** EARS-37 — the series part the position is on (an `interactive-series` step only). */
+      partId?: string;
+    }
   | { kind: "opened"; stepId: string }
+  /** EARS-37 — the doctor picked a series option: its branch part. */
+  | { kind: "branch-chosen"; stepId: string; partId: string }
   | { kind: "attempt-submitted"; stepId: string; score: number }
   | { kind: "manual-mark"; itemId: string }
   | { kind: "club-attended"; moduleId: string }

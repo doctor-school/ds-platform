@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import {
   directions,
   events,
   experts,
   learningCourses,
+  learningFacts,
   learningLessons,
   learningModules,
   learningOptions,
@@ -53,7 +55,12 @@ import {
   LEARNING_SCHOOL_EXPERT_TAKEN,
   LEARNING_SETTING_KEYS,
   LearningTestPayloadSchema,
+  LearningSeriesPayloadStoredSchema,
+  SetLearningSeriesPartSourceRequestSchema,
   SetLearningStepSourceRequestSchema,
+  type LearningSeriesPayloadInput,
+  type LearningSeriesPayloadStored,
+  type SetLearningSeriesPartSourceRequest,
   STREAM_PROVIDER_HAS_PARENT_API,
   type SetLearningStepSourceRequest,
   type LearningRulesAuthority,
@@ -78,6 +85,7 @@ import {
 import {
   EMPTY_RULE_SCOPE,
   publishRequirements,
+  type LearningSeriesExpertFacts,
   validateSettingValues,
   validateStepPayload,
   type LearningRuleScope,
@@ -182,6 +190,140 @@ function notFound(what: string): LearningServerError {
  */
 const PUBLISHED_READ_ONLY =
   "the lesson is published; unpublish it to change its steps";
+
+const SERIES = "interactive-series";
+
+/** EARS-35 — a new series part: a server-generated id, no source yet. */
+const newSeriesPart = () => ({
+  partId: randomUUID(),
+  provider: null,
+  embedRef: null,
+  durationSec: null,
+});
+
+/**
+ * EARS-35 — a series write merged over the stored parts: a named part id must
+ * be the stored one of the same role (else a field error, nothing written), a
+ * part without one is new, and each kept part keeps its source. Returns the
+ * stored payload, the removed options' part ids and how many options are new.
+ */
+function mergeSeriesPayload(
+  input: LearningSeriesPayloadInput,
+  current: LearningSeriesPayloadStored | null,
+): { payload: LearningSeriesPayloadStored; removed: string[]; added: number } {
+  const issues: { path: string; message: string }[] = [];
+  const foreign = "not a part of this step";
+  if (
+    input.intro.partId !== undefined &&
+    input.intro.partId !== current?.intro.partId
+  )
+    issues.push({ path: "payload.intro.partId", message: foreign });
+  const stored = new Map(current?.options.map((o) => [o.partId, o]) ?? []);
+  let added = 0;
+  const options = input.options.map((o, i) => {
+    if (o.partId === undefined) {
+      added += 1;
+      return { ...newSeriesPart(), expertId: o.expertId, approach: o.approach };
+    }
+    const kept = stored.get(o.partId);
+    if (!kept) issues.push({ path: `payload.options.${i}.partId`, message: foreign });
+    return { ...(kept ?? newSeriesPart()), expertId: o.expertId, approach: o.approach };
+  });
+  if (issues.length > 0)
+    throw new LearningServerError("VALIDATION_FAILED", "the step is refused", issues);
+  const named = new Set(input.options.map((o) => o.partId));
+  return {
+    payload: {
+      intro: current?.intro ?? newSeriesPart(),
+      choice: input.choice,
+      options,
+    },
+    removed: [...stored.keys()].filter((id) => !named.has(id)),
+    added,
+  };
+}
+
+/**
+ * EARS-35 — a series option's expert must be a published, non-retired,
+ * non-removed registry row. On a published lesson (`live`) an option switched
+ * to another expert also needs that expert's photo: the live lesson always
+ * meets EARS-36, and the refusal names the expert.
+ */
+async function assertSeriesExperts(
+  tx: LearningTx,
+  options: readonly { expertId: string }[],
+  live: { before: readonly { expertId: string }[] } | null = null,
+): Promise<void> {
+  const ids = [...new Set(options.map((o) => o.expertId))];
+  const rows = await tx
+    .select({
+      id: experts.id,
+      status: experts.status,
+      deletedAt: experts.deletedAt,
+      contentRemovedAt: experts.contentRemovedAt,
+      photoRef: experts.photoRef,
+      familyName: experts.familyName,
+      givenName: experts.givenName,
+      patronymic: experts.patronymic,
+    })
+    .from(experts)
+    .where(inArray(experts.id, ids));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const usable = (r: (typeof rows)[number] | undefined) =>
+    r !== undefined && r.status === "published" && !r.deletedAt && !r.contentRemovedAt;
+  const kept = new Set(live?.before.map((o) => o.expertId) ?? []);
+  const issues = options.flatMap((o, i) => {
+    const r = byId.get(o.expertId);
+    const path = `payload.options.${i}.expertId`;
+    if (live && !kept.has(o.expertId) && r && !(usable(r) && r.photoRef !== null)) {
+      const name = [r.familyName, r.givenName, r.patronymic].filter(Boolean).join(" ") || r.id;
+      return [
+        {
+          path,
+          message: `the lesson is published; ${name} is not publishable (published, not retired, with a photo)`,
+        },
+      ];
+    }
+    return usable(r) ? [] : [{ path, message: "name a published expert of the registry" }];
+  });
+  if (issues.length > 0)
+    throw new LearningServerError("VALIDATION_FAILED", "the step is refused", issues);
+}
+
+/** EARS-36 — the registry facts of the experts a lesson's series options name. */
+async function seriesExpertFacts(
+  tx: LearningTx,
+  steps: readonly LearningStepRow[],
+): Promise<Map<string, LearningSeriesExpertFacts>> {
+  const ids = new Set<string>();
+  for (const s of steps) {
+    if (s.type !== SERIES) continue;
+    const options = (s.payload as { options?: { expertId?: unknown }[] }).options;
+    for (const o of options ?? [])
+      if (typeof o.expertId === "string") ids.add(o.expertId);
+  }
+  if (ids.size === 0) return new Map();
+  const rows = await tx
+    .select({
+      id: experts.id,
+      status: experts.status,
+      deletedAt: experts.deletedAt,
+      contentRemovedAt: experts.contentRemovedAt,
+      photoRef: experts.photoRef,
+    })
+    .from(experts)
+    .where(inArray(experts.id, [...ids]));
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      {
+        publishable:
+          r.status === "published" && !r.deletedAt && !r.contentRemovedAt,
+        hasPhoto: r.photoRef !== null,
+      },
+    ]),
+  );
+}
 
 /** A uniqueness violation (Postgres 23505) by constraint name, if any. */
 function uniqueViolation(err: unknown): string | null {
@@ -1023,6 +1165,7 @@ export class LearningAdminService {
           { kind: "module", id: owner.module.id },
           { kind: "lesson", id: lessonId },
         ]);
+        const seriesExperts = await seriesExpertFacts(tx, steps);
         const issues = publishRequirements(
           {
             id: lessonId,
@@ -1039,6 +1182,7 @@ export class LearningAdminService {
           (id) => stored.get(id),
           (id) => steps.find((s) => s.id === id)?.mediaRef != null,
           (id) => steps.find((s) => s.id === id)?.embedRef != null,
+          (id) => seriesExperts.get(id),
         );
         // EARS-4 / EARS-32 — every `image-choice` question's image with its alt text.
         for (const [i, s] of steps.entries()) {
@@ -1096,6 +1240,13 @@ export class LearningAdminService {
         await assertCorrectiveSteps(tx, owner.course, null, check.payload);
         await assertOneEntryTest(tx, input.lessonId, null, check.payload);
       }
+      let payload = check.payload;
+      if (input.type === SERIES) {
+        // EARS-35 — every part id is the server's; the experts are registry rows.
+        const series = check.payload as LearningSeriesPayloadInput;
+        payload = mergeSeriesPayload(series, null).payload;
+        await assertSeriesExperts(tx, series.options);
+      }
       const [{ last } = { last: null }] = await tx
         .select({ last: max(learningSteps.position) })
         .from(learningSteps)
@@ -1114,7 +1265,7 @@ export class LearningAdminService {
           title: input.title,
           durationMin: input.durationMin,
           position: (last ?? 0) + 1,
-          payload: isTest ? { kind: check.payload["kind"] } : check.payload,
+          payload: isTest ? { kind: check.payload["kind"] } : payload,
         })
         .returning();
       if (isTest) await this.writeTest(tx, row!.id, check.payload, false);
@@ -1137,7 +1288,18 @@ export class LearningAdminService {
     complete: LearningComplete = noComplete,
   ): Promise<LearningCommandResult<LearningStepAdmin>> {
     return this.deps.transaction(async (tx) => {
-      const current = await this.lockStep(tx, stepId, expectedVersion);
+      const current = await this.lockStep(tx, stepId, expectedVersion, {
+        seriesOnPublished: true,
+      });
+      // EARS-35 — a series on a published lesson takes its payload edits: an
+      // option's approach, expert and order, the choice heading and prompt line
+      // (none touches completion); options are neither added nor removed, and
+      // the step's own title and length stay read-only (EARS-4).
+      const published =
+        current.type === SERIES &&
+        (await this.lessonStateOf(tx, current.lessonId)) === "published";
+      if (published && (patch.title !== undefined || patch.durationMin !== undefined))
+        throw new LearningServerError("INVALID_TRANSITION", PUBLISHED_READ_ONLY);
       const set: Partial<LearningStepRow> = {};
       if (patch.title !== undefined) set.title = patch.title;
       if (patch.durationMin !== undefined) set.durationMin = patch.durationMin;
@@ -1156,6 +1318,39 @@ export class LearningAdminService {
           await assertOneEntryTest(tx, current.lessonId, stepId, check.payload);
           set.payload = { kind: check.payload["kind"] };
           await this.writeTest(tx, stepId, check.payload, true);
+        } else if (current.type === SERIES) {
+          const series = check.payload as LearningSeriesPayloadInput;
+          const merged = mergeSeriesPayload(
+            series,
+            LearningSeriesPayloadStoredSchema.parse(current.payload),
+          );
+          const refused = published
+            ? merged.removed
+            : await this.playedParts(tx, stepId, merged.removed);
+          if (refused.length > 0)
+            throw new LearningServerError(
+              "LEARNING_SERIES_OPTION_REMOVAL_REFUSED",
+              published
+                ? "the lesson is published; its series options stay"
+                : "a doctor holds progress on the option; it stays",
+              refused.map((partId) => ({
+                path: "payload.options",
+                message: `option ${partId} cannot be removed`,
+              })),
+            );
+          if (published && merged.added > 0)
+            throw new LearningServerError(
+              "INVALID_TRANSITION",
+              "the lesson is published; unpublish it to add an option",
+            );
+          await assertSeriesExperts(
+            tx,
+            series.options,
+            published
+              ? { before: LearningSeriesPayloadStoredSchema.parse(current.payload).options }
+              : null,
+          );
+          set.payload = merged.payload;
         } else {
           set.payload = check.payload;
         }
@@ -1346,6 +1541,87 @@ export class LearningAdminService {
       });
       return this.finishStep(tx, row, complete);
     });
+  }
+
+  /**
+   * EARS-35 — set a series part's source: the 006 provider abstraction with
+   * its media length, as a `video` step's. Allowed on a published lesson too
+   * (a branch's source stays editable); the part keeps its id.
+   */
+  async setSeriesPartSource(
+    stepId: string,
+    partId: string,
+    raw: SetLearningSeriesPartSourceRequest,
+    expectedVersion: number,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningStepAdmin>> {
+    const parsed = SetLearningSeriesPartSourceRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]!;
+      throw fieldError(issue.path.join(".") || "source", issue.message);
+    }
+    // EARS-10 — credited from the provider player's own clock, as a video step.
+    if (!STREAM_PROVIDER_HAS_PARENT_API[parsed.data.provider])
+      throw fieldError(
+        "provider",
+        "this provider reports no playback position; a step video needs one",
+      );
+    return this.deps.transaction(async (tx) => {
+      const current = await this.lockStep(tx, stepId, expectedVersion, {
+        seriesOnPublished: true,
+      });
+      if (current.type !== SERIES)
+        throw fieldError("partId", "this step type has no series parts");
+      // EARS-35/42 — on a published lesson too: a replaced intro or branch
+      // video is a legitimate edit of a live lesson and touches no completion.
+      const stored = LearningSeriesPayloadStoredSchema.parse(current.payload);
+      const source = {
+        provider: parsed.data.provider,
+        embedRef: parsed.data.embedRef,
+        durationSec: parsed.data.durationSec,
+      };
+      if (
+        stored.intro.partId !== partId &&
+        !stored.options.some((o) => o.partId === partId)
+      )
+        throw notFound("part");
+      const intro =
+        stored.intro.partId === partId ? { ...stored.intro, ...source } : stored.intro;
+      const options = stored.options.map((o) =>
+        o.partId === partId ? { ...o, ...source } : o,
+      );
+      const row = await this.bumpStep(tx, current, {
+        payload: { ...stored, intro, options },
+      });
+      return this.finishStep(tx, row, complete);
+    });
+  }
+
+  /** EARS-35 — which of these series parts any doctor holds a fact on. */
+  private async playedParts(
+    tx: LearningServerDeps["db"] | LearningTx,
+    stepId: string,
+    partIds: readonly string[],
+  ): Promise<string[]> {
+    if (partIds.length === 0) return [];
+    const part = sql<string>`${learningFacts.data}->>'partId'`;
+    const rows = await tx
+      .selectDistinct({ partId: part })
+      .from(learningFacts)
+      .where(and(eq(learningFacts.stepId, stepId), inArray(part, [...partIds])));
+    const played = new Set(rows.map((r) => r.partId));
+    return partIds.filter((id) => played.has(id));
+  }
+
+  private async lessonStateOf(
+    tx: LearningTx,
+    lessonId: string,
+  ): Promise<string | undefined> {
+    const [row] = await tx
+      .select({ state: learningLessons.state })
+      .from(learningLessons)
+      .where(eq(learningLessons.id, lessonId));
+    return row?.state;
   }
 
   // ── Rules (EARS-5, EARS-9, EARS-29) ───────────────────────────────────────
@@ -1746,18 +2022,25 @@ export class LearningAdminService {
     return row;
   }
 
-  /** The step for a write: its lesson locked and draft first, then the step. */
+  /**
+   * The step for a write: its lesson locked and draft first, then the step.
+   * `seriesOnPublished` admits a series step of a published lesson (EARS-35:
+   * its option edits and part sources); the caller bounds what it writes.
+   */
   private async lockStep(
     tx: LearningTx,
     stepId: string,
     expectedVersion: number,
+    opts: { seriesOnPublished?: boolean } = {},
   ): Promise<LearningStepRow> {
     const [owner] = await tx
-      .select({ lessonId: learningSteps.lessonId })
+      .select({ lessonId: learningSteps.lessonId, type: learningSteps.type })
       .from(learningSteps)
       .where(eq(learningSteps.id, stepId));
     if (!owner) throw notFound("step");
-    await this.lockDraftLesson(tx, owner.lessonId);
+    if (opts.seriesOnPublished && owner.type === SERIES)
+      await this.lockLesson(tx, owner.lessonId);
+    else await this.lockDraftLesson(tx, owner.lessonId);
     const [row] = await tx
       .select()
       .from(learningSteps)
@@ -2130,11 +2413,14 @@ export class LearningAdminService {
     const tests = steps.filter((s) => s.type === "test").map((s) => s.id);
     const questions = new Map<string, LearningStepAdmin["questions"]>();
     for (const id of tests) questions.set(id, await this.questionsOf(db, id));
+    const played = new Map<string, string[] | null>();
+    for (const s of steps) played.set(s.id, await this.seriesPlayedOf(db, s));
     return this.toLessonAdmin(
       row,
       steps,
       questions,
       await courseStepsOf(db, row.id),
+      played,
     );
   }
 
@@ -2145,7 +2431,21 @@ export class LearningAdminService {
     return this.toStepAdmin(
       row,
       row.type === "test" ? await this.questionsOf(db, row.id) : null,
+      await this.seriesPlayedOf(db, row),
     );
+  }
+
+  /** EARS-42 — the parts of a series step any doctor holds a fact on; null for any other type. */
+  private async seriesPlayedOf(
+    db: LearningServerDeps["db"] | LearningTx,
+    row: LearningStepRow,
+  ): Promise<string[] | null> {
+    if (row.type !== SERIES) return null;
+    const stored = LearningSeriesPayloadStoredSchema.parse(row.payload);
+    return this.playedParts(db, row.id, [
+      stored.intro.partId,
+      ...stored.options.map((o) => o.partId),
+    ]);
   }
 
   private async questionsOf(
@@ -2204,6 +2504,7 @@ export class LearningAdminService {
   private toStepAdmin(
     row: LearningStepRow,
     questions: LearningStepAdmin["questions"],
+    playedPartIds: string[] | null,
   ): LearningStepAdmin {
     return {
       id: row.id,
@@ -2222,6 +2523,7 @@ export class LearningAdminService {
         row.provider && row.embedRef
           ? { provider: row.provider, embedRef: row.embedRef }
           : null,
+      playedPartIds,
       version: row.version,
     };
   }
@@ -2231,6 +2533,7 @@ export class LearningAdminService {
     steps: LearningStepRow[],
     questions: Map<string, LearningStepAdmin["questions"]>,
     courseSteps: LearningCourseStepChoice[],
+    played: Map<string, string[] | null> = new Map(),
   ): LearningLessonAdmin {
     return {
       id: row.id,
@@ -2242,7 +2545,9 @@ export class LearningAdminService {
       teaser: row.teaser,
       state: row.state,
       durationMin: steps.reduce((sum, s) => sum + s.durationMin, 0),
-      steps: steps.map((s) => this.toStepAdmin(s, questions.get(s.id) ?? null)),
+      steps: steps.map((s) =>
+        this.toStepAdmin(s, questions.get(s.id) ?? null, played.get(s.id) ?? null),
+      ),
       courseSteps,
       version: row.version,
     };

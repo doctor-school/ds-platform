@@ -112,6 +112,16 @@ export interface RecordingPlayerProps {
    * without a tap and keeps the provider's own start.
    */
   autoplay?: boolean;
+  /**
+   * 024 EARS-40 (#4517) — the second the provider starts at (`resolveEmbed`
+   * `startSec`): a series branch resumes from its saved position.
+   */
+  startSec?: number;
+  /**
+   * 024 EARS-39 (#4517) — the frame shape: `video` (16:9, the default) or
+   * `portrait` (9:16, an interactive series part).
+   */
+  aspect?: "video" | "portrait";
 }
 
 export type { ProviderMedia };
@@ -127,6 +137,8 @@ export function RecordingPlayer({
   onClock,
   onMedia,
   autoplay = false,
+  startSec,
+  aspect = "video",
 }: RecordingPlayerProps) {
   // `attempt` doubles as the iframe `key`: bumping it unmounts the failed frame
   // and mounts a genuinely fresh one, so a retry re-requests the embed instead of
@@ -214,7 +226,7 @@ export function RecordingPlayer({
   // src and has no opinion about an absent provider.
   const embed =
     provider && embedRef
-      ? resolveEmbed({ provider, embedRef }, { playerApi: listening, autoplay })
+      ? resolveEmbed({ provider, embedRef }, { playerApi: listening, autoplay, startSec: startSec ?? 0 })
       : null;
 
   // A provider whose src cannot be composed is the SAME honest failure, reached
@@ -250,7 +262,7 @@ export function RecordingPlayer({
   return (
     <div
       data-testid="recording-player"
-      className="relative -mx-4 aspect-video bg-header layout:mx-0 layout:border-2 layout:border-border layout:shadow-lg"
+      className={`relative -mx-4 ${aspect === "portrait" ? "aspect-9/16" : "aspect-video"} bg-header layout:mx-0 layout:border-2 layout:border-border layout:shadow-lg`}
     >
       <iframe
         key={attempt}

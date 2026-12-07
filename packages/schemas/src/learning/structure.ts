@@ -239,10 +239,101 @@ export const LearningTestPayloadSchema = z.strictObject({
   questions: z.array(LearningTestQuestionInputSchema).min(1).max(200),
 });
 
+// ── The interactive series (EARS-35) ────────────────────────────────────────
+
+/** EARS-35 — a series holds two to four options. */
+export const LEARNING_SERIES_OPTIONS_MIN = 2;
+export const LEARNING_SERIES_OPTIONS_MAX = 4;
+
+const seriesChoice = z.strictObject({
+  heading: z.string().trim().min(1).max(80),
+  prompt: z.string().trim().min(1).max(200),
+});
+const seriesApproach = z.string().trim().min(1).max(120);
+
+/**
+ * EARS-35 — the payload a staff member writes: per part only its `partId`
+ * (server-generated; a new part comes without one), per option its expert of
+ * the 012 registry and the approach. The part's video source and media length
+ * are not here: they are set through the part-source endpoint and kept across
+ * payload writes, and the expert's name and photo are read from the registry.
+ */
+export const LearningSeriesPayloadInputSchema = z
+  .strictObject({
+    intro: z.strictObject({ partId: z.uuid().optional() }).default({}),
+    choice: seriesChoice,
+    options: z
+      .array(
+        z.strictObject({
+          partId: z.uuid().optional(),
+          expertId: z.uuid(),
+          approach: seriesApproach,
+        }),
+      )
+      .min(LEARNING_SERIES_OPTIONS_MIN)
+      .max(LEARNING_SERIES_OPTIONS_MAX),
+  })
+  .refine(
+    (v) => {
+      const ids = [v.intro.partId, ...v.options.map((o) => o.partId)].filter(
+        (x): x is string => x !== undefined,
+      );
+      return new Set(ids).size === ids.length;
+    },
+    { message: "every part id appears once", path: ["options"] },
+  );
+export type LearningSeriesPayloadInput = z.infer<
+  typeof LearningSeriesPayloadInputSchema
+>;
+
+/** EARS-35 — a stored series part: its id and its 006 source with the media length (null until set). */
+export const LearningSeriesPartStoredSchema = z.strictObject({
+  partId: z.uuid(),
+  provider: StreamProviderSchema.nullable(),
+  embedRef: z.string().nullable(),
+  durationSec: z.number().int().min(1).max(86_400).nullable(),
+});
+export type LearningSeriesPartStored = z.infer<
+  typeof LearningSeriesPartStoredSchema
+>;
+
+/** EARS-35 — the series payload as `learning_steps.payload` stores it (no expert name, photo or media key). */
+export const LearningSeriesPayloadStoredSchema = z.strictObject({
+  intro: LearningSeriesPartStoredSchema,
+  choice: seriesChoice,
+  options: z.array(
+    LearningSeriesPartStoredSchema.extend({
+      expertId: z.uuid(),
+      approach: seriesApproach,
+    }),
+  ),
+});
+export type LearningSeriesPayloadStored = z.infer<
+  typeof LearningSeriesPayloadStoredSchema
+>;
+
+/**
+ * `PUT /v1/admin/learning/steps/{stepId}/parts/{partId}/source` — a series
+ * part's 006 source (as the `video` step source) plus its media length.
+ */
+export const SetLearningSeriesPartSourceRequestSchema = z
+  .strictObject({
+    provider: StreamProviderSchema,
+    embedRef: EmbedRefSchema,
+    durationSec: z.number().int().min(1).max(86_400),
+  })
+  .superRefine((value, ctx) => {
+    refineEmbedRefForProvider(ctx, value.provider, value.embedRef);
+  });
+export type SetLearningSeriesPartSourceRequest = z.infer<
+  typeof SetLearningSeriesPartSourceRequestSchema
+>;
+
 export const LEARNING_STEP_PAYLOAD_SCHEMAS = {
   video: LearningVideoPayloadSchema,
   download: LearningDownloadPayloadSchema,
   test: LearningTestPayloadSchema,
+  "interactive-series": LearningSeriesPayloadInputSchema,
 } as const;
 
 /** A step type's uploaded file under the 012 media contract. */
@@ -282,6 +373,8 @@ export const LEARNING_STEP_INPUTS: Readonly<
     providerSource: false,
   },
   test: { media: null, providerSource: false },
+  // EARS-35 — each part has its own source (the part-source endpoint), the step none.
+  "interactive-series": { media: null, providerSource: false },
 };
 
 // ── Requests ────────────────────────────────────────────────────────────────
@@ -693,6 +786,11 @@ export const LearningStepAdminSchema = z.strictObject({
   media: LearningStepMediaAdminSchema.nullable(),
   /** The provider source of a `video` step; null = none yet (or another type). */
   source: LearningStepSourceSchema.nullable(),
+  /**
+   * EARS-42 — the parts of an `interactive-series` step any doctor holds a
+   * fact on (their options cannot be removed, EARS-35); null for any other type.
+   */
+  playedPartIds: z.array(z.uuid()).nullable(),
   version: z.number().int(),
 });
 export type LearningStepAdmin = z.infer<typeof LearningStepAdminSchema>;

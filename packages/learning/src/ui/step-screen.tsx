@@ -1,7 +1,7 @@
 "use client";
 
 import NextLink from "next/link";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type {
   LearningAnswerValue,
   LearningAttempt,
@@ -12,7 +12,7 @@ import type {
 } from "@ds/schemas";
 import { Alert, Badge, Button, Link, cn } from "@ds/design-system";
 import { PointsPlate, type PointsPlateBalances } from "@ds/design-system/blocks";
-import { RecordingPlayer, type ProviderMedia } from "@ds/event-page/recording-player";
+import { RecordingPlayer } from "@ds/event-page/recording-player";
 
 import {
   LearningClientError,
@@ -20,7 +20,6 @@ import {
   newLearningEventId,
   pointsPlateBalances,
 } from "../client/index";
-import { VIDEO_END_WINDOW_SEC } from "../catalog/video-end-window";
 import {
   type LearningHostConfig,
   coursePathHref,
@@ -36,6 +35,9 @@ import {
   stepTypeLabel,
 } from "./learning-ui-copy";
 import { StatusReasonAlert } from "./node-summary";
+import { useHydrated } from "./hydrated";
+import { usePositionReporter } from "./position-reporter";
+import { SeriesBody } from "./series-step";
 import { StepIcon } from "./step-icon";
 import { QuestionView, ResultList, initialAnswer } from "./test-question";
 
@@ -45,19 +47,7 @@ import { QuestionView, ResultList, initialAnswer } from "./test-question";
 // the lesson's completion sentences (EARS-17, from the read), and «Дальше»
 // WHEN the order allows the next step. A locked step shows its reason only.
 
-/**
- * How much provider playback time passes between two position facts (EARS-10);
- * the end of the media is always reported, so 100 % (D15) is reachable.
- */
-export const VIDEO_REPORT_EVERY_SEC = 10;
-
-/**
- * A refused position fact is retried after this wall time, doubling up to
- * {@link REPORT_RETRY_MAX_MS} and back to the start on an accepted one — an API
- * outage meets a bounded trickle of reports, not one per player tick.
- */
-export const REPORT_RETRY_FIRST_MS = 10_000;
-export const REPORT_RETRY_MAX_MS = 60_000;
+export { REPORT_RETRY_FIRST_MS, REPORT_RETRY_MAX_MS, VIDEO_REPORT_EVERY_SEC } from "./position-reporter";
 
 export interface StepScreenProps {
   courseSlug: string;
@@ -93,21 +83,6 @@ function StripLine({ kind }: { kind: Connector }) {
   );
 }
 
-const noSubscribe = () => () => undefined;
-
-/**
- * False in the server render and until hydration, true after: an action whose
- * handler is client-only is disabled until it can run, so a click before
- * hydration is not swallowed by a button with no handler attached yet.
- */
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    noSubscribe,
-    () => true,
-    () => false,
-  );
-}
-
 /** Called after a fact or a submitted attempt that the server says changed a status. */
 type OnChanged = (changed: readonly unknown[]) => void;
 
@@ -120,6 +95,8 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
   const [lesson, setLesson] = useState(initial.lesson);
   const [step, setStep] = useState(initial.step);
   const [points, setPoints] = useState(initial.points);
+  // Canvas parity: a series' closing screen holds the step's «Дальше» itself.
+  const [bodyHoldsNext, setBodyHoldsNext] = useState(false);
   const lessonId = initial.lesson.lesson.id;
   const hasPlate = initial.points != null;
   const onChanged = useCallback<OnChanged>(
@@ -286,7 +263,12 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
             <article className="border-2 border-border bg-card shadow-lg">
               <header className="flex flex-col gap-2 border-b-2 border-border px-6 py-5">
                 <div className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-primary-action">
-                  {C.stepKicker(index + 1, lesson.steps.length, step.step)}
+                  {C.stepKicker(
+                    index + 1,
+                    lesson.steps.length,
+                    step.step,
+                    step.body.type === "interactive-series" ? step.body.options.length : undefined,
+                  )}
                 </div>
                 <h2 className="m-0 text-xl font-extrabold leading-tight">{step.step.title}</h2>
               </header>
@@ -295,10 +277,12 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                   step={step}
                   onChanged={onChanged}
                   statusReason={l.statusReason}
+                  lessonNo={l.number}
                   steps={lesson.steps}
                   stepId={stepId}
                   config={config}
                   courseSlug={courseSlug}
+                  onHoldsNext={setBodyHoldsNext}
                 />
               </div>
               <footer className="flex flex-wrap items-center gap-4 border-t-2 border-border px-6 py-4">
@@ -312,7 +296,7 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                 </div>
                 {/* The move to the next step or the path is the host's router
                     navigation: the doctor app stays loaded (no full page load). */}
-                {step.nextStepId ? (
+                {bodyHoldsNext ? null : step.nextStepId ? (
                   <Button asChild>
                     <NextLink href={stepHref(config, courseSlug, step.nextStepId)}>{C.next}</NextLink>
                   </Button>
@@ -447,13 +431,35 @@ function StepBody({
   step,
   onChanged,
   statusReason,
+  lessonNo,
+  onHoldsNext,
   ...test
-}: { step: LearningStepRead; onChanged: OnChanged; statusReason: LearningStatusReason | undefined } & TestContext) {
+}: {
+  step: LearningStepRead;
+  onChanged: OnChanged;
+  onHoldsNext: (holds: boolean) => void;
+  statusReason: LearningStatusReason | undefined;
+  lessonNo: number;
+} & TestContext) {
   switch (step.body.type) {
     case "video":
       return <VideoBody step={step} body={step.body} onChanged={onChanged} />;
     case "download":
       return <DownloadBody step={step} body={step.body} onChanged={onChanged} />;
+    case "interactive-series":
+      return (
+        <SeriesBody
+          step={step}
+          body={step.body}
+          onChanged={onChanged}
+          lessonNo={lessonNo}
+          stepNo={test.steps.findIndex((s) => s.id === test.stepId) + 1}
+          stepCount={test.steps.length}
+          nextHref={step.nextStepId ? stepHref(test.config, test.courseSlug, step.nextStepId) : null}
+          pathHref={coursePathHref(test.config, test.courseSlug)}
+          onHoldsNext={onHoldsNext}
+        />
+      );
     case "test":
       return (
         <TestBody
@@ -489,134 +495,13 @@ function VideoBody({
   const hydrated = useHydrated();
   const [playing, setPlaying] = useState(false);
   const [watched, setWatched] = useState(body.watchedPercent);
-  // The player position last attempted. The cadence is measured on the
-  // player's own clock, never on the server's clamped answer: after a forward
-  // seek that answer stays below the clock, and measuring from it would send on
-  // every tick. A refused attempt does not reset it either.
-  const sent = useRef(body.positionSec);
-  // #4060 — the longest media length the provider's own player reported
-  // (whole seconds), or null: a shorter one reported later — a partial or
-  // streaming length, an ad's — never shortens the media. The step ends at the
-  // shorter of it and the read's length; the server decides how far it may
-  // shorten the target.
-  const media = useRef<number | null>(null);
-  const endSec = useCallback(
-    () => (media.current === null ? body.durationSec : Math.min(media.current, body.durationSec)),
-    [body.durationSec],
-  );
-  // The newest position the player reported: what a retry sends.
-  const latest = useRef(body.positionSec);
-  const sending = useRef(false);
-  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const backoff = useRef(REPORT_RETRY_FIRST_MS);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      if (retry.current) clearTimeout(retry.current);
-      retry.current = null;
-    };
-  }, []);
-
-  // A report is due when the clock moved VIDEO_REPORT_EVERY_SEC since the last
-  // attempt (a seek back included), or the end was reached past it. A
-  // completion the server allows only later is not polled for: a replay
-  // reports it again.
-  const due = useCallback(
-    (position: number) =>
-      Math.abs(position - sent.current) >= VIDEO_REPORT_EVERY_SEC ||
-      (position >= endSec() - VIDEO_END_WINDOW_SEC && position > sent.current),
-    [endSec],
-  );
-
-  const report = useCallback(
-    (first: number) => {
-      const attempt = (positionSec: number) => {
-        if (retry.current) clearTimeout(retry.current);
-        retry.current = null;
-        sent.current = positionSec;
-        sending.current = true;
-        createLearningClient()
-          .recordFact({
-            eventId: newLearningEventId(step.step.id),
-            stepId: step.step.id,
-            source: "web",
-            kind: "position",
-            clientOccurredAt: new Date().toISOString(),
-            // The length goes out only with the end of the media: the server
-            // keeps a length only when the position has reached it.
-            data:
-              media.current === null ||
-              positionSec < media.current - VIDEO_END_WINDOW_SEC
-                ? { positionSec }
-                : { positionSec, mediaDurationSec: media.current },
-          })
-          // The bar shows what the server accepted after its clamp.
-          .then((res) => {
-            backoff.current = REPORT_RETRY_FIRST_MS;
-            onChanged(res.changed);
-            if (res.progress) setWatched(res.progress.watchedPercent);
-          })
-          // A failed report changes nothing on screen. A network error, a 5xx
-          // or a 429 retries the newest position after the backoff, so the end
-          // still goes out once the API is back with the player stopped; a
-          // tick report meanwhile replaces it. Any other refusal (401/403/422…)
-          // is final for that position: retrying it cannot change the answer.
-          .catch((e: unknown) => {
-            if (!alive.current) return;
-            const transient =
-              !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
-            if (!transient) return;
-            const wait = backoff.current;
-            backoff.current = Math.min(wait * 2, REPORT_RETRY_MAX_MS);
-            retry.current = setTimeout(() => {
-              retry.current = null;
-              if (alive.current && !sending.current) attempt(latest.current);
-            }, wait);
-          })
-          // A position the player reached while this report was in flight
-          // (the end, with the player then stopped) goes out now — no tick
-          // may come to carry it.
-          .finally(() => {
-            sending.current = false;
-            if (alive.current && !retry.current && due(latest.current)) attempt(latest.current);
-          });
-      };
-      attempt(first);
-    },
-    [step.step.id, onChanged, due],
-  );
-
-  const onClock = useCallback(
-    (sec: number) => {
-      const end = endSec();
-      const position = Math.min(Math.floor(sec), end);
-      const atEnd = position >= end - VIDEO_END_WINDOW_SEC;
-      latest.current = atEnd ? end : position;
-      if (sending.current || !due(position)) return;
-      report(latest.current);
-    },
-    [endSec, report, due],
-  );
-
-  // #4060 — the provider's media length and «ended». Fallback: an «ended»
-  // with no length ever reported sends the last clock position as
-  // `mediaDurationSec` — a client-derived length, not the provider's; the
-  // player is at its end, and the server floors it at half the typed length.
-  const onMedia = useCallback(
-    (m: ProviderMedia) => {
-      if (m.durationSec !== null && Math.floor(m.durationSec) >= 1)
-        media.current = Math.max(media.current ?? 0, Math.floor(m.durationSec));
-      if (!m.ended) return;
-      if (media.current === null && latest.current >= 1) media.current = latest.current;
-      const end = endSec();
-      latest.current = end;
-      if (sending.current || !due(end)) return;
-      report(end);
-    },
-    [endSec, report, due],
-  );
+  const { onClock, onMedia } = usePositionReporter({
+    stepId: step.step.id,
+    durationSec: body.durationSec,
+    startSec: body.positionSec,
+    onChanged,
+    onProgress: (p) => setWatched(p.watchedPercent),
+  });
 
   return (
     <div className="flex flex-col gap-3">

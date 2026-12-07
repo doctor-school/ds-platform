@@ -36,6 +36,7 @@ import {
   ReorderLearningCoursesRequestSchema,
   ReorderLearningModulesRequestSchema,
   ReorderLearningStepsRequestSchema,
+  SetLearningSeriesPartSourceRequestSchema,
   SetLearningStepSourceRequestSchema,
   UpdateLearningCourseRequestSchema,
   UpdateLearningLessonRequestSchema,
@@ -728,6 +729,41 @@ export class LearningAdminController {
         versioned: true,
       },
       (v, complete) => this.admin.setStepSource(id, payload, v, complete),
+    );
+  }
+
+  /**
+   * EARS-35 — an `interactive-series` part's source: the 006 provider
+   * abstraction with the part's media length; also on a published lesson.
+   */
+  @Put("steps/:id/parts/:partId/source")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-35", "EARS-36"] })
+  @ApiOkResponse({ type: LearningStepAdminDto })
+  setSeriesPartSource(
+    @Param("id") id: string,
+    @Param("partId") partId: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    requireUuid(partId);
+    const payload = parse(
+      SetLearningSeriesPartSourceRequestSchema,
+      readJson(req),
+    );
+    return this.run(
+      req,
+      reply,
+      {
+        method: "PUT",
+        route: `${BASE}/steps/:id/parts/:partId/source`,
+        path: `${BASE}/steps/${id}/parts/${partId}/source`,
+        payload,
+        versioned: true,
+      },
+      (v, complete) =>
+        this.admin.setSeriesPartSource(id, partId, payload, v, complete),
     );
   }
 

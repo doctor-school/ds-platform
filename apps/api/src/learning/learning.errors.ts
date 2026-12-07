@@ -16,7 +16,9 @@ import {
 // of the same meaning, marked replayable under the request's idempotency
 // lease); the doctor routes add the two learning codes:
 // `403 LEARNING_STEP_LOCKED` and `409 LEARNING_ATTEMPT_UNAVAILABLE` (with
-// `nextAt`, when the next attempt opens).
+// `nextAt`, when the next attempt opens) and `422 LEARNING_SERIES_PART_INVALID`
+// (EARS-37); the admin routes add `409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED`
+// (EARS-35).
 
 const ADMIN_CODE: Record<string, TaxonomyErrorCode> = {
   NOT_FOUND: "RESOURCE_NOT_FOUND",
@@ -25,6 +27,7 @@ const ADMIN_CODE: Record<string, TaxonomyErrorCode> = {
   INVALID_TRANSITION: "INVALID_TRANSITION",
   SLUG_CONFLICT: "SLUG_CONFLICT",
   PRECONDITION_FAILED: "PRECONDITION_FAILED",
+  LEARNING_SERIES_OPTION_REMOVAL_REFUSED: "LEARNING_SERIES_OPTION_REMOVAL_REFUSED",
 };
 
 /** Run an admin command; a learning refusal becomes its 012 problem (replayable under `lease`). */
@@ -58,6 +61,8 @@ const DOCTOR_STATUS: Record<LearningServerError["code"], number> = {
   LEARNING_ATTEMPT_UNAVAILABLE: 409,
   LEARNING_ANSWER_INVALID: 422,
   EVENT_ID_RESERVED: 422,
+  LEARNING_SERIES_PART_INVALID: 422,
+  LEARNING_SERIES_OPTION_REMOVAL_REFUSED: 409,
 };
 
 /**

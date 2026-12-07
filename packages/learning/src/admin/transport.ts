@@ -17,6 +17,7 @@ import type {
   LearningStepAdmin,
   LearningSettingValues,
   SetLearningScopeRulesRequest,
+  SetLearningSeriesPartSourceRequest,
   SetLearningStepSourceRequest,
   UpdateLearningCourseRequest,
   UpdateLearningModuleRequest,
@@ -127,6 +128,20 @@ export interface LearningAdminTransport {
     alt: string,
     version: number,
   ): Promise<LearningStepAdmin>;
+  /**
+   * `PUT …/steps/{id}/parts/{partId}/source` — an `interactive-series` part's
+   * 006 source and media length, under the step's version (EARS-35).
+   */
+  setSeriesPartSource(
+    stepId: string,
+    partId: string,
+    body: SetLearningSeriesPartSourceRequest,
+    version: number,
+  ): Promise<LearningStepAdmin>;
+  /** EARS-42 — the 012 registry search (`GET /v1/admin/experts?q=`): published experts. */
+  experts(query: string): Promise<LearningExpertChoice[]>;
+  /** EARS-42 — one 012 registry record (`GET /v1/admin/experts/{id}`): its name and photo. */
+  expert(expertId: string): Promise<LearningExpertCard>;
   removeStep(stepId: string, version: number): Promise<LearningStepAdmin>;
   presets(): Promise<LearningPreset[]>;
   rules(
@@ -164,6 +179,20 @@ export interface LearningAdminTransport {
     values: LearningSettingValues,
     version: number,
   ): Promise<LearningPreset>;
+}
+
+/** EARS-42 — an expert the series option picker offers. */
+export interface LearningExpertChoice {
+  id: string;
+  /** Null only on an editorially removed record. */
+  name: string | null;
+}
+
+/** EARS-42 — the picked expert as the registry holds it: the step stores only the id. */
+export interface LearningExpertCard extends LearningExpertChoice {
+  /** The registry photo's signed URL; null = no photo (publish needs one, EARS-36). */
+  photoUrl: string | null;
+  initials: string;
 }
 
 /** The 012 problem body the host transport throws (its `TaxonomyHttpError`). */

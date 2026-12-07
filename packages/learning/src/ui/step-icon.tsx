@@ -38,6 +38,12 @@ export function StepIcon({ kind, size }: { kind: NodeGlyph; size: number }) {
           <path d="M12 10v6M9.5 13.5l2.5 2.5 2.5-2.5" />
         </svg>
       );
+    case "interactive-series":
+      return (
+        <svg {...common}>
+          <path d="M12 21v-8L6 7V3M12 13l6-6V3" />
+        </svg>
+      );
     case "club":
       return (
         <svg {...common}>

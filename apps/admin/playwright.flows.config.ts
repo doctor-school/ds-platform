@@ -41,12 +41,17 @@ const stageSpecs = [
   "stage-recording-publish.spec.ts",
   "stage-feed-post-visibility.spec.ts",
 ];
+/**
+ * Flow specs that ALSO run on a slot, signed in as the stage agent admin there
+ * and as a bootstrapped admin here (024 V-20, #4517 — S6 of the key-journey register).
+ */
+const slotFlowSpecs = ["learning-series.spec.ts"];
 
 export default defineConfig({
   // `pnpm e2e:stage --grep` narrows this leg; the box-observing tests stay out (#4096).
   ...standRunFilter(),
   testDir: "./e2e",
-  testMatch: stage ? stageSpecs : "*.spec.ts",
+  testMatch: stage ? [...stageSpecs, ...slotFlowSpecs] : "*.spec.ts",
   // The a11y scan is its own gate with its own config and its own meaning of
   // "green"; picking it up here would report a WCAG failure as a flow failure.
   testIgnore: stage ? "a11y/**" : ["a11y/**", ...stageSpecs],

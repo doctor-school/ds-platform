@@ -18,7 +18,12 @@ export const LearningScopeKindSchema = z.enum(LEARNING_SCOPE_KINDS);
 export type LearningScopeKind = z.infer<typeof LearningScopeKindSchema>;
 
 /** EARS-2 — the element types this slice declares (#4011); #4013 adds the rest. */
-export const LEARNING_ELEMENT_TYPES = ["video", "download", "test"] as const;
+export const LEARNING_ELEMENT_TYPES = [
+  "video",
+  "download",
+  "test",
+  "interactive-series",
+] as const;
 export const LearningElementTypeSchema = z.enum(LEARNING_ELEMENT_TYPES);
 export type LearningElementType = z.infer<typeof LearningElementTypeSchema>;
 

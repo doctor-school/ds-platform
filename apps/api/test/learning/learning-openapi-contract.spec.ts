@@ -43,8 +43,8 @@ describe("024 learning contract", () => {
     // 024's 29 + the 023 school read (#4017) + the rule-change preview and
     // GET/PUT presets/{id} (#4012) + the 023 interest PUT/DELETE and the admin
     // school read (#4019) + the 023 structure editor's seven writes (#4018)
-    // + the question-media upload (#4272).
-    expect(operations.length).toBe(44);
+    // + the question-media upload (#4272) + the series part source (#4517).
+    expect(operations.length).toBe(45);
     expect(
       operations.some(
         ({ path, method }) =>

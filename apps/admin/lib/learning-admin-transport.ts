@@ -2,6 +2,8 @@
 
 import type { LearningAdminTransport } from "@ds/learning/admin";
 import type {
+  ExpertAdminDetail,
+  ExpertAdminList,
   LearningCourseAdmin,
   LearningCourseComposition,
   LearningCourseList,
@@ -17,6 +19,7 @@ import type {
 } from "@ds/schemas";
 import {
   dataProvider,
+  expertsUrl,
   learningUrl,
   putLearningQuestionMedia,
   putLearningStepMedia,
@@ -150,6 +153,22 @@ export const learningAdminTransport: LearningAdminTransport = {
   createStep: (body) => call<LearningStepAdmin>(learningUrl.steps(), "post", body),
   setStepSource: (id, body, version) =>
     call<LearningStepAdmin>(learningUrl.stepSource(id), "put", body, version),
+  setSeriesPartSource: (id, partId, body, version) =>
+    call<LearningStepAdmin>(
+      learningUrl.seriesPartSource(id, partId),
+      "put",
+      body,
+      version,
+    ),
+  // 024 EARS-42 — the 012 registry: the step stores the id, the editor shows the record.
+  experts: async (q) =>
+    (await call<ExpertAdminList>(expertsUrl.published(q), "get")).data.map(
+      ({ id, name }) => ({ id, name }),
+    ),
+  expert: async (id) => {
+    const e = await call<ExpertAdminDetail>(expertsUrl.one(id), "get");
+    return { id: e.id, name: e.name, photoUrl: e.photoUrl, initials: e.initials };
+  },
   setStepMedia: (id, file, version) =>
     putLearningStepMedia<LearningStepAdmin>(id, file, version),
   updateStep: (id, body, version) =>

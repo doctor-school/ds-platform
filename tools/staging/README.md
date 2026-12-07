@@ -325,7 +325,9 @@ slot=pr-<N> -f sha=<head SHA>` plus the filters you passed; branch and SHA come 
   runs. `--report-dir` / `--verdict-file` need it. `--grep` narrows the live-tier legs
   as well as the suite: every live-tier config spreads `standRunFilter()`
   (`packages/e2e/lib/stand-run-filter.ts`), so a targeted run executes only the matching
-  tests instead of whole legs.
+  tests instead of whole legs. A grep that matches only live-tier tests leaves the suite
+  leg with none, which passes; a grep that runs no test in any leg fails the run
+  (`grep FAIL`).
 - **The `main` slot** is the release check: the `stage.yml` suite job runs it in Actions
   for every `main` target and posts the `stage-suite` status the Actions release
   pre-flight requires; `pnpm deploy:prod` runs it on the PC only for a break-glass hotfix
@@ -701,7 +703,9 @@ environment:
 - `DS_STAGE_AGENT_COMMITTEE_PASSWORD` and `DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET` for
   the committee decision on the doctor congress.
 
-The runner forwards the staff keys only to the admin leg. Both specs disable
+The runner forwards the staff keys only to the admin leg, and the admin's keys alone
+(never the committee member's) to a tier marked `staffAdmin` — `live/doctor/learning`,
+whose interactive-series journey authors its course as the stage agent admin (#4517). The specs disable
 trace, screenshot and video capture. The runner sets
 `PLAYWRIGHT_NO_COPY_PROMPT=1` to keep the MFA form out of Playwright's error-time
 accessibility snapshot.

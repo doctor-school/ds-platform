@@ -9,7 +9,8 @@
 //   is kept locked whatever sits on top of it; an older one lapses;
 // - a delete marker or a newer version over a version younger than retention-full
 //   (35 d) is an anomaly (counted, metric, exit 1), except the keys pgBackRest
-//   rewrites in place and the recovery bundle's latest.json;
+//   rewrites in place, the recovery bundle's latest.json and BBM's key-onboarding
+//   self-test objects at the bucket root (#4586);
 // - 35 and 7 are pinned to pgbackrest.conf and the crontab;
 // - a null VersionId, a mode other than the bucket's, a refused HEAD or PUT are
 //   counted failures and exit 1; --dry-run counts and writes nothing;
@@ -185,6 +186,53 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     assert.equal(r.exit, 1, r.out);
     assert.match(r.out, /young_overwrites=1/);
   });
+
+  it("4586: BBM's onboard self-test objects at the bucket root (deleted, overwritten): still locked, no anomaly", (t) => {
+    const del = "onboard-selftest-rw-1796093501"; // written, then a delete marker
+    const rw = "policy-selftest-1796093528"; // written twice
+    const r = run(t, {
+      env: envFile([2]),
+      scenario: {
+        repo2: {
+          versions: [
+            v(del, 3, { IsLatest: false, age_days: 7, mode: "GOVERNANCE" }),
+            v(rw, 3, { IsLatest: false, age_days: 7, VersionId: "old", mode: "GOVERNANCE" }),
+            v(rw, 30, { age_days: 6, VersionId: "new", mode: "GOVERNANCE" }),
+          ],
+          markers: [{ Key: del, VersionId: "dm", age_days: 7 }],
+        },
+      },
+    });
+    assert.equal(r.exit, 0, r.out);
+    // Lock extension is unchanged: the self-test versions are kept locked too.
+    assert.deepEqual(r.puts.map((p) => `${p.Key}/${p.VersionId}`).sort(), [`${del}/v-${del}`, `${rw}/old`]);
+    assert.match(r.out, /^lock-extend: repo=2 mode=GOVERNANCE dry_run=0 success=1 versions=3 extended=2 failed=0 young_delete_markers=0 young_overwrites=0 /m);
+    assert.doesNotMatch(r.out, /PROBLEM/);
+    const m2 = r.metrics["backup_offsite_lockrefresh_ds-pgbackrest_repo2.prom"];
+    assert.match(m2, /^backup_offsite_lock_refresh_success\{.*\} 1$/m);
+    assert.match(m2, /^backup_offsite_lock_refresh_young_delete_markers\{.*\} 0$/m);
+  });
+
+  for (const [what, key] of [
+    ["under the repo path", "pgbackrest/archive/ds/17-1/0000000100000001/000000010000000100000042-abc.gz"],
+    ["outside the repo path, not a self-test", "recovery-bundle/data-prod/20261206-031500.tar.age"],
+    ["a self-test prefix below the bucket root", "x/onboard-selftest-1"],
+  ]) {
+    it(`4586: a young delete marker ${what} is still an anomaly`, (t) => {
+      const r = run(t, {
+        env: envFile([2]),
+        scenario: {
+          repo2: {
+            versions: [v(key, 3, { IsLatest: false, age_days: 7, mode: "GOVERNANCE" })],
+            markers: [{ Key: key, VersionId: "dm", age_days: 7 }],
+          },
+        },
+      });
+      assert.equal(r.exit, 1, r.out);
+      assert.match(r.out, / success=0 versions=1 extended=1 failed=0 young_delete_markers=1 young_overwrites=0 /);
+      assert.ok(r.out.includes(`${key}: delete marker over a version younger than 35 days`), r.out);
+    });
+  }
 
   it("a delete marker over a 40-day version: extended (still needed), no anomaly", (t) => {
     const r = run(t, {

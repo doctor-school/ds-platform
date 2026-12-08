@@ -1133,7 +1133,8 @@ create-access-key` on the operator's workstation, as above. The values never ent
    younger than `retention-full` + the full interval + 2 (44 days) too, and counts a
    delete marker or overwrite over a version younger than 35 days as an anomaly,
    except what pgBackRest itself rewrites in place or cleans up from a backup that
-   never completed (RECOVERY.md §1.4, #4281). Its `lock-extend: repo=N success=…`
+   never completed and BBM's key-onboarding self-test objects at the bucket root
+   (`onboard-selftest-*`, `policy-selftest-*`; RECOVERY.md §1.4, #4281, #4586). Its `lock-extend: repo=N success=…`
    line per repo goes, flushed as that repo ends, to the container log (Loki) and
    `/var/log/pgbackrest/lock-extend.log`. The key-free `host-state` read prints the
    last six of those lines and when each sidecar cron job's log was last written

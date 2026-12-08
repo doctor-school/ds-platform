@@ -21,10 +21,11 @@ Anomalies (counted per key, metric, exit 1): a delete marker or a newer version 
 top of a version younger than retention-full. pgBackRest's expire removes only
 backups and WAL past retention, so it never trips this. Exempt (still kept locked):
 what it rewrites in place (REWRITTEN_IN_PLACE: its info files and the in-progress
-manifest copy), the recovery bundle's `latest.json` pointer, and its clean-up of a
-backup that never completed — a resumed or aborted backup's files, and expire's
-removal of a set missing from backup.info (pgBackRest 2.60 command/backup resume,
-command/expire): a file inside `backup/<stanza>/<label>/` whose set had no
+manifest copy), the recovery bundle's `latest.json` pointer, BBM's key-onboarding
+self-test objects at the bucket root (SELFTEST_PREFIXES, #4586), and its clean-up
+of a backup that never completed — a resumed or aborted backup's files, and
+expire's removal of a set missing from backup.info (pgBackRest 2.60 command/backup
+resume, command/expire): a file inside `backup/<stanza>/<label>/` whose set had no
 completed `backup.manifest` (written only when a backup ends) before the marker or
 newer version covered it.
 
@@ -73,6 +74,10 @@ REWRITTEN_IN_PLACE = frozenset({"backup.info", "backup.info.copy", "archive.info
                                 "archive.info.copy", "backup.manifest.copy"})
 # ds-recovery's weekly copy (RECOVERY.md §2) rewrites only this pointer.
 RECOVERY_POINTER = re.compile(r"^recovery-bundle/[^/]+/latest\.json$")
+# BBM's key onboarding (sidorovanthon/bbm infra/backup-offsite/{idrive,onidel}/
+# onboard.py) writes and deletes these at the bucket root to prove a key's rights;
+# BBM's bucket-audit.py skips the same prefixes. Root only: nested lookalikes count.
+SELFTEST_PREFIXES = ("onboard-selftest-", "policy-selftest-")
 # A backup set's directory, `backup/<stanza>/<label>/` under the repo path: a full
 # label, or a full label + `_` + a diff/incr label.
 BACKUP_SET = re.compile(r"^backup/[^/]+/\d{8}-\d{6}F(?:_\d{8}-\d{6}[DI])?/")
@@ -158,6 +163,10 @@ def make_client(env, n, policy):
     )
 
 
+def bbm_selftest(key):
+    return "/" not in key and key.startswith(SELFTEST_PREFIXES)
+
+
 def rewritten_in_place(key, repo_path):
     if RECOVERY_POINTER.match(key):
         return True
@@ -194,7 +203,8 @@ def versions_to_keep(c, bucket, now, retention_full, repo_path):
         if modified and modified <= keep_cut:
             continue
         keep.append(v)
-        if modified and modified <= young_cut or rewritten_in_place(v["Key"], repo_path):
+        if (modified and modified <= young_cut or rewritten_in_place(v["Key"], repo_path)
+                or bbm_selftest(v["Key"])):
             continue
         label = backup_label(v["Key"], repo_path)
         if label and not completed_before(manifests.get(label, []),

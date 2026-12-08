@@ -155,7 +155,10 @@ not secrets; their values are in the templates or derive from the environment.
   `young overwrites N`, exit 1) — pgBackRest's expire never deletes that young, so
   find who wrote it. Exempt, though still kept locked: the keys pgBackRest rewrites
   in place (`backup.info`, `archive.info`, their `.copy`, a backup's
-  `backup.manifest.copy`), the recovery bundle's `latest.json`, and pgBackRest's
+  `backup.manifest.copy`), the recovery bundle's `latest.json`, BBM's key-onboarding
+  self-test objects at the bucket root (`onboard-selftest-*`, `policy-selftest-*`,
+  written and deleted to prove a key's rights; a nested lookalike still counts,
+  #4586), and pgBackRest's
   clean-up of a backup that never completed (a resumed or aborted backup's files,
   expire's removal of a set missing from `backup.info`): a file under
   `backup/<stanza>/<label>/` whose set had no completed `backup.manifest` (written

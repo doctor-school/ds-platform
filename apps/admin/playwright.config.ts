@@ -97,6 +97,17 @@ const projectPageJourneysTestDir = defineBddConfig({
   tags: "@project-page-journeys",
 });
 
+// 033 EARS-21 (#4033): «Пока не готовы?» on the Academy «Подать заявку» page
+// leads to the first project of the 030 catalog and to the catalog itself.
+const applyNotReadyTestDir = defineBddConfig({
+  features:
+    "../docs/content/specs/features/033-author-application/033-scenarios.feature",
+  featuresRoot: "../docs/content/specs/features",
+  steps: ["e2e/apply-not-ready/steps.ts", "e2e/support/fixtures.ts"],
+  outputDir: ".features-gen/apply-not-ready",
+  tags: "@apply-not-ready-journey",
+});
+
 // The 007 journeys on the real Admin; only the tagged originals are generated.
 // EARS-14: the list journey (sort, filters, the address across a reload).
 // EARS-15/16 (#1749): the lifecycle graph and the confirmation before every
@@ -185,6 +196,11 @@ export default defineConfig({
     {
       name: "project-page-journeys",
       testDir: projectPageJourneysTestDir,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "apply-not-ready",
+      testDir: applyNotReadyTestDir,
       use: { ...devices["Desktop Chrome"] },
     },
     {

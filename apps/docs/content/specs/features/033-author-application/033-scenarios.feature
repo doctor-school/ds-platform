@@ -149,7 +149,7 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     And a platform administrator has added a note and erased the applicant's personal data
     Then no change-audit row of the application or its notes contains "Ортобиология в амбулаторной практике" or the note text
 
-  @EARS-21
+  @EARS-21 @journey @apply-not-ready-journey
   Scenario: «Пока не готовы?» leads to the projects
     Given the project "Ортобиология" is the first public project of the catalog
     When a visitor opens «Подать заявку»

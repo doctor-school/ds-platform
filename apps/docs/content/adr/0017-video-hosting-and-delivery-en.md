@@ -1,0 +1,122 @@
+---
+title: "ADR-0017 — Video hosting and delivery: Kinescope serves, DS S3 keeps the masters [EN]"
+description: "Recorded video for the doctor site and the app is served by Kinescope (HLS with an adaptive ladder, DRM, a player with a playback clock), while the master of every file stays in DS object storage. The editor uploads in the DS admin, the backend hands the master to Kinescope by URL, and only a doctor the platform vouches for can play it. Moving to another host means re-sending the masters."
+lang: en
+---
+
+> **EN (this)** · **RU:** [`0017-video-hosting-and-delivery-ru.md`](./0017-video-hosting-and-delivery-ru.md)
+
+# ADR-0017 — Video hosting and delivery: Kinescope serves, DS S3 keeps the masters
+
+**Date:** 2026-12-08
+**Status:** Accepted
+**Related to:** [#4565](https://github.com/doctor-school/ds-platform/issues/4565) (provider choice and agreed shape, owner 2026-12-08); the first course to publish, [#4274](https://github.com/doctor-school/ds-platform/issues/4274); the silent-player defect that ruled out CDNvideo for lessons, [#4055](https://github.com/doctor-school/ds-platform/issues/4055)
+**Resolves:** ADR-0015 OQ-4 (video hosting, transcoding and CDN vendor for the module path)
+**Inherits:** ADR-0002 §8 (Timeweb Object Storage + CDN), ADR-0005 (React Native player, HLS egress, offline content), ADR-0009 (PD lifecycle), ADR-0011 (egress control plane), ADR-0016 (learning entities); feature specs 006 (provider abstraction for players) and 024 (the `video` step and `viewed.video.percent`)
+
+---
+
+## Context
+
+The learning path (024) has `video` steps, and the content the platform has to carry is mostly video: the «Ортобиология» course of #4274 is already in the production admin as a draft and waits only for its lessons. Today a `video` step points at a stream provider from the 006 enum (`rutube | youtube | vk | cdnvideo`). None of them fits a sponsored medical course whose material DS must control:
+
+- Rutube, VK and YouTube are public platforms: the video lives in someone else's catalogue under someone else's terms, and anyone with the link watches it.
+- CDNvideo's hosted player reports no playback position (#4055), so `viewed.video.percent` can never be met and the step can never be done.
+
+The requirements, as the owner set them on 2026-12-08:
+
+1. **One host for the site and the app.** The app needs an HLS URL it can play natively (ADR-0005 §«A/V stream», the hard requirement on an HLS egress).
+2. **Quality adapts to bandwidth.** The host transcodes on upload into an adaptive (ABR) ladder.
+3. **DS keeps ownership of the material.** The host takes no licence beyond delivery, and the platform can leave it without losing a file.
+4. **Only signed-in doctors watch.** A copied link or an embed on another site does not play.
+5. **The player reports position and length**, so the 024 intake can grade a video step.
+
+Candidates compared by the lead (#4565): Kinescope, Boomstream, Yandex Cloud Video, Rutube/VK, CDNvideo, self-hosting.
+
+## Decision
+
+### 1. Kinescope is the video host for recorded video
+
+Kinescope transcodes, stores the delivery copies, serves HLS through its CDN and provides the web player, the React Native SDK and DRM (Widevine and FairPlay, plan «Супер»). It is added to the shared provider enum as **`kinescope`**, with the Kinescope video id as the provider-scoped reference. The enum is the one 006 defined and 024 and 014 already reuse, so every surface that plays a provider can play `kinescope`; this ADR moves the video of 024 onto it: the `video` step and the parts of an `interactive-series` step, which carry a source from the same enum. Live webinars (006) and event recordings (014) keep their providers until their own specs choose otherwise.
+
+### 2. The master lives in DS object storage; Kinescope holds a derived copy
+
+- The editor uploads in the DS admin, inside the `video` step. The file goes **browser → DS object storage** (Timeweb S3, ADR-0002 §8) by a presigned multipart upload: the bytes never pass through the API.
+- This object is the **master**. It is stored in the private bucket, is never published through the CDN, and outlives the Kinescope copy.
+- The platform records, for every master, the object key, the size, the content checksum and the state of its handoff to the host. Whatever Kinescope holds is reproducible from that record.
+- **Leaving Kinescope** means sending the masters to the next host and rewriting the step sources. No file has to be fetched back from Kinescope. Kinescope's own storage of the originals can therefore be switched off (only on request to its support) once the costs warrant it.
+
+### 3. Handoff by URL, recorded before it is sent
+
+- The backend hands a master over with `POST uploader.kinescope.io/v2/video`, `X-Video-URL` set to a short-lived presigned GET of the master, `X-Parent-ID` set to the platform's Kinescope project and `X-Video-Title` set to an id of the handoff.
+- **Kinescope has no idempotency key**: a retried POST creates a second video. So the platform writes the handoff record (`sending`) **before** the POST and moves it on only by evidence. A POST whose outcome is unknown (timeout, dropped connection) is never blindly repeated: the backend first looks in the project for a video titled with that handoff id, adopts it if present, and only then sends again. A duplicate found later is deleted.
+- The source of the step becomes `kinescope` + video id only when Kinescope reports the video `done`. Until then the step shows the editor the handoff state, and it cannot be published.
+- A failed fetch (`status: error`) is shown to the editor with a resend action; the master stays as it was.
+
+### 4. Webhooks are a hint; the API is the truth
+
+Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `POST /v1/integrations/kinescope/webhook` on the public API host, therefore treats the body only as a hint naming a video. It re-reads that video's status through the Kinescope API with the platform's token and acts only on what the API returns, for a video the platform has a handoff record for. The webhook URL carries an unguessable token so that noise is dropped before any API call, but correctness never rests on it. A periodic reconciliation of the handoffs still `sending` or `processing` covers a lost webhook.
+
+### 5. Playback: Kinescope DRM plus a DS viewer check
+
+- Every lesson video is DRM-protected, and Kinescope's playback authorisation is configured (`PUT /v1/drm/auth`) to call the platform at `POST /v1/integrations/kinescope/drm-auth` in **`strict`** mode.
+- When a doctor opens a step the platform already lets them see (the 024 gating), the API issues a **`drmauthtoken`**: a short-lived JWT signed by the platform, bound to the Kinescope video id and to an opaque playback id. It carries no PD — no name, email, phone or account id.
+- Kinescope calls the endpoint with `{id, ip (/24), type, token, user_agent}`. The endpoint answers `200` only for a valid signature, an unexpired token and a video id that matches; anything else is refused, and in `strict` mode only a `200` plays.
+- **Accepted cost:** the callback has a 5 s timeout and no cache, so starting playback depends on the platform API being up. A doctor who cannot reach the API cannot reach the lesson either, so this adds no new failure for the doctor; it is stated so that nobody adds a cache or a fail-open path to «fix» it.
+
+### 6. Site and app players
+
+- **Site:** the Kinescope IFrame API player. Its `TimeUpdate` event gives position and percent, and the media length comes from the player, as 024 requires for `viewed.video.percent`. The player is mounted through the shared player abstraction of 006, not as a host-specific embed.
+- **App:** `@kinescope/react-native-kinescope-video`, or the video's `hls_link` in `react-native-video` (ADR-0005), whichever the DRM check covers on both platforms (open item OI-1 below).
+- **Offline video in the app** (ADR-0005, v1 SHOULD) is not promised for DRM-protected lessons until Kinescope confirms the plan and the behaviour of persistent licences (OI-2). Until then the app streams lessons.
+
+### 7. Egress, ingress and secrets
+
+- The integration is ADR-0011 **channel #13**: outbound to `api.kinescope.io` and `uploader.kinescope.io` from one typed client, inbound on the two routes above. What it may carry is fixed there.
+- Kinescope receives no PD from the platform. As a CDN it sees the IP address and user agent of the viewer, the same as any CDN, and returns the /24 of that IP to the DRM callback; the platform does not store either.
+- The API token is a per-environment secret: dev in `~/.ds-platform/.env.local` (`KINESCOPE_API_TOKEN`), production a separate token applied through the API secret path on the owner's word once the integration ships. The JWT signing key for `drmauthtoken` is its own secret, never the API token.
+
+## Alternatives considered
+
+- **Yandex Cloud Video.** Rejected: its terms (§4.2) take a worldwide, sublicensable licence to the content, including showing it to other customers and using it in advertising. That breaks requirement 3.
+- **Rutube / VK.** Rejected: public platforms; requirement 4 cannot be met.
+- **CDNvideo.** Rejected for lessons: its player reports no playback position (#4055), so requirement 5 fails.
+- **Boomstream.** Compared and not chosen: Kinescope met every requirement with a documented API for import by URL, a player event for position and a React Native SDK; the owner picked it.
+- **Self-hosting** (transcoding pipeline, own HLS packaging, DRM licence server, players). Rejected for now: traffic dominates the cost either way, while DRM, both players and the pipeline would become the platform's to build and run. Revisit at a steady load of tens of terabytes a month; the masters in DS storage keep that path open.
+- **Upload straight to Kinescope from the browser.** Rejected: Kinescope would hold the only copy, which breaks requirement 3 and makes leaving it a download job.
+
+## Consequences
+
+### Positive
+
+- The course of #4274 can be published with its videos, on the site and in the app, from one upload.
+- The platform owns every master; the host is replaceable by re-sending files.
+- Position and length come from the provider's player, so `viewed.video.percent` works as 024 specifies.
+- A leaked link or a foreign embed does not play on the site; in the app this holds once OI-1 confirms that the DRM check covers the app player.
+
+### Negative / costs
+
+- A paid plan («Супер», for DRM) plus traffic, and the masters are stored twice while Kinescope keeps originals.
+- Playback start depends on the platform API (§5).
+- Unsigned webhooks and the missing idempotency key put the burden of correctness on the platform: a handoff record, a re-read and a reconciliation job.
+
+### Downstream
+
+- **Spec delta for 006 / 024** (#4565, step 2): the `kinescope` provider value, the admin upload and handoff states, the webhook and the DRM endpoints, the site player through the 006 abstraction.
+- **ADR-0011 §2.2** gains channel #13 in this change.
+- **ADR-0005** offline video for DRM-protected lessons waits on OI-2.
+
+## Open items (to confirm with Kinescope support; none blocks the site)
+
+- **OI-1.** Does the DRM authorisation callback also cover playback by `hls_link` and through the mobile SDKs? This decides which app player §6 uses.
+- **OI-2.** DRM offline in the app: which plan, and how do persistent licences behave?
+- **OI-3.** How long do the signed download links of originals live? This matters only for a migration that would read the originals from Kinescope rather than from DS storage, which §2 makes unnecessary.
+
+## Cross-references
+
+- ADR-0002 §8 — object storage; keeping the masters in a private bucket is this ADR's own decision (§2).
+- ADR-0005 — the HLS egress requirement and offline content (§6 here).
+- ADR-0011 §2.2 — channel #13.
+- ADR-0015 OQ-4 — resolved by this ADR.
+- `specs/features/006-webinar-room/006-design.md` — the provider enum and the player abstraction.
+- `specs/features/024-learning-module-path/024-design.md` — the `video` step, its source and `viewed.video.percent`.

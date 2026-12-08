@@ -88,6 +88,8 @@ function ResultCard({
       <a
         data-project-result=""
         href={result.storefrontUrl}
+        target="_blank"
+        rel="noopener noreferrer"
         className={cn(
           CARD,
           "no-underline transition-all hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-base focus-visible:shadow-focus focus-visible:outline-none",

@@ -48,6 +48,8 @@ describe("ProjectResults", () => {
     );
     expect(linked).toHaveTextContent("Школа");
     expect(linked).toHaveTextContent("на doctor.school ↗");
+    expect(linked).toHaveAttribute("target", "_blank");
+    expect(linked.getAttribute("rel")).toMatch(/noopener/);
     expect(screen.getAllByRole("link")).toHaveLength(1);
     const club = screen.getByText("Клуб ортобиологии").closest("[data-project-result]");
     expect(club).not.toBeNull();

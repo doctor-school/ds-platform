@@ -845,11 +845,12 @@ previous version in it; the offsite copy below holds them.
 `rclone copy` of `ds-prod-uploads` into an rclone crypt remote over
 `bbm-ds-uploads/uploads` at two targets: IDrive e2 SG2 (bucket `bbm-ds-uploads`,
 `s3.ap-southeast-2.idrivee2.com`, Object Lock `GOVERNANCE`, 30 days) and Onidel
-Sydney (bucket `bbm-sydney`, `s3.ap-southeast-2.onidel.cloud`, Object Lock
+Sydney (bucket `bbm-ds-uploads` in the Object Storage service `bbm-sydney`,
+`s3.ap-southeast-2.onidel.cloud`, Object Lock
 `COMPLIANCE`, 30 days). BBM's `lock-refresh.py` on the same host extends the locks
 daily. The engine reads the bucket with the DS read-only key `bbm-offsite-ds-uploads-read`
 (README → «The read-only uploads S3 user for BBM's offsite copy»). On the 1st of
-each month at 02:30 UTC its restore-test compares every object older than 26 hours
+each month at 01:50 UTC its restore-test compares every object older than 26 hours
 in each target separately with the source, byte for byte (`rclone check --download`).
 A failed copy or restore-test alerts in BBM's Mattermost group `backup-offsite`,
 label `service="ds-uploads"`; the alert and its fix belong to the BBM repo. An upload
@@ -866,7 +867,8 @@ source, with 0 differences in `rclone check --download` against it.
 `CRYPT_PASSWORD2`. Their transfer into KeePass and its verification are pending on
 the owner (#4263). IDrive and Onidel hold ciphertext only, so without both values
 the copy cannot be read. They are not in the recovery bundle, DS never holds them,
-and they are never written into a file, an Issue or a command line; the bus factor
+and during a restore they are typed at the prompts, never written into a file, an
+Issue or a command line; the bus factor
 is 1, as for the bundle (#3953).
 
 **Putting the files back.**
@@ -905,10 +907,15 @@ is 1, as for the bundle (#3953).
    export RCLONE_CONFIG_TW_ACCESS_KEY_ID RCLONE_CONFIG_TW_SECRET_ACCESS_KEY RCLONE_CONFIG_TW_FORCE_PATH_STYLE=true
 
    rclone size up:                                       # objects and bytes in the copy
-   rclone copy up: tw:<bucket full name> --checksum
+   rclone copy up: tw:<bucket full name>                 # size + modtime; crypt has no hash
    rclone size tw:<bucket full name>                     # a new bucket: equal to the line above
    rclone check up: tw:<bucket full name> --download     # 0 differences
    ```
+
+   The byte-level verification is the `rclone check --download` step (the crypt
+   remote exposes no hash, so `copy` compares size and modification time only). An
+   object it still lists as different is copied again by its key:
+   `rclone copyto up:<key> tw:<bucket full name>/<key>`, then the check is re-run.
 
    Into the surviving `ds-prod-uploads`, uploads made after the copy's last run stay
    in the bucket, so its size is larger and `rclone check` takes `--one-way`

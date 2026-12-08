@@ -32,11 +32,12 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
  * whose restores run with a restore-scoped process-max (#4489), and whose sidecar
  * extends the offsite buckets' Object Lock daily (#4281: lock-extend.py, its cron line
  * and the pinned python3-boto3/botocore) and writes each repo's summary line out as that
- * repo ends, a lost reader stopping no repo (#4568), certified by
+ * repo ends, a lost reader stopping no repo (#4568), and leaves BBM's key-onboarding
+ * self-test objects at the bucket root out of its young-marker anomalies (#4586), certified by
  * postgres-artifact.yml before the release that ships them.
  */
 const ACCEPTED_SOURCE_HASH =
-  "c990b47acf6e4eead4db4304480be5aa30d69860f13bd7397db3fb37e02047c8";
+  "f168687ed96eaf9fa74b772bff6665a9009740a41e1cbef42f1e3366042ff7b5";
 
 test("3418: the committed data-prod postgres source hash is the accepted one", () => {
   const { sourceHash } = readPostgresTarget("HEAD", REPO_ROOT);

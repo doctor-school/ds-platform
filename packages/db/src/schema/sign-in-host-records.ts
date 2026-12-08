@@ -17,7 +17,9 @@ import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
  * - `fingerprint` — SHA-256 of UA + IP /24 + accept-language
  *   (`computeFingerprint`), checked on every use.
  * - `last_credential_at` — the credential step (`max_age`, EARS-68).
- * - `last_finalised_at` — the 7-day idle timeout.
+ * - `last_finalised_at` — the 7-day idle timeout: an idle row finalises no
+ *   authorize (no silent sign-in) but is kept, with its Zitadel session, so
+ *   replacement, sign-out and subject revocation can still end that session.
  * - `expires_at` — `last_credential_at` + 30 days, the explicit Zitadel session
  *   lifetime; never extended.
  *
@@ -25,8 +27,10 @@ import { index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
  * retained record. It is deleted on replacement, on fingerprint mismatch, on
  * sign-out (#3006 S6) and by the hourly purge in
  * `apps/api/src/sign-in-host/sign-in-host-record.purge.ts` once `expires_at`
- * or the 7-day idle has passed; nothing outlives 30 days from its credential
- * step. The two indexes serve that purge.
+ * has passed (the purge also terminates its Zitadel session); nothing outlives
+ * 30 days from its credential step. The `expires_at` index serves that purge;
+ * the `last_finalised_at` index is no longer read by it (dropping it is a
+ * migration, left for a schema change that needs one anyway).
  */
 export const signInHostRecords = pgTable(
   "sign_in_host_records",

@@ -91,7 +91,7 @@ function run(t, { env, scenario = {}, args = [], textfileDir, stdoutFile }) {
   const metrics = existsSync(textfile)
     ? Object.fromEntries(readdirSync(textfile).map((f) => [f, readFileSync(join(textfile, f), "utf8")]))
     : {};
-  return { ...result, out: (`${r.stdout ?? ""}${r.stderr}`).replace(/\r\n/g, "\n"), textfile, metrics };
+  return { ...result, status: r.status, out:(`${r.stdout ?? ""}${r.stderr}`).replace(/\r\n/g, "\n"), textfile, metrics };
 }
 
 const v = (Key, until_days, extra = {}) => ({ Key, VersionId: `v-${Key}`, mode: "COMPLIANCE", until_days, ...extra });
@@ -422,6 +422,23 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     const r = run(t, { env: envFile([3]), scenario: { repo3: { versions: [] } }, stdoutFile: join(root, "stdout") });
     assert.equal(r.exit, 0, r.out);
     assert.match(r.clients[0].stdout, /^lock-extend: repo=2 off \(data\.env lacks one of its four names\)$/m);
+  });
+
+  it("4568: an output nobody reads any more fails no repo — both repos still extend and write their metrics", (t) => {
+    const r = run(t, {
+      env: envFile([2, 3]),
+      scenario: {
+        broken_stdout: true,
+        // a refused PUT on repo2: its PROBLEM line goes to the broken stderr too
+        repo2: { versions: [v("x", 1, { mode: "GOVERNANCE" }), v("w", 1, { mode: "GOVERNANCE", put_error: "AccessDenied" })] },
+        repo3: { versions: [v("y", 1)] },
+      },
+    });
+    assert.equal(r.status, 0, "the interpreter's exit-time flush fails nothing");
+    assert.equal(r.exit, 1, "repo2's refused PUT, nothing else");
+    assert.deepEqual(r.puts.map((p) => [p.repo, p.Key]), [[2, "x"], [3, "y"]]);
+    assert.match(r.metrics["backup_offsite_lockrefresh_ds-pgbackrest_repo2.prom"], /^backup_offsite_lock_refresh_failed_objects\{.*\} 1$/m);
+    assert.match(r.metrics["backup_offsite_lockrefresh_ds-pgbackrest_repo3.prom"], /^backup_offsite_lock_refresh_success\{.*\} 1$/m);
   });
 
   it("--dry-run counts what it would extend and writes nothing", (t) => {

@@ -291,8 +291,8 @@ describe("4144: host-state — the operator reads both boxes' host state", () =>
       "pgbackrest: pgBackRest 2.60.0",
       "offsite repo2 s3.ap-southeast-2.idrivee2.com: tcp-refused http=-",
       "offsite repo3 s3.onidel.test: reachable http=403",
-      "cron job backup (cron.log): last run 2026-11-17T23:30:04Z",
-      "cron job offsite WAL push (offsite-push.log): last run 2026-11-18T00:00:02Z",
+      "cron job backup (cron.log): log last written 2026-11-17T23:30:04Z",
+      "cron job offsite WAL push (offsite-push.log): log last written 2026-11-18T00:00:02Z",
       "cron job lock-extend (lock-extend.log): absent — the job never wrote its log",
       "lock-extend: no summary line (log absent)",
     ]);
@@ -307,8 +307,8 @@ describe("4144: host-state — the operator reads both boxes' host state", () =>
       ).slice(-5),
       [
         "cron job backup (cron.log): not-a-file — not read",
-        "cron job offsite WAL push (offsite-push.log): last run 2026-11-18T00:00:02Z",
-        "cron job lock-extend (lock-extend.log): last run 2026-11-18T02:47:09Z",
+        "cron job offsite WAL push (offsite-push.log): log last written 2026-11-18T00:00:02Z",
+        "cron job lock-extend (lock-extend.log): log last written 2026-11-18T02:47:09Z",
         "lock-extend: last 1 summary lines (log modified 2026-11-18T02:47:09Z)",
         `lock-extend:   ${line}`,
       ],

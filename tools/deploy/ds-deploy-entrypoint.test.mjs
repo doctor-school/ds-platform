@@ -248,10 +248,18 @@ test("4144, 4568: both boxes run one host-state probe, which reads three fixed f
   assert.match(src, /^FILES = \{"uptime": "\/proc\/uptime", "resolv": "\/etc\/resolv\.conf", "hosts": "\/etc\/hosts"\}$/m);
   assert.match(src, /with open\(root \+ FILES\[name\]/);
   // #4568: os.open() on the log volume's directory and on CRON_LOGS' names in it only,
-  // never following a link the sidecar could plant
+  // never following a link the sidecar could plant; a name is opened O_PATH (no device's
+  // open runs) and only a regular file is reopened for reading, through its own fd
   const osOpens = src.split("\n").filter((l) => /\bos\.open\(/.test(l));
-  assert.equal(osOpens.length, 2);
-  for (const l of osOpens) assert.match(l, /O_NOFOLLOW/);
+  assert.equal(osOpens.length, 3);
+  for (const want of [
+    /os\.open\(path, os\.O_RDONLY \| os\.O_DIRECTORY \| os\.O_NOFOLLOW\)/,
+    /os\.open\(name, os\.O_PATH \| os\.O_NOFOLLOW, dir_fd=dfd\)/,
+    /os\.open\(f"\/proc\/self\/fd\/\{pfd\}", os\.O_RDONLY \| os\.O_NONBLOCK\)/,
+  ])
+    assert.equal(osOpens.filter((l) => want.test(l)).length, 1, String(want));
+  const logFn = src.slice(src.indexOf("def log_file("), src.indexOf("def pgbackrest_logs("));
+  assert.ok(logFn.indexOf("S_ISREG") < logFn.indexOf("/proc/self/fd/"), "the type is checked before the read open");
   assert.match(src, /^CRON_LOGS = \{"cronLog": "cron\.log", "offsitePushLog": "offsite-push\.log", "lockExtendLog": "lock-extend\.log"\}$/m);
   // the join holds a lock-extend line to the probe's own pattern
   const line = (file, name) => readFileSync(file, "utf8").split("\n").find((l) => l.startsWith(`${name} = `));
@@ -4007,9 +4015,9 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.doesNotMatch(JSON.stringify(answer), /planted-4568|PROBLEM|xxxx/);
     assert.match(log("docker"), /^volume inspect --format \{\{\.Mountpoint\}\} ds-data-prod_pgbackrest_log$/m);
     assert.deepEqual(hostStateLines(answer).filter((l) => /^(cron job|lock-extend)/.test(l)), [
-      "cron job backup (cron.log): last run 2026-12-08T01:30:05Z",
-      "cron job offsite WAL push (offsite-push.log): last run 2026-12-08T09:01:00Z",
-      "cron job lock-extend (lock-extend.log): last run 2026-12-08T02:51:30Z",
+      "cron job backup (cron.log): log last written 2026-12-08T01:30:05Z",
+      "cron job offsite WAL push (offsite-push.log): log last written 2026-12-08T09:01:00Z",
+      "cron job lock-extend (lock-extend.log): log last written 2026-12-08T02:51:30Z",
       "lock-extend: last 6 summary lines (log modified 2026-12-08T02:51:30Z)",
       `lock-extend:   ${SUMMARY(2, 1)}`,
       `lock-extend:   ${SUMMARY(3, 1)}`,
@@ -4029,6 +4037,17 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     closed(answer);
     assert.deepEqual(answer.data.cronJobs, { cronLog: "not-a-file", offsitePushLog: "absent", lockExtendLog: "not-a-file" });
     assert.deepEqual(answer.data.lockExtend, { modified: "not-a-file", lines: [] });
+  });
+
+  it("4568: host-state never opens a non-regular node in the volume for reading — a FIFO is not-a-file", () => {
+    hostBox();
+    const r = spawnSync("mkfifo", [join(LOG_VOLUME(), "offsite-push.log")]);
+    assert.equal(r.status, 0, String(r.stderr));
+    logFile("lock-extend.log", `${SUMMARY(2, 1)}\n`, new Date("2026-12-08T02:51:30Z"));
+    const answer = decrypt(readRun("host-state").stdout);
+    closed(answer);
+    assert.deepEqual(answer.data.cronJobs, { cronLog: "absent", offsitePushLog: "not-a-file", lockExtendLog: "2026-12-08T02:51:30Z" });
+    assert.deepEqual(answer.data.lockExtend, { modified: "2026-12-08T02:51:30Z", lines: [SUMMARY(2, 1)] });
   });
 
   it("4568: host-state answers a missing pgbackrest log volume by its fixed error for both sections", () => {

@@ -1136,8 +1136,8 @@ create-access-key` on the operator's workstation, as above. The values never ent
    never completed (RECOVERY.md §1.4, #4281). Its `lock-extend: repo=N success=…`
    line per repo goes, flushed as that repo ends, to the container log (Loki) and
    `/var/log/pgbackrest/lock-extend.log`. The key-free `host-state` read prints the
-   last six of those lines and each sidecar cron job's last run (its log's mtime,
-   #4568; tools/deploy/README.md «host state»).
+   last six of those lines and when each sidecar cron job's log was last written
+   (its mtime, #4568; tools/deploy/README.md «host state»).
    Alerting on per-repo backup age, archive failures and `pg_wal` growth is #3671.
 
    **repo2 through the tunnel** (#4287). IDrive e2 drops connections from RU source

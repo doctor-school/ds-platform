@@ -627,8 +627,8 @@ const CRON_JOB_NAMES = Object.freeze({
   offsitePushLog: "offsite WAL push (offsite-push.log)",
   lockExtendLog: "lock-extend (lock-extend.log)",
 });
-const lastRun = (v) =>
-  v === "absent" ? "absent — the job never wrote its log" : v === "not-a-file" ? "not-a-file — not read" : `last run ${v}`;
+const logWritten = (v) =>
+  v === "absent" ? "absent — the job never wrote its log" : v === "not-a-file" ? "not-a-file — not read" : `log last written ${v}`;
 
 const sameKeys = (o, keys) =>
   o !== null &&
@@ -729,7 +729,7 @@ export function hostStateLines(answer) {
               : `offsite repo${r.repo} ${r.host}: ${r.state} http=${r.http ?? "-"}`,
           );
       if (isError(b.cronJobs)) out.push(`cron jobs: error — ${b.cronJobs.error}`);
-      else for (const [k, name] of Object.entries(CRON_JOB_NAMES)) out.push(`cron job ${name}: ${lastRun(b.cronJobs[k])}`);
+      else for (const [k, name] of Object.entries(CRON_JOB_NAMES)) out.push(`cron job ${name}: ${logWritten(b.cronJobs[k])}`);
       const le = b.lockExtend;
       if (isError(le)) out.push(`lock-extend: error — ${le.error}`);
       else if (le.lines.length === 0) out.push(`lock-extend: no summary line (log ${le.modified})`);

@@ -756,14 +756,18 @@ and keeps IDrive's name for TLS. While that container is not running the line is
 The answer check (`ds-read-entrypoint` `OFFSITE_REPO`) admits a null host for
 `endpoint-unparsed` only, and refuses one with any other state.
 On ds-data-prod it also prints the pgbackrest sidecar's cron jobs (#4568), read on the
-host from the `ds-data-prod_pgbackrest_log` volume: `cron job <name> (<log>): last run
-<UTC>` for `cron.log` (the repo1 and offsite backups), `offsite-push.log` (the WAL
+host from the `ds-data-prod_pgbackrest_log` volume: `cron job <name> (<log>): log last
+written <UTC>` (the log's mtime: a run that prints nothing leaves it as it was) for `cron.log` (the repo1 and offsite backups), `offsite-push.log` (the WAL
 pusher) and `lock-extend.log` (`absent` when the job never wrote its log), then
 `lock-extend.py`'s last six `lock-extend: …` summary lines. Only a line that matches the
 summary pattern whole leaves the box (`ds-read-entrypoint` checks it again); `PROBLEM`
 lines, any other line and any file but the three are never read out. Nothing in the
-volume is followed: the directory and each name open `O_NOFOLLOW`, and a name that is
-not a regular file answers `not-a-file`.
+volume is followed: the directory and each name open `O_NOFOLLOW`; a name is opened
+`O_PATH` first, which runs no device's open, and one that is not a regular file answers
+`not-a-file` and is never opened for reading. Between the merge of #4568 and the release
+that ships the new entrypoints, `pnpm prod:read` of a `host-state` run fails with
+"unlisted or missing field": the deployed box does not answer `cronJobs`/`lockExtend` yet —
+expected, not a box fault.
 
 `data-secret.yml` `action=tunnel-key` (#4287) prints the public key of that tunnel's ssh
 key and its SHA256 fingerprint (ds-api-prod's relay verb `data-repo2-tunnel-key prod` →

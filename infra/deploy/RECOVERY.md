@@ -177,7 +177,7 @@ ds-data-prod-pgbackrest-1`, which Alloy ships to Loki) and to
   pnpm prod:read <run-id>
   ```
 
-  It prints `cron job lock-extend (lock-extend.log): last run <UTC>` and the file's
+  It prints `cron job lock-extend (lock-extend.log): log last written <UTC>` and the file's
   last six `lock-extend: …` summary lines (no `PROBLEM` line, no other line). A
   `--dry-run` count, which changes nothing, still takes a breakglass session on
   ds-data-prod: `docker exec ds-data-prod-pgbackrest-1 /usr/local/bin/lock-extend.py --dry-run`.

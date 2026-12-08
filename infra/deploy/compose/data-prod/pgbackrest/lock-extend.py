@@ -310,6 +310,24 @@ SUMMARY_FIELDS = ("versions", "extended", "failed", "young_delete_markers",
                   "young_overwrites")
 
 
+def say(line, stream=None):
+    """Write one line out now: cron pipes stdout and stderr to tee, and Python
+    block-buffers a pipe, so an unflushed line waits for the run's end and is lost if it
+    never comes (#4568). Once tee is gone the write fails; a lost line must not stop the
+    extension, so the stream goes to /dev/null — no later line, nor the exit-time
+    flush, fails again."""
+    stream = stream or sys.stdout
+    try:
+        print(line, file=stream, flush=True)
+    except OSError:
+        try:
+            null = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(null, stream.fileno())
+            os.close(null)
+        except (OSError, ValueError):
+            pass
+
+
 def summary_line(n, mode, dry_run, success, r):
     """The one line per repo per run that reaches the container log (crontab) — the
     job's freshness and health signal; its format is pinned by a test. A repo that
@@ -340,11 +358,11 @@ def run_repo(env, n, conf, dry_run):
     except Exception as e:  # noqa: BLE001 — any fault must reach the exit code and metric
         problems.append(f"failed: {code(e)}")
     for p in problems[:50]:
-        print(f"{name}: PROBLEM — {p}", file=sys.stderr)
+        say(f"{name}: PROBLEM — {p}", sys.stderr)
     if len(problems) > 50:
-        print(f"{name}: … and {len(problems) - 50} more", file=sys.stderr)
+        say(f"{name}: … and {len(problems) - 50} more", sys.stderr)
     m["backup_offsite_lock_refresh_success"] = 0 if problems else 1
-    print(summary_line(n, mode, dry_run, m["backup_offsite_lock_refresh_success"], r))
+    say(summary_line(n, mode, dry_run, m["backup_offsite_lock_refresh_success"], r))
     m["backup_offsite_lock_refresh_timestamp_seconds"] = int(time.time())
     return not problems, m
 
@@ -361,13 +379,13 @@ def main(argv=None):
     try:
         env = read_env(a.env_file)
     except OSError as e:
-        print(f"lock-extend: cannot read the env file ({type(e).__name__})", file=sys.stderr)
+        say(f"lock-extend: cannot read the env file ({type(e).__name__})", sys.stderr)
         return 1
     on = enabled_repos(env)
     ok = True
     for n in [a.repo] if a.repo else sorted(REPOS):
         if n not in on:
-            print(f"lock-extend: repo={n} off (data.env lacks one of its four names)")
+            say(f"lock-extend: repo={n} off (data.env lacks one of its four names)")
             if a.textfile_dir and not a.dry_run:
                 try:
                     os.unlink(os.path.join(a.textfile_dir, metrics_file(n)))

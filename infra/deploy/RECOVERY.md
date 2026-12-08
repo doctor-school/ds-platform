@@ -168,18 +168,25 @@ success=0|1 versions=… extended=… failed=… young_delete_markers=…
 young_overwrites=… min_remaining_days=…` (`na` where a repo failed before counting),
   plus any `PROBLEM` lines; cron sends them to the container log (`docker logs
 ds-data-prod-pgbackrest-1`, which Alloy ships to Loki) and to
-  `/var/log/pgbackrest/lock-extend.log`. That line is the job's freshness and health
-  signal; alerting on it is #3671. Read it, or count without changing anything:
+  `/var/log/pgbackrest/lock-extend.log`, each repo's line flushed as that repo ends
+  (#4568). That line is the job's freshness and health signal; alerting on it is
+  #3671. Read it key-free through `host-state` (#4568):
 
   ```sh
-  docker exec ds-data-prod-pgbackrest-1 tail -n 20 /var/log/pgbackrest/lock-extend.log
-  docker exec ds-data-prod-pgbackrest-1 /usr/local/bin/lock-extend.py --dry-run
+  gh workflow run prod-observe.yml --ref main -f verb=host-state
+  pnpm prod:read <run-id>
   ```
 
+  It prints `cron job lock-extend (lock-extend.log): log last written <UTC>` and the file's
+  last six `lock-extend: …` summary lines (no `PROBLEM` line, no other line). A
+  `--dry-run` count, which changes nothing, still takes a breakglass session on
+  ds-data-prod: `docker exec ds-data-prod-pgbackrest-1 /usr/local/bin/lock-extend.py --dry-run`.
+
   The measure that it works: every object that must survive keeps at least 20 days
-  of lock, i.e. the `--dry-run` line of each repo shows `success=1 … failed=0
-young_delete_markers=0 young_overwrites=0 min_remaining_days=` ≥ 20 (a run leaves
-  ≥ 25; under 20 means it has not run for 5 days).
+  of lock, i.e. the latest `host-state` summary line of each repo is dated by a last
+  run within the day and shows `success=1 … failed=0 young_delete_markers=0
+young_overwrites=0 min_remaining_days=` ≥ 20 (a run leaves ≥ 25; under 20 means it
+  has not run for 5 days).
 
 - **User uploads: one nightly offsite copy, one crypt custodian (#4263).**
   `ds-prod-uploads` lives in one Timeweb bucket without versioning or a lock; its

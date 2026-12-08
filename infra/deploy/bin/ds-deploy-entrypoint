@@ -1825,10 +1825,11 @@ postgres_load() {
 # --- the host state (Issue #4144; spec §5 «Data verbs of the read path») ------------
 # HOST_STATE_PY is one probe for both prod boxes: ds-read-entrypoint carries the same
 # text for ds-api-prod's half (pinned equal by the tests). argv: role (api|data), the
-# root prefix, the data compose dir. Fixed commands and three fixed files only; each
-# probe that fails answers its own fixed error, never the whole answer.
+# root prefix, the data compose dir. Fixed commands, three fixed files and (data box,
+# #4568) the pgbackrest sidecar's three fixed logs only; each probe that fails answers
+# its own fixed error, never the whole answer.
 read -r -d '' HOST_STATE_PY <<'PY' || true
-import datetime, ipaddress, json, os, re, shutil, subprocess, sys
+import datetime, ipaddress, json, os, re, shutil, stat, subprocess, sys
 role, root, compose = sys.argv[1], sys.argv[2], sys.argv[3]
 FILES = {"uptime": "/proc/uptime", "resolv": "/etc/resolv.conf", "hosts": "/etc/hosts"}
 PROBE_NAME = "s3.twcstorage.ru"
@@ -1998,6 +1999,57 @@ def offsite():
         out.append({"repo": int(n), "host": m.group(1), "state": state, "http": http})
     return out
 
+# #4568: the pgbackrest sidecar's cron jobs, read from the host side of its log volume:
+# each job's log mtime (its last run), and lock-extend.py's last summary lines — a line
+# the pattern does not match whole is never read out. The sidecar can write the volume,
+# so nothing in it is followed: the directory and each name are opened O_NOFOLLOW. A name
+# is opened O_PATH first, which never runs a device's open, and only a regular file is
+# reopened for reading — the same inode, through /proc/self/fd — and only its last 64 KiB.
+LOG_VOLUME = "ds-data-prod_pgbackrest_log"
+CRON_LOGS = {"cronLog": "cron.log", "offsitePushLog": "offsite-push.log", "lockExtendLog": "lock-extend.log"}
+LOCK_EXTEND_LINE = re.compile(r"lock-extend: (?:repo=[23] (?:off \(data[.]env lacks one of its four names\)|mode=(?:GOVERNANCE|COMPLIANCE) dry_run=[01] success=[01] versions=(?:[0-9]{1,12}|na) extended=(?:[0-9]{1,12}|na) failed=(?:[0-9]{1,12}|na) young_delete_markers=(?:[0-9]{1,12}|na) young_overwrites=(?:[0-9]{1,12}|na) min_remaining_days=(?:-?[0-9]{1,6}\.[0-9]{2}|na))|cannot read the env file \([A-Za-z]{1,64}\))")
+LOCK_EXTEND_LINES = 6
+LOG_TAIL = 65536
+
+def log_file(dfd, name):
+    try:
+        pfd = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=dfd)
+    except FileNotFoundError:
+        return "absent", None
+    except OSError:
+        return "not-a-file", None
+    try:
+        st = os.fstat(pfd)
+        if not stat.S_ISREG(st.st_mode):
+            return "not-a-file", None
+        fd = os.open(f"/proc/self/fd/{pfd}", os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            st = os.fstat(fd)
+            when = datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            start = max(0, st.st_size - LOG_TAIL)
+            os.lseek(fd, start, os.SEEK_SET)
+            lines = os.read(fd, LOG_TAIL).split(b"\n")
+            return when, lines[1:] if start else lines
+        finally:
+            os.close(fd)
+    finally:
+        os.close(pfd)
+
+def pgbackrest_logs():
+    path = (run(["docker", "volume", "inspect", "--format", "{{.Mountpoint}}", LOG_VOLUME], 30) or "").strip()
+    if not (path.startswith("/") and "\n" not in path):
+        return err("pgbackrest log volume not found")
+    dfd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        read = {key: log_file(dfd, name) for key, name in CRON_LOGS.items()}
+    finally:
+        os.close(dfd)
+    when, lines = read["lockExtendLog"]
+    summary = [l.decode("ascii") for l in (lines or []) if len(l) <= 256 and l.isascii()
+               and LOCK_EXTEND_LINE.fullmatch(l.decode("ascii"))]
+    return {"cronJobs": {key: v[0] for key, v in read.items()},
+            "lockExtend": {"modified": when, "lines": summary[-LOCK_EXTEND_LINES:]}}
+
 def safe(probe):
     try:
         return probe()
@@ -2016,6 +2068,9 @@ if role == "data":
     answer["archiver"] = safe(archiver)
     answer["pgbackrest"] = safe(pgbackrest)
     answer["offsite"] = safe(offsite)
+    logs = safe(pgbackrest_logs)
+    answer["cronJobs"] = logs if "error" in logs else logs["cronJobs"]
+    answer["lockExtend"] = logs if "error" in logs else logs["lockExtend"]
 json.dump(answer, sys.stdout, separators=(",", ":"))
 PY
 

@@ -21,8 +21,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  closeSync,
   existsSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -66,7 +68,7 @@ function envFile(repos, { partial = [] } = {}) {
 }
 
 /** Runs lock-extend.py's main() against fake buckets; its exit, output and calls. */
-function run(t, { env, scenario = {}, args = [], textfileDir }) {
+function run(t, { env, scenario = {}, args = [], textfileDir, stdoutFile }) {
   const root = mkdtempSync(join(tmpdir(), "lock-extend-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const envPath = join(root, "pgbackrest.env");
@@ -75,18 +77,21 @@ function run(t, { env, scenario = {}, args = [], textfileDir }) {
   const textfile = textfileDir ?? join(root, "textfile");
   writeFileSync(envPath, env);
   writeFileSync(scenarioPath, JSON.stringify(scenario));
+  // #4568: stdout into a file, as cron's pipe to tee — not a terminal, so Python buffers it
+  const fd = stdoutFile ? openSync(stdoutFile, "w+") : null;
   const r = spawnSync(
     PYTHON,
     ["-I", "-X", "utf8", DRIVER, SCRIPT, scenarioPath, resultPath, "--",
       "--env-file", envPath, "--conf", CONF, "--textfile-dir", textfile, ...args],
-    { encoding: "utf8" },
+    { encoding: "utf8", ...(fd === null ? {} : { stdio: ["ignore", fd, "pipe"] }) },
   );
+  if (fd !== null) closeSync(fd);
   assert.ok(existsSync(resultPath), `driver crashed: ${r.stderr}`);
   const result = JSON.parse(readFileSync(resultPath, "utf8"));
   const metrics = existsSync(textfile)
     ? Object.fromEntries(readdirSync(textfile).map((f) => [f, readFileSync(join(textfile, f), "utf8")]))
     : {};
-  return { ...result, out: (r.stdout + r.stderr).replace(/\r\n/g, "\n"), textfile, metrics };
+  return { ...result, status: r.status, out:(`${r.stdout ?? ""}${r.stderr}`).replace(/\r\n/g, "\n"), textfile, metrics };
 }
 
 const v = (Key, until_days, extra = {}) => ({ Key, VersionId: `v-${Key}`, mode: "COMPLIANCE", until_days, ...extra });
@@ -393,6 +398,47 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
       /^lock-extend: repo=2 mode=GOVERNANCE dry_run=0 success=0 versions=na extended=na failed=na young_delete_markers=na young_overwrites=na min_remaining_days=na$/m,
     );
     assert.match(r.out, /^lock-extend: repo=3 mode=COMPLIANCE dry_run=0 success=1 versions=1 extended=1 /m);
+  });
+
+  it("4568: each repo's summary line is written out as the repo ends, not held in a buffer until the run exits", (t) => {
+    const root = mkdtempSync(join(tmpdir(), "lock-extend-out-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const stdoutFile = join(root, "stdout");
+    const r = run(t, {
+      env: envFile([2, 3]),
+      scenario: { repo2: { versions: [v("x", 1, { mode: "GOVERNANCE" })] }, repo3: { versions: [v("y", 1)] } },
+      stdoutFile,
+    });
+    assert.equal(r.exit, 0, r.out);
+    // What stdout held when repo3's client was made: repo2's summary, already written.
+    assert.deepEqual(r.clients.map((c) => c.repo), [2, 3]);
+    assert.match(r.clients[1].stdout, /^lock-extend: repo=2 mode=GOVERNANCE dry_run=0 success=1 /);
+    assert.match(readFileSync(stdoutFile, "utf8"), /^lock-extend: repo=3 mode=COMPLIANCE /m);
+  });
+
+  it("4568: the repo-off line is written out at once too", (t) => {
+    const root = mkdtempSync(join(tmpdir(), "lock-extend-out-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const r = run(t, { env: envFile([3]), scenario: { repo3: { versions: [] } }, stdoutFile: join(root, "stdout") });
+    assert.equal(r.exit, 0, r.out);
+    assert.match(r.clients[0].stdout, /^lock-extend: repo=2 off \(data\.env lacks one of its four names\)$/m);
+  });
+
+  it("4568: an output nobody reads any more fails no repo — both repos still extend and write their metrics", (t) => {
+    const r = run(t, {
+      env: envFile([2, 3]),
+      scenario: {
+        broken_stdout: true,
+        // a refused PUT on repo2: its PROBLEM line goes to the broken stderr too
+        repo2: { versions: [v("x", 1, { mode: "GOVERNANCE" }), v("w", 1, { mode: "GOVERNANCE", put_error: "AccessDenied" })] },
+        repo3: { versions: [v("y", 1)] },
+      },
+    });
+    assert.equal(r.status, 0, "the interpreter's exit-time flush fails nothing");
+    assert.equal(r.exit, 1, "repo2's refused PUT, nothing else");
+    assert.deepEqual(r.puts.map((p) => [p.repo, p.Key]), [[2, "x"], [3, "y"]]);
+    assert.match(r.metrics["backup_offsite_lockrefresh_ds-pgbackrest_repo2.prom"], /^backup_offsite_lock_refresh_failed_objects\{.*\} 1$/m);
+    assert.match(r.metrics["backup_offsite_lockrefresh_ds-pgbackrest_repo3.prom"], /^backup_offsite_lock_refresh_success\{.*\} 1$/m);
   });
 
   it("--dry-run counts what it would extend and writes nothing", (t) => {

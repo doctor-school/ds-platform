@@ -590,7 +590,19 @@ export const HOST_STATE_FIELDS = Object.freeze({
   answer: ["verb", "takenAt", "api", "data"],
   box: {
     api: ["role", "takenAt", "uptime", "resolver", "selfHostname", "disk"],
-    data: ["role", "takenAt", "uptime", "resolver", "selfHostname", "disk", "archiver", "pgbackrest", "offsite"],
+    data: [
+      "role",
+      "takenAt",
+      "uptime",
+      "resolver",
+      "selfHostname",
+      "disk",
+      "archiver",
+      "pgbackrest",
+      "offsite",
+      "cronJobs",
+      "lockExtend",
+    ],
   },
   unreachable: ["reachable", "reason"],
   uptime: ["seconds"],
@@ -603,7 +615,20 @@ export const HOST_STATE_FIELDS = Object.freeze({
   // #4280: `offsite` is a list of these, one per offsite repo with an endpoint (an
   // endpoint that is not an https host[:port]: state `endpoint-unparsed`, host null).
   offsiteRepo: ["repo", "host", "state", "http"],
+  // #4568: the pgbackrest sidecar's cron jobs — each log's mtime (`absent` /
+  // `not-a-file` when there is none) and lock-extend.py's last ≤ 6 summary lines.
+  cronJobs: ["cronLog", "offsitePushLog", "lockExtendLog"],
+  lockExtend: ["modified", "lines"],
 });
+
+/** #4568: each cron job of the pgbackrest sidecar by its log, in crontab order. */
+const CRON_JOB_NAMES = Object.freeze({
+  cronLog: "backup (cron.log)",
+  offsitePushLog: "offsite WAL push (offsite-push.log)",
+  lockExtendLog: "lock-extend (lock-extend.log)",
+});
+const logWritten = (v) =>
+  v === "absent" ? "absent — the job never wrote its log" : v === "not-a-file" ? "not-a-file — not read" : `log last written ${v}`;
 
 const sameKeys = (o, keys) =>
   o !== null &&
@@ -624,8 +649,9 @@ function checkHostState(answer) {
     const box = answer[role];
     if (sameKeys(box, F.unreachable) && box.reachable === false) continue;
     if (!sameKeys(box, F.box[role]) || box.role !== role) bad();
-    for (const field of ["uptime", "resolver", "selfHostname", "archiver", "pgbackrest"])
+    for (const field of ["uptime", "resolver", "selfHostname", "archiver", "pgbackrest", "cronJobs", "lockExtend"])
       if (field in box) probe(box[field], F[field]);
+    if (role === "data" && !isError(box.lockExtend) && !Array.isArray(box.lockExtend.lines)) bad();
     if (!isError(box.disk)) {
       probe(box.disk, F.disk[role]);
       for (const v of Object.values(box.disk)) probe(v, F.volume);
@@ -702,6 +728,16 @@ export function hostStateLines(answer) {
               ? `offsite repo${r.repo}: endpoint-unparsed (not an https host[:port])`
               : `offsite repo${r.repo} ${r.host}: ${r.state} http=${r.http ?? "-"}`,
           );
+      if (isError(b.cronJobs)) out.push(`cron jobs: error — ${b.cronJobs.error}`);
+      else for (const [k, name] of Object.entries(CRON_JOB_NAMES)) out.push(`cron job ${name}: ${logWritten(b.cronJobs[k])}`);
+      const le = b.lockExtend;
+      if (isError(le)) out.push(`lock-extend: error — ${le.error}`);
+      else if (le.lines.length === 0) out.push(`lock-extend: no summary line (log ${le.modified})`);
+      else
+        out.push(
+          `lock-extend: last ${le.lines.length} summary lines (log modified ${le.modified})`,
+          ...le.lines.map((l) => `lock-extend:   ${l}`),
+        );
     }
   }
   // every box-sourced text passes one filter: an escape sequence never reaches the terminal

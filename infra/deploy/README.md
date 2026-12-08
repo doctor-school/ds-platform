@@ -898,10 +898,9 @@ nl-1` — **NOT `ru-2`** (Novosibirsk has no private network). RF-only (152-ФЗ
 
    **The read-only uploads S3 user for BBM's offsite copy (#4263).** The offsite copy
    of `ds-prod-uploads` (the api's user uploads, `twc_s3_bucket.uploads`) is made by
-   BBM's offsite engine (`sidorovanthon/bbm` `infra/backup-offsite`) on a BBM host,
-   never on a DS box. BBM's engine is per-host, and its `hostio.py` registers
-   `ds-uploads` with `host: "data-prod"` today: moving that entry to a BBM host before
-   it turns `deliver=True` is part of BBM's half (BBMP-272, #4263). That engine reads
+   BBM's offsite engine (`sidorovanthon/bbm` `infra/backup-offsite`,
+   `bbm-offsite ds-uploads`) on the BBM host `hermes-prod-tw`, never on a DS box
+   (RECOVERY.md §3.7). That engine reads
    the bucket with the access key of an additional S3 user,
    `bbm-offsite-ds-uploads-read`, created with the same IAM API. IAM calls need
    `--region ru-1`; without it the CLI stops with «You must specify a region»:
@@ -946,8 +945,9 @@ nl-1` — **NOT `ru-2`** (Novosibirsk has no private network). RF-only (152-ФЗ
    The key is handed over on the owner's workstation only: the operator writes it to
    `~/.secrets/bbm-storage/ds-uploads-read.env` (mode 0600) as
    `DS_UPLOADS_S3_ENDPOINT`, `DS_UPLOADS_S3_REGION`, `DS_UPLOADS_S3_BUCKET`,
-   `DS_UPLOADS_S3_KEY` and `DS_UPLOADS_S3_KEY_SECRET`, and BBM's engine takes it from
-   there, onto the BBM host that runs the copy. It never enters GitHub, a DS box or a
+   `DS_UPLOADS_S3_KEY` and `DS_UPLOADS_S3_KEY_SECRET`, and BBM installs it from
+   there on the BBM host that runs the copy (`/etc/bbm/offsite/ds-uploads.src.env`,
+   root 0600); the engine reads only that host file. It never enters GitHub, a DS box or a
    committed file. The account's main
    S3 key (the Terraform `*_s3_access_key` outputs), which these IAM calls run under,
    never leaves the workstation either.

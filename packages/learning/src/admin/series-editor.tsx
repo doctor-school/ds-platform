@@ -25,6 +25,7 @@ import { LEARNING_COPY_RU } from "../copy/learning-copy-ru";
 import { SeriesBody } from "../ui/series-step";
 import { ADMIN_COPY as C, SERIES_ADMIN_COPY as SC } from "./admin-copy";
 import { ProviderSourceForm } from "./source-form";
+import { VideoUploadField, type VideoUploadPort } from "./video-upload";
 import type {
   LearningAdminTransport,
   LearningExpertCard,
@@ -459,6 +460,7 @@ export function SeriesStepEditor({
   watchedPercent,
   onSave,
   onPartSource,
+  onReload,
 }: {
   step: LearningStepAdmin;
   no: number;
@@ -466,12 +468,14 @@ export function SeriesStepEditor({
   stepCount: number;
   published: boolean;
   busy: boolean;
-  port: ExpertPort;
+  port: ExpertPort & VideoUploadPort;
   providerLabels: Record<StreamProvider, string>;
   /** The lesson's resolved `viewed.video.percent`, for the preview's completion sentence. */
   watchedPercent: number;
   onSave: (payload: ReturnType<typeof seriesPayloadOf>) => void;
   onPartSource: (partId: string, body: SetLearningSeriesPartSourceRequest) => void;
+  /** Re-read the lesson (a part's video upload state, EARS-46). */
+  onReload: () => Promise<void> | void;
 }) {
   const [draft, setDraft] = useState<SeriesDraft>(() => seriesDraftOf(step));
   const [previewing, setPreviewing] = useState(false);
@@ -527,6 +531,17 @@ export function SeriesStepEditor({
             <div key={part.partId} data-testid={testId} className="flex flex-col gap-2">
               <p className="m-0 text-sm font-bold text-foreground">{label}</p>
               <p className="m-0 text-sm text-muted-foreground">{sourceLine(part)}</p>
+              <VideoUploadField
+                id={`${id}-${part.partId}`}
+                stepId={step.id}
+                partId={part.partId}
+                upload={step.partVideoUploads?.[part.partId] ?? null}
+                // EARS-35 — a part's source stays settable on a published lesson.
+                editable
+                busy={busy}
+                port={port}
+                onChanged={onReload}
+              />
               <ProviderSourceForm
                 id={`${id}-${part.partId}`}
                 initial={part}

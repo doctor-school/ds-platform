@@ -23,6 +23,10 @@ import type {
   UpdateLearningModuleRequest,
   UpdateLearningSchoolRequest,
   UpdateLearningStepRequest,
+  CompleteLearningVideoUploadRequest,
+  LearningVideoUpload,
+  StartLearningVideoUploadRequest,
+  StartLearningVideoUploadResponse,
 } from "@ds/schemas";
 
 // 024 design §1 `./admin` — the port the staff screens call. The admin host
@@ -138,6 +142,19 @@ export interface LearningAdminTransport {
     body: SetLearningSeriesPartSourceRequest,
     version: number,
   ): Promise<LearningStepAdmin>;
+  // ── 024 EARS-45, EARS-46 — the lesson video upload (design §10.2) ─────────
+  /** `POST …/steps/{id}/video-uploads` (201) — the master record and its presigned part URLs. */
+  startVideoUpload(
+    stepId: string,
+    body: StartLearningVideoUploadRequest,
+  ): Promise<StartLearningVideoUploadResponse>;
+  /** `POST …/video-uploads/{id}/complete` (202) — the parts' ETags; the handoff starts. */
+  completeVideoUpload(
+    uploadId: string,
+    body: CompleteLearningVideoUploadRequest,
+  ): Promise<LearningVideoUpload>;
+  /** `POST …/video-uploads/{id}/resend` (202) — «Отправить заново» from `error`. */
+  resendVideoUpload(uploadId: string): Promise<LearningVideoUpload>;
   /** EARS-42 — the 012 registry search (`GET /v1/admin/experts?q=`): published experts. */
   experts(query: string): Promise<LearningExpertChoice[]>;
   /** EARS-42 — one 012 registry record (`GET /v1/admin/experts/{id}`): its name and photo. */

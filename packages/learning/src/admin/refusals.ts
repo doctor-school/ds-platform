@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import {
   ADMIN_COPY,
+  VIDEO_UPLOAD_COPY,
   FIELD_LABEL,
   questionFieldNeed,
   RULES_COPY,
@@ -42,6 +43,9 @@ export function publishRefusalItems(
       if (m[2] === "media") return `${head}: загрузите файл.`;
       if (m[2] === "source")
         return `${head}: укажите площадку и ссылку на видео.`;
+      // EARS-4 / EARS-36 — a video upload not yet `done` (the step's or a part's).
+      if (m[2] === "videoUpload" || m[2]!.startsWith("partVideoUploads."))
+        return `${head}: ${VIDEO_UPLOAD_COPY.publishNeed}`;
       const series = seriesPublishNeed(m[2]!, message);
       if (series) return `${head}${series}`;
       // EARS-4 / EARS-32 — a test question: its image or one of its fields.

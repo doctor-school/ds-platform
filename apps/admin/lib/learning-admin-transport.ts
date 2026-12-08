@@ -16,6 +16,8 @@ import type {
   LearningSchoolAdminDetail,
   LearningScopeRules,
   LearningStepAdmin,
+  LearningVideoUpload,
+  StartLearningVideoUploadResponse,
 } from "@ds/schemas";
 import {
   dataProvider,
@@ -160,6 +162,13 @@ export const learningAdminTransport: LearningAdminTransport = {
       body,
       version,
     ),
+  // 024 EARS-45 / EARS-46 — the master upload (201) and its handoff (202).
+  startVideoUpload: (stepId, body) =>
+    call<StartLearningVideoUploadResponse>(learningUrl.videoUploads(stepId), "post", body),
+  completeVideoUpload: (uploadId, body) =>
+    call<LearningVideoUpload>(learningUrl.videoUpload(uploadId, "complete"), "post", body),
+  resendVideoUpload: (uploadId) =>
+    call<LearningVideoUpload>(learningUrl.videoUpload(uploadId, "resend"), "post", {}),
   // 024 EARS-42 — the 012 registry: the step stores the id, the editor shows the record.
   experts: async (q) =>
     (await call<ExpertAdminList>(expertsUrl.published(q), "get")).data.map(

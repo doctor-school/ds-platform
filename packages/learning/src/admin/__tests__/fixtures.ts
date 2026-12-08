@@ -7,6 +7,7 @@ import type {
   LearningPreset,
   LearningScopeRules,
   LearningStepAdmin,
+  LearningVideoUpload,
 } from "@ds/schemas";
 
 import type { LearningAdminTransport } from "../transport";
@@ -37,6 +38,7 @@ export const AID = {
   module2: "10000000-0000-4000-8000-000000000008",
   direction: "10000000-0000-4000-8000-000000000009",
   expert: "10000000-0000-4000-8000-00000000000a",
+  upload: "50000000-0000-4000-8000-000000000001",
 } as const;
 
 /** 023 EARS-26 — the school the editor opens. */
@@ -280,9 +282,34 @@ export function fakeTransport(
       toNotDone: 0,
     })),
     updatePreset: vi.fn(async () => PRESETS[0]),
+    startVideoUpload: vi.fn(async () => ({
+      uploadId: AID.upload,
+      partSizeBytes: 4,
+      parts: [
+        { partNumber: 1, url: "https://storage.example/part-1" },
+        { partNumber: 2, url: "https://storage.example/part-2" },
+      ],
+    })),
+    completeVideoUpload: vi.fn(async () => videoUploadRead({ state: "sending" })),
+    resendVideoUpload: vi.fn(async () => videoUploadRead({ state: "sending" })),
     ...over,
   };
   return t as never;
+}
+
+/** 024 EARS-46 — the latest upload of a video target as the admin step read carries it. */
+export function videoUploadRead(
+  over: Partial<LearningVideoUpload> = {},
+): LearningVideoUpload {
+  return {
+    uploadId: AID.upload,
+    state: "processing",
+    fileName: "lekciya.mp4",
+    sizeBytes: 734_003_200,
+    errorReason: null,
+    resendable: false,
+    ...over,
+  };
 }
 
 /** A refused admin write as the host transport throws it (012 problem body). */

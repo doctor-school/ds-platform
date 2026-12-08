@@ -20,6 +20,10 @@
     "./seed/golden": {
       "types": "./dist/seed/golden/index.d.ts",
       "default": "./dist/seed/golden/index.js"
+    },
+    "./seed/gar": {
+      "types": "./dist/seed/gar/index.d.ts",
+      "default": "./dist/seed/gar/index.js"
     }
   },
   "main": "./dist/index.js",
@@ -33,6 +37,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "seed:golden": "tsx src/seed/golden/run.ts",
+    "gar:load": "tsx src/seed/gar/run.ts",
     "clean": "rm -rf dist .tsbuildinfo"
   },
   "dependencies": {

@@ -30,6 +30,7 @@ import { LearningModule } from "./learning/learning.module.js";
 import { ApplicationsModule } from "./applications/applications.module.js";
 import { OldPlatformImportModule } from "./old-platform-import/old-platform-import.module.js";
 import { PointsModule } from "./points/points.module.js";
+import { AddressesModule } from "./addresses/addresses.module.js";
 @Module({
   imports: [
     // 010 EARS-3/EARS-5 — global audit-context interceptor: attributes every
@@ -107,6 +108,8 @@ import { PointsModule } from "./points/points.module.js";
     LearningModule,
     ApplicationsModule,
     OldPlatformImportModule,
+    // ADR-0016 §2.15 — the region/settlement reference book's type-ahead read.
+    AddressesModule,
     HealthModule,
     ReadinessModule,
   ],

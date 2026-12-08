@@ -20438,6 +20438,18 @@
         "tags": ["PublicProjects"]
       }
     },
+    "/v1/public/settlements/search": {
+      "get": {
+        "operationId": "SettlementsPublicController_search",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["SettlementsPublic"]
+      }
+    },
     "/v1/public/specialties": {
       "get": {
         "operationId": "SpecialtiesPublicController_book",

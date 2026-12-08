@@ -603,6 +603,13 @@
       "when": 1796719248325,
       "tag": "0086_030_project_show_on_home",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796745785142,
+      "tag": "0087_4603_regions_settlements",
+      "breakpoints": true
     }
   ]
 }

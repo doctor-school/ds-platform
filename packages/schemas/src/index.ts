@@ -15,3 +15,4 @@ export * from "./old-platform-import/index.js";
 export * from "./me/index.js";
 export * from "./health/index.js";
 export * from "./readiness/index.js";
+export * from "./addresses/index.js";

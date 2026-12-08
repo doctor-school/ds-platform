@@ -61,20 +61,21 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 
 - Every lesson video is DRM-protected, and Kinescope's playback authorisation is configured (`PUT /v1/drm/auth`) to call the platform at `POST /v1/integrations/kinescope/drm-auth` in **`strict`** mode.
 - When a doctor opens a step the platform already lets them see (the 024 gating), the API issues a **`drmauthtoken`**: a short-lived JWT signed by the platform, bound to the Kinescope video id and to an opaque playback id. It carries no PD — no name, email, phone or account id.
-- Kinescope calls the endpoint with `{id, ip (/24), type, token, user_agent}`. The endpoint answers `200` only for a valid signature, an unexpired token and a video id that matches; anything else is refused, and in `strict` mode only a `200` plays.
+- Kinescope calls the endpoint with `{id, ip (/24), type, token, user_agent}`. The endpoint answers `200` only for a valid signature, an unexpired token and a video id that matches; anything else is refused with `403`, and in `strict` mode only a `200` plays.
 - **Accepted cost:** the callback has a 5 s timeout and no cache, so starting playback depends on the platform API being up. A doctor who cannot reach the API cannot reach the lesson either, so this adds no new failure for the doctor; it is stated so that nobody adds a cache or a fail-open path to «fix» it.
 
 ### 6. Site and app players
 
 - **Site:** the Kinescope IFrame API player. Its `TimeUpdate` event gives position and percent, and the media length comes from the player, as 024 requires for `viewed.video.percent`. The player is mounted through the shared player abstraction of 006, not as a host-specific embed.
-- **App:** `@kinescope/react-native-kinescope-video`, or the video's `hls_link` in `react-native-video` (ADR-0005), whichever the DRM check covers on both platforms (open item OI-1 below).
+- **App:** `@kinescope/react-native-kinescope-video`, or the video's HLS manifest (`hls_link`) in `react-native-video` (ADR-0005). The DRM check covers both (OI-1, resolved), so the choice between them is technical and belongs to the mobile track.
 - **Offline video in the app** (ADR-0005, v1 SHOULD) is not promised for DRM-protected lessons until Kinescope confirms the plan and the behaviour of persistent licences (OI-2). Until then the app streams lessons.
 
 ### 7. Egress, ingress and secrets
 
 - The integration is ADR-0011 **channel #13**: outbound to `api.kinescope.io` and `uploader.kinescope.io` from one typed client, inbound on the two routes above. What it may carry is fixed there.
 - Kinescope receives no PD from the platform. As a CDN it sees the IP address and user agent of the viewer, the same as any CDN, and returns the /24 of that IP to the DRM callback; the platform does not store either.
-- The API token is a per-environment secret: dev in `~/.ds-platform/.env.local` (`KINESCOPE_API_TOKEN`), production a separate token applied through the API secret path on the owner's word once the integration ships. The JWT signing key for `drmauthtoken` is its own secret, never the API token.
+- There is **one** Kinescope API token, and it is the production token; every environment uses it (`KINESCOPE_API_TOKEN`; dev keeps it in `~/.ds-platform/.env.local`). Environments are separated by Kinescope project: each hands over into, lists and deletes only videos of its own project (`X-Parent-ID`). Only production configures the account-wide settings — the DRM authorisation callback and the webhook URL — and no development or staging code path calls them.
+- The token reaches the api box through the API secret path on the owner's word, once the integration ships. The JWT signing key for `drmauthtoken` is its own secret, never the API token.
 
 ## Alternatives considered
 
@@ -92,7 +93,7 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 - The course of #4274 can be published with its videos, on the site and in the app, from one upload.
 - The platform owns every master; the host is replaceable by re-sending files.
 - Position and length come from the provider's player, so `viewed.video.percent` works as 024 specifies.
-- A leaked link or a foreign embed does not play on the site; in the app this holds once OI-1 confirms that the DRM check covers the app player.
+- A leaked link or a foreign embed does not play, on the site or in the app.
 
 ### Negative / costs
 
@@ -106,11 +107,11 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 - **ADR-0011 §2.2** gains channel #13 in this change.
 - **ADR-0005** offline video for DRM-protected lessons waits on OI-2.
 
-## Open items (to confirm with Kinescope support; none blocks the site)
+## Open items (asked of Kinescope support, 2026-12-08; none blocks the site)
 
-- **OI-1.** Does the DRM authorisation callback also cover playback by `hls_link` and through the mobile SDKs? This decides which app player §6 uses.
-- **OI-2.** DRM offline in the app: which plan, and how do persistent licences behave?
-- **OI-3.** How long do the signed download links of originals live? This matters only for a migration that would read the originals from Kinescope rather than from DS storage, which §2 makes unnecessary.
+- **OI-1 — resolved, 2026-12-08** (Kinescope support via the owner, 2026-12-08). The DRM authorisation check also covers the HLS manifest (`master.m3u8`, meant for custom and mobile players) and the mobile SDK: Kinescope asks the platform, `200` allows and `403` refuses. Either app player of §6 is covered.
+- **OI-2.** DRM offline in the app: DRM comes with the «Супер» plan and covers every file of a project, but support gave no answer on offline playback (persistent licences, playback without internet). Offline video in the app stays unpromised.
+- **OI-3.** How long do the signed download links of originals live? Support had no information. This matters only for a migration that would read the originals from Kinescope rather than from DS storage, which §2 makes unnecessary, so it blocks nothing.
 
 ## Cross-references
 

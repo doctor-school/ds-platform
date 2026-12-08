@@ -1,6 +1,6 @@
 ---
 title: "024 — The course path, lesson steps and the rules constructor (Design)"
-description: "Design for feature 024: the `packages/learning` package (structure model, element-type and condition-type catalogs, layered rules with presets, append-only progress facts, one evaluator, the course-path and step UI blocks and the admin blocks), its tables, API, the evaluator and rule-change cascades, the node-state lifecycle, the 025 fact contract and the delivery slices."
+description: "Design for feature 024: the `packages/learning` package (structure model, element-type and condition-type catalogs, layered rules with presets, append-only progress facts, one evaluator, the course-path and step UI blocks and the admin blocks), its tables, API, the evaluator and rule-change cascades, the node-state lifecycle, the 025 fact contract, lesson video on Kinescope (master, handoff, webhook, reconciliation, DRM viewer check, player) and the delivery slices."
 slug: 024-learning-module-path-design
 status: Draft
 lang: en
@@ -20,7 +20,7 @@ lang: en
 | `./server` | Framework-free services consumed by `apps/api`: repositories over `packages/db/src/schema/learning.ts`, the facts intake, the attempt grader, the status projector, the rule-change service and the `PointsEngine` port (EARS-12). The Nest module, controllers, guards and the audit-attributed transaction stay in `apps/api/src/learning`, because a package never imports the host. |
 | `./client` | Browser / app transport for `/v1/learning/*` and `/v1/me/learning/*`.                                                                                                                                                                                                                                                                                                                   |
 | `./ui`     | `CoursePath` (the «snake», EARS-14), `StepScreen` with one body per element type and one test body per question format (EARS-15, 16, 18–23, 34), `SeriesStep` with its in-step and full-screen presentations (EARS-39–41), the guest gate; built from `@ds/design-system` per the vendored canvases.                                                                                    |
-| `./admin`  | `LessonComposition` with its `SeriesStepEditor`, `RulesEditor`, `RuleChangeDialog` (EARS-28, 29, 31, 42) — `@ds/design-system` primitives only, `AdminDataList` / form compositions of 012.                                                                                                                                                                                             |
+| `./admin`  | `LessonComposition` with its `SeriesStepEditor` and the `VideoUpload` field of a video step or a series part (EARS-45, 46), `RulesEditor`, `RuleChangeDialog` (EARS-28, 29, 31, 42) — `@ds/design-system` primitives only, `AdminDataList` / form compositions of 012.                                                                                                                  |
 
 Contracts are Zod in `packages/schemas/src/learning/` (ADR-0002); the mobile app reads the same REST API. `apps/doctor` adds `app/courses/[courseSlug]/page.tsx` and `app/courses/[courseSlug]/steps/[stepId]/page.tsx` plus host-config fields; `apps/admin` adds route files under `app/learning/`. `apps/portal` adds nothing (EARS-27). 023 adds the school route, the course header on the same course route and the school, course and module editor screens (`./admin`) over the same package and the same rows.
 
@@ -43,6 +43,8 @@ erDiagram
   learning_facts }o--|| learning_steps : "step_id (nullable)"
   learning_node_status }o--|| learning_courses : ""
   learning_rule_changes ||--o{ learning_facts : "completion-kept"
+  learning_steps ||--o{ learning_video_masters : "step_id (+ part_id for a series part)"
+  learning_video_masters ||--o{ learning_video_handoffs : "master_id"
 ```
 
 - **Structure** (`doctor`, ADR-0016 §8): `learning_schools (id, direction_id, lead_expert_id, project_id, slug U, title, state, version; U (direction_id, lead_expert_id))`; `learning_courses (id, school_id NOT NULL, project_id, slug U, title, state, version)` — `school_id` NOT NULL from the first migration; `learning_modules (id, course_id, position, title, version)`; `learning_lessons (id, module_id NOT NULL, project_id, position, title, description, teaser, state, version)`; `learning_steps (id, lesson_id, position, type, title, duration_min, payload jsonb, partner_organisation_id NULL, companion bool, version)`. `payload` is validated by the type's Zod schema from the catalog; a `video` plays from the 006 provider abstraction exactly as a 014 recording — `learning_steps.provider` (`stream_provider`) + the provider-scoped `embed_ref`, set through the admin step-source endpoint; the API never fetches or stores media bytes — while a `download` file references the 012 media contract — the server-generated object key in `learning_steps.media_ref` (a registered media slot, with `media_content_type` and `media_size_bytes`), uploaded through the admin step-media endpoint and served only as a short-lived signed URL on the doctor's gated step read. 023 adds descriptive columns and its own tables (023 design §2), never the school table or `school_id`.
@@ -64,6 +66,7 @@ erDiagram
 - **Rules** (`admin-only`): `learning_rule_layers (scope_kind: platform | school | course | module | lesson | step, scope_id, values jsonb, applied_preset_id NULL, version)` — one row per scope, `values` a partial map of setting keys validated by `packages/schemas/src/learning/settings.ts`; the platform row holds every key. `learning_presets (id, name U, values jsonb, version)`, seeded by migration with the three presets of EARS-9. `learning_rule_changes (id, scope, before jsonb, after jsonb, earned_progress: keep | require-again, actor, at)` — the record a status reason (EARS-24, `learning_node_status.reason_rule_change_id`) and a `completion-kept` fact point to; the 010 audit row is written in the same transaction.
 - **Facts** (`doctor`, append-only, ADR-0003 §2.7): `learning_facts (id, event_id U, person_id, kind, step_id NULL, item_ref NULL, data jsonb, source: web | app | system, occurred_at, recorded_at)`; kinds `position`, `opened`, `card-viewed`, `case-ended`, `attempt-submitted { testId, attempt, score, answers }`, `test-out-passed { item }`, `manual-mark { item, by }`, `club-attended { module }` (system-written from real attendance only: a 044 `registration_attendance` `present` mark for the club event's day offline, or 006 `presence_beats` covering at least `club.onlinePresenceShare` of the event's duration online; never from a registration), `completion-kept { item, ruleChangeId }`. A `BEFORE UPDATE OR DELETE` trigger raises. Attempts in progress live in `learning_attempts (id, person_id, test_id, question_ids, presented jsonb, started_at)` until submitted.
 - **Projection**: `learning_node_status (person_id, item_kind, item_id, status, since, cause_kind: fact | rule-change, cause_id, reason_rule_change_id NULL, reason_while_locked)` — rebuildable; used to detect transitions (EARS-11, 12) and to carry the reason of EARS-24 (the anchor and how long it holds, §5). `learning_lesson_ratings (person_id, lesson_id PK, stars, at)` and `learning_feedback (id, person_id, step_id, text, at)`.
+- **Video masters and handoffs (EARS-44…49, `admin-only`)** — `learning_video_masters (id, step_id NOT NULL, part_id NULL, object_key U, file_name, content_type, declared_size_bytes, size_bytes NULL, checksum_etag NULL, multipart_upload_id NULL, state: uploading | stored | abandoned, created_by, created_at, stored_at NULL)` and `learning_video_handoffs (id, master_id, kinescope_project_id, state: sending | processing | done | error, kinescope_video_id NULL U, outcome_unknown bool, error_reason NULL, created_at, sent_at NULL, checked_at NULL, finished_at NULL)`; §10 owns their behaviour. The handoff `id` is the Kinescope video title. A step keeps its masters when it is removed: they are the platform's material, not the step's.
 - **Erasure**: facts, ratings, feedback and the projection reference `person_id` and follow the platform's personal-data erasure procedure; the evaluator treats an erased person as having no facts.
 
 ## 3. Settings and resolution (EARS-5…9)
@@ -163,22 +166,25 @@ stateDiagram-v2
 
 ## 7. API
 
-| Method and path                                                                                                                                                                                 | Who                             | Clause          |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------- |
-| `GET /v1/learning/courses/{courseSlug}/path`                                                                                                                                                    | anyone (states per session)     | EARS-13         |
-| `GET /v1/learning/lessons/{lessonId}`                                                                                                                                                           | anyone (no payload)             | EARS-15, 22     |
-| `GET /v1/me/learning/steps/{stepId}`                                                                                                                                                            | doctor, openable step           | EARS-15, 16     |
-| `POST /v1/me/learning/facts`                                                                                                                                                                    | doctor                          | EARS-10         |
-| `POST /v1/me/learning/tests/{testId}/attempts` · `…/{attemptId}/submit`                                                                                                                         | doctor                          | EARS-18, 19, 33 |
-| `POST /v1/me/learning/test-outs/{itemRef}`                                                                                                                                                      | doctor                          | EARS-20         |
-| `PUT /v1/me/learning/lessons/{lessonId}/rating` · `POST /v1/me/learning/steps/{stepId}/feedback`                                                                                                | doctor                          | EARS-23         |
-| `POST /v1/admin/learning/schools` · `…/courses` (takes `schoolId`) · `…/modules` · `…/lessons` · `…/steps`, `PATCH`, `…/publish`, `…/unpublish`                                                 | staff                           | EARS-1, 4, 28   |
-| `PUT /v1/admin/learning/steps/{stepId}/source` (`video`: provider + embed ref) · `…/media` (`download`: multipart file)                                                                         | staff                           | EARS-4, 28      |
-| `PUT /v1/admin/learning/steps/{stepId}/parts/{partId}/source` (series part: provider + embed ref + `durationSec`); the option's expert is picked through the 012 `GET /v1/admin/experts` search | staff                           | EARS-35, 36, 42 |
-| `PATCH /v1/admin/learning/steps/{stepId}` on a series: an option removal refused `409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED` on a published lesson or a part holding a fact                    | staff                           | EARS-35, 42     |
-| `PUT /v1/admin/learning/questions/{questionId}/media` (`image-choice`: multipart image + alt text, after the question's save; checked at publish)                                               | staff                           | EARS-4, 28, 32  |
-| `GET` / `PUT /v1/admin/learning/rules/{scopeKind}/{scopeId}` · `POST …/preview` · `POST …/apply-preset`                                                                                         | staff / `learning_rules_editor` | EARS-29–31      |
-| `GET` / `PUT /v1/admin/learning/presets/{id}`                                                                                                                                                   | `learning_rules_editor`         | EARS-9, 29      |
+| Method and path                                                                                                                                                                                                                                                                                     | Who                                 | Clause          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------- |
+| `GET /v1/learning/courses/{courseSlug}/path`                                                                                                                                                                                                                                                        | anyone (states per session)         | EARS-13         |
+| `GET /v1/learning/lessons/{lessonId}`                                                                                                                                                                                                                                                               | anyone (no payload)                 | EARS-15, 22     |
+| `GET /v1/me/learning/steps/{stepId}` (a `kinescope` source carries its `drmAuthToken`, EARS-50)                                                                                                                                                                                                     | doctor, openable step               | EARS-15, 16, 50 |
+| `POST /v1/me/learning/facts`                                                                                                                                                                                                                                                                        | doctor                              | EARS-10         |
+| `POST /v1/me/learning/tests/{testId}/attempts` · `…/{attemptId}/submit`                                                                                                                                                                                                                             | doctor                              | EARS-18, 19, 33 |
+| `POST /v1/me/learning/test-outs/{itemRef}`                                                                                                                                                                                                                                                          | doctor                              | EARS-20         |
+| `PUT /v1/me/learning/lessons/{lessonId}/rating` · `POST /v1/me/learning/steps/{stepId}/feedback`                                                                                                                                                                                                    | doctor                              | EARS-23         |
+| `POST /v1/admin/learning/schools` · `…/courses` (takes `schoolId`) · `…/modules` · `…/lessons` · `…/steps`, `PATCH`, `…/publish`, `…/unpublish`                                                                                                                                                     | staff                               | EARS-1, 4, 28   |
+| `PUT /v1/admin/learning/steps/{stepId}/source` (`video`: provider + embed ref) · `…/media` (`download`: multipart file)                                                                                                                                                                             | staff                               | EARS-4, 28      |
+| `PUT /v1/admin/learning/steps/{stepId}/parts/{partId}/source` (series part: provider + embed ref + `durationSec`); the option's expert is picked through the 012 `GET /v1/admin/experts` search                                                                                                     | staff                               | EARS-35, 36, 42 |
+| `PATCH /v1/admin/learning/steps/{stepId}` on a series: an option removal refused `409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED` on a published lesson or a part holding a fact                                                                                                                        | staff                               | EARS-35, 42     |
+| `POST /v1/admin/learning/steps/{stepId}/video-uploads` (`{ partId?, fileName, contentType, sizeBytes }` → upload id, part size, presigned part URLs) · `POST /v1/admin/learning/video-uploads/{uploadId}/complete` (`{ parts: [{ partNumber, etag }] }`) · `POST …/video-uploads/{uploadId}/resend` | staff                               | EARS-45, 46, 47 |
+| `POST /v1/integrations/kinescope/webhook?t=<token>`                                                                                                                                                                                                                                                 | Kinescope (URL token)               | EARS-48         |
+| `POST /v1/integrations/kinescope/drm-auth`                                                                                                                                                                                                                                                          | Kinescope (the `drmauthtoken` only) | EARS-51         |
+| `PUT /v1/admin/learning/questions/{questionId}/media` (`image-choice`: multipart image + alt text, after the question's save; checked at publish)                                                                                                                                                   | staff                               | EARS-4, 28, 32  |
+| `GET` / `PUT /v1/admin/learning/rules/{scopeKind}/{scopeId}` · `POST …/preview` · `POST …/apply-preset`                                                                                                                                                                                             | staff / `learning_rules_editor`     | EARS-29–31      |
+| `GET` / `PUT /v1/admin/learning/presets/{id}`                                                                                                                                                                                                                                                       | `learning_rules_editor`             | EARS-9, 29      |
 
 Problems are RFC 7807: `LEARNING_STEP_LOCKED` (403), `LEARNING_ATTEMPT_UNAVAILABLE` (409, `nextAt`), `LEARNING_ANSWER_INVALID` (422, field errors), `LEARNING_SERIES_PART_INVALID` (422, field errors), `LEARNING_SERIES_OPTION_REMOVAL_REFUSED` (409, field error on `payload.options`), `EVENT_ID_RESERVED` (422), `PUBLISH_REQUIREMENTS_NOT_MET` (409, field errors), `PRECONDITION_FAILED` (412). The role `learning_rules_editor` is one more staff role of 047 «Доступы» (049's pattern: TOTP, staff, no implicit hierarchy).
 
@@ -209,7 +215,118 @@ stateDiagram-v2
 
 024 records only the catalog types 025 already registers (`packages/schemas/src/points/fact-types.ts`): `lesson.completed { mode }` ref `lesson` and `module.completed { mode }` ref `module`. «Element done» and «test passed» stay in-process events (`StepCompleted`, `TestPassed`); registering them as point facts is a 025 catalog change, not a 024 one. A failed attempt and a mistake produce no 025 fact (025 EARS-7).
 
-## 10. Delivery slices
+## 10. Lesson video on Kinescope (EARS-44…53, ADR-0017)
+
+ADR-0017 is the decision; this section is its shape in 024. The integration is ADR-0011 channel #13: one typed client, no PD, two ingress routes.
+
+### 10.1 Where the code lives
+
+| Piece                                                                                                      | Home                                                                                                | Why                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KinescopeClient` — the typed client                                                                       | `apps/api/src/integrations/kinescope/`                                                              | ADR-0011 channel #13: the API is the only caller; Zod-validated requests and responses; token and presigned URLs redacted from logs and errors. |
+| The two ingress controllers (`webhook`, `drm-auth`)                                                        | `apps/api/src/integrations/kinescope/`                                                              | They answer Kinescope, not a person: no session, no CSRF, their own checks (EARS-48, 51).                                                       |
+| `VideoUploadService` (presign, complete), `VideoHandoffService` (EARS-47), `VideoReconcileSweep` (EARS-49) | `apps/api/src/learning/video/`                                                                      | They write the learning rows and the step or part source in one transaction with the handoff transition.                                        |
+| The `drmAuthToken` signer                                                                                  | `apps/api/src/integrations/kinescope/`, called by the step read                                     | The signing key never leaves the API (EARS-50).                                                                                                 |
+| The Kinescope branch of the player abstraction                                                             | the shared provider player (`@ds/event-page/recording-player`) that the `video` step already mounts | One player abstraction per ADR-0017 §6 and 006 §3; `packages/learning` reads `onClock` / `onMedia` as for any provider (EARS-52).               |
+| `VideoUpload` admin field                                                                                  | `packages/learning/admin`                                                                           | One owner per capability (ADR-0013 §A1).                                                                                                        |
+
+The masters go to the existing private uploads bucket (`S3_BUCKET_UPLOADS`, ADR-0002 §8) under the prefix `video-masters/`; the StorageModule gains the multipart presign, complete, abort and presigned GET it needs. No bucket is public and no master is published through the CDN.
+
+### 10.2 Upload and handoff
+
+```mermaid
+sequenceDiagram
+  participant B as Admin browser
+  participant A as API
+  participant S as DS S3 (private)
+  participant K as Kinescope
+  B->>A: POST /steps/{stepId}/video-uploads {partId?, fileName, contentType, sizeBytes}
+  A->>A: refuse non-video / oversize; insert master (uploading); create multipart upload
+  A-->>B: uploadId, partSize, presigned part URLs
+  B->>S: PUT parts (direct, never through the API)
+  B->>A: POST /video-uploads/{uploadId}/complete {parts}
+  A->>S: complete multipart; HEAD → size, ETag
+  alt size ≠ declared
+    A-->>B: 422 field error, nothing handed off
+  else
+    A->>A: BEGIN; master stored; insert handoff (sending, id = H); COMMIT
+    A-->>B: 202 {state: sending}
+    A->>K: POST uploader/v2/video  X-Video-URL=presigned GET, X-Parent-ID=project, X-Video-Title=H
+    alt video id returned
+      A->>A: handoff processing, kinescope_video_id
+    else refused (4xx)
+      A->>A: handoff error, reason
+    else unknown outcome (timeout, reset, 5xx)
+      A->>A: outcome_unknown := true (stays sending)
+      Note over A,K: next attempt (inline retry or the sweep) first lists the project by title H
+    end
+  end
+  K-->>A: webhook media.update.status (hint)
+  A->>K: GET video (the truth)
+  A->>A: done → step / part source := kinescope + id (part: durationSec); handoff done
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> uploading: upload started (master)
+  uploading --> sending: complete, size matches (handoff written before POST)
+  uploading --> abandoned: no complete within VIDEO_UPLOAD_ABANDON_HOURS (multipart aborted)
+  sending --> processing: video id returned / adopted by title
+  sending --> sending: unknown outcome → title search → none → POST again (same handoff id)
+  sending --> error: refused / give-up
+  processing --> done: API reports done → source set
+  processing --> error: API reports error / give-up
+  error --> sending: «Отправить заново» (new handoff, same master)
+```
+
+- **The displayed state** (EARS-46) is the master's state while it is `uploading` or `abandoned` (shown as `error`, «Загрузка не завершена», with no resend: the editor uploads again), otherwise the state of its latest handoff. The admin step read carries, per video target, `videoUpload: { uploadId, state, fileName, sizeBytes, uploadedShare?, errorReason? } | null` — the latest upload of `(step_id, part_id)`.
+- **Recorded before it is sent.** The handoff row is committed before the POST. A POST is never repeated for a handoff with `outcome_unknown` until `GET /v1/videos` filtered to the project and the title `H` returned nothing. One match is adopted; several → the earliest `created_at` is adopted and the rest deleted (`DELETE /v1/videos/{id}`, one log line each); the sweep repeats the title search for every handoff not `done`, so a late duplicate is deleted too.
+- **Source swap.** `done` writes, in one transaction with the handoff transition, `learning_steps.provider = 'kinescope'`, `embed_ref = <video id>` for a `video` step, or the part's `{ provider: 'kinescope', embedRef, durationSec }` in the series payload (§2). An earlier source plays until then (EARS-46); the earlier Kinescope video, if any, is left in place.
+- **Hand-typed Kinescope ids are refused** on `PUT …/steps/{stepId}/source` and `…/parts/{partId}/source` (EARS-44): a Kinescope source without a master would break ADR-0017 §2.
+- **Checksum.** `checksum_etag` is the object's ETag as storage reports it after the multipart completion (with the part size, it re-derives from the bytes); a migration to another host re-reads the object by its key and checks it against this value.
+
+### 10.3 Webhook and reconciliation
+
+- The route takes the token as the query parameter `t`, compared in constant time with `KINESCOPE_WEBHOOK_TOKEN`; a mismatch is `404` before the body is read. The proxy and API access logs redact `t`. The body is parsed leniently for one video id; an id with no handoff of this environment is answered `200` and dropped (production receives the account's webhooks for every project, EARS-53).
+- **The sweep** follows the running 012 pattern (`MediaCleanupService.sweep`: an `@nestjs/schedule` cron with a lease on the rows it works, ADR-0002 decision 6); no BullMQ queue runs in `apps/api` today, and the handoff table is itself the durable work list. Every `KINESCOPE_RECONCILE_EVERY_MIN` it takes the handoffs `sending` or `processing`, re-reads them (title search or `GET /v1/videos/{id}`) and applies EARS-47; it moves to `error` a handoff older than `KINESCOPE_HANDOFF_GIVE_UP_HOURS`, and to `abandoned` a master left `uploading` beyond `VIDEO_UPLOAD_ABANDON_HOURS`, aborting its multipart upload.
+
+### 10.4 Viewer check (DRM)
+
+```mermaid
+sequenceDiagram
+  participant D as Doctor's browser
+  participant A as API
+  participant K as Kinescope
+  D->>A: GET /v1/me/learning/steps/{stepId}
+  A->>A: gating (EARS-10, 11, 22); sign drmAuthToken {vid, pid, iat, exp}
+  A-->>D: source {provider: kinescope, embedRef}, drmAuthToken
+  D->>K: Kinescope IFrame player (drm auth token)
+  K->>A: POST /v1/integrations/kinescope/drm-auth {id, ip, type, token, user_agent}
+  A->>A: verify signature (pinned alg), exp, vid == id
+  A-->>K: 200 (plays) or 403 (refused)
+```
+
+- The token is a compact JWT, HS256 with `KINESCOPE_DRM_JWT_KEY`; claims `vid` (Kinescope video id), `pid` (a random playback id generated per read and stored nowhere), `iat`, `exp = iat + KINESCOPE_DRM_TOKEN_TTL_SEC`. No claim names a person. A series step read carries one token per Kinescope part. When a token expires mid-lesson, the client re-reads the step for a fresh one.
+- The endpoint is a pure function of the token and `id`: no DB read, no session, no cache, so it answers well inside Kinescope's 5 s. Any exception answers `403` (strict mode: only `200` plays — ADR-0017 §5 forbids a fail-open path). `ip` and `user_agent` are neither stored nor logged.
+
+### 10.5 Environments and configuration
+
+| Name                                                    | Meaning                                                                                               | Where set                                                                                      |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `KINESCOPE_API_TOKEN`                                   | The one Kinescope API token — the production token (ADR-0017 §7)                                      | every environment; production through the API secret path                                      |
+| `KINESCOPE_PROJECT_ID`                                  | This environment's Kinescope project (`X-Parent-ID`, the scope of every list, adoption and deletion)  | per environment — dev, each stage slot family and production differ                            |
+| `KINESCOPE_WEBHOOK_TOKEN`                               | The webhook URL token                                                                                 | production (the only environment the account webhook reaches)                                  |
+| `KINESCOPE_DRM_JWT_KEY`                                 | The `drmauthtoken` signing key, its own secret                                                        | per environment                                                                                |
+| `KINESCOPE_DRM_TOKEN_TTL_SEC`                           | Token lifetime (default 900)                                                                          | config                                                                                         |
+| `KINESCOPE_ACCOUNT_SETTINGS`                            | `apply` → the API applies the strict DRM callback `PUT /v1/drm/auth` at boot; any other value → never | production only — the env schema refuses `apply` when `SENTRY_ENVIRONMENT` is not `production` |
+| `KINESCOPE_RECONCILE_EVERY_MIN`                         | Sweep period (default 5)                                                                              | config                                                                                         |
+| `KINESCOPE_HANDOFF_GIVE_UP_HOURS`                       | A handoff not finished by then goes to `error` (default 24)                                           | config                                                                                         |
+| `VIDEO_UPLOAD_MAX_BYTES` / `VIDEO_UPLOAD_ABANDON_HOURS` | Upload size ceiling / when an unfinished multipart upload is aborted (default 24)                     | config                                                                                         |
+
+- **Account-wide settings.** The DRM callback is the only account-wide setting channel #13 calls, and only the production API calls it, at boot, idempotently (`strict: true`, the production `drm-auth` URL). The webhook URL is entered once in the Kinescope account for production; no code path sets it. The typed client's account-wide method is reachable only from that boot step, which the env schema makes impossible outside production (EARS-53).
+- **Non-production.** Dev and stage hand over into their own project with the same token, receive no webhook (the account's webhook points at production, which drops their ids) and learn outcomes from the sweep. Their projects carry no DRM protection — Kinescope switches DRM per project (support, 2026-12-08: DRM covers every file of a project) — so their videos play without the production callback, and the step read still issues tokens there, so the client path is the same. The DRM endpoint itself is proven by API e2e against signed tokens (V-24).
+
+## 11. Delivery slices
 
 1. **First course path** (thinnest end-to-end): one school (the minimal row of EARS-1), one course in it and one module, created through the admin API, lessons of `video`, `download` and an exit `test` composed on the admin screen, «Путь (Duolingo)» applied on the course, the doctor's path page with computed states and the step screen for those types, facts, evaluator, 025 emission. Every table, the catalogs, the resolver and the presets land here.
 2. **Rules editor and live changes** — the full editor, the role, the impact preview, D16, status reasons.
@@ -219,10 +336,11 @@ stateDiagram-v2
 6. **Browser journeys and the phone** — CI journeys, 390 px, axe.
 7. **Test question formats** (#4272) — the six question formats of the app prototype on top of slice 1: the catalog, per-format write validation and admin fields, the attempt shapes and the grader, the per-question explanation in the result; the storefront bodies after the owner's Stage-A pick.
 8. **The interactive series** (#4483 discovery) — on top of slice 1: the `interactive-series` catalog type, its payload and part endpoints, the per-part facts and the evaluator rule, the publish items, the `SeriesStep` body with both presentations from the vendored canvas, resume and replay, the `SeriesStepEditor`, the step read for the app. One vertical slice (F-22, `surface: user-facing`): the backend and both UIs ship in one Issue.
+9. **Lesson video on Kinescope** (#4565, ADR-0017) — on top of slices 1 and 8: the `kinescope` enum value (an additive `ALTER TYPE stream_provider ADD VALUE` and its `EMBED_REF_SHAPES` entry), the master and handoff tables, the upload endpoints and the `VideoUpload` admin field, the typed client, the handoff machine, the webhook, the reconciliation, the DRM token and endpoint, the Kinescope branch of the player abstraction, the environment config and the production DRM-callback apply. One vertical slice: the admin upload, the doctor's player and the backend ship in one Issue.
 
-## 11. Dependencies
+## 12. Dependencies
 
 - **017** — doctor shell and the session on `apps/doctor` (slice 1).
 - **025** — `PointsEngine.record(tx, fact)` (the overload that records inside the producer's transaction as a savepoint; publication follows that transaction's commit) and the two fact types, on `main` since #3858 and in the release tags from release-2026.11.10-1 (slice 1).
 - **023** — the school screen, the course header and the structure editor build on slice 1's school, course and module rows; 023 does not block 024.
-- **032** — the organisation registry (slice 3). **006** — the provider player and `{ provider, embedRef }` of every series part (slice 8). **021** — the registration return target (slice 5). **047 / 049** — the staff-role grant in «Доступы» (slice 2). **010** — change audit. **012** — media contract, admin list/form compositions, idempotency and `If-Match`; the expert registry (`experts`, its `photo_ref` slot, `GET /v1/admin/experts`) a series option references (slice 8).
+- **032** — the organisation registry (slice 3). **006** — the provider player and `{ provider, embedRef }` of every series part (slice 8). **021** — the registration return target (slice 5). **047 / 049** — the staff-role grant in «Доступы» (slice 2). **010** — change audit. **ADR-0017 / ADR-0011 channel #13** — Kinescope, its typed client and the two ingress routes (slice 9). **012** — media contract, admin list/form compositions, idempotency and `If-Match`; the expert registry (`experts`, its `photo_ref` slot, `GET /v1/admin/experts`) a series option references (slice 8).

@@ -29,7 +29,7 @@ prior_decisions:
   - "Lead, 2026-11-30 (Issue #4272) — six question formats from the app prototype (choice, multi, statement, order, match, image choice), per question and mixed in one test, a format-less question read as choice; each question right or wrong as a whole, 024 scoring unchanged; per-format validation on write; no correct answer of any format before submission; the explanation shown for every question after submission, the corrective step for wrong ones; the storefront look of the new formats is a Stage-A owner pick"
   - "ADR-0017 — Kinescope hosts lesson video as the provider `kinescope`; the master stays in the DS private bucket; handoff by URL recorded before it is sent; webhooks are a hint re-read through the API; DRM in strict mode with a platform-signed `drmauthtoken` checked by a DS endpoint; the site plays through the 006 player abstraction; one production API token, environments separated by Kinescope project, each configuring its own project's DRM callback, only production configuring the account-wide webhook"
   - "ADR-0011 §2.2 channel #13 — Kinescope egress (one typed client, no PD) and its two ingress routes `/v1/integrations/kinescope/webhook` and `/v1/integrations/kinescope/drm-auth`"
-issues: [4011, 4012, 4013, 4014, 4015, 4016, 4272, 4517]
+issues: [4011, 4012, 4013, 4014, 4015, 4016, 4272, 4517, 4574, 4575]
 lang: ru
 ---
 

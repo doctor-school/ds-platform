@@ -2,14 +2,14 @@ raw_column,decision,target,rule,reason
 @dateChanged,park,,,0 non-empty rows: never filled
 @dateCreated,park,,,0 non-empty rows: never filled
 @who,park,,,0 non-empty rows: never filled
-id,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
-dateCreated,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
-event,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
-streamWidget,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
-streamWidgetType,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
-user,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
-pollOptions,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
+id,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+dateCreated,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+event,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+streamWidget,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+streamWidgetType,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+user,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+pollOptions,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
 delete,park,,,0 non-empty rows: never filled
-visible,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
-@dateCreated_2,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
-@dateChanged_2,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); future room-polls feature
+visible,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+@dateCreated_2,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+@dateChanged_2,park,,,mirror of raw_bubble.streamwidgetanswers (every id matches); room widget answers have no DS feature (006); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)

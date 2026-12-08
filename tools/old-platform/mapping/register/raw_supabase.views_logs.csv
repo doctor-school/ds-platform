@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-id,park,,,Supabase row id; each beat gets a new uuid
-created_at,map,presence_beats.beat_at,timestamptz as is; exact (user; event; instant) duplicates collapse to one beat,
-user_id,map,presence_beats.user_id,person lookup through the person crosswalk old_platform_people.bubble_user_id -> user_id (people domain #4455); pings of a person absent from the crosswalk stay raw,
-event_id,map,presence_beats.event_id,through the event crosswalk (Bubble events.unique id -> events.id; kept in the migration schema for audit); pings with an empty event or one absent from raw_bubble.events stay raw,
+id,park,,,Supabase row id; the beats stay raw (ADR-0016 design §2.19)
+created_at,park,,,old-platform presence beat written by the browser with no server check; never enters presence_beats; kept raw as reconciliation evidence (beats ↔ minutes report); ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
+user_id,park,,,"see created_at: raw only, reconciliation evidence; ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)"
+event_id,park,,,"see created_at: raw only, reconciliation evidence; ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)"

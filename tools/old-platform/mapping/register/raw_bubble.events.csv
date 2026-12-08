@@ -2,11 +2,11 @@ raw_column,decision,target,rule,reason
 accreditationStatus,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
 address,map,events.venue,trimmed text; null when empty (offline events),
 archive,map,events.state,every Bubble event lands origin=legacy (014 §3.1); state in_archive when the archive flag is set and its recording is published; otherwise hidden,
-associations,park,,,co-organising professional society named on 77 events; DS links organisations at project level only (project_organisations); future event-organisation feature
+associations,model-change,event_organisations.organisation_id,"co-organising professional society named on 77 events → the organisation of the professional-association kind from the cleansed association list (high-confidence match only), role = professional association; an unmatched name stays raw (an event holds no free-text partner)","ADR-0016 design §2.3, §2.17; owner 2026-12-08 (#4544 comment 7505310381)"
 chartBackgroundColor,park,,,Bubble poll-chart styling; no DS reader
 chartColorText,park,,,Bubble poll-chart styling; no DS reader
-chat,park,,,id of the Bubble chat object of the broadcast; the DS room chat is not persisted (006); chat messages are decided in the communications domain
-city,map,events.venue,"prefixed to address as 'city, address' when the address does not already name it",
+chat,park,,,id of the Bubble chat object of the broadcast; owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+city,model-change,events.settlement_id,"the event's city name cleaned then matched to settlements (GAR) on a high-confidence match only, unmatched → no link; the name also stays in events.venue as 'city, address' when the address does not already name it","ADR-0016 design §2.15, §2.17; owner 2026-12-08 (#4544 comment 7504965960)"
 comment,park,,,internal admin note filled on 1 event; no DS reader
 congressBlock,park,,,0 non-empty rows: never filled
 count_to,park,,,constant on every row (Bubble list-paging setting); no information
@@ -20,7 +20,7 @@ end_date,map,events.duration_min,fallback for an empty duration: (end_date - sta
 event_open,park,,,closed (invite-only) flag on 7 events; future closed-events feature
 eventColor,park,,,constant on every row (Bubble card colour); no information
 eventOrders,park,,,links to Bubble orders on 4 events; orders are decided in the orders domain (doctors buy nothing)
-eventProgramFiless,park,,,ids of Bubble programme-file objects; the programme PDF itself is program_file; files go through the files domain
+eventProgramFiless,park,,,ids of Bubble programme-file objects not in the 2026-11 export; their home is event_programme_files (ADR-0016 design §2.18) once exported (#4421); the programme PDF itself is program_file
 eventRequests,park,,,0 non-empty rows: never filled
 eventSpecialties,park,,,id-list mirror of main_specialties + other_specialties (titles); the titles are carried
 eventType,park,,,brand-line option on 566 events; the club line is a project fact; no DS reader
@@ -31,7 +31,7 @@ filterMonthInt,park,,,derived from start_date for Bubble list filters
 filterYear,park,,,derived from start_date for Bubble list filters
 format,map,events.participation_format,enum map of the 2 Bubble options: online -> online; offline -> offline,
 logo,park,,,event logo on 2 events; DS events carry no logo (the cover is the project's)
-main_specialties,map,events.specialties,titles -> specialty codes through the dictionaries specialty crosswalk (#4456); main first then other; deduplicated,
+main_specialties,model-change,event_specialties.specialty_id,"titles → one-time value map of the old specialty titles → specialties_minzdrav (high-confidence only; an unmapped title stays raw); main first: the first is_primary = true, position = list order; deduplicated",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
 manager,park,,,staff member responsible for the event (internal accounts); DS has no event-manager role; future event-ownership feature
 members,park,,,invite list of closed events (26 rows); future closed-events feature together with event_open
 nmo_codes,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
@@ -40,15 +40,15 @@ nmo_points,park,,,НМО configuration (codes; points; accreditation) is 007 wav
 nmo_type,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
 nmoDescription,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
 offline_format_types,map,events.kind_id,lookup event_kinds by title (6 Bubble options); a title missing from the dictionary is added to it; empty -> the webinar kind,
-other_specialties,map,events.specialties,appended after main_specialties through the same specialty crosswalk (#4456),
+other_specialties,model-change,event_specialties.specialty_id,"appended after main_specialties through the same value map, is_primary = false, position continues the list order; deduplicated",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
 participantsLimit,park,,,seat limit on 4 events; legacy broadcasts take no registrations and seats_left is a live-sales counter
-partners,map,events.partner_ref,"ids of the Bubble event-partner link object, not partner ids (0 resolve to partners; the object is not in the 2026-11 export): resolves only where partners.events holds the same id (#4458; 406 links of 42 partners), value = that organisation's title, joined in list order; the rest waits on that object's export (#4421)",
+partners,model-change,event_organisations.organisation_id,"ids of the Bubble event-partner link object, not partner ids (0 resolve to partners; the object is not in the 2026-11 export): resolves only where partners.events holds the same id (#4458; 406 links of 42 partners) → one event_organisations row per organisation in list order, role = investor (the migration 0055 precedent for absorbed links); partnership_level_id and the rest wait on that object's export (#4421); an event holds no free-text partner",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
 place_image,map,event_recordings.poster_ref,Bubble CDN file copied to object storage (files domain); poster of the event's recording row; an event without a recording keeps it in raw,
 price,park,,,price on 4 events; doctors buy nothing; the orders domain decides payments
 price_format,park,,,price option (all but 9 events carry the no-price option); doctors buy nothing; closed events are covered by event_open
 program_blocks,park,,,0 non-empty rows: never filled
-program_file,map,events.program_pdf_ref,Bubble CDN file copied to object storage (files domain); key stored,
-project,map,events.school,the project title as the series kicker; empty -> 'Doctor.School'; the event_projects link comes from raw_bubble.projects.events (ids) because titles repeat,
+program_file,model-change,event_programme_files.storage_key,Bubble CDN file copied to object storage (files domain); key stored; position 1,ADR-0016 design §2.18; owner 2026-12-08 (#4544 comment 7505310381)
+project,map,event_directions.direction_id,the old project / series title → a direction through a one-time value map (high-confidence only; an unmatched title adds no link and stays raw); no school text is written — events.school (text NOT NULL) is retired by the events schema change before the event import (ADR-0016 design §5); the event_projects link comes from raw_bubble.projects.events (ids) because titles repeat,ADR-0016 design §5: the events.school text moves to the direction reference (§2.8)
 published?,park,,,0 non-empty rows: never filled
 qr,park,,,0 non-empty rows: never filled
 rated,park,,,rating-collection flag on 3 events; ratings are decided in the speakers domain
@@ -61,10 +61,10 @@ start_date,map,events.starts_at,Bubble export date text -> timestamptz; the expo
 stepWizard,park,,,Bubble admin creation-wizard progress; no DS reader
 streamDateEnd,park,,,planned stream window used by the Bubble presence count; legacy broadcasts have no room or stream window (014 §3.1)
 streamDateStart,park,,,planned stream window used by the Bubble presence count; legacy broadcasts have no room or stream window (014 §3.1)
-streamWidgets,park,,,room widgets (polls; presence checks) of the broadcast; the DS room has no widgets (006); future room-polls feature
+streamWidgets,park,,,room widgets (polls; presence checks) of the broadcast; owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
 suppliers,park,,,0 non-empty rows: never filled
 template,park,,,Bubble admin template flag; no DS reader
-time_blocks,park,,,programme time blocks on 31 events (Bubble time_blocks type); future event-programme schedule feature
+time_blocks,park,,,"programme time blocks on 31 events (Bubble time_blocks type, objects not in the 2026-11 export); their home is the programme model programme_days / programme_sections / programme_talks (ADR-0016 design §2.18) once exported (#4421)"
 timingsCollectedFinished,park,,,Bubble presence-aggregation job flag; no product meaning
 timingsCountFinished,park,,,Bubble presence-aggregation job flag; no product meaning
 title,map,events.title,text as is,

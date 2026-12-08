@@ -1,8 +1,8 @@
 raw_column,decision,target,rule,reason
 id,park,,,no person row references it: webuser.work_places and Bubble users.work_places hold titles not ids
 bubble_id,park,,,0 non-empty rows: the Directual-to-Bubble link was never filled
-title,model-change,user_workplaces.title,one row per title of the person's work_places list in source order (btrim; empty skipped),owner 2026-11-26 В-5 «Перенести всё»: workplaces become a profile field; a per-entry row (not 043's text[]) because each workplace carries its own kind
-type,model-change,user_workplaces.kind,lookup by the workplace title -> a two-member enum of the source kinds; a title held under both kinds -> null,owner 2026-12-01 «ни одной колонки» + В-5: the kind of each workplace is part of the doctor's workplace and is shown/edited with it; dropping it into text[] would lose it
+title,park,,,matching input only: the old workplace dictionary's titles feed the one-time match of users' workplaces onto FRMO (ADR-0016 design §2.1/§2.16); its kind has no DS field — FRMO carries the organisation's own attributes
+type,park,,,matching input only: the old workplace dictionary's titles feed the one-time match of users' workplaces onto FRMO (ADR-0016 design §2.1/§2.16); its kind has no DS field — FRMO carries the organisation's own attributes
 delete,park,,,soft-delete flag; 0 non-empty rows so no entry was ever deleted
 @dateCreated,park,,,technical timestamp of the dictionary entry; no product reader
 @dateChanged,park,,,technical timestamp of the dictionary entry; no product reader

@@ -66,7 +66,16 @@ import {
   IdempotencyService,
 } from "../taxonomy/idempotency.service.js";
 import { TaxonomyError } from "../taxonomy/taxonomy.errors.js";
-import { ApiCreatedResponse, ApiOkResponse } from "@nestjs/swagger";
+import {
+  ApiAcceptedResponse,
+  ApiCreatedResponse,
+  ApiOkResponse,
+} from "@nestjs/swagger";
+import {
+  CompleteLearningVideoUploadRequestSchema,
+  StartLearningVideoUploadRequestSchema,
+} from "@ds/schemas";
+import { VideoUploadService } from "./video/video-upload.service.js";
 import {
   LearningCourseAdminDto,
   LearningCourseCompositionDto,
@@ -81,6 +90,8 @@ import {
   LearningSchoolListDto,
   LearningScopeRulesDto,
   LearningStepAdminDto,
+  LearningVideoUploadDto,
+  StartLearningVideoUploadResponseDto,
 } from "./learning.dto.js";
 import { adminCommand, LearningProblemFilter } from "./learning.errors.js";
 import { AdminAuthorityException } from "../auth/admin-session/admin-authority.problem.js";
@@ -152,7 +163,90 @@ export class LearningAdminController {
     private readonly idempotency: IdempotencyService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(MediaCleanupService) private readonly cleanup: MediaCleanupService,
+    @Inject(VideoUploadService) private readonly videos: VideoUploadService,
   ) {}
+
+  // ── Lesson video on Kinescope (EARS-45, EARS-46; 024-design §10.2) ──────
+
+  /** EARS-45 — start a video step's (or a series part's) master upload: presigned multipart URLs. */
+  @Post("steps/:id/video-uploads")
+  @HttpCode(201)
+  @Authz({ ...WRITE, tests: ["EARS-45"] })
+  @ApiCreatedResponse({ type: StartLearningVideoUploadResponseDto })
+  startVideoUpload(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    const payload = parse(StartLearningVideoUploadRequestSchema, readJson(req));
+    return this.run(
+      req,
+      reply,
+      {
+        method: "POST",
+        route: `${BASE}/steps/:id/video-uploads`,
+        path: `${BASE}/steps/${id}/video-uploads`,
+        payload,
+        versioned: false,
+      },
+      (_v, complete) => this.videos.start(id, payload, actorSub(req), complete),
+    );
+  }
+
+  /** EARS-45 — the browser's parts are in: complete, record size + ETag, hand off (202). */
+  @Post("video-uploads/:id/complete")
+  @HttpCode(202)
+  @Authz({ ...WRITE, tests: ["EARS-45", "EARS-47"] })
+  @ApiAcceptedResponse({ type: LearningVideoUploadDto })
+  completeVideoUpload(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    const payload = parse(
+      CompleteLearningVideoUploadRequestSchema,
+      readJson(req),
+    );
+    return this.run(
+      req,
+      reply,
+      {
+        method: "POST",
+        route: `${BASE}/video-uploads/:id/complete`,
+        path: `${BASE}/video-uploads/${id}/complete`,
+        payload,
+        versioned: false,
+      },
+      (_v, complete) => this.videos.complete(id, payload, complete),
+    );
+  }
+
+  /** EARS-46 — «Отправить заново»: a new handoff of the stored master, only from `error`. */
+  @Post("video-uploads/:id/resend")
+  @HttpCode(202)
+  @Authz({ ...WRITE, tests: ["EARS-46"] })
+  @ApiAcceptedResponse({ type: LearningVideoUploadDto })
+  resendVideoUpload(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    return this.run(
+      req,
+      reply,
+      {
+        method: "POST",
+        route: `${BASE}/video-uploads/:id/resend`,
+        path: `${BASE}/video-uploads/${id}/resend`,
+        payload: {},
+        versioned: false,
+      },
+      (_v, complete) => this.videos.resend(id, complete),
+    );
+  }
 
   // ── Schools and courses (EARS-1) ──────────────────────────────────────────
 

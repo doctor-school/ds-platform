@@ -84,9 +84,19 @@ export interface LearningNoticePort {
   schoolOpened(notices: LearningSchoolOpenedNotice[]): void;
 }
 
+/**
+ * 024 EARS-50 — the host's `drmAuthToken` signer for a Kinescope video id
+ * (apps/api: HS256 with `KINESCOPE_DRM_JWT_KEY`; the key never leaves the
+ * host). `null` when the host has no signing key configured.
+ */
+export interface LearningVideoTokenPort {
+  drmAuthToken(kinescopeVideoId: string): string | null;
+}
+
 export interface LearningServerDeps {
   db: LearningDb;
   media: LearningMediaPort;
+  video: LearningVideoTokenPort;
   /** One audit-attributed transaction (apps/api: `withRequestAuditContext`). */
   transaction<T>(fn: (tx: LearningTx) => Promise<T>): Promise<T>;
   points: LearningPointsPort;

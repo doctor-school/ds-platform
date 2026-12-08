@@ -6,6 +6,7 @@ import {
   RecordingExpectedBySchema,
   refineEmbedRefForProvider,
   StreamProviderSchema,
+  TypedStreamProviderSchema,
 } from "../events/events.schema.js";
 import { EventParticipationFormatSchema } from "../events/participation.schema.js";
 import {
@@ -81,7 +82,7 @@ export const DurationSecSchema = z.coerce
 export const AttachRecordingRequestSchema = z
   .object({
     kind: RecordingKindSchema,
-    provider: StreamProviderSchema,
+    provider: TypedStreamProviderSchema,
     embedRef: EmbedRefSchema,
     posterRef: PosterRefSchema.nullish(),
     durationSec: DurationSecSchema.nullish(),
@@ -147,7 +148,10 @@ export const LegacyBroadcastCreateBodySchema = z
       .positive()
       .max(24 * 60),
     description: z.string().trim().max(20_000).default(""),
-    specialties: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+    specialties: z
+      .array(z.string().trim().min(1).max(100))
+      .max(100)
+      .default([]),
     /** The recording the эфир exists to carry — created `draft` (EARS-24). */
     recording: AttachRecordingRequestSchema,
     /** 012 EARS-26 — every admin write seam requires the event's one kind. */
@@ -171,7 +175,7 @@ export type LegacyBroadcastCreateBody = z.infer<
  */
 export const UpdateRecordingRequestSchema = z
   .object({
-    provider: StreamProviderSchema.optional(),
+    provider: TypedStreamProviderSchema.optional(),
     embedRef: EmbedRefSchema.optional(),
     posterRef: PosterRefSchema.nullish(),
     durationSec: DurationSecSchema.nullish(),

@@ -27,6 +27,7 @@ describe("006 EARS-2 embed provider resolution — explicit enum, never URL-snif
       vk: "-9944999_456239622_5ee41bc00ebc765a",
       cdnvideo:
         "https://playercdn.cdnvideo.ru/aloha/players/auto_player1.html?clid=kcta544ubo&plid=c263cdf6-253e-400b-a008-d1775d3ee190",
+      kinescope: "5b2f8a3c-1d4e-4f60-9a7b-8c9d0e1f2a3b",
     };
     for (const provider of STREAM_PROVIDERS) {
       const config: StreamConfig = { provider, embedRef: cases[provider] };

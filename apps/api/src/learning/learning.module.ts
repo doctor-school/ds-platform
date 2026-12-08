@@ -5,11 +5,7 @@ import {
   type OnApplicationBootstrap,
   type OnModuleInit,
 } from "@nestjs/common";
-import {
-  type DrizzleHandle,
-  learningQuestions,
-  learningSteps,
-} from "@ds/db";
+import { type DrizzleHandle, learningQuestions, learningSteps } from "@ds/db";
 import {
   LearningAdminService,
   LearningDoctorService,
@@ -34,6 +30,21 @@ import { LearningProblemFilter } from "./learning.errors.js";
 import { LearningMeController } from "./learning.me.controller.js";
 import { learningNoticeSender } from "./learning.notices.js";
 import { LearningPublicController } from "./learning.public.controller.js";
+import { KinescopeIngressController } from "../integrations/kinescope/kinescope-ingress.controller.js";
+import { KinescopeModule } from "../integrations/kinescope/kinescope.module.js";
+import { signDrmToken } from "../integrations/kinescope/drm-token.js";
+import {
+  KINESCOPE_CONFIG,
+  type KinescopeConfig,
+} from "../integrations/kinescope/kinescope.types.js";
+import {
+  KINESCOPE_DRM_AUTH_PATH,
+  KINESCOPE_WEBHOOK_PATH,
+} from "../integrations/kinescope/kinescope-ingress.controller.js";
+import { tolerateUnparsableJson } from "../materials/vk/vk-callback-body.js";
+import { VideoHandoffService } from "./video/video-handoff.service.js";
+import { VideoReconcileSweep } from "./video/video-reconcile.sweep.js";
+import { VideoUploadService } from "./video/video-upload.service.js";
 
 /** The `@ds/learning/server` seams wired once per process (024-design §1). */
 export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
@@ -48,27 +59,46 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
  * filter and media pipeline.
  */
 @Module({
-  imports: [TaxonomyModule, PointsModule, MailerModule],
+  imports: [TaxonomyModule, PointsModule, MailerModule, KinescopeModule],
   controllers: [
     LearningAdminController,
     LearningPublicController,
     LearningMeController,
+    KinescopeIngressController,
   ],
   providers: [
     LearningProblemFilter,
     {
       provide: LEARNING_DEPS,
-      inject: [DRIZZLE_DB, PointsEngine, OBJECT_STORAGE, MAILER],
+      inject: [
+        DRIZZLE_DB,
+        PointsEngine,
+        OBJECT_STORAGE,
+        MAILER,
+        KINESCOPE_CONFIG,
+      ],
       useFactory: (
         db: DrizzleHandle["db"],
         points: PointsEngine,
         storage: ObjectStorage,
         mailer: Mailer,
+        kinescope: KinescopeConfig | null,
       ): LearningServerDeps => ({
         db,
         transaction: (fn) => withRequestAuditContext(db, fn),
         points: { record: (tx, fact) => points.record(tx, fact) },
         media: { signedUrl: (key) => storage.urlFor(key) },
+        // EARS-50 — the signing key never leaves the API.
+        video: {
+          drmAuthToken: (videoId) =>
+            kinescope?.drmJwtKey
+              ? signDrmToken(
+                  kinescope.drmJwtKey,
+                  videoId,
+                  kinescope.drmTokenTtlSec,
+                )
+              : null,
+        },
         events: new LearningEventBus(),
         notices: learningNoticeSender(
           db,
@@ -87,6 +117,9 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
       inject: [LEARNING_DEPS],
       useFactory: (deps: LearningServerDeps) => new LearningDoctorService(deps),
     },
+    VideoHandoffService,
+    VideoUploadService,
+    VideoReconcileSweep,
   ],
   exports: [LearningDoctorService],
 })
@@ -100,6 +133,10 @@ export class LearningModule implements OnModuleInit, OnApplicationBootstrap {
 
   /** `learning_steps.media_ref` is a 012 media slot: both sweeps must see it before any cron runs (#3572). */
   onModuleInit(): void {
+    // EARS-48 / EARS-51 — an unparsable body reaches the Kinescope routes,
+    // which answer 401 / 403 themselves instead of Fastify's 400.
+    tolerateUnparsableJson(KINESCOPE_WEBHOOK_PATH);
+    tolerateUnparsableJson(KINESCOPE_DRM_AUTH_PATH);
     this.slots.register(learningSteps.mediaRef);
     // 024 EARS-32 — an `image-choice` question's image.
     this.slots.register(learningQuestions.mediaRef);

@@ -306,9 +306,29 @@ export const STREAM_PROVIDERS = [
   "youtube",
   "vk",
   "cdnvideo",
+  "kinescope",
 ] as const;
 export const StreamProviderSchema = z.enum(STREAM_PROVIDERS);
 export type StreamProvider = z.infer<typeof StreamProviderSchema>;
+
+/**
+ * The providers a person may TYPE as a source (024 EARS-44, ADR-0017 §2).
+ * `kinescope` is a read-only member of the enum: a Kinescope source is written
+ * only by a video handoff that Kinescope reported `done`, so every Kinescope
+ * source has its master in DS storage. Every hand-typed source write — the 006
+ * stream config, the 014 recordings, the 024 step and series-part source — reads
+ * this set, so a typed `kinescope` is an enum refusal on `provider`.
+ */
+export const TYPED_STREAM_PROVIDERS = STREAM_PROVIDERS.filter(
+  (p): p is Exclude<StreamProvider, "kinescope"> => p !== "kinescope",
+);
+export const TypedStreamProviderSchema = z.enum(
+  TYPED_STREAM_PROVIDERS as [
+    Exclude<StreamProvider, "kinescope">,
+    ...Exclude<StreamProvider, "kinescope">[],
+  ],
+);
+export type TypedStreamProvider = z.infer<typeof TypedStreamProviderSchema>;
 
 /**
  * Which provider embeds talk to the parent page at all (006 design §3.1) — and
@@ -325,6 +345,7 @@ export const STREAM_PROVIDER_HAS_PARENT_API: Record<StreamProvider, boolean> = {
   rutube: true,
   vk: true,
   cdnvideo: false,
+  kinescope: true,
 };
 
 /** The providers whose embed reports a playback clock, in enum order. */
@@ -404,6 +425,9 @@ export const EMBED_REF_SHAPES = {
   vk: /^-?\d+_\d+(_[0-9a-f]{16,})?$/,
   cdnvideo:
     /^https:\/\/playercdn\.cdnvideo\.ru\/aloha\/players\/[A-Za-z0-9_.\-/]+\.html(\?[A-Za-z0-9_.\-/=&%]*)?$/,
+  // The Kinescope API's video id (a UUID) — written only by a done handoff
+  // (024 EARS-44, EARS-47), never typed.
+  kinescope: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
 } as const satisfies Record<StreamProvider, RegExp>;
 
 /**
@@ -428,7 +452,7 @@ export const EMBED_REF_SHAPES = {
 // RU copy.
 export const ConfigureStreamRequestSchema = z
   .object({
-    provider: StreamProviderSchema,
+    provider: TypedStreamProviderSchema,
     embedRef: EmbedRefSchema,
   })
   .superRefine((value, ctx) => {

@@ -166,6 +166,92 @@ export const ApiEnvSchema = z.looseObject({
       })
       .optional(),
   ),
+  // 024 §10.5 (ADR-0017, ADR-0011 channel #13) — lesson video on Kinescope.
+  // One API token (the production token) in every environment; the
+  // environments are separated by `KINESCOPE_PROJECT_ID` (EARS-53). With the
+  // token or the project unset the integration is off: an upload start answers
+  // 503, the sweep and the boot apply do nothing, the ingress routes refuse.
+  // None of these values is ever logged, returned or stored.
+  KINESCOPE_API_TOKEN: blankIsUnset(
+    z
+      .string()
+      .regex(/^[A-Za-z0-9+/=_.-]{8,256}$/, {
+        message: "KINESCOPE_API_TOKEN must be a Kinescope API token",
+      })
+      .optional(),
+  ),
+  KINESCOPE_PROJECT_ID: blankIsUnset(z.uuid().optional()),
+  KINESCOPE_WEBHOOK_LOGIN: blankIsUnset(
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_.-]{1,64}$/)
+      .optional(),
+  ),
+  KINESCOPE_WEBHOOK_PASSWORD: blankIsUnset(
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_.-]{16,128}$/)
+      .optional(),
+  ),
+  KINESCOPE_DRM_CALLBACK_URL: blankIsUnset(
+    z
+      .url({ protocol: /^https$/ })
+      .refine((u) => u.endsWith("/v1/integrations/kinescope/drm-auth"), {
+        message:
+          "KINESCOPE_DRM_CALLBACK_URL must be this API's /v1/integrations/kinescope/drm-auth",
+      })
+      .optional(),
+  ),
+  KINESCOPE_DRM_AUTH_LOGIN: blankIsUnset(
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_.-]{1,64}$/)
+      .optional(),
+  ),
+  KINESCOPE_DRM_AUTH_PASSWORD: blankIsUnset(
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_.-]{16,128}$/)
+      .optional(),
+  ),
+  KINESCOPE_DRM_JWT_KEY: blankIsUnset(
+    z
+      .string()
+      .regex(/^[0-9a-f]{64}$/, {
+        message: "KINESCOPE_DRM_JWT_KEY must be 32 bytes of hex",
+      })
+      .optional(),
+  ),
+  KINESCOPE_DRM_TOKEN_TTL_SEC: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(86_400)
+    .default(900),
+  KINESCOPE_ACCOUNT_SETTINGS: blankIsUnset(z.string().optional()),
+  KINESCOPE_RECONCILE_EVERY_MIN: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(60)
+    .default(5),
+  KINESCOPE_HANDOFF_GIVE_UP_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 14)
+    .default(24),
+  VIDEO_UPLOAD_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(8 * 1024 * 1024 * 1024),
+  VIDEO_UPLOAD_ABANDON_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 14)
+    .default(24),
   // 048 slice 2 (ADR-0011 §2.2 channel #10, EARS-24, EARS-36) — the Telegram
   // connector's one server-side secret. Optional at boot: with the bot token
   // unset the connector is off (no update poller runs and nothing calls the
@@ -567,5 +653,27 @@ const ApiEnvBootSchema = ApiEnvSchema.superRefine((env, ctx) => {
 });
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
-  return ApiEnvBootSchema.parse(source);
+  const env = ApiEnvBootSchema.parse(source);
+  assertKinescopeAccountSettingsAllowed(source);
+  return env;
+}
+
+/**
+ * 024 EARS-53 — `KINESCOPE_ACCOUNT_SETTINGS=apply` (the account-wide webhook)
+ * boots only where the environment is EXPLICITLY `production`: read from the
+ * raw source, because the schema's `production` default of
+ * `SENTRY_ENVIRONMENT` must not count — an unset marker refuses too.
+ */
+export function assertKinescopeAccountSettingsAllowed(
+  source: NodeJS.ProcessEnv,
+): void {
+  if (source.KINESCOPE_ACCOUNT_SETTINGS?.trim() !== "apply") return;
+  const declared = source.SENTRY_ENVIRONMENT?.trim();
+  if (declared !== "production") {
+    throw new Error(
+      `KINESCOPE_ACCOUNT_SETTINGS=apply is production-only; refusing to boot with SENTRY_ENVIRONMENT=${
+        declared === undefined || declared === "" ? "<unset>" : `"${declared}"`
+      }`,
+    );
+  }
 }

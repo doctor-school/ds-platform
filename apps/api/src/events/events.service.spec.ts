@@ -124,6 +124,27 @@ class RecordingStorage implements ObjectStorage {
   probe(): Promise<StorageProbeResult> {
     return Promise.resolve({ ok: true });
   }
+
+  // The 024 multipart video upload is not part of an event write.
+  createMultipartUpload(): Promise<string> {
+    return Promise.reject(new Error("not used by events"));
+  }
+
+  presignUploadPart(): Promise<string> {
+    return Promise.reject(new Error("not used by events"));
+  }
+
+  completeMultipartUpload(): Promise<void> {
+    return Promise.reject(new Error("not used by events"));
+  }
+
+  abortMultipartUpload(): Promise<void> {
+    return Promise.reject(new Error("not used by events"));
+  }
+
+  head(): Promise<null> {
+    return Promise.resolve(null);
+  }
 }
 
 /** A repo stub whose `updateEvent` records the commit point and echoes the patch. */

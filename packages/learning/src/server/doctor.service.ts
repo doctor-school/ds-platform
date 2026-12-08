@@ -33,7 +33,16 @@ import {
   expertDisplayName,
   type LearningSeriesPartStored,
 } from "@ds/schemas";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { LearningStepModel } from "../model.js";
 import {
   clampReportedPosition,
@@ -589,6 +598,13 @@ export class LearningDoctorService {
     };
   }
 
+  /** EARS-50 — a fresh viewer token per read for a Kinescope source only. */
+  private drmToken(provider: string, embedRef: string): string | null {
+    return provider === "kinescope"
+      ? this.deps.video.drmAuthToken(embedRef)
+      : null;
+  }
+
   private async body(
     row: LearningStepRow,
     e: Evaluated,
@@ -606,6 +622,7 @@ export class LearningDoctorService {
         durationSec: duration,
         watchedPercent: Math.min(100, watchedPercent(step, e.evaluator)),
         positionSec: Math.min(e.evaluator.facts.maxPosition(step.id), duration),
+        drmAuthToken: this.drmToken(row.provider, row.embedRef),
       };
     }
     if (step.type === "interactive-series") return this.seriesBody(step, e);
@@ -687,6 +704,7 @@ export class LearningDoctorService {
           100,
           seriesPartWatchedPercent(step, part, e.evaluator),
         ),
+        drmAuthToken: this.drmToken(raw.provider, raw.embedRef),
       };
     };
     const ids = [...new Set(payload.options.map((o) => o.expertId))];
@@ -731,7 +749,10 @@ export class LearningDoctorService {
     return {
       type: "interactive-series",
       intro: partRead(payload.intro),
-      choice: { heading: payload.choice.heading, prompt: payload.choice.prompt },
+      choice: {
+        heading: payload.choice.heading,
+        prompt: payload.choice.prompt,
+      },
       options,
       firstChosenPartId: facts.firstChosen(step.id),
       done: this.stateOf(e, step.id).status === "done",
@@ -771,15 +792,31 @@ export class LearningDoctorService {
       // EARS-37 — a series fact names its part; no other type's fact does.
       const series = owner.step.type === "interactive-series";
       const partId =
-        "partId" in fact.data ? (fact.data.partId as string | undefined) : undefined;
+        "partId" in fact.data
+          ? (fact.data.partId as string | undefined)
+          : undefined;
       if (!series && partId !== undefined)
-        throw new LearningServerError("VALIDATION_FAILED", "this step has no parts", [
-          { path: "data.partId", message: "only a series step's progress names a part" },
-        ]);
+        throw new LearningServerError(
+          "VALIDATION_FAILED",
+          "this step has no parts",
+          [
+            {
+              path: "data.partId",
+              message: "only a series step's progress names a part",
+            },
+          ],
+        );
       if (series && partId === undefined)
-        throw new LearningServerError("VALIDATION_FAILED", "name the series part", [
-          { path: "data.partId", message: "a series position names its part" },
-        ]);
+        throw new LearningServerError(
+          "VALIDATION_FAILED",
+          "name the series part",
+          [
+            {
+              path: "data.partId",
+              message: "a series position names its part",
+            },
+          ],
+        );
       await lockPersonCourse(tx, personId, owner.course.id);
       const before = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(before, fact.stepId).status === "locked") throw locked();
@@ -794,7 +831,9 @@ export class LearningDoctorService {
           !seriesAt.intro &&
           !before.evaluator.facts.chosen(fact.stepId, partId!)
         )
-          throw partInvalid("choose the branch before reporting a position on it");
+          throw partInvalid(
+            "choose the branch before reporting a position on it",
+          );
       }
       // The server's clock is the fact's time; the client's is informational.
       const occurredAt = this.now();
@@ -826,14 +865,20 @@ export class LearningDoctorService {
         // It only shortens the target (videoTargetSec), never under half the
         // typed length; the clamp below still uses the typed length, and the
         // read caps the counted position at the target.
-        const mediaSec = mediaLengthAtEnd(fact.data.positionSec, fact.data.mediaDurationSec);
+        const mediaSec = mediaLengthAtEnd(
+          fact.data.positionSec,
+          fact.data.mediaDurationSec,
+        );
         if (mediaSec !== undefined) data["mediaDurationSec"] = mediaSec;
         data["positionSec"] = clampReportedPosition({
           reportedSec: fact.data.positionSec,
           durationSec: seriesAt
             ? seriesAt.part.durationSec
             : videoDurationSec(step),
-          previousMaxSec: before.evaluator.facts.maxPosition(fact.stepId, partId),
+          previousMaxSec: before.evaluator.facts.maxPosition(
+            fact.stepId,
+            partId,
+          ),
           sinceFirstSec: first
             ? (occurredAt.getTime() - first.at.getTime()) / 1000
             : null,
@@ -1168,7 +1213,10 @@ export class LearningDoctorService {
         // EARS-34 — the result row shows an image-choice question's image.
         const image =
           p.format === "image-choice" && q?.mediaRef
-            ? { url: await this.deps.media.signedUrl(q.mediaRef), alt: q.mediaAlt ?? "" }
+            ? {
+                url: await this.deps.media.signedUrl(q.mediaRef),
+                alt: q.mediaAlt ?? "",
+              }
             : null;
         graded.push({
           questionId: p.questionId,

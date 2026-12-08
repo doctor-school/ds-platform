@@ -3748,6 +3748,13 @@ describe("#4172 golden volume covers the schema", () => {
       "023 EARS-23 rating; nothing reads it yet — seed with its first read",
     learning_feedback:
       "023 EARS-23 feedback; nothing reads it yet — seed with its first read",
+    // 024 §10 (#4574) — in-flight integration records written only by a real
+    // upload: a seeded handoff would name a Kinescope video that does not exist
+    // in the slot's project, and the sweep would title-search and fail it.
+    learning_video_masters:
+      "024 EARS-45 master: written only by a real browser upload into the private bucket; a seeded row has no object behind its key",
+    learning_video_handoffs:
+      "024 EARS-47 handoff: in-flight Kinescope integration state; a seeded row would point at no video of the slot's project and the sweep would error it",
   };
 
   const tables: PgTable[] = (Object.values(schema) as unknown[]).filter(

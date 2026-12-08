@@ -3,6 +3,7 @@ import {
   EmbedRefSchema,
   refineEmbedRefForProvider,
   StreamProviderSchema,
+  TypedStreamProviderSchema,
 } from "../events/events.schema.js";
 import {
   LearningElementTypeSchema,
@@ -10,6 +11,7 @@ import {
   LearningScopeKindSchema,
   LearningSettingValuesSchema,
 } from "./settings.js";
+import { LearningVideoUploadSchema } from "./video.js";
 
 // 024 EARS-1, EARS-2, EARS-4, EARS-28, EARS-29 — the structure model's admin
 // contracts (024-design §2, §7). Every write is JSON, idempotent and — except a
@@ -45,7 +47,9 @@ export type LearningState = z.infer<typeof LearningStateSchema>;
 /** `PUT /v1/admin/learning/steps/{stepId}/source` — a video step's provider-scoped source. */
 export const SetLearningStepSourceRequestSchema = z
   .strictObject({
-    provider: StreamProviderSchema,
+    // EARS-44: a typed `kinescope` is refused on `provider` — only a done
+    // handoff writes a Kinescope source.
+    provider: TypedStreamProviderSchema,
     embedRef: EmbedRefSchema,
   })
   .superRefine((value, ctx) => {
@@ -231,7 +235,9 @@ export const LearningQuestionImageAltSchema = z.string().trim().min(1).max(500);
 
 /** A lesson test step's kind: the entry test or the exit test (EARS-8, EARS-18). */
 export const LearningLessonTestKindSchema = z.enum(["entry", "exit"]);
-export type LearningLessonTestKind = z.infer<typeof LearningLessonTestKindSchema>;
+export type LearningLessonTestKind = z.infer<
+  typeof LearningLessonTestKindSchema
+>;
 
 /** `test` — a lesson's entry or exit test (the test-out test is attached to the item it reaches). */
 export const LearningTestPayloadSchema = z.strictObject({
@@ -318,7 +324,7 @@ export type LearningSeriesPayloadStored = z.infer<
  */
 export const SetLearningSeriesPartSourceRequestSchema = z
   .strictObject({
-    provider: StreamProviderSchema,
+    provider: TypedStreamProviderSchema,
     embedRef: EmbedRefSchema,
     durationSec: z.number().int().min(1).max(86_400),
   })
@@ -577,7 +583,6 @@ export type ReorderLearningStepsRequest = z.infer<
   typeof ReorderLearningStepsRequestSchema
 >;
 
-
 /**
  * EARS-31, owner D16 — what a rule change on a published course does to a
  * doctor's earned completion: «keep» (the default) stores a `completion-kept`
@@ -791,6 +796,10 @@ export const LearningStepAdminSchema = z.strictObject({
    * fact on (their options cannot be removed, EARS-35); null for any other type.
    */
   playedPartIds: z.array(z.uuid()).nullable(),
+  /** EARS-46 — the latest video upload of a `video` step; null = none (or another type). */
+  videoUpload: LearningVideoUploadSchema.nullable(),
+  /** EARS-46 — the latest video upload of each series part that has one; null for any other type. */
+  partVideoUploads: z.record(z.uuid(), LearningVideoUploadSchema).nullable(),
   version: z.number().int(),
 });
 export type LearningStepAdmin = z.infer<typeof LearningStepAdminSchema>;

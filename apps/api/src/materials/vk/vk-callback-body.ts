@@ -13,9 +13,22 @@ export const VK_CALLBACK_PATH = "/v1/integrations/vk/callback";
 /** The parsed body of a Callback request whose JSON did not parse. */
 export const VK_CALLBACK_UNPARSABLE = Symbol("VK_CALLBACK_UNPARSABLE");
 
+/**
+ * The ingress paths whose unparsable body reaches the route as
+ * {@link VK_CALLBACK_UNPARSABLE}, so the route answers with its own refusal:
+ * the VK Callback (`401`) and the Kinescope webhook (`401`) and DRM check
+ * (`403`, 024 EARS-48, EARS-51), each refusing before any work.
+ */
+const TOLERANT_PATHS = new Set<string>([VK_CALLBACK_PATH]);
+
+/** Register another ingress path for the tolerant parse (an integration module, at init). */
+export function tolerateUnparsableJson(path: string): void {
+  TOLERANT_PATHS.add(path);
+}
+
 function isCallback(req: FastifyRequest): boolean {
   const path = req.url.split("?", 1)[0];
-  return path === VK_CALLBACK_PATH;
+  return path !== undefined && TOLERANT_PATHS.has(path);
 }
 
 /** Install the Callback-tolerant JSON parser on the app's Fastify instance. */

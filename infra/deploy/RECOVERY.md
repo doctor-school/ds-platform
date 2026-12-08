@@ -181,14 +181,13 @@ ds-data-prod-pgbackrest-1`, which Alloy ships to Loki) and to
 young_delete_markers=0 young_overwrites=0 min_remaining_days=` ≥ 20 (a run leaves
   ≥ 25; under 20 means it has not run for 5 days).
 
-- **User uploads have no offsite copy yet (#4263).** `ds-prod-uploads` lives in one
-  Timeweb bucket without versioning or a lock. Its offsite copy is planned in BBM's
-  offsite engine on a BBM host (BBMP-272): BBM moves the `ds-uploads` entry of its
-  `hostio.py` off `host: "data-prod"` to a BBM host before `deliver=True`. It reads
-  the bucket with the read-only key that exists since 2026-12-03 (README → «The
-  read-only uploads S3 user for BBM's offsite copy»); until BBM delivers it, a lost
-  or overwritten upload cannot be restored.
-  The restore procedure is §3.7; a sample restore closes this gap.
+- **User uploads: one nightly offsite copy, one crypt custodian (#4263).**
+  `ds-prod-uploads` lives in one Timeweb bucket without versioning or a lock; its
+  offsite copy is BBM's nightly encrypted copy at IDrive e2 and Onidel, each locked
+  30 days (§3.7). An upload made since the last nightly run is not in it yet, and the
+  copy is readable only with the crypt password and salt, whose recovery copy is the
+  owner's KeePass alone (bus factor 1, #3953); their transfer into KeePass and its
+  verification are pending on the owner.
 - **Restore proof runs on the source host.** The automated drill (§3) restores a
   throw-away copy on ds-data-prod itself; a restore onto a different host is the
   fresh-host drill above.
@@ -838,44 +837,102 @@ material covers and images, learning media and Telegram link previews. The datab
 holds only their object keys (e.g. `programPdfRef` of an event, the materials' and
 learning media's object references). The bucket is not in pgBackRest and not in the
 recovery bundle; its versioning is off, so a deleted or overwritten object has no
-previous version in it.
+previous version in it; the offsite copy below holds them.
 
-**Where the copies will live.** Once delivered, BBM's offsite engine
-(`sidorovanthon/bbm` `infra/backup-offsite`, service `ds-uploads`), running on a BBM
-host and never on a DS box, copies the bucket into BBM's `bbm-ds-uploads` buckets at
-IDrive e2 (Object Lock `GOVERNANCE`, 30 days) and at Onidel (Object Lock
-`COMPLIANCE`, 30 days). Its `hostio.py` still registers `ds-uploads` on
-`host: "data-prod"`; moving that entry to a BBM host before `deliver=True` is part
-of BBM's half (BBMP-272, #4263). It reads the bucket with the read-only key
-of README → «The read-only uploads S3 user for BBM's offsite copy». The copy format
-(the tool and its encryption) is BBM's choice and BBM's runbook is its reference; the
-copy is live only once BBM delivers it (§1.4).
+**The offsite copy.** BBM's offsite engine (`sidorovanthon/bbm`
+`infra/backup-offsite`, `bbm-offsite ds-uploads`) runs on the BBM host
+`hermes-prod-tw`, never on a DS box. Nightly at 22:50 UTC it makes an incremental
+`rclone copy` of `ds-prod-uploads` into an rclone crypt remote over
+`bbm-ds-uploads/uploads` at two targets: IDrive e2 SG2 (bucket `bbm-ds-uploads`,
+`s3.ap-southeast-2.idrivee2.com`, Object Lock `GOVERNANCE`, 30 days) and Onidel
+Sydney (bucket `bbm-ds-uploads` in the Object Storage service `bbm-sydney`,
+`s3.ap-southeast-2.onidel.cloud`, Object Lock
+`COMPLIANCE`, 30 days). BBM's `lock-refresh.py` on the same host extends the locks
+daily. The engine reads the bucket with the DS read-only key `bbm-offsite-ds-uploads-read`
+(README → «The read-only uploads S3 user for BBM's offsite copy»). On the 1st of
+each month at 01:50 UTC its restore-test compares every object older than 26 hours
+in each target separately with the source, byte for byte (`rclone check --download`).
+A failed copy or restore-test alerts in BBM's Mattermost group `backup-offsite`,
+label `service="ds-uploads"`; the alert and its fix belong to the BBM repo. An upload
+made after the last nightly run is not in the copy yet.
 
-**Getting the files out of the copy** is BBM's procedure: `sidorovanthon/bbm`
-`infra/backup-offsite/README.md`, restore of service `ds-uploads`, into a local
-directory on the operator's machine. Its result is the bucket's objects with their
-original keys.
+Proof of 2026-12-08: the first run copied to both targets, and a full sample restore
+from **each target alone** gave 49 objects / 11,781,941 bytes each, equal to the
+source, with 0 differences in `rclone check --download` against it.
 
-**Putting them back (the DS part).**
+**Custody of the crypt password.** The crypt password and its salt (`CRYPT_PASSWORD`,
+`CRYPT_PASSWORD2`) were generated on the BBM host, where the engine keeps them
+(root, 0600). The recovery copy is the owner's KeePass entry
+`rclone-crypt — BBM ds-uploads`: Password = `CRYPT_PASSWORD`, field `password2` =
+`CRYPT_PASSWORD2`. Their transfer into KeePass and its verification are pending on
+the owner (#4263). IDrive and Onidel hold ciphertext only, so without both values
+the copy cannot be read. They are not in the recovery bundle, DS never holds them,
+and during a restore they are typed at the prompts, never written into a file, an
+Issue or a command line; the bus factor
+is 1, as for the bundle (#3953).
+
+**Putting the files back.**
 
 1. **Target bucket.** The existing `ds-prod-uploads` when it survived (an accidental
    delete or overwrite); on host or account loss a new bucket from Terraform
    (`twc_s3_bucket.uploads`, README → «Wave-1 apply order» step 1), whose
    `terraform output -raw uploads_bucket_full_name` / `uploads_s3_hostname` /
    `uploads_s3_access_key` / `uploads_s3_secret_key` are the new `S3_*` values.
-2. **Upload with the keys unchanged.** Every object goes back under exactly the key it
+2. **Copy with the keys unchanged.** Every object goes back under exactly the key it
    had: the database holds these keys and the api resolves an upload by them, so a
    changed prefix, a stripped directory or a renamed file is an upload the app can no
-   longer find. With the bucket's own key from step 1, for example
-   `aws s3 sync <restored dir> s3://<bucket full name> --endpoint-url https://<uploads_s3_hostname>`,
-   where the paths under `<restored dir>` are exactly the object keys; then compare
-   the object count with the copy's.
+   longer find. `rclone copy` from the crypt remote keeps the keys. On any Linux box
+   with rclone ≥ 1.61, with a read key for `bbm-ds-uploads` at one target (BBM issues
+   it), the two crypt values from KeePass and the bucket's own key from step 1, all
+   typed at the prompts and never on the command line:
+
+   ```bash
+   # Source: one target. IDrive below; Onidel: PROVIDER=Ceph and
+   # ENDPOINT=https://s3.ap-southeast-2.onidel.cloud, everything else the same.
+   export RCLONE_CONFIG_OFF_TYPE=s3 RCLONE_CONFIG_OFF_PROVIDER=IDrive
+   export RCLONE_CONFIG_OFF_ENDPOINT=https://s3.ap-southeast-2.idrivee2.com
+   read -rsp 'access key: ' RCLONE_CONFIG_OFF_ACCESS_KEY_ID; echo
+   read -rsp 'secret key: ' RCLONE_CONFIG_OFF_SECRET_ACCESS_KEY; echo
+   export RCLONE_CONFIG_OFF_ACCESS_KEY_ID RCLONE_CONFIG_OFF_SECRET_ACCESS_KEY RCLONE_CONFIG_OFF_FORCE_PATH_STYLE=true
+   # The crypt remote over it.
+   export RCLONE_CONFIG_UP_TYPE=crypt RCLONE_CONFIG_UP_REMOTE=off:bbm-ds-uploads/uploads
+   read -rsp 'CRYPT_PASSWORD: '  p; RCLONE_CONFIG_UP_PASSWORD=$(printf '%s\n' "$p" | rclone obscure -); echo
+   read -rsp 'CRYPT_PASSWORD2: ' p; RCLONE_CONFIG_UP_PASSWORD2=$(printf '%s\n' "$p" | rclone obscure -); echo
+   export RCLONE_CONFIG_UP_PASSWORD RCLONE_CONFIG_UP_PASSWORD2; unset p
+   # Destination: the Timeweb bucket of step 1, with its own (write) key.
+   export RCLONE_CONFIG_TW_TYPE=s3 RCLONE_CONFIG_TW_PROVIDER=Other RCLONE_CONFIG_TW_REGION=ru-1
+   export RCLONE_CONFIG_TW_ENDPOINT=https://<uploads_s3_hostname>
+   read -rsp 'tw access key: ' RCLONE_CONFIG_TW_ACCESS_KEY_ID; echo
+   read -rsp 'tw secret key: ' RCLONE_CONFIG_TW_SECRET_ACCESS_KEY; echo
+   export RCLONE_CONFIG_TW_ACCESS_KEY_ID RCLONE_CONFIG_TW_SECRET_ACCESS_KEY RCLONE_CONFIG_TW_FORCE_PATH_STYLE=true
+
+   rclone size up:                                       # objects and bytes in the copy
+   rclone copy up: tw:<bucket full name>
+   rclone size tw:<bucket full name>                     # a new bucket: equal to the line above
+   rclone check up: tw:<bucket full name> --download     # 0 differences
+   ```
+
+   The byte-level verification is the `rclone check --download` step (the crypt
+   remote exposes no hash, so `copy` compares size and modification time only). An
+   object it still lists as different is copied again by its key:
+   `rclone copyto up:<key> tw:<bucket full name>/<key> --ignore-times`, then the check is re-run.
+
+   Into the surviving `ds-prod-uploads`, uploads made after the copy's last run stay
+   in the bucket, so its size is larger and `rclone check` takes `--one-way`
+   (every object of the copy is in the bucket and equal; 0 differences).
+
+   **If the copy itself was attacked** (objects replaced or delete-marked at a
+   target), the versions underneath stay locked for at least 30 days: first remove
+   the delete markers with that target account owner's key (BBM
+   `infra/backup-offsite/README.md` §8.1 p.9), then copy as above. The other target
+   is an independent copy.
+
 3. **Point the api at it** when the bucket changed. On a rebuilt box `api.env` is
    filled at README → «Apply order» step 6 with the new `S3_ENDPOINT`,
    `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`; `S3_REGION` and
    `S3_FORCE_PATH_STYLE` of the six-key set stay as they are for a new Timeweb
    bucket. On a live box the lines change through README → «Changing an api.env or
-   compose .env line», with no break-glass key: `pnpm prod:api-secret <live sha>`
+   compose .env line», with no break-glass key (#4541): `pnpm prod:api-secret <live sha>`
    encrypts the new `S3_*` lines and `data-secret.yml` with `box=api`,
    `action=apply` sets them in `api.env` and recreates the api stack at the live SHA,
    on the owner's word.

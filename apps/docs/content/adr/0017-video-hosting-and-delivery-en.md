@@ -18,7 +18,7 @@ lang: en
 
 ## Context
 
-The learning path (024) has `video` steps, and the content the platform has to carry is mostly video: the «Ортобиология» course of #4274 is already in the production admin as a draft and waits only for its lessons. Today a `video` step points at a stream provider from the 006 enum (`rutube | youtube | vk | cdnvideo`). None of them fits a paid-for medical course:
+The learning path (024) has `video` steps, and the content the platform has to carry is mostly video: the «Ортобиология» course of #4274 is already in the production admin as a draft and waits only for its lessons. Today a `video` step points at a stream provider from the 006 enum (`rutube | youtube | vk | cdnvideo`). None of them fits a sponsored medical course whose material DS must control:
 
 - Rutube, VK and YouTube are public platforms: the video lives in someone else's catalogue under someone else's terms, and anyone with the link watches it.
 - CDNvideo's hosted player reports no playback position (#4055), so `viewed.video.percent` can never be met and the step can never be done.
@@ -37,7 +37,7 @@ Candidates compared by the lead (#4565): Kinescope, Boomstream, Yandex Cloud Vid
 
 ### 1. Kinescope is the video host for recorded video
 
-Kinescope transcodes, stores the delivery copies, serves HLS through its CDN and provides the web player, the React Native SDK and DRM (Widevine and FairPlay, plan «Супер»). It is added to the shared provider enum as **`kinescope`**, with the Kinescope video id as the provider-scoped reference. The enum is the one 006 defined and 024 and 014 already reuse, so every surface that plays a provider can play `kinescope`; this ADR moves the `video` step of 024 onto it. Live webinars (006) and event recordings (014) keep their providers until their own specs choose otherwise.
+Kinescope transcodes, stores the delivery copies, serves HLS through its CDN and provides the web player, the React Native SDK and DRM (Widevine and FairPlay, plan «Супер»). It is added to the shared provider enum as **`kinescope`**, with the Kinescope video id as the provider-scoped reference. The enum is the one 006 defined and 024 and 014 already reuse, so every surface that plays a provider can play `kinescope`; this ADR moves the video of 024 onto it: the `video` step and the parts of an `interactive-series` step, which carry a source from the same enum. Live webinars (006) and event recordings (014) keep their providers until their own specs choose otherwise.
 
 ### 2. The master lives in DS object storage; Kinescope holds a derived copy
 
@@ -92,7 +92,7 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 - The course of #4274 can be published with its videos, on the site and in the app, from one upload.
 - The platform owns every master; the host is replaceable by re-sending files.
 - Position and length come from the provider's player, so `viewed.video.percent` works as 024 specifies.
-- A leaked link or a foreign embed does not play.
+- A leaked link or a foreign embed does not play on the site; in the app this holds once OI-1 confirms that the DRM check covers the app player.
 
 ### Negative / costs
 
@@ -114,7 +114,7 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 
 ## Cross-references
 
-- ADR-0002 §8 — object storage; the private bucket that holds the masters.
+- ADR-0002 §8 — object storage; keeping the masters in a private bucket is this ADR's own decision (§2).
 - ADR-0005 — the HLS egress requirement and offline content (§6 here).
 - ADR-0011 §2.2 — channel #13.
 - ADR-0015 OQ-4 — resolved by this ADR.

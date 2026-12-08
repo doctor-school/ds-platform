@@ -468,3 +468,170 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
     When the staff member saves an interactive-series option with an expert id that is unknown or retired in the expert registry
     Then the write is refused with a field error on that option's expert and nothing changes
+
+  @EARS-4 @EARS-44 @EARS-45 @EARS-46 @EARS-47 @EARS-49 @learning-admin-journeys @journey
+  Scenario: A staff member uploads a lesson video, sees it through to Kinescope and publishes the lesson
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    And the draft course holds a lesson with the video step "Тест Лахмана" with no source
+    When the staff member uploads the video file "lachman.mp4" into the step
+    Then the step shows the upload as «uploading» with its uploaded share
+    And the file is stored as a master in the private bucket and never passes through the API
+    And the step shows the handoff as «sending» and then «processing»
+    When the staff member publishes the lesson while the video is processing
+    Then publishing is refused with "409 PUBLISH_REQUIREMENTS_NOT_MET" naming the upload of the step "Тест Лахмана"
+    When Kinescope reports the video done
+    Then the step shows «done» and its source is "kinescope" with the Kinescope video id
+    When the staff member publishes the lesson
+    Then the lesson is published
+
+  @EARS-50 @EARS-52 @EARS-10 @learning-doctor-journeys @journey
+  Scenario: A doctor watches a lesson video played by Kinescope and the step counts
+    Given the video step "Тест Лахмана" of lesson 1 of "ortho-basic" has a Kinescope source
+    And a doctor is signed in on the doctor storefront
+    When the doctor opens the step "Тест Лахмана"
+    Then the step read carries a drmAuthToken bound to that Kinescope video with no personal data in it
+    And the Kinescope player plays the video inside the step with no link to watch it on Kinescope
+    When the player's TimeUpdate reaches the end of the video
+    Then the step shows «Просмотрено 100 %» and is done
+
+  @EARS-47 @rule
+  Scenario: A handoff whose outcome is unknown adopts the video Kinescope already made
+    Given a stored master of the video step "Тест Лахмана" whose handoff "H-1" is recorded as sending
+    And the POST to Kinescope for "H-1" timed out after Kinescope had created the video titled "H-1"
+    When the handoff is attempted again
+    Then the project is searched for a video titled "H-1" before any new POST
+    And the found video is adopted as the handoff's video and the handoff is processing
+    And no second video is created
+
+  @EARS-47 @EARS-49 @rule
+  Scenario: A handoff whose outcome is unknown and whose video is not found is sent again under the same id, and the recorded video wins over a late duplicate
+    Given a stored master whose handoff "H-2" is recorded as sending after a dropped connection
+    And the project holds no video titled "H-2"
+    When the handoff is attempted again
+    Then the master is sent again with the title "H-2"
+    And the video id Kinescope returns is recorded as the handoff's video and the handoff is processing
+    When the first POST's video titled "H-2", created earlier than the recorded one, appears in the project
+    And the reconciliation runs
+    Then the recorded video stays the handoff's video and the earlier-created one is deleted through the Kinescope API
+
+  @EARS-47 @rule
+  Scenario: Of several videos found for a handoff with no recorded video, the earliest-created is adopted and the others are deleted
+    Given a stored master whose handoff "H-3" is recorded as sending with no video id after a timeout
+    And the project holds two videos titled "H-3"
+    When the handoff is attempted again
+    Then the earlier-created video is adopted and its id recorded as the handoff's video
+    And the other video titled "H-3" is deleted through the Kinescope API and no new POST is sent
+
+  @EARS-49 @rule
+  Scenario: A duplicate that appears after the handoff is done is deleted within 24 hours
+    Given the handoff "H-4" of the video step "Тест Лахмана" reached done 2 hours ago with its recorded video as the step's source
+    And a second video titled "H-4" appears in the project
+    When the reconciliation runs
+    Then the second video is deleted through the Kinescope API
+    And the step's source and the handoff's video are unchanged
+    Given the handoff "H-4" reached done more than 24 hours ago
+    When the reconciliation runs
+    Then the project is not searched for "H-4" again
+
+  @EARS-46 @EARS-47 @rule
+  Scenario: A failed fetch shows the error and «Отправить заново» resends the same master
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    And the handoff of a video step's master ended with Kinescope reporting "error"
+    Then the step shows «error» with its reason and «Отправить заново»
+    When the staff member chooses «Отправить заново»
+    Then a new handoff of the same master is sending and no file is uploaded again
+    When the staff member asks to resend a handoff that is processing
+    Then the request is refused with "409 INVALID_TRANSITION" and nothing changes
+
+  @EARS-48 @rule
+  Scenario: A webhook with wrong credentials or a forged status changes nothing
+    Given a handoff whose Kinescope video the Kinescope API reports as processing
+    When a request reaches "/v1/integrations/kinescope/webhook" with wrong Basic credentials
+    Then it is answered "401" with no call to Kinescope and nothing changes
+    When a request reaches the webhook with no Basic credentials
+    Then it is answered "401" with no call to Kinescope and nothing changes
+    When a request with the right Basic credentials names that video with the status "done" in its body
+    Then the video's status is re-read through the Kinescope API
+    And the handoff stays processing and the step keeps its source
+    When a request with the right Basic credentials names a video no handoff of this environment records
+    Then it is answered "200" and nothing changes
+
+  @EARS-49 @rule
+  Scenario: Reconciliation finishes a handoff whose webhook never came
+    Given a handoff that is processing and whose webhook was lost
+    And the Kinescope API reports its video done
+    When the reconciliation runs
+    Then the step's source is "kinescope" with that video id and the handoff is done
+    Given a handoff that is still processing after the give-up setting
+    When the reconciliation runs
+    Then the handoff is error with the reason that Kinescope did not finish
+
+  @EARS-51 @rule
+  Scenario: The DRM check refuses wrong credentials, a token for another video, an expired token and a forged one
+    Given a drmAuthToken issued for the Kinescope video "kv-1"
+    When Kinescope asks "/v1/integrations/kinescope/drm-auth" about the video "kv-1" with that token and the environment's callback credentials
+    Then the answer is "200"
+    When a request asks about the video "kv-1" with that token and wrong callback credentials
+    Then the answer is "403"
+    When Kinescope asks about the video "kv-2" with the same token
+    Then the answer is "403"
+    When Kinescope asks about the video "kv-1" with that token after it expired
+    Then the answer is "403"
+    When Kinescope asks about the video "kv-1" with a token signed by another key or with no token
+    Then the answer is "403"
+    And neither the IP nor the user agent of the request is stored
+
+  @EARS-50 @rule
+  Scenario: A guest and a locked step get no DRM token
+    Given the video step "Разрыв ПКС у бегуньи" of lesson 2 of "ortho-basic" has a Kinescope source
+    When a guest reads the step
+    Then the read is refused with "401" and carries no drmAuthToken
+    When a doctor who has not done lesson 1 reads the step
+    Then the read is refused with "403 LEARNING_STEP_LOCKED" and carries no drmAuthToken
+    And the course path read carries no drmAuthToken
+
+  @EARS-44 @rule
+  Scenario: A Kinescope source cannot be typed in by hand
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    When the staff member sets a video step's source to the provider "kinescope" with a video id
+    Then the write is refused with a field error on the provider and nothing changes
+    When the staff member sets the source to the provider "rutube" with a Rutube id
+    Then the write is accepted
+
+  @EARS-45 @rule
+  Scenario: An upload that is not a video, too large or incomplete is refused
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    When the staff member starts an upload of a file of the type "application/pdf" into a video step
+    Then the upload is refused before any upload URL is issued
+    When the staff member starts an upload declaring a size above the upload ceiling
+    Then the upload is refused before any upload URL is issued
+    When the staff member completes an upload whose stored size differs from the declared size
+    Then the completion is refused with a field error and nothing is handed to Kinescope
+
+  @EARS-36 @EARS-47 @rule
+  Scenario: A series part's video is uploaded and its length comes from Kinescope
+    Given a staff member who may edit the draft course "ortho-draft" is signed in to the admin with a second factor
+    And the draft course holds an interactive-series step with an intro and two options
+    When the staff member uploads a video into the second option's branch
+    And publishes the lesson while that branch's video is processing
+    Then publishing is refused with "409 PUBLISH_REQUIREMENTS_NOT_MET" naming the branch's upload
+    When Kinescope reports the branch's video done
+    Then the branch's source is "kinescope" with its media length from Kinescope
+
+  @EARS-53 @rule
+  Scenario: Each environment configures only its own project and only production registers the webhook
+    Given the stage API is configured with the stage Kinescope project and the drm-auth callback URL of the stage main slot
+    When the stage API boots with "KINESCOPE_ACCOUNT_SETTINGS=apply"
+    Then it refuses to boot
+    When the stage API boots without it
+    Then it sets the strict DRM authorisation callback of the stage project only to the stage main slot's drm-auth route
+    And it never calls the workspace-wide DRM authorisation setting nor the webhooks of the account
+    When the stage API hands a master over
+    Then the video is created in the stage project
+    When the production API receives a webhook naming that stage video
+    Then it is answered "200" and nothing changes in production
+    When the production API boots with "KINESCOPE_ACCOUNT_SETTINGS=apply"
+    Then it sets the strict DRM authorisation callback of the production project to production's drm-auth route
+    And it registers the account's webhook of video status changes at production's webhook route with its Basic credentials
+    When a local dev API boots with no callback URL
+    Then it configures no DRM authorisation and calls no account-wide Kinescope endpoint

@@ -1764,6 +1764,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/learning/steps/{id}/video-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningAdminController_startVideoUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/learning/video-uploads/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningAdminController_completeVideoUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/learning/video-uploads/{id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningAdminController_resendVideoUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/legacy-broadcasts": {
         parameters: {
             query?: never;
@@ -2622,6 +2670,38 @@ export interface paths {
         get: operations["HealthController_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/kinescope/drm-auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KinescopeIngressController_drmAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/kinescope/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KinescopeIngressController_webhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5467,6 +5547,18 @@ export interface components {
                     contentType: string;
                     sizeBytes: number;
                 } | null;
+                partVideoUploads: {
+                    [key: string]: {
+                        errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
+                        fileName: string;
+                        resendable: boolean;
+                        sizeBytes: number;
+                        /** @enum {string} */
+                        state: "uploading" | "sending" | "processing" | "done" | "error";
+                        /** Format: uuid */
+                        uploadId: string;
+                    };
+                } | null;
                 payload: {
                     [key: string]: unknown;
                 };
@@ -5548,12 +5640,22 @@ export interface components {
                 source: {
                     embedRef: string;
                     /** @enum {string} */
-                    provider: "rutube" | "youtube" | "vk" | "cdnvideo";
+                    provider: "rutube" | "youtube" | "vk" | "cdnvideo" | "kinescope";
                 } | null;
                 title: string;
                 /** @enum {string} */
                 type: "video" | "download" | "test" | "interactive-series";
                 version: number;
+                videoUpload: {
+                    errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
+                    fileName: string;
+                    resendable: boolean;
+                    sizeBytes: number;
+                    /** @enum {string} */
+                    state: "uploading" | "sending" | "processing" | "done" | "error";
+                    /** Format: uuid */
+                    uploadId: string;
+                } | null;
             }[];
             teaser: string;
             title: string;
@@ -6091,6 +6193,18 @@ export interface components {
                 contentType: string;
                 sizeBytes: number;
             } | null;
+            partVideoUploads: {
+                [key: string]: {
+                    errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
+                    fileName: string;
+                    resendable: boolean;
+                    sizeBytes: number;
+                    /** @enum {string} */
+                    state: "uploading" | "sending" | "processing" | "done" | "error";
+                    /** Format: uuid */
+                    uploadId: string;
+                };
+            } | null;
             payload: {
                 [key: string]: unknown;
             };
@@ -6172,20 +6286,31 @@ export interface components {
             source: {
                 embedRef: string;
                 /** @enum {string} */
-                provider: "rutube" | "youtube" | "vk" | "cdnvideo";
+                provider: "rutube" | "youtube" | "vk" | "cdnvideo" | "kinescope";
             } | null;
             title: string;
             /** @enum {string} */
             type: "video" | "download" | "test" | "interactive-series";
             version: number;
+            videoUpload: {
+                errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
+                fileName: string;
+                resendable: boolean;
+                sizeBytes: number;
+                /** @enum {string} */
+                state: "uploading" | "sending" | "processing" | "done" | "error";
+                /** Format: uuid */
+                uploadId: string;
+            } | null;
         };
         LearningStepReadDto: {
             body: {
+                drmAuthToken: string | null;
                 durationSec: number;
                 embedRef: string;
                 positionSec: number;
                 /** @enum {string} */
-                provider: "rutube" | "youtube" | "vk" | "cdnvideo";
+                provider: "rutube" | "youtube" | "vk" | "cdnvideo" | "kinescope";
                 /** @constant */
                 type: "video";
                 watchedPercent: number;
@@ -6221,18 +6346,20 @@ export interface components {
                 done: boolean;
                 firstChosenPartId: string | null;
                 intro: {
+                    drmAuthToken: string | null;
                     durationSec: number;
                     embedRef: string;
                     /** Format: uuid */
                     partId: string;
                     positionSec: number;
                     /** @enum {string} */
-                    provider: "rutube" | "youtube" | "vk" | "cdnvideo";
+                    provider: "rutube" | "youtube" | "vk" | "cdnvideo" | "kinescope";
                     watchedPercent: number;
                 };
                 options: {
                     approach: string;
                     chosen: boolean;
+                    drmAuthToken: string | null;
                     durationSec: number;
                     embedRef: string;
                     expert: {
@@ -6248,7 +6375,7 @@ export interface components {
                     partId: string;
                     positionSec: number;
                     /** @enum {string} */
-                    provider: "rutube" | "youtube" | "vk" | "cdnvideo";
+                    provider: "rutube" | "youtube" | "vk" | "cdnvideo" | "kinescope";
                     watchedPercent: number;
                 }[];
                 /** @constant */
@@ -6315,6 +6442,16 @@ export interface components {
                 /** @enum {string} */
                 type: "video" | "download" | "test" | "interactive-series";
             };
+        };
+        LearningVideoUploadDto: {
+            errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
+            fileName: string;
+            resendable: boolean;
+            sizeBytes: number;
+            /** @enum {string} */
+            state: "uploading" | "sending" | "processing" | "done" | "error";
+            /** Format: uuid */
+            uploadId: string;
         };
         LegacyBroadcastCreateDto: {
             /** @enum {string} */
@@ -6904,6 +7041,15 @@ export interface components {
             /** @enum {string} */
             role: "platform_admin" | "event-registrar" | "congress-program-committee" | "broadcast_director" | "learning_rules_editor";
             userId: string;
+        };
+        StartLearningVideoUploadResponseDto: {
+            parts: {
+                partNumber: number;
+                url: string;
+            }[];
+            partSizeBytes: number;
+            /** Format: uuid */
+            uploadId: string;
         };
         TransitionEventRequestDto: {
             /** @enum {string} */
@@ -9712,6 +9858,69 @@ export interface operations {
             };
         };
     };
+    LearningAdminController_startVideoUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartLearningVideoUploadResponseDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_completeVideoUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningVideoUploadDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_resendVideoUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningVideoUploadDto"];
+                };
+            };
+        };
+    };
     LegacyBroadcastsAdminController_create: {
         parameters: {
             query?: never;
@@ -11005,6 +11214,40 @@ export interface operations {
         };
     };
     HealthController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    KinescopeIngressController_drmAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    KinescopeIngressController_webhook: {
         parameters: {
             query?: never;
             header?: never;

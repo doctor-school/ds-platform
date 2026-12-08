@@ -7249,6 +7249,77 @@
                     }
                   ]
                 },
+                "partVideoUploads": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "errorReason": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "abandoned",
+                                  "refused",
+                                  "processing-failed",
+                                  "gave-up"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "fileName": {
+                            "type": "string"
+                          },
+                          "resendable": {
+                            "type": "boolean"
+                          },
+                          "sizeBytes": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "state": {
+                            "enum": [
+                              "uploading",
+                              "sending",
+                              "processing",
+                              "done",
+                              "error"
+                            ],
+                            "type": "string"
+                          },
+                          "uploadId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "uploadId",
+                          "state",
+                          "fileName",
+                          "sizeBytes",
+                          "errorReason",
+                          "resendable"
+                        ],
+                        "type": "object"
+                      },
+                      "propertyNames": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "payload": {
                   "additionalProperties": {},
                   "propertyNames": {
@@ -7696,7 +7767,13 @@
                           "type": "string"
                         },
                         "provider": {
-                          "enum": ["rutube", "youtube", "vk", "cdnvideo"],
+                          "enum": [
+                            "rutube",
+                            "youtube",
+                            "vk",
+                            "cdnvideo",
+                            "kinescope"
+                          ],
                           "type": "string"
                         }
                       },
@@ -7719,6 +7796,69 @@
                   "maximum": 9007199254740991,
                   "minimum": -9007199254740991,
                   "type": "integer"
+                },
+                "videoUpload": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "errorReason": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "abandoned",
+                                "refused",
+                                "processing-failed",
+                                "gave-up"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fileName": {
+                          "type": "string"
+                        },
+                        "resendable": {
+                          "type": "boolean"
+                        },
+                        "sizeBytes": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "state": {
+                          "enum": [
+                            "uploading",
+                            "sending",
+                            "processing",
+                            "done",
+                            "error"
+                          ],
+                          "type": "string"
+                        },
+                        "uploadId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "uploadId",
+                        "state",
+                        "fileName",
+                        "sizeBytes",
+                        "errorReason",
+                        "resendable"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -7733,6 +7873,8 @@
                 "media",
                 "source",
                 "playedPartIds",
+                "videoUpload",
+                "partVideoUploads",
                 "version"
               ],
               "type": "object"
@@ -10161,6 +10303,77 @@
               }
             ]
           },
+          "partVideoUploads": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "errorReason": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "abandoned",
+                            "refused",
+                            "processing-failed",
+                            "gave-up"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "resendable": {
+                      "type": "boolean"
+                    },
+                    "sizeBytes": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "state": {
+                      "enum": [
+                        "uploading",
+                        "sending",
+                        "processing",
+                        "done",
+                        "error"
+                      ],
+                      "type": "string"
+                    },
+                    "uploadId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "uploadId",
+                    "state",
+                    "fileName",
+                    "sizeBytes",
+                    "errorReason",
+                    "resendable"
+                  ],
+                  "type": "object"
+                },
+                "propertyNames": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "payload": {
             "additionalProperties": {},
             "propertyNames": {
@@ -10608,7 +10821,13 @@
                     "type": "string"
                   },
                   "provider": {
-                    "enum": ["rutube", "youtube", "vk", "cdnvideo"],
+                    "enum": [
+                      "rutube",
+                      "youtube",
+                      "vk",
+                      "cdnvideo",
+                      "kinescope"
+                    ],
                     "type": "string"
                   }
                 },
@@ -10631,6 +10850,69 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "videoUpload": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "errorReason": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "abandoned",
+                          "refused",
+                          "processing-failed",
+                          "gave-up"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "fileName": {
+                    "type": "string"
+                  },
+                  "resendable": {
+                    "type": "boolean"
+                  },
+                  "sizeBytes": {
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer"
+                  },
+                  "state": {
+                    "enum": [
+                      "uploading",
+                      "sending",
+                      "processing",
+                      "done",
+                      "error"
+                    ],
+                    "type": "string"
+                  },
+                  "uploadId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "uploadId",
+                  "state",
+                  "fileName",
+                  "sizeBytes",
+                  "errorReason",
+                  "resendable"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -10645,6 +10927,8 @@
           "media",
           "source",
           "playedPartIds",
+          "videoUpload",
+          "partVideoUploads",
           "version"
         ],
         "type": "object"
@@ -10657,6 +10941,16 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "drmAuthToken": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "durationSec": {
                     "maximum": 9007199254740991,
                     "minimum": -9007199254740991,
@@ -10671,7 +10965,13 @@
                     "type": "integer"
                   },
                   "provider": {
-                    "enum": ["rutube", "youtube", "vk", "cdnvideo"],
+                    "enum": [
+                      "rutube",
+                      "youtube",
+                      "vk",
+                      "cdnvideo",
+                      "kinescope"
+                    ],
                     "type": "string"
                   },
                   "type": {
@@ -10690,7 +10990,8 @@
                   "embedRef",
                   "durationSec",
                   "watchedPercent",
-                  "positionSec"
+                  "positionSec",
+                  "drmAuthToken"
                 ],
                 "type": "object"
               },
@@ -10854,6 +11155,16 @@
                   "intro": {
                     "additionalProperties": false,
                     "properties": {
+                      "drmAuthToken": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "durationSec": {
                         "maximum": 9007199254740991,
                         "minimum": -9007199254740991,
@@ -10873,7 +11184,13 @@
                         "type": "integer"
                       },
                       "provider": {
-                        "enum": ["rutube", "youtube", "vk", "cdnvideo"],
+                        "enum": [
+                          "rutube",
+                          "youtube",
+                          "vk",
+                          "cdnvideo",
+                          "kinescope"
+                        ],
                         "type": "string"
                       },
                       "watchedPercent": {
@@ -10888,7 +11205,8 @@
                       "embedRef",
                       "durationSec",
                       "positionSec",
-                      "watchedPercent"
+                      "watchedPercent",
+                      "drmAuthToken"
                     ],
                     "type": "object"
                   },
@@ -10901,6 +11219,16 @@
                         },
                         "chosen": {
                           "type": "boolean"
+                        },
+                        "drmAuthToken": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "durationSec": {
                           "maximum": 9007199254740991,
@@ -10963,7 +11291,13 @@
                           "type": "integer"
                         },
                         "provider": {
-                          "enum": ["rutube", "youtube", "vk", "cdnvideo"],
+                          "enum": [
+                            "rutube",
+                            "youtube",
+                            "vk",
+                            "cdnvideo",
+                            "kinescope"
+                          ],
                           "type": "string"
                         },
                         "watchedPercent": {
@@ -10979,6 +11313,7 @@
                         "durationSec",
                         "positionSec",
                         "watchedPercent",
+                        "drmAuthToken",
                         "approach",
                         "chosen",
                         "expert"
@@ -11258,6 +11593,56 @@
           "lessonCompletionSentence",
           "body",
           "nextStepId"
+        ],
+        "type": "object"
+      },
+      "LearningVideoUploadDto": {
+        "additionalProperties": false,
+        "properties": {
+          "errorReason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "abandoned",
+                  "refused",
+                  "processing-failed",
+                  "gave-up"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "resendable": {
+            "type": "boolean"
+          },
+          "sizeBytes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "state": {
+            "enum": ["uploading", "sending", "processing", "done", "error"],
+            "type": "string"
+          },
+          "uploadId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uploadId",
+          "state",
+          "fileName",
+          "sizeBytes",
+          "errorReason",
+          "resendable"
         ],
         "type": "object"
       },
@@ -13742,6 +14127,41 @@
           }
         },
         "required": ["userId", "role"],
+        "type": "object"
+      },
+      "StartLearningVideoUploadResponseDto": {
+        "additionalProperties": false,
+        "properties": {
+          "parts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "partNumber": {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": ["partNumber", "url"],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "partSizeBytes": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "uploadId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": ["uploadId", "partSizeBytes", "parts"],
         "type": "object"
       },
       "TransitionEventRequestDto": {
@@ -17544,6 +17964,90 @@
         "tags": ["LearningAdmin"]
       }
     },
+    "/v1/admin/learning/steps/{id}/video-uploads": {
+      "post": {
+        "operationId": "LearningAdminController_startVideoUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartLearningVideoUploadResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
+    "/v1/admin/learning/video-uploads/{id}/complete": {
+      "post": {
+        "operationId": "LearningAdminController_completeVideoUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningVideoUploadDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
+    "/v1/admin/learning/video-uploads/{id}/resend": {
+      "post": {
+        "operationId": "LearningAdminController_resendVideoUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningVideoUploadDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
     "/v1/admin/legacy-broadcasts": {
       "post": {
         "operationId": "LegacyBroadcastsAdminController_create",
@@ -18879,6 +19383,30 @@
           }
         },
         "tags": ["Health"]
+      }
+    },
+    "/v1/integrations/kinescope/drm-auth": {
+      "post": {
+        "operationId": "KinescopeIngressController_drmAuth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["KinescopeIngress"]
+      }
+    },
+    "/v1/integrations/kinescope/webhook": {
+      "post": {
+        "operationId": "KinescopeIngressController_webhook",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["KinescopeIngress"]
       }
     },
     "/v1/integrations/vk/callback": {

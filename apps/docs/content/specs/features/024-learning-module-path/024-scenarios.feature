@@ -650,11 +650,13 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Then only that lesson's folder is created, under the existing "Колено" folder
 
   @EARS-54 @rule
-  Scenario: A folder creation whose outcome is unknown is never repeated blindly
-    Given a handoff needs the module folder "Колено" and its creation timed out
+  Scenario: A folder creation whose outcome is unknown is never repeated blindly and never takes an editor's folder
+    Given a handoff needs the module folder "Колено" under the recorded course folder and its creation timed out
+    And an editor's own folder "Колено" holding a video sits under the same course folder
     When the next attempt resolves the folder
-    Then it first reads the folders of the course folder
-    And adopts the earliest-created folder named "Колено" that no node holds, creating none
+    Then it first reads the project's folders
+    And the editor's folder is not adopted because it holds something
+    And an empty folder "Колено" under the course folder that no node holds is adopted, creating none
     And when there is no such folder it creates "Колено" once
 
   @EARS-55 @EARS-49 @rule
@@ -678,13 +680,23 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Then the earlier video of the first option stays in its folder titled "Разрыв ПКС — Выбор тактики — вариант 1 (не используется)"
 
   @EARS-54 @EARS-55 @rule
-  Scenario: A lesson moved to another module moves its videos and the emptied folder is removed
+  Scenario: A lesson moved to another module moves its videos and the old folder is retired, never deleted
     Given the lesson "Разрыв ПКС" with its videos in the folder of the module "Колено"
     When the lesson comes under the module "Спортивная травма" and the reconciliation runs
     Then a "Разрыв ПКС" folder is created under the "Спортивная травма" folder
-    And each of the lesson's videos is moved there through "PUT /v1/videos/{id}/move" with its video id unchanged
-    And the old "Разрыв ПКС" folder is deleted because Kinescope reports it empty
-    But when an editor had put a video of their own into the old folder, the old folder and that video are left as they are
+    And each of the lesson's laid-out videos is moved there through "PUT /v1/videos/{id}/move" with its video id unchanged
+    And the old folder is renamed "Разрыв ПКС (не используется)" and keeps whatever else it holds
+    And no folder is deleted
+
+  @EARS-54 @EARS-55 @rule
+  Scenario: A module moved to another course rebuilds its path and retires the old subtree
+    Given the module "Колено" of the course "Ортопедия: основы" holds the lessons "Разрыв ПКС" with laid-out videos and "Мениск" with none
+    When the module comes under the course "Спортивная медицина" and the reconciliation runs
+    Then the old "Колено" folder and the "Разрыв ПКС" folder below it are renamed with " (не используется)" and written no more
+    And "Колено" / "Разрыв ПКС" are created under the "Спортивная медицина" folder and the lesson's videos are moved there
+    And no folder is created for "Мениск" until it has a video
+    When the module is later renamed "Коленный сустав"
+    Then only its new folder is renamed
 
   @EARS-54 @EARS-53 @rule
   Scenario: Material uploaded by hand is never touched

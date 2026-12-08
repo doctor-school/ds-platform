@@ -49,7 +49,7 @@ Kinescope transcodes, stores the delivery copies, serves HLS through its CDN and
 ### 3. Handoff by URL, recorded before it is sent
 
 - The backend hands a master over with `POST uploader.kinescope.io/v2/video`, `X-Video-URL` set to a short-lived presigned GET of the master, `X-Parent-ID` set to the platform's Kinescope project and `X-Video-Title` set to an id of the handoff.
-- **Kinescope has no idempotency key**: a retried POST creates a second video. So the platform writes the handoff record (`sending`) **before** the POST and moves it on only by evidence. A POST whose outcome is unknown (timeout, dropped connection) is never blindly repeated: the backend first looks in the project for a video titled with that handoff id, adopts it if present, and only then sends again. A duplicate found later is deleted.
+- **Kinescope has no idempotency key**: a retried POST creates a second video. So the platform writes the handoff record (`sending`) **before** the POST and moves it on only by evidence. A POST whose outcome is unknown (timeout, dropped connection) is never blindly repeated: the backend first looks in the project for a video titled with that handoff id, adopts it if present, and only then sends again. Duplicates are resolved deterministically: a recorded video id always wins; with none recorded, the earliest-created video with that title is adopted and its id recorded; every other video with that title is deleted. The reconciliation repeats the title search while the handoff is unfinished and for 24 hours after it is `done`, so a late duplicate is found and deleted.
 - The source of the step becomes `kinescope` + video id only when Kinescope reports the video `done`. Until then the step shows the editor the handoff state, and it cannot be published.
 - A failed fetch (`status: error`) is shown to the editor with a resend action; the master stays as it was.
 
@@ -59,7 +59,7 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 
 ### 5. Playback: Kinescope DRM plus a DS viewer check
 
-- Every lesson video is DRM-protected. Encryption is switched on per Kinescope project in its settings (not through the API; only Kinescope support switches it off), and playback authorisation is configured per project — `PUT /v1/drm/auth/:project_id`, which overrides the workspace setting — to call that environment's API at `POST /v1/integrations/kinescope/drm-auth` in **`strict`** mode, with HTTP Basic credentials the endpoint also checks. Each environment configures its own project only; the workspace-level `PUT /v1/drm/auth` is never called. A local dev stand has no public callback URL, so its project stays unencrypted.
+- Every lesson video is DRM-protected. Encryption is switched on per Kinescope project in its settings (not through the API; only Kinescope support switches it off), and playback authorisation is configured per project — `PUT /v1/drm/auth/:project_id`, which overrides the workspace setting — to call that environment's API at `POST /v1/integrations/kinescope/drm-auth` in **`strict`** mode, with HTTP Basic credentials the endpoint also checks. Each environment configures its own project only; the workspace-level `PUT /v1/drm/auth` is never called. A local dev stand has no public callback URL, so its project stays unencrypted. Stage slots share one stage project whose callback is the stage main slot's API host, never a PR slot, reached through a stage-gate exemption for exactly the two Kinescope routes (024 design §10.5).
 - When a doctor opens a step the platform already lets them see (the 024 gating), the API issues a **`drmauthtoken`**: a short-lived JWT signed by the platform, bound to the Kinescope video id and to an opaque playback id. It carries no PD — no name, email, phone or account id.
 - Kinescope calls the endpoint with `{id, ip (/24), type, token, user_agent}`. The endpoint answers `200` only for the project's callback credentials, a valid signature, an unexpired token and a video id that matches; anything else is refused with `403`, and in `strict` mode only a `200` plays.
 - **Accepted cost:** the callback has a 5 s timeout and no cache, so starting playback depends on the platform API being up. A doctor who cannot reach the API cannot reach the lesson either, so this adds no new failure for the doctor; it is stated so that nobody adds a cache or a fail-open path to «fix» it.
@@ -100,6 +100,7 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 - A paid plan («Супер», for DRM) plus traffic, and the masters are stored twice while Kinescope keeps originals.
 - Playback start depends on the platform API (§5).
 - Unsigned webhooks and the missing idempotency key put the burden of correctness on the platform: a handoff record, a re-read and a reconciliation job.
+- The one production token (§7) sits on every workstation and stage box and can list and delete production-project videos; project scoping is enforced only in code. Accepted by the owner: a leak or a code fault costs Kinescope copies, which the masters in DS storage restore by re-sending (§2).
 
 ### Downstream
 

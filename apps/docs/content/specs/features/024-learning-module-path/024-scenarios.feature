@@ -503,14 +503,35 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And the found video is adopted as the handoff's video and the handoff is processing
     And no second video is created
 
-  @EARS-47 @rule
-  Scenario: A handoff whose outcome is unknown and whose video is not found is sent again under the same id, and a late duplicate is deleted
+  @EARS-47 @EARS-49 @rule
+  Scenario: A handoff whose outcome is unknown and whose video is not found is sent again under the same id, and the recorded video wins over a late duplicate
     Given a stored master whose handoff "H-2" is recorded as sending after a dropped connection
     And the project holds no video titled "H-2"
     When the handoff is attempted again
     Then the master is sent again with the title "H-2"
-    When the project later holds two videos titled "H-2"
-    Then the earliest is kept as the handoff's video and the other is deleted through the Kinescope API
+    And the video id Kinescope returns is recorded as the handoff's video and the handoff is processing
+    When the first POST's video titled "H-2", created earlier than the recorded one, appears in the project
+    And the reconciliation runs
+    Then the recorded video stays the handoff's video and the earlier-created one is deleted through the Kinescope API
+
+  @EARS-47 @rule
+  Scenario: Of several videos found for a handoff with no recorded video, the earliest-created is adopted and the others are deleted
+    Given a stored master whose handoff "H-3" is recorded as sending with no video id after a timeout
+    And the project holds two videos titled "H-3"
+    When the handoff is attempted again
+    Then the earlier-created video is adopted and its id recorded as the handoff's video
+    And the other video titled "H-3" is deleted through the Kinescope API and no new POST is sent
+
+  @EARS-49 @rule
+  Scenario: A duplicate that appears after the handoff is done is deleted within 24 hours
+    Given the handoff "H-4" of the video step "Тест Лахмана" reached done 2 hours ago with its recorded video as the step's source
+    And a second video titled "H-4" appears in the project
+    When the reconciliation runs
+    Then the second video is deleted through the Kinescope API
+    And the step's source and the handoff's video are unchanged
+    Given the handoff "H-4" reached done more than 24 hours ago
+    When the reconciliation runs
+    Then the project is not searched for "H-4" again
 
   @EARS-46 @EARS-47 @rule
   Scenario: A failed fetch shows the error and «Отправить заново» resends the same master
@@ -599,11 +620,11 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
 
   @EARS-53 @rule
   Scenario: Each environment configures only its own project and only production registers the webhook
-    Given the stage API is configured with the stage Kinescope project and the stage drm-auth callback URL
+    Given the stage API is configured with the stage Kinescope project and the drm-auth callback URL of the stage main slot
     When the stage API boots with "KINESCOPE_ACCOUNT_SETTINGS=apply"
     Then it refuses to boot
     When the stage API boots without it
-    Then it sets the strict DRM authorisation callback of the stage project only to the stage drm-auth route
+    Then it sets the strict DRM authorisation callback of the stage project only to the stage main slot's drm-auth route
     And it never calls the workspace-wide DRM authorisation setting nor the webhooks of the account
     When the stage API hands a master over
     Then the video is created in the stage project

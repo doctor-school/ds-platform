@@ -837,7 +837,7 @@ material covers and images, learning media and Telegram link previews. The datab
 holds only their object keys (e.g. `programPdfRef` of an event, the materials' and
 learning media's object references). The bucket is not in pgBackRest and not in the
 recovery bundle; its versioning is off, so a deleted or overwritten object has no
-previous version in it. Its previous versions live in BBM's offsite copy.
+previous version in it; the offsite copy below holds them.
 
 **The offsite copy.** BBM's offsite engine (`sidorovanthon/bbm`
 `infra/backup-offsite`, `bbm-offsite ds-uploads`) runs on the BBM host
@@ -847,7 +847,7 @@ previous version in it. Its previous versions live in BBM's offsite copy.
 `s3.ap-southeast-2.idrivee2.com`, Object Lock `GOVERNANCE`, 30 days) and Onidel
 Sydney (bucket `bbm-sydney`, `s3.ap-southeast-2.onidel.cloud`, Object Lock
 `COMPLIANCE`, 30 days). BBM's `lock-refresh.py` on the same host extends the locks
-daily. It reads the bucket with the DS read-only key `bbm-offsite-ds-uploads-read`
+daily. The engine reads the bucket with the DS read-only key `bbm-offsite-ds-uploads-read`
 (README → «The read-only uploads S3 user for BBM's offsite copy»). On the 1st of
 each month at 02:30 UTC its restore-test compares every object older than 26 hours
 in each target separately with the source, byte for byte (`rclone check --download`).

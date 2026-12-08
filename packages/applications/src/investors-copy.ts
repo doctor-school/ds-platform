@@ -78,6 +78,10 @@ export const investorsCopy = {
     title: "Следующий шаг",
     heading: "Обсудить проект — оставить заявку",
     lead: "Команда Академии ответит и соберёт коммерческое предложение.",
+    /** EARS-11: the one onward link slice 1 has — the Academy project catalog. */
+    projectsLead: "Во что инвестировать — ",
+    projectsLink: "Проекты",
+    projectsHref: "/projects",
   },
   form: {
     optional: "необязательно",

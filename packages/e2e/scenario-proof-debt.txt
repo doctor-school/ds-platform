@@ -607,7 +607,7 @@
 034 | The doctor storefront has no investor page | #4240
 034 | The page works on a phone | #4240
 034 | The request cannot be sent without the consent | #4240
-034 | «Следующий шаг» leads to the projects | #4239
+034 | «Следующий шаг» leads to the projects | #4240
 043 | A migrated doctor signs in with the e-mail code | #4373
 043 | A row with no e-mail is not imported, even with a phone | #4361
 043 | Addresses equal up to letter case become one account | #4360

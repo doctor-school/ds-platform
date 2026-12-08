@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "@ds/design-system/lib/utils";
+import { Link } from "@ds/design-system/link";
 
 import { investorsCopy as copy } from "../investors-copy";
 import { InvestorRequest } from "./investor-request";
@@ -56,8 +57,10 @@ function Section({
  * инвестор», «Как оформляются отношения» and «Следующий шаг» with the one
  * «Обсудить проект» form. Slice 1 shows no marketplace, no product card, no
  * audience figure, no organisation account, no cabinet entry, no «Скачать КП»
- * and promises no payment on the platform; the «Проекты» link waits for
- * `/projects` (EARS-11). Below `md` every block stacks — the canvas «m» layout.
+ * and promises no payment on the platform. «Следующий шаг» carries the one
+ * onward link — «Во что инвестировать — Проекты» to the Academy's `/projects`
+ * (EARS-11, the canvas slice-1 branch); no partners catalog, «Документы и
+ * лицензия» or cabinet link. Below `md` every block stacks — the canvas «m» layout.
  */
 export function InvestorsPage({
   homeHref,
@@ -187,6 +190,12 @@ export function InvestorsPage({
                 </h3>
                 <p className="mt-2.5 max-w-sm text-sm leading-relaxed text-muted-foreground">
                   {copy.next.lead}
+                </p>
+                <p className="mt-4 text-caption font-bold text-faint">
+                  {copy.next.projectsLead}
+                  <Link href={copy.next.projectsHref} variant="inline">
+                    {copy.next.projectsLink}
+                  </Link>
                 </p>
               </div>
               <div className="min-w-0 grow-7 basis-72">

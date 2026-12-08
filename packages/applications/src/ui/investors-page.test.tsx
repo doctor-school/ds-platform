@@ -139,9 +139,31 @@ describe("034 InvestorsPage", () => {
       /\d[\d ]* врачей/,
     ])
       expect(text).not.toMatch(banned);
-    // Slice 1 renders no «Проекты» link until /projects ships (EARS-11).
-    for (const a of screen.queryAllByRole("link"))
-      expect(a.getAttribute("href")).not.toMatch(/projects/);
+  });
+
+  it("EARS-11: «Следующий шаг» shows «Во что инвестировать — Проекты» linking to /projects and no link to a page the Academy lacks", () => {
+    page();
+    const next = screen.getByRole("region", { name: "Следующий шаг" });
+    const projects = within(next).getByRole("link", { name: "Проекты" });
+    expect(projects).toHaveAttribute("href", "/projects");
+    expect(projects.parentElement?.textContent).toBe(
+      "Во что инвестировать — Проекты",
+    );
+
+    // The only page links are the breadcrumb home, «Проекты» and the consent's policy.
+    const hrefs = screen
+      .getAllByRole("link")
+      .map((a) => a.getAttribute("href") ?? "");
+    expect(hrefs.filter((h) => h.includes("projects"))).toEqual(["/projects"]);
+    for (const h of hrefs)
+      expect(h).not.toMatch(/partners|licen|cabinet|account/i);
+    const text = document.body.textContent ?? "";
+    for (const banned of [
+      /Кто уже инвестирует/,
+      /Партнёры/,
+      /Документы и лицензия/,
+    ])
+      expect(text).not.toMatch(banned);
   });
 
   it("EARS-3: every visitor sees the form without an account — required fields, the «необязательно» marks and «Отправить заявку»", () => {

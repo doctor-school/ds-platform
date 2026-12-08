@@ -13,8 +13,7 @@ export interface ApplyProjects {
   first: PublicProjectCatalogItem | null;
 }
 
-const LINK =
-  "font-extrabold text-primary-action underline decoration-2 underline-offset-4";
+const LINK = "font-extrabold text-primary-action underline";
 
 /**
  * 033 EARS-21 — «Пока не готовы?», the page's last block (canvas
@@ -34,7 +33,7 @@ export function NotReady({ projects }: { projects: ApplyProjects }) {
       <div className="mx-auto max-w-content">
         <h2
           id="apply-not-ready-title"
-          className="text-title-xl font-extrabold leading-display tracking-tight text-foreground md:text-3xl"
+          className="text-xl font-extrabold leading-title tracking-tight text-foreground md:text-2xl"
         >
           {copy.notReady.title}
         </h2>
@@ -43,7 +42,10 @@ export function NotReady({ projects }: { projects: ApplyProjects }) {
         </p>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
           <div className="flex min-w-0 flex-col gap-3.5">
-            <a href={projects.href} className={`text-sm ${LINK}`}>
+            <a
+              href={projects.href}
+              className={`text-sm decoration-2 underline-offset-5 ${LINK}`}
+            >
               {copy.notReady.projects}
             </a>
             {projects.first ? (
@@ -66,7 +68,10 @@ export function WhileYouWait({ projectsHref }: { projectsHref: string }) {
       <p className="text-eyebrow font-extrabold uppercase tracking-micro text-faint">
         {copy.sent.wait.title}
       </p>
-      <a href={projectsHref} className={`self-start text-chip ${LINK}`}>
+      <a
+        href={projectsHref}
+        className={`self-start text-chip underline-offset-4 ${LINK}`}
+      >
         {copy.sent.wait.projects}
       </a>
     </div>

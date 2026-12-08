@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
 id,park,,,join key only: resolves the ids in webuser.positions to titles in the transform; the position is a field of the doctor_workplaces link
 bubble_id,park,,,0 non-empty rows: the Directual-to-Bubble link was never filled
-title,model-change,doctor_workplaces.position,"webuser.positions id list → titles in source order; positions and workplaces are paired in source order; the first workplace is primary; a position beyond the workplace count, or with no workplace at all, becomes its own doctor_workplaces row with med_organisation_id NULL, match status unmatched, source text = the position's own title (shown read-only, design §2.1)","ADR-0016 design §2.1, §2.16; owner 2026-12-08 (#4544 comment 7504819274)"
+title,model-change,doctor_workplaces.position,"webuser.positions id list → titles in source order; positions and workplaces are paired in source order; the first workplace is primary; a position beyond the workplace count, or with no workplace at all, becomes its own doctor_workplaces row with med_organisation_id NULL and source_text NULL (workplace unknown), position = the position's title, match status unmatched; it is shown read-only as a position with no workplace and is never FRMO-matched","ADR-0016 design §2.1, §2.16; owner 2026-12-08 (#4544 comment 7504819274)"
 delete,park,,,soft-delete flag; 0 non-empty rows so no entry was ever deleted
 @dateCreated,park,,,technical timestamp of the dictionary entry; no product reader
 @dateChanged,park,,,technical timestamp of the dictionary entry; no product reader

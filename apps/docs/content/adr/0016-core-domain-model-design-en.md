@@ -92,21 +92,21 @@ A doctor holds **at most one active primary specialty** — enforced in the data
 
 #### Person ↔ workplace — `doctor_workplaces`
 
-| Field                                   | Kind             | Note                                                                               |
-| --------------------------------------- | ---------------- | ---------------------------------------------------------------------------------- |
-| `id`                                    | uuid             |                                                                                    |
-| `doctor_id`                             | fk → §2.1        | `users`, `restrict`                                                                |
-| `med_organisation_id`                   | fk → §2.16, NULL | medical organisation from the FRMO reference book; empty until matched             |
-| `source_text`                           | text             | the old platform's workplace string; never edited                                  |
-| `position`                              | text             | the position held at this workplace — a field of the link, not a person-level list |
-| `is_primary`                            | bool             | the main workplace                                                                 |
-| `valid_from` / `valid_to`               | date             | period of work; empty `valid_to` = works there now                                 |
-| `source`                                | enum             | where the link came from: entered by the doctor / migration                        |
-| `match_status`                          | enum             | `unmatched` / `matched`                                                            |
-| `record_status` / `deleted_at`          | enum / ts        | retained-row lifecycle                                                             |
-| `version` / `created_at` / `updated_at` | int / ts         | standard lifecycle fields                                                          |
+| Field                                   | Kind             | Note                                                                                                                      |
+| --------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                    | uuid             |                                                                                                                           |
+| `doctor_id`                             | fk → §2.1        | `users`, `restrict`                                                                                                       |
+| `med_organisation_id`                   | fk → §2.16, NULL | medical organisation from the FRMO reference book; empty until matched                                                    |
+| `source_text`                           | text, NULL       | the old platform's workplace string; never edited; empty only for a carried position whose old profile named no workplace |
+| `position`                              | text             | the position held at this workplace — a field of the link, not a person-level list                                        |
+| `is_primary`                            | bool             | the main workplace                                                                                                        |
+| `valid_from` / `valid_to`               | date             | period of work; empty `valid_to` = works there now                                                                        |
+| `source`                                | enum             | where the link came from: entered by the doctor / migration                                                               |
+| `match_status`                          | enum             | `unmatched` / `matched`                                                                                                   |
+| `record_status` / `deleted_at`          | enum / ts        | retained-row lifecycle                                                                                                    |
+| `version` / `created_at` / `updated_at` | int / ts         | standard lifecycle fields                                                                                                 |
 
-A workplace is a doctor ↔ medical-organisation link into the FRMO reference book (§2.16), never a §2.3 organisation: employer is not an organisation role (Q-38). A workplace row exists without a link too — it is then shown by its source string, read-only, under the reference-field rule above.
+A workplace is a doctor ↔ medical-organisation link into the FRMO reference book (§2.16), never a §2.3 organisation: employer is not an organisation role (Q-38). A workplace row exists without a link too — it is then shown by its source string, read-only, under the reference-field rule above. A row with neither link nor source string carries only a position: it is shown read-only as a position with no workplace and is never matched.
 
 ### 2.2 Role assignment
 

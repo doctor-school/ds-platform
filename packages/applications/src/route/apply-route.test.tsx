@@ -40,6 +40,7 @@ const CONFIG: ApplyHostConfig = {
   },
   homeHref: "/",
   policyHref: "/documents",
+  projectsHref: "/projects",
 };
 
 const BOOK = {
@@ -165,5 +166,64 @@ describe("ApplyRoute", () => {
       displayName: null,
       email: "anna@example.test",
     });
+  });
+});
+
+const CATALOG_ITEM = {
+  slug: "ortobiologiya",
+  title: "Ортобиология",
+  description: null,
+  coverUrl: null,
+  stage: "running",
+  stageNote: null,
+  outputs: [],
+  investor: null,
+};
+const SECOND_ITEM = { ...CATALOG_ITEM, slug: "vtoroy", title: "Второй" };
+
+describe("ApplyRoute — the projects of «Пока не готовы?»", () => {
+  const catalogAnswer = (answer: () => Promise<Response>) =>
+    fetchImpl.mockImplementation(async (input) =>
+      String(input).endsWith("/v1/public/projects")
+        ? answer()
+        : new Response("{}", { status: 404 }),
+    );
+
+  beforeEach(() => resolveServerAuth.mockResolvedValue({ status: "guest" }));
+
+  it("033 EARS-21: the page gets /projects and the first item of the plain catalog read, never the home selection", async () => {
+    catalogAnswer(
+      async () =>
+        new Response(JSON.stringify({ data: [CATALOG_ITEM, SECOND_ITEM] }), {
+          status: 200,
+        }),
+    );
+    const props = page(await ApplyRoute({ config: CONFIG, fetchImpl }));
+    expect(props.projects).toEqual({ href: "/projects", first: CATALOG_ITEM });
+    const urls = fetchImpl.mock.calls.map(([u]) => String(u));
+    expect(urls.some((u) => u.endsWith("/v1/public/projects"))).toBe(true);
+    expect(urls.some((u) => u.includes("onHome"))).toBe(false);
+  });
+
+  it("033 EARS-21: an empty catalog gives no first project", async () => {
+    catalogAnswer(
+      async () => new Response(JSON.stringify({ data: [] }), { status: 200 }),
+    );
+    const props = page(await ApplyRoute({ config: CONFIG, fetchImpl }));
+    expect(props.projects).toEqual({ href: "/projects", first: null });
+  });
+
+  it("033 EARS-21: a failed, refused or malformed catalog read gives no first project and the page still renders", async () => {
+    for (const answer of [
+      async () => new Response("{}", { status: 503 }),
+      async () => new Response(JSON.stringify({ items: [] }), { status: 200 }),
+      async (): Promise<Response> => {
+        throw new TypeError("fetch failed");
+      },
+    ]) {
+      catalogAnswer(answer);
+      const props = page(await ApplyRoute({ config: CONFIG, fetchImpl }));
+      expect(props.projects).toEqual({ href: "/projects", first: null });
+    }
   });
 });

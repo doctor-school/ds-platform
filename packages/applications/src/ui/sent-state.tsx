@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { Button } from "@ds/design-system/button";
 
@@ -25,8 +25,11 @@ export function SentState({
   copy = applicationsCopy.sent,
   testId = "apply-sent",
   variant = "card",
+  aside,
 }: {
   onAnother: () => void;
+  /** Drawn between the text and «ещё одну» (033 EARS-21 «Пока ждёте»). */
+  aside?: ReactNode;
   copy?: { title: string; text: string; another: string };
   testId?: string;
   variant?: "card" | "panel";
@@ -71,6 +74,7 @@ export function SentState({
       >
         {copy.text}
       </p>
+      {aside}
       <Button
         type="button"
         variant="link"

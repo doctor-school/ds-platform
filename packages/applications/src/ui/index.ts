@@ -11,4 +11,5 @@ export {
   type AuthorApplicationHost,
 } from "./author-application";
 export { type AuthorSpecialty } from "./author-form";
+export { type ApplyProjects, NotReady, WhileYouWait } from "./projects-exit";
 export { InvestorsPage, type InvestorsPageProps } from "./investors-page";

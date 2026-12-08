@@ -27,6 +27,7 @@ function props(over: Partial<ApplyPageProps> = {}): ApplyPageProps {
         { code: "revmatologiya", name: "Ревматология" },
       ],
     },
+    projects: { href: "/projects", first: null },
     ...over,
   };
 }
@@ -379,5 +380,60 @@ describe("ApplyPage", () => {
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(screen.queryByText(copy.repeatBanner.lead)).toBeNull();
     expect(screen.getByLabelText(/^Тема/)).toBeInTheDocument();
+  });
+});
+
+const ORTHOBIOLOGY = {
+  slug: "ortobiologiya",
+  title: "Ортобиология",
+  description:
+    "Направление регенеративной медицины: PRP, клеточные технологии и доказательная практика.",
+  coverUrl: null,
+  stage: "running" as const,
+  stageNote: null,
+  outputs: ["Школа", "Конгресс"],
+  investor: null,
+};
+
+describe("ApplyPage — «Пока не готовы?» and «Пока ждёте — посмотрите»", () => {
+  it("EARS-21: «Пока не готовы?» shows «Посмотреть проекты →» to /projects and the first catalog project as the shared project card", () => {
+    render(
+      <ApplyPage
+        {...props({
+          viewer: null,
+          projects: { href: "/projects", first: ORTHOBIOLOGY },
+        })}
+      />,
+    );
+    const exit = screen.getByRole("region", { name: copy.notReady.title });
+    expect(within(exit).getByText(copy.notReady.text)).toBeInTheDocument();
+    expect(
+      within(exit).getByRole("link", { name: copy.notReady.projects }),
+    ).toHaveAttribute("href", "/projects");
+    const card = within(exit).getByRole("link", { name: /Ортобиология/ });
+    expect(card).toHaveAttribute("href", "/projects/ortobiologiya");
+    expect(within(exit).getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("EARS-21: an empty catalog or a failed read (no first project) shows the link and no card", () => {
+    render(<ApplyPage {...props({ viewer: null })} />);
+    const exit = screen.getByRole("region", { name: copy.notReady.title });
+    const links = within(exit).getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName(copy.notReady.projects);
+    expect(links[0]).toHaveAttribute("href", "/projects");
+    expect(exit.textContent).not.toMatch(/Ортобиология/);
+  });
+
+  it("EARS-21: the sent state shows «Пока ждёте — посмотрите» linking to /projects", async () => {
+    const user = userEvent.setup();
+    render(<ApplyPage {...props()} />);
+    await fillValid(user);
+    await user.click(screen.getByRole("button", { name: copy.form.submit }));
+    const sent = await screen.findByTestId("apply-sent");
+    expect(within(sent).getByText(copy.sent.wait.title)).toBeInTheDocument();
+    expect(
+      within(sent).getByRole("link", { name: copy.sent.wait.projects }),
+    ).toHaveAttribute("href", "/projects");
   });
 });

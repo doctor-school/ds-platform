@@ -41,6 +41,7 @@ export const ACADEMY_APPLY = {
   authFlow: ACADEMY_AUTH_FLOW,
   homeHref: "/",
   policyHref: "/documents",
+  projectsHref: "/projects",
 } satisfies ApplyHostConfig;
 
 /**

@@ -18,8 +18,7 @@ import {
 // levels land here — the subject of the federation (region) and the settlement.
 //
 // `fias_id` is GAR's `OBJECTGUID`: the FIAS code shared by the reference book,
-// FRMO addresses and DaData suggestions (§2.15), so an old-platform city that
-// carries a FIAS code links to its row directly.
+// FRMO addresses and DaData suggestions (ADR-0016 design §2.15).
 //
 // `settlements.retired_at`: GAR retires objects (a settlement merged into another, a
 // renamed or abolished one). A retired row is never deleted — a person or an

@@ -184,6 +184,13 @@ export default defineConfig({
       env: {
         INTERNAL_API_URL: DOUBLE,
         INTERNAL_API_TOKEN: DOUBLE_TOKEN,
+        // 029 V-8 (#4244): the SERVER-side api reads (`serverApiBase()`) go to
+        // the same double, which answers them `404` — the same «unknown» every
+        // such read already degrades to on an unreachable api — and records
+        // each one (`GET /__requests`), so a spec can prove what a route did
+        // NOT read upstream. Browser `/v1/*` rewrites are fixed at build time
+        // and are untouched by this.
+        API_PROXY_TARGET: DOUBLE,
       },
       timeout: 120_000,
       reuseExistingServer: false,

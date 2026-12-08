@@ -483,6 +483,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             },
           ],
           investorPlaceOpen: false,
+          soughtExpert: null,
         });
       }
     });

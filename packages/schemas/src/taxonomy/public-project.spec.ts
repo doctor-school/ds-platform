@@ -4,6 +4,12 @@ import {
   PublicProjectResultSchema,
   PublicProjectSchema,
 } from "./public-project.js";
+import {
+  CreateProjectRequestSchema,
+  PROJECT_SOUGHT_EXPERT_MAX,
+  ProjectAdminDetailSchema,
+  UpdateProjectRequestSchema,
+} from "./taxonomy.schema.js";
 
 const item = {
   slug: "ortobiologiya",
@@ -37,6 +43,7 @@ const page = {
     },
   ],
   investorPlaceOpen: false,
+  soughtExpert: null,
 };
 
 describe("030 public project contract", () => {
@@ -90,5 +97,69 @@ describe("030 public project contract", () => {
         id: "22222222-2222-4222-8222-222222222222",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("030 EARS-21 — «Кого ищет проект» contract", () => {
+  const create = {
+    title: "Ортобиология",
+    stage: "running",
+    defaultAudience: "doctors",
+  } as const;
+
+  it("EARS-21: the admin form shall store the trimmed free text", () => {
+    expect(
+      CreateProjectRequestSchema.parse({
+        ...create,
+        soughtExpert: "  эксперта по регенеративной медицине ",
+      }).soughtExpert,
+    ).toBe("эксперта по регенеративной медицине");
+    expect(
+      UpdateProjectRequestSchema.parse({ soughtExpert: "врача-ортопеда" })
+        .soughtExpert,
+    ).toBe("врача-ортопеда");
+  });
+
+  it("EARS-21: an empty or whitespace-only value shall clear the field", () => {
+    for (const empty of ["", "   ", null]) {
+      expect(
+        UpdateProjectRequestSchema.parse({ soughtExpert: empty }).soughtExpert,
+        JSON.stringify(empty),
+      ).toBeNull();
+    }
+    expect(
+      "soughtExpert" in UpdateProjectRequestSchema.parse({ title: "Т" }),
+    ).toBe(false);
+    expect(
+      CreateProjectRequestSchema.parse(create).soughtExpert,
+    ).toBeUndefined();
+  });
+
+  it("EARS-21: a value over the bound shall be refused with a field error", () => {
+    const over = "э".repeat(PROJECT_SOUGHT_EXPERT_MAX + 1);
+    for (const schema of [
+      CreateProjectRequestSchema.safeParse({ ...create, soughtExpert: over }),
+      UpdateProjectRequestSchema.safeParse({ soughtExpert: over }),
+    ]) {
+      expect(schema.success).toBe(false);
+      expect(schema.error?.issues[0]?.path).toEqual(["soughtExpert"]);
+    }
+    expect(
+      UpdateProjectRequestSchema.safeParse({
+        soughtExpert: "э".repeat(PROJECT_SOUGHT_EXPERT_MAX),
+      }).success,
+    ).toBe(true);
+  });
+
+  it("EARS-21: the admin detail and the project read shall carry it as a nullable string", () => {
+    expect(
+      PublicProjectSchema.parse({ ...page, soughtExpert: "врача-ортопеда" })
+        .soughtExpert,
+    ).toBe("врача-ортопеда");
+    const { soughtExpert: _omitted, ...withoutField } = page;
+    expect(PublicProjectSchema.safeParse(withoutField).success).toBe(false);
+    expect(
+      ProjectAdminDetailSchema.shape.soughtExpert.safeParse(null).success,
+    ).toBe(true);
   });
 });

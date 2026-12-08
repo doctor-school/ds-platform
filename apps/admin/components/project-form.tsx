@@ -62,6 +62,8 @@ export interface ProjectFormValues {
   stage: ProjectStage;
   /** 030 EARS-1 — «Что происходит сейчас»; `null` for any stage but «Скоро». */
   stageNote: string | null;
+  /** 030 EARS-21 — «Кого ищет проект»; `null` when the box is empty. */
+  soughtExpert: string | null;
   cover: File | null;
   /** True when the operator asked to drop the STORED cover (`mediaAction: "clear"`). */
   removeCover: boolean;
@@ -76,6 +78,7 @@ function defaults(detail?: ProjectAdminDetail): ProjectFormFields {
     // A new project starts «Скоро» (030 EARS-1).
     stage: detail?.stage ?? DEFAULT_PROJECT_STAGE,
     stageNote: detail?.stageNote ?? "",
+    soughtExpert: detail?.soughtExpert ?? "",
   };
 }
 
@@ -150,6 +153,7 @@ export function ProjectForm({
             stage: fields.stage,
             // Only «Скоро» carries a note; the server stores it empty otherwise.
             stageNote: fields.stage === "soon" ? fields.stageNote.trim() : null,
+            soughtExpert: fields.soughtExpert.trim() || null,
             cover,
             removeCover,
           });
@@ -372,6 +376,28 @@ export function ProjectForm({
             )}
           />
         ) : null}
+
+        {/* 030 EARS-21 — the project page's «Войти в проект» expert card reads
+            «Проект ищет <text>.» when this is filled, and no sentence when empty. */}
+        <FormField
+          control={form.control}
+          name="soughtExpert"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel htmlFor="soughtExpert">
+                {t("projects.fields.soughtExpert")}
+              </FormLabel>
+              <FormControl>
+                <Input
+                  id="soughtExpert"
+                  data-testid="project-sought-expert"
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage>{t("projects.fields.soughtExpertHint")}</FormMessage>
+            </FormItem>
+          )}
+        />
 
         <div>
           <Button

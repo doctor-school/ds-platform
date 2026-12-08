@@ -59,7 +59,13 @@ routes:
   # Stage-A-approved canvas `design-source/academy-projects.dc.html`.
   - app: portal
     route: /projects
-    file: apps/portal/app/projects/page.tsx
+    file: apps/portal/app/projects/(catalog)/page.tsx
+    status: product-ready
+  # 030 EARS-14/15/16/20/21 (#3507) — the Academy project page, built from the
+  # Stage-A-approved canvas `design-source/academy-project.dc.html`.
+  - app: portal
+    route: /projects/[slug]
+    file: apps/portal/app/projects/[slug]/page.tsx
     status: product-ready
   # 048 EARS-12 (#3514) — the Academy reading page of a material, built from
   # the Stage-A-approved canvas `design-source/academy-material.dc.html`.

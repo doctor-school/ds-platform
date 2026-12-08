@@ -1,0 +1,2 @@
+ALTER TABLE "projects" ADD COLUMN "sought_expert" text;--> statement-breakpoint
+ALTER TABLE "projects" ADD CONSTRAINT "projects_sought_expert_bounds" CHECK ("projects"."sought_expert" IS NULL OR char_length("projects"."sought_expert") BETWEEN 1 AND 120);

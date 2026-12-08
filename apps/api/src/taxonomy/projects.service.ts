@@ -155,6 +155,7 @@ export class ProjectsService {
         stage,
         // 030 EARS-1: the note is stored only while the stage is `soon`.
         stageNote: stage === "soon" ? (input.payload.stageNote ?? null) : null,
+        soughtExpert: input.payload.soughtExpert ?? null,
         displayPosition: await this.repo.nextDisplayPosition(tx),
         defaultAudience: input.payload.defaultAudience,
         description: input.payload.description ?? null,
@@ -243,6 +244,9 @@ export class ProjectsService {
             : {}),
           ...(input.payload.title !== undefined
             ? { title: input.payload.title }
+            : {}),
+          ...(input.payload.soughtExpert !== undefined
+            ? { soughtExpert: input.payload.soughtExpert }
             : {}),
           ...(input.payload.description !== undefined
             ? { description: input.payload.description ?? null }
@@ -507,6 +511,7 @@ export class ProjectsService {
       title: row.title,
       stage: row.stage,
       stageNote: row.stageNote,
+      soughtExpert: row.soughtExpert,
       legacyKind: row.legacyKind,
       resultCount,
       defaultAudience: row.defaultAudience,

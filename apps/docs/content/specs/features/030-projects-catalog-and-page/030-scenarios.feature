@@ -113,20 +113,27 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
     Then neither the card nor the page names "Фарма Плюс"
     And the page shows no free investor place
 
-  @EARS-21
-  Scenario: A project with a sought specialty names it in the expert entry
+  @EARS-21 @journey @project-page-journeys
+  Scenario: A project that says whom it seeks names it in the expert entry
     Given a platform administrator is signed in to the admin with a second factor
-    When the administrator sets «Ищем эксперта по специальности» of "Ортобиология" to «Травматология и ортопедия»
+    When the administrator sets «Кого ищет проект» of "Ортобиология" to «  эксперта по регенеративной медицине »
     And a visitor opens the page of "Ортобиология"
-    Then the expert card of «Войти в проект» reads «Проект ищет эксперта по специальности «Травматология и ортопедия».»
+    Then the expert card of «Войти в проект» reads «Проект ищет эксперта по регенеративной медицине.»
     And the card keeps «Место в команде открыто» and «Зайти как эксперт — подать заявку»
 
-  @EARS-21
-  Scenario: A project with no sought specialty names none
-    Given the public project "Ревматология" has no sought specialty
+  @EARS-21 @rule @project-page-journeys
+  Scenario: A project that says nobody it seeks shows no such sentence
+    Given the administrator clears «Кого ищет проект» of "Ревматология"
     When a visitor opens the page of "Ревматология"
     Then the expert card of «Войти в проект» reads «Место в команде открыто» with «Зайти как эксперт — подать заявку»
-    And the expert card names no specialty
+    And the expert card shows no «Проект ищет» sentence
+
+  @EARS-21 @rule @proof:api
+  Scenario: An over-long «Кого ищет проект» is refused
+    Given a platform administrator is signed in to the admin with a second factor
+    When an edit of "Ортобиология" sets «Кого ищет проект» to 121 characters
+    Then the edit is refused with a field error on «Кого ищет проект»
+    And the project keeps its previous «Кого ищет проект»
 
   @EARS-15
   Scenario: A project with no investor offers the free place

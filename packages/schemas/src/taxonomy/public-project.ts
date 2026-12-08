@@ -95,6 +95,11 @@ export const PublicProjectSchema = z
     organisations: z.array(PublicProjectOrganisationSchema),
     /** True only when the project has no active «Инвестор проекта» link. */
     investorPlaceOpen: z.boolean(),
+    /**
+     * EARS-21 — «Кого ищет проект», the administrator's free text the expert
+     * card completes as «Проект ищет <text>.»; null renders no sentence.
+     */
+    soughtExpert: z.string().nullable(),
   })
   .strict();
 export type PublicProject = z.infer<typeof PublicProjectSchema>;

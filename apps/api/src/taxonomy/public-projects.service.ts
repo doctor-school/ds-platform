@@ -118,6 +118,7 @@ export class PublicProjectsService {
         })),
       ),
       investorPlaceOpen: !hasInvestor,
+      soughtExpert: row.soughtExpert,
     };
   }
 

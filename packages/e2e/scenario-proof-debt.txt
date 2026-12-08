@@ -569,9 +569,7 @@
 029 | Zero projects in production drop that segment | #4243
 030 | A congress registrar cannot change projects
 030 | A project from the old taxonomy keeps its links and waits for its results
-030 | A project with a sought specialty names it in the expert entry
 030 | A project with no investor offers the free place
-030 | A project with no sought specialty names none
 030 | A retired project leaves the Academy at once
 030 | A visitor browses the catalog in the operator's order
 030 | A visitor opens a project page

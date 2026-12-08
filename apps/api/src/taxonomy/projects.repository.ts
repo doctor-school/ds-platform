@@ -25,6 +25,8 @@ export interface ProjectInsert {
   stage: ProjectStage;
   /** 030 EARS-1 — present iff `stage = soon`. */
   stageNote: string | null;
+  /** 030 EARS-21 — «Кого ищет проект»; null = none. */
+  soughtExpert: string | null;
   /** 030 EARS-5 — a new project goes last. */
   displayPosition: number;
   description: string | null;
@@ -39,6 +41,8 @@ export interface ProjectPatch {
   /** 030 EARS-1 */
   stage?: ProjectStage;
   stageNote?: string | null;
+  /** 030 EARS-21 — `null` clears «Кого ищет проект». */
+  soughtExpert?: string | null;
   /** 012 EARS-30 — changing it rewrites no existing event. */
   defaultAudience?: EventAudience;
   description?: string | null;

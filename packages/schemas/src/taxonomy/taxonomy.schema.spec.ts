@@ -175,6 +175,7 @@ describe("012 taxonomy — authoring contract (SSOT)", () => {
       slug: "system-owned-address",
       stage: "running",
       stageNote: null,
+      soughtExpert: null,
       legacyKind: null,
       resultCount: 0,
       title: "System-owned address",

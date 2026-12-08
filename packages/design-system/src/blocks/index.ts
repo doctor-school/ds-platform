@@ -381,6 +381,34 @@ export type {
 // 030 EARS-11 (#3506) — the project variant's card object, server-safe.
 export { projectEmblem, projectFeedCard } from "./feed-card-project";
 export type { FeedProjectCardData } from "./feed-card-project";
+// 030 EARS-14 / EARS-15 / EARS-16 / EARS-21 (#3507) — the Academy project
+// page blocks (`design-source/academy-project.dc.html`), all server-safe.
+export {
+  ProjectHero,
+  projectCountsLine,
+  projectStageBadge,
+} from "./project-hero";
+export type { ProjectHeroData, ProjectHeroProps } from "./project-hero";
+export { ProjectResults, PROJECT_RESULTS_COPY } from "./project-results";
+export type {
+  ProjectResultsProps,
+  ProjectResultsState,
+} from "./project-results";
+export {
+  ProjectOrganisations,
+  PROJECT_ORGANISATIONS_COPY,
+  projectOrganisationsView,
+} from "./project-organisations";
+export type {
+  ProjectOrganisationsProps,
+  ProjectOrganisationsView,
+} from "./project-organisations";
+export {
+  ProjectEntry,
+  PROJECT_ENTRY_COPY,
+  projectSoughtLine,
+} from "./project-entry";
+export type { ProjectEntryProps } from "./project-entry";
 // 029 EARS-14 (#4513) — the ONE shared expert card
 // (`design-source/unit-expert-card.dc.html`): Academy home, 031 catalog, team.
 export {

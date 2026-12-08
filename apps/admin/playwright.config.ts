@@ -86,6 +86,17 @@ const materialJourneysTestDir = defineBddConfig({
   tags: "@material-academy-journeys",
 });
 
+// 030 EARS-21 (#3507): the administrator writes «Кого ищет проект» on the
+// Admin and a visitor reads the Academy project page in the same run.
+const projectPageJourneysTestDir = defineBddConfig({
+  features:
+    "../docs/content/specs/features/030-projects-catalog-and-page/030-scenarios.feature",
+  featuresRoot: "../docs/content/specs/features",
+  steps: ["e2e/project-page-journeys/steps.ts", "e2e/support/fixtures.ts"],
+  outputDir: ".features-gen/project-page-journeys",
+  tags: "@project-page-journeys",
+});
+
 // The 007 journeys on the real Admin; only the tagged originals are generated.
 // EARS-14: the list journey (sort, filters, the address across a reload).
 // EARS-15/16 (#1749): the lifecycle graph and the confirmation before every
@@ -169,6 +180,11 @@ export default defineConfig({
     {
       name: "material-journeys",
       testDir: materialJourneysTestDir,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "project-page-journeys",
+      testDir: projectPageJourneysTestDir,
       use: { ...devices["Desktop Chrome"] },
     },
     {

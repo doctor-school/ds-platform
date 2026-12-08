@@ -7,8 +7,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh }),
 }));
 
-import ProjectsPage from "./page";
-import ProjectsLoading from "./loading";
+import ProjectsPage from "./(catalog)/page";
+import ProjectsLoading from "./(catalog)/loading";
 import { PROJECTS_PAGE_SIZE, ProjectsCatalog } from "./projects-catalog";
 
 // 030 V-9 — the Academy «Все проекты» catalog, built from

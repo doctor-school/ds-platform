@@ -1112,8 +1112,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         description: string | null;
         first_published_at: Date | null;
         sought_expert: string | null;
+        show_on_home: boolean;
       }>(
-        `SELECT status, version, description, first_published_at, sought_expert
+        `SELECT status, version, description, first_published_at, sought_expert,
+                show_on_home
            FROM projects WHERE id = $1`,
         [id],
       );
@@ -1739,6 +1741,91 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await projectRow(body.id)).toMatchObject({
         sought_expert: "врача-ортопеда",
         version: 1,
+      });
+    });
+
+    // ── 030 EARS-22 (#4564): «Показывать на главной» ──────────────────────
+
+    it("030 EARS-22: when an administrator clears or sets «Показывать на главной», the system shall store it under If-Match with one audit row per change, and a new project shall have it on", async () => {
+      const body = await created(
+        await createJson({ payload: validPayload() }),
+      );
+      expect(body).toMatchObject({ showOnHome: true, version: 1 });
+      expect((await projectRow(body.id)).show_on_home).toBe(true);
+
+      const stale = await patchProject(body.id, 7, { showOnHome: false });
+      expect(stale.statusCode).toBe(412);
+      expect((await projectRow(body.id)).show_on_home).toBe(true);
+
+      const auditBefore = await auditRowCount(body.id);
+      const cleared = await patchProject(body.id, 1, { showOnHome: false });
+      expect(cleared.statusCode, cleared.payload).toBe(200);
+      expect(JSON.parse(cleared.payload)).toMatchObject({
+        showOnHome: false,
+        version: 2,
+      });
+      expect(await projectRow(body.id)).toMatchObject({
+        show_on_home: false,
+        version: 2,
+      });
+      expect(await auditRowCount(body.id)).toBe(auditBefore + 1);
+
+      // Omission keeps it.
+      const untouched = await patchProject(body.id, 2, { title: "Другое" });
+      expect(JSON.parse(untouched.payload)).toMatchObject({
+        showOnHome: false,
+      });
+
+      const set = await patchProject(body.id, 3, { showOnHome: true });
+      expect(set.statusCode, set.payload).toBe(200);
+      expect(JSON.parse(set.payload)).toMatchObject({
+        showOnHome: true,
+        version: 4,
+      });
+      expect(await auditRowCount(body.id)).toBe(auditBefore + 3);
+
+      const off = await created(
+        await createJson({ payload: validPayload({ showOnHome: false }) }),
+      );
+      expect(off).toMatchObject({ showOnHome: false });
+    });
+
+    it("030 EARS-22: when «Показывать на главной» is not a boolean, the system shall refuse with a field error and change nothing", async () => {
+      const before = await projectCount();
+      const refusedCreate = await createJson({
+        payload: validPayload({ showOnHome: "true" }),
+      });
+      expect(refusedCreate.statusCode).toBe(400);
+      expect(problem(refusedCreate).errors?.map((e) => e.path)).toEqual([
+        "showOnHome",
+      ]);
+      expect(await projectCount()).toBe(before);
+
+      const body = await created(
+        await createJson({ payload: validPayload() }),
+      );
+      for (const bad of ["false", 0, null]) {
+        const refused = await patchProject(body.id, 1, { showOnHome: bad });
+        expect(refused.statusCode, JSON.stringify(bad)).toBe(400);
+        expect(problem(refused).errors?.map((e) => e.path)).toEqual([
+          "showOnHome",
+        ]);
+      }
+      expect(await projectRow(body.id)).toMatchObject({
+        show_on_home: true,
+        version: 1,
+      });
+    });
+
+    it("030 EARS-22: the mark shall not be part of the publish-required set", async () => {
+      const { body } = await publishableProject();
+      const cleared = await patchProject(body.id, 1, { showOnHome: false });
+      expect(cleared.statusCode, cleared.payload).toBe(200);
+      const published = await publishProject(body.id, 2);
+      expect(published.statusCode, published.payload).toBe(200);
+      expect(await projectRow(body.id)).toMatchObject({
+        status: "published",
+        show_on_home: false,
       });
     });
 

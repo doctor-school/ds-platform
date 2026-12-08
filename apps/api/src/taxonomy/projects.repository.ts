@@ -27,6 +27,8 @@ export interface ProjectInsert {
   stageNote: string | null;
   /** 030 EARS-21 — «Кого ищет проект»; null = none. */
   soughtExpert: string | null;
+  /** 030 EARS-22 — «Показывать на главной». */
+  showOnHome: boolean;
   /** 030 EARS-5 — a new project goes last. */
   displayPosition: number;
   description: string | null;
@@ -43,6 +45,8 @@ export interface ProjectPatch {
   stageNote?: string | null;
   /** 030 EARS-21 — `null` clears «Кого ищет проект». */
   soughtExpert?: string | null;
+  /** 030 EARS-22 — sets or clears «Показывать на главной». */
+  showOnHome?: boolean;
   /** 012 EARS-30 — changing it rewrites no existing event. */
   defaultAudience?: EventAudience;
   description?: string | null;

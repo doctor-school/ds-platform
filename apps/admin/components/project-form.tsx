@@ -7,6 +7,7 @@ import type { z } from "zod";
 import {
   Alert,
   Button,
+  Checkbox,
   Input,
   Label,
   MediaDropzone,
@@ -64,6 +65,8 @@ export interface ProjectFormValues {
   stageNote: string | null;
   /** 030 EARS-21 — «Кого ищет проект»; `null` when the box is empty. */
   soughtExpert: string | null;
+  /** 030 EARS-22 — «Показывать на главной». */
+  showOnHome: boolean;
   cover: File | null;
   /** True when the operator asked to drop the STORED cover (`mediaAction: "clear"`). */
   removeCover: boolean;
@@ -79,6 +82,8 @@ function defaults(detail?: ProjectAdminDetail): ProjectFormFields {
     stage: detail?.stage ?? DEFAULT_PROJECT_STAGE,
     stageNote: detail?.stageNote ?? "",
     soughtExpert: detail?.soughtExpert ?? "",
+    // 030 EARS-22 — a new project starts marked «Показывать на главной».
+    showOnHome: detail?.showOnHome ?? true,
   };
 }
 
@@ -154,6 +159,7 @@ export function ProjectForm({
             // Only «Скоро» carries a note; the server stores it empty otherwise.
             stageNote: fields.stage === "soon" ? fields.stageNote.trim() : null,
             soughtExpert: fields.soughtExpert.trim() || null,
+            showOnHome: fields.showOnHome,
             cover,
             removeCover,
           });
@@ -395,6 +401,31 @@ export function ProjectForm({
                 />
               </FormControl>
               <FormMessage>{t("projects.fields.soughtExpertHint")}</FormMessage>
+            </FormItem>
+          )}
+        />
+
+        {/* 030 EARS-22 — the Academy home block shows only marked projects;
+            the catalog and the project page ignore the mark. */}
+        <FormField
+          control={form.control}
+          name="showOnHome"
+          render={({ field }) => (
+            <FormItem>
+              <FormControl>
+                <Checkbox
+                  id="showOnHome"
+                  data-testid="project-show-on-home"
+                  checked={field.value}
+                  name={field.name}
+                  onBlur={field.onBlur}
+                  onChange={(e) => field.onChange(e.target.checked)}
+                  ref={field.ref}
+                >
+                  {t("projects.fields.showOnHome")}
+                </Checkbox>
+              </FormControl>
+              <FormMessage>{t("projects.fields.showOnHomeHint")}</FormMessage>
             </FormItem>
           )}
         />

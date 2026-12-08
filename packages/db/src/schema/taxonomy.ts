@@ -147,6 +147,12 @@ export const projects = pgTable(
      * the expert card completes as «Проект ищет <text>.». Null = no sentence.
      */
     soughtExpert: text("sought_expert"),
+    /**
+     * 030 EARS-22 — «Показывать на главной»: the Academy home block reads only
+     * marked public projects (`?onHome=true`). A display preference of the home
+     * only — never part of the public predicate nor of a public item.
+     */
+    showOnHome: boolean("show_on_home").notNull().default(true),
     /** 030 EARS-5 — dense display order over non-retired rows; a new project goes last. */
     displayPosition: integer("display_position"),
     /**

@@ -4,12 +4,15 @@ import {
   Header,
   Inject,
   Param,
+  Query,
   UseFilters,
 } from "@nestjs/common";
+import { ApiQuery } from "@nestjs/swagger";
 import {
   CANONICAL_UUID_REGEX,
   type PublicProject,
   type PublicProjectCatalog,
+  PublicProjectCatalogQuerySchema,
   type PublicProjectResultList,
   type PublicProjectScale,
 } from "@ds/schemas";
@@ -18,6 +21,7 @@ import {
   PublicProjectsService,
   type PublicProjectKey,
 } from "./public-projects.service.js";
+import { TaxonomyError } from "./taxonomy.errors.js";
 import { TaxonomyProblemFilter } from "./taxonomy.problem-filter.js";
 
 // 030 EARS-8 / EARS-9 / EARS-13 (#3505) — the Academy's public project reads,
@@ -43,13 +47,35 @@ export class PublicProjectsController {
     private readonly projects: PublicProjectsService,
   ) {}
 
-  /** EARS-8 — `GET /v1/public/projects`: the catalog cards. */
+  /**
+   * EARS-8 — `GET /v1/public/projects`: the catalog cards; EARS-22 —
+   * `?onHome=true` is the home selection, any other `onHome` value `400`.
+   */
   @Get()
   @Public()
   @Header("Cache-Control", "public, max-age=30")
-  @Authz({ access: "public", check: "none", audit: "none", tests: ["EARS-8"] })
-  catalog(): Promise<PublicProjectCatalog> {
-    return this.projects.catalog();
+  @ApiQuery({ name: "onHome", required: false, enum: ["true"] })
+  @Authz({
+    access: "public",
+    check: "none",
+    audit: "none",
+    tests: ["EARS-8", "EARS-22"],
+  })
+  catalog(
+    @Query() rawQuery: Record<string, string>,
+  ): Promise<PublicProjectCatalog> {
+    const parsed = PublicProjectCatalogQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      throw new TaxonomyError(
+        "VALIDATION_FAILED",
+        "invalid catalog query",
+        parsed.error.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
+      );
+    }
+    return this.projects.catalog(parsed.data);
   }
 
   /** EARS-9 — `GET /v1/public/projects/scale`: the scale line. */

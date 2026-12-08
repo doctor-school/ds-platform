@@ -309,14 +309,16 @@ function PersonaSection() {
  * Doctor.School» (EARS-12), «Что мы делаем» (030 EARS-12), «Ближайшие эфиры»,
  * «Новости, блог и видео», persona entries.
  *
- * The 030 catalog read is started ONCE here and shared: the hero counts its
- * `running` items, and the 030 EARS-12 «Что мы делаем» block mounts between
- * the experts block and `EventsSection` over the same `projects` promise. The
+ * The home makes two 030 reads: the full catalog, from which the hero counts
+ * its `running` items (the «Показывать на главной» mark never lowers it), and
+ * the home selection `?onHome=true` (030 EARS-12 / EARS-22) that the «Что мы
+ * делаем» block, between the experts block and `EventsSection`, renders. The
  * experts block streams in its own Suspense boundary, its skeleton showing
  * while the EARS-16 read is pending (EARS-15).
  */
 export function AcademyHomeView() {
   const projects = readPublicProjects();
+  const homeProjects = readPublicProjects({ onHome: true });
   return (
     <div lang="ru" className="min-h-screen bg-background text-foreground">
       <div
@@ -332,7 +334,7 @@ export function AcademyHomeView() {
         <Suspense fallback={<ExpertsSectionSkeleton />}>
           <ExpertsSection experts={readPublicExperts()} />
         </Suspense>
-        <ProjectsSection projects={projects} />
+        <ProjectsSection projects={homeProjects} />
         <EventsSection />
         <MaterialsFeedSection />
         <PersonaSection />

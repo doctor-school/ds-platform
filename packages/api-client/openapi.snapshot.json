@@ -20302,7 +20302,17 @@
     "/v1/public/projects": {
       "get": {
         "operationId": "PublicProjectsController_catalog",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "onHome",
+            "required": false,
+            "schema": {
+              "enum": ["true"],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""

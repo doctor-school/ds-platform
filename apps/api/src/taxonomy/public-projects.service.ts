@@ -5,6 +5,7 @@ import {
   type PublicProject,
   type PublicProjectCatalog,
   type PublicProjectCatalogItem,
+  type PublicProjectCatalogQuery,
   type PublicProjectResultList,
   type PublicProjectScale,
 } from "@ds/schemas";
@@ -34,9 +35,14 @@ export class PublicProjectsService {
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
   ) {}
 
-  /** EARS-8 — the catalog cards in stage-then-operator order. */
-  async catalog(): Promise<PublicProjectCatalog> {
-    const rows = await this.repo.listCatalog();
+  /**
+   * EARS-8 — the catalog cards in stage-then-operator order; with `onHome`
+   * (EARS-12 / EARS-22) only the projects marked «Показывать на главной».
+   */
+  async catalog(
+    query: PublicProjectCatalogQuery = {},
+  ): Promise<PublicProjectCatalog> {
+    const rows = await this.repo.listCatalog({ onHome: query.onHome === true });
     const ids = rows.map((row) => row.id);
     const [results, investors] = await Promise.all([
       this.repo.resultsOf(ids),

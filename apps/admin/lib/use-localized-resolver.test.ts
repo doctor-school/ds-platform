@@ -203,6 +203,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       stage: "running",
       stageNote: "",
       soughtExpert: "",
+      showOnHome: true,
     });
     expect(empty).toContain("required");
     expect(empty).not.toContain("fallback");
@@ -215,6 +216,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       stage: "running",
       stageNote: "",
       soughtExpert: "",
+      showOnHome: true,
     });
     expect(tooLong).toEqual(["maxLength", "maxLength"]);
 
@@ -227,6 +229,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       stage: "running",
       stageNote: "",
       soughtExpert: "",
+      showOnHome: true,
       slug: "Not valid",
       kind: "school",
     });
@@ -239,6 +242,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       title: "Школа",
       description: "Описание",
       soughtExpert: "",
+      showOnHome: true,
     };
 
     // 030 EARS-21 — «Кого ищет проект» is optional (empty is legal) and an
@@ -296,6 +300,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       stage: "running",
       stageNote: "",
       soughtExpert: "",
+      showOnHome: true,
     };
     expect(
       ProjectFormSchema.safeParse({ ...draft, description: "" }).success,

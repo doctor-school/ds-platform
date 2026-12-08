@@ -142,6 +142,23 @@ describe("029 V-2 — the three public reads, each settled on its own", () => {
     }
   });
 
+  it("030 EARS-12: the home selection reads GET /v1/public/projects?onHome=true, uncached", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith("/v1/public/projects?onHome=true")
+        ? json({ data: [project("a", "running")] })
+        : json({}, 404),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(readPublicProjects({ onHome: true })).resolves.toEqual({
+      data: [project("a", "running")],
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [
+      unknown,
+      RequestInit,
+    ];
+    expect(init.cache).toBe("no-store");
+  });
+
   it("029 EARS-3 / EARS-5: a rejected, non-OK or malformed read resolves to no value and never rejects", async () => {
     vi.stubGlobal(
       "fetch",

@@ -45,7 +45,7 @@ From PRD 015 this slice carries the catalog stories (015 US-1, US-2, US-14, US-1
 **Operator and owner:**
 
 - **US-11** — As an **operator**, I describe a project once — title, short description, cover, the outputs it produces, its stage, its curator, the investor and other organizations — and the catalog card, the home block and the project page reflect it with no page editing.
-- **US-12** — As an **operator**, I set **the order** in which projects appear, so the strongest directions lead both the catalog and the home block; the home shows the first three projects of this order, with no separate «show on the home» mark. _(lead decision 2026-10-28; owner sees it at Stage A)_
+- **US-12** — As an **operator**, I set **the order** in which projects appear, so the strongest directions lead both the catalog and the home block; and I can keep a project off the home with its mark «Показывать на главной» (on by default) — the home shows the first three marked projects of this order, while the catalog keeps every public project. _(order: lead decision 2026-10-28; the mark: owner decision 2026-12-08, #4564)_
 - **US-13** — As an **operator**, I keep a project in **draft** until it is ready, **publish** it, and **retire** it; a draft or retired project is absent from the catalog, the home, every count, and its page is not served; a restored project returns as a draft.
 - **US-14** — As an **operator**, a project cannot be published while its card would be incomplete (no title, no description, no stated output or stage), so the public catalog never shows a half-filled card. _(agent-proposed — UNCONFIRMED: the exact required set.)_
 - **US-15** — As the **product owner**, I know that only platform administrators, signed in to the admin with their second factor, can change projects, and that every change is in the edit history.
@@ -72,8 +72,8 @@ From PRD 015 this slice carries the catalog stories (015 US-1, US-2, US-14, US-1
 
 **Home block (US-6):**
 
-1. The Academy home 029 shows the first three projects of the same ordered, published set (US-12) as cards of the same design, and «Все проекты →» opens the catalog.
-2. Publishing, retiring or reordering a project in the admin changes the home, the catalog and the project page together.
+1. The Academy home 029 shows the first three projects of the same ordered, published set (US-12) that carry the mark «Показывать на главной», as cards of the same design, and «Все проекты →» opens the catalog; with no marked public project the block is hidden.
+2. Publishing, retiring, reordering or marking a project in the admin changes the home, the catalog and the project page together.
 
 **Operator flow (US-11…US-14):**
 
@@ -97,7 +97,7 @@ From PRD 015 this slice carries the catalog stories (015 US-1, US-2, US-14, US-1
 - A project has a **public stage** — running, in preparation («Скоро»), or completed («Завершён») — separate from its draft / published / retired life; the card shows it as a badge next to the kicker, the page in its hero. A completed project stays in «Все проекты», ordered after the running and «Скоро» projects. _(lead decision 2026-10-28; owner sees it at Stage A)_
 - **«Все проекты»** on `academy.doctor.school` is public, readable with no account, and lists exactly the published projects in the operator's order, each as a card with emblem or cover, kicker and stage badge, title, description, outputs line and the permitted investor attribution.
 - The catalog's **scale line is computed** — projects and partners from the published projects and the organization registry, broadcasts and their first year from the published projects' events; nobody types those numbers.
-- The **home block «Что мы делаем»** (029) uses the same card and the same ordered set; there is one card design and one source of projects across the Academy.
+- The **home block «Что мы делаем»** (029) uses the same card and the same ordered set, narrowed by the mark «Показывать на главной»; there is one card design and one source of projects across the Academy.
 - **Every card is a link to its project page**, and every published project has a page; no link on the card or the page leads to a missing page.
 - The **project page** shows the hero, the results, the organizations and the «Войти в проект» entries to 033 and 034; it shows no dashboard, no project number row, no team block and no backstage block, and no link leads to an expert page.
 - Investor and organization attribution comes **only from the organization registry** (032) and respects each organization's public-display permission (REQ-70).

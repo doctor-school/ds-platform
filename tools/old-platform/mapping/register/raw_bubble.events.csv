@@ -48,7 +48,7 @@ price,park,,,price on 4 events; doctors buy nothing; the orders domain decides p
 price_format,park,,,price option (all but 9 events carry the no-price option); doctors buy nothing; closed events are covered by event_open
 program_blocks,park,,,0 non-empty rows: never filled
 program_file,model-change,event_programme_files.storage_key,Bubble CDN file copied to object storage (files domain); key stored; position 1,ADR-0016 design §2.18; owner 2026-12-08 (#4544 comment 7505310381)
-project,map,events.school,the project title as the series kicker; empty -> 'Doctor.School'; the event_projects link comes from raw_bubble.projects.events (ids) because titles repeat,
+project,map,event_directions.direction_id,the old project / series title → a direction through a one-time value map (high-confidence only; an unmatched title adds no link and stays raw); no school text is written; the event_projects link comes from raw_bubble.projects.events (ids) because titles repeat,ADR-0016 design §5: the events.school text moves to the direction reference (§2.8)
 published?,park,,,0 non-empty rows: never filled
 qr,park,,,0 non-empty rows: never filled
 rated,park,,,rating-collection flag on 3 events; ratings are decided in the speakers domain

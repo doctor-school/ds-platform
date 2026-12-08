@@ -22,7 +22,7 @@ role,park,,,0 non-empty rows: never filled; kept in raw
 rs,park,,,0 non-empty rows: never filled; kept in raw
 status,map,organisations.status,the one active label on every row -> draft; an Academy editor publishes (the publish contract needs only the title),
 team,park,,,0 non-empty rows: no partner team was ever recorded here; partner-team fields on people stay parked (#4455)
-tradename,park,,,legal-entity / brand name variant (differs from title on 24 rows); organisations carry one public title; future partner contracting / requisites feature (every requisites column is empty)
+tradename,park,,,"trading-name variant of title (differs from it on 24 rows); organisations.title is filled from partners.title, and which of the two is the public name and which the legal name (ADR-0016 design §2.3 legal attributes) cannot be told from the headers; kept in raw until the editorial organisation review"
 website,map,organisations.website_url,trim; http:// -> https://; a value that is not a URL (4 rows) -> null and stays in raw,
 Creation Date,map,organisations.created_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
 Modified Date,map,organisations.updated_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),

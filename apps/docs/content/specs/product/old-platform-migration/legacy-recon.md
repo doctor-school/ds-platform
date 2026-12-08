@@ -155,7 +155,7 @@ Person-linked, not person records: `events` (1,287), `messages` (10,039), `quest
 - **Broadcast registrations and attendance** — Bubble `user-events` (47,563) and Directual `userevent` (48,785). On our side that is `registrations`, once the past broadcasts exist here as events; shown later (В-4).
 - **Speakers** — Bubble `speakers` (394, internal name `suppliers`) with a two-way «speaker ↔ user» link that only an administrator sets by hand (confirmed old-platform case of 2026-08-24); Bubble `User.speaker` is filled on 393 rows (#4316 counts). On our side: `experts` and the account ↔ expert link (REQ-106). Proposal (`agent-proposed — UNCONFIRMED`): carry the already linked pairs over as candidates for that link; REQ-106 manual confirmation by an Academy admin stands — confirmation makes the expert's accruals payable on the account (ADR-0016 §3, REQ-98).
 - **Broadcast roles** — Bubble `event_people` (1,621) and Directual `event_people` (1,780): user, broadcast, role, speaker. History only.
-- **Views** — Supabase `views_logs` (§4.3) are real 60-second presence pings (user, broadcast, time) and land in `presence_beats` once people and events carry new ids; Directual `logs_translation` (15,858, to 2025-05-27) is an aggregate of them.
+- **Views** — Supabase `views_logs` (§4.3) are real 60-second presence pings (user, broadcast, time) written by the browser with no server check; they stay in the raw layer as reconciliation evidence and never enter `presence_beats` — an old broadcast's outcome is the old status and minutes in `participation_outcomes` (ADR-0016 design §2.19); Directual `logs_translation` (15,858, to 2025-05-27) is an aggregate of them.
 - **НМО** — Bubble `nmoPointsTrasactions` (29,145) and Directual `nmopointstrasaction` (30,284), plus the `nmo_old` / `old_nmo` fields.
 - **Unrelated to sign-in**, landing raw like everything else, with the mapping register deciding each: ratings and questions to the lecturer, poll answers, support requests, orders and payments (Bubble `orders`, Robokassa), DS coins (Bubble `dsCoinsTransactions`; 025 has no «DS coins»), sessions and logs.
 
@@ -217,16 +217,16 @@ Status: **owner** — the owner's pick, quoted; **lead** — the lead's decision
 
 The owner's В-4 «полный снимок её истории, чтобы ничего не пропало» is met by the raw landing itself: every table of every source lands in the production database (brief, Pipeline; #4420, #4421), history included, and the final run at the old platform's shutdown re-extracts all of it. The earlier eight-table snapshot list (`agent-proposed — UNCONFIRMED`) is withdrawn (owner, 2026-12-01). The history tables and their DS homes:
 
-| Base      | Table                       | Rows (2026-11-27) | DS home (candidate; the register decides) |
-| --------- | --------------------------- | ----------------- | ----------------------------------------- |
-| Bubble    | `user-events`               | 47,563            | `registrations`                           |
-| Directual | `userevent`                 | 48,785            | `registrations`                           |
-| Supabase  | `views_logs`                | 2,668,148 (dump)  | `presence_beats`                          |
-| Bubble    | `event_people`              | 1,621             | `event_experts`                           |
-| Bubble    | `nmoPointsTrasactions`      | 29,145            | register                                  |
-| Directual | `nmopointstrasaction`       | 30,284            | register                                  |
-| Bubble    | `streamWidgetAnswers`       | 14,842            | register                                  |
-| Directual | `event` / `event.members[]` | 1,382             | `events`                                  |
+| Base      | Table                       | Rows (2026-11-27) | DS home (candidate; the register decides)  |
+| --------- | --------------------------- | ----------------- | ------------------------------------------ |
+| Bubble    | `user-events`               | 47,563            | `registrations` + `participation_outcomes` |
+| Directual | `userevent`                 | 48,785            | `registrations` + `participation_outcomes` |
+| Supabase  | `views_logs`                | 2,668,148 (dump)  | raw only (reconciliation evidence)         |
+| Bubble    | `event_people`              | 1,621             | `event_experts`                            |
+| Bubble    | `nmoPointsTrasactions`      | 29,145            | register                                   |
+| Directual | `nmopointstrasaction`       | 30,284            | register                                   |
+| Bubble    | `streamWidgetAnswers`       | 14,842            | register                                   |
+| Directual | `event` / `event.members[]` | 1,382             | `events`                                   |
 
 ## 10. The doctor.school domain — facts for the cutover (#4293)
 

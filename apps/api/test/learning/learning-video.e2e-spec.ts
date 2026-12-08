@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type pg from "pg";
 import { FakeKinescopeApi } from "../../src/integrations/kinescope/kinescope-api.fake.js";
 import { signDrmToken } from "../../src/integrations/kinescope/drm-token.js";
@@ -8,7 +8,9 @@ import {
   KINESCOPE_CONFIG,
   type KinescopeConfig,
   type KinescopeUploadOutcome,
+  type KinescopeVideo,
 } from "../../src/integrations/kinescope/kinescope.types.js";
+import { loadEnv } from "../../src/config/env.schema.js";
 import { VideoHandoffService } from "../../src/learning/video/video-handoff.service.js";
 import { VideoReconcileSweep } from "../../src/learning/video/video-reconcile.sweep.js";
 import { FakeObjectStorage } from "../../src/storage/storage.fake.js";
@@ -58,6 +60,14 @@ class ProbingKinescope extends FakeKinescopeApi {
     );
     this.seenBeforePost.push(rows[0] ?? null);
     return super.uploadByUrl(input);
+  }
+
+  /** Runs inside a pass, before its API re-read (a concurrent pass's work). */
+  beforeGet: (() => Promise<void>) | null = null;
+
+  override async getVideo(videoId: string): Promise<KinescopeVideo | null> {
+    await this.beforeGet?.();
+    return super.getVideo(videoId);
   }
 }
 
@@ -264,6 +274,74 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return { c, uploadId, handoffId: (await lastHandoff(uploadId)).id };
     };
 
+    type Series = AdminStep & {
+      payload: {
+        intro: { partId: string };
+        choice: unknown;
+        options: { partId: string; expertId: string; approach: string }[];
+      };
+    };
+
+    /** A draft series step with `n` options of published experts, every part sourced from YouTube. */
+    const sourcedSeries = async (
+      c: BuiltCourse,
+      n: number,
+    ): Promise<Series> => {
+      const experts: string[] = [];
+      for (let i = 0; i < n; i += 1) {
+        const id = randomUUID();
+        await h.pool.query(
+          `INSERT INTO experts (id, slug, family_name, given_name, status, photo_ref, first_published_at)
+           VALUES ($1, $2, 'Видео', $3, 'published'::taxonomy_status, $4, now())`,
+          [
+            id,
+            `video-exp-${id.slice(0, 8)}`,
+            `Эксперт ${i}`,
+            `experts/${id}.webp`,
+          ],
+        );
+        experts.push(id);
+      }
+      let series = ok(
+        await admin<Series>(h, "POST", "/steps", {
+          payload: {
+            lessonId: c.lessonId,
+            type: "interactive-series",
+            title: "Тактики",
+            durationMin: 3,
+            payload: {
+              choice: { heading: "Кто прав?", prompt: "Выберите мнение" },
+              options: experts.map((expertId, i) => ({
+                expertId,
+                approach: `Подход ${i + 1}`,
+              })),
+            },
+          },
+        }),
+        201,
+      );
+      for (const partId of [
+        series.payload.intro.partId,
+        ...series.payload.options.map((o) => o.partId),
+      ])
+        series = ok(
+          await admin<Series>(
+            h,
+            "PUT",
+            `/steps/${series.id}/parts/${partId}/source`,
+            {
+              payload: {
+                provider: "youtube",
+                embedRef: "dQw4w9WgXcQ",
+                durationSec: 40,
+              },
+              ifMatch: `W/"${series.version}"`,
+            },
+          ),
+        );
+      return series;
+    };
+
     const webhook = (authorization: string | null, body: unknown) =>
       h.app.inject({
         method: "POST",
@@ -426,6 +504,22 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
     });
 
+    it("EARS-45: every part URL stays valid for the whole upload window (the abandon setting, at most SigV4's 7 days), not one hour from the start", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const spy = vi.spyOn(storage, "presignUploadPart");
+      try {
+        ok(await startUpload(c.videoId, { sizeBytes: 64 }), 201);
+        expect(spy).toHaveBeenCalled();
+        const window = Math.min(
+          loadEnv().VIDEO_UPLOAD_ABANDON_HOURS * 3600,
+          7 * 24 * 3600,
+        );
+        for (const call of spy.mock.calls) expect(call[3]).toBe(window);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     // ── V-22: the publish refusal and the resend (EARS-4, EARS-46) ─────────
 
     it("EARS-4: publish is refused while the upload is uploading or processing and accepted once Kinescope reports done through the webhook (EARS-46, EARS-48)", async () => {
@@ -586,6 +680,28 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         provider: "kinescope",
         embedRef: hb.kinescope_video_id,
       });
+    });
+
+    it("EARS-49: a pass that outlived its lease leaves a newer pass's lease in place", async () => {
+      const { handoffId } = await handedOff();
+      const newer = new Date(Date.now() + HOUR);
+      kinescope.beforeGet = async () => {
+        // Another pass claimed the handoff while this one was still working.
+        await h.pool.query(
+          "UPDATE learning_video_handoffs SET lease_until = $2 WHERE id = $1",
+          [handoffId, newer],
+        );
+      };
+      try {
+        await handoffs.process(handoffId);
+      } finally {
+        kinescope.beforeGet = null;
+      }
+      const { rows } = await h.pool.query<{ lease_until: Date | null }>(
+        "SELECT lease_until FROM learning_video_handoffs WHERE id = $1",
+        [handoffId],
+      );
+      expect(rows[0]!.lease_until?.getTime()).toBe(newer.getTime());
     });
 
     // ── V-23: the webhook and the reconciliation (EARS-48, EARS-49) ───────
@@ -762,6 +878,69 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         durationSec: 125,
       });
       ok(await publishLesson(c.lessonId));
+    });
+
+    it("EARS-36/46: an upload left on a removed series option neither blocks publish nor shows on the step", async () => {
+      const c = await buildCourse(h, { publish: false });
+      let series = await sourcedSeries(c, 3);
+      const gone = series.payload.options[2]!.partId;
+      // Started and never completed: the upload stays `uploading`.
+      ok(await startUpload(series.id, { sizeBytes: 64, partId: gone }), 201);
+      expect((await stepOf(c, series.id)).partVideoUploads?.[gone]?.state).toBe(
+        "uploading",
+      );
+      series = ok(
+        await admin<Series>(h, "PATCH", `/steps/${series.id}`, {
+          payload: {
+            payload: {
+              intro: { partId: series.payload.intro.partId },
+              choice: series.payload.choice,
+              options: series.payload.options.slice(0, 2).map((o) => ({
+                partId: o.partId,
+                expertId: o.expertId,
+                approach: o.approach,
+              })),
+            },
+          },
+          ifMatch: `W/"${series.version}"`,
+        }),
+      );
+      expect(series.payload.options).toHaveLength(2);
+      expect((await stepOf(c, series.id)).partVideoUploads).toEqual({});
+      ok(await publishLesson(c.lessonId));
+    });
+
+    it("EARS-37/47: a series part's video Kinescope reports done with no duration stays processing and sets no source until a duration arrives", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const series = await sourcedSeries(c, 2);
+      const introId = series.payload.intro.partId;
+      const { uploadId } = await upload(series.id, { partId: introId });
+      await handoffs.drain();
+      const handoff = await lastHandoff(uploadId);
+      const videoId = handoff.kinescope_video_id!;
+      kinescope.videos.set(videoId, {
+        ...kinescope.videos.get(videoId)!,
+        status: "done",
+        duration: null,
+      });
+      await handoffs.process(handoff.id);
+      expect((await lastHandoff(uploadId)).state).toBe("processing");
+      expect(
+        ((await stepOf(c, series.id)).payload as { intro: unknown }).intro,
+      ).toMatchObject({ provider: "youtube", durationSec: 40 });
+      kinescope.videos.set(videoId, {
+        ...kinescope.videos.get(videoId)!,
+        duration: 77.6,
+      });
+      await handoffs.process(handoff.id);
+      expect((await lastHandoff(uploadId)).state).toBe("done");
+      expect(
+        ((await stepOf(c, series.id)).payload as { intro: unknown }).intro,
+      ).toMatchObject({
+        provider: "kinescope",
+        embedRef: videoId,
+        durationSec: 78,
+      });
     });
 
     // ── V-24: the DRM token and the viewer check (EARS-50, EARS-51) ───────

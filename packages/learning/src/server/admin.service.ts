@@ -1229,7 +1229,7 @@ export class LearningAdminService {
           steps.map((s) => s.id),
         );
         for (const [i, s] of steps.entries()) {
-          for (const [part, upload] of uploads.get(s.id) ?? []) {
+          for (const [part, upload] of currentUploads(s, uploads.get(s.id))) {
             if (upload.state === "done") continue;
             issues.push({
               path:
@@ -1693,14 +1693,15 @@ export class LearningAdminService {
       });
       return true;
     }
-    if (current.type !== SERIES) return false;
+    // A part's media length must be Kinescope's own (EARS-37): never guessed.
+    if (current.type !== SERIES || target.durationSec === null) return false;
     const stored = LearningSeriesPayloadStoredSchema.parse(current.payload);
     const source = {
       provider: "kinescope" as const,
       embedRef: target.videoId,
       durationSec: Math.min(
         86_400,
-        Math.max(1, Math.round(target.durationSec ?? 1)),
+        Math.max(1, Math.round(target.durationSec)),
       ),
     };
     const known =
@@ -2676,12 +2677,13 @@ export class LearningAdminService {
     playedPartIds: string[] | null,
     uploads?: Map<VideoTargetKey, LearningVideoUpload>,
   ): LearningStepAdmin {
+    const current = currentUploads(row, uploads);
     const partUploads =
       row.type === SERIES
         ? Object.fromEntries(
-            [
-              ...(uploads ?? new Map<VideoTargetKey, LearningVideoUpload>()),
-            ].filter((e): e is [string, LearningVideoUpload] => e[0] !== null),
+            current.filter(
+              (e): e is [string, LearningVideoUpload] => e[0] !== null,
+            ),
           )
         : null;
     return {
@@ -2702,7 +2704,10 @@ export class LearningAdminService {
           ? { provider: row.provider, embedRef: row.embedRef }
           : null,
       playedPartIds,
-      videoUpload: row.type === "video" ? (uploads?.get(null) ?? null) : null,
+      videoUpload:
+        row.type === "video"
+          ? (current.find((e) => e[0] === null)?.[1] ?? null)
+          : null,
       partVideoUploads: partUploads,
       version: row.version,
     };
@@ -2738,4 +2743,27 @@ export class LearningAdminService {
       version: row.version,
     };
   }
+}
+
+/**
+ * EARS-36 / EARS-46 — the uploads of the step's CURRENT video targets only: a
+ * `video` step's own, a series step's intro and current options' parts. An
+ * upload left on a removed option (or on a type that no longer takes video)
+ * neither blocks publish nor shows on the admin step.
+ */
+function currentUploads(
+  row: LearningStepRow,
+  uploads: Map<VideoTargetKey, LearningVideoUpload> | undefined,
+): [VideoTargetKey, LearningVideoUpload][] {
+  if (!uploads) return [];
+  let targets: VideoTargetKey[];
+  if (row.type === "video") targets = [null];
+  else if (row.type === SERIES) {
+    const stored = LearningSeriesPayloadStoredSchema.parse(row.payload);
+    targets = [stored.intro.partId, ...stored.options.map((o) => o.partId)];
+  } else targets = [];
+  return targets.flatMap((t): [VideoTargetKey, LearningVideoUpload][] => {
+    const upload = uploads.get(t);
+    return upload ? [[t, upload]] : [];
+  });
 }

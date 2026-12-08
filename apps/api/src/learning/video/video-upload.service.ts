@@ -47,8 +47,8 @@ import { VideoHandoffService } from "./video-handoff.service.js";
 
 /** Masters live under this prefix of the private uploads bucket (never the CDN). */
 export const VIDEO_MASTER_PREFIX = "video-masters/";
-/** A part URL's lifetime: long enough for one 16 MiB part on a slow line. */
-const PART_URL_TTL_SEC = 60 * 60;
+/** SigV4's ceiling on a presigned URL's lifetime. */
+const SIGV4_MAX_TTL_SEC = 7 * 24 * 3600;
 /** S3's ceiling of parts per multipart upload. */
 const MAX_PARTS = 10_000;
 
@@ -59,6 +59,15 @@ export class VideoUploadService {
   private readonly logger = new Logger("VideoUpload");
   private readonly maxBytes = loadEnv().VIDEO_UPLOAD_MAX_BYTES;
   private readonly abandonHours = loadEnv().VIDEO_UPLOAD_ABANDON_HOURS;
+  /**
+   * Every part URL is presigned at `start`, so each must outlive the whole
+   * upload, not one part: valid for the upload's window (until the sweep
+   * abandons it), capped at SigV4's 7 days.
+   */
+  private readonly partUrlTtlSec = Math.min(
+    this.abandonHours * 3600,
+    SIGV4_MAX_TTL_SEC,
+  );
 
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: Db,
@@ -110,7 +119,7 @@ export class VideoUploadService {
             objectKey,
             multipartUploadId,
             n,
-            PART_URL_TTL_SEC,
+            this.partUrlTtlSec,
           ),
         });
       }

@@ -111,10 +111,17 @@ export class VideoHandoffService {
     try {
       await this.work(handoff, now);
     } finally {
+      // Only this pass's own lease: a pass that outlived it must not clear a
+      // newer pass's claim.
       await this.db
         .update(learningVideoHandoffs)
         .set({ leaseUntil: null })
-        .where(eq(learningVideoHandoffs.id, handoffId));
+        .where(
+          and(
+            eq(learningVideoHandoffs.id, handoffId),
+            eq(learningVideoHandoffs.leaseUntil, handoff.leaseUntil!),
+          ),
+        );
     }
   }
 
@@ -249,6 +256,14 @@ export class VideoHandoffService {
         typeof video.duration === "number" && video.duration > 0
           ? Math.max(1, Math.round(video.duration))
           : null;
+      const [master] = await tx
+        .select()
+        .from(learningVideoMasters)
+        .where(eq(learningVideoMasters.id, h.masterId));
+      if (!master) return null;
+      // EARS-37 — a series part's media length comes from Kinescope: with no
+      // duration yet the handoff stays `processing` for the next pass.
+      if (master.partId !== null && durationSec === null) return null;
       await tx
         .update(learningVideoHandoffs)
         .set({
@@ -258,11 +273,6 @@ export class VideoHandoffService {
           updatedAt: new Date(),
         })
         .where(eq(learningVideoHandoffs.id, handoffId));
-      const [master] = await tx
-        .select()
-        .from(learningVideoMasters)
-        .where(eq(learningVideoMasters.id, h.masterId));
-      if (!master) return null;
       // Only the latest upload of its target swaps the source (EARS-46/47).
       const [latest] = await tx
         .select({ id: learningVideoMasters.id })

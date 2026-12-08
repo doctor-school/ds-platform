@@ -269,8 +269,9 @@ export class KinescopeApiClient implements KinescopeApi {
     );
   }
 
+  /** EARS-53 — fail closed: a video that names no project is not this environment's. */
   private ownProject(video: KinescopeVideo): boolean {
-    return video.project_id == null || video.project_id === this.projectId;
+    return video.project_id === this.projectId;
   }
 
   private auth(): Record<string, string> {

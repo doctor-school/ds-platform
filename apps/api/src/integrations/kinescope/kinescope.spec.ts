@@ -180,6 +180,26 @@ describe("024 Kinescope typed client (ADR-0011 channel #13)", () => {
     expect(seen.map((s) => s.method)).toEqual(["GET"]);
   });
 
+  it("EARS-53: a video with no project_id is not this environment's — not read, not listed, never deleted", async () => {
+    const unscoped = video({ title: "H", project_id: null });
+    const { fetchImpl, seen } = recordingFetch((req) =>
+      req.url.includes("/v1/videos?")
+        ? json(200, {
+            data: [unscoped],
+            meta: { pagination: { page: 1, per_page: 100, total: 1 } },
+          })
+        : json(200, { data: unscoped }),
+    );
+    const client = new KinescopeApiClient(TOKEN, PROJECT, {
+      fetchImpl,
+      logger: captureLogger(),
+    });
+    expect(await client.listVideosByTitle("H")).toEqual([]);
+    expect(await client.getVideo(unscoped.id)).toBeNull();
+    await client.deleteVideo(unscoped.id);
+    expect(seen.map((s) => s.method)).toEqual(["GET", "GET", "GET"]);
+  });
+
   it("EARS-53: the DRM callback goes to PUT /v1/drm/auth/{project} with strict: true, and the client offers no workspace-wide call", async () => {
     const { fetchImpl, seen } = recordingFetch(() => json(200, { data: {} }));
     const client = new KinescopeApiClient(TOKEN, PROJECT, {

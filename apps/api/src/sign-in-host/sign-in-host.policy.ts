@@ -12,7 +12,7 @@ import { SESSION_TTL_SECONDS } from "../auth/session/session.service.js";
  */
 export const SIGN_IN_HOST_SESSION_LIFETIME_SECONDS = SESSION_TTL_SECONDS;
 
-/** EARS-64 — a record that finalised no authorize for 7 days is expired. */
+/** EARS-64 — a record that finalised no authorize for 7 days expires (idle). */
 export const SIGN_IN_HOST_IDLE_SECONDS = 7 * 24 * 60 * 60;
 
 export interface RecordTimes {
@@ -29,13 +29,16 @@ export function recordExpiresAt(lastCredentialAt: Date): Date {
   );
 }
 
-export type RecordVerdict = "usable" | "expired" | "foreign";
+export type RecordVerdict = "usable" | "expired" | "idle" | "foreign";
 
 /**
  * EARS-64 — may this record answer the request it arrived with?
- * `foreign` (fingerprint mismatch) and `expired` (30-day absolute or 7-day
- * idle) both mean: delete it, terminate its Zitadel session, treat the browser
- * as signed out.
+ * `foreign` (fingerprint mismatch) and `expired` (its 30-day end) mean: delete
+ * it, terminate its Zitadel session, treat the browser as signed out. `idle`
+ * (7 days without a finalised authorize, inside the 30 days) expires the
+ * RECORD only: it is deleted and the browser meets the form again, while its
+ * Zitadel session — and every storefront session linked to it — lives on to
+ * its own 30-day end (ADR-0001 §6).
  */
 export function recordVerdict(
   record: RecordTimes,
@@ -45,7 +48,7 @@ export function recordVerdict(
   if (!sameFingerprint(record.fingerprint, fingerprint)) return "foreign";
   if (now.getTime() >= record.expiresAt.getTime()) return "expired";
   const idleMs = now.getTime() - record.lastFinalisedAt.getTime();
-  if (idleMs >= SIGN_IN_HOST_IDLE_SECONDS * 1000) return "expired";
+  if (idleMs >= SIGN_IN_HOST_IDLE_SECONDS * 1000) return "idle";
   return "usable";
 }
 

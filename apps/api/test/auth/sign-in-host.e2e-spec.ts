@@ -1780,7 +1780,11 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           error: "login_required",
         });
         expect(finalise).not.toHaveBeenCalled();
-        expect(terminate).toHaveBeenCalledExactlyOnceWith(expired!.session);
+        // The 30-day end terminates the Zitadel session; the 7-day idle
+        // expires the record alone (#4566).
+        if (boundary === "absolute")
+          expect(terminate).toHaveBeenCalledExactlyOnceWith(expired!.session);
+        else expect(terminate).not.toHaveBeenCalled();
         expect(await records.find(expiredCookie)).toBeNull();
         expect(expiredJar.values.has(RECORD_COOKIE_NAME)).toBe(false);
         expect(res.cookies).toContainEqual(

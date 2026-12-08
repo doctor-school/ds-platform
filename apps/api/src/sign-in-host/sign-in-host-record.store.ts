@@ -170,12 +170,18 @@ export class SignInHostRecordStore {
   }
 
   /**
-   * The retention purge: every row past its 30-day end or 7-day idle,
-   * decrypted so its Zitadel session can be terminated, then deleted.
-   * Returns the sessions to terminate (an envelope that no longer opens has
-   * nothing to terminate and is deleted all the same).
+   * The retention purge: every row past its 30-day end or 7-day idle is
+   * deleted. Only a row past its 30-day end is decrypted so its Zitadel
+   * session can be terminated; an idle row expires the record alone, its
+   * Zitadel session (and the storefront sessions linked to it) living on to
+   * its own 30-day end (EARS-64, #4566). Returns how many rows went and the
+   * sessions to terminate (an envelope that no longer opens has nothing to
+   * terminate and is deleted all the same).
    */
-  async purgeExpired(now: Date, limit = 500): Promise<IdpSession[]> {
+  async purgeExpired(
+    now: Date,
+    limit = 500,
+  ): Promise<{ removed: number; terminate: IdpSession[] }> {
     const idleBefore = new Date(
       now.getTime() - SIGN_IN_HOST_IDLE_SECONDS * 1000,
     );
@@ -191,8 +197,13 @@ export class SignInHostRecordStore {
       .limit(limit);
     const sessions: IdpSession[] = [];
     for (const row of rows) {
-      const id = openAtRest(row.zitadelSessionId, this.key, row.cookieIdHash);
-      const token = openAtRest(row.sessionToken, this.key, row.cookieIdHash);
+      const ended = row.expiresAt.getTime() <= now.getTime();
+      const id = ended
+        ? openAtRest(row.zitadelSessionId, this.key, row.cookieIdHash)
+        : null;
+      const token = ended
+        ? openAtRest(row.sessionToken, this.key, row.cookieIdHash)
+        : null;
       if (id !== null && token !== null) {
         sessions.push({
           zitadelSessionId: id,
@@ -204,6 +215,6 @@ export class SignInHostRecordStore {
         .delete(signInHostRecords) // retained-data-ok: retention purge of expired / idle ephemeral session state (EARS-64)
         .where(eq(signInHostRecords.cookieIdHash, row.cookieIdHash));
     }
-    return sessions;
+    return { removed: rows.length, terminate: sessions };
   }
 }

@@ -105,7 +105,13 @@ export interface CheckedForm {
 
 /** What the entry found behind the browser's sign-in-host cookie (its log line). */
 type LiveRecordOutcome =
-  "no-cookie" | "no-row" | "foreign" | "expired" | "revoked" | "record";
+  | "no-cookie"
+  | "no-row"
+  | "foreign"
+  | "expired"
+  | "idle"
+  | "revoked"
+  | "record";
 
 /**
  * 003 EARS-5 (amended) / 60 / 64 / 66 / 67 / 68 / 71 — the sign-in host's
@@ -603,7 +609,8 @@ export class SignInHostService {
   /**
    * The cookie id and record behind `cookieId`, if it may answer this
    * request, and the outcome the entry logs: `no-cookie`, `no-row`, `foreign`
-   * (a foreign fingerprint), `expired`, `revoked` or `record`.
+   * (a foreign fingerprint), `expired` (its 30-day end), `idle`, `revoked` or
+   * `record`.
    */
   private async liveRecord(
     cookieId: string | undefined,
@@ -621,9 +628,18 @@ export class SignInHostService {
       return { outcome: "no-row", record: null };
     }
     const verdict = recordVerdict(record, now, fingerprint);
+    if (verdict === "idle") {
+      // EARS-64: the 7-day idle expires the RECORD only — deleted, its cookie
+      // cleared, the browser meets the form again. Its Zitadel session and
+      // every storefront session linked to it live on to their 30-day end
+      // (ADR-0001 §6): nothing is terminated or revoked (#4566).
+      await this.records.delete(cookieId);
+      setCookies.push(clearRecordCookie());
+      return { outcome: verdict, record: null };
+    }
     if (verdict !== "usable") {
-      // EARS-64: foreign fingerprint or expired — deleted, its Zitadel session
-      // terminated, the browser treated as signed out.
+      // EARS-64: foreign fingerprint or the 30-day end — deleted, its Zitadel
+      // session terminated, the browser treated as signed out.
       await this.drop(cookieId, record.session, setCookies);
       return { outcome: verdict, record: null };
     }

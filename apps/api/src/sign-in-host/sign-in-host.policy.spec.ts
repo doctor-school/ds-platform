@@ -56,12 +56,13 @@ describe("sign-in-host record policy (003 EARS-64 / EARS-68)", () => {
     }
   });
 
-  it("EARS-64: a record idle for 7 days is expired, one used inside the window is not", () => {
+  it("EARS-64: a record idle for 7 days is idle (not at its 30-day end), one used inside the window is not", () => {
     const touched = { ...record, lastFinalisedAt: at(6 * DAY_MS) };
     expect(recordVerdict(record, at(7 * DAY_MS - 1), fingerprint)).toBe(
       "usable",
     );
-    expect(recordVerdict(record, at(7 * DAY_MS), fingerprint)).toBe("expired");
+    expect(recordVerdict(record, at(7 * DAY_MS), fingerprint)).toBe("idle");
+    expect(recordVerdict(record, at(30 * DAY_MS), fingerprint)).toBe("expired");
     expect(recordVerdict(touched, at(12 * DAY_MS), fingerprint)).toBe("usable");
   });
 
@@ -155,10 +156,11 @@ describe("sign-in-host settings (003 EARS-60 / 66 / 67)", () => {
         SIGN_IN_RECORD_KEY: randomBytes(16).toString("base64"),
       }),
     ).toThrow(/SIGN_IN_RECORD_KEY/);
-    expect(loadEnv({ ...base, SIGN_IN_RECORD_KEY: "  " }).SIGN_IN_RECORD_KEY)
-      .toBeUndefined();
-    expect(loadEnv({ ...base, SIGN_IN_RECORD_KEY: key }).SIGN_IN_RECORD_KEY).toBe(
-      key,
-    );
+    expect(
+      loadEnv({ ...base, SIGN_IN_RECORD_KEY: "  " }).SIGN_IN_RECORD_KEY,
+    ).toBeUndefined();
+    expect(
+      loadEnv({ ...base, SIGN_IN_RECORD_KEY: key }).SIGN_IN_RECORD_KEY,
+    ).toBe(key);
   });
 });

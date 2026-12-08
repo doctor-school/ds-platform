@@ -1000,7 +1000,7 @@ ips = lambda v: isinstance(v, list) and len(v) <= 16 and all(ip(x) for x in v)
 iso = pattern(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 # #4568: a cron job's last run — its log's mtime, or why there is none
 run_at = lambda v: v in ("absent", "not-a-file") or iso(v)
-VOLUME ={"mount": pattern(r"/[\x20-\x7e]{0,254}"), "bytesTotal": nat, "bytesUsed": nat, "bytesFree": nat,
+VOLUME = {"mount": pattern(r"/[\x20-\x7e]{0,254}"), "bytesTotal": nat, "bytesUsed": nat, "bytesFree": nat,
           "inodesTotal": nat, "inodesUsed": nat, "inodesFree": nat}
 BOX = {
     "uptime": {"seconds": nat},

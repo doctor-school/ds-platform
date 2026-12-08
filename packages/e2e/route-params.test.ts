@@ -19,6 +19,9 @@ describe("resolveRoute", () => {
     expect(resolveRoute("doctor", "/events/[slug]")).toBe(
       "/events/golden-event-upcoming",
     );
+    expect(resolveRoute("academy", "/projects/[slug]")).toBe(
+      "/projects/golden-school-published",
+    );
   });
 
   it("uses each storefront's live golden event for its room route", () => {

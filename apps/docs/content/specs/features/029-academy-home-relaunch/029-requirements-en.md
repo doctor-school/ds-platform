@@ -45,7 +45,7 @@ lang: en
 - The public expert count read `GET /v1/public/experts/count` (EARS-4) and the public experts list read `GET /v1/public/experts` (EARS-16, delta 2026-12-03) — the only backend this feature adds. The list read is the platform's one public list of experts: the 031 experts catalog ([#1801](https://github.com/doctor-school/ds-platform/issues/1801)) reuses it rather than adding a second one.
 - The experts block «Кто стоит за Doctor.School» on the home (EARS-12…EARS-15, delta 2026-12-03) and the shared expert card unit it renders (`unit-expert-card`, `@ds/design-system`), which the 031 catalog and the project team will mount as well.
 - Boundary lines (behaviour owned elsewhere; the home passes only the listed parameters):
-  - «Что мы делаем» — projection of 030 EARS-12 (`@ds/design-system` project card over `GET /v1/public/projects`); host diff: placement after «Кто мы».
+  - «Что мы делаем» — projection of 030 EARS-12 (`@ds/design-system` project card over the home selection `GET /v1/public/projects?onHome=true`, 030 EARS-22; the hero's projects count keeps the full catalog read); host diff: placement after «Кто мы».
   - «Ближайшие эфиры» — projection of `packages/events-storefront` `./feed` `EventsFeed`; host diff: `ACADEMY_EVENTS_STOREFRONT`, `limit: 3`, the Academy events block-retry action, the section heading (EARS-7).
   - «Новости, блог и видео» — projection of 048 EARS-14 (`@ds/design-system` `FeedRail` through `apps/portal/app/materials-feed-section.tsx`); host diff: none — 048 already places it after the events block.
   - «Подать заявку» entries — targets of 033 EARS-2 (`/apply`); the interim partnership form leaves the home (EARS-8) once 033 EARS-18 / EARS-19 hold its records in the shared application queue.

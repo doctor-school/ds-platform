@@ -25,7 +25,7 @@ Feature: 029 — Academy home relaunch after the narrowing to backstage
   @journey @EARS-1 @EARS-7
   Scenario: A visitor moves from the home into projects and events
     Given a guest opens the Academy home
-    Then "Что мы делаем" shows the first three projects of the catalog
+    Then "Что мы делаем" shows the first three projects of the catalog marked «Показывать на главной»
     And "Ближайшие эфиры" shows at most 3 event cards and a link "Все события"
     When the guest opens the first project card
     Then the guest is on that project's page

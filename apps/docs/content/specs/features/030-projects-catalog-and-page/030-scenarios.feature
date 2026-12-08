@@ -89,10 +89,38 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
 
   @EARS-12
   Scenario: The home shows the first three projects of the catalog
-    Given there are 4 public projects in the operator's order
+    Given there are 4 public projects in the operator's order, each marked «Показывать на главной»
     When a visitor opens the Academy home
     Then the projects block shows the first three of them with the catalog card
     And «Все проекты →» opens the catalog
+
+  @EARS-22 @rule
+  Scenario: An administrator keeps a project off the home and brings it back
+    Given a platform administrator is signed in to the admin with a second factor
+    And the public project "Ортобиология" is marked «Показывать на главной»
+    When the administrator clears «Показывать на главной» of "Ортобиология" and saves
+    Then "Ортобиология" is saved with «Показывать на главной» off and the change is in the change audit
+    When the administrator sets «Показывать на главной» of "Ортобиология" again and saves
+    Then "Ортобиология" is saved with «Показывать на главной» on
+    And a project the administrator creates next has «Показывать на главной» on
+
+  @EARS-12 @EARS-22 @rule
+  Scenario: A project kept off the home stays in the catalog at its place
+    Given the public projects "Ревматология", "Ортобиология", "Кардиология" and "Неврология" in the operator's order
+    And "Ортобиология" has «Показывать на главной» off
+    When a visitor opens the Academy home
+    Then the projects block shows "Ревматология", "Кардиология" and "Неврология" in that order
+    And the hero's projects count still counts "Ортобиология"
+    When the visitor opens the catalog
+    Then the catalog shows "Ревматология", "Ортобиология", "Кардиология" and "Неврология" in that order
+
+  @EARS-12 @EARS-22 @rule
+  Scenario: With every public project kept off the home the home hides its block
+    Given there are 2 public projects and both have «Показывать на главной» off
+    When a visitor opens the Academy home
+    Then the home has no projects block
+    When the visitor opens the catalog
+    Then the catalog shows both projects
 
   @EARS-13 @EARS-14 @EARS-15 @EARS-16
   Scenario: A visitor opens a project page

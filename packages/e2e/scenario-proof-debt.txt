@@ -569,16 +569,19 @@
 029 | Zero projects in production drop that segment | #4243
 030 | A congress registrar cannot change projects
 030 | A project from the old taxonomy keeps its links and waits for its results
+030 | A project kept off the home stays in the catalog at its place | #4564
 030 | A project with no investor offers the free place
 030 | A retired project leaves the Academy at once
 030 | A visitor browses the catalog in the operator's order
 030 | A visitor opens a project page
 030 | An administrator describes a project and publishes it
+030 | An administrator keeps a project off the home and brings it back | #4564
 030 | An investor that may not be named is shown nowhere
 030 | The catalog and the page work on a phone
 030 | The home shows the first three projects of the catalog
 030 | The results block fails alone and retries
 030 | The scale line is computed from the platform
+030 | With every public project kept off the home the home hides its block | #4564
 030 | With no public project the catalog says so and the home hides its block
 032 | A congress registrar cannot reach the registry
 032 | A look-alike organization is flagged but not blocked

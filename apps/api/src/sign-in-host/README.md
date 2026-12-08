@@ -167,13 +167,13 @@ revoked the subject is stamped at its own fence and ends only on a later one.
 The repository keeps no central DB retention registry; this table's retention is
 declared here and in the schema file, and enforced by the purge:
 
-| Rule                | Value                                                                                              |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| Absolute lifetime   | 30 days from the credential step (`expires_at`), never extended                                    |
-| Idle timeout        | 7 days without a finalised authorize (`last_finalised_at`)                                         |
-| Purge cadence       | hourly (`SignInHostRecordPurge`), 500 rows per batch; each purged row's Zitadel session terminated |
-| Delete on           | replace, fingerprint mismatch, subject revocation, sign-out (EARS-10)                              |
-| Form state / intent | Redis TTL — form state 24 h; intent = its transaction's lifetime; revocation fence 30 days         |
+| Rule                | Value                                                                                                                                                                                                                                                                                               |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Absolute lifetime   | 30 days from the credential step (`expires_at`), never extended                                                                                                                                                                                                                                     |
+| Idle timeout        | 7 days without a finalised authorize (`last_finalised_at`): the record stops answering (form, no redeem) but stays — it still holds its Zitadel session, so a credential step in that browser replaces it and sign-out / subject revocation terminate it; linked storefront sessions run to 30 days |
+| Purge cadence       | hourly (`SignInHostRecordPurge`), 500 rows per batch; rows past their 30-day end only, each one's Zitadel session terminated                                                                                                                                                                        |
+| Delete on           | replace, fingerprint mismatch, 30-day end, subject revocation, sign-out (EARS-10)                                                                                                                                                                                                                   |
+| Form state / intent | Redis TTL — form state 24 h; intent = its transaction's lifetime; revocation fence 30 days                                                                                                                                                                                                          |
 
 ## Configuration
 

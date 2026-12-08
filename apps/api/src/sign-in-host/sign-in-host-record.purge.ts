@@ -17,9 +17,11 @@ import {
 
 /**
  * 003 EARS-64 — the retention of `sign_in_host_records`, decided with the table:
- * every hour, rows past their 30-day end or their 7-day idle are deleted and
- * their Zitadel sessions terminated (best-effort; Zitadel ends a session at its
- * own lifetime regardless). A row a request meets first is handled on that
+ * every hour, rows past their 30-day end are deleted and their Zitadel
+ * sessions terminated (best-effort; Zitadel ends a session at its own lifetime
+ * regardless). A row idle for 7 days stays until that end: it no longer
+ * answers, but it still holds its Zitadel session for a replacing credential
+ * step, sign-out and subject revocation (#4566). A row a request meets first is handled on that
  * request; this purge bounds what no browser returns for. Idempotent across
  * API instances. Off while the module is disabled.
  */

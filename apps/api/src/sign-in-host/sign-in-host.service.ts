@@ -105,7 +105,13 @@ export interface CheckedForm {
 
 /** What the entry found behind the browser's sign-in-host cookie (its log line). */
 type LiveRecordOutcome =
-  "no-cookie" | "no-row" | "foreign" | "expired" | "revoked" | "record";
+  | "no-cookie"
+  | "no-row"
+  | "foreign"
+  | "expired"
+  | "idle"
+  | "revoked"
+  | "record";
 
 /**
  * 003 EARS-5 (amended) / 60 / 64 / 66 / 67 / 68 / 71 — the sign-in host's
@@ -603,7 +609,8 @@ export class SignInHostService {
   /**
    * The cookie id and record behind `cookieId`, if it may answer this
    * request, and the outcome the entry logs: `no-cookie`, `no-row`, `foreign`
-   * (a foreign fingerprint), `expired`, `revoked` or `record`.
+   * (a foreign fingerprint), `expired` (its 30-day end), `idle`, `revoked` or
+   * `record`.
    */
   private async liveRecord(
     cookieId: string | undefined,
@@ -621,9 +628,9 @@ export class SignInHostService {
       return { outcome: "no-row", record: null };
     }
     const verdict = recordVerdict(record, now, fingerprint);
-    if (verdict !== "usable") {
-      // EARS-64: foreign fingerprint or expired — deleted, its Zitadel session
-      // terminated, the browser treated as signed out.
+    if (verdict === "foreign" || verdict === "expired") {
+      // EARS-64: foreign fingerprint or the 30-day end — deleted, its Zitadel
+      // session terminated, the browser treated as signed out.
       await this.drop(cookieId, record.session, setCookies);
       return { outcome: verdict, record: null };
     }
@@ -634,6 +641,17 @@ export class SignInHostService {
     if (revokedAt && record.lastCredentialAt.getTime() < revokedAt.getTime()) {
       await this.drop(cookieId, record.session, setCookies);
       return { outcome: "revoked", record: null };
+    }
+    if (verdict === "idle") {
+      // EARS-64: the 7-day idle stops the record ANSWERING only — no silent
+      // finalisation, the browser meets the form. The row and its cookie stay
+      // and nothing is terminated or revoked (#4566): the storefront sessions
+      // linked to its Zitadel session live on to their 30-day end, while the
+      // record still holds that session — a credential step in this browser
+      // replaces it (terminate + revoke linked, one shared session per
+      // browser), and sign-out (EARS-10) and subject revocation (EARS-65)
+      // still find and terminate it.
+      return { outcome: verdict, record: null };
     }
     return { outcome: "record", record: { cookieId, record } };
   }

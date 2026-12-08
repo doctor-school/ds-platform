@@ -113,7 +113,7 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
     Then neither the card nor the page names "Фарма Плюс"
     And the page shows no free investor place
 
-  @EARS-21 @journey
+  @EARS-21 @journey @project-page-journeys
   Scenario: A project that says whom it seeks names it in the expert entry
     Given a platform administrator is signed in to the admin with a second factor
     When the administrator sets «Кого ищет проект» of "Ортобиология" to «  эксперта по регенеративной медицине »
@@ -121,7 +121,7 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
     Then the expert card of «Войти в проект» reads «Проект ищет эксперта по регенеративной медицине.»
     And the card keeps «Место в команде открыто» and «Зайти как эксперт — подать заявку»
 
-  @EARS-21 @rule
+  @EARS-21 @rule @project-page-journeys
   Scenario: A project that says nobody it seeks shows no such sentence
     Given the administrator clears «Кого ищет проект» of "Ревматология"
     When a visitor opens the page of "Ревматология"

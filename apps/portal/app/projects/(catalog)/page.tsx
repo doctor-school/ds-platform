@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import {
   readPublicProjectScale,
   readPublicProjects,
-} from "../academy-home-counts";
-import { ProjectsCatalog } from "./projects-catalog";
+} from "../../academy-home-counts";
+import { ProjectsCatalog } from "../projects-catalog";
 
 export const metadata: Metadata = {
   title: "Проекты — Академия Doctor.School",

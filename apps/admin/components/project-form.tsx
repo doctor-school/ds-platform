@@ -28,7 +28,6 @@ import {
   ACCEPTED_IMAGE_MIME_TYPES,
   DEFAULT_PROJECT_STAGE,
   EVENT_AUDIENCES,
-  PROJECT_SOUGHT_EXPERT_MAX,
   PROJECT_STAGE_NOTE_MAX,
   PROJECT_STAGES,
   type ProjectStage,
@@ -392,7 +391,6 @@ export function ProjectForm({
                 <Input
                   id="soughtExpert"
                   data-testid="project-sought-expert"
-                  maxLength={PROJECT_SOUGHT_EXPERT_MAX}
                   {...field}
                 />
               </FormControl>

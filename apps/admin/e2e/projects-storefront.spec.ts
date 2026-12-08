@@ -165,14 +165,18 @@ async function cleanup(): Promise<void> {
 /**
  * Switches the Academy scheme (`<html class="dark">`) and waits out the cards'
  * 150 ms colour transition, so a scan or capture sees the settled scheme, not
- * a mid-transition blend of the two.
+ * a mid-transition blend of the two. Only finite animations are awaited: the
+ * home carries looping ones (a live marker, skeleton pulses) that never settle.
  */
 async function setScheme(page: Page, dark: boolean): Promise<void> {
   await page.evaluate((on) => {
     document.documentElement.classList.toggle("dark", on);
   }, dark);
   await page.waitForFunction(() =>
-    document.getAnimations().every((a) => a.playState !== "running"),
+    document
+      .getAnimations()
+      .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+      .every((a) => a.playState !== "running"),
   );
 }
 

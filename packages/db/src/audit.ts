@@ -112,4 +112,14 @@ export const AUDIT_CAPTURE_ALLOWLIST: readonly {
     rationale:
       "seeded reference book with NO actor write path — the only writer is the provenance-stamped boot seed (017-design §2), so every row change has the same WHO (the deploy) and the same WHY (the committed nomenclature order, already in git); no storefront or admin surface can mutate it, and 017 EARS-3 tests that absence. The ledger's question «which principal changed this and when» has no domain answer here (010-design §5)",
   },
+  {
+    table: "regions",
+    rationale:
+      "GAR reference book with NO actor write path (ADR-0016 design §2.15) — the only writer is the operator GAR loader (`pnpm gar:load`), so every row change has the same WHO (the load) and the same WHY (the Federal Tax Service's published GAR archive), and the load prints its own inserted / updated / retired report; no storefront or admin surface can mutate it (the API declares only a GET search). The specialties_minzdrav argument (010-design §5)",
+  },
+  {
+    table: "settlements",
+    rationale:
+      "GAR reference book with NO actor write path (ADR-0016 design §2.15) — the only writer is the operator GAR loader (`pnpm gar:load`), whose whole-country run touches ~10^5 rows: every change has the same WHO (the load) and the same WHY (the published GAR archive), the load prints its own inserted / updated / retired report, and a retired row is stamped, never deleted; no storefront or admin surface can mutate it (the API declares only a GET search). The specialties_minzdrav argument (010-design §5)",
+  },
 ];

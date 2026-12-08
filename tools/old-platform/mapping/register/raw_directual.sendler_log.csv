@@ -1,14 +1,14 @@
 raw_column,decision,target,rule,reason
-id,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw"
-user,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (the recipient)"
-newsletter,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (the campaign, sendler)"
-resend_id,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (old mail sender's message id — technical)"
-email_bounced,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (bounce time)"
+id,model-change,migration_crosswalk.source_id,"as is; source_system Directual, source_entity sendler_log, target_table message_log; one message_log row per recipient of a campaign: channel e-mail, source migration; a recipient who resolves to no person stays raw","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"
+user,model-change,message_log.person_id,the recipient (WebUser id) -> users.id through migration_crosswalk; unresolved stays raw,ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+newsletter,park,,,"join key only: -> sendler, whose template_id is carried as message_log.template (ADR-0016 design §2.22); kept in raw"
+resend_id,model-change,message_log.provider_message_id,as is — the old mail sender's message id,ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+email_bounced,model-change,message_log.delivery_status,"filled → bounced, status_at = this time; wins over delivered",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
 email_clicked,park,,,0 non-empty rows: never filled; kept in raw
 email_complained,park,,,0 non-empty rows: never filled; kept in raw
-email_delivered,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (delivery time)"
+email_delivered,model-change,message_log.delivery_status,"filled → delivered, status_at = this time (a bounce wins)",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
 email_delivery_delayed,park,,,0 non-empty rows: never filled; kept in raw
-email_opened,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (open time)"
-email_sent,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw (send time)"
-@dateCreated,park,,,"outbound-mail delivery history — not consent evidence (no opt-in / opt-out flag in either base, recon §6), and DS has no outbound-mail log; kept in raw"
+email_opened,park,,,open time — message_log's delivery_status (queued · sent · delivered · bounced · failed) has no «opened» (ADR-0016 design §2.22); kept in raw
+email_sent,model-change,message_log.sent_at,timestamptz (78 of 87 rows); delivery_status sent until a delivered or bounced time is filled,ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+@dateCreated,model-change,message_log.sent_at,"fallback for the 9 rows with no email_sent: the Directual row time, delivery_status queued",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
 @dateChanged,park,,,technical change time of the Directual row; no product reader

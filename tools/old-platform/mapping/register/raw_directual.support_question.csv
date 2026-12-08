@@ -1,16 +1,16 @@
 raw_column,decision,target,rule,reason
-id,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists; Directual mirror of Bubble support_questions (same id on all 111 rows, no Directual-only row)"
+id,park,,,"Directual mirror of Bubble support_questions, whose rows land in applications as the support-request kind (ADR-0016 design §2.22); kept in raw (same id on all 111 rows, no Directual-only row)"
 bubble_id,park,,,0 non-empty rows: never filled; kept in raw
 delete,park,,,0 non-empty rows: never filled; kept in raw
 email,park,,,contact typed into the support form — the person's contacts are carried by the people domain (#4455); kept in raw with the request; mirror of Bubble
 event,park,,,0 non-empty rows: never filled; kept in raw
 heading,park,,,0 non-empty rows: never filled; kept in raw
-message,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists; Directual mirror of Bubble support_questions"
+message,park,,,"Directual mirror of Bubble support_questions, whose rows land in applications as the support-request kind (ADR-0016 design §2.22); kept in raw"
 phone,park,,,contact typed into the support form — the person's contacts are carried by the people domain (#4455); kept in raw with the request; mirror of Bubble
-status,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists; Directual mirror of Bubble support_questions"
-type,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists; Directual mirror of Bubble support_questions"
+status,park,,,"Directual mirror of Bubble support_questions, whose rows land in applications as the support-request kind (ADR-0016 design §2.22); kept in raw"
+type,park,,,"Directual mirror of Bubble support_questions, whose rows land in applications as the support-request kind (ADR-0016 design §2.22); kept in raw"
 username,park,,,contact typed into the support form — the person's contacts are carried by the people domain (#4455); kept in raw with the request; mirror of Bubble
 answer,park,,,0 non-empty rows: never filled; kept in raw
-user,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists; Directual mirror of Bubble support_questions (the sender's WebUser, 54 rows)"
-@dateCreated,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists; Directual mirror of Bubble support_questions"
+user,park,,,"Directual mirror of Bubble support_questions, whose rows land in applications as the support-request kind (ADR-0016 design §2.22); kept in raw (the sender's WebUser, 54 rows)"
+@dateCreated,park,,,"Directual mirror of Bubble support_questions, whose rows land in applications as the support-request kind (ADR-0016 design §2.22); kept in raw"
 @dateChanged,park,,,technical change time of the Directual row; no product reader

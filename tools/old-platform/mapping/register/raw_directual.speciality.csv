@@ -5,7 +5,7 @@ raw_column,decision,target,rule,reason
 id,park,,,join key only: resolves the ids in webuser.specialties to titles in the transform; DS links the doctor to the Минздрав book not to this dictionary
 bubble_id,park,,,0 non-empty rows: the Directual-to-Bubble link was never filled
 order,park,,,0 non-empty rows: never filled
-title,map,doctor_specialties.specialty_id,title -> specialties_minzdrav.id by case-insensitive btrim name match; the unmatched titles through a checked-in title crosswalk to a book entry else the is_other row,wins over raw_bubble.specialties (identical titles; linked by id)
+title,map,doctor_specialties.specialty_id,"title -> specialties_minzdrav.id by case-insensitive btrim name match; the unmatched titles through value_crosswalk (domain specialty, method manual) to a book entry else the is_other row",wins over raw_bubble.specialties (identical titles; linked by id)
 delete,park,,,soft-delete flag; 0 non-empty rows so no entry was ever deleted
 @dateCreated_2,park,,,technical timestamp of the dictionary entry; no product reader
 @dateChanged_2,park,,,technical timestamp of the dictionary entry; no product reader

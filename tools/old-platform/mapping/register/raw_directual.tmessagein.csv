@@ -1,22 +1,22 @@
 raw_column,decision,target,rule,reason
-id,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-userId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-chatKey,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-text,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-botName,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-date,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+id,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+userId,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+chatKey,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+text,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+botName,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+date,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
 phone_number,park,,,0 non-empty rows: never filled; kept in raw
 API_response,park,,,0 non-empty rows: never filled; kept in raw
 longitude,park,,,0 non-empty rows: never filled; kept in raw
 latitude,park,,,0 non-empty rows: never filled; kept in raw
-fromId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-messageId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-botId,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+fromId,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+messageId,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+botId,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
 fileUrl,park,,,0 non-empty rows: never filled; kept in raw
-key,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-photo_id,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-file_id,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-file_name,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-file_type,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-@dateCreated,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
-@dateChanged,park,,,Telegram bot conversation — DS has no Telegram channel and these rows carry no link to a person (recon §5); kept in raw
+key,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+photo_id,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+file_id,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+file_name,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+file_type,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+@dateCreated,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"
+@dateChanged,park,,,"Telegram bot conversation — incoming messages with no link to a person, while message_log is the outgoing log keyed by person_id (ADR-0016 design §2.22); kept in raw (recon §5)"

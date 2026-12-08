@@ -1,11 +1,11 @@
 raw_column,decision,target,rule,reason
 did,park,,,sequential display number (18 filled); no DS reader
-email,model-change,user_contacts.value,"the speaker's person (supplier -> speakers.user -> person crosswalk); kind email, is_primary false, only when it differs from the person's own addresses (equal on 381 rows); rows without a supplier stay raw","the speaker's contact e-mail is contact data of the person (owner В-5), never a sign-in identifier; the same user_contacts follow-up #4455 proposed"
+email,model-change,user_contacts.value,"the speaker's person (supplier -> speakers.user -> the person through migration_crosswalk); kind email, is_primary false, only when it differs from the person's own addresses (equal on 381 rows); rows without a supplier stay raw","the speaker's contact e-mail is contact data of the person (owner В-5), never a sign-in identifier; the same user_contacts follow-up #4455 proposed"
 full name,park,,,copy of the speaker's name (equal to speakers.title on 381 rows); the name lives on experts
 main?,park,,,"primary-contact flag of the old card (427 of 433 set); one card per speaker, nothing to order"
 messenger,park,,,"messenger kind (22 filled, test-shaped); future contact-channel field of user_contacts"
 messenger link,park,,,"messenger handle (12 filled, test-shaped); future contact-channel field of user_contacts"
-phone,model-change,user_contacts.value,"the speaker's person (supplier -> speakers.user -> person crosswalk); kind phone, E.164, is_primary false, only when the person has no such number (178 of 391 differ); rows without a supplier stay raw","the organiser's working phone of a speaker is contact data of the person (owner В-5); phones recur across people, so never users.phone; the same user_contacts follow-up #4455 proposed"
+phone,model-change,user_contacts.value,"the speaker's person (supplier -> speakers.user -> the person through migration_crosswalk); kind phone, E.164, is_primary false, only when the person has no such number (178 of 391 differ); rows without a supplier stay raw","the organiser's working phone of a speaker is contact data of the person (owner В-5); phones recur across people, so never users.phone; the same user_contacts follow-up #4455 proposed"
 position,park,,,"free-text position of the contact (162 filled, test-shaped); the expert's professional role is editorial and comes from the editor"
 supplier,park,,,"join key: the speaker the card belongs to (393 of 433); used to resolve email / phone to the person, no column of its own"
 Creation Date,park,,,creation time of the deprecated contact card; user_contacts keeps no per-contact history

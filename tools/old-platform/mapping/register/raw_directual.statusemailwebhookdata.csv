@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-id,park,,,inbound webhook payload of the old mail sender's delivery status — technical; delivery history is kept in raw
+id,park,,,"inbound webhook payload of the old mail sender's delivery events (raw headers, URL and JSON body) — technical; the delivery statuses message_log carries come from sendler_log (ADR-0016 design §2.22); kept in raw as evidence"
 body,park,,,inbound webhook payload of the old mail sender's delivery status — technical; delivery history is kept in raw
 headers,park,,,inbound webhook payload of the old mail sender's delivery status — technical; delivery history is kept in raw (request headers)
 urlData,park,,,inbound webhook payload of the old mail sender's delivery status — technical; delivery history is kept in raw (request URL data)

@@ -1,9 +1,9 @@
 raw_column,decision,target,rule,reason
-id,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
-to,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
-theme,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
-mail,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
+id,model-change,migration_crosswalk.source_id,"as is; source_system Directual, source_entity sendmail, target_table message_log; one message_log row per letter: channel e-mail, source migration, delivery_status sent (the source carries no status); a letter whose recipient resolves to no person stays raw","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"
+to,model-change,message_log.person_id,"the recipient's address, trim + lower-case -> the migrated person holding it as users.email, else the one person holding it as a user_contacts e-mail; an address held by more than one person (user_contacts is unique only per person) goes to the review queue and the letter stays raw until it is resolved; unresolved stays raw",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+theme,model-change,message_log.template,"the letter's subject as the template code, namespaced legacy:<subject> with the version empty so it never collides with a DS template code — the old sender kept no template code or version",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+mail,park,,,"letter subject and body — message_log stores no bodies, the template names the text (ADR-0016 design §2.22); kept in raw as the content of the mail history"
 version,park,,,0 non-empty rows: never filled; kept in raw
 date_on_create,park,,,0 non-empty rows: never filled; kept in raw
-@dateCreated,park,,,"outbound-mail content (recipient, subject, body) — delivery history, not consent evidence (recon §6); DS has no outbound-mail log; kept in raw"
+@dateCreated,model-change,message_log.sent_at,timestamptz — the send time,ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
 @dateChanged,park,,,technical change time of the Directual row; no product reader

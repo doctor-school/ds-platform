@@ -52,6 +52,9 @@ export default function CreateProjectPage() {
               defaultAudience: values.defaultAudience,
               stage: values.stage,
               ...(values.stageNote ? { stageNote: values.stageNote } : {}),
+              ...(values.soughtExpert
+                ? { soughtExpert: values.soughtExpert }
+                : {}),
               cover: values.cover,
             };
             create(

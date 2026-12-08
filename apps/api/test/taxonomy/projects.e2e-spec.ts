@@ -1111,8 +1111,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         version: number;
         description: string | null;
         first_published_at: Date | null;
+        sought_expert: string | null;
       }>(
-        `SELECT status, version, description, first_published_at
+        `SELECT status, version, description, first_published_at, sought_expert
            FROM projects WHERE id = $1`,
         [id],
       );
@@ -1670,6 +1671,75 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "data.projects.update",
       ]);
       expect(rows.every((r) => r.subject_id !== null)).toBe(true);
+    });
+
+    // ── 030 EARS-21 (#3507): «Кого ищет проект» ───────────────────────────
+
+    it("030 EARS-21: when «Кого ищет проект» is set or cleared, the system shall store the trimmed text or null and the project read shall carry it", async () => {
+      const { body } = await publishableProject();
+      expect(body).toMatchObject({ soughtExpert: null });
+      expect((await publishProject(body.id, 1)).statusCode).toBe(200);
+      const publicRead = async () => {
+        const res = await app.inject({
+          method: "GET",
+          url: `/v1/public/projects/${body.slug}`,
+          headers: device,
+        });
+        expect(res.statusCode, res.payload).toBe(200);
+        return (JSON.parse(res.payload) as { soughtExpert: string | null })
+          .soughtExpert;
+      };
+      expect(await publicRead()).toBeNull();
+
+      const set = await patchProject(body.id, 2, {
+        soughtExpert: "  эксперта по регенеративной медицине ",
+      });
+      expect(set.statusCode, set.payload).toBe(200);
+      expect(JSON.parse(set.payload)).toMatchObject({
+        soughtExpert: "эксперта по регенеративной медицине",
+        version: 3,
+      });
+      expect(await publicRead()).toBe("эксперта по регенеративной медицине");
+
+      // Omission keeps it; an empty value clears it.
+      const untouched = await patchProject(body.id, 3, { title: "Другое" });
+      expect(JSON.parse(untouched.payload)).toMatchObject({
+        soughtExpert: "эксперта по регенеративной медицине",
+      });
+      const cleared = await patchProject(body.id, 4, { soughtExpert: "   " });
+      expect(cleared.statusCode, cleared.payload).toBe(200);
+      expect(JSON.parse(cleared.payload)).toMatchObject({ soughtExpert: null });
+      expect(await publicRead()).toBeNull();
+      expect((await projectRow(body.id)).sought_expert).toBeNull();
+    });
+
+    it("030 EARS-21: when «Кого ищет проект» exceeds 120 characters, the system shall refuse with a field error and change nothing", async () => {
+      const before = await projectCount();
+      const over = "э".repeat(121);
+      const refusedCreate = await createJson({
+        payload: validPayload({ soughtExpert: over }),
+      });
+      expect(refusedCreate.statusCode).toBe(400);
+      expect(problem(refusedCreate).errors?.map((e) => e.path)).toEqual([
+        "soughtExpert",
+      ]);
+      expect(await projectCount()).toBe(before);
+
+      const body = await created(
+        await createJson({
+          payload: validPayload({ soughtExpert: "врача-ортопеда" }),
+        }),
+      );
+      expect(body).toMatchObject({ soughtExpert: "врача-ортопеда" });
+      const refused = await patchProject(body.id, 1, { soughtExpert: over });
+      expect(refused.statusCode).toBe(400);
+      expect(problem(refused).errors?.map((e) => e.path)).toEqual([
+        "soughtExpert",
+      ]);
+      expect(await projectRow(body.id)).toMatchObject({
+        sought_expert: "врача-ортопеда",
+        version: 1,
+      });
     });
 
     // ── helpers ───────────────────────────────────────────────────────────

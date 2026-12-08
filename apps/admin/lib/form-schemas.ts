@@ -10,6 +10,7 @@ import {
   CreateProjectRequestSchema,
   PROJECT_DESCRIPTION_MAX,
   PROJECT_RESULT_DESCRIPTION_MAX,
+  PROJECT_SOUGHT_EXPERT_MAX,
   PROJECT_STAGE_NOTE_MAX,
   ProjectResultInputSchema,
   type ProjectStage,
@@ -320,6 +321,8 @@ export const ProjectFormSchema = z
     // Bounded here; required only for «Скоро» (the refinement below), and the
     // form sends nothing for another stage, which the server stores empty.
     stageNote: z.string().trim().max(PROJECT_STAGE_NOTE_MAX),
+    // 030 EARS-21 — «Кого ищет проект»: optional, bounded; empty ⇒ none (`null`).
+    soughtExpert: z.string().trim().max(PROJECT_SOUGHT_EXPERT_MAX),
   })
   .superRefine((value, ctx) => {
     // No `message`: an explicit issue message outranks the resolver's error
@@ -336,6 +339,7 @@ export interface ProjectFormFields {
   defaultAudience: EventAudience | "";
   stage: ProjectStage;
   stageNote: string;
+  soughtExpert: string;
 }
 
 /**

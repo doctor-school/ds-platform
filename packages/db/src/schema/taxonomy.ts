@@ -98,6 +98,9 @@ export const TAXONOMY_SLUG_MAX = 80;
 export const PROJECT_TITLE_MAX = 160;
 export const PROJECT_DESCRIPTION_MAX = 2000;
 export const PROJECT_STAGE_NOTE_MAX = 80;
+/** 030 EARS-21 — mirrors `PROJECT_SOUGHT_EXPERT_*` of the `@ds/schemas` contract. */
+export const PROJECT_SOUGHT_EXPERT_MIN = 1;
+export const PROJECT_SOUGHT_EXPERT_MAX = 120;
 
 /** 030 EARS-1 — the closed project stage set the badge vocabulary depends on. */
 export const projectStage = pgEnum("project_stage", [
@@ -139,6 +142,11 @@ export const projects = pgTable(
     stage: projectStage("stage").notNull(),
     /** 030 EARS-1 — «Что происходит сейчас», present iff `stage = soon` (CHECK below). */
     stageNote: text("stage_note"),
+    /**
+     * 030 EARS-21 — «Кого ищет проект», the administrator's optional free text
+     * the expert card completes as «Проект ищет <text>.». Null = no sentence.
+     */
+    soughtExpert: text("sought_expert"),
     /** 030 EARS-5 — dense display order over non-retired rows; a new project goes last. */
     displayPosition: integer("display_position"),
     /**
@@ -198,6 +206,11 @@ export const projects = pgTable(
     check(
       "projects_stage_note_bounds",
       sql`${t.stageNote} IS NULL OR char_length(${t.stageNote}) BETWEEN 1 AND ${sql.raw(String(PROJECT_STAGE_NOTE_MAX))}`,
+    ),
+    // 030 EARS-21: the contract trims and turns an empty value into null.
+    check(
+      "projects_sought_expert_bounds",
+      sql`${t.soughtExpert} IS NULL OR char_length(${t.soughtExpert}) BETWEEN ${sql.raw(String(PROJECT_SOUGHT_EXPERT_MIN))} AND ${sql.raw(String(PROJECT_SOUGHT_EXPERT_MAX))}`,
     ),
     // A published row always carries its publication instant; a draft never
     // does until its first publish (012-design §2.1).

@@ -158,6 +158,7 @@ export default function ProjectDetailPage() {
                       defaultAudience: values.defaultAudience,
                       stage: values.stage,
                       stageNote: values.stageNote,
+                      soughtExpert: values.soughtExpert,
                       ...(values.removeCover && !values.cover
                         ? { mediaAction: "clear" as const }
                         : {}),

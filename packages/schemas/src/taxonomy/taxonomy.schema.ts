@@ -100,6 +100,9 @@ export const PROJECT_DESCRIPTION_MIN = 1;
 export const PROJECT_DESCRIPTION_MAX = 2000;
 export const PROJECT_STAGE_NOTE_MIN = 1;
 export const PROJECT_STAGE_NOTE_MAX = 80;
+/** 030 EARS-21 — «Кого ищет проект»: trimmed, 1–120 characters, empty ⇒ none. */
+export const PROJECT_SOUGHT_EXPERT_MIN = 1;
+export const PROJECT_SOUGHT_EXPERT_MAX = 120;
 
 /** 030 EARS-1 — «Проект идёт» / «Скоро» / «Завершён». */
 export const PROJECT_STAGES = ["running", "soon", "completed"] as const;
@@ -113,6 +116,19 @@ const ProjectStageNoteSchema = z
   .trim()
   .min(PROJECT_STAGE_NOTE_MIN)
   .max(PROJECT_STAGE_NOTE_MAX);
+
+/**
+ * 030 EARS-21 — «Кого ищет проект», the administrator's free text the project
+ * page completes as «Проект ищет <text>.». Trimmed, at most 120 characters; an
+ * empty or whitespace-only value is no value and becomes `null`, so a stored
+ * value is always 1–120 characters — the DB CHECK mirrors those bounds.
+ */
+const ProjectSoughtExpertSchema = z
+  .string()
+  .trim()
+  .max(PROJECT_SOUGHT_EXPERT_MAX)
+  .transform((v) => (v.length < PROJECT_SOUGHT_EXPERT_MIN ? null : v))
+  .nullable();
 
 /** The field error a `soon` project without «Что происходит сейчас» carries. */
 export const STAGE_NOTE_REQUIRED_MESSAGE =
@@ -149,6 +165,8 @@ export const CreateProjectRequestSchema = z
     description: ProjectDescriptionSchema.nullish(),
     stage: ProjectStageSchema.default(DEFAULT_PROJECT_STAGE),
     stageNote: ProjectStageNoteSchema.nullish(),
+    /** 030 EARS-21 — optional; omitted, empty or `null` stores none. */
+    soughtExpert: ProjectSoughtExpertSchema.optional(),
     /**
      * 012 EARS-30 (#2509) — required: the audience that prefills a new event
      * linked to this project (the event may override it).
@@ -184,6 +202,8 @@ export const UpdateProjectRequestSchema = z
     description: ProjectDescriptionSchema.nullish(),
     stage: ProjectStageSchema.optional(),
     stageNote: ProjectStageNoteSchema.nullish(),
+    /** 030 EARS-21 — omitted keeps it; `null` or an empty string clears it. */
+    soughtExpert: ProjectSoughtExpertSchema.optional(),
     /**
      * 012 EARS-30 — never clearable. Changing it rewrites no existing event's
      * audience; it only prefills the project's next new events.
@@ -209,6 +229,8 @@ export const ProjectAdminDetailSchema = z.object({
   stage: ProjectStageSchema,
   /** 030 EARS-1 — present iff the stage is `soon`. */
   stageNote: z.string().nullable(),
+  /** 030 EARS-21 — «Кого ищет проект», or null when none is set. */
+  soughtExpert: z.string().nullable(),
   /**
    * 030 EARS-17 — the former 012 kind, a read-only hint («Прежний тип (012)»);
    * null on every project created since.

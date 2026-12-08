@@ -411,6 +411,9 @@ function previewBodyOf(
     durationSec: p.durationSec!,
     positionSec: 0,
     watchedPercent: 0,
+    // The staff preview records nothing and is issued no viewer token: a
+    // Kinescope part plays in it only from an unencrypted project.
+    drmAuthToken: null,
   });
   return {
     type: "interactive-series",

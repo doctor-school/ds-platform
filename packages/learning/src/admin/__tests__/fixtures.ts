@@ -84,6 +84,8 @@ export function step(over: Partial<LearningStepAdmin> = {}): LearningStepAdmin {
     media: null,
     source: null,
     playedPartIds: null,
+    videoUpload: null,
+    partVideoUploads: null,
     version: 1,
     ...over,
   };

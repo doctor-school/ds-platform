@@ -390,8 +390,10 @@ describe("LessonCompositionScreen", () => {
     const values = within(within(row(1)).getByLabelText("Площадка"))
       .getAllByRole("option")
       .map((o) => (o as HTMLOptionElement).value);
-    expect(values).toEqual([...STREAM_PROVIDERS_WITH_CLOCK]);
+    expect(values).toEqual(STREAM_PROVIDERS_WITH_CLOCK.filter((p) => p !== "kinescope"));
     expect(values).not.toContain("cdnvideo");
+    // EARS-44 — a Kinescope source comes only from an upload, never typed.
+    expect(values).not.toContain("kinescope");
     expect(row(1)).toHaveTextContent(
       "Площадка cdnvideo для шагов недоступна: её плеер не сообщает, сколько видео просмотрено.",
     );

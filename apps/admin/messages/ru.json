@@ -252,7 +252,8 @@
       "rutube": "RuTube",
       "youtube": "YouTube",
       "vk": "VK Видео",
-      "cdnvideo": "CDNVideo"
+      "cdnvideo": "CDNVideo",
+      "kinescope": "Kinescope"
     },
     "state": {
       "draft": "Черновик",

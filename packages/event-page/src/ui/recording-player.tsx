@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { StreamProvider } from "@ds/schemas";
 import { Button } from "@ds/design-system/button";
 import { resolveEmbed } from "@ds/room/embed";
@@ -11,6 +11,12 @@ import {
   type ProviderMedia,
   providerClockHandshake,
 } from "@ds/room/player-signals";
+import {
+  kinescopeVideoUrl,
+  listenToKinescope,
+  loadKinescopeFactory,
+  type KinescopePlayer,
+} from "./kinescope-iframe-api";
 
 /**
  * 014 EARS-7 — the recording player's FAILURE BOUNDARY: the arm of the player
@@ -122,6 +128,12 @@ export interface RecordingPlayerProps {
    * `portrait` (9:16, an interactive series part).
    */
   aspect?: "video" | "portrait";
+  /**
+   * 024 EARS-50 / EARS-52 — the viewer token of a `kinescope` source from the
+   * step read, handed to the Kinescope player for its DRM licence requests
+   * (`drm.auth.token`). Other providers ignore it.
+   */
+  drmAuthToken?: string | null;
 }
 
 export type { ProviderMedia };
@@ -139,6 +151,7 @@ export function RecordingPlayer({
   autoplay = false,
   startSec,
   aspect = "video",
+  drmAuthToken = null,
 }: RecordingPlayerProps) {
   // `attempt` doubles as the iframe `key`: bumping it unmounts the failed frame
   // and mounts a genuinely fresh one, so a retry re-requests the embed instead of
@@ -221,11 +234,39 @@ export function RecordingPlayer({
     };
   }, [listening, provider]);
 
+  const markLoaded = useCallback(() => setWatching(false), []);
+  const markFailed = useCallback(() => setFailed(true), []);
+  const shape = `relative -mx-4 ${aspect === "portrait" ? "aspect-9/16" : "aspect-video"} bg-header layout:mx-0 layout:border-2 layout:border-border layout:shadow-lg`;
+
+  // 024 EARS-52 — Kinescope is built through its IFrame API, never from a
+  // composed src: `Loaded` clears the watchdog, `Error` (or a script that
+  // never loads) is the same failed state, and a retry re-creates the player
+  // (the `attempt` key unmounts — and so destroys — the failed one).
+  if (provider === "kinescope" && embedRef && !failed) {
+    return (
+      <div data-testid="recording-player" className={shape}>
+        <KinescopeFrame
+          key={attempt}
+          attempt={attempt}
+          videoId={embedRef}
+          title={`${title} — ${kindLabel}`}
+          drmAuthToken={drmAuthToken}
+          autoplay={autoplay}
+          startSec={startSec ?? 0}
+          onLoaded={markLoaded}
+          onFailed={markFailed}
+          clockRef={clockRef}
+          mediaRef={mediaRef}
+        />
+      </div>
+    );
+  }
+
   // No source at all (the authenticated read answered without one) is decided
   // before `resolveEmbed` is asked anything — the resolver maps a provider to a
   // src and has no opinion about an absent provider.
   const embed =
-    provider && embedRef
+    provider && embedRef && provider !== "kinescope"
       ? resolveEmbed({ provider, embedRef }, { playerApi: listening, autoplay, startSec: startSec ?? 0 })
       : null;
 
@@ -260,10 +301,7 @@ export function RecordingPlayer({
   }
 
   return (
-    <div
-      data-testid="recording-player"
-      className={`relative -mx-4 ${aspect === "portrait" ? "aspect-9/16" : "aspect-video"} bg-header layout:mx-0 layout:border-2 layout:border-border layout:shadow-lg`}
-    >
+    <div data-testid="recording-player" className={shape}>
       <iframe
         key={attempt}
         data-testid={`recording-player-${embed.kind}`}
@@ -275,5 +313,91 @@ export function RecordingPlayer({
         ref={bindFrame}
       />
     </div>
+  );
+}
+
+/**
+ * One Kinescope player for one attempt: created on mount through the IFrame API
+ * factory into a host element of its own (the factory replaces that element
+ * with its `<iframe>`, so it is created here, outside React's tree), and
+ * destroyed on unmount — a retry or leaving the step. A player the factory
+ * resolves after its frame is already gone is destroyed at once. The inputs
+ * are read once, at creation: a later re-read (a fresh token) does not restart
+ * a playing video.
+ */
+function KinescopeFrame(props: {
+  /** Part of the host id, so a re-created player never meets its predecessor's id. */
+  attempt: number;
+  videoId: string;
+  title: string;
+  drmAuthToken: string | null;
+  autoplay: boolean;
+  startSec: number;
+  onLoaded: () => void;
+  onFailed: () => void;
+  clockRef: { readonly current: ((positionSec: number) => void) | undefined };
+  mediaRef: { readonly current: ((media: ProviderMedia) => void) | undefined };
+}) {
+  const elementId = `kinescope-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}-${props.attempt}`;
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const inputs = useRef(props);
+  useEffect(() => {
+    const wrapper = hostRef.current;
+    if (!wrapper) return;
+    const { videoId, title, drmAuthToken, autoplay, startSec, onLoaded, onFailed, clockRef, mediaRef } =
+      inputs.current;
+    const target = document.createElement("div");
+    target.id = elementId;
+    target.className = "size-full";
+    wrapper.appendChild(target);
+    let gone = false;
+    let player: KinescopePlayer | null = null;
+    loadKinescopeFactory()
+      .then((factory) =>
+        factory.create(elementId, {
+          url: kinescopeVideoUrl(videoId),
+          size: { width: "100%", height: "100%" },
+          behavior: { autoPlay: autoplay, playsInline: true },
+          ui: { language: "ru" },
+          playlist: [
+            drmAuthToken
+              ? { title, drm: { auth: { token: drmAuthToken } } }
+              : { title },
+          ],
+        }),
+      )
+      .then((created) => {
+        if (gone) {
+          void created.destroy();
+          return;
+        }
+        player = created;
+        listenToKinescope(created, {
+          onLoaded: () => {
+            onLoaded();
+            // EARS-40 — a series branch resumes at its saved second.
+            if (startSec > 0) void created.seekTo(Math.floor(startSec));
+          },
+          onClock: (sec) => clockRef.current?.(sec),
+          onMedia: (media) => mediaRef.current?.(media),
+          onError: onFailed,
+        });
+      })
+      .catch(() => {
+        if (!gone) onFailed();
+      });
+    return () => {
+      gone = true;
+      void player?.destroy();
+      wrapper.replaceChildren();
+    };
+  }, [elementId]);
+  return (
+    <div
+      ref={hostRef}
+      data-testid="recording-player-kinescope"
+      aria-label={props.title}
+      className="absolute inset-0 size-full"
+    />
   );
 }

@@ -1,0 +1,127 @@
+"use client";
+
+import type { ProviderMedia } from "@ds/room/player-signals";
+
+/**
+ * 024 EARS-52 (006 §3, ADR-0017 §6) — the Kinescope IFrame API as the recording
+ * player uses it. Kinescope is not embedded from a composed URL: its script
+ * (`iframe.player.js`) puts a player factory on `window.Kinescope.IframePlayer`,
+ * whose `create(elementId, options)` replaces the element with the player's
+ * `<iframe>` and resolves to a control object with typed events
+ * (docs.kinescope.com «Create a player», «Controlling the player»).
+ *
+ * Only what the player abstraction reads is typed here: `Loaded` (the
+ * handshake), `TimeUpdate { currentTime, percent }` (the clock),
+ * `DurationChange { duration }` (the media length), `Ended`, `Error { error }`.
+ * There is no reload method, so a retry destroys the player and creates a new one.
+ */
+
+export const KINESCOPE_IFRAME_API_SRC =
+  "https://player.kinescope.io/latest/iframe.player.js";
+
+/** The video page a player is created for — the id is the opaque Kinescope video id. */
+export const kinescopeVideoUrl = (videoId: string) =>
+  `https://kinescope.io/${encodeURIComponent(videoId)}`;
+
+type KinescopeEventName = "Loaded" | "TimeUpdate" | "DurationChange" | "Ended" | "Error";
+
+interface KinescopeEvent {
+  readonly type: string;
+  readonly data?: unknown;
+}
+
+export interface KinescopePlayer {
+  readonly Events: Record<KinescopeEventName, string>;
+  on(type: string, handler: (event: KinescopeEvent) => void): unknown;
+  seekTo(time: number): Promise<void>;
+  destroy(): Promise<void>;
+}
+
+export interface KinescopeCreateOptions {
+  url: string;
+  size: { width: string; height: string };
+  behavior: { autoPlay: boolean; playsInline: boolean };
+  ui: { language: "ru" };
+  playlist: { title: string; drm?: { auth: { token: string } } }[];
+}
+
+export interface KinescopePlayerFactory {
+  create(elementId: string, options: KinescopeCreateOptions): Promise<KinescopePlayer>;
+}
+
+type KinescopeWindow = Window & {
+  Kinescope?: { IframePlayer?: KinescopePlayerFactory };
+  onKinescopeIframeAPIReady?: (factory: KinescopePlayerFactory) => void;
+};
+
+let loading: Promise<KinescopePlayerFactory> | null = null;
+
+/**
+ * The factory, loading the script once per page. A failed load is forgotten so
+ * a retry asks again.
+ */
+export function loadKinescopeFactory(): Promise<KinescopePlayerFactory> {
+  const win = window as KinescopeWindow;
+  const ready = win.Kinescope?.IframePlayer;
+  if (ready) return Promise.resolve(ready);
+  if (loading) return loading;
+  loading = new Promise<KinescopePlayerFactory>((resolve, reject) => {
+    const fail = () => {
+      loading = null;
+      script.remove();
+      reject(new Error("The Kinescope IFrame API did not load"));
+    };
+    // The script calls `onKinescopeIframeAPIReady` once the factory is up; a
+    // handler a page set earlier keeps being called.
+    const previous = win.onKinescopeIframeAPIReady;
+    win.onKinescopeIframeAPIReady = (factory) => {
+      previous?.(factory);
+      resolve(factory);
+    };
+    const script = document.createElement("script");
+    script.src = KINESCOPE_IFRAME_API_SRC;
+    script.async = true;
+    script.addEventListener("load", () => {
+      const factory = win.Kinescope?.IframePlayer;
+      if (factory) resolve(factory);
+    });
+    script.addEventListener("error", fail);
+    document.head.appendChild(script);
+  });
+  return loading;
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+}
+
+function seconds(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+export interface KinescopeListeners {
+  /** `Loaded` — the player is up and talking (the watchdog's delivery proof). */
+  onLoaded: () => void;
+  /** `TimeUpdate.currentTime`, in seconds. */
+  onClock: (positionSec: number) => void;
+  /** `DurationChange.duration` (a positive length) and `Ended`. */
+  onMedia: (media: ProviderMedia) => void;
+  /** `Error` — a critical player error. */
+  onError: () => void;
+}
+
+/** Binds the player's events the abstraction reads to its listeners. */
+export function listenToKinescope(player: KinescopePlayer, listeners: KinescopeListeners) {
+  const E = player.Events;
+  player.on(E.Loaded, () => listeners.onLoaded());
+  player.on(E.TimeUpdate, (event) => {
+    const sec = seconds(record(event.data)?.currentTime);
+    if (sec !== null) listeners.onClock(sec);
+  });
+  player.on(E.DurationChange, (event) => {
+    const sec = seconds(record(event.data)?.duration);
+    if (sec !== null && sec > 0) listeners.onMedia({ durationSec: sec, ended: false });
+  });
+  player.on(E.Ended, () => listeners.onMedia({ durationSec: null, ended: true }));
+  player.on(E.Error, () => listeners.onError());
+}

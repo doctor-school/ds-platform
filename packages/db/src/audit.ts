@@ -108,6 +108,11 @@ export const AUDIT_CAPTURE_ALLOWLIST: readonly {
       "operational call counter of the 048 VK connector, no domain truth (048-design «Call budget (slice 3)», EARS-44/51): one row per calendar month incremented by the VK API client on every outbound call — no editor or administrator writes it, so the ledger's «which principal changed this» has no answer and auditing every increment would be pure churn (the telegram_update_cursor argument, 010-design §5)",
   },
   {
+    table: "learning_video_handoffs",
+    rationale:
+      "operational state of the 024 Kinescope handoff worker, no domain truth of its own (024-design §10.2/§10.3, EARS-47/49): the API's worker advances each row under a row lease on every sweep pass (every few minutes, also for 24 h after `done`) — auditing every lease and status poll would be pure churn (the telegram_update_cursor argument, 010-design §5). The staff writes around it are audited where they land: the upload itself on learning_video_masters (trigger) and the resulting source swap on learning_steps; each handoff row is kept as the durable per-attempt record (never deleted)",
+  },
+  {
     table: "specialties_minzdrav",
     rationale:
       "seeded reference book with NO actor write path — the only writer is the provenance-stamped boot seed (017-design §2), so every row change has the same WHO (the deploy) and the same WHY (the committed nomenclature order, already in git); no storefront or admin surface can mutate it, and 017 EARS-3 tests that absence. The ledger's question «which principal changed this and when» has no domain answer here (010-design §5)",

@@ -314,7 +314,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(rows).toHaveLength(0);
     });
 
-    it("EARS-45, EARS-47: the master lands in the private bucket with its size and ETag, and the handoff is committed `sending` before the POST", async () => {
+    it("EARS-45/47: the master lands in the private bucket with its size and ETag, and the handoff is committed `sending` before the POST", async () => {
       const c = await buildCourse(h, { publish: false });
       const bytes = Buffer.from(`lachman master ${randomUUID()}`);
       const before = kinescope.seenBeforePost.length;
@@ -334,6 +334,18 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(master.etag).toBeTruthy();
       expect((await storage.head(master.object_key))?.sizeBytes).toBe(
         bytes.length,
+      );
+      // 010 EARS-8: the staff upload of a master is in the audit trail.
+      const audited = await h.pool.query<{ event_type: string }>(
+        `SELECT event_type FROM audit_ledger
+          WHERE metadata->>'table' = 'learning_video_masters' AND metadata::text LIKE $1`,
+        [`%${uploadId}%`],
+      );
+      expect(audited.rows.map((r) => r.event_type)).toEqual(
+        expect.arrayContaining([
+          "data.learning_video_masters.insert",
+          "data.learning_video_masters.update",
+        ]),
       );
       await handoffs.drain();
       const h1 = await lastHandoff(uploadId);
@@ -416,7 +428,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ── V-22: the publish refusal and the resend (EARS-4, EARS-46) ─────────
 
-    it("EARS-4, EARS-46, EARS-48: publish is refused while the upload is uploading or processing and accepted once Kinescope reports done through the webhook", async () => {
+    it("EARS-4: publish is refused while the upload is uploading or processing and accepted once Kinescope reports done through the webhook (EARS-46, EARS-48)", async () => {
       const c = await buildCourse(h, { publish: false });
       const start = ok(await startUpload(c.videoId, { sizeBytes: 32 }), 201);
       expect((await stepOf(c, c.videoId)).videoUpload?.state).toBe("uploading");
@@ -455,7 +467,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ok(await publishLesson(c.lessonId));
     });
 
-    it("EARS-46, EARS-47: a refused handoff is `error` with its master kept; «Отправить заново» resends the same master only from `error`", async () => {
+    it("EARS-46/47: a refused handoff is `error` with its master kept; «Отправить заново» resends the same master only from `error`", async () => {
       const { c, uploadId, handoffId } = await handedOff("refuse");
       expect(await lastHandoff(uploadId)).toMatchObject({
         id: handoffId,
@@ -516,7 +528,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(uploadsFor(handoffId)).toHaveLength(1);
     });
 
-    it("EARS-47, EARS-49: an unknown outcome with no video found is sent again under the same id, and the recorded video wins over an earlier-created duplicate", async () => {
+    it("EARS-47/49: an unknown outcome with no video found is sent again under the same id, and the recorded video wins over an earlier-created duplicate", async () => {
       const { uploadId, handoffId } = await handedOff("unknown-lost");
       expect((await lastHandoff(uploadId)).outcome_unknown).toBe(true);
       await handoffs.process(handoffId);
@@ -551,7 +563,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(uploadsFor(handoffId)).toHaveLength(1);
     });
 
-    it("EARS-46, EARS-47: an earlier upload reaching done leaves the latest upload's source alone; the latest one sets it", async () => {
+    it("EARS-46/47: an earlier upload reaching done leaves the latest upload's source alone; the latest one sets it", async () => {
       const c = await buildCourse(h, { publish: false });
       const a = await upload(c.videoId);
       const b = await upload(c.videoId);
@@ -664,7 +676,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ── V-22: a series part's upload (EARS-36, EARS-47) ───────────────────
 
-    it("EARS-36, EARS-47: a series part's upload blocks publish until done, then sets the part's source and media length", async () => {
+    it("EARS-36/47: a series part's upload blocks publish until done, then sets the part's source and media length", async () => {
       const c = await buildCourse(h, { publish: false });
       const experts: string[] = [];
       for (let i = 0; i < 2; i += 1) {

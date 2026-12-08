@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { Test, type TestingModule } from "@nestjs/testing";
+import {
+  Test,
+  type TestingModule,
+  type TestingModuleBuilder,
+} from "@nestjs/testing";
 import {
   FastifyAdapter,
   type NestFastifyApplication,
@@ -66,11 +70,14 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function bootHarness(): Promise<Harness> {
+export async function bootHarness(
+  /** Extra provider overrides of one suite (024 EARS-44…53: the Kinescope fake). */
+  override: (b: TestingModuleBuilder) => TestingModuleBuilder = (b) => b,
+): Promise<Harness> {
   const fake = new FakeIdpClient();
   const mailer = new FakeMailer();
   const moduleRef: TestingModule = await withSignInHost(
-    Test.createTestingModule({ imports: [AppModule] })
+    override(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(IDP_CLIENT)
       .useValue(fake)
       .overrideProvider(MAILER)

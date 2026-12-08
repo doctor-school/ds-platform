@@ -523,14 +523,16 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Then the request is refused with "409 INVALID_TRANSITION" and nothing changes
 
   @EARS-48 @rule
-  Scenario: A webhook with a wrong token or a forged status changes nothing
+  Scenario: A webhook with wrong credentials or a forged status changes nothing
     Given a handoff whose Kinescope video the Kinescope API reports as processing
-    When a request reaches "/v1/integrations/kinescope/webhook" with a wrong URL token
-    Then it is answered "404" with no call to Kinescope and nothing changes
-    When a request with the right URL token names that video with the status "done" in its body
+    When a request reaches "/v1/integrations/kinescope/webhook" with wrong Basic credentials
+    Then it is answered "401" with no call to Kinescope and nothing changes
+    When a request reaches the webhook with no Basic credentials
+    Then it is answered "401" with no call to Kinescope and nothing changes
+    When a request with the right Basic credentials names that video with the status "done" in its body
     Then the video's status is re-read through the Kinescope API
     And the handoff stays processing and the step keeps its source
-    When a request with the right URL token names a video no handoff of this environment records
+    When a request with the right Basic credentials names a video no handoff of this environment records
     Then it is answered "200" and nothing changes
 
   @EARS-49 @rule
@@ -544,10 +546,12 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Then the handoff is error with the reason that Kinescope did not finish
 
   @EARS-51 @rule
-  Scenario: The DRM check refuses a token for another video, an expired token and a forged one
+  Scenario: The DRM check refuses wrong credentials, a token for another video, an expired token and a forged one
     Given a drmAuthToken issued for the Kinescope video "kv-1"
-    When Kinescope asks "/v1/integrations/kinescope/drm-auth" about the video "kv-1" with that token
+    When Kinescope asks "/v1/integrations/kinescope/drm-auth" about the video "kv-1" with that token and the environment's callback credentials
     Then the answer is "200"
+    When a request asks about the video "kv-1" with that token and wrong callback credentials
+    Then the answer is "403"
     When Kinescope asks about the video "kv-2" with the same token
     Then the answer is "403"
     When Kinescope asks about the video "kv-1" with that token after it expired
@@ -594,13 +598,19 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Then the branch's source is "kinescope" with its media length from Kinescope
 
   @EARS-53 @rule
-  Scenario: Only production configures the Kinescope account and each environment keeps to its project
-    Given the stage API is configured with the stage Kinescope project
+  Scenario: Each environment configures only its own project and only production registers the webhook
+    Given the stage API is configured with the stage Kinescope project and the stage drm-auth callback URL
     When the stage API boots with "KINESCOPE_ACCOUNT_SETTINGS=apply"
     Then it refuses to boot
+    When the stage API boots without it
+    Then it sets the strict DRM authorisation callback of the stage project only to the stage drm-auth route
+    And it never calls the workspace-wide DRM authorisation setting nor the webhooks of the account
     When the stage API hands a master over
-    Then the video is created in the stage project and no account-wide Kinescope endpoint is called
+    Then the video is created in the stage project
     When the production API receives a webhook naming that stage video
     Then it is answered "200" and nothing changes in production
     When the production API boots with "KINESCOPE_ACCOUNT_SETTINGS=apply"
-    Then it sets the strict DRM authorisation callback to production's drm-auth route
+    Then it sets the strict DRM authorisation callback of the production project to production's drm-auth route
+    And it registers the account's webhook of video status changes at production's webhook route with its Basic credentials
+    When a local dev API boots with no callback URL
+    Then it configures no DRM authorisation and calls no account-wide Kinescope endpoint

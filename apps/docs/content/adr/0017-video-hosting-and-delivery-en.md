@@ -43,7 +43,7 @@ Kinescope transcodes, stores the delivery copies, serves HLS through its CDN and
 
 - The editor uploads in the DS admin, inside the `video` step. The file goes **browser → DS object storage** (Timeweb S3, ADR-0002 §8) by a presigned multipart upload: the bytes never pass through the API.
 - This object is the **master**. It is stored in the private bucket, is never published through the CDN, and outlives the Kinescope copy.
-- The platform records, for every master, the object key, the size, the content checksum and the state of its handoff to the host. Whatever Kinescope holds is reproducible from that record.
+- The platform records, for every master, the object key, the size, the storage ETag (it identifies the stored object; it is not a hash of the content) and the state of its handoff to the host. Whatever Kinescope holds is reproducible from that record.
 - **Leaving Kinescope** means sending the masters to the next host and rewriting the step sources. No file has to be fetched back from Kinescope. Kinescope's own storage of the originals can therefore be switched off (only on request to its support) once the costs warrant it.
 
 ### 3. Handoff by URL, recorded before it is sent
@@ -55,13 +55,13 @@ Kinescope transcodes, stores the delivery copies, serves HLS through its CDN and
 
 ### 4. Webhooks are a hint; the API is the truth
 
-Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `POST /v1/integrations/kinescope/webhook` on the public API host, therefore treats the body only as a hint naming a video. It re-reads that video's status through the Kinescope API with the platform's token and acts only on what the API returns, for a video the platform has a handoff record for. The webhook URL carries an unguessable token so that noise is dropped before any API call, but correctness never rests on it. A periodic reconciliation of the handoffs still `sending` or `processing` covers a lost webhook.
+Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `POST /v1/integrations/kinescope/webhook` on the public API host, therefore treats the body only as a hint naming a video. It re-reads that video's status through the Kinescope API with the platform's token and acts only on what the API returns, for a video the platform has a handoff record for. Kinescope sends the HTTP Basic credentials configured on the account webhook; the receiver compares them in constant time and answers `401` on a mismatch, so noise is dropped before any API call, but correctness never rests on them. A periodic reconciliation of the handoffs still `sending` or `processing` covers a lost webhook.
 
 ### 5. Playback: Kinescope DRM plus a DS viewer check
 
-- Every lesson video is DRM-protected, and Kinescope's playback authorisation is configured (`PUT /v1/drm/auth`) to call the platform at `POST /v1/integrations/kinescope/drm-auth` in **`strict`** mode.
+- Every lesson video is DRM-protected. Encryption is switched on per Kinescope project in its settings (not through the API; only Kinescope support switches it off), and playback authorisation is configured per project — `PUT /v1/drm/auth/:project_id`, which overrides the workspace setting — to call that environment's API at `POST /v1/integrations/kinescope/drm-auth` in **`strict`** mode, with HTTP Basic credentials the endpoint also checks. Each environment configures its own project only; the workspace-level `PUT /v1/drm/auth` is never called. A local dev stand has no public callback URL, so its project stays unencrypted.
 - When a doctor opens a step the platform already lets them see (the 024 gating), the API issues a **`drmauthtoken`**: a short-lived JWT signed by the platform, bound to the Kinescope video id and to an opaque playback id. It carries no PD — no name, email, phone or account id.
-- Kinescope calls the endpoint with `{id, ip (/24), type, token, user_agent}`. The endpoint answers `200` only for a valid signature, an unexpired token and a video id that matches; anything else is refused with `403`, and in `strict` mode only a `200` plays.
+- Kinescope calls the endpoint with `{id, ip (/24), type, token, user_agent}`. The endpoint answers `200` only for the project's callback credentials, a valid signature, an unexpired token and a video id that matches; anything else is refused with `403`, and in `strict` mode only a `200` plays.
 - **Accepted cost:** the callback has a 5 s timeout and no cache, so starting playback depends on the platform API being up. A doctor who cannot reach the API cannot reach the lesson either, so this adds no new failure for the doctor; it is stated so that nobody adds a cache or a fail-open path to «fix» it.
 
 ### 6. Site and app players
@@ -74,7 +74,7 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 
 - The integration is ADR-0011 **channel #13**: outbound to `api.kinescope.io` and `uploader.kinescope.io` from one typed client, inbound on the two routes above. What it may carry is fixed there.
 - Kinescope receives no PD from the platform. As a CDN it sees the IP address and user agent of the viewer, the same as any CDN, and returns the /24 of that IP to the DRM callback; the platform does not store either.
-- There is **one** Kinescope API token, and it is the production token; every environment uses it (`KINESCOPE_API_TOKEN`; dev keeps it in `~/.ds-platform/.env.local`). Environments are separated by Kinescope project: each hands over into, lists and deletes only videos of its own project (`X-Parent-ID`). Only production configures the account-wide settings — the DRM authorisation callback and the webhook URL — and no development or staging code path calls them.
+- There is **one** Kinescope API token, and it is the production token; every environment uses it (`KINESCOPE_API_TOKEN`; dev keeps it in `~/.ds-platform/.env.local`). Environments are separated by Kinescope project: each hands over into, lists and deletes only videos of its own project (`X-Parent-ID`). Each environment configures the DRM authorisation callback of its own project (§5). Webhooks (`/v1/webhooks`) belong to the account, not to a project, so only production registers the webhook, and no development or staging code path calls an account-wide setting; non-production environments learn handoff outcomes from the reconciliation.
 - The token reaches the api box through the API secret path on the owner's word, once the integration ships. The JWT signing key for `drmauthtoken` is its own secret, never the API token.
 
 ## Alternatives considered

@@ -110,6 +110,7 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
     And "Ортобиология" has «Показывать на главной» off
     When a visitor opens the Academy home
     Then the projects block shows "Ревматология", "Кардиология" and "Неврология" in that order
+    And the hero's projects count still counts "Ортобиология"
     When the visitor opens the catalog
     Then the catalog shows "Ревматология", "Ортобиология", "Кардиология" and "Неврология" in that order
 

@@ -907,7 +907,7 @@ is 1, as for the bundle (#3953).
    export RCLONE_CONFIG_TW_ACCESS_KEY_ID RCLONE_CONFIG_TW_SECRET_ACCESS_KEY RCLONE_CONFIG_TW_FORCE_PATH_STYLE=true
 
    rclone size up:                                       # objects and bytes in the copy
-   rclone copy up: tw:<bucket full name>                 # size + modtime; crypt has no hash
+   rclone copy up: tw:<bucket full name>
    rclone size tw:<bucket full name>                     # a new bucket: equal to the line above
    rclone check up: tw:<bucket full name> --download     # 0 differences
    ```
@@ -915,7 +915,7 @@ is 1, as for the bundle (#3953).
    The byte-level verification is the `rclone check --download` step (the crypt
    remote exposes no hash, so `copy` compares size and modification time only). An
    object it still lists as different is copied again by its key:
-   `rclone copyto up:<key> tw:<bucket full name>/<key>`, then the check is re-run.
+   `rclone copyto up:<key> tw:<bucket full name>/<key> --ignore-times`, then the check is re-run.
 
    Into the surviving `ds-prod-uploads`, uploads made after the copy's last run stay
    in the bucket, so its size is larger and `rclone check` takes `--one-way`

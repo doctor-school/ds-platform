@@ -48,14 +48,14 @@ Feature: 029 — Academy home relaunch after the narrowing to backstage
     Then the guest is on "/investors"
     And the home has no partnership form
 
-  @rule @EARS-5
+  @rule @EARS-5 @proof:unit
   Scenario: A count the platform cannot give is left out
     Given the organisation count read fails
     And a guest opens the Academy home
     Then the "Партнёрам" card reads "Прозрачная модель"
     And every other section renders
 
-  @rule @EARS-3
+  @rule @EARS-3 @proof:unit
   Scenario: Zero projects in production drop that segment
     Given no public project is at the stage "running"
     When a guest opens the Academy home

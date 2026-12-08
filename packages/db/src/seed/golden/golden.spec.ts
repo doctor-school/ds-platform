@@ -1487,6 +1487,21 @@ describe("#2213 golden dataset at volume", () => {
     }
   });
 
+  it("029 EARS-3 (#4244): the public catalog carries projects at the stages «running» and «soon», so the hero's running count has a project to leave out", () => {
+    const withResults = new Set(
+      dataset.projectResults.map((r) => r.projectId as string),
+    );
+    const publicStages = dataset.projects
+      .filter((p) => p.status === "published" && !p.deletedAt)
+      .filter((p) => withResults.has(p.id as string))
+      .map((p) => p.stage);
+    const running = publicStages.filter((s) => s === "running").length;
+    const soon = publicStages.filter((s) => s === "soon").length;
+    expect(running).toBeGreaterThanOrEqual(3);
+    expect(soon).toBeGreaterThanOrEqual(1);
+    expect(soon).toBeLessThan(running);
+  });
+
   it("#2213: carries every entity family at volume, not one positive case", () => {
     expect(dataset.events.length).toBeGreaterThanOrEqual(48);
     expect(dataset.experts.length).toBeGreaterThanOrEqual(34);

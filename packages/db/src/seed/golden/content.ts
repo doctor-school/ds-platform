@@ -745,6 +745,12 @@ export interface VolumeProjectSpec {
   title: string;
   /** Two paragraphs, joined by a blank line — the shape a project page renders. */
   description: string;
+  /**
+   * The 030 stage; `running` when absent. One project is `soon` so the 029
+   * hero count «N проектов в производстве» has a public project to leave out
+   * (029 Background, #4244).
+   */
+  stage?: "running" | "soon";
 }
 
 /**
@@ -818,6 +824,7 @@ export const VOLUME_PROJECTS: readonly VolumeProjectSpec[] = [
   {
     kind: "school",
     title: "Школа дерматовенеролога",
+    stage: "soon",
     description:
       "Разборы хронических дерматозов, инфекций кожи и опухолевой настороженности с демонстрацией клинических изображений. Отдельный блок цикла — дерматоскопия для врачей, не являющихся дерматологами.\n\nУчастники — дерматовенерологи, терапевты и врачи общей практики. Вопросы разбираются на фотографиях, присланных участниками до эфира.",
   },

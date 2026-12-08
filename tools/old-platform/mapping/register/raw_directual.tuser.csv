@@ -1,12 +1,12 @@
 raw_column,decision,target,rule,reason
-id,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-lastChatKey,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-lastMessageKey,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-botName,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-firstName,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-lastName,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-userName,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-botId,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-Id,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-@dateCreated,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
-@dateChanged,park,,,Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no DS Telegram identity; kept in raw
+id,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+lastChatKey,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+lastMessageKey,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+botName,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+firstName,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+lastName,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+userName,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+botId,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+Id,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+@dateCreated,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"
+@dateChanged,park,,,"Directual TUser — 24 Telegram bot users with no link to WebUser (recon §4.2); no person link, so nothing for message_log (ADR-0016 design §2.22), whose rows are keyed by person_id; kept in raw"

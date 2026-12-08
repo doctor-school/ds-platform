@@ -7,8 +7,8 @@ heading,park,,,0 non-empty rows: never filled; kept in raw
 id,map,applications.payload,"the request's number, kept in the support-request payload",
 message,map,applications.payload,the request text as the support-request payload's message,
 phone,map,applications.contact,the contact typed into the form (see email),
-status,map,applications.status,"an enum map of the 2 old states onto the applications states, pinned by the transform",
-type,model-change,applications.kind,the one old type → the support-request kind (a new kind value),ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+status,map,applications.status,the 2 old states (raw values pinned in the transform): the open one → new; the answered / closed one → closed with outcome accepted and closed_at = Modified Date (applications_closed_check: status closed ⇔ outcome ⇔ closed_at),
+type,model-change,applications.kind,"the one old type → kind support, a new value of applications_kind_check (today author / partnership / investor); the kind carries no consent of its own, while consent_purpose / consent_version_tag are NOT NULL today — the schema slice that adds the kind settles both constraints","ADR-0016 design §2.22, §5 (applications); owner 2026-12-08 (#4544 comment 7502402219)"
 username,map,applications.contact,the name typed into the form (see email),
 Creation Date,map,applications.submitted_at,Bubble date → timestamptz,
 Modified Date,park,,,technical change time of the row; no product reader; kept in raw

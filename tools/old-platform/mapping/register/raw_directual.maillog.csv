@@ -4,11 +4,11 @@ networkID,park,,,Directual network id — technical; the letter lands in message
 autopilotID,park,,,sending-scenario id (the scenario is named by autopilotName) — technical; the letter lands in message_log without it (ADR-0016 design §2.22); kept in raw
 qID,park,,,queue id — technical; the letter lands in message_log without it (ADR-0016 design §2.22); kept in raw
 emailFrom,park,,,0 non-empty rows: never filled; kept in raw
-emailTo,model-change,message_log.person_id,"the recipient's address, trim + lower-case -> the migrated person holding it as users.email, else as a user_contacts e-mail; unresolved stays raw",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+emailTo,model-change,message_log.person_id,"the recipient's address, trim + lower-case -> the migrated person holding it as users.email, else the one person holding it as a user_contacts e-mail; an address held by more than one person (user_contacts is unique only per person) goes to the review queue and the letter stays raw until it is resolved; unresolved stays raw",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
 title,park,,,"letter subject and body — message_log stores no bodies, the template names the text (ADR-0016 design §2.22); kept in raw as the content of the mail history"
 body,park,,,"letter subject and body — message_log stores no bodies, the template names the text (ADR-0016 design §2.22); kept in raw as the content of the mail history"
 status,park,,,0 non-empty rows: never filled; kept in raw
-autopilotName,model-change,message_log.template,the sending scenario's name as the template code; the old sender kept no template version,ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+autopilotName,model-change,message_log.template,"the sending scenario's name as the template code, namespaced legacy:<name> with the version empty so it never collides with a DS template code; the old sender kept no template version",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
 autopilotUUID,park,,,sending-scenario id (the scenario is named by autopilotName) — technical; the letter lands in message_log without it (ADR-0016 design §2.22); kept in raw
 dateCreated,model-change,message_log.sent_at,timestamptz — the send time,ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
 open,park,,,open flag — message_log's delivery_status (queued · sent · delivered · bounced · failed) has no «opened» (ADR-0016 design §2.22); kept in raw

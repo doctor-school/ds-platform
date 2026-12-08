@@ -1,6 +1,6 @@
 raw_column,decision,target,rule,reason
 id,park,,,"join key only: sendler_log.newsletter resolves to the campaign, whose template_id is carried onto each recipient's message_log row; a campaign has no DS row of its own — message_log is per recipient (ADR-0016 design §2.22)"
-template_id,model-change,message_log.template,"the campaign's template id, on every message_log row of its sendler_log recipients (sendler_log.newsletter -> this campaign)",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+template_id,model-change,message_log.template,"the campaign's template id, namespaced legacy:<template_id> with the version empty, on every message_log row of its sendler_log recipients (sendler_log.newsletter -> this campaign)",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
 usersList,park,,,campaign audience list — the per-recipient sends are the sendler_log rows that land in message_log (ADR-0016 design §2.22); kept in raw
 resend_id,park,,,old mail sender's campaign id (4 rows) — technical; kept in raw
 email_bounced,park,,,0 non-empty rows: never filled; kept in raw

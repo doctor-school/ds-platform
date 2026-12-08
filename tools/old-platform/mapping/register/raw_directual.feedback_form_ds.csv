@@ -1,10 +1,10 @@
 raw_column,decision,target,rule,reason
-id,park,,,"site feedback-form submission — not a request of the support form: ADR-0016 design §2.22 homes the support requests (applications) and the outgoing mail (message_log), not the site feedback form; kept in raw until that is decided"
-email,park,,,"site feedback-form submission — not a request of the support form: ADR-0016 design §2.22 homes the support requests (applications) and the outgoing mail (message_log), not the site feedback form; kept in raw until that is decided (the sender's e-mail; the person's contacts are carried by the people domain, #4455)"
-email_user_base,park,,,"site feedback-form submission — not a request of the support form: ADR-0016 design §2.22 homes the support requests (applications) and the outgoing mail (message_log), not the site feedback form; kept in raw until that is decided (the sender's e-mail when it matched a person, 236 rows; equal to email wherever filled)"
-theme,park,,,"site feedback-form submission — not a request of the support form: ADR-0016 design §2.22 homes the support requests (applications) and the outgoing mail (message_log), not the site feedback form; kept in raw until that is decided"
-text,park,,,"site feedback-form submission — not a request of the support form: ADR-0016 design §2.22 homes the support requests (applications) and the outgoing mail (message_log), not the site feedback form; kept in raw until that is decided"
-fio,park,,,"site feedback-form submission — not a request of the support form: ADR-0016 design §2.22 homes the support requests (applications) and the outgoing mail (message_log), not the site feedback form; kept in raw until that is decided (the name typed into the form)"
-phone,park,,,"site feedback-form submission — not a request of the support form: ADR-0016 design §2.22 homes the support requests (applications) and the outgoing mail (message_log), not the site feedback form; kept in raw until that is decided (the phone typed into the form)"
-@dateCreated,park,,,"site feedback-form submission — not a request of the support form: ADR-0016 design §2.22 homes the support requests (applications) and the outgoing mail (message_log), not the site feedback form; kept in raw until that is decided"
+id,model-change,migration_crosswalk.source_id,"as is; source_system Directual, source_entity feedback_form_ds, target_table applications, target_id = the new uuid; one applications row of the support-request kind per submission; kind support (see support_questions.type); no status in the source: an old request lands closed with outcome accepted and closed_at = @dateCreated (applications_closed_check), as history, never an open queue item","ADR-0016 design §2.20, §2.22, §5 (applications); owner 2026-12-08 (#4544 comment 7502402219)"
+email,map,applications.contact,the e-mail typed into the form (with fio and phone) — the requester's contact as given; the person's own contacts are carried by the people domain (#4455),
+email_user_base,map,applications.applicant_user_id,the sender's e-mail when it matched a person (236 rows) -> that person's users.id through migration_crosswalk; an address held by more than one person leaves it empty; empty otherwise,
+theme,map,applications.payload,the form's theme as the support-request payload's subject,
+text,map,applications.payload,the submission text as the support-request payload's message,
+fio,map,applications.contact,the name typed into the form (see email),
+phone,map,applications.contact,the phone typed into the form (see email),
+@dateCreated,map,applications.submitted_at,timestamptz — the submission time,
 @dateChanged,park,,,technical change time of the Directual row; no product reader

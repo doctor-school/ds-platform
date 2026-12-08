@@ -56,7 +56,7 @@ The account ↔ expert link is a **separate relation with explicit states** — 
 
 The link carries financial meaning: on confirmation, the history and accruals accumulated on the expert become visible and payable on the account (REQ-98). Therefore the relation is **audited and reversible**: a confirmation and a revocation are both events in the audit ledger, and the accrual ledger (§6) is never rewritten — accruals stay attached to the expert, and the account inherits them **through** the link.
 
-Invariant: at most one confirmed link per expert and at most one confirmed expert per account. Competing claims go to manual resolution; expert-duplicate merge reuses the feature-012 legacy-speaker merge mechanics.
+Invariant: at most one confirmed link per expert and at most one confirmed expert per account. Competing claims go to manual resolution; expert-duplicate merge reuses the feature-012 legacy-speaker merge mechanics. The speaker ↔ account links that the old platform's staff set migrate as confirmed, with an audit-ledger entry; conflicting ones go to manual resolution (design §2.10).
 
 ### 4. The project is the single traceable container; everything else is a project output
 

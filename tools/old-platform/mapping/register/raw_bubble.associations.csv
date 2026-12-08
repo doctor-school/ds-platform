@@ -1,6 +1,6 @@
 raw_column,decision,target,rule,reason
 title,park,,,mirror of raw_directual.association.title (Directual wins: its persons link associations by id); Bubble users.associations already carry the titles inline
-associationMembers,park,,,reverse side of users.associations filled on 1 row only; the person side (users.associations) is the one carried
+associationMembers,park,,,reverse side of the person's association marks filled on 1 row only; the person side (users.associations → memberships) is the one carried
 directual_id,park,,,0 non-empty rows: the Bubble-to-Directual link was never filled
 logo,park,,,0 non-empty rows: no association logo was uploaded
 ortobio,park,,,one-off Bubble marker filled on 1 row only; no product reader

@@ -7,7 +7,7 @@ comment,park,,,0 non-empty rows: never filled; kept in raw
 cycles,park,,,0 non-empty rows: never filled; kept in raw
 description,map,organisations.description,trim; plain text within the 0-1000 bound (12 filled),
 employee,park,,,0 non-empty rows: never filled; kept in raw
-events,map,events.partner_ref,"list of Bubble event-partner join ids shared with events.partners (406 of 420 ids appear there; 42 partners): event = the one whose events.partners holds the id, value = this organisation's title; the join object itself is not in the export",
+events,model-change,event_organisations.event_id,"list of Bubble event-partner join ids shared with events.partners (406 of 420 ids appear there; 42 partners): event = the one whose events.partners holds the id, organisation = this partner; the join object itself is not in the export",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
 inn,park,,,0 non-empty rows: never filled; kept in raw
 kpp,park,,,0 non-empty rows: never filled; kept in raw
 ks,park,,,0 non-empty rows: never filled; kept in raw
@@ -21,7 +21,7 @@ request_team,park,,,0 non-empty rows: never filled; kept in raw
 role,park,,,0 non-empty rows: never filled; kept in raw
 rs,park,,,0 non-empty rows: never filled; kept in raw
 status,map,organisations.status,the one active label on every row -> draft; an Academy editor publishes (the publish contract needs only the title),
-team,park,,,0 non-empty rows: no partner team was ever recorded here; partner-team fields on people stay parked (#4455); DS has no organisation-membership table
+team,park,,,0 non-empty rows: no partner team was ever recorded here; partner-team fields on people stay parked (#4455)
 tradename,park,,,legal-entity / brand name variant (differs from title on 24 rows); organisations carry one public title; future partner contracting / requisites feature (every requisites column is empty)
 website,map,organisations.website_url,trim; http:// -> https://; a value that is not a URL (4 rows) -> null and stays in raw,
 Creation Date,map,organisations.created_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),

@@ -1,6 +1,6 @@
 raw_column,decision,target,rule,reason
-fullName,park,,,mirror of raw_directual.city.fullName (Directual wins: its persons link cities by id); Bubble users.city already carries the city title inline so no lookup through this dictionary is needed
-dadataCode,park,,,0 non-empty rows: the DaData code was never filled; a city code belongs to a future profile-geography feature
+fullName,park,,,mirror of raw_directual.city.fullName (Directual wins: its persons link cities by id); Bubble users.city already carries the city title inline and is matched to settlements through the same value map
+dadataCode,park,,,0 non-empty rows: the DaData code was never filled; the settlement's FIAS code comes from GAR (ADR-0016 design §2.15)
 shortName,park,,,0 non-empty rows: never filled
 Creation Date,park,,,technical timestamp of the dictionary entry; no product reader
 Modified Date,park,,,technical timestamp of the dictionary entry; no product reader

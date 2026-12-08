@@ -1,13 +1,13 @@
 raw_column,decision,target,rule,reason
-id,park,,,watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings land as presence_beats and per-registration minutes come from user_events.time; kept raw for reconciliation
-user_id,park,,,watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings land as presence_beats and per-registration minutes come from user_events.time; kept raw for reconciliation
-event_id,park,,,watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings land as presence_beats and per-registration minutes come from user_events.time; kept raw for reconciliation
-time,park,,,watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings land as presence_beats and per-registration minutes come from user_events.time; kept raw for reconciliation
+id,park,,,"watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings stay raw and the old outcome is user_events status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"
+user_id,park,,,"watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings stay raw and the old outcome is user_events status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"
+event_id,park,,,"watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings stay raw and the old outcome is user_events status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"
+time,park,,,"watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings stay raw and the old outcome is user_events status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"
 trigger,park,,,debug field filled on 1 row; no product meaning
-start_time,park,,,watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings land as presence_beats and per-registration minutes come from user_events.time; kept raw for reconciliation
-end_time,park,,,watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings land as presence_beats and per-registration minutes come from user_events.time; kept raw for reconciliation
+start_time,park,,,"watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings stay raw and the old outcome is user_events status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"
+end_time,park,,,"watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings stay raw and the old outcome is user_events status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"
 test,park,,,debug field filled on 1 row; no product meaning
 test2,park,,,0 non-empty rows: never filled
 test3,park,,,0 non-empty rows: never filled
-@dateCreated,park,,,watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings land as presence_beats and per-registration minutes come from user_events.time; kept raw for reconciliation
-@dateChanged,park,,,watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings land as presence_beats and per-registration minutes come from user_events.time; kept raw for reconciliation
+@dateCreated,park,,,"watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings stay raw and the old outcome is user_events status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"
+@dateChanged,park,,,"watch-session aggregate of the raw_supabase.views_logs pings (2024-02…2025-05); the pings stay raw and the old outcome is user_events status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"

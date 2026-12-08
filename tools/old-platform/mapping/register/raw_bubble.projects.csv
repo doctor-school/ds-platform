@@ -23,7 +23,7 @@ price,park,,,0 non-empty rows: never filled
 private_name,park,,,internal admin name on 97 projects; DS projects have one public title
 short_desc,map,projects.description,fallback when desc is empty,
 speakers,map,project_experts.expert_id,"list of Bubble event_people ids, not speaker ids (29 of 29 resolve to event_people): each id -> event_people row -> its speaker -> speakers crosswalk (#4458); role per event_people.role - curator for the scientific project lead (one per project, #4458 tie-break), else member",
-specialties,park,,,specialty titles on 27 projects; DS keeps specialties on events (events.specialties) and projects have none
+specialties,park,,,"specialty titles on 27 projects; DS keeps specialties on events (event_specialties, ADR-0016 design §2.17) and projects have none"
 supplier (speakers),park,,,0 non-empty rows: never filled
 Creation Date,map,projects.created_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
 Modified Date,map,projects.updated_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),

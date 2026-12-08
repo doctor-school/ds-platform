@@ -170,11 +170,11 @@ Given(
 Given(
   "the platform has upcoming events and published materials",
   async ({ request }) => {
-    const events = await readJson<{ cards: unknown[] }>(
+    const events = await readJson<{ data: unknown[] }>(
       request,
       "/v1/public/events?timeframe=upcoming",
     );
-    expect(events.cards.length).toBeGreaterThan(0);
+    expect(events.data.length).toBeGreaterThan(0);
     const feed = await readJson<{ data: unknown[] }>(
       request,
       "/v1/public/feed?limit=1",
@@ -407,7 +407,13 @@ Then("the page passes the accessibility check", async ({ page }) => {
   await expect(
     page.locator('[data-academy-section="feed"] [aria-busy="true"]'),
   ).toHaveCount(0);
+  // Two NODE exclusions, the same as every axe run over the shared storefront
+  // shell (`apps/doctor/e2e/a11y/account-axe.e2e.spec.ts`): the BBM topbar
+  // (owner-accepted contrast, Issue #2189) and the footer's aria-hidden giant
+  // wordmark (#2180). No rule is allowlisted.
   const results = await new AxeBuilder({ page })
+    .exclude('[data-testid="shell-topbar"]')
+    .exclude('[data-testid="footer-giant"]')
     .options({ rules: MAIN_LANDMARK_RULES })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();

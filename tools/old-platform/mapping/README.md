@@ -34,7 +34,8 @@ a value.
 
 There is no drop: a technical column (a Bubble `Modified Date`, an internal flag) is
 `park` with that reason. `rule` is the transform in one line — a cast, a lookup
-through the person crosswalk, an enum map. `table` and `column` are the database
+through the provenance crosswalk `migration_crosswalk` (ADR-0016 design §2.20), an
+enum map. `table` and `column` are the database
 (snake_case) names of the Drizzle schema in `packages/db/src/schema`.
 
 ## Commands

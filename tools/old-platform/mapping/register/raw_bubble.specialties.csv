@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-title,park,,,mirror of raw_directual.speciality.title (all titles identical; Directual wins); Bubble users.specialties carry the titles inline and resolve through the same title crosswalk
+title,park,,,mirror of raw_directual.speciality.title (all titles identical; Directual wins); Bubble users.specialties carry the titles inline and resolve through the same value_crosswalk rows (domain specialty)
 id,park,,,numeric marker set on 2 rows only; not a join key to Directual or to users
 order,park,,,0 non-empty rows: never filled
 Creation Date,park,,,technical timestamp of the dictionary entry; no product reader

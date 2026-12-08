@@ -31,7 +31,7 @@ filterMonthInt,park,,,derived from start_date for Bubble list filters
 filterYear,park,,,derived from start_date for Bubble list filters
 format,map,events.participation_format,enum map of the 2 Bubble options: online -> online; offline -> offline,
 logo,park,,,event logo on 2 events; DS events carry no logo (the cover is the project's)
-main_specialties,model-change,event_specialties.specialty_id,"titles → one-time value map of the old specialty titles → specialties_minzdrav (high-confidence only; an unmapped title stays raw); main first: the first is_primary = true, position = list order; deduplicated",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+main_specialties,model-change,event_specialties.specialty_id,"titles through value_crosswalk (domain specialty) → specialties_minzdrav (high-confidence only; an unmapped title stays raw); main first: the first is_primary = true, position = list order; deduplicated",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
 manager,park,,,staff member responsible for the event (internal accounts); DS has no event-manager role; future event-ownership feature
 members,park,,,invite list of closed events (26 rows); future closed-events feature together with event_open
 nmo_codes,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
@@ -40,23 +40,23 @@ nmo_points,park,,,НМО configuration (codes; points; accreditation) is 007 wav
 nmo_type,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
 nmoDescription,park,,,НМО configuration (codes; points; accreditation) is 007 wave 2 and НМО codes are not platform points (025); stays raw until that feature
 offline_format_types,map,events.kind_id,lookup event_kinds by title (6 Bubble options); a title missing from the dictionary is added to it; empty -> the webinar kind,
-other_specialties,model-change,event_specialties.specialty_id,"appended after main_specialties through the same value map, is_primary = false, position continues the list order; deduplicated",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+other_specialties,model-change,event_specialties.specialty_id,"appended after main_specialties through the same value_crosswalk rows (domain specialty), is_primary = false, position continues the list order; deduplicated",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
 participantsLimit,park,,,seat limit on 4 events; legacy broadcasts take no registrations and seats_left is a live-sales counter
 partners,model-change,event_organisations.organisation_id,"ids of the Bubble event-partner link object, not partner ids (0 resolve to partners; the object is not in the 2026-11 export): resolves only where partners.events holds the same id (#4458; 406 links of 42 partners) → one event_organisations row per organisation in list order, role = investor (the migration 0055 precedent for absorbed links); partnership_level_id and the rest wait on that object's export (#4421); an event holds no free-text partner",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
-place_image,map,event_recordings.poster_ref,Bubble CDN file copied to object storage (files domain); poster of the event's recording row; an event without a recording keeps it in raw,
+place_image,model-change,event_recordings.poster_file_id,"Bubble CDN file copied to object storage: one files row (kind cover / poster, source_url = the CDN URL, sha-256 checksum); poster of the event's recording row; an event without a recording keeps it in raw","ADR-0016 design §2.21, §5 (event_recordings); owner 2026-12-08 (#4544 comment 7502402219)"
 price,park,,,price on 4 events; doctors buy nothing; the orders domain decides payments
 price_format,park,,,price option (all but 9 events carry the no-price option); doctors buy nothing; closed events are covered by event_open
 program_blocks,park,,,0 non-empty rows: never filled
-program_file,model-change,event_programme_files.storage_key,Bubble CDN file copied to object storage (files domain); key stored; position 1,ADR-0016 design §2.18; owner 2026-12-08 (#4544 comment 7505310381)
+program_file,model-change,event_programme_files.file_id,"Bubble CDN file copied to object storage: one files row (kind programme file, source_url = the CDN URL, sha-256 checksum); the event_programme_files row links it; position 1","ADR-0016 design §2.18, §2.21; owner 2026-12-08 (#4544 comment 7502402219)"
 project,map,event_directions.direction_id,the old project / series title → a direction through a one-time value map (high-confidence only; an unmatched title adds no link and stays raw); no school text is written — events.school (text NOT NULL) is retired by the events schema change before the event import (ADR-0016 design §5); the event_projects link comes from raw_bubble.projects.events (ids) because titles repeat,ADR-0016 design §5: the events.school text moves to the direction reference (§2.8)
 published?,park,,,0 non-empty rows: never filled
 qr,park,,,0 non-empty rows: never filled
 rated,park,,,rating-collection flag on 3 events; ratings are decided in the speakers domain
 rating_events,park,,,links to Bubble rating objects; ratings are decided in the speakers domain
 rating_partner,park,,,0 non-empty rows: never filled
-report_photos,park,,,photo report of 9 offline events; future event-gallery feature; files go through the files domain
+report_photos,park,,,photo report of 9 offline events; future event-gallery feature; its files would enter files (ADR-0016 design §2.21) with that feature
 report_videos,map,event_recordings.embed_ref,one event_recordings row (kind edited; status published): an 11-char id -> provider youtube + that id; a rutube URL -> provider rutube + its video id,
-speakers,map,event_experts.expert_id,"list of Bubble event_people ids, not speaker ids (1573 of 1575 resolve to event_people, 0 to speakers): each id -> event_people row -> its speaker -> speakers crosswalk (#4458); position = list order, program_role / caption per event_people.role (#4458 rows)",
+speakers,map,event_experts.expert_id,"list of Bubble event_people ids, not speaker ids (1573 of 1575 resolve to event_people, 0 to speakers): each id -> event_people row -> its speaker -> migration_crosswalk (Bubble speakers -> experts.id) (#4458); position = list order, program_role / caption per event_people.role (#4458 rows)",
 start_date,map,events.starts_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
 stepWizard,park,,,Bubble admin creation-wizard progress; no DS reader
 streamDateEnd,park,,,planned stream window used by the Bubble presence count; legacy broadcasts have no room or stream window (014 §3.1)
@@ -76,4 +76,4 @@ Creation Date,map,events.created_at,Bubble export date text -> timestamptz; the 
 Modified Date,map,events.updated_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
 Slug,map,events.slug,series code -> 'legacy-' + code; unique; the 004 page keys on it,
 Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
-unique id,map,events.id,new uuid; the old id is the key of the event crosswalk (migration schema; kept for audit) every reference of this domain joins through,
+unique id,model-change,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity events, target_table events, target_id = the new uuid; every reference of this domain joins through it",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

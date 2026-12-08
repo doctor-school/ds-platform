@@ -1,18 +1,18 @@
 raw_column,decision,target,rule,reason
-emailUser,map,registrations.user_id,fallback when user is empty: person lookup by e-mail through the person crosswalk (old_platform_people -> users.id; people domain #4455),
+emailUser,map,registrations.user_id,fallback when user is empty: person lookup by e-mail through migration_crosswalk (the person's old-platform record -> users.id; people domain #4455),
 end_date,park,,,"last watch instant of the Bubble presence aggregate (15426 rows); the old outcome is the old status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"
-event,map,registrations.event_id,through the event crosswalk (Bubble events.unique id -> events.id; kept in the migration schema for audit); a row whose event is empty stays raw,
+event,map,registrations.event_id,through migration_crosswalk (Bubble events.unique id -> events.id); a row whose event is empty stays raw,
 fill,park,,,Bubble form-completion flag (9849 rows); no DS meaning
 offlinePresence,model-change,participation_outcomes.attended,offline events only: yes → attended = true; no / empty → the статус verdict stands; basis = migrated; never recomputed or topped up; no 025 points accrue for old events,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
 order,park,,,link to a Bubble order on 6 rows; orders are decided in the orders domain (doctors buy nothing)
 postponed,park,,,Bubble postponed marker (2299 rows); no DS meaning; the history feature (В-4) reads raw if it needs it
 start_date,park,,,first watch instant of the Bubble presence aggregate; see end_date
 time,model-change,participation_outcomes.minutes,integer minutes; empty → null; basis = migrated; never recomputed or topped up; no 025 points accrue for old events; a views_logs beats ↔ minutes discrepancy goes to the reconciliation report and leaves the outcome unchanged,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
-user,map,registrations.user_id,person lookup by e-mail through the person crosswalk (old_platform_people -> users.id; people domain #4455); one registration per (user; event): the earliest Creation Date wins and later duplicates stay raw,
+user,map,registrations.user_id,person lookup by e-mail through migration_crosswalk (the person's old-platform record -> users.id; people domain #4455); one registration per (user; event): the earliest Creation Date wins and later duplicates stay raw,
 присутствия,park,,,count of answered presence checks in the room; the DS room has no prove-you-are-here action (006); the answers stay raw in streamwidgetanswers
 статус,model-change,participation_outcomes.completed,"the 3 Bubble statuses: registered → attended false, completed false; attended → attended true; passed → attended true, completed true; basis = migrated; never recomputed or topped up; no 025 points accrue for old events",ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
 Creation Date,map,registrations.registered_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
 Modified Date,park,,,technical timestamp of the Bubble row; no product reader
 Slug,park,,,0 non-empty rows: never filled
 Creator,park,,,the registering person (self-registration); mirror of user
-unique id,map,registrations.id,new uuid; the old id joins this row with raw_directual.userevent.id (Bubble wins per field; Directual-only rows are added),
+unique id,model-change,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity user_events, target_table registrations, target_id = the new uuid; the old id joins this row with raw_directual.userevent.id (Bubble wins per field; Directual-only rows are added)",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

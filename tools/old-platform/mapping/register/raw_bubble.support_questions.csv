@@ -1,17 +1,17 @@
 raw_column,decision,target,rule,reason
-admin_opened,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (staff read flag)"
+admin_opened,park,,,staff read flag — applications has no read flag (ADR-0016 design §2.22 support-request kind); kept in raw
 answer,park,,,0 non-empty rows: never filled; kept in raw
-email,park,,,contact typed into the support form — the person's contacts are carried by the people domain (#4455); kept in raw with the request
+email,map,applications.contact,the contact typed into the form (with phone and username) — the requester's contact as given; the person's own contacts are carried by the people domain (#4455),
 event,park,,,0 non-empty rows: never filled; kept in raw
 heading,park,,,0 non-empty rows: never filled; kept in raw
-id,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (the request's number)"
-message,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists"
-phone,park,,,contact typed into the support form — the person's contacts are carried by the people domain (#4455); kept in raw with the request
-status,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (2 states)"
-type,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (one type)"
-username,park,,,contact typed into the support form — the person's contacts are carried by the people domain (#4455); kept in raw with the request
-Creation Date,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists"
+id,map,applications.payload,"the request's number, kept in the support-request payload",
+message,map,applications.payload,the request text as the support-request payload's message,
+phone,map,applications.contact,the contact typed into the form (see email),
+status,map,applications.status,"an enum map of the 2 old states onto the applications states, pinned by the transform",
+type,model-change,applications.kind,the one old type → the support-request kind (a new kind value),ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+username,map,applications.contact,the name typed into the form (see email),
+Creation Date,map,applications.submitted_at,Bubble date → timestamptz,
 Modified Date,park,,,technical change time of the row; no product reader; kept in raw
 Slug,park,,,0 non-empty rows: never filled; kept in raw
-Creator,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (the signed-in sender, when there was one)"
-unique id,park,,,"support request — support history has value, but DS has no support-request feature or table to hold it; kept in raw until that feature exists (Bubble id; equals Directual support_question.id on all 111 mirrored rows)"
+Creator,map,applications.applicant_user_id,the signed-in sender -> users.id through migration_crosswalk; empty when the request was sent without an account,
+unique id,model-change,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity support_questions, target_table applications, target_id = the new uuid; one applications row of the support-request kind per request (equals Directual support_question.id on all 111 mirrored rows)","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"

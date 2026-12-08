@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
-id,park,,,newsletter campaign of the old mail sender (23 rows) — DS has no newsletter feature; kept in raw
-template_id,park,,,newsletter campaign template — DS has no newsletter feature; kept in raw
-usersList,park,,,"newsletter campaign audience list — delivery history, not consent evidence (recon §6); kept in raw"
+id,park,,,"join key only: sendler_log.newsletter resolves to the campaign, whose template_id is carried onto each recipient's message_log row; a campaign has no DS row of its own — message_log is per recipient (ADR-0016 design §2.22)"
+template_id,model-change,message_log.template,"the campaign's template id, on every message_log row of its sendler_log recipients (sendler_log.newsletter -> this campaign)",ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
+usersList,park,,,campaign audience list — the per-recipient sends are the sendler_log rows that land in message_log (ADR-0016 design §2.22); kept in raw
 resend_id,park,,,old mail sender's campaign id (4 rows) — technical; kept in raw
 email_bounced,park,,,0 non-empty rows: never filled; kept in raw
 email_clicked,park,,,0 non-empty rows: never filled; kept in raw
@@ -10,5 +10,5 @@ email_delivered,park,,,0 non-empty rows: never filled; kept in raw
 email_delivery_delayed,park,,,0 non-empty rows: never filled; kept in raw
 email_opened,park,,,0 non-empty rows: never filled; kept in raw
 email_sent,park,,,0 non-empty rows: never filled; kept in raw
-@dateCreated,park,,,newsletter campaign time — delivery history; kept in raw
+@dateCreated,park,,,campaign time — each recipient's send time comes from sendler_log; kept in raw
 @dateChanged,park,,,technical change time of the Directual row; no product reader

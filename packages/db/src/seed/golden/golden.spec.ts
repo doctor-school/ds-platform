@@ -1502,10 +1502,11 @@ describe("#2213 golden dataset at volume", () => {
     expect(soon).toBeLessThan(running);
   });
 
-  it("030 EARS-1 (#4244): every golden project carries a stage note exactly while its stage is «soon» (CHECK projects_stage_note_iff_soon)", () => {
+  it("030 EARS-1 (#4244): every golden project carries a stage note of 1–80 characters exactly while its stage is «soon» (CHECKs projects_stage_note_iff_soon, projects_stage_note_bounds)", () => {
     for (const p of dataset.projects) {
       const hasNote = typeof p.stageNote === "string" && p.stageNote !== "";
       expect(hasNote, p.slug).toBe(p.stage === "soon");
+      if (hasNote) expect(p.stageNote!.length, p.slug).toBeLessThanOrEqual(80);
     }
   });
 

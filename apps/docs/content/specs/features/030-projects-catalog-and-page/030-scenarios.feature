@@ -94,7 +94,7 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
     Then the projects block shows the first three of them with the catalog card
     And «Все проекты →» opens the catalog
 
-  @EARS-22 @rule
+  @EARS-22 @rule @project-page-journeys
   Scenario: An administrator keeps a project off the home and brings it back
     Given a platform administrator is signed in to the admin with a second factor
     And the public project "Ортобиология" is marked «Показывать на главной»
@@ -104,9 +104,9 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
     Then "Ортобиология" is saved with «Показывать на главной» on
     And a project the administrator creates next has «Показывать на главной» on
 
-  @EARS-12 @EARS-22 @rule
+  @EARS-12 @EARS-22 @rule @project-page-journeys
   Scenario: A project kept off the home stays in the catalog at its place
-    Given the public projects "Ревматология", "Ортобиология", "Кардиология" and "Неврология" in the operator's order
+    Given the running public projects "Ревматология", "Ортобиология", "Кардиология" and "Неврология" in the operator's order
     And "Ортобиология" has «Показывать на главной» off
     When a visitor opens the Academy home
     Then the projects block shows "Ревматология", "Кардиология" and "Неврология" in that order
@@ -114,7 +114,7 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
     When the visitor opens the catalog
     Then the catalog shows "Ревматология", "Ортобиология", "Кардиология" and "Неврология" in that order
 
-  @EARS-12 @EARS-22 @rule
+  @EARS-12 @EARS-22 @rule @project-page-journeys
   Scenario: With every public project kept off the home the home hides its block
     Given there are 2 public projects and both have «Показывать на главной» off
     When a visitor opens the Academy home

@@ -67,6 +67,11 @@ export interface SeedLedger {
   run: string;
   projects: string[];
   organisations: string[];
+  /**
+   * 030 EARS-22 — projects outside the run whose «Показывать на главной» a
+   * scenario cleared; {@link removeSeed} sets the mark back on them.
+   */
+  homeMarksCleared: string[];
 }
 
 export function newLedger(tag: string): SeedLedger {
@@ -74,6 +79,7 @@ export function newLedger(tag: string): SeedLedger {
     run: `${tag}-${Date.now().toString(36)}`,
     projects: [],
     organisations: [],
+    homeMarksCleared: [],
   };
 }
 
@@ -157,6 +163,12 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
   const c = client();
   await c.connect();
   try {
+    // First, so a failing delete below cannot leave the stand's own
+    // projects off the home.
+    await c.query(
+      "UPDATE projects SET show_on_home = true WHERE id = ANY($1)",
+      [ledger.homeMarksCleared],
+    );
     await c.query(
       "DELETE FROM project_organisations WHERE project_id = ANY($1)",
       [ledger.projects],
@@ -164,9 +176,7 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
     await c.query("DELETE FROM project_results WHERE project_id = ANY($1)", [
       ledger.projects,
     ]);
-    await c.query("DELETE FROM projects WHERE id = ANY($1)", [
-      ledger.projects,
-    ]);
+    await c.query("DELETE FROM projects WHERE id = ANY($1)", [ledger.projects]);
     await c.query(
       "DELETE FROM organisation_role_assignments WHERE organisation_id = ANY($1)",
       [ledger.organisations],
@@ -225,4 +235,69 @@ export async function saveSoughtExpert(
   await field.fill(value);
   await page.getByTestId("submit-project").click();
   await expect(page.getByTestId("update-saved")).toBeVisible();
+}
+
+/** 030 EARS-22 — the stored «Показывать на главной» of a project. */
+export async function storedShowOnHome(id: string): Promise<boolean> {
+  const c = client();
+  await c.connect();
+  try {
+    const { rows } = await c.query<{ show_on_home: boolean }>(
+      "SELECT show_on_home FROM projects WHERE id = $1",
+      [id],
+    );
+    return rows[0]!.show_on_home;
+  } finally {
+    await c.end();
+  }
+}
+
+/** 030 EARS-22 — the 010 audit rows of a project's updates that name the mark. */
+export async function showOnHomeAuditRows(id: string): Promise<number> {
+  const c = client();
+  await c.connect();
+  try {
+    const { rows } = await c.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit_ledger
+        WHERE metadata->>'table' = 'projects'
+          AND metadata->'pk'->>'id' = $1
+          AND metadata::text LIKE '%show_on_home%'
+          AND subject_id IS NOT NULL`,
+      [id],
+    );
+    return rows[0]!.n;
+  } finally {
+    await c.end();
+  }
+}
+
+/**
+ * 030 EARS-22 — on the admin project detail, sets or clears «Показывать на
+ * главной» and saves; the save is confirmed by the form's «saved» notice.
+ */
+export async function saveShowOnHome(
+  page: Page,
+  project: SeededProject,
+  on: boolean,
+): Promise<void> {
+  await page.goto(`/projects/${project.id}`);
+  const box = page.getByTestId("project-show-on-home");
+  await expect(box).toBeAttached();
+  // The DS Checkbox draws its box over the native input: the operator clicks
+  // the label, as on every admin checkbox.
+  if ((await box.isChecked()) !== on) {
+    await box.locator("xpath=ancestor::label[1]").click();
+  }
+  await expect(box).toBeChecked({ checked: on });
+  await page.getByTestId("submit-project").click();
+  await expect(page.getByTestId("update-saved")).toBeVisible();
+}
+
+/** The project cards of a page, as their `/projects/{slug}` addresses. */
+export function projectCardHrefs(scope: Locator): Promise<string[]> {
+  return scope
+    .locator('[data-feed-card="project"]')
+    .evaluateAll((cards) =>
+      cards.map((card) => card.getAttribute("href") ?? ""),
+    );
 }

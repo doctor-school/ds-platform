@@ -12112,7 +12112,9 @@ export interface operations {
     };
     PublicProjectsController_catalog: {
         parameters: {
-            query?: never;
+            query?: {
+                onHome?: "true";
+            };
             header?: never;
             path?: never;
             cookie?: never;

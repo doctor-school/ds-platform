@@ -6,14 +6,14 @@ import type { PublicProjectCatalog } from "@ds/schemas";
 /**
  * 030 EARS-12 — «Что мы делаем» on the Academy home, built from
  * `design-source/academy-home.dc.html` (block between «Кто стоит за
- * Doctor.School» and «Ближайшие эфиры»): the first three items of the 030
- * EARS-8 catalog read in the shared project card (`FeedCard`, `kind:
- * "project"`) and «Все проекты →» to `/projects`. It reads the catalog
- * promise the home started once; a failed read (`null`) or an empty catalog
- * leaves the block out.
+ * Doctor.School» and «Ближайшие эфиры»): the first three items of the home
+ * selection `GET /v1/public/projects?onHome=true` (030 EARS-22) in the shared
+ * project card (`FeedCard`, `kind: "project"`) and «Все проекты →» to
+ * `/projects`. A failed read (`null`) or an empty selection — no public
+ * project, or none marked «Показывать на главной» — leaves the block out.
  */
 
-/** 030 EARS-12 — the home shows the first three catalog items. */
+/** 030 EARS-12 — the home shows the first three items of the home selection. */
 export const HOME_PROJECTS_LIMIT = 3;
 
 const HEADING_ID = "academy-projects-heading";

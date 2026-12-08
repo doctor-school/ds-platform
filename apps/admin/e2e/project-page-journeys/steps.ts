@@ -11,9 +11,13 @@ import {
   ORG_ROLE,
   OUTPUT_KIND,
   portal,
+  projectCardHrefs,
   removeSeed,
+  saveShowOnHome,
   saveSoughtExpert,
   seedProject,
+  showOnHomeAuditRows,
+  storedShowOnHome,
   storedSoughtExpert,
   type SeededProject,
   type SeedLedger,
@@ -22,7 +26,9 @@ import {
 /**
  * 030 EARS-21 (#3507) — the originals where the administrator writes
  * «Кого ищет проект» on the real Admin and a signed-out visitor reads the
- * Academy project page in the same run. The scenario projects and the
+ * Academy project page in the same run. 030 EARS-12 / EARS-22 (#4564) — the
+ * administrator sets and clears «Показывать на главной», and the visitor reads
+ * the Academy home block and the catalog. The scenario projects and the
  * Background organisations are seeded into the stand database with a run
  * marker and removed after the scenario.
  */
@@ -35,6 +41,8 @@ interface State {
   projects: Map<string, SeededProject>;
   signedIn: boolean;
   visitor?: Page;
+  /** 030 EARS-22 — the stored audit count before the last mark save. */
+  auditBefore?: number;
 }
 const states = new WeakMap<AdminWorld, State>();
 function state(world: AdminWorld): State {
@@ -230,4 +238,223 @@ Then("the expert card shows no «Проект ищет» sentence", async ({ wor
   const page = await visitor(world);
   await expect(expertCard(page)).not.toContainText("Проект ищет");
   await expect(page.locator("[data-project-sought]")).toHaveCount(0);
+});
+
+// ── 030 EARS-12 / EARS-22 (#4564): «Показывать на главной» ─────────────────
+
+/**
+ * Seeds the scenario's running public projects at the head of the catalog
+ * (negative operator positions sort before any project the stand already
+ * holds), so the first cards of the home and the catalog are the scenario's.
+ */
+async function headOfCatalog(
+  world: AdminWorld,
+  names: string[],
+): Promise<SeededProject[]> {
+  const current = state(world);
+  const seeded: SeededProject[] = [];
+  for (const [i, name] of names.entries()) {
+    const one = await seedProject(current.ledger, {
+      name,
+      stage: "running",
+      results: [{ kind: "school", title: `Школа ${name}` }],
+      position: -1_000_000 + i,
+    });
+    current.projects.set(name, one);
+    seeded.push(one);
+  }
+  return seeded;
+}
+
+async function setMark(world: AdminWorld, name: string, on: boolean) {
+  const c = client();
+  await c.connect();
+  try {
+    await c.query("UPDATE projects SET show_on_home = $2 WHERE id = $1", [
+      (await project(world, name)).id,
+      on,
+    ]);
+  } finally {
+    await c.end();
+  }
+}
+
+function hrefs(world: AdminWorld, names: string[]): string[] {
+  return names.map(
+    (name) => `/projects/${state(world).projects.get(name)!.slug}`,
+  );
+}
+
+function homeBlock(page: Page) {
+  return page.locator('[data-academy-section="projects"]');
+}
+
+async function openHome(world: AdminWorld): Promise<Page> {
+  const page = await visitor(world);
+  await page.goto(`${portal()}/`);
+  await expect(page.getByTestId("academy-home-sections")).toBeVisible();
+  return page;
+}
+
+async function openCatalog(world: AdminWorld): Promise<Page> {
+  const page = await visitor(world);
+  await page.goto(`${portal()}/projects`);
+  await expect(page.locator('[data-feed-card="project"]').first()).toBeVisible();
+  return page;
+}
+
+Given(
+  /^the public project "([^"]+)" is marked «Показывать на главной»$/,
+  async ({ world }, name: string) => {
+    const seeded = await project(world, name);
+    expect(await storedShowOnHome(seeded.id)).toBe(true);
+  },
+);
+
+When(
+  /^the administrator (clears|sets) «Показывать на главной» of "([^"]+)"(?: again)? and saves$/,
+  async ({ page, world }, verb: string, name: string) => {
+    const seeded = await project(world, name);
+    state(world).auditBefore = await showOnHomeAuditRows(seeded.id);
+    await saveShowOnHome(page, seeded, verb === "sets");
+  },
+);
+
+Then(
+  /^"([^"]+)" is saved with «Показывать на главной» off and the change is in the change audit$/,
+  async ({ world }, name: string) => {
+    const seeded = await project(world, name);
+    expect(await storedShowOnHome(seeded.id)).toBe(false);
+    expect(await showOnHomeAuditRows(seeded.id)).toBeGreaterThan(
+      state(world).auditBefore ?? 0,
+    );
+  },
+);
+
+Then(
+  /^"([^"]+)" is saved with «Показывать на главной» on$/,
+  async ({ page, world }, name: string) => {
+    const seeded = await project(world, name);
+    expect(await storedShowOnHome(seeded.id)).toBe(true);
+    await page.reload();
+    await expect(page.getByTestId("project-show-on-home")).toBeChecked();
+  },
+);
+
+Then(
+  "a project the administrator creates next has «Показывать на главной» on",
+  async ({ page }) => {
+    await page.goto("/projects/create");
+    await expect(page.getByTestId("project-show-on-home")).toBeChecked();
+  },
+);
+
+Given(
+  /^the running public projects "([^"]+)", "([^"]+)", "([^"]+)" and "([^"]+)" in the operator's order$/,
+  async ({ world }, a: string, b: string, c: string, d: string) => {
+    await headOfCatalog(world, [a, b, c, d]);
+  },
+);
+
+Given(
+  /^"([^"]+)" has «Показывать на главной» off$/,
+  async ({ world }, name: string) => {
+    await setMark(world, name, false);
+  },
+);
+
+Given(
+  /^there are (\d+) public projects and both have «Показывать на главной» off$/,
+  async ({ world }, count: string) => {
+    const names = Array.from(
+      { length: Number(count) },
+      (_, i) => `Проект ${i + 1}`,
+    );
+    await headOfCatalog(world, names);
+    // «Every public project»: the stand's own public projects are taken off
+    // the home for the scenario and put back by `removeSeed`.
+    const current = state(world);
+    const c = client();
+    await c.connect();
+    try {
+      const { rows } = await c.query<{ id: string }>(
+        `UPDATE projects SET show_on_home = false
+          WHERE show_on_home AND NOT (id = ANY($1))
+          RETURNING id`,
+        [current.ledger.projects],
+      );
+      current.ledger.homeMarksCleared.push(...rows.map((row) => row.id));
+    } finally {
+      await c.end();
+    }
+    for (const name of names) await setMark(world, name, false);
+  },
+);
+
+When("a visitor opens the Academy home", async ({ world }) => {
+  await openHome(world);
+});
+
+Then(
+  /^the projects block shows "([^"]+)", "([^"]+)" and "([^"]+)" in that order$/,
+  async ({ world }, a: string, b: string, c: string) => {
+    const block = homeBlock(await visitor(world));
+    await expect(block).toBeVisible();
+    expect(await projectCardHrefs(block)).toEqual(hrefs(world, [a, b, c]));
+  },
+);
+
+Then(
+  /^the hero's projects count still counts "([^"]+)"$/,
+  async ({ world }, name: string) => {
+    const page = await visitor(world);
+    // The 029 hero counts the running items of the full catalog; the mark is
+    // no part of the public predicate (status, not removed, has a result).
+    const c = client();
+    await c.connect();
+    let running: string[];
+    try {
+      const { rows } = await c.query<{ id: string }>(
+        `SELECT p.id FROM projects p
+          WHERE p.status = 'published' AND p.deleted_at IS NULL
+            AND p.stage = 'running'
+            AND EXISTS (SELECT 1 FROM project_results r WHERE r.project_id = p.id)`,
+      );
+      running = rows.map((row) => row.id);
+    } finally {
+      await c.end();
+    }
+    const seeded = await project(world, name);
+    expect(running).toContain(seeded.id);
+    expect(await storedShowOnHome(seeded.id)).toBe(false);
+    const line = page.getByTestId("academy-expert-count-line");
+    await expect(line).toContainText(`${running.length} `);
+    const figure = Number((await line.textContent())!.match(/\d+/)![0]);
+    expect(figure).toBe(running.length);
+  },
+);
+
+When("the visitor opens the catalog", async ({ world }) => {
+  await openCatalog(world);
+});
+
+Then(
+  /^the catalog shows "([^"]+)", "([^"]+)", "([^"]+)" and "([^"]+)" in that order$/,
+  async ({ world }, a: string, b: string, c: string, d: string) => {
+    const page = await visitor(world);
+    const all = await projectCardHrefs(page.locator("main"));
+    expect(all.slice(0, 4)).toEqual(hrefs(world, [a, b, c, d]));
+  },
+);
+
+Then("the home has no projects block", async ({ world }) => {
+  const page = await visitor(world);
+  await expect(page.getByTestId("academy-home-sections")).toBeVisible();
+  await expect(homeBlock(page)).toHaveCount(0);
+});
+
+Then("the catalog shows both projects", async ({ world }) => {
+  const page = await visitor(world);
+  const all = await projectCardHrefs(page.locator("main"));
+  expect(all.slice(0, 2)).toEqual(hrefs(world, ["Проект 1", "Проект 2"]));
 });

@@ -168,6 +168,11 @@ export const CreateProjectRequestSchema = z
     /** 030 EARS-21 — optional; omitted, empty or `null` stores none. */
     soughtExpert: ProjectSoughtExpertSchema.optional(),
     /**
+     * 030 EARS-22 — «Показывать на главной»: a boolean, checked on a new
+     * project; a display preference of the home only, not publish-required.
+     */
+    showOnHome: z.boolean().default(true),
+    /**
      * 012 EARS-30 (#2509) — required: the audience that prefills a new event
      * linked to this project (the event may override it).
      */
@@ -204,6 +209,8 @@ export const UpdateProjectRequestSchema = z
     stageNote: ProjectStageNoteSchema.nullish(),
     /** 030 EARS-21 — omitted keeps it; `null` or an empty string clears it. */
     soughtExpert: ProjectSoughtExpertSchema.optional(),
+    /** 030 EARS-22 — omitted keeps it; `true` / `false` sets or clears the mark. */
+    showOnHome: z.boolean().optional(),
     /**
      * 012 EARS-30 — never clearable. Changing it rewrites no existing event's
      * audience; it only prefills the project's next new events.
@@ -231,6 +238,8 @@ export const ProjectAdminDetailSchema = z.object({
   stageNote: z.string().nullable(),
   /** 030 EARS-21 — «Кого ищет проект», or null when none is set. */
   soughtExpert: z.string().nullable(),
+  /** 030 EARS-22 — «Показывать на главной»; never part of a public item. */
+  showOnHome: z.boolean(),
   /**
    * 030 EARS-17 — the former 012 kind, a read-only hint («Прежний тип (012)»);
    * null on every project created since.

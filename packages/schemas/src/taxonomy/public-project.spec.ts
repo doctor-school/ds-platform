@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PublicProjectCatalogItemSchema,
+  PublicProjectCatalogQuerySchema,
   PublicProjectResultSchema,
   PublicProjectSchema,
 } from "./public-project.js";
@@ -161,5 +162,74 @@ describe("030 EARS-21 — «Кого ищет проект» contract", () => {
     expect(
       ProjectAdminDetailSchema.shape.soughtExpert.safeParse(null).success,
     ).toBe(true);
+  });
+});
+
+describe("030 EARS-22 — «Показывать на главной» contract", () => {
+  const create = {
+    title: "Ортобиология",
+    stage: "running",
+    defaultAudience: "doctors",
+  } as const;
+
+  it("EARS-22: a new project shall be marked «Показывать на главной» unless the form clears it", () => {
+    expect(CreateProjectRequestSchema.parse(create).showOnHome).toBe(true);
+    expect(
+      CreateProjectRequestSchema.parse({ ...create, showOnHome: false })
+        .showOnHome,
+    ).toBe(false);
+  });
+
+  it("EARS-22: a PATCH shall set or clear the mark and keep it when omitted", () => {
+    expect(
+      UpdateProjectRequestSchema.parse({ showOnHome: false }).showOnHome,
+    ).toBe(false);
+    expect(
+      UpdateProjectRequestSchema.parse({ showOnHome: true }).showOnHome,
+    ).toBe(true);
+    expect(
+      "showOnHome" in UpdateProjectRequestSchema.parse({ title: "Т" }),
+    ).toBe(false);
+  });
+
+  it("EARS-22: a value that is not a boolean shall be refused with a field error", () => {
+    for (const bad of ["true", 1, null, "да"]) {
+      for (const parsed of [
+        CreateProjectRequestSchema.safeParse({ ...create, showOnHome: bad }),
+        UpdateProjectRequestSchema.safeParse({ showOnHome: bad }),
+      ]) {
+        expect(parsed.success, JSON.stringify(bad)).toBe(false);
+        expect(parsed.error?.issues[0]?.path).toEqual(["showOnHome"]);
+      }
+    }
+  });
+
+  it("EARS-22: the admin detail shall carry the mark and no public item shall", () => {
+    expect(
+      ProjectAdminDetailSchema.shape.showOnHome.safeParse(false).success,
+    ).toBe(true);
+    expect(
+      PublicProjectCatalogItemSchema.safeParse({ ...item, showOnHome: true })
+        .success,
+    ).toBe(false);
+    expect(
+      PublicProjectSchema.safeParse({
+        ...page,
+        soughtExpert: null,
+        showOnHome: true,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("EARS-22: the catalog query shall accept onHome=true or nothing and refuse any other value", () => {
+    expect(PublicProjectCatalogQuerySchema.parse({})).toEqual({});
+    expect(PublicProjectCatalogQuerySchema.parse({ onHome: "true" })).toEqual({
+      onHome: true,
+    });
+    for (const bad of ["false", "1", "", "TRUE", "yes"]) {
+      const parsed = PublicProjectCatalogQuerySchema.safeParse({ onHome: bad });
+      expect(parsed.success, bad).toBe(false);
+      expect(parsed.error?.issues[0]?.path).toEqual(["onHome"]);
+    }
   });
 });

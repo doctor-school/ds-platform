@@ -45,6 +45,22 @@ export const PublicProjectCatalogSchema = z
   .strict();
 export type PublicProjectCatalog = z.infer<typeof PublicProjectCatalogSchema>;
 
+/**
+ * EARS-12 / EARS-22 — the query of `GET /v1/public/projects`. Absent `onHome`
+ * is the full catalog; `onHome=true` narrows it to the projects marked
+ * «Показывать на главной» (the home selection), same order and item shape.
+ * Any other value of `onHome` is refused `400`.
+ */
+export const PublicProjectCatalogQuerySchema = z.object({
+  onHome: z
+    .literal("true")
+    .transform(() => true as const)
+    .optional(),
+});
+export type PublicProjectCatalogQuery = z.infer<
+  typeof PublicProjectCatalogQuerySchema
+>;
+
 /** EARS-9 — `GET /v1/public/projects/scale`, computed per request. */
 export const PublicProjectScaleSchema = z
   .object({

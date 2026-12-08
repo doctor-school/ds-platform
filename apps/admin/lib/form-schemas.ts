@@ -323,6 +323,8 @@ export const ProjectFormSchema = z
     stageNote: z.string().trim().max(PROJECT_STAGE_NOTE_MAX),
     // 030 EARS-21 — «Кого ищет проект»: optional, bounded; empty ⇒ none (`null`).
     soughtExpert: z.string().trim().max(PROJECT_SOUGHT_EXPERT_MAX),
+    // 030 EARS-22 — «Показывать на главной».
+    showOnHome: z.boolean(),
   })
   .superRefine((value, ctx) => {
     // No `message`: an explicit issue message outranks the resolver's error
@@ -340,6 +342,7 @@ export interface ProjectFormFields {
   stage: ProjectStage;
   stageNote: string;
   soughtExpert: string;
+  showOnHome: boolean;
 }
 
 /**

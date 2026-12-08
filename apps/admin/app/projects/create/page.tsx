@@ -55,6 +55,7 @@ export default function CreateProjectPage() {
               ...(values.soughtExpert
                 ? { soughtExpert: values.soughtExpert }
                 : {}),
+              showOnHome: values.showOnHome,
               cover: values.cover,
             };
             create(

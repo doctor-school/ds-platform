@@ -36,6 +36,8 @@ type Counts = {
   partners: number | "fail";
   /** The EARS-16 experts list (`GET /v1/public/experts?limit=7`). */
   list?: number | "fail";
+  /** 030 EARS-22 — slugs with «Показывать на главной» off (absent from `?onHome=true`). */
+  offHome?: string[];
 };
 
 function json(body: unknown, status = 200): Response {
@@ -62,17 +64,21 @@ function project(slug: string, stage: "running" | "soon") {
 function stubPlatform(counts: Counts) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.endsWith("/v1/public/projects")) {
+    const onHome = url.endsWith("/v1/public/projects?onHome=true");
+    if (onHome || url.endsWith("/v1/public/projects")) {
       if (counts.running === "fail") return json({}, 503);
+      const data = [
+        ...Array.from({ length: counts.running }, (_, i) =>
+          project(`running-${i}`, "running"),
+        ),
+        ...Array.from({ length: counts.soon ?? 0 }, (_, i) =>
+          project(`soon-${i}`, "soon"),
+        ),
+      ];
       return json({
-        data: [
-          ...Array.from({ length: counts.running }, (_, i) =>
-            project(`running-${i}`, "running"),
-          ),
-          ...Array.from({ length: counts.soon ?? 0 }, (_, i) =>
-            project(`soon-${i}`, "soon"),
-          ),
-        ],
+        data: onHome
+          ? data.filter((item) => !(counts.offHome ?? []).includes(item.slug))
+          : data,
       });
     }
     if (url.endsWith("/v1/public/experts/count")) {
@@ -482,6 +488,47 @@ describe("030 V-9 — the Academy home «Что мы делаем» block", () =
     const { container } = await renderHome();
     expect(sectionOf(container)).toBeNull();
     expect(text(container)).not.toContain("Что мы делаем");
+  });
+
+  it("EARS-12: the block reads the home selection ?onHome=true, so a project kept off the home is skipped while the hero still counts it", async () => {
+    // Scenario «A project kept off the home stays in the catalog at its place».
+    const fetchMock = stubPlatform({
+      ...BACKGROUND,
+      running: 4,
+      soon: 0,
+      offHome: ["running-1"],
+    });
+    const view = await renderHome();
+    const cards = sectionOf(view.container)!.querySelectorAll(
+      '[data-feed-card="project"]',
+    );
+    expect(Array.from(cards).map((a) => a.getAttribute("href"))).toEqual([
+      "/projects/running-0",
+      "/projects/running-2",
+      "/projects/running-3",
+    ]);
+    expect(text(view.getByTestId("academy-expert-count-line"))).toBe(
+      "4 проекта в производстве · 12 экспертов",
+    );
+    const reads = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(
+      reads.filter((url) => url.endsWith("/v1/public/projects?onHome=true")),
+    ).toHaveLength(1);
+  });
+
+  it("EARS-12: the block is hidden when no public project is marked «Показывать на главной»", async () => {
+    // Scenario «With every public project kept off the home the home hides its block».
+    stubPlatform({
+      ...BACKGROUND,
+      running: 2,
+      soon: 0,
+      offHome: ["running-0", "running-1"],
+    });
+    const view = await renderHome();
+    expect(sectionOf(view.container)).toBeNull();
+    expect(text(view.getByTestId("academy-expert-count-line"))).toBe(
+      "2 проекта в производстве · 12 экспертов",
+    );
   });
 
   it("EARS-12: the block is hidden when the catalog read fails, and the rest of the home renders", async () => {

@@ -70,11 +70,17 @@ export class PublicProjectsRepository {
   constructor(@Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"]) {}
 
   /** EARS-8 — the public projects, active stages first, then the operator's order. */
-  listCatalog(): Promise<Project[]> {
+  listCatalog(options: { onHome?: boolean } = {}): Promise<Project[]> {
     return this.db
       .select()
       .from(projects)
-      .where(projectPubliclyVisible)
+      .where(
+        // 030 EARS-22 — the home selection narrows the same predicate to the
+        // projects marked «Показывать на главной»; order and shape unchanged.
+        options.onHome
+          ? and(projectPubliclyVisible, eq(projects.showOnHome, true))
+          : projectPubliclyVisible,
+      )
       .orderBy(
         sql`(${projects.stage} = 'completed')`,
         sql`${projects.displayPosition} ASC NULLS LAST`,

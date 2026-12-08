@@ -159,6 +159,7 @@ export default function ProjectDetailPage() {
                       stage: values.stage,
                       stageNote: values.stageNote,
                       soughtExpert: values.soughtExpert,
+                      showOnHome: values.showOnHome,
                       ...(values.removeCover && !values.cover
                         ? { mediaAction: "clear" as const }
                         : {}),

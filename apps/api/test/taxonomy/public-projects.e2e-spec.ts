@@ -563,5 +563,77 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
       expect(bodies.size).toBe(1);
     });
+
+    // ── 030 EARS-12 / EARS-22 (#4564): the home selection ─────────────────
+
+    const homeMine = async () => {
+      const res = await get("/v1/public/projects?onHome=true");
+      expect(res.statusCode, res.payload).toBe(200);
+      const body = res.json() as { data: Record<string, unknown>[] };
+      for (const item of body.data) expect(item).not.toHaveProperty("showOnHome");
+      return PublicProjectCatalogSchema.parse(body).data.filter((item) =>
+        item.slug.endsWith(`-${tag}`),
+      );
+    };
+
+    it("EARS-22: ?onHome=true shall return only the marked public projects in catalog order, and the catalog, the scale and the project read shall ignore the mark", async () => {
+      // Every pre-existing / inserted row is marked by the column default.
+      expect((await homeMine()).map((item) => item.slug)).toEqual(
+        (await catalogMine()).map((item) => item.slug),
+      );
+      const scaleBefore = await scale();
+      await pool.query(
+        "UPDATE projects SET show_on_home = false WHERE id = $1",
+        [ids.ortho],
+      );
+      try {
+        const home = await homeMine();
+        expect(home.map((item) => item.slug)).toEqual([
+          slug("Ревматология"),
+          slug("Кто стоит за брендом"),
+        ]);
+        // Same item shape as the catalog card.
+        const catalog = await catalogMine();
+        expect(home[0]).toEqual(catalog[0]);
+        expect(catalog.map((item) => item.slug)).toEqual([
+          slug("Ревматология"),
+          slug("Ортобиология"),
+          slug("Кто стоит за брендом"),
+        ]);
+        expect(await scale()).toEqual(scaleBefore);
+        const page = await get(`/v1/public/projects/${slug("Ортобиология")}`);
+        expect(page.statusCode).toBe(200);
+        expect(page.json()).not.toHaveProperty("showOnHome");
+      } finally {
+        await pool.query(
+          "UPDATE projects SET show_on_home = true WHERE id = $1",
+          [ids.ortho],
+        );
+      }
+    });
+
+    it("EARS-12: with none of its public projects marked, the home selection shall have no item of them while the catalog keeps them", async () => {
+      const mine = [ids.ortho!, ids.rheuma!, ids.brand!];
+      await pool.query(
+        "UPDATE projects SET show_on_home = false WHERE id = ANY($1)",
+        [mine],
+      );
+      try {
+        expect(await homeMine()).toEqual([]);
+        expect(await catalogMine()).toHaveLength(3);
+      } finally {
+        await pool.query(
+          "UPDATE projects SET show_on_home = true WHERE id = ANY($1)",
+          [mine],
+        );
+      }
+    });
+
+    it("EARS-22: any value of onHome other than true shall be refused 400", async () => {
+      for (const value of ["false", "1", "", "TRUE", "yes"]) {
+        const res = await get(`/v1/public/projects?onHome=${value}`);
+        expect(res.statusCode, value).toBe(400);
+      }
+    });
   },
 );

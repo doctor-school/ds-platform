@@ -79,7 +79,9 @@ export function SentState({
         type="button"
         variant="link"
         className={cn(
-          "p-0 text-caption underline decoration-2 underline-offset-4",
+          // The canvas `scr = sent` link wraps on a phone: the primitive's
+          // `whitespace-nowrap` cut it at the right edge at 390 px.
+          "max-w-full justify-start whitespace-normal p-0 text-left text-caption underline decoration-2 underline-offset-4",
           panel
             ? "mt-1.5 self-start text-primary-action"
             : "mt-5 text-muted-foreground",

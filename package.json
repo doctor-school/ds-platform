@@ -121,6 +121,7 @@
     "loadtest:provision": "node tools/loadtest/provision.mjs",
     "loadtest:cleanup": "node tools/loadtest/cleanup.mjs",
     "seed:golden": "pnpm --filter @ds/db run seed:golden",
+    "gar:load": "pnpm --filter @ds/db run gar:load",
     "stage:slot": "node tools/staging/slot.mjs",
     "e2e:stage": "node tools/staging/e2e-stage.mjs",
     "staging:golden-db": "node tools/staging/golden-db.mjs",

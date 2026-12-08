@@ -1780,16 +1780,21 @@ describe.skipIf(!process.env.DATABASE_URL)("Sign-in host API (e2e)", () => {
           error: "login_required",
         });
         expect(finalise).not.toHaveBeenCalled();
-        // The 30-day end terminates the Zitadel session; the 7-day idle
-        // expires the record alone (#4566).
-        if (boundary === "absolute")
+        if (boundary === "absolute") {
+          // The 30-day end deletes the record and terminates its session.
           expect(terminate).toHaveBeenCalledExactlyOnceWith(expired!.session);
-        else expect(terminate).not.toHaveBeenCalled();
-        expect(await records.find(expiredCookie)).toBeNull();
-        expect(expiredJar.values.has(RECORD_COOKIE_NAME)).toBe(false);
-        expect(res.cookies).toContainEqual(
-          expect.objectContaining({ name: RECORD_COOKIE_NAME, maxAge: 0 }),
-        );
+          expect(await records.find(expiredCookie)).toBeNull();
+          expect(expiredJar.values.has(RECORD_COOKIE_NAME)).toBe(false);
+          expect(res.cookies).toContainEqual(
+            expect.objectContaining({ name: RECORD_COOKIE_NAME, maxAge: 0 }),
+          );
+        } else {
+          // The 7-day idle only stops the record answering: it stays, its
+          // cookie too, and nothing is terminated (#4566).
+          expect(terminate).not.toHaveBeenCalled();
+          expect(await records.find(expiredCookie)).not.toBeNull();
+          expect(expiredJar.values.get(RECORD_COOKIE_NAME)).toBe(expiredCookie);
+        }
         expect(await records.find(unaffectedCookie)).toEqual(unaffected);
       } finally {
         terminate.mockRestore();

@@ -12,7 +12,7 @@ import { SESSION_TTL_SECONDS } from "../auth/session/session.service.js";
  */
 export const SIGN_IN_HOST_SESSION_LIFETIME_SECONDS = SESSION_TTL_SECONDS;
 
-/** EARS-64 — a record that finalised no authorize for 7 days expires (idle). */
+/** EARS-64 — a record that finalised no authorize for 7 days no longer answers (idle). */
 export const SIGN_IN_HOST_IDLE_SECONDS = 7 * 24 * 60 * 60;
 
 export interface RecordTimes {
@@ -35,10 +35,12 @@ export type RecordVerdict = "usable" | "expired" | "idle" | "foreign";
  * EARS-64 — may this record answer the request it arrived with?
  * `foreign` (fingerprint mismatch) and `expired` (its 30-day end) mean: delete
  * it, terminate its Zitadel session, treat the browser as signed out. `idle`
- * (7 days without a finalised authorize, inside the 30 days) expires the
- * RECORD only: it is deleted and the browser meets the form again, while its
- * Zitadel session — and every storefront session linked to it — lives on to
- * its own 30-day end (ADR-0001 §6).
+ * (7 days without a finalised authorize, inside the 30 days) only stops the
+ * record answering — no silent finalisation, no redeem: the browser meets the
+ * form. The record stays the browser's holder of its Zitadel session (a
+ * credential step replaces it; sign-out and subject revocation end it), and
+ * the storefront sessions linked to it live on to their 30-day end
+ * (ADR-0001 §6).
  */
 export function recordVerdict(
   record: RecordTimes,

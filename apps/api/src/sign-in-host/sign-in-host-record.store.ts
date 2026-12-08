@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
-import { eq, lt, or } from "drizzle-orm";
+import { eq, lt } from "drizzle-orm";
 import { signInHostRecords, type DrizzleHandle } from "@ds/db";
 import type { IdpSession } from "../auth/idp/idp.types.js";
 import { openAtRest, sealAtRest } from "../common/crypto/at-rest.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import { SIGN_IN_HOST_IDLE_SECONDS } from "./sign-in-host.policy.js";
 import { SIGN_IN_HOST_RECORD_KEY } from "./sign-in-host.tokens.js";
 
 type Db = DrizzleHandle["db"];
@@ -170,40 +169,24 @@ export class SignInHostRecordStore {
   }
 
   /**
-   * The retention purge: every row past its 30-day end or 7-day idle is
-   * deleted. Only a row past its 30-day end is decrypted so its Zitadel
-   * session can be terminated; an idle row expires the record alone, its
-   * Zitadel session (and the storefront sessions linked to it) living on to
-   * its own 30-day end (EARS-64, #4566). Returns how many rows went and the
-   * sessions to terminate (an envelope that no longer opens has nothing to
-   * terminate and is deleted all the same).
+   * The retention purge: every row past its 30-day end, decrypted so its
+   * Zitadel session can be terminated, then deleted. Returns the sessions to
+   * terminate (an envelope that no longer opens has nothing to terminate and
+   * is deleted all the same). A row idle for 7 days stays: it no longer
+   * answers (EARS-64), but it still holds its Zitadel session for a replacing
+   * credential step, sign-out (EARS-10) and subject revocation (EARS-65) until
+   * its own 30-day end (#4566).
    */
-  async purgeExpired(
-    now: Date,
-    limit = 500,
-  ): Promise<{ removed: number; terminate: IdpSession[] }> {
-    const idleBefore = new Date(
-      now.getTime() - SIGN_IN_HOST_IDLE_SECONDS * 1000,
-    );
+  async purgeExpired(now: Date, limit = 500): Promise<IdpSession[]> {
     const rows = await this.db
       .select()
       .from(signInHostRecords)
-      .where(
-        or(
-          lt(signInHostRecords.expiresAt, now),
-          lt(signInHostRecords.lastFinalisedAt, idleBefore),
-        ),
-      )
+      .where(lt(signInHostRecords.expiresAt, now))
       .limit(limit);
     const sessions: IdpSession[] = [];
     for (const row of rows) {
-      const ended = row.expiresAt.getTime() <= now.getTime();
-      const id = ended
-        ? openAtRest(row.zitadelSessionId, this.key, row.cookieIdHash)
-        : null;
-      const token = ended
-        ? openAtRest(row.sessionToken, this.key, row.cookieIdHash)
-        : null;
+      const id = openAtRest(row.zitadelSessionId, this.key, row.cookieIdHash);
+      const token = openAtRest(row.sessionToken, this.key, row.cookieIdHash);
       if (id !== null && token !== null) {
         sessions.push({
           zitadelSessionId: id,
@@ -212,9 +195,9 @@ export class SignInHostRecordStore {
         });
       }
       await this.db
-        .delete(signInHostRecords) // retained-data-ok: retention purge of expired / idle ephemeral session state (EARS-64)
+        .delete(signInHostRecords) // retained-data-ok: retention purge of ephemeral session state past its 30-day end (EARS-64)
         .where(eq(signInHostRecords.cookieIdHash, row.cookieIdHash));
     }
-    return { removed: rows.length, terminate: sessions };
+    return sessions;
   }
 }

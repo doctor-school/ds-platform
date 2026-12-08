@@ -628,16 +628,7 @@ export class SignInHostService {
       return { outcome: "no-row", record: null };
     }
     const verdict = recordVerdict(record, now, fingerprint);
-    if (verdict === "idle") {
-      // EARS-64: the 7-day idle expires the RECORD only — deleted, its cookie
-      // cleared, the browser meets the form again. Its Zitadel session and
-      // every storefront session linked to it live on to their 30-day end
-      // (ADR-0001 §6): nothing is terminated or revoked (#4566).
-      await this.records.delete(cookieId);
-      setCookies.push(clearRecordCookie());
-      return { outcome: verdict, record: null };
-    }
-    if (verdict !== "usable") {
+    if (verdict === "foreign" || verdict === "expired") {
       // EARS-64: foreign fingerprint or the 30-day end — deleted, its Zitadel
       // session terminated, the browser treated as signed out.
       await this.drop(cookieId, record.session, setCookies);
@@ -650,6 +641,17 @@ export class SignInHostService {
     if (revokedAt && record.lastCredentialAt.getTime() < revokedAt.getTime()) {
       await this.drop(cookieId, record.session, setCookies);
       return { outcome: "revoked", record: null };
+    }
+    if (verdict === "idle") {
+      // EARS-64: the 7-day idle stops the record ANSWERING only — no silent
+      // finalisation, the browser meets the form. The row and its cookie stay
+      // and nothing is terminated or revoked (#4566): the storefront sessions
+      // linked to its Zitadel session live on to their 30-day end, while the
+      // record still holds that session — a credential step in this browser
+      // replaces it (terminate + revoke linked, one shared session per
+      // browser), and sign-out (EARS-10) and subject revocation (EARS-65)
+      // still find and terminate it.
+      return { outcome: verdict, record: null };
     }
     return { outcome: "record", record: { cookieId, record } };
   }

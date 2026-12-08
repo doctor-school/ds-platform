@@ -17,11 +17,11 @@ import {
 
 /**
  * 003 EARS-64 — the retention of `sign_in_host_records`, decided with the table:
- * every hour, rows past their 30-day end or their 7-day idle are deleted. Only
- * a row past its 30-day end has its Zitadel session terminated (best-effort;
- * Zitadel ends a session at its own lifetime regardless); the 7-day idle
- * expires the record alone, so the storefront sessions linked to its Zitadel
- * session live on to their 30-day end (#4566). A row a request meets first is handled on that
+ * every hour, rows past their 30-day end are deleted and their Zitadel
+ * sessions terminated (best-effort; Zitadel ends a session at its own lifetime
+ * regardless). A row idle for 7 days stays until that end: it no longer
+ * answers, but it still holds its Zitadel session for a replacing credential
+ * step, sign-out and subject revocation (#4566). A row a request meets first is handled on that
  * request; this purge bounds what no browser returns for. Idempotent across
  * API instances. Off while the module is disabled.
  */
@@ -62,11 +62,9 @@ export class SignInHostRecordPurge implements OnModuleInit, OnModuleDestroy {
     if (this.running) return 0;
     this.running = true;
     try {
-      const { removed, terminate } = await this.records.purgeExpired(
-        this.clock(),
-      );
-      for (const session of terminate) await this.idp.terminateSession(session);
-      return removed;
+      const sessions = await this.records.purgeExpired(this.clock());
+      for (const session of sessions) await this.idp.terminateSession(session);
+      return sessions.length;
     } catch (e) {
       this.logger.error(
         `sign-in-host record purge failed: ${(e as Error).message}`,

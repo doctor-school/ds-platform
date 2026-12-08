@@ -9,11 +9,17 @@ import {
   vi,
 } from "vitest";
 import type { IdpSession } from "../../src/auth/idp/idp.types.js";
+import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
+import { SessionService } from "../../src/auth/session/session.service.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { RECORD_COOKIE_NAME } from "../../src/sign-in-host/sign-in-host.cookies.js";
 import { SIGN_IN_HOST_IDLE_SECONDS } from "../../src/sign-in-host/sign-in-host.policy.js";
 import { SignInHostRecordPurge } from "../../src/sign-in-host/sign-in-host-record.purge.js";
 import { SignInHostRecordStore } from "../../src/sign-in-host/sign-in-host-record.store.js";
+import {
+  SIGN_IN_HOST_STATE_STORE,
+  type SignInHostStateStore,
+} from "../../src/sign-in-host/sign-in-host-state.store.js";
 import {
   DEVICE,
   DOCTOR,
@@ -23,14 +29,17 @@ import {
 } from "../setup/storefront-harness.js";
 
 /**
- * 003 EARS-64 — the 7-day idle expires the sign-in-host RECORD, never the
- * person's storefront sessions (#4566). Only a foreign fingerprint, the 30-day
- * end and a replacing credential step terminate the record's Zitadel session
- * (whose back-channel logout, EARS-65, revokes every storefront session linked
- * to it). Proved on both paths that meet an idle record: the hourly retention
- * purge and a sign-in-host request. The record is aged in its row (the same
- * columns the purge and the verdict read) against the real clock, so the
- * 7 days pass without an injected clock.
+ * 003 EARS-64 — the 7-day idle stops a sign-in-host record ANSWERING, never
+ * the person's storefront sessions (#4566): an idle record finalises nothing
+ * silently, yet it stays — row and cookie — as the browser's holder of its
+ * Zitadel session until its 30-day end. So a credential step in that browser
+ * still replaces it (one shared session per browser), and sign-out (EARS-10)
+ * and subject revocation (EARS-65 / EARS-12) still terminate it. Only a
+ * foreign fingerprint, the 30-day end, a replacement, sign-out and subject
+ * revocation terminate the record's Zitadel session (whose back-channel
+ * logout, EARS-65, revokes every storefront session linked to it). The
+ * record is aged in its row (the same columns the purge and the verdict read)
+ * against the real clock, so the 7 days pass without an injected clock.
  */
 describe.skipIf(!process.env.DATABASE_URL)(
   "003 EARS-64 — an idle sign-in-host record ends no storefront session (e2e)",
@@ -39,12 +48,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
     let pool: pg.Pool;
     let records: SignInHostRecordStore;
     let purge: SignInHostRecordPurge;
+    let sessions: SessionService;
+    let state: SignInHostStateStore;
 
     beforeAll(async () => {
       h = await storefrontHarness();
       pool = h.app.get<pg.Pool>(DRIZZLE_POOL);
       records = h.app.get(SignInHostRecordStore);
       purge = h.app.get(SignInHostRecordPurge);
+      sessions = h.app.get(SessionService);
+      state = h.app.get<SignInHostStateStore>(SIGN_IN_HOST_STATE_STORE);
     });
     afterEach(async () => {
       vi.restoreAllMocks();
@@ -66,18 +79,30 @@ describe.skipIf(!process.env.DATABASE_URL)(
       return { address, jar, session, sid, cookieId };
     }
 
-    /** Age every record of `session.sub`: idle past 7 days, or past its 30-day end too. */
+    /**
+     * Move `session.sub`'s sign-in history 7 days (and a minute) into the
+     * past: every record's credential step and last finalisation, and the
+     * revocation fence its registration's first verification wrote (EARS-41),
+     * so their order stays the real one. `ended` also puts the records past
+     * their 30-day end.
+     */
     async function age(session: IdpSession, kind: "idle" | "ended") {
-      const idleMs = (SIGN_IN_HOST_IDLE_SECONDS + 60) * 1000;
-      const lastFinalisedAt = new Date(Date.now() - idleMs);
+      const shiftMs = (SIGN_IN_HOST_IDLE_SECONDS + 60) * 1000;
       const expiresAt =
         kind === "ended"
           ? new Date(Date.now() - 60_000)
           : new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
       await pool.query(
-        "UPDATE sign_in_host_records SET last_finalised_at = $2, last_credential_at = LEAST(last_credential_at, $2), expires_at = $3 WHERE subject = $1",
-        [session.sub, lastFinalisedAt, expiresAt],
+        "UPDATE sign_in_host_records SET last_finalised_at = last_finalised_at - make_interval(secs => $2::double precision / 1000), last_credential_at = last_credential_at - make_interval(secs => $2::double precision / 1000), expires_at = $3 WHERE subject = $1",
+        [session.sub, shiftMs, expiresAt],
       );
+      const fence = await state.subjectRevokedAt(session.sub);
+      if (fence)
+        await state.markSubjectRevoked(
+          session.sub,
+          new Date(fence.getTime() - shiftMs),
+          SIGN_IN_HOST_IDLE_SECONDS * 5,
+        );
     }
 
     function terminatedFor(
@@ -102,14 +127,24 @@ describe.skipIf(!process.env.DATABASE_URL)(
       return res;
     }
 
-    it("003 EARS-64: the hourly purge deletes an idle record without terminating its Zitadel session; its storefront session still authenticates", async () => {
+    /** The storefront sign-out of `sid` (EARS-10). */
+    async function signOut(sid: string) {
+      const res = await h.app.inject({
+        method: "POST",
+        url: "/v1/auth/logout",
+        headers: { ...DEVICE, cookie: `${SESSION_COOKIE_NAME}=${sid}` },
+      });
+      expect(res.statusCode, res.body).toBe(200);
+    }
+
+    it("003 EARS-64: the hourly purge keeps an idle record and terminates nothing; its storefront session still authenticates", async () => {
       const { session, sid, cookieId } = await signedIn("purge-idle");
       await age(session, "idle");
       const terminate = vi.spyOn(h.idp, "terminateSession");
 
-      expect(await purge.runOnce()).toBeGreaterThanOrEqual(1);
+      await purge.runOnce();
 
-      expect(await records.find(cookieId)).toBeNull();
+      expect(await records.find(cookieId)).not.toBeNull();
       expect(terminatedFor(terminate, session.sub)).toEqual([]);
       expect(await h.sessionLive(sid)).toBe(true);
     });
@@ -125,10 +160,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(terminate).toHaveBeenCalledWith(session);
     });
 
-    it("003 EARS-64: a request meeting an idle record drops the record and clears its cookie, terminating nothing; the storefront session still authenticates", async () => {
+    it("003 EARS-64: a silent request meeting an idle record is login_required, terminating nothing and keeping the record and its cookie; the storefront session still authenticates", async () => {
       const { jar, session, sid, cookieId } = await signedIn("request-idle");
       await age(session, "idle");
       const terminate = vi.spyOn(h.idp, "terminateSession");
+      const finalise = vi.spyOn(h.hostIdp, "finaliseWithSession");
 
       const res = await silentEntry(jar);
 
@@ -137,13 +173,89 @@ describe.skipIf(!process.env.DATABASE_URL)(
         action: "redirect",
         url: expect.stringContaining("error=login_required"),
       });
-      expect(res.cookies).toContainEqual(
-        expect.objectContaining({ name: RECORD_COOKIE_NAME, maxAge: 0 }),
-      );
-      expect(jar.values.has(RECORD_COOKIE_NAME)).toBe(false);
-      expect(await records.find(cookieId)).toBeNull();
+      expect(finalise).not.toHaveBeenCalled();
+      expect(res.cookies.map((c) => c.name)).not.toContain(RECORD_COOKIE_NAME);
+      expect(jar.values.get(RECORD_COOKIE_NAME)).toBe(cookieId);
+      expect(await records.find(cookieId)).not.toBeNull();
       expect(terminatedFor(terminate, session.sub)).toEqual([]);
       expect(await h.sessionLive(sid)).toBe(true);
+    });
+
+    it("003 EARS-64: an authorize meeting an idle record shows the form instead of finalising silently, terminating nothing and keeping the record and its cookie", async () => {
+      const { jar, session, sid, cookieId } = await signedIn("form-idle");
+      await age(session, "idle");
+      const terminate = vi.spyOn(h.idp, "terminateSession");
+      const finalise = vi.spyOn(h.hostIdp, "finaliseWithSession");
+      const authRequest = h.hostIdp.seedAuthRequest({ clientId: DOCTOR });
+
+      const res = await h.app.inject({
+        method: "GET",
+        url: `/v1/sign-in-host/entry?authRequest=${authRequest}`,
+        headers: { ...DEVICE, cookie: jar.header() },
+      });
+      jar.apply(res.cookies);
+
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ action: "render" });
+      expect(finalise).not.toHaveBeenCalled();
+      expect(jar.values.get(RECORD_COOKIE_NAME)).toBe(cookieId);
+      expect(await records.find(cookieId)).not.toBeNull();
+      expect(terminatedFor(terminate, session.sub)).toEqual([]);
+      expect(await h.sessionLive(sid)).toBe(true);
+    });
+
+    it("003 EARS-10: an idle record (doctor storefront live) replaced by a credential sign-in on the Academy in the same browser, then one sign-out, leaves no live session on either storefront", async () => {
+      const { address, jar, session, sid, cookieId } =
+        await signedIn("replace-idle");
+      await age(session, "idle");
+      const terminate = vi.spyOn(h.idp, "terminateSession");
+
+      const next = await h.hostSignIn(jar, address);
+
+      // EARS-64 replacement: the idle record's Zitadel session ends with every
+      // storefront session linked to it; the browser holds one record.
+      expect(next.zitadelSessionId).not.toBe(session.zitadelSessionId);
+      expect(terminate).toHaveBeenCalledWith(session);
+      expect(await h.sessionLive(sid)).toBe(false);
+      expect(await records.find(cookieId)).toBeNull();
+      expect(
+        await records.find(jar.values.get(RECORD_COOKIE_NAME)!),
+      ).not.toBeNull();
+
+      const academySid = await h.storefrontSession(next, "academy");
+      await signOut(academySid);
+
+      expect(terminate).toHaveBeenCalledWith(next);
+      expect(await h.sessionLive(academySid)).toBe(false);
+      expect(await h.sessionLive(sid)).toBe(false);
+    });
+
+    it("003 EARS-10: sign-out on the storefront behind an idle record, after the hourly purge, terminates its Zitadel session", async () => {
+      const { session, sid, cookieId } = await signedIn("signout-idle");
+      await age(session, "idle");
+      const terminate = vi.spyOn(h.idp, "terminateSession");
+
+      // A week on, the hourly purge has run over the idle record.
+      await purge.runOnce();
+      await signOut(sid);
+
+      expect(terminate).toHaveBeenCalledExactlyOnceWith(session);
+      expect(await records.find(cookieId)).toBeNull();
+      expect(await h.sessionLive(sid)).toBe(false);
+    });
+
+    it("003 EARS-65: subject revocation by a password reset (EARS-12), after the hourly purge, terminates the Zitadel session behind an idle record", async () => {
+      const { session, sid, cookieId } = await signedIn("reset-idle");
+      await age(session, "idle");
+      const terminate = vi.spyOn(h.idp, "terminateSession");
+
+      // A week on, the hourly purge has run over the idle record.
+      await purge.runOnce();
+      await sessions.revokeAllForSub(session.sub);
+
+      expect(terminate).toHaveBeenCalledWith(session);
+      expect(await records.find(cookieId)).toBeNull();
+      expect(await h.sessionLive(sid)).toBe(false);
     });
 
     it("003 EARS-64: a request meeting a record past its 30-day end still terminates it and revokes its storefront sessions", async () => {

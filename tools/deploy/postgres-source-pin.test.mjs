@@ -31,11 +31,12 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
  * alone, which a repo1-only backup.sh waits for (#4347), whose offsite repos bundle and
  * whose restores run with a restore-scoped process-max (#4489), and whose sidecar
  * extends the offsite buckets' Object Lock daily (#4281: lock-extend.py, its cron line
- * and the pinned python3-boto3/botocore), certified by
+ * and the pinned python3-boto3/botocore) and flushes each repo's summary line as that
+ * repo ends (#4568), certified by
  * postgres-artifact.yml before the release that ships them.
  */
 const ACCEPTED_SOURCE_HASH =
-  "5bfa038dedc1b395c17113dcae9cc92ffaabf53766ac664d67237541542081cc";
+  "3d5259e6273c4db9263c578b98594346579e1e38512e5d39a28165baa21bb482";
 
 test("3418: the committed data-prod postgres source hash is the accepted one", () => {
   const { sourceHash } = readPostgresTarget("HEAD", REPO_ROOT);

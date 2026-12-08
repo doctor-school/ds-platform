@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { STREAM_PROVIDERS } from "@ds/schemas";
+import { STREAM_PROVIDERS, type LearningVideoUpload } from "@ds/schemas";
 
 import { LessonCompositionScreen } from "./lesson-composition";
 import { VIDEO_UPLOAD_POLL_MS, VideoUploadField } from "./video-upload";
@@ -87,6 +88,48 @@ describe("024 VideoUpload (EARS-45, EARS-46)", () => {
       ],
     });
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it("EARS-45: after the upload completes the field goes straight to the handed-off state — never back to «Видео ещё не загружали.» while the lesson is re-read", async () => {
+    const transport = fakeTransport();
+    let finishRead: (() => void) | undefined;
+    function Host() {
+      const [upload, setUpload] = useState<LearningVideoUpload | null>(null);
+      return (
+        <VideoUploadField
+          id={`step-${AID.s1}`}
+          stepId={AID.s1}
+          upload={upload}
+          editable
+          busy={false}
+          port={transport}
+          putPart={async (_url, body, onSent) => {
+            onSent(body.size);
+            return '"etag"';
+          }}
+          onChanged={() =>
+            new Promise<void>((resolve) => {
+              finishRead = () => {
+                setUpload(videoUploadRead({ state: "sending" }));
+                resolve();
+              };
+            })
+          }
+        />
+      );
+    }
+    render(<Host />);
+    const root = await field();
+    pick(root, FILE());
+    fireEvent.click(within(root).getByRole("button", { name: "Загрузить видео" }));
+    await waitFor(() => expect(transport.completeVideoUpload).toHaveBeenCalled());
+    await waitFor(() => expect(finishRead).toBeDefined());
+    // The re-read is in flight: the field still shows the finished upload.
+    expect(within(root).queryByText("Видео ещё не загружали.")).toBeNull();
+    expect(within(root).getByTestId(`step-${AID.s1}-video-state`)).toHaveAttribute("data-state", "uploading");
+    await act(async () => finishRead!());
+    expect(within(root).queryByText("Видео ещё не загружали.")).toBeNull();
+    expect(within(root).getByTestId(`step-${AID.s1}-video-state`)).toHaveAttribute("data-state", "sending");
   });
 
   it("EARS-45: a file the API refuses (size over the limit, not a video) is named in words and nothing is sent", async () => {

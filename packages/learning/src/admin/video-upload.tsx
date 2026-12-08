@@ -102,16 +102,18 @@ export function VideoUploadField({
       });
       return;
     }
+    // The upload state holds until the re-read carries this upload: dropping it
+    // first would show the stale read (no upload yet) for the read's duration.
     try {
       await port.completeVideoUpload(started.uploadId, { parts });
     } catch (error) {
-      setLocal({ phase: "failed", lines: refusalLines(error, V.failed.complete) });
       await onChanged();
+      setLocal({ phase: "failed", lines: refusalLines(error, V.failed.complete) });
       return;
     }
+    await onChanged();
     setLocal({ phase: "idle" });
     setFile(null);
-    await onChanged();
   }
 
   async function resend(uploadId: string) {

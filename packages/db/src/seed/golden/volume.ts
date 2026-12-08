@@ -722,6 +722,7 @@ function buildProjects(at: At): NewProject[] {
     slug: `golden-volume-project-${i + 1}`,
     legacyKind: spec.kind,
     stage: spec.stage ?? "running",
+    ...(spec.stage === "soon" ? { stageNote: spec.stageNote } : {}),
     title: spec.title,
     defaultAudience: projectDefaultAudience(spec.kind),
     description: spec.description,

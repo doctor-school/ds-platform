@@ -1502,6 +1502,13 @@ describe("#2213 golden dataset at volume", () => {
     expect(soon).toBeLessThan(running);
   });
 
+  it("030 EARS-1 (#4244): every golden project carries a stage note exactly while its stage is «soon» (CHECK projects_stage_note_iff_soon)", () => {
+    for (const p of dataset.projects) {
+      const hasNote = typeof p.stageNote === "string" && p.stageNote !== "";
+      expect(hasNote, p.slug).toBe(p.stage === "soon");
+    }
+  });
+
   it("#2213: carries every entity family at volume, not one positive case", () => {
     expect(dataset.events.length).toBeGreaterThanOrEqual(48);
     expect(dataset.experts.length).toBeGreaterThanOrEqual(34);

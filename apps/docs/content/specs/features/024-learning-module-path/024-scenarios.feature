@@ -635,3 +635,73 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And it registers the account's webhook of video status changes at production's webhook route with its Basic credentials
     When a local dev API boots with no callback URL
     Then it configures no DRM authorisation and calls no account-wide Kinescope endpoint
+
+  @EARS-54 @EARS-55 @EARS-47 @rule
+  Scenario: The first video of a lesson creates its folder path and gets a readable title
+    Given the environment's Kinescope project has no folder of the integration yet
+    And the lesson "Разрыв ПКС" sits in the module "Колено" of the course "Ортопедия: основы" of the school "Школа ортопедии"
+    And a staff member who may edit the course is signed in to the admin with a second factor
+    When the staff member uploads a video into the lesson's video step "Механизм травмы"
+    Then the folders "Курсы" / "Школа ортопедии" / "Ортопедия: основы" / "Колено" / "Разрыв ПКС" are created once, each recorded before the next
+    And the master is handed over with the "Разрыв ПКС" folder as its parent and titled with its handoff id
+    When Kinescope answers with the video id
+    Then the video is titled "Разрыв ПКС — Механизм травмы" and its description holds the handoff id
+    When the staff member uploads a video into another lesson of the module "Колено"
+    Then only that lesson's folder is created, under the existing "Колено" folder
+
+  @EARS-54 @rule
+  Scenario: A folder creation whose outcome is unknown is never repeated blindly
+    Given a handoff needs the module folder "Колено" and its creation timed out
+    When the next attempt resolves the folder
+    Then it first reads the folders of the course folder
+    And adopts the earliest-created folder named "Колено" that no node holds, creating none
+    And when there is no such folder it creates "Колено" once
+
+  @EARS-55 @EARS-49 @rule
+  Scenario: A rename in DS reaches Kinescope by the next reconciliation and the video id stays
+    Given the video step "Механизм травмы" of the lesson "Разрыв ПКС" plays the Kinescope video "kv-7" from that lesson's folder
+    When a staff member renames the lesson to "Разрыв передней крестообразной связки"
+    And the reconciliation runs
+    Then the lesson's folder is renamed to "Разрыв передней крестообразной связки"
+    And "kv-7" is retitled "Разрыв передней крестообразной связки — Механизм травмы"
+    And the step's source is still "kinescope" with "kv-7" and its doctors' tokens stay valid
+    When the reconciliation runs again with nothing changed in DS
+    Then it makes no call that changes Kinescope
+
+  @EARS-55 @rule
+  Scenario: Series parts are titled by their place and a superseded video is marked unused
+    Given the interactive-series step "Выбор тактики" of the lesson "Разрыв ПКС" has Kinescope videos for its intro and two options
+    Then they are titled "Разрыв ПКС — Выбор тактики — вступление", "… — вариант 1" and "… — вариант 2"
+    When a staff member swaps the two options and the reconciliation runs
+    Then the two option videos are retitled by their new places
+    When a new upload of the first option reaches done
+    Then the earlier video of the first option stays in its folder titled "Разрыв ПКС — Выбор тактики — вариант 1 (не используется)"
+
+  @EARS-54 @EARS-55 @rule
+  Scenario: A lesson moved to another module moves its videos and the emptied folder is removed
+    Given the lesson "Разрыв ПКС" with its videos in the folder of the module "Колено"
+    When the lesson comes under the module "Спортивная травма" and the reconciliation runs
+    Then a "Разрыв ПКС" folder is created under the "Спортивная травма" folder
+    And each of the lesson's videos is moved there through "PUT /v1/videos/{id}/move" with its video id unchanged
+    And the old "Разрыв ПКС" folder is deleted because Kinescope reports it empty
+    But when an editor had put a video of their own into the old folder, the old folder and that video are left as they are
+
+  @EARS-54 @EARS-53 @rule
+  Scenario: Material uploaded by hand is never touched
+    Given an editor uploaded a promo video by hand into the project root and another into the "Колено" folder
+    When the reconciliation runs and lays out every lesson video
+    Then neither hand-uploaded video is retitled, moved or deleted
+    And no folder outside the integration's records is renamed or deleted
+
+  @EARS-47 @EARS-55 @rule
+  Scenario: A late duplicate is still found by the handoff id after the readable title is set
+    Given a handoff "H-9" whose recorded video is titled "Разрыв ПКС — Механизм травмы"
+    When a second video titled "H-9" appears in the lesson folder within 24 hours of done
+    Then the reconciliation deletes the second video and keeps the recorded one
+
+  @EARS-55 @EARS-49 @rule
+  Scenario: Videos handed over before the taxonomy are laid out by the first run
+    Given a Kinescope video recorded for a done handoff sits in the project root titled with its handoff id
+    When the reconciliation runs with the layout in place
+    Then the folders of its lesson's path are created
+    And the video is moved into its lesson's folder and retitled with its readable title

@@ -740,12 +740,21 @@ export const VOLUME_EXPERTS: readonly VolumeExpertSpec[] = [
   },
 ];
 
-export interface VolumeProjectSpec {
+export type VolumeProjectSpec = {
   kind: "school" | "media";
   title: string;
   /** Two paragraphs, joined by a blank line — the shape a project page renders. */
   description: string;
-}
+} & (
+  | { stage?: "running"; stageNote?: never }
+  /**
+   * The 030 stage is `running` when absent. One project is `soon` so the 029
+   * hero count «N проектов в производстве» has a public project to leave out
+   * (029 Background, #4244); a `soon` project carries its «Что происходит
+   * сейчас» note (CHECK `projects_stage_note_iff_soon`, 030 EARS-1).
+   */
+  | { stage: "soon"; stageNote: string }
+);
 
 /**
  * Twelve projects: eight schools and four media series.
@@ -818,6 +827,9 @@ export const VOLUME_PROJECTS: readonly VolumeProjectSpec[] = [
   {
     kind: "school",
     title: "Школа дерматовенеролога",
+    stage: "soon",
+    stageNote:
+      "Набираем первую группу и собираем снимки для первых эфиров.",
     description:
       "Разборы хронических дерматозов, инфекций кожи и опухолевой настороженности с демонстрацией клинических изображений. Отдельный блок цикла — дерматоскопия для врачей, не являющихся дерматологами.\n\nУчастники — дерматовенерологи, терапевты и врачи общей практики. Вопросы разбираются на фотографиях, присланных участниками до эфира.",
   },

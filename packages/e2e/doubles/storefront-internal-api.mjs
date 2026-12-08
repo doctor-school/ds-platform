@@ -9,6 +9,10 @@
 // without `Authorization: Bearer <STOREFRONT_DOUBLE_TOKEN>` is refused `401`.
 // `GET /__transactions` returns every accepted transaction body in order, so a
 // spec asserts what the entry asked for (door, return path, intent).
+// `GET /__requests` returns every OTHER request the double received
+// (`{ method, path, cookie }`, in order), so a tier that points the
+// storefront's SERVER-side reads here (`API_PROXY_TARGET`) can assert what a
+// route read upstream — and what it did not (029 V-8, #4244).
 //
 // Env: STOREFRONT_DOUBLE_PORT (listen port), STOREFRONT_DOUBLE_TOKEN (bearer),
 // STOREFRONT_DOUBLE_AUTHORIZE (the authorize URL base the answer points at).
@@ -21,6 +25,7 @@ const AUTHORIZE =
   "https://idp.invalid/oauth/v2/authorize";
 
 const transactions = [];
+const requests = [];
 
 function json(res, status, body, headers = {}) {
   res.writeHead(status, { "content-type": "application/json", ...headers });
@@ -39,6 +44,12 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
   if (url.pathname === "/health") return json(res, 200, { status: "ok" });
   if (url.pathname === "/__transactions") return json(res, 200, transactions);
+  if (url.pathname === "/__requests") return json(res, 200, requests);
+  requests.push({
+    method: req.method,
+    path: url.pathname,
+    cookie: req.headers.cookie ?? "",
+  });
   if (
     url.pathname === "/v1/internal/oidc/transaction" &&
     req.method === "POST"

@@ -90,8 +90,8 @@
       "gap": null
     },
     "A7": {
-      "status": "NONE",
-      "gap": 4244
+      "status": "FULL",
+      "gap": null
     },
     "S1": {
       "status": "FULL",
@@ -2362,6 +2362,30 @@
       "titles": [
         [
           "024 V-20 — a staff member composes an interactive series, is refused publish for an expert without a photo, then publishes it"
+        ]
+      ]
+    },
+    {
+      "rows": ["A7"],
+      "leg": "suite",
+      "file": ".features-gen/academy/029-academy-home-relaunch/029-scenarios.feature.spec.js",
+      "project": "academy",
+      "titles": [
+        [
+          "029 — Academy home relaunch after the narrowing to backstage",
+          "An expert finds their entry and reaches the application page"
+        ],
+        [
+          "029 — Academy home relaunch after the narrowing to backstage",
+          "A visitor moves from the home into projects and events"
+        ],
+        [
+          "029 — Academy home relaunch after the narrowing to backstage",
+          "A partner reaches the investor page"
+        ],
+        [
+          "029 — Academy home relaunch after the narrowing to backstage",
+          "The home works on a phone"
         ]
       ]
     }

@@ -12,6 +12,7 @@ import {
   MY_EVENTS_HREF,
   MY_EVENTS_LABEL,
   NAV_BROADCASTS,
+  NAV_PROJECTS,
   setMyDisplayName,
   shellHeader,
   shellLogo,
@@ -83,8 +84,8 @@ Then(
     // auto-waits for the signaled re-read to resolve.
     const header = shellHeader(page);
     await expect(shellLogo(page)).toBeVisible();
-    // The CONFIGURED academy nav is «Эфиры» alone (owner decision 2026-09-10,
-    // #2180; the doctor host adds «Моя лента», 017 EARS-1, #3674). For a SIGNED-IN academy doctor the canvas draws the
+    // The CONFIGURED academy nav is «Эфиры» and «Проекты» (030 EARS-10; the
+    // doctor host adds «Моя лента», 017 EARS-1, #3674). For a SIGNED-IN academy doctor the canvas draws the
     // auth cluster's own «Мои события» → `/account/events` at the tail of that
     // same nav group (`design-source/ds-shell.dc.html` `user.links` line 209,
     // rendered line 33 — 008 EARS-5/EARS-11, restored by #2243). So assert the
@@ -96,9 +97,10 @@ Then(
     const myEvents = nav.getByRole("link", { name: MY_EVENTS_LABEL });
     await expect(myEvents).toBeVisible();
     await expect(myEvents).toHaveAttribute("href", MY_EVENTS_HREF);
-    // …and exactly those two, in the canvas order «Эфиры · Мои события».
+    // …and exactly those, in the canvas order «Эфиры · Проекты · Мои события».
     await expect(nav.getByRole("link")).toHaveText([
       NAV_BROADCASTS,
+      NAV_PROJECTS,
       MY_EVENTS_LABEL,
     ]);
     await expect(themeToggle(page)).toBeVisible();
@@ -198,9 +200,9 @@ Then(
   "the ≡ dropdown carries the same nav items as the desktop bar",
   async ({ page }) => {
     // ONE host config value feeds both lists, so they cannot drift apart: the
-    // configured «Эфиры» (owner decision 2026-09-10, #2180) plus the signed-in
-    // auth link «Мои события» the canvas draws as a ≡ row (canvas line 50, 008
-    // EARS-11/#2243) — the same pair the desktop bar shows to this doctor.
+    // configured «Эфиры» and «Проекты» (030 EARS-10) plus the signed-in auth
+    // link «Мои события» the canvas draws as a ≡ row (canvas line 50, 008
+    // EARS-11/#2243) — the same items the desktop bar shows to this doctor.
     const mobileNav = page.getByTestId("shell-nav-mobile");
     await expect(mobileNav).toBeVisible();
     const broadcasts = mobileNav.getByRole("link", { name: NAV_BROADCASTS });
@@ -211,6 +213,7 @@ Then(
     await expect(myEvents).toHaveAttribute("href", MY_EVENTS_HREF);
     await expect(mobileNav.getByRole("link")).toHaveText([
       NAV_BROADCASTS,
+      NAV_PROJECTS,
       MY_EVENTS_LABEL,
     ]);
   },

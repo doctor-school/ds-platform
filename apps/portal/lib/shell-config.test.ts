@@ -62,12 +62,13 @@ describe("§6.3: the academy chrome and the navigation model are one list", () =
     expect(config.logo.href).toBe(portalNav.discovery.href);
     expect(config.nav).toEqual([
       { label: portalNav.discovery.label, href: portalNav.discovery.href },
+      { label: portalNav.projects.label, href: portalNav.projects.href },
     ]);
     expect(LOGIN_HREF).toBe(portalNav.login.href);
     expect(PROFILE_HREF).toBe(portalNav.profile.href);
     expect(MY_EVENTS_HREF).toBe(portalNav.myEvents.href);
-    // …and it stays OUT of the top nav: the owner decision of 2026-09-10
-    // (#2180) ships «Эфиры» alone there.
+    // …and it stays OUT of the top nav, which carries the storefront's
+    // sections only.
     expect(config.nav.map((item) => item.href)).not.toContain(MY_EVENTS_HREF);
   });
 
@@ -93,10 +94,17 @@ describe("008 EARS-2/12/13/14: the academy host config", () => {
     expect(ru.footer.giant.text).toBe(catalog.shell.footerGiant);
   });
 
-  it("008 EARS-2: the nav is «Эфиры» alone, pointing at the canonical listing", () => {
-    expect(ru.nav).toHaveLength(1);
+  it("008 EARS-2: the nav opens with «Эфиры», pointing at the canonical listing", () => {
     expect(ru.nav[0]!.href).toBe("/webinars");
     expect(ru.logo.href).toBe("/webinars");
+  });
+
+  it("EARS-10: the nav and the footer sections carry «Проекты» → /projects after «Эфиры»", () => {
+    expect(ru.nav).toEqual([
+      { label: catalog.shell.navBroadcasts, href: "/webinars" },
+      { label: "Проекты", href: "/projects" },
+    ]);
+    expect(catalog.shell.navProjects).toBe("Проекты");
   });
 
   it("008 EARS-14 (#3733): the documents column lists documents, the privacy policy, then contacts — the doctor host's order and label", () => {

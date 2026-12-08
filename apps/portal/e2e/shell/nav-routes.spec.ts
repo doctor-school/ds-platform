@@ -5,20 +5,22 @@ import {
   shellLogo,
   DISCOVERY_HREF,
   NAV_BROADCASTS,
+  NAV_PROJECTS,
+  PROJECTS_HREF,
 } from "../support/shell";
 
 /**
  * 008 EARS-2 — every chrome navigation target resolves to a SHIPPED surface: the
- * logo and «Эфиры» both reach `/webinars`, the discovery front-door. No inert or
- * deferred target («Школы» is Retired, EARS-10).
+ * logo and «Эфиры» both reach `/webinars`, the discovery front-door, and
+ * «Проекты» reaches the 030 catalog `/projects`. No inert or deferred target
+ * («Школы» is Retired, EARS-10).
  *
- * The CONFIGURED nav is «Эфиры» ALONE on both storefronts (owner decision
- * 2026-09-10, #2180): it grows with features 015/016 and the partner surface.
+ * The CONFIGURED Academy nav is «Эфиры» and «Проекты» (030 EARS-10).
  * The signed-in doctor's «Мои события» → `/account/events` is NOT a config nav
  * item — it is the auth cluster's own link, drawn at the tail of the same nav
  * group (canvas `user.links` line 209, #2243) and owned by
  * `e2e/shell/doctor-header.spec.ts`; the guest assertions below therefore see
- * «Эфиры» alone.
+ * «Эфиры» and «Проекты» only.
  *
  * Two tiers: the href RESOLUTION is guest-checkable (only a running portal
  * needed); the driven navigation runs on the LIVE_STAND tier. Each `test.skip`s
@@ -43,9 +45,17 @@ test.describe("008 EARS-2 header nav targets resolve to shipped surfaces (e2e)",
       "href",
       DISCOVERY_HREF,
     );
+    // «Проекты» → the 030 catalog (030 EARS-10).
+    await expect(nav.getByRole("link", { name: NAV_PROJECTS })).toHaveAttribute(
+      "href",
+      PROJECTS_HREF,
+    );
     // For a GUEST the nav ships exactly what the host config declares — no
     // inert extras and no signed-in auth link (#2243).
-    await expect(nav.getByRole("link")).toHaveCount(1);
+    await expect(nav.getByRole("link")).toHaveText([
+      NAV_BROADCASTS,
+      NAV_PROJECTS,
+    ]);
   });
 });
 

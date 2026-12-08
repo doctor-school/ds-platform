@@ -12,6 +12,7 @@ import { Avatar } from "../primitives/avatar";
 import { Badge } from "../primitives/badge";
 import { Card } from "../primitives/card";
 import { Skeleton } from "../primitives/skeleton";
+import { type FeedProjectCardData, projectEmblem } from "./feed-card-project";
 
 /**
  * `<FeedCard>` — 048 EARS-13 / EARS-19 (#3516): the ONE shared feed card,
@@ -37,6 +38,12 @@ import { Skeleton } from "../primitives/skeleton";
  * A VK preview is referenced on VK's servers (048-design «Preview (slice 3)»):
  * it is requested with no referrer, and one that fails to load leaves the card
  * in its no-image layout. Nothing plays inside the card.
+ *
+ * 030 EARS-11 (#3506) adds the `project` variant, built from
+ * `design-source/unit-project-card.dc.html`: the cover or, without one, the
+ * two-letter emblem on a tint plate; the kicker «Проект» with the stage badge;
+ * the title, the description, the outputs line or the stage note, and the
+ * investor line. It is the one card of the Academy catalog and home block.
  *
  * The whole card is ONE link — no nested interactive element: own cards open
  * in the same tab, a `post` or `video` opens its original in a new tab with
@@ -72,6 +79,12 @@ export const FEED_CARD_COPY = {
     net: "VK Видео",
     chip: `VK▶${TEXT_GLYPH}`,
     newTab: ", откроется в новой вкладке на площадке VK Видео",
+  },
+  /** The `project` variant (030 EARS-11, canvas `unit-project-card`). */
+  project: {
+    kicker: "Проект",
+    badges: { soon: "Скоро", completed: "Завершён" },
+    partner: (name: string) => `Партнёр · ${name}`,
   },
 } as const;
 
@@ -181,7 +194,11 @@ const BODY = "flex h-66 flex-col gap-3 overflow-hidden p-4";
 
 export interface FeedCardProps {
   /** One card of the public feed page (`FeedCardSchema`), or a doctor content card or row. */
-  card: FeedCardData | FeedContentCardData | FeedContentRowData;
+  card:
+    | FeedCardData
+    | FeedContentCardData
+    | FeedContentRowData
+    | FeedProjectCardData;
   /** «Now» for the year rule; injectable for tests. */
   now?: Date | undefined;
   /**
@@ -198,6 +215,9 @@ export function FeedCard({ card, now, logo, className }: FeedCardProps) {
   }
   if (card.kind === "content-row") {
     return <FeedContentRow card={card} className={className} />;
+  }
+  if (card.kind === "project") {
+    return <FeedProjectCard card={card} className={className} />;
   }
   const link = cn(
     "relative block text-inherit no-underline shadow-lg transition-shadow duration-150 hover:shadow-md focus-visible:shadow-focus focus-visible:outline-none",
@@ -385,6 +405,98 @@ function FeedContentRow({
   );
 }
 
+/**
+ * The project variant (canvas `unit-project-card`): the bordered card with the
+ * offset shadow, pressed on hover; the media plate 16/9 above the body.
+ */
+function FeedProjectCard({
+  card,
+  className,
+}: {
+  card: FeedProjectCardData;
+  className?: string | undefined;
+}) {
+  const copy = FEED_CARD_COPY.project;
+  const soon = card.stage === "soon";
+  const badge = card.stage === "running" ? null : copy.badges[card.stage];
+  const line = soon
+    ? (card.stageNote ?? "")
+    : card.outputs.map((o) => o.toLocaleLowerCase("ru")).join(" · ");
+  return (
+    <a
+      href={card.href}
+      data-feed-card="project"
+      className={cn(
+        "flex h-full flex-col border-2 border-border bg-card text-inherit no-underline shadow-lg transition duration-150 hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-md focus-visible:shadow-focus focus-visible:outline-none",
+        className,
+      )}
+    >
+      {card.coverUrl ? (
+        <div className="relative aspect-video flex-none overflow-hidden border-b-2 border-border bg-hero">
+          <FeedCardImage url={card.coverUrl} />
+        </div>
+      ) : (
+        <div
+          aria-hidden="true"
+          className="flex aspect-video flex-none items-center justify-center border-b-2 border-border bg-tint"
+        >
+          <span
+            data-project-card-emblem=""
+            aria-hidden="true"
+            className="text-4xl font-extrabold tracking-display text-primary-action"
+          >
+            {projectEmblem(card.title)}
+          </span>
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-2 px-5 pt-4 pb-5">
+        <div className="flex min-h-7 flex-wrap items-center gap-2.5">
+          <span className="text-eyebrow font-extrabold tracking-micro text-primary-action uppercase">
+            {copy.kicker}
+          </span>
+          {badge ? <Badge variant="label">{badge}</Badge> : null}
+        </div>
+        <div
+          lang="ru"
+          className="text-lg leading-tight font-extrabold tracking-title wrap-break-word text-balance hyphens-auto text-foreground"
+        >
+          {card.title}
+        </div>
+        {card.description ? (
+          <div className="line-clamp-3 text-chip leading-prose text-muted-foreground">
+            {card.description}
+          </div>
+        ) : null}
+        <div className="mt-auto flex flex-col gap-2 pt-3">
+          {line ? (
+            <span
+              className={cn(
+                "text-caption font-bold wrap-break-word",
+                soon ? "text-muted-foreground" : "text-primary-action",
+              )}
+            >
+              {line}
+            </span>
+          ) : null}
+          {card.partnerName ? (
+            <span className="inline-flex min-w-0 items-center gap-2 border-t border-hairline pt-2">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-5 flex-none items-center justify-center border-2 border-border bg-card text-2xs font-extrabold text-foreground"
+              >
+                {card.partnerName.charAt(0)}
+              </span>
+              <span className="truncate text-eyebrow font-extrabold tracking-micro text-muted-foreground uppercase">
+                {copy.partner(card.partnerName)}
+              </span>
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </a>
+  );
+}
+
 const MEDIA =
   "relative aspect-video overflow-hidden border-b-2 border-border bg-section";
 
@@ -558,8 +670,41 @@ function FeedNetworkCardView({
   );
 }
 
-/** The placeholder card (canvas `skeleton`) — decorative, no link. */
-export function FeedCardSkeleton({ className }: { className?: string }) {
+/**
+ * The placeholder card (canvas `skeleton`) — decorative, no link. `kind:
+ * "project"` draws the project card's placeholder (canvas
+ * `unit-project-card` `skeleton`).
+ */
+export function FeedCardSkeleton({
+  className,
+  kind,
+}: {
+  className?: string;
+  kind?: "project";
+}) {
+  if (kind === "project") {
+    return (
+      <div
+        aria-hidden="true"
+        data-project-card-skeleton=""
+        className={cn(
+          "flex h-full flex-col border-2 border-border bg-card shadow-lg",
+          className,
+        )}
+      >
+        <div className="aspect-video flex-none border-b-2 border-border">
+          <Skeleton className="size-full" />
+        </div>
+        <div className="flex flex-1 flex-col gap-3 px-5 pt-4 pb-5">
+          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-6 w-4/5" />
+          <Skeleton className="h-4" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="mt-auto h-4 w-2/5" />
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       aria-hidden="true"

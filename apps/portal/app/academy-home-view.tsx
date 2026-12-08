@@ -9,17 +9,20 @@ import { ACADEMY_EVENTS_STOREFRONT } from "../lib/events-storefront.host-config"
 import {
   expertCountLine,
   partnerCountLine,
+  runningProjectCount,
+} from "./academy-count-lines";
+import {
   readPublicExpertCount,
   readPublicExperts,
   readPublicOrganisationCount,
   readPublicProjects,
-  runningProjectCount,
 } from "./academy-home-counts";
 import {
   ExpertsSection,
   ExpertsSectionSkeleton,
 } from "./academy-experts-section";
 import { MaterialsFeedSection } from "./materials-feed-section";
+import { ProjectsSection } from "./academy-projects-section";
 import { retryAcademyEventsBlock } from "./webinars/retry-block-action";
 
 /**
@@ -307,10 +310,10 @@ function PersonaSection() {
  * «Новости, блог и видео», persona entries.
  *
  * The 030 catalog read is started ONCE here and shared: the hero counts its
- * `running` items, and the 030 EARS-12 «Что мы делаем» block (#3506) mounts
- * between the experts block and `EventsSection` over the same `projects`
- * promise. The experts block streams in its own Suspense boundary, its
- * skeleton showing while the EARS-16 read is pending (EARS-15).
+ * `running` items, and the 030 EARS-12 «Что мы делаем» block mounts between
+ * the experts block and `EventsSection` over the same `projects` promise. The
+ * experts block streams in its own Suspense boundary, its skeleton showing
+ * while the EARS-16 read is pending (EARS-15).
  */
 export function AcademyHomeView() {
   const projects = readPublicProjects();
@@ -329,6 +332,7 @@ export function AcademyHomeView() {
         <Suspense fallback={<ExpertsSectionSkeleton />}>
           <ExpertsSection experts={readPublicExperts()} />
         </Suspense>
+        <ProjectsSection projects={projects} />
         <EventsSection />
         <MaterialsFeedSection />
         <PersonaSection />

@@ -24,9 +24,9 @@ import type { NavigationItem, NavigationModel } from "@ds/e2e/navigation-model";
  * `login.title`), so
  * «200 on the wrong page» is a red check rather than a pass.
  *
- * A destination the chrome does NOT paint has no row here. The owner decision of
- * 2026-09-10 (Issue #2180) is about the TOP NAV alone — «Эфиры» on both
- * storefronts — and `portalTopNav` is what carries it. It never covered the
+ * A destination the chrome does NOT paint has no row here. `portalTopNav` is
+ * the TOP NAV alone — «Эфиры» and the 030 «Проекты» on this storefront
+ * (Issue #2180 for «Эфиры», #3506 for «Проекты»). It never covered the
  * signed-in auth cluster, which the canvas draws with «Мои события» beside the
  * avatar (`design-source/ds-shell.dc.html`, `user.links` line 209): reading it as
  * a chrome-wide rule is what dropped that link from the bar in #2198 (Issue
@@ -40,6 +40,17 @@ const ITEMS = {
     label: "navBroadcasts",
     href: "/webinars",
     landing: { h1: "Расписание эфиров" },
+    audience: "both",
+  },
+  /**
+   * The 030 «Все проекты» catalog (030 EARS-10) — the top nav and the footer
+   * sections carry it after «Эфиры» (canvas `academy-home` nav «а»).
+   */
+  projects: {
+    id: "projects",
+    label: "navProjects",
+    href: "/projects",
+    landing: { h1: "Проекты платформы" },
     audience: "both",
   },
   /** The `/account` profile (009) — the initials chip's one destination. */
@@ -83,11 +94,12 @@ export const portalNav = ITEMS;
  * list onto the shell's `nav`, which the desktop bar and the mobile menu both
  * render verbatim, so a nav item cannot exist outside the model.
  */
-export const portalTopNav = [ITEMS.discovery] as const;
+export const portalTopNav = [ITEMS.discovery, ITEMS.projects] as const;
 
 /** Every destination the shell offers — what the derived navigation walk visits. */
 export const portalNavigationModel: NavigationModel = [
   ITEMS.discovery,
+  ITEMS.projects,
   ITEMS.profile,
   ITEMS.myEvents,
   ITEMS.login,

@@ -165,6 +165,7 @@ describe("029 V-3 — the Academy home composition", () => {
       "hero",
       "who",
       "experts",
+      "projects",
       "events",
       "feed",
       "personas",
@@ -197,7 +198,14 @@ describe("029 V-3 — the Academy home composition", () => {
         '[data-testid="academy-home-sections"] > [data-academy-section]',
       ),
     ).map((section) => section.getAttribute("data-academy-section"));
-    expect(order).toEqual(["hero", "who", "events", "feed", "personas"]);
+    expect(order).toEqual([
+      "hero",
+      "who",
+      "projects",
+      "events",
+      "feed",
+      "personas",
+    ]);
     expect(text(container)).not.toContain("Кто стоит за Doctor.School");
   });
 
@@ -301,7 +309,7 @@ describe("029 V-3 — the Academy home composition", () => {
       view.container.querySelectorAll(
         '[data-testid="academy-home-sections"] > [data-academy-section]',
       ),
-    ).toHaveLength(6);
+    ).toHaveLength(7);
   });
 
   it("029 EARS-3: the catalog is read once per render", async () => {
@@ -438,5 +446,50 @@ describe("029 V-2 — the canvas casts", () => {
 
     expect(investors!.classList).toContain("layout:shadow-panel");
     expect(investors!.className).not.toMatch(/(^|\s)(layout:)?shadow-lg(\s|$)/);
+  });
+});
+
+describe("030 V-9 — the Academy home «Что мы делаем» block", () => {
+  function sectionOf(container: HTMLElement): HTMLElement | null {
+    return container.querySelector('[data-academy-section="projects"]');
+  }
+
+  it("EARS-12: the block renders the first three catalog items with the shared project card and «Все проекты →» to /projects", async () => {
+    stubPlatform({ ...BACKGROUND, running: 4, soon: 1 });
+    const { container } = await renderHome();
+    const section = sectionOf(container);
+    expect(section).not.toBeNull();
+    expect(section?.id).toBe("projects");
+    const block = within(section as HTMLElement);
+    expect(block.getByText("Проекты")).toBeTruthy();
+    expect(block.getByRole("heading", { level: 2 }).textContent).toBe(
+      "Что мы делаем",
+    );
+    const cards = (section as HTMLElement).querySelectorAll(
+      '[data-feed-card="project"]',
+    );
+    expect(Array.from(cards).map((a) => a.getAttribute("href"))).toEqual([
+      "/projects/running-0",
+      "/projects/running-1",
+      "/projects/running-2",
+    ]);
+    const all = block.getByRole("link", { name: "Все проекты →" });
+    expect(all.getAttribute("href")).toBe("/projects");
+  });
+
+  it("EARS-12: the block is hidden when there is no public project", async () => {
+    stubPlatform({ ...BACKGROUND, running: 0, soon: 0 });
+    const { container } = await renderHome();
+    expect(sectionOf(container)).toBeNull();
+    expect(text(container)).not.toContain("Что мы делаем");
+  });
+
+  it("EARS-12: the block is hidden when the catalog read fails, and the rest of the home renders", async () => {
+    stubPlatform({ ...BACKGROUND, running: "fail" });
+    const { container } = await renderHome();
+    expect(sectionOf(container)).toBeNull();
+    expect(
+      container.querySelector('[data-academy-section="events"]'),
+    ).not.toBeNull();
   });
 });

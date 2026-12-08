@@ -378,6 +378,9 @@ export type {
   FeedContentCardData,
   FeedContentRowData,
 } from "./feed-card";
+// 030 EARS-11 (#3506) — the project variant's card object, server-safe.
+export { projectEmblem, projectFeedCard } from "./feed-card-project";
+export type { FeedProjectCardData } from "./feed-card-project";
 // 029 EARS-14 (#4513) — the ONE shared expert card
 // (`design-source/unit-expert-card.dc.html`): Academy home, 031 catalog, team.
 export {

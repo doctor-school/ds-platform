@@ -28,8 +28,11 @@ export const SCAFFOLD_COPY = "Каркас приложения";
 export const THEME_KEY = "ds-theme";
 /** The discovery front-door the logo and «Эфиры» both point at (008 EARS-2). */
 export const DISCOVERY_HREF = "/webinars";
-/** The single nav item both storefronts ship (owner decision 2026-09-10). */
+/** The first configured nav item, «Эфиры» → the discovery front-door. */
 export const NAV_BROADCASTS = "Эфиры";
+/** The Academy's second nav item, «Проекты» → the 030 catalog (030 EARS-10). */
+export const NAV_PROJECTS = "Проекты";
+export const PROJECTS_HREF = "/projects";
 
 /** The signed-in auth cluster's own link — canvas `user.links` line 209 (#2243). */
 export const MY_EVENTS_LABEL = "Мои события";

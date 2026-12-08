@@ -163,6 +163,12 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
   const c = client();
   await c.connect();
   try {
+    // First, so a failing delete below cannot leave the stand's own
+    // projects off the home.
+    await c.query(
+      "UPDATE projects SET show_on_home = true WHERE id = ANY($1)",
+      [ledger.homeMarksCleared],
+    );
     await c.query(
       "DELETE FROM project_organisations WHERE project_id = ANY($1)",
       [ledger.projects],
@@ -170,13 +176,7 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
     await c.query("DELETE FROM project_results WHERE project_id = ANY($1)", [
       ledger.projects,
     ]);
-    await c.query("DELETE FROM projects WHERE id = ANY($1)", [
-      ledger.projects,
-    ]);
-    await c.query(
-      "UPDATE projects SET show_on_home = true WHERE id = ANY($1)",
-      [ledger.homeMarksCleared],
-    );
+    await c.query("DELETE FROM projects WHERE id = ANY($1)", [ledger.projects]);
     await c.query(
       "DELETE FROM organisation_role_assignments WHERE organisation_id = ANY($1)",
       [ledger.organisations],
@@ -297,5 +297,7 @@ export async function saveShowOnHome(
 export function projectCardHrefs(scope: Locator): Promise<string[]> {
   return scope
     .locator('[data-feed-card="project"]')
-    .evaluateAll((cards) => cards.map((card) => card.getAttribute("href") ?? ""));
+    .evaluateAll((cards) =>
+      cards.map((card) => card.getAttribute("href") ?? ""),
+    );
 }

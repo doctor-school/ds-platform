@@ -27,6 +27,7 @@ flowchart TD
   H --> C1["GET /v1/public/projects (030 EARS-8) → count stage=running"]
   H --> C2["GET /v1/public/experts/count (EARS-4, new)"]
   H --> C3["GET /v1/public/organisations/count (032 EARS-12)"]
+  PR --> P1["GET /v1/public/projects?onHome=true (030 EARS-12, EARS-22)"]
   EX --> L1["GET /v1/public/experts?limit=7 (EARS-16, new)"]
 ```
 
@@ -49,7 +50,7 @@ sequenceDiagram
 ```
 
 - The three reads run in parallel with the page's other reads; each is settled on its own (`Promise.allSettled`-shaped), so a rejected read drops only its segment (EARS-3, EARS-5) and never fails the page.
-- The projects read is the same `GET /v1/public/projects` the 030 home block uses, fetched once per render and shared by the hero and the block; the running count is the number of items with `stage === "running"` — no new projects endpoint.
+- The hero's projects read is the full catalog `GET /v1/public/projects` (030 EARS-8); the running count is the number of its items with `stage === "running"` (EARS-3). The 030 home block makes its own read of the home selection `GET /v1/public/projects?onHome=true` (030 EARS-12, EARS-22), so a project an administrator keeps off the home still counts in the hero. Both reads go through the one existing portal helper; no new projects endpoint.
 - Plural forms come from one Russian plural helper (one/few/many by the last two digits); the helper is a host-local pure function unless the design system already exports one — the implementer checks `@ds/design-system` first.
 - Caching: the reads follow the home's current fetch policy (no `revalidate` beyond what 048 / 030 use), so a publish shows on the next request (US-9).
 

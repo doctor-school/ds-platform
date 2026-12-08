@@ -539,6 +539,32 @@ describe("4523: the api box takes the api's uploads-bucket S3_* lines", () => {
     S3_FORCE_PATH_STYLE: "true",
   };
 
+  it("names every 024 Kinescope setting the api reads from api.env, the three secrets generated", () => {
+    const api = BOXES.api.names;
+    for (const name of [
+      "KINESCOPE_API_TOKEN",
+      "KINESCOPE_PROJECT_ID",
+      "KINESCOPE_WEBHOOK_LOGIN",
+      "KINESCOPE_WEBHOOK_PASSWORD",
+      "KINESCOPE_DRM_CALLBACK_URL",
+      "KINESCOPE_DRM_AUTH_LOGIN",
+      "KINESCOPE_DRM_AUTH_PASSWORD",
+      "KINESCOPE_DRM_JWT_KEY",
+      "KINESCOPE_ACCOUNT_SETTINGS",
+    ]) {
+      assert.equal(api[name]?.file, "api", name);
+    }
+    for (const name of ["KINESCOPE_WEBHOOK_PASSWORD", "KINESCOPE_DRM_AUTH_PASSWORD", "KINESCOPE_DRM_JWT_KEY"]) {
+      assert.equal(api[name].generate, "hex32", name);
+    }
+    assert.equal(api.KINESCOPE_API_TOKEN.generate, undefined, "the token is Kinescope's, never generated");
+    const callback = new RegExp(`^(?:${api.KINESCOPE_DRM_CALLBACK_URL.shape})$`);
+    assert.ok(callback.test("https://api.doctor.school/v1/integrations/kinescope/drm-auth"));
+    assert.ok(!callback.test("https://api.doctor.school/v1/integrations/kinescope/webhook"));
+    const settings = new RegExp(`^(?:${api.KINESCOPE_ACCOUNT_SETTINGS.shape})$`);
+    assert.ok(settings.test("apply") && settings.test("") && !settings.test("yes"));
+  });
+
   it("names each S3_* line the api reads from api.env, in api.env", () => {
     for (const name of Object.keys(S3)) {
       assert.equal(BOXES.api.names[name]?.file, "api", name);

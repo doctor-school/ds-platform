@@ -92,6 +92,8 @@ const S3_HOST = {
   shape: "[A-Za-z0-9][A-Za-z0-9.-]{0,252}(:[1-9][0-9]{0,4})?",
   hint: "a bare S3 host[:port], without https:// or a path",
 };
+// A Basic-auth login of the Kinescope ingress routes (the API's env schema).
+const KINESCOPE_LOGIN = { shape: "[A-Za-z0-9_.-]{1,64}", hint: "1-64 characters of A-Z a-z 0-9 _ . -" };
 // `shape: null`: no supplied value is accepted, only GENERATE.
 const BOX_ONLY_HEX64 = { shape: null, hint: "generated on the box only", generate: "hex32" };
 const dataName = (name) =>
@@ -199,6 +201,22 @@ export const BOXES = Object.freeze({
         shape: "true|false",
         hint: "true or false",
       }),
+      // 024 §10.5 — lesson video on Kinescope (ADR-0017; unset = the integration is off).
+      KINESCOPE_API_TOKEN: inApiEnv(TOKEN),
+      KINESCOPE_PROJECT_ID: inApiEnv({
+        shape: "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+        hint: "this environment's Kinescope project id (a lowercase uuid)",
+      }),
+      KINESCOPE_WEBHOOK_LOGIN: inApiEnv(KINESCOPE_LOGIN),
+      KINESCOPE_WEBHOOK_PASSWORD: inApiEnv(HEX64),
+      KINESCOPE_DRM_CALLBACK_URL: inApiEnv({
+        shape: "https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?/v1/integrations/kinescope/drm-auth",
+        hint: "https://<the api host>/v1/integrations/kinescope/drm-auth",
+      }),
+      KINESCOPE_DRM_AUTH_LOGIN: inApiEnv(KINESCOPE_LOGIN),
+      KINESCOPE_DRM_AUTH_PASSWORD: inApiEnv(HEX64),
+      KINESCOPE_DRM_JWT_KEY: inApiEnv(HEX64),
+      KINESCOPE_ACCOUNT_SETTINGS: inApiEnv({ shape: "(apply)?", hint: "apply (production only) or empty" }),
     }),
   }),
 });

@@ -279,6 +279,40 @@ test("3545: the back-channel logout exemption admits only POST of the one logout
   );
 });
 
+test("4574 / 024 §10.5: the Kinescope drm-auth exemption admits only POST of that one path on api-main", () => {
+  const body = blockBody("@stage_kinescope_drm_auth {");
+  const hostLine = body.find((line) => line.startsWith("header_regexp "));
+  assert.ok(hostLine, "the exemption is scoped by a Host regexp");
+  const hostRe = hostLine.match(/^header_regexp slot Host "([^"]+)"$/);
+  assert.ok(hostRe, `the Host regexp shares the \`slot\` capture name, got ${hostLine}`);
+  assert.equal(hostRe[1], "^(api)-(main)[.]", "the main slot's api only — never a PR slot");
+  assert.deepEqual(
+    body.filter((line) => line !== hostLine),
+    ["method POST", "path /v1/integrations/kinescope/drm-auth"],
+    "no other matcher widens or narrows the exemption",
+  );
+  const host = new RegExp(hostRe[1]);
+  const exempt = (h, method, path) =>
+    host.test(h) && method === "POST" && path.toLowerCase() === "/v1/integrations/kinescope/drm-auth";
+  assert.ok(exempt("api-main.stage.test", "POST", "/v1/integrations/kinescope/drm-auth"));
+  assert.ok(!exempt("api-pr-7.stage.test", "POST", "/v1/integrations/kinescope/drm-auth"), "a PR slot stays gated");
+  assert.ok(!exempt("api-main.stage.test", "POST", "/v1/integrations/kinescope/webhook"), "the webhook stays gated");
+  assert.ok(!exempt("api-main.stage.test", "GET", "/v1/integrations/kinescope/drm-auth"), "GET stays gated");
+  for (const other of ["academy", "doctor", "admin", "login"]) {
+    assert.ok(!exempt(`${other}-main.stage.test`, "POST", "/v1/integrations/kinescope/drm-auth"), `${other} stays gated`);
+  }
+  assert.ok(!text.includes("/v1/integrations/kinescope/webhook"), "no matcher names the webhook");
+  const [, service, port] = mapRows().find((row) => row.startsWith("api ")).split(" ");
+  assert.deepEqual(blockBody("handle @stage_kinescope_drm_auth {"), [
+    `reverse_proxy {re.slot.2}-${service}:${port}`,
+  ]);
+  const lines = text.split(NEWLINE).map((line) => line.trim());
+  assert.ok(
+    lines.indexOf("handle @stage_kinescope_drm_auth {") < lines.indexOf("handle @stage_slot {"),
+    "the exemption precedes the gated slot handler",
+  );
+});
+
 test("every public app label has an upstream in the map table", () => {
   assert.deepEqual(mapRows(), [
     "academy portal 3001",

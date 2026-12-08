@@ -26,10 +26,10 @@ import { test, expect, type Page } from "@playwright/test";
  *
  * One thing this tier CANNOT exercise: the SERVER-side resolve in
  * `app/(storefront)/page.tsx`. A Next server fetch is not a browser request and
- * `page.route` never sees it, so with no api reachable it resolves «unknown» and
- * the catalog takes its documented degradation path — the client re-issues the
- * same read. That path is the one asserted here; the server path is asserted at
- * the api tier and on the live stand.
+ * `page.route` never sees it; the storefront double answers it `404`, so it
+ * resolves «unknown» and the catalog takes its documented degradation path —
+ * the client re-issues the same read. That path is the one asserted here; the
+ * server path is asserted at the api tier and on the live stand.
  */
 const BOOK_ROUTE = "**/v1/public/specialties";
 const FREQUENT_ROUTE = "**/v1/public/specialties/frequent";

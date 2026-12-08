@@ -203,13 +203,13 @@ at the network boundary.
 pnpm --filter @ds/doctor exec playwright test --config=playwright.ci.config.ts e2e/mobile.spec.ts
 ```
 
-The backend-free tier assumes NOTHING answers on the server-side `API_PROXY_TARGET`
-(default `http://localhost:3000`, read at runtime by `@ds/auth-flow/server`): the
-server resolve then fails, the client re-issues the read and the spec's
-`page.route` mock answers it. A live local api on `:3000` (a dev stand, a
-Stage-B stand) breaks that chain — the server resolves «nothing chosen» for
-real and `specialty-memory.spec.ts` fails on the read-back. Run the tier as CI
-does, against an empty port: `API_PROXY_TARGET=http://127.0.0.1:3214`.
+The backend-free tier pins the server-side `API_PROXY_TARGET` (read at runtime
+by `@ds/auth-flow/server`) to the storefront double
+`packages/e2e/doubles/storefront-internal-api.mjs`, which answers those reads
+`404` and records each one at `GET /__requests` (029 V-8, #4244). The server
+resolve therefore degrades to «unknown», the client re-issues the read and the
+spec's `page.route` mock answers it. A live local api on `:3000` is not in that
+chain, so the tier needs no empty port.
 
 The nearest-events block with the compact calendar (#1485), «Что исследовать»
 (#1486), the leaderboard (#1487) and the marketing routes (#1488) are outside

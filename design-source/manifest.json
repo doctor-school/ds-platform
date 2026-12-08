@@ -70,10 +70,11 @@
       "remotePath": "project/academy-partners.dc.html"
     },
     "academy-project.dc.html": {
-      "sha256": "575aa3df6d3371eb68dda2f1cb7accbc371c44e71a306000e6b21ebf4f1167e7",
-      "pulledSha256": "2968adeea4b39e519ac54d231e90a609d719647e6a802b509411a1e63f2245d4",
-      "pulledAt": "2026-12-02T11:07:34.992Z",
-      "remotePath": "project/academy-project.dc.html"
+      "sha256": "61674a6266fa1b379288a28606df6ea38d59c8166780eded30997e3ed2961b2b",
+      "pulledSha256": "58733be7393e1958d7b7857629d9048e5763bf0ea27380ab534a4095e44f0cdb",
+      "pulledAt": "2026-12-08T03:38:35.703Z",
+      "remotePath": "project/academy-project.dc.html",
+      "note": "030 Stage A GO 2026-12-08 on board v1796700604-9938 (#3507); pulled at board v1796700807-40d4"
     },
     "academy-projects.dc.html": {
       "sha256": "dc0aafe317ab2e1b2b01ecde9e7da9cb7d9a4559267d7e11eb0788afa09806e9",

@@ -11,11 +11,14 @@ version is {"Key", "VersionId", "mode", "until_days", "head_error", "put_error"}
 "age_days" (LastModified, days before now); a marker is {"Key", "VersionId",
 "age_days"}. result.json: {"exit", "puts",
 "clients"} — puts as {"repo", "Key", "VersionId", "Mode", "days"}, clients as the
-arguments each factory call got, secrets included, for the test to compare.
+arguments each factory call got, secrets included, for the test to compare, plus
+"stdout": what had reached the script's stdout at that call when it is a file (#4568).
 """
 import datetime as dt
 import importlib.util
 import json
+import os
+import stat
 import sys
 
 
@@ -86,6 +89,15 @@ class Bucket:
                           "Mode": Retention["Mode"], "days": round(days, 3)})
 
 
+def written_stdout():
+    """What reached fd 1 so far (not what still sits in the script's buffer), if a file."""
+    if not stat.S_ISREG(os.fstat(1).st_mode):
+        return None
+    with open(os.dup(1), "rb") as f:
+        f.seek(0)
+        return f.read().decode("utf-8", "replace")
+
+
 def main():
     script, scenario_path, result_path = sys.argv[1:4]
     argv = sys.argv[5:] if sys.argv[4:5] == ["--"] else sys.argv[4:]
@@ -99,7 +111,7 @@ def main():
 
     def make_client(env, n, policy):
         clients.append({"repo": n, "endpoint": env.get(f"PGBACKREST_REPO{n}_S3_ENDPOINT"),
-                        "policy": policy})
+                        "policy": policy, "stdout": written_stdout()})
         if scenario.get(f"repo{n}", {}).get("client_error"):
             raise FakeError(scenario[f"repo{n}"]["client_error"])
         return Bucket(n, policy["bucket"], scenario.get(f"repo{n}", {}), now, puts)

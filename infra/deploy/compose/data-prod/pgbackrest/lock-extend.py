@@ -344,7 +344,9 @@ def run_repo(env, n, conf, dry_run):
     if len(problems) > 50:
         print(f"{name}: … and {len(problems) - 50} more", file=sys.stderr)
     m["backup_offsite_lock_refresh_success"] = 0 if problems else 1
-    print(summary_line(n, mode, dry_run, m["backup_offsite_lock_refresh_success"], r))
+    # flush: cron's stdout is a pipe, which Python block-buffers — unflushed, every
+    # summary waits for the whole run to end and is lost if it never does (#4568)
+    print(summary_line(n, mode, dry_run, m["backup_offsite_lock_refresh_success"], r), flush=True)
     m["backup_offsite_lock_refresh_timestamp_seconds"] = int(time.time())
     return not problems, m
 
@@ -367,7 +369,7 @@ def main(argv=None):
     ok = True
     for n in [a.repo] if a.repo else sorted(REPOS):
         if n not in on:
-            print(f"lock-extend: repo={n} off (data.env lacks one of its four names)")
+            print(f"lock-extend: repo={n} off (data.env lacks one of its four names)", flush=True)
             if a.textfile_dir and not a.dry_run:
                 try:
                     os.unlink(os.path.join(a.textfile_dir, metrics_file(n)))

@@ -521,9 +521,7 @@ async function armKinescope(page: Page, swapToken: string | null) {
       const create = factory.create.bind(factory);
       const seen: Mounted[] = [];
       w.__v27Mounted = seen;
-      const t0 = Date.now();
-      const note = (line: string) =>
-        w.__v27Player?.(`${((Date.now() - t0) / 1000).toFixed(1)} s ${line}`);
+      const note = (line: string) => w.__v27Player?.(line);
       const payload = (value: unknown) => {
         try {
           return (JSON.stringify(value) ?? "").slice(0, 400);
@@ -717,17 +715,25 @@ const KINESCOPE_ASSET =
  * requests (the licence requests among them, and any refused or failed one),
  * a refused DS API call, the console errors and warnings of the page and of the
  * Kinescope frame, and the player timeline {@link armKinescope} reports. All of
- * it is host + path or scrubbed text — no query string, no token. `record`
+ * it is host + path or scrubbed text — no query string, no token — stamped with
+ * the seconds since the phase began (the step screen's load watchdog,
+ * `RECORDING_PLAYER_LOAD_TIMEOUT_MS`, is a deadline from the mount). `record`
  * prints a phase on the way; `flush` prints every phase not yet printed, and the
  * test calls it in `finally`, so a FAILED run still names what it saw.
  */
 async function observeDoctorPage(page: Page) {
-  const seen: { phase: string; kind: "request" | "player"; line: string }[] =
-    [];
+  const seen: {
+    phase: string;
+    kind: "request" | "player";
+    line: string;
+    /** Seconds since the phase began: the player's load watchdog is a deadline. */
+    at: number;
+  }[] = [];
   const printed = new Set<string>();
   let phase = "sign-in";
+  let began = Date.now();
   const push = (kind: "request" | "player", line: string) =>
-    seen.push({ phase, kind, line });
+    seen.push({ phase, kind, line, at: (Date.now() - began) / 1000 });
   await page.exposeFunction("__v27Player", (line: string) =>
     push("player", scrub(line)),
   );
@@ -757,15 +763,15 @@ async function observeDoctorPage(page: Page) {
   });
   page.on("pageerror", (e) => push("player", `pageerror ${scrub(e.message)}`));
 
-  const lines = (p: string, kind: "request" | "player") =>
-    seen.filter((o) => o.phase === p && o.kind === kind).map((o) => o.line);
+  const of = (p: string, kind: "request" | "player") =>
+    seen.filter((o) => o.phase === p && o.kind === kind);
   const print = (p: string) => {
     printed.add(p);
     for (const [kind, label] of [
       ["request", "kinescope"],
       ["player", "player"],
     ] as const) {
-      const all = lines(p, kind);
+      const all = of(p, kind).map((o) => `+${o.at.toFixed(1)} s ${o.line}`);
       // A chatty player must not drown the run log: the first lines carry the cause.
       const text =
         [
@@ -784,9 +790,10 @@ async function observeDoctorPage(page: Page) {
     /** Starts a phase: what is seen from now on is filed under it. */
     phase(next: string) {
       phase = next;
+      began = Date.now();
     },
     /** Kinescope's (and refused DS API) requests of one phase, `<status> <method> <host><path>`. */
-    requests: (p: string) => lines(p, "request"),
+    requests: (p: string) => of(p, "request").map((o) => o.line),
     record: print,
     /** Prints every phase seen and not yet printed (the failing one among them). */
     flush() {

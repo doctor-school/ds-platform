@@ -47,6 +47,12 @@ import { verifyEmailAtIdp } from "../support/staff-access";
  * stored. The server failure of EARS-8 is a refused connection at the
  * browser's network boundary: the request never reaches the api, exactly what
  * a visitor meets when the server is unavailable.
+ *
+ * #4620 — the api's mail (the team notice, «Заявка получена») is read back
+ * from the job's Mailpit, and the refusing mailer of EARS-11 is that sink's
+ * own SMTP refusal (its chaos triggers), never a stand-in transport. The
+ * interim partnership records reach the queue only through the operator's
+ * import CLI, which the journey runs as the runbook does.
  */
 
 const { Given, When, Then, Before, After } = createBdd(test);

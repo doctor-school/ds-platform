@@ -2005,8 +2005,12 @@ jobs:
       S3_ENDPOINT: http://localhost:9090
       S3_REGION: us-east-1
       S3_BUCKET_UPLOADS: ds-admin-e2e
-      S3_ACCESS_KEY: ci-admin-e2e
-      S3_SECRET_KEY: ci-admin-e2e-secret
+      # The safe-export scans (assert-event-authoring-report.ts) refuse any
+      # *ACCESS_KEY / *SECRET value found in a receipt, and a receipt carries
+      # the PR branch name: a word-like key such as `ci-admin-e2e` matched the
+      # branch `chore/4628-ci-admin-e2e-…` (#4628). So no prose fragments here.
+      S3_ACCESS_KEY: s3mock-AK-7f3c91d2e8
+      S3_SECRET_KEY: s3mock-SK-b40e6a1c5f
       S3_FORCE_PATH_STYLE: "true"
       # This job owns only its fixtures, not a global identity reconciliation.
       RECONCILE_SWEEP_INTERVAL_MS: "0"

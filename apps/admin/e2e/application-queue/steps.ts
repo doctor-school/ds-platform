@@ -360,7 +360,11 @@ async function closeAs(page: Page, outcomeLabel: string): Promise<void> {
   expect(outcome, `no outcome «${outcomeLabel}»`).toBeTruthy();
   await page.getByTestId("application-close").click();
   const dialog = page.getByTestId("application-close-dialog");
-  await dialog.getByTestId(`application-outcome-${outcome}`).click();
+  // The DS Radio input is visually hidden; the user clicks its visible label.
+  await dialog.getByText(outcomeLabel, { exact: true }).click();
+  await expect(
+    dialog.getByTestId(`application-outcome-${outcome}`),
+  ).toBeChecked();
   await dialog.getByTestId("application-close-submit").click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("application-status")).toContainText(
@@ -889,8 +893,9 @@ Then("access is refused", async ({ world }) => {
   const staff = state(world).staff!;
   const refusal = state(world).refusal!;
   expect(refusal.status, refusal.body).toBe(403);
+  // The admin shell refuses the whole «Заявки» section before the list loads.
   await expect(
-    staff.getByText("У этой учётной записи нет доступа к заявкам."),
+    staff.getByText("У этой учётной записи нет доступа к этому разделу."),
   ).toBeVisible();
   await expect(staff.locator('[data-testid^="row-"]')).toHaveCount(0);
 });

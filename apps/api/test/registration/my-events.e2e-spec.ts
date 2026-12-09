@@ -386,6 +386,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "Отменённый прошедший",
         "Школа кардиологии",
       );
+      // Started an hour ago — inside the 6 h air window a live эфир keeps, but a
+      // cancelled event never airs, so it leaves «Предстоящие» at its start.
+      const cancelledJustStarted = await seedEvent(
+        "published",
+        iso(-1 * HOUR),
+        "Отменённый начавшийся",
+        "Школа кардиологии",
+      );
 
       const email = uniqueEmail("doc");
       const cookie = await doctorSession(email);
@@ -397,10 +405,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           [email],
         )
       ).rows[0]!.id;
-      // The sign-up command refuses a draft and a past start, so seed those two
+      // The sign-up command refuses a draft and a past start, so seed those
       // registrations directly, then cancel each event from where it stood
       // (the CancelEvent write itself is 007 EARS-17's, proven in its own suite).
-      for (const ev of [cancelledDraft, cancelledPast]) {
+      for (const ev of [cancelledDraft, cancelledPast, cancelledJustStarted]) {
         await pool.query(
           "INSERT INTO registrations (user_id, event_id) VALUES ($1,$2)",
           [userId, ev.id],
@@ -410,6 +418,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         [cancelled, "published"],
         [cancelledDraft, "draft"],
         [cancelledPast, "published"],
+        [cancelledJustStarted, "published"],
       ] as const) {
         await pool.query(
           `UPDATE events SET state = 'cancelled', cancelled_from = $2,
@@ -437,7 +446,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       // A cancelled row offers no room entry.
       expect(upcomingTab.data[0]!.roomHref).toBeNull();
       // The tab count equals the rows shown; a cancelled draft and a cancelled
-      // event whose start has passed are in neither tab and neither count.
+      // event whose start has passed — even one inside the air window — are in
+      // neither tab and neither count.
       expect(upcomingTab.counts).toEqual({ upcoming: 2, recordings: 0 });
 
       const recordingsTab = await read("recordings");

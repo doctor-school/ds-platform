@@ -32,7 +32,6 @@ import {
   PAST_BROADCAST_STATES,
   type PublicEventFacetOptions,
   type StreamConfig,
-  UPCOMING_BROADCAST_STATES,
 } from "@ds/schemas";
 import {
   and,
@@ -51,6 +50,7 @@ import {
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { eventsOnActiveDirections } from "./event-direction-restriction.js";
 import { listedStateWhere } from "./listed-cancelled.js";
+import { stillToComeWhere } from "./still-to-come.js";
 import { countEventSignUps, partitionEventSignUps } from "./event-sign-ups.js";
 import { countEventViewers } from "./event-viewers.js";
 import { eventStartsInRange } from "./event-horizon-where.js";
@@ -224,19 +224,27 @@ export interface EventListingWindow {
   running: boolean;
 }
 
+type ListingTense =
+  { timeframe: "upcoming"; now: Date } | { timeframe: "past" };
+
+/** The tense of a listing read taken at `now` — only «Будущие» reads the clock. */
+function listingTense(timeframe: "upcoming" | "past", now: Date): ListingTense {
+  return timeframe === "upcoming" ? { timeframe, now } : { timeframe };
+}
+
 /**
  * The ONE selection predicate of the Academy listing tabs — shared by the
  * pages, their counts and the «Показать ещё» probe, so a widening can only be
  * offered for events the very same predicate would then list (#1803).
- * «Будущие»: `published`/`live` — plus the event cancelled from `published`
- * (004 EARS-21) — at or after the air-window `cutoff`;
- * «Прошедшие»: the {@link PAST_BROADCAST_STATES} set. A `window` (the horizon)
+ * «Будущие»: what is still to come at `now` ({@link stillToComeWhere}) —
+ * `published`/`live` at or after the air-window cutoff, and the event cancelled
+ * from `published` (004 EARS-21) only while its start is in the future;
+ * «Прошедшие»: the {@link PAST_BROADCAST_STATES} set, read at no instant. A `window` (the horizon)
  * narrows either by start instant; `facets` (014 EARS-12, built by
  * {@link academyFacetClauses}) narrow it by the Academy facets.
  */
 function listingWhere(
-  timeframe: "upcoming" | "past",
-  cutoff: Date | null,
+  tense: ListingTense,
   window?: EventListingWindow,
   facets: SQL[] = [],
 ): SQL[] {
@@ -245,12 +253,11 @@ function listingWhere(
     ACTIVE_EVENT,
     ACADEMY_AUDIENCE,
     // 004 EARS-21 — «Будущие» also keeps an event cancelled from `published` in
-    // its slot ({@link listedStateWhere}); «Прошедшие» never lists it.
-    timeframe === "upcoming"
-      ? listedStateWhere(UPCOMING_BROADCAST_STATES)
-      : listedStateWhere(PAST_BROADCAST_STATES),
+    // its slot while its start is in the future; «Прошедшие» never lists it.
+    ...(tense.timeframe === "upcoming"
+      ? stillToComeWhere(tense.now)
+      : [listedStateWhere(PAST_BROADCAST_STATES)]),
   ];
-  if (cutoff !== null) where.push(gte(events.startsAt, cutoff));
   if (window !== undefined) where.push(...eventStartsInRange(window));
   return where;
 }
@@ -330,12 +337,12 @@ export class EventsRepository {
    */
   facetOptions(
     timeframe: "upcoming" | "past",
-    cutoff: Date | null,
+    now: Date,
     facets: AcademyEventFacets,
   ): Promise<PublicEventFacetOptions> {
     return academyFacetOptions(
       this.db,
-      listingWhere(timeframe, cutoff),
+      listingWhere(listingTense(timeframe, now)),
       facets,
     );
   }
@@ -829,11 +836,12 @@ export class EventsRepository {
 
   /**
    * 004 EARS-7 + EARS-6 + EARS-21 — the upcoming-broadcasts read. Returns every
-   * `published` or `live` event, plus the event cancelled from `published`, whose
-   * `starts_at` is at or after `cutoff` (`now − airWindow`, so a recently-started
-   * live event still lists), ordered NEAREST air date first (`starts_at ASC`).
+   * event still to come at `now` ({@link stillToComeWhere}): `published` or
+   * `live` at or after `now − AIR_WINDOW_MS` (so a recently-started live event
+   * still lists), plus the event cancelled from `published` while its start is
+   * in the future, ordered NEAREST air date first (`starts_at ASC`).
    * The state filter is {@link listedStateWhere} over the
-   * {@link UPCOMING_BROADCAST_STATES} SSOT — the states the
+   * `UPCOMING_BROADCAST_STATES` SSOT — the states the
    * `UpcomingBroadcastCardState` card type carries — applied in SQL, so a
    * `draft`/`ended`/`hidden` event and one cancelled from `draft` drop from the
    * listing by STATE, never by time (EARS-6, EARS-20). Speakers are
@@ -842,7 +850,7 @@ export class EventsRepository {
    * queries by the service. An empty match is a valid empty list (EARS-11).
    */
   async listUpcoming(
-    cutoff: Date,
+    now: Date,
     limit?: number,
     after: EventListingCursor | null = null,
     window?: EventListingWindow,
@@ -857,7 +865,11 @@ export class EventsRepository {
       .from(events)
       .where(
         and(
-          ...listingWhere("upcoming", cutoff, window, this.facetWhere(facets)),
+          ...listingWhere(
+            { timeframe: "upcoming", now },
+            window,
+            this.facetWhere(facets),
+          ),
           cursor,
         ),
       )
@@ -894,7 +906,11 @@ export class EventsRepository {
       .from(events)
       .where(
         and(
-          ...listingWhere("past", null, window, this.facetWhere(facets)),
+          ...listingWhere(
+            { timeframe: "past" },
+            window,
+            this.facetWhere(facets),
+          ),
           cursor,
         ),
       )
@@ -910,7 +926,7 @@ export class EventsRepository {
 
   /** Counts backing the two controlled `/webinars` tabs. */
   async publicListingCounts(
-    cutoff: Date,
+    now: Date,
     facets: AcademyEventFacets = NO_ACADEMY_FACETS,
   ): Promise<{
     upcoming: number;
@@ -926,14 +942,18 @@ export class EventsRepository {
           schools: sql<number>`count(DISTINCT ${events.school})::int`,
         })
         .from(events)
-        .where(and(...listingWhere("upcoming", cutoff, undefined, narrow))),
+        .where(
+          and(
+            ...listingWhere({ timeframe: "upcoming", now }, undefined, narrow),
+          ),
+        ),
       this.db
         .select({
           count: sql<number>`count(*)::int`,
           schools: sql<number>`count(DISTINCT ${events.school})::int`,
         })
         .from(events)
-        .where(and(...listingWhere("past", null, undefined, narrow))),
+        .where(and(...listingWhere({ timeframe: "past" }, undefined, narrow))),
     ]);
     return {
       upcoming: upcomingRow[0]?.count ?? 0,
@@ -952,7 +972,7 @@ export class EventsRepository {
    */
   async listListingStartsIn(
     timeframe: "upcoming" | "past",
-    cutoff: Date | null,
+    now: Date,
     range: EventListingWindow,
     facets: AcademyEventFacets = NO_ACADEMY_FACETS,
   ): Promise<Date[]> {
@@ -966,7 +986,13 @@ export class EventsRepository {
       .select({ startsAt: events.startsAt })
       .from(events)
       .where(
-        and(...listingWhere(timeframe, cutoff, range, this.facetWhere(facets))),
+        and(
+          ...listingWhere(
+            listingTense(timeframe, now),
+            range,
+            this.facetWhere(facets),
+          ),
+        ),
       );
     return rows.map((row) => row.startsAt);
   }

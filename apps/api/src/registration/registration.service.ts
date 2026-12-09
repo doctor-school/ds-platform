@@ -10,7 +10,6 @@ import {
   type MyEvents,
   type MyEventsTab,
 } from "@ds/schemas";
-import { AIR_WINDOW_MS } from "../events/events.service.js";
 import {
   participationSoldOut,
   type ParticipationRoutes,
@@ -199,9 +198,9 @@ export class RegistrationService {
    * next read (005 EARS-7).
    *
    * Tab membership and ordering are the repository's single `tabMembership`
-   * predicate: `upcoming` is `published`/`live` plus an event cancelled from
-   * `published` (020 EARS-31) inside the 004 upcoming window
-   * (`starts_at ≥ now − {@link AIR_WINDOW_MS}`) nearest-first, `recordings` is the
+   * predicate: `upcoming` is `published`/`live` inside the 004 air window
+   * (`starts_at ≥ now − AIR_WINDOW_MS`) plus an event cancelled from `published`
+   * (020 EARS-31) while its start is in the future, nearest-first, `recordings` is the
    * doctor's FULL `ended` history newest-first, and `hidden` and a draft-cancelled
    * event are in neither.
    *
@@ -223,10 +222,9 @@ export class RegistrationService {
     now: Date = new Date(),
   ): Promise<MyEvents> {
     const userId = await this.resolveUser(sub);
-    const cutoff = new Date(now.getTime() - AIR_WINDOW_MS);
     const [rows, counts] = await Promise.all([
-      this.repo.findMyEvents(userId, tab, cutoff),
-      this.repo.countMyEvents(userId, cutoff),
+      this.repo.findMyEvents(userId, tab, now),
+      this.repo.countMyEvents(userId, now),
     ]);
     if (tab === "upcoming") {
       return {

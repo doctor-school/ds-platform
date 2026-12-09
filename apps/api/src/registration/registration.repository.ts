@@ -47,6 +47,8 @@ import {
   sql,
 } from "drizzle-orm";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { LISTED_CANCELLED } from "../events/listed-cancelled.js";
+import { AIR_WINDOW_MS } from "../events/still-to-come.js";
 import { isParticipant } from "../auth/staff-role.js";
 import {
   type AuditedTransaction,
@@ -95,29 +97,29 @@ export type MyEventRow = Omit<MyEventItem, "recording" | "roomHref">;
  * by the row query and the count query so a listed row and a counted row can never
  * be different sets.
  *
- * - `upcoming` — `published`/`live`, plus an event cancelled from `published`
- *   (020 EARS-31: the row stays, marked), still inside the 004 upcoming window
- *   (`starts_at ≥ now − AIR_WINDOW_MS`). A draft-cancelled event was never public
- *   and is in neither tab.
+ * - `upcoming` — `published`/`live` inside the 004 air window
+ *   (`starts_at ≥ now − AIR_WINDOW_MS`, so a live эфир whose start has passed
+ *   still lists), plus an event cancelled from `published` (020 EARS-31: the row
+ *   stays, marked) only while its start is in the future (`starts_at ≥ now`) —
+ *   it never airs, so the air-window grace is not its own. A draft-cancelled
+ *   event was never public and is in neither tab.
  * - `recordings` — every `ended` registration, with NO temporal window: the Записи
  *   tab is the doctor's whole finished history, so a two-year-old эфир is listed.
  *
  * `hidden` satisfies NEITHER predicate — feature 004's visibility policy hides an
  * hidden event from every listing, so it is in neither tab and in neither count.
  */
-function tabMembership(tab: MyEventsTab, cutoff: Date): SQL {
+function tabMembership(tab: MyEventsTab, now: Date): SQL {
   if (tab === "upcoming") {
-    return and(
-      or(
+    return or(
+      and(
         inArray(events.state, [...REGISTRABLE_EVENT_STATES]),
-        // 020 EARS-31 — an event cancelled after it was announced keeps its
-        // slot, marked; one cancelled as a draft was never public (004 EARS-20).
-        and(
-          eq(events.state, "cancelled"),
-          eq(events.cancelledFrom, "published"),
-        ),
+        gte(events.startsAt, new Date(now.getTime() - AIR_WINDOW_MS)),
       ),
-      gte(events.startsAt, cutoff),
+      // 020 EARS-31 — an event cancelled after it was announced keeps its
+      // slot, marked, until its start; one cancelled as a draft was never
+      // public (004 EARS-20).
+      and(LISTED_CANCELLED, gte(events.startsAt, now)),
     )!;
   }
   return eq(events.state, "ended");
@@ -481,9 +483,9 @@ export class RegistrationRepository {
    * **upcoming** events — `published`/`live` (the {@link REGISTRABLE_EVENT_STATES}
    * SSOT) plus an event cancelled from `published` (020 EARS-31), each a member
    * of the {@link MyEventItem} `state` set, so the query and the projection can
-   * never disagree about what may appear — whose
-   * `starts_at` is at or after `cutoff` (`now − airWindow`, so a recently-started
-   * live event still lists — mirrors the 004 upcoming listing) — ordered NEAREST
+   * never disagree about what may appear — as of `now` by {@link tabMembership}
+   * (a recently-started live event still lists inside the 004 air window; a
+   * cancelled one leaves at its start) — ordered NEAREST
    * air date first (`starts_at ASC`). A `draft`/`ended`/`hidden` registration
    * drops by STATE, never by time (EARS-6: ended/hidden never list). Joined on
    * `registrations.event_id` filtered to `user_id = userId`, so it returns ONLY the
@@ -494,7 +496,7 @@ export class RegistrationRepository {
   async findMyEvents(
     userId: string,
     tab: MyEventsTab,
-    cutoff: Date,
+    now: Date,
   ): Promise<MyEventRow[]> {
     const rows = await this.db
       .select({
@@ -508,7 +510,7 @@ export class RegistrationRepository {
       })
       .from(registrations)
       .innerJoin(events, eq(events.id, registrations.eventId))
-      .where(and(eq(registrations.userId, userId), tabMembership(tab, cutoff)))
+      .where(and(eq(registrations.userId, userId), tabMembership(tab, now)))
       // Most-relevant-first on each side: the imminent эфир leads Предстоящие
       // (`starts_at ASC`, the shipped EARS-6 order), the most recent finished one
       // leads Записи (`starts_at DESC`, 014 EARS-9).
@@ -535,11 +537,11 @@ export class RegistrationRepository {
    * request is in flight. `FILTER` keeps it one index-backed pass over the
    * doctor's registrations.
    */
-  async countMyEvents(userId: string, cutoff: Date): Promise<MyEventsCounts> {
+  async countMyEvents(userId: string, now: Date): Promise<MyEventsCounts> {
     const [row] = await this.db
       .select({
-        upcoming: sql<number>`count(*) FILTER (WHERE ${tabMembership("upcoming", cutoff)})::int`,
-        recordings: sql<number>`count(*) FILTER (WHERE ${tabMembership("recordings", cutoff)})::int`,
+        upcoming: sql<number>`count(*) FILTER (WHERE ${tabMembership("upcoming", now)})::int`,
+        recordings: sql<number>`count(*) FILTER (WHERE ${tabMembership("recordings", now)})::int`,
       })
       .from(registrations)
       .innerJoin(events, eq(events.id, registrations.eventId))

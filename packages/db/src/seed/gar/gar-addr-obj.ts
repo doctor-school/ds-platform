@@ -29,8 +29,9 @@ import { StringDecoder } from "node:string_decoder";
 //   stored settlement `kind`. Older upper-case forms (`Респ`, `обл`, `АО`,
 //   `Аобл`) are read too.
 // - Some subject `NAME`s spell their type out, joined by a spaced hyphen
-//   («Чувашская Республика - Чувашия», «Кемеровская область - Кузбасс»,
-//   «Ханты-Мансийский Автономный округ - Югра»).
+//   («Кемеровская область - Кузбасс», «Ханты-Мансийский Автономный округ -
+//   Югра»). Chuvashia's is split across both attributes: `NAME`
+//   «Чувашская Республика -», `TYPENAME` «Чувашия».
 // - A region folder may hold only retired objects — a subject merged into
 //   another (folders 80–88) — and then has no active subject and no active
 //   settlement: it is skipped and reported, never loaded.
@@ -160,15 +161,19 @@ export function garShortType(typeName: string): string {
  * The display title of a subject of the federation, from GAR `NAME` and its
  * short `TYPENAME`: «Московская» + `обл.` → «Московская область»,
  * «Адыгея» + `респ.` → «Республика Адыгея». A name that already spells its
- * type out keeps it, with a spaced hyphen set as an em dash and a spelled-out
- * «Автономный округ» in lower case («Ханты-Мансийский автономный округ —
- * Югра»); an unknown type is appended verbatim.
+ * type out keeps it; an unknown type is appended verbatim («Чувашская
+ * Республика -» + `Чувашия`). The composed title sets a spaced hyphen as an
+ * em dash and a spelled-out «Автономный округ» in lower case
+ * («Ханты-Мансийский автономный округ — Югра», «Чувашская Республика —
+ * Чувашия»).
  */
 export function garRegionTitle(name: string, typeName: string): string {
-  const trimmed = name
-    .trim()
+  return composeGarRegionTitle(name.trim(), typeName)
     .replace(/\s+-\s+/g, " — ")
     .replace(/автономн(ый|ая) (округ|область)/gi, (m) => m.toLowerCase());
+}
+
+function composeGarRegionTitle(trimmed: string, typeName: string): string {
   const lower = trimmed.toLowerCase();
   const spelled = (full: string) => lower.includes(full);
   const type = garShortType(typeName);

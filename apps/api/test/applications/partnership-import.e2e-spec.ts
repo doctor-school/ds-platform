@@ -111,7 +111,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ------------------------------------------------------------ EARS-18
 
-    it("EARS-18 (retired, #4325): the public partnership intake answers like an unknown route and stores nothing", async () => {
+    it("EARS-18 (#4325): the retired public partnership intake answers like an unknown route and stores nothing", async () => {
       const contact = `partner-${tag()}@company.test`;
       const res = await app.inject({
         method: "POST",

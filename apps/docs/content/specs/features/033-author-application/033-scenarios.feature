@@ -8,7 +8,7 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     Given the personal-data consent of purpose "author-application-personal-data" has a current version
     And the team notification list is configured
 
-  @EARS-1 @EARS-2 @EARS-3
+  @EARS-1 @EARS-2 @EARS-3 @journey @application-queue-journey
   Scenario: A guest opens the page from the home and meets the account gate
     Given a visitor is not signed in
     When the visitor activates «Экспертам → Подать заявку» on the Academy home
@@ -17,7 +17,7 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     And no form field is shown
     And the page names no producer and links to no expert page
 
-  @EARS-3 @EARS-4
+  @EARS-3 @EARS-4 @journey @application-queue-journey
   Scenario: After sign-in the expert returns to the form
     Given a visitor is not signed in on «Подать заявку»
     When the visitor signs in as "anna@example.test" through «Войти / Регистрация»
@@ -37,7 +37,7 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     And that notification names neither the topic nor the applicant
     And "anna@example.test" receives the email «Заявка получена» that names no topic
 
-  @EARS-5
+  @EARS-5 @journey @application-queue-journey
   Scenario: A missing topic is reported and the rest of the input is kept
     Given the expert "anna@example.test" is signed in on «Подать заявку»
     When the expert chooses the format «подкаст», ticks the consent, leaves «Тема» empty and taps «Отправить заявку»
@@ -45,14 +45,14 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     And «Тема» shows what to fix and receives focus
     And the format «подкаст» is still chosen
 
-  @EARS-5 @EARS-6
+  @EARS-5 @EARS-6 @journey @application-queue-journey
   Scenario: The application cannot be sent without the consent
     Given the expert "anna@example.test" is signed in on «Подать заявку»
     When the expert fills the required fields, leaves the consent unticked and taps «Отправить заявку»
     Then nothing is sent
     And the consent row shows «Отметьте согласие — без него заявку не отправить.»
 
-  @EARS-8 @EARS-7
+  @EARS-8 @EARS-7 @journey @application-queue-journey
   Scenario: A server failure keeps the input and a retry creates one application
     Given the expert "anna@example.test" is signed in on «Подать заявку» with the form filled
     And the server is unavailable
@@ -81,14 +81,14 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     And the application is stored with its team notification "skipped"
     And the admin list marks it «Команда не уведомлена»
 
-  @EARS-10
+  @EARS-10 @journey @application-queue-journey
   Scenario: An expert with an application in work can send another one
     Given the expert "anna@example.test" has an application that is not closed
     When the expert opens «Подать заявку»
     Then the page shows «Ваша предыдущая заявка в работе. Новую можно отправить, если это другой проект.»
     And the form is available
 
-  @EARS-13 @EARS-14 @EARS-15 @EARS-16 @EARS-17
+  @EARS-13 @EARS-14 @EARS-15 @EARS-16 @EARS-17 @journey @application-queue-journey
   Scenario: An administrator works an application through to an outcome
     Given a platform administrator is signed in to the admin with a second factor
     And the expert "anna@example.test" has sent an application
@@ -100,14 +100,14 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     Then the application is closed with the outcome «Принята» attributed to the administrator
     And "anna@example.test" sees no note and no outcome on «Подать заявку»
 
-  @EARS-15
+  @EARS-15 @journey @application-queue-journey
   Scenario: A closed application cannot be reopened
     Given a platform administrator is signed in to the admin with a second factor
     And an application is closed as «Отклонена»
     When the administrator moves it to «На рассмотрении»
     Then the move is refused and the application stays closed
 
-  @EARS-17
+  @EARS-17 @journey @application-queue-journey
   Scenario: The queue is refused to anyone but a platform administrator with the second factor
     Given a staff member without the role "platform_admin" is signed in to the admin
     When the staff member opens «Заявки»
@@ -122,7 +122,7 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     And no team notification is sent for them
     And the admin list shows no «Команда не уведомлена» mark on them
 
-  @EARS-20
+  @EARS-20 @journey @application-queue-journey
   Scenario: The applicant's personal data is erased on request
     Given a platform administrator is signed in to the admin with a second factor
     And the expert "anna@example.test" has a closed application
@@ -155,14 +155,14 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     When a visitor opens «Подать заявку»
     Then «Пока не готовы?» shows the card of "Ортобиология" and «Посмотреть проекты →» to the catalog
 
-  @EARS-22
+  @EARS-22 @journey @application-queue-journey
   Scenario: The page and the queue work on a phone
     Given the viewport is 390 px wide
     When a visitor opens «Подать заявку» and a platform administrator opens «Заявки»
     Then neither page scrolls horizontally
     And both pass the accessibility check
 
-  @EARS-2
+  @EARS-2 @journey @application-queue-journey
   Scenario: The doctor storefront has no application page
     When a visitor opens "/apply" on doctor.school
     Then the doctor storefront not-found page is shown

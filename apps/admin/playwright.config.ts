@@ -103,7 +103,11 @@ const applyNotReadyTestDir = defineBddConfig({
   features:
     "../docs/content/specs/features/033-author-application/033-scenarios.feature",
   featuresRoot: "../docs/content/specs/features",
-  steps: ["e2e/apply-not-ready/steps.ts", "e2e/support/fixtures.ts"],
+  steps: [
+    "e2e/apply-not-ready/steps.ts",
+    "e2e/apply-background/steps.ts",
+    "e2e/support/fixtures.ts",
+  ],
   outputDir: ".features-gen/apply-not-ready",
   tags: "@apply-not-ready-journey",
 });
@@ -119,6 +123,22 @@ const investorJourneysTestDir = defineBddConfig({
   steps: ["e2e/investor-journeys/steps.ts", "e2e/support/fixtures.ts"],
   outputDir: ".features-gen/investor-journeys",
   tags: "@feature:034 and not @proof:api",
+});
+
+// 033 V-9/V-10/V-11/V-13 (#4034): «Подать заявку» on the Academy, the doctor
+// storefront's not-found for `/apply`, and the «Заявки» queue on the Admin in
+// one run. The job names the doctor storefront by E2E_DOCTOR_URL.
+const applicationQueueTestDir = defineBddConfig({
+  features:
+    "../docs/content/specs/features/033-author-application/033-scenarios.feature",
+  featuresRoot: "../docs/content/specs/features",
+  steps: [
+    "e2e/application-queue/steps.ts",
+    "e2e/apply-background/steps.ts",
+    "e2e/support/fixtures.ts",
+  ],
+  outputDir: ".features-gen/application-queue",
+  tags: "@application-queue-journey",
 });
 
 // The 007 journeys on the real Admin; only the tagged originals are generated.
@@ -219,6 +239,11 @@ export default defineConfig({
     {
       name: "investor-journeys",
       testDir: investorJourneysTestDir,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "application-queue",
+      testDir: applicationQueueTestDir,
       use: { ...devices["Desktop Chrome"] },
     },
     {

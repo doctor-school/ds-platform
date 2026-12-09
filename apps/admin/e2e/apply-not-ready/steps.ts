@@ -1,14 +1,8 @@
-import {
-  ADMIN_ORIGIN,
-  bootstrapAdminSession,
-  signInAsAdmin,
-} from "@ds/e2e/admin-events";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 
 import { test, type AdminWorld } from "../support/fixtures";
 import {
-  client,
   newLedger,
   portal,
   removeSeed,
@@ -25,19 +19,10 @@ import {
  * under «Посмотреть проекты →» and follows the link to the catalog. The seed is
  * removed after the scenario.
  *
- * The 033 Background is checked on the same stand: the author-application
- * consent document is published with its edition, and the team notification
- * list (EARS-11: the active accounts holding `platform_admin`) is not empty — a
- * freshly granted administrator signs in to the Admin and its mirrored account
- * is active with an email.
+ * The 033 Background steps are the shared `e2e/apply-background/steps.ts`.
  */
 
 const { Given, When, Then, Before, After } = createBdd(test);
-
-/** The consent document of purpose `author-application-personal-data` (033 EARS-6). */
-const CONSENT_DOCUMENTS: Record<string, string> = {
-  "author-application-personal-data": "consent-author-application",
-};
 
 /** Ahead of every stand project in the operator's order (030 EARS-8). */
 const HEAD_OF_CATALOG = -2_000_000;
@@ -83,43 +68,6 @@ function seeded(world: AdminWorld, name: string): SeededProject {
   if (!known) throw new Error(`The project "${name}" was not seeded`);
   return known;
 }
-
-// ── Background ─────────────────────────────────────────────────────────────
-
-Given(
-  "the personal-data consent of purpose {string} has a current version",
-  async ({ world }, purpose: string) => {
-    const slug = CONSENT_DOCUMENTS[purpose];
-    expect(slug, `no consent document for purpose ${purpose}`).toBeTruthy();
-    const page = await visitor(world);
-    const response = await page.goto(`${portal()}/documents/${slug}`);
-    expect(response?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByText(/редакция/i).first()).toBeVisible();
-  },
-);
-
-Given(
-  "the team notification list is configured",
-  async ({ page }) => {
-    const admin = await bootstrapAdminSession(ADMIN_ORIGIN);
-    await signInAsAdmin(page, admin);
-    const c = client();
-    await c.connect();
-    try {
-      const { rows } = await c.query<{ email: string }>(
-        `SELECT email FROM users
-          WHERE lower(email) = lower($1)
-            AND deactivated_at IS NULL
-            AND record_status = 'active'`,
-        [admin.email],
-      );
-      expect(rows).toHaveLength(1);
-    } finally {
-      await c.end();
-    }
-  },
-);
 
 // ── The scenario ───────────────────────────────────────────────────────────
 

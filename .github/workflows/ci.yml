@@ -1977,7 +1977,19 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run-admin-e2e == 'true'
     runs-on: ubuntu-latest
-    # #3826: measured browser setup + serial tiers exhausted 45m before axe completed.
+    # #4628: one serial job outgrew its 60-minute limit (~56 min on main, the
+    # 60:18 cancel of run 48277603247), so the tiers run as two legs on two
+    # runners, each booting the same stack below; a step's `matrix.leg` test
+    # names the leg that owns it. `flows` = the flows tier + axe sweep;
+    # `journeys` = the spec-owned originals and the Admin / Academy /
+    # doctor-storefront journeys. Both legs report under this job id, so the
+    # `ci` aggregate and the heavy-e2e selector read one `admin-e2e`; the
+    # check-runs are `admin-e2e (<leg>)` (tools/lint/stage-b-lint.ts).
+    # fail-fast off: a red leg must not cancel the other leg's evidence.
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [flows, journeys]
     timeout-minutes: 60
     env:
       DATABASE_URL: postgres://ds:ds@localhost:5432/ds_admin_e2e
@@ -1993,8 +2005,12 @@ jobs:
       S3_ENDPOINT: http://localhost:9090
       S3_REGION: us-east-1
       S3_BUCKET_UPLOADS: ds-admin-e2e
-      S3_ACCESS_KEY: ci-admin-e2e
-      S3_SECRET_KEY: ci-admin-e2e-secret
+      # The safe-export scans (assert-event-authoring-report.ts) refuse any
+      # *ACCESS_KEY / *SECRET value found in a receipt, and a receipt carries
+      # the PR branch name: a word-like key such as `ci-admin-e2e` matched the
+      # branch `chore/4628-ci-admin-e2e-…` (#4628). So no prose fragments here.
+      S3_ACCESS_KEY: s3mock-AK-7f3c91d2e8
+      S3_SECRET_KEY: s3mock-SK-b40e6a1c5f
       S3_FORCE_PATH_STYLE: "true"
       # This job owns only its fixtures, not a global identity reconciliation.
       RECONCILE_SWEEP_INTERVAL_MS: "0"
@@ -2298,6 +2314,7 @@ jobs:
         id: pw-install
         run: pnpm --filter @ds/admin exec playwright install --with-deps chromium
       - name: Admin spec-owned registry originals
+        if: matrix.leg == 'journeys'
         env:
           E2E_REGISTRY_CONTRACTS_DATABASE: ds_admin_e2e
           E2E_REGISTRY_CONTRACTS_LOG: ${{ runner.temp }}/registry-contracts/stand-ops.jsonl
@@ -2307,7 +2324,7 @@ jobs:
           pnpm --filter @ds/admin test:e2e --project registry-contracts --reporter=list,json
           pnpm --filter @ds/e2e exec tsx api-probes/assert-registry-report.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME"
       - name: Upload registry original receipts
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: registry-contracts-originals
@@ -2319,7 +2336,7 @@ jobs:
       # the Academy storefront and names it; in CI that group has no skip path.
       - name: Prepare the owned official-source MinIO for 4035
         id: count-minio
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         run: |
           set -euo pipefail
           build="$RUNNER_TEMP/event-count-4035-minio"
@@ -2540,7 +2557,7 @@ jobs:
           retention-days: 7
 
       - name: Admin flows tier
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'flows' }}
         env:
           E2E_PORTAL_URL: http://localhost:3001
         run: |
@@ -2565,7 +2582,7 @@ jobs:
           done
           pnpm --filter @ds/admin test:flows
       - name: Admin spec-owned taxonomy journeys
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         env:
           E2E_API_URL: http://localhost:3000
           E2E_TAXONOMY_DOCTORS_EVENT_SLUG: seed-044-congress
@@ -2576,10 +2593,10 @@ jobs:
           E2E_CANONICAL_EXPERT_LOG: ${{ runner.temp }}/canonical-expert-stand-ops.jsonl
         run: pnpm --filter @ds/admin test:e2e --project taxonomy --grep 'standalone Expert retains|project roster keeps exactly one curator|Expert-side authoring creates one retained member relationship|retired project Expert relationship returns|retired curator relationship stays retired|@public-read-boundaries|@canonical-expert-reads|@event-kind-public-reads|@event-kind-constraints|@event-classification-lifecycle|@taxonomy-authoring-operations|@event-classification-refusals|@taxonomy-authoring-contracts|@taxonomy-protocol-contracts'
       - name: Admin event list journey
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         run: pnpm --filter @ds/admin test:e2e --project event-list
       - name: Admin spec-owned edit-audit contracts
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         env:
           E2E_EDIT_AUDIT_DATABASE: ds_admin_e2e
           E2E_EDIT_AUDIT_LOG: ${{ runner.temp }}/edit-audit-stand-ops.jsonl
@@ -2590,7 +2607,7 @@ jobs:
           pnpm --filter @ds/admin test:e2e --project audit --reporter=list,json
           pnpm --filter @ds/e2e exec tsx api-probes/assert-report.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME" audit
       - name: Admin spec-owned material authoring originals
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         env:
           E2E_MATERIAL_ADMIN_DATABASE: ds_admin_e2e
           E2E_MATERIAL_ADMIN_LOG: ${{ runner.temp }}/material-authoring-stand-ops.jsonl
@@ -2599,7 +2616,7 @@ jobs:
           pnpm --filter @ds/admin test:e2e --project materials --reporter=list,json
           pnpm --filter @ds/e2e exec tsx api-probes/assert-report.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME" materials
       - name: Upload material authoring original receipts
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: material-authoring-originals
@@ -2612,7 +2629,7 @@ jobs:
       # on the Admin and a visitor reads the Academy home rail and reading page
       # in the same run; the exact-title receipt refuses a skip, retry or flake.
       - name: Admin and Academy material journeys
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         env:
           E2E_PORTAL_URL: http://localhost:3001
           E2E_MATERIAL_ADMIN_DATABASE: ds_admin_e2e
@@ -2640,7 +2657,7 @@ jobs:
           pnpm --filter @ds/admin test:e2e --project material-journeys --reporter=list,json
           pnpm --filter @ds/e2e exec tsx api-probes/assert-report.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME" materialJourneys
       - name: Upload material journey receipts
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: material-journey-originals
@@ -2652,7 +2669,7 @@ jobs:
       # 033 EARS-21 (#4033): «Пока не готовы?» on the Academy «Подать заявку»
       # page leads to the first catalog project and to the catalog.
       - name: Admin and Academy project page journeys
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         env:
           E2E_PORTAL_URL: http://localhost:3001
         run: |
@@ -2679,7 +2696,7 @@ jobs:
       # Academy, the doctor storefront's not-found page for the same address,
       # and the request worked in «Заявки»; mail is read back from the sink.
       - name: Admin, Academy and doctor-storefront investor journeys
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         env:
           E2E_PORTAL_URL: http://localhost:3001
           E2E_DOCTOR_URL: http://localhost:3004
@@ -2715,7 +2732,7 @@ jobs:
       # host, the «Заявки» queue, and the doctor storefront's not-found for
       # `/apply` (EARS-2) — the doctor storefront runs for that one address.
       - name: Admin and Academy application queue journeys
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         env:
           E2E_PORTAL_URL: http://localhost:3001
           E2E_DOCTOR_URL: http://localhost:3004
@@ -2747,7 +2764,7 @@ jobs:
           done
           pnpm --filter @ds/admin test:e2e --project application-queue --reporter=list
       - name: Upload edit-audit original receipts
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: edit-audit-originals
@@ -2757,11 +2774,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Admin axe sweep
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'flows' }}
         run: pnpm --filter @ds/admin test:axe
 
       - name: Recording attachment originals on Academy
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         env:
           E2E_RECORDING_ATTACHMENT_DATABASE: ds_admin_e2e
           E2E_RECORDING_ATTACHMENT_LOG: ${{ runner.temp }}/recording-attachment/stand-ops.jsonl
@@ -2790,7 +2807,7 @@ jobs:
           pnpm --filter @ds/admin test:e2e --project recording-attachment --reporter=list,json
           pnpm --filter @ds/e2e exec tsx api-probes/assert-recording-attachment-report.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME"
       - name: Upload recording attachment receipts
-        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' && matrix.leg == 'journeys' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: recording-attachment-originals
@@ -2812,7 +2829,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: admin-e2e-results
+          name: admin-e2e-results-${{ matrix.leg }}
           path: apps/admin/test-results
           if-no-files-found: ignore
           retention-days: 7

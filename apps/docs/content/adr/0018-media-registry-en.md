@@ -9,7 +9,7 @@ lang: en
 # ADR-0018 — Media registry: one DB inventory of every media file, its storage location, its external copies and its usages
 
 **Date:** 2026-12-08
-**Status:** Proposed
+**Status:** Accepted
 **Related to:** [#4592](https://github.com/doctor-school/ds-platform/issues/4592) (the owner's request, 2026-12-08); the lesson-video tables of [#4574](https://github.com/doctor-school/ds-platform/issues/4574) (PR #4581, migration 0087); the Kinescope folder layout of [#4591](https://github.com/doctor-school/ds-platform/issues/4591) (PR #4597)
 **Inherits:** ADR-0002 §8 (object storage), ADR-0009 (PD lifecycle and erasure), ADR-0013 A1 (one canonical shared core), ADR-0016 (core domain model; document records), ADR-0017 (Kinescope serves, DS storage keeps the masters); feature specs 010 (edit audit), 012 (media contract, `media_cleanup_jobs`), 024 (lesson video, Kinescope folder layout), 043 (old-platform import)
 
@@ -81,7 +81,7 @@ Two checks keep it honest:
 - **Ids are preserved.** A master's `id` becomes its asset's `id`, so the admin's `uploadId` keeps working; a handoff's `id` becomes its copy's `id`, so the title search of ADR-0017 §3 still finds the videos titled with it; a folder row keeps its `id`, so `sent_folder_id` keeps pointing at it.
 - **`step_id` / `part_id` become the upload target of every master** — in flight, failed, abandoned, current or superseded alike. In addition, the master whose Kinescope video is the step's or part's current source (`embed_ref`) gets a usage row.
 - **The backfill creates no cleanup obligations.** It copies state; it releases nothing. Superseded masters stay stored, as they are today; whether unused masters are ever deleted is not decided here.
-- **One path whether or not 0087 has reached production.** Migrations are never edited once merged, so the path is expand → backfill → switch → contract in every environment: (1) a migration adds the registry tables; (2) a data migration copies the 024 rows into them, keyed by the preserved ids; (3) in the same release the 024 module writes only through the registry module; (4) a later release re-runs the backfill and drops the three 024 tables. The re-run merges by state order — `uploading` < `stored` | `abandoned` for a master, `sending` < `processing` < `done` | `error` for a handoff — and a registry row never moves back: a 024 row that old code advanced during the rolling deploy carries its later state, its recorded video id and its applied layout columns over; a registry row the new code already advanced keeps its own. In an environment where 0087 or #4597's migration never ran with data, step 2 copies nothing and the result is the same.
+- **One path whether or not 0087 has reached production.** Migrations are never edited once merged, so the path is expand → backfill → switch → contract in every environment: (1) a migration adds the registry tables; (2) a data migration copies the 024 rows into them, keyed by the preserved ids; (3) in the same release the 024 module writes only through the registry module; (4) a later release re-runs the backfill and drops the three 024 tables. The re-run merges by state order — `uploading` < `stored` | `abandoned` for a master, `sending` < `processing` < `done` | `error` for a handoff — and a registry row never moves back: a 024 row that old code advanced during the rolling deploy carries its later state, its recorded video id and its applied layout columns over; a registry row the new code already advanced keeps its own. In an environment where 0087 or the folder-layout migration of #4591 never ran with data, step 2 copies nothing and the result is the same.
 - Every Kinescope write the folded-in 024 code makes — the handoff worker's and the layout run's — is bound by the write invariant of §9.
 - The audit treatment carries over: the asset row is audited as the master row was; the copy row is excluded as the handoff row was (§5); the folder row keeps the audit treatment #4597 gives it.
 
@@ -116,7 +116,7 @@ Two checks keep it honest:
   - Matching by title prefix (treat a video titled like a handoff id as another DB's) was rejected: after the #4597 layout run a video carries a readable title, not the handoff id, and a hand upload's title is arbitrary.
 - **No collision with the handoff reconciliation.** A video whose title is the id of one of this DB's copy rows is the handoff reconciliation's (ADR-0017 §3: adopt or delete duplicates), never recorded as `external`.
 - **Linking an external asset to a master** is an explicit admin action: the editor uploads the master through DS and picks the `external` asset it belongs to (Kinescope exposes no content hash to match on). The existing copy then belongs to the new stored asset and no second copy is sent. Linking is allowed only for a copy in the environment's own project. A video in another project (for example «My project») is never linked: it reaches a step through a one-off import of its original into DS storage and a fresh send, which makes a new `sent` copy in the environment's own project.
-- **A linked copy is left exactly as found.** It keeps `origin = found`, so the write invariant of §9 applies: the layout run never retitles, moves or describes it and never deletes it, and the step plays it from where it is. This constrains 024 EARS-55 (#4597): its «keep the title and folder of the step's video» holds only for `sent` copies, which #4597 reflects at its rebase.
+- **A linked copy is left exactly as found.** It keeps `origin = found`, so the write invariant of §9 applies: the layout run never retitles, moves or describes it and never deletes it, and the step plays it from where it is. 024 EARS-55 and 024 design §10.6 (#4597) carry this: the layout run keeps the title and folder only of a video DS sent itself.
 
 ### 8. The migration-track import
 
@@ -129,7 +129,7 @@ The old-platform import (043 and the later content imports) writes through the r
 On Kinescope, the registry is bound by three invariants, which every component that writes to Kinescope (the handoff worker, the 024 layout run, the sweep, any later spec) inherits:
 
 - **The write invariant: only copies DS sent, only in the environment's own project.** Every Kinescope write on a video — rename or title, description, move, delete — applies only to a copy with `origin = sent` in the environment's own project. A copy with `origin = found` — in `external` state or linked to a master (§7) — is never written; releasing such an asset only drops its usage. Nothing in another project is ever written, also from production.
-- **Never a folder.** A non-empty Kinescope folder is deleted together with the videos inside it (Context), so an emptiness check followed by a delete races a hand upload and can lose it irreversibly. The registry never deletes a Kinescope folder; an unused folder is renamed or left, as #4597 decides.
+- **Never a folder.** A non-empty Kinescope folder is deleted together with the videos inside it (Context), so an emptiness check followed by a delete races a hand upload and can lose it irreversibly. The registry never deletes a Kinescope folder; a folder DS no longer uses is renamed once with « (не используется)» appended and kept (024 EARS-54).
 - **The only Kinescope deletion in force** is the ADR-0017 §3 duplicate cleanup of a handoff. Releasing a usage does not delete the Kinescope copy in the first slices; when a later spec adds that, it is bound by the two rules above.
 
 ### 10. Delivery in slices
@@ -164,15 +164,15 @@ The contract step of §3 (dropping the 024 tables) is the release after slice 1.
 
 ### Negative / costs
 
-- Every upload path gains a registry call, and the 024 module changes its write path once more after #4581 and #4597.
+- Every upload path gains a registry call, and the 024 module changes its write path once more after #4581 and #4591.
 - Backfilling the existing reference columns needs a HEAD per object (size, ETag) and, in slice 3, the verifier pass for hashes.
 - The verifier reads every directly uploaded video once from storage.
 - Two more technical tables join the audit capture allowlist, each with its stated rationale.
 
 ### Downstream
 
-- **On acceptance, ADR-0017 §7 is rewritten inline** by the PR that flips this ADR to Accepted: production lists, read-only, the workspace projects other than the stage and dev projects; every write stays in the environment's own project. That rewrite rebases on #4597, which edits the same §7 sentence. Tracked on #4592.
-- **Constraint on 024 EARS-55 (#4597):** the layout run keeps the title and folder only of `sent` copies; a linked `found` copy is left as found (§7, §9). #4597 reflects it at its rebase.
+- **ADR-0017 §7 is rewritten inline** by the change that accepted this ADR: production also lists, read-only, the workspace projects other than the stage and dev projects (the sweep of §7 here); every write stays in the environment's own project.
+- **024 EARS-55 carries the write invariant** (#4597): the layout run keeps the title and folder only of a video DS sent itself; a linked `found` copy is left as found (§7, §9; 024 design §10.6).
 - A design spec (registry module API, enum extensions, the reference map, the backfill and contract migrations) and the Issues of §10.
 - `packages/db/src/audit.ts` gains the two allowlist entries; the 024 handoff entry is removed with its table.
 

@@ -1447,6 +1447,45 @@ Then("both pass the accessibility check", async ({ page, world }) => {
   await expectAdminAxeClean(page);
 });
 
+When(
+  /^the expert "([^"]+)" signs in on «Подать заявку» and taps «Отправить заявку» with the form empty$/,
+  async ({ world }, label: string) => {
+    const { page, posts } = await signedInExpert(world, label);
+    await expect(page.getByLabel(/^Тема/)).toHaveValue("");
+    await page.getByRole("button", { name: "Отправить заявку" }).click();
+    await expect(page.getByText("Укажите тему заявки")).toBeVisible();
+    await expect(
+      page.getByText("Отметьте согласие — без него заявку не отправить."),
+    ).toBeVisible();
+    expect(posts).toHaveLength(0);
+  },
+);
+
+When(
+  "the expert fills the form and taps «Отправить заявку»",
+  async ({ world }) => {
+    await sendApplication(world, currentExpert(world));
+  },
+);
+
+When("the administrator opens the application", async ({ page, world }) => {
+  await openDetail(page, application(world).id);
+});
+
+Then(
+  /^(the form with its errors|the confirmation|the application detail) does not scroll horizontally and passes the accessibility check$/,
+  async ({ page, world }, screen: string) => {
+    if (screen === "the application detail") {
+      await expectNoSideScroll(page);
+      await expectAdminAxeClean(page);
+      return;
+    }
+    const expert = currentExpert(world).page;
+    await expectNoSideScroll(expert);
+    await expectStorefrontAxeClean(expert);
+  },
+);
+
 // ── The doctor storefront (EARS-2) ─────────────────────────────────────────
 
 When(

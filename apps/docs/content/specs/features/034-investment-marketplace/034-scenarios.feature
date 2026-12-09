@@ -124,6 +124,6 @@ Feature: 034 — Investors, slice 1: the «Как это работает» page
   @EARS-13 @journey
   Scenario: The page works on a phone
     Given the viewport is 390 px wide
-    When a visitor opens "/investors", submits the empty form and then sends a valid request
-    Then the page, the form with its errors and the confirmation have no horizontal page scroll
+    When a visitor opens "/investors", submits the empty form, meets a server failure and then sends a valid request
+    Then the page, the form with its errors, the failure and the confirmation have no horizontal page scroll
     And each of them passes the playwright-axe gate

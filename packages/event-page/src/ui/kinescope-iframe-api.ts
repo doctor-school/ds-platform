@@ -10,8 +10,10 @@ import type { ProviderMedia } from "@ds/room/player-signals";
  * `<iframe>` and resolves to a control object with typed events
  * (docs.kinescope.com «Create a player», «Controlling the player»).
  *
- * Only what the player abstraction reads is typed here: `Loaded` (the
- * handshake), `TimeUpdate { currentTime, percent }` (the clock),
+ * Only what the player abstraction reads is typed here: `create` resolving is
+ * the handshake (the player inside the frame connected to the page), then
+ * `Loaded` (the media is up — the moment a saved position can be sought),
+ * `TimeUpdate { currentTime, percent }` (the clock),
  * `DurationChange { duration }` (the media length), `Ended`, `Error { error }`.
  * There is no reload method, so a retry destroys the player and creates a new one.
  */
@@ -100,7 +102,7 @@ function seconds(value: unknown): number | null {
 }
 
 export interface KinescopeListeners {
-  /** `Loaded` — the player is up and talking (the watchdog's delivery proof). */
+  /** `Loaded` — the media is up (under DRM, after the licence round trip). */
   onLoaded: () => void;
   /** `TimeUpdate.currentTime`, in seconds. */
   onClock: (positionSec: number) => void;

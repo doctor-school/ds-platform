@@ -48,6 +48,17 @@ import {
  *     streaming (#4180: RuTube `player:ready` at ~4 s, `load` at 12.5 s);
  *   • the frame's `load` — the only proof a silent provider (cdnvideo, a YouTube
  *     src without its player API) can give.
+ * Kinescope, built through its IFrame API (024 EARS-52), proves the same thing
+ * by the API's handshake: `create` resolves once the player inside the frame has
+ * connected to the page — the frame answered. Its `Loaded` is NOT the proof:
+ * under strict DRM it comes only after the manifests, EME and the licence round
+ * trip, seconds later than the frame answering. Every player event follows the
+ * handshake (the events are bound on the player `create` resolves to), so none
+ * is earlier; the frame's own `load` is not bound — the API swaps the frame
+ * through `about:blank` on its own reload, so a `load` there proves nothing. The
+ * arm's failure inputs are a player `Error` and a rejected `create` (the API's
+ * own handshake timeout or a script that cannot load), and its watchdog runs on
+ * {@link KINESCOPE_PLAYER_LOAD_TIMEOUT_MS}.
  * A provider `error` signal is deliberately NOT a failure input here: the
  * provider renders its own message inside the frame, and the boundary's inputs
  * stay the two it was specified with.
@@ -76,6 +87,21 @@ import {
  * unexplained failure to the doctor.
  */
 export const RECORDING_PLAYER_LOAD_TIMEOUT_MS = 12_000;
+
+/**
+ * The Kinescope arm's watchdog: how long a mounted Kinescope player may go
+ * without its IFrame API handshake before the boundary calls it failed. Its own
+ * budget, not {@link RECORDING_PLAYER_LOAD_TIMEOUT_MS}, because the handshake
+ * waits for the provider's player page to boot inside the frame — its page
+ * chunks, then the player core — and that alone was measured past 12 s on the
+ * stage main slot (#4631: the page chunks of a published video still arriving
+ * at 10.4–11.0 s after `create`, the player core taking another 1.7–1.9 s on the
+ * healthy runs, the API script 1.5 s before `create`). The value is the IFrame
+ * API's own handshake budget: one 15 s attempt, then one frame reload within 30 s
+ * overall before `create` rejects; a shorter watchdog would tear the frame down
+ * while that provider reload is still in flight.
+ */
+export const KINESCOPE_PLAYER_LOAD_TIMEOUT_MS = 30_000;
 
 export interface RecordingPlayerProps {
   /**
@@ -159,21 +185,22 @@ export function RecordingPlayer({
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   // Cleared by the provider's own ready / buffering / playing signal from this
-  // frame (origin- and window-checked), or by `load` for a provider that posts
-  // nothing — either way the frame answered, so the "nothing ever arrived"
-  // watchdog has nothing left to watch.
+  // frame (origin- and window-checked), by `load` for a provider that posts
+  // nothing, or by the Kinescope IFrame API handshake — either way the frame
+  // answered, so the "nothing ever arrived" watchdog has nothing left to watch.
   const [watching, setWatching] = useState(true);
+  const budget =
+    provider === "kinescope"
+      ? KINESCOPE_PLAYER_LOAD_TIMEOUT_MS
+      : RECORDING_PLAYER_LOAD_TIMEOUT_MS;
 
   useEffect(() => {
     if (!watching || failed) return;
-    const timer = setTimeout(
-      () => setFailed(true),
-      RECORDING_PLAYER_LOAD_TIMEOUT_MS,
-    );
+    const timer = setTimeout(() => setFailed(true), budget);
     // Cleared on every state change AND on unmount — no timer outlives the frame
     // it was armed for (the orphan-timer rule).
     return () => clearTimeout(timer);
-  }, [watching, failed, attempt]);
+  }, [watching, failed, attempt, budget]);
 
   const retry = useCallback(() => {
     setFailed(false);
@@ -234,14 +261,15 @@ export function RecordingPlayer({
     };
   }, [listening, provider]);
 
-  const markLoaded = useCallback(() => setWatching(false), []);
+  const markAnswered = useCallback(() => setWatching(false), []);
   const markFailed = useCallback(() => setFailed(true), []);
   const shape = `relative -mx-4 ${aspect === "portrait" ? "aspect-9/16" : "aspect-video"} bg-header layout:mx-0 layout:border-2 layout:border-border layout:shadow-lg`;
 
   // 024 EARS-52 — Kinescope is built through its IFrame API, never from a
-  // composed src: `Loaded` clears the watchdog, `Error` (or a script that
-  // never loads) is the same failed state, and a retry re-creates the player
-  // (the `attempt` key unmounts — and so destroys — the failed one).
+  // composed src: the API handshake (`create` resolving) clears the watchdog,
+  // `Error` or a rejected `create` (a script that never loads included) is the
+  // same failed state, and a retry re-creates the player (the `attempt` key
+  // unmounts — and so destroys — the failed one).
   if (provider === "kinescope" && embedRef && !failed) {
     return (
       <div data-testid="recording-player" className={shape}>
@@ -253,7 +281,7 @@ export function RecordingPlayer({
           drmAuthToken={drmAuthToken}
           autoplay={autoplay}
           startSec={startSec ?? 0}
-          onLoaded={markLoaded}
+          onAnswered={markAnswered}
           onFailed={markFailed}
           clockRef={clockRef}
           mediaRef={mediaRef}
@@ -321,7 +349,8 @@ export function RecordingPlayer({
  * factory into a host element of its own (the factory replaces that element
  * with its `<iframe>`, so it is created here, outside React's tree), and
  * destroyed on unmount — a retry or leaving the step. A player the factory
- * resolves after its frame is already gone is destroyed at once. The inputs
+ * resolves after its frame is already gone is destroyed at once. `create`
+ * resolving is the handshake that tells the boundary the frame answered. The inputs
  * are read once, at creation: a later re-read (a fresh token) does not restart
  * a playing video.
  */
@@ -333,7 +362,8 @@ function KinescopeFrame(props: {
   drmAuthToken: string | null;
   autoplay: boolean;
   startSec: number;
-  onLoaded: () => void;
+  /** The IFrame API handshake — the player in the frame connected (`create` resolved). */
+  onAnswered: () => void;
   onFailed: () => void;
   clockRef: { readonly current: ((positionSec: number) => void) | undefined };
   mediaRef: { readonly current: ((media: ProviderMedia) => void) | undefined };
@@ -344,7 +374,7 @@ function KinescopeFrame(props: {
   useEffect(() => {
     const wrapper = hostRef.current;
     if (!wrapper) return;
-    const { videoId, title, drmAuthToken, autoplay, startSec, onLoaded, onFailed, clockRef, mediaRef } =
+    const { videoId, title, drmAuthToken, autoplay, startSec, onAnswered, onFailed, clockRef, mediaRef } =
       inputs.current;
     const target = document.createElement("div");
     target.id = elementId;
@@ -372,9 +402,9 @@ function KinescopeFrame(props: {
           return;
         }
         player = created;
+        onAnswered();
         listenToKinescope(created, {
           onLoaded: () => {
-            onLoaded();
             // EARS-40 — a series branch resumes at its saved second.
             if (startSec > 0) void created.seekTo(Math.floor(startSec));
           },

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  KINESCOPE_PLAYER_LOAD_TIMEOUT_MS,
   RecordingPlayer,
   RECORDING_PLAYER_LOAD_TIMEOUT_MS,
   type RecordingPlayerProps,
@@ -248,6 +249,111 @@ describe("024 EARS-10 — the recording player reports the provider clock", () =
       "src",
       "https://www.youtube.com/embed/dQw4w9WgXcQ",
     );
+  });
+});
+
+// #4631 — the Kinescope arm of the failure boundary. Under strict DRM `Loaded`
+// arrives only after the page chunks, the player core, the manifests, EME and the
+// licence round trip (a healthy start measured 11.5 s), so the boundary watches
+// for the frame ANSWERING — the IFrame API handshake, `create` resolving — and a
+// slow first handshake (the player page's own chunks still loading at 11 s) gets
+// the arm's own measured budget.
+describe("014 EARS-7 / 024 EARS-52 — the Kinescope arm of the failure boundary", () => {
+  type Deferred = { resolve: (player: unknown) => void; reject: (error: Error) => void };
+  let pending: Deferred[] = [];
+  let emitters: Map<string, () => void>[] = [];
+
+  function installKinescope() {
+    pending = [];
+    emitters = [];
+    const create = vi.fn(
+      () =>
+        new Promise((resolve, reject) => {
+          pending.push({ resolve, reject });
+        }),
+    );
+    (window as unknown as { Kinescope: unknown }).Kinescope = { IframePlayer: { create } };
+    return create;
+  }
+
+  function answer(index = 0) {
+    const handlers = new Map<string, () => void>();
+    emitters[index] = handlers;
+    return act(async () => {
+      pending[index]!.resolve({
+        Events: { Loaded: "loaded", TimeUpdate: "t", DurationChange: "d", Ended: "e", Error: "x" },
+        on: (type: string, handler: () => void) => void handlers.set(type, handler),
+        seekTo: vi.fn(async () => undefined),
+        destroy: vi.fn(async () => undefined),
+      });
+    });
+  }
+
+  const renderKinescope = () =>
+    renderPlayer({ provider: "kinescope", embedRef: "5f3b8c2e-9a41-4d7e-8b20-6c1d2e3f4a5b", drmAuthToken: "t" });
+  const kinescope = () => screen.queryByTestId("recording-player-kinescope");
+
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (window as unknown as { Kinescope?: unknown }).Kinescope;
+  });
+
+  it("014 EARS-7.17: a Kinescope frame that answered (`create` resolved) is never torn down while its DRM start is still on the way to `Loaded`", async () => {
+    const create = installKinescope();
+    renderKinescope();
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+    await answer();
+
+    act(() => void vi.advanceTimersByTime(KINESCOPE_PLAYER_LOAD_TIMEOUT_MS * 2));
+
+    expect(kinescope()).not.toBeNull();
+    expect(message()).toBeNull();
+    // `Loaded` long after every budget still finds the player in place.
+    act(() => emitters[0]!.get("loaded")!());
+    expect(message()).toBeNull();
+  });
+
+  it("014 EARS-7.18: a slow first handshake past the shared 12 s budget is not called failed — the Kinescope arm waits its own measured budget", async () => {
+    const create = installKinescope();
+    renderKinescope();
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+
+    act(() => void vi.advanceTimersByTime(RECORDING_PLAYER_LOAD_TIMEOUT_MS + 2_000));
+    expect(kinescope()).not.toBeNull();
+    expect(message()).toBeNull();
+
+    await answer();
+    act(() => void vi.advanceTimersByTime(KINESCOPE_PLAYER_LOAD_TIMEOUT_MS));
+    expect(kinescope()).not.toBeNull();
+    expect(message()).toBeNull();
+  });
+
+  it("014 EARS-7.19: a Kinescope frame that never answers still fails on the watchdog — at the arm's own budget", async () => {
+    const create = installKinescope();
+    renderKinescope();
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+
+    act(() => void vi.advanceTimersByTime(KINESCOPE_PLAYER_LOAD_TIMEOUT_MS));
+
+    expect(kinescope()).toBeNull();
+    expect(screen.getByText(COPY.unavailableTitle)).toBeVisible();
+  });
+
+  it("014 EARS-7.20: a Kinescope `Error` after the handshake and a rejected `create` stay failure inputs", async () => {
+    const create = installKinescope();
+    renderKinescope();
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+    await answer();
+    act(() => emitters[0]!.get("x")!());
+    expect(kinescope()).toBeNull();
+    expect(screen.getByText(COPY.unavailableTitle)).toBeVisible();
+
+    fireEvent.click(screen.getByTestId("recording-player-retry"));
+    await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    await act(async () => pending[1]!.reject(new Error("Player create timeout")));
+    expect(kinescope()).toBeNull();
+    expect(screen.getByText(COPY.unavailableTitle)).toBeVisible();
   });
 });
 

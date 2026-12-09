@@ -55,6 +55,7 @@ function parseVkTriple(
  *   false «Похоже, трансляция не загружается» advisory over playing video (#1314).
  * - `cdnvideo` — the embedRef IS the whole provisioned Aloha-player URL
  *   (host-allowlisted at the 007 SSOT boundary), embedded verbatim (#1134).
+ * - `kinescope` — none (see the entry).
  */
 const EMBED_SRC: Record<StreamProvider, (embedRef: string) => string> = {
   rutube: (id) => `https://rutube.ru/play/embed/${encodeURIComponent(id)}`,
@@ -67,6 +68,11 @@ const EMBED_SRC: Record<StreamProvider, (embedRef: string) => string> = {
     return `${t.hash ? `${base}&hash=${t.hash}` : base}&js_api=1`;
   },
   cdnvideo: (url) => url,
+  // `kinescope` (024 EARS-52) is never a URL: the player is built through the
+  // Kinescope IFrame API with the step read's viewer token
+  // (`@ds/event-page/recording-player`), so there is no src to compose here and
+  // the live room, which never carries it, resolves it as unavailable.
+  kinescope: () => "",
 };
 
 /**

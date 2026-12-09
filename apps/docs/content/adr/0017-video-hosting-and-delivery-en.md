@@ -67,8 +67,8 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 ### 6. Site and app players
 
 - **Site:** the Kinescope IFrame API player. Its `TimeUpdate` event gives position and percent, and the media length comes from the player, as 024 requires for `viewed.video.percent`. The player is mounted through the shared player abstraction of 006, not as a host-specific embed.
-- **App:** `@kinescope/react-native-kinescope-video`, or the video's HLS manifest (`hls_link`) in `react-native-video` (ADR-0005). The DRM check covers both (OI-1, resolved), so the choice between them is technical and belongs to the mobile track.
-- **Offline video in the app** (ADR-0005, v1 SHOULD) is not promised for DRM-protected lessons until Kinescope confirms the plan and the behaviour of persistent licences (OI-2). Until then the app streams lessons.
+- **App:** `@kinescope/react-native-kinescope-video`, or the video's HLS manifest (`hls_link`) in `react-native-video` (ADR-0005). Both take the video id or the HLS link plus the `drmAuthToken` the step read issues; the play manifest `master.m3u8` is served only with a valid `sign` (otherwise `403` / `410`), and the DRM check asks the platform's `drm-auth` route for either (OI-1). The app's sign-in plus that route is the whole mechanism, so the choice between the two players is technical and belongs to the mobile track.
+- **Offline video in the app** (ADR-0005, v1 SHOULD) is offered by Kinescope's native SDKs, not by a browser (OI-2): on Android (Kotlin, Flutter) a background download of one quality with an offline Widevine licence; on iOS (Swift) a `.movpkg` download with a persistable FairPlay key, on a real device and with commercial DRM only; no extra fee on the «Супер» plan. React Native is not among those SDKs, so offline video in the Expo app depends on a native bridge or a confirmed React Native package; that is decided when the app's video work starts. Until then the app streams lessons.
 
 ### 7. Egress, ingress and secrets
 
@@ -106,13 +106,13 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 
 - **Spec delta for 006 / 024** (#4565, step 2): the `kinescope` provider value, the admin upload and handoff states, the webhook and the DRM endpoints, the site player through the 006 abstraction.
 - **ADR-0011 §2.2** gains channel #13 in this change.
-- **ADR-0005** offline video for DRM-protected lessons waits on OI-2.
+- **ADR-0005** offline video for DRM-protected lessons rests on Kinescope's native SDKs (OI-2); the React Native route is decided when the app's video work starts.
 
-## Open items (asked of Kinescope support, 2026-12-08; none blocks the site)
+## Open items (answered by Kinescope support, 2026-12-08)
 
-- **OI-1 — resolved, 2026-12-08** (Kinescope support via the owner, 2026-12-08). The DRM authorisation check also covers the HLS manifest (`master.m3u8`, meant for custom and mobile players) and the mobile SDK: Kinescope asks the platform, `200` allows and `403` refuses. Either app player of §6 is covered.
-- **OI-2.** DRM offline in the app: DRM comes with the «Супер» plan and covers every file of a project, but support gave no answer on offline playback (persistent licences, playback without internet). Offline video in the app stays unpromised.
-- **OI-3.** How long do the signed download links of originals live? Support had no information. This matters only for a migration that would read the originals from Kinescope rather than from DS storage, which §2 makes unnecessary, so it blocks nothing.
+- **OI-1 — resolved, 2026-12-08** (Kinescope support via the owner). The DRM authorisation check covers the HLS manifest and the mobile SDKs: the play manifest `master.m3u8` is served only with a valid `sign` (otherwise `403` / `410`); the mobile SDKs take the video id or the HLS link plus the `drmAuthToken`; Kinescope asks the platform, `200` allows and `403` refuses. The app's sign-in plus the platform's `drm-auth` route is the mechanism for both app players of §6.
+- **OI-2 — resolved, 2026-12-08** (Kinescope support via the owner). Offline DRM playback comes from the native SDKs: Android (Kotlin, Flutter) downloads one quality in the background with an offline Widevine licence; iOS (Swift) downloads a `.movpkg` with a persistable FairPlay key, on a real device and with commercial DRM only. There is no offline playback in a browser, and the «Супер» plan charges nothing extra for it. Open: React Native is not covered, so offline video in the Expo app depends on a native bridge or a confirmed React Native package — decided when the app's video work starts (§6).
+- **OI-3 — resolved, 2026-12-08** (Kinescope support via the owner). The download links of originals are presigned S3 URLs that live 60 minutes and can be requested again. It changes nothing here: the masters live in DS storage (§2), so no migration reads originals from Kinescope.
 
 ## Cross-references
 

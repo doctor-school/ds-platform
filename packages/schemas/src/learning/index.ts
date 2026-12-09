@@ -2,3 +2,4 @@
 export * from "./settings.js";
 export * from "./structure.js";
 export * from "./doctor.js";
+export * from "./video.js";

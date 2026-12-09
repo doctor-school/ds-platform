@@ -36,6 +36,7 @@ import {
   refusedFieldLines,
 } from "./refusals";
 import { SeriesStepEditor } from "./series-editor";
+import { VideoUploadField } from "./video-upload";
 import {
   AddStepForm,
   QuestionImageForm,
@@ -354,6 +355,7 @@ export function LessonCompositionScreen({
                   transport.updateStep(step.id, { payload }, step.version),
                 )
               }
+              onReload={load}
               onPartSource={(partId, body) =>
                 void write(() =>
                   transport.setSeriesPartSource(
@@ -455,6 +457,7 @@ function StepRow({
   transport,
   onSeriesSave,
   onPartSource,
+  onReload,
 }: {
   lessonNo: number;
   stepCount: number;
@@ -463,6 +466,8 @@ function StepRow({
   transport: LearningAdminTransport;
   onSeriesSave: Parameters<typeof SeriesStepEditor>[0]["onSave"];
   onPartSource: Parameters<typeof SeriesStepEditor>[0]["onPartSource"];
+  /** Re-read the lesson (a video upload's state, EARS-46). */
+  onReload: () => Promise<void>;
   questionErrors: QuestionErrors;
   onQuestionsShift: () => void;
   /** Resolves `true` once the write is saved (the editor then closes). */
@@ -608,6 +613,7 @@ function StepRow({
                 watchedPercent={watchedPercent}
                 onSave={onSeriesSave}
                 onPartSource={onPartSource}
+                onReload={onReload}
               />
             ) : null}
             {step.source ? (
@@ -617,6 +623,17 @@ function StepRow({
                   step.source.embedRef,
                 )}
               </p>
+            ) : null}
+            {step.type === "video" ? (
+              <VideoUploadField
+                id={`step-${step.id}`}
+                stepId={step.id}
+                upload={step.videoUpload}
+                editable={editable}
+                busy={busy}
+                port={transport}
+                onChanged={onReload}
+              />
             ) : null}
             {step.media ? (
               <p className="text-sm text-muted-foreground">

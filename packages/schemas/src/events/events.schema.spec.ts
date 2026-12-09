@@ -24,6 +24,7 @@ import {
   mskYearRange,
   PUBLIC_EVENT_STATES,
   STREAM_PROVIDERS,
+  TYPED_STREAM_PROVIDERS,
   TransitionEventRequestSchema,
   UpdateEventRequestSchema,
   validTransitions,
@@ -48,6 +49,7 @@ const VALID_EMBED_REFS: Record<(typeof STREAM_PROVIDERS)[number], string> = {
   vk: "-9944999_456239622_5ee41bc00ebc765a",
   cdnvideo:
     "https://playercdn.cdnvideo.ru/aloha/players/auto_player1.html?clid=kcta544ubo&plid=c263cdf6-253e-400b-a008-d1775d3ee190",
+  kinescope: "5b2f8a3c-1d4e-4f60-9a7b-8c9d0e1f2a3b",
 };
 describe("007 events schema", () => {
   it("EARS-22: admin event search is a strict paged server contract", () => {
@@ -621,7 +623,7 @@ describe("007 events schema", () => {
   });
 
   describe("ConfigureStreamRequestSchema (EARS-3 — explicit closed provider enum)", () => {
-    it("EARS-3: the closed provider set is exactly rutube | youtube | vk | cdnvideo (no additive drift)", () => {
+    it("EARS-3: the closed provider set is exactly rutube | youtube | vk | cdnvideo | kinescope (no additive drift)", () => {
       // Locks the enum — extending it is a deliberate additive migration
       // (rutube/youtube wave 1, owner decision 2026-07-06; vk/cdnvideo #1134),
       // never a silent widening. The DB `stream_provider` enum + the admin
@@ -631,11 +633,28 @@ describe("007 events schema", () => {
         "youtube",
         "vk",
         "cdnvideo",
+        "kinescope",
+      ]);
+      // 024 EARS-44: `kinescope` is written only by a done handoff, never typed.
+      expect([...TYPED_STREAM_PROVIDERS]).toEqual([
+        "rutube",
+        "youtube",
+        "vk",
+        "cdnvideo",
       ]);
     });
 
+    it("EARS-3: refuses a typed kinescope source on provider (024 EARS-44: only a done handoff writes one)", () => {
+      const result = ConfigureStreamRequestSchema.safeParse({
+        provider: "kinescope",
+        embedRef: "5b2f8a3c-1d4e-4f60-9a7b-8c9d0e1f2a3b",
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.path).toEqual(["provider"]);
+    });
+
     it("EARS-3: accepts each provider from the closed enum + a realistic provider-scoped id", () => {
-      for (const provider of STREAM_PROVIDERS) {
+      for (const provider of TYPED_STREAM_PROVIDERS) {
         const embedRef = VALID_EMBED_REFS[provider];
         const parsed = ConfigureStreamRequestSchema.parse({
           provider,
@@ -680,7 +699,7 @@ describe("007 events schema", () => {
       // The per-provider shape refuses it with a structured `custom` issue on the
       // `embedRef` path carrying `params.shape = <provider>`, which the admin
       // resolver renders as the provider-specific RU message.
-      for (const provider of STREAM_PROVIDERS) {
+      for (const provider of TYPED_STREAM_PROVIDERS) {
         const result = ConfigureStreamRequestSchema.safeParse({
           provider,
           embedRef: "ччсапп",

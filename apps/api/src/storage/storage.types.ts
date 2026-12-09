@@ -142,6 +142,44 @@ export interface ObjectStorage {
    * request (the readiness monitor's probe timeout).
    */
   probe(signal?: AbortSignal): Promise<StorageProbeResult>;
+  /**
+   * 024 EARS-45 — start a multipart upload the browser fills through
+   * presigned part URLs ({@link presignUploadPart}); answers the storage's
+   * upload id, which never leaves the API.
+   */
+  createMultipartUpload(key: string, contentType: string): Promise<string>;
+  /** A presigned `PUT` URL of one part, valid for `expiresInSec`. */
+  presignUploadPart(
+    key: string,
+    uploadId: string,
+    partNumber: number,
+    expiresInSec: number,
+  ): Promise<string>;
+  /** Complete a multipart upload from the parts' ETags; rejects with {@link ObjectStorageError}. */
+  completeMultipartUpload(
+    key: string,
+    uploadId: string,
+    parts: readonly CompletedPart[],
+  ): Promise<void>;
+  /** Abort a multipart upload; an already finished or absent upload is not an error. */
+  abortMultipartUpload(key: string, uploadId: string): Promise<void>;
+  /**
+   * The stored object's size and storage ETag (`null` only on a not-found
+   * answer). A multipart ETag identifies the object, it is not a content hash
+   * (024-design §10.2 «ETag»).
+   */
+  head(key: string): Promise<ObjectHead | null>;
+}
+
+/** One uploaded part of a multipart upload, as the browser read it from the part `PUT`. */
+export interface CompletedPart {
+  partNumber: number;
+  etag: string;
+}
+
+export interface ObjectHead {
+  sizeBytes: number;
+  etag: string;
 }
 
 /** Nest DI token for the {@link ObjectStorage} port. */

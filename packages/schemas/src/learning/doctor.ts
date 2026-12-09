@@ -327,8 +327,12 @@ export const LearningSeriesPartReadSchema = z.strictObject({
   /** The clamped position, capped at `durationSec`. */
   positionSec: z.number().int().min(0),
   watchedPercent: z.number().int().min(0).max(100),
+  /** EARS-50 — the viewer token of a `kinescope` part; null for any other provider. */
+  drmAuthToken: z.string().nullable(),
 });
-export type LearningSeriesPartRead = z.infer<typeof LearningSeriesPartReadSchema>;
+export type LearningSeriesPartRead = z.infer<
+  typeof LearningSeriesPartReadSchema
+>;
 
 /**
  * EARS-43 — a series option: its branch part, the approach and its expert as
@@ -336,8 +340,8 @@ export type LearningSeriesPartRead = z.infer<typeof LearningSeriesPartReadSchema
  * removed expert; `photo` is a short-lived signed URL of the registry's photo
  * slot with the name as its alt text, or null (the client renders initials).
  */
-export const LearningSeriesOptionReadSchema = LearningSeriesPartReadSchema.extend(
-  {
+export const LearningSeriesOptionReadSchema =
+  LearningSeriesPartReadSchema.extend({
     approach: z.string(),
     /** Whether the doctor holds a `branch-chosen` fact on this branch. */
     chosen: z.boolean(),
@@ -346,8 +350,7 @@ export const LearningSeriesOptionReadSchema = LearningSeriesPartReadSchema.exten
       name: z.string().nullable(),
       photo: z.strictObject({ url: z.string(), alt: z.string() }).nullable(),
     }),
-  },
-);
+  });
 export type LearningSeriesOptionRead = z.infer<
   typeof LearningSeriesOptionReadSchema
 >;
@@ -362,6 +365,8 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
     /** «Просмотрено 35 %» — the watched share, whole percent, capped at 100. */
     watchedPercent: z.number().int().min(0).max(100),
     positionSec: z.number().int().min(0),
+    /** EARS-50 — the viewer token of a `kinescope` source; null for any other provider. */
+    drmAuthToken: z.string().nullable(),
   }),
   z.strictObject({
     type: z.literal("download"),

@@ -516,6 +516,7 @@ function VideoBody({
           retryLabel={C.videoUnavailable.retry}
           onClock={onClock}
           onMedia={onMedia}
+          drmAuthToken={body.drmAuthToken}
           // EARS-16 — the tap that mounted the player is the doctor's intent to
           // watch: it starts playing, no second tap on the provider's button.
           autoplay

@@ -19,6 +19,8 @@ import {
   LearningSchoolReadSchema,
   LearningScopeRulesSchema,
   LearningStepAdminSchema,
+  LearningVideoUploadSchema,
+  StartLearningVideoUploadResponseSchema,
   LearningStepReadSchema,
   RecordLearningFactResponseSchema,
 } from "@ds/schemas";
@@ -72,6 +74,12 @@ export class LearningModuleAdminDto extends createZodDto(
 ) {}
 export class LearningLessonAdminDto extends createZodDto(
   LearningLessonAdminSchema,
+) {}
+export class LearningVideoUploadDto extends createZodDto(
+  LearningVideoUploadSchema,
+) {}
+export class StartLearningVideoUploadResponseDto extends createZodDto(
+  StartLearningVideoUploadResponseSchema,
 ) {}
 export class LearningStepAdminDto extends createZodDto(
   LearningStepAdminSchema,

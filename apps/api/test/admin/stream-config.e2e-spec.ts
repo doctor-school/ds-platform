@@ -11,6 +11,7 @@ import {
   type EventLifecycleState,
   type StreamConfig,
   STREAM_PROVIDERS,
+  TYPED_STREAM_PROVIDERS,
 } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
@@ -140,6 +141,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         vk: "-9944999_456239622_5ee41bc00ebc765a",
         cdnvideo:
           "https://playercdn.cdnvideo.ru/aloha/players/auto_player1.html?clid=kcta544ubo&plid=c263cdf6-253e-400b-a008-d1775d3ee190",
+        kinescope: "5b2f8a3c-1d4e-4f60-9a7b-8c9d0e1f2a3b",
       };
 
     /** Create a fresh draft event through the EARS-1 create endpoint; return its id + slug. */
@@ -237,7 +239,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     it("EARS-3: records a config for each provider in the closed enum, and the persisted row is exactly what the 006 room consumes", async () => {
       const cookie = await session(uniqueEmail("admin"), "platform_admin");
 
-      for (const provider of STREAM_PROVIDERS) {
+      for (const provider of TYPED_STREAM_PROVIDERS) {
         const { id } = await createDraft(cookie);
         const embedRef = VALID_EMBED_REFS[provider];
 
@@ -277,7 +279,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       // The owner's Stage-B repro: a keyboard-mash token previously persisted
       // with a success banner. The per-provider `EMBED_REF_SHAPES` SSOT now
       // refuses it at the DTO boundary for every provider in the enum.
-      for (const provider of STREAM_PROVIDERS) {
+      for (const provider of TYPED_STREAM_PROVIDERS) {
         const res = await configureStream(cookie, id, {
           provider,
           embedRef: "ччсапп",

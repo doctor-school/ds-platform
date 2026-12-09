@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { STREAM_PROVIDERS, type LearningStepAdmin } from "@ds/schemas";
 
 import { LessonCompositionScreen } from "./lesson-composition";
-import { AID, fakeTransport, lesson, refusal, step } from "./__tests__/fixtures";
+import { AID, fakeTransport, lesson, refusal, step, videoUploadRead } from "./__tests__/fixtures";
 
 // 024 EARS-42 (#4517) — the `interactive-series` editor on the lesson
 // composition screen: the intro's source, the choice heading and prompt, two to
@@ -331,5 +331,40 @@ describe("024 series editor (EARS-42)", () => {
     expect(
       within(root).getByText("Предпросмотр появится, когда у вступления и у каждой ветки будет видео."),
     ).toBeInTheDocument();
+  });
+});
+
+describe("024 series editor — a part's video upload (EARS-45, EARS-46)", () => {
+  it("EARS-46: every part shows its own latest upload, and a part's upload starts for that part", async () => {
+    const t = mount({
+      lesson: vi.fn(async () =>
+        lesson({
+          steps: [
+            seriesStep(["a", "b"], {
+              partVideoUploads: { [PART.a]: videoUploadRead({ state: "processing" }) },
+            }),
+          ],
+        }),
+      ),
+    });
+    await editor();
+    const a = screen.getByTestId(`step-${AID.s1}-series-${PART.a}-video`);
+    expect(within(a).getByTestId(`step-${AID.s1}-series-${PART.a}-video-state`)).toHaveTextContent(
+      "Kinescope обрабатывает видео",
+    );
+    const intro = screen.getByTestId(`step-${AID.s1}-series-${PART.intro}-video`);
+    expect(within(intro).getByText("Видео ещё не загружали.")).toBeInTheDocument();
+    fireEvent.change(within(intro).getByLabelText("Видеофайл"), {
+      target: { files: [new File(["0123456789"], "intro.mp4", { type: "video/mp4" })] },
+    });
+    fireEvent.click(within(intro).getByRole("button", { name: "Загрузить видео" }));
+    await waitFor(() =>
+      expect(t.startVideoUpload).toHaveBeenCalledWith(AID.s1, {
+        partId: PART.intro,
+        fileName: "intro.mp4",
+        contentType: "video/mp4",
+        sizeBytes: 10,
+      }),
+    );
   });
 });

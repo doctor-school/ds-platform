@@ -327,6 +327,9 @@ export const streamProvider = pgEnum("stream_provider", [
   "youtube",
   "vk",
   "cdnvideo",
+  // 024 EARS-44 (ADR-0017): a lesson video's Kinescope id, written only by a
+  // done handoff — never a typed source.
+  "kinescope",
 ]);
 
 /**

@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { Button, Input, Label, NativeSelect } from "@ds/design-system";
 import {
-  STREAM_PROVIDERS,
   STREAM_PROVIDERS_WITH_CLOCK,
+  TYPED_STREAM_PROVIDERS,
   type StreamProvider,
+  type TypedStreamProvider,
 } from "@ds/schemas";
 
 import { ADMIN_COPY as C } from "./admin-copy";
@@ -29,18 +30,22 @@ export function ProviderSourceForm({
   providerLabels: Record<StreamProvider, string>;
   /** EARS-35 — a series part's media length, in seconds. */
   withDuration?: boolean;
-  onSave: (body: { provider: StreamProvider; embedRef: string; durationSec?: number }) => void;
+  onSave: (body: { provider: TypedStreamProvider; embedRef: string; durationSec?: number }) => void;
 }) {
   // EARS-10 — a step video is credited from the player's own clock; a
   // provider whose embed reports none (cdnvideo, #4055) is not offered.
-  const offered = STREAM_PROVIDERS_WITH_CLOCK;
-  const silent = STREAM_PROVIDERS.filter((p) => !offered.includes(p));
-  const [provider, setProvider] = useState<StreamProvider>(
-    initial?.provider && offered.includes(initial.provider)
-      ? initial.provider
-      : offered[0]!,
+  // EARS-44 — `kinescope` is never typed: it is written only by a finished
+  // upload handoff, so the form offers the typed providers alone.
+  const offered = TYPED_STREAM_PROVIDERS.filter((p) =>
+    STREAM_PROVIDERS_WITH_CLOCK.includes(p),
   );
-  const [embedRef, setEmbedRef] = useState(initial?.embedRef ?? "");
+  const silent = TYPED_STREAM_PROVIDERS.filter((p) => !offered.includes(p));
+  const typed = offered.find((p) => p === initial?.provider);
+  const [provider, setProvider] = useState<TypedStreamProvider>(typed ?? offered[0]!);
+  // A Kinescope source's id is not a typed reference to edit: the field starts empty.
+  const [embedRef, setEmbedRef] = useState(
+    initial?.provider === "kinescope" ? "" : (initial?.embedRef ?? ""),
+  );
   const [durationSec, setDurationSec] = useState(
     initial?.durationSec ? String(initial.durationSec) : "",
   );
@@ -61,7 +66,7 @@ export function ProviderSourceForm({
         <NativeSelect
           id={`${id}-provider`}
           value={provider}
-          onChange={(e) => setProvider(e.target.value as StreamProvider)}
+          onChange={(e) => setProvider(e.target.value as TypedStreamProvider)}
         >
           {offered.map((p) => (
             <option key={p} value={p}>

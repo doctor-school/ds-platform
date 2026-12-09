@@ -250,3 +250,28 @@ describe("024 EARS-10 — the recording player reports the provider clock", () =
     );
   });
 });
+
+describe("024 EARS-52 — the Kinescope branch resumes where a series branch stopped", () => {
+  afterEach(() => {
+    delete (window as unknown as { Kinescope?: unknown }).Kinescope;
+  });
+
+  it("EARS-52: a `startSec` is sought once the player says Loaded (EARS-40), never before", async () => {
+    let loaded: (() => void) | undefined;
+    const seekTo = vi.fn(async () => undefined);
+    const create = vi.fn(async () => ({
+      Events: { Loaded: "loaded", TimeUpdate: "t", DurationChange: "d", Ended: "e", Error: "x" },
+      on: (type: string, handler: () => void) => {
+        if (type === "loaded") loaded = handler;
+      },
+      seekTo,
+      destroy: vi.fn(async () => undefined),
+    }));
+    (window as unknown as { Kinescope: unknown }).Kinescope = { IframePlayer: { create } };
+    renderPlayer({ provider: "kinescope", embedRef: "5f3b8c2e-9a41-4d7e-8b20-6c1d2e3f4a5b", startSec: 160.7, onClock: () => {} });
+    await vi.waitFor(() => expect(loaded).toBeDefined());
+    expect(seekTo).not.toHaveBeenCalled();
+    act(() => loaded!());
+    expect(seekTo).toHaveBeenCalledWith(160);
+  });
+});

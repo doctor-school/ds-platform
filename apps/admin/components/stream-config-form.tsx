@@ -17,7 +17,7 @@ import {
 import {
   type ConfigureStreamRequest,
   type EventAdminDetail,
-  STREAM_PROVIDERS,
+  TYPED_STREAM_PROVIDERS,
 } from "@ds/schemas";
 import { TokenSelect } from "@/components/fields";
 import {
@@ -34,7 +34,7 @@ import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 /**
  * Stream-config form (EARS-3) — the operator picks the provider EXPLICITLY from
  * the closed enum `rutube | youtube | vk | cdnvideo` (never URL-sniffing) + an
- * embed reference. The choices are the `@ds/schemas` `STREAM_PROVIDERS` SSOT the
+ * embed reference. The choices are the `@ds/schemas` `TYPED_STREAM_PROVIDERS` SSOT the
  * api validates against, so an unknown provider can't even be selected here.
  * Client-side validation (#665, #1134) is derived from the same
  * `ConfigureStreamRequestSchema` SSOT via {@link StreamConfigFormSchema}: the
@@ -124,7 +124,7 @@ export function StreamConfigForm({
               <FormLabel htmlFor="provider">{t("events.fields.provider")}</FormLabel>
               <FormControl>
                 <TokenSelect id="provider" data-testid="provider" {...field}>
-                  {STREAM_PROVIDERS.map((p) => (
+                  {TYPED_STREAM_PROVIDERS.map((p) => (
                     <option key={p} value={p}>
                       {t(`events.providers.${p}`)}
                     </option>

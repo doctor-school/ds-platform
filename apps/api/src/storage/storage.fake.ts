@@ -1,5 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type {
+  CompletedPart,
+  ObjectHead,
   ObjectStorage,
   PutObjectInput,
   StorageProbeResult,
@@ -38,6 +40,11 @@ export class FakeObjectStorage implements ObjectStorage {
   private readonly objects = new Map<string, Buffer>();
   /** Per-instance signing secret — a URL from another instance never verifies. */
   private readonly secret = randomBytes(16).toString("hex");
+  /** Open multipart uploads: storage upload id → key and the parts PUT so far. */
+  private readonly multipart = new Map<
+    string,
+    { key: string; parts: Map<number, Buffer> }
+  >();
 
   async put(input: PutObjectInput): Promise<StoredObject> {
     // Contract parity (#842 rule: the fake is never MORE permissive than real
@@ -92,6 +99,91 @@ export class FakeObjectStorage implements ObjectStorage {
    * missing/invalid signature → 403 (private bucket denies the unsigned shape),
    * absent object → 404, else 200 + bytes.
    */
+  createMultipartUpload(key: string): Promise<string> {
+    const uploadId = randomBytes(12).toString("hex");
+    this.multipart.set(uploadId, { key, parts: new Map() });
+    return Promise.resolve(uploadId);
+  }
+
+  presignUploadPart(
+    key: string,
+    uploadId: string,
+    partNumber: number,
+  ): Promise<string> {
+    const path = `${key}?uploadId=${uploadId}&partNumber=${partNumber}`;
+    return Promise.resolve(
+      `${this.baseUrlFor(key)}?uploadId=${uploadId}&partNumber=${partNumber}&${SIGNATURE_PARAM}=${this.sign(path)}`,
+    );
+  }
+
+  /**
+   * The browser's part `PUT` against a {@link presignUploadPart} URL: answers
+   * the part's ETag as S3 does, `403` for a bad signature, `404` for an
+   * unknown upload.
+   */
+  putPart(
+    url: string,
+    body: Buffer,
+  ): Promise<{ status: number; etag: string | null }> {
+    const parsed = new URL(url);
+    const key = decodeURIComponent(
+      `${parsed.host}${parsed.pathname}`.replace(/^uploads\//, ""),
+    );
+    const uploadId = parsed.searchParams.get("uploadId") ?? "";
+    const partNumber = Number(parsed.searchParams.get("partNumber"));
+    const path = `${key}?uploadId=${uploadId}&partNumber=${partNumber}`;
+    if (parsed.searchParams.get(SIGNATURE_PARAM) !== this.sign(path)) {
+      return Promise.resolve({ status: 403, etag: null });
+    }
+    const upload = this.multipart.get(uploadId);
+    if (!upload || upload.key !== key) {
+      return Promise.resolve({ status: 404, etag: null });
+    }
+    upload.parts.set(partNumber, Buffer.from(body));
+    return Promise.resolve({ status: 200, etag: fakeEtag(body) });
+  }
+
+  completeMultipartUpload(
+    key: string,
+    uploadId: string,
+    parts: readonly CompletedPart[],
+  ): Promise<void> {
+    const upload = this.multipart.get(uploadId);
+    if (!upload || upload.key !== key) {
+      return Promise.reject(new ObjectStorageError("NoSuchUpload (HTTP 404)"));
+    }
+    const ordered = [...parts].sort((a, b) => a.partNumber - b.partNumber);
+    const buffers: Buffer[] = [];
+    for (const part of ordered) {
+      const body = upload.parts.get(part.partNumber);
+      // Contract parity with S3: a part never uploaded, or a wrong ETag, fails the completion.
+      if (!body || fakeEtag(body) !== part.etag) {
+        return Promise.reject(new ObjectStorageError("InvalidPart (HTTP 400)"));
+      }
+      buffers.push(body);
+    }
+    this.objects.set(key, Buffer.concat(buffers));
+    this.multipart.delete(uploadId);
+    return Promise.resolve();
+  }
+
+  abortMultipartUpload(_key: string, uploadId: string): Promise<void> {
+    this.multipart.delete(uploadId);
+    return Promise.resolve();
+  }
+
+  /** Whether a multipart upload is still open (a test reads the sweep's abort). */
+  hasOpenMultipart(uploadId: string): boolean {
+    return this.multipart.has(uploadId);
+  }
+
+  head(key: string): Promise<ObjectHead | null> {
+    const body = this.objects.get(key);
+    return Promise.resolve(
+      body ? { sizeBytes: body.length, etag: fakeEtag(body) } : null,
+    );
+  }
+
   fetchUrl(url: string): Promise<FakeFetchResult> {
     const parsed = new URL(url);
     const key = decodeURIComponent(
@@ -114,4 +206,8 @@ export class FakeObjectStorage implements ObjectStorage {
   private sign(key: string): string {
     return createHmac("sha256", this.secret).update(key).digest("hex");
   }
+}
+
+function fakeEtag(body: Buffer): string {
+  return `"${createHmac("md5", "etag").update(body).digest("hex")}"`;
 }

@@ -1353,6 +1353,23 @@ const FLOOR_ROUTES: {
         "/v1/admin/learning/questions/:id/media",
         `/v1/admin/learning/questions/${ABSENT_ID}/media`,
       ],
+      // 024 EARS-45/46/47 (#4574) — a lesson video's Kinescope upload:
+      // start, complete, and «Отправить заново».
+      [
+        "POST",
+        "/v1/admin/learning/steps/:id/video-uploads",
+        `/v1/admin/learning/steps/${ABSENT_ID}/video-uploads`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/video-uploads/:id/complete",
+        `/v1/admin/learning/video-uploads/${ABSENT_ID}/complete`,
+      ],
+      [
+        "POST",
+        "/v1/admin/learning/video-uploads/:id/resend",
+        `/v1/admin/learning/video-uploads/${ABSENT_ID}/resend`,
+      ],
       ["GET", "/v1/admin/learning/presets", "/v1/admin/learning/presets"],
       // 024 EARS-9/30 (#4012) — one preset's read and edit.
       [

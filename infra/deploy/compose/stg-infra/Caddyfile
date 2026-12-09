@@ -33,7 +33,7 @@
 # or 502 (credentials, no upstream) — never a certificate error, never an indexable
 # page.
 #
-# Basic-auth exemptions — exactly four (spec §3), each because the caller carries no browser
+# Basic-auth exemptions — exactly five (spec §3), each because the caller carries no browser
 # credentials and is authenticated by its own mechanism:
 #   1. the two Centrifugo path families on `api-<slot>` (websocket upgrade + the
 #      api's X-API-Key publish path) — protected by Centrifugo's HMAC token / API
@@ -53,6 +53,12 @@
 #      carries basic-auth credentials, so every uploaded image on every slot would
 #      render as a broken icon. Only the S3 API port (9000) is proxied — MinIO's
 #      console (9001) is not published here and has no host of its own.
+#   5. `POST /v1/integrations/kinescope/drm-auth` on `api-main` ONLY, that method and
+#      path only (024-design §10.5) — Kinescope's DRM viewer check for the stage
+#      project, whose callback is the main slot's api; Kinescope carries its own Basic
+#      credentials, which the route checks itself along with the signed viewer token
+#      (024 EARS-51), and production has no gate in front of it. No PR slot and no
+#      other Kinescope path (the webhook included: stage receives none) is exempt.
 #
 # Upstream ports mirror production (api 3000, portal 3001, admin 3002, doctor 3004,
 # sign-in host login 3005, centrifugo 8000, zitadel core 8080 h2c, zitadel-login 3000). Slot containers are reached
@@ -235,7 +241,8 @@ http://127.0.0.1:2020 {
 	}
 
 	# Centrifugo path families on `api-<slot>` — one of the TWO basic-auth
-	# exemptions on a slot host (four stand-wide, with `id` and `s3`; spec §3):
+	# exemptions on every slot host (a third on `api-main` only, Kinescope's
+	# drm-auth; five stand-wide, with `id` and `s3`; spec §3):
 	# browser websocket + the api's key-gated publish path. The capture name `slot`
 	# is shared with `@stage_slot` below, so `{re.slot.2}` names the slot in either
 	# branch.
@@ -247,7 +254,7 @@ http://127.0.0.1:2020 {
 		reverse_proxy {re.slot.2}-centrifugo:8000
 	}
 
-	# The OIDC back-channel logout on `api-<slot>` — the other slot-host exemption
+	# The OIDC back-channel logout on `api-<slot>` — the other every-slot exemption
 	# (spec §3, #3545): `POST /v1/auth/back-channel-logout` ONLY. Zitadel posts it to the
 	# public slot api (tools/staging/idp.mjs) carrying no browser credentials; the
 	# endpoint verifies the signed logout token and is rate-limited (ADR-0015 §4
@@ -259,6 +266,20 @@ http://127.0.0.1:2020 {
 		path /v1/auth/back-channel-logout
 	}
 	handle @stage_back_channel_logout {
+		reverse_proxy {re.slot.2}-api:3000
+	}
+
+	# Kinescope's DRM viewer check (exemption 5, spec §3, 024-design §10.5):
+	# `POST /v1/integrations/kinescope/drm-auth` on the MAIN slot's api only — the
+	# stage project's one callback URL. The route checks Kinescope's Basic
+	# credentials and the signed viewer token itself (024 EARS-51). Every other
+	# method or path, the webhook included, and every PR slot stay gated.
+	@stage_kinescope_drm_auth {
+		header_regexp slot Host "^(api)-(main)[.]"
+		method POST
+		path /v1/integrations/kinescope/drm-auth
+	}
+	handle @stage_kinescope_drm_auth {
 		reverse_proxy {re.slot.2}-api:3000
 	}
 

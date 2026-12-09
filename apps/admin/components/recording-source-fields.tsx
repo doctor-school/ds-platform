@@ -10,7 +10,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@ds/design-system/form";
-import { STREAM_PROVIDERS, type StreamProvider } from "@ds/schemas";
+import { TYPED_STREAM_PROVIDERS, type TypedStreamProvider } from "@ds/schemas";
 import { TokenSelect } from "@/components/fields";
 
 /**
@@ -61,7 +61,7 @@ export function RecordingSourceFieldSet<T extends FieldValues>({
    * watched here: the reference shape differs per provider (#1134) and the hint
    * must track the live selection, which is the host's form state to read.
    */
-  provider: StreamProvider;
+  provider: TypedStreamProvider;
   /** Prefix for every `id` / `data-testid` — the host's stable handle set. */
   idPrefix: string;
   /**
@@ -88,7 +88,7 @@ export function RecordingSourceFieldSet<T extends FieldValues>({
                 data-testid={`${idPrefix}-provider`}
                 {...field}
               >
-                {STREAM_PROVIDERS.map((option) => (
+                {TYPED_STREAM_PROVIDERS.map((option) => (
                   <option key={option} value={option}>
                     {t(`events.providers.${option}`)}
                   </option>

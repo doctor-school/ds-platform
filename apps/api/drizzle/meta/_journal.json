@@ -610,6 +610,13 @@
       "when": 1796745785142,
       "tag": "0087_4603_regions_settlements",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796788796391,
+      "tag": "0088_024_lesson_video_kinescope",
+      "breakpoints": true
     }
   ]
 }

@@ -937,6 +937,15 @@ API_SECRETS = {
     "S3_ACCESS_KEY": ("api", r"[A-Za-z0-9+/=_.-]{8,256}", None),
     "S3_SECRET_KEY": ("api", r"[A-Za-z0-9+/=_.-]{8,256}", None),
     "S3_FORCE_PATH_STYLE": ("api", r"true|false", None),
+    "KINESCOPE_API_TOKEN": ("api", r"[A-Za-z0-9+/=_.-]{8,256}", None),
+    "KINESCOPE_PROJECT_ID": ("api", r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", None),
+    "KINESCOPE_WEBHOOK_LOGIN": ("api", r"[A-Za-z0-9_.-]{1,64}", None),
+    "KINESCOPE_WEBHOOK_PASSWORD": ("api", r"[0-9a-f]{64}", "hex32"),
+    "KINESCOPE_DRM_CALLBACK_URL": ("api", r"https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?/v1/integrations/kinescope/drm-auth", None),
+    "KINESCOPE_DRM_AUTH_LOGIN": ("api", r"[A-Za-z0-9_.-]{1,64}", None),
+    "KINESCOPE_DRM_AUTH_PASSWORD": ("api", r"[0-9a-f]{64}", "hex32"),
+    "KINESCOPE_DRM_JWT_KEY": ("api", r"[0-9a-f]{64}", "hex32"),
+    "KINESCOPE_ACCOUNT_SETTINGS": ("api", r"(apply)?", None),
 }
 # secret-stage's boxes: NAME → (file tag, compiled shape, generator).
 SECRET_BOXES = {

@@ -24,6 +24,7 @@ import {
   type LearningSchoolRow,
   type LearningStepRow,
 } from "@ds/db";
+import { latestVideoUploads, type VideoTargetKey } from "./video.js";
 import {
   taxonomyETag,
   type CreateLearningCourseRequest,
@@ -46,6 +47,7 @@ import {
   type LearningScopeRules,
   type LearningSettingValues,
   type LearningStepAdmin,
+  type LearningVideoUpload,
   type LearningTestQuestionAdmin,
   type UpdateLearningCourseRequest,
   type UpdateLearningLessonRequest,
@@ -158,7 +160,7 @@ const toPreset = (r: typeof learningPresets.$inferSelect): LearningPreset => ({
 
 /** What a command answers; the host stores it for an idempotent replay. */
 export interface LearningCommandResult<T> {
-  status: 200 | 201;
+  status: 200 | 201 | 202;
   body: T;
   etag: string;
   location?: string;
@@ -226,11 +228,20 @@ function mergeSeriesPayload(
       return { ...newSeriesPart(), expertId: o.expertId, approach: o.approach };
     }
     const kept = stored.get(o.partId);
-    if (!kept) issues.push({ path: `payload.options.${i}.partId`, message: foreign });
-    return { ...(kept ?? newSeriesPart()), expertId: o.expertId, approach: o.approach };
+    if (!kept)
+      issues.push({ path: `payload.options.${i}.partId`, message: foreign });
+    return {
+      ...(kept ?? newSeriesPart()),
+      expertId: o.expertId,
+      approach: o.approach,
+    };
   });
   if (issues.length > 0)
-    throw new LearningServerError("VALIDATION_FAILED", "the step is refused", issues);
+    throw new LearningServerError(
+      "VALIDATION_FAILED",
+      "the step is refused",
+      issues,
+    );
   const named = new Set(input.options.map((o) => o.partId));
   return {
     payload: {
@@ -270,13 +281,23 @@ async function assertSeriesExperts(
     .where(inArray(experts.id, ids));
   const byId = new Map(rows.map((r) => [r.id, r]));
   const usable = (r: (typeof rows)[number] | undefined) =>
-    r !== undefined && r.status === "published" && !r.deletedAt && !r.contentRemovedAt;
+    r !== undefined &&
+    r.status === "published" &&
+    !r.deletedAt &&
+    !r.contentRemovedAt;
   const kept = new Set(live?.before.map((o) => o.expertId) ?? []);
   const issues = options.flatMap((o, i) => {
     const r = byId.get(o.expertId);
     const path = `payload.options.${i}.expertId`;
-    if (live && !kept.has(o.expertId) && r && !(usable(r) && r.photoRef !== null)) {
-      const name = [r.familyName, r.givenName, r.patronymic].filter(Boolean).join(" ") || r.id;
+    if (
+      live &&
+      !kept.has(o.expertId) &&
+      r &&
+      !(usable(r) && r.photoRef !== null)
+    ) {
+      const name =
+        [r.familyName, r.givenName, r.patronymic].filter(Boolean).join(" ") ||
+        r.id;
       return [
         {
           path,
@@ -284,10 +305,16 @@ async function assertSeriesExperts(
         },
       ];
     }
-    return usable(r) ? [] : [{ path, message: "name a published expert of the registry" }];
+    return usable(r)
+      ? []
+      : [{ path, message: "name a published expert of the registry" }];
   });
   if (issues.length > 0)
-    throw new LearningServerError("VALIDATION_FAILED", "the step is refused", issues);
+    throw new LearningServerError(
+      "VALIDATION_FAILED",
+      "the step is refused",
+      issues,
+    );
 }
 
 /** EARS-36 — the registry facts of the experts a lesson's series options name. */
@@ -298,7 +325,8 @@ async function seriesExpertFacts(
   const ids = new Set<string>();
   for (const s of steps) {
     if (s.type !== SERIES) continue;
-    const options = (s.payload as { options?: { expertId?: unknown }[] }).options;
+    const options = (s.payload as { options?: { expertId?: unknown }[] })
+      .options;
     for (const o of options ?? [])
       if (typeof o.expertId === "string") ids.add(o.expertId);
   }
@@ -1193,6 +1221,25 @@ export class LearningAdminService {
               message: "upload the question's image with its alt text",
             });
         }
+        // EARS-4 / EARS-36 / EARS-46 — every video target whose latest
+        // upload is not `done` (uploading, sending, processing, error and an
+        // abandoned upload alike).
+        const uploads = await latestVideoUploads(
+          tx,
+          steps.map((s) => s.id),
+        );
+        for (const [i, s] of steps.entries()) {
+          for (const [part, upload] of currentUploads(s, uploads.get(s.id))) {
+            if (upload.state === "done") continue;
+            issues.push({
+              path:
+                part === null
+                  ? `steps.${i}.videoUpload`
+                  : `steps.${i}.partVideoUploads.${part}`,
+              message: `the video upload is ${upload.state}, not done`,
+            });
+          }
+        }
         if (issues.length > 0)
           throw new LearningServerError(
             "PUBLISH_REQUIREMENTS_NOT_MET",
@@ -1298,8 +1345,14 @@ export class LearningAdminService {
       const published =
         current.type === SERIES &&
         (await this.lessonStateOf(tx, current.lessonId)) === "published";
-      if (published && (patch.title !== undefined || patch.durationMin !== undefined))
-        throw new LearningServerError("INVALID_TRANSITION", PUBLISHED_READ_ONLY);
+      if (
+        published &&
+        (patch.title !== undefined || patch.durationMin !== undefined)
+      )
+        throw new LearningServerError(
+          "INVALID_TRANSITION",
+          PUBLISHED_READ_ONLY,
+        );
       const set: Partial<LearningStepRow> = {};
       if (patch.title !== undefined) set.title = patch.title;
       if (patch.durationMin !== undefined) set.durationMin = patch.durationMin;
@@ -1347,7 +1400,11 @@ export class LearningAdminService {
             tx,
             series.options,
             published
-              ? { before: LearningSeriesPayloadStoredSchema.parse(current.payload).options }
+              ? {
+                  before: LearningSeriesPayloadStoredSchema.parse(
+                    current.payload,
+                  ).options,
+                }
               : null,
           );
           set.payload = merged.payload;
@@ -1586,7 +1643,9 @@ export class LearningAdminService {
       )
         throw notFound("part");
       const intro =
-        stored.intro.partId === partId ? { ...stored.intro, ...source } : stored.intro;
+        stored.intro.partId === partId
+          ? { ...stored.intro, ...source }
+          : stored.intro;
       const options = stored.options.map((o) =>
         o.partId === partId ? { ...o, ...source } : o,
       );
@@ -1595,6 +1654,108 @@ export class LearningAdminService {
       });
       return this.finishStep(tx, row, complete);
     });
+  }
+
+  /**
+   * EARS-47 — a handoff Kinescope reported `done` sets its target's source to
+   * `kinescope` + the video id (a series part also its media length), inside
+   * the host's transaction with the handoff transition. Never an admin write:
+   * no `If-Match`, the step's version is bumped so an open editor reloads.
+   * Lock order as every step write (lesson, then step). A removed step, or a
+   * part no longer in the series, is left alone (`false`).
+   */
+  async applyKinescopeSource(
+    tx: LearningTx,
+    target: {
+      stepId: string;
+      partId: string | null;
+      videoId: string;
+      durationSec: number | null;
+    },
+  ): Promise<boolean> {
+    const [owner] = await tx
+      .select({ lessonId: learningSteps.lessonId })
+      .from(learningSteps)
+      .where(eq(learningSteps.id, target.stepId));
+    if (!owner) return false;
+    await this.lockLesson(tx, owner.lessonId);
+    const [current] = await tx
+      .select()
+      .from(learningSteps)
+      .where(eq(learningSteps.id, target.stepId))
+      .for("update");
+    if (!current || current.removedAt) return false;
+    if (target.partId === null) {
+      if (current.type !== "video") return false;
+      await this.bumpStep(tx, current, {
+        provider: "kinescope",
+        embedRef: target.videoId,
+      });
+      return true;
+    }
+    // A part's media length must be Kinescope's own (EARS-37): never guessed.
+    if (current.type !== SERIES || target.durationSec === null) return false;
+    const stored = LearningSeriesPayloadStoredSchema.parse(current.payload);
+    const source = {
+      provider: "kinescope" as const,
+      embedRef: target.videoId,
+      durationSec: Math.min(
+        86_400,
+        Math.max(1, Math.round(target.durationSec)),
+      ),
+    };
+    const known =
+      stored.intro.partId === target.partId ||
+      stored.options.some((o) => o.partId === target.partId);
+    if (!known) return false;
+    const intro =
+      stored.intro.partId === target.partId
+        ? { ...stored.intro, ...source }
+        : stored.intro;
+    const options = stored.options.map((o) =>
+      o.partId === target.partId ? { ...o, ...source } : o,
+    );
+    await this.bumpStep(tx, current, {
+      payload: { ...stored, intro, options },
+    });
+    return true;
+  }
+
+  /**
+   * EARS-45 — the step a video upload may start on, by the rule of its
+   * source write: a `video` step of a draft lesson (EARS-28), a series part
+   * also on a published lesson (EARS-35). Refusals are the source endpoints'.
+   */
+  async assertVideoTarget(
+    tx: LearningTx,
+    stepId: string,
+    partId: string | null,
+  ): Promise<void> {
+    const [owner] = await tx
+      .select({ lessonId: learningSteps.lessonId, type: learningSteps.type })
+      .from(learningSteps)
+      .where(eq(learningSteps.id, stepId));
+    if (!owner) throw notFound("step");
+    if (owner.type === SERIES) await this.lockLesson(tx, owner.lessonId);
+    else await this.lockDraftLesson(tx, owner.lessonId);
+    const [row] = await tx
+      .select()
+      .from(learningSteps)
+      .where(eq(learningSteps.id, stepId));
+    if (!row || row.removedAt) throw notFound("step");
+    if (partId === null) {
+      if (row.type !== "video")
+        throw fieldError("partId", "this step type plays no single video");
+      return;
+    }
+    if (row.type !== SERIES)
+      throw fieldError("partId", "this step type has no series parts");
+    const stored = LearningSeriesPayloadStoredSchema.parse(row.payload);
+    if (
+      stored.intro.partId !== partId &&
+      !stored.options.some((o) => o.partId === partId)
+    )
+      throw notFound("part");
   }
 
   /** EARS-35 — which of these series parts any doctor holds a fact on. */
@@ -1608,7 +1769,9 @@ export class LearningAdminService {
     const rows = await tx
       .selectDistinct({ partId: part })
       .from(learningFacts)
-      .where(and(eq(learningFacts.stepId, stepId), inArray(part, [...partIds])));
+      .where(
+        and(eq(learningFacts.stepId, stepId), inArray(part, [...partIds])),
+      );
     const played = new Set(rows.map((r) => r.partId));
     return partIds.filter((id) => played.has(id));
   }
@@ -2341,9 +2504,11 @@ export class LearningAdminService {
           })),
         );
       if (q.format === "order")
-        await tx.insert(learningQuestionItems).values(
-          q.items.map((text, ii) => ({ questionId, position: ii + 1, text })),
-        );
+        await tx
+          .insert(learningQuestionItems)
+          .values(
+            q.items.map((text, ii) => ({ questionId, position: ii + 1, text })),
+          );
       if (q.format === "match")
         await tx.insert(learningQuestionPairs).values(
           q.pairs.map((p, pi) => ({
@@ -2421,6 +2586,10 @@ export class LearningAdminService {
       questions,
       await courseStepsOf(db, row.id),
       played,
+      await latestVideoUploads(
+        db,
+        steps.map((s) => s.id),
+      ),
     );
   }
 
@@ -2432,6 +2601,7 @@ export class LearningAdminService {
       row,
       row.type === "test" ? await this.questionsOf(db, row.id) : null,
       await this.seriesPlayedOf(db, row),
+      (await latestVideoUploads(db, [row.id])).get(row.id),
     );
   }
 
@@ -2505,7 +2675,17 @@ export class LearningAdminService {
     row: LearningStepRow,
     questions: LearningStepAdmin["questions"],
     playedPartIds: string[] | null,
+    uploads?: Map<VideoTargetKey, LearningVideoUpload>,
   ): LearningStepAdmin {
+    const current = currentUploads(row, uploads);
+    const partUploads =
+      row.type === SERIES
+        ? Object.fromEntries(
+            current.filter(
+              (e): e is [string, LearningVideoUpload] => e[0] !== null,
+            ),
+          )
+        : null;
     return {
       id: row.id,
       lessonId: row.lessonId,
@@ -2524,6 +2704,11 @@ export class LearningAdminService {
           ? { provider: row.provider, embedRef: row.embedRef }
           : null,
       playedPartIds,
+      videoUpload:
+        row.type === "video"
+          ? (current.find((e) => e[0] === null)?.[1] ?? null)
+          : null,
+      partVideoUploads: partUploads,
       version: row.version,
     };
   }
@@ -2534,6 +2719,7 @@ export class LearningAdminService {
     questions: Map<string, LearningStepAdmin["questions"]>,
     courseSteps: LearningCourseStepChoice[],
     played: Map<string, string[] | null> = new Map(),
+    uploads: Map<string, Map<VideoTargetKey, LearningVideoUpload>> = new Map(),
   ): LearningLessonAdmin {
     return {
       id: row.id,
@@ -2546,10 +2732,38 @@ export class LearningAdminService {
       state: row.state,
       durationMin: steps.reduce((sum, s) => sum + s.durationMin, 0),
       steps: steps.map((s) =>
-        this.toStepAdmin(s, questions.get(s.id) ?? null, played.get(s.id) ?? null),
+        this.toStepAdmin(
+          s,
+          questions.get(s.id) ?? null,
+          played.get(s.id) ?? null,
+          uploads.get(s.id),
+        ),
       ),
       courseSteps,
       version: row.version,
     };
   }
+}
+
+/**
+ * EARS-36 / EARS-46 — the uploads of the step's CURRENT video targets only: a
+ * `video` step's own, a series step's intro and current options' parts. An
+ * upload left on a removed option (or on a type that no longer takes video)
+ * neither blocks publish nor shows on the admin step.
+ */
+function currentUploads(
+  row: LearningStepRow,
+  uploads: Map<VideoTargetKey, LearningVideoUpload> | undefined,
+): [VideoTargetKey, LearningVideoUpload][] {
+  if (!uploads) return [];
+  let targets: VideoTargetKey[];
+  if (row.type === "video") targets = [null];
+  else if (row.type === SERIES) {
+    const stored = LearningSeriesPayloadStoredSchema.parse(row.payload);
+    targets = [stored.intro.partId, ...stored.options.map((o) => o.partId)];
+  } else targets = [];
+  return targets.flatMap((t): [VideoTargetKey, LearningVideoUpload][] => {
+    const upload = uploads.get(t);
+    return upload ? [[t, upload]] : [];
+  });
 }

@@ -50,7 +50,7 @@ import {
   type RecordingCommand,
   type RecordingKind,
   type RecordingStatus,
-  STREAM_PROVIDERS,
+  TYPED_STREAM_PROVIDERS,
   type UpdateRecordingRequest,
 } from "@ds/schemas";
 import {
@@ -657,7 +657,11 @@ function SourceDialog({
       "recordings.validation",
     ),
     defaultValues: {
-      provider: row?.provider ?? STREAM_PROVIDERS[0],
+      // A recording is never written with `kinescope` (024 EARS-44), so a
+      // stored provider is always one the form offers.
+      provider:
+        TYPED_STREAM_PROVIDERS.find((p) => p === row?.provider) ??
+        TYPED_STREAM_PROVIDERS[0]!,
       embedRef: row?.embedRef ?? "",
       posterRef: row?.posterRef ?? "",
       durationSecText:

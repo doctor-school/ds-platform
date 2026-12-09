@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -560,6 +561,109 @@ export const learningFeedback = pgTable("learning_feedback", {
   text: text("text").notNull(),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ── 024 §10 — lesson video on Kinescope (EARS-44…EARS-53, ADR-0017) ─────────
+// Ownership `admin-only`: the masters and handoffs are the editors' and the
+// integration's working records; no doctor read touches them.
+
+/** EARS-45 — a master's own state; the handoff carries everything after `stored`. */
+export const learningVideoMasterState = pgEnum("learning_video_master_state", [
+  "uploading",
+  "stored",
+  "abandoned",
+]);
+
+/** EARS-47 — a handoff's state machine (024-design §10.2). */
+export const learningVideoHandoffState = pgEnum(
+  "learning_video_handoff_state",
+  ["sending", "processing", "done", "error"],
+);
+
+/**
+ * EARS-45 — the master of a `video` step (`part_id` null) or of a series part:
+ * a server-generated object key under `video-masters/` in the private uploads
+ * bucket, never published through the CDN. `id` is the `uploadId` the admin
+ * sees; `multipart_upload_id` is the storage's own and never leaves the API.
+ */
+export const learningVideoMasters = pgTable(
+  "learning_video_masters",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    stepId: uuid("step_id")
+      .notNull()
+      .references(() => learningSteps.id),
+    partId: uuid("part_id"),
+    objectKey: text("object_key").notNull().unique(),
+    multipartUploadId: text("multipart_upload_id").notNull(),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    declaredSizeBytes: bigint("declared_size_bytes", {
+      mode: "number",
+    }).notNull(),
+    /** The stored object's size and storage ETag, read after the completion (§10.2 «ETag»). */
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    etag: text("etag"),
+    state: learningVideoMasterState("state").notNull().default("uploading"),
+    /** The admin session's subject that started the upload. */
+    createdBySub: text("created_by_sub"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    storedAt: timestamp("stored_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("learning_video_masters_target_idx").on(
+      t.stepId,
+      t.partId,
+      t.createdAt,
+    ),
+    index("learning_video_masters_state_idx").on(t.state),
+  ],
+);
+
+/**
+ * EARS-47 — one handoff of a stored master to Kinescope. `id` is the handoff
+ * id `H`, sent as `X-Video-Title`; the row is committed before the POST. A
+ * recorded `kinescope_video_id` always remains the handoff's video. The sweep
+ * (EARS-49) leases a row through `lease_until` while it works it.
+ */
+export const learningVideoHandoffs = pgTable(
+  "learning_video_handoffs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    masterId: uuid("master_id")
+      .notNull()
+      .references(() => learningVideoMasters.id),
+    state: learningVideoHandoffState("state").notNull().default("sending"),
+    kinescopeVideoId: text("kinescope_video_id").unique(),
+    /** The last POST's outcome was not learnt: never POST again before the title search. */
+    outcomeUnknown: boolean("outcome_unknown").notNull().default(false),
+    /** `refused | processing-failed | gave-up` (`LearningVideoErrorReasonSchema`). */
+    errorReason: text("error_reason"),
+    /** The provider's own wording of a refusal, for the operator; never shown to an editor. */
+    errorDetail: text("error_detail"),
+    durationSec: integer("duration_sec"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("learning_video_handoffs_master_idx").on(t.masterId, t.createdAt),
+    index("learning_video_handoffs_state_idx").on(t.state, t.finishedAt),
+    check(
+      "learning_video_handoffs_error_reason",
+      sql`(${t.state} = 'error') = (${t.errorReason} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export type LearningVideoMasterRow = typeof learningVideoMasters.$inferSelect;
+export type LearningVideoHandoffRow = typeof learningVideoHandoffs.$inferSelect;
 
 export type LearningSchoolRow = typeof learningSchools.$inferSelect;
 export type LearningCourseRow = typeof learningCourses.$inferSelect;

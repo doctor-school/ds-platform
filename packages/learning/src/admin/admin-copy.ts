@@ -682,3 +682,45 @@ export const SERIES_ADMIN_COPY = {
     removal: "вариант, который уже смотрели врачи или который есть в опубликованном уроке, удалить нельзя",
   },
 } as const;
+
+/**
+ * 024 EARS-45 / EARS-46 — the `VideoUpload` field of a `video` step and of a
+ * series part: the upload, its handoff to Kinescope, and why it failed.
+ */
+export const VIDEO_UPLOAD_COPY = {
+  legend: "Видео в Kinescope",
+  pick: "Видеофайл",
+  start: "Загрузить видео",
+  hint: "Файл уходит в хранилище платформы и оттуда в Kinescope. Прежний источник играет, пока новое видео не будет готово.",
+  none: "Видео ещё не загружали.",
+  file: (name: string, bytes: number) =>
+    `${name} · ${bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1).replace(".", ",")} ГБ` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} МБ`}`,
+  state: {
+    uploading: "Загружается в хранилище",
+    sending: "Передаётся в Kinescope",
+    processing: "Kinescope обрабатывает видео",
+    done: "Готово — видео играет в уроке",
+    error: "Ошибка",
+  },
+  uploadedShare: (percent: number) => `Загружено ${percent}\u00a0%`,
+  reason: {
+    abandoned: "загрузка не завершилась — загрузите файл заново",
+    refused: "Kinescope не принял видео",
+    "processing-failed": "Kinescope не смог обработать видео",
+    "gave-up": "Kinescope не закончил обработку за отведённое время",
+  },
+  resend: "Отправить заново",
+  refresh: "Обновить состояние",
+  failed: {
+    start: "Загрузку не удалось начать.",
+    part: "Файл не загрузился в хранилище — проверьте соединение и загрузите заново.",
+    complete: "Хранилище не подтвердило файл — загрузите заново.",
+    resend: "Повторную отправку не удалось начать.",
+  },
+  field: {
+    contentType: "Это не видеофайл — выберите файл с видео.",
+    sizeBytes: "Файл больше допустимого размера.",
+    parts: "Хранилище приняло файл не целиком — загрузите заново.",
+  } as Record<string, string>,
+  publishNeed: "видео ещё не готово в Kinescope — дождитесь «Готово».",
+} as const;

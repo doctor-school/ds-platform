@@ -653,6 +653,7 @@ function SeriesPlayer({
       onClock={onClock}
       onMedia={reporter.onMedia}
       startSec={startSec}
+      drmAuthToken={part.drmAuthToken}
       aspect="portrait"
       autoplay
     />

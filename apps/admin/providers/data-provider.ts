@@ -1299,6 +1299,11 @@ export const learningUrl = {
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/parts/${encodeURIComponent(partId)}/source`,
   stepMedia: (id: string) =>
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/media`,
+  // 024 EARS-45 / EARS-46 — the lesson video upload and its resend.
+  videoUploads: (stepId: string) =>
+    `${LEARNING_BASE}/steps/${encodeURIComponent(stepId)}/video-uploads`,
+  videoUpload: (uploadId: string, verb: "complete" | "resend") =>
+    `${LEARNING_BASE}/video-uploads/${encodeURIComponent(uploadId)}/${verb}`,
   questionMedia: (id: string) =>
     `${LEARNING_BASE}/questions/${encodeURIComponent(id)}/media`,
   presets: () => `${LEARNING_BASE}/presets`,

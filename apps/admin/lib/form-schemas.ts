@@ -41,8 +41,8 @@ import {
   RecordingKindSchema,
   RecordingExpectedBySchema,
   refineEmbedRefForProvider,
-  type StreamProvider,
-  StreamProviderSchema,
+  type TypedStreamProvider,
+  TypedStreamProviderSchema,
   CongressDeskRegistrationRequestSchema,
   CreateEventKindRequestSchema,
   MATERIAL_AUTHOR_LINE_MAX,
@@ -170,7 +170,7 @@ export function eventFormSchema({
       // error the operator has to clear before saving.
       recording: z.object({
         kind: RecordingKindSchema,
-        provider: StreamProviderSchema,
+        provider: TypedStreamProviderSchema,
         embedRef: z.string(),
       }),
     })
@@ -232,7 +232,7 @@ export const EventEditFormSchema = eventFormSchema({ requireRecording: false });
 
 export interface EventRecordingFields {
   kind: RecordingKind;
-  provider: StreamProvider;
+  provider: TypedStreamProvider;
   embedRef: string;
 }
 
@@ -551,7 +551,7 @@ export interface ProjectOutputKindFormFields {
  * validator; the panel converts «» to the `null`/absent the API expects.
  */
 const recordingSourceRef = z.object({
-  provider: StreamProviderSchema,
+  provider: TypedStreamProviderSchema,
   embedRef: EmbedRefSchema,
 });
 
@@ -609,7 +609,7 @@ export const RecordingSourceFormSchema = recordingSourceRef
   });
 
 export interface RecordingSourceFields {
-  provider: StreamProvider;
+  provider: TypedStreamProvider;
   embedRef: string;
   posterRef: string;
   durationSecText: string;

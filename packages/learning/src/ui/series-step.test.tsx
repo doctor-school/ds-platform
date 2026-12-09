@@ -46,6 +46,7 @@ const option = (key: "a" | "b" | "c", over: Partial<Option> = {}): Option => ({
   durationSec: 360,
   positionSec: 0,
   watchedPercent: 0,
+  drmAuthToken: null,
   approach: { a: "Стандартный подход", b: "Регенеративный подход", c: "Выжидательная тактика" }[key],
   chosen: false,
   expert: {
@@ -58,7 +59,7 @@ const option = (key: "a" | "b" | "c", over: Partial<Option> = {}): Option => ({
 
 const seriesBody = (over: Partial<SeriesBody> = {}): SeriesBody => ({
   type: "interactive-series",
-  intro: { partId: PART.intro, provider: "rutube", embedRef: REF, durationSec: 130, positionSec: 0, watchedPercent: 0 },
+  intro: { partId: PART.intro, provider: "rutube", embedRef: REF, durationSec: 130, positionSec: 0, watchedPercent: 0, drmAuthToken: null },
   choice: { heading: "Кто прав?", prompt: "Два врача — две тактики. Выберите подход." },
   options: [option("a"), option("b")],
   firstChosenPartId: null,

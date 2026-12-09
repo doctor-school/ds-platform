@@ -1,6 +1,6 @@
 import {
   RECORDING_KINDS,
-  STREAM_PROVIDERS,
+  TYPED_STREAM_PROVIDERS,
   type EventAdminDetail,
 } from "@ds/schemas";
 import type { EventFormFields, StreamConfigFields } from "@/lib/form-schemas";
@@ -46,7 +46,7 @@ export function eventFormFields(detail?: EventAdminDetail): EventFormFields {
     // aggregate to project back into these boxes.
     recording: {
       kind: RECORDING_KINDS[0],
-      provider: STREAM_PROVIDERS[0],
+      provider: TYPED_STREAM_PROVIDERS[0]!,
       embedRef: "",
     },
     // 012 EARS-26/29 — the event's kind, format and audience. On CREATE all
@@ -72,7 +72,11 @@ export function streamConfigFields(
   detail: EventAdminDetail,
 ): StreamConfigFields {
   return {
-    provider: detail.streamConfig?.provider ?? STREAM_PROVIDERS[0],
+    // The form offers the typed providers only (024 EARS-44); a stream config
+    // is never written with `kinescope`, so a stored one is always among them.
+    provider:
+      TYPED_STREAM_PROVIDERS.find((p) => p === detail.streamConfig?.provider) ??
+      TYPED_STREAM_PROVIDERS[0]!,
     embedRef: detail.streamConfig?.embedRef ?? "",
   };
 }

@@ -619,14 +619,15 @@ line).
 The names the box accepts, each pinned to its file and value shape (`BOXES.api` in
 `tools/deploy/data-secret.mjs`, equal to the entrypoint's `API_SECRETS`):
 
-| File           | Names                                                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api.env`      | `DATABASE_URL`, `AUDIT_IDENTIFIER_PEPPER`, `LIFECYCLE_IMPACT_TOKEN_SECRET`, `SIGN_IN_RECORD_KEY`, `ACADEMY_PUBLIC_ORIGIN`, `DOCTOR_PUBLIC_ORIGIN` |
-| `api.env`      | `IDP_SERVICE_TOKEN`, `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET`, `IDP_PROJECT_ID` (an IdP re-provision)                                                 |
-| `api.env`      | `BOT_PROTECTION_ENABLED`, `SMARTCAPTCHA_SERVER_KEY` (the captcha toggle; the key may be empty)                                                    |
-| `api.env`      | `TELEGRAM_BOT_TOKEN` (048's connector)                                                                                                            |
-| `api.env`      | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_FORCE_PATH_STYLE` (the uploads bucket, RECOVERY.md §3.7)   |
-| compose `.env` | `SMARTCAPTCHA_SITE_KEY` (may be empty)                                                                                                            |
+| File           | Names                                                                                                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api.env`      | `DATABASE_URL`, `AUDIT_IDENTIFIER_PEPPER`, `LIFECYCLE_IMPACT_TOKEN_SECRET`, `SIGN_IN_RECORD_KEY`, `ACADEMY_PUBLIC_ORIGIN`, `DOCTOR_PUBLIC_ORIGIN`                                                                                                                                           |
+| `api.env`      | `IDP_SERVICE_TOKEN`, `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET`, `IDP_PROJECT_ID` (an IdP re-provision)                                                                                                                                                                                           |
+| `api.env`      | `BOT_PROTECTION_ENABLED`, `SMARTCAPTCHA_SERVER_KEY` (the captcha toggle; the key may be empty)                                                                                                                                                                                              |
+| `api.env`      | `TELEGRAM_BOT_TOKEN` (048's connector)                                                                                                                                                                                                                                                      |
+| `api.env`      | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_FORCE_PATH_STYLE` (the uploads bucket, RECOVERY.md §3.7)                                                                                                                                             |
+| `api.env`      | `KINESCOPE_API_TOKEN`, `KINESCOPE_PROJECT_ID`, `KINESCOPE_WEBHOOK_LOGIN`, `KINESCOPE_WEBHOOK_PASSWORD`, `KINESCOPE_DRM_CALLBACK_URL`, `KINESCOPE_DRM_AUTH_LOGIN`, `KINESCOPE_DRM_AUTH_PASSWORD`, `KINESCOPE_DRM_JWT_KEY`, `KINESCOPE_ACCOUNT_SETTINGS` (024 lesson video, 024-design §10.5) |
+| compose `.env` | `SMARTCAPTCHA_SITE_KEY` (may be empty)                                                                                                                                                                                                                                                      |
 
 A name off this list is refused; it joins the list in the PR that needs it (both
 tables and the test that pins them equal). Values never carry whitespace or quotes:

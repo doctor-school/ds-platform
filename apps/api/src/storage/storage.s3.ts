@@ -1,14 +1,20 @@
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
   CopyObjectCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
+  UploadPartCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type {
+  CompletedPart,
+  ObjectHead,
   ObjectStorage,
   PutObjectInput,
   StorageProbeResult,
@@ -230,6 +236,95 @@ export class S3ObjectStorage implements ObjectStorage {
       return { ok: false, reason: describeStorageFailure(err) };
     }
   }
+  async createMultipartUpload(
+    key: string,
+    contentType: string,
+  ): Promise<string> {
+    try {
+      const res = await this.client.send(
+        new CreateMultipartUploadCommand({
+          Bucket: this.config.bucket,
+          Key: key,
+          ContentType: contentType,
+        }),
+      );
+      if (!res.UploadId) {
+        throw new ObjectStorageError("multipart upload answered no UploadId");
+      }
+      return res.UploadId;
+    } catch (err) {
+      if (err instanceof ObjectStorageError) throw err;
+      throw readable(err);
+    }
+  }
+
+  presignUploadPart(
+    key: string,
+    uploadId: string,
+    partNumber: number,
+    expiresInSec: number,
+  ): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new UploadPartCommand({
+        Bucket: this.config.bucket,
+        Key: key,
+        UploadId: uploadId,
+        PartNumber: partNumber,
+      }),
+      { expiresIn: expiresInSec },
+    );
+  }
+
+  async completeMultipartUpload(
+    key: string,
+    uploadId: string,
+    parts: readonly CompletedPart[],
+  ): Promise<void> {
+    try {
+      await this.client.send(
+        new CompleteMultipartUploadCommand({
+          Bucket: this.config.bucket,
+          Key: key,
+          UploadId: uploadId,
+          MultipartUpload: {
+            Parts: [...parts]
+              .sort((a, b) => a.partNumber - b.partNumber)
+              .map((p) => ({ PartNumber: p.partNumber, ETag: p.etag })),
+          },
+        }),
+      );
+    } catch (err) {
+      throw readable(err);
+    }
+  }
+
+  async abortMultipartUpload(key: string, uploadId: string): Promise<void> {
+    try {
+      await this.client.send(
+        new AbortMultipartUploadCommand({
+          Bucket: this.config.bucket,
+          Key: key,
+          UploadId: uploadId,
+        }),
+      );
+    } catch (err) {
+      if (isNotFound(err) || isNoSuchUpload(err)) return;
+      throw readable(err);
+    }
+  }
+
+  async head(key: string): Promise<ObjectHead | null> {
+    try {
+      const res = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }),
+      );
+      return { sizeBytes: res.ContentLength ?? 0, etag: res.ETag ?? "" };
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw readable(err);
+    }
+  }
 }
 
 /** Wrap a raw SDK rejection in the readable {@link ObjectStorageError}. */
@@ -245,6 +340,10 @@ function isPreconditionFailed(err: unknown): boolean {
 }
 
 /** Whether a store rejection is the not-found answer (the only acknowledged absence). */
+function isNoSuchUpload(err: unknown): boolean {
+  return (err as { name?: string }).name === "NoSuchUpload";
+}
+
 function isNotFound(err: unknown): boolean {
   const meta = (err as { $metadata?: { httpStatusCode?: number } }).$metadata;
   const name = (err as { name?: string }).name;

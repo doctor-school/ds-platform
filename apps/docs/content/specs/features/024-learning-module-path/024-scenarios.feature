@@ -656,6 +656,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the next attempt resolves the folder
     Then it first reads the project's folders
     And the editor's folder is not adopted because it holds something
+    And a folder "Колено" there whose only content is an empty subfolder is not adopted, because a folder of the project's list names it as its parent
     And an empty folder "Колено" under the course folder that no node holds is adopted, creating none
     And when there is no such folder it creates "Колено" once
 
@@ -704,6 +705,14 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the reconciliation runs and lays out every lesson video
     Then neither hand-uploaded video is retitled, moved or deleted
     And no folder outside the integration's records is renamed or deleted
+
+  @EARS-55 @EARS-49 @rule
+  Scenario: A hand-uploaded video linked to a step is left exactly as found
+    Given an editor uploaded the video "kv-h" by hand into the project root titled "ПКС финал"
+    And it is linked through the media registry as the source of the video step "Механизм травмы" of the lesson "Разрыв ПКС"
+    When a staff member renames the lesson and the reconciliation runs
+    Then "kv-h" keeps its title "ПКС финал", its description and its place in the project root
+    And the step plays "kv-h" from where it lies
 
   @EARS-47 @EARS-55 @rule
   Scenario: A late duplicate is still found by the handoff id after the readable title is set

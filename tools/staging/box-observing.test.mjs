@@ -73,7 +73,8 @@ function consumers() {
     if (box.has(`packages/e2e/${m[2].replace(/\.js$/, ".ts")}`))
       names.push(...m[1].split(",").map((n) => n.trim().split(/\s+as\s+/).pop()).filter(Boolean));
   }
-  assert.ok(names.length > 0, "@ds/e2e re-exports a box-observing lib");
+  // No re-export from a box-observing lib: no app spec can reach one through `@ds/e2e`.
+  if (names.length === 0) return found;
   const nameRe = new RegExp(`\\b(${names.join("|")})\\b`);
   for (const app of readdirSync(path.join(ROOT, "apps"))) {
     if (!existsSync(path.join(ROOT, "apps", app, "e2e"))) continue;

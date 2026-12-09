@@ -21,6 +21,14 @@ Requirements: [`033-requirements-en.md`](./033-requirements-en.md) · PRD: [`033
 
 This amendment overrides only the home-form row of the delta table above («The form posts to the queue's partnership intake (EARS-18)») and the «Placement» sentences on the browser client `apps/portal/lib/academy-partnership-client.ts`. The running-production baseline is kept in both. [029-design §4](../029-academy-home-relaunch/029-design.md) removes the home form, its browser client and its schema from the portal. The partner entries lead to `/investors` (034). `applications.public.controller.ts` keeps the partnership intake with no client, until [#4325](https://github.com/doctor-school/ds-platform/issues/4325) retires it together with the stage pieces that observe it: the slot fixture, the stage-edge route, the deploy `observe academy-partnership` verb and `packages/e2e/lib/stage-partnership-observation.ts`. The EARS-18 browser journeys left with the form ([requirements amendment](./033-requirements-en.md)). The import (EARS-19) and the stored `partnership` rows are unchanged.
 
+## Production amendment — the public partnership intake is retired (2026-12-09, #4325)
+
+This amendment overrides the partnership-intake parts of the 2026-11-27 amendment above, the «Placement» items for `packages/schemas/src/applications/` (intake bodies) and `applications.public.controller.ts` (partnership intake), and the `POST /v1/public/applications/partnership` row of «Endpoints». The running-production baseline is kept in all three. After [029-design §4](../029-academy-home-relaunch/029-design.md) the intake had no client, so it is retired ([requirements amendment](./033-requirements-en.md)):
+
+- `applications.public.controller.ts` serves only 034's investor intake. `applications.partnership.service.ts`, the `"partnership"` bot-protection action, `PartnershipRequestIntake` / `PartnershipRequestIntakeResult` in `@ds/schemas` and their generated client entries are removed. The route answers like an unknown one.
+- The stage observation of #4121 is removed: the slot fixture `portal-partnership-unavailable`, the stage-edge host `academy-partnership-unavailable-<slot>`, the deploy `observe academy-partnership` verb and `packages/e2e/lib/stage-partnership-observation.ts`.
+- Kept: the `partnership` row of the kinds table (`applications.kinds.ts`), its payload and contact schemas, the admin view and the «Партнёрство» filter, and the EARS-19 import `import-partnership-records.ts`. They serve the stored rows and the import's pending production run ([#4262](https://github.com/doctor-school/ds-platform/issues/4262)).
+
 ## Placement
 
 - `packages/db/src/schema/applications.ts` — `applications`, `application_notes`; forward migration in `apps/api/drizzle/`.

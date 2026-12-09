@@ -995,21 +995,6 @@ const SLOT_COMPOSE_TEXT = readFileSync(
   new URL("../../infra/deploy/compose/slot/compose.yml", import.meta.url),
   "utf8",
 );
-test("4121 / 033 EARS-18: the stage partnership fixture reuses the running portal image with an unreachable intake and no volume or credentials", () => {
-  const set = slotServiceSet(SLOT_COMPOSE_TEXT);
-  const fixture = set.longRunning.find((service) => service.name === "portal-partnership-unavailable");
-  const portal = set.longRunning.find((service) => service.name === "portal");
-  assert.ok(fixture, "fixture participates in the live health gate");
-  assert.equal(fixture.image, portal.image);
-  assert.equal(fixture.port, portal.port);
-  const block = SLOT_COMPOSE_TEXT.match(/^ {2}portal-partnership-unavailable:\r?\n((?:^ {4}.*\r?\n)*)/m)?.[1];
-  assert.ok(block);
-  assert.match(block, /extra_hosts:\r?\n {6}- "api:127\.0\.0\.1"/);
-  assert.match(block, /lookup\('api'\)\.then\(a=>\{if\(a\.address!=='127\.0\.0\.1'\)process\.exit\(1\)/);
-  assert.doesNotMatch(block, /\b(?:volumes|env_file|ports|networks|INTERNAL_API_TOKEN|ACADEMY_SUBMISSIONS_DIR):/);
-  assert.doesNotMatch(SLOT_COMPOSE_TEXT, /ACADEMY_SUBMISSIONS_DIR|academy_submissions/);
-});
-
 test("4128: the entry-refusal fixtures use their storefront images without internal API credentials", () => {
   const { longRunning } = slotServiceSet(SLOT_COMPOSE_TEXT);
   for (const storefront of ["portal", "doctor"]) {

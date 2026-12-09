@@ -97,6 +97,15 @@ This amendment overrides only the form clause of EARS-18 and the home-form lines
 
 Verification: `apps/portal/app/academy-home-view.test.tsx` (029 `EARS-8`: the home renders no form, and both «Как это работает» lead to `/investors`); `apps/api/test/applications/partnership-intake.e2e-spec.ts` (`EARS-18`, the intake).
 
+## Production amendment — the public partnership intake is retired (2026-12-09, #4325)
+
+This amendment overrides EARS-18 as a whole and the «Public intake (EARS-18)» item and the intake verification of the 2026-11-27 amendment above. The running-production baseline is kept in both. After [029-design §4](../029-academy-home-relaunch/029-design.md) removed the Academy home form, the public intake had no client. The partner entries lead to `/investors` (034).
+
+- **Public intake (EARS-18).** `POST /v1/public/applications/partnership` is retired and answers like an unknown route. The platform has no partnership intake, its bot-protection action or its intake contract. The stage pieces that observed it are gone too: the slot fixture, the stage-edge route, the deploy `observe academy-partnership` verb and the `@ds/e2e` observation helper.
+- **Stored records (EARS-13…EARS-17, EARS-19, EARS-20).** Unchanged: the `partnership` kind, its stored and imported rows, the admin views and the «Партнёрство» filter. The one-off import (EARS-19) is the only remaining writer of a `partnership` row.
+
+Verification: `apps/api/test/applications/partnership-import.e2e-spec.ts` (`EARS-18` retired: the route answers `404` and stores nothing; `EARS-19`, the import); `apps/api/test/applications/application-admin-queue.e2e-spec.ts` (stored and imported `partnership` rows in the admin queue).
+
 ## EARS requirements
 
 > Flat numbering per ADR-0006 §4. Every clause realizes one or more PRD stories and is covered by `033-scenarios.feature`.

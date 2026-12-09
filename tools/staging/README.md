@@ -397,30 +397,6 @@ worktree needs no hand-built `packages/db/dist` or `packages/legal-content/dist`
 does not answer — a suite pointed at a half-raised slot reports topology as product
 regressions. Raise the slot with `pnpm stage:slot up <slot> --ref <sha>` first.
 
-### Academy partnership intake failure (#4121, 033 EARS-18)
-
-No live tier submits a partnership form any more. The 029 Academy home (#4243)
-carries no form, so the two 033 EARS-18 browser journeys left with it: the
-accepted retry after a lost response, and the unavailable intake that keeps the
-values and stores no row. `e2e/academy-home.e2e.spec.ts` runs without
-`E2E_CAPTCHA_TEST_TOKEN`. The stage pieces below still run, and no browser test
-reads them. #4325 retires them together with the public intake
-`POST /v1/public/applications/partnership`.
-
-The slot runs the same portal image as `<slot>-portal-partnership-unavailable`, with
-`extra_hosts: api:127.0.0.1`: its BFF rewrite target `api` resolves to the
-container's own loopback, where nothing listens, so the intake POST really fails
-server-side. The fixture carries no volume or credentials. Its own healthcheck
-requires the guest home to respond and `api` to resolve to loopback. The normal
-slot health gate checks both portals against the same SHA-tagged image.
-
-The shared stage edge routes `academy-partnership-unavailable-<slot>.<domain>`
-through the usual staging gate for the home, its assets and the one intake
-`POST /v1/public/applications/partnership`, which the fixture portal itself
-answers. All other routes return 404. The `@ds/e2e` helper
-`stage-partnership-observation.ts` still accepts
-`E2E_ACADEMY_PARTNERSHIP_UNAVAILABLE_LOOPBACK` for a PR slot, but no spec calls it.
-
 ### Storefront sign-in entry unavailability (#4128)
 
 The Academy default and doctor shell live tiers each open a guest login door on
@@ -439,7 +415,7 @@ modified. Main convergence installs the stage edge config before the release
 suite runs, and both cases are required by the D13 register.
 
 A PR slot does not install the shared edge. Before the fixture routes are
-present there, use the same preview procedure as the partnership fixture:
+present there, preview the fixtures through a loopback tunnel:
 inspect the owned slot's `portal-entry-unavailable` and
 `doctor-entry-unavailable` addresses, then tunnel to ports 3001 and 3004
 respectively. The operator's listener must bind to IPv4 loopback. In a shell
@@ -515,8 +491,6 @@ Every successful `runtime-images.yml` run of a push to `main` triggers
    only the observations defined in `infra/deploy/bin/ds-deploy-entrypoint`, validates
    every parameter and answers only what the lib parses. Database observations use
    a `BEGIN READ ONLY` transaction (release-pipeline spec §5, «Stage suite box reads»).
-   The box still defines the `academy-partnership` observation, but no scenario calls
-   it since the 029 home dropped the form; #4325 removes it.
    Without those three variables the same libs read the box with the operator's own
    ssh. A preview never installs the box-wide entrypoint
    (#3125); the first stage-main converge on the merged SHA installs the CI observation.

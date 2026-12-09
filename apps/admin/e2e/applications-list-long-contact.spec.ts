@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { signInAsAdmin } from "@ds/e2e/admin-events";
 import { expect, test, type Page } from "@playwright/test";
-import { PARTNERSHIP_CONSENT_VERSION_TAG } from "@ds/schemas";
+import {
+  PARTNERSHIP_CONSENT_PURPOSE,
+  PARTNERSHIP_CONSENT_VERSION_TAG,
+} from "@ds/schemas";
+import pg from "pg";
 
 /**
  * 033 EARS-13 — the «Заявки» list keeps a guest's contact inside its column.
@@ -15,12 +19,12 @@ import { PARTNERSHIP_CONSENT_VERSION_TAG } from "@ds/schemas";
  *   - at 1440px the first line ran out of the «Заявитель» cell into «Тема /
  *     компания».
  *
- * The row is created through the real public intake
- * (`POST /v1/public/applications/partnership`, through the admin's `/v1`
- * proxy). CI boots the api with bot protection off; on a stage slot the
- * operator exports the box test token as `E2E_CAPTCHA_TEST_TOKEN` and it rides
- * as `x-smartcaptcha-token`. Every run sends a fresh contact so the row is the
- * newest and therefore on the first page of the newest-first queue.
+ * The public partnership intake is retired (#4325, 029-design §4), so a
+ * partnership row now enters the queue only through the EARS-19 import: the
+ * row is stored in the stand database (`DATABASE_URL` — the branch database
+ * locally, the job database in the `admin-e2e` CI job) with the shape that
+ * import writes. Every run stores a fresh contact submitted now, so the row is
+ * the newest and therefore on the first page of the newest-first queue.
  *
  * The assertions are measured geometry of the rendered TEXT (the line boxes of
  * its range), not class strings: an inline element's box follows its text past
@@ -37,23 +41,40 @@ function longContact(): string {
   return `${local}@${domain}.test`;
 }
 
-async function submitPartnership(page: Page, contact: string): Promise<string> {
-  const token = process.env.E2E_CAPTCHA_TEST_TOKEN;
-  const res = await page.request.post("/v1/public/applications/partnership", {
-    headers: {
-      "idempotency-key": randomUUID(),
-      ...(token ? { "x-smartcaptcha-token": token } : {}),
-    },
-    data: {
-      name: "Анна Петрова",
-      companyOrClinic: "Клиника «Здоровье»",
-      contact,
-      role: "Партнёр",
-      consentVersion: PARTNERSHIP_CONSENT_VERSION_TAG,
-    },
-  });
-  expect(res.status(), await res.text()).toBe(201);
-  return ((await res.json()) as { id: string }).id;
+/** Stores one partnership row exactly as the EARS-19 import writes it. */
+async function storePartnership(contact: string): Promise<string> {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("E2E requires DATABASE_URL in the environment");
+  }
+  const client = new pg.Client({ connectionString });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO applications
+         (kind, payload, contact, subject_line, consent_purpose,
+          consent_version_tag, legacy_record_id, submitted_at, team_notice,
+          receipt_notice)
+       VALUES ('partnership', $1, $2, $3, $4, $5, $6, now(), 'imported',
+               'not_applicable')
+       RETURNING id`,
+      [
+        {
+          name: "Анна Петрова",
+          companyOrClinic: "Клиника «Здоровье»",
+          role: "Партнёр",
+        },
+        { emailOrTelegram: contact },
+        "Клиника «Здоровье»",
+        PARTNERSHIP_CONSENT_PURPOSE,
+        PARTNERSHIP_CONSENT_VERSION_TAG,
+        randomUUID(),
+      ],
+    );
+    return rows[0]!.id;
+  } finally {
+    await client.end();
+  }
 }
 
 interface ContactGeometry {
@@ -111,7 +132,7 @@ test.describe("033 EARS-13 «Заявки» list — a long unbroken contact", (
     await page.setViewportSize(WIDE);
     await signInAsAdmin(page);
     const contact = longContact();
-    const id = await submitPartnership(page, contact);
+    const id = await storePartnership(contact);
 
     await page.goto("/applications");
     const table = page.getByTestId("applications-table");

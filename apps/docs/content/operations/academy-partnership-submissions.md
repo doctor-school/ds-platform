@@ -9,9 +9,9 @@ lang: en
 This runbook covers the private JSON records the public Academy partnership
 form wrote to the portal volume. The portal writes no file, and nothing submits
 partnership requests: the Academy home has no partnership form (029 EARS-8),
-partners reach the 034 «Инвесторам» form, and the public partnership intake
-`POST /v1/public/applications/partnership` has no client until
-[#4325](https://github.com/doctor-school/ds-platform/issues/4325) retires it. Canon: [Feature 013 design](../specs/features/013-academy-home/013-design.md),
+partners reach the 034 «Инвесторам» form, and the public partnership intake is
+retired ([#4325](https://github.com/doctor-school/ds-platform/issues/4325)).
+The import below is the only remaining writer of a `partnership` row. Canon: [Feature 013 design](../specs/features/013-academy-home/013-design.md),
 [033 design](../specs/features/033-author-application/033-design.md) and
 ADR-0011. The **Tech Lead / System Architect** owns the production storage in
 Phase 0.
@@ -72,8 +72,8 @@ content.
 
 Run order on production, each step only after the previous one is verified:
 
-1. Release the portal whose form posts to `POST /v1/public/applications/partnership`
-   — from then on no new file is written here.
+1. Confirm production runs a portal that writes no file here (any release
+   since #4032) — from then on no new file is written here.
 2. Count the records (the count command above).
 3. Run the import in a one-off api container with this volume mounted read-only.
    The records are `0700`/`0600` for the portal runtime user, so the container

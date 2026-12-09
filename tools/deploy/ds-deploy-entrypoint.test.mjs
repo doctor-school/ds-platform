@@ -975,65 +975,15 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(bad.status, 2);
   });
 
-  it("4121 / 033 EARS-18: observe reads only the synthetic contact's queue rows, read-only, on main", () => {
-    setRole("stage");
-    const contact = `partnership-4121-${OWNED}@example.test`;
-    stubDocker(envelope([{ count: 1, exactRow: true }]));
-    const r = run("observe academy-partnership", { input: json({ contact }) });
-    assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), { count: 1, exactRow: true });
-    const argv = log("docker-argv").trimEnd().split("\n");
-    assert.deepEqual(argv.slice(0, 7), ["exec", "-i", "-e", "PGCLIENTENCODING=UTF8", "stg-infra-postgres-1", "psql", "-X"]);
-    assert.equal(argv[argv.indexOf("-d") + 1], "ds_main");
-    assert.ok(argv.includes(`contact=${contact}`), "the contact is a psql variable");
-    const sql = log("docker-stdin");
-    assert.match(sql, /^BEGIN READ ONLY;\n/);
-    assert.match(sql, /FROM applications a\nWHERE a\.kind = 'partnership' AND a\.contact ->> 'emailOrTelegram' = :'contact'/);
-    assert.ok(!sql.includes(contact), "never spliced into the SQL text");
-    assert.match(sql, /ROLLBACK;\n$/);
-    assert.doesNotMatch(r.stdout + r.stderr, /example\.test|secret diagnostics/);
-  });
-
-  it("4121: observe reports a non-exact or repeated row as not exact", () => {
-    setRole("stage");
-    stubDocker(envelope([{ count: 2, exactRow: true }]));
-    const r = run("observe academy-partnership", {
-      input: json({ contact: `partnership-4121-${OWNED}@example.test` }),
-    });
-    assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), { count: 2, exactRow: false });
-  });
-
-  it("4121: observe rejects foreign fields and contact before running the read", () => {
+  it("033 EARS-18 (retired, #4325): neither partnership observation is served any more", () => {
     setRole("stage");
     stubDocker("{}");
-    for (const params of [
-      { contact: "real@partner.example" },
-      { contact: `partnership-4121-${OWNED}@example.test`, slot: "pr-1" },
-    ]) {
-      const r = run("observe academy-partnership", { input: json(params) });
-      assert.equal(r.status, 2);
-      assert.match(r.stderr, /bad parameters for academy-partnership/);
+    for (const name of ["academy-partnership", "academy-partnership-fault-count"]) {
+      const r = run(`observe ${name}`, { input: json({ contact: `partnership-4121-${OWNED}@example.test` }) });
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr, /unknown observation/);
       assert.ok(!existsSync(join(dir, "docker-argv.log")), "no read");
     }
-  });
-
-  it("4121: observe rejects a malformed row without logging data from the database", () => {
-    setRole("stage");
-    stubDocker(envelope([{ count: 1, exactRow: true, contact: "private@partner.example" }]));
-    const r = run("observe academy-partnership", {
-      input: json({ contact: `partnership-4121-${OWNED}@example.test` }),
-    });
-    assert.equal(r.status, 1);
-    assert.equal(r.stdout, "");
-    assert.doesNotMatch(r.stderr, /private@|secret diagnostics/);
-  });
-
-  it("033 EARS-18: the retired file-store fault count is no longer an observation", () => {
-    setRole("stage");
-    const r = run("observe academy-partnership-fault-count", { input: json({}) });
-    assert.notEqual(r.status, 0);
-    assert.match(r.stderr, /unknown observation/);
   });
   it("3119: observe mirror-count prints only the count", () => {
     setRole("stage");

@@ -11,8 +11,7 @@ the contract in `packages/schemas/src/applications/`, and this module.
 | `applications.service.ts`                      | the author intake and read; `eraseApplication` (EARS-20); `eraseApplicationsOfAccount` (EARS-24); the purge steps |
 | `applications.purge.ts`                        | the daily retention pass: expiry (EARS-23), then erasure one year after closing (EARS-20)                         |
 | `applications.me.controller.ts`                | `POST /v1/me/applications/author` (EARS-6, EARS-7); `GET /v1/me/applications?kind=author` (EARS-10)               |
-| `applications.public.controller.ts`            | `POST /v1/public/applications/partnership` (EARS-18); `POST /v1/public/applications/investor` (034 EARS-6)        |
-| `applications.partnership.service.ts`          | the partnership intake: replay lookup, fixed consent tag, one row with its contact                                |
+| `applications.public.controller.ts`            | `POST /v1/public/applications/investor` (034 EARS-6)                                                              |
 | `applications.investor.service.ts`             | the investor intake (034): replay lookup, current consent tag, one row with its contact, both notices             |
 | `import-partnership-records.ts` (+ `.main.ts`) | the one-off import of the interim form's stored records (EARS-19)                                                 |
 | `applications.admin.controller.ts`             | the admin «Заявки» routes `/v1/admin/applications*` (EARS-13…EARS-17, EARS-20)                                    |
@@ -33,16 +32,15 @@ check (`400` on `specialtyCode` for an unknown code or the «Другое» row)
 body answers the stored `{ id, submittedAt }` and writes nothing; any other
 reuse of the key is `422 IDEMPOTENCY_KEY_REUSED`.
 
-`POST /v1/public/applications/partnership` — the Academy home's partnership
-form, no account, `@BotProtected("partnership")`, the same `Idempotency-Key`
-rules. Body `{ name, companyOrClinic?, contact, role, consentVersion }`: the
-contact is an email or a Telegram `@username`, the role one of the form's five,
-`consentVersion` must be `academy-partnership-v1` (`400` on `consent`
-otherwise). The row carries `payload { name, companyOrClinic?, role }`,
-`contact { emailOrTelegram }`, the subject line (company, else name), consent
-purpose `academy_partnership_contact` with that tag and no `consent_records`
-row, and `receipt_notice = not_applicable` (the form promises no letter). The
-answer and the replay's is `201 { id }`.
+The public partnership intake (`POST /v1/public/applications/partnership`,
+EARS-18) is retired (#4325): the 029 Academy home has no partnership form and
+its partner entries lead to `/investors` (029-design §4). The route answers like
+an unknown one. The `partnership` rows it stored stay in the queue, with
+`payload { name, companyOrClinic?, role }`, `contact { emailOrTelegram }`, the
+subject line (company, else name), consent purpose
+`academy_partnership_contact` with tag `academy-partnership-v1` and no
+`consent_records` row, and `receipt_notice = not_applicable`; the EARS-19
+import below writes the same shape.
 
 `POST /v1/public/applications/investor` — 034's «Инвесторам» form (EARS-4,
 EARS-6), no account, `@BotProtected("investor-request")`, the same
@@ -178,4 +176,4 @@ Notifications (EARS-11, EARS-12) — #4029 (above); admin queue API (EARS-13…1
 EARS-20 action; above) and its «Заявки» screens — #4030; the «Подать заявку»
 page and `GET /v1/me/applications` — #4031; the home form re-pointed at the
 partnership intake and the file store retired — #4032 (its portal slice); the
-browser journeys — #4034.
+partnership intake retired — #4325; the browser journeys — #4034.

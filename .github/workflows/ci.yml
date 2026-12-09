@@ -2207,11 +2207,35 @@ jobs:
       # Runs AFTER the build: the script imports the built `@ds/db` data layer.
       - name: Seed the admin-flows fixtures
         run: pnpm --filter @ds/api seed:events
+      # 034 (#4240) — the api's own transactional mail (the application team
+      # notice and «Заявка получена») is delivered to this Mailpit, the dev
+      # stand's image, and the investor journeys read it back. Host network so
+      # the api reaches its SMTP port at `localhost`.
+      - name: Start the mail sink
+        run: |
+          docker run -d --name ds-mailpit --network host axllent/mailpit:latest
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8025/api/v1/info >/dev/null 2>&1; then
+              echo "the mail sink is serving"; exit 0
+            fi
+            echo "waiting for the mail sink ($i/30)..."; sleep 2
+          done
+          echo "the mail sink did not become ready in time"; docker logs ds-mailpit; exit 1
       - name: Start the api
         env:
           PORT: "3000"
           BOT_PROTECTION_ENABLED: "false"
           IDP_REDIRECT_URI: http://localhost:3000/auth/callback
+          # The api reads the Academy origin only for links in its mail. The
+          # application team notice derives the admin link from an
+          # `academy[-<slot>].<domain>` host and fails closed on a bare
+          # `localhost` (033 EARS-11, `adminOriginOf`), so the api gets the
+          # same loopback Academy under an Academy-shaped name.
+          ACADEMY_PUBLIC_ORIGIN: http://academy.localhost:3001
+          # The Mailpit intercept transport (`infra/dev-stand/.env.example`).
+          MAILER_SMTP_HOST: localhost
+          MAILER_SMTP_PORT: "1025"
+          MAILER_SMTP_FROM: noreply@doctor.school
           # 030 EARS-2 — a project result's storefront link must sit on the
           # configured doctor-storefront origin (HTTPS); the admin flows tier
           # saves one (`e2e/projects-catalog.spec.ts`, whose default matches).
@@ -2651,6 +2675,42 @@ jobs:
             sleep 2
           done
           pnpm --filter @ds/admin test:e2e --project project-page-journeys --project apply-not-ready --reporter=list
+      # 034 (#4240): the «Инвесторам» journeys — the representative on the
+      # Academy, the doctor storefront's not-found page for the same address,
+      # and the request worked in «Заявки»; mail is read back from the sink.
+      - name: Admin, Academy and doctor-storefront investor journeys
+        if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
+        env:
+          E2E_PORTAL_URL: http://localhost:3001
+          E2E_DOCTOR_URL: http://localhost:3004
+          MAILPIT_URL: http://localhost:8025
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/investor-journeys"
+          DOCTOR_PUBLIC_ORIGIN=http://localhost:3004 PORT=3001 setsid pnpm --filter @ds/portal start --hostname 127.0.0.1 > "$RUNNER_TEMP/investor-journeys/portal.log" 2>&1 &
+          portal_pid=$!
+          PORT=3004 setsid pnpm --filter @ds/doctor start --hostname 127.0.0.1 > "$RUNNER_TEMP/investor-journeys/doctor.log" 2>&1 &
+          doctor_pid=$!
+          # The Academy's silent sign-in check lands on the sign-in app.
+          PORT=3005 setsid pnpm --filter @ds/login start --hostname 127.0.0.1 > "$RUNNER_TEMP/investor-journeys/login.log" 2>&1 &
+          login_pid=$!
+          trap 'kill -- "-$portal_pid" "-$doctor_pid" "-$login_pid"' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3005/healthz >/dev/null 2>&1; then break; fi
+            if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/investor-journeys/login.log"; exit 1; fi
+            sleep 2
+          done
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3001/ >/dev/null 2>&1; then break; fi
+            if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/investor-journeys/portal.log"; exit 1; fi
+            sleep 2
+          done
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3004/ >/dev/null 2>&1; then break; fi
+            if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/investor-journeys/doctor.log"; exit 1; fi
+            sleep 2
+          done
+          pnpm --filter @ds/admin test:e2e --project investor-journeys --reporter=list
       # 033 V-9/V-10/V-11/V-13 (#4034): «Подать заявку» through the sign-in
       # host, the «Заявки» queue, and the doctor storefront's not-found for
       # `/apply` (EARS-2) — the doctor storefront runs for that one address.
@@ -2664,18 +2724,26 @@ jobs:
           mkdir "$RUNNER_TEMP/application-queue-journeys"
           DOCTOR_PUBLIC_ORIGIN=http://localhost:3004 PORT=3001 setsid pnpm --filter @ds/portal start --hostname 127.0.0.1 > "$RUNNER_TEMP/application-queue-journeys/portal.log" 2>&1 &
           portal_pid=$!
+          # The Academy's silent sign-in check lands on the sign-in app.
           PORT=3005 setsid pnpm --filter @ds/login start --hostname 127.0.0.1 > "$RUNNER_TEMP/application-queue-journeys/login.log" 2>&1 &
           login_pid=$!
           PORT=3004 setsid pnpm --filter @ds/doctor start --hostname 127.0.0.1 > "$RUNNER_TEMP/application-queue-journeys/doctor.log" 2>&1 &
           doctor_pid=$!
           trap 'kill -- "-$portal_pid" "-$login_pid" "-$doctor_pid"' EXIT
-          for target in "3005/healthz login" "3001/ portal" "3004/ doctor"; do
-            set -- $target
-            for i in $(seq 1 60); do
-              if curl -fsS "http://localhost:$1" >/dev/null 2>&1; then break; fi
-              if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/application-queue-journeys/$2.log"; exit 1; fi
-              sleep 2
-            done
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3005/healthz >/dev/null 2>&1; then break; fi
+            if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/application-queue-journeys/login.log"; exit 1; fi
+            sleep 2
+          done
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3001/ >/dev/null 2>&1; then break; fi
+            if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/application-queue-journeys/portal.log"; exit 1; fi
+            sleep 2
+          done
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3004/ >/dev/null 2>&1; then break; fi
+            if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/application-queue-journeys/doctor.log"; exit 1; fi
+            sleep 2
           done
           pnpm --filter @ds/admin test:e2e --project application-queue --reporter=list
       - name: Upload edit-audit original receipts

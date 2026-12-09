@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type {
   FeedCard as FeedCardData,
   FeedPostCard,
@@ -10,6 +10,7 @@ import {
   FEED_CARD_COPY,
   FeedCard,
   FeedCardSkeleton,
+  formatFeedCardDate,
   formatFeedDuration,
   type FeedContentCardData,
   type FeedContentRowData,
@@ -705,8 +706,24 @@ describe("FeedCard — canvas token parity (unit-feed-card.dc.html)", () => {
     expect(
       classesOf(screen.getByText("Партнёрский материал · Партнёр А")),
     ).toContain("leading-label");
-    const date = container.querySelector("a")?.querySelector(".tabular-nums");
+    const date = within(container).getByText(
+      formatFeedCardDate("2026-08-19T10:00:00Z", NOW),
+    ).parentElement;
     expect(classesOf(date)).toContain("leading-label");
+  });
+
+  it("048 EARS-14: the news and column date row sets proportional figures, as the canvas", () => {
+    for (const kind of ["news", "column"] as const) {
+      const { container, unmount } = render(
+        <FeedCard card={card({ kind })} now={NOW} />,
+      );
+      const row = within(container).getByText(
+        formatFeedCardDate("2026-08-19T10:00:00Z", NOW),
+      ).parentElement;
+      expect(classesOf(row)).toContain("text-muted-foreground");
+      expect(classesOf(row)).not.toContain("tabular-nums");
+      unmount();
+    }
   });
 
   it("048 EARS-49: the network date row sets the canvas label type with proportional figures", () => {

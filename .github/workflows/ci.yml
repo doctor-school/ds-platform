@@ -2627,10 +2627,14 @@ jobs:
       # Admin and a visitor reads the Academy project page in the same run.
       # 033 EARS-21 (#4033): «Пока не готовы?» on the Academy «Подать заявку»
       # page leads to the first catalog project and to the catalog.
+      # 033 V-9/V-10/V-11/V-13 (#4034): «Подать заявку» through the sign-in
+      # host, the «Заявки» queue, and the doctor storefront's not-found for
+      # `/apply` (EARS-2) — the doctor storefront runs for that one address.
       - name: Admin and Academy project page journeys
         if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
         env:
           E2E_PORTAL_URL: http://localhost:3001
+          E2E_DOCTOR_URL: http://localhost:3004
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/project-page-journeys"
@@ -2639,7 +2643,9 @@ jobs:
           # The Academy's silent sign-in check lands on the sign-in app.
           PORT=3005 setsid pnpm --filter @ds/login start --hostname 127.0.0.1 > "$RUNNER_TEMP/project-page-journeys/login.log" 2>&1 &
           login_pid=$!
-          trap 'kill -- "-$portal_pid" "-$login_pid"' EXIT
+          PORT=3004 setsid pnpm --filter @ds/doctor start --hostname 127.0.0.1 > "$RUNNER_TEMP/project-page-journeys/doctor.log" 2>&1 &
+          doctor_pid=$!
+          trap 'kill -- "-$portal_pid" "-$login_pid" "-$doctor_pid"' EXIT
           for i in $(seq 1 60); do
             if curl -fsS http://localhost:3005/healthz >/dev/null 2>&1; then break; fi
             if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/project-page-journeys/login.log"; exit 1; fi
@@ -2650,7 +2656,12 @@ jobs:
             if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/project-page-journeys/portal.log"; exit 1; fi
             sleep 2
           done
-          pnpm --filter @ds/admin test:e2e --project project-page-journeys --project apply-not-ready --reporter=list
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3004/ >/dev/null 2>&1; then break; fi
+            if [ "$i" = 60 ]; then cat "$RUNNER_TEMP/project-page-journeys/doctor.log"; exit 1; fi
+            sleep 2
+          done
+          pnpm --filter @ds/admin test:e2e --project project-page-journeys --project apply-not-ready --project application-queue --reporter=list
       - name: Upload edit-audit original receipts
         if: ${{ !cancelled() && steps.pw-install.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -57,12 +57,15 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * negative, replacing `playlist[0].drm.auth.token`. Nothing else of the player,
  * Kinescope or the API is stubbed.
  *
- * SLOT CONDITION — the stage project's DRM callback names the `main` slot's
- * API host only (024-design §10.5 «Stage slots»: never a PR slot), so on any
- * other stand Kinescope would ask an API that did not sign the token's run and
- * strict mode would refuse every play. The test therefore runs only when
- * `E2E_API_URL` (the slot's API origin the runner hands every live leg) is the
- * `api-main.` host, and SKIPS everywhere else — a PR slot, a local stand.
+ * SLOT CONDITION — 024-design §10.5 «Verification split»: strict DRM playback
+ * end to end is checked on the stage main slot after the merge, since only
+ * `main` is the stage project's callback. Stage slots share one signing key and
+ * `drm-auth` is stateless, so a PR slot's play would verify on `main` too — but
+ * it would prove `main`'s `drm-auth`, never the PR slot's own; the PR slot's
+ * share is the upload, the handoff and the V-24 `drm-auth` contract. The test
+ * therefore runs only when `E2E_API_URL` (the slot's API origin the runner
+ * hands every live leg) is the `api-main.` host, and SKIPS everywhere else — a
+ * PR slot, a local stand.
  *
  * PLAYER BROWSER — the stage project's videos are Widevine-encrypted, and
  * Playwright's bundled Chromium carries no Widevine CDM (Shaka 6001
@@ -384,12 +387,30 @@ async function authorCourse(browser: Browser): Promise<Course> {
   }
 
   // EARS-4 — the lesson is refused publish while a video is still with Kinescope.
-  const first = page.getByTestId(`step-${stepIds[0]}-video`);
-  if (!(await first.getByText("Готово — видео играет в уроке").isVisible())) {
+  // Step 2 was sent last, so it is the one still with Kinescope if any is; when
+  // both already read «Готово» no refusal is due, and the run says so rather
+  // than letting a green D16 hide a check it did not make.
+  const notDone = [];
+  for (const stepId of stepIds)
+    if (
+      !(await page
+        .getByTestId(`step-${stepId}-video`)
+        .getByText("Готово — видео играет в уроке")
+        .isVisible())
+    )
+      notDone.push(stepId);
+  if (notDone.length > 0) {
     await page.getByRole("button", { name: "Опубликовать урок" }).click();
     await expect(page.getByTestId("publish-refusal")).toContainText(
       "видео ещё не готово в Kinescope — дождитесь «Готово».",
     );
+  } else {
+    const why =
+      "not checked: both videos were already «Готово» when the uploads ended";
+    test
+      .info()
+      .annotations.push({ type: "EARS-4 refused publish", description: why });
+    console.log(`V-27 EARS-4 refused publish: ${why}`);
   }
 
   // EARS-47 / EARS-49 — the sweep learns `done` (stage receives no webhook);
@@ -506,7 +527,7 @@ const PLAYER_EVENTS = [
  * first `TimeUpdate` and the moment the step screen shows its unavailability
  * state — so a failed run names which of the player's failure inputs fired
  * (the player's `Error`, a rejected factory, or the load watchdog when neither
- * came and no `Loaded` did either). Listening adds handlers beside the step
+ * came and `create` never resolved). Listening adds handlers beside the step
  * screen's; it changes nothing the screen reads.
  */
 async function armKinescope(page: Page, swapToken: string | null) {
@@ -716,8 +737,9 @@ const KINESCOPE_ASSET =
  * a refused DS API call, the console errors and warnings of the page and of the
  * Kinescope frame, and the player timeline {@link armKinescope} reports. All of
  * it is host + path or scrubbed text — no query string, no token — stamped with
- * the seconds since the phase began (the step screen's load watchdog,
- * `RECORDING_PLAYER_LOAD_TIMEOUT_MS`, is a deadline from the mount). `record`
+ * the seconds since the phase began (the step screen's Kinescope watchdog,
+ * `KINESCOPE_PLAYER_LOAD_TIMEOUT_MS`, is a deadline from the mount to the IFrame
+ * API handshake — `create` resolving). `record`
  * prints a phase on the way; `flush` prints every phase not yet printed, and the
  * test calls it in `finally`, so a FAILED run still names what it saw.
  */
@@ -794,6 +816,8 @@ async function observeDoctorPage(page: Page) {
     },
     /** Kinescope's (and refused DS API) requests of one phase, `<status> <method> <host><path>`. */
     requests: (p: string) => of(p, "request").map((o) => o.line),
+    /** The player timeline of one phase ({@link armKinescope}), in order. */
+    player: (p: string) => of(p, "player").map((o) => o.line),
     record: print,
     /** Prints every phase seen and not yet printed (the failing one among them). */
     flush() {
@@ -933,6 +957,27 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       expect(secondVideo).not.toBe(firstVideo);
       expect(tokenVideoId(foreign.token!)).toBe(secondVideo);
       await page.waitForTimeout(REFUSAL_WATCH_MS);
+      // Which failure input the refusal reached (#4632): the player's own
+      // `Error` after the IFrame API handshake, or none — recorded explicitly.
+      const timeline = seen.player("foreign token");
+      const handshake = timeline.indexOf("create resolved");
+      const errorAfter =
+        handshake < 0
+          ? undefined
+          : timeline.slice(handshake + 1).find((l) => l.startsWith("Error"));
+      const errorLine =
+        handshake < 0
+          ? "no handshake (`create` never resolved)"
+          : errorAfter
+            ? `yes — ${errorAfter}`
+            : "no";
+      test.info().annotations.push({
+        type: "player Error after the handshake (foreign token)",
+        description: errorLine,
+      });
+      console.log(
+        `V-27 foreign token: player Error after the IFrame API handshake: ${errorLine}`,
+      );
       expect(
         refused.filter((p) => p.positionSec > 0),
         "no position past 0 s with a foreign token",

@@ -691,9 +691,11 @@ both storefronts, and retires that event the same way. The congress review spec 
 checks the decision in the doctor's cabinet, and finds that doctor on the roster.
 
 The lesson-video journey (024 V-27, `learning-video-kinescope-live.spec.ts`, register D16)
-runs on slot `main` only and skips everywhere else: the stage Kinescope project's strict
-DRM callback is `api-main`'s `drm-auth` (024-design §10.5), so the spec runs only when the
-leg's `E2E_API_URL` is the `api-main.` host. It builds its own one-lesson course, uploads
+runs on slot `main` only and skips everywhere else: 024-design §10.5 «Verification split»
+checks strict DRM playback on the main slot after the merge, since only `main` is the stage
+Kinescope project's callback (the slots share one signing key and `drm-auth` is stateless,
+so a PR slot's play would prove `main`'s `drm-auth`, not its own); the spec runs only when
+the leg's `E2E_API_URL` is the `api-main.` host. It builds its own one-lesson course, uploads
 a 25 s video (`@ds/e2e/lesson-video`, ~240 KB) into each of two `video` steps, waits for
 the sweep to report `done` (up to 15 min: stage receives no webhook), publishes, and has a
 fresh doctor play step 1, then step 2 with step 1's token (refused) and with its own. The
@@ -701,7 +703,11 @@ courses go under one test-owned school (`e2e-v27-lesson-video`, found by slug or
 on the first run). Each run leaves its two videos in the stage Kinescope project — today
 in the project root, once the 024 EARS-54 folder layout (#4591) ships under
 «Курсы / E2E V-27 / <course> / <module> / <lesson>»: the product deletes neither videos nor
-folders, and the test calls no Kinescope API of its own.
+folders, and the test calls no Kinescope API of its own. Likewise every `main` run adds one
+published one-lesson course under that school and nothing retires it: one course and two
+25 s videos per `stage-suite` run on `main` — small beside D15's whole school per run, but
+unbounded: an operator `reset main` re-clones the slot's rows (the courses go), while the
+videos stay in Kinescope.
 
 The doctor's player runs in **Google Chrome**, not Playwright's Chromium: the stage
 project's videos are Widevine-encrypted and the bundled Chromium has no CDM (Shaka 6001

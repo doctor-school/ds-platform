@@ -74,7 +74,7 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 
 - The integration is ADR-0011 **channel #13**: outbound to `api.kinescope.io` and `uploader.kinescope.io` from one typed client, inbound on the two routes above. What it may carry is fixed there.
 - Kinescope receives no PD from the platform. As a CDN it sees the IP address and user agent of the viewer, the same as any CDN, and returns the /24 of that IP to the DRM callback; the platform does not store either.
-- There is **one** Kinescope API token, and it is the production token; every environment uses it (`KINESCOPE_API_TOKEN`; dev keeps it in `~/.ds-platform/.env.local`). Environments are separated by Kinescope project: each hands over into, lists, retitles, moves and deletes only videos of its own project, and writes only folders of that project. Each environment configures the DRM authorisation callback of its own project (§5). Webhooks (`/v1/webhooks`) belong to the account, not to a project, so only production registers the webhook, and no development or staging code path calls an account-wide setting; non-production environments learn handoff outcomes from the reconciliation.
+- There is **one** Kinescope API token, and it is the production token; every environment uses it (`KINESCOPE_API_TOKEN`; dev keeps it in `~/.ds-platform/.env.local`). Environments are separated by Kinescope project: each hands over into, retitles, moves, describes and deletes only videos of its own project (`X-Parent-ID` a folder of it), writes only folders of that project and lists its own project. Production additionally lists, read-only, the workspace projects other than the stage and dev projects — the inventory sweep of ADR-0018 §7 — and never writes there. Each environment configures the DRM authorisation callback of its own project (§5). Webhooks (`/v1/webhooks`) belong to the account, not to a project, so only production registers the webhook, and no development or staging code path calls an account-wide setting; non-production environments learn handoff outcomes from the reconciliation.
 - The token reaches the api box through the API secret path on the owner's word, once the integration ships. The JWT signing key for `drmauthtoken` is its own secret, never the API token.
 
 ## Alternatives considered
@@ -120,5 +120,6 @@ Kinescope webhooks (`media.update.status`) are **not signed**. The receiver, `PO
 - ADR-0005 — the HLS egress requirement and offline content (§6 here).
 - ADR-0011 §2.2 — channel #13.
 - ADR-0015 OQ-4 — resolved by this ADR.
+- ADR-0018 §7, §9 — the media registry's read-only Kinescope inventory sweep and its write invariant (§7 here).
 - `specs/features/006-webinar-room/006-design.md` — the provider enum and the player abstraction.
 - `specs/features/024-learning-module-path/024-design.md` — the `video` step, its source and `viewed.video.percent`.

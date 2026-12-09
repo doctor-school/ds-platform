@@ -224,6 +224,14 @@ export interface EventListingWindow {
   running: boolean;
 }
 
+type ListingTense =
+  { timeframe: "upcoming"; now: Date } | { timeframe: "past" };
+
+/** The tense of a listing read taken at `now` — only «Будущие» reads the clock. */
+function listingTense(timeframe: "upcoming" | "past", now: Date): ListingTense {
+  return timeframe === "upcoming" ? { timeframe, now } : { timeframe };
+}
+
 /**
  * The ONE selection predicate of the Academy listing tabs — shared by the
  * pages, their counts and the «Показать ещё» probe, so a widening can only be
@@ -235,14 +243,6 @@ export interface EventListingWindow {
  * narrows either by start instant; `facets` (014 EARS-12, built by
  * {@link academyFacetClauses}) narrow it by the Academy facets.
  */
-type ListingTense =
-  { timeframe: "upcoming"; now: Date } | { timeframe: "past" };
-
-/** The tense of a listing read taken at `now` — only «Будущие» reads the clock. */
-function listingTense(timeframe: "upcoming" | "past", now: Date): ListingTense {
-  return timeframe === "upcoming" ? { timeframe, now } : { timeframe };
-}
-
 function listingWhere(
   tense: ListingTense,
   window?: EventListingWindow,

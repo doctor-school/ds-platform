@@ -133,6 +133,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       audience?: "doctors" | "experts";
       state?: "published" | "live" | "ended";
       durationMin?: number;
+      /** 004 EARS-21 — seeds the event cancelled from `published` instead. */
+      cancelled?: true;
     }) => {
       const id = randomUUID();
       await pool.query(
@@ -148,6 +150,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ],
       );
       eventIds.push(id);
+      if (input.cancelled) {
+        await pool.query(
+          `UPDATE events SET state = 'cancelled', cancelled_from = 'published',
+             cancellation_reason = 'speaker' WHERE id = $1`,
+          [id],
+        );
+      }
 
       const linkId = randomUUID();
       await pool.query(
@@ -433,6 +442,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
         startsAt: at(-1, 12),
         directionId: staleScopeAdjacent,
         state: "published",
+      });
+      // #4636 — an event cancelled from `published` whose start has just
+      // passed: inside the air window a live эфир keeps, but a cancelled one
+      // never airs, so it is not «upcoming» for the fall-back probe either.
+      await makeEvent({
+        title: "Отменённый эфир, начало которого прошло",
+        startsAt: new Date(Date.now() - 60_000),
+        directionId: staleScopeDirection,
+        cancelled: true,
       });
     }, 60_000);
 
@@ -960,7 +978,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(ids).not.toContain(unreachableEventId);
     });
 
-    it("EARS-9.6: a default scope whose only events are dated before today, though still published, is empty — the feed falls back to «Все специальности»", async () => {
+    it("EARS-9.6: a default scope whose only events are dated before today, though still published, or cancelled with their start passed, is empty — the feed falls back to «Все специальности»", async () => {
       const feed = await readFeed({ specialtyCode: staleScopeCode });
 
       expect(feed.targeting.mode).toBe("all");

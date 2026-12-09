@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { monthPillPlan, noPastYetReason, pillClassOf } from "./month-pills.js";
+import {
+  monthPillPlan,
+  noPastYetReason,
+  overflowDayFeeds,
+  pillClassOf,
+} from "./month-pills.js";
 
 /** An entry at a МСК wall-clock time (`YYYY-MM-DDTHH:MM`). */
 const at = (msk: string, state: string, slug = `${state}-${msk}`) => ({
@@ -118,5 +123,33 @@ describe("#4372 a month with no past entry yet (004 EARS-15)", () => {
   it("is null once an entry of the month is past", () => {
     const ended = [...firstMorning, at("2026-12-01T00:00", "ended", "e1")];
     expect(noPastYetReason(ended, "2026-12-01", "2026-12")).toBeNull();
+  });
+});
+
+describe("#4630 the overflow day's entries in the «Будущие» and «Прошедшие» feeds (004 EARS-7, EARS-21)", () => {
+  // The 2026-12-09 stage main red: a drive-made event cancelled from
+  // `published`, starting at 04:00 МСК today, read at 11:45 МСК.
+  const now = new Date("2026-12-09T11:45:00+03:00");
+  const today = [
+    at("2026-12-09T04:00", "cancelled", "c-started"),
+    at("2026-12-09T09:00", "ended", "e1"),
+    at("2026-12-09T11:30", "live", "l1"),
+    at("2026-12-09T15:00", "published", "p1"),
+    at("2026-12-09T18:00", "cancelled", "c-ahead"),
+  ];
+  const slugs = (entries: readonly { slug: string }[]) =>
+    entries.map((entry) => entry.slug);
+
+  it("EARS-21: a cancelled event is in «Будущие» only while its start is in the future", () => {
+    const feeds = overflowDayFeeds(today, "2026-12-09", "2026-12-09", now);
+    expect(slugs(feeds.upcoming)).toEqual(["l1", "p1", "c-ahead"]);
+    // «Прошедшие» lists what took place — never a cancelled event.
+    expect(slugs(feeds.past)).toEqual(["e1"]);
+  });
+
+  it("EARS-21: a past day lives wholly in «Прошедшие», its cancelled events excluded", () => {
+    const feeds = overflowDayFeeds(today, "2026-12-09", "2026-12-10", now);
+    expect(feeds.upcoming).toEqual([]);
+    expect(slugs(feeds.past)).toEqual(["e1", "l1", "p1"]);
   });
 });

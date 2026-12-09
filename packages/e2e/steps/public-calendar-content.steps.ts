@@ -6,6 +6,7 @@ import { reachFeedCard } from "../lib/feed-card.js";
 import {
   monthPillPlan,
   noPastYetReason,
+  overflowDayFeeds,
   pillClassOf,
 } from "../lib/month-pills.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
@@ -372,22 +373,17 @@ Then(
         url.searchParams.get("month") === selectedOverflow.day.slice(0, 7) &&
         !url.searchParams.has("view"),
     );
-    // The feed splits Будущие/Прошедшие by lifecycle state (004 «Amendment —
-    // 2026-10-05»): a past day lives wholly in the past feed's month group,
-    // while today's already-ended entries leave the upcoming feed for the
-    // past one — the seed marks a grid event ended when it started before
-    // the seed instant, so their number depends on when stage was seeded.
-    const isEnded = (entry: Entry) =>
-      ["ended", "in_archive"].includes(entry.state);
+    // The feed splits Будущие/Прошедшие by lifecycle state, and a cancelled
+    // event is in «Будущие» only while its start is ahead (004 EARS-21,
+    // #4630) — `now` is read after the page rendered, so every start after it
+    // was ahead at render time too.
     const pastDay = selectedOverflow.day < state.today;
-    const upcoming = pastDay
-      ? []
-      : selectedOverflow.entries.filter((entry) => !isEnded(entry));
-    // 004 EARS-21: a cancelled event keeps its day in «Будущие» only;
-    // «Прошедшие» never lists it.
-    const pastEntries = pastDay
-      ? selectedOverflow.entries.filter((entry) => entry.state !== "cancelled")
-      : selectedOverflow.entries.filter(isEnded);
+    const { upcoming, past: pastEntries } = overflowDayFeeds(
+      selectedOverflow.entries,
+      selectedOverflow.day,
+      state.today,
+      new Date(),
+    );
     // The month grid keys its cells by the МСК day (`dayOf`), but the feed
     // groups a card under its day in the PAGE zone — the viewer's for an
     // online/hybrid эфир, МСК for an offline one (004 «Amendment —

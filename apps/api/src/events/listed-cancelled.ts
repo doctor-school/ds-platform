@@ -1,5 +1,5 @@
 import { events } from "@ds/db";
-import { and, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, eq, gte, inArray, or, type SQL } from "drizzle-orm";
 
 /**
  * 004 EARS-21 (#4435) — the ONE selection of a cancelled event that keeps its
@@ -25,10 +25,24 @@ export const LISTED_CANCELLED: SQL = and(
  * `published` is a tense the cancelled event never belongs to: «Идёт сейчас»
  * (`live` — it never airs) and «Прошедшие» (`ended`/`in_archive` — it did not
  * take place).
+ *
+ * `startsFrom` is set by a «Будущие» read: there the cancelled event keeps its
+ * slot only while its start is in the future (004 EARS-21, #4636), so it is
+ * admitted at or after that instant only — the air-window grace of a live
+ * эфир is not its own. A month read passes none: the month keeps the cancelled
+ * event on its day, past or future.
  */
-export function listedStateWhere(states: readonly string[]): SQL {
+export function listedStateWhere(
+  states: readonly string[],
+  startsFrom: Date | null = null,
+): SQL {
   const inStates = inArray(events.state, [
     ...states,
   ] as (typeof events.state.enumValues)[number][]);
-  return states.includes("published") ? or(inStates, LISTED_CANCELLED)! : inStates;
+  if (!states.includes("published")) return inStates;
+  const cancelled =
+    startsFrom === null
+      ? LISTED_CANCELLED
+      : and(LISTED_CANCELLED, gte(events.startsAt, startsFrom))!;
+  return or(inStates, cancelled)!;
 }

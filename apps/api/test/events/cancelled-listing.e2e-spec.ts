@@ -21,6 +21,7 @@ import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import {
   eventClassificationSql,
+  SEED_EVENT_KINDS,
   TEST_EVENT_KIND_ID,
 } from "../setup/event-classification.js";
 import {
@@ -52,6 +53,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const pastDay = addDoctorEventsFeedDays(today, -2);
     const at = (d: string, hour: number) =>
       `${d}T${String(hour).padStart(2, "0")}:00:00+03:00`;
+
+    const TEST_KIND_SLUG = SEED_EVENT_KINDS.vstrechaKluba.slug;
 
     let academyCancelled = "";
     let academyPastCancelled = "";
@@ -149,7 +152,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       taxonomy.push({ table: "projects", id: projectId });
       const direction = await pool.query<{ id: string }>(
         "INSERT INTO directions (slug, title, status, first_published_at) VALUES ($1, $2, 'published', now()) RETURNING id",
-        [`d-4435-${randomUUID().slice(0, 8)}`, `Тема 4435 ${randomUUID().slice(0, 8)}`],
+        [
+          `d-4435-${randomUUID().slice(0, 8)}`,
+          `Тема 4435 ${randomUUID().slice(0, 8)}`,
+        ],
       );
       directionId = direction.rows[0]!.id;
       taxonomy.push({ table: "directions", id: directionId });
@@ -192,6 +198,56 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(card?.state).toBe("cancelled");
       expect(unlisted.data.map((c) => c.id)).not.toContain(academyCancelled);
       expect(listed.counts.upcoming).toBe(unlisted.counts.upcoming + 1);
+    });
+
+    // #4636 — «Будущие» keeps the cancelled event only WHILE ITS START IS IN THE
+    // FUTURE. The air-window grace (`AIR_WINDOW_MS`) is for an эфир that can be
+    // live; a cancelled one never airs, so it leaves «Будущие» and every count
+    // of it at its start, while a `published` twin that started at the same
+    // instant stays inside the grace.
+    it("004 EARS-21: a cancelled event whose start has passed leaves «Будущие» and its counts on both storefronts at once, while a `published` event started at the same instant stays", async () => {
+      const startedAt = new Date(Date.now() - 60_000).toISOString();
+      const startedDay = doctorEventsFeedDayOf(new Date(startedAt));
+      const range = `from=${startedDay}&to=${addDoctorEventsFeedDays(startedDay, 1)}`;
+      const started = async (audience: "doctors" | "experts") => ({
+        cancelled: await seed({
+          audience,
+          startsAt: startedAt,
+          title: "Отменённый эфир, начало которого прошло",
+        }),
+        published: await seed({
+          audience,
+          startsAt: startedAt,
+          title: "Эфир, начало которого прошло",
+        }),
+      });
+      const academy = await started("experts");
+      const doctor = await started("doctors");
+
+      const academyRead = await bothWays(academy.cancelled, () =>
+        academyPage(`timeframe=upcoming&${range}`),
+      );
+      const academyIds = academyRead.listed.data.map((c) => c.id);
+      expect(academyIds).toContain(academy.published);
+      expect(academyIds).not.toContain(academy.cancelled);
+      expect(academyRead.listed.counts.upcoming).toBe(
+        academyRead.unlisted.counts.upcoming,
+      );
+
+      const doctorRead = await bothWays(doctor.cancelled, () =>
+        doctorFeed(range),
+      );
+      const doctorIds = doctorRead.listed.days
+        .flatMap((d) => d.items)
+        .map((c) => c.id);
+      expect(doctorIds).toContain(doctor.published);
+      expect(doctorIds).not.toContain(doctor.cancelled);
+      expect(doctorRead.listed.totalCount).toBe(doctorRead.unlisted.totalCount);
+      const doctorKindCount = (feed: typeof doctorRead.listed) =>
+        feed.facets!.kind.find((o) => o.slug === TEST_KIND_SLUG)?.count ?? 0;
+      expect(doctorKindCount(doctorRead.listed)).toBe(
+        doctorKindCount(doctorRead.unlisted),
+      );
     });
 
     it("004 EARS-21: the Academy month read lists the cancelled event on its day and the per-month count includes it — past or future", async () => {
@@ -255,9 +311,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ).not.toContain(doctorCancelled);
       expect(listed.totalCount).toBe(unlisted.totalCount + 1);
       const kindCount = (feed: typeof listed) =>
-        feed.facets!.kind.find(
-          (option) => option.slug === card!.kind.slug,
-        )?.count ?? 0;
+        feed.facets!.kind.find((option) => option.slug === card!.kind.slug)
+          ?.count ?? 0;
       expect(card!.kind.id).toBe(TEST_EVENT_KIND_ID);
       expect(kindCount(listed)).toBe(kindCount(unlisted) + 1);
     });
@@ -286,7 +341,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ]) {
         const { listed, unlisted } = await bothWays(
           doctorCancelled,
-          async () => (await get(url)) as { data: { id: string; state: string }[] },
+          async () =>
+            (await get(url)) as { data: { id: string; state: string }[] },
         );
         expect(listed.data.find((e) => e.id === doctorCancelled)?.state).toBe(
           "cancelled",

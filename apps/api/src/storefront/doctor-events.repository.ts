@@ -107,6 +107,14 @@ export interface DoctorFeedFilters {
    * and an ended one never upcoming, whatever window the read covers.
    */
   states: DoctorFeedStates;
+  /**
+   * 004 EARS-21 (#4636) — the instant a «Будущие» read is taken at: the event
+   * cancelled from `published` keeps its slot there only while its start is in
+   * the future, so it is admitted at or after this instant only. `null` for
+   * every other read — the month keeps it on its day, past or future; the live
+   * and past sets never hold it.
+   */
+  upcomingAt: Date | null;
   /** `asc` = soonest first («Будущие», the month grid); `desc` = newest first («Прошедшие», LD-13). */
   order: "asc" | "desc";
   /** `null` = targeting off (`specialty=all`); `[]` = a targeted read with no reachable direction. */
@@ -160,7 +168,7 @@ export class DoctorEventsRepository {
       DOCTOR_AUDIENCE,
       // 004 EARS-21 — a schedule set (upcoming, month) also keeps the event
       // cancelled from `published` in its slot; the live and past sets do not.
-      listedStateWhere(filters.states),
+      listedStateWhere(filters.states, filters.upcomingAt),
     ];
     where.push(...eventStartsInRange(filters));
 
@@ -260,6 +268,7 @@ export class DoctorEventsRepository {
   async hasUpcomingEventOn(
     directionIds: string[],
     reach: EventHorizonReach,
+    now: Date,
   ): Promise<boolean> {
     if (directionIds.length === 0) return false;
     const rows = await this.db
@@ -269,6 +278,7 @@ export class DoctorEventsRepository {
         and(
           ...this.feedWhere({
             states: UPCOMING_BROADCAST_STATES,
+            upcomingAt: now,
             order: "asc",
             directionIds,
             ...reach,

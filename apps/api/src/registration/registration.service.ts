@@ -10,7 +10,7 @@ import {
   type MyEvents,
   type MyEventsTab,
 } from "@ds/schemas";
-import { AIR_WINDOW_MS } from "../events/events.service.js";
+import { AIR_WINDOW_MS } from "../events/still-to-come.js";
 import {
   participationSoldOut,
   type ParticipationRoutes,

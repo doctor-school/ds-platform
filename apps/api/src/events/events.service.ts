@@ -73,19 +73,6 @@ import {
 } from "./event-horizon.js";
 import { EVENT_CURSOR_SHAPE } from "../taxonomy/public-event-cursor.js";
 
-/**
- * The upcoming-listing air window (004 EARS-7). An event is "currently airing or
- * still to come" when `starts_at ≥ now − AIR_WINDOW_MS` — the grace behind the
- * event's start that keeps a `live` broadcast (whose start instant is already in
- * the past) on the listing until it is transitioned to `ended` by feature 007.
- * A fixed constant, not the per-event duration: the design filters on
- * `starts_at ≥ now() − airWindow` (design §4), and the lifecycle state (not the
- * clock) is what removes an event when it ends. Six hours generously bounds the
- * longest realistic broadcast so a genuinely current live event never falls off
- * before 007 ends it, while a long-past not-yet-ended event still ages out.
- */
-export const AIR_WINDOW_MS = 6 * 60 * 60 * 1000;
-
 /** The cursor page's size when the read states none (014 EARS-11). */
 const PUBLIC_EVENT_LISTING_PAGE_SIZE = 20;
 
@@ -1665,15 +1652,15 @@ export class EventsService {
 
   /**
    * 004 EARS-7 — the upcoming-broadcasts listing. Returns the thin
-   * {@link UpcomingBroadcastCard} projection for every `published`/`live` event,
-   * plus the event cancelled from `published` (004 EARS-21), at or after the
-   * air-window cutoff (`now − {@link AIR_WINDOW_MS}`), ordered
+   * {@link UpcomingBroadcastCard} projection for every event still to come at
+   * `now` (`stillToComeWhere`): `published`/`live` at or after the air-window
+   * cutoff (`now − AIR_WINDOW_MS`), plus the event cancelled from `published`
+   * (004 EARS-21) while its start is in the future, ordered
    * nearest air date first. An empty result is a valid `[]` (the portal renders
    * the empty-state, EARS-11). `now` is injectable for deterministic tests.
    */
   async listUpcoming(now: Date = new Date()): Promise<UpcomingBroadcastCard[]> {
-    const cutoff = new Date(now.getTime() - AIR_WINDOW_MS);
-    const rows = await this.repo.listUpcoming(cutoff);
+    const rows = await this.repo.listUpcoming(now);
     return this.toUpcomingCards(rows);
   }
 
@@ -1695,10 +1682,9 @@ export class EventsService {
     query: PublicEventListingQuery,
     now: Date = new Date(),
   ): Promise<PublicEventListingPage> {
-    const cutoff = new Date(now.getTime() - AIR_WINDOW_MS);
     // 014 EARS-12 — the facets narrow every read below, the tab counts too.
     const facets = academyFacetsOf(query);
-    const counts = await this.repo.publicListingCounts(cutoff, facets);
+    const counts = await this.repo.publicListingCounts(now, facets);
 
     const horizonRead =
       query.from !== undefined ||
@@ -1711,12 +1697,7 @@ export class EventsService {
       // The listing predicate, every facet applied — what the default
       // «Прошедшие» screen counts (LD-2) and «what lies beyond» is asked of.
       const listStartsIn = (range: EventHorizonReach) =>
-        this.repo.listListingStartsIn(
-          query.timeframe,
-          query.timeframe === "past" ? null : cutoff,
-          range,
-          facets,
-        );
+        this.repo.listListingStartsIn(query.timeframe, now, range, facets);
       const requested = await resolveEventHorizonFromData(
         {
           tense: query.timeframe,
@@ -1740,7 +1721,7 @@ export class EventsService {
               facets,
             )
           : await this.repo.listUpcoming(
-              cutoff,
+              now,
               EVENT_HORIZON_ROW_CAP + 1,
               null,
               window,
@@ -1781,11 +1762,7 @@ export class EventsService {
         data: await this.toListingCards(query.timeframe, rows),
         counts,
         // 014 EARS-12 — the options the facet panel beside this page lists.
-        facets: await this.repo.facetOptions(
-          query.timeframe,
-          query.timeframe === "past" ? null : cutoff,
-          facets,
-        ),
+        facets: await this.repo.facetOptions(query.timeframe, now, facets),
         pagination: { hasMore: beyond.remaining > 0, nextCursor: null },
         horizon: {
           today,
@@ -1807,7 +1784,7 @@ export class EventsService {
       query.timeframe === "past"
         ? await this.repo.listPast(limit + 1, after, undefined, "desc", facets)
         : await this.repo.listUpcoming(
-            cutoff,
+            now,
             limit + 1,
             after,
             undefined,

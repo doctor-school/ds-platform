@@ -115,7 +115,7 @@ export class DoctorEventsService {
     const targeting = await this.resolveTargeting(
       query,
       input.specialtyReference,
-      today,
+      now,
     );
 
     const directionIds =
@@ -130,6 +130,8 @@ export class DoctorEventsService {
         query.tense === "past"
           ? PAST_BROADCAST_STATES
           : UPCOMING_BROADCAST_STATES,
+      // 004 EARS-21 (#4636) — «Будущие» drops a cancelled event at its start.
+      upcomingAt: query.tense === "past" ? null : now,
       order: query.tense === "past" ? "desc" : "asc",
     } as const;
     // The feed predicate AND the card facets the window obeys — what the
@@ -275,7 +277,7 @@ export class DoctorEventsService {
     const targeting = await this.resolveTargeting(
       facets,
       input.specialtyReference,
-      today,
+      now,
     );
     const rows = await this.monthWindowRows(
       facets,
@@ -333,7 +335,7 @@ export class DoctorEventsService {
     const targeting = await this.resolveTargeting(
       facets,
       input.specialtyReference,
-      doctorEventsFeedDayOf(new Date()),
+      new Date(),
     );
     const year = Number(input.query.year);
     const rows = await this.monthWindowRows(
@@ -365,6 +367,7 @@ export class DoctorEventsService {
   ): Promise<DoctorFeedRow[]> {
     const rows = await this.repository.findFeedRows({
       states: MONTH_BROADCAST_STATES,
+      upcomingAt: null,
       order: "asc",
       directionIds:
         targeting.mode === "all"
@@ -416,7 +419,7 @@ export class DoctorEventsService {
     const targeting = await this.resolveTargeting(
       query,
       input.specialtyReference,
-      doctorEventsFeedDayOf(input.now ?? new Date()),
+      input.now ?? new Date(),
     );
     const directionIds =
       targeting.mode === "all"
@@ -424,6 +427,7 @@ export class DoctorEventsService {
         : [...targeting.directionIds, ...targeting.adjacentDirectionIds];
     const rows = await this.repository.findFeedRows({
       states: ["live"],
+      upcomingAt: null,
       order: "asc",
       directionIds,
       fromInstant: null,
@@ -463,14 +467,16 @@ export class DoctorEventsService {
   private async resolveTargeting(
     query: Pick<DoctorEventsFeedQuery, "specialty">,
     remembered: string | null,
-    today: string,
+    now: Date,
   ): Promise<DoctorEventsFeedTargeting> {
+    const today = doctorEventsFeedDayOf(now);
     const own = await this.resolveScope("mine-and-adjacent", remembered);
     const defaultScopeEmpty =
       own.mode !== "all" &&
       !(await this.repository.hasUpcomingEventOn(
         [...own.directionIds, ...own.adjacentDirectionIds],
         eventHorizonUpcomingReach(today, today),
+        now,
       ));
     if (query.specialty === undefined) {
       if (!defaultScopeEmpty) return own;
@@ -605,7 +611,7 @@ export class DoctorEventsService {
    */
   private async facetOptions(
     query: DoctorEventsFeedQuery,
-    base: Pick<DoctorFeedFilters, "states" | "directionIds">,
+    base: Pick<DoctorFeedFilters, "states" | "upcomingAt" | "directionIds">,
     reach: EventHorizonReach,
   ): Promise<DoctorEventFacetOptions> {
     const kind = await this.repository.findKindOptions({

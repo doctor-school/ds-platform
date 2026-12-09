@@ -80,7 +80,12 @@ The webinar event module. It hosts two surfaces over one aggregate:
   cutoff, ordered nearest air date first; `draft`/`ended`/`hidden` never list;
   empty → `[]`, EARS-11) plus the event cancelled from `published`, kept in its
   slot (004 EARS-21, `listedStateWhere` in `listed-cancelled.ts`; one cancelled
-  from `draft` never lists). 004 owns no
+  from `draft` never lists). The air-window grace is for an event that can be
+  live: «Будущие» keeps the cancelled event only while its start is in the
+  future, so it and every «Будущие» count leave it at its start on both
+  storefronts (`stillToComeWhere` in `still-to-come.ts`, which also holds
+  `AIR_WINDOW_MS`; the doctor feed passes its read instant as `upcomingAt`,
+  #4636); the month reads keep it on its day, past or future. 004 owns no
   write path — it reads the state 007's transitions leave; until the 007 admin
   surface ships end-to-end, the read side is driven against **seeded fixture
   events** (seam → parent #549).
@@ -355,8 +360,9 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   allow-list `PublicEventPage`, mapping the internal `regalia`/`partnerRef` to
   the public `credentials`/`partners[].label`, omitting `programPdfUrl` when
   absent), and `listUpcoming()` (004 EARS-7: reads the `published`/`live` events,
-  plus the event cancelled from `published` (004 EARS-21),
-  at or after `now − AIR_WINDOW_MS`, nearest air date first, and projects the
+  at or after `now − AIR_WINDOW_MS`, plus the event cancelled from `published`
+  (004 EARS-21) while its start is in the future (`stillToComeWhere`, #4636),
+  nearest air date first, and projects the
   thin `UpcomingBroadcastCard` allow-list — name-only speakers, no
   operator/commercial field), `listMonthBroadcasts()` (004 EARS-15: the month-range read —
   `published`/`live`/`ended` events, plus the event cancelled from `published`

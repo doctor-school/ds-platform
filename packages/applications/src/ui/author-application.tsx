@@ -28,6 +28,7 @@ import {
   submissionReducer,
 } from "../model/submission";
 import { AuthorForm, type AuthorSpecialty } from "./author-form";
+import { WhileYouWait } from "./projects-exit";
 import { SentState } from "./sent-state";
 
 /** The signed-in account the application is sent under (EARS-4). */
@@ -46,6 +47,8 @@ export interface AuthorApplicationHost {
   specialties: AuthorSpecialty[];
   /** The SmartCaptcha site key; absent — no challenge (the dev stand). */
   botProtectionSiteKey?: string | undefined;
+  /** The projects catalog «Пока ждёте — посмотрите» links to (EARS-21). */
+  projectsHref: string;
 }
 
 /**
@@ -157,7 +160,13 @@ export function AuthorApplication({
     setNotice(null);
   }
 
-  if (submission.phase === "sent") return <SentState onAnother={another} />;
+  if (submission.phase === "sent")
+    return (
+      <SentState
+        onAnother={another}
+        aside={<WhileYouWait projectsHref={host.projectsHref} />}
+      />
+    );
 
   return (
     <div>

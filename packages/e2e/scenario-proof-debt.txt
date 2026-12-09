@@ -598,7 +598,6 @@
 033 | The page and the queue work on a phone | #4031
 033 | The queue is refused to anyone but a platform administrator with the second factor | #4030
 033 | With no platform administrator the application is kept and marked | #4029
-033 | «Пока не готовы?» leads to the projects | #4033
 034 | A malformed work email is reported | #4240
 034 | A missing organisation is reported and the rest of the input is kept | #4240
 034 | A platform administrator works an investor request in the shared queue | #4240

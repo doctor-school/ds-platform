@@ -115,5 +115,16 @@ export const applicationsCopy = {
     title: "Заявка отправлена",
     text: "Администратор Академии разберёт её и свяжется с вами. Письмо «Заявка получена» придёт на почту вашей учётной записи.",
     another: "Отправить ещё одну заявку — про другой проект",
+    /** EARS-21 — the link to the projects inside the sent state. */
+    wait: {
+      title: "Пока ждёте — посмотрите",
+      projects: "Проекты Академии →",
+    },
+  },
+  /** EARS-21 — «Пока не готовы?»: the projects link and the first catalog card. */
+  notReady: {
+    title: "Пока не готовы?",
+    text: "Посмотрите проекты Академии — заявку можно подать в любой момент.",
+    projects: "Посмотреть проекты →",
   },
 } as const;

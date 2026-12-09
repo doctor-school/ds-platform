@@ -13,6 +13,8 @@ import {
 import { documentVersionTag, loadDocument } from "@ds/legal-content";
 import {
   AUTHOR_APPLICATION_CONSENT_DOCUMENT_SLUG,
+  PublicProjectCatalogSchema,
+  type PublicProjectCatalogItem,
   SpecialtyBookSchema,
 } from "@ds/schemas";
 
@@ -27,6 +29,8 @@ export interface ApplyHostConfig {
   homeHref: string;
   /** The personal-data policy and consents page (EARS-6). */
   policyHref: string;
+  /** The host's projects catalog (030 EARS-10) — «Пока не готовы?» and «Пока ждёте» (EARS-21). */
+  projectsHref: string;
 }
 
 /**
@@ -37,7 +41,8 @@ export interface ApplyHostConfig {
  * the open form. A signed-in account gets the form under its own name and
  * email (`GET /v1/me/profile`, read on its behalf), stamped with the current
  * consent version tag — the same `documentVersionTag` the api checks — and
- * the Минздрав specialty book.
+ * the Минздрав specialty book. Every visitor gets the first project of the
+ * 030 public catalog for «Пока не готовы?» (EARS-21).
  *
  * The host route file renders this with its host config and nothing else.
  * `fetchImpl` is injected by tests only.
@@ -49,7 +54,7 @@ export async function ApplyRoute({
   config: ApplyHostConfig;
   fetchImpl?: typeof fetch;
 }) {
-  const { authFlow, homeHref, policyHref } = config;
+  const { authFlow, homeHref, policyHref, projectsHref } = config;
   const path = authFlow.routes.apply;
   if (!path) throw new Error("ApplyRoute: the host declares no routes.apply");
 
@@ -58,10 +63,10 @@ export async function ApplyRoute({
   };
   const requestHeaders = await headers();
   const session = await resolveServerAuth(requestHeaders, fetchImpl);
-  const viewer =
-    session.status === "guest"
-      ? null
-      : await readViewer(requestHeaders, fetchImpl);
+  const [viewer, firstProject] = await Promise.all([
+    session.status === "guest" ? null : readViewer(requestHeaders, fetchImpl),
+    readFirstProject(fetchImpl),
+  ]);
 
   const consent = loadDocument(AUTHOR_APPLICATION_CONSENT_DOCUMENT_SLUG);
   // The consent text ships with the image; without it no application can be
@@ -84,6 +89,7 @@ export async function ApplyRoute({
         botProtectionSiteKey: runtime.botProtection?.siteKey,
       }}
       disclosure={<BotProtectionDisclosure config={runtime} />}
+      projects={{ href: projectsHref, first: firstProject }}
     />
   );
 }
@@ -139,5 +145,27 @@ async function readSpecialties(
       .map((e) => ({ code: e.code, name: e.name }));
   } catch {
     return [];
+  }
+}
+
+/**
+ * EARS-21 — the first item of the 030 public catalog read (030 EARS-8: the
+ * plain `GET /v1/public/projects`, not the home selection), read at the
+ * request like the catalog page, so a publish, retire or reorder shows on the
+ * next visit. An empty catalog or any failed read is `null`: the block keeps
+ * its link and shows no card.
+ */
+async function readFirstProject(
+  fetchImpl: typeof fetch,
+): Promise<PublicProjectCatalogItem | null> {
+  try {
+    const res = await fetchImpl(`${serverApiBase()}/v1/public/projects`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const parsed = PublicProjectCatalogSchema.safeParse(await res.json());
+    return parsed.success ? (parsed.data.data[0] ?? null) : null;
+  } catch {
+    return null;
   }
 }

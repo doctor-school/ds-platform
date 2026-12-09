@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { Button } from "@ds/design-system/button";
 
@@ -25,8 +25,11 @@ export function SentState({
   copy = applicationsCopy.sent,
   testId = "apply-sent",
   variant = "card",
+  aside,
 }: {
   onAnother: () => void;
+  /** Drawn between the text and «ещё одну» (033 EARS-21 «Пока ждёте»). */
+  aside?: ReactNode;
   copy?: { title: string; text: string; another: string };
   testId?: string;
   variant?: "card" | "panel";
@@ -71,11 +74,14 @@ export function SentState({
       >
         {copy.text}
       </p>
+      {aside}
       <Button
         type="button"
         variant="link"
         className={cn(
-          "p-0 text-caption underline decoration-2 underline-offset-4",
+          // The canvas `scr = sent` link wraps on a phone: the primitive's
+          // `whitespace-nowrap` cut it at the right edge at 390 px.
+          "max-w-full justify-start whitespace-normal p-0 text-left text-caption underline decoration-2 underline-offset-4",
           panel
             ? "mt-1.5 self-start text-primary-action"
             : "mt-5 text-muted-foreground",

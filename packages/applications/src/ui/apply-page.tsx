@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { applicationsCopy as copy } from "../copy";
 import { AccountGate, type AccountGateHost } from "./account-gate";
 import { PosterHeader } from "./poster-header";
+import { type ApplyProjects, NotReady } from "./projects-exit";
 import {
   AuthorApplication,
   type AuthorApplicationHost,
@@ -15,7 +16,9 @@ export interface ApplyPageProps {
   /** The Academy home — the breadcrumb's first step. */
   homeHref: string;
   gate: AccountGateHost;
-  form: AuthorApplicationHost;
+  form: Omit<AuthorApplicationHost, "projectsHref">;
+  /** «Пока не готовы?» and «Пока ждёте — посмотрите» (EARS-21). */
+  projects: ApplyProjects;
   /** The bot-protection notice the route renders under the form (EARS-7). */
   disclosure?: ReactNode;
 }
@@ -25,7 +28,7 @@ export interface ApplyPageProps {
  * owner's Stage A canvas `design-source/academy-apply.dc.html` at `scope` =
  * «срез 1»: the poster header, the form area (the account gate of EARS-3 for a
  * guest, the author application of EARS-4…10 for an account), «Что будет
- * дальше» and «Условия автора». Slice 1 names no producer, shows no growth
+ * дальше», «Условия автора» and «Пока не готовы?» (EARS-21). Slice 1 names no producer, shows no growth
  * path, no clinical case and no expert link.
  */
 export function ApplyPage({
@@ -34,6 +37,7 @@ export function ApplyPage({
   gate,
   form,
   disclosure,
+  projects,
 }: ApplyPageProps) {
   return (
     <div className="bg-background pb-section-sm text-foreground md:pb-section">
@@ -54,7 +58,7 @@ export function ApplyPage({
             {viewer ? (
               <AuthorApplication
                 viewer={viewer}
-                host={form}
+                host={{ ...form, projectsHref: projects.href }}
                 disclosure={disclosure}
               />
             ) : (
@@ -123,6 +127,8 @@ export function ApplyPage({
             </p>
           </div>
         </section>
+
+        <NotReady projects={projects} />
       </div>
     </div>
   );

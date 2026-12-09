@@ -121,3 +121,34 @@ export function noPastYetReason(
   if (today !== `${month}-01`) return null;
   return `${today} is the month's first day and none of its эфиры has ended yet`;
 }
+
+/**
+ * #4630 — the overflow day's entries as the day feed lists them, read at
+ * `now`: a past day lives wholly in «Прошедшие»; on today and later the
+ * entries not ended are in «Будущие» and today's ended ones in «Прошедшие»
+ * (004 «Amendment — 2026-10-05», the feed splits by lifecycle state; the seed
+ * marks a grid event ended when it started before the seed instant).
+ *
+ * An event cancelled from `published` (004 EARS-21) is in «Будущие» only
+ * while its start is in the future and never in «Прошедшие». The shared stage
+ * stand keeps such events its drives leave; once one's start has passed the
+ * feed no longer promises it (the API drops it at the air-window cutoff,
+ * `now − 6 h`, `listingWhere`), while the month grid and the day agenda keep
+ * it. A start after `now` read here was ahead when the page rendered too.
+ */
+export function overflowDayFeeds<E extends PillEntry>(
+  entries: readonly E[],
+  day: string,
+  today: string,
+  now: Date,
+): { upcoming: E[]; past: E[] } {
+  if (day < today)
+    return { upcoming: [], past: entries.filter((e) => !isCancelled(e)) };
+  const startAhead = (entry: E) => Date.parse(entry.startsAt) > now.getTime();
+  return {
+    upcoming: entries.filter(
+      (entry) => !isEnded(entry) && (!isCancelled(entry) || startAhead(entry)),
+    ),
+    past: entries.filter(isEnded),
+  };
+}

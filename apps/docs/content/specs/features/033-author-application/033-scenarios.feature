@@ -161,6 +161,12 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     When a visitor opens «Подать заявку» and a platform administrator opens «Заявки»
     Then neither page scrolls horizontally
     And both pass the accessibility check
+    When the expert "anna@example.test" signs in on «Подать заявку» and taps «Отправить заявку» with the form empty
+    Then the form with its errors does not scroll horizontally and passes the accessibility check
+    When the expert fills the form and taps «Отправить заявку»
+    Then the confirmation does not scroll horizontally and passes the accessibility check
+    When the administrator opens the application
+    Then the application detail does not scroll horizontally and passes the accessibility check
 
   @EARS-2 @journey @application-queue-journey
   Scenario: The doctor storefront has no application page

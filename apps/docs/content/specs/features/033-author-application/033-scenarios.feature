@@ -24,7 +24,7 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     Then the visitor is back on «Подать заявку»
     And the form shows «Отправите как Анна Крылова · anna@example.test»
 
-  @EARS-4 @EARS-6 @EARS-7 @EARS-9 @EARS-11 @EARS-12
+  @EARS-4 @EARS-6 @EARS-7 @EARS-9 @EARS-11 @EARS-12 @journey @application-queue-journey
   Scenario: A signed-in expert sends an application
     Given the expert "anna@example.test" is signed in on «Подать заявку»
     When the expert fills «Тема» with "Ортобиология в амбулаторной практике"
@@ -63,7 +63,7 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     Then the page shows «Заявка отправлена»
     And exactly one application is stored for that submission
 
-  @EARS-11
+  @EARS-11 @journey @application-queue-journey
   Scenario: A failed team notification never loses the application
     Given the expert "anna@example.test" is signed in on «Подать заявку» with the form filled
     And the mailer refuses every message
@@ -113,7 +113,7 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     When the staff member opens «Заявки»
     Then access is refused
 
-  @EARS-18 @EARS-19
+  @EARS-18 @EARS-19 @journey @application-queue-journey
   Scenario: Interim partnership requests are in the same queue
     Given the interim submissions directory holds 3 partnership records
     When the operator runs the partnership import twice

@@ -2226,10 +2226,12 @@ jobs:
       # 034 (#4240) — the api's own transactional mail (the application team
       # notice and «Заявка получена») is delivered to this Mailpit, the dev
       # stand's image, and the investor journeys read it back. Host network so
-      # the api reaches its SMTP port at `localhost`.
+      # the api reaches its SMTP port at `localhost`. 033 EARS-11 (#4620): the
+      # chaos API lets the application-queue journey make the sink refuse every
+      # message for one scenario (the journeys run with one worker).
       - name: Start the mail sink
         run: |
-          docker run -d --name ds-mailpit --network host axllent/mailpit:latest
+          docker run -d --name ds-mailpit --network host -e MP_ENABLE_CHAOS=true axllent/mailpit:latest
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:8025/api/v1/info >/dev/null 2>&1; then
               echo "the mail sink is serving"; exit 0
@@ -2736,6 +2738,8 @@ jobs:
         env:
           E2E_PORTAL_URL: http://localhost:3001
           E2E_DOCTOR_URL: http://localhost:3004
+          # 033 EARS-11, EARS-12 (#4620): the team notice and «Заявка получена».
+          MAILPIT_URL: http://localhost:8025
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/application-queue-journeys"

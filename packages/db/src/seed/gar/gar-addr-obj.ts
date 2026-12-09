@@ -17,9 +17,23 @@ import { StringDecoder } from "node:string_decoder";
 //   other tables and are skipped). The region's own subject is in its folder.
 // - The file is UTF-8 `<ADDRESSOBJECTS>` of self-closing `<OBJECT …/>` records
 //   whose attributes include `OBJECTGUID` (the FIAS code — the same GUID the
-//   old FIAS `AOGUID` and DaData's `fias_id` carry), `NAME`, `TYPENAME` (short
-//   type: «г», «обл», «пгт», …), `LEVEL`, `ISACTUAL` (1 = the current version
-//   of the object's history) and `ISACTIVE` (1 = the object is not retired).
+//   old FIAS `AOGUID` and DaData's `fias_id` carry), `NAME`, `TYPENAME`,
+//   `LEVEL`, `ISACTUAL` (1 = the current version of the object's history) and
+//   `ISACTIVE` (1 = the object is not retired).
+// - `TYPENAME` is a short type, lower case and mostly dotted. Subjects carry
+//   exactly `респ.`, `обл.`, `край`, `г.` (a federal city), `а.обл.`,
+//   `а.окр.`; settlement types come with and without the dot within one
+//   region folder (`д` and `д.`, `с` and `с.`, `п` and `п.`, `г`, `дп`, `снт`,
+//   …). `garShortType` reads every one as the same type: trimmed, one
+//   trailing dot dropped, inner dots kept (`г.о.` → `г.о`); that form is the
+//   stored settlement `kind`. Older upper-case forms (`Респ`, `обл`, `АО`,
+//   `Аобл`) are read too.
+// - Some subject `NAME`s spell their type out, joined by a spaced hyphen
+//   («Чувашская Республика - Чувашия», «Кемеровская область - Кузбасс»,
+//   «Ханты-Мансийский Автономный округ - Югра»).
+// - A region folder may hold only retired objects — a subject merged into
+//   another (folders 80–88) — and then has no active subject and no active
+//   settlement: it is skipped and reported, never loaded.
 // - `LEVEL` follows GAR's object-level table (`AS_OBJECT_LEVELS`): 1 subject
 //   of the federation, 2 administrative district, 3 municipal district,
 //   4 rural/urban municipal settlement (a municipality, not a place),
@@ -27,7 +41,7 @@ import { StringDecoder } from "node:string_decoder";
 //
 // Two levels land in DS (§2.15): the region (level 1) and the settlement —
 // levels 5 and 6, plus the federal cities, which GAR holds at level 1 as
-// subjects (`TYPENAME` «г»). Only the current, active version of an object is
+// subjects (`TYPENAME` `г.`). Only the current, active version of an object is
 // read (`ISACTUAL="1"` and `ISACTIVE="1"`).
 //
 // A full region file runs to hundreds of megabytes, so it is streamed and
@@ -35,7 +49,8 @@ import { StringDecoder } from "node:string_decoder";
 
 export const GAR_REGION_LEVEL = "1";
 export const GAR_SETTLEMENT_LEVELS: ReadonlySet<string> = new Set(["5", "6"]);
-const GAR_FEDERAL_CITY_TYPENAME = "г";
+/** The federal-city short type, as `garShortType` lower-cased gives it. */
+const GAR_FEDERAL_CITY_TYPE = "г";
 
 const REGION_FOLDER = /^\d{2}$/;
 const ADDR_OBJ_FILE =
@@ -58,6 +73,14 @@ export interface GarRegionBatch {
   region: GarRegion;
   settlements: GarSettlement[];
 }
+
+/** A region folder holding only retired objects: nothing to load. */
+export interface GarSkippedRegionFolder {
+  regionCode: string;
+  skipped: true;
+}
+
+export type GarRegionFolder = GarRegionBatch | GarSkippedRegionFolder;
 
 const ENTITIES: Record<string, string> = {
   quot: '"',
@@ -124,35 +147,53 @@ function parseAttributes(source: string): Record<string, string> {
 }
 
 /**
+ * A GAR short type in one form however the export writes it: trimmed, a
+ * single trailing dot dropped, inner dots kept — `г.` and `г` → `г`,
+ * `а.окр.` → `а.окр`, `г.о.` → `г.о`. Case is kept; compare lower-cased.
+ */
+export function garShortType(typeName: string): string {
+  const trimmed = typeName.trim();
+  return trimmed.endsWith(".") ? trimmed.slice(0, -1) : trimmed;
+}
+
+/**
  * The display title of a subject of the federation, from GAR `NAME` and its
- * short `TYPENAME`: «Московская» + «обл» → «Московская область»,
- * «Татарстан» + «Респ» → «Республика Татарстан». A name that already spells
- * its type out is kept as is; an unknown type is appended verbatim.
+ * short `TYPENAME`: «Московская» + `обл.` → «Московская область»,
+ * «Адыгея» + `респ.` → «Республика Адыгея». A name that already spells its
+ * type out keeps it, with a spaced hyphen set as an em dash and a spelled-out
+ * «Автономный округ» in lower case («Ханты-Мансийский автономный округ —
+ * Югра»); an unknown type is appended verbatim.
  */
 export function garRegionTitle(name: string, typeName: string): string {
-  const trimmed = name.trim();
+  const trimmed = name
+    .trim()
+    .replace(/\s+-\s+/g, " — ")
+    .replace(/автономн(ый|ая) (округ|область)/gi, (m) => m.toLowerCase());
   const lower = trimmed.toLowerCase();
-  const spelled = (full: string) => lower.includes(full.toLowerCase());
-  switch (typeName) {
-    case "г":
+  const spelled = (full: string) => lower.includes(full);
+  const type = garShortType(typeName);
+  switch (type.toLowerCase()) {
+    case GAR_FEDERAL_CITY_TYPE:
       return trimmed;
     case "обл":
       return spelled("область") ? trimmed : `${trimmed} область`;
     case "край":
       return spelled("край") ? trimmed : `${trimmed} край`;
-    case "АО":
+    case "а.окр":
+    case "ао":
       return spelled("округ") ? trimmed : `${trimmed} автономный округ`;
-    case "Аобл":
+    case "а.обл":
+    case "аобл":
       return spelled("область") ? trimmed : `${trimmed} автономная область`;
-    case "Респ":
+    case "респ":
       if (spelled("республика")) return trimmed;
-      // An adjective name («Удмуртская») takes the type after it; a noun
-      // name («Татарстан») takes it before.
+      // An adjective name («Удмуртская», «Донецкая Народная») takes the type
+      // after it; a noun name («Адыгея», «Саха (Якутия)») takes it before.
       return /ая$/.test(lower)
         ? `${trimmed} Республика`
         : `Республика ${trimmed}`;
     default:
-      return `${trimmed} ${typeName}`.trim();
+      return `${trimmed} ${typeName.trim()}`.trim();
   }
 }
 
@@ -175,7 +216,7 @@ function required(
 async function readRegionFolder(
   root: string,
   regionCode: string,
-): Promise<GarRegionBatch> {
+): Promise<GarRegionFolder> {
   const folder = join(root, regionCode);
   const files = (await readdir(folder)).filter((f) => ADDR_OBJ_FILE.test(f));
   if (files.length === 0) {
@@ -192,24 +233,30 @@ async function readRegionFolder(
       if (!isCurrent(attrs)) continue;
       const level = attrs.LEVEL;
       const isRegion = level === GAR_REGION_LEVEL;
-      const isSettlement =
-        (level !== undefined && GAR_SETTLEMENT_LEVELS.has(level)) ||
-        (isRegion && attrs.TYPENAME === GAR_FEDERAL_CITY_TYPENAME);
-      if (!isRegion && !isSettlement) continue;
+      const isSettlementLevel =
+        level !== undefined && GAR_SETTLEMENT_LEVELS.has(level);
+      if (!isRegion && !isSettlementLevel) continue;
 
       const fiasId = required(attrs, "OBJECTGUID", path).toLowerCase();
       const name = required(attrs, "NAME", path);
       const typeName = required(attrs, "TYPENAME", path);
+      const kind = garShortType(typeName);
+      const isSettlement =
+        isSettlementLevel || kind.toLowerCase() === GAR_FEDERAL_CITY_TYPE;
       if (isRegion) {
         subjects.push({ fiasId, title: garRegionTitle(name, typeName) });
       }
       if (isSettlement) {
-        settlements.set(fiasId, { fiasId, title: name, kind: typeName });
+        settlements.set(fiasId, { fiasId, title: name, kind });
       }
     }
   }
 
   const distinct = new Map(subjects.map((s) => [s.fiasId, s]));
+  // A folder of a retired subject (merged into another) holds nothing active.
+  if (distinct.size === 0 && settlements.size === 0) {
+    return { regionCode, skipped: true };
+  }
   if (distinct.size !== 1) {
     throw new Error(
       `region folder ${regionCode}: expected exactly one active level-1 subject, found ${distinct.size}`,
@@ -225,12 +272,13 @@ async function readRegionFolder(
 
 /**
  * Reads an extracted GAR archive (or the region folders of one): yields one
- * batch per two-digit region folder, in folder order. Root-level files (the
- * GAR dictionaries) and other folders are ignored.
+ * batch per two-digit region folder, in folder order — or a skipped marker
+ * for a folder that holds nothing active. Root-level files (the GAR
+ * dictionaries) and other folders are ignored.
  */
 export async function* readGarRegions(
   root: string,
-): AsyncGenerator<GarRegionBatch> {
+): AsyncGenerator<GarRegionFolder> {
   const entries = await readdir(root, { withFileTypes: true });
   const codes = entries
     .filter((e) => e.isDirectory() && REGION_FOLDER.test(e.name))

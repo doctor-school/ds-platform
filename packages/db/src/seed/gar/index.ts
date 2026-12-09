@@ -6,10 +6,13 @@ export {
   GAR_REGION_LEVEL,
   GAR_SETTLEMENT_LEVELS,
   garRegionTitle,
+  garShortType,
   readGarRegions,
   scanGarObjects,
   type GarRegion,
   type GarRegionBatch,
+  type GarRegionFolder,
+  type GarSkippedRegionFolder,
   type GarSettlement,
 } from "./gar-addr-obj.js";
 export { GAR_FIXTURE_DIR } from "./fixture.js";

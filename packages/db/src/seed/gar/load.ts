@@ -1,7 +1,11 @@
 import { sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
-import { readGarRegions, type GarRegionBatch } from "./gar-addr-obj.js";
+import {
+  readGarRegions,
+  type GarRegionBatch,
+  type GarRegionFolder,
+} from "./gar-addr-obj.js";
 
 // ADR-0016 design §2.15 (#4603) — the GAR loader of the region and settlement
 // reference book. The ONLY writer of `regions` / `settlements`: no product
@@ -33,8 +37,10 @@ export interface GarLoadCounts {
 }
 
 export interface GarLoadReport {
-  /** Region folders read, in order. */
+  /** Region folders loaded, in order. */
   regionCodes: string[];
+  /** Region folders skipped: only retired objects, nothing active to load. */
+  skippedRegionCodes: string[];
   regions: Omit<GarLoadCounts, "retired">;
   settlements: GarLoadCounts;
 }
@@ -101,21 +107,26 @@ async function upsertSettlements(
   }
 }
 
-/** Loads a stream of GAR region batches into the reference book. */
+/** Loads a stream of GAR region folders into the reference book. */
 export async function loadGarBatches(
   db: Db,
-  batches: AsyncIterable<GarRegionBatch>,
+  folders: AsyncIterable<GarRegionFolder>,
 ): Promise<GarLoadReport> {
   return db.transaction(async (tx) => {
     const report: GarLoadReport = {
       regionCodes: [],
+      skippedRegionCodes: [],
       regions: { inserted: 0, updated: 0 },
       settlements: { inserted: 0, updated: 0, retired: 0 },
     };
     const loadedRegionIds: string[] = [];
     const seen: string[] = [];
 
-    for await (const batch of batches) {
+    for await (const batch of folders) {
+      if ("skipped" in batch) {
+        report.skippedRegionCodes.push(batch.regionCode);
+        continue;
+      }
       report.regionCodes.push(batch.regionCode);
       const region = await upsertRegion(tx, batch);
       if (region.change) report.regions[region.change] += 1;

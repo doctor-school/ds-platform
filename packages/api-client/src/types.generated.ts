@@ -3124,22 +3124,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/public/applications/partnership": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ApplicationsPublicController_submitPartnership"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/public/directions/{idOrSlug}/events": {
         parameters: {
             query?: never;
@@ -6518,18 +6502,6 @@ export interface components {
             label: string;
             presenceCount: number | null;
             reason: string | null;
-        };
-        PartnershipRequestIntakeDto: {
-            companyOrClinic?: string;
-            consentVersion: string;
-            contact: string;
-            name: string;
-            /** @enum {string} */
-            role: "Эксперт" | "Партнёр" | "Участник подкаста" | "Соавтор направления" | "Компания";
-        };
-        PartnershipRequestIntakeResultDto: {
-            /** Format: uuid */
-            id: string;
         };
         PasswordResetRequestDto: {
             captchaToken?: string;
@@ -11975,45 +11947,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvestorRequestIntakeResultDto"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApplicationRefusalDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApplicationRefusalDto"];
-                };
-            };
-        };
-    };
-    ApplicationsPublicController_submitPartnership: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PartnershipRequestIntakeDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PartnershipRequestIntakeResultDto"];
                 };
             };
             400: {

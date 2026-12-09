@@ -41,8 +41,3 @@ export {
   eventPageHonestyFindings,
   offlineSoldOutFindings,
 } from "./lib/event-page-honesty.js";
-export {
-  readStagePartnershipObservation,
-  stageAcademyAddress,
-  stagePartnershipUnavailableOrigin,
-} from "./lib/stage-partnership-observation.js";

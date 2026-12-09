@@ -10,7 +10,7 @@ import type pg from "pg";
 import { loadDocument } from "@ds/legal-content";
 import {
   AuthorApplicationIntakeResultSchema,
-  PARTNERSHIP_CONSENT_VERSION_TAG,
+  INVESTOR_REQUEST_CONSENT_VERSION_TAG,
 } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
@@ -127,20 +127,29 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         },
       });
 
-    const submitPartnership = (contact: string) =>
+    // The queue's guest door (034 EARS-6); the 033 partnership intake is
+    // retired (#4325).
+    const submitInvestor = (email: string) =>
       app.inject({
         method: "POST",
-        url: "/v1/public/applications/partnership",
+        url: "/v1/public/applications/investor",
         headers: {
           "idempotency-key": randomUUID(),
           "x-smartcaptcha-token": StubBotProtection.GOOD,
         },
         payload: {
-          name: "Анна Петрова",
-          companyOrClinic: "Клиника «Здоровье»",
-          contact,
-          role: "Партнёр",
-          consentVersion: PARTNERSHIP_CONSENT_VERSION_TAG,
+          contact: {
+            organisation: "ООО «Фарма»",
+            fullName: "Анна Петрова",
+            role: "Директор по развитию",
+            email,
+            phone: "+7 900 000-00-00",
+          },
+          payload: { task: "Спонсорство курса" },
+          consent: {
+            accepted: true,
+            versionTag: INVESTOR_REQUEST_CONSENT_VERSION_TAG,
+          },
         },
       });
 
@@ -240,20 +249,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ]);
       expect(JSON.stringify(sent)).not.toContain(TOPIC);
 
-      const contact = `partner-${randomUUID()}@company.test`;
-      const p = await submitPartnership(contact);
+      const contact = `investor-${randomUUID()}@partner-a.test`;
+      const p = await submitInvestor(contact);
       expect(p.statusCode, p.payload).toBe(201);
       const pid = (p.json() as { id: string }).id;
-      expect(await settled(pid)).toMatchObject({
-        team_notice: "sent",
-        receipt_notice: "not_applicable",
-      });
+      expect((await settled(pid)).team_notice).toBe("sent");
       expect(teamNoticesOf(pid)).toHaveLength(1);
-      expect(teamNoticesOf(pid)[0]!.kindLabel).toBe("Партнёрство");
+      expect(teamNoticesOf(pid)[0]!.kindLabel).toBe("Инвестор");
       expect(JSON.stringify(teamNoticesOf(pid))).not.toContain(contact);
-      expect(mailer.applicationReceipts.some((m) => m.to === contact)).toBe(
-        false,
-      );
     });
 
     it("EARS-11: when the team email fails, system shall keep the row, record failed and still answer 201", async () => {

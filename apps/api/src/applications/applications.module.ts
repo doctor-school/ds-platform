@@ -8,7 +8,6 @@ import { ApplicationAdminProblemFilter } from "./applications.admin.errors.js";
 import { ApplicationsAdminService } from "./applications.admin.service.js";
 import { ApplicationsMeController } from "./applications.me.controller.js";
 import { ApplicationsInvestorService } from "./applications.investor.service.js";
-import { ApplicationsPartnershipService } from "./applications.partnership.service.js";
 import { ApplicationsPublicController } from "./applications.public.controller.js";
 import { ApplicationsPurge } from "./applications.purge.js";
 import { ApplicationsService } from "./applications.service.js";
@@ -20,8 +19,8 @@ import {
 
 /**
  * 033 — the shared application queue core (`./README.md`). The admin queue,
- * the notifications and the partnership intake are sibling slices that build
- * on this module's service and tables.
+ * the notifications, the investor intake and the partnership import are
+ * sibling slices that build on this module's service and tables.
  */
 @Module({
   // TaxonomyModule: the 012 admin idempotency service and problem filter (#4030).
@@ -37,7 +36,6 @@ import {
     ApplicationAdminProblemFilter,
     ApplicationNotices,
     ApplicationsService,
-    ApplicationsPartnershipService,
     ApplicationsInvestorService,
     PartnershipRecordsImport,
     ApplicationsPurge,

@@ -56,7 +56,10 @@ export const SettlementRefSchema = z.object({
   fiasId: FiasIdSchema,
   /** GAR `NAME`, verbatim: «Королёв». */
   title: z.string().min(1),
-  /** GAR short type, verbatim: «г», «пгт», «с», «д», … */
+  /**
+   * GAR short type, trimmed, one trailing dot dropped, inner dots kept
+   * (`д.` → «д», `г.о.` → «г.о»): «г», «пгт», «с», «д», …
+   */
   kind: z.string().min(1),
   region: RegionRefSchema,
 });

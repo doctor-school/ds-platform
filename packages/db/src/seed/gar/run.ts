@@ -9,8 +9,8 @@
 //   DATABASE_URL=postgres://…/<db> pnpm gar:load <dir>
 //
 // No network fetch happens here. Re-run it on a newer archive as the periodic
-// refresh; the report is one JSON line: region folders read, and rows
-// inserted / updated / retired.
+// refresh; the report is one JSON line: region folders loaded, region folders
+// skipped (only retired objects), and rows inserted / updated / retired.
 
 import { createDrizzle } from "../../client.js";
 import { loadGarArchive } from "./load.js";

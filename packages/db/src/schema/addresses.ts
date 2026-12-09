@@ -74,7 +74,10 @@ export const settlements = pgTable(
     fiasId: uuid("fias_id").notNull(),
     /** GAR `NAME`, verbatim. */
     title: text("title").notNull(),
-    /** GAR `TYPENAME` short type, verbatim: «г», «пгт», «с», «д», … */
+    /**
+     * GAR `TYPENAME` short type, trimmed, one trailing dot dropped, inner dots
+     * kept (`д.` → «д», `г.о.` → «г.о»): «г», «пгт», «с», «д», …
+     */
     kind: text("kind").notNull(),
     regionId: uuid("region_id")
       .notNull()

@@ -41,9 +41,10 @@ describe.skipIf(!process.env.DATABASE_URL)("GAR loader (e2e)", () => {
   it("fills both tables on the first run, then a second run on the same input changes nothing", async () => {
     const first = await loadGarArchive(handle.db, GAR_FIXTURE_DIR.initial);
     expect(first).toEqual({
-      regionCodes: ["16", "50", "77"],
-      regions: { inserted: 3, updated: 0 },
-      settlements: { inserted: 7, updated: 0, retired: 0 },
+      regionCodes: ["15", "16", "50", "77", "86", "99"],
+      skippedRegionCodes: ["80"],
+      regions: { inserted: 6, updated: 0 },
+      settlements: { inserted: 12, updated: 0, retired: 0 },
     });
     expect(await settlementRow(GAR_FIXTURE_FIAS_IDS.korolev)).toEqual({
       title: "Королёв",
@@ -55,10 +56,25 @@ describe.skipIf(!process.env.DATABASE_URL)("GAR loader (e2e)", () => {
     expect(
       (await settlementRow(GAR_FIXTURE_FIAS_IDS.moscow))?.region_title,
     ).toBe("Москва");
+    // The real export writes dotted types («г.», «д.»): the kind is stored
+    // without the dot, and a federal city with no level-5/6 objects loads too.
+    expect(await settlementRow(GAR_FIXTURE_FIAS_IDS.baikonur)).toEqual({
+      title: "Байконур",
+      kind: "г",
+      retired: false,
+      region_title: "Байконур",
+    });
+    expect(await settlementRow(GAR_FIXTURE_FIAS_IDS.sosnovka)).toEqual({
+      title: "Сосновка",
+      kind: "д",
+      retired: false,
+      region_title: "Ханты-Мансийский автономный округ — Югра",
+    });
 
     const second = await loadGarArchive(handle.db, GAR_FIXTURE_DIR.initial);
     expect(second).toEqual({
-      regionCodes: ["16", "50", "77"],
+      regionCodes: ["15", "16", "50", "77", "86", "99"],
+      skippedRegionCodes: ["80"],
       regions: { inserted: 0, updated: 0 },
       settlements: { inserted: 0, updated: 0, retired: 0 },
     });
@@ -68,6 +84,7 @@ describe.skipIf(!process.env.DATABASE_URL)("GAR loader (e2e)", () => {
     const refresh = await loadGarArchive(handle.db, GAR_FIXTURE_DIR.refresh);
     expect(refresh).toEqual({
       regionCodes: ["50"],
+      skippedRegionCodes: [],
       regions: { inserted: 0, updated: 0 },
       settlements: { inserted: 1, updated: 1, retired: 1 },
     });
@@ -89,6 +106,7 @@ describe.skipIf(!process.env.DATABASE_URL)("GAR loader (e2e)", () => {
 
     expect(await loadGarArchive(handle.db, GAR_FIXTURE_DIR.refresh)).toEqual({
       regionCodes: ["50"],
+      skippedRegionCodes: [],
       regions: { inserted: 0, updated: 0 },
       settlements: { inserted: 0, updated: 0, retired: 0 },
     });

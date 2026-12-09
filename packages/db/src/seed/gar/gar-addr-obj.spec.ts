@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   garRegionTitle,
+  garShortType,
   readGarRegions,
   scanGarObjects,
+  type GarRegionBatch,
 } from "./gar-addr-obj.js";
 import { GAR_FIXTURE_DIR } from "./fixture.js";
 
@@ -37,9 +39,19 @@ describe("GAR address-object reader", () => {
   });
 
   it("reads one region per region folder with its actual, active settlements only", async () => {
-    const regions = await collect(readGarRegions(GAR_FIXTURE_DIR.initial));
+    const folders = await collect(readGarRegions(GAR_FIXTURE_DIR.initial));
+    const regions = folders.filter(
+      (f): f is GarRegionBatch => !("skipped" in f),
+    );
     const byCode = new Map(regions.map((r) => [r.regionCode, r]));
-    expect([...byCode.keys()].sort()).toEqual(["16", "50", "77"]);
+    expect([...byCode.keys()].sort()).toEqual([
+      "15",
+      "16",
+      "50",
+      "77",
+      "86",
+      "99",
+    ]);
 
     const moscowOblast = byCode.get("50")!;
     expect(moscowOblast.region).toEqual({
@@ -48,40 +60,113 @@ describe("GAR address-object reader", () => {
     });
     // Levels 5 (city) and 6 (populated place) only; a historic version
     // (ISACTUAL=0), an inactive object (ISACTIVE=0) and the level-3 municipal
-    // district are not settlements.
+    // district are not settlements. The kind is GAR's short type without its
+    // trailing dot («г.» → «г», «д.» → «д»).
     expect(
       moscowOblast.settlements.map((s) => `${s.kind} ${s.title}`).sort(),
     ).toEqual(["г Королёв", "д Ивановка", "рп Октябрьский"]);
 
-    // A federal city is a subject (level 1) AND a settlement of itself.
+    // A federal city (`г.` at level 1) is a subject AND a settlement of itself.
     const moscow = byCode.get("77")!;
     expect(moscow.region.title).toBe("Москва");
-    expect(moscow.settlements.map((s) => s.fiasId).sort()).toEqual([
-      "0c5b2444-70a0-4932-980c-b4dc0d3f02b5",
-      "ec44c0ee-bf24-41c8-9e1c-76136ab05cbf",
+    expect(
+      moscow.settlements.map((s) => `${s.fiasId} ${s.kind} ${s.title}`).sort(),
+    ).toEqual([
+      "0c5b2444-70a0-4932-980c-b4dc0d3f02b5 г Москва",
+      "ec44c0ee-bf24-41c8-9e1c-76136ab05cbf г Зеленоград",
+    ]);
+    // A federal city with no level-5/6 object of its own still loads.
+    const baikonur = byCode.get("99")!;
+    expect(baikonur.region.title).toBe("Байконур");
+    expect(baikonur.settlements).toEqual([
+      {
+        fiasId: baikonur.region.fiasId,
+        title: "Байконур",
+        kind: "г",
+      },
     ]);
 
     expect(byCode.get("16")!.region.title).toBe("Республика Татарстан");
+    expect(byCode.get("15")!.region.title).toBe(
+      "Республика Северная Осетия — Алания",
+    );
+    const yugra = byCode.get("86")!;
+    expect(yugra.region.title).toBe("Ханты-Мансийский автономный округ — Югра");
+    // The same type with and without its dot lands as one kind.
+    expect(yugra.settlements.map((s) => `${s.kind} ${s.title}`).sort()).toEqual(
+      ["г Сургут", "д Берёзовка", "д Сосновка"],
+    );
+  });
+
+  it("skips a region folder holding only retired objects and reports it", async () => {
+    const folders = await collect(readGarRegions(GAR_FIXTURE_DIR.initial));
+    expect(folders.filter((f) => "skipped" in f)).toEqual([
+      { regionCode: "80", skipped: true },
+    ]);
   });
 
   it("composes the region display title from GAR NAME and TYPENAME", () => {
+    // The real export: lower-case dotted short types.
+    const real: [string, string, string][] = [
+      ["Адыгея", "респ.", "Республика Адыгея"],
+      ["Московская", "обл.", "Московская область"],
+      ["Краснодарский", "край", "Краснодарский край"],
+      ["Москва", "г.", "Москва"],
+      ["Санкт-Петербург", "г.", "Санкт-Петербург"],
+      ["Саха (Якутия)", "респ.", "Республика Саха (Якутия)"],
+      [
+        "Северная Осетия - Алания",
+        "респ.",
+        "Республика Северная Осетия — Алания",
+      ],
+      [
+        "Чувашская Республика - Чувашия",
+        "респ.",
+        "Чувашская Республика — Чувашия",
+      ],
+      // The real 08.12.2026 record: GAR puts the name's second half into
+      // TYPENAME, so the hyphen ends NAME and the dash joins the composition.
+      ["Чувашская Республика -", "Чувашия", "Чувашская Республика — Чувашия"],
+      ["Кабардино-Балкарская", "респ.", "Кабардино-Балкарская Республика"],
+      ["Удмуртская", "респ.", "Удмуртская Республика"],
+      ["Донецкая Народная", "респ.", "Донецкая Народная Республика"],
+      [
+        "Кемеровская область - Кузбасс",
+        "обл.",
+        "Кемеровская область — Кузбасс",
+      ],
+      [
+        "Ханты-Мансийский Автономный округ - Югра",
+        "а.окр.",
+        "Ханты-Мансийский автономный округ — Югра",
+      ],
+      ["Ненецкий", "а.окр.", "Ненецкий автономный округ"],
+      ["Еврейская", "а.обл.", "Еврейская автономная область"],
+    ];
+    for (const [name, type, title] of real) {
+      expect(garRegionTitle(name, type), `${name} ${type}`).toBe(title);
+    }
+
+    // The older upper-case short forms keep working.
     expect(garRegionTitle("Московская", "обл")).toBe("Московская область");
-    expect(garRegionTitle("Краснодарский", "край")).toBe("Краснодарский край");
     expect(garRegionTitle("Татарстан", "Респ")).toBe("Республика Татарстан");
     expect(garRegionTitle("Удмуртская", "Респ")).toBe("Удмуртская Республика");
     expect(garRegionTitle("Санкт-Петербург", "г")).toBe("Санкт-Петербург");
     expect(garRegionTitle("Ямало-Ненецкий", "АО")).toBe(
       "Ямало-Ненецкий автономный округ",
     );
-    expect(
-      garRegionTitle("Ханты-Мансийский Автономный округ - Югра", "АО"),
-    ).toBe("Ханты-Мансийский Автономный округ - Югра");
     expect(garRegionTitle("Еврейская", "Аобл")).toBe(
       "Еврейская автономная область",
     );
-    expect(garRegionTitle("Чувашская Республика -", "Чувашия")).toBe(
-      "Чувашская Республика - Чувашия",
-    );
+  });
+
+  it("normalises a GAR short type: trimmed, one trailing dot dropped, inner dots kept", () => {
+    expect(garShortType("г.")).toBe("г");
+    expect(garShortType(" д. ")).toBe("д");
+    expect(garShortType("д")).toBe("д");
+    expect(garShortType("а.окр.")).toBe("а.окр");
+    expect(garShortType("г.о.")).toBe("г.о");
+    expect(garShortType("Респ")).toBe("Респ");
   });
 
   it("refuses a region folder without exactly one active subject", async () => {

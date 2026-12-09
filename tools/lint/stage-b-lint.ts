@@ -137,6 +137,17 @@ const CI_E2E_CHECKS = [
   "admin-e2e",
 ];
 
+/**
+ * A matrix job reports one check-run per leg, named `<job> (<leg>)` (#4628:
+ * `admin-e2e` runs as legs); each leg is that job's check.
+ */
+function isCiE2eCheck(name: string): boolean {
+  return CI_E2E_CHECKS.some(
+    (job) =>
+      name === job || (name.startsWith(`${job} (`) && name.endsWith(")")),
+  );
+}
+
 // Strict is the default: only an explicit `--pre-ci` argument (passed by
 // pr-preflight's pre-CI pass alone) relaxes the CI e2e check — never an
 // environment variable an operator's shell could leak into the post-CI pass.
@@ -154,8 +165,7 @@ function ciE2eOnHead(rollup: GhCheck[] | undefined): {
 } {
   const latest = new Map<string, GhCheck>();
   for (const check of rollup ?? [])
-    if (check.name && CI_E2E_CHECKS.includes(check.name))
-      latest.set(check.name, check);
+    if (check.name && isCiE2eCheck(check.name)) latest.set(check.name, check);
   const runs = [...latest.values()];
   const done = (c: GhCheck) => (c.status ?? "").toUpperCase() === "COMPLETED";
   const conclusion = (c: GhCheck) => (c.conclusion ?? "").toUpperCase();

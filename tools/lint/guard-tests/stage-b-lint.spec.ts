@@ -236,6 +236,21 @@ describe("stage-b-lint", () => {
       expect(stderr).toContain("playwright-axe-portal");
     });
 
+    it("green (#4628): every leg of the admin-e2e matrix succeeded on the head, a same-prefix non-leg check is ignored → exit 0", () => {
+      const { code, stdout } = run("green-lead-slot-free-admin-legs", "4628");
+      expect(code).toBe(0);
+      expect(stdout).toContain("admin-e2e (journeys) success");
+    });
+
+    it("red (#4628): one failed leg of the admin-e2e matrix refuses the lead-certified N/A → exit 1", () => {
+      const { code, stderr } = run(
+        "red-lead-slot-free-admin-leg-failed",
+        "4629",
+      );
+      expect(code).toBe(1);
+      expect(stderr).toContain("admin-e2e (journeys) failure");
+    });
+
     it("red: lead-certified N/A on an environment-sensitive PR still needs the live slot report → exit 1", () => {
       const { code, stderr } = run("red-lead-env-sensitive", "223");
       expect(code).toBe(1);

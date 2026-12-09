@@ -637,7 +637,7 @@ them — or a live one that grew a `webServer` — fails `pnpm test:tools`.
 | `live/doctor/event-page`     | `doctor/playwright.event-page.config.ts`                                                                                                 | yes           |
 | `live/doctor/event-register` | `doctor/playwright.event-register.config.ts`                                                                                             | yes           |
 | `live/doctor/events-live`    | `doctor/playwright.events-live.config.ts`                                                                                                | yes           |
-| `live/doctor/learning`       | `doctor/playwright.learning-live.config.ts` (`learning-path-live.spec.ts`, golden course)                                                | yes           |
+| `live/doctor/learning`       | `doctor/playwright.learning-live.config.ts` (`learning-path-live.spec.ts`, golden course; `learning-video-kinescope-live`, `main` only)  | yes           |
 | `live/doctor/feed-live`      | `doctor/playwright.feed-live.config.ts` (`feed-adjacent.spec.ts`, `specialty-feed-pick-live.spec.ts` with Mailpit)                       | yes           |
 | `live/doctor/room`           | `doctor/playwright.room.config.ts` (`room-player-chat-live`, `room-canvas-structure-live`; axe runs separately)                          | yes           |
 | `live/doctor/shell`          | `doctor/playwright.shell.config.ts`                                                                                                      | yes           |
@@ -679,7 +679,7 @@ environment:
 
 The runner forwards the staff keys only to the admin leg, and the admin's keys alone
 (never the committee member's) to a tier marked `staffAdmin` — `live/doctor/learning`,
-whose interactive-series journey authors its course as the stage agent admin (#4517). The specs disable
+whose interactive-series journey (#4517) and lesson-video journey (#4582) author their courses as the stage agent admin. The specs disable
 trace, screenshot and video capture. The runner sets
 `PLAYWRIGHT_NO_COPY_PROMPT=1` to keep the MFA form out of Playwright's error-time
 accessibility snapshot.
@@ -689,6 +689,16 @@ lifecycle. The recording publish spec takes its own event to ended, attaches
 and publishes a recording, checks it plays for the signed-in stage doctor on
 both storefronts, and retires that event the same way. The congress review spec creates a fresh doctor and submission,
 checks the decision in the doctor's cabinet, and finds that doctor on the roster.
+
+The lesson-video journey (024 V-27, `learning-video-kinescope-live.spec.ts`, register D16)
+runs on slot `main` only and skips everywhere else: the stage Kinescope project's strict
+DRM callback is `api-main`'s `drm-auth` (024-design §10.5), so the spec runs only when the
+leg's `E2E_API_URL` is the `api-main.` host. It builds its own one-lesson course, uploads
+an 8 s video (`@ds/e2e/lesson-video`, ~84 KB) into each of two `video` steps, waits for
+the sweep to report `done` (up to 15 min: stage receives no webhook), publishes, and has a
+fresh doctor play step 1, then step 2 with step 1's token (refused) and with its own. Each
+run leaves its two videos and its folder chain under «Курсы» in the stage Kinescope
+project: the product deletes neither, and the test calls no Kinescope API of its own.
 
 Event slugs come from the golden set the slot was seeded with (#2996): a tier's
 `seededEnv` (`live-tiers.mjs` → `GOLDEN_SLUGS`) names the golden event carrying each shape

@@ -398,6 +398,23 @@ export const LIVE_TIERS = Object.freeze([
         ],
       },
       {
+        // 024 V-27 (#4582): the stage agent admin uploads a lesson video, the
+        // handoff reaches Kinescope `done`, a fresh doctor plays it under strict
+        // DRM and a foreign token is refused (D16). The stage Kinescope project's
+        // DRM callback is the `main` slot's API only (024-design §10.5), so the
+        // spec itself skips on any slot whose `E2E_API_URL` is not `api-main.`.
+        file: "e2e/learning-video-kinescope-live.spec.ts",
+        requires: [
+          URL_DOCTOR,
+          "E2E_ADMIN_URL",
+          "E2E_API_URL",
+          ...IDP_MAIL,
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
+        ],
+      },
+      {
         // 023 EARS-5 (#4017): the school screen at the golden volume schools 22 / 62 / 200.
         file: "e2e/school-volume-live.spec.ts",
         requires: [URL_DOCTOR, ...IDP_MAIL, "E2E_LEARNING_VOLUME_SCHOOL_SLUGS"],

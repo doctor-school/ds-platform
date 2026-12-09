@@ -19,7 +19,7 @@ export default defineConfig({
   ...standRunFilter(),
   testDir: "./e2e",
   testMatch:
-    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|learning-entry-test|learning-series|school-volume|school-interest)-live\.spec\.ts$/,
+    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|learning-entry-test|learning-series|learning-video-kinescope|school-volume|school-interest)-live\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

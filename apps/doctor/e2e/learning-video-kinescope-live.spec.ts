@@ -122,7 +122,12 @@ const RUN = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 /** The Kinescope IFrame API script the step screen loads (`@ds/event-page` `kinescope-iframe-api.ts`). */
 const KINESCOPE_IFRAME_API_SRC =
   "https://player.kinescope.io/latest/iframe.player.js";
-/** Handoff budget: Kinescope's processing plus at most one 5 min sweep period (EARS-49), with slack. */
+/**
+ * Handoff budget, ONE for both uploads (they are sent one after the other and
+ * Kinescope processes them side by side): Kinescope's processing plus at most
+ * one 5 min sweep period (EARS-49), with slack. One shared deadline keeps a slow
+ * handoff a named D16 failure well inside the `stage-suite` job budget.
+ */
 const HANDOFF_DONE_MS = 15 * 60_000;
 /** How long a refused video is watched for a clock that must not move. */
 const REFUSAL_WATCH_MS = 30_000;
@@ -389,13 +394,14 @@ async function authorCourse(browser: Browser): Promise<Course> {
 
   // EARS-47 / EARS-49 — the sweep learns `done` (stage receives no webhook);
   // the field re-reads every 20 s while Kinescope has the video.
+  const handoffDeadline = Date.now() + HANDOFF_DONE_MS;
   for (const stepId of stepIds) {
     await expect(
       page
         .getByTestId(`step-${stepId}-video`)
         .getByText("Готово — видео играет в уроке"),
     ).toBeVisible({
-      timeout: HANDOFF_DONE_MS,
+      timeout: Math.max(1_000, handoffDeadline - Date.now()),
     });
   }
   for (const stepId of stepIds) {
@@ -461,6 +467,13 @@ interface KinescopeOptions {
   url?: string;
   playlist?: { drm?: { auth?: { token?: string } } }[];
 }
+interface KinescopeEventLike {
+  data?: unknown;
+}
+interface KinescopePlayerLike {
+  Events?: Record<string, string>;
+  on?: (type: string, handler: (event: KinescopeEventLike) => void) => unknown;
+}
 interface KinescopeWindow {
   Kinescope?: {
     IframePlayer?: {
@@ -468,34 +481,102 @@ interface KinescopeWindow {
     };
   };
   __v27Mounted?: Mounted[];
+  /** The page binding {@link observeDoctorPage} exposes for the player's timeline. */
+  __v27Player?: (line: string) => void;
 }
+
+/** The Kinescope IFrame API events the timeline records (those the factory's `Events` names). */
+const PLAYER_EVENTS = [
+  "Ready",
+  "Loaded",
+  "Play",
+  "Playing",
+  "Waiting",
+  "Ended",
+  "Error",
+  "Destroy",
+] as const;
 
 /**
  * Loads the Kinescope IFrame API into the step page and wraps the factory's
  * `create`: it records what the step screen passes and, given `swapToken`,
- * plays the video with that token instead of the step read's.
+ * plays the video with that token instead of the step read's. The wrap also
+ * reports the player's timeline to {@link observeDoctorPage} — the created
+ * player's own events (an `Error` with its payload), a rejected `create`, the
+ * first `TimeUpdate` and the moment the step screen shows its unavailability
+ * state — so a failed run names which of the player's failure inputs fired
+ * (the player's `Error`, a rejected factory, or the load watchdog when neither
+ * came and no `Loaded` did either). Listening adds handlers beside the step
+ * screen's; it changes nothing the screen reads.
  */
 async function armKinescope(page: Page, swapToken: string | null) {
   await page.addScriptTag({ url: KINESCOPE_IFRAME_API_SRC });
   await page.waitForFunction(() =>
     Boolean((window as KinescopeWindow).Kinescope?.IframePlayer),
   );
-  await page.evaluate((swap) => {
-    const w = window as KinescopeWindow;
-    const factory = w.Kinescope!.IframePlayer!;
-    const create = factory.create.bind(factory);
-    const seen: Mounted[] = [];
-    w.__v27Mounted = seen;
-    factory.create = (elementId, options) => {
-      const item = options?.playlist?.[0];
-      seen.push({
-        url: options?.url ?? "",
-        token: item?.drm?.auth?.token ?? null,
-      });
-      if (swap && item?.drm?.auth) item.drm.auth.token = swap;
-      return create(elementId, options);
-    };
-  }, swapToken);
+  await page.evaluate(
+    ({ swap, events }) => {
+      const w = window as KinescopeWindow;
+      const factory = w.Kinescope!.IframePlayer!;
+      const create = factory.create.bind(factory);
+      const seen: Mounted[] = [];
+      w.__v27Mounted = seen;
+      const t0 = Date.now();
+      const note = (line: string) =>
+        w.__v27Player?.(`${((Date.now() - t0) / 1000).toFixed(1)} s ${line}`);
+      const payload = (value: unknown) => {
+        try {
+          return (JSON.stringify(value) ?? "").slice(0, 400);
+        } catch {
+          return String(value).slice(0, 400);
+        }
+      };
+      new MutationObserver((_, observer) => {
+        if (
+          document.querySelector('[data-testid="recording-player-unavailable"]')
+        ) {
+          note("the step screen shows «Видео временно недоступно»");
+          observer.disconnect();
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+      factory.create = (elementId, options) => {
+        const item = options?.playlist?.[0];
+        seen.push({
+          url: options?.url ?? "",
+          token: item?.drm?.auth?.token ?? null,
+        });
+        if (swap && item?.drm?.auth) item.drm.auth.token = swap;
+        note("create");
+        const created = create(elementId, options);
+        Promise.resolve(created).then(
+          (player) => {
+            const p = player as KinescopePlayerLike;
+            note("create resolved");
+            const names = p?.Events ?? {};
+            for (const name of events) {
+              const type = names[name];
+              if (type)
+                p.on?.(type, (e) =>
+                  note(name === "Error" ? `Error ${payload(e?.data)}` : name),
+                );
+            }
+            let clock = false;
+            if (names.TimeUpdate)
+              p.on?.(names.TimeUpdate, () => {
+                if (!clock) note("first TimeUpdate");
+                clock = true;
+              });
+          },
+          (error: unknown) =>
+            note(
+              `create rejected: ${(error as Error)?.message ?? payload(error)}`,
+            ),
+        );
+        return created;
+      };
+    },
+    { swap: swapToken, events: PLAYER_EVENTS },
+  );
 }
 
 async function mounted(page: Page): Promise<Mounted> {
@@ -606,21 +687,113 @@ function watchFacts(page: Page, stepId: string): Progress[] {
   return seen;
 }
 
-/** Kinescope's own requests the player makes (the licence requests among them), for the record and the refusal. */
-function watchKinescope(page: Page): string[] {
-  const seen: string[] = [];
+/** A URL as host + path: no query string, no fragment (they can carry tokens). */
+function hostPath(raw: string): string {
+  try {
+    const url = new URL(raw);
+    return `${url.hostname}${url.pathname}`;
+  } catch {
+    return raw.split(/[?#]/)[0] ?? "";
+  }
+}
+
+/** Free text (a console line, an error payload) with URL queries and JWTs removed. */
+function scrub(text: string): string {
+  return text
+    .replace(/(https?:\/\/[^\s?#"'<>]+)[?#][^\s"'<>]*/g, "$1")
+    .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, "<jwt>")
+    .slice(0, 400);
+}
+
+const KINESCOPE_HOST = /(^|\.)kinescope\.io$/;
+/** Lines printed per phase and kind. */
+const PRINTED_LINES = 60;
+/** Media segments and static assets: many, and their status says little — kept only when refused. */
+const KINESCOPE_ASSET =
+  /\.(js|css|woff2?|png|svg|jpe?g|webp|ts|m4s|mp4|m4v|m4a)$/;
+
+/**
+ * Everything the doctor's page shows of the play, by phase: Kinescope's
+ * requests (the licence requests among them, and any refused or failed one),
+ * a refused DS API call, the console errors and warnings of the page and of the
+ * Kinescope frame, and the player timeline {@link armKinescope} reports. All of
+ * it is host + path or scrubbed text — no query string, no token. `record`
+ * prints a phase on the way; `flush` prints every phase not yet printed, and the
+ * test calls it in `finally`, so a FAILED run still names what it saw.
+ */
+async function observeDoctorPage(page: Page) {
+  const seen: { phase: string; kind: "request" | "player"; line: string }[] =
+    [];
+  const printed = new Set<string>();
+  let phase = "sign-in";
+  const push = (kind: "request" | "player", line: string) =>
+    seen.push({ phase, kind, line });
+  await page.exposeFunction("__v27Player", (line: string) =>
+    push("player", scrub(line)),
+  );
   page.on("response", (r) => {
-    const host = new URL(r.url()).hostname;
-    if (
-      !/(^|\.)kinescope\.io$/.test(host) ||
-      /\.(js|css|woff2?|png|svg|jpe?g|webp|ts|m4s|mp4|m3u8)(\?|$)/.test(r.url())
-    )
+    const url = new URL(r.url());
+    const kinescope = KINESCOPE_HOST.test(url.hostname);
+    const refusedApi = url.pathname.startsWith("/v1/") && r.status() >= 400;
+    if (!kinescope && !refusedApi) return;
+    if (kinescope && KINESCOPE_ASSET.test(url.pathname) && r.status() < 400)
       return;
-    seen.push(
-      `${r.status()} ${r.request().method()} ${host}${new URL(r.url()).pathname}`,
+    push(
+      "request",
+      `${r.status()} ${r.request().method()} ${hostPath(r.url())}`,
     );
   });
-  return seen;
+  page.on("requestfailed", (r) => {
+    if (!KINESCOPE_HOST.test(new URL(r.url()).hostname)) return;
+    push(
+      "request",
+      `FAILED ${r.method()} ${hostPath(r.url())} (${r.failure()?.errorText ?? "?"})`,
+    );
+  });
+  page.on("console", (m) => {
+    if (m.type() !== "error" && m.type() !== "warning") return;
+    const from = hostPath(m.location().url ?? "").split("/")[0] || "page";
+    push("player", `console ${m.type()} [${from}] ${scrub(m.text())}`);
+  });
+  page.on("pageerror", (e) => push("player", `pageerror ${scrub(e.message)}`));
+
+  const lines = (p: string, kind: "request" | "player") =>
+    seen.filter((o) => o.phase === p && o.kind === kind).map((o) => o.line);
+  const print = (p: string) => {
+    printed.add(p);
+    for (const [kind, label] of [
+      ["request", "kinescope"],
+      ["player", "player"],
+    ] as const) {
+      const all = lines(p, kind);
+      // A chatty player must not drown the run log: the first lines carry the cause.
+      const text =
+        [
+          ...all.slice(0, PRINTED_LINES),
+          ...(all.length > PRINTED_LINES
+            ? [`+${all.length - PRINTED_LINES} more`]
+            : []),
+        ].join(" | ") || "none";
+      test
+        .info()
+        .annotations.push({ type: `${label} (${p})`, description: text });
+      console.log(`V-27 ${label} (${p}): ${text}`);
+    }
+  };
+  return {
+    /** Starts a phase: what is seen from now on is filed under it. */
+    phase(next: string) {
+      phase = next;
+    },
+    /** Kinescope's (and refused DS API) requests of one phase, `<status> <method> <host><path>`. */
+    requests: (p: string) => lines(p, "request"),
+    record: print,
+    /** Prints every phase seen and not yet printed (the failing one among them). */
+    flush() {
+      for (const p of new Set(seen.map((o) => o.phase)))
+        if (!printed.has(p)) print(p);
+    },
+  };
 }
 
 // Not gated on the slot: it needs no DRM callback, only the player browser, so
@@ -654,14 +827,6 @@ function licences(requests: string[], videoId: string): number[] {
   });
 }
 
-/** Kinescope's requests of one phase, into the report and the run log (host + path, no query). */
-function record(phase: string, requests: string[]): void {
-  test
-    .info()
-    .annotations.push({ type: phase, description: requests.join(" | ") });
-  console.log(`V-27 ${phase}: ${requests.join(" | ") || "none"}`);
-}
-
 test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", () => {
   test.skip(
     !DRM_CALLBACK_SLOT,
@@ -679,6 +844,7 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
     };
     await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
     const chrome = await launchPlayerBrowser();
+    let evidence: Awaited<ReturnType<typeof observeDoctorPage>> | null = null;
     try {
       const context = await chrome.newContext({
         locale: "ru-RU",
@@ -688,13 +854,15 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       const page = await context.newPage();
       await signInPageThroughHost(page, DOCTOR_URL, doctor);
       await expectWidevine(page);
-      const kinescope = watchKinescope(page);
+      evidence = await observeDoctorPage(page);
+      const seen = evidence;
       const stepUrl = (id: string) =>
         `${DOCTOR_URL}/courses/${course.slug}/steps/${id}`;
       const watched = page.getByText(/^Просмотрено 100\s%$/);
       const [firstId, secondId] = course.stepIds;
 
       // EARS-50/51/52 — step 1 with its own token: the clock moves, the share grows to 100 %.
+      seen.phase("own token");
       const first = watchFacts(page, firstId);
       await page.goto(stepUrl(firstId));
       await expect(
@@ -737,15 +905,15 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
         "the step counted",
       ).toBe(true);
       await expect(page.getByRole("link", { name: "Дальше" })).toBeVisible();
-      record("kinescope (own token)", kinescope);
+      seen.record("own token");
       // Strict mode: Kinescope released the licence only after `drm-auth` answered 200.
       expect(
-        licences(kinescope, firstVideo),
+        licences(seen.requests("own token"), firstVideo),
         "the licence for step 1's video",
       ).toContain(200);
 
       // EARS-51 — step 2's video with step 1's genuine token: refused, the clock never moves.
-      kinescope.length = 0;
+      seen.phase("foreign token");
       const refused = watchFacts(page, secondId);
       await page.goto(stepUrl(secondId));
       await expect(
@@ -763,9 +931,12 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
         "no position past 0 s with a foreign token",
       ).toEqual([]);
       await expect(watched).toHaveCount(0);
-      record("kinescope (foreign token)", kinescope);
+      seen.record("foreign token");
       // `drm-auth` refused the token (403), so Kinescope refused the licence.
-      const foreignLicences = licences(kinescope, secondVideo);
+      const foreignLicences = licences(
+        seen.requests("foreign token"),
+        secondVideo,
+      );
       expect(
         foreignLicences.length,
         "a licence request was made",
@@ -776,7 +947,7 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       ).toBe(true);
 
       // The control: the same step with its own token plays — the refusal was the token's.
-      kinescope.length = 0;
+      seen.phase("control");
       const control = watchFacts(page, secondId);
       await page.goto(stepUrl(secondId));
       await armKinescope(page, null);
@@ -784,12 +955,14 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       expect((await mounted(page)).url).toBe(foreign.url);
       await expect(watched).toBeVisible({ timeout: 90_000 });
       await expect.poll(() => control.at(-1)?.watchedPercent ?? 0).toBe(100);
-      record("kinescope (control)", kinescope);
+      seen.record("control");
       expect(
-        licences(kinescope, secondVideo),
+        licences(seen.requests("control"), secondVideo),
         "the licence for step 2's video",
       ).toContain(200);
     } finally {
+      // A failed assertion still prints what the page saw of the failing phase.
+      evidence?.flush();
       await chrome.close();
     }
   });

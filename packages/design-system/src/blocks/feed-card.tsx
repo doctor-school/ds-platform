@@ -285,7 +285,7 @@ export function FeedCard({ card, now, logo, className }: FeedCardProps) {
                 {FEED_CARD_COPY.partner(card.partner.name)}
               </div>
             ) : null}
-            <div className="text-sm leading-label font-semibold text-muted-foreground tabular-nums">
+            <div className="text-sm leading-label font-semibold text-muted-foreground">
               <span>{formatFeedCardDate(card.publishedAt, now)}</span>
             </div>
           </div>

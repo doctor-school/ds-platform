@@ -196,8 +196,8 @@ young_overwrites=0 min_remaining_days=` ≥ 20 (a run leaves ≥ 25; under 20 me
   offsite copy is BBM's nightly encrypted copy at IDrive e2 and Onidel, each locked
   30 days (§3.7). An upload made since the last nightly run is not in it yet, and the
   copy is readable only with the crypt password and salt, whose recovery copy is the
-  owner's KeePass alone (bus factor 1, #3953); their transfer into KeePass and its
-  verification are pending on the owner.
+  owner's KeePass alone, verified against the host on 2026-12-08 (bus factor 1,
+  #3953).
 - **Restore proof runs on the source host.** The automated drill (§3) restores a
   throw-away copy on ds-data-prod itself; a restore onto a different host is the
   fresh-host drill above.
@@ -853,12 +853,18 @@ previous version in it; the offsite copy below holds them.
 `infra/backup-offsite`, `bbm-offsite ds-uploads`) runs on the BBM host
 `hermes-prod-tw`, never on a DS box. Nightly at 22:50 UTC it makes an incremental
 `rclone copy` of `ds-prod-uploads` into an rclone crypt remote over
-`bbm-ds-uploads/uploads` at two targets: IDrive e2 SG2 (bucket `bbm-ds-uploads`,
+`bbm-ds-uploads/uploads2` at two targets: IDrive e2 SG2 (bucket `bbm-ds-uploads`,
 `s3.ap-southeast-2.idrivee2.com`, Object Lock `GOVERNANCE`, 30 days) and Onidel
 Sydney (bucket `bbm-ds-uploads` in the Object Storage service `bbm-sydney`,
 `s3.ap-southeast-2.onidel.cloud`, Object Lock
-`COMPLIANCE`, 30 days). BBM's `lock-refresh.py` on the same host extends the locks
-daily. The engine reads the bucket with the DS read-only key `bbm-offsite-ds-uploads-read`
+`COMPLIANCE`, 30 days). The Onidel bucket also carries an explicit-Deny bucket
+policy: no version deletion and no change of lifecycle, lock, versioning or the
+policy itself, irreversible through S3. BBM's `lock-refresh.py` on the same host
+extends the locks daily, superseded versions included. The older prefix
+`bbm-ds-uploads/uploads` holds superseded ciphertext under a rotated crypt password
+that the current one does not decrypt; it is not a restore source and lifecycle
+removes it once its lock ends. The engine reads the bucket with the DS read-only
+key `bbm-offsite-ds-uploads-read`
 (README → «The read-only uploads S3 user for BBM's offsite copy»). On the 1st of
 each month at 01:50 UTC its restore-test compares every object older than 26 hours
 in each target separately with the source, byte for byte (`rclone check --download`).
@@ -866,16 +872,17 @@ A failed copy or restore-test alerts in BBM's Mattermost group `backup-offsite`,
 label `service="ds-uploads"`; the alert and its fix belong to the BBM repo. An upload
 made after the last nightly run is not in the copy yet.
 
-Proof of 2026-12-08: the first run copied to both targets, and a full sample restore
-from **each target alone** gave 49 objects / 11,781,941 bytes each, equal to the
-source, with 0 differences in `rclone check --download` against it.
+Proof of 2026-12-08, after the crypt password rotation: the copy under `uploads2` was
+made at both targets, and the restore-test from **each target alone** passed with
+48 objects equal to the source (`rclone check --download`, 0 differences).
 
 **Custody of the crypt password.** The crypt password and its salt (`CRYPT_PASSWORD`,
 `CRYPT_PASSWORD2`) were generated on the BBM host, where the engine keeps them
 (root, 0600). The recovery copy is the owner's KeePass entry
 `rclone-crypt — BBM ds-uploads`: Password = `CRYPT_PASSWORD`, field `password2` =
-`CRYPT_PASSWORD2`. Their transfer into KeePass and its verification are pending on
-the owner (#4263). IDrive and Onidel hold ciphertext only, so without both values
+`CRYPT_PASSWORD2`. The owner verified both values against the host file on
+2026-12-08 (both match, compared on the host without displaying them). IDrive and
+Onidel hold ciphertext only, so without both values
 the copy cannot be read. They are not in the recovery bundle, DS never holds them,
 and during a restore they are typed at the prompts, never written into a file, an
 Issue or a command line; the bus factor
@@ -905,7 +912,7 @@ is 1, as for the bundle (#3953).
    read -rsp 'secret key: ' RCLONE_CONFIG_OFF_SECRET_ACCESS_KEY; echo
    export RCLONE_CONFIG_OFF_ACCESS_KEY_ID RCLONE_CONFIG_OFF_SECRET_ACCESS_KEY RCLONE_CONFIG_OFF_FORCE_PATH_STYLE=true
    # The crypt remote over it.
-   export RCLONE_CONFIG_UP_TYPE=crypt RCLONE_CONFIG_UP_REMOTE=off:bbm-ds-uploads/uploads
+   export RCLONE_CONFIG_UP_TYPE=crypt RCLONE_CONFIG_UP_REMOTE=off:bbm-ds-uploads/uploads2
    read -rsp 'CRYPT_PASSWORD: '  p; RCLONE_CONFIG_UP_PASSWORD=$(printf '%s\n' "$p" | rclone obscure -); echo
    read -rsp 'CRYPT_PASSWORD2: ' p; RCLONE_CONFIG_UP_PASSWORD2=$(printf '%s\n' "$p" | rclone obscure -); echo
    export RCLONE_CONFIG_UP_PASSWORD RCLONE_CONFIG_UP_PASSWORD2; unset p

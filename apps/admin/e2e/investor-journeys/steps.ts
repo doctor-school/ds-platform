@@ -55,6 +55,8 @@ import { client, portal } from "../support/project-page";
 const { Given, When, Then, Before, After } = createBdd(test);
 
 const INTAKE = "/v1/public/applications/investor";
+/** The intake's replay key (`applications.public.controller.ts`). */
+const IDEMPOTENCY_KEY = "idempotency-key";
 const INVESTORS = "/investors";
 const INVESTORS_HEADING = "Инвесторам";
 const CATALOG_HEADING = "Проекты платформы";
@@ -93,8 +95,11 @@ interface State {
   consentVersion?: string;
   viewport?: { width: number; height: number };
   visitor?: Page;
-  /** POSTs the visitor's page made to the intake. */
-  intakePosts: number;
+  /**
+   * The `idempotency-key` header of every POST the visitor's page made to the
+   * intake, in send order (null when a send carried none).
+   */
+  intakeKeys: Promise<string | null>[];
   /** What the visitor typed, by field. */
   typed: Partial<Record<Field, string>>;
   /** The investor rows of an address that existed before the send. */
@@ -117,7 +122,7 @@ Before({ tags: "@feature:034" }, async ({ browser, world }) => {
   portal();
   states.set(world, {
     browser,
-    intakePosts: 0,
+    intakeKeys: [],
     typed: {},
     rowsBefore: new Map(),
     mailBefore: new Map(),
@@ -259,7 +264,7 @@ async function visitor(world: AdminWorld): Promise<Page> {
       request.method() === "POST" &&
       new URL(request.url()).pathname === INTAKE
     )
-      current.intakePosts += 1;
+      current.intakeKeys.push(request.headerValue(IDEMPOTENCY_KEY));
   });
   current.visitor = page;
   return page;
@@ -642,7 +647,7 @@ Then("nothing is sent", async ({ world }) => {
     form(page).locator('[aria-invalid="true"]').first(),
   ).toBeVisible();
   await expect(sent(page)).toHaveCount(0);
-  expect(state(world).intakePosts).toBe(0);
+  expect(state(world).intakeKeys).toHaveLength(0);
   const email = state(world).typed.email;
   if (email) expect(await newRows(world, email)).toEqual([]);
 });
@@ -694,6 +699,16 @@ Given(
 );
 
 const unavailable = (route: Route) => route.abort("connectionrefused");
+const RETRY = "Попробовать ещё раз";
+
+/** The failure state: a banner above the kept form. */
+function failure(page: Page): Locator {
+  return page.getByTestId("investor-unavailable");
+}
+
+function retryButton(page: Page): Locator {
+  return failure(page).getByRole("button", { name: RETRY });
+}
 
 Given("the server is unavailable", async ({ world }) => {
   await (await visitor(world)).route(`**${INTAKE}`, unavailable);
@@ -706,12 +721,10 @@ When("the visitor taps «Отправить заявку»", async ({ world }) =
 Then(
   /^the page shows «([^»]+)» with «Попробовать ещё раз»$/,
   async ({ world }, message: string) => {
-    const banner = (await visitor(world)).getByTestId("investor-unavailable");
-    await expect(banner).toBeVisible();
-    await expect(banner).toHaveText(new RegExp(escape(message)));
-    await expect(
-      banner.getByRole("button", { name: "Попробовать ещё раз" }),
-    ).toBeVisible();
+    const page = await visitor(world);
+    await expect(failure(page)).toBeVisible();
+    await expect(failure(page)).toHaveText(new RegExp(escape(message)));
+    await expect(retryButton(page)).toBeVisible();
   },
 );
 
@@ -727,10 +740,7 @@ When(
   async ({ world }) => {
     const page = await visitor(world);
     await page.unroute(`**${INTAKE}`, unavailable);
-    await page
-      .getByTestId("investor-unavailable")
-      .getByRole("button", { name: "Попробовать ещё раз" })
-      .click();
+    await retryButton(page).click();
   },
 );
 
@@ -745,8 +755,13 @@ Then(
   async ({ world }, kind: string) => {
     expect(kind).toBe("investor");
     const current = state(world);
-    // Two sends left the page (the refused one and the retry) under one key.
-    expect(current.intakePosts).toBe(2);
+    // Two sends left the page (the refused one and the retry) under one key:
+    // the refused send never reached the api, so one stored row alone would
+    // also hold for a retry under a fresh key.
+    const [refused, retry, ...more] = await Promise.all(current.intakeKeys);
+    expect(more, "intake sends after the retry").toEqual([]);
+    expect(refused, "the refused send's idempotency key").toBeTruthy();
+    expect(retry, "the retry's idempotency key").toBe(refused);
     await settledRow(world, current.typed.email!);
     expect(await newRows(world, current.typed.email!)).toHaveLength(1);
   },
@@ -926,7 +941,7 @@ Given("the viewport is {int} px wide", async ({ world }, width: number) => {
 });
 
 When(
-  /^a visitor opens "([^"]+)", submits the empty form and then sends a valid request$/,
+  /^a visitor opens "([^"]+)", submits the empty form, meets a server failure and then sends a valid request$/,
   async ({ world }, path: string) => {
     expect(path).toBe(INVESTORS);
     const current = state(world);
@@ -943,7 +958,13 @@ When(
 
     await fillRepresentative(world, page, freshRepresentative());
     await tickConsent(page);
+    await page.route(`**${INTAKE}`, unavailable);
     await submit(page);
+    await expect(retryButton(page)).toBeVisible();
+    current.snapshots.push(await snapshot(page, "the failure"));
+
+    await page.unroute(`**${INTAKE}`, unavailable);
+    await retryButton(page).click();
     await expect(sent(page)).toBeVisible();
     current.snapshots.push(await snapshot(page, "the confirmation"));
     await settledRow(world, current.typed.email!);
@@ -951,12 +972,13 @@ When(
 );
 
 Then(
-  "the page, the form with its errors and the confirmation have no horizontal page scroll",
+  "the page, the form with its errors, the failure and the confirmation have no horizontal page scroll",
   async ({ world }) => {
     const { snapshots } = state(world);
     expect(snapshots.map((s) => s.state)).toEqual([
       "the page",
       "the form with its errors",
+      "the failure",
       "the confirmation",
     ]);
     for (const s of snapshots)

@@ -117,11 +117,11 @@ async function authorLesson(page: Page): Promise<string> {
   });
   const lead = await adminWrite(page, {
     path: "/v1/admin/experts",
-    payload: { familyName: "Белова", givenName: "Анна", professionalRole: "Ортопед" },
+    payload: { familyName: `Белова${RUN}`, givenName: "Анна", professionalRole: "Ортопед" },
   });
   const project = await adminWrite(page, {
     path: "/v1/admin/projects",
-    payload: { title: "Школа ортопедии", stage: "running", defaultAudience: "doctors" },
+    payload: { title: `Школа ортопедии ${RUN}`, stage: "running", defaultAudience: "doctors" },
   });
   const school = await adminWrite(page, {
     path: "/v1/admin/learning/schools",
@@ -165,8 +165,8 @@ async function authorLesson(page: Page): Promise<string> {
 /** Pick an expert in an option's registry picker through its server search. */
 async function pickExpert(root: Locator, page: Page, n: number, expert: Expert) {
   await root.getByRole("combobox", { name: `Эксперт варианта ${n}` }).click();
-  // The registry search also matches the slug, the one field unique to this
-  // run; the option is picked by its id (cmdk's `data-value`), its name shown.
+  // The registry search also matches the slug, derived from the run-scoped
+  // name; the option is picked by its id (cmdk's `data-value`), its name shown.
   await page.getByPlaceholder("Фамилия или имя").fill(expert.slug);
   await page.locator(`[role="option"][data-value="${expert.id}"]`).filter({ hasText: expert.name }).click();
 }
@@ -186,10 +186,11 @@ test("024 V-20 — a staff member composes an interactive series, is refused pub
   await signInAsAdmin(page, STAGE_ADMIN);
   await page.goto("/learning");
   const lessonId = await authorLesson(page);
-  // Realistic visible names; the registry gives each run's expert its own slug.
-  const withPhoto = await publishedExpert(page, { familyName: "Кривов", givenName: "Михаил", patronymic: "Маркович" }, true);
-  const noPhoto = await publishedExpert(page, { familyName: "Гаев", givenName: "Тимур", patronymic: "Георгиевич" }, false);
-  const another = await publishedExpert(page, { familyName: "Орлова", givenName: "Анна", patronymic: "Сергеевна" }, true);
+  // The run lives in each name: the registry derives the slug from it and
+  // gives up after its retained collision sequence on the persistent stage DB.
+  const withPhoto = await publishedExpert(page, { familyName: `Кривов${RUN}`, givenName: "Михаил", patronymic: "Маркович" }, true);
+  const noPhoto = await publishedExpert(page, { familyName: `Гаев${RUN}`, givenName: "Тимур", patronymic: "Георгиевич" }, false);
+  const another = await publishedExpert(page, { familyName: `Орлова${RUN}`, givenName: "Анна", patronymic: "Сергеевна" }, true);
 
   await page.goto(`/learning/lessons/${lessonId}`);
   await expect(page.getByTestId("lesson-state")).toHaveText("Черновик");

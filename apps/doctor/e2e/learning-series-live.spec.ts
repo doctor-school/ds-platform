@@ -238,12 +238,13 @@ async function authorCourse(browser: Browser): Promise<Course> {
     await ok(api(page, "POST", `${A}/experts/${e.json.id}/publish`, undefined, e.etag), `expert ${familyName} publish`);
     return { id: e.json.id as string, name: `${familyName} ${givenName} ${patronymic}` };
   };
-  // The visible names stay realistic; the run's uniqueness lives in the slugs
-  // and the doctor's email (the registry allocates each expert its own slug).
-  const a = await person("Кривов", "Михаил", "Маркович");
-  const b = await person("Гаев", "Тимур", "Георгиевич");
+  // Every taxonomy row carries the run in its name: the registry derives the
+  // slug from it and gives up after its retained collision sequence, so a
+  // fixed name fails on the persistent stage DB once enough runs have kept it.
+  const a = await person(`Кривов${RUN}`, "Михаил", "Маркович");
+  const b = await person(`Гаев${RUN}`, "Тимур", "Георгиевич");
   const project = await ok(
-    api(page, "POST", `${A}/projects`, { title: "Школа ортопедии", stage: "running", defaultAudience: "doctors" }),
+    api(page, "POST", `${A}/projects`, { title: `Школа ортопедии ${RUN}`, stage: "running", defaultAudience: "doctors" }),
     "project",
   );
   const projectId = project.json.id as string;

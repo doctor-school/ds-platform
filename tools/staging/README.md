@@ -694,11 +694,24 @@ The lesson-video journey (024 V-27, `learning-video-kinescope-live.spec.ts`, reg
 runs on slot `main` only and skips everywhere else: the stage Kinescope project's strict
 DRM callback is `api-main`'s `drm-auth` (024-design §10.5), so the spec runs only when the
 leg's `E2E_API_URL` is the `api-main.` host. It builds its own one-lesson course, uploads
-an 8 s video (`@ds/e2e/lesson-video`, ~84 KB) into each of two `video` steps, waits for
+a 25 s video (`@ds/e2e/lesson-video`, ~240 KB) into each of two `video` steps, waits for
 the sweep to report `done` (up to 15 min: stage receives no webhook), publishes, and has a
-fresh doctor play step 1, then step 2 with step 1's token (refused) and with its own. Each
-run leaves its two videos and its folder chain under «Курсы» in the stage Kinescope
-project: the product deletes neither, and the test calls no Kinescope API of its own.
+fresh doctor play step 1, then step 2 with step 1's token (refused) and with its own. The
+courses go under one test-owned school (`e2e-v27-lesson-video`, found by slug or created
+on the first run). Each run leaves its two videos in the stage Kinescope project — today
+in the project root, once the 024 EARS-54 folder layout (#4591) ships under
+«Курсы / E2E V-27 / <course> / <module> / <lesson>»: the product deletes neither videos nor
+folders, and the test calls no Kinescope API of its own.
+
+The doctor's player runs in **Google Chrome**, not Playwright's Chromium: the stage
+project's videos are Widevine-encrypted and the bundled Chromium has no CDM (Shaka 6001
+`ERR-DRM-UNSUPPORTED`, no licence request). Both `stage.yml` suite jobs therefore install
+`chrome` beside `chromium`, and the spec launches it with Playwright's default
+`--disable-component-update` dropped (that switch keeps the CDM from loading). Its
+precondition test («V-27 precondition») needs no DRM callback, so it runs on every slot,
+PR slots included, and fails — never skips — when the runner's Chrome grants no
+`com.widevine.alpha`. Locally, `pnpm e2e:stage main … --grep "V-27"` needs Google Chrome
+installed on the workstation.
 
 Event slugs come from the golden set the slot was seeded with (#2996): a tier's
 `seededEnv` (`live-tiers.mjs` → `GOLDEN_SLUGS`) names the golden event carrying each shape

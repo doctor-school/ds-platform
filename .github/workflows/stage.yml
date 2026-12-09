@@ -289,7 +289,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @ds/e2e exec playwright install --with-deps chromium
+      # `chrome`: Google Chrome for the 024 V-27 lesson-video player — the stage
+      # Kinescope project is Widevine-encrypted and Playwright's Chromium has no CDM
+      # (`apps/doctor/e2e/learning-video-kinescope-live.spec.ts`, tools/staging/README.md).
+      - run: pnpm --filter @ds/e2e exec playwright install --with-deps chromium chrome
 
       - name: Mask the suite secrets
         env:
@@ -564,7 +567,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version-file: .nvmrc }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @ds/e2e exec playwright install --with-deps chromium
+      # `chrome`: Google Chrome for the 024 V-27 lesson-video player — the stage
+      # Kinescope project is Widevine-encrypted and Playwright's Chromium has no CDM
+      # (`apps/doctor/e2e/learning-video-kinescope-live.spec.ts`, tools/staging/README.md).
+      - run: pnpm --filter @ds/e2e exec playwright install --with-deps chromium chrome
 
       - name: Mask the suite secrets
         env:

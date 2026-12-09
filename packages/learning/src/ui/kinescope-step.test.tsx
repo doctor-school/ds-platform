@@ -2,15 +2,15 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LearningStepRead } from "@ds/schemas";
-import { RECORDING_PLAYER_LOAD_TIMEOUT_MS } from "@ds/event-page/recording-player";
+import { KINESCOPE_PLAYER_LOAD_TIMEOUT_MS } from "@ds/event-page/recording-player";
 
 import { StepScreen } from "./step-screen";
 import { CONFIG, ID, bodiesOf, lessonRead, stubFetch, videoStep } from "./__tests__/fixtures";
 
 // 024 V-26 (EARS-52) — the Kinescope branch of the 006 player abstraction, over
 // a fake of the Kinescope IFrame API factory (`window.Kinescope.IframePlayer`,
-// docs.kinescope.com «Create a player» / «Controlling the player»): `Loaded` is
-// the handshake, `TimeUpdate.currentTime` the clock of the EARS-10 position
+// docs.kinescope.com «Create a player» / «Controlling the player»): `create`
+// resolving is the handshake, `TimeUpdate.currentTime` the clock of the EARS-10 position
 // facts, `DurationChange` the media length, `Ended` the media end, `Error` the
 // failure state, and a retry re-creates the player.
 
@@ -173,23 +173,25 @@ describe("024 V-26 — the Kinescope player of a video step (EARS-52)", () => {
     expect(facts.map((f) => f.data)).toEqual([{ positionSec: 85 }, { positionSec: 90, mediaDurationSec: 90 }]);
   });
 
-  it("EARS-52: Loaded is the handshake — a loaded player is not called failed by the watchdog", async () => {
-    stubFetch({});
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    renderStep(kinescopeStep());
-    const player = await watch();
-    player.emit("Loaded", { currentTime: 0, duration: 120 });
-    act(() => vi.advanceTimersByTime(RECORDING_PLAYER_LOAD_TIMEOUT_MS + 1_000));
-    expect(screen.queryByTestId("recording-player-unavailable")).toBeNull();
-    expect(screen.getByTestId("recording-player-kinescope")).toBeTruthy();
-  });
-
-  it("EARS-52: a player that never says Loaded is the stall — the 006 failure state", async () => {
+  it("EARS-52: the IFrame API handshake (`create` resolved) is the delivery proof — a player still on its way to Loaded is not called failed by the watchdog", async () => {
     stubFetch({});
     vi.useFakeTimers({ shouldAdvanceTime: true });
     renderStep(kinescopeStep());
     await watch();
-    act(() => vi.advanceTimersByTime(RECORDING_PLAYER_LOAD_TIMEOUT_MS + 1));
+    act(() => vi.advanceTimersByTime(KINESCOPE_PLAYER_LOAD_TIMEOUT_MS + 1_000));
+    expect(screen.queryByTestId("recording-player-unavailable")).toBeNull();
+    expect(screen.getByTestId("recording-player-kinescope")).toBeTruthy();
+  });
+
+  it("EARS-52: a player whose frame never answers is the stall — the 006 failure state", async () => {
+    stubFetch({});
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const create = vi.fn(() => new Promise<never>(() => undefined));
+    (window as unknown as { Kinescope: unknown }).Kinescope = { IframePlayer: { create } };
+    renderStep(kinescopeStep());
+    fireEvent.click(screen.getByRole("button", { name: "Смотреть видео" }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    act(() => vi.advanceTimersByTime(KINESCOPE_PLAYER_LOAD_TIMEOUT_MS + 1));
     expect(screen.getByTestId("recording-player-unavailable")).toBeTruthy();
   });
 

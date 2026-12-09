@@ -598,15 +598,6 @@
 033 | The page and the queue work on a phone | #4031
 033 | The queue is refused to anyone but a platform administrator with the second factor | #4030
 033 | With no platform administrator the application is kept and marked | #4029
-034 | A malformed work email is reported | #4240
-034 | A missing organisation is reported and the rest of the input is kept | #4240
-034 | A platform administrator works an investor request in the shared queue | #4240
-034 | A representative reads the page and sends a request | #4240
-034 | A server failure keeps the input and a retry creates one request | #4240
-034 | The doctor storefront has no investor page | #4240
-034 | The page works on a phone | #4240
-034 | The request cannot be sent without the consent | #4240
-034 | «Следующий шаг» leads to the projects | #4240
 043 | A migrated doctor signs in with the e-mail code | #4373
 043 | A row with no e-mail is not imported, even with a phone | #4361
 043 | Addresses equal up to letter case become one account | #4360

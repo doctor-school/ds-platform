@@ -108,6 +108,19 @@ const applyNotReadyTestDir = defineBddConfig({
   tags: "@apply-not-ready-journey",
 });
 
+// 034 (#4240): the «Инвесторам» page on the real Academy storefront — the
+// representative's journeys, the refusals met on them, the phone and «Следующий
+// шаг» — and the investor request worked in the shared «Заявки» queue. Every
+// scenario not proven at the API tier (`@proof:api`) is generated here.
+const investorJourneysTestDir = defineBddConfig({
+  features:
+    "../docs/content/specs/features/034-investment-marketplace/034-scenarios.feature",
+  featuresRoot: "../docs/content/specs/features",
+  steps: ["e2e/investor-journeys/steps.ts", "e2e/support/fixtures.ts"],
+  outputDir: ".features-gen/investor-journeys",
+  tags: "@feature:034 and not @proof:api",
+});
+
 // The 007 journeys on the real Admin; only the tagged originals are generated.
 // EARS-14: the list journey (sort, filters, the address across a reload).
 // EARS-15/16 (#1749): the lifecycle graph and the confirmation before every
@@ -201,6 +214,11 @@ export default defineConfig({
     {
       name: "apply-not-ready",
       testDir: applyNotReadyTestDir,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "investor-journeys",
+      testDir: investorJourneysTestDir,
       use: { ...devices["Desktop Chrome"] },
     },
     {

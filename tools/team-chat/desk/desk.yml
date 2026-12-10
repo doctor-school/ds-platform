@@ -1,0 +1,50 @@
+# The desk workflow of the PRIVATE repo doctor-school/ds-team-desk — its
+# source of truth lives here, in tools/team-chat/desk/desk.yml of ds-platform,
+# and is installed into ds-team-desk as .github/workflows/desk.yml (install
+# one-liner: tools/team-chat/README.md). It does not run in ds-platform.
+#
+# Design: apps/docs/content/specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md
+# §4.3. Hourly, well inside Telegram's 24 h retention of unconfirmed updates,
+# plus a manual run. ONE job (a second would double the billed minutes): check
+# out ds-platform@main, collect the team chat into the day logs, then the
+# done-reply step. Logs print counts and ids only.
+name: desk
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# Two runs never poll Telegram at once (a parallel getUpdates conflicts).
+concurrency:
+  group: desk
+  cancel-in-progress: false
+
+jobs:
+  desk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: doctor-school/ds-platform
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Collect the team chat into the day logs
+        env:
+          TEAM_BOT_TOKEN: ${{ secrets.TEAM_BOT_TOKEN }}
+          TEAM_CHAT_ID: ${{ secrets.TEAM_CHAT_ID }}
+          DESK_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/team-chat/collect.mjs
+
+      # done-reply step: added by #4678

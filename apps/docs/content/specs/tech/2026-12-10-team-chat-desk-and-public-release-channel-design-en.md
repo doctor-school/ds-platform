@@ -98,29 +98,29 @@ A request is the unit the owner discusses. A ds-platform Issue opened from it is
 
 `tools/team-chat/collect.mjs` works in this order:
 
-1. Calls `getUpdates` (long poll ≤ 25 s).
+1. Calls `getUpdates`: `timeout=0` from the cron, which only drains what is pending, and a long poll of up to 25 s from a live session.
 2. Appends each new `message` / `edited_message` from `TEAM_CHAT_ID` to the day's log.
 3. Confirms the offset, only past updates it has written.
 
-Updates from other chats and channel posts are dropped and counted. The collector is idempotent: before appending, it reads the headers of the current and previous day's logs and skips a key already present, so two consumers racing on one update write it once. A conflict error from a parallel consumer is retried with backoff. Output is counts only: read / written / skipped-duplicate / dropped-by-reason.
+Updates from other chats and channel posts are dropped and counted. An edit whose text and media equal the last logged version of the message is skipped and counted; Telegram also sends edit updates for changes such as a link preview. The collector is idempotent: before appending, it reads the headers of the current and previous day's logs and skips a key already present, so two consumers racing on one update write it once. A conflict error from a parallel consumer is retried with backoff. Output is counts only: read / written / skipped-duplicate / dropped-by-reason.
 
 It runs in two places:
 
-- **Durability:** the `ds-team-desk` desk workflow. It runs on `cron: '17 * * * *'` (hourly, 23 h inside the retention window) plus `workflow_dispatch`, as **one** job that checks out `doctor-school/ds-platform@main` and runs collection and then the done-reply step (§4.7). A measured comparable job takes about 41 s. That is about 720 billed minutes a month, inside the 2,000 free private-repo minutes of the org's Free plan, where `ds-team-desk` is the only private repository. A second job would double the bill, so the two steps share one job.
+- **Durability:** the `ds-team-desk` desk workflow. It runs on `cron: '17 * * * *'` (hourly, 23 h inside the retention window) plus `workflow_dispatch`, as **one** job that checks out `doctor-school/ds-platform@main` and runs collection and then the done-reply step (§4.7). With `timeout=0` the run does not wait on Telegram; a measured comparable job takes about 41 s, so each run bills one minute. That is about 720 billed minutes a month, inside the 2,000 free private-repo minutes of the org's Free plan, where `ds-team-desk` is the only private repository. A second job would double the bill, so the two steps share one job.
 - **Live:** `pnpm team-chat:pull` from the main tree of a lead session, with the token from `.env.local`. A session that watches the chat runs it under a self-paced `/loop`, so a new message reaches the lead within minutes, not within the hour.
 
 Attachments are not copied. The log keeps the `file_id`, and `pnpm team-chat:file <file_id> <out-dir>` downloads one on demand into the scratchpad for the lead to look at. A `file_id` stays valid for the bot.
 
 ### 4.4 History import (once)
 
-`pnpm team-chat:import --export <folder>/result.json` reads the Telegram Desktop group export. It reuses the export facts already established in `apps/api/src/materials/telegram/telegram-history-export.ts`: the export carries the bare chat id, while the Bot API id of the same chat carries the `-100` prefix. It refuses, with nothing written:
+`pnpm team-chat:import --export <folder>/result.json` reads the Telegram Desktop group export. It reuses the export facts already established in `apps/api/src/materials/telegram/telegram-history-export.ts`: the export carries the bare chat id, while the Bot API id of the same chat carries a prefix: `-100<id>` for a supergroup, `-<id>` for a basic group. It refuses, with nothing written:
 
 - an unparsable file;
 - a channel export;
 - a group whose id does not match `TEAM_CHAT_ID`;
 - an export folder inside a git working tree.
 
-It writes the history into `log: history`, oldest first. One comment holds one day of messages, each in the header format above, so the import stays well under GitHub's content-creation rate limits. Exported photos are not uploaded. The header names them as `media:export:<relative path>`, and the lead opens them from the local export folder during the one-off triage. It prints counts. The lead triages the history in one pass and brings the owner one summary: what is already done, what is answered, which wishes need a decision.
+It writes the history into `log: history`, oldest first. One comment holds one day of messages, each in the header format above, so the import stays well under GitHub's content-creation rate limits. A day longer than GitHub's 65,536-character comment limit is split into several comments at message boundaries. Exported photos are not uploaded. The header names them as `media:export:<relative path>`, and the lead opens them from the local export folder during the one-off triage. It prints counts. The lead triages the history in one pass and brings the owner one summary: what is already done, what is answered, which wishes need a decision.
 
 ### 4.5 Triage procedure
 
@@ -155,7 +155,7 @@ The owner's answer moves the request to `accepted` (a ds-platform Issue in its t
 
 A request reaches `awaiting-release` when its ds-platform Issue's PR merges and the lead has written `## Done reply` on it: the reply text, plus screenshot paths under `.github/ui-evidence/<PR>/` at the PR's merge SHA. A merge reaches only the DEV stand; done means live in production.
 
-The done-reply step runs in the desk job after collection, and is stateless. On every run it reads the production SHA: the newest `production` Deployment whose latest status is `success`, recorded at least 15 minutes earlier, which is past the 10-minute bake window of `deploy-prod.yml` with its auto-rollback. Then, for **every** open `awaiting-release` request:
+The done-reply step runs in the desk job after collection, and is stateless. On every run it reads the production SHA: the newest `production` Deployment whose latest status is `success` and whose release has passed its bake. For a release through `deploy-prod.yml`, that means the run's `bake` job concluded `success`; a red bake triggers the auto-rollback, which records a newer Deployment. A break-glass `pnpm deploy:prod` has no bake job, so its Deployment counts once it is 30 minutes old with no newer Deployment. Then, for **every** open `awaiting-release` request:
 
 - It resolves the request's ds-platform PR and that PR's squash commit.
 - The change is live when that commit is an ancestor of the production SHA, or when a patch-equivalent commit is. The second case covers a `--ref` hotfix, using the same patch-id rule as `tools/deploy/release-notes.mjs` (`git cherry`), with the logic reused, not copied.
@@ -192,8 +192,9 @@ The PR author writes the section when the PR is opened. The `product-note` guard
 
 A note goes public within minutes of a release, and releases follow every green `main` (#4645). Neither tier-based review timing nor the owner's Stage-B covers every note: a Ship PR has no Mode (a), a Show PR has it only after the merge, and Stage-B exists only for an owner-visible difference. So the gate sits on the note itself:
 
-- **Merge gate.** A PR whose public note is not `none` needs a pre-merge, head-pinned Mode (a) verdict carrying the line `public-note: PASS`, **whatever its tier**. `pnpm merge:gate` enforces it; for a Ship or Show PR, that one review is the only addition to its tier's procedure. When the PR has an owner-visible difference, the note and its shots also sit in the Stage-B request.
-- **Composer check.** At release time the composer publishes an item only when its PR carries that line on its merged head. An item without it is held back and reported (§5.4), never posted.
+- **What the verdict binds.** The note lives in the PR body, which can change without a new commit, before or after the merge. A head pin alone would not cover it. The reviewer's line therefore carries a digest of the checked text: `public-note: PASS sha256:<hex>`. The digest is the SHA-256 of the section text after normalisation (line endings to LF, trailing whitespace trimmed) together with the SHA-256 of every named shot at the head. One shared helper computes it for the reviewer, the merge gate and the composer.
+- **Merge gate.** A PR whose public note is not `none` needs a pre-merge, head-pinned Mode (a) verdict carrying that line, **whatever its tier**. The digest must match the note and shots as they stand at merge. `pnpm merge:gate` enforces it; for a Ship or Show PR, that one review is the only addition to its tier's procedure. When the PR has an owner-visible difference, the note and its shots also sit in the Stage-B request.
+- **Composer check.** At release time the composer recomputes the digest from the PR body as it is then and from the shots at the merge SHA. It publishes an item only when the digest matches the latest `public-note: PASS` line on the merged head. An item edited after the review, or without the line, is held back and reported (§5.4), never posted. A post-merge correction is published only after a fresh review posts a new line for the corrected text.
 
 The `request-mode-a-review` skill gains the check list behind `public-note: PASS`:
 
@@ -214,7 +215,8 @@ The look of the overlay and of a post (frame, highlight colour, caption pill, be
 A normal release reaches the team digest through `workflow_call` from `deploy-prod.yml`. The `GITHUB_TOKEN`-created Deployment of that run starts no `deployment_status` workflow, so a `deployment_status` trigger alone would miss every normal release. The public post follows the digest's wiring:
 
 - **Workflow.** `release-public-post.yml` triggers on `workflow_call` (with `sha` and the bot secrets), `deployment_status` (the break-glass `pnpm deploy:prod` path, the same guard as `release-digest.yml`) and `workflow_dispatch -f sha=`.
-- **Caller.** `deploy-prod.yml` gains a `public-post` job beside `digest`, with the same condition (`mode == 'release'`, a newly recorded success). It passes `TEAM_BOT_TOKEN`, `PUBLIC_CHANNEL_ID` and `TEAM_CHAT_ID` explicitly. Its failure never fails the release.
+- **Caller.** `deploy-prod.yml` gains a `public-post` job with the digest's condition (`mode == 'release'`, a newly recorded success), placed after `bake` (`needs: [deploy, bake]`, `bake` succeeded). A release the health check rolls back is therefore never announced. It passes `TEAM_BOT_TOKEN`, `PUBLIC_CHANNEL_ID`, `TEAM_CHAT_ID` and `MATTERMOST_WEBHOOK_URL` (for the held-back notice) explicitly. GitHub accepts no `continue-on-error` on a job that calls another workflow, so the called workflow keeps itself non-fatal: its steps catch Telegram and composition failures, report them, and end green. The release outcome never depends on the post.
+- **Break-glass.** The `deployment_status` path has no bake job; it waits 15 minutes, then posts only if the production Deployment is still the newest one.
 - **Range.** It is resolved exactly as the digest resolves it (`tools/ci/post-release-digest.mjs` anchors + `tools/deploy/release-notes.mjs` patch-id range), reused, not copied.
 
 The composer collects every released PR whose public note is not `none`. It holds back any item that fails the composer check (§5.2) or is malformed; one bad note drops only its own item. No publishable item → no post, exit green. Otherwise it composes one post:

@@ -25,6 +25,7 @@
     "dispatch:probe": "node tools/gh/dispatch-probe.mjs",
     "issue:create": "node tools/gh/create-issue.mjs",
     "merge:gate": "node tools/gh/merge-gate.mjs",
+    "public-note:digest": "node tools/ci/public-note.mjs",
     "merge:when-green": "node tools/gh/merge-when-green.mjs",
     "roadmap:forecast": "node tools/gh/roadmap-forecast.mjs",
     "run:wait": "node tools/gh/run-wait.mjs",

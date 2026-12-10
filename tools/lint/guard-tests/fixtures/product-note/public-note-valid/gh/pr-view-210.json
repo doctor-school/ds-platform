@@ -1,0 +1,7 @@
+{
+  "number": 210,
+  "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "changedFiles": 2,
+  "body": "## Summary\n\nShow the next webinar on the home page.\n\n## Product note (RU)\n\nnone\n\n## Public note (RU)\n\n<!-- guidance -->\n\nСайт: Академия\nТеперь вы видите ближайший вебинар на главной. Он открывается одним нажатием.\npublic-shot: public-home-webinar-after.png public-home-webinar-before.png\n\n## Linked\n\nCloses #198\n",
+  "labels": [{ "name": "tooling" }]
+}

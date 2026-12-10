@@ -11,6 +11,7 @@ import {
   classifyCheckRuns,
   classifyHeadBoard,
   classifyModeAVerdict,
+  classifyPublicNoteGate,
   classifyRangeDiff,
   hasMergeCommits,
   cwdGuardMessage,
@@ -24,6 +25,7 @@ import {
   verifyChangeTierMergeOnGreen,
   worktreeNumber,
 } from "../../gh/merge-gate.mjs";
+import { computePublicNoteDigest } from "../../ci/public-note.mjs";
 
 /**
  * merge-gate — unit cover for `tools/gh/merge-gate.mjs`'s pure seams (#836).
@@ -1430,5 +1432,183 @@ describe("#2699: prOwnDelta on a real git repository", () => {
       ok: true,
       files: ["apps/portal/app/room/header.test.tsx"],
     });
+  });
+});
+
+describe("merge-gate classifyPublicNoteGate() (#4679, design 2026-12-10 §5.2)", () => {
+  const HEAD = "c".repeat(40);
+  const OLD = "d".repeat(40);
+  const NOTE = [
+    "Сайт: оба",
+    "Теперь вы видите ближайший вебинар на главной.",
+    "public-shot: public-home-webinar-after.png",
+  ].join("\n");
+  const bodyWith = (section: string | null, tier = "ask — x") =>
+    [
+      "## Product note (RU)",
+      "",
+      "none",
+      "",
+      ...(section === null ? [] : ["## Public note (RU)", "", section, ""]),
+      "## Linked",
+      "",
+      `Change-tier: ${tier}`,
+      "",
+    ].join("\n");
+  const shotBytes = Buffer.from("png-bytes-at-head");
+  const note = (body: string, bytes: Buffer | null = shotBytes) =>
+    computePublicNoteDigest({ body, prNumber: 7, readShot: () => bytes });
+  const review = (extra: string, commit_id = HEAD, verdict = "APPROVE") => ({
+    body: `## Mode (a) Review — PR #7\n\nVERDICT: ${verdict}\n\n${extra}\n`,
+    commit_id,
+    state: "COMMENTED",
+    submitted_at: "2026-12-10T10:00:00Z",
+  });
+
+  it("none / absent → not required, no review read (unchanged behaviour)", () => {
+    for (const body of [bodyWith("none"), bodyWith(null)]) {
+      expect(classifyPublicNoteGate(note(body), [], HEAD)).toEqual({
+        ok: true,
+        required: false,
+      });
+    }
+  });
+
+  it("real note + head-pinned APPROVE carrying the matching line → pass", () => {
+    const n = note(bodyWith(NOTE));
+    const res = classifyPublicNoteGate(
+      n,
+      [review(`public-note: PASS sha256:${n.digest}`)],
+      HEAD,
+    );
+    expect(res).toMatchObject({ ok: true, required: true });
+  });
+
+  it("body edited after the review → RED: digest mismatch", () => {
+    const reviewed = note(bodyWith(NOTE));
+    const edited = note(bodyWith(NOTE.replace("на главной", "в каталоге")));
+    const res = classifyPublicNoteGate(
+      edited,
+      [review(`public-note: PASS sha256:${reviewed.digest}`)],
+      HEAD,
+    );
+    expect(res.ok).toBe(false);
+    expect(res.reason).toContain("digest mismatch");
+  });
+
+  it("shot replaced after the review → RED: digest mismatch", () => {
+    const reviewed = note(bodyWith(NOTE));
+    const res = classifyPublicNoteGate(
+      note(bodyWith(NOTE), Buffer.from("other-png")),
+      [review(`public-note: PASS sha256:${reviewed.digest}`)],
+      HEAD,
+    );
+    expect(res.reason).toContain("digest mismatch");
+  });
+
+  it("verified ship/show tier + real note + no review → RED (whatever the tier)", () => {
+    for (const tier of ["ship — copy", "show — new state"]) {
+      const res = classifyPublicNoteGate(note(bodyWith(NOTE, tier)), [], HEAD);
+      expect(res.ok).toBe(false);
+      expect(res.reason).toContain("whatever its tier");
+    }
+  });
+
+  it("APPROVE without the line → RED", () => {
+    const res = classifyPublicNoteGate(
+      note(bodyWith(NOTE)),
+      [review("")],
+      HEAD,
+    );
+    expect(res.ok).toBe(false);
+    expect(res.reason).toContain("no `public-note: PASS");
+  });
+
+  it("line on a review pinned to an older head → RED unless that head was accepted as a pure rebase", () => {
+    const n = note(bodyWith(NOTE));
+    const reviews = [review(`public-note: PASS sha256:${n.digest}`, OLD)];
+    expect(classifyPublicNoteGate(n, reviews, HEAD).ok).toBe(false);
+    expect(classifyPublicNoteGate(n, reviews, HEAD, [OLD]).ok).toBe(true);
+  });
+
+  it("ship/show/exempt paths: the line on an older head is carried only when the range-diff probe proves a pure rebase", () => {
+    const n = note(bodyWith(NOTE));
+    const reviews = [review(`public-note: PASS sha256:${n.digest}`, OLD)];
+    const probed: string[] = [];
+    const pure = (sha: string) => {
+      probed.push(sha);
+      return { accepted: true, reason: "pure rebase" };
+    };
+    expect(classifyPublicNoteGate(n, reviews, HEAD, [], pure).ok).toBe(true);
+    expect(probed).toEqual([OLD]);
+    const rework = classifyPublicNoteGate(n, reviews, HEAD, [], () => ({
+      accepted: false,
+      reason: "git range-diff shows 1/2 commit(s) differing",
+    }));
+    expect(rework.ok).toBe(false);
+    expect(rework.reason).toContain("not carried by a pure rebase");
+    expect(rework.reason).toContain("1/2 commit(s) differing");
+  });
+
+  it("a carried line still has to match the digest recomputed at the new head", () => {
+    const reviewed = note(bodyWith(NOTE));
+    const edited = note(bodyWith(NOTE.replace("на главной", "в каталоге")));
+    const res = classifyPublicNoteGate(
+      edited,
+      [review(`public-note: PASS sha256:${reviewed.digest}`, OLD)],
+      HEAD,
+      [],
+      () => ({ accepted: true, reason: "pure rebase" }),
+    );
+    expect(res.reason).toContain("digest mismatch");
+  });
+
+  it("an unreadable shot → RED naming the read failure, not «missing» or «not publishable»", () => {
+    const n = computePublicNoteDigest({
+      body: bodyWith(NOTE),
+      prNumber: 7,
+      readShot: () => {
+        throw new Error("gh api contents x failed: HTTP 502");
+      },
+    });
+    const res = classifyPublicNoteGate(n, [], HEAD);
+    expect(res.ok).toBe(false);
+    expect(res.reason).toContain("cannot read named shot");
+    expect(res.reason).toContain("HTTP 502");
+    expect(res.reason).not.toContain("not publishable");
+  });
+
+  it("latest Mode (a) verdict REQUEST_CHANGES → RED even with an older PASS line", () => {
+    const n = note(bodyWith(NOTE));
+    const res = classifyPublicNoteGate(
+      n,
+      [
+        review(`public-note: PASS sha256:${n.digest}`),
+        {
+          ...review("", HEAD, "REQUEST_CHANGES"),
+          submitted_at: "2026-12-10T11:00:00Z",
+        },
+      ],
+      HEAD,
+    );
+    expect(res.ok).toBe(false);
+  });
+
+  it("malformed note or a missing shot → RED naming the reason", () => {
+    const bad = classifyPublicNoteGate(
+      note(bodyWith("Сайт: где-то\nТекст.\npublic-shot: public-a-after.png")),
+      [],
+      HEAD,
+    );
+    expect(bad.ok).toBe(false);
+    expect(bad.reason).toContain("Сайт:");
+    const missing = classifyPublicNoteGate(
+      note(bodyWith(NOTE), null),
+      [],
+      HEAD,
+    );
+    expect(missing.reason).toContain(
+      ".github/ui-evidence/7/public-home-webinar-after.png",
+    );
   });
 });

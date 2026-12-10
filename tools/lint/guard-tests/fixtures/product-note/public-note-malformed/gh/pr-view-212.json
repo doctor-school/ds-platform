@@ -1,0 +1,5 @@
+{
+  "number": 212,
+  "body": "## Summary\n\nShow the next webinar on the home page.\n\n## Product note (RU)\n\nnone\n\n## Public note (RU)\n\nТеперь вы видите ближайший вебинар на главной.\n\n## Linked\n\nCloses #198\n",
+  "labels": [{ "name": "tooling" }]
+}

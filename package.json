@@ -158,6 +158,7 @@
     "@cucumber/cucumber-expressions": "19.0.0",
     "@cucumber/tag-expressions": "9.1.0",
     "@eslint/js": "^10.0.1",
+    "@libpg-query/parser": "17.8.0",
     "eslint": "^10.10.0",
     "eslint-config-prettier": "^10.1.8",
     "execa": "^10.0.1",

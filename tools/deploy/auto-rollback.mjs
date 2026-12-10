@@ -201,10 +201,10 @@ export function migrationsInRangeViaGit({ from, to, cwd = process.cwd() }) {
 /**
  * The decision after a release run. A release that failed after its swap, or whose
  * /v1/health went red in the bake window, rolls back to the SHA live before it —
- * unless the range carries a migration: an app rollback after a migration is the
- * owner's call (spec §10.12 «What the owner keeps»), and until the migration guard
- * (#4649) classifies a migration expand-only, an unclassified one is held — that
- * guard's own «uncertain → hold» rule.
+ * unless the range carries a migration: an app rollback after a contracting
+ * migration is the owner's call (spec §10.12 «What the owner keeps»), and this
+ * decision does not run the migration guard's classifier (#4649) yet — #4651 item
+ * (d) — so every migration is held, the guard's own «uncertain → hold» rule.
  *
  * @returns {{action: "rollback"|"notify"|"none", target: string, text: string}}
  */

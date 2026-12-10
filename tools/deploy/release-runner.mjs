@@ -6,9 +6,12 @@
 //
 //   preflight --sha <sha>
 //       Before the box is touched: the SHA is in `main`, its `stage-suite` status is
-//       success, CI is green, the release gate and the live-broadcast gate pass, and
-//       the recorded `images-<sha>.json` exists and the registry still serves every
-//       digest it records ($REGISTRY_PULL_TOKEN, pull only). Prints one status line per check;
+//       success, CI is green, the release gate passes, every migration of the
+//       `<deployed>..<sha>` range is non-contracting or named by the owner quote
+//       ($OWNER_QUOTE — env only; #4649, `migration-guard.mjs`), the live-broadcast
+//       gate passes, and the recorded `images-<sha>.json` exists and the registry
+//       still serves every digest it records ($REGISTRY_PULL_TOKEN, pull only).
+//       Prints one status line per check;
 //       the first refusal exits 1. Writes `images-run-id=<id>` to $GITHUB_OUTPUT.
 //   record --sha <sha> --state succeeded|failed|unknown [--previous-sha <sha>]
 //       After a terminal status of the prod release driver: on success the release
@@ -94,6 +97,7 @@ import {
   probeReleaseGate,
 } from "./release-gate.mjs";
 import { postToMattermost } from "./release-notes.mjs";
+import { migrationChanges, migrationGuard } from "./migration-guard.mjs";
 
 /** The `stage.yml` commit status the release requires (spec §3 item 3). */
 export const STAGE_SUITE_CONTEXT = "stage-suite";
@@ -103,6 +107,7 @@ export const PREFLIGHT_ORDER = Object.freeze([
   "stage-suite",
   "ci",
   "release-gate",
+  "migrations",
   "live-broadcast",
   "recorded-images",
   "registry-images",
@@ -381,15 +386,23 @@ function imagesChecks({ sha, resolveImages, unserved }) {
   };
 }
 
-/** The pre-flight checks in the spec order, wired to the shared modules. */
+/**
+ * The pre-flight checks in the spec order, wired to the shared modules. The
+ * `migrations` check reads the range from the deployed SHA the release gate
+ * anchored its delta on, so both judge one range.
+ */
 export function preflightChecks({
   sha,
   repo,
   cwd = process.cwd(),
+  ownerQuote = process.env.OWNER_QUOTE,
+  probeGate = probeReleaseGate,
+  git = (args) => capture("git", args, cwd),
   resolveImages = (args) => resolveRecordedImagesViaGh(args),
   unserved = unservedViaRegistry,
 }) {
   const short = sha.slice(0, 12);
+  let basisSha = null;
   const checks = {
     "sha-in-main": async () => {
       const r = spawnSync(
@@ -439,7 +452,7 @@ export function preflightChecks({
       };
     },
     "release-gate": async () => {
-      const probe = await probeReleaseGate({
+      const probe = await probeGate({
         targetSha: sha,
         cwd,
         healthUrl: PROD_HEALTH_URL,
@@ -447,7 +460,21 @@ export function preflightChecks({
       const verdict = evaluateReleaseGate(probe);
       const hold = formatReleaseGateHold(verdict);
       if (hold) throw new Error(hold);
+      basisSha = probe.basisSha;
       return { line: formatReleaseGateClear(probe.basisSha, verdict.notes) };
+    },
+    migrations: async () => {
+      if (!basisSha) {
+        throw new Error(
+          "no deployed SHA from the release gate — cannot enumerate the migrations this release applies",
+        );
+      }
+      const res = await migrationGuard({
+        list: () => migrationChanges({ basis: basisSha, target: sha, git }),
+        ownerQuote,
+      });
+      if (!res.ok) throw new Error(res.reason);
+      return { line: `${res.line} (${basisSha.slice(0, 12)}..${short})` };
     },
     "live-broadcast": async () => {
       // The CLI's exit code is its contract (0 CLEAR; 1 LIVE or UNKNOWN — both hold).

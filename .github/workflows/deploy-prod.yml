@@ -8,9 +8,12 @@ name: Deploy prod
 #
 #   preflight — refuses an empty or whitespace-only owner_quote before anything
 #               else, then `tools/deploy/release-runner.mjs preflight`: the SHA is in
-#               `main`, `stage-suite` is success, CI is green, the release gate and
-#               the live-broadcast gate pass, the recorded `images-<sha>.json` exists,
-#               and the registry still serves every digest it records (#3654).
+#               `main`, `stage-suite` is success, CI is green, the release gate, the
+#               live-broadcast gate and the migration guard pass (`migrations`, #4649:
+#               a contracting migration holds until owner_quote names its file; the
+#               guard's SQL parser is the one root-only `pnpm install` of the job), the
+#               recorded `images-<sha>.json` exists, and the registry still serves
+#               every digest it records (#3654).
 #   deploy    — Environment `production` (deployment branches `main`, no required
 #               reviewer, `deployment: false`): ships the manifest to ds-api-prod's
 #               forced command `release prod <sha>` (the prod release driver, a
@@ -186,9 +189,18 @@ jobs:
           # walk git history; a shallow clone fails them.
           fetch-depth: 0
           persist-credentials: false
+      # The migration guard parses SQL with @libpg-query/parser, a root devDependency:
+      # a release installs the workspace root only (no app, no build, no lifecycle
+      # script). Every other mode runs release-runner.mjs on node alone.
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        if: inputs.mode == 'release'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          cache: ${{ inputs.mode == 'release' && 'pnpm' || '' }}
+      - name: Install the migration guard's SQL parser (workspace root only)
+        if: inputs.mode == 'release'
+        run: pnpm install --frozen-lockfile --filter . --ignore-scripts
 
       - name: Runner pre-flight
         id: preflight
@@ -197,6 +209,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
+          # The migration guard (#4649): a contracting migration ships only when the
+          # owner's word names its file (skill run-prod-deploy checklist item 4).
+          OWNER_QUOTE: ${{ inputs.owner_quote }}
         run: node tools/deploy/release-runner.mjs preflight --sha "$SHA"
 
       # #4089: a release whose data source hash differs from the live SHA's delivers the

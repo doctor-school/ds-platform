@@ -151,7 +151,7 @@ The feed is assembled from content-type blocks (LD-1, owner decision 2026-11-04,
 | Communities                                  | EARS-10 | absent    | feature 027, the owner of community data — the DB schema has no communities entity today                              |
 | Statistics line — colleagues counter         | EARS-3  | present   | —                                                                                                                     |
 | Statistics line — schools / lessons counters | EARS-3  | absent    | 023 / 024, together with their blocks                                                                                 |
-| Doctor content card unit                     | EARS-2  | not built | lands with its first consumer — the schools (EARS-5) or lessons (EARS-6) block                                        |
+| Doctor content card unit                     | EARS-2  | present   | `FeedCard` `kind: "content"`, every state ([#1497](https://github.com/doctor-school/ds-platform/issues/1497))         |
 
 ## Lead technical decisions
 

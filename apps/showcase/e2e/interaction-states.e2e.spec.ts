@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * Interaction-state runtime smoke, RETARGETED onto the showcase (ADR-0013 §7
@@ -200,6 +200,94 @@ test.describe("#351 interaction-state runtime smoke on the showcase (backend-fre
     await select.selectOption("Партнёр");
     await expect(select).toHaveValue("Партнёр");
     await expect(select).toHaveAttribute("data-filled", "true");
+  });
+});
+
+/**
+ * 018 EARS-2 — the doctor content card states, driven on the /blocks specimen at
+ * the layout breakpoint (the framed card): hover presses the offset shadow, real
+ * keyboard focus paints the focus shadow, a gate card stays one link to the
+ * caller's route, and a «скоро» card is no link and takes no hover.
+ */
+test.describe("018 EARS-2: doctor content card states", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/blocks");
+    await expect(page.getByTestId("feed-content-card-states")).toBeVisible();
+  });
+
+  const card = (page: Page, title: RegExp) =>
+    page
+      .getByTestId("feed-content-card-states")
+      .locator('[data-feed-card="content"]')
+      .filter({ hasText: title });
+
+  test("018 EARS-2: hover presses the normal card's offset shadow", async ({
+    page,
+  }) => {
+    const normal = card(page, /Открыть урок →/).first();
+    await normal.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    const before = await cssProp(normal, "box-shadow");
+    await normal.hover();
+    await expect
+      .poll(async () => cssProp(normal, "box-shadow"))
+      .not.toBe(before);
+  });
+
+  test("018 EARS-2: real keyboard focus paints the card's focus shadow", async ({
+    page,
+  }) => {
+    const normal = card(page, /Открыть урок →/).first();
+    const unfocused = await focusSignature(normal);
+    // Click the case label just above the card (not focusable — it only sets
+    // the sequential-focus starting point), then Tab onto the card for real
+    // `:focus-visible` (never programmatic `.focus()`).
+    await page.getByText("content · normal (hover · focus)").click();
+    await page.keyboard.press("Tab");
+    expect(await normal.evaluate((el) => el === document.activeElement)).toBe(
+      true,
+    );
+    expect(await focusSignature(normal)).not.toBe(unfocused);
+  });
+
+  test("018 EARS-2: a gate card is one link to the caller's route; a «скоро» card is no link and takes no hover", async ({
+    page,
+  }) => {
+    const gate = card(page, /нужна регистрация/);
+    await expect(gate).toHaveAttribute(
+      "href",
+      "#register?return=lesson-prp-knee",
+    );
+    await expect(gate.getByRole("link")).toHaveCount(0);
+
+    const soon = card(page, /Скоро/);
+    await expect(soon).toHaveCount(1);
+    expect(await soon.evaluate((el) => el.tagName)).toBe("DIV");
+    await expect(soon.getByRole("link")).toHaveCount(0);
+    await soon.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    const before = await cssProp(soon, "transform");
+    await soon.hover();
+    // The «скоро» card carries no transition: a hover style would land on the
+    // next frame.
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => r(null))),
+    );
+    expect(await cssProp(soon, "transform")).toBe(before);
+  });
+
+  test("018 EARS-2: a started card draws its progress bar at the given value", async ({
+    page,
+  }) => {
+    const started = card(page, /Вы прошли 40%/);
+    const fill = started.locator("[data-feed-card-progress] > div");
+    const ratio = await fill.evaluate((el) => {
+      const track = (el.parentElement as HTMLElement).clientWidth;
+      return el.getBoundingClientRect().width / track;
+    });
+    expect(ratio).toBeCloseTo(0.4, 1);
   });
 });
 

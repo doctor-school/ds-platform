@@ -86,6 +86,7 @@ import {
   type PasswordRecoveryRequestValues,
   type PasswordRecoveryStage,
   type ExpertCardProps,
+  type FeedContentCardData,
 } from "@ds/design-system/blocks";
 import type { MyProfile } from "@ds/schemas";
 import { Badge } from "@ds/design-system/badge";
@@ -4973,7 +4974,7 @@ const FEED_CARD_PROPS: PropRow[] = [
     type: "FeedCard (@ds/schemas)",
     required: true,
     description:
-      "One feed card; the variant follows card.kind (news | column | post | video) and, for a post, card.source.platform (telegram | vk); the partner mark follows card.partner.",
+      "One feed card; the variant follows card.kind (news | column | post | video) and, for a post, card.source.platform (telegram | vk); the partner mark follows card.partner. A doctor content card (kind content, FeedContentCardData) takes state null | started (+ progress {value, label}) | done | gate | soon.",
   },
   {
     name: "now",
@@ -5032,6 +5033,60 @@ function feedVideoSample(over: Partial<FeedVideoCard> = {}): FeedVideoCard {
     ...over,
   };
 }
+
+/** 018 EARS-2 — one doctor content card (variant Б) for the state matrix. */
+function feedContentSample(
+  over: Partial<FeedContentCardData> = {},
+): FeedContentCardData {
+  return {
+    kind: "content",
+    href: "#lesson-prp-knee",
+    kicker: "Урок",
+    scope: "Школа ортобиологии",
+    title: "PRP при гонартрозе: отбор пациентов и протокол",
+    description: "Показания, противопоказания и схема из трёх инъекций.",
+    metric: { value: "24", label: "минуты" },
+    facts: ["Модуль 2", "Тест после урока"],
+    state: null,
+    partner: null,
+    cta: "Открыть урок →",
+    ...over,
+  };
+}
+
+/** The 018 EARS-2 state set — hover and focus are driven on the normal card. */
+const FEED_CONTENT_CASES: Array<[string, FeedContentCardData]> = [
+  ["content · normal (hover · focus)", feedContentSample()],
+  [
+    "content · started with progress",
+    feedContentSample({
+      state: "started",
+      progress: { value: 40, label: "Вы прошли 40%" },
+      cta: "Продолжить →",
+    }),
+  ],
+  [
+    "content · completed",
+    feedContentSample({ state: "done", cta: "Открыть снова →" }),
+  ],
+  [
+    "content · gate",
+    feedContentSample({
+      state: "gate",
+      href: "#register?return=lesson-prp-knee",
+    }),
+  ],
+  [
+    "content · скоро",
+    feedContentSample({
+      state: "soon",
+      title: "Обогащённая тромбоцитами фибрин-матрица",
+      description: null,
+      facts: [],
+    }),
+  ],
+  ["content · partner", feedContentSample({ partner: { name: "Партнёр А" } })],
+];
 
 function FeedCardSection() {
   const cases: Array<[string, FeedCardData]> = [
@@ -5106,6 +5161,18 @@ function FeedCardSection() {
               <FeedCardSkeleton />
             </div>
           </StateCase>
+        </div>
+      </SubRow>
+      <SubRow label="Doctor content card states (018 EARS-2)">
+        <div
+          data-testid="feed-content-card-states"
+          className="grid max-w-3xl gap-6"
+        >
+          {FEED_CONTENT_CASES.map(([label, data]) => (
+            <StateCase key={label} label={label}>
+              <FeedCard card={data} />
+            </StateCase>
+          ))}
         </div>
       </SubRow>
       <SubRow label="Slots / props">

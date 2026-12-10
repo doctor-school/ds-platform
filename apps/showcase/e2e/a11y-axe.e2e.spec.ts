@@ -50,7 +50,13 @@ const ROUTES = ["/", "/tokens", "/primitives", "/blocks", "/candidates"];
 const THEMES = ["light", "dark"] as const;
 type Theme = (typeof THEMES)[number];
 
-async function scan(page: Page, path: string, theme: Theme): Promise<void> {
+async function scan(
+  page: Page,
+  path: string,
+  theme: Theme,
+  /** Scope the scan to one specimen (a CSS selector); the whole page when absent. */
+  include?: string,
+): Promise<void> {
   await page.goto(path);
   // Wait for the page's main region so the catalogue has rendered before the scan
   // (axe reads the live DOM; a half-rendered page would under-report).
@@ -61,16 +67,16 @@ async function scan(page: Page, path: string, theme: Theme): Promise<void> {
   // computed colours. Forced `.light`/`.dark` specimen subtrees (§513 pairs) pin
   // their own theme and are unaffected; every page-themed specimen flips.
   if (theme === "dark") {
-    await page.evaluate(() =>
-      document.documentElement.classList.add("dark"),
-    );
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
     // One frame for the custom-property cascade + repaint to settle.
     await page.evaluate(
       () => new Promise((r) => requestAnimationFrame(() => r(null))),
     );
   }
 
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  const builder = new AxeBuilder({ page }).withTags(WCAG_TAGS);
+  if (include) builder.include(include);
+  const results = await builder.analyze();
 
   // Surface every violation in the assertion message so a CI failure is
   // self-describing (rule id + impact + the offending node selectors).
@@ -90,5 +96,25 @@ test.describe("#351 axe-core a11y scan of the showcase (backend-free)", () => {
         await scan(page, route, theme);
       });
     }
+  }
+});
+
+/**
+ * 018 EARS-2 — every state of the doctor content card (normal, started with its
+ * progress, completed, gate, «скоро», partner) on /blocks, scanned on its own so a
+ * state that drops out of the specimen fails here rather than passing silently.
+ */
+test.describe("018 EARS-2: doctor content card states pass axe", () => {
+  const SPECIMEN = '[data-testid="feed-content-card-states"]';
+  for (const theme of THEMES) {
+    test(`018 EARS-2: every content card state passes WCAG 2 A/AA (${theme})`, async ({
+      page,
+    }) => {
+      await page.goto("/blocks");
+      await expect(
+        page.locator(`${SPECIMEN} [data-feed-card="content"]`),
+      ).toHaveCount(6);
+      await scan(page, "/blocks", theme, SPECIMEN);
+    });
   }
 });

@@ -13,6 +13,11 @@ import {
   AGENT_RO_VIEWS,
 } from "@ds/db/agent-ro";
 
+import {
+  AGENT_RO_VIEWS_SQL,
+  applyAgentRoViews,
+  dropAgentRoViews,
+} from "../setup/agent-ro-views.js";
 import { checkAll, type Manifest } from "./agent-ro-checks.js";
 
 // Release-pipeline spec A1 «CI test» (#4399): the schema `agent_ro`, its column
@@ -22,9 +27,10 @@ import { checkAll, type Manifest } from "./agent-ro-checks.js";
 // rolled back, and must be caught. The second suite is A1's `read-sql` leg
 // (#4401).
 //
-// The fixture database holds the cumulative state after every migration; the
-// re-apply test re-runs the latest full restatement of the read schema — the
-// newest migration that creates the role (today 0090, which restates 0082).
+// The fixture database holds the cumulative state after every migration and
+// the views the migrate wrapper re-derived from `packages/db/src/agent-ro/
+// views.sql` after them (#4561); the re-apply test re-runs the newest migration
+// that creates the role (0082) and the derivation around it, as a migrate does.
 const DRIZZLE = resolve(__dirname, "../../drizzle");
 const MIGRATION = readdirSync(DRIZZLE)
   .filter((f) => f.endsWith(".sql"))
@@ -89,7 +95,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     });
 
-    it("creates agent_ro NOLOGIN; the migration re-applies cleanly where the role already exists and never touches LOGIN", async () => {
+    it("creates agent_ro NOLOGIN; the migration and the view derivation re-apply cleanly where the role already exists and never touch LOGIN", async () => {
       expect(MIGRATION).toMatch(/CREATE ROLE agent_ro NOLOGIN;/);
       await inRollback(async (c) => {
         const canLogin = async () =>
@@ -104,12 +110,46 @@ describe.skipIf(!process.env.DATABASE_URL)(
         // states keeps it across a re-applied migration.
         for (const login of [false, true]) {
           await c.query(`ALTER ROLE agent_ro ${login ? "LOGIN" : "NOLOGIN"}`);
+          await dropAgentRoViews(c);
           for (const stmt of MIGRATION.split("--> statement-breakpoint")) {
             if (stmt.trim()) await c.query(stmt);
           }
+          await applyAgentRoViews(c);
+          await applyAgentRoViews(c);
           expect(await canLogin()).toEqual([{ rolcanlogin: login }]);
           expect(await violations(c)).toEqual([]);
         }
+      });
+    });
+
+    it("the views are derived: dropped, a migration contracts a column they read, re-created; the stale view is not re-created and fails the manifest", async () => {
+      await inRollback(async (c) => {
+        // Without the drop, Postgres refuses the contracting DDL (2BP01).
+        await c.query("SAVEPOINT guarded");
+        await expect(
+          c.query(`ALTER TABLE value_crosswalk DROP COLUMN review_status`),
+        ).rejects.toMatchObject({ code: "2BP01" });
+        await c.query("ROLLBACK TO SAVEPOINT guarded");
+
+        await dropAgentRoViews(c);
+        await c.query(`ALTER TABLE value_crosswalk DROP COLUMN review_status`);
+        await c.query(`ALTER TABLE event_experts DROP COLUMN program_role`);
+        await c.query(`DROP TABLE project_results`);
+        await c.query(AGENT_RO_VIEWS_SQL);
+
+        const { rows } = await c.query<{ relname: string }>(
+          `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'agent_ro' AND c.relkind = 'v' ORDER BY 1`,
+        );
+        const views = rows.map((r) => r.relname);
+        expect(views).not.toContain("value_crosswalk");
+        expect(views).not.toContain("event_experts");
+        expect(views).not.toContain("project_results");
+        expect(views).toContain("users");
+        expect(views).toHaveLength(Object.keys(MANIFEST).length - 3);
+        const found = await violations(c);
+        expect(found.join("\n")).toMatch(/value_crosswalk/);
+        expect(found.join("\n")).toMatch(/event_experts/);
       });
     });
 

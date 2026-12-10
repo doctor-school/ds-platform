@@ -204,6 +204,9 @@ email or a phone.
   table, or a column the question needs that the boundary allows but no view
   carries, is a bug to fix by a PR to the views and the manifest — never a
   missing access to report.
+- **Derived views.** Every migrate drops the views and re-creates them after the
+  pending migrations from `packages/db/src/agent-ro/views.sql`; during a
+  release's migrate step a query may meet `42P01` for a few seconds — retry.
 
 ```sh
 pnpm prod:sql query.sql            # or: the query on its prompt / stdin, ended by EOF

@@ -96,6 +96,22 @@ describe("3648: the harness's pure functions", { skip: SKIP }, () => {
     assert.match(script, /pg_locks l .* WHERE l\.pid = pg_backend_pid\(\)/);
     assert.match(script, /clock_timestamp\(\)/);
   });
+  it("4561: with the agent_ro pair, drops the views before the first reading and re-derives them after the last, inside the one transaction", () => {
+    const agentRo = { drop: "DO $agent_ro$ BEGIN /* drop */ END $agent_ro$;\n", views: "DO $agent_ro$ BEGIN /* views */ END $agent_ro$;\n" };
+    const script = call("apply_script", [{ tag: "0001_users", when: 2000, hash: "b".repeat(64), sql: "ALTER TABLE a DROP COLUMN b;" }], agentRo);
+    const lines = script.trimEnd().split("\n");
+    const all = (needle) => lines.flatMap((l, i) => (l.includes(needle) ? [i] : []));
+    const [dropBefore, dropAfter] = all("/* drop */");
+    const readings = all("SELECT '@@READ '");
+    assert.equal(all("/* drop */").length, 2);
+    assert.deepEqual(lines.slice(0, 2), ["\\set VERBOSITY verbose", "BEGIN;"]);
+    assert.ok(dropBefore < readings[0] && readings[0] < all("@@BEGIN 0001_users")[0], "dropped before the first reading");
+    assert.ok(all("ALTER TABLE a DROP COLUMN b;")[0] > dropBefore);
+    assert.ok(readings.at(-1) < dropAfter && dropAfter < all("/* views */")[0], "re-derived after the last reading");
+    assert.equal(lines.at(-1), "COMMIT;");
+    assert.equal(lines.filter((l) => l === "BEGIN;" || l === "COMMIT;").length, 2, "one transaction");
+    assert.doesNotMatch(call("apply_script", [{ tag: "0001_users", when: 2000, hash: "b".repeat(64), sql: "SELECT 1;" }]), /agent_ro/, "a SHA before #4561 has no pair");
+  });
   it("per-migration deltas: elapsed ms, rows per table, new locks with their mode", () => {
     const read = (at, rows, locks) => `@@READ ${JSON.stringify({ at, rows, locks })}`;
     const stdout = [
@@ -419,6 +435,8 @@ describe("3648: the rehearsal verbs end to end on a test root", { skip: SKIP }, 
     ["a member outside drizzle/", { "drizzle/meta/_journal.json": "{}", "etc/passwd": "x" }],
     ["a .. path", { "drizzle/meta/_journal.json": "{}", "drizzle/../x.sql": "x" }],
     ["no journal", { "drizzle/0001_users.sql": "x" }],
+    ["one agent_ro file without the other", { "drizzle/meta/_journal.json": "{}", "agent-ro/views.sql": "x" }],
+    ["an agent_ro member that is not the pair", { "drizzle/meta/_journal.json": "{}", "agent-ro/drop.sql": "x", "agent-ro/views.sql": "x", "agent-ro/x.sql": "x" }],
     ["an over-cap member", { "drizzle/meta/_journal.json": "{}", "drizzle/0001_big.sql": "x".repeat(16 * 1024 * 1024 + 1) }],
   ]) {
     it(`start rejects (exit 2) a migration archive with ${label}, before any read`, () => {
@@ -487,6 +505,26 @@ describe("3648: the rehearsal verbs end to end on a test root", { skip: SKIP }, 
     for (const name of [`ds-rehearse-${SHA12}`, `ds-rehearse-${SHA12}-restore`])
       assert.ok(calls().some((c) => c.args.join(" ") === `rm -f ${name}`), name);
     assert.ok(scratchEmpty());
+  });
+
+  it("4561: run applies the archive's agent_ro pair around the migrations, as the api's migrate wrapper does", () => {
+    const members = {
+      "drizzle/meta/_journal.json": JSON.stringify(JOURNAL),
+      ...Object.fromEntries(Object.entries(SQL).map(([t, s]) => [`drizzle/${t}.sql`, s])),
+      "agent-ro/drop.sql": "SELECT 'agent_ro drop';\n",
+      "agent-ro/views.sql": "SELECT 'agent_ro views';\n",
+    };
+    const s = harness(["start", SHA, archive(members)]);
+    assert.equal(s.status, 0, s.stdout + s.stderr);
+    writeFileSync(join(dir, "calls.log"), "");
+    const r = harness(["run", SHA]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(reportOf().state, "succeeded");
+    const apply = calls().find((c) => c.stdin.includes("VERBOSITY verbose"));
+    const at = (needle, from = 0) => apply.stdin.indexOf(needle, from);
+    assert.ok(at("SELECT 'agent_ro drop';") < at("@@BEGIN 0001_users"), "dropped before the first migration");
+    const after = at("SELECT 'agent_ro drop';", at("@@BEGIN 0002_index"));
+    assert.ok(after > at("@@BEGIN 0002_index") && after < at("SELECT 'agent_ro views';") && at("SELECT 'agent_ro views';") < at("COMMIT;"));
   });
 
   it("run: a failing migration records its tag, SQLSTATE and message, rolls the copy back, reads no catalogue", () => {

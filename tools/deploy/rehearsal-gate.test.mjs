@@ -67,7 +67,7 @@ describe("3648: the release gate's migration archive", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("carries only drizzle/<tag>.sql and drizzle/meta/_journal.json of the tree, byte for byte", () => {
+  it("carries only drizzle/<tag>.sql, drizzle/meta/_journal.json and the agent_ro view pair of the tree, byte for byte", () => {
     const drizzle = join(dir, "apps/api/drizzle");
     mkdirSync(join(drizzle, "meta"), { recursive: true });
     writeFileSync(join(drizzle, "0000_init.sql"), "CREATE TABLE a (id int);\n");
@@ -75,8 +75,15 @@ describe("3648: the release gate's migration archive", () => {
     writeFileSync(join(drizzle, "meta/_journal.json"), '{"entries":[]}\n');
     writeFileSync(join(drizzle, "meta/0000_snapshot.json"), "{}");
     writeFileSync(join(drizzle, "README.md"), "not a migration");
+    const agentRo = join(dir, "packages/db/src/agent-ro");
+    mkdirSync(agentRo, { recursive: true });
+    writeFileSync(join(agentRo, "drop.sql"), "DO $$ BEGIN END $$;\n");
+    writeFileSync(join(agentRo, "views.sql"), "SELECT 1;\n");
+    writeFileSync(join(agentRo, "manifest.ts"), "export {};\n");
     const files = readTreeMigrations(dir);
     assert.deepEqual(members(migrationArchive(files)), [
+      { name: "agent-ro/drop.sql", data: "DO $$ BEGIN END $$;\n" },
+      { name: "agent-ro/views.sql", data: "SELECT 1;\n" },
       { name: "drizzle/0000_init.sql", data: "CREATE TABLE a (id int);\n" },
       { name: "drizzle/0001_more.sql", data: "ALTER TABLE a ADD b int;" },
       { name: "drizzle/meta/_journal.json", data: '{"entries":[]}\n' },

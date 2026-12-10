@@ -5,10 +5,13 @@
  *
  * `agent_ro` is the read schema of `ds_prod` that the role `agent_ro` may
  * `SELECT` from: every column of every view in it is declared here with one
- * class from the closed set below. The migration that creates or changes the
- * views (the full restatement `apps/api/drizzle/0090_4561_agent_ro_every_table.sql`,
- * after `0082_agent_ro_read_schema.sql`) and this file change together, in one
- * reviewed PR; the api e2e `test/db/agent-ro.e2e-spec.ts` fails when the two
+ * class from the closed set below. The views are a derived layer, not a
+ * migration: `views.sql` beside this file is their one source, re-applied after
+ * every migrate (`drop.sql` before the pending migrations, both after them —
+ * `packages/db/scripts/migrate.mjs`, #4561). `views.sql` and this file change
+ * together, in one reviewed PR — also when a migration drops or renames a column
+ * a view reads: that view is then not re-created, and the api e2e
+ * `test/db/agent-ro.e2e-spec.ts` fails the stale entry. It fails when the two
  * disagree, when a column's Postgres type does not fit its class, when a view
  * reads a denied source column (a whole-row reference counts as reading every
  * column of its table) or a non-built-in function, and when the role's

@@ -493,10 +493,12 @@ Quarantine LLM workload (per ADR-0010 mandatory pattern) в Pre-pilot работ
 ```json
 {
   "scripts": {
-    "drizzle:migrate": "pnpm dev:snapshot pre-mig-auto && drizzle-kit migrate"
+    "drizzle:migrate": "pnpm -w run dev:snapshot pre-mig-auto && node ../../packages/db/scripts/migrate.mjs"
   }
 }
 ```
+
+`packages/db/scripts/migrate.mjs` запускает `drizzle-kit migrate` между удалением и пересозданием производных read-view `agent_ro` (release-pipeline spec A1 «Column manifest»).
 
 `tools/dev/recipes/truenas-hybrid/snapshot.sh` (стримится на TrueNAS через `ssh.exe`) добавляет timestamp на стороне Linux:
 

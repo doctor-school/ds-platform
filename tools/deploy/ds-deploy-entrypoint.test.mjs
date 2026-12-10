@@ -3344,6 +3344,9 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       "  'ds-platform-x/apps/api/drizzle/0000_init.sql': 'CREATE TABLE a (id int);',",
       "  'ds-platform-x/apps/api/drizzle/0001_users.sql': 'ALTER TABLE a ADD b int;',",
       "  'ds-platform-x/apps/api/drizzle/meta/0001_snapshot.json': '{}',",
+      "  'ds-platform-x/packages/db/src/agent-ro/drop.sql': 'SELECT 1;',",
+      "  'ds-platform-x/packages/db/src/agent-ro/views.sql': 'SELECT 2;',",
+      "  'ds-platform-x/packages/db/src/agent-ro/manifest.ts': 'x',",
       "  'ds-platform-x/README.md': 'x'}",
       "with tarfile.open(sys.argv[1], 'w:gz') as t:",
       "    for n, d in files.items():",
@@ -3410,6 +3413,11 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.deepEqual(decrypt(r.stdout), { verb: "rehearse", sha: SHA, state: "started", pending: 1 });
     const unit = readFileSync(join(dir, "fake.log"), "utf8").trimEnd().split("\n").map((l) => JSON.parse(l)).find((c) => c.tool === "systemd-run");
     assert.ok(unit.args.includes(`--unit=ds-rehearse-${SHA.slice(0, 12)}`));
+    // #4561: the agent_ro view pair rides with the migrations; nothing else of the tree.
+    const base = join(dataRoot(), `var/lib/ds-platform/rehearsal/scratch/${SHA.slice(0, 12)}`);
+    assert.equal(readFileSync(join(base, "agent-ro/drop.sql"), "utf8"), "SELECT 1;");
+    assert.equal(readFileSync(join(base, "agent-ro/views.sql"), "utf8"), "SELECT 2;");
+    assert.deepEqual(readdirSync(join(base, "agent-ro")).sort(), ["drop.sql", "views.sql"]);
   });
 
   it("3648: rehearse-restore with nothing pending checks the SHA, ships the migrations and starts the restore-only unit", () => {

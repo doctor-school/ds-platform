@@ -563,7 +563,7 @@ Feature: 048 — Materials feed: own materials, the reading page and the rail on
     When the administrator switches the source "vk.com/bbm.academy" on
     Then the rail again has the card of post 501 at its own date
 
-  @EARS-32 @EARS-47 @EARS-48
+  @EARS-32 @EARS-47 @EARS-48 @material-academy-journeys
   Scenario: An administrator hides one VK video
     Given the VK source "vk.com/bbm.academy" has the card of post 501 and the video card of video 456239017 in the rail
     And a platform administrator is signed in to the admin with a second factor
@@ -614,13 +614,13 @@ Feature: 048 — Materials feed: own materials, the reading page and the rail on
     When VK delivers with the right secret a wall_post_new of post 521 of the group 211000111 posted by a community administrator
     Then no stored row and no log line carries the service key, the Callback secret, the confirmation string, the raw event or the posting administrator's id
 
-  @EARS-17 @EARS-48
+  @EARS-17 @EARS-48 @material-reading-pages
   Scenario: The doctor storefront shows no VK card
     Given the VK source "vk.com/bbm.academy" has the card of post 501 in the rail
     When a doctor opens the home of doctor.school
     Then the doctor storefront home has no rail «Новости, блог и видео» and no VK card
 
-  @EARS-52
+  @EARS-52 @material-academy-journeys
   Scenario: The VK source pages and VK cards work on a phone
     Given the viewport is 390 px wide
     And the VK source "vk.com/bbm.academy" has the card of post 501 and the video card of video 456239017 in the rail

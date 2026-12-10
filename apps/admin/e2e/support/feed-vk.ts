@@ -35,6 +35,8 @@ export interface SeededVkSource {
   id: string;
   address: string;
   groupId: number;
+  /** `false`: switched off — mirrored onto its entries as `source_off` (EARS-22). */
+  enabled: boolean;
 }
 
 /**
@@ -43,9 +45,10 @@ export interface SeededVkSource {
  */
 export async function seedVkSource(
   address: string,
-  options: { reason: string | null; enabled?: boolean },
+  options: { reason: string | null; enabled?: boolean; groupId?: number },
 ): Promise<SeededVkSource> {
-  const groupId = nextGroupId++;
+  const groupId = options.groupId ?? nextGroupId++;
+  const enabled = options.enabled ?? true;
   return withClient(async (client) => {
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO feed_sources (platform, address, enabled, status, status_reason, checked_at, vk_group_id)
@@ -53,13 +56,13 @@ export async function seedVkSource(
        RETURNING id`,
       [
         address,
-        options.enabled ?? true,
+        enabled,
         options.reason ? "failing" : "ok",
         options.reason,
         groupId,
       ],
     );
-    return { id: rows[0]!.id, address, groupId };
+    return { id: rows[0]!.id, address, groupId, enabled };
   });
 }
 
@@ -71,6 +74,12 @@ export interface VkEntry {
   at: string;
   /** The wall reconcile found the post gone (EARS-45). */
   removed?: boolean;
+  /** «Скрыть из ленты» was chosen (EARS-32 / EARS-47). */
+  hidden?: boolean;
+  /** The referenced VK preview (EARS-41 / EARS-42: a VK URL, never copied). */
+  imageUrl?: string;
+  /** Seconds; a video without one reads 95. */
+  durationSeconds?: number;
 }
 
 /** The entries of a seeded VK source, stored as the connector writes them. */
@@ -88,8 +97,9 @@ export async function seedVkEntries(
       const { rows } = await client.query<{ id: string }>(
         `INSERT INTO feed_entries
            (source_platform, source_ref, feed_source_id, kind, title, source_name, href,
-            published_at, duration_seconds, removed_at)
-         VALUES ('vk', $1, $2, $3, $4, $5, $6, $7::timestamptz, $8, $9::timestamptz)
+            published_at, duration_seconds, removed_at, hidden_at, image_url, source_off)
+         VALUES ('vk', $1, $2, $3, $4, $5, $6, $7::timestamptz, $8, $9::timestamptz,
+                 $10::timestamptz, $11, $12)
          RETURNING id`,
         [
           `${source.id}:${source.groupId}:${entry.kind}:${entry.objectId}`,
@@ -99,8 +109,11 @@ export async function seedVkEntries(
           entry.kind === "post" ? "BBM Academy · VK" : "BBM Academy · VK Видео",
           href,
           entry.at,
-          entry.kind === "video" ? 95 : null,
+          entry.durationSeconds ?? (entry.kind === "video" ? 95 : null),
           entry.removed ? new Date().toISOString() : null,
+          entry.hidden ? new Date().toISOString() : null,
+          entry.imageUrl ?? null,
+          !source.enabled,
         ],
       );
       const id = rows[0]!.id;

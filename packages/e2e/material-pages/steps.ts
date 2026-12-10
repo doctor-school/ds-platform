@@ -14,6 +14,8 @@ type FeedState = {
   scrollLeft?: number;
   slot?: number;
   loadedBeforeEnd?: number;
+  /** The `vk.com` permalink of the VK post this scenario stored (slice 3). */
+  vkHref?: string;
 };
 
 export const test = base.extend<{
@@ -228,6 +230,54 @@ Then(
         exact: true,
       }),
     ).toHaveCount(0);
+  },
+);
+
+// ── 048 EARS-17 / EARS-48 (slice 3, #4007) — no VK card on doctor.school ────
+// The VK post is a real row read through the real API on the Academy (the
+// accept branch); the doctor storefront home has neither the rail nor it.
+
+const VK_POST_TEXT = "Открыт набор на курс по PRP-терапии";
+Given(
+  "the VK source {string} has the card of post {int} in the rail",
+  async ({ page, materialPages, feed }, source: string, post: number) => {
+    feed.vkHref = await materialPages.vkPost(
+      source.replace(/^vk\.com\//u, ""),
+      211000111,
+      post,
+      VK_POST_TEXT,
+    );
+    await openHome(page, materialPages, DESKTOP);
+    const card = rail(page).locator(`a[href="${feed.vkHref}"]`);
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText(VK_POST_TEXT);
+    await expect(card).toContainText("BBM Academy · VK");
+  },
+);
+When(
+  "a doctor opens the home of doctor.school",
+  async ({ page, materialPages, documentStatus }) => {
+    documentStatus.value =
+      (await page.goto(materialPages.doctor))?.status() ?? 0;
+    await waitForClientReady(page);
+  },
+);
+Then(
+  "the doctor storefront home has no rail «Новости, блог и видео» and no VK card",
+  async ({ page, documentStatus, feed, $testInfo }) => {
+    expect(documentStatus.value).toBe(200);
+    expect(feed.vkHref).toBeTruthy();
+    await expect(
+      page.getByText("Новости, блог и видео", { exact: true }),
+    ).toHaveCount(0);
+    await expect(page.locator('[data-academy-section="feed"]')).toHaveCount(0);
+    await expect(page.locator('a[href^="https://vk.com/"]')).toHaveCount(0);
+    await expect(page.getByText(VK_POST_TEXT)).toHaveCount(0);
+    await expect(page.getByText("BBM Academy · VK")).toHaveCount(0);
+    await $testInfo.attach("doctor-home-no-vk", {
+      body: await page.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
   },
 );
 

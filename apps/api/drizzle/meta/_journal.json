@@ -624,6 +624,13 @@
       "when": 1796868951319,
       "tag": "0089_4604_migration_provenance",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796869051319,
+      "tag": "0090_4561_agent_ro_every_table",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,8 @@ export type Manifest = Readonly<
 export type Denied = Readonly<Record<string, readonly string[] | "all">>;
 /** `AGENT_RO_SOURCE_COLUMNS`: every source column a view may read, with its class. */
 export type Sources = Manifest;
+/** `AGENT_RO_EXCLUDED_TABLES`: `public` tables with no view, each with its reason. */
+export type Excluded = Readonly<Record<string, string>>;
 
 export type ViolationKind =
   | "class-outside-set"
@@ -40,7 +42,11 @@ export type ViolationKind =
   | "owner-attribute"
   | "owner-membership"
   | "owner-object"
-  | "owner-grant";
+  | "owner-grant"
+  | "unproven-vocabulary"
+  | "uncovered-table"
+  | "unknown-excluded-table"
+  | "excluded-table-read";
 
 /** `FirstNormalObjectId`: every OID below it is a built-in object. */
 const FIRST_NORMAL_OID = 16384;
@@ -79,6 +85,9 @@ function fitsClass(cls: string, t: TypeFacts): boolean {
     case "text-shape":
       // length / language / moderation flag, or a keyed hash (bytea).
       return isNumeric || isBool || isEnum || t.typname === "bytea";
+    case "vocabulary":
+      // A text column; its closed set is proven by `checkVocabularies`.
+      return t.typcategory === "S";
     default:
       return false;
   }
@@ -621,16 +630,158 @@ export async function checkPrivileges(c: pg.ClientBase): Promise<string[]> {
   return out;
 }
 
+/**
+ * `pg_get_constraintdef` of a CHECK over one column, read as a closed literal
+ * list: `col = ANY (ARRAY['a'::text, …])`, optionally `col IS NULL OR …` —
+ * how Postgres renders `col IN ('a', …)`. Parentheses outside the literals
+ * are dropped first; anything else in the definition is not a literal list.
+ */
+export function isLiteralListCheck(def: string, column: string): boolean {
+  let flat = "";
+  let quoted = false;
+  for (const ch of def) {
+    if (ch === "'") quoted = !quoted;
+    if (!quoted && (ch === "(" || ch === ")")) continue;
+    flat += ch;
+  }
+  const col = `"?${column.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"?`;
+  const lit = `'(?:[^']|'')*'::(?:text|character varying)`;
+  return new RegExp(
+    `^CHECK (?:${col} IS NULL OR )?${col} = ANY ARRAY\\[${lit}(?:, ${lit})*\\]$`,
+  ).test(flat);
+}
+
+/**
+ * The `vocabulary` class (#4561): a source column classified `vocabulary` must
+ * carry a validated CHECK constraint over that column alone that restricts it
+ * to a literal list — the closed set is proven from the catalogue, not from
+ * application code. A view column classified `vocabulary` must be a plain
+ * reference (an updatable view column) to a same-named `vocabulary` source
+ * column of a table the view reads: never an expression, which could carry
+ * free text out of a `text-shape` source.
+ */
+export async function checkVocabularies(
+  c: pg.ClientBase,
+  manifest: Manifest,
+  sources: Sources,
+): Promise<string[]> {
+  const out: string[] = [];
+  for (const [table, cols] of Object.entries(sources)) {
+    for (const [col, cls] of Object.entries(cols)) {
+      if (cls !== "vocabulary") continue;
+      const { rows } = await c.query<{ def: string }>(
+        `SELECT pg_get_constraintdef(con.oid) AS def
+           FROM pg_constraint con
+           JOIN pg_class cl ON cl.oid = con.conrelid
+           JOIN pg_namespace n ON n.oid = cl.relnamespace
+           JOIN pg_attribute a ON a.attrelid = cl.oid AND a.attname = $2
+          WHERE n.nspname = 'public' AND cl.relname = $1 AND con.contype = 'c'
+            AND con.convalidated AND con.conkey = ARRAY[a.attnum]`,
+        [table, col],
+      );
+      if (!rows.some((r) => isLiteralListCheck(r.def, col)))
+        out.push(
+          v(
+            "unproven-vocabulary",
+            `public.${table}.${col}: no validated CHECK restricts it to a literal list`,
+          ),
+        );
+    }
+  }
+  for (const [view, cols] of Object.entries(manifest)) {
+    for (const [col, cls] of Object.entries(cols)) {
+      if (cls !== "vocabulary") continue;
+      const { rows } = await c.query<{ plain: boolean; tables: string[] }>(
+        `SELECT pg_column_is_updatable(vc.oid, a.attnum, false) AS plain,
+                ARRAY(SELECT DISTINCT src.relname::text
+                        FROM pg_rewrite r
+                        JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid
+                                        AND d.refclassid = 'pg_class'::regclass
+                        JOIN pg_class src ON src.oid = d.refobjid
+                        JOIN pg_namespace sn ON sn.oid = src.relnamespace
+                       WHERE r.ev_class = vc.oid AND sn.nspname = 'public') AS tables
+           FROM pg_class vc
+           JOIN pg_namespace n ON n.oid = vc.relnamespace
+           JOIN pg_attribute a ON a.attrelid = vc.oid AND a.attname = $2
+          WHERE n.nspname = 'agent_ro' AND vc.relname = $1 AND vc.relkind = 'v'`,
+        [view, col],
+      );
+      const r = rows[0];
+      if (!r) continue; // missing-view / missing-column report it
+      if (!r.plain || !r.tables.some((t) => sources[t]?.[col] === "vocabulary"))
+        out.push(
+          v(
+            "unproven-vocabulary",
+            `agent_ro.${view}.${col} is not a plain reference to a vocabulary source column`,
+          ),
+        );
+    }
+  }
+  return out;
+}
+
+/**
+ * Every table by default (#4561): every base table of `public` is read by an
+ * `agent_ro` view or named in the exclusion list with its reason; an excluded
+ * table must exist and be read by no view.
+ */
+export async function checkCoverage(
+  c: pg.ClientBase,
+  excluded: Excluded,
+): Promise<string[]> {
+  const out: string[] = [];
+  const { rows: tables } = await c.query<{ relname: string }>(
+    `SELECT cl.relname FROM pg_class cl JOIN pg_namespace n ON n.oid = cl.relnamespace
+      WHERE n.nspname = 'public' AND cl.relkind IN ('r', 'p') AND NOT cl.relispartition`,
+  );
+  const { rows: readRows } = await c.query<{ relname: string }>(
+    `SELECT DISTINCT src.relname
+       FROM pg_class vc
+       JOIN pg_namespace vn ON vn.oid = vc.relnamespace
+       JOIN pg_rewrite r ON r.ev_class = vc.oid
+       JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid
+                       AND d.refclassid = 'pg_class'::regclass
+       JOIN pg_class src ON src.oid = d.refobjid
+       JOIN pg_namespace sn ON sn.oid = src.relnamespace
+      WHERE vn.nspname = 'agent_ro' AND vc.relkind = 'v' AND sn.nspname = 'public'`,
+  );
+  const all = new Set(tables.map((t) => t.relname));
+  const read = new Set(readRows.map((t) => t.relname));
+  for (const table of [...all].sort())
+    if (!read.has(table) && excluded[table] === undefined)
+      out.push(
+        v(
+          "uncovered-table",
+          `public.${table} has no agent_ro view and no exclusion entry`,
+        ),
+      );
+  for (const table of Object.keys(excluded)) {
+    if (!all.has(table))
+      out.push(v("unknown-excluded-table", `public.${table}`));
+    else if (read.has(table))
+      out.push(
+        v(
+          "excluded-table-read",
+          `public.${table} is excluded yet read by a view`,
+        ),
+      );
+  }
+  return out;
+}
+
 export async function checkAll(
   c: pg.ClientBase,
   manifest: Manifest,
   sources: Sources,
   denied: Denied,
   classes: readonly string[],
+  excluded: Excluded,
 ): Promise<string[]> {
   return [
     ...(await checkManifest(c, manifest, classes)),
     ...(await checkDependencies(c, denied, sources, classes)),
+    ...(await checkVocabularies(c, manifest, sources)),
+    ...(await checkCoverage(c, excluded)),
     ...(await checkObjects(c)),
     ...(await checkPrivileges(c)),
     ...(await checkOwner(c, sources)),

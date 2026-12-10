@@ -192,9 +192,18 @@ refused reference or entry name, exit 3 a missing case key.
 One `SELECT` of the lead's over the views of the schema `agent_ro` of `ds_prod`
 (release pipeline spec amendment A1; ADR-0011 A1 channel #12), run on
 ds-data-prod as the role `agent_ro`. The views carry internal ids, enums,
-timestamps, numbers, masked networks and text shapes only
-(`packages/db/src/agent-ro/manifest.ts`); a person is reached by internal user
-id, which `pnpm prod:case person-exists` resolves from an email or a phone.
+timestamps, numbers, masked networks, text shapes and CHECK-restricted text
+vocabularies only (`packages/db/src/agent-ro/manifest.ts`); a person is reached
+by internal user id, which `pnpm prod:case person-exists` resolves from an
+email or a phone.
+
+- **Coverage.** Every table of `public` has a view of the same name in
+  `agent_ro`, carrying every column the boundary allows, or is named with its
+  reason in `AGENT_RO_EXCLUDED_TABLES` (the api e2e fails a table with neither).
+  A new table joins `agent_ro` in the PR that creates it. A refusal `42501` on a
+  table, or a column the question needs that the boundary allows but no view
+  carries, is a bug to fix by a PR to the views and the manifest — never a
+  missing access to report.
 
 ```sh
 pnpm prod:sql query.sql            # or: the query on its prompt / stdin, ended by EOF
@@ -300,15 +309,10 @@ future. The lead agent drafts the ticket text; it does not contact the provider.
 
 ## 7. What the read path cannot show
 
-- **SQL against prod data.** The old ssh + `docker exec psql` playbook is gone,
-  and there is no free-form query. The schema (applied migrations and catalogue)
-  is read through the prod read path (§1: `prod-observe.yml` `schema`, then
-  `pnpm prod:schema-drift`), counts through named aggregate `observe` entries,
-  and one person's masked trail for a support case through the named `case`
-  entries (`pnpm prod:case`, §1). Any other data question is one read-only
-  `SELECT` over the `agent_ro` views (`pnpm prod:sql`, §4 «Free read-only
-  query») once that verb is active on prod; a column no view carries needs a
-  reviewed PR that adds it to the views and the manifest together.
+- **Columns past the boundary.** Names, contacts, free-text bodies, `jsonb`
+  payloads, professional identifying fields, tokens and secrets are in no
+  `agent_ro` view (§4 «Free read-only query»); one person's masked trail for a
+  support case is read through the named `case` entries (`pnpm prod:case`, §1).
 - **Container state directly.** There is no `docker ps`; state is inferred. A red
   `/v1/health` + Caddy `connection refused` + recent api log lines = a live
   process with no listener (the container is up, the server never bound).

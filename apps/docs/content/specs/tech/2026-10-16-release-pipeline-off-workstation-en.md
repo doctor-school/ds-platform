@@ -130,7 +130,7 @@ merge to main
    │  Playwright → https://*.stage.doctor.school ──▶ commit check (summary only) · full report → ds-stage-1 over ssh
    ▼
 (agent on the owner's word in chat, or the owner) workflow_dispatch deploy-prod.yml <sha> + owner_quote
-   │  runner pre-flight: <sha> in main · stage-suite green · CI · release gate · live-broadcast gate · manifest
+   │  runner pre-flight: <sha> in main · stage-suite green · CI · release gate · migrations · live-broadcast gate · manifest
    ▼
 [Actions: deploy]  Environment `production` (branches: main, no reviewer, `deployment: false`) · concurrency: deploy-prod
    │  ssh ds-api-prod → forced command → systemd-run ds-prod-<sha12>

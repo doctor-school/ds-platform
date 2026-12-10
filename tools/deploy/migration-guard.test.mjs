@@ -1,0 +1,391 @@
+// node --test tools/deploy/migration-guard.test.mjs
+// The release pre-flight's migration guard (#4649; release-cycle spec §10.12 item 1):
+// expand-only migrations ship, anything else holds for the owner's word on that
+// migration. The classifier is pinned against the real `apps/api/drizzle/*.sql`.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+import {
+  classifyMigration,
+  migrationChanges,
+  migrationGuard,
+  releasedByQuote,
+} from "./migration-guard.mjs";
+
+const real = (file) =>
+  readFileSync(
+    new URL(`../../apps/api/drizzle/${file}`, import.meta.url),
+    "utf8",
+  );
+
+const holdsOf = (sql) => classifyMigration(sql).holds;
+
+describe("classifyMigration — real migrations", () => {
+  for (const file of [
+    "0081_043_old_platform_people.sql", // new table + FK + audit trigger on it
+    "0086_030_project_show_on_home.sql", // ADD COLUMN boolean DEFAULT true NOT NULL
+    "0087_4603_regions_settlements.sql", // new tables, FK, (unique) indexes
+    "0088_024_lesson_video_kinescope.sql", // types, enum ADD VALUE, tables, trigger
+  ]) {
+    it(`${file} is expand-only`, () => {
+      const res = classifyMigration(real(file));
+      assert.deepEqual(res.holds, []);
+      assert.equal(res.expand, true);
+    });
+  }
+
+  const held = {
+    // ADD COLUMN … NOT NULL with no default on an existing table
+    "0083_043_old_platform_consent_source.sql":
+      /NOT NULL without a constant DEFAULT/,
+    // CHECK / FK on an existing table, validated against every row
+    "0084_007_event_cancellation.sql": /ADD CONSTRAINT without NOT VALID/,
+    "0085_030_project_sought_expert.sql": /ADD CONSTRAINT without NOT VALID/,
+    // DROP CONSTRAINT, RENAME VALUE, ALTER COLUMN … DROP NOT NULL
+    "0089_4604_migration_provenance.sql": /DROP CONSTRAINT/,
+    // ALTER ROLE, REVOKE, DO blocks that alter and revoke
+    "0082_agent_ro_read_schema.sql": /ALTER ROLE/,
+    // RENAME of a table / column
+    "0030_event_directions_rename.sql": /RENAME/,
+  };
+  for (const [file, reason] of Object.entries(held)) {
+    it(`${file} holds, naming the statement`, () => {
+      const res = classifyMigration(real(file));
+      assert.equal(res.expand, false);
+      assert.ok(res.holds.length > 0);
+      assert.ok(
+        res.holds.some((h) => reason.test(h.reason)),
+        res.holds.map((h) => h.reason).join("\n"),
+      );
+      for (const h of res.holds) assert.ok(h.statement.length > 0);
+    });
+  }
+
+  it("0089 names each non-expand statement, not only the first", () => {
+    const reasons = holdsOf(real("0089_4604_migration_provenance.sql")).map(
+      (h) => h.reason,
+    );
+    assert.ok(reasons.some((r) => /DROP CONSTRAINT/.test(r)));
+    assert.ok(reasons.some((r) => /ALTER TYPE .*RENAME VALUE/.test(r)));
+    assert.ok(reasons.some((r) => /ALTER COLUMN .*DROP NOT NULL/.test(r)));
+  });
+});
+
+describe("classifyMigration — expand-only statements pass", () => {
+  for (const sql of [
+    `CREATE TABLE "t" ("id" uuid PRIMARY KEY NOT NULL);`,
+    `CREATE TABLE IF NOT EXISTS public.t (id int);`,
+    `CREATE INDEX "t_idx" ON "projects" USING btree ("a");`,
+    `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "t_key" ON "projects" ("a");`,
+    `CREATE SCHEMA IF NOT EXISTS agent_ro;`,
+    `CREATE VIEW v AS SELECT 1;`,
+    `CREATE OR REPLACE VIEW agent_ro.users AS SELECT id FROM public.users;`,
+    `CREATE TYPE "public"."k" AS ENUM('a', 'b');`,
+    `CREATE OR REPLACE FUNCTION f() RETURNS int AS $$ BEGIN DELETE FROM x; RETURN 1; END $$ LANGUAGE plpgsql;`,
+    `CREATE ROLE r NOLOGIN;`,
+    `ALTER TABLE "projects" ADD COLUMN "note" text;`,
+    `ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "n" integer DEFAULT 0 NOT NULL;`,
+    `ALTER TABLE "projects" ADD COLUMN "k" "kind" DEFAULT 'a'::kind NOT NULL;`,
+    `ALTER TABLE "projects" ADD COLUMN "neg" integer DEFAULT -1 NOT NULL;`,
+    `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("a" > 0) NOT VALID;`,
+    `ALTER TABLE "projects" ADD CONSTRAINT "f" FOREIGN KEY ("b") REFERENCES "x"("id") NOT VALID;`,
+    `ALTER TYPE "public"."stream_provider" ADD VALUE 'kinescope';`,
+    `ALTER TYPE "public"."s" ADD VALUE IF NOT EXISTS 'x' BEFORE 'y';`,
+    `GRANT SELECT (id) ON public.users TO agent_ro_owner;`,
+    `COMMENT ON COLUMN "projects"."a" IS 'drop this; update that';`,
+    `DO $$ BEGIN CREATE ROLE agent_ro NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
+    `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'k') THEN CREATE TYPE k AS ENUM ('a'); END IF; END $$;`,
+    // agent_ro views are re-derived around migrate (#4654): their DROP is not a contract.
+    `DROP VIEW IF EXISTS agent_ro.users, agent_ro.events CASCADE;`,
+    `-- a comment that says DROP TABLE users;\nCREATE TABLE a (id int);`,
+    `/* ALTER TABLE x DROP COLUMN y; */ CREATE INDEX i ON t (a);`,
+  ]) {
+    it(sql.replace(/\s+/g, " ").slice(0, 90), () => {
+      assert.deepEqual(holdsOf(sql), []);
+    });
+  }
+
+  it("statements on a table the same migration creates pass (it holds no rows)", () => {
+    const sql = [
+      `CREATE TABLE "fresh" ("id" uuid NOT NULL, "owner" uuid);`,
+      `ALTER TABLE "fresh" ADD CONSTRAINT "fresh_owner_fk" FOREIGN KEY ("owner") REFERENCES "public"."users"("id");`,
+      `ALTER TABLE "fresh" ADD COLUMN "n" integer NOT NULL;`,
+      `CREATE TRIGGER fresh_audit AFTER INSERT ON "fresh" FOR EACH ROW EXECUTE FUNCTION audit_row_change();`,
+    ].join("--> statement-breakpoint\n");
+    assert.deepEqual(holdsOf(sql), []);
+  });
+});
+
+describe("classifyMigration — anything else holds, the statement named", () => {
+  const cases = [
+    [`DROP TABLE "projects";`, /DROP TABLE/],
+    [`DROP INDEX IF EXISTS "projects_idx";`, /DROP INDEX/],
+    [`DROP VIEW public.v;`, /DROP VIEW/],
+    [`ALTER TABLE "projects" DROP COLUMN "a";`, /DROP COLUMN/],
+    [`ALTER TABLE "projects" RENAME COLUMN "a" TO "b";`, /RENAME COLUMN/],
+    [`ALTER TABLE "projects" RENAME TO "p2";`, /RENAME TO/],
+    [
+      `ALTER TABLE "projects" ALTER COLUMN "a" SET DATA TYPE integer;`,
+      /ALTER COLUMN .*TYPE/,
+    ],
+    [
+      `ALTER TABLE "projects" ALTER COLUMN "a" TYPE integer USING a::int;`,
+      /ALTER COLUMN .*TYPE/,
+    ],
+    [`ALTER TABLE "projects" ALTER COLUMN "a" SET NOT NULL;`, /SET NOT NULL/],
+    [
+      `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("a" > 0);`,
+      /ADD CONSTRAINT without NOT VALID/,
+    ],
+    [
+      `ALTER TABLE "projects" ADD PRIMARY KEY ("id");`,
+      /ADD CONSTRAINT without NOT VALID/,
+    ],
+    [
+      `ALTER TABLE "projects" ADD COLUMN "a" text NOT NULL;`,
+      /NOT NULL without a constant DEFAULT/,
+    ],
+    [
+      `ALTER TABLE "projects" ADD COLUMN "a" uuid DEFAULT gen_random_uuid() NOT NULL;`,
+      /non-constant DEFAULT/,
+    ],
+    [
+      `ALTER TABLE "projects" ADD COLUMN "a" text GENERATED ALWAYS AS (lower(b)) STORED;`,
+      /GENERATED/,
+    ],
+    [
+      `ALTER TABLE "projects" ADD COLUMN "a" text, DROP COLUMN "b";`,
+      /DROP COLUMN/,
+    ],
+    [`ALTER TYPE "public"."k" RENAME VALUE 'a' TO 'b';`, /RENAME VALUE/],
+    [`UPDATE "projects" SET "a" = 1;`, /UPDATE/],
+    [`DELETE FROM "projects" WHERE id IS NULL;`, /DELETE/],
+    [`INSERT INTO "projects" ("a") SELECT "a" FROM "old";`, /INSERT/],
+    [`INSERT INTO "kinds" ("id") VALUES (1);`, /INSERT/],
+    [`TRUNCATE "projects";`, /TRUNCATE/],
+    [`REVOKE ALL ON SCHEMA agent_ro FROM PUBLIC;`, /REVOKE/],
+    [
+      `CREATE TRIGGER t AFTER INSERT ON "projects" FOR EACH ROW EXECUTE FUNCTION f();`,
+      /CREATE TRIGGER on an existing table/,
+    ],
+    [`CREATE EXTENSION IF NOT EXISTS pg_trgm;`, /CREATE EXTENSION/],
+    [`DO $$ BEGIN UPDATE projects SET a = 1; END $$;`, /DO block/],
+    [
+      `DO $$ BEGIN IF (SELECT count(*) FROM x) > 0 THEN RAISE EXCEPTION 'no'; END IF; END $$;`,
+      /DO block that creates nothing/,
+    ],
+    [
+      `DO $$ BEGIN CREATE TRIGGER t AFTER INSERT ON projects FOR EACH ROW EXECUTE FUNCTION f(); END $$;`,
+      /DO block/,
+    ],
+    [`SELECT setval('s', 10);`, /SELECT/],
+    [
+      `ALTER TABLE "projects" ADD COLUMN "a" text; WITH x AS (DELETE FROM y RETURNING *) SELECT 1;`,
+      /WITH/,
+    ],
+  ];
+  for (const [sql, reason] of cases) {
+    it(sql.slice(0, 90), () => {
+      const holds = holdsOf(sql);
+      assert.ok(holds.length > 0, `expected a hold for ${sql}`);
+      assert.ok(
+        holds.some((h) => reason.test(h.reason)),
+        holds.map((h) => h.reason).join("\n"),
+      );
+    });
+  }
+
+  it("names the offending statement in the hold", () => {
+    const [h] = holdsOf(
+      `CREATE TABLE a (id int);--> statement-breakpoint\nALTER TABLE "projects" DROP COLUMN "legacy";`,
+    );
+    assert.match(h.statement, /^ALTER TABLE "projects" DROP COLUMN "legacy"/);
+  });
+
+  it("an unterminated quote is unparseable → hold (uncertain → hold)", () => {
+    const res = classifyMigration(`CREATE TABLE a (b text DEFAULT 'x);`);
+    assert.equal(res.expand, false);
+    assert.match(res.holds[0].reason, /unparseable/);
+  });
+
+  it("an empty migration file is expand-only", () => {
+    assert.deepEqual(classifyMigration("").holds, []);
+  });
+});
+
+describe("migrationChanges — the range's migration files", () => {
+  const BASIS = "a".repeat(40);
+  const TARGET = "b".repeat(40);
+  const gitFake = (files) => {
+    const calls = [];
+    const git = (args) => {
+      calls.push(args);
+      if (args[0] === "diff") {
+        return Object.entries(files)
+          .map(([path, { status }]) => `${status}\t${path}`)
+          .join("\n");
+      }
+      if (args[0] === "show") return files[args[1].split(":")[1]].sql;
+      throw new Error(`unexpected git ${args.join(" ")}`);
+    };
+    return { git, calls };
+  };
+
+  it("diffs basis..target over apps/api/drizzle and reads each added .sql at the target", () => {
+    const { git, calls } = gitFake({
+      "apps/api/drizzle/0090_a.sql": {
+        status: "A",
+        sql: "CREATE TABLE a (id int);",
+      },
+      "apps/api/drizzle/meta/_journal.json": { status: "M" },
+      "apps/api/drizzle/meta/0090_snapshot.json": { status: "A" },
+    });
+    const changes = migrationChanges({ basis: BASIS, target: TARGET, git });
+    assert.deepEqual(changes, [
+      { file: "0090_a.sql", status: "A", sql: "CREATE TABLE a (id int);" },
+    ]);
+    assert.deepEqual(calls[0], [
+      "diff",
+      "--name-status",
+      "--no-renames",
+      BASIS,
+      TARGET,
+      "--",
+      "apps/api/drizzle",
+    ]);
+    assert.deepEqual(calls[1], [
+      "show",
+      `${TARGET}:apps/api/drizzle/0090_a.sql`,
+    ]);
+  });
+
+  it("a modified or deleted migration file is listed without SQL", () => {
+    const { git } = gitFake({
+      "apps/api/drizzle/0050_old.sql": { status: "M" },
+      "apps/api/drizzle/0051_gone.sql": { status: "D" },
+    });
+    assert.deepEqual(migrationChanges({ basis: BASIS, target: TARGET, git }), [
+      { file: "0050_old.sql", status: "M", sql: null },
+      { file: "0051_gone.sql", status: "D", sql: null },
+    ]);
+  });
+});
+
+describe("releasedByQuote — the owner's word names the migration file", () => {
+  const FILE = "0085_030_project_sought_expert.sql";
+  it("the file name, with or without .sql, releases it", () => {
+    assert.ok(
+      releasedByQuote(
+        "го в прод, миграция 0085_030_project_sought_expert ок",
+        FILE,
+      ),
+    );
+    assert.ok(
+      releasedByQuote("0085_030_project_sought_expert.sql — выпускай", FILE),
+    );
+  });
+  it("another file, a prefix of the name or the number alone does not", () => {
+    assert.ok(!releasedByQuote("го в прод", FILE));
+    assert.ok(!releasedByQuote("", FILE));
+    assert.ok(!releasedByQuote(undefined, FILE));
+    assert.ok(!releasedByQuote("миграция 0085 ок", FILE));
+    assert.ok(!releasedByQuote("0085_030_project_sought ок", FILE));
+    assert.ok(!releasedByQuote("0085_030_project_sought_expert_v2 ок", FILE));
+    assert.ok(!releasedByQuote("0086_030_project_show_on_home ок", FILE));
+  });
+});
+
+describe("migrationGuard — the pre-flight verdict", () => {
+  const changes = (list) => () => list;
+  const addDrop = {
+    file: "0090_drop_legacy.sql",
+    status: "A",
+    sql: `ALTER TABLE "projects" DROP COLUMN "legacy";`,
+  };
+  const addTable = {
+    file: "0091_new_table.sql",
+    status: "A",
+    sql: `CREATE TABLE "x" ("id" int);`,
+  };
+
+  it("no migrations in the range → passes", () => {
+    const res = migrationGuard({ list: changes([]), ownerQuote: "" });
+    assert.equal(res.ok, true);
+    assert.match(res.line, /no migration/);
+  });
+
+  it("expand-only migrations → passes, counting them", () => {
+    const res = migrationGuard({ list: changes([addTable]), ownerQuote: "" });
+    assert.equal(res.ok, true);
+    assert.match(res.line, /1 migration\(s\) expand-only/);
+  });
+
+  it("a non-expand migration holds without a quote naming it (an automatic release never carries one)", () => {
+    for (const ownerQuote of [undefined, "", "го в прод"]) {
+      const res = migrationGuard({
+        list: changes([addTable, addDrop]),
+        ownerQuote,
+      });
+      assert.equal(res.ok, false);
+      assert.match(res.reason, /0090_drop_legacy\.sql/);
+      assert.match(res.reason, /DROP COLUMN/);
+      assert.match(res.reason, /ALTER TABLE "projects" DROP COLUMN "legacy"/);
+      assert.match(res.reason, /owner_quote/);
+      assert.doesNotMatch(res.reason, /0091_new_table/);
+    }
+  });
+
+  it("the owner's word naming the migration releases it, and is reported", () => {
+    const res = migrationGuard({
+      list: changes([addTable, addDrop]),
+      ownerQuote: "го в прод, 0090_drop_legacy ок",
+    });
+    assert.equal(res.ok, true);
+    assert.match(
+      res.line,
+      /0090_drop_legacy\.sql released by the owner's word/,
+    );
+  });
+
+  it("a quote naming one held migration does not release another", () => {
+    const res = migrationGuard({
+      list: changes([
+        addDrop,
+        {
+          file: "0092_rename.sql",
+          status: "A",
+          sql: `ALTER TABLE a RENAME TO b;`,
+        },
+      ]),
+      ownerQuote: "0090_drop_legacy ок",
+    });
+    assert.equal(res.ok, false);
+    assert.match(res.reason, /0092_rename\.sql/);
+    assert.doesNotMatch(res.reason, /0090_drop_legacy\.sql:/);
+  });
+
+  it("a modified or deleted migration file holds (uncertain → hold)", () => {
+    for (const status of ["M", "D"]) {
+      const res = migrationGuard({
+        list: changes([{ file: "0050_old.sql", status, sql: null }]),
+        ownerQuote: "",
+      });
+      assert.equal(res.ok, false);
+      assert.match(res.reason, /0050_old\.sql/);
+      assert.match(res.reason, /already-shipped migration file/);
+    }
+  });
+
+  it("a range that cannot be read holds (fail closed)", () => {
+    const res = migrationGuard({
+      list: () => {
+        throw new Error("git exited 128: bad revision");
+      },
+      ownerQuote: "",
+    });
+    assert.equal(res.ok, false);
+    assert.match(res.reason, /cannot enumerate .*bad revision/);
+  });
+});

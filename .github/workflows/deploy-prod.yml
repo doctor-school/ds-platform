@@ -197,6 +197,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
+          # The migration guard (#4649): a non-expand migration ships only when the
+          # owner's word names its file (skill run-prod-deploy checklist item 4).
+          OWNER_QUOTE: ${{ inputs.owner_quote }}
         run: node tools/deploy/release-runner.mjs preflight --sha "$SHA"
 
       # #4089: a release whose data source hash differs from the live SHA's delivers the

@@ -180,10 +180,89 @@ describe("runPreflight", () => {
       "stage-suite",
       "ci",
       "release-gate",
+      "migrations",
       "live-broadcast",
       "recorded-images",
       "registry-images",
     ]);
+  });
+
+  describe("migrations — the guard over the release gate's range (#4649)", () => {
+    const BASIS = "c".repeat(40);
+    const clearGate = async () => ({
+      blockers: [],
+      openBatched: [],
+      openRequires: [],
+      basisSha: BASIS,
+    });
+    const gitWith = (files) => (args) => {
+      if (args[0] === "diff") {
+        assert.deepEqual(args.slice(3, 5), [BASIS, SHA]);
+        return Object.keys(files)
+          .map((f) => `A\tapps/api/drizzle/${f}`)
+          .join("\n");
+      }
+      return files[args[1].split("/").at(-1)];
+    };
+    const run = async (opts) => {
+      const checks = preflightChecks({
+        sha: SHA,
+        repo: "o/r",
+        probeGate: clearGate,
+        ...opts,
+      });
+      const out = {};
+      for (const name of ["release-gate", "migrations"]) {
+        try {
+          out[name] = await checks.find((c) => c.name === name).run();
+        } catch (e) {
+          out[name] = e;
+        }
+      }
+      return out;
+    };
+    const drop = { "0090_drop_legacy.sql": 'ALTER TABLE "p" DROP COLUMN "x";' };
+
+    it("an expand-only range passes and names the range", async () => {
+      const out = await run({
+        ownerQuote: "",
+        git: gitWith({ "0090_t.sql": 'CREATE TABLE "t" ("id" int);' }),
+      });
+      assert.match(out.migrations.line, /1 migration\(s\) expand-only/);
+      assert.match(
+        out.migrations.line,
+        new RegExp(`${BASIS.slice(0, 12)}\\.\\.${SHA.slice(0, 12)}`),
+      );
+    });
+
+    it("a non-expand migration refuses without the owner's word naming it", async () => {
+      const out = await run({ ownerQuote: "го в прод", git: gitWith(drop) });
+      assert.ok(out.migrations instanceof Error);
+      assert.match(
+        out.migrations.message,
+        /0090_drop_legacy\.sql: .*DROP COLUMN/,
+      );
+    });
+
+    it("the owner quote naming the migration file releases it", async () => {
+      const out = await run({
+        ownerQuote: "го в прод, 0090_drop_legacy ок",
+        git: gitWith(drop),
+      });
+      assert.match(out.migrations.line, /0090_drop_legacy\.sql released/);
+    });
+
+    it("refuses when the release gate anchored no deployed SHA", async () => {
+      const checks = preflightChecks({
+        sha: SHA,
+        repo: "o/r",
+        git: gitWith(drop),
+      });
+      await assert.rejects(
+        checks.find((c) => c.name === "migrations").run(),
+        /no deployed SHA from the release gate/,
+      );
+    });
   });
 
   it("all checks pass → ok, with the images run id", async () => {

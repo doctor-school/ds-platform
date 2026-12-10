@@ -22,6 +22,14 @@ name: Deploy prod
 #   digest    — on success, the Mattermost digest through `release-digest.yml`. The
 #               record above is written with GITHUB_TOKEN, whose events start no
 #               workflow, so its `deployment_status` trigger never fires for it.
+#   bake      — on a newly recorded success, /v1/health polled for 10 min
+#               (`tools/deploy/auto-rollback.mjs bake`; three red probes in a row = red).
+#   auto-rollback — #4650 (release-cycle spec §10.12 item 2): a release that failed
+#               after its swap (phase migrate … smoke) or a red bake dispatches this
+#               workflow in rollback mode to the SHA live before the release, the
+#               reason naming the failed probe, and posts the owner a Mattermost
+#               notice; a range carrying a migration, a lost outcome or a phase it
+#               cannot place notifies instead. A pre-swap failure runs nothing.
 #
 # Rollback mode (#2987; spec §3 item 3 «Rollback mode», §5 «Prod rollback», §9
 # «A release broke prod»):
@@ -229,6 +237,11 @@ jobs:
     outputs:
       # `new` = this run wrote the Deployment record; `existing` = already recorded.
       recorded: ${{ steps.record.outputs.recorded }}
+      # #4650: the release poll's verdict and basis, for the automatic rollback.
+      terminal: ${{ steps.poll.outputs.terminal }}
+      previous-sha: ${{ steps.poll.outputs.previous-sha }}
+      failed-phase: ${{ steps.poll.outputs.failed-phase }}
+      failed-reason: ${{ steps.poll.outputs.failed-reason }}
     permissions:
       actions: read
       checks: read
@@ -629,6 +642,106 @@ jobs:
         run: |
           node tools/deploy/release-runner.mjs rollback-notice --sha "$SHA" \
             --state "$TERMINAL" --why "$WHY"
+
+  # #4650: the bake window of a newly recorded successful release — /v1/health polled
+  # for 10 min; three red probes in a row make it red. A re-dispatch of an already
+  # recorded success baked in its own run.
+  bake:
+    needs: deploy
+    if: inputs.mode == 'release' && needs.deploy.result == 'success' && needs.deploy.outputs.recorded == 'new'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.bake.outputs.verdict }}
+      detail: ${{ steps.bake.outputs.detail }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Poll /v1/health through the bake window
+        id: bake
+        run: node tools/deploy/auto-rollback.mjs bake --sha "$SHA"
+
+  # #4650 (spec §10.12 item 2): a release that failed after its swap, or whose bake
+  # went red, dispatches `mode=rollback` to the SHA live before it, with a reason
+  # naming the failed probe; a range carrying a migration, an unknown outcome or a
+  # failure the decision cannot place holds and notifies the owner instead. A
+  # pre-swap failure left prod untouched: nothing runs. Only a release reaches this
+  # job — a rollback run dispatches nothing, so a failed automatic rollback only
+  # notifies (its own «откат прода» notice). The dispatched run waits in the
+  # `deploy-prod` group until this run ends.
+  auto-rollback:
+    needs: [deploy, bake]
+    if: >-
+      always() && inputs.mode == 'release' &&
+      (needs.deploy.outputs.terminal == 'failed' || needs.deploy.outputs.terminal == 'unknown' ||
+      needs.bake.result == 'failure' || needs.bake.outputs.verdict == 'red')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # `gh workflow run` of this workflow in rollback mode; a GITHUB_TOKEN dispatch
+      # does start a run (workflow_dispatch is the exception to the no-trigger rule).
+      actions: write
+      contents: read
+      # The workflow-auth wiring every `gh`-running job carries (Issue #10).
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The decision reads the range's migrations from git history.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Decide the automatic rollback
+        id: decide
+        env:
+          TERMINAL: ${{ needs.deploy.outputs.terminal }}
+          PREVIOUS_SHA: ${{ needs.deploy.outputs.previous-sha }}
+          FAILED_PHASE: ${{ needs.deploy.outputs.failed-phase }}
+          FAILED_REASON: ${{ needs.deploy.outputs.failed-reason }}
+          BAKE_RESULT: ${{ needs.bake.result }}
+          BAKE_VERDICT: ${{ needs.bake.outputs.verdict }}
+          BAKE_DETAIL: ${{ needs.bake.outputs.detail }}
+        run: |
+          node tools/deploy/auto-rollback.mjs decide --sha "$SHA" --terminal "$TERMINAL" \
+            --previous-sha "$PREVIOUS_SHA" --failed-phase "$FAILED_PHASE" \
+            --failed-reason "$FAILED_REASON" --bake-result "$BAKE_RESULT" \
+            --bake-verdict "$BAKE_VERDICT" --bake-detail "$BAKE_DETAIL"
+
+      - name: Dispatch the rollback
+        id: dispatch
+        if: steps.decide.outputs.action == 'rollback'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: ${{ steps.decide.outputs.target }}
+          REASON: ${{ steps.decide.outputs.text }}
+        # No ref flag: the dispatch runs the default branch's (`main`) workflow.
+        run: |
+          gh workflow run deploy-prod.yml \
+            -f mode=rollback -f sha="$TARGET" -f reason="$REASON"
+          echo "rollback dispatched: ${TARGET:0:12}"
+
+      - name: The automatic-rollback notice to Mattermost
+        id: notice
+        if: always() && (steps.decide.outputs.action == 'rollback' || steps.decide.outputs.action == 'notify')
+        env:
+          MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+          ACTION: ${{ steps.decide.outputs.action }}
+          TARGET: ${{ steps.decide.outputs.target }}
+          TEXT: ${{ steps.decide.outputs.text }}
+          DISPATCH: ${{ steps.dispatch.outcome }}
+        run: |
+          node tools/deploy/auto-rollback.mjs notice --sha "$SHA" --action "$ACTION" \
+            --target "${TARGET:-none}" --text "$TEXT" --dispatch "${DISPATCH:-skipped}"
 
   digest:
     needs: deploy

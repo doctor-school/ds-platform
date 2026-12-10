@@ -713,6 +713,15 @@ export function rollbackPreflightChecks({
       const status = JSON.parse(
         gh(["api", `repos/${repo}/compare/${live}...${sha}`]) || "{}",
       )?.status;
+      // #4650: `identical` is the last successful release under a release that
+      // failed after its swap — the failure record leaves the success record the
+      // newest, while the box runs the failed SHA. The box driver's own
+      // `check_behind_live` compares with the RUNNING SHA and stays strict.
+      if (status === "identical") {
+        return {
+          line: `${short} is the last successful release ${live.slice(0, 12)} — the box's running SHA decides (a release that failed after its swap)`,
+        };
+      }
       if (status !== "behind") {
         throw new Error(
           `${short} is not behind the live prod SHA ${live.slice(0, 12)} (compare status: ${status ?? "unknown"}) — a rollback never moves production forward`,

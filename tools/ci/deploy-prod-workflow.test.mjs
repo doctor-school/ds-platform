@@ -943,3 +943,251 @@ describe("deploy-prod.yml postgres artifact delivery", () => {
     });
   }
 });
+
+describe("4650: the automatic rollback after a release", () => {
+  // A throwaway history the decide step's `git diff` reads through GIT_DIR: PREV,
+  // then SHA (plain) or MIG_SHA (carrying a migration) on top of it.
+  const history = (() => {
+    const dir = mkdtempSync(path.join(tmpdir(), "auto-rb-git-"));
+    const git = (...args) => {
+      const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    git("init", "-q");
+    git("config", "user.email", "t@example.test");
+    git("config", "user.name", "t");
+    git("config", "commit.gpgsign", "false");
+    writeFileSync(path.join(dir, "a.txt"), "1");
+    git("add", ".");
+    git("commit", "-qm", "prev");
+    const prev = git("rev-parse", "HEAD");
+    writeFileSync(path.join(dir, "a.txt"), "2");
+    git("commit", "-qam", "release");
+    const sha = git("rev-parse", "HEAD");
+    mkdirSync(path.join(dir, "apps/api/drizzle"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "apps/api/drizzle/0090_x.sql"),
+      "CREATE TABLE x ();",
+    );
+    git("add", ".");
+    git("commit", "-qm", "migration");
+    return {
+      gitDir: path.join(dir, ".git"),
+      prev,
+      sha,
+      migSha: git("rev-parse", "HEAD"),
+    };
+  })();
+  const SHA = history.sha;
+  const PREV = history.prev;
+  const REPO = fileURLToPath(new URL("../../", import.meta.url));
+  const job = wf.jobs["auto-rollback"];
+  const step = (id) => job.steps.find((s) => s.id === id);
+
+  it("the deploy job hands on the release poll's verdict and basis", () => {
+    for (const name of [
+      "terminal",
+      "previous-sha",
+      "failed-phase",
+      "failed-reason",
+    ]) {
+      assert.equal(
+        wf.jobs.deploy.outputs[name],
+        `\${{ steps.poll.outputs.${name} }}`,
+        name,
+      );
+    }
+  });
+
+  it("bakes only a newly recorded release success, reading /v1/health and nothing secret", () => {
+    const bake = wf.jobs.bake;
+    assert.deepEqual(bake.needs, "deploy");
+    assert.equal(
+      bake.if,
+      "inputs.mode == 'release' && needs.deploy.result == 'success' && needs.deploy.outputs.recorded == 'new'",
+    );
+    assert.deepEqual(bake.permissions, { contents: "read" });
+    assert.equal(environmentOf(bake), undefined);
+    assert.equal(JSON.stringify(bake).includes("secrets."), false);
+    assert.match(
+      stepRuns(bake),
+      /node tools\/deploy\/auto-rollback\.mjs bake --sha "\$SHA"/,
+    );
+  });
+
+  it("runs for a release only — a rollback run dispatches nothing, so no loop", () => {
+    assert.deepEqual(job.needs, ["deploy", "bake"]);
+    assert.match(job.if, /^always\(\) && inputs\.mode == 'release' &&/);
+    for (const cond of [
+      "needs.deploy.outputs.terminal == 'failed'",
+      "needs.deploy.outputs.terminal == 'unknown'",
+      "needs.bake.result == 'failure'",
+      "needs.bake.outputs.verdict == 'red'",
+    ]) {
+      assert.ok(job.if.includes(cond), cond);
+    }
+    // Only this job may dispatch a workflow, and only this one.
+    assert.deepEqual(job.permissions, {
+      actions: "write",
+      contents: "read",
+      "pull-requests": "read",
+    });
+    for (const [name, other] of Object.entries(wf.jobs)) {
+      if (name === "auto-rollback") continue;
+      assert.notEqual(other.permissions?.actions, "write", name);
+      assert.equal(stepRuns(other).includes("gh workflow run"), false, name);
+    }
+    assert.equal(environmentOf(job), undefined);
+  });
+
+  it("every value reaches the steps through env:, never ${{ }} inside run:", () => {
+    for (const s of [...job.steps, ...wf.jobs.bake.steps]) {
+      assert.equal((s.run ?? "").includes("${{"), false, s.name);
+    }
+    assert.equal(
+      step("dispatch").if,
+      "steps.decide.outputs.action == 'rollback'",
+    );
+    assert.match(
+      stepRuns(job),
+      /gh workflow run deploy-prod\.yml \\\n\s+-f mode=rollback -f sha="\$TARGET" -f reason="\$REASON"/,
+    );
+  });
+
+  // The dry run of the path (#4650 item 5): the decide → dispatch → notice steps of
+  // the workflow, run as written against stubbed `git` and `gh` — the rehearsal
+  // before #4651 switches auto-deploy on.
+  const dryRun = ({ env, sha = SHA }) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "auto-rb-"));
+    const stubs = path.join(dir, "stubs");
+    mkdirSync(stubs);
+    const stub = (name, body) => {
+      writeFileSync(path.join(stubs, name), `#!/usr/bin/env bash\n${body}\n`);
+      chmodSync(path.join(stubs, name), 0o755);
+    };
+    stub("gh", `printf '%s\\n' "$@" > "${dir}/gh-args"`);
+    const out = path.join(dir, "out");
+    writeFileSync(out, "");
+    const base = {
+      ...process.env,
+      PATH: `${stubs}${path.delimiter}${process.env.PATH}`,
+      SHA: sha,
+      GIT_DIR: history.gitDir,
+      GITHUB_OUTPUT: out,
+      // Git Bash on a Windows workstation would rewrite a leading `/v1/…` value.
+      MSYS_NO_PATHCONV: "1",
+      MATTERMOST_WEBHOOK_URL: "",
+    };
+    const run = (s, extra) =>
+      spawnSync("bash", ["-e", "-c", s.run], {
+        timeout: 60_000,
+        cwd: REPO,
+        encoding: "utf8",
+        env: { ...base, ...extra },
+      });
+    const decided = run(step("decide"), env);
+    assert.equal(decided.status, 0, decided.stderr);
+    const outputs = Object.fromEntries(
+      readFileSync(out, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => l.split(/=(.*)/s).slice(0, 2)),
+    );
+    let ghArgs = null;
+    let dispatch = "skipped";
+    if (outputs.action === "rollback") {
+      const d = run(step("dispatch"), {
+        TARGET: outputs.target,
+        REASON: outputs.text,
+      });
+      assert.equal(d.status, 0, d.stderr);
+      dispatch = "success";
+      ghArgs = readFileSync(path.join(dir, "gh-args"), "utf8")
+        .trim()
+        .split("\n");
+    }
+    const notice = run(step("notice"), {
+      ACTION: outputs.action,
+      TARGET: outputs.target,
+      TEXT: outputs.text,
+      DISPATCH: dispatch,
+    });
+    return { outputs, ghArgs, notice };
+  };
+  const failed = {
+    TERMINAL: "failed",
+    PREVIOUS_SHA: PREV,
+    FAILED_PHASE: "smoke",
+    FAILED_REASON:
+      "prod smoke RED (exit 1): failed probes api /v1/health — the new build is unhealthy",
+    BAKE_RESULT: "skipped",
+    BAKE_VERDICT: "",
+    BAKE_DETAIL: "",
+  };
+
+  it("a red smoke dispatches mode=rollback to the previous SHA with a reason naming the probe", () => {
+    const r = dryRun({ env: failed });
+    assert.equal(r.outputs.action, "rollback");
+    assert.equal(r.outputs.target, PREV);
+    assert.deepEqual(r.ghArgs, [
+      "workflow",
+      "run",
+      "deploy-prod.yml",
+      "-f",
+      "mode=rollback",
+      "-f",
+      `sha=${PREV}`,
+      "-f",
+      `reason=${r.outputs.text}`,
+    ]);
+    assert.match(
+      r.outputs.text,
+      new RegExp(
+        `^автооткат: релиз ${SHA.slice(0, 12)} красный на шаге smoke — prod smoke RED .*api /v1/health`,
+      ),
+    );
+    assert.equal(r.notice.status, 0, r.notice.stderr);
+    assert.match(r.notice.stdout, /no automatic-rollback notice/);
+  });
+
+  it("a red bake after a success dispatches the same rollback", () => {
+    const r = dryRun({
+      env: {
+        ...failed,
+        TERMINAL: "succeeded",
+        FAILED_PHASE: "",
+        FAILED_REASON: "",
+        BAKE_RESULT: "success",
+        BAKE_VERDICT: "red",
+        BAKE_DETAIL: "/v1/health → 502 (3 probes in a row)",
+      },
+    });
+    assert.equal(r.outputs.action, "rollback");
+    assert.match(
+      r.outputs.text,
+      new RegExp(
+        `^автооткат: /v1/health красный в первые 10 минут после релиза ${SHA.slice(0, 12)} — /v1/health → 502`,
+      ),
+    );
+  });
+
+  it("a range carrying a migration holds and notifies — no dispatch", () => {
+    const r = dryRun({ env: failed, sha: history.migSha });
+    assert.equal(r.outputs.action, "notify");
+    assert.equal(r.ghArgs, null);
+    assert.match(r.outputs.text, /0090_x\.sql/);
+    assert.equal(r.notice.status, 0, r.notice.stderr);
+  });
+
+  it("a pre-swap failure decides none — no dispatch, no notice", () => {
+    const r = dryRun({ env: { ...failed, FAILED_PHASE: "boot-verify" } });
+    assert.equal(r.outputs.action, "none");
+    assert.equal(r.ghArgs, null);
+    assert.match(
+      step("notice").if,
+      /steps\.decide\.outputs\.action == 'rollback' \|\| steps\.decide\.outputs\.action == 'notify'/,
+    );
+  });
+});

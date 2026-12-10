@@ -282,7 +282,11 @@ describe("runRecord", () => {
     const deps = make();
     deps.cut = (args) => {
       deps.calls.push(["cut", args]);
-      return { cut: false, failed: true, reason: "release create refused (HTTP 403)" };
+      return {
+        cut: false,
+        failed: true,
+        reason: "release create refused (HTTP 403)",
+      };
     };
     const lines = [];
     deps.log = (l) => lines.push(l);
@@ -944,13 +948,41 @@ describe("rollbackPreflightChecks", () => {
     assert.equal((await preflight(w)).ok, true);
   });
 
-  for (const status of ["ahead", "identical", "diverged"]) {
+  for (const status of ["ahead", "diverged"]) {
     it(`refuses a target whose compare with the live SHA is ${status}`, async () => {
       const res = await preflight(world({ compare: status }));
       assert.equal(res.failed, "behind-live");
       assert.match(res.reason, new RegExp(status));
     });
   }
+
+  it("4650: admits the last successful release itself — a release that failed after its swap leaves it the recorded live SHA while the box runs the failed one", async () => {
+    const w = world({ compare: "identical" });
+    const lines = [];
+    const res = await runPreflight({
+      checks: rollbackPreflightChecks({
+        sha: SHA,
+        repo: "o/r",
+        reason: w.reason,
+        gh: w.gh,
+        resolveImages: w.images,
+        unserved: w.unserved,
+      }),
+      log: (l) => lines.push(l),
+    });
+    assert.deepEqual(res, { ok: true, imagesRunId: 7 });
+    assert.ok(
+      lines.some((l) =>
+        /last successful release .* box's running SHA decides/.test(l),
+      ),
+      lines.join("\n"),
+    );
+  });
+
+  it("4650: a missing compare status is still refused", async () => {
+    const res = await preflight(world({ compare: undefined }));
+    assert.equal(res.failed, "behind-live");
+  });
 
   it("the live SHA is the latest production Deployment with a success status", async () => {
     const w = world({

@@ -30,7 +30,8 @@
     "./canvas-structure": "./lib/rendered-structure.ts",
     "./canvas-slots": "./lib/rendered-slots.ts",
     "./canvas-runtime": "./lib/canvas-runtime.ts",
-    "./expert-portrait": "./lib/expert-portrait.ts"
+    "./expert-portrait": "./lib/expert-portrait.ts",
+    "./lesson-video": "./lib/lesson-video.ts"
   },
   "scripts": {
     "check:host-tags": "tsx bin/check-host-tags.ts",

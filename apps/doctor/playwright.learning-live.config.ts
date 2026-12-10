@@ -9,7 +9,9 @@ import { standRunFilter } from "@ds/e2e/stand-run-filter";
  * and the 023 «скоро» school interest (#4019, `e2e/school-interest-live.spec.ts`)
  * and the 024 EARS-34 six question formats (#4272, `e2e/learning-question-formats-live.spec.ts`)
  * and the 024 EARS-18 entry test (#4014, `e2e/learning-entry-test-live.spec.ts`)
- * and the 024 V-19 interactive series (#4517, `e2e/learning-series-live.spec.ts`). Starts
+ * and the 024 V-19 interactive series (#4517, `e2e/learning-series-live.spec.ts`)
+ * and the 024 V-27 lesson video on Kinescope (#4582,
+ * `e2e/learning-video-kinescope-live.spec.ts`, slot `main` only). Starts
  * nothing: the stand (api, doctor, sign-in host, portal) is the operator's;
  * every test skips when the env is absent, so a bare CI invocation is inert.
  * Run recipe: `e2e/learning-path-live.spec.ts` docblock.
@@ -19,7 +21,7 @@ export default defineConfig({
   ...standRunFilter(),
   testDir: "./e2e",
   testMatch:
-    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|learning-entry-test|learning-series|school-volume|school-interest)-live\.spec\.ts$/,
+    /(learning-path(-volume)?|learning-rule-change|learning-question-formats|learning-entry-test|learning-series|learning-video-kinescope|school-volume|school-interest)-live\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

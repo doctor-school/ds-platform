@@ -65,6 +65,10 @@
       "status": "FULL",
       "gap": null
     },
+    "D16": {
+      "status": "FULL",
+      "gap": null
+    },
     "A1": {
       "status": "FULL",
       "gap": null
@@ -2351,6 +2355,18 @@
         [
           "024 V-19 — the interactive series on the doctor storefront",
           "024 EARS-37…41: intro → choice → a branch left half-way and resumed → «Шаг засчитан» → the other opinion; full screen keeps the frame; a done series replays from the intro"
+        ]
+      ]
+    },
+    {
+      "rows": ["D16"],
+      "leg": "live/doctor/learning",
+      "file": "learning-video-kinescope-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 V-27 — lesson video on Kinescope on the stage main slot",
+          "024 EARS-4, 44…47, 49…52: staff upload a video into a step, the handoff reaches «Готово» and the lesson publishes; a doctor plays it under strict DRM to «Просмотрено 100 %»; the same video with another video's token does not play"
         ]
       ]
     },

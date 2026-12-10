@@ -1167,7 +1167,11 @@ missing one refuses the deploy in seconds and names itself:
   with `ConnectTimeout=5` / `BatchMode=yes` (the `slot-probe.mjs` options),
   bounded at 15 s wall-clock.
 
-Both are reported together when both are missing. The only bypass — of the
+Both are reported together when both are missing. One more prerequisite is not
+probed: **Google Chrome** installed on the workstation. The `live/doctor/learning`
+leg plays the 024 V-27 key journey (D16) in Chrome with its Widevine CDM
+(`tools/staging/README.md`, the V-27 paragraph); without Chrome, the journey's
+precondition test fails the check. The only bypass — of the
 check and its prerequisites alike, and of the `stage-suite` read — is the
 owner-approved `--release-gate-exempt "<reason>"`, printed as the audit record.
 Unit cover: `tools/deploy/stage-main-check.test.mjs` (every spawn and the ssh

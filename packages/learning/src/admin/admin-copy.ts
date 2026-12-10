@@ -248,7 +248,7 @@ export const ADMIN_COPY = {
       : `Вопросов: ${questions} · порог сдачи ${threshold}\u00a0% (из правил курса)`,
   newStep: "Новый шаг",
   newStepHint:
-    "Видео получает площадку и ссылку, материал — файл, уже в списке шагов.",
+    "Видео загружают в Kinescope, а файл материала прикрепляют уже в списке шагов.",
   stepType: "Тип шага",
   /** EARS-8 / EARS-18 — a lesson test step is its exit test or its entry test. */
   testKind: "Вид теста",

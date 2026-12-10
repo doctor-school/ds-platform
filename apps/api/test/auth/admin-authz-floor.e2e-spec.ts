@@ -538,6 +538,27 @@ const FLOOR_ROUTES: {
     url: `/v1/admin/projects/${ABSENT_ID}/publish`,
     payload: {},
   },
+  // 012 EARS-13/14 (#4656) — the project retire/restore pair and its impact
+  // preview sit on the same floor: the guard refuses before the impact token is
+  // verified, so an anonymous caller learns nothing about what a retire would
+  // withdraw.
+  {
+    endpoint: "GET /v1/admin/projects/:id/lifecycle-impact",
+    method: "GET",
+    url: `/v1/admin/projects/${ABSENT_ID}/lifecycle-impact?transition=retire`,
+  },
+  {
+    endpoint: "POST /v1/admin/projects/:id/retire",
+    method: "POST",
+    url: `/v1/admin/projects/${ABSENT_ID}/retire`,
+    payload: {},
+  },
+  {
+    endpoint: "POST /v1/admin/projects/:id/restore",
+    method: "POST",
+    url: `/v1/admin/projects/${ABSENT_ID}/restore`,
+    payload: {},
+  },
   // 012 EARS-2/EARS-16 (#1284) — the taxonomy expert routes sit on the same
   // raised floor as every other admin route: the guard refuses before validation,
   // idempotency or upload, so an unfielded request never even reaches the handler.
@@ -1055,6 +1076,11 @@ const FLOOR_ROUTES: {
     method: "PATCH",
     url: `/v1/admin/project-partners/${ABSENT_ID}`,
     payload: {},
+  },
+  {
+    endpoint: "GET /v1/admin/project-partners/:id/lifecycle-impact",
+    method: "GET",
+    url: `/v1/admin/project-partners/${ABSENT_ID}/lifecycle-impact?transition=retire`,
   },
   {
     endpoint: "POST /v1/admin/project-partners/:id/retire",

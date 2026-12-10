@@ -84,6 +84,7 @@ import {
   classifyPublicNoteGate,
   flattenApiPages,
   git,
+  isTrustedReviewer,
   latestModeAReview,
   missingCommit,
   modeAVerdictWord,
@@ -95,6 +96,7 @@ export {
   classifyRangeDiff,
   flattenApiPages,
   hasMergeCommits,
+  isTrustedReviewer,
   latestModeAReview,
   modeAVerdictWord,
 } from "./mode-a-verdict.mjs";
@@ -683,7 +685,8 @@ const runMs = (iso) => {
  * headRefOid,reviews,comments` shape. A PR is cleared by a Mode-a artifact
  * (`modeAVerdictWord`, either verdict) posted after the merge — as a PR review
  * or a PR comment — or by a review pinned to the merged head (an unverified
- * show declaration was reviewed before merge).
+ * show declaration was reviewed before merge). Only a trusted reviewer's
+ * artifact clears it (`isTrustedReviewer`; `authorAssociation` in this shape).
  */
 export function unreviewedShowPrs(prs) {
   return (Array.isArray(prs) ? prs : []).filter((pr) => {
@@ -691,7 +694,7 @@ export function unreviewedShowPrs(prs) {
     if (mergedMs === null) return false;
     if (parseDeclaredTier(pr.body ?? "") !== "show") return false;
     const reviewed = (pr.reviews ?? []).some((r) => {
-      if (!modeAVerdictWord(r?.body)) return false;
+      if (!isTrustedReviewer(r) || !modeAVerdictWord(r?.body)) return false;
       if (pr.headRefOid && r?.commit?.oid === pr.headRefOid) return true;
       const at = runMs(r?.submittedAt);
       return at !== null && at >= mergedMs;
@@ -700,7 +703,10 @@ export function unreviewedShowPrs(prs) {
     return !(pr.comments ?? []).some((c) => {
       const at = runMs(c?.createdAt);
       return (
-        Boolean(modeAVerdictWord(c?.body)) && at !== null && at >= mergedMs
+        isTrustedReviewer(c) &&
+        Boolean(modeAVerdictWord(c?.body)) &&
+        at !== null &&
+        at >= mergedMs
       );
     });
   });

@@ -48,6 +48,7 @@ function makePr(n, note, { pass = true, reviewHead, shots } = {}) {
     reviews.push({
       body: `## Mode (a) Review\n\nVERDICT: APPROVE\n\npublic-note: PASS sha256:${d.digest ?? "0".repeat(64)}\n`,
       commit_id: reviewHead ?? head,
+      author_association: "MEMBER",
       submitted_at: "2026-12-10T10:00:00Z",
       state: "COMMENTED",
     });
@@ -297,6 +298,14 @@ test("one bad note drops only its own item, with the reason", () => {
   assert.match(why[24], /does not exist/);
   assert.match(why[25], /not merged/);
   assert.match(why[26], /HTTP 502/);
+});
+
+test("an outside account's review with a matching PASS line holds the item back", () => {
+  const p = makePr(35, noteFor("Академия", "st", "Чужое ревью."));
+  p.reviews = p.reviews.map((rv) => ({ ...rv, author_association: "NONE" }));
+  const { items, held } = collectItems({ prNumbers: [35], ...deps([p]).deps });
+  assert.deepEqual(items, []);
+  assert.match(held[0].reason, /no Mode \(a\) review/);
 });
 
 test("a PASS line on a pre-rebase head counts only when the rebase probe carries it", () => {

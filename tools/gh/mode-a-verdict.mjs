@@ -37,12 +37,36 @@ export function modeAVerdictWord(rawBody) {
   return MODE_A_VERDICT_RE.exec(body)?.[1] ?? null;
 }
 
+/** The author associations whose review is a team verdict (#4680). */
+export const TRUSTED_REVIEW_ASSOCIATIONS = Object.freeze([
+  "OWNER",
+  "MEMBER",
+  "COLLABORATOR",
+]);
+
+/**
+ * True when a review (or comment) was written by the repository's owner, an
+ * organisation member or a collaborator — REST `author_association` or GraphQL
+ * `authorAssociation`. The repository is public: any account can submit a
+ * review headed `## Mode (a) Review`, so an outside account's verdict or
+ * `public-note: PASS` line must never count. A missing field fails closed.
+ */
+export function isTrustedReviewer(item) {
+  const association = item?.author_association ?? item?.authorAssociation;
+  return (
+    typeof association === "string" &&
+    TRUSTED_REVIEW_ASSOCIATIONS.includes(association.toUpperCase())
+  );
+}
+
 /**
  * The latest Mode-a review (selection rule of `classifyModeAVerdict`), with its
- * normalised body, or null when no review has the Mode-a artifact shape.
+ * normalised body, or null when no review has the Mode-a artifact shape. Only a
+ * trusted reviewer's review counts (`isTrustedReviewer`).
  */
 export function latestModeAReview(reviews) {
   const modeA = (Array.isArray(reviews) ? reviews : []).flatMap((r) => {
+    if (!isTrustedReviewer(r)) return [];
     const body = normalizeReviewBody(r?.body);
     const m = modeAVerdictWord(r?.body);
     if (!m) return [];

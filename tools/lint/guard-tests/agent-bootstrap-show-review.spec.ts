@@ -34,6 +34,7 @@ describe("agent-bootstrap post-merge Show review (#2808)", () => {
           {
             body: "## Mode (a) Review\n\nVERDICT: APPROVE",
             createdAt: "2026-10-21T10:00:00Z",
+            authorAssociation: "MEMBER",
           },
         ],
       }),

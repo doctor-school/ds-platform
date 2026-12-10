@@ -200,6 +200,7 @@ export function createTelegramClient({
     sendMessage: (params) => call("sendMessage", params),
     sendPhoto: (params) => call("sendPhoto", params),
     sendMediaGroup: (params) => call("sendMediaGroup", params),
+    forwardMessages: (params) => call("forwardMessages", params),
     setMessageReaction: (params) => call("setMessageReaction", params),
     async download(filePath) {
       let res;

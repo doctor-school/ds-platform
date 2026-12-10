@@ -33,6 +33,11 @@ name: Deploy prod
 #               reason naming the failed probe, and posts the owner a Mattermost
 #               notice; a range carrying a migration, a lost outcome or a phase it
 #               cannot place notifies instead. A pre-swap failure runs nothing.
+#   public-post — #4680: after a green bake, the public release post through
+#               `release-public-post.yml` (Telegram channel + forward into the team
+#               chat; kill switch `PUBLIC_POSTS_ENABLED`). A release the bake rolls
+#               back is never announced; the called workflow ends green whatever
+#               happens, so the release outcome never depends on the post.
 #
 # Rollback mode (#2987; spec §3 item 3 «Rollback mode», §5 «Prod rollback», §9
 # «A release broke prod»):
@@ -790,4 +795,25 @@ jobs:
       sha: ${{ inputs.sha }}
     # A called workflow gets only the secrets its caller passes.
     secrets:
+      MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+
+  # #4680 (design 2026-12-10 §5.4): the public post of a newly recorded release whose
+  # bake passed — a rolled-back release is never announced; a rollback or redeploy
+  # ships no new code. The called workflow keeps itself green (no continue-on-error
+  # on a job that calls a workflow).
+  public-post:
+    needs: [deploy, bake]
+    if: inputs.mode == 'release' && needs.deploy.result == 'success' && needs.deploy.outputs.recorded == 'new' && needs.bake.result == 'success' && needs.bake.outputs.verdict == 'green'
+    permissions:
+      contents: read
+      deployments: read
+      pull-requests: read
+    uses: ./.github/workflows/release-public-post.yml
+    with:
+      sha: ${{ inputs.sha }}
+    # A called workflow gets only the secrets its caller passes.
+    secrets:
+      TEAM_BOT_TOKEN: ${{ secrets.TEAM_BOT_TOKEN }}
+      PUBLIC_CHANNEL_ID: ${{ secrets.PUBLIC_CHANNEL_ID }}
+      TEAM_CHAT_ID: ${{ secrets.TEAM_CHAT_ID }}
       MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}

@@ -1363,6 +1363,11 @@ shell, no interpolation — so a `$(...)`/backtick in a note cannot execute.
   (`git cherry` non-zero) → log + **skip green** — never a fabricated all-history
   range, never a broken deploy.
 
+**The public release post (#4680)** reuses this range (`releasedPrNumbers`) for its
+own channel: `deploy-prod.yml` job `public-post` → `release-public-post.yml` →
+`tools/public-notes/release-post.mjs`. Commands, kill switch and re-posting:
+[`tools/public-notes/README.md`](../public-notes/README.md).
+
 ## IdP prod-parity obligation — MFA login policy (011 EARS-8)
 
 **Not a code change and not part of `deploy:prod`.** The admin tier's mandatory

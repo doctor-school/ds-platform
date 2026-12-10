@@ -13,6 +13,7 @@ import {
   TEXT_LIMIT,
   assertAllowedChat,
   escapeHtml,
+  forwardSent,
   planSend,
   sendPlan,
   sentPhotoCount,
@@ -253,4 +254,70 @@ test("sentPhotoCount counts the photos among the ids that reached the chat", () 
   assert.equal(sentPhotoCount(plan, 11), 10);
   assert.equal(sentPhotoCount(plan, 14), 13);
   assert.equal(sentPhotoCount(planSend({ text: "t" }), 1), 0);
+});
+
+test("forwardSent forwards the ids in order between allowed chats only", async () => {
+  const telegram = new FakeTelegram();
+  const ids = await forwardSent(telegram, {
+    fromChatId: "-1002",
+    toChatId: "-1001",
+    messageIds: [12, 10, 11],
+    config,
+    sleep: noSleep,
+  });
+  assert.equal(ids.length, 3);
+  assert.deepEqual(telegram.calls, [
+    {
+      method: "forwardMessages",
+      params: {
+        chat_id: "-1001",
+        from_chat_id: "-1002",
+        message_ids: [10, 11, 12],
+      },
+    },
+  ]);
+  for (const [from, to] of [
+    ["-1003", "-1001"],
+    ["-1002", "-1003"],
+  ]) {
+    await assert.rejects(
+      forwardSent(telegram, {
+        fromChatId: from,
+        toChatId: to,
+        messageIds: [1],
+        config,
+      }),
+      /refused/,
+    );
+  }
+  assert.equal(telegram.calls.length, 1);
+});
+
+test("forwardSent retries an outright refusal (429) only", async () => {
+  const telegram = new FakeTelegram();
+  telegram.failures.push(
+    new TelegramError("forwardMessages", 429, "Too Many Requests", 1),
+  );
+  const ids = await forwardSent(telegram, {
+    fromChatId: "-1002",
+    toChatId: "-1001",
+    messageIds: [5],
+    config,
+    sleep: noSleep,
+  });
+  assert.equal(ids.length, 1);
+  telegram.failAt.set(
+    "forwardMessages",
+    new TelegramError("forwardMessages", 500, "boom"),
+  );
+  await assert.rejects(
+    forwardSent(telegram, {
+      fromChatId: "-1002",
+      toChatId: "-1001",
+      messageIds: [5],
+      config,
+      sleep: noSleep,
+    }),
+    (err) => err instanceof SendError && err.sent.length === 0,
+  );
 });

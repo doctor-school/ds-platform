@@ -27,7 +27,7 @@
  * raw-interactive tag list.
  *
  * ── What it checks ──────────────────────────────────────────────────────────
- * In DS-consuming app UI source (`apps/portal|promo|admin|academy-demo|doctor` —
+ * In DS-consuming app UI source (`apps/portal|promo|admin|doctor` —
  * `app/`, `components/`, `src/`; real UI .tsx only, tests / e2e / stories
  * excluded):
  *
@@ -141,7 +141,6 @@ const APP_GLOBS = [
   "apps/admin/app/**/*.tsx",
   "apps/admin/components/**/*.tsx",
   "apps/admin/src/**/*.tsx",
-  "apps/academy-demo/app/**/*.tsx",
   // #1874 — `apps/doctor` is a full product storefront (four routes plus the
   // shared live room since #1722 slice 3), not a scaffold: a hand-assembled
   // interactive element there is the same defect it is on the academy. It was

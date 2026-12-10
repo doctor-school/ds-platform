@@ -5,7 +5,6 @@
 "@ds/db": patch
 "@ds/doctor": patch
 "@ds/portal": patch
-"@ds/academy-demo": patch
 "@ds/showcase": patch
 ---
 

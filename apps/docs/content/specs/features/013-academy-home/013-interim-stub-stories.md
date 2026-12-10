@@ -1,8 +1,8 @@
 ---
 title: "INTERIM stub stories — not product scope"
-description: "The six stories of the temporary static Academy home stub live at / since release-2026.08.16-2. They describe the stub only and are not the product contract of Feature 013 — that contract is 013-product.md (US-1…US-12)."
+description: "The six stories of the temporary static Academy home stub that served / from release-2026.08.16-2 until the 029 Academy home replaced it. They describe the stub only and are not the product contract of Feature 013 — that contract is 013-product.md (US-1…US-12)."
 slug: 013-academy-home-interim-stub-stories
-status: Shipped
+status: Superseded
 surface: user-facing
 lang: en
 ---
@@ -10,28 +10,26 @@ lang: en
 > **EN (this)** · **RU:** [013-interim-stub-stories-ru.md](./013-interim-stub-stories-ru.md)
 
 > **INTERIM STATIC STUB — NOT the Feature 013 product contract.** The stories
-> below describe the temporary static home page live at `/` since
+> below describe the temporary static home page that served `/` from
 > release-2026.08.16-2 (Issues
 > [#1311](https://github.com/doctor-school/ds-platform/issues/1311) /
-> [#1312](https://github.com/doctor-school/ds-platform/issues/1312)). The
+> [#1312](https://github.com/doctor-school/ds-platform/issues/1312)) until the
+> 029 Academy home replaced it at `/`
+> ([#4243](https://github.com/doctor-school/ds-platform/issues/4243), PR
+> [#4321](https://github.com/doctor-school/ds-platform/pull/4321)); the stub and
+> its dev-only review twin are dismantled under
+> [#1323](https://github.com/doctor-school/ds-platform/issues/1323). The
 > canonical PRD of Feature 013 is [`013-product.md`](./013-product.md), US-1…US-12
-> — a different, non-overlapping set of stories. This file exists solely so the
-> INTERIM triplet keeps valid `realizes:` traceability without pointing at PRD
-> stories it does not implement. Superseded by
-> [#1324](https://github.com/doctor-school/ds-platform/issues/1324); the stub and
-> this file are dismantled by
-> [#1323](https://github.com/doctor-school/ds-platform/issues/1323).
+> — a different, non-overlapping set of stories.
 >
-> **Status as of 2026-08-17:** the INTERIM triplet text has been **replaced** by the
-> full-home triplet under
+> The INTERIM triplet text was replaced by the full-home triplet under
 > [#1324](https://github.com/doctor-school/ds-platform/issues/1324), so
 > `013-requirements-en.md` / `-ru.md`, `013-design.md` and `013-scenarios.feature`
-> now describe the full Academy home. The stub's own EARS text remains available in
-> git history (spec PR
-> [#1315](https://github.com/doctor-school/ds-platform/pull/1315), delivery PR
-> [#1318](https://github.com/doctor-school/ds-platform/pull/1318)) — the stub still
-> runs in production until #1323 dismantles it, and these stories stay its
-> product-side record.
+> describe the full Academy home. The stub's own EARS text lives in git history
+> (spec PR [#1315](https://github.com/doctor-school/ds-platform/pull/1315),
+> delivery PR [#1318](https://github.com/doctor-school/ds-platform/pull/1318));
+> these stories are the stub's product-side record and describe no running
+> surface.
 
 ## Stub stories
 

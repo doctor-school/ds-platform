@@ -72,7 +72,7 @@ apps/login/    # NEW — login.doctor.school      · the sign-in host of both st
 - **`apps/promo` folds into `apps/doctor`.** The marketing landing becomes route segments of the doctor storefront (statically generated per route), so one host owns one information architecture and the doctor never crosses an application boundary between «read about the school» and «start the module». `apps/promo` is retired once its routes are served by `apps/doctor`; that retirement is a tracked deliverable of stage 3, not a silent deletion.
 - **`apps/login` is a new, thin Next.js 15 application** on the sign-in host both storefront OIDC clients name as their login UI (§4). It mounts the same `@ds/auth-flow` sign-in, registration, verification and reset routes the storefronts mount, rendered with the originating storefront's host-config. It holds only the shared browser session; it has no product pages and no user content.
 - **`apps/admin` and `apps/cms` are unchanged.** Their audiences, security perimeters and deploy cadence are unaffected by the storefront split.
-- `apps/docs`, `apps/showcase` and `apps/academy-demo` are internal surfaces, out of scope here.
+- `apps/docs` and `apps/showcase` are internal surfaces, out of scope here.
 
 ### 3. One application per storefront (the chosen shape)
 

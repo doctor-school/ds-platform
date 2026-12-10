@@ -76,6 +76,8 @@ ds-platform/
 │   ├── api/                     # NestJS (ADR-0002)
 │   │   └── drizzle/             # drizzle-kit generated SQL diffs (ADR-0003 §4)
 │   ├── doctor/                  # SSG/ISR + SSR doctor.school (ADR-0004 §2)
+│   ├── login/                   # SSR login.doctor.school — хост входа обеих витрин (ADR-0015 §4)
+│   ├── promo/                   # marketing (ADR-0004)
 │   ├── portal/                  # SSR academy.doctor.school (ADR-0004 §2)
 │   ├── admin/                   # Refine admin.doctor.school (ADR-0004 §2)
 │   ├── cms/                     # Payload v3 cms.doctor.school — marketing-content (ADR-0004 §7)
@@ -96,7 +98,6 @@ ds-platform/
 │   │       │   └── features/NNN-<slug>/   # SDD 3-file (ADR-0006 §4)
 │   │       └── user-guides/     # Diátaxis (ADR-0006 §10)
 │   ├── mobile/                  # Expo/RN (ADR-0005)
-│   ├── academy-demo/            # dev-only Academy review surface (ADR-0013)
 │   └── showcase/                # dev-only design-system showcase (ADR-0013)
 ├── packages/
 │   ├── schemas/                 # Zod API SSOT (ADR-0002 §3-5, ADR-0006 §1)

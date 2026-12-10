@@ -25,9 +25,9 @@ describe("port-pair portSetSequence()", () => {
     expect(sets).toHaveLength(10);
   });
 
-  it("never claims 3002/3003 — the fixed showcase / academy-demo dev ports", () => {
+  it("never claims 3002/3003 — the fixed showcase port and the reserved 3003", () => {
     // The doctor offset is +4 for exactly this reason; a contiguous triple would
-    // collide with those two apps in the default set.
+    // collide with them in the default set.
     expect(portSetSequence()[0]).not.toContain(3002);
     expect(portSetSequence()[0]).not.toContain(3003);
   });

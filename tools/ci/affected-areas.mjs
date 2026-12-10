@@ -64,10 +64,6 @@ export const HEAVY_JOBS = {
       /^apps\/docs\/content\/specs\/features\/002-api-postgres-readiness\/002-scenarios\.feature$/,
     ],
   },
-  "playwright-academy-demo": {
-    packages: ["@ds/academy-demo"],
-    extraInputs: [],
-  },
   "playwright-axe": { packages: ["@ds/showcase"], extraInputs: [] },
   "playwright-axe-doctor": {
     packages: ["@ds/doctor"],

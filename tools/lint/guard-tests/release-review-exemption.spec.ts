@@ -8,25 +8,25 @@ const release = {
   headRefName: "changeset-release/main",
   author: { is_bot: true, login: "app/github-actions" },
 };
-const manifest = { name: "@ds/academy-demo", version: "0.1.8", private: true };
+const manifest = { name: "@ds/showcase", version: "0.1.8", private: true };
 const files = [
   {
     baseContent: JSON.stringify(manifest),
     headContent: JSON.stringify({ ...manifest, version: "0.1.9" }),
-    filename: "apps/academy-demo/package.json",
+    filename: "apps/showcase/package.json",
     status: "modified",
     additions: 1,
     deletions: 1,
     patch:
-      '@@ -1,4 +1,4 @@\n {\n   "name": "@ds/academy-demo",\n-  "version": "0.1.8",\n+  "version": "0.1.9",\n   "private": true,',
+      '@@ -1,4 +1,4 @@\n {\n   "name": "@ds/showcase",\n-  "version": "0.1.8",\n+  "version": "0.1.9",\n   "private": true,',
   },
   {
-    filename: "apps/academy-demo/CHANGELOG.md",
+    filename: "apps/showcase/CHANGELOG.md",
     status: "modified",
     additions: 2,
     deletions: 0,
     patch:
-      "@@ -1,2 +1,4 @@\n # @ds/academy-demo\n+## 0.1.9\n+### Patch Changes",
+      "@@ -1,2 +1,4 @@\n # @ds/showcase\n+## 0.1.9\n+### Patch Changes",
   },
   {
     filename: ".changeset/wise-moons-repeat.md",
@@ -80,7 +80,7 @@ describe("EARS-1920: B6 Version Packages verified exemption", () => {
       importers: {
         ".": {
           dependencies: {
-            "@ds/academy-demo": { specifier: "^0.1.8", version: "0.1.8" },
+            "@ds/showcase": { specifier: "^0.1.8", version: "0.1.8" },
             react: { specifier: "19", version: "19.0.0" },
           },
         },
@@ -88,7 +88,7 @@ describe("EARS-1920: B6 Version Packages verified exemption", () => {
       settings: { autoInstallPeers: true },
     };
     const next = structuredClone(lock);
-    next.importers["."].dependencies["@ds/academy-demo"] = {
+    next.importers["."].dependencies["@ds/showcase"] = {
       specifier: "^0.1.9",
       version: "0.1.9",
     };

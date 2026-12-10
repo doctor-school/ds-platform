@@ -143,6 +143,45 @@ function log(msg) {
 }
 
 /**
+ * The merged PR numbers a `prevSha..newSha` release ships, in range order — the
+ * ONE released-PR set of the Mattermost digest (`composeDigest`) and the public
+ * release post (`tools/public-notes/release-post.mjs`, #4680). Null when
+ * `git cherry` fails (the caller green-skips).
+ *
+ * `git cherry` reports no MERGE commit (a merge has no patch-id); harmless here
+ * because `main` is squash-only (the linear-history ruleset), so every release
+ * commit is a single-parent squash.
+ * The range, BY PATCH ID (#2241). `git cherry -v <prev> <new>` marks with `-`
+ * every commit of the range that already has a patch-equivalent upstream in
+ * `<prev>` — exactly the commits a `pnpm deploy:prod --ref <sha>` hotfix already
+ * shipped and that main merely replays as cherry-picks. Announcing those again
+ * is what made the 2026-09-16 post repeat nine already-live notes. Only the `+`
+ * subjects are genuinely new in this release. A non-zero exit means prevSha is
+ * not in the local history (a bad/expired anchor) — warn and skip (green).
+ *
+ * @param {{ prevSha: string, newSha: string, cwd?: string, runCherry?: Function }} args
+ * @returns {number[]|null}
+ */
+export function releasedPrNumbers({
+  prevSha,
+  newSha,
+  cwd = process.cwd(),
+  runCherry = (prev, next) =>
+    spawnSync("git", ["cherry", "-v", prev, next], { encoding: "utf8", cwd }),
+}) {
+  const cherryRes = runCherry(prevSha, newSha);
+  if (cherryRes.status !== 0) {
+    log(
+      `⚠ \`git cherry -v ${prevSha.slice(0, SHORT)} ${newSha.slice(0, SHORT)}\` failed ` +
+        `(anchor not in local history?) — skipping (green): ${(cherryRes.stderr || "").trim()}`,
+    );
+    return null;
+  }
+  const { unmatched } = parseCherryVerbose(cherryRes.stdout || "");
+  return extractPrNumbers(unmatched.map((e) => e.subject));
+}
+
+/**
  * Compose the aggregated release-notes digest text for a `prevSha..newSha` range —
  * the ONE source of truth reused by both the Mattermost post (this script's
  * `main`) and the GitHub Deployment record (`deployment-record.mjs`, #942/#847):
@@ -188,26 +227,8 @@ export async function composeDigest({
     );
   }
 
-  // `git cherry` reports no MERGE commit (a merge has no patch-id); harmless here
-  // because `main` is squash-only (the linear-history ruleset), so every release
-  // commit is a single-parent squash.
-  // The range, BY PATCH ID (#2241). `git cherry -v <prev> <new>` marks with `-`
-  // every commit of the range that already has a patch-equivalent upstream in
-  // `<prev>` — exactly the commits a `pnpm deploy:prod --ref <sha>` hotfix already
-  // shipped and that main merely replays as cherry-picks. Announcing those again
-  // is what made the 2026-09-16 post repeat nine already-live notes. Only the `+`
-  // subjects are genuinely new in this release. A non-zero exit means prevSha is
-  // not in the local history (a bad/expired anchor) — warn and skip (green).
-  const cherryRes = runCherry(prevSha, newSha);
-  if (cherryRes.status !== 0) {
-    log(
-      `⚠ \`git cherry -v ${prevSha.slice(0, SHORT)} ${newSha.slice(0, SHORT)}\` failed ` +
-        `(anchor not in local history?) — skipping (green): ${(cherryRes.stderr || "").trim()}`,
-    );
-    return null;
-  }
-  const { unmatched } = parseCherryVerbose(cherryRes.stdout || "");
-  const prNums = extractPrNumbers(unmatched.map((e) => e.subject));
+  const prNums = releasedPrNumbers({ prevSha, newSha, runCherry });
+  if (prNums === null) return null;
 
   // Fetch each PR; keep every PR whose author wrote a REAL `## Product note (RU)`.
   // The NOTE is the gate here, not the kind label (#2241): a `refactor`/`tooling`

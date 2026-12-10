@@ -38,6 +38,7 @@ const read = (name) => readFileSync(path.join(WORKFLOWS, name), "utf8");
 const raw = read("deploy-prod.yml");
 const wf = parse(raw);
 const digest = parse(read("release-digest.yml"));
+const publicPost = parse(read("release-public-post.yml"));
 
 const environmentOf = (job) =>
   typeof job.environment === "string" ? job.environment : job.environment?.name;
@@ -458,6 +459,97 @@ describe("deploy-prod.yml", () => {
     for (const [scope, level] of Object.entries(digest.permissions)) {
       assert.equal(job.permissions[scope], level, scope);
     }
+  });
+});
+
+describe("4680: deploy-prod.yml — the public release post", () => {
+  it("calls release-public-post.yml only after a newly recorded release whose bake passed, the four secrets passed", () => {
+    const job = wf.jobs["public-post"];
+    assert.equal(job.uses, "./.github/workflows/release-public-post.yml");
+    assert.deepEqual(job.needs, ["deploy", "bake"]);
+    assert.equal(
+      job.if,
+      "inputs.mode == 'release' && needs.deploy.result == 'success' && needs.deploy.outputs.recorded == 'new' && needs.bake.result == 'success' && needs.bake.outputs.verdict == 'green'",
+    );
+    // GitHub refuses continue-on-error on a job that calls a workflow.
+    assert.equal("continue-on-error" in job, false);
+    assert.deepEqual(job.with, { sha: "${{ inputs.sha }}" });
+    assert.deepEqual(job.secrets, {
+      TEAM_BOT_TOKEN: "${{ secrets.TEAM_BOT_TOKEN }}",
+      PUBLIC_CHANNEL_ID: "${{ secrets.PUBLIC_CHANNEL_ID }}",
+      TEAM_CHAT_ID: "${{ secrets.TEAM_CHAT_ID }}",
+      MATTERMOST_WEBHOOK_URL: "${{ secrets.MATTERMOST_WEBHOOK_URL }}",
+    });
+    for (const [scope, level] of Object.entries(publicPost.permissions)) {
+      assert.equal(job.permissions[scope], level, scope);
+    }
+    assert.ok(Object.values(job.permissions).every((l) => l === "read"));
+  });
+});
+
+describe("4680: release-public-post.yml", () => {
+  const job = publicPost.jobs.post;
+  const post = job.steps.find((s) => s.name === "Compose and post");
+
+  it("triggers on workflow_call (sha + the bot secrets), deployment_status and workflow_dispatch (sha, prs, dry_run)", () => {
+    assert.deepEqual(Object.keys(publicPost.on).sort(), [
+      "deployment_status",
+      "workflow_call",
+      "workflow_dispatch",
+    ]);
+    const call = publicPost.on.workflow_call;
+    assert.equal(call.inputs.sha.required, true);
+    assert.deepEqual(Object.keys(call.secrets).sort(), [
+      "MATTERMOST_WEBHOOK_URL",
+      "PUBLIC_CHANNEL_ID",
+      "TEAM_BOT_TOKEN",
+      "TEAM_CHAT_ID",
+    ]);
+    assert.deepEqual(
+      Object.keys(publicPost.on.workflow_dispatch.inputs).sort(),
+      ["dry_run", "prs", "sha"],
+    );
+  });
+
+  it("keeps the release-digest guard and reads only", () => {
+    assert.match(job.if, /inputs\.sha != ''/);
+    assert.match(job.if, /deployment_status\.state == 'success'/);
+    assert.match(job.if, /deployment\.environment == 'production'/);
+    assert.deepEqual(publicPost.permissions, {
+      contents: "read",
+      deployments: "read",
+      "pull-requests": "read",
+    });
+  });
+
+  it("waits 30 minutes on the break-glass path only, then hands the Deployment id to the script", () => {
+    const wait = job.steps.find((s) => /sleep 1800/.test(s.run ?? ""));
+    assert.equal(wait.if, "github.event_name == 'deployment_status'");
+    assert.ok(job["timeout-minutes"] > 30);
+    assert.match(post.run, /--deployment-id "\$DEPLOYMENT_ID"/);
+  });
+
+  it("every step keeps itself green and no expression reaches a run: shell", () => {
+    for (const step of job.steps) {
+      if (step.run || step.uses)
+        assert.equal(step["continue-on-error"], true, step.name ?? step.uses);
+      assert.equal(/\$\{\{/.test(step.run ?? ""), false, step.name);
+    }
+  });
+
+  it("the kill switch is the repository variable and every secret comes in through env:", () => {
+    assert.equal(
+      post.env.PUBLIC_POSTS_ENABLED,
+      "${{ vars.PUBLIC_POSTS_ENABLED }}",
+    );
+    for (const key of [
+      "TEAM_BOT_TOKEN",
+      "PUBLIC_CHANNEL_ID",
+      "TEAM_CHAT_ID",
+      "MATTERMOST_WEBHOOK_URL",
+    ])
+      assert.equal(post.env[key], `\${{ secrets.${key} }}`, key);
+    assert.match(post.run, /node tools\/public-notes\/release-post\.mjs/);
   });
 });
 

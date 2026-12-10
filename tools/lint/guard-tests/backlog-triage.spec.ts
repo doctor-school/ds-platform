@@ -138,15 +138,19 @@ describe("backlog-triage classify()", () => {
   });
 
   it("an unknown-state dep is treated conservatively as non-blocking", () => {
-    const deps: DepRef[] = [
-      { source: "prose", number: 999, state: "unknown" },
-    ];
+    const deps: DepRef[] = [{ source: "prose", number: 999, state: "unknown" }];
     expect(classify(issue(1), deps).readiness).toBe("takeable");
   });
 
   it("an EARS prose-ref resolved to a CLOSED sibling → takeable + resolution note (#622/#551 shape)", () => {
     const deps: DepRef[] = [
-      { source: "prose", ears: 1, number: 550, state: "closed", title: "EARS-1" },
+      {
+        source: "prose",
+        ears: 1,
+        number: 550,
+        state: "closed",
+        title: "EARS-1",
+      },
     ];
     const t = classify(issue(551, ["feature:004-event-page-listing"]), deps);
     expect(t.readiness).toBe("takeable");
@@ -296,8 +300,7 @@ describe("backlog-triage parseProseBlockers()", () => {
   // —` tail must never be swallowed into the Blocked-by clause and parsed as a
   // bogus subsystem name (#896/#897/#898/#902/#904/#905 falsely reported blocked).
   it("inline '**Blocked by:** — · **Blocks:** —' (em-dash) yields NO blocker (#919 shape)", () => {
-    const body =
-      "## Dependencies\n\n**Blocked by:** — · **Blocks:** —\n";
+    const body = "## Dependencies\n\n**Blocked by:** — · **Blocks:** —\n";
     expect(parseProseBlockers(body)).toEqual([]);
   });
 
@@ -336,7 +339,8 @@ describe("backlog-triage parseProseBlockers()", () => {
   // emphasis, so a blocker clause whose prose contains the bare word "blocks"
   // is NOT truncated and its #ref survives.
   it("a blocker clause containing the bare word 'blocks' is not truncated (#919 split-boundary NIT)", () => {
-    const body = "## Dependencies\n\n**Blocked by:** the content-blocks refactor #873.\n";
+    const body =
+      "## Dependencies\n\n**Blocked by:** the content-blocks refactor #873.\n";
     const b = parseProseBlockers(body);
     expect(b).toHaveLength(1);
     expect(b[0]!.issues).toEqual([873]);
@@ -405,14 +409,16 @@ describe("backlog-triage parseProseBlockers()", () => {
   });
 
   it("a dash-prefixed clause naming a REAL issue ref still parses that ref (#1264 negative lock)", () => {
-    const body = "## Dependencies\n\n**Blocked by:** — #1173 (prod DNS cutover)\n";
+    const body =
+      "## Dependencies\n\n**Blocked by:** — #1173 (prod DNS cutover)\n";
     const b = parseProseBlockers(body);
     expect(b).toHaveLength(1);
     expect(b[0]!.issues).toEqual([1173]);
   });
 
   it("'none' as a PREFIX of a real word never reads as the empty marker (#1264 word-boundary lock)", () => {
-    const body = "## Dependencies\n\n**Blocked by:** nonexistent-user cleanup job\n";
+    const body =
+      "## Dependencies\n\n**Blocked by:** nonexistent-user cleanup job\n";
     const b = parseProseBlockers(body);
     expect(b).toHaveLength(1);
     expect(b[0]!.subsystem).toBe("nonexistent-user cleanup job");
@@ -421,9 +427,21 @@ describe("backlog-triage parseProseBlockers()", () => {
 
 describe("backlog-triage findSiblingByEars()", () => {
   const sibs: SiblingIssue[] = [
-    { number: 550, title: "[004] EARS-1: public event-page SSR read endpoint", state: "closed" },
-    { number: 551, title: "[004] EARS-2: event-page content set", state: "open" },
-    { number: 558, title: "[004] EARS-12: cross-surface live-state consistency", state: "open" },
+    {
+      number: 550,
+      title: "[004] EARS-1: public event-page SSR read endpoint",
+      state: "closed",
+    },
+    {
+      number: 551,
+      title: "[004] EARS-2: event-page content set",
+      state: "open",
+    },
+    {
+      number: 558,
+      title: "[004] EARS-12: cross-surface live-state consistency",
+      state: "open",
+    },
   ];
 
   it("matches the sibling carrying EARS-N in its title", () => {
@@ -455,9 +473,9 @@ describe("backlog-triage subsystemName()", () => {
 
 describe("backlog-triage mentionsIssue()", () => {
   it("matches the canonical #N ref", () => {
-    expect(mentionsIssue("Blocked by #729 — prod release lands first.", 729)).toBe(
-      true,
-    );
+    expect(
+      mentionsIssue("Blocked by #729 — prod release lands first.", 729),
+    ).toBe(true);
   });
 
   it("is digit-bounded — #729 never matches #7290, #72 never matches inside #729", () => {
@@ -469,10 +487,12 @@ describe("backlog-triage mentionsIssue()", () => {
     expect(
       mentionsIssue("https://github.com/o/r/issues/729 explains why", 729),
     ).toBe(true);
-    expect(mentionsIssue("landed via https://github.com/o/r/pull/729", 729)).toBe(
-      true,
+    expect(
+      mentionsIssue("landed via https://github.com/o/r/pull/729", 729),
+    ).toBe(true);
+    expect(mentionsIssue("https://github.com/o/r/issues/7290", 729)).toBe(
+      false,
     );
-    expect(mentionsIssue("https://github.com/o/r/issues/7290", 729)).toBe(false);
   });
 
   it("finds a mention anywhere in a multi-line body+comments text", () => {
@@ -490,9 +510,9 @@ describe("backlog-triage evaluateRationale()", () => {
   });
 
   it("present when the BLOCKER side mentions the blocked issue", () => {
-    expect(evaluateRationale(651, 729, "no refs", "unblocks #651 on close")).toBe(
-      "present",
-    );
+    expect(
+      evaluateRationale(651, 729, "no refs", "unblocks #651 on close"),
+    ).toBe("present");
   });
 
   it("absent when both texts were fetched and neither mentions the other (the #729 orphan shape)", () => {
@@ -552,9 +572,16 @@ describe("backlog-triage classify() — provenance-orphan marker (#853)", () => 
 
   it("an unknown/unevaluated rationale never flags — missing data is not an orphan verdict", () => {
     const unknownDep: DepRef[] = [
-      { source: "native-blocked-by", number: 729, state: "open", rationale: "unknown" },
+      {
+        source: "native-blocked-by",
+        number: 729,
+        state: "open",
+        rationale: "unknown",
+      },
     ];
-    expect(classify(issue(651), unknownDep).reasons[0]!.text).not.toContain("⚠");
+    expect(classify(issue(651), unknownDep).reasons[0]!.text).not.toContain(
+      "⚠",
+    );
     const unsetDep: DepRef[] = [
       { source: "native-blocked-by", number: 729, state: "open" },
     ];
@@ -570,7 +597,9 @@ describe("backlog-triage mega-blocker rollup (#853 — the pre-unwiring #729 fix
    * genuine, documented dependency on #729 (rationale present). The check must
    * flag every fake edge and roll the node up with a per-edge verdict.
    */
-  const FAKE_BLOCKED = [651, 676, 699, 700, 706, 746, 778, 780, 785, 787, 800, 811];
+  const FAKE_BLOCKED = [
+    651, 676, 699, 700, 706, 746, 778, 780, 785, 787, 800, 811,
+  ];
 
   const megaFixture = (): Triage[] => {
     const triaged = FAKE_BLOCKED.map((n) =>
@@ -605,15 +634,20 @@ describe("backlog-triage mega-blocker rollup (#853 — the pre-unwiring #729 fix
     expect(mega[0]!.edges).toHaveLength(13);
     const absent = mega[0]!.edges.filter((e) => e.rationale === "absent");
     expect(absent.map((e) => e.blocked)).toEqual(FAKE_BLOCKED);
-    expect(
-      mega[0]!.edges.find((e) => e.blocked === 900)!.rationale,
-    ).toBe("present");
+    expect(mega[0]!.edges.find((e) => e.blocked === 900)!.rationale).toBe(
+      "present",
+    );
   });
 
   it("a node blocking fewer than 5 open issues gets no rollup", () => {
     const triaged = [651, 676, 699, 700].map((n) =>
       classify(issue(n), [
-        { source: "native-blocked-by", number: 729, state: "open", rationale: "absent" },
+        {
+          source: "native-blocked-by",
+          number: 729,
+          state: "open",
+          rationale: "absent",
+        },
       ]),
     );
     expect(findMegaBlockers(triaged)).toEqual([]);
@@ -635,19 +669,25 @@ describe("backlog-triage mega-blocker rollup (#853 — the pre-unwiring #729 fix
     for (const n of FAKE_BLOCKED) {
       const line = report
         .split("\n")
-        .find((l, i, all) => all[i - 1]?.includes(`- #${n} `) && l.includes("#729"));
+        .find(
+          (l, i, all) => all[i - 1]?.includes(`- #${n} `) && l.includes("#729"),
+        );
       expect(line, `blocked line for #${n}`).toBeDefined();
       expect(line).toContain("⚠ no recorded rationale");
     }
     // … (2) the documented edge prints unchanged …
     const legit = report
       .split("\n")
-      .find((l, i, all) => all[i - 1]?.includes("- #900 ") && l.includes("#729"));
+      .find(
+        (l, i, all) => all[i - 1]?.includes("- #900 ") && l.includes("#729"),
+      );
     expect(legit).toBeDefined();
     expect(legit).not.toContain("⚠");
     // … (3) and the mega-blocker section rolls up the node with verdicts.
     expect(report).toContain("## Mega-blockers");
-    expect(report).toContain("- #729 blocks 13 open issue(s) — 12 edge(s) with NO recorded rationale");
+    expect(report).toContain(
+      "- #729 blocks 13 open issue(s) — 12 edge(s) with NO recorded rationale",
+    );
     for (const n of FAKE_BLOCKED) {
       expect(report).toContain(`↳ #${n} rationale: ABSENT ⚠`);
     }
@@ -657,7 +697,12 @@ describe("backlog-triage mega-blocker rollup (#853 — the pre-unwiring #729 fix
   it("formatReport: no mega-blocker section when no node crosses the threshold", () => {
     const report = formatReport([
       classify(issue(651), [
-        { source: "native-blocked-by", number: 729, state: "open", rationale: "absent" },
+        {
+          source: "native-blocked-by",
+          number: 729,
+          state: "open",
+          rationale: "absent",
+        },
       ]),
     ]);
     expect(report).not.toContain("## Mega-blockers");
@@ -716,7 +761,9 @@ describe("backlog-triage detectClaim() (#811)", () => {
     expect(detectClaim({ nowMs: NOW })).toBeNull();
     expect(
       detectClaim({
-        comments: [comment("Result: shipped in #700. Board set to Done.", HOUR)],
+        comments: [
+          comment("Result: shipped in #700. Board set to Done.", HOUR),
+        ],
         nowMs: NOW,
       }),
     ).toBeNull();
@@ -749,20 +796,28 @@ describe("backlog-triage claim-comment shape detection (#811)", () => {
   it("start/claim openers match on the first non-empty line", () => {
     expect(isStartClaimComment("claim: session abc — taking #811")).toBe(true);
     expect(isStartClaimComment("**Claim:** worktree created.")).toBe(true);
-    expect(isStartClaimComment("Starting work — plan: extend classify().")).toBe(true);
-    expect(isStartClaimComment("\n\nTaking this one for the wave-2 batch.")).toBe(true);
+    expect(
+      isStartClaimComment("Starting work — plan: extend classify()."),
+    ).toBe(true);
+    expect(
+      isStartClaimComment("\n\nTaking this one for the wave-2 batch."),
+    ).toBe(true);
     expect(isStartClaimComment("In progress — see worktree 811.")).toBe(true);
   });
 
   it("a mid-comment 'starting' or a result comment never claims", () => {
-    expect(isStartClaimComment("Result: done. Next session starting point: L45.")).toBe(false);
+    expect(
+      isStartClaimComment("Result: done. Next session starting point: L45."),
+    ).toBe(false);
     expect(isStartClaimComment("Blocked by #729 — parked.")).toBe(false);
     expect(isStartClaimComment("")).toBe(false);
   });
 
   it("the four-field stop-state shape is detected by its canonical opener", () => {
     expect(
-      isStopStateComment("**Where I stopped:** last commit abc123.\n**What remains:** tests."),
+      isStopStateComment(
+        "**Where I stopped:** last commit abc123.\n**What remains:** tests.",
+      ),
     ).toBe(true);
     expect(isStopStateComment("where I stopped: mid-review")).toBe(true);
     expect(isStopStateComment("claim: taking this")).toBe(false);
@@ -776,21 +831,41 @@ describe("backlog-triage claim-comment shape detection (#811)", () => {
         "Stop-state: claim released, 2026-09-03 — owner: «оставь её в бэклоге».",
       ),
     ).toBe(true);
-    expect(isStopStateComment("stop-state (session 8a9c93a3, 2026-09-07):\n- PR #2022 merged")).toBe(
+    expect(
+      isStopStateComment(
+        "stop-state (session 8a9c93a3, 2026-09-07):\n- PR #2022 merged",
+      ),
+    ).toBe(true);
+    expect(isStopStateComment("Stop state — parked until #729 lands.")).toBe(
       true,
     );
-    expect(isStopStateComment("Stop state — parked until #729 lands.")).toBe(true);
     expect(isStopStateComment("**Stop-state:** worktree removed.")).toBe(true);
-    expect(isStopStateComment("Claim released — owner reprioritised.")).toBe(true);
+    expect(isStopStateComment("Claim released — owner reprioritised.")).toBe(
+      true,
+    );
     expect(isStopStateComment("**Claim released:** see above.")).toBe(true);
   });
 
   it("#3408: a release opener is never a start-claim, and a mere mention never releases", () => {
-    expect(isStartClaimComment("Claim released — owner reprioritised.")).toBe(false);
-    expect(isStartClaimComment("Stop-state: claim released, 2026-09-03.")).toBe(false);
-    expect(isStopStateComment("claim: taking this; the old stop-state is stale")).toBe(false);
-    expect(isStopStateComment("Result: shipped. The claim released earlier is moot.")).toBe(false);
-    expect(isStopStateComment("Recon-only stop-state (NOT a claim — stays takeable).")).toBe(false);
+    expect(isStartClaimComment("Claim released — owner reprioritised.")).toBe(
+      false,
+    );
+    expect(isStartClaimComment("Stop-state: claim released, 2026-09-03.")).toBe(
+      false,
+    );
+    expect(
+      isStopStateComment("claim: taking this; the old stop-state is stale"),
+    ).toBe(false);
+    expect(
+      isStopStateComment(
+        "Result: shipped. The claim released earlier is moot.",
+      ),
+    ).toBe(false);
+    expect(
+      isStopStateComment(
+        "Recon-only stop-state (NOT a claim — stays takeable).",
+      ),
+    ).toBe(false);
     expect(isStopStateComment("stopped working on it")).toBe(false);
   });
 
@@ -799,7 +874,10 @@ describe("backlog-triage claim-comment shape detection (#811)", () => {
       detectClaim({
         comments: [
           comment("claim: slice A — dispatching the implementer", 55 * DAY),
-          comment("Stop-state: claim released, 2026-09-03 — owner deprioritised.", 55 * DAY - HOUR),
+          comment(
+            "Stop-state: claim released, 2026-09-03 — owner deprioritised.",
+            55 * DAY - HOUR,
+          ),
         ],
         nowMs: NOW,
       }),
@@ -808,7 +886,10 @@ describe("backlog-triage claim-comment shape detection (#811)", () => {
       detectClaim({
         comments: [
           comment("Taking this — plan-spec session.", 51 * DAY),
-          comment("stop-state (session 8a9c93a3, 2026-09-07):", 51 * DAY - HOUR),
+          comment(
+            "stop-state (session 8a9c93a3, 2026-09-07):",
+            51 * DAY - HOUR,
+          ),
         ],
         nowMs: NOW,
       }),
@@ -828,7 +909,9 @@ describe("backlog-triage missingFields() — Field hygiene (#1137)", () => {
 
   it("a fully-fielded Issue is compliant; a non-epic without a milestone is flagged", () => {
     expect(missingFields(base)).toEqual([]);
-    expect(missingFields({ ...base, hasMilestone: false })).toEqual(["milestone"]);
+    expect(missingFields({ ...base, hasMilestone: false })).toEqual([
+      "milestone",
+    ]);
   });
 
   it("#3408: an epic (`epic:` title) carries no milestone and is not flagged for one (#1240, #2522)", () => {
@@ -842,11 +925,22 @@ describe("backlog-triage missingFields() — Field hygiene (#1137)", () => {
       }),
     ).toEqual([]);
     expect(
-      missingFields({ ...base, title: "Epic: Academy roadmap", labels: ["feature", "source:owner"], hasMilestone: false }),
+      missingFields({
+        ...base,
+        title: "Epic: Academy roadmap",
+        labels: ["feature", "source:owner"],
+        hasMilestone: false,
+      }),
     ).toEqual([]);
     // The exemption is the milestone only — the other required fields still apply.
     expect(
-      missingFields({ ...base, title: "epic: x", labels: ["feature"], hasMilestone: false, hasAssignee: false }),
+      missingFields({
+        ...base,
+        title: "epic: x",
+        labels: ["feature"],
+        hasMilestone: false,
+        hasAssignee: false,
+      }),
     ).toEqual(["assignee", "source-label"]);
   });
 });
@@ -960,19 +1054,14 @@ describe("PR board hygiene (#1140)", () => {
   describe("formatPrBoardHygiene()", () => {
     it("is SILENT (empty string) when the board is clean", () => {
       expect(
-        formatPrBoardHygiene(
-          classifyPrBoardRows([row(1, "OPEN", true, true)]),
-        ),
+        formatPrBoardHygiene(classifyPrBoardRows([row(1, "OPEN", true, true)])),
       ).toBe("");
       expect(formatPrBoardHygiene({ dead: [], unfielded: [] })).toBe("");
     });
 
     it("renders both sub-blocks with a combined count in the heading", () => {
       const out = formatPrBoardHygiene(
-        classifyPrBoardRows([
-          row(10, "MERGED"),
-          row(20, "OPEN", false, true),
-        ]),
+        classifyPrBoardRows([row(10, "MERGED"), row(20, "OPEN", false, true)]),
       );
       expect(out).toContain("## PR board hygiene (2)");
       expect(out).toContain("### Dead rows (1)");
@@ -1017,9 +1106,9 @@ describe("grooming sections (#1873)", () => {
     });
 
     it("ignores prose mentioning reuse and non-path values", () => {
-      expect(parseReuseField("We should reuse the room shell somehow.")).toEqual(
-        [],
-      );
+      expect(
+        parseReuseField("We should reuse the room shell somehow."),
+      ).toEqual([]);
       expect(parseReuseField("Reuse: canon: RoomShell")).toEqual([]);
     });
   });
@@ -1368,7 +1457,12 @@ describe("grooming sections (#1873)", () => {
       expect(rows[0]!.number).toBe(1900);
       expect(formatStalled(rows)).toContain("### track:doctor (1)");
       expect(findLikelyDone([issue()], merged)).toEqual([
-        { number: 1900, title: "Some work", track: "track:doctor", prs: [1880] },
+        {
+          number: 1900,
+          title: "Some work",
+          track: "track:doctor",
+          prs: [1880],
+        },
       ]);
       // A closed Issue is not MERGED-BUT-OPEN — the keyword did its job.
       expect(
@@ -1417,6 +1511,7 @@ describe("grooming sections (#1873)", () => {
           {
             body: "## Mode (a) Review\n\nVERDICT: APPROVE\n",
             commit_id: "deadbeefcafe",
+            author_association: "MEMBER",
             submitted_at: "2026-09-05T07:30:00Z",
           },
         ],
@@ -1467,26 +1562,41 @@ describe("grooming sections (#1873)", () => {
         { number: 1881, title: "feat(1900): the slice", body: "no keyword" },
       ];
       expect(findLikelyDone([issue()], scoped)).toEqual([
-        { number: 1900, title: "Some work", track: "track:doctor", prs: [1881] },
+        {
+          number: 1900,
+          title: "Some work",
+          track: "track:doctor",
+          prs: [1881],
+        },
       ]);
 
       // Negative: a bare `#N` mention is roadmap/board prose, not delivery
       // (the rule that flagged 106 of 191 open Issues — review on PR #1875).
       expect(
-        findLikelyDone([issue()], [
-          {
-            number: 1882,
-            title: "tooling(1848): roadmap course-correction",
-            body: "board dates on the chain: #1900 stays behind #1899",
-          },
-        ]),
+        findLikelyDone(
+          [issue()],
+          [
+            {
+              number: 1882,
+              title: "tooling(1848): roadmap course-correction",
+              body: "board dates on the chain: #1900 stays behind #1899",
+            },
+          ],
+        ),
       ).toEqual([]);
 
       // Negative: an epic is a long-lived container every slice PR names.
       expect(
-        findLikelyDone([issue({ title: "epic: academy surface" })], [
-          { number: 1883, title: "feat(1900): a slice", body: "Closes #1900" },
-        ]),
+        findLikelyDone(
+          [issue({ title: "epic: academy surface" })],
+          [
+            {
+              number: 1883,
+              title: "feat(1900): a slice",
+              body: "Closes #1900",
+            },
+          ],
+        ),
       ).toEqual([]);
       expect(
         findLikelyDone([issue({ title: "gate: Stage-B for 017" })], scoped),
@@ -1501,7 +1611,9 @@ describe("grooming sections (#1873)", () => {
   describe("trackOf", () => {
     it("trackOf picks the track label independent of label order", () => {
       expect(trackOf(["kind:tooling", "track:doctor"])).toBe("track:doctor");
-      expect(trackOf(["track:doctor", "track:academy"])).toBe(trackOf(["track:academy", "track:doctor"]));
+      expect(trackOf(["track:doctor", "track:academy"])).toBe(
+        trackOf(["track:academy", "track:doctor"]),
+      );
       expect(trackOf(["kind:chore"])).toBeNull();
       // #4289: the migration track is a track of its own, not the platform bucket.
       expect(trackOf(["feature", "track:migration"])).toBe("track:migration");
@@ -1568,7 +1680,13 @@ describe("backlog-triage findStorefrontsGaps() — Storefronts hygiene (#3610)",
         issue(13, "no field", [], "Dependency Dashboard"),
         // Outside the `pnpm issue:create` scope: no `track:*` label.
         issue(14, "no field", [], "[x] 14", null),
-        issue(15, "Storefronts: doctor-only: x", ["feature:402-b"], "[x] 15", null),
+        issue(
+          15,
+          "Storefronts: doctor-only: x",
+          ["feature:402-b"],
+          "[x] 15",
+          null,
+        ),
       ],
       lookup,
     );

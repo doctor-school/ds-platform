@@ -90,6 +90,11 @@ function visibleText(html) {
     .replace(/&(?:lt|gt|amp|quot|#\d+|#x[\da-f]+);/giu, "_");
 }
 
+/** How many characters Telegram counts for `html` against its limits. */
+export function visibleLength(html) {
+  return visibleText(html).length;
+}
+
 /**
  * The ordered Bot API calls for one send (§5.4), as steps
  * `{ method: "sendMessage", text }`, `{ method: "sendPhoto", photo, caption? }`
@@ -224,6 +229,48 @@ export async function sendPlan(
     for (const m of Array.isArray(result) ? result : [result]) {
       sent.push(m.message_id);
     }
+  }
+  return sent;
+}
+
+/** Bot API: `forwardMessages` takes 1–100 message ids per call. */
+export const FORWARD_MAX = 100;
+
+/**
+ * Forwards messages `messageIds` of `fromChatId` into `toChatId` with
+ * `forwardMessages` (design §5.5: the public post shown in the team chat with
+ * its channel attribution). Both chats must pass the allowlist. Returns the
+ * ids of the forwarded copies. Retried only on an outright refusal (429), as
+ * in {@link sendPlan}; a failure throws a {@link SendError} whose `sent` holds
+ * the copies already forwarded.
+ */
+export async function forwardSent(
+  telegram,
+  { fromChatId, toChatId, messageIds, config, sleep } = {},
+) {
+  assertAllowedChat(fromChatId, config);
+  assertAllowedChat(toChatId, config);
+  const ids = [...(messageIds ?? [])].map(Number).sort((a, b) => a - b);
+  const sent = [];
+  for (let i = 0; i < ids.length; i += FORWARD_MAX) {
+    const params = {
+      chat_id: String(toChatId),
+      from_chat_id: String(fromChatId),
+      message_ids: ids.slice(i, i + FORWARD_MAX),
+    };
+    let result;
+    try {
+      result = await withRetry(() => telegram.forwardMessages(params), {
+        sleep,
+        retryable: (err) => err?.status === 429,
+      });
+    } catch (err) {
+      throw new SendError(
+        `team-chat send: forwardMessages failed after ${sent.length} message(s) forwarded: ${err?.message ?? err}`,
+        { sent, cause: err },
+      );
+    }
+    for (const m of result ?? []) sent.push(m.message_id);
   }
   return sent;
 }

@@ -15,6 +15,7 @@ describe("EARS-1920: discipline gate regressions", () => {
     const approval = {
       body: "\uFEFF## Mode (a) Review\nVERDICT: APPROVE",
       commit_id: "abc",
+      author_association: "MEMBER",
       submitted_at: "2026-09-06T00:00:00Z",
       state: "COMMENTED",
     };
@@ -32,8 +33,16 @@ describe("EARS-1920: discipline gate regressions", () => {
     ).toBe("request-changes");
     expect(
       latestModeAReview([
-        { body: approval.body.slice(1), submittedAt: approval.submitted_at },
-        { body: refusal.body, submittedAt: refusal.submitted_at },
+        {
+          body: approval.body.slice(1),
+          submittedAt: approval.submitted_at,
+          authorAssociation: "MEMBER",
+        },
+        {
+          body: refusal.body,
+          submittedAt: refusal.submitted_at,
+          authorAssociation: "MEMBER",
+        },
       ])?.body,
     ).toContain("REQUEST_CHANGES");
   });
@@ -51,6 +60,7 @@ describe("EARS-1920: discipline gate regressions", () => {
     const approval = {
       body: "## Mode (a) Review\nVERDICT: APPROVE",
       commit_id: "abc",
+      author_association: "MEMBER",
       submitted_at: "2026-09-06T00:00:00Z",
       state: "COMMENTED",
     };

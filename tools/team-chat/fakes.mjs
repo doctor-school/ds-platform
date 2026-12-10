@@ -65,6 +65,15 @@ export class FakeTelegram {
     return this.send("sendMediaGroup", params, params.media.length);
   }
 
+  /** Answers with one MessageId per forwarded message, as Telegram does. */
+  async forwardMessages(params) {
+    this.calls.push({ method: "forwardMessages", params });
+    this.fail("forwardMessages");
+    return params.message_ids.map(() => ({
+      message_id: this.nextMessageId++,
+    }));
+  }
+
   async setMessageReaction(params) {
     this.calls.push({ method: "setMessageReaction", params });
     this.fail("setMessageReaction");

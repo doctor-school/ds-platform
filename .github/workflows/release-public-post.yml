@@ -1,0 +1,119 @@
+name: Release public post → Telegram
+
+# The public release post (#4680; design
+# apps/docs/content/specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md
+# §5.4, §5.5): one post per user-visible release into the public channel, forwarded
+# into the team chat. tools/public-notes/release-post.mjs resolves the released PRs
+# exactly as the Mattermost digest does, publishes only the notes whose
+# `public-note: PASS` line still matches (§5.2), and reports held-back items to
+# Mattermost. Commands and configuration: tools/public-notes/README.md.
+#
+# `workflow_call`: `deploy-prod.yml` calls it after a release whose bake passed — the
+# Deployment record that run writes with GITHUB_TOKEN starts no `deployment_status`
+# run, and a called workflow gets only the secrets its caller passes.
+# `deployment_status`: the break-glass `pnpm deploy:prod` path (no bake job): it
+# waits 30 minutes, then posts only if that production Deployment is still the
+# newest and is a release record (a rollback or redeploy posts nothing).
+# `workflow_dispatch`: a re-post of held-back items once fixed (`prs`), or a dry run.
+#
+# Kill switch: the repository variable PUBLIC_POSTS_ENABLED. Anything but `true` →
+# the job composes in dry run and writes the would-be post into the job summary;
+# nothing is sent. Non-fatal: GitHub accepts no `continue-on-error` on the caller's
+# job, so every step here keeps itself green and the script exits 0 whatever
+# happened. The Actions log is public: it carries PR numbers, reasons and ids
+# only; secrets reach the script through `env:`, never a `run:` interpolation.
+
+on:
+  deployment_status:
+  workflow_call:
+    inputs:
+      sha:
+        description: The released SHA to post for.
+        required: true
+        type: string
+    secrets:
+      TEAM_BOT_TOKEN:
+        required: false
+      PUBLIC_CHANNEL_ID:
+        required: false
+      TEAM_CHAT_ID:
+        required: false
+      MATTERMOST_WEBHOOK_URL:
+        required: false
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The released SHA to post for.
+        required: true
+        type: string
+      prs:
+        description: >-
+          Only these PRs of that release (comma-separated) — a re-post of items
+          held back before. Empty → every PR of the release.
+        required: false
+        type: string
+      dry_run:
+        description: Compose into the job summary without sending.
+        required: false
+        type: boolean
+        default: false
+
+# `git tag` / `git cherry` over the checkout; `gh pr view` + the reviews API for the
+# composer check; the contents API for the shots; the Deployments API for the
+# break-glass check.
+permissions:
+  contents: read
+  deployments: read
+  pull-requests: read
+
+jobs:
+  post:
+    # The same guard as release-digest.yml: a successful PRODUCTION Deployment, or a
+    # call / dispatch carrying a `sha`.
+    if: >-
+      inputs.sha != '' ||
+      ( github.event.deployment_status.state == 'success' &&
+        github.event.deployment.environment == 'production' )
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    # One post per SHA at a time; a second run waits and then finds its own verdict.
+    concurrency:
+      group: release-public-post-${{ inputs.sha || github.event.deployment.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        with:
+          # The range needs the full history and the release tags.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        continue-on-error: true
+        with:
+          node-version-file: .nvmrc
+      # §5.4: a break-glass release has no bake job — the post waits 30 minutes.
+      - name: Break-glass wait (30 minutes)
+        if: github.event_name == 'deployment_status'
+        continue-on-error: true
+        run: sleep 1800
+      - name: Compose and post
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PUBLIC_POSTS_ENABLED: ${{ vars.PUBLIC_POSTS_ENABLED }}
+          TEAM_BOT_TOKEN: ${{ secrets.TEAM_BOT_TOKEN }}
+          PUBLIC_CHANNEL_ID: ${{ secrets.PUBLIC_CHANNEL_ID }}
+          TEAM_CHAT_ID: ${{ secrets.TEAM_CHAT_ID }}
+          MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ inputs.sha || github.event.deployment.sha }}
+          PRS: ${{ inputs.prs }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          DEPLOYMENT_ID: ${{ github.event.deployment.id }}
+        run: |
+          args=(--sha "$SHA")
+          if [ -n "$PRS" ]; then args+=(--prs "$PRS"); fi
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ "$EVENT" = "deployment_status" ]; then args+=(--deployment-id "$DEPLOYMENT_ID"); fi
+          node tools/public-notes/release-post.mjs "${args[@]}"

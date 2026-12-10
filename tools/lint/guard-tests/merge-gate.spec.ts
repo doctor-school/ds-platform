@@ -737,15 +737,22 @@ describe("merge-gate classifyModeAVerdict() (#992)", () => {
 
   it("ignores non-Mode-a reviews (plain comments, approvals without the header/verdict line)", () => {
     const reviews = [
-      { body: "LGTM!", state: "APPROVED", commit_id: HEAD },
+      {
+        body: "LGTM!",
+        state: "APPROVED",
+        commit_id: HEAD,
+        author_association: "MEMBER",
+      },
       {
         body: "VERDICT: APPROVE", // verdict line without the Mode-a header
         commit_id: HEAD,
+        author_association: "MEMBER",
         submitted_at: "2026-07-16T10:00:00Z",
       },
       {
         body: "## Mode (a) Review — PR #992\nno structured verdict line here",
         commit_id: HEAD,
+        author_association: "MEMBER",
         submitted_at: "2026-07-16T10:01:00Z",
       },
     ];
@@ -757,11 +764,13 @@ describe("merge-gate classifyModeAVerdict() (#992)", () => {
       {
         body: modeABody("APPROVE"),
         commit_id: HEAD,
+        author_association: "MEMBER",
         submitted_at: "2026-07-16T10:00:00Z",
       },
       {
         body: modeABody("REQUEST_CHANGES"),
         commit_id: HEAD,
+        author_association: "MEMBER",
         submitted_at: "2026-07-16T11:00:00Z",
       },
     ];
@@ -773,6 +782,7 @@ describe("merge-gate classifyModeAVerdict() (#992)", () => {
       {
         body: modeABody("APPROVE"),
         commit_id: OLD,
+        author_association: "MEMBER",
         submitted_at: "2026-07-16T10:00:00Z",
       },
     ];
@@ -786,6 +796,7 @@ describe("merge-gate classifyModeAVerdict() (#992)", () => {
       {
         body: modeABody("APPROVE"),
         commit_id: HEAD,
+        author_association: "MEMBER",
         submitted_at: "2026-07-16T10:00:00Z",
       },
     ];
@@ -797,11 +808,13 @@ describe("merge-gate classifyModeAVerdict() (#992)", () => {
       {
         body: modeABody("REQUEST_CHANGES"),
         commit_id: OLD,
+        author_association: "MEMBER",
         submitted_at: "2026-07-16T10:00:00Z",
       },
       {
         body: modeABody("APPROVE"),
         commit_id: HEAD,
+        author_association: "MEMBER",
         submitted_at: "2026-07-16T11:00:00Z",
       },
     ];
@@ -810,20 +823,90 @@ describe("merge-gate classifyModeAVerdict() (#992)", () => {
 
   it("a Mode-a review missing submitted_at sorts oldest; later array position breaks ties", () => {
     const reviews = [
-      { body: modeABody("REQUEST_CHANGES"), commit_id: HEAD },
+      {
+        body: modeABody("REQUEST_CHANGES"),
+        commit_id: HEAD,
+        author_association: "MEMBER",
+      },
       {
         body: modeABody("APPROVE"),
         commit_id: HEAD,
+        author_association: "MEMBER",
         submitted_at: "2026-07-16T10:00:00Z",
       },
     ];
     expect(classifyModeAVerdict(reviews, HEAD).state).toBe("fresh-approve");
     // Equal (both missing) timestamps: the later review in the array wins.
     const untimed = [
-      { body: modeABody("REQUEST_CHANGES"), commit_id: HEAD },
-      { body: modeABody("APPROVE"), commit_id: HEAD },
+      {
+        body: modeABody("REQUEST_CHANGES"),
+        commit_id: HEAD,
+        author_association: "MEMBER",
+      },
+      {
+        body: modeABody("APPROVE"),
+        commit_id: HEAD,
+        author_association: "MEMBER",
+      },
     ];
     expect(classifyModeAVerdict(untimed, HEAD).state).toBe("fresh-approve");
+  });
+});
+
+describe("merge-gate: only a repository member's Mode (a) review counts (author_association)", () => {
+  const HEAD = "aaaa000000000000000000000000000000000000";
+  const modeA = (
+    verdict: string,
+    association: string | undefined,
+    submitted_at: string,
+  ) => ({
+    body: `## Mode (a) Review — PR #7\n\nVERDICT: ${verdict}\n`,
+    commit_id: HEAD,
+    submitted_at,
+    ...(association === undefined ? {} : { author_association: association }),
+  });
+
+  it("a later APPROVE by an outside account (NONE / CONTRIBUTOR / missing association) never overrides the team's REQUEST_CHANGES", () => {
+    for (const outsider of [
+      "NONE",
+      "CONTRIBUTOR",
+      "FIRST_TIME_CONTRIBUTOR",
+      "FIRST_TIMER",
+      "MANNEQUIN",
+      undefined,
+    ]) {
+      const reviews = [
+        modeA("REQUEST_CHANGES", "MEMBER", "2026-12-10T10:00:00Z"),
+        modeA("APPROVE", outsider, "2026-12-10T11:00:00Z"),
+      ];
+      expect(classifyModeAVerdict(reviews, HEAD).state, String(outsider)).toBe(
+        "request-changes",
+      );
+      expect(
+        classifyModeAVerdict([reviews[1]], HEAD).state,
+        String(outsider),
+      ).toBe("no-verdict");
+    }
+  });
+
+  it("OWNER, MEMBER and COLLABORATOR count, from REST author_association or GraphQL authorAssociation", () => {
+    for (const member of ["OWNER", "MEMBER", "COLLABORATOR"]) {
+      expect(
+        classifyModeAVerdict(
+          [modeA("APPROVE", member, "2026-12-10T10:00:00Z")],
+          HEAD,
+        ).state,
+      ).toBe("fresh-approve");
+    }
+    const { author_association: _drop, ...graphql } = modeA(
+      "APPROVE",
+      "MEMBER",
+      "2026-12-10T10:00:00Z",
+    );
+    expect(
+      classifyModeAVerdict([{ ...graphql, authorAssociation: "MEMBER" }], HEAD)
+        .state,
+    ).toBe("fresh-approve");
   });
 });
 
@@ -935,6 +1018,7 @@ describe("merge-gate classifyModeAVerdict() stays SHA-pinned (#1865)", () => {
       {
         body,
         commit_id: "d3146147",
+        author_association: "MEMBER",
         submitted_at: "2026-09-04T10:00:00Z",
       },
     ];
@@ -1213,6 +1297,7 @@ describe("merge-gate unreviewedShowPrs() (#2808)", () => {
             {
               body: verdict("REQUEST_CHANGES"),
               submittedAt: "2026-10-10T12:00:00Z",
+              authorAssociation: "MEMBER",
               commit: { oid: head },
             },
           ],
@@ -1226,7 +1311,11 @@ describe("merge-gate unreviewedShowPrs() (#2808)", () => {
       unreviewedShowPrs([
         pr({
           comments: [
-            { body: verdict("APPROVE"), createdAt: "2026-10-11T08:00:00Z" },
+            {
+              body: verdict("APPROVE"),
+              createdAt: "2026-10-11T08:00:00Z",
+              authorAssociation: "MEMBER",
+            },
           ],
         }),
       ]),
@@ -1241,6 +1330,7 @@ describe("merge-gate unreviewedShowPrs() (#2808)", () => {
             {
               body: verdict("APPROVE"),
               submittedAt: "2026-10-10T09:00:00Z",
+              authorAssociation: "MEMBER",
               commit: { oid: head },
             },
           ],
@@ -1257,11 +1347,13 @@ describe("merge-gate unreviewedShowPrs() (#2808)", () => {
             {
               body: verdict("APPROVE"),
               submittedAt: "2026-10-10T09:00:00Z",
+              authorAssociation: "MEMBER",
               commit: { oid: "d".repeat(40) },
             },
             {
               body: "## Mode (a) Review\n\nno verdict line",
               submittedAt: "2026-10-10T12:00:00Z",
+              authorAssociation: "MEMBER",
               commit: { oid: head },
             },
           ],
@@ -1269,6 +1361,32 @@ describe("merge-gate unreviewedShowPrs() (#2808)", () => {
         }),
       ]).map((p) => p.number),
     ).toEqual([1]);
+  });
+
+  it("an outside account's review or comment (or one without an association) does not clear it", () => {
+    for (const authorAssociation of ["NONE", "CONTRIBUTOR", undefined]) {
+      expect(
+        unreviewedShowPrs([
+          pr({
+            reviews: [
+              {
+                body: verdict("APPROVE"),
+                submittedAt: "2026-10-10T12:00:00Z",
+                commit: { oid: head },
+                authorAssociation,
+              },
+            ],
+            comments: [
+              {
+                body: verdict("APPROVE"),
+                createdAt: "2026-10-11T08:00:00Z",
+                authorAssociation,
+              },
+            ],
+          }),
+        ]).map((p) => p.number),
+      ).toEqual([1]);
+    }
   });
 
   it("skips an unmerged PR", () => {
@@ -1461,8 +1579,31 @@ describe("merge-gate classifyPublicNoteGate() (#4679, design 2026-12-10 §5.2)",
   const review = (extra: string, commit_id = HEAD, verdict = "APPROVE") => ({
     body: `## Mode (a) Review — PR #7\n\nVERDICT: ${verdict}\n\n${extra}\n`,
     commit_id,
+    author_association: "MEMBER",
     state: "COMMENTED",
     submitted_at: "2026-12-10T10:00:00Z",
+  });
+
+  it("an outside account's APPROVE with a matching PASS line never publishes the note", () => {
+    const n = note(bodyWith(NOTE));
+    for (const outsider of ["NONE", "CONTRIBUTOR", undefined]) {
+      const stranger = {
+        ...review(`public-note: PASS sha256:${n.digest}`),
+        author_association: outsider,
+      };
+      if (outsider === undefined) delete stranger.author_association;
+      const res = classifyPublicNoteGate(n, [stranger], HEAD);
+      expect(res.ok, String(outsider)).toBe(false);
+      expect(res.reason).toContain("no Mode (a) review");
+      // Nor does it stand in front of the team's own, older line.
+      const team = {
+        ...review(`public-note: PASS sha256:${"0".repeat(64)}`),
+        submitted_at: "2026-12-10T09:00:00Z",
+      };
+      expect(
+        classifyPublicNoteGate(n, [team, stranger], HEAD).reason,
+      ).toContain("digest mismatch");
+    }
   });
 
   it("none / absent → not required, no review read (unchanged behaviour)", () => {

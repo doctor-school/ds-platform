@@ -1,5 +1,6 @@
 #!/usr/bin/env tsx
 /** BLOCK guard for approved-source UI parity evidence (Issue #1627). */
+import { isTrustedReviewer } from "../gh/mode-a-verdict.mjs";
 import { normalizeReviewBody } from "../gh/review-body.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
@@ -41,6 +42,7 @@ export interface ApprovedSourceManifest {
 }
 interface GhReview {
   body?: string;
+  authorAssociation?: string;
   submittedAt?: string;
   commit?: { oid?: string } | null;
 }
@@ -336,13 +338,17 @@ export function bodyEvidenceVerdict(
 /**
  * The LATEST structured `## Mode (a) Review` by submission time — the same
  * selection both the comparison verdict and the reviewer-certified N/A path
- * pin on. Unstructured drive-by reviews (no header, no `VERDICT:`) are ignored.
+ * pin on. Unstructured drive-by reviews (no header, no `VERDICT:`) are ignored,
+ * and so is a review by an account outside the repository — the merge gate's
+ * `isTrustedReviewer` rule (owner / member / collaborator; a missing
+ * association fails closed), since anyone can review on a public repo (#4680).
  */
 export function latestModeAReview(
   reviews: GhReview[] | null | undefined,
 ): GhReview | null {
   return (
     (reviews ?? [])
+      .filter((review) => isTrustedReviewer(review))
       .map((review) => ({ ...review, body: normalizeReviewBody(review.body) }))
       .filter(
         (review) =>

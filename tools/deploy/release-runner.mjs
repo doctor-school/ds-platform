@@ -82,6 +82,7 @@ import {
 } from "./ci-gate.mjs";
 import {
   createDeploymentRecord,
+  deploymentEverSucceeded,
   recordDeployment,
 } from "./deployment-record.mjs";
 import { registryClient, unservedImages } from "./lib/registry-client.mjs";
@@ -552,7 +553,7 @@ export async function successRecordExistsViaGh({
         `repos/{owner}/{repo}/deployments/${d.id}/statuses?per_page=100`,
       ]) || "[]",
     );
-    if (statuses.some((s) => s?.state === "success")) return true;
+    if (deploymentEverSucceeded(statuses)) return true;
   }
   return false;
 }

@@ -271,7 +271,8 @@ export function formatFieldHygiene(
     `## Field hygiene (${bad.length})`,
     "Open issues missing a required field (#1137): Type / milestone / assignee / exactly-one kind label / exactly-one `source:*`. `pnpm issue:create` enforces these at creation; pre-gate Issues surface here.",
   ];
-  for (const r of bad) out.push(`- #${r.number}: missing ${r.missing.join(", ")}`);
+  for (const r of bad)
+    out.push(`- #${r.number}: missing ${r.missing.join(", ")}`);
   return out.join("\n");
 }
 
@@ -434,7 +435,8 @@ export function formatPrBoardHygiene(h: PrBoardHygiene): string {
   ];
   if (h.dead.length > 0) {
     out.push(`### Dead rows (${h.dead.length}) — remove from the board`);
-    for (const r of h.dead) out.push(`- PR #${r.number}: ${r.state} (dead row)`);
+    for (const r of h.dead)
+      out.push(`- PR #${r.number}: ${r.state} (dead row)`);
   }
   if (h.unfielded.length > 0) {
     out.push(`### Under-fielded open PRs (${h.unfielded.length})`);
@@ -482,8 +484,7 @@ export interface Triage {
  */
 export function trackOf(labels: string[]): string | null {
   const names = new Set(labels.map((l) => l.trim()));
-  for (const track of GROOM_TRACKS)
-    if (names.has(track)) return track;
+  for (const track of GROOM_TRACKS) if (names.has(track)) return track;
   return null;
 }
 
@@ -665,7 +666,9 @@ export function parseProseBlockers(body: string): ProseBlocker[] {
     // quoted mention — e.g. an Issue body that merely DESCRIBES `"Blocked by
     // #N"` prose (like #497's own body) is not itself blocked.
     if (isHeading(line)) continue;
-    const m = line.match(/^\s*(?:[-*]\s+)?(?:\*\*)?blocked\s+by\b[:\s*]*(.*)$/i);
+    const m = line.match(
+      /^\s*(?:[-*]\s+)?(?:\*\*)?blocked\s+by\b[:\s*]*(.*)$/i,
+    );
     if (m) {
       // A combined `**Blocked by:** … · **Blocks:** …` Dependencies line carries
       // the Blocks half after a `·` separator (or the emphasised `**Blocks:**`
@@ -1301,6 +1304,8 @@ export interface StalledOpenPr {
   reviews: Array<{
     body?: string;
     commit_id?: string;
+    /** Only OWNER / MEMBER / COLLABORATOR reviews count (`isTrustedReviewer`). */
+    author_association?: string;
     submitted_at?: string | null;
   }>;
   checks: RollupCheck[];
@@ -1398,9 +1403,11 @@ export function findStalled(input: {
       kind: "READY-TO-LAND",
       number: p.number,
       title: p.title,
-      track: linked ? (trackOf(linked.labels)) : null,
+      track: linked ? trackOf(linked.labels) : null,
       detail: `PR — Mode (a) APPROVE pinned to ${p.headRefOid.slice(0, 7)} + all checks green, unmerged${
-        closes.length > 0 ? ` (closes ${closes.map((n) => `#${n}`).join(", ")})` : ""
+        closes.length > 0
+          ? ` (closes ${closes.map((n) => `#${n}`).join(", ")})`
+          : ""
       }`,
     });
   }
@@ -1626,7 +1633,16 @@ async function listBoardRows(): Promise<{
 async function listMergedPrs(): Promise<MergedPr[]> {
   const { stdout } = await execa(
     "gh",
-    ["pr", "list", "--state", "merged", "--limit", String(MERGED_PR_HORIZON), "--json", "number,title,body"],
+    [
+      "pr",
+      "list",
+      "--state",
+      "merged",
+      "--limit",
+      String(MERGED_PR_HORIZON),
+      "--json",
+      "number,title,body",
+    ],
     { cwd: REPO_ROOT },
   );
   return JSON.parse(stdout) as MergedPr[];
@@ -1676,7 +1692,7 @@ async function listPrReviews(n: number): Promise<StalledOpenPr["reviews"]> {
       "api",
       `repos/{owner}/{repo}/pulls/${n}/reviews?per_page=100`,
       "--jq",
-      "[.[] | {body, commit_id, submitted_at}]",
+      "[.[] | {body, commit_id, submitted_at, author_association}]",
     ],
     { cwd: REPO_ROOT },
   );
@@ -1761,9 +1777,7 @@ function makeStateResolver(openNumbers: Set<number>) {
  */
 function makeProvenanceResolver() {
   const cache = new Map<number, string | undefined>();
-  return async function provenanceText(
-    n: number,
-  ): Promise<string | undefined> {
+  return async function provenanceText(n: number): Promise<string | undefined> {
     if (cache.has(n)) return cache.get(n);
     let text: string | undefined;
     try {
@@ -1776,8 +1790,10 @@ function makeProvenanceResolver() {
         body?: string;
         comments?: Array<{ body?: string }>;
       };
-      text = [j.body ?? "", ...(j.comments ?? []).map((c) => c.body ?? "")]
-        .join("\n");
+      text = [
+        j.body ?? "",
+        ...(j.comments ?? []).map((c) => c.body ?? ""),
+      ].join("\n");
     } catch (e) {
       note(`provenance #${n}`, e);
     }
@@ -2012,7 +2028,9 @@ export function formatReport(
   // cross-front reuse rule forbids. It is listed in its own section, never hidden.
   const waiting = new Set(waitForReuse.map((w) => w.number));
   const takeable = triaged
-    .filter((t) => t.readiness === "takeable" && !t.claim && !waiting.has(t.number))
+    .filter(
+      (t) => t.readiness === "takeable" && !t.claim && !waiting.has(t.number),
+    )
     .sort((a, b) => a.number - b.number);
   const inFlight = triaged
     .filter((t) => t.readiness === "takeable" && t.claim)
@@ -2023,7 +2041,7 @@ export function formatReport(
 
   out.push(`# Backlog triage — ${ts()} UTC`);
   out.push(
-    "Readiness resolved from the native `blocked_by` graph + prose \"Blocked by\" refs — NOT labels (AGENTS.md §3.5).",
+    'Readiness resolved from the native `blocked_by` graph + prose "Blocked by" refs — NOT labels (AGENTS.md §3.5).',
   );
   out.push(
     `${triaged.length} open issue(s): ${takeable.length} takeable, ${
@@ -2044,7 +2062,9 @@ export function formatReport(
   );
   for (const stream of ["product", "process"] as const) {
     const items = byStream(takeable, stream);
-    out.push(`### ${stream === "product" ? "Product" : "Process"} (${items.length})`);
+    out.push(
+      `### ${stream === "product" ? "Product" : "Process"} (${items.length})`,
+    );
     if (items.length === 0) out.push("(none)");
     for (const t of items) {
       const tag = t.isDecisionDebt
@@ -2082,11 +2102,15 @@ export function formatReport(
   out.push(`## Blocked (${blocked.length})`);
   for (const stream of ["product", "process"] as const) {
     const items = byStream(blocked, stream);
-    out.push(`### ${stream === "product" ? "Product" : "Process"} (${items.length})`);
+    out.push(
+      `### ${stream === "product" ? "Product" : "Process"} (${items.length})`,
+    );
     if (items.length === 0) out.push("(none)");
     for (const t of items) {
       const tag = t.isDecisionDebt ? " [decision-debt]" : "";
-      out.push(`- #${t.number}${tag} ${truncateTitle(t.title, 80)}${kindTag(t)}`);
+      out.push(
+        `- #${t.number}${tag} ${truncateTitle(t.title, 80)}${kindTag(t)}`,
+      );
       for (const r of t.reasons) out.push(`    ↳ ${r.text}`);
     }
   }
@@ -2111,9 +2135,7 @@ export function formatReport(
       );
       for (const e of m.edges) {
         const verdict =
-          e.rationale === "absent"
-            ? "ABSENT ⚠"
-            : (e.rationale ?? "unknown");
+          e.rationale === "absent" ? "ABSENT ⚠" : (e.rationale ?? "unknown");
         out.push(`    ↳ #${e.blocked} rationale: ${verdict}`);
       }
     }
@@ -2234,7 +2256,9 @@ async function main(): Promise<void> {
     note("board scan", e);
   }
   const parented = new Set(
-    (board?.issueRows ?? []).filter((r) => r.parent != null).map((r) => r.number),
+    (board?.issueRows ?? [])
+      .filter((r) => r.parent != null)
+      .map((r) => r.number),
   );
 
   let registry: CapabilityRow[] = [];
@@ -2309,7 +2333,10 @@ async function main(): Promise<void> {
   // Same reader and render as `pnpm bootstrap` `## Tracks` (#3942).
   const trackQueues = await loadTrackQueues(REPO_ROOT, mainRoot, nowMs);
   for (const w of trackQueues.warnings) warnings.push(w);
-  out.push(...renderTracksSection(trackQueues.tracks, trackQueues.fileDate), "");
+  out.push(
+    ...renderTracksSection(trackQueues.tracks, trackQueues.fileDate),
+    "",
+  );
 
   // Field hygiene (#1137): open Issues missing a required field. Silent when
   // every open Issue is compliant.

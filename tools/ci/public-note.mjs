@@ -146,11 +146,17 @@ export function publicNoteDigest(text, shots) {
 
 /**
  * Parse `body` and, for a real note, read each named shot through `readShot`
- * (path → Buffer, null when it does not exist at the head, throws when it cannot
- * be read) and compute the digest. Kinds: absent | none | invalid |
- * missing-shot | unreadable-shot | note.
+ * (path → Buffer, null when it does not exist at the read commit, throws when it
+ * cannot be read) and compute the digest. `at` names that commit in a reason:
+ * the PR head by default; the release composer reads at the merge commit.
+ * Kinds: absent | none | invalid | missing-shot | unreadable-shot | note.
  */
-export function computePublicNoteDigest({ body, prNumber, readShot }) {
+export function computePublicNoteDigest({
+  body,
+  prNumber,
+  readShot,
+  at = "the PR head",
+}) {
   const parsed = parsePublicNote(body);
   if (parsed.kind !== "note") return parsed;
   const shots = [];
@@ -162,13 +168,13 @@ export function computePublicNoteDigest({ body, prNumber, readShot }) {
     } catch (err) {
       return {
         kind: "unreadable-shot",
-        reason: `cannot read named shot ${path} at the PR head: ${err instanceof Error ? err.message : String(err)}`,
+        reason: `cannot read named shot ${path} at ${at}: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
     if (!bytes)
       return {
         kind: "missing-shot",
-        reason: `named shot ${path} does not exist at the PR head`,
+        reason: `named shot ${path} does not exist at ${at}`,
       };
     shots.push({ name, sha256: sha256Hex(bytes) });
   }

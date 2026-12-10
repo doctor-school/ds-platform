@@ -25,6 +25,7 @@ import {
   MAX_IMAGE_BYTES,
   parseIfMatchVersion,
   type ProjectAdminList,
+  ReplaceProjectOrderRequestSchema,
   ReplaceProjectResultsRequestSchema,
   type TaxonomyLifecycleTransition,
   UpdateProjectRequestSchema,
@@ -100,6 +101,87 @@ export class ProjectsAdminController {
       );
     }
     return this.projects.list(parsed.data);
+  }
+
+  /**
+   * 030 EARS-5 — `GET /v1/admin/projects/order`: every non-retired project in
+   * display order; the `ETag` is the order's version. A literal segment,
+   * registered before `/:id` (`order` is a reserved project slug).
+   */
+  @Get("order")
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    audit: "none",
+    tests: ["EARS-5", "EARS-18"],
+  })
+  async order(@Res({ passthrough: true }) reply: FastifyReply): Promise<unknown> {
+    const { body, etag } = await this.projects.order();
+    void reply.header("etag", etag);
+    return body;
+  }
+
+  /**
+   * 030 EARS-5 — `PUT /v1/admin/projects/order`: the whole order as one write
+   * under the order's `If-Match` (absent 428, stale 412 with nothing changed).
+   */
+  @Put("order")
+  @HttpCode(200)
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    revalidate: "live",
+    audit: "low-stakes",
+    tests: ["EARS-5", "EARS-18"],
+  })
+  async saveOrder(
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    const key = this.idempotency.requireKey(req.headers[IDEMPOTENCY_KEY_HEADER]);
+    const rawIfMatch = req.headers[IF_MATCH_HEADER];
+    if (typeof rawIfMatch !== "string" || rawIfMatch.trim() === "") {
+      throw new TaxonomyError(
+        "PRECONDITION_REQUIRED",
+        "an order save must carry the If-Match of the order it was read at",
+      );
+    }
+    const parsed = ReplaceProjectOrderRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new TaxonomyError(
+        "VALIDATION_FAILED",
+        "invalid project order",
+        parsed.error.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
+      );
+    }
+    const route = "/v1/admin/projects/order";
+    const outcome = await this.idempotency.begin({
+      key,
+      scope: "taxonomy.projects",
+      actorId: actorSub(req),
+      method: "PUT",
+      route,
+      fingerprint: this.idempotency.fingerprint({
+        method: "PUT",
+        path: route,
+        payload: parsed.data,
+        ifMatch: rawIfMatch,
+      }),
+    });
+    if (replayed(outcome, reply)) return outcome.replay.body;
+
+    const { body, etag } = await this.projects.saveOrder({
+      payload: parsed.data,
+      ifMatch: rawIfMatch,
+      lease: outcome.lease,
+    });
+    void reply.header("etag", etag);
+    return body;
   }
 
   /**

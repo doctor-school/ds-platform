@@ -18962,6 +18962,28 @@
         "tags": ["ProjectsAdmin"]
       }
     },
+    "/v1/admin/projects/order": {
+      "get": {
+        "operationId": "ProjectsAdminController_order",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ProjectsAdmin"]
+      },
+      "put": {
+        "operationId": "ProjectsAdminController_saveOrder",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ProjectsAdmin"]
+      }
+    },
     "/v1/admin/staff-access": {
       "get": {
         "operationId": "StaffAccessAdminController_list",

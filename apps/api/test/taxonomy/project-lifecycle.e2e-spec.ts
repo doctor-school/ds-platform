@@ -526,6 +526,123 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await projectRow(project.id)).toMatchObject({ status: "draft" });
     });
 
+    // ── 030 EARS-7: «Снять с публикации» / «Вернуть» on the Academy reads ──
+
+    /** The slugs of a public catalog read (`?onHome=true` for the home block). */
+    async function catalogSlugs(query = ""): Promise<string[]> {
+      const res = await publicGet(`/v1/public/projects${query}`);
+      expect(res.statusCode, res.payload).toBe(200);
+      return (JSON.parse(res.payload) as { data: { slug: string }[] }).data.map(
+        (item) => item.slug,
+      );
+    }
+
+    async function scaleProjects(): Promise<number> {
+      const res = await publicGet("/v1/public/projects/scale");
+      expect(res.statusCode, res.payload).toBe(200);
+      return (JSON.parse(res.payload) as { projects: number }).projects;
+    }
+
+    async function resultCount(projectId: string): Promise<number> {
+      const { rows } = await pool.query<{ n: string }>(
+        "SELECT count(*)::text AS n FROM project_results WHERE project_id = $1",
+        [projectId],
+      );
+      return Number(rows[0]!.n);
+    }
+
+    /** The admin publish (030 EARS-6) — the only way back onto the Academy. */
+    function publish(id: string, version: number) {
+      return app.inject({
+        method: "POST",
+        url: `/v1/admin/projects/${id}/publish`,
+        headers: {
+          ...device,
+          ...adminHeaders(adminSid),
+          "content-type": "application/json",
+          "idempotency-key": key(),
+          "if-match": `W/"${version}"`,
+        },
+        payload: {},
+      });
+    }
+
+    it("030 EARS-7: when a platform administrator retires a public project through the impact preview, the system shall keep every result, event, expert and organisation link and remove it at once from the catalog, the home block, the scale line and the project reads", async () => {
+      const project = await publicProject();
+      await pool.query("UPDATE projects SET show_on_home = true WHERE id = $1", [
+        project.id,
+      ]);
+      expect(await catalogSlugs()).toContain(project.slug);
+      expect(await catalogSlugs("?onHome=true")).toContain(project.slug);
+      const scaleBefore = await scaleProjects();
+      const joinsBefore = await joinStates(project.id);
+      const resultsBefore = await resultCount(project.id);
+      expect(resultsBefore).toBeGreaterThan(0);
+
+      const res = await move("projects", project.id, "retire");
+      expect(res.statusCode, res.payload).toBe(200);
+
+      // Gone from every public read on the very next request.
+      expect(await catalogSlugs()).not.toContain(project.slug);
+      expect(await catalogSlugs("?onHome=true")).not.toContain(project.slug);
+      expect(await scaleProjects()).toBe(scaleBefore - 1);
+      for (const key of [project.slug, project.id]) {
+        expect((await publicGet(`/v1/public/projects/${key}`)).statusCode).toBe(
+          404,
+        );
+        expect(
+          (await publicGet(`/v1/public/projects/${key}/results`)).statusCode,
+        ).toBe(404);
+      }
+      // Kept: every link in its own state and every result.
+      expect(await joinStates(project.id)).toEqual(joinsBefore);
+      expect(await resultCount(project.id)).toBe(resultsBefore);
+    });
+
+    it("030 EARS-7: when the administrator restores a retired project, the system shall return it to draft with its fields, results and links, and it shall reappear publicly only after a later publish", async () => {
+      const project = await publicProject();
+      const before = await projectRow(project.id);
+      const joinsBefore = await joinStates(project.id);
+      const resultsBefore = await resultCount(project.id);
+      expect((await move("projects", project.id, "retire")).statusCode).toBe(
+        200,
+      );
+
+      const restored = await move("projects", project.id, "restore");
+      expect(restored.statusCode, restored.payload).toBe(200);
+      const detail = JSON.parse(restored.payload) as {
+        status: string;
+        title: string;
+        slug: string;
+        version: number;
+      };
+      expect(detail).toMatchObject({ status: "draft", slug: project.slug });
+      const { rows: fields } = await pool.query<{ title: string }>(
+        "SELECT title FROM projects WHERE id = $1",
+        [project.id],
+      );
+      expect(detail.title).toBe(fields[0]!.title);
+      expect(await joinStates(project.id)).toEqual(joinsBefore);
+      expect(await resultCount(project.id)).toBe(resultsBefore);
+
+      // A draft is nowhere public.
+      expect(await catalogSlugs()).not.toContain(project.slug);
+      expect(
+        (await publicGet(`/v1/public/projects/${project.slug}`)).statusCode,
+      ).toBe(404);
+
+      // A later publish brings it back, with the same slug and first publish.
+      const published = await publish(project.id, detail.version);
+      expect(published.statusCode, published.payload).toBe(200);
+      expect(await catalogSlugs()).toContain(project.slug);
+      expect(
+        (await publicGet(`/v1/public/projects/${project.slug}`)).statusCode,
+      ).toBe(200);
+      expect((await projectRow(project.id)).first_published_at).toEqual(
+        before.first_published_at,
+      );
+    });
+
     // ── The project↔organisation link ─────────────────────────────────────
 
     it("012 EARS-13: when a project↔organisation link retire is confirmed without a lifecycle-impact token, the system shall answer 428 and change nothing", async () => {

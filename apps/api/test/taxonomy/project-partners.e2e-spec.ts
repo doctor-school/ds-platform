@@ -43,6 +43,11 @@ import {
 //      three is what makes `PublicProjectSummaryService` load-bearing rather
 //      than merely present.
 //
+/** The 032 seed roles (migration 0054) — stable ids. */
+const INVESTOR_ROLE_ID = "03200000-0000-4000-8000-000000000001";
+const CLINICAL_BASE_ROLE_ID = "03200000-0000-4000-8000-000000000002";
+const LICENSEE_ROLE_ID = "03200000-0000-4000-8000-000000000003";
+
 // Skips when the stand is absent, exactly as the sibling admin suites do.
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
   "012 EARS-10 project↔partner relationship and the primary slot (e2e)",
@@ -124,9 +129,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return rows[0]!.id;
     }
 
-    /** By default a PUBLISHED partner — the only lifecycle §5.2 discloses. */
+    /**
+     * By default a PUBLISHED partner — the only lifecycle §5.2 discloses —
+     * holding the 032 investor role (030 EARS-4: a link takes one of the roles
+     * the organisation holds).
+     */
     async function insertPartner(
       overrides: Record<string, unknown> = {},
+      roleIds: readonly string[] = [INVESTOR_ROLE_ID],
     ): Promise<string> {
       const row = {
         slug: `pt-1292-${randomUUID()}`,
@@ -143,6 +153,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         cols.map((c) => row[c]),
       );
       createdPartnerIds.push(rows[0]!.id);
+      for (const roleId of roleIds) {
+        await pool.query(
+          `INSERT INTO organisation_role_assignments (organisation_id, role_id)
+           VALUES ($1, $2)`,
+          [rows[0]!.id, roleId],
+        );
+      }
       return rows[0]!.id;
     }
 
@@ -233,12 +250,18 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       };
     }
 
+    /**
+     * 030 EARS-4: a link names its role; a payload that does not name one
+     * takes the investor role every fixture partner holds.
+     */
     function createRelation(opts: Mutation) {
+      const payload = opts.payload ?? {};
       return app.inject({
         method: "POST",
         url: "/v1/admin/project-partners",
         headers: mutationHeaders(opts),
-        payload: opts.payload ?? {},
+        payload:
+          "roleId" in payload ? payload : { roleId: INVESTOR_ROLE_ID, ...payload },
       });
     }
 
@@ -310,6 +333,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       partnerId: string;
       partnerTitle: string;
       partnerSlug: string;
+      roleId: string;
+      roleTitle: string;
+      note: string | null;
       isPrimary: boolean;
       status: "active" | "retired";
       version: number;
@@ -398,6 +424,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           "DELETE FROM project_organisations WHERE organisation_id = $1",
           [id],
         );
+        await pool.query(
+          "DELETE FROM organisation_role_assignments WHERE organisation_id = $1",
+          [id],
+        );
         await pool.query("DELETE FROM organisations WHERE id = $1", [id]);
       }
       for (const id of createdExpertIds.splice(0)) {
@@ -445,12 +475,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "createdAt",
         "id",
         "isPrimary",
+        "note",
         "partnerId",
         "partnerSlug",
         "partnerTitle",
         "projectId",
         "projectSlug",
         "projectTitle",
+        "roleId",
+        "roleTitle",
         "status",
         "updatedAt",
         "version",
@@ -626,6 +659,244 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ).toBe(true);
     });
 
+    // ── 030 EARS-4: the organisation's role and note on the link ──────────
+
+    /** The stored role, note and version of one link. */
+    async function linkFacts(
+      id: string,
+    ): Promise<{ role_id: string; note: string | null; version: number }> {
+      const { rows } = await pool.query<{
+        role_id: string;
+        note: string | null;
+        version: number;
+      }>(
+        "SELECT role_id, note, version FROM project_organisations WHERE id = $1",
+        [id],
+      );
+      return rows[0]!;
+    }
+
+    function fieldPaths(res: { payload: string }): string[] {
+      const parsed = JSON.parse(res.payload) as {
+        errors?: Array<{ path: string }>;
+      };
+      return (parsed.errors ?? []).map((e) => e.path);
+    }
+
+    it("030 EARS-4: when a platform administrator links an organisation with one of the roles it holds and a note, the system shall store that role and the trimmed note on the link", async () => {
+      const projectId = await insertProject();
+      const partnerId = await insertPartner({}, [
+        INVESTOR_ROLE_ID,
+        CLINICAL_BASE_ROLE_ID,
+      ]);
+      const res = await createRelation({
+        payload: {
+          projectId,
+          partnerId,
+          roleId: CLINICAL_BASE_ROLE_ID,
+          note: "  База практики ординаторов  ",
+        },
+      });
+      expect(res.statusCode, res.payload).toBe(201);
+      expect(body(res)).toMatchObject({
+        roleId: CLINICAL_BASE_ROLE_ID,
+        roleTitle: "Клиническая площадка",
+        note: "База практики ординаторов",
+        isPrimary: false,
+      });
+      expect(await linkFacts(body(res).id)).toEqual({
+        role_id: CLINICAL_BASE_ROLE_ID,
+        note: "База практики ординаторов",
+        version: 1,
+      });
+
+      // A link without a note stores none; a blank note is no note either.
+      const other = await createRelation({
+        payload: {
+          projectId: await insertProject(),
+          partnerId,
+          roleId: INVESTOR_ROLE_ID,
+          note: "   ",
+        },
+      });
+      expect(other.statusCode, other.payload).toBe(201);
+      expect(body(other).note).toBeNull();
+    });
+
+    it("030 EARS-4: when the role is one the organisation does not hold, is retired or is unknown, the system shall refuse the link with a field error on roleId and write nothing", async () => {
+      const projectId = await insertProject();
+      const partnerId = await insertPartner({}, [INVESTOR_ROLE_ID]);
+      const { rows: retiredRole } = await pool.query<{ id: string }>(
+        `INSERT INTO organisation_roles (slug, title, status, deleted_at)
+         VALUES ($1, $2, 'retired', now()) RETURNING id`,
+        [`r-3504-${randomUUID().slice(0, 8)}`, `Снятая роль ${randomUUID().slice(0, 6)}`],
+      );
+      const retiredRoleId = retiredRole[0]!.id;
+      await pool.query(
+        `INSERT INTO organisation_role_assignments (organisation_id, role_id) VALUES ($1, $2)`,
+        [partnerId, retiredRoleId],
+      );
+      try {
+        for (const roleId of [LICENSEE_ROLE_ID, retiredRoleId, randomUUID()]) {
+          const res = await createRelation({
+            payload: { projectId, partnerId, roleId },
+          });
+          expect(res.statusCode, roleId).toBe(400);
+          expect(problem(res).errorCode).toBe("VALIDATION_FAILED");
+          expect(fieldPaths(res)).toEqual(["roleId"]);
+        }
+        // A link without a role is outside the contract altogether.
+        const missing = await app.inject({
+          method: "POST",
+          url: "/v1/admin/project-partners",
+          headers: mutationHeaders({}),
+          payload: { projectId, partnerId },
+        });
+        expect(missing.statusCode).toBe(400);
+        expect(fieldPaths(missing)).toContain("roleId");
+        const { rows } = await pool.query(
+          "SELECT id FROM project_organisations WHERE project_id = $1",
+          [projectId],
+        );
+        expect(rows).toHaveLength(0);
+      } finally {
+        await pool.query(
+          "DELETE FROM organisation_role_assignments WHERE role_id = $1",
+          [retiredRoleId],
+        );
+        await pool.query("DELETE FROM organisation_roles WHERE id = $1", [
+          retiredRoleId,
+        ]);
+      }
+    });
+
+    it("030 EARS-4: when the organisation is retired or unknown, the system shall refuse the link, and a draft organisation of the registry shall be accepted", async () => {
+      const projectId = await insertProject();
+      const retired = await insertPartner({
+        status: "retired",
+        deleted_at: new Date(),
+      });
+      for (const partnerId of [retired, randomUUID()]) {
+        const res = await createRelation({ payload: { projectId, partnerId } });
+        expect(res.statusCode, partnerId).toBe(404);
+        expect(problem(res).errorCode).toBe("RESOURCE_NOT_FOUND");
+      }
+      const draft = await insertPartner({
+        status: "draft",
+        first_published_at: null,
+      });
+      const ok = await createRelation({
+        payload: { projectId, partnerId: draft },
+      });
+      expect(ok.statusCode, ok.payload).toBe(201);
+    });
+
+    it("030 EARS-4: when the note is longer than 160 characters after trimming, the system shall refuse it with a field error on note", async () => {
+      const projectId = await insertProject();
+      const partnerId = await insertPartner();
+      const res = await createRelation({
+        payload: { projectId, partnerId, note: "я".repeat(161) },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(fieldPaths(res)).toEqual(["note"]);
+      const edge = await createRelation({
+        payload: { projectId, partnerId, note: ` ${"я".repeat(160)} ` },
+      });
+      expect(edge.statusCode, edge.payload).toBe(201);
+      expect(body(edge).note).toHaveLength(160);
+    });
+
+    it("030 EARS-4: when a second active link of the project is marked «Инвестор проекта», the system shall refuse it with 409 RELATIONSHIP_CONFLICT and leave the first mark", async () => {
+      const projectId = await insertProject();
+      const first = await seedRelation(projectId, await insertPartner(), true);
+      const res = await createRelation({
+        payload: { projectId, partnerId: await insertPartner(), isPrimary: true },
+      });
+      expect(res.statusCode).toBe(409);
+      expect(problem(res).errorCode).toBe("RELATIONSHIP_CONFLICT");
+      expect((await relationRow(first.detail.id)).is_primary).toBe(true);
+    });
+
+    it("030 EARS-4: when a project holds several investor-role links from the old data, the administrator shall re-role an extra link and edit its note, and a role the organisation does not hold shall be refused with zero mutation", async () => {
+      const projectId = await insertProject();
+      // Migration 0055 gave every absorbed link the investor role: two of them
+      // here, one marked «Инвестор проекта».
+      await seedRelation(projectId, await insertPartner(), true);
+      const extraPartner = await insertPartner({}, [
+        INVESTOR_ROLE_ID,
+        CLINICAL_BASE_ROLE_ID,
+      ]);
+      const extra = await seedRelation(projectId, extraPartner);
+      expect(extra.detail.roleId).toBe(INVESTOR_ROLE_ID);
+
+      const refused = await patchRelation(extra.detail.id, {
+        payload: { roleId: LICENSEE_ROLE_ID },
+        ifMatch: extra.etag,
+      });
+      expect(refused.statusCode).toBe(400);
+      expect(fieldPaths(refused)).toEqual(["roleId"]);
+      expect(await linkFacts(extra.detail.id)).toEqual({
+        role_id: INVESTOR_ROLE_ID,
+        note: null,
+        version: 1,
+      });
+
+      const rerole = await patchRelation(extra.detail.id, {
+        payload: { roleId: CLINICAL_BASE_ROLE_ID, note: " Клиника " },
+        ifMatch: extra.etag,
+      });
+      expect(rerole.statusCode, rerole.payload).toBe(200);
+      expect(body(rerole)).toMatchObject({
+        roleId: CLINICAL_BASE_ROLE_ID,
+        roleTitle: "Клиническая площадка",
+        note: "Клиника",
+        isPrimary: false,
+        version: 2,
+      });
+      expect(rerole.headers.etag).toBe('W/"2"');
+
+      // `null` clears the note; the role stays.
+      const cleared = await patchRelation(extra.detail.id, {
+        payload: { note: null },
+        ifMatch: 'W/"2"',
+      });
+      expect(cleared.statusCode, cleared.payload).toBe(200);
+      expect(await linkFacts(extra.detail.id)).toEqual({
+        role_id: CLINICAL_BASE_ROLE_ID,
+        note: null,
+        version: 3,
+      });
+    });
+
+    it("030 EARS-4: when a link is retired and restored through 012 EARS-13/14, the system shall keep its role and note", async () => {
+      const projectId = await insertProject();
+      const partnerId = await insertPartner({}, [CLINICAL_BASE_ROLE_ID]);
+      const created = await createRelation({
+        payload: {
+          projectId,
+          partnerId,
+          roleId: CLINICAL_BASE_ROLE_ID,
+          note: "Площадка",
+        },
+      });
+      expect(created.statusCode, created.payload).toBe(201);
+      const id = body(created).id;
+      const retired = await transitionRelation(id, "retire", {
+        ifMatch: 'W/"1"',
+      });
+      expect(retired.statusCode, retired.payload).toBe(200);
+      const restored = await transitionRelation(id, "restore", {
+        ifMatch: 'W/"2"',
+      });
+      expect(restored.statusCode, restored.payload).toBe(200);
+      expect(body(restored)).toMatchObject({
+        status: "active",
+        roleId: CLINICAL_BASE_ROLE_ID,
+        note: "Площадка",
+        version: 3,
+      });
+    });
+
     // ── EARS-16 / EARS-17 cross-cutting ────────────────────────────────────
 
     it("012 EARS-10: when a create is replayed with the same Idempotency-Key, the system shall answer the stored outcome without a second relation", async () => {
@@ -766,7 +1037,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ),
       );
       // 030 EARS-17: every link holds a role; the 032 investor seed role.
-      const investorRoleId = "03200000-0000-4000-8000-000000000001";
+      const investorRoleId = INVESTOR_ROLE_ID;
       await pool.query(
         `INSERT INTO project_organisations (project_id, organisation_id, is_primary, role_id)
          SELECT $1, organisation_id, false, $3

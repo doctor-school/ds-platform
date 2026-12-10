@@ -64,8 +64,9 @@ valid record with `legacy_record_id = id`, `submitted_at` = the record's
 original submission), `team_notice = imported` (never notified, no «Команда не
 уведомлена» mark) and `receipt_notice = not_applicable`; on a known
 `legacy_record_id` it does nothing. It prints `{ imported, alreadyPresent,
-invalid: [file names] }`. The prod procedure is in
-`operations/academy-partnership-submissions.md`.
+invalid: [file names] }`. It has no production input: the store held no
+record when it was retired on 2026-12-10, and its volume is gone from the prod
+Compose (#4262).
 
 ## Applicant read
 

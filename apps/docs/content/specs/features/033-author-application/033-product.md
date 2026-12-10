@@ -105,5 +105,5 @@ Empty — filled at Stage A (`author-design-mockup`). Input: [`design-source/aca
 ## Prior art
 
 - 013 PRD US-5…US-9 — partner lead form, confirmation, team notification «DS Лиды», «the stored record is the record of truth» — now behaviours of this queue (functional map §E).
-- The interim home stub stores partnership requests as private files on the portal volume (`apps/docs/content/operations/academy-partnership-submissions.md`) — the stand-in this queue replaces.
+- The interim home stub stores partnership requests as private files on the portal volume — the stand-in this queue replaces.
 - 012 admin list compositions — reused for the queue list.

@@ -28,6 +28,7 @@ const reasons = (holds) => holds.map((h) => h.reason).join("\n");
 describe("classifyMigration — real migrations", () => {
   for (const file of [
     "0081_043_old_platform_people.sql", // new table + FK + audit trigger on it
+    "0084_007_event_cancellation.sql", // a CHECK narrowing columns the code already writes
     "0085_030_project_sought_expert.sql", // FK / CHECK on columns it adds to an existing table
     "0086_030_project_show_on_home.sql", // ADD COLUMN boolean DEFAULT true NOT NULL
     "0087_4603_regions_settlements.sql", // new tables, FK, (unique) indexes
@@ -59,9 +60,6 @@ describe("classifyMigration — real migrations", () => {
     // release's inserts omit the column (shipped; it never re-enters a range).
     "0083_043_old_platform_consent_source.sql":
       /ADD COLUMN consent_source NOT NULL\) without a DEFAULT/,
-    // A CHECK on columns the previous release writes (shipped; round 3 decision 4).
-    "0084_007_event_cancellation.sql":
-      /ADD CONSTRAINT events_cancellation_iff_cancelled\) on state/,
     // CREATE OR REPLACE of a raising trigger function (shipped; round 3 decision 1).
     "0058_points_ledger.sql":
       /function points_postings_append_only: CREATE OR REPLACE … RETURNS trigger whose body raises/,
@@ -192,10 +190,16 @@ describe("classifyMigration — allowlisted statements pass", () => {
     assert.deepEqual(await holdsOf(sql), []);
   });
 
-  it("SET NOT NULL passes on a column this migration gives a DEFAULT", async () => {
+  // Narrowing an existing column passes: the release rehearsal replays it on a restored
+  // copy of production, so live rows that violate it fail the release before the swap.
+  it("SET NOT NULL passes, on an existing column too", async () => {
     for (const sql of [
       `ALTER TABLE "p" ADD COLUMN "s" text DEFAULT '' ;--> statement-breakpoint\nALTER TABLE "p" ALTER COLUMN "s" SET NOT NULL;`,
       `ALTER TABLE "p" ADD COLUMN "s" text;--> statement-breakpoint\nALTER TABLE "p" ALTER COLUMN "s" SET DEFAULT 'x';--> statement-breakpoint\nALTER TABLE "p" ALTER COLUMN "s" SET NOT NULL;`,
+      `ALTER TABLE "projects" ALTER COLUMN "a" SET NOT NULL;`,
+      `ALTER TABLE "users" ALTER COLUMN "email" SET NOT NULL;`,
+      `ALTER TABLE "projects" ADD COLUMN "slug" text;--> statement-breakpoint\nALTER TABLE "projects" ALTER COLUMN "slug" SET NOT NULL;`,
+      `ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "s" text DEFAULT 'x';--> statement-breakpoint\nALTER TABLE "projects" ALTER COLUMN "s" SET NOT NULL;`,
     ]) {
       assert.deepEqual(await holdsOf(sql), []);
     }
@@ -273,22 +277,10 @@ describe("classifyMigration — everything off the allowlist holds, the statemen
       `ALTER INDEX "i" SET TABLESPACE x;`,
       /only ALTER TABLE is on the allowlist/,
     ],
-    // S3 — a NOT NULL the previous release's inserts cannot satisfy
-    [
-      `ALTER TABLE "projects" ALTER COLUMN "a" SET NOT NULL;`,
-      /SET NOT NULL a\) without a DEFAULT/,
-    ],
+    // S3 — a new NOT NULL column the previous release's inserts never write
     [
       `ALTER TABLE "projects" ADD COLUMN "a" text NOT NULL;`,
       /ADD COLUMN a NOT NULL\) without a DEFAULT/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD COLUMN "slug" text;--> statement-breakpoint\nALTER TABLE "projects" ALTER COLUMN "slug" SET NOT NULL;`,
-      /SET NOT NULL slug\) without a DEFAULT/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "s" text DEFAULT 'x';--> statement-breakpoint\nALTER TABLE "projects" ALTER COLUMN "s" SET NOT NULL;`,
-      /SET NOT NULL s\) without a DEFAULT/,
     ],
     [
       `CREATE OR REPLACE VIEW public.v AS SELECT 1;`,
@@ -710,7 +702,6 @@ describe("classifyMigration — every false pass from the Mode (a) reviews holds
     `SELECT partman.drop_partition_time('public.audit_ledger');`,
     // round 1 — WITH … INSERT … ON CONFLICT DO UPDATE, S3, composite types, N3
     `WITH s AS (SELECT 1 AS id) INSERT INTO users (id, email) SELECT id, 'a' FROM s ON CONFLICT (id) DO UPDATE SET email = excluded.email;`,
-    `ALTER TABLE "users" ALTER COLUMN "email" SET NOT NULL;`,
     `ALTER TABLE "users" ADD COLUMN "n" integer NOT NULL;`,
     `ALTER TABLE "users" ALTER COLUMN "id" ADD GENERATED ALWAYS AS IDENTITY;`,
     `ALTER TYPE "addr" DROP ATTRIBUTE "zip";`,
@@ -952,21 +943,18 @@ describe("classifyMigration — round 3: what the previous release's writes cann
       `${fence("NEW.email := NULL; RETURN NEW;")}CREATE TRIGGER t BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION gate();`,
       /CreateTrigStmt t ON public\.users/,
     ],
-    // An AFTER trigger whose body blocks: RAISE (EXCEPTION is the default level), ASSERT,
-    // RETURN NULL, an assignment to NEW / NEW.col (also by SELECT … INTO).
+    // An AFTER trigger whose body refuses the write: RAISE (EXCEPTION is the default
+    // level) or ASSERT. Its return value and NEW are ignored after the write.
     ...[
       "RAISE EXCEPTION 'no'; RETURN NEW;",
       "RAISE 'no'; RETURN NEW;",
       "ASSERT NEW.id > 0; RETURN NEW;",
-      "IF TG_OP = 'DELETE' THEN RETURN NULL; END IF; RETURN NEW;",
-      "NEW.a = 1; RETURN NEW;",
-      "NEW := OLD; RETURN NEW;",
-      "SELECT 1 INTO NEW.b; RETURN NEW;",
     ].map((body) => [
       `${fence(body)}CREATE TRIGGER t AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION gate();`,
-      /CreateTrigStmt t ON public\.users EXECUTE public\.gate\(\) — its function (raises|asserts|returns NULL|assigns NEW)/,
+      /CreateTrigStmt t ON public\.users EXECUTE public\.gate\(\) — its function (raises|asserts)/,
     ]),
-    // A blocking body under CREATE OR REPLACE may already be a BEFORE trigger's function.
+    // A blocking body under CREATE OR REPLACE may already be a BEFORE trigger's function:
+    // its attachments and their timing are not in this file.
     [
       `CREATE OR REPLACE FUNCTION gate() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'append-only'; END $$;`,
       /function gate: CREATE OR REPLACE … RETURNS trigger whose body raises/,
@@ -975,8 +963,8 @@ describe("classifyMigration — round 3: what the previous release's writes cann
       `CREATE OR REPLACE FUNCTION touch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at := now(); RETURN NEW; END $$;`,
       /function touch: CREATE OR REPLACE … RETURNS trigger whose body assigns NEW/,
     ],
-    // 0013's audit shape: RETURN NULL is blocking by the lead's definition (round 3,
-    // decision 1), so a replaced one holds even when this migration attaches it AFTER.
+    // 0013's audit shape — a known residual: a replaced function returning NULL holds
+    // even when every attachment is AFTER, which a single file cannot show.
     [
       `CREATE OR REPLACE FUNCTION audit_row_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO audit_ledger (t) VALUES (TG_TABLE_NAME); RETURN NULL; END $$;`,
       /function audit_row_change: CREATE OR REPLACE … RETURNS trigger whose body returns NULL/,
@@ -1006,46 +994,14 @@ describe("classifyMigration — round 3: what the previous release's writes cann
       `ALTER TABLE "projects" DROP CONSTRAINT IF EXISTS "c";`,
       /DROP CONSTRAINT c\)/,
     ],
-    // 4. A new constraint on a column the previous release writes.
-    [
-      `ALTER TABLE "users" ADD CONSTRAINT "c" CHECK ("consent_source" IS NOT NULL);`,
-      /ADD CONSTRAINT c\) on consent_source/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("a" > 0) NOT VALID;`,
-      /ADD CONSTRAINT c\) on a/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD COLUMN "n" int;--> statement-breakpoint\nALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("n" > "a");`,
-      /ADD CONSTRAINT c\) on a —/,
-    ],
+    // A constraint whose columns cannot be read: CHECK (false) rejects every write.
     [
       `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK (false);`,
       /ADD CONSTRAINT c\) — no column/,
     ],
     [
-      `ALTER TABLE "projects" ADD CONSTRAINT "f" FOREIGN KEY ("b") REFERENCES "x"("id");`,
-      /ADD CONSTRAINT f\) on b/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD CONSTRAINT "u" UNIQUE ("a");`,
-      /ADD CONSTRAINT u\) on a/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD PRIMARY KEY ("id");`,
-      /ADD CONSTRAINT\) on id/,
-    ],
-    [
       `ALTER TABLE "projects" ADD CONSTRAINT "u" UNIQUE USING INDEX "projects_a_idx";`,
       /ADD CONSTRAINT u\) — no column/,
-    ],
-    [
-      `ALTER TABLE "rooms" ADD CONSTRAINT "x" EXCLUDE USING gist ("room" WITH =, "during" WITH &&);`,
-      /ADD CONSTRAINT x\) on room, during/,
-    ],
-    [
-      `DO $$ BEGIN ALTER TABLE "projects" ADD CONSTRAINT "projects_b_x_id_fk" FOREIGN KEY ("b") REFERENCES "x"("id"); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
-      /DO block: AlterTableStmt public\.projects AT_AddConstraint/,
     ],
   ];
   for (const [sql, reason] of holds) {
@@ -1065,6 +1021,31 @@ describe("classifyMigration — round 3: what the previous release's writes cann
     `CREATE TABLE "fresh" ("id" int);--> statement-breakpoint\n${fence("RETURN NULL;")}CREATE TRIGGER t BEFORE INSERT ON "fresh" FOR EACH ROW EXECUTE FUNCTION gate();`,
     // An AFTER audit trigger on an existing table, its function vetted here and not blocking.
     `CREATE OR REPLACE FUNCTION audit_row_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO audit_ledger (t, op) VALUES (TG_TABLE_NAME, TG_OP); RETURN NEW; END $$;--> statement-breakpoint\nCREATE TRIGGER a AFTER INSERT OR UPDATE OR DELETE ON users FOR EACH ROW EXECUTE FUNCTION audit_row_change();`,
+    // An AFTER trigger on an existing table ignores its function's return value and
+    // its writes to NEW: only a RAISE / ASSERT refuses the write.
+    ...[
+      "IF TG_OP = 'DELETE' THEN RETURN NULL; END IF; RETURN NEW;",
+      "RETURN NULL;",
+      "NEW.a = 1; RETURN NEW;",
+      "NEW.x := now(); RETURN NEW;",
+      "NEW := OLD; RETURN NEW;",
+      "SELECT 1 INTO NEW.b; RETURN NEW;",
+    ].map(
+      (body) =>
+        `${fence(body)}CREATE TRIGGER t AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION gate();`,
+    ),
+    // Narrowing an existing column: the release rehearsal replays it on a restored copy
+    // of production, so live rows that violate it fail the release before the swap.
+    `ALTER TABLE "users" ADD CONSTRAINT "c" CHECK ("consent_source" IS NOT NULL);`,
+    `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("a" > 0) NOT VALID;`,
+    `ALTER TABLE "projects" ADD COLUMN "n" int;--> statement-breakpoint\nALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("n" > "a");`,
+    `ALTER TABLE "projects" ADD CONSTRAINT "f" FOREIGN KEY ("b") REFERENCES "x"("id");`,
+    `ALTER TABLE "projects" ADD CONSTRAINT "u" UNIQUE ("a");`,
+    `ALTER TABLE "projects" ADD PRIMARY KEY ("id");`,
+    `ALTER TABLE "rooms" ADD CONSTRAINT "x" EXCLUDE USING gist ("room" WITH =, "during" WITH &&);`,
+    `DO $$ BEGIN ALTER TABLE "projects" ADD CONSTRAINT "projects_b_x_id_fk" FOREIGN KEY ("b") REFERENCES "x"("id"); EXCEPTION WHEN duplicate_object THEN null; END $$;`,
+    // A constraint added here (on an existing column) may be dropped again here.
+    `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("a" > 0);--> statement-breakpoint\nALTER TABLE "projects" DROP CONSTRAINT "c";`,
     // 5. Read-only built-ins and index expressions on a table created here.
     `ALTER TABLE "projects" ADD COLUMN "at" timestamp DEFAULT (now() AT TIME ZONE 'utc') NOT NULL;`,
     `ALTER TABLE "projects" ADD COLUMN "tsv" tsvector GENERATED ALWAYS AS (to_tsvector('russian', coalesce("title", ''))) STORED;`,

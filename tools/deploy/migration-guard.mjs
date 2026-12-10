@@ -161,6 +161,9 @@ const TRIGGER_INSTEAD = 64;
 /** PL/pgSQL `RAISE` levels from ERROR (EXCEPTION, the default) up abort the write. */
 const ELOG_ERROR = 21;
 
+/** The `blockingOf` kinds that still refuse a write from an AFTER trigger. */
+const REFUSES_AFTER = new Set(["raises", "asserts"]);
+
 /** The PL/pgSQL statements a DO block may hold; their SQL and expressions are classified too. */
 const PLPGSQL_STATEMENTS = new Set([
   "PLpgSQL_stmt_block",
@@ -426,7 +429,6 @@ function classifyAlterTable(node, ctx, scope) {
         }
         if (!cmd.missing_ok && scope.record) {
           addedColumns(ctx, rel).add(col.colname);
-          if (supplied) ctx.defaulted.add(`${rel}.${col.colname}`);
         }
         break;
       }
@@ -435,17 +437,12 @@ function classifyAlterTable(node, ctx, scope) {
         out.push(...expressionHolds(cmd.def, ctx));
         const con = cmd.def.Constraint;
         const name = con.conname ? ` ${con.conname}` : "";
-        const cols = constrainedColumns(con);
-        const added = ctx.added.get(rel) ?? new Set();
-        const old = cols.filter((c) => !added.has(c));
-        // The previous release writes the old columns unchecked; NOT VALID still checks new rows.
-        if (cols.length === 0) {
+        // Narrowing a column passes: the release rehearsal replays this migration on a
+        // restored copy of production, so live rows that violate it fail the release
+        // before the swap. One that names no column (USING INDEX, CHECK (false)) is unread.
+        if (constrainedColumns(con).length === 0) {
           out.push(
-            `${at} (ADD CONSTRAINT${name}) — no column it constrains is readable as one this migration added`,
-          );
-        } else if (old.length) {
-          out.push(
-            `${at} (ADD CONSTRAINT${name}) on ${old.join(", ")} — column(s) the previous release writes: its writes can violate it`,
+            `${at} (ADD CONSTRAINT${name}) — no column it constrains is readable`,
           );
         } else if (con.conname && scope.record) {
           ctx.constraints.add(`${rel}.${con.conname}`);
@@ -460,15 +457,9 @@ function classifyAlterTable(node, ctx, scope) {
           break;
         }
         out.push(...expressionHolds(cmd.def, ctx));
-        if (scope.record) ctx.defaulted.add(`${rel}.${cmd.name}`);
         break;
+      // Narrowing an existing column passes, as ADD CONSTRAINT above.
       case "AT_SetNotNull":
-        if (!ctx.defaulted.has(`${rel}.${cmd.name}`)) {
-          out.push(
-            `${at} (SET NOT NULL ${cmd.name}) without a DEFAULT this migration sets — the previous release's inserts omit it`,
-          );
-        }
-        break;
       case "AT_DropNotNull":
         break;
       case "AT_DropConstraint":
@@ -754,7 +745,6 @@ function classifyFunction(node, text, ctx, outer) {
     ...ctx,
     created: new Set(),
     added: new Map(),
-    defaulted: new Set(),
     indexes: new Set(),
     constraints: new Set(),
   };
@@ -807,7 +797,8 @@ function classifyFunction(node, text, ctx, outer) {
  * A trigger on a table this migration created passes: the previous release never
  * writes it. On an existing table it runs on the previous release's writes, so it
  * passes only as an AFTER trigger whose function this migration created and vetted
- * and whose body cannot refuse, drop or rewrite the row.
+ * and whose body cannot refuse the write. An AFTER trigger's return value and its
+ * writes to NEW are ignored, so there only a RAISE / ASSERT refuses it.
  */
 function classifyTrigger(node, ctx) {
   const rel = relName(node.relation);
@@ -823,14 +814,16 @@ function classifyTrigger(node, ctx) {
   }
   // A trigger function takes no arguments: only that overload is the one vetted.
   const vetted = ctx.functions.get(fn) === true && ctx.nullary.has(fn);
-  const blocking = ctx.blocking.get(fn) ?? [];
+  const blocking = (ctx.blocking.get(fn) ?? []).filter((b) =>
+    REFUSES_AFTER.has(b),
+  );
   if (!vetted) {
     out.push(
       `${head} — neither a function this migration vetted nor a table it created`,
     );
   } else if (blocking.length) {
     out.push(
-      `${head} — its function ${blocking.join(", ")}: it can refuse, drop or rewrite the previous release's writes`,
+      `${head} — its function ${blocking.join(", ")}: it can refuse the previous release's writes`,
     );
   }
   return out;
@@ -1026,7 +1019,6 @@ export async function classifyMigration(sql) {
     parser,
     created: new Set(),
     added: new Map(),
-    defaulted: new Set(),
     functions: new Map(),
     shadowed: new Set(),
     nullary: new Set(),

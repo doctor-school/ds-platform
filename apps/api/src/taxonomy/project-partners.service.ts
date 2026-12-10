@@ -151,7 +151,10 @@ export class ProjectPartnersService {
     return this.fenced(input.lease, () => this.createCommand(input));
   }
 
-  /** `PATCH /v1/admin/project-partners/:id` — edit the SAME row's `isPrimary`. */
+  /**
+   * `PATCH /v1/admin/project-partners/:id` — edit the SAME row's role, note and
+   * `isPrimary` (030 EARS-4).
+   */
   update(
     input: UpdateProjectPartnerInput,
   ): Promise<ProjectPartnerCommandResult> {
@@ -310,15 +313,18 @@ export class ProjectPartnersService {
   private async createCommand(
     input: CreateProjectPartnerInput,
   ): Promise<ProjectPartnerCommandResult> {
-    const { projectId, partnerId, isPrimary } = input.payload;
+    const { projectId, partnerId, roleId, isPrimary } = input.payload;
+    const note = input.payload.note ?? null;
 
     const created = await this.repo.transaction(async (tx) => {
       const [project] = await this.repo.lockProjects(tx, [projectId]);
       if (!project) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+      // 030 EARS-4: only a non-retired organisation of the 032 registry.
       const partner = await this.repo.partnerLifecycle(tx, partnerId);
       if (!partner || partner.deletedAt) {
         throw new TaxonomyError("RESOURCE_NOT_FOUND");
       }
+      await this.assertRoleHeld(tx, partnerId, roleId);
       const relations = await this.repo.lockRelationsOfProject(tx, projectId);
 
       // The logical pair spans retained rows: an existing retired relation is
@@ -337,6 +343,8 @@ export class ProjectPartnersService {
       const row = await this.repo.insert(tx, {
         projectId,
         partnerId,
+        roleId,
+        note,
         isPrimary,
       });
       const hydrated = await this.repo.hydrate(tx, row.id);
@@ -375,6 +383,12 @@ export class ProjectPartnersService {
       if (!current) throw new TaxonomyError("RESOURCE_NOT_FOUND");
       assertVersion(current, input.expectedVersion);
 
+      // 030 EARS-4: a NEW role must be one the organisation actively holds; the
+      // role the link already carries is kept even if 032 retired it since.
+      const { roleId, note } = input.payload;
+      if (roleId !== undefined && roleId !== current.roleId) {
+        await this.assertRoleHeld(tx, current.organisationId, roleId);
+      }
       const nextPrimary = input.payload.isPrimary ?? current.isPrimary;
       // Setting the flag while another ACTIVE row holds it is refused with a 409
       // and zero mutation: the operator clears the incumbent first, so «who is
@@ -388,6 +402,8 @@ export class ProjectPartnersService {
         current.id,
         input.expectedVersion,
         {
+          ...(roleId !== undefined ? { roleId } : {}),
+          ...(note !== undefined ? { note } : {}),
           ...(input.payload.isPrimary !== undefined
             ? { isPrimary: nextPrimary }
             : {}),
@@ -408,6 +424,25 @@ export class ProjectPartnersService {
       detail: toDetail(updated),
       etag: taxonomyETag(updated.relation.version),
     };
+  }
+
+  /**
+   * 030 EARS-4 — the link's role is one of the ACTIVE roles the organisation
+   * holds; anything else is a field error on `roleId` with zero mutation.
+   */
+  private async assertRoleHeld(
+    tx: Parameters<Parameters<ProjectPartnersRepository["transaction"]>[0]>[0],
+    organisationId: string,
+    roleId: string,
+  ): Promise<void> {
+    if (await this.repo.organisationHoldsActiveRole(tx, organisationId, roleId)) {
+      return;
+    }
+    throw new TaxonomyError(
+      "VALIDATION_FAILED",
+      "the organisation does not hold this role",
+      [{ path: "roleId", message: "the organisation does not hold this role" }],
+    );
   }
 
   private async transitionCommand(
@@ -607,6 +642,9 @@ function toDetail(row: ProjectPartnerRow): ProjectPartnerAdminDetail {
     partnerId: row.partner.id,
     partnerTitle: row.partner.title,
     partnerSlug: row.partner.slug,
+    roleId: row.role.id,
+    roleTitle: row.role.title,
+    note: row.relation.note,
     isPrimary: row.relation.isPrimary,
     status: row.relation.status,
     version: row.relation.version,

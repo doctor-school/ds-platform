@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { Project } from "@ds/db";
 import {
@@ -9,7 +10,9 @@ import {
   type LifecycleImpactRow,
   type ProjectAdminDetail,
   type ProjectAdminList,
+  type ProjectOrder,
   type ProjectStage,
+  type ReplaceProjectOrderRequest,
   STAGE_NOTE_REQUIRED_MESSAGE,
   type TaxonomyLifecycleTransition,
   taxonomyETag,
@@ -42,6 +45,7 @@ import {
 } from "./lifecycle-impact.service.js";
 import {
   type ProjectIncident,
+  type ProjectOrderRow,
   ProjectsRepository,
 } from "./projects.repository.js";
 import {
@@ -92,6 +96,20 @@ export interface ProjectTransitionInput {
   expectedVersion: number;
   impactToken: string;
   lease: IdempotencyLease;
+}
+
+/** `PUT /v1/admin/projects/order` — 030 EARS-5. */
+export interface SaveProjectOrderInput {
+  payload: ReplaceProjectOrderRequest;
+  /** The order ETag the client read, verbatim from `If-Match`. */
+  ifMatch: string;
+  lease: IdempotencyLease;
+}
+
+/** The display order plus its ETag — the `If-Match` of the next save. */
+export interface ProjectOrderResult {
+  body: ProjectOrder;
+  etag: string;
 }
 
 /** The §3.1 target kind this vertical previews and binds envelopes against. */
@@ -178,6 +196,58 @@ export class ProjectsService {
   /** `POST /v1/admin/projects/:id/publish` — `draft → published` (EARS-5). */
   publish(input: PublishProjectInput): Promise<ProjectCommandResult> {
     return this.fenced(input.lease, () => this.publishCommand(input));
+  }
+
+  /** `GET /v1/admin/projects/order` — 030 EARS-5, «Порядок показа». */
+  async order(): Promise<ProjectOrderResult> {
+    return toOrderResult(await this.repo.displayOrder());
+  }
+
+  /**
+   * `PUT /v1/admin/projects/order` — 030 EARS-5: store the whole order as ONE
+   * write under the display-order lock. The order ETag is recomputed under the
+   * lock, so a save, a create, a retire or a restore since the read makes the
+   * save stale (412) with nothing written.
+   */
+  saveOrder(input: SaveProjectOrderInput): Promise<ProjectOrderResult> {
+    return this.fenced(input.lease, async () =>
+      this.repo.transaction(async (tx) => {
+        await this.repo.lockDisplayOrder(tx);
+        const current = await this.repo.displayOrder(tx);
+        if (!sameOrderETag(input.ifMatch, orderETag(current))) {
+          throw new TaxonomyError(
+            "PRECONDITION_FAILED",
+            "the project order changed since it was read; reload and retry",
+          );
+        }
+        const { ids } = input.payload;
+        const known = new Set(current.map((row) => row.id));
+        if (
+          ids.length !== current.length ||
+          ids.some((id) => !known.has(id))
+        ) {
+          throw new TaxonomyError(
+            "VALIDATION_FAILED",
+            "the order must list every non-retired project exactly once",
+            [
+              {
+                path: "ids",
+                message:
+                  "the order must list every non-retired project exactly once",
+              },
+            ],
+          );
+        }
+        await this.repo.writeDisplayOrder(tx, ids);
+        const result = toOrderResult(await this.repo.displayOrder(tx));
+        await this.idempotency.complete(tx, input.lease, {
+          status: 200,
+          body: result.body,
+          etag: result.etag,
+        });
+        return result;
+      }),
+    );
   }
 
   /**
@@ -538,7 +608,12 @@ export class ProjectsService {
             ? { status: "retired", deletedAt: new Date() }
             : // §102: an ordinary restore returns an entity to `draft` — never
               // straight back to `published`; `first_published_at` is kept.
-              { status: "draft", deletedAt: null },
+              // 030 EARS-5: it re-enters the display order last.
+              {
+                status: "draft",
+                deletedAt: null,
+                displayPosition: await this.repo.nextDisplayPosition(tx),
+              },
         );
         if (!moved) {
           throw new TaxonomyError(
@@ -921,4 +996,37 @@ function resolveStagePatch(
     ]);
   }
   return { stage, stageNote: note };
+}
+
+/**
+ * 030 EARS-5 — the order's version: a digest of the ordered ids. Any save, any
+ * project entering (create, restore) or leaving (retire) the order changes it.
+ */
+function orderETag(rows: readonly ProjectOrderRow[]): string {
+  const digest = createHash("sha256")
+    .update(rows.map((row) => row.id).join(","))
+    .digest("base64url")
+    .slice(0, 27);
+  return `W/"order-${digest}"`;
+}
+
+/** `If-Match` compares weakly: the `W/` prefix is not part of the identity. */
+function sameOrderETag(ifMatch: string, etag: string): boolean {
+  const opaque = (value: string) => value.trim().replace(/^W\//, "");
+  return opaque(ifMatch) === opaque(etag);
+}
+
+function toOrderResult(rows: readonly ProjectOrderRow[]): ProjectOrderResult {
+  return {
+    body: {
+      data: rows.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        status: row.status,
+        stage: row.stage,
+      })),
+    },
+    etag: orderETag(rows),
+  };
 }

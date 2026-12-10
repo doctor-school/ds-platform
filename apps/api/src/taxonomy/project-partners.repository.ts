@@ -13,10 +13,11 @@ import {
 } from "drizzle-orm";
 import type { DrizzleHandle, Project, ProjectOrganisation } from "@ds/db";
 import {
+  organisationRoleAssignments,
+  organisationRoles,
   organisations,
   projectOrganisations,
   projects,
-  SEED_ORGANISATION_ROLES,
 } from "@ds/db";
 import type { ProjectPartnerAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
@@ -66,6 +67,8 @@ export interface ProjectPartnerRow {
   relation: ProjectOrganisation;
   project: { id: string; slug: string; title: string };
   partner: { id: string; slug: string; title: string };
+  /** 030 EARS-4 — the 032 role the organisation plays in this project. */
+  role: { id: string; title: string };
 }
 
 /** One incident link plus both endpoints' lifecycle — the §3.1 preview input. */
@@ -85,6 +88,10 @@ export interface ProjectPartnerIncidentRow {
 
 /** The field patch a write applies. `undefined` means unchanged. */
 export interface ProjectPartnerPatch {
+  /** 030 EARS-4 */
+  roleId?: string;
+  /** 030 EARS-4 — `null` clears the note. */
+  note?: string | null;
   isPrimary?: boolean;
   status?: "active" | "retired";
   deletedAt?: Date | null;
@@ -230,9 +237,43 @@ export class ProjectPartnersRepository {
     return row ?? null;
   }
 
+  /**
+   * 030 EARS-4 — whether `roleId` is one of the ACTIVE roles the organisation
+   * holds in the 032 registry. A retired role, a role of another organisation
+   * and an unknown id all answer `false`.
+   */
+  async organisationHoldsActiveRole(
+    tx: Tx,
+    organisationId: string,
+    roleId: string,
+  ): Promise<boolean> {
+    const [row] = await tx
+      .select({ roleId: organisationRoleAssignments.roleId })
+      .from(organisationRoleAssignments)
+      .innerJoin(
+        organisationRoles,
+        eq(organisationRoles.id, organisationRoleAssignments.roleId),
+      )
+      .where(
+        and(
+          eq(organisationRoleAssignments.organisationId, organisationId),
+          eq(organisationRoleAssignments.roleId, roleId),
+          eq(organisationRoles.status, "active"),
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  }
+
   async insert(
     tx: Tx,
-    values: { projectId: string; partnerId: string; isPrimary: boolean },
+    values: {
+      projectId: string;
+      partnerId: string;
+      roleId: string;
+      note: string | null;
+      isPrimary: boolean;
+    },
   ): Promise<ProjectOrganisation> {
     return withRelationConflictMapping(async () => {
       const [row] = await tx
@@ -240,10 +281,8 @@ export class ProjectPartnersRepository {
         .values({
           projectId: values.projectId,
           organisationId: values.partnerId,
-          // 030 EARS-17: until the «Организации» panel offers a per-project
-          // role (030 EARS-4), a new link takes the investor role every
-          // absorbed link received from migration 0055.
-          roleId: SEED_ORGANISATION_ROLES.investor.id,
+          roleId: values.roleId,
+          note: values.note,
           isPrimary: values.isPrimary,
         })
         .returning();
@@ -522,12 +561,17 @@ export class ProjectPartnersRepository {
         partnerId: organisations.id,
         partnerSlug: organisations.slug,
         partnerTitle: organisations.title,
+        roleTitle: organisationRoles.title,
       })
       .from(projectOrganisations)
       .innerJoin(projects, eq(projects.id, projectOrganisations.projectId))
       .innerJoin(
         organisations,
         eq(organisations.id, projectOrganisations.organisationId),
+      )
+      .innerJoin(
+        organisationRoles,
+        eq(organisationRoles.id, projectOrganisations.roleId),
       );
   }
 }
@@ -540,6 +584,7 @@ function shape(row: {
   partnerId: string;
   partnerSlug: string;
   partnerTitle: string;
+  roleTitle: string;
 }): ProjectPartnerRow {
   return {
     relation: row.relation,
@@ -553,5 +598,6 @@ function shape(row: {
       slug: row.partnerSlug,
       title: row.partnerTitle,
     },
+    role: { id: row.relation.roleId, title: row.roleTitle },
   };
 }

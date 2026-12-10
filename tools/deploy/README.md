@@ -1360,7 +1360,8 @@ is what GitHub Support needs to explain a refusal. Legitimate no-cut decisions
 derives the latest release (from Releases/tags), the currently deployed SHA (the
 latest production **Deployment** ⋈ the live `/v1/health` `version`), and the
 **merged-not-deployed** delta (product PRs merged into `main` but not yet
-present in the deployed SHA). A non-empty delta is the cue to propose a release
+present in the deployed SHA). The delta is information only: a release is
+proposed when a feature is done (release-cycle spec §10.12), never per merged PR
 (runbook: skill `run-prod-deploy` / `/deploy`).
 
 **Exit-code hygiene.** `gh workflow run`, `deploy:prod` (and any deploy/merge/migrate command) runs

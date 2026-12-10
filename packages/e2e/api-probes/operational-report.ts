@@ -111,5 +111,7 @@ export const operationalOriginals = {
     "A visitor reads a material on its own page",
     "The rail, the page and the admin work on a phone",
     "The source pages work on a phone",
+    "An administrator hides one VK video",
+    "The VK source pages and VK cards work on a phone",
   ],
 } as const;

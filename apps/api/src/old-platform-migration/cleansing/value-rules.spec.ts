@@ -1,0 +1,196 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  SERVICE_JUNK,
+  caseFold,
+  cleanseText,
+  comparisonKey,
+  email,
+  fullName,
+  fullNameFields,
+  lookAlikes,
+  phone,
+  quotesDashes,
+  serviceJunk,
+  sourceDate,
+  whitespace,
+  yoFold,
+} from "./value-rules.js";
+
+/**
+ * #4604 ADR-0016 design §2.20 — the value level of the cleansing step. Every
+ * rule is pure and returns its trace: source value, rule id, result. Every
+ * value here is synthetic.
+ */
+describe("#4604 cleansing — value rules", () => {
+  it("#4604 whitespace: trims, collapses runs, turns NBSP / tabs / newlines into one space and drops zero-width characters", () => {
+    expect(whitespace("  Новая\u00a0\u00a0 Ладога\t\n")).toEqual({
+      rule: "whitespace",
+      source: "  Новая\u00a0\u00a0 Ладога\t\n",
+      result: "Новая Ладога",
+    });
+    expect(whitespace("Пе\u200bрмь").result).toBe("Пермь");
+    expect(whitespace("Пермь").result).toBe("Пермь");
+  });
+
+  it("#4604 quotes-dashes: every double-quote kind becomes \", every single-quote kind ', every dash kind -", () => {
+    expect(quotesDashes("«Клиника» „Здоровье“ — 1 – 2 − 3").result).toBe(
+      '"Клиника" "Здоровье" - 1 - 2 - 3',
+    );
+    expect(quotesDashes("О’Нил").result).toBe("О'Нил");
+    expect(quotesDashes("без изменений").result).toBe("без изменений");
+  });
+
+  it("#4604 look-alike: Latin look-alikes in a Cyrillic word become Cyrillic, Cyrillic look-alikes in a Latin word become Latin; a mixed word with no look-alike reading stays", () => {
+    // «Мoсква» with a Latin o; «Kaзань» with a Latin K.
+    expect(lookAlikes("Мoсква").result).toBe("Москва");
+    expect(lookAlikes("Kaзань").result).toBe("Казань");
+    // «Mоscow» with a Cyrillic о.
+    expect(lookAlikes("Mоscow").result).toBe("Moscow");
+    // A pure word of either script is untouched.
+    expect(lookAlikes("Москва Moscow").result).toBe("Москва Moscow");
+    // «Жz»: z has no Cyrillic look-alike and Ж no Latin one — no reading.
+    expect(lookAlikes("Жz").result).toBe("Жz");
+  });
+
+  it("#4604 case and yo: the comparison key is lower-cased with ё folded to е; the display value keeps both", () => {
+    expect(caseFold("КОРОЛЁВ").result).toBe("королёв");
+    expect(yoFold("королёв").result).toBe("королев");
+    expect(yoFold("ЁЛКИ").result).toBe("ЕЛКИ");
+    const key = comparisonKey("Королёв");
+    expect(key.value).toBe("королев");
+    expect(key.traces.map((t) => t.rule)).toEqual(["case", "yo"]);
+  });
+
+  it("#4604 service-junk: every value of the junk list and a value with no letter or digit become empty with the reason; a real value stays", () => {
+    for (const junk of SERVICE_JUNK) {
+      const t = serviceJunk(junk.toUpperCase());
+      expect(t.result, junk).toBe("");
+      expect(t.reason).toBe("service-junk");
+    }
+    expect(SERVICE_JUNK).toEqual(
+      expect.arrayContaining(["null", "-", "—", "нет", "test", "0"]),
+    );
+    expect(serviceJunk("...").result).toBe("");
+    expect(serviceJunk("Нетешино").result).toBe("Нетешино");
+    expect(serviceJunk("10").result).toBe("10");
+  });
+
+  it("#4604 cleanseText: runs whitespace → quotes-dashes → look-alike → service-junk and keeps every trace", () => {
+    const r = cleanseText("  «Мoсква» ");
+    expect(r.value).toBe('"Москва"');
+    expect(r.traces.map((t) => t.rule)).toEqual([
+      "whitespace",
+      "quotes-dashes",
+      "look-alike",
+      "service-junk",
+    ]);
+    expect(cleanseText(" — ").value).toBe("");
+  });
+
+  it("#4604 email: trimmed and lower-cased; empty and invalid addresses become empty with the reason", () => {
+    expect(email("  Person.One@Example.TEST ")).toEqual({
+      rule: "email",
+      source: "  Person.One@Example.TEST ",
+      result: "person.one@example.test",
+    });
+    expect(email("   ")).toMatchObject({ result: "", reason: "empty" });
+    expect(email("not-an-address")).toMatchObject({
+      result: "",
+      reason: "invalid",
+    });
+  });
+
+  it("#4604 phone: RU numbers in every common shape become +7XXXXXXXXXX", () => {
+    for (const v of [
+      "8 (912) 345-67-89",
+      "+7 912 345 67 89",
+      "79123456789",
+      "9123456789",
+      "8-912-345-67-89",
+      "007 912 345 67 89",
+    ])
+      expect(phone(v).result, v).toBe("+79123456789");
+  });
+
+  it("#4604 phone: an explicit foreign number keeps its country; unparseable values become empty with the reason", () => {
+    expect(phone("+375 29 123-45-67").result).toBe("+375291234567");
+    for (const v of [
+      "12345",
+      "+7 912 345",
+      "8 912 345 67 89 00",
+      "телефон",
+      "+0 123 456 789",
+      "+1234567890123456",
+    ]) {
+      const t = phone(v);
+      expect(t.result, v).toBe("");
+      expect(t.reason, v).toBe("unparseable");
+    }
+    expect(phone(" ")).toMatchObject({ result: "", reason: "empty" });
+  });
+
+  it("#4604 full-name: one string — surname given patronymic, given patronymic surname, surname given; case restored per hyphenated part", () => {
+    expect(fullName("иванова-петрова АННА сергеевна").result).toEqual({
+      surname: "Иванова-Петрова",
+      given: "Анна",
+      patronymic: "Сергеевна",
+    });
+    expect(fullName("Анна Сергеевна Иванова").result).toEqual({
+      surname: "Иванова",
+      given: "Анна",
+      patronymic: "Сергеевна",
+    });
+    expect(fullName("Иванов Пётр").result).toEqual({
+      surname: "Иванов",
+      given: "Пётр",
+      patronymic: "",
+    });
+    expect(fullName("Пётр Ильич").result).toEqual({
+      surname: "",
+      given: "Пётр",
+      patronymic: "Ильич",
+    });
+    expect(fullName("Мамедов Эльчин Гусейн оглы").result).toEqual({
+      surname: "Мамедов",
+      given: "Эльчин",
+      patronymic: "Гусейн оглы",
+    });
+  });
+
+  it("#4604 full-name: an empty, junk or over-long string is not parsed and carries the reason", () => {
+    expect(fullName("  ")).toMatchObject({ result: null, reason: "empty" });
+    expect(fullName("test")).toMatchObject({ result: null, reason: "empty" });
+    expect(fullName("Один Два Три Четыре Пять")).toMatchObject({
+      result: null,
+      reason: "unparsed",
+    });
+  });
+
+  it("#4604 full-name: split fields are cleansed, and a given-name field carrying the patronymic is split", () => {
+    expect(
+      fullNameFields({
+        surname: " ИВАНОВ ",
+        given: "пётр ильич",
+        patronymic: "",
+      }).result,
+    ).toEqual({ surname: "Иванов", given: "Пётр", patronymic: "Ильич" });
+    expect(
+      fullNameFields({ surname: "МакДональд", given: "Анна", patronymic: "-" })
+        .result,
+    ).toEqual({ surname: "МакДональд", given: "Анна", patronymic: "" });
+  });
+
+  it("#4604 source-date: Bubble and Directual system dates are read in their own formats; anything else is no date with the reason", () => {
+    expect(sourceDate("bubble", "Aug 13, 2023 3:05 pm").result).toEqual(
+      new Date("2023-08-13T15:05:00.000Z"),
+    );
+    expect(
+      sourceDate("directual", "Sun Aug 13 15:05:00 UTC 2023").result,
+    ).toEqual(new Date("2023-08-13T15:05:00.000Z"));
+    expect(sourceDate("bubble", "2023-08-13")).toMatchObject({
+      result: null,
+      reason: "unparseable",
+    });
+  });
+});

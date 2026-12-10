@@ -1,5 +1,5 @@
 import type { JoinedPerson } from "./join.js";
-import { parseBubbleDate } from "./source-dates.js";
+import { parseBubbleDate } from "../old-platform-migration/cleansing/source-dates.js";
 
 /** 043 EARS-7 — the values of the `old_platform_consent_source` enum. */
 export type OldPlatformConsentSource = "form-checkbox" | "no-evidence";

@@ -3,7 +3,7 @@ import {
   byLatestFirst,
   parseBubbleDate,
   parseDirectualDate,
-} from "./source-dates.js";
+} from "../old-platform-migration/cleansing/source-dates.js";
 
 type Row = Readonly<Record<string, string>>;
 

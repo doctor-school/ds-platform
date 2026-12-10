@@ -1,5 +1,8 @@
 import type { KeyedPerson } from "./person-key.js";
-import { parseBubbleDate, parseDirectualDate } from "./source-dates.js";
+import {
+  parseBubbleDate,
+  parseDirectualDate,
+} from "../old-platform-migration/cleansing/source-dates.js";
 
 /**
  * One old-platform record a migrated account is traced to in

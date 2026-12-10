@@ -1,15 +1,18 @@
-import { EmailIdentifierSchema } from "@ds/schemas";
-
 import type { JoinedField, JoinedPerson } from "./join.js";
-import { byLatestFirst } from "./source-dates.js";
+import { byLatestFirst } from "../old-platform-migration/cleansing/source-dates.js";
+import {
+  email as emailRule,
+  emailKey,
+} from "../old-platform-migration/cleansing/value-rules.js";
 
 /**
- * 043 EARS-3 — the person key: the primary e-mail trimmed and lower-cased.
- * EARS-2 joins an unjoined `WebUser` row to a Bubble user on it; EARS-3
- * groups the people of the union by it. An empty address has no key.
+ * 043 EARS-3 — the person key: the primary e-mail trimmed and lower-cased —
+ * the cleansing step's e-mail key (#4604, `value-rules.ts`). EARS-2 joins an
+ * unjoined `WebUser` row to a Bubble user on it; EARS-3 groups the people of
+ * the union by it. An empty address has no key.
  */
 export function personKey(email: string): string | null {
-  const key = email.trim().toLowerCase();
+  const key = emailKey(email);
   return key === "" ? null : key;
 }
 
@@ -91,10 +94,11 @@ export function keyPeople(people: readonly JoinedPerson[]): KeyResult {
   };
   const groups = new Map<string, JoinedPerson[]>();
   for (const p of people) {
-    const key = personKey(p.fields.email);
-    if (key === null) skipped["no-email"]++;
-    else if (!EmailIdentifierSchema.safeParse(key).success)
-      skipped["invalid-email"]++;
+    // The cleansing e-mail rule: `empty` → no key, `invalid` → the 003
+    // e-mail schema refuses the key.
+    const { result: key, reason } = emailRule(p.fields.email);
+    if (reason === "empty") skipped["no-email"]++;
+    else if (reason === "invalid") skipped["invalid-email"]++;
     else {
       const group = groups.get(key);
       if (group === undefined) groups.set(key, [p]);

@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 
+import { dropAgentRoViews } from "../setup/agent-ro-views.js";
+
 // #4604 (ADR-0016 design §2.20, §2.1) — migration 0089: the three provenance
 // tables and the expand step of `old_platform_people`.
 //
@@ -42,6 +44,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     /** Rewinds to the pre-0089 schema with an empty `old_platform_people`. */
     async function rewindToPre0089(c: pg.PoolClient): Promise<void> {
+      await dropAgentRoViews(c);
       await c.query(`DROP TABLE "value_crosswalk"`);
       await c.query(`DROP TABLE "merge_log"`);
       await c.query(`DROP TABLE "migration_crosswalk"`);

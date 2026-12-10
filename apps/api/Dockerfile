@@ -63,8 +63,10 @@ RUN pnpm --filter=@ds/db deploy --legacy /migrate/packages/db && rm /migrate/pac
 # the repo so the committed config's CWD-relative paths hold: CWD = apps/api,
 # config = ../../packages/db/drizzle.config.ts, migrations out = ../../apps/api/drizzle.
 # DATABASE_URL is injected from api.env by the compose `migrate` service (points at
-# the data-prod PRIVATE IP / ds_prod). `drizzle:migrate:ci` = a bare
-# `drizzle-kit migrate` (NO dev:snapshot wrapper — that is a dev-stand-only alias).
+# the data-prod PRIVATE IP / ds_prod). `drizzle:migrate:ci` = `packages/db/scripts/migrate.mjs`:
+# `drizzle-kit migrate` between dropping and re-creating the `agent_ro` read views
+# (their SQL, `packages/db/src/agent-ro/{drop,views}.sql`, rides the @ds/db deploy's
+# `src`); NO dev:snapshot wrapper — that is a dev-stand-only alias.
 # The root package.json carries the `packageManager` pin; `corepack install` caches
 # that pnpm in the image so `pnpm run` never downloads it at deploy time.
 FROM base AS migrate
@@ -73,6 +75,7 @@ COPY package.json ./package.json
 RUN corepack install
 COPY --from=migrate-tree /migrate/packages/db ./packages/db
 COPY packages/db/drizzle.config.ts ./packages/db/drizzle.config.ts
+COPY packages/db/scripts ./packages/db/scripts
 COPY apps/api/package.json ./apps/api/package.json
 COPY apps/api/drizzle ./apps/api/drizzle
 ENV PATH=/migrate/packages/db/node_modules/.bin:$PATH

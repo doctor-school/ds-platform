@@ -23,7 +23,7 @@ import * as schema from "@ds/db/schema"; // Drizzle table definitions (SSOT)
   GUCs (`SET LOCAL`) the capture trigger reads to attribute a `data.*` ledger row; a write that
   skips it degrades to `source = 'db-direct'`, actor NULL (EARS-4).
 - `./schema` — the table/column definitions consumed by migrations and the API.
-- `./agent-ro` — the column manifest of the read schema `agent_ro` (`src/agent-ro/manifest.ts`, release-pipeline spec A1): every view column with its class, and the denied `public` source columns. The views and the `NOLOGIN` role `agent_ro` come from migration `0082_agent_ro_read_schema`; `apps/api/test/db/agent-ro.e2e-spec.ts` holds the manifest, the views and the role's effective privileges together.
+- `./agent-ro` — the column manifest of the read schema `agent_ro` (`src/agent-ro/manifest.ts`, release-pipeline spec A1): every view column with its class, the `public` tables excluded with their reasons, and the denied `public` source columns. The `NOLOGIN` roles and the schema come from migration `0082_agent_ro_read_schema`; the views — one per `public` table — are a derived layer: `src/agent-ro/views.sql` is their one source, and `scripts/migrate.mjs` (the `drizzle:migrate` / `drizzle:migrate:ci` scripts of `apps/api`) drops them with `src/agent-ro/drop.sql` before the pending migrations and re-creates them after; `apps/api/test/db/agent-ro.e2e-spec.ts` holds the manifest, the views and the role's effective privileges together.
 
 `drizzle.config.ts` is the migration config `@ds/api`'s `drizzle:generate` /
 `drizzle:migrate` scripts resolve against.

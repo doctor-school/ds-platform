@@ -7,8 +7,9 @@ import { spawnSync } from "node:child_process";
 // Local runs go through `drizzle:migrate`, which first takes a pre-migration
 // dev-stand snapshot (setup-design §9.2 — a soft guardrail). CI has no
 // dev-stand to snapshot, and the snapshot wrapper hard-fails when no
-// `.env.local` is present, so on CI we run `drizzle:migrate:ci`, which invokes
-// drizzle-kit directly with no snapshot step (#66). GitHub Actions sets CI=true;
+// `.env.local` is present, so on CI we run `drizzle:migrate:ci`, the same migrate
+// (`packages/db/scripts/migrate.mjs`: drizzle-kit between dropping and re-creating
+// the `agent_ro` views, #4561) with no snapshot step (#66). GitHub Actions sets CI=true;
 // turbo passes DATABASE_URL + CI through to this task (turbo.json passThroughEnv).
 //
 // spawnSync with the argv form (NOT execSync with a stringified command): the

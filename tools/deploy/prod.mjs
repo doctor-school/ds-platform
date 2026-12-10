@@ -517,8 +517,9 @@ function targetFile(sha, path) {
 }
 
 /**
- * The target tree's migration files (#3648): on the box the extracted tree it runs from,
- * on the workstation the committed SHA's blobs, byte for byte.
+ * The target tree's migration files (#3648) and its `agent_ro` view pair (#4561): on the
+ * box the extracted tree it runs from, on the workstation the committed SHA's blobs, byte
+ * for byte.
  */
 function targetMigrations(sha) {
   if (LOCAL_TREE) return readTreeMigrations(LOCAL_TREE);
@@ -534,6 +535,12 @@ function targetMigrations(sha) {
       .filter((name) => /^[A-Za-z0-9_]{1,128}\.sql$/.test(name))
       .map((name) => ({ name: `drizzle/${name}`, data: blob(`apps/api/drizzle/${name}`) })),
     { name: "drizzle/meta/_journal.json", data: blob("apps/api/drizzle/meta/_journal.json") },
+    // #4561: the agent_ro view pair every migrate runs around the pending migrations
+    // (a SHA before it has neither).
+    ...localCap("git", ["ls-tree", "--name-only", sha, "packages/db/src/agent-ro/"])
+      .split(/\r?\n/)
+      .filter((path) => /^packages\/db\/src\/agent-ro\/(drop|views)\.sql$/.test(path))
+      .map((path) => ({ name: `agent-ro/${path.split("/").at(-1)}`, data: blob(path) })),
   ];
 }
 

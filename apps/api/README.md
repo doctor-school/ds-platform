@@ -41,7 +41,7 @@ pnpm --filter @ds/api typecheck        # tsc --noEmit
 pnpm generate:api-client               # OpenAPI snapshot + typed client
 pnpm generate:api-client:check         # fail on stale output, write nothing
 pnpm --filter @ds/api drizzle:generate # drizzle-kit generate (schema in @ds/db)
-pnpm --filter @ds/api drizzle:migrate  # snapshot + drizzle-kit migrate
+pnpm --filter @ds/api drizzle:migrate  # snapshot + packages/db/scripts/migrate.mjs (drizzle-kit migrate between dropping and re-creating the agent_ro views)
 ```
 
 `@ds/api` tests run only in the `api-e2e` CI job, not the shared unit job — see

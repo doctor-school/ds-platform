@@ -5,12 +5,13 @@
  * `run-prod-deploy` §4). Under continuous deployment a release may run with no
  * session present, so `deploy-prod.yml` decides the rollback itself:
  *
- *   node tools/deploy/auto-rollback.mjs bake --sha <sha>
+ *   node tools/deploy/auto-rollback.mjs bake --sha <sha> [--rehearse true|false]
  *     After a successful release: polls /v1/health for BAKE_MINUTES. Red = RED_STREAK
  *     failed probes in a row (one blip is not a broken release). Writes
  *     `verdict=green|red` and `detail=<the last failed probe>` to $GITHUB_OUTPUT.
+ *     `--rehearse true` (#4694, input `rehearse_rollback`): no probe, red at once.
  *
- *   node tools/deploy/auto-rollback.mjs decide --sha <sha> --terminal <t>
+ *   node tools/deploy/auto-rollback.mjs decide --sha <sha> [--rehearse true|false] --terminal <t>
  *       --previous-sha <p> --failed-phase <ph> --failed-reason <r>
  *       --bake-result <job result> --bake-verdict <v> --bake-detail <d>
  *     Writes `action=rollback|notify|none`, `target=<previous sha>` and `text=<one
@@ -86,6 +87,14 @@ export const POST_SMOKE_PHASES = Object.freeze([
  */
 export const AUTO_ROLLBACK_PREFIX = "автооткат:";
 
+/**
+ * The rollback rehearsal (#4694, `deploy-prod.yml` input `rehearse_rollback`; spec
+ * §10.12 item 2): the bake's forced red verdict and the reason prefix that tells a
+ * rehearsal's rollback, its record and both notices from a real one.
+ */
+export const REHEARSAL_DETAIL = "rehearsal (rehearse_rollback)";
+export const REHEARSAL_PREFIX = "репетиция автоотката:";
+
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const TEXT_MAX = 200;
 
@@ -144,12 +153,14 @@ export async function probeHealth({
 
 /**
  * The bake window: probes every `intervalS` for `minutes`; red on `streak` failed
- * probes in a row, green when the window ends without one.
+ * probes in a row, green when the window ends without one. A rehearsal probes
+ * nothing and is red at once: the rollback path after it is the real one.
  *
  * @returns {Promise<{verdict: "green"|"red", detail: string, probes: number}>}
  */
 export async function runBake({
   sha,
+  rehearse = false,
   probe = (s) => probeHealth({ sha: s }),
   sleep = (ms) => delay(ms),
   now = () => Date.now(),
@@ -158,6 +169,12 @@ export async function runBake({
   streak = RED_STREAK,
   log = (l) => console.log(l),
 }) {
+  if (rehearse) {
+    log(
+      `bake: red — ${REHEARSAL_DETAIL}: no /v1/health probe for ${String(sha).slice(0, 12)}`,
+    );
+    return { verdict: "red", detail: REHEARSAL_DETAIL, probes: 0 };
+  }
   const end = now() + minutes * 60_000;
   let failed = 0;
   let probes = 0;
@@ -260,6 +277,7 @@ export function decideAutoRollback({
   bakeVerdict,
   bakeDetail,
   migrations,
+  rehearse = false,
 }) {
   const short = String(sha).slice(0, 12);
   const none = { action: "none", target: "", text: "" };
@@ -300,7 +318,9 @@ export function decideAutoRollback({
       );
     }
     if (bakeResult !== "success" || bakeVerdict !== "red") return none;
-    cause = `${AUTO_ROLLBACK_PREFIX} /v1/health красный в первые ${BAKE_MINUTES} минут после релиза ${short} — ${oneLine(bakeDetail, 120)}`;
+    cause = rehearse
+      ? `${REHEARSAL_PREFIX} релиз ${short} — проверка /v1/health не выполнялась, красный вердикт задан входом rehearse_rollback`
+      : `${AUTO_ROLLBACK_PREFIX} /v1/health красный в первые ${BAKE_MINUTES} минут после релиза ${short} — ${oneLine(bakeDetail, 120)}`;
   } else {
     return none;
   }
@@ -334,10 +354,12 @@ export function buildAutoRollbackNotice({
 }) {
   const short = String(sha).slice(0, 12);
   if (action === "rollback") {
+    const rehearsal = String(text ?? "").startsWith(REHEARSAL_PREFIX);
+    const what = rehearsal ? "репетиция автоотката прода" : "автооткат прода";
     if (dispatch === "success") {
-      return `автооткат прода: запущен откат с ${short} на ${String(target).slice(0, 12)} — итог придёт отдельным сообщением «откат прода»\n${text}`;
+      return `${what}: запущен откат с ${short} на ${String(target).slice(0, 12)} — итог придёт отдельным сообщением «откат прода»\n${text}`;
     }
-    return `автооткат прода не запустился (релиз ${short}) — нужен ручной откат на ${String(target).slice(0, 12)}\n${text}`;
+    return `${what} ${rehearsal ? "не запустилась" : "не запустился"} (релиз ${short}) — нужен ручной откат на ${String(target).slice(0, 12)}\n${text}`;
   }
   return `автооткат прода не выполняется (релиз ${short})\n${text}`;
 }
@@ -359,9 +381,10 @@ export async function runAutoRollbackNotice({
 }
 
 const COMMAND_FLAGS = Object.freeze({
-  bake: ["--sha"],
+  bake: ["--sha", "--rehearse"],
   decide: [
     "--sha",
+    "--rehearse",
     "--terminal",
     "--previous-sha",
     "--failed-phase",
@@ -388,6 +411,9 @@ export function parseArgs(argv) {
   }
   if (!FULL_SHA.test(flags.sha ?? ""))
     return { error: "--sha must be a full 40-hex SHA" };
+  // The workflow passes the boolean input as is; unset (an older caller) is false.
+  if (!["true", "false", "", undefined].includes(flags.rehearse))
+    return { error: "--rehearse must be true or false" };
   return { command, flags };
 }
 
@@ -407,8 +433,11 @@ async function main() {
   }
   const f = args.flags;
   if (args.command === "bake") {
-    const r = await runBake({ sha: f.sha });
-    console.log(`bake: ${r.verdict}${r.detail ? ` — ${r.detail}` : ""}`);
+    const rehearse = f.rehearse === "true";
+    const r = await runBake({ sha: f.sha, rehearse });
+    // A rehearsal's one line is runBake's own.
+    if (!rehearse)
+      console.log(`bake: ${r.verdict}${r.detail ? ` — ${r.detail}` : ""}`);
     writeOutput({ verdict: r.verdict, detail: r.detail });
     return;
   }
@@ -427,6 +456,7 @@ async function main() {
       bakeResult: f["bake-result"],
       bakeVerdict: f["bake-verdict"],
       bakeDetail: f["bake-detail"],
+      rehearse: f.rehearse === "true",
       migrations: needsRange
         ? await classifiedMigrationsViaGit({ from: previousSha, to: f.sha })
         : [],

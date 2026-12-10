@@ -27,6 +27,10 @@ name: Deploy prod
 #               workflow, so its `deployment_status` trigger never fires for it.
 #   bake      — on a newly recorded success, /v1/health polled for 10 min
 #               (`tools/deploy/auto-rollback.mjs bake`; three red probes in a row = red).
+#               `rehearse_rollback=true` (#4694): no probe, red at once — the rollback
+#               rehearsal of spec §10.12 item 2. Release mode and an app-only range
+#               only (the pre-flight refuses the rest), never the trigger's quote; the
+#               rollback reason and both notices say «репетиция автоотката».
 #   auto-rollback — #4650 (release-cycle spec §10.12 item 2): a release that failed
 #               after its swap (phase migrate … smoke) or a red bake dispatches this
 #               workflow in rollback mode to the SHA live before the release, the
@@ -115,6 +119,11 @@ on:
         description: "Rollback mode: why production is rolled back (required in that mode)."
         required: false
         type: string
+      rehearse_rollback:
+        description: "Release mode, an app-only range only: force the bake red so the real automatic rollback runs — the rehearsal of release-cycle spec §10.12 item 2 (#4694). Leave off for every ordinary release."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -167,7 +176,12 @@ jobs:
           MODE: ${{ inputs.mode }}
           OWNER_QUOTE: ${{ inputs.owner_quote }}
           REASON: ${{ inputs.reason }}
+          REHEARSE_ROLLBACK: ${{ inputs.rehearse_rollback }}
         run: |
+          if [ "$REHEARSE_ROLLBACK" = true ] && [ "$MODE" != release ]; then
+            echo "::error::rehearse_rollback runs with mode=release only — the rehearsal is a release whose bake is forced red"
+            exit 1
+          fi
           case "$MODE" in
             release | redeploy)
               if [ -z "${OWNER_QUOTE//[[:space:]]/}" ]; then
@@ -219,6 +233,9 @@ jobs:
           # The migration guard (#4649): a contracting migration ships only when the
           # owner's word names its file (skill run-prod-deploy checklist item 4).
           OWNER_QUOTE: ${{ inputs.owner_quote }}
+          # #4694: a rollback rehearsal needs an app-only range and never the
+          # trigger's quote.
+          REHEARSE_ROLLBACK: ${{ inputs.rehearse_rollback }}
         run: node tools/deploy/release-runner.mjs preflight --sha "$SHA"
 
       # #4089: a release whose data source hash differs from the live SHA's delivers the
@@ -690,7 +707,10 @@ jobs:
           node-version-file: .nvmrc
       - name: Poll /v1/health through the bake window
         id: bake
-        run: node tools/deploy/auto-rollback.mjs bake --sha "$SHA"
+        env:
+          # #4694: a rollback rehearsal probes nothing and is red at once.
+          REHEARSE_ROLLBACK: ${{ inputs.rehearse_rollback }}
+        run: node tools/deploy/auto-rollback.mjs bake --sha "$SHA" --rehearse "$REHEARSE_ROLLBACK"
 
   # #4650 (spec §10.12 item 2): a release that failed after its swap, or whose bake
   # went red, dispatches `mode=rollback` to the SHA live before it, with a reason
@@ -748,8 +768,10 @@ jobs:
           BAKE_RESULT: ${{ needs.bake.result }}
           BAKE_VERDICT: ${{ needs.bake.outputs.verdict }}
           BAKE_DETAIL: ${{ needs.bake.outputs.detail }}
+          # #4694: a rehearsal's rollback reason says it is a rehearsal.
+          REHEARSE_ROLLBACK: ${{ inputs.rehearse_rollback }}
         run: |
-          node tools/deploy/auto-rollback.mjs decide --sha "$SHA" --terminal "$TERMINAL" \
+          node tools/deploy/auto-rollback.mjs decide --sha "$SHA" --rehearse "$REHEARSE_ROLLBACK" --terminal "$TERMINAL" \
             --previous-sha "$PREVIOUS_SHA" --failed-phase "$FAILED_PHASE" \
             --failed-reason "$FAILED_REASON" --bake-result "$BAKE_RESULT" \
             --bake-verdict "$BAKE_VERDICT" --bake-detail "$BAKE_DETAIL"

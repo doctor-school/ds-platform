@@ -10,6 +10,8 @@ import {
   POST_SMOKE_PHASES,
   PRE_SWAP_PHASES,
   RED_STREAK,
+  REHEARSAL_DETAIL,
+  REHEARSAL_PREFIX,
   AUTO_ROLLBACK_PREFIX,
   ROLLBACK_PHASES,
   buildAutoRollbackNotice,
@@ -444,6 +446,102 @@ describe("classifiedMigrationsViaGit", () => {
         cwd: dir,
       }),
       null,
+    );
+  });
+});
+
+describe("the rollback rehearsal (#4694, rehearse_rollback)", () => {
+  it("the bake short-circuits red without a single probe, in one log line", async () => {
+    const logs = [];
+    const r = await runBake({
+      sha: SHA,
+      rehearse: true,
+      probe: async () => assert.fail("a rehearsal probes nothing"),
+      sleep: async () => assert.fail("a rehearsal waits for nothing"),
+      log: (l) => logs.push(l),
+    });
+    assert.deepEqual(r, {
+      verdict: "red",
+      detail: REHEARSAL_DETAIL,
+      probes: 0,
+    });
+    assert.equal(REHEARSAL_DETAIL, "rehearsal (rehearse_rollback)");
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /rehears/);
+  });
+
+  it("the rehearsal's red bake rolls back with a reason that says it is a rehearsal", () => {
+    const d = decide({
+      terminal: "succeeded",
+      failedPhase: "",
+      failedReason: "",
+      bakeResult: "success",
+      bakeVerdict: "red",
+      bakeDetail: REHEARSAL_DETAIL,
+      rehearse: true,
+    });
+    assert.equal(d.action, "rollback");
+    assert.equal(d.target, PREV);
+    assert.equal(REHEARSAL_PREFIX, "репетиция автоотката:");
+    assert.ok(d.text.startsWith(`${REHEARSAL_PREFIX} `), d.text);
+    assert.match(d.text, new RegExp(SHA.slice(0, 12)));
+    assert.match(d.text, /rehearse_rollback/);
+  });
+
+  it("a real post-swap failure during a rehearsal release stays a real automatic rollback", () => {
+    const d = decide({ rehearse: true });
+    assert.equal(d.action, "rollback");
+    assert.ok(d.text.startsWith(AUTO_ROLLBACK_PREFIX), d.text);
+  });
+
+  it("the notice of a rehearsal says so in its first line", () => {
+    const text = buildAutoRollbackNotice({
+      sha: SHA,
+      action: "rollback",
+      target: PREV,
+      text: `${REHEARSAL_PREFIX} x`,
+      dispatch: "success",
+    });
+    assert.match(
+      text,
+      new RegExp(
+        `^репетиция автоотката прода: запущен откат с ${SHA.slice(0, 12)} на ${PREV.slice(0, 12)}`,
+      ),
+    );
+    assert.match(
+      buildAutoRollbackNotice({
+        sha: SHA,
+        action: "rollback",
+        target: PREV,
+        text: `${REHEARSAL_PREFIX} x`,
+        dispatch: "failure",
+      }),
+      /^репетиция автоотката прода не запустилась/,
+    );
+  });
+
+  it("bake and decide take --rehearse true|false|empty, nothing else", () => {
+    assert.deepEqual(
+      parseArgs(["bake", "--sha", SHA, "--rehearse", "true"]).flags,
+      {
+        sha: SHA,
+        rehearse: "true",
+      },
+    );
+    for (const v of ["false", ""]) {
+      assert.equal(
+        parseArgs(["decide", "--sha", SHA, "--rehearse", v]).error,
+        undefined,
+        v,
+      );
+    }
+    assert.match(
+      parseArgs(["bake", "--sha", SHA, "--rehearse", "yes"]).error,
+      /--rehearse must be true or false/,
+    );
+    assert.match(
+      parseArgs(["notice", "--sha", SHA, "--rehearse", "true"]).error,
+      /does not take --rehearse/,
     );
   });
 });

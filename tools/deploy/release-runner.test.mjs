@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { POLICY_QUOTE } from "./auto-deploy.mjs";
 import { buildDeploymentPayload } from "./deployment-record.mjs";
 import {
   PREFLIGHT_ORDER,
@@ -260,6 +261,89 @@ describe("runPreflight", () => {
       });
       await assert.rejects(
         checks.find((c) => c.name === "migrations").run(),
+        /no deployed SHA from the release gate/,
+      );
+    });
+  });
+
+  describe("rehearsal — rehearse_rollback is an operator's app-only release (#4694)", () => {
+    const BASIS = "c".repeat(40);
+    const clearGate = async () => ({
+      blockers: [],
+      openBatched: [],
+      openRequires: [],
+      basisSha: BASIS,
+    });
+    const gitWith = (files) => (args) => {
+      if (args[0] === "diff") {
+        assert.deepEqual(args.slice(3, 5), [BASIS, SHA]);
+        return Object.keys(files)
+          .map((f) => `A\tapps/api/drizzle/${f}`)
+          .join("\n");
+      }
+      return files[args[1].split("/").at(-1)];
+    };
+    const rehearsal = async (opts) => {
+      const checks = preflightChecks({
+        sha: SHA,
+        repo: "o/r",
+        probeGate: clearGate,
+        rehearse: true,
+        ownerQuote: "го в прод, репетиция автоотката",
+        git: gitWith({}),
+        ...opts,
+      });
+      await checks.find((c) => c.name === "release-gate").run();
+      return checks.find((c) => c.name === "rehearsal").run();
+    };
+
+    it("a rehearsal adds its check right after the migration guard; an ordinary release does not", () => {
+      const names = (rehearse) =>
+        preflightChecks({ sha: SHA, repo: "o/r", rehearse }).map((c) => c.name);
+      assert.deepEqual(names(false), PREFLIGHT_ORDER);
+      const at = PREFLIGHT_ORDER.indexOf("migrations") + 1;
+      assert.deepEqual(names(true), [
+        ...PREFLIGHT_ORDER.slice(0, at),
+        "rehearsal",
+        ...PREFLIGHT_ORDER.slice(at),
+      ]);
+    });
+
+    it("an app-only range passes and names the range", async () => {
+      const r = await rehearsal({});
+      assert.match(r.line, /app-only/);
+      assert.match(
+        r.line,
+        new RegExp(`${BASIS.slice(0, 12)}\\.\\.${SHA.slice(0, 12)}`),
+      );
+    });
+
+    it("refuses a range carrying any migration file, an additive one too", async () => {
+      await assert.rejects(
+        rehearsal({
+          git: gitWith({ "0090_t.sql": 'CREATE TABLE "t" ("id" int);' }),
+        }),
+        /0090_t\.sql/,
+      );
+    });
+
+    it("refuses the auto-deploy trigger's quote — the trigger never rehearses", async () => {
+      await assert.rejects(
+        rehearsal({ ownerQuote: POLICY_QUOTE }),
+        /trigger never rehearses/,
+      );
+    });
+
+    it("refuses when the release gate anchored no deployed SHA", async () => {
+      const checks = preflightChecks({
+        sha: SHA,
+        repo: "o/r",
+        rehearse: true,
+        ownerQuote: "го",
+        git: gitWith({}),
+      });
+      await assert.rejects(
+        checks.find((c) => c.name === "rehearsal").run(),
         /no deployed SHA from the release gate/,
       );
     });

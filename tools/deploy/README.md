@@ -583,6 +583,16 @@ spec §10.12 item 2), so a release run of `deploy-prod.yml` rolls itself off:
   failure);
   `tools/deploy/auto-rollback.test.mjs` covers the decision, the bake window and the
   health probe.
+- **Live rehearsal (`rehearse_rollback`, #4694).** The workflow input
+  `rehearse_rollback=true` makes `auto-rollback.mjs bake --rehearse true` return
+  `red` / `rehearsal (rehearse_rollback)` with no probe; `decide --rehearse true`
+  then rolls back with a reason starting `репетиция автоотката:`, and the notice
+  says «репетиция автоотката прода». Everything else is the real path. The input
+  reaches steps through `env:` only. The first pre-flight step refuses it outside
+  `mode=release`; `release-runner.mjs preflight` (`$REHEARSE_ROLLBACK`) adds a
+  `rehearsal` check after `migrations` that refuses a range with any
+  `apps/api/drizzle/` migration file and the trigger's `POLICY_QUOTE`. Procedure:
+  skill `run-prod-deploy` §4a «The rehearsal».
 
 ### Continuous deployment trigger (`auto-deploy.mjs`, #4651)
 

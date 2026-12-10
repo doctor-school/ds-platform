@@ -11,6 +11,9 @@
 //       ($OWNER_QUOTE — env only; #4649, `migration-guard.mjs`), the live-broadcast
 //       gate passes, and the recorded `images-<sha>.json` exists and the registry
 //       still serves every digest it records ($REGISTRY_PULL_TOKEN, pull only).
+//       A rollback rehearsal ($REHEARSE_ROLLBACK=true — env only; #4694) also
+//       needs a range with no migration file and an owner quote that is not the
+//       auto-deploy trigger's POLICY_QUOTE.
 //       Prints one status line per check;
 //       the first refusal exits 1. Writes `images-run-id=<id>` to $GITHUB_OUTPUT.
 //   record --sha <sha> --state succeeded|failed|unknown [--previous-sha <sha>]
@@ -97,6 +100,7 @@ import {
   formatReleaseGateHold,
   probeReleaseGate,
 } from "./release-gate.mjs";
+import { POLICY_QUOTE } from "./auto-deploy.mjs";
 import { postToMattermost } from "./release-notes.mjs";
 import { migrationChanges, migrationGuard } from "./migration-guard.mjs";
 
@@ -397,6 +401,7 @@ export function preflightChecks({
   repo,
   cwd = process.cwd(),
   ownerQuote = process.env.OWNER_QUOTE,
+  rehearse = process.env.REHEARSE_ROLLBACK === "true",
   probeGate = probeReleaseGate,
   git = (args) => capture("git", args, cwd),
   resolveImages = (args) => resolveRecordedImagesViaGh(args),
@@ -477,6 +482,31 @@ export function preflightChecks({
       if (!res.ok) throw new Error(res.reason);
       return { line: `${res.line} (${basisSha.slice(0, 12)}..${short})` };
     },
+    // #4694 (spec §10.12 item 2, precondition (c) of #4651): the rollback rehearsal
+    // is the operator's, on an app-only range — the rollback it forces must not land
+    // behind any migration, and the trigger's own releases never rehearse.
+    rehearsal: async () => {
+      if (ownerQuote === POLICY_QUOTE) {
+        throw new Error(
+          "rehearse_rollback with the auto-deploy trigger's quote — the trigger never rehearses; an operator dispatches the rehearsal with the owner's word",
+        );
+      }
+      if (!basisSha) {
+        throw new Error(
+          "no deployed SHA from the release gate — cannot tell whether the rehearsal range is app-only",
+        );
+      }
+      const range = `${basisSha.slice(0, 12)}..${short}`;
+      const files = migrationChanges({ basis: basisSha, target: sha, git }).map(
+        (c) => c.file,
+      );
+      if (files.length > 0) {
+        throw new Error(
+          `rehearse_rollback needs an app-only range; ${range} carries migration(s) ${files.join(", ")}`,
+        );
+      }
+      return { line: `rollback rehearsal on an app-only range (${range})` };
+    },
     "live-broadcast": async () => {
       // The CLI's exit code is its contract (0 CLEAR; 1 LIVE or UNKNOWN — both hold).
       const script = fileURLToPath(
@@ -492,7 +522,12 @@ export function preflightChecks({
     },
     ...imagesChecks({ sha, resolveImages, unserved }),
   };
-  return PREFLIGHT_ORDER.map((name) => ({ name, run: checks[name] }));
+  const order = rehearse
+    ? PREFLIGHT_ORDER.flatMap((name) =>
+        name === "migrations" ? [name, "rehearsal"] : [name],
+      )
+    : PREFLIGHT_ORDER;
+  return order.map((name) => ({ name, run: checks[name] }));
 }
 
 /**

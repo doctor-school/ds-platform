@@ -45,15 +45,20 @@ const environmentOf = (job) =>
 const stepRuns = (job) => (job.steps ?? []).map((s) => s.run ?? "").join("\n");
 
 describe("deploy-prod.yml", () => {
-  it("is a workflow_dispatch with sha, mode (release | rollback | redeploy), owner_quote and reason, and nothing else", () => {
+  it("is a workflow_dispatch with sha, mode (release | rollback | redeploy), owner_quote, reason and rehearse_rollback, and nothing else", () => {
     assert.deepEqual(Object.keys(wf.on), ["workflow_dispatch"]);
     const inputs = wf.on.workflow_dispatch.inputs;
     assert.deepEqual(Object.keys(inputs).sort(), [
       "mode",
       "owner_quote",
       "reason",
+      "rehearse_rollback",
       "sha",
     ]);
+    // #4694: off unless the operator sets it — an ordinary release never rehearses.
+    assert.equal(inputs.rehearse_rollback.type, "boolean");
+    assert.equal(inputs.rehearse_rollback.default, false);
+    assert.equal(inputs.rehearse_rollback.required, false);
     assert.equal(inputs.sha.required, true);
     assert.equal(inputs.sha.type, "string");
     assert.equal(inputs.mode.type, "choice");
@@ -71,6 +76,7 @@ describe("deploy-prod.yml", () => {
       MODE: "${{ inputs.mode }}",
       OWNER_QUOTE: "${{ inputs.owner_quote }}",
       REASON: "${{ inputs.reason }}",
+      REHEARSE_ROLLBACK: "${{ inputs.rehearse_rollback }}",
     });
     const release = step.run.indexOf("release | redeploy)");
     const rollback = step.run.indexOf("rollback)");
@@ -1432,5 +1438,114 @@ describe("4650: the automatic rollback after a release", () => {
       step("notice").if,
       /steps\.decide\.outputs\.action == 'rollback' \|\| steps\.decide\.outputs\.action == 'notify'/,
     );
+  });
+
+  describe("4694: the rollback rehearsal (rehearse_rollback)", () => {
+    const REHEARSE = "${{ inputs.rehearse_rollback }}";
+    const bakeStep = wf.jobs.bake.steps.find((s) => s.id === "bake");
+    const runnerPreflight = wf.jobs.preflight.steps.find(
+      (s) => s.id === "preflight",
+    );
+
+    it("the input reaches steps only through env:", () => {
+      const uses = raw.match(/inputs\.rehearse_rollback/g) ?? [];
+      const envUses = Object.values(wf.jobs).flatMap((j) =>
+        (j.steps ?? []).filter((s) => s.env?.REHEARSE_ROLLBACK === REHEARSE),
+      );
+      assert.equal(uses.length, envUses.length);
+      for (const s of [
+        wf.jobs.preflight.steps[0],
+        runnerPreflight,
+        bakeStep,
+        step("decide"),
+      ]) {
+        assert.equal(s.env?.REHEARSE_ROLLBACK, REHEARSE, s.name);
+      }
+    });
+
+    it("the bake and the decision read it as a flag", () => {
+      assert.match(
+        bakeStep.run,
+        /auto-rollback\.mjs bake --sha "\$SHA" --rehearse "\$REHEARSE_ROLLBACK"$/m,
+      );
+      assert.match(step("decide").run, /--rehearse "\$REHEARSE_ROLLBACK"/);
+    });
+
+    const firstStep = (env) =>
+      spawnSync("bash", ["-e", "-c", wf.jobs.preflight.steps[0].run], {
+        timeout: 30_000,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          OWNER_QUOTE: "го в прод",
+          REASON: "why",
+          ...env,
+        },
+      });
+
+    it("the first step refuses it outside release mode", () => {
+      for (const MODE of ["rollback", "redeploy"]) {
+        const r = firstStep({ MODE, REHEARSE_ROLLBACK: "true" });
+        assert.equal(r.status, 1, MODE);
+        assert.match(r.stdout, /rehearse_rollback .*mode=release only/, MODE);
+        assert.equal(firstStep({ MODE, REHEARSE_ROLLBACK: "false" }).status, 0);
+      }
+      assert.equal(
+        firstStep({ MODE: "release", REHEARSE_ROLLBACK: "true" }).status,
+        0,
+      );
+    });
+
+    it("the bake step, run as written, returns red with no probe", () => {
+      const out = path.join(mkdtempSync(path.join(tmpdir(), "bake-")), "o");
+      writeFileSync(out, "");
+      const r = spawnSync("bash", ["-e", "-c", bakeStep.run], {
+        timeout: 30_000,
+        cwd: REPO,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          SHA,
+          GITHUB_OUTPUT: out,
+          REHEARSE_ROLLBACK: "true",
+        },
+      });
+      assert.equal(r.status, 0, r.stderr);
+      assert.doesNotMatch(r.stdout, /bake probe/);
+      assert.equal(
+        readFileSync(out, "utf8"),
+        "verdict=red\ndetail=rehearsal (rehearse_rollback)\n",
+      );
+    });
+
+    it("the real path then dispatches mode=rollback with a rehearsal reason", () => {
+      const r = dryRun({
+        env: {
+          ...failed,
+          TERMINAL: "succeeded",
+          FAILED_PHASE: "",
+          FAILED_REASON: "",
+          BAKE_RESULT: "success",
+          BAKE_VERDICT: "red",
+          BAKE_DETAIL: "rehearsal (rehearse_rollback)",
+          REHEARSE_ROLLBACK: "true",
+        },
+      });
+      assert.equal(r.outputs.action, "rollback");
+      assert.equal(r.outputs.target, PREV);
+      assert.match(
+        r.outputs.text,
+        new RegExp(`^репетиция автоотката: релиз ${SHA.slice(0, 12)} `),
+      );
+      assert.deepEqual(r.ghArgs.slice(0, 5), [
+        "workflow",
+        "run",
+        "deploy-prod.yml",
+        "-f",
+        "mode=rollback",
+      ]);
+      assert.equal(r.ghArgs.at(-1), `reason=${r.outputs.text}`);
+      assert.equal(r.notice.status, 0, r.notice.stderr);
+    });
   });
 });

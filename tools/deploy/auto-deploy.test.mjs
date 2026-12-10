@@ -309,6 +309,45 @@ describe("decideAutoDeploy — (b) a release that went wrong, or any rollback, h
     }
   });
 
+  it("#4694: holds after a rollback rehearsal — the operator's release, its red bake and the rollback it dispatched — until the re-release", async () => {
+    // The rehearsal: an operator's release (owner_quote is the owner's word, never
+    // POLICY_QUOTE — the pre-flight refuses that), deploy green, the bake forced red,
+    // the auto-rollback job dispatched, the rollback run completed.
+    const rehearsal = [
+      deployJob("success"),
+      job("bake", "success"),
+      autoRollback("success", "success", "success", "success"),
+    ];
+    assert.equal(
+      parseDeployRunTitle(run(2, "release").display_title).auto,
+      false,
+    );
+    for (const conclusion of ["success", "failure"]) {
+      await holds(
+        `rollback ${conclusion}`,
+        [run(3, "rollback", { sha: LIVE, conclusion }), []],
+        [run(2, "release"), rehearsal],
+        [run(1, "release", { sha: LIVE }), JOBS.green],
+      );
+    }
+    // Before its rollback run completes, the rehearsal release alone holds too.
+    await holds(
+      "release only",
+      [run(2, "release"), rehearsal],
+      [run(1, "release", { sha: LIVE }), JOBS.green],
+    );
+    // The lead re-releases the same candidate by hand: the trigger resumes.
+    const d = await decide(
+      history(
+        [run(4, "release"), JOBS.green],
+        [run(3, "rollback", { sha: LIVE }), []],
+        [run(2, "release"), rehearsal],
+        [run(1, "release", { sha: LIVE }), JOBS.green],
+      ),
+    );
+    assert.equal(d.action, "dispatch");
+  });
+
   it("clears after a manual release succeeded after the event", async () => {
     const d = await decide(
       history(

@@ -33,8 +33,16 @@ describe("EARS-1920: discipline gate regressions", () => {
     ).toBe("request-changes");
     expect(
       latestModeAReview([
-        { body: approval.body.slice(1), submittedAt: approval.submitted_at },
-        { body: refusal.body, submittedAt: refusal.submitted_at },
+        {
+          body: approval.body.slice(1),
+          submittedAt: approval.submitted_at,
+          authorAssociation: "MEMBER",
+        },
+        {
+          body: refusal.body,
+          submittedAt: refusal.submitted_at,
+          authorAssociation: "MEMBER",
+        },
       ])?.body,
     ).toContain("REQUEST_CHANGES");
   });

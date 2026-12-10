@@ -16,6 +16,7 @@ import {
   canvasCoEdits,
   certifiedNaVerdict,
   latestModeAComparisonVerdict,
+  latestModeAReview,
 } from "../ui-parity-lint";
 import { caseDir, ghDir, runGuard } from "./run-guard";
 
@@ -671,7 +672,11 @@ describe("ui-parity body evidence", () => {
 });
 
 describe("ui-parity Mode (a) comparison", () => {
-  const review = (body: string, submittedAt: string) => ({ body, submittedAt });
+  const review = (body: string, submittedAt: string) => ({
+    body,
+    submittedAt,
+    authorAssociation: "MEMBER",
+  });
   const completeReview = (
     sourceBody: string,
     artifacts = "desktop-light, desktop-dark, mobile-light, mobile-dark, interactions",
@@ -722,6 +727,47 @@ VERDICT: APPROVE`;
   });
 });
 
+describe("ui-parity counts only a member's Mode (a) review (#4680)", () => {
+  const HEAD = "d".repeat(40);
+  const naBody =
+    "ui-parity: N/A (no render delta) — adds meta: { version } to an existing mutation call; no JSX touched";
+  const certifying = (authorAssociation?: string) => ({
+    body: "## Mode (a) Review — PR #4680\n\nrender-delta: none\n\nVERDICT: APPROVE",
+    submittedAt: "2026-12-10T10:00:00Z",
+    commit: { oid: HEAD },
+    ...(authorAssociation ? { authorAssociation } : {}),
+  });
+
+  it("red: an outside account's review certifies nothing, even when it is the newest", () => {
+    expect(certifiedNaVerdict(naBody, [certifying("NONE")], HEAD).ok).toBe(
+      false,
+    );
+    expect(
+      certifiedNaVerdict(naBody, [certifying("CONTRIBUTOR")], HEAD).ok,
+    ).toBe(false);
+    const memberRefusal = {
+      ...certifying("MEMBER"),
+      body: "## Mode (a) Review — PR #4680\n\nVERDICT: REQUEST_CHANGES",
+      submittedAt: "2026-12-10T09:00:00Z",
+    };
+    expect(
+      latestModeAReview([memberRefusal, certifying("NONE")])?.body,
+    ).toContain("REQUEST_CHANGES");
+  });
+
+  it("red: a review without an author association fails closed", () => {
+    expect(certifiedNaVerdict(naBody, [certifying()], HEAD).ok).toBe(false);
+    expect(latestModeAReview([certifying()])).toBeNull();
+  });
+
+  it("green: an owner's, member's or collaborator's review counts", () => {
+    for (const association of ["OWNER", "MEMBER", "COLLABORATOR"])
+      expect(
+        certifiedNaVerdict(naBody, [certifying(association)], HEAD).ok,
+      ).toBe(true);
+  });
+});
+
 describe("ui-parity reviewer-certified N/A (#1708)", () => {
   const HEAD = "b475af8c1d2e3f405162738495a6b7c8d9e0f1a2";
   const OLD = "0000000000000000000000000000000000000001";
@@ -732,6 +778,7 @@ describe("ui-parity reviewer-certified N/A (#1708)", () => {
       body: `## Mode (a) Review — PR #1708\n\n${delta}\n\nVERDICT: APPROVE`,
       submittedAt: "2026-09-01T10:00:00Z",
       commit: { oid },
+      authorAssociation: "MEMBER",
     },
   ];
 
@@ -814,6 +861,7 @@ describe("ui-parity reviewer-certified copy-only (#2581)", () => {
       body: `## Mode (a) Review — PR #2581\n\n${delta}\n\nVERDICT: APPROVE`,
       submittedAt: "2026-10-05T10:00:00Z",
       commit: { oid },
+      authorAssociation: "MEMBER",
     },
   ];
 

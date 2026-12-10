@@ -11,6 +11,7 @@
   "reviews": [
     {
       "body": "## Mode (a) Review — PR #2581\n\nrender-delta: copy-only\n\nVERDICT: APPROVE",
+      "authorAssociation": "MEMBER",
       "submittedAt": "2026-10-05T10:00:00Z",
       "commit": {
         "oid": "cccccccccccccccccccccccccccccccccccccccc"

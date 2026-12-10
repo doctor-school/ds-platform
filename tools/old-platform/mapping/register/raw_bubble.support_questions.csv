@@ -14,4 +14,4 @@ Creation Date,map,applications.submitted_at,Bubble date → timestamptz,
 Modified Date,park,,,technical change time of the row; no product reader; kept in raw
 Slug,park,,,0 non-empty rows: never filled; kept in raw
 Creator,map,applications.applicant_user_id,the signed-in sender -> users.id through migration_crosswalk; empty when the request was sent without an account,
-unique id,model-change,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity support_questions, target_table applications, target_id = the new uuid; one applications row of the support-request kind per request (equals Directual support_question.id on all 111 mirrored rows)","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"
+unique id,map,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity support_questions, target_table applications, target_id = the new uuid; one applications row of the support-request kind per request (equals Directual support_question.id on all 111 mirrored rows)","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"

@@ -76,4 +76,4 @@ Creation Date,map,events.created_at,Bubble export date text -> timestamptz; the 
 Modified Date,map,events.updated_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
 Slug,map,events.slug,series code -> 'legacy-' + code; unique; the 004 page keys on it,
 Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
-unique id,model-change,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity events, target_table events, target_id = the new uuid; every reference of this domain joins through it",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+unique id,map,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity events, target_table events, target_id = the new uuid; every reference of this domain joins through it",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

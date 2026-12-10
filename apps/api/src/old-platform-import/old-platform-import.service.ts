@@ -1,5 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { oldPlatformPeople, users, type DrizzleHandle } from "@ds/db";
+import {
+  migrationCrosswalk,
+  oldPlatformPeople,
+  users,
+  type DrizzleHandle,
+} from "@ds/db";
 import { inArray, isNotNull, sql } from "drizzle-orm";
 import {
   OLD_PLATFORM_IMPORT_SOURCES,
@@ -19,6 +24,7 @@ import {
 } from "./field-writers.js";
 import { joinPeople } from "./join.js";
 import { keyPeople, type KeyedPerson } from "./person-key.js";
+import { provenanceRecords } from "./provenance.js";
 import { AuthService } from "../auth/auth.service.js";
 import type { AuditedTransaction } from "../audit/audit-context.tx.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
@@ -55,12 +61,13 @@ export interface OldPlatformImportOptions {
  *   - create and fill (EARS-5, EARS-6) — every person goes through
  *     `AuthService.createPasswordlessAccount` (the 044 path), whose callback
  *     is the only writer and runs in the account transaction. A created
- *     account gets its `old_platform_people` row (`created`). A found account
- *     — the planned existing ones and an account the IdP holds while the
- *     mirror missed it — keeps every non-empty value, its role, its e-mail
- *     verification and its consent rows: the callback writes or updates its
- *     `old_platform_people` row (old ids and source date only where empty,
- *     `last_imported_at` always) and runs the field writers
+ *     account gets its `old_platform_people` row and its `migration_crosswalk`
+ *     rows (`created`). A found account — the planned existing ones and an
+ *     account the IdP holds while the mirror missed it — keeps every
+ *     non-empty value, its role, its e-mail verification and its consent
+ *     rows: the callback writes or updates its `old_platform_people` row and
+ *     its crosswalk rows (a missing old id is added, a source date only where
+ *     empty, `last_run_at` always) and runs the field writers
  *     (`field-writers.ts`), each filling only an empty target; `updated` when
  *     one filled, `unchanged` otherwise. The dry run counts the same
  *     decisions from the mirror and the writers' read-only `wouldFill`,
@@ -192,16 +199,17 @@ export class OldPlatformImport {
   /**
    * 043 EARS-5 / EARS-6 — one person through the 044 path. The callback is
    * the only writer and runs inside the account transaction, so the account's
-   * writes and its `old_platform_people` row commit or fail together.
+   * writes, its `old_platform_people` row and its crosswalk rows commit or
+   * fail together.
    *
    * - Created (EARS-5): no name is passed to the path and no consent is
    *   recorded (`consent: []`, so the `Registered` ledger row names none);
-   *   the provenance row is inserted and the field writers fill the fresh
+   *   the provenance rows are inserted and the field writers fill the fresh
    *   account's empty targets.
    * - Found (EARS-6): the path writes nothing to the account itself. The
-   *   provenance row is inserted, or its empty old ids and source date are
-   *   filled and `last_imported_at` moves to this run (`first_imported_at`
-   *   stays); then every field writer fills only an empty target.
+   *   `old_platform_people` row is inserted or kept, and the crosswalk rows
+   *   are traced (`traceProvenance`); then every field writer fills only an
+   *   empty target.
    * - EARS-7: the insert carries the consent source and the old registration
    *   date; a later run never sets the source (a recorded one never changes)
    *   and fills the date only while empty. The source returned is the one the
@@ -221,16 +229,12 @@ export class OldPlatformImport {
       async (tx: AuditedTransaction, userId, alreadyExisted) => {
         const row = {
           userId,
-          webuserId: person.webUserIds[0] ?? null,
-          bubbleUserId: person.bubbleUserIds[0] ?? null,
           consentSource: source,
           oldRegisteredAt: person.createdAt,
-          sourceModifiedAt: person.modifiedAt,
-          firstImportedAt: importedAt,
-          lastImportedAt: importedAt,
         };
         if (!alreadyExisted) {
           await tx.insert(oldPlatformPeople).values(row);
+          await traceProvenance(tx, userId, person, importedAt);
           // Every target of a fresh account is empty: the writers fill it.
           for (const writer of this.writers)
             await writer.fill(tx, userId, person);
@@ -243,15 +247,12 @@ export class OldPlatformImport {
           .onConflictDoUpdate({
             target: oldPlatformPeople.userId,
             set: {
-              webuserId: sql`coalesce(${oldPlatformPeople.webuserId}, excluded.webuser_id)`,
-              bubbleUserId: sql`coalesce(${oldPlatformPeople.bubbleUserId}, excluded.bubble_user_id)`,
               oldRegisteredAt: sql`coalesce(${oldPlatformPeople.oldRegisteredAt}, excluded.old_registered_at)`,
-              sourceModifiedAt: sql`coalesce(${oldPlatformPeople.sourceModifiedAt}, excluded.source_modified_at)`,
-              lastImportedAt: importedAt,
             },
           })
           .returning({ consentSource: oldPlatformPeople.consentSource });
         source = held!.consentSource;
+        await traceProvenance(tx, userId, person, importedAt);
         let filled = false;
         for (const writer of this.writers)
           if (await writer.fill(tx, userId, person)) filled = true;
@@ -260,6 +261,56 @@ export class OldPlatformImport {
     );
     return { outcome, source };
   }
+}
+
+/**
+ * ADR-0016 design §2.20 (#4604) — traces the account to every old-platform
+ * record of the person in `migration_crosswalk`, idempotently by the unique
+ * `(source_system, source_entity, source_id)`: a record no run traced yet is
+ * inserted with this run as its first and last; a record already traced to
+ * this account keeps its first run and a recorded source date (one is filled
+ * only while empty, 043-design §2) and moves its last run to this one.
+ *
+ * A record already traced to another row is not re-pointed: the upsert's
+ * `WHERE` skips it, and the run fails, rolling the account transaction back
+ * (043 EARS-14 owns the per-person failure count).
+ */
+async function traceProvenance(
+  tx: AuditedTransaction,
+  userId: string,
+  person: KeyedPerson,
+  runAt: Date,
+): Promise<void> {
+  const records = provenanceRecords(person);
+  if (records.length === 0) return;
+  const traced = await tx
+    .insert(migrationCrosswalk)
+    .values(
+      records.map((r) => ({
+        ...r,
+        targetTable: "users",
+        targetId: userId,
+        firstRunAt: runAt,
+        lastRunAt: runAt,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [
+        migrationCrosswalk.sourceSystem,
+        migrationCrosswalk.sourceEntity,
+        migrationCrosswalk.sourceId,
+      ],
+      set: {
+        sourceModifiedAt: sql`coalesce(${migrationCrosswalk.sourceModifiedAt}, excluded.source_modified_at)`,
+        lastRunAt: runAt,
+      },
+      setWhere: sql`${migrationCrosswalk.targetTable} = excluded.target_table AND ${migrationCrosswalk.targetId} = excluded.target_id`,
+    })
+    .returning({ id: migrationCrosswalk.id });
+  if (traced.length !== records.length)
+    throw new Error(
+      `old-platform import: ${records.length - traced.length} old-platform record(s) of one person are already traced to another row`,
+    );
 }
 
 /**

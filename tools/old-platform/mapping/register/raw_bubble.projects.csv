@@ -29,4 +29,4 @@ Creation Date,map,projects.created_at,Bubble export date text -> timestamptz; th
 Modified Date,map,projects.updated_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows),
 Slug,map,projects.slug,series code -> 'legacy-' + code; unique,
 Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
-unique id,model-change,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity projects, target_table projects, target_id = the new uuid",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+unique id,map,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity projects, target_table projects, target_id = the new uuid",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

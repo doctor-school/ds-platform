@@ -39,11 +39,13 @@ import {
   type OldPlatformFieldWriter,
 } from "../../src/old-platform-import/field-writers.js";
 import { OldPlatformImport } from "../../src/old-platform-import/old-platform-import.service.js";
+import { crosswalkOf } from "./crosswalk.js";
 
 /**
  * 043 EARS-6 — a person whose key belongs to an existing DS Platform account:
  * the account wins, only empty fields are filled, the `old_platform_people`
- * row is written or updated, and the person is counted `updated` or
+ * row and the account's `migration_crosswalk` rows (ADR-0016 §2.20) are
+ * written or updated, and the person is counted `updated` or
  * `unchanged` — against the real `apps/api` → Postgres stack with the fake
  * identity provider.
  *
@@ -224,21 +226,18 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       };
     }
 
-    const provenance = async (h: Harness, userId: string) =>
+    /** The account's crosswalk rows (#4604): its old ids, dates, run times. */
+    const provenance = (h: Harness, userId: string) =>
+      crosswalkOf(h.pool, userId);
+    const traced = async (h: Harness, userId: string) =>
+      (await provenance(h, userId)).map((r) => [r.source, r.sourceId]);
+    const hasPersonRow = async (h: Harness, userId: string) =>
       (
-        await h.pool.query<{
-          webuser_id: string | null;
-          bubble_user_id: string | null;
-          source_modified_at: Date | null;
-          first_imported_at: Date;
-          last_imported_at: Date;
-        }>(
-          `SELECT webuser_id, bubble_user_id, source_modified_at,
-                  first_imported_at, last_imported_at
-             FROM old_platform_people WHERE user_id = $1`,
+        await h.pool.query(
+          `SELECT 1 FROM old_platform_people WHERE user_id = $1`,
           [userId],
         )
-      ).rows;
+      ).rowCount === 1;
 
     it("043 EARS-6: pre-seeded 021 and 044 accounts keep every column, role, verification and consent row byte-identical, get their old_platform_people row and count as unchanged; the dry run writes nothing", async () => {
       const x = await uniqueExport();
@@ -257,6 +256,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(dry).toMatchObject({ created: 1, updated: 0, unchanged: 2 });
       expect(await provenance(prod, one)).toEqual([]);
       expect(await provenance(prod, two)).toEqual([]);
+      expect(await hasPersonRow(prod, one)).toBe(false);
 
       const runAt = new Date();
       const report = await prod.app
@@ -267,30 +267,42 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await snapshot(prod, one)).toEqual(before.one);
       expect(await snapshot(prod, two)).toEqual(before.two);
 
-      const [p1] = await provenance(prod, one);
-      expect(p1).toMatchObject({ bubble_user_id: x.bubbleUser("1") });
-      expect([x.webUser("1"), x.webUser("3")]).toContain(p1!.webuser_id);
-      expect(p1!.source_modified_at).not.toBeNull();
-      expect(p1!.first_imported_at.getTime()).toBeGreaterThanOrEqual(
-        runAt.getTime(),
-      );
-      const [p2] = await provenance(prod, two);
-      expect(p2).toMatchObject({
-        bubble_user_id: x.bubbleUser("2"),
-        webuser_id: x.webUser("4"),
-      });
+      expect(await hasPersonRow(prod, one)).toBe(true);
+      expect(await hasPersonRow(prod, two)).toBe(true);
+      expect(await traced(prod, one)).toEqual([
+        ["bubble/users", x.bubbleUser("1")],
+        ["directual/webuser", x.webUser("1")],
+        ["directual/webuser", x.webUser("3")],
+      ]);
+      for (const p of await provenance(prod, one)) {
+        expect(p.sourceModifiedAt).not.toBeNull();
+        expect(p.firstRunAt.getTime()).toBeGreaterThanOrEqual(runAt.getTime());
+      }
+      expect(await traced(prod, two)).toEqual([
+        ["bubble/users", x.bubbleUser("2")],
+        ["directual/webuser", x.webUser("4")],
+      ]);
     });
 
-    it("043 EARS-6: a re-run updates the old_platform_people row — last_imported_at moves, first_imported_at and the recorded ids stay, an empty old id is filled — and counts the person unchanged", async () => {
+    it("043 EARS-6: a re-run updates the account's crosswalk — last_run_at moves, first_run_at and a recorded source date stay, an empty source date and a missing old id are filled — and counts the person unchanged", async () => {
       const x = await uniqueExport();
       const one = await seed021(prod, x.email("synthetic.one"));
       const first = new Date("2025-01-01T00:00:00Z");
-      // A row an earlier run wrote with only the Bubble id recorded.
+      const recorded = new Date("2020-01-01T00:00:00Z");
+      // An earlier run recorded the person, its Bubble id with no source date
+      // and only the first of its two WebUser ids, with a source date.
       await prod.pool.query(
-        `INSERT INTO old_platform_people
-           (user_id, bubble_user_id, consent_source, first_imported_at, last_imported_at)
-         VALUES ($1, $2, 'bulk-2023', $3, $3)`,
-        [one, x.bubbleUser("1"), first],
+        `INSERT INTO old_platform_people (user_id, consent_source)
+         VALUES ($1, 'no-evidence')`,
+        [one],
+      );
+      await prod.pool.query(
+        `INSERT INTO migration_crosswalk
+           (source_system, source_entity, source_id, target_table, target_id,
+            source_modified_at, first_run_at, last_run_at)
+         VALUES ('bubble', 'users', $2, 'users', $1, NULL, $4, $4),
+                ('directual', 'webuser', $3, 'users', $1, $5, $4, $4)`,
+        [one, x.bubbleUser("1"), x.webUser("1"), first, recorded],
       );
       const before = await snapshot(prod, one);
 
@@ -300,12 +312,21 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(report).toMatchObject({ created: 2, updated: 0, unchanged: 1 });
       expect(await snapshot(prod, one)).toEqual(before);
 
-      const [p] = await provenance(prod, one);
-      expect(p!.bubble_user_id).toBe(x.bubbleUser("1"));
-      expect([x.webUser("1"), x.webUser("3")]).toContain(p!.webuser_id);
-      expect(p!.source_modified_at).not.toBeNull();
-      expect(p!.first_imported_at.getTime()).toBe(first.getTime());
-      expect(p!.last_imported_at.getTime()).toBeGreaterThan(first.getTime());
+      const [bubble, w1, w3] = await provenance(prod, one);
+      expect([bubble!.sourceId, w1!.sourceId, w3!.sourceId]).toEqual([
+        x.bubbleUser("1"),
+        x.webUser("1"),
+        x.webUser("3"),
+      ]);
+      expect(bubble!.sourceModifiedAt).not.toBeNull();
+      expect(w1!.sourceModifiedAt).toEqual(recorded);
+      for (const p of [bubble!, w1!]) {
+        expect(p.firstRunAt.getTime()).toBe(first.getTime());
+        expect(p.lastRunAt.getTime()).toBeGreaterThan(first.getTime());
+      }
+      // The id no earlier run recorded is traced by this run.
+      expect(w3!.firstRunAt.getTime()).toBe(w3!.lastRunAt.getTime());
+      expect(w3!.firstRunAt.getTime()).toBeGreaterThan(first.getTime());
     });
 
     it("043 EARS-6: a field writer fills only an empty target — the account whose target is empty counts as updated, the one whose target holds a value stays byte-identical and counts as unchanged", async () => {
@@ -347,7 +368,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         before.unnamed.user,
       );
       expect(after.consent).toEqual(before.unnamed.consent);
-      expect(await provenance(withWriter, unnamed)).toHaveLength(1);
+      expect(await hasPersonRow(withWriter, unnamed)).toBe(true);
+      expect(await traced(withWriter, unnamed)).toEqual([
+        ["bubble/users", x.bubbleUser("2")],
+        ["directual/webuser", x.webUser("4")],
+      ]);
       // The account the run created gets its empty targets filled as well.
       const fresh = await withWriter.pool.query<{ display_name: string }>(
         `SELECT display_name FROM users WHERE email = $1`,
@@ -384,14 +409,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         [sub],
       );
       expect(mirror.rows).toHaveLength(1);
-      const [p] = await provenance(prod, mirror.rows[0]!.id);
-      expect(p).toMatchObject({
-        webuser_id: x.webUser("2"),
-        bubble_user_id: null,
-      });
-      expect(p!.first_imported_at.getTime()).toBe(
-        p!.last_imported_at.getTime(),
-      );
+      expect(await hasPersonRow(prod, mirror.rows[0]!.id)).toBe(true);
+      const prov = await provenance(prod, mirror.rows[0]!.id);
+      expect(prov.map((r) => [r.source, r.sourceId])).toEqual([
+        ["directual/webuser", x.webUser("2")],
+      ]);
+      expect(prov[0]!.firstRunAt.getTime()).toBe(prov[0]!.lastRunAt.getTime());
     });
 
     const consentRow = async (h: Harness, userId: string) =>
@@ -410,13 +433,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const x = await uniqueExport();
       const one = await seed021(prod, x.email("synthetic.one"));
       const consentBefore = (await snapshot(prod, one)).consent;
-      // An earlier run recorded form-registrant and no date; this export
-      // computes bulk-2023 (Bubble "Aug 13, 2023 10:00 am").
+      // An earlier run recorded form-checkbox and no date; this export
+      // computes no-evidence (Bubble "Aug 13, 2023 10:00 am").
       await prod.pool.query(
-        `INSERT INTO old_platform_people
-           (user_id, bubble_user_id, consent_source, first_imported_at, last_imported_at)
-         VALUES ($1, $2, 'form-registrant', now(), now())`,
-        [one, x.bubbleUser("1")],
+        `INSERT INTO old_platform_people (user_id, consent_source)
+         VALUES ($1, 'form-checkbox')`,
+        [one],
       );
 
       const dry = await prod.app
@@ -426,14 +448,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         .get(OldPlatformImport)
         .run(x.exports, { dryRun: false });
       expect(report.consentSource).toEqual({
-        "form-registrant": 3,
-        "bulk-2023": 0,
+        "form-checkbox": 3,
+        "no-evidence": 0,
       });
       // EARS-1: the dry run counts the recorded source too, so its report
       // equals the real run's.
       expect(dry.consentSource).toEqual(report.consentSource);
       const [row] = await consentRow(prod, one);
-      expect(row!.consent_source).toBe("form-registrant");
+      expect(row!.consent_source).toBe("form-checkbox");
       expect(row!.old_registered_at?.toISOString()).toBe(
         "2023-08-13T10:00:00.000Z",
       );
@@ -446,17 +468,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const recorded = new Date("2025-01-01T00:00:00Z");
       await prod.pool.query(
         `INSERT INTO old_platform_people
-           (user_id, bubble_user_id, consent_source, old_registered_at,
-            first_imported_at, last_imported_at)
-         VALUES ($1, $2, 'bulk-2023', $3, now(), now())`,
-        [one, x.bubbleUser("1"), recorded],
+           (user_id, consent_source, old_registered_at)
+         VALUES ($1, 'no-evidence', $2)`,
+        [one, recorded],
       );
 
       await prod.app.get(OldPlatformImport).run(x.exports, { dryRun: false });
 
       const [row] = await consentRow(prod, one);
       expect(row).toEqual({
-        consent_source: "bulk-2023",
+        consent_source: "no-evidence",
         old_registered_at: recorded,
       });
     });

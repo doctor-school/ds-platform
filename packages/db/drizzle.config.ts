@@ -39,6 +39,7 @@ export default defineConfig({
     "../../packages/db/src/schema/learning.ts",
     "../../packages/db/src/schema/applications.ts",
     "../../packages/db/src/schema/old-platform-people.ts",
+    "../../packages/db/src/schema/migration-provenance.ts",
     "../../packages/db/src/schema/addresses.ts",
   ],
   out: "../../apps/api/drizzle",

@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-id,model-change,migration_crosswalk.source_id,"as is; source_system Directual, source_entity MailLog, target_table message_log; one message_log row per letter: channel e-mail, source migration, delivery_status sent (the log carries no status); a letter whose recipient resolves to no person stays raw","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"
+id,map,migration_crosswalk.source_id,"as is; source_system Directual, source_entity maillog, target_table message_log; one message_log row per letter: channel e-mail, source migration, delivery_status sent (the log carries no status); a letter whose recipient resolves to no person stays raw","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"
 networkID,park,,,Directual network id — technical; the letter lands in message_log without it (ADR-0016 design §2.22); kept in raw
 autopilotID,park,,,sending-scenario id (the scenario is named by autopilotName) — technical; the letter lands in message_log without it (ADR-0016 design §2.22); kept in raw
 qID,park,,,queue id — technical; the letter lands in message_log without it (ADR-0016 design §2.22); kept in raw

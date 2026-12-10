@@ -22,4 +22,5 @@ export * from "./points-ledger.js";
 export * from "./learning.js";
 export * from "./applications.js";
 export * from "./old-platform-people.js";
+export * from "./migration-provenance.js";
 export * from "./addresses.js";

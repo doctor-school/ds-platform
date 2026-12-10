@@ -15,4 +15,4 @@ Creation Date,map,registrations.registered_at,Bubble export date text -> timesta
 Modified Date,park,,,technical timestamp of the Bubble row; no product reader
 Slug,park,,,0 non-empty rows: never filled
 Creator,park,,,the registering person (self-registration); mirror of user
-unique id,model-change,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity user_events, target_table registrations, target_id = the new uuid; the old id joins this row with raw_directual.userevent.id (Bubble wins per field; Directual-only rows are added)",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+unique id,map,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity user_events, target_table registrations, target_id = the new uuid; the old id joins this row with raw_directual.userevent.id (Bubble wins per field; Directual-only rows are added)",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-id,model-change,migration_crosswalk.source_id,"the 1500 Directual-only rows: as is; source_system Directual, source_entity userevent, target_table registrations, target_id = the new uuid; mirrored rows: equals Bubble user_events.unique id of the same row, whose crosswalk row carries it",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+id,map,migration_crosswalk.source_id,"the 1500 Directual-only rows: as is; source_system Directual, source_entity userevent, target_table registrations, target_id = the new uuid; mirrored rows: equals Bubble user_events.unique id of the same row, whose crosswalk row carries it",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
 end_date,park,,,mirror of raw_bubble.user_events.end_date (same row id; Bubble is the system of record and wins)
 event,map,registrations.event_id,fallback for Directual-only rows: through migration_crosswalk (Bubble events.unique id -> events.id),
 offlinePresence,model-change,participation_outcomes.attended,fallback for Directual-only rows: boolean text; the rule of raw_bubble.user_events.offlinePresence,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)

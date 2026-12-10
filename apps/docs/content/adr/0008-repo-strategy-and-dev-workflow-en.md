@@ -76,6 +76,8 @@ ds-platform/
 │   ├── api/                     # NestJS (ADR-0002)
 │   │   └── drizzle/             # drizzle-kit generated SQL diffs (ADR-0003 §4)
 │   ├── doctor/                  # SSG/ISR + SSR doctor.school (ADR-0004 §2)
+│   ├── login/                   # SSR login.doctor.school — sign-in host of both storefronts (ADR-0015 §4)
+│   ├── promo/                   # marketing (ADR-0004)
 │   ├── portal/                  # SSR academy.doctor.school (ADR-0004 §2)
 │   ├── admin/                   # Refine admin.doctor.school (ADR-0004 §2)
 │   ├── cms/                     # Payload v3 cms.doctor.school — marketing-content (ADR-0004 §7)

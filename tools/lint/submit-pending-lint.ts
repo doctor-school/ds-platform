@@ -50,8 +50,8 @@ const REPO_ROOT = process.env.LINT_FIXTURE_ROOT
 const TAG = "[submit-pending]";
 
 // The design-system blocks/primitives that own a submit control (e.g. OtpFocusScreen)
-// plus the DS-consuming apps that compose forms from them, including the dev-only
-// Academy review surface. `apps/docs` (Fumadocs), `apps/cms` (Payload),
+// plus the DS-consuming apps that compose forms from them (portal / promo / admin).
+// `apps/docs` (Fumadocs), `apps/cms` (Payload),
 // `apps/mobile` (RN) theme off their own host and do not consume the DS Button
 // submit contract, so it is not theirs.
 const SCAN_GLOBS = [

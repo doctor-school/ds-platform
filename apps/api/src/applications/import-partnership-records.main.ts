@@ -5,16 +5,14 @@ import { PartnershipRecordsImport } from "./import-partnership-records.js";
 /**
  * 033 EARS-19 (#4032) — the operator entry of the one-off import of the
  * interim partnership form's stored records (033-design «Import of the interim
- * records»; procedure: `operations/academy-partnership-submissions.md`). It
+ * records»). The production store held no record when it was retired (#4262),
+ * so the import has no production input. It
  * boots an HTTP-less Nest application context and drives
  * `PartnershipRecordsImport` once. The entry lives under `src/` so it compiles
  * into the api image's `dist/`. It exports nothing and no module imports it.
  *
- *   # on the API host — a one-off api container with the portal's submissions
- *   # volume mounted read-only:
- *   sudo docker compose run --rm --no-deps \
- *     -v academy_partnership_submissions:/import:ro api \
- *     node dist/applications/import-partnership-records.main.js /import
+ *   # in the api image, against a directory of records:
+ *   node dist/applications/import-partnership-records.main.js <dir>
  *   # on a workstation, against the dev stand:
  *   pnpm --filter @ds/api applications:import-partnership <dir>
  *

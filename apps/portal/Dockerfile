@@ -59,10 +59,6 @@ COPY --from=build --chown=node:node /repo/apps/portal/public ./apps/portal/publi
 # path; `app/%5F_contour/app-paths-manifest.json/route.ts` serves it only when the
 # container sets CONTOUR_MANIFEST=1 (slot compose, #2981), so production answers
 # 404 at `MANIFEST_PATH` (packages/e2e/hosts.ts).
-# Feature 013 EARS-6: the dedicated named volume is mounted here in production.
-# Docker initializes a new volume from this node-owned 0700 directory, so the
-# non-root runtime can write private 0600 JSON records and no sibling service can.
-RUN install -d -m 0700 -o node -g node /var/lib/ds-platform/academy-submissions
 USER node
 EXPOSE 3001
 # Idle keep-alive above every client of this server (#2682): Caddy keeps its

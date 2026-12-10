@@ -21,10 +21,8 @@ const RECORD_FILE =
 
 /**
  * One stored record of the interim form: the JSON file the retired portal
- * file store wrote per accepted request (`<id>.json` on the
- * `academy_partnership_submissions` volume; runbook
- * `apps/docs/content/operations/academy-partnership-submissions.md`). This
- * schema IS the record shape the import relies on: the fields the queue keeps,
+ * file store wrote per accepted request (`<id>.json`; the production store was
+ * empty when it was retired, #4262). This schema IS the record shape the import relies on: the fields the queue keeps,
  * read leniently on the rest so the record's own consent snapshot (text, hash,
  * policy) does not need to match byte for byte to be imported.
  */

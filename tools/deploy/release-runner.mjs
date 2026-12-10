@@ -20,8 +20,8 @@
 //       After a terminal status of the prod release driver: on success the release
 //       cut, then (success and failure alike) the ONE GitHub Deployment record with
 //       the owner quote ($OWNER_QUOTE — env only, never an argument). `unknown` (the
-//       runner lost contact) records `error`; a success already recorded for the SHA
-//       writes nothing. Writes `recorded=existing|new` to $GITHUB_OUTPUT; a record
+//       runner lost contact) records `error`; a SHA whose success is already the
+//       newest production success writes nothing. Writes `recorded=existing|new` to $GITHUB_OUTPUT; a record
 //       that could not be written exits 1.
 //
 // Rollback mode (#2987; spec §3 item 3 «Rollback mode», §5 «Prod rollback»):
@@ -563,11 +563,10 @@ export async function runPreflight({ checks, log = (l) => console.log(l) }) {
 }
 
 /**
- * Whether a production Deployment of `sha` already carries a `success` status
- * (#3179): a re-dispatch answered `already-succeeded` after an earlier dispatch
- * recorded it. A success a later release made `inactive` still counts. A Deployment
- * that only holds `error` (the earlier dispatch lost contact) or `failure` does not:
- * the re-dispatch records the verdict (spec §9 «Runner dies mid-step»).
+ * Whether `sha` was ever released: a production Deployment of it carries a
+ * `success` status. A success a later release made `inactive` still counts; a
+ * Deployment that only holds `error` or `failure` does not. The redeploy pre-flight
+ * asks this; the release record asks `liveRecordIsShaViaGh` instead.
  *
  * @param {{sha: string, gh?: (args: string[]) => string}} args `gh` returns stdout.
  */
@@ -594,11 +593,31 @@ export async function successRecordExistsViaGh({
 }
 
 /**
+ * Whether the release of `sha` is already recorded: the newest production
+ * Deployment carrying a `success` status is this SHA's (#3179: a re-dispatch
+ * answered `already-succeeded` after an earlier dispatch recorded it). An older
+ * success of the SHA does not count (#4694): after a rollback, or once a newer
+ * release superseded it, re-releasing the SHA must record anew, so the newest
+ * success names what the box runs and the bake and the digest run. A Deployment
+ * that only holds `error` (the earlier dispatch lost contact) or `failure` is not a
+ * success: the re-dispatch records the verdict (spec §9 «Runner dies mid-step»).
+ *
+ * @param {{sha: string, gh?: (args: string[]) => string}} args `gh` returns stdout.
+ */
+export async function liveRecordIsShaViaGh({
+  sha,
+  gh = (args) => capture("gh", args),
+}) {
+  return (await liveProdShaViaGh({ repo: "{owner}/{repo}", gh })) === sha;
+}
+
+/**
  * After a terminal driver status: the release cut on success (its own base
  * selection), then the ONE Deployment record for success and failure alike, with
  * the owner quote; `previousSha` (the driver's `previousSha`) is the basis of the
  * Deployment-record notes. `unknown` records `error` with no cut. A success whose
- * record already exists writes nothing (`recorded: "existing"`).
+ * record is already the newest production success writes nothing
+ * (`recorded: "existing"`).
  *
  * @returns {Promise<{ok: boolean, recorded: "existing"|"new", error?: string, deploymentId?: number}>}
  */
@@ -610,7 +629,8 @@ export async function runRecord({
   failure = null,
   cut = (args) => cutDeployRelease(args),
   record = (args) => recordDeployment(args),
-  successRecorded = (s) => successRecordExistsViaGh({ sha: s }),
+  gh = (args) => capture("gh", args),
+  recordedLive = (s) => liveRecordIsShaViaGh({ sha: s, gh }),
   log = (l) => console.log(l),
 }) {
   if (!String(ownerQuote ?? "").trim()) {
@@ -619,9 +639,9 @@ export async function runRecord({
     );
   }
   const deploymentState = RECORD_STATES[state];
-  if (state === "succeeded" && (await successRecorded(sha))) {
+  if (state === "succeeded" && (await recordedLive(sha))) {
     log(
-      `↷ already recorded: a success Deployment exists for ${sha.slice(0, 12)} — no cut, no second record`,
+      `↷ already recorded: the newest success Deployment is ${sha.slice(0, 12)} — no cut, no second record`,
     );
     return { ok: true, recorded: "existing" };
   }

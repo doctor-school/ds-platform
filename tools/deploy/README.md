@@ -119,11 +119,14 @@ images of <sha12>: admin, portal (…)`. Pick a SHA whose images the registry
   `error` (GitHub's «could not determine», distinct from `failure`): the driver
   unit keeps running on the box. A re-dispatch of the same SHA records the
   verdict — it reattaches (`attached`) or answers `already-succeeded`. Before a
-  success is recorded the runner reads the SHA's production Deployments: when one
-  already carries a `success` status it prints `↷ already recorded` and writes
-  nothing twice — no cut, no second record, no digest (`recorded=existing`); when
-  only the `error` record exists it records the success, cuts and posts the
-  digest as usual.
+  success is recorded the runner reads the production Deployments: when the
+  newest one carrying a `success` status is this SHA's, it prints
+  `↷ already recorded` and writes nothing twice — no cut, no second record, no
+  digest (`recorded=existing`); when the SHA holds only the `error` record it records
+  the success, cuts and posts the digest as usual. An older success of the SHA
+  does not count (#4694): re-releasing a SHA a rollback rolled off, or one a
+  newer release superseded, records anew, bakes and posts its digest, so the
+  newest success names what the box runs.
 - **Secrets.** `PROD_SSH_KEY` + `PROD_SSH_KNOWN_HOSTS` live in Environment
   `production` (deployment branches `main`, no required reviewer) and reach only
   the `deploy` job and `data-secret.yml`'s one `data-secret` job (#4068, its
@@ -590,8 +593,8 @@ spec §10.12 item 2), so a release run of `deploy-prod.yml` rolls itself off:
   says «репетиция автоотката прода». Everything else is the real path. The input
   reaches steps through `env:` only. The first pre-flight step refuses it outside
   `mode=release`; `release-runner.mjs preflight` (`$REHEARSE_ROLLBACK`) adds a
-  `rehearsal` check after `migrations` that refuses a range with any
-  `apps/api/drizzle/` migration file and the trigger's `POLICY_QUOTE`. Procedure:
+  `rehearsal` check after `migrations` that refuses a range with any migration
+  file (the files `migrationChanges` lists) and the trigger's `POLICY_QUOTE`. Procedure:
   skill `run-prod-deploy` §4a «The rehearsal».
 
 ### Continuous deployment trigger (`auto-deploy.mjs`, #4651)

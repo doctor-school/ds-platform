@@ -277,7 +277,8 @@ jobs:
     # The poll below gives up after 60 min; the job limit only backs it up.
     timeout-minutes: 75
     outputs:
-      # `new` = this run wrote the Deployment record; `existing` = already recorded.
+      # `new` = this run wrote the Deployment record; `existing` = the SHA's success
+      # was already the newest production success (an idempotent re-dispatch).
       recorded: ${{ steps.record.outputs.recorded }}
       # #4650: the release poll's verdict and basis, for the automatic rollback.
       terminal: ${{ steps.poll.outputs.terminal }}
@@ -624,8 +625,9 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/prod-ssh"
 
-      # Success, failure and lost contact alike, once the poll set a verdict. A
-      # success already recorded for the SHA writes nothing (`recorded=existing`).
+      # Success, failure and lost contact alike, once the poll set a verdict. A SHA
+      # whose success is already the newest production success writes nothing
+      # (`recorded=existing`); an older success (rolled off, superseded) records anew.
       - name: Release cut and the Deployment record
         id: record
         if: always() && inputs.mode == 'release' && steps.poll.outputs.terminal != ''
@@ -806,7 +808,7 @@ jobs:
   digest:
     needs: deploy
     # Only a release's newly written success record: a re-dispatch whose success is
-    # already recorded posts no second digest; a rollback or redeploy ships no new code.
+    # already the newest production success posts no second digest; a rollback or redeploy ships no new code.
     if: inputs.mode == 'release' && needs.deploy.result == 'success' && needs.deploy.outputs.recorded == 'new'
     permissions:
       contents: read

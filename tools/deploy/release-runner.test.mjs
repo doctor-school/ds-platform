@@ -401,7 +401,7 @@ describe("runRecord", () => {
         calls.push(["record", args]);
         return { ok: true, deploymentId: 9 };
       },
-      successRecorded: async (sha) => {
+      recordedLive: async (sha) => {
         calls.push(["lookup", sha]);
         return false;
       },
@@ -534,11 +534,11 @@ describe("runRecord", () => {
     assert.equal(deps.calls[0][1].prevSha, PREV);
   });
 
-  it("succeeded with a success record already on the SHA: no cut, no second record", async () => {
+  it("succeeded with the SHA's success already the newest record: no cut, no second record", async () => {
     const deps = make();
     const lines = [];
     deps.log = (l) => lines.push(l);
-    deps.successRecorded = async (sha) => {
+    deps.recordedLive = async (sha) => {
       deps.calls.push(["lookup", sha]);
       return true;
     };
@@ -555,6 +555,115 @@ describe("runRecord", () => {
       ["lookup"],
     );
     assert.ok(lines.some((l) => l.startsWith("↷ already recorded")));
+  });
+
+  // The production Deployments newest first, each `{id, sha, statuses}`; the fake
+  // answers both the per-SHA list and the environment-wide list.
+  const productionGh = (deployments) => (args) => {
+    const p = args[1];
+    const list = /^repos\/[^/]+\/[^/]+\/deployments\?/;
+    if (list.test(p)) {
+      const sha = /[?&]sha=([0-9a-f]+)/.exec(p)?.[1];
+      return JSON.stringify(
+        deployments
+          .filter((d) => !sha || d.sha === sha)
+          .map(({ id, sha: s }) => ({ id, sha: s })),
+      );
+    }
+    const id = Number(p.split("/")[4]);
+    return JSON.stringify(deployments.find((d) => d.id === id)?.statuses ?? []);
+  };
+  const NEWER = "c".repeat(40);
+  const recordDeps = () => {
+    const deps = make();
+    delete deps.recordedLive;
+    return deps;
+  };
+
+  it("re-releasing the SHA a rollback rolled off: a new record and cut (the newest success is the rollback target)", async () => {
+    const deps = recordDeps();
+    deps.gh = productionGh([
+      { id: 3, sha: PREV, statuses: [{ state: "success" }] },
+      { id: 2, sha: SHA, statuses: [{ state: "success" }] },
+      {
+        id: 1,
+        sha: PREV,
+        statuses: [{ state: "inactive" }, { state: "success" }],
+      },
+    ]);
+    const res = await runRecord({
+      sha: SHA,
+      state: "succeeded",
+      previousSha: PREV,
+      ownerQuote: "катим",
+      ...deps,
+    });
+    assert.equal(res.recorded, "new");
+    assert.deepEqual(
+      deps.calls.map(([k]) => k),
+      ["cut", "record"],
+    );
+  });
+
+  it("re-dispatching the SHA whose success is the newest production record: existing, no cut, no record", async () => {
+    const deps = recordDeps();
+    deps.gh = productionGh([
+      { id: 2, sha: SHA, statuses: [{ state: "success" }] },
+      {
+        id: 1,
+        sha: PREV,
+        statuses: [{ state: "inactive" }, { state: "success" }],
+      },
+    ]);
+    const res = await runRecord({
+      sha: SHA,
+      state: "succeeded",
+      previousSha: PREV,
+      ownerQuote: "катим",
+      ...deps,
+    });
+    assert.deepEqual(res, { ok: true, recorded: "existing" });
+    assert.equal(deps.calls.length, 0);
+  });
+
+  it("re-dispatching after a lost-contact `error` record of the SHA: a new record (an `error` is no success)", async () => {
+    const deps = recordDeps();
+    deps.gh = productionGh([
+      { id: 2, sha: SHA, statuses: [{ state: "error" }] },
+      { id: 1, sha: PREV, statuses: [{ state: "success" }] },
+    ]);
+    const res = await runRecord({
+      sha: SHA,
+      state: "succeeded",
+      previousSha: PREV,
+      ownerQuote: "катим",
+      ...deps,
+    });
+    assert.equal(res.recorded, "new");
+  });
+
+  it("re-releasing a SHA a newer release superseded: a new record and cut", async () => {
+    const deps = recordDeps();
+    deps.gh = productionGh([
+      { id: 3, sha: NEWER, statuses: [{ state: "success" }] },
+      {
+        id: 2,
+        sha: SHA,
+        statuses: [{ state: "inactive" }, { state: "success" }],
+      },
+    ]);
+    const res = await runRecord({
+      sha: SHA,
+      state: "succeeded",
+      previousSha: NEWER,
+      ownerQuote: "катим",
+      ...deps,
+    });
+    assert.equal(res.recorded, "new");
+    assert.deepEqual(
+      deps.calls.map(([k]) => k),
+      ["cut", "record"],
+    );
   });
 
   it("succeeded after a lost-contact `error` record: records success and cuts (the re-dispatch recovery)", async () => {

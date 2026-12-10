@@ -10,10 +10,11 @@ import {
   POST_SMOKE_PHASES,
   PRE_SWAP_PHASES,
   RED_STREAK,
+  AUTO_ROLLBACK_PREFIX,
   ROLLBACK_PHASES,
   buildAutoRollbackNotice,
+  classifiedMigrationsViaGit,
   decideAutoRollback,
-  migrationsInRangeViaGit,
   oneLine,
   parseArgs,
   probeHealth,
@@ -107,14 +108,36 @@ describe("decideAutoRollback — a release that failed", () => {
     assert.match(d.text, /исход релиза .* неизвестен/);
   });
 
-  it("a range carrying a migration holds the rollback for the owner and names it", () => {
-    const d = decide({ migrations: ["apps/api/drizzle/0090_x.sql"] });
+  it("a range carrying only additive migrations rolls back", () => {
+    const d = decide({
+      migrations: [
+        { file: "0090_x.sql", hold: null },
+        { file: "0091_y.sql", hold: null },
+      ],
+    });
+    assert.equal(d.action, "rollback");
+    assert.equal(d.target, PREV);
+  });
+
+  it("a contracting or unreadable migration holds the rollback for the owner and names it", () => {
+    const d = decide({
+      migrations: [
+        { file: "0090_x.sql", hold: null },
+        { file: "0091_drop.sql", hold: "DropStmt DROP TABLE x" },
+      ],
+    });
     assert.equal(d.action, "notify");
     assert.match(d.text, /^автооткат: релиз .* красный на шаге smoke/);
     assert.match(
       d.text,
-      /миграции 0090_x\.sql — откат кода после миграции ждёт решения владельца/,
+      /миграция 0091_drop\.sql не аддитивна .* — откат кода после неё ждёт решения владельца/,
     );
+    assert.equal(d.text.includes("0090_x.sql"), false);
+  });
+
+  it("the automatic reason carries the prefix the trigger reads", () => {
+    const d = decide({});
+    assert.equal(d.text.startsWith(AUTO_ROLLBACK_PREFIX), true);
   });
 
   it("an unreadable migration range holds too", () => {
@@ -174,7 +197,7 @@ describe("decideAutoRollback — the bake window after a success", () => {
       bakeResult: "success",
       bakeVerdict: "red",
       bakeDetail: "x",
-      migrations: ["apps/api/drizzle/0090_x.sql"],
+      migrations: [{ file: "0090_x.sql", hold: "DropStmt DROP TABLE x" }],
     });
     assert.equal(d.action, "notify");
   });
@@ -267,14 +290,13 @@ describe("probeHealth", () => {
   });
 });
 
-describe("migrationsInRangeViaGit", () => {
+describe("classifiedMigrationsViaGit", () => {
   const git = (cwd, ...args) => {
     const r = spawnSync("git", args, { cwd, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
-
-  it("lists the range's api migration files only, and null for an unknown SHA", () => {
+  const repo = () => {
     const dir = mkdtempSync(path.join(tmpdir(), "auto-rb-git-"));
     git(dir, "init", "-q");
     git(dir, "config", "user.email", "t@example.test");
@@ -283,23 +305,144 @@ describe("migrationsInRangeViaGit", () => {
     writeFileSync(path.join(dir, "a.txt"), "1");
     git(dir, "add", ".");
     git(dir, "commit", "-qm", "base");
-    const from = git(dir, "rev-parse", "HEAD");
-    mkdirSync(path.join(dir, "apps/api/drizzle/meta"), { recursive: true });
-    writeFileSync(
-      path.join(dir, "apps/api/drizzle/0090_x.sql"),
-      "CREATE TABLE x ();",
-    );
-    writeFileSync(path.join(dir, "apps/api/drizzle/meta/_journal.json"), "{}");
-    writeFileSync(path.join(dir, "a.txt"), "2");
+    return { dir, base: git(dir, "rev-parse", "HEAD") };
+  };
+  const commit = (dir, files, msg) => {
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      writeFileSync(path.join(dir, name), text);
+    }
     git(dir, "add", ".");
-    git(dir, "commit", "-qm", "migration");
-    const to = git(dir, "rev-parse", "HEAD");
-    assert.deepEqual(migrationsInRangeViaGit({ from, to, cwd: dir }), [
-      "apps/api/drizzle/0090_x.sql",
-    ]);
-    assert.deepEqual(migrationsInRangeViaGit({ from: to, to, cwd: dir }), []);
+    git(dir, "commit", "-qm", msg);
+    return git(dir, "rev-parse", "HEAD");
+  };
+
+  it("classifies each api migration of the range at the target SHA: additive passes, contracting holds", async () => {
+    const { dir, base } = repo();
+    const additive = commit(
+      dir,
+      {
+        "apps/api/drizzle/0090_x.sql": "CREATE TABLE x ();",
+        "apps/api/drizzle/meta/_journal.json": "{}",
+        "a.txt": "2",
+      },
+      "additive",
+    );
+    assert.deepEqual(
+      await classifiedMigrationsViaGit({ from: base, to: additive, cwd: dir }),
+      [{ file: "0090_x.sql", hold: null }],
+    );
+    const contracting = commit(
+      dir,
+      { "apps/api/drizzle/0091_drop.sql": "DROP TABLE x;" },
+      "contracting",
+    );
+    const r = await classifiedMigrationsViaGit({
+      from: base,
+      to: contracting,
+      cwd: dir,
+    });
+    assert.deepEqual(
+      r.map((m) => m.file),
+      ["0090_x.sql", "0091_drop.sql"],
+    );
+    assert.equal(r[0].hold, null);
+    assert.match(r[1].hold, /DROP TABLE x/);
+    assert.deepEqual(
+      await classifiedMigrationsViaGit({
+        from: additive,
+        to: additive,
+        cwd: dir,
+      }),
+      [],
+    );
+  });
+
+  it("a modified shipped migration holds; a classifier that cannot load holds", async () => {
+    const { dir } = repo();
+    const from = commit(
+      dir,
+      { "apps/api/drizzle/0090_x.sql": "CREATE TABLE x ();" },
+      "shipped",
+    );
+    const to = commit(
+      dir,
+      { "apps/api/drizzle/0090_x.sql": "CREATE TABLE x (a int);" },
+      "edited",
+    );
+    const [edited] = await classifiedMigrationsViaGit({ from, to, cwd: dir });
+    assert.match(edited.hold, /modified/);
+    const to2 = commit(
+      dir,
+      { "apps/api/drizzle/0091_y.sql": "CREATE TABLE y ();" },
+      "new",
+    );
+    const [, unread] = await classifiedMigrationsViaGit({
+      from,
+      to: to2,
+      cwd: dir,
+      classify: async () => {
+        throw new Error("no parser");
+      },
+    });
+    assert.match(unread.hold, /не прочитана — no parser/);
+  });
+
+  // The parser is loaded on the first classification only (migration-guard
+  // loadParser); deploy-prod.yml's install of it may fail and the decision runs anyway.
+  const noParser = (calls) => async () => {
+    calls.push(1);
+    const e = new Error(
+      "Cannot find package '@libpg-query/parser' imported from migration-guard.mjs",
+    );
+    e.code = "ERR_MODULE_NOT_FOUND";
+    throw e;
+  };
+
+  it("an app-only range never loads the parser: with its import failing, the release still rolls back", async () => {
+    const { dir, base } = repo();
+    const to = commit(dir, { "apps/api/src/x.ts": "export {};" }, "app only");
+    const calls = [];
+    const migrations = await classifiedMigrationsViaGit({
+      from: base,
+      to,
+      cwd: dir,
+      classify: noParser(calls),
+    });
+    assert.deepEqual(calls, []);
+    const d = decide({ previousSha: base, sha: to, migrations });
+    assert.equal(d.action, "rollback");
+    assert.equal(d.target, base);
+  });
+
+  it("a migration range whose parser import fails is unreadable — notify, no rollback", async () => {
+    const { dir, base } = repo();
+    const to = commit(
+      dir,
+      { "apps/api/drizzle/0090_x.sql": "CREATE TABLE x ();" },
+      "migration",
+    );
+    const calls = [];
+    const migrations = await classifiedMigrationsViaGit({
+      from: base,
+      to,
+      cwd: dir,
+      classify: noParser(calls),
+    });
+    assert.equal(calls.length, 1);
+    const d = decide({ previousSha: base, sha: to, migrations });
+    assert.equal(d.action, "notify");
+    assert.match(d.text, /0090_x\.sql не аддитивна \(не прочитана/);
+  });
+
+  it("an unknown SHA (git cannot tell) is null — the decision holds", async () => {
+    const { dir, base } = repo();
     assert.equal(
-      migrationsInRangeViaGit({ from: "c".repeat(40), to, cwd: dir }),
+      await classifiedMigrationsViaGit({
+        from: "c".repeat(40),
+        to: base,
+        cwd: dir,
+      }),
       null,
     );
   });

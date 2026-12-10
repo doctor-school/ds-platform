@@ -31,6 +31,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { PROD_HEALTH_URL } from "./lib/remote.mjs";
+import { classifyMigration, migrationChanges } from "./migration-guard.mjs";
 import { postToMattermost } from "./release-notes.mjs";
 
 /** The bake window after a successful release, and its probe cadence. */
@@ -79,8 +80,11 @@ export const POST_SMOKE_PHASES = Object.freeze([
   "deployment-record",
 ]);
 
-/** The migrations a release applies (drizzle's journal dir of the api). */
-export const MIGRATION_FILE = /^apps\/api\/drizzle\/[^/]+\.sql$/;
+/**
+ * How every automatic rollback's `reason` starts: the auto-deploy trigger
+ * (auto-deploy.mjs) tells an automatic rollback from an operator's by it.
+ */
+export const AUTO_ROLLBACK_PREFIX = "автооткат:";
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const TEXT_MAX = 200;
@@ -175,37 +179,75 @@ export async function runBake({
 }
 
 /**
- * The migration files a release range carries, or null when git cannot tell (the
- * previous SHA is not in the checkout).
+ * The release range's api migrations, each classified by the migration guard's
+ * classifier (#4649) on its content at `to`: `hold` is why it is not provably
+ * additive (contracting, a modified or deleted shipped file, or unreadable), null
+ * when it is additive. Null when git cannot tell (the previous SHA is not in the
+ * checkout). The classifier loads its SQL parser on the first added migration only,
+ * so an app-only range needs no parser, and a failed `deploy-prod.yml` install of it
+ * reads each added migration «не прочитана» (#4651).
+ *
+ * @returns {Promise<Array<{file: string, hold: string|null}>|null>}
  */
-export function migrationsInRangeViaGit({ from, to, cwd = process.cwd() }) {
-  const r = spawnSync(
-    "git",
-    [
-      "diff",
-      "--name-only",
-      "--no-renames",
-      `${from}...${to}`,
-      "--",
-      "apps/api/drizzle/",
-    ],
-    { cwd, encoding: "utf8" },
-  );
-  if (r.status !== 0) return null;
-  return r.stdout
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => MIGRATION_FILE.test(l));
+export async function classifiedMigrationsViaGit({
+  from,
+  to,
+  cwd = process.cwd(),
+  classify = classifyMigration,
+}) {
+  const git = (args) => {
+    const r = spawnSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    if (r.status !== 0)
+      throw new Error(oneLine(r.stderr, 120) || `git exit ${r.status}`);
+    return r.stdout;
+  };
+  let changes;
+  try {
+    changes = migrationChanges({ basis: from, target: to, git });
+  } catch {
+    return null;
+  }
+  const out = [];
+  for (const c of changes) {
+    if (c.status !== "A") {
+      out.push({
+        file: c.file,
+        hold:
+          c.status === "D"
+            ? "an already-shipped migration file was deleted"
+            : "an already-shipped migration file was modified",
+      });
+      continue;
+    }
+    try {
+      const { holds } = await classify(c.sql);
+      out.push({
+        file: c.file,
+        hold: holds.length > 0 ? holds[0].reason : null,
+      });
+    } catch (e) {
+      out.push({
+        file: c.file,
+        hold: `не прочитана — ${oneLine(e?.message ?? e, 80)}`,
+      });
+    }
+  }
+  return out;
 }
 
 /**
  * The decision after a release run. A release that failed after its swap, or whose
  * /v1/health went red in the bake window, rolls back to the SHA live before it —
- * unless the range carries a migration: an app rollback after a contracting
- * migration is the owner's call (spec §10.12 «What the owner keeps»), and this
- * decision does not run the migration guard's classifier (#4649) yet — #4651 item
- * (d) — so every migration is held, the guard's own «uncertain → hold» rule.
+ * unless the range carries a migration the guard's classifier cannot prove additive:
+ * an app rollback after a contracting migration is the owner's call (spec §10.12
+ * «What the owner keeps»), and an unread range holds by the guard's own «uncertain →
+ * hold» rule. Additive migrations stay compatible with the previous code.
  *
+ * @param {{migrations: Array<{file: string, hold: string|null}>|null}} args
  * @returns {{action: "rollback"|"notify"|"none", target: string, text: string}}
  */
 export function decideAutoRollback({
@@ -224,7 +266,8 @@ export function decideAutoRollback({
   const notify = (text) => ({
     action: "notify",
     target: "",
-    text: oneLine(text),
+    // A hold rides only the notice, never the rollback's `reason` input.
+    text: oneLine(text, 400),
   });
 
   let cause;
@@ -246,7 +289,7 @@ export function decideAutoRollback({
         `релиз ${short} упал на шаге ${phase || "(не назван)"} — не ясно, переключён ли прод; автооткат не запускается`,
       );
     }
-    cause = `автооткат: релиз ${short} красный на шаге ${phase} — ${oneLine(failedReason, 120) || "причина не названа"}`;
+    cause = `${AUTO_ROLLBACK_PREFIX} релиз ${short} красный на шаге ${phase} — ${oneLine(failedReason, 120) || "причина не названа"}`;
   } else if (terminal === "succeeded") {
     if (
       bakeResult === "failure" ||
@@ -257,7 +300,7 @@ export function decideAutoRollback({
       );
     }
     if (bakeResult !== "success" || bakeVerdict !== "red") return none;
-    cause = `автооткат: /v1/health красный в первые ${BAKE_MINUTES} минут после релиза ${short} — ${oneLine(bakeDetail, 120)}`;
+    cause = `${AUTO_ROLLBACK_PREFIX} /v1/health красный в первые ${BAKE_MINUTES} минут после релиза ${short} — ${oneLine(bakeDetail, 120)}`;
   } else {
     return none;
   }
@@ -272,10 +315,10 @@ export function decideAutoRollback({
       `${cause}; миграции диапазона ${String(previousSha).slice(0, 12)}..${short} не прочитаны — автооткат ждёт решения владельца`,
     );
   }
-  if (migrations.length > 0) {
-    const names = migrations.map((f) => f.split("/").pop()).join(", ");
+  const held = migrations.find((m) => m.hold !== null);
+  if (held) {
     return notify(
-      `${cause}; релиз применил миграции ${names} — откат кода после миграции ждёт решения владельца`,
+      `${cause}; миграция ${held.file} не аддитивна (${oneLine(held.hold, 60)}) — откат кода после неё ждёт решения владельца`,
     );
   }
   return { action: "rollback", target: previousSha, text: oneLine(cause) };
@@ -385,7 +428,7 @@ async function main() {
       bakeVerdict: f["bake-verdict"],
       bakeDetail: f["bake-detail"],
       migrations: needsRange
-        ? migrationsInRangeViaGit({ from: previousSha, to: f.sha })
+        ? await classifiedMigrationsViaGit({ from: previousSha, to: f.sha })
         : [],
     });
     console.log(

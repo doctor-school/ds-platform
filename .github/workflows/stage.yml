@@ -262,6 +262,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: stage
     timeout-minutes: 90
+    outputs:
+      # The `stage-suite` state this job wrote on the SHA (#4651: the auto-deploy trigger).
+      stage-suite: ${{ steps.verdict.outputs.state }}
     permissions:
       contents: read
       # `e2e-stage.mjs` reads the axe-gate Issue's state (`gh issue view`).
@@ -424,6 +427,7 @@ jobs:
           fi
 
       - name: Commit status — the suite verdict
+        id: verdict
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -442,6 +446,7 @@ jobs:
             -f state="$state" -f context="$STATUS_CONTEXT" \
             -f description="$counts" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
 
       - name: Remove the ssh key
         if: always()
@@ -472,6 +477,70 @@ jobs:
             -f state=failure -f context="$STATUS_CONTEXT" \
             -f description="stage suite $SUITE_RESULT before a verdict" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  # The continuous-deployment trigger (#4651; release-cycle spec §10.12 item 3, skill
+  # run-prod-deploy). Off unless the repository variable AUTO_DEPLOY is `on` — the
+  # kill switch. After `stage-suite` success on this `main` SHA it releases the
+  # `release:lane` candidate when that is this SHA, through the unchanged
+  # `deploy-prod.yml mode=release` and its pre-flight holds, with POLICY_QUOTE as the
+  # `owner_quote`. It holds (one notice, no retry) while any deploy-prod run is
+  # unfinished, and after any rollback or a release that went wrong after its swap
+  # until an operator's release.
+  # A GITHUB_TOKEN `workflow_dispatch` starts a run, unlike a GITHUB_TOKEN status.
+  auto-deploy:
+    needs: [converge, suite]
+    if: "!cancelled() && github.event_name == 'workflow_run' && vars.AUTO_DEPLOY == 'on' && needs.converge.result == 'success' && needs.suite.outputs.stage-suite == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # `gh workflow run deploy-prod.yml` and the deploy-prod run list.
+      actions: write
+      contents: read
+      # The production Deployments and the `stage-suite` statuses the decision reads.
+      deployments: read
+      statuses: read
+      # The workflow-auth wiring every `gh`-running job carries (Issue #10).
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Decide the automatic release
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/deploy/auto-deploy.mjs decide --sha "$SHA"
+
+      - name: Dispatch the release
+        id: dispatch
+        if: steps.decide.outputs.action == 'dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: ${{ steps.decide.outputs.sha }}
+          POLICY_QUOTE: ${{ steps.decide.outputs.quote }}
+        run: |
+          gh workflow run deploy-prod.yml --ref main \
+            -f mode=release -f sha="$TARGET" -f owner_quote="$POLICY_QUOTE"
+          echo "release dispatched: ${TARGET:0:12}"
+
+      - name: The auto-deploy notice to Mattermost
+        id: notice
+        if: always() && (steps.decide.outputs.action == 'hold' || steps.dispatch.outcome == 'failure')
+        env:
+          MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+          ACTION: ${{ steps.decide.outputs.action }}
+          TEXT: ${{ steps.decide.outputs.text }}
+          DISPATCH: ${{ steps.dispatch.outcome }}
+        run: |
+          node tools/deploy/auto-deploy.mjs notice --sha "$SHA" --action "$ACTION" \
+            --text "$TEXT" --dispatch "${DISPATCH:-skipped}"
 
   # The PR-slot run (#4202), three jobs. Every input reaches a shell through `env:`
   # only, always quoted.

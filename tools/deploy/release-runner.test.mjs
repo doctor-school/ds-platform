@@ -223,19 +223,19 @@ describe("runPreflight", () => {
     };
     const drop = { "0090_drop_legacy.sql": 'ALTER TABLE "p" DROP COLUMN "x";' };
 
-    it("an expand-only range passes and names the range", async () => {
+    it("a non-contracting range passes and names the range", async () => {
       const out = await run({
         ownerQuote: "",
         git: gitWith({ "0090_t.sql": 'CREATE TABLE "t" ("id" int);' }),
       });
-      assert.match(out.migrations.line, /1 migration\(s\) expand-only/);
+      assert.match(out.migrations.line, /1 migration\(s\) non-contracting/);
       assert.match(
         out.migrations.line,
         new RegExp(`${BASIS.slice(0, 12)}\\.\\.${SHA.slice(0, 12)}`),
       );
     });
 
-    it("a non-expand migration refuses without the owner's word naming it", async () => {
+    it("a contracting migration refuses without the owner's word naming it", async () => {
       const out = await run({ ownerQuote: "го в прод", git: gitWith(drop) });
       assert.ok(out.migrations instanceof Error);
       assert.match(

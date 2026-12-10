@@ -7,7 +7,7 @@
 //   preflight --sha <sha>
 //       Before the box is touched: the SHA is in `main`, its `stage-suite` status is
 //       success, CI is green, the release gate passes, every migration of the
-//       `<deployed>..<sha>` range is expand-only or named by the owner quote
+//       `<deployed>..<sha>` range is non-contracting or named by the owner quote
 //       ($OWNER_QUOTE — env only; #4649, `migration-guard.mjs`), the live-broadcast
 //       gate passes, and the recorded `images-<sha>.json` exists and the registry
 //       still serves every digest it records ($REGISTRY_PULL_TOKEN, pull only).

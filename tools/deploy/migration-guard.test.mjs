@@ -1,7 +1,8 @@
 // node --test tools/deploy/migration-guard.test.mjs
 // The release pre-flight's migration guard (#4649; release-cycle spec §10.12 item 1):
-// expand-only migrations ship, anything else holds for the owner's word on that
-// migration. The classifier is pinned against the real `apps/api/drizzle/*.sql`.
+// a contracting migration — it destroys data, or an app rollback cannot run against
+// it — holds for the owner's word on that migration; everything else ships. The
+// classifier is pinned against the real `apps/api/drizzle/*.sql`.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -25,36 +26,38 @@ const holdsOf = (sql) => classifyMigration(sql).holds;
 describe("classifyMigration — real migrations", () => {
   for (const file of [
     "0081_043_old_platform_people.sql", // new table + FK + audit trigger on it
+    "0082_agent_ro_read_schema.sql", // agent_ro roles/views, REVOKE, EXECUTE format()
+    "0083_043_old_platform_consent_source.sql", // ADD COLUMN … NOT NULL, no default
+    "0084_007_event_cancellation.sql", // CHECK on an existing table
+    "0085_030_project_sought_expert.sql", // FK / CHECK on an existing table
     "0086_030_project_show_on_home.sql", // ADD COLUMN boolean DEFAULT true NOT NULL
     "0087_4603_regions_settlements.sql", // new tables, FK, (unique) indexes
     "0088_024_lesson_video_kinescope.sql", // types, enum ADD VALUE, tables, trigger
+    "0058_points_ledger.sql", // pg_partman part_config tuning
   ]) {
-    it(`${file} is expand-only`, () => {
+    it(`${file} is not contracting`, () => {
       const res = classifyMigration(real(file));
       assert.deepEqual(res.holds, []);
-      assert.equal(res.expand, true);
+      assert.equal(res.contracting, false);
     });
   }
 
   const held = {
-    // ADD COLUMN … NOT NULL with no default on an existing table
-    "0083_043_old_platform_consent_source.sql":
-      /NOT NULL without a constant DEFAULT/,
-    // CHECK / FK on an existing table, validated against every row
-    "0084_007_event_cancellation.sql": /ADD CONSTRAINT without NOT VALID/,
-    "0085_030_project_sought_expert.sql": /ADD CONSTRAINT without NOT VALID/,
-    // DROP CONSTRAINT, RENAME VALUE, ALTER COLUMN … DROP NOT NULL
-    "0089_4604_migration_provenance.sql": /DROP CONSTRAINT/,
-    // ALTER ROLE, REVOKE, DO blocks that alter and revoke
-    "0082_agent_ro_read_schema.sql": /ALTER ROLE/,
-    // RENAME of a table / column
+    "0008_registrations_unique.sql": /DELETE/, // dedupe before a unique index
+    "0028_cultured_princess_powerful.sql": /DROP COLUMN/,
     "0030_event_directions_rename.sql": /RENAME/,
+    "0036_speaker_cutover.sql": /DROP TABLE/,
+    "0046_event_kinds_and_audience.sql": /DO block: DELETE/,
+    "0053_events_hide_sign_up_count_default_on.sql":
+      /UPDATE rewrites existing column\(s\) hide_sign_up_count/,
+    // ADD COLUMN … DEFAULT … NOT NULL, then DROP DEFAULT: a rollback's inserts omit it
+    "0055_projects_catalog.sql": /DROP DEFAULT on a column not proven nullable/,
+    "0089_4604_migration_provenance.sql": /RENAME VALUE/,
   };
   for (const [file, reason] of Object.entries(held)) {
     it(`${file} holds, naming the statement`, () => {
       const res = classifyMigration(real(file));
-      assert.equal(res.expand, false);
-      assert.ok(res.holds.length > 0);
+      assert.equal(res.contracting, true);
       assert.ok(
         res.holds.some((h) => reason.test(h.reason)),
         res.holds.map((h) => h.reason).join("\n"),
@@ -63,17 +66,16 @@ describe("classifyMigration — real migrations", () => {
     });
   }
 
-  it("0089 names each non-expand statement, not only the first", () => {
-    const reasons = holdsOf(real("0089_4604_migration_provenance.sql")).map(
-      (h) => h.reason,
-    );
-    assert.ok(reasons.some((r) => /DROP CONSTRAINT/.test(r)));
-    assert.ok(reasons.some((r) => /ALTER TYPE .*RENAME VALUE/.test(r)));
-    assert.ok(reasons.some((r) => /ALTER COLUMN .*DROP NOT NULL/.test(r)));
+  it("0089 holds only its RENAME VALUEs, each named (DROP CONSTRAINT / DROP NOT NULL pass)", () => {
+    const holds = holdsOf(real("0089_4604_migration_provenance.sql"));
+    assert.equal(holds.length, 2, holds.map((h) => h.reason).join("\n"));
+    for (const h of holds) assert.match(h.reason, /RENAME VALUE/);
+    assert.match(holds[0].statement, /'form-registrant' TO 'form-checkbox'/);
+    assert.match(holds[1].statement, /'bulk-2023' TO 'no-evidence'/);
   });
 });
 
-describe("classifyMigration — expand-only statements pass", () => {
+describe("classifyMigration — non-contracting statements pass", () => {
   for (const sql of [
     `CREATE TABLE "t" ("id" uuid PRIMARY KEY NOT NULL);`,
     `CREATE TABLE IF NOT EXISTS public.t (id int);`,
@@ -85,20 +87,53 @@ describe("classifyMigration — expand-only statements pass", () => {
     `CREATE TYPE "public"."k" AS ENUM('a', 'b');`,
     `CREATE OR REPLACE FUNCTION f() RETURNS int AS $$ BEGIN DELETE FROM x; RETURN 1; END $$ LANGUAGE plpgsql;`,
     `CREATE ROLE r NOLOGIN;`,
+    `CREATE EXTENSION IF NOT EXISTS pg_trgm;`,
+    `CREATE TRIGGER t AFTER INSERT ON "projects" FOR EACH ROW EXECUTE FUNCTION f();`,
     `ALTER TABLE "projects" ADD COLUMN "note" text;`,
     `ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "n" integer DEFAULT 0 NOT NULL;`,
-    `ALTER TABLE "projects" ADD COLUMN "k" "kind" DEFAULT 'a'::kind NOT NULL;`,
-    `ALTER TABLE "projects" ADD COLUMN "neg" integer DEFAULT -1 NOT NULL;`,
+    `ALTER TABLE "projects" ADD COLUMN "a" text NOT NULL;`,
+    `ALTER TABLE "projects" ADD COLUMN "a" uuid DEFAULT gen_random_uuid() NOT NULL;`,
+    `ALTER TABLE "projects" ADD COLUMN "a" text GENERATED ALWAYS AS (lower(b)) STORED;`,
+    `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("a" > 0);`,
     `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("a" > 0) NOT VALID;`,
-    `ALTER TABLE "projects" ADD CONSTRAINT "f" FOREIGN KEY ("b") REFERENCES "x"("id") NOT VALID;`,
+    `ALTER TABLE "projects" ADD CONSTRAINT "f" FOREIGN KEY ("b") REFERENCES "x"("id") ON DELETE cascade ON UPDATE no action;`,
+    `ALTER TABLE "projects" ADD CONSTRAINT "u" UNIQUE ("a");`,
+    `ALTER TABLE "projects" ADD PRIMARY KEY ("id");`,
+    `ALTER TABLE "projects" DROP CONSTRAINT "c";`,
+    `ALTER TABLE "projects" DROP CONSTRAINT IF EXISTS "c";`,
+    `ALTER TABLE "projects" RENAME CONSTRAINT "a_fk" TO "b_fk";`,
+    `ALTER TABLE "projects" ALTER COLUMN "a" SET NOT NULL;`,
+    `ALTER TABLE "projects" ALTER COLUMN "a" DROP NOT NULL;`,
+    `ALTER TABLE "projects" ALTER COLUMN "a" SET DEFAULT true;`,
+    `ALTER TABLE "projects" ALTER COLUMN "a" DROP NOT NULL, ALTER COLUMN "a" DROP DEFAULT;`,
+    `ALTER TABLE "projects" ENABLE ROW LEVEL SECURITY;`,
+    `ALTER TABLE "projects" DISABLE TRIGGER "t";`,
+    `ALTER TABLE agent_ro.users RENAME TO people;`,
+    `ALTER INDEX "a_idx" RENAME TO "b_idx";`,
+    `ALTER TRIGGER t ON projects RENAME TO t2;`,
+    `ALTER ROLE agent_ro NOLOGIN;`,
     `ALTER TYPE "public"."stream_provider" ADD VALUE 'kinescope';`,
     `ALTER TYPE "public"."s" ADD VALUE IF NOT EXISTS 'x' BEFORE 'y';`,
     `GRANT SELECT (id) ON public.users TO agent_ro_owner;`,
+    `REVOKE ALL ON SCHEMA agent_ro FROM PUBLIC;`,
     `COMMENT ON COLUMN "projects"."a" IS 'drop this; update that';`,
+    `INSERT INTO "kinds" ("id") VALUES (1);`,
+    `INSERT INTO "projects" ("a") SELECT "a" FROM "old" ON CONFLICT DO NOTHING;`,
+    `SELECT setval('s', 10);`,
+    `UPDATE partman.part_config SET infinite_time_partitions = true WHERE parent_table = 'public.x';`,
+    `DROP INDEX IF EXISTS "projects_idx";`,
+    `DROP VIEW public.v;`,
+    `DROP TRIGGER IF EXISTS t ON projects;`,
+    `DROP FUNCTION IF EXISTS f();`,
+    // agent_ro objects are re-derived around migrate (#4654): their DROP is not a contract.
+    `DROP VIEW IF EXISTS agent_ro.users, agent_ro.events CASCADE;`,
+    `DROP TABLE agent_ro.scratch;`,
+    `DROP SCHEMA IF EXISTS agent_ro CASCADE;`,
     `DO $$ BEGIN CREATE ROLE agent_ro NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
     `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'k') THEN CREATE TYPE k AS ENUM ('a'); END IF; END $$;`,
-    // agent_ro views are re-derived around migrate (#4654): their DROP is not a contract.
-    `DROP VIEW IF EXISTS agent_ro.users, agent_ro.events CASCADE;`,
+    `DO $$ BEGIN IF (SELECT count(*) FROM x) > 0 THEN RAISE EXCEPTION 'no'; END IF; END $$;`,
+    `DO $$ BEGIN CREATE TRIGGER t AFTER INSERT ON projects FOR EACH ROW EXECUTE FUNCTION f(); END $$;`,
+    `DO $$ DECLARE v record; BEGIN FOR v IN SELECT relname FROM pg_class LOOP EXECUTE format('ALTER VIEW agent_ro.%I OWNER TO o', v.relname); END LOOP; END $$;`,
     `-- a comment that says DROP TABLE users;\nCREATE TABLE a (id int);`,
     `/* ALTER TABLE x DROP COLUMN y; */ CREATE INDEX i ON t (a);`,
   ]) {
@@ -112,82 +147,107 @@ describe("classifyMigration — expand-only statements pass", () => {
       `CREATE TABLE "fresh" ("id" uuid NOT NULL, "owner" uuid);`,
       `ALTER TABLE "fresh" ADD CONSTRAINT "fresh_owner_fk" FOREIGN KEY ("owner") REFERENCES "public"."users"("id");`,
       `ALTER TABLE "fresh" ADD COLUMN "n" integer NOT NULL;`,
-      `CREATE TRIGGER fresh_audit AFTER INSERT ON "fresh" FOR EACH ROW EXECUTE FUNCTION audit_row_change();`,
+      `ALTER TABLE "fresh" DROP COLUMN "n";`,
+      `UPDATE "fresh" SET "owner" = NULL;`,
+      `DELETE FROM "fresh";`,
+      `DROP TABLE "fresh";`,
+    ].join("--> statement-breakpoint\n");
+    assert.deepEqual(holdsOf(sql), []);
+  });
+
+  it("an UPDATE that only fills columns this migration added is an expand backfill", () => {
+    const sql = [
+      `ALTER TABLE "projects" ADD COLUMN "slug" text;`,
+      `ALTER TABLE "projects" ADD COLUMN "rank" integer;`,
+      `UPDATE "projects" SET "slug" = lower("title"), "rank" = 0 WHERE "slug" IS NULL;`,
+      `UPDATE "projects" AS p SET ("slug", "rank") = (SELECT 'x', 1) FROM "orgs" o WHERE o.id = p.org_id;`,
+      `DO $$ BEGIN UPDATE projects SET slug = 'y' WHERE slug = ''; END $$;`,
+      `ALTER TABLE "projects" ALTER COLUMN "slug" SET NOT NULL;`,
     ].join("--> statement-breakpoint\n");
     assert.deepEqual(holdsOf(sql), []);
   });
 });
 
-describe("classifyMigration — anything else holds, the statement named", () => {
+describe("classifyMigration — contracting statements hold, the statement named", () => {
   const cases = [
     [`DROP TABLE "projects";`, /DROP TABLE/],
-    [`DROP INDEX IF EXISTS "projects_idx";`, /DROP INDEX/],
-    [`DROP VIEW public.v;`, /DROP VIEW/],
+    [`DROP TABLE IF EXISTS "a", agent_ro.b;`, /DROP TABLE — destroys a$/],
+    [`DROP TYPE IF EXISTS "public"."k";`, /DROP TYPE/],
+    [`DROP SCHEMA legacy CASCADE;`, /DROP SCHEMA/],
     [`ALTER TABLE "projects" DROP COLUMN "a";`, /DROP COLUMN/],
-    [`ALTER TABLE "projects" RENAME COLUMN "a" TO "b";`, /RENAME COLUMN/],
-    [`ALTER TABLE "projects" RENAME TO "p2";`, /RENAME TO/],
-    [
-      `ALTER TABLE "projects" ALTER COLUMN "a" SET DATA TYPE integer;`,
-      /ALTER COLUMN .*TYPE/,
-    ],
-    [
-      `ALTER TABLE "projects" ALTER COLUMN "a" TYPE integer USING a::int;`,
-      /ALTER COLUMN .*TYPE/,
-    ],
-    [`ALTER TABLE "projects" ALTER COLUMN "a" SET NOT NULL;`, /SET NOT NULL/],
-    [
-      `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("a" > 0);`,
-      /ADD CONSTRAINT without NOT VALID/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD PRIMARY KEY ("id");`,
-      /ADD CONSTRAINT without NOT VALID/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD COLUMN "a" text NOT NULL;`,
-      /NOT NULL without a constant DEFAULT/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD COLUMN "a" uuid DEFAULT gen_random_uuid() NOT NULL;`,
-      /non-constant DEFAULT/,
-    ],
-    [
-      `ALTER TABLE "projects" ADD COLUMN "a" text GENERATED ALWAYS AS (lower(b)) STORED;`,
-      /GENERATED/,
-    ],
+    [`ALTER TABLE "projects" DROP "a";`, /DROP COLUMN/],
     [
       `ALTER TABLE "projects" ADD COLUMN "a" text, DROP COLUMN "b";`,
       /DROP COLUMN/,
     ],
+    [`ALTER TABLE "projects" RENAME COLUMN "a" TO "b";`, /RENAME/],
+    [`ALTER TABLE "projects" RENAME "a" TO "b";`, /RENAME/],
+    [`ALTER TABLE "projects" RENAME TO "p2";`, /RENAME/],
+    [`ALTER TABLE "projects" SET SCHEMA legacy;`, /SET SCHEMA/],
     [`ALTER TYPE "public"."k" RENAME VALUE 'a' TO 'b';`, /RENAME VALUE/],
-    [`UPDATE "projects" SET "a" = 1;`, /UPDATE/],
-    [`DELETE FROM "projects" WHERE id IS NULL;`, /DELETE/],
-    [`INSERT INTO "projects" ("a") SELECT "a" FROM "old";`, /INSERT/],
-    [`INSERT INTO "kinds" ("id") VALUES (1);`, /INSERT/],
+    [`ALTER TYPE "public"."k" RENAME TO "k2";`, /ALTER TYPE … RENAME/],
+    [`ALTER VIEW public.v RENAME TO w;`, /ALTER VIEW … RENAME/],
+    [
+      `ALTER TABLE "projects" ALTER COLUMN "a" SET DATA TYPE integer;`,
+      /ALTER COLUMN … TYPE/,
+    ],
+    [
+      `ALTER TABLE "projects" ALTER COLUMN "a" TYPE integer USING a::int;`,
+      /ALTER COLUMN … TYPE/,
+    ],
+    // The current type is not in the migration, so a widening is not provable either.
+    [
+      `ALTER TABLE "projects" ALTER COLUMN "a" SET DATA TYPE text;`,
+      /ALTER COLUMN … TYPE/,
+    ],
+    [
+      `ALTER TABLE "projects" ALTER COLUMN "a" DROP DEFAULT;`,
+      /DROP DEFAULT on a column not proven nullable/,
+    ],
+    [
+      `ALTER TABLE "projects" ALTER COLUMN "id" DROP IDENTITY IF EXISTS;`,
+      /DROP IDENTITY on a column not proven nullable/,
+    ],
+    [
+      `ALTER TABLE "p" ADD COLUMN "s" text DEFAULT 'x' NOT NULL;--> statement-breakpoint\nALTER TABLE "p" ALTER COLUMN "s" DROP DEFAULT;`,
+      /DROP DEFAULT on a column not proven nullable/,
+    ],
+    [
+      `UPDATE "projects" SET "a" = 1;`,
+      /UPDATE rewrites existing column\(s\) a/,
+    ],
+    [
+      `ALTER TABLE "projects" ADD COLUMN "n" int;--> statement-breakpoint\nUPDATE "projects" SET "n" = 1, "title" = upper("title");`,
+      /UPDATE rewrites existing column\(s\) title —/,
+    ],
+    [
+      `INSERT INTO "projects" ("id", "a") VALUES (1, 2) ON CONFLICT ("id") DO UPDATE SET "a" = excluded."a";`,
+      /UPDATE rewrites existing column\(s\) a/,
+    ],
+    [
+      `DELETE FROM "projects" WHERE id IS NULL;`,
+      /DELETE — destroys existing rows/,
+    ],
     [`TRUNCATE "projects";`, /TRUNCATE/],
-    [`REVOKE ALL ON SCHEMA agent_ro FROM PUBLIC;`, /REVOKE/],
+    [`TRUNCATE TABLE a, b RESTART IDENTITY;`, /TRUNCATE/],
+    [`DO $$ BEGIN UPDATE projects SET a = 1; END $$;`, /DO block: UPDATE/],
     [
-      `CREATE TRIGGER t AFTER INSERT ON "projects" FOR EACH ROW EXECUTE FUNCTION f();`,
-      /CREATE TRIGGER on an existing table/,
-    ],
-    [`CREATE EXTENSION IF NOT EXISTS pg_trgm;`, /CREATE EXTENSION/],
-    [`DO $$ BEGIN UPDATE projects SET a = 1; END $$;`, /DO block/],
-    [
-      `DO $$ BEGIN IF (SELECT count(*) FROM x) > 0 THEN RAISE EXCEPTION 'no'; END IF; END $$;`,
-      /DO block that creates nothing/,
+      `DO $$ BEGIN IF true THEN DELETE FROM projects; END IF; END $$;`,
+      /DO block: DELETE/,
     ],
     [
-      `DO $$ BEGIN CREATE TRIGGER t AFTER INSERT ON projects FOR EACH ROW EXECUTE FUNCTION f(); END $$;`,
-      /DO block/,
+      `DO $$ DECLARE s text := 'x'; BEGIN EXECUTE s; END $$;`,
+      /DO block: EXECUTE of dynamic SQL/,
     ],
-    [`SELECT setval('s', 10);`, /SELECT/],
     [
-      `ALTER TABLE "projects" ADD COLUMN "a" text; WITH x AS (DELETE FROM y RETURNING *) SELECT 1;`,
-      /WITH/,
+      `DO $$ BEGIN EXECUTE format('DROP TABLE %I', 'x'); END $$;`,
+      /DO block: DROP TABLE/,
     ],
+    [`WITH x AS (DELETE FROM y RETURNING *) SELECT 1;`, /data-modifying CTE/],
+    [`VACUUM projects;`, /cannot read/],
   ];
   for (const [sql, reason] of cases) {
-    it(sql.slice(0, 90), () => {
+    it(sql.replace(/\s+/g, " ").slice(0, 90), () => {
       const holds = holdsOf(sql);
       assert.ok(holds.length > 0, `expected a hold for ${sql}`);
       assert.ok(
@@ -206,11 +266,11 @@ describe("classifyMigration — anything else holds, the statement named", () =>
 
   it("an unterminated quote is unparseable → hold (uncertain → hold)", () => {
     const res = classifyMigration(`CREATE TABLE a (b text DEFAULT 'x);`);
-    assert.equal(res.expand, false);
+    assert.equal(res.contracting, true);
     assert.match(res.holds[0].reason, /unparseable/);
   });
 
-  it("an empty migration file is expand-only", () => {
+  it("an empty migration file is not contracting", () => {
     assert.deepEqual(classifyMigration("").holds, []);
   });
 });
@@ -316,13 +376,13 @@ describe("migrationGuard — the pre-flight verdict", () => {
     assert.match(res.line, /no migration/);
   });
 
-  it("expand-only migrations → passes, counting them", () => {
+  it("non-contracting migrations → passes, counting them", () => {
     const res = migrationGuard({ list: changes([addTable]), ownerQuote: "" });
     assert.equal(res.ok, true);
-    assert.match(res.line, /1 migration\(s\) expand-only/);
+    assert.match(res.line, /1 migration\(s\) non-contracting/);
   });
 
-  it("a non-expand migration holds without a quote naming it (an automatic release never carries one)", () => {
+  it("a contracting migration holds without a quote naming it (an automatic release never carries one)", () => {
     for (const ownerQuote of [undefined, "", "го в прод"]) {
       const res = migrationGuard({
         list: changes([addTable, addDrop]),

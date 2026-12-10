@@ -19,10 +19,14 @@ import {
   CreateProjectRequestSchema,
   IDEMPOTENCY_KEY_HEADER,
   IF_MATCH_HEADER,
+  LIFECYCLE_IMPACT_TOKEN_HEADER,
+  type LifecycleImpact,
+  LifecycleImpactQuerySchema,
   MAX_IMAGE_BYTES,
   parseIfMatchVersion,
   type ProjectAdminList,
   ReplaceProjectResultsRequestSchema,
+  type TaxonomyLifecycleTransition,
   UpdateProjectRequestSchema,
 } from "@ds/schemas";
 import { Authz } from "../authz/index.js";
@@ -30,6 +34,7 @@ import {
   type IdempotencyOutcome,
   IdempotencyService,
 } from "./idempotency.service.js";
+import { LifecycleImpactService } from "./lifecycle-impact.service.js";
 import { sha256, type UploadedImage } from "./media/still-image-normalizer.js";
 import { ProjectResultsService } from "./project-results.service.js";
 import { ProjectsService } from "./projects.service.js";
@@ -65,6 +70,8 @@ export class ProjectsAdminController {
     private readonly idempotency: IdempotencyService,
     @Inject(ProjectResultsService)
     private readonly projectResults: ProjectResultsService,
+    @Inject(LifecycleImpactService)
+    private readonly impact: LifecycleImpactService,
   ) {}
 
   /**
@@ -338,6 +345,85 @@ export class ProjectsAdminController {
     return detail;
   }
 
+  /**
+   * 012 EARS-13/14 / §3.1 — the lifecycle-impact PREVIEW: what retiring (or
+   * restoring) this project would withdraw from the public surface, plus the
+   * signed `impactToken` that authorizes confirming exactly that transition
+   * against exactly the set discovered here. A read: no idempotency record.
+   */
+  @Get(":id/lifecycle-impact")
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    audit: "none",
+    tests: ["EARS-1", "EARS-13", "EARS-14"],
+  })
+  lifecycleImpact(
+    @Param("id") id: string,
+    @Query() rawQuery: Record<string, string>,
+  ): Promise<LifecycleImpact> {
+    if (!CANONICAL_UUID_REGEX.test(id)) {
+      throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    }
+    const parsed = LifecycleImpactQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      throw new TaxonomyError(
+        "VALIDATION_FAILED",
+        "invalid lifecycle-impact query",
+        parsed.error.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
+      );
+    }
+    return this.projects.lifecycleImpact(id, parsed.data.transition);
+  }
+
+  /**
+   * 012 EARS-13 / 030 EARS-7 «Снять с публикации» — withdraw the project,
+   * retaining its row, id, slug and every join. There is no Delete route.
+   */
+  @Post(":id/retire")
+  @HttpCode(200)
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    revalidate: "live",
+    audit: "low-stakes",
+    tests: ["EARS-1", "EARS-13", "EARS-16", "EARS-17"],
+  })
+  retire(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    return this.confirmTransition("retire", id, req, reply);
+  }
+
+  /**
+   * 012 EARS-14 / 030 EARS-7 «Вернуть» — put the SAME project back in hand as
+   * a `draft`: an UPDATE of the retained row, never a re-insert.
+   */
+  @Post(":id/restore")
+  @HttpCode(200)
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    revalidate: "live",
+    audit: "low-stakes",
+    tests: ["EARS-1", "EARS-14", "EARS-16", "EARS-17"],
+  })
+  restore(
+    @Param("id") id: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    return this.confirmTransition("restore", id, req, reply);
+  }
+
   /** 030 EARS-2 — the project's ordered results plus the project ETag. */
   @Get(":id/results")
   @Authz({
@@ -428,6 +514,63 @@ export class ProjectsAdminController {
     });
     void reply.header("etag", etag);
     return body;
+  }
+
+  /**
+   * The §3.1 confirmation contract, identical for both transitions — the
+   * failure ORDER is part of it:
+   *
+   *   idempotency key shape → If-Match presence → If-Match usability →
+   *   impact-token presence → the SERIALIZABLE command (version, transition,
+   *   fingerprint binding, write).
+   *
+   * The impact token joins the idempotency fingerprint: two confirmations
+   * quoting the same key but different previews are DIFFERENT requests.
+   */
+  private async confirmTransition(
+    transition: TaxonomyLifecycleTransition,
+    id: string,
+    req: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<unknown> {
+    if (!CANONICAL_UUID_REGEX.test(id)) {
+      throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    }
+    const key = this.idempotency.requireKey(req.headers[IDEMPOTENCY_KEY_HEADER]);
+    const { raw: rawIfMatch, version: expectedVersion } = requirePublishVersion(
+      req,
+      "a lifecycle transition",
+    );
+    // 428 `LIFECYCLE_IMPACT_REQUIRED` when absent — the operator must have SEEN
+    // the consequences before confirming them (§3.1).
+    const impactToken = this.impact.requireToken(
+      req.headers[LIFECYCLE_IMPACT_TOKEN_HEADER],
+    );
+
+    const outcome = await this.idempotency.begin({
+      key,
+      scope: "taxonomy.projects",
+      actorId: actorSub(req),
+      method: "POST",
+      route: `/v1/admin/projects/:id/${transition}`,
+      fingerprint: this.idempotency.fingerprint({
+        method: "POST",
+        path: `/v1/admin/projects/${id}/${transition}`,
+        payload: { impactToken },
+        ifMatch: rawIfMatch,
+      }),
+    });
+    if (replayed(outcome, reply)) return outcome.replay.body;
+
+    const { detail, etag } = await this.projects.transition({
+      id,
+      transition,
+      expectedVersion,
+      impactToken,
+      lease: outcome.lease,
+    });
+    void reply.header("etag", etag);
+    return detail;
   }
 
   /**

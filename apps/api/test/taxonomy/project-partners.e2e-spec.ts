@@ -251,15 +251,33 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     }
 
-    function transitionRelation(
+    /**
+     * 012 EARS-13/14 (#4656): a link move is confirmed against a fresh §3.1
+     * preview, so every transition here first previews and carries the signed
+     * token — the If-Match stays the caller's, so a stale validator still
+     * reaches the version check exactly as before.
+     */
+    async function transitionRelation(
       id: string,
       transition: "retire" | "restore",
       opts: Mutation,
     ) {
+      const preview = await app.inject({
+        method: "GET",
+        url: `/v1/admin/project-partners/${id}/lifecycle-impact?transition=${transition}`,
+        headers: { ...device, ...adminHeaders(adminSid) },
+      });
+      expect(preview.statusCode, preview.payload).toBe(200);
+      const { impactToken } = JSON.parse(preview.payload) as {
+        impactToken: string;
+      };
       return app.inject({
         method: "POST",
         url: `/v1/admin/project-partners/${id}/${transition}`,
-        headers: mutationHeaders(opts),
+        headers: {
+          ...mutationHeaders(opts),
+          "lifecycle-impact-token": impactToken,
+        },
         payload: {},
       });
     }

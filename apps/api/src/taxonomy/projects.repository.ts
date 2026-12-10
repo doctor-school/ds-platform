@@ -1,7 +1,16 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, asc, count, eq, ilike, isNull, or, sql } from "drizzle-orm";
-import type { DrizzleHandle, Project } from "@ds/db";
-import { projectResults, projects } from "@ds/db";
+import type { DrizzleHandle, Event, Project } from "@ds/db";
+import {
+  eventProjects,
+  events,
+  experts,
+  organisations,
+  projectExperts,
+  projectOrganisations,
+  projectResults,
+  projects,
+} from "@ds/db";
 import type {
   AdminTaxonomyListQuery,
   EventAudience,
@@ -54,6 +63,51 @@ export interface ProjectPatch {
   coverRef?: string | null;
 }
 
+/**
+ * Everything a project retire/restore preview has to account for (012-design
+ * §3.1): every retained relation the project is an endpoint of — retired ones
+ * included, because a restore between preview and confirmation is exactly the
+ * change the fingerprint has to notice — plus each relation's opposite-endpoint
+ * eligibility inputs, and the project's results (030 EARS-17: ≥1 result is part
+ * of what makes a published project public).
+ */
+export interface ProjectIncident {
+  events: {
+    relationId: string;
+    version: number;
+    status: "active" | "retired";
+    event: Pick<
+      Event,
+      "id" | "title" | "state" | "recordStatus" | "cancelledFrom"
+    >;
+  }[];
+  experts: {
+    relationId: string;
+    version: number;
+    status: "active" | "retired";
+    role: "curator" | "member";
+    expert: {
+      id: string;
+      status: "draft" | "published" | "retired";
+      familyName: string | null;
+      givenName: string | null;
+      patronymic: string | null;
+    };
+  }[];
+  partners: {
+    relationId: string;
+    version: number;
+    status: "active" | "retired";
+    isPrimary: boolean;
+    partner: {
+      id: string;
+      title: string;
+      status: "draft" | "published" | "retired";
+    };
+  }[];
+  results: { id: string; position: number }[];
+}
+
 /** The lifecycle columns a publish/retire/restore moves (012-design §2.1). */
 export interface ProjectLifecyclePatch {
   status?: "draft" | "published" | "retired";
@@ -69,6 +123,103 @@ export class ProjectsRepository {
   /** Run `fn` in one audit-attributed transaction. */
   transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.db, fn);
+  }
+
+  /**
+   * The §3.1 confirmation transaction: SERIALIZABLE, so a relation inserted
+   * concurrently with the confirmation (a phantom the row lock cannot see) is a
+   * serialization abort, mapped to 412 `LIFECYCLE_IMPACT_STALE` by the caller.
+   */
+  serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return withRequestAuditContext(this.db, fn, {
+      isolationLevel: "serializable",
+    });
+  }
+
+  /** {@link discoverIncident} against the pool — the preview's optimistic read. */
+  discoverIncidentAnywhere(projectId: string): Promise<ProjectIncident> {
+    return this.discoverIncident(this.db, projectId);
+  }
+
+  /**
+   * Every retained relation of the project with its opposite endpoint's
+   * eligibility inputs, and its results — each list in stable id order so the
+   * fingerprint input is canonical. Retiring a project changes none of these
+   * rows (EARS-13); it changes what they resolve to.
+   */
+  async discoverIncident(
+    tx: Tx | Db,
+    projectId: string,
+  ): Promise<ProjectIncident> {
+    const eventRows = await tx
+      .select({
+        relationId: eventProjects.id,
+        version: eventProjects.version,
+        status: eventProjects.status,
+        event: {
+          id: events.id,
+          title: events.title,
+          state: events.state,
+          recordStatus: events.recordStatus,
+          cancelledFrom: events.cancelledFrom,
+        },
+      })
+      .from(eventProjects)
+      .innerJoin(events, eq(events.id, eventProjects.eventId))
+      .where(eq(eventProjects.projectId, projectId))
+      .orderBy(asc(eventProjects.id));
+
+    const expertRows = await tx
+      .select({
+        relationId: projectExperts.id,
+        version: projectExperts.version,
+        status: projectExperts.status,
+        role: projectExperts.role,
+        expert: {
+          id: experts.id,
+          status: experts.status,
+          familyName: experts.familyName,
+          givenName: experts.givenName,
+          patronymic: experts.patronymic,
+        },
+      })
+      .from(projectExperts)
+      .innerJoin(experts, eq(experts.id, projectExperts.expertId))
+      .where(eq(projectExperts.projectId, projectId))
+      .orderBy(asc(projectExperts.id));
+
+    const partnerRows = await tx
+      .select({
+        relationId: projectOrganisations.id,
+        version: projectOrganisations.version,
+        status: projectOrganisations.status,
+        isPrimary: projectOrganisations.isPrimary,
+        partner: {
+          id: organisations.id,
+          title: organisations.title,
+          status: organisations.status,
+        },
+      })
+      .from(projectOrganisations)
+      .innerJoin(
+        organisations,
+        eq(organisations.id, projectOrganisations.organisationId),
+      )
+      .where(eq(projectOrganisations.projectId, projectId))
+      .orderBy(asc(projectOrganisations.id));
+
+    const resultRows = await tx
+      .select({ id: projectResults.id, position: projectResults.position })
+      .from(projectResults)
+      .where(eq(projectResults.projectId, projectId))
+      .orderBy(asc(projectResults.id));
+
+    return {
+      events: eventRows,
+      experts: expertRows,
+      partners: partnerRows,
+      results: resultRows,
+    };
   }
 
   /** Serialize allocation of one derived retained slug sequence. */

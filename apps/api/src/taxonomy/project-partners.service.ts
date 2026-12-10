@@ -3,6 +3,9 @@ import { z } from "zod";
 import type { ProjectOrganisation } from "@ds/db";
 import {
   type CreateProjectPartnerRequest,
+  type LifecycleImpact,
+  type LifecycleImpactRow,
+  type TaxonomyLifecycleTransition,
   type ProjectPartnerAdminDetail,
   type ProjectPartnerAdminList,
   type ProjectPartnerAdminListQuery,
@@ -19,6 +22,12 @@ import {
   IdempotencyService,
 } from "./idempotency.service.js";
 import {
+  type LifecycleImpactBinding,
+  LifecycleImpactService,
+  type LifecycleImpactTuple,
+} from "./lifecycle-impact.service.js";
+import {
+  type ProjectPartnerIncidentRow,
   type ProjectPartnerRow,
   ProjectPartnersRepository,
 } from "./project-partners.repository.js";
@@ -26,7 +35,14 @@ import {
   PublicProjectSummaryService,
   toPartnerSummary,
 } from "./public-project-summary.service.js";
-import { markReplayable, TaxonomyError } from "./taxonomy.errors.js";
+import {
+  markReplayable,
+  TaxonomyError,
+  withSerializationAbortMapping,
+} from "./taxonomy.errors.js";
+
+/** The §3.1 target kind this link's envelopes are bound to. */
+const RELATION_KIND = "project↔partner" as const;
 
 // 012 EARS-10 (#1292) — the project↔partner relationship commands and both §5.2
 // traversals.
@@ -61,6 +77,8 @@ export interface UpdateProjectPartnerInput {
 export interface TransitionProjectPartnerInput {
   id: string;
   expectedVersion: number;
+  /** The signed §3.1 envelope the preview handed back (012 EARS-13/14). */
+  impactToken: string;
   lease: IdempotencyLease;
 }
 
@@ -89,7 +107,42 @@ export class ProjectPartnersService {
     @Inject(PublicProjectSummaryService)
     private readonly summaries: PublicProjectSummaryService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(LifecycleImpactService)
+    private readonly impact: LifecycleImpactService,
   ) {}
+
+  /**
+   * `GET /v1/admin/project-partners/:id/lifecycle-impact?transition=` (§3.1;
+   * 030 EARS-4) — what the link move would change publicly, plus the signed
+   * envelope authorizing exactly THIS transition against this discovered set.
+   */
+  async lifecycleImpact(
+    id: string,
+    transition: TaxonomyLifecycleTransition,
+  ): Promise<LifecycleImpact> {
+    const seed = await this.repo.findById(id);
+    if (!seed) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    const incident = await this.repo.discoverIncidentAnywhere(
+      seed.projectId,
+      seed.organisationId,
+    );
+    const target = incident.find((row) => row.relation.id === id);
+    if (!target) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    assertLinkTransitionApplies(target.relation.status, transition);
+
+    return {
+      transition,
+      version: target.relation.version,
+      affected: affectedRows(target),
+      impactToken: this.impact.issue({
+        transition,
+        targetKind: RELATION_KIND,
+        targetId: target.relation.id,
+        targetVersion: target.relation.version,
+        fingerprint: this.impact.fingerprint(fingerprintTuples(incident)),
+      }),
+    };
+  }
 
   /** `POST /v1/admin/project-partners` — list one partner on one project. */
   create(
@@ -364,56 +417,151 @@ export class ProjectPartnersService {
     const seed = await this.repo.findById(input.id);
     if (!seed) throw new TaxonomyError("RESOURCE_NOT_FOUND");
 
-    const updated = await this.repo.transaction(async (tx) => {
-      const [project] = await this.repo.lockProjects(tx, [seed.projectId]);
-      if (!project) throw new TaxonomyError("RESOURCE_NOT_FOUND");
-      const relations = await this.repo.lockRelationsOfProject(
-        tx,
-        seed.projectId,
-      );
-      const current = relations.find((row) => row.id === input.id);
-      if (!current) throw new TaxonomyError("RESOURCE_NOT_FOUND");
-      assertVersion(current, input.expectedVersion);
-
-      const nextStatus = transition === "retire" ? "retired" : "active";
-      if (current.status === nextStatus) {
-        throw new TaxonomyError(
-          "INVALID_TRANSITION",
-          `the relation is already ${nextStatus}`,
+    // §3.1: SERIALIZABLE, and an abort is a stale confirmation (412
+    // `LIFECYCLE_IMPACT_STALE`), never a server fault and never auto-retried.
+    const updated = await withSerializationAbortMapping(() =>
+      this.repo.serializableTransaction(async (tx) => {
+        const [project] = await this.repo.lockProjects(tx, [seed.projectId]);
+        if (!project) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+        const relations = await this.repo.lockRelationsOfProject(
+          tx,
+          seed.projectId,
         );
-      }
-      // Restoring a row that still carries `is_primary` while another active row
-      // took the flag in the meantime would collide with the index — refuse it
-      // as the conflict it is, with zero mutation.
-      if (transition === "restore" && current.isPrimary) {
-        assertPrimaryFree(relations, current.id);
-      }
+        const current = relations.find((row) => row.id === input.id);
+        if (!current) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+        assertVersion(current, input.expectedVersion);
+        assertLinkTransitionApplies(current.status, transition);
+        const nextStatus = transition === "retire" ? "retired" : "active";
 
-      const row = await this.repo.updateVersioned(
-        tx,
-        current.id,
-        input.expectedVersion,
-        {
-          status: nextStatus,
-          deletedAt: transition === "retire" ? new Date() : null,
-        },
-      );
-      if (!row) throw stale();
-      const hydrated = await this.repo.hydrate(tx, row.id);
-      if (!hydrated) throw new Error("project_partner hydrate returned no row");
-      await this.idempotency.complete(tx, input.lease, {
-        status: 200,
-        body: toDetail(hydrated),
-        etag: taxonomyETag(row.version),
-      });
-      return hydrated;
-    });
+        // Recompute the fingerprint under the locks and verify the envelope
+        // BEFORE any write: a link of either endpoint created, retired or
+        // restored since the preview, or an endpoint whose lifecycle moved, makes
+        // the confirmation stale with zero domain and zero audit mutation.
+        const incident = await this.repo.discoverIncident(
+          tx,
+          current.projectId,
+          current.organisationId,
+        );
+        const expected: LifecycleImpactBinding = {
+          transition,
+          targetKind: RELATION_KIND,
+          targetId: current.id,
+          targetVersion: current.version,
+          fingerprint: this.impact.fingerprint(fingerprintTuples(incident)),
+        };
+        this.impact.verify(input.impactToken, expected);
+        // Restoring a row that still carries `is_primary` while another active row
+        // took the flag in the meantime would collide with the index — refuse it
+        // as the conflict it is, with zero mutation.
+        if (transition === "restore" && current.isPrimary) {
+          assertPrimaryFree(relations, current.id);
+        }
+
+        const row = await this.repo.updateVersioned(
+          tx,
+          current.id,
+          input.expectedVersion,
+          {
+            status: nextStatus,
+            deletedAt: transition === "retire" ? new Date() : null,
+          },
+        );
+        if (!row) throw stale();
+        const hydrated = await this.repo.hydrate(tx, row.id);
+        if (!hydrated)
+          throw new Error("project_partner hydrate returned no row");
+        await this.idempotency.complete(tx, input.lease, {
+          status: 200,
+          body: toDetail(hydrated),
+          etag: taxonomyETag(row.version),
+        });
+        return hydrated;
+      }),
+    );
 
     return {
       detail: toDetail(updated),
       etag: taxonomyETag(updated.relation.version),
     };
   }
+}
+
+/**
+ * A join has two states: `active → retire`, `retired → restore`. Asking for
+ * the one that does not apply is a stale screen — 409 `INVALID_TRANSITION`.
+ */
+function assertLinkTransitionApplies(
+  status: "active" | "retired",
+  transition: TaxonomyLifecycleTransition,
+): void {
+  const next = transition === "retire" ? "retired" : "active";
+  if (status !== next) return;
+  throw new TaxonomyError(
+    "INVALID_TRANSITION",
+    `the relation is already ${next}`,
+  );
+}
+
+/**
+ * The §3.1 affected list for a link move. A link move changes no endpoint (§3),
+ * so the only public projection that changes is the link itself — and only
+ * when both endpoints are currently public: a link between a draft project and
+ * any organisation is not shown anywhere, and listing it would overstate the
+ * change.
+ */
+function affectedRows(row: ProjectPartnerIncidentRow): LifecycleImpactRow[] {
+  if (
+    row.project.status !== "published" ||
+    row.partner.status !== "published"
+  ) {
+    return [];
+  }
+  return [
+    {
+      kind: RELATION_KIND,
+      id: row.relation.id,
+      title: `«${row.project.title} — ${row.partner.title}»`,
+      slug: null,
+      status: row.relation.status,
+    },
+  ];
+}
+
+/**
+ * The canonical fingerprint input (§3.1): every incident link — retired ones
+ * included — and each endpoint's lifecycle as a tuple of its own, because an
+ * endpoint that becomes (or stops being) public changes what the move would
+ * expose without the link row itself moving.
+ */
+function fingerprintTuples(
+  rows: readonly ProjectPartnerIncidentRow[],
+): LifecycleImpactTuple[] {
+  const tuples: LifecycleImpactTuple[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    tuples.push({
+      kind: "project_partners",
+      id: row.relation.id,
+      version: row.relation.version,
+      state: `${row.relation.status}:${row.relation.isPrimary ? "primary" : "secondary"}`,
+      eligibility: `${row.project.id}>${row.partner.id}`,
+    });
+    for (const [kind, endpoint] of [
+      ["projects", row.project],
+      ["organisations", row.partner],
+    ] as const) {
+      if (seen.has(endpoint.id)) continue;
+      seen.add(endpoint.id);
+      tuples.push({
+        kind,
+        id: endpoint.id,
+        version: null,
+        state: endpoint.status,
+        eligibility: endpoint.status,
+      });
+    }
+  }
+  return tuples;
 }
 
 /**

@@ -1159,10 +1159,20 @@ Given(
     const current = state(world);
     current.vkSources.push(address);
     operation("owned feed source", { sourceId: seeded.id, address });
-    // The video is the newer: once the post is loaded, a present video is too.
+    // Both entries open the rail, however many entries other scenarios and
+    // journeys left in this database: the feed is ordered by published_at
+    // alone (newest first), so they are dated just after the newest stored
+    // entry (or now, if that is older). The video is the newer: the first
+    // card, the post the second — both on the rail's first page, so a hidden
+    // video is absent from where it would stand, and a video put back on its
+    // own date stands before the post again (a re-dating to the moment of
+    // «Вернуть в ленту» would put it after the post).
+    const [{ head }] = await rows<{ head: Date }>(
+      "SELECT greatest(now(), max(published_at)) AS head FROM feed_entries",
+    );
     const at = {
-      [video]: new Date(Date.now() - 60_000).toISOString(),
-      [post]: new Date(Date.now() - 120_000).toISOString(),
+      [video]: new Date(head.getTime() + 120_000).toISOString(),
+      [post]: new Date(head.getTime() + 60_000).toISOString(),
     };
     const [videoId, postId] = await seedVkEntries(seeded, [
       {
@@ -1235,7 +1245,11 @@ Then(
   async ({ world }, post: number, video: number) => {
     const { page, card } = await seekVkCard(world, post);
     expect(card, `the rail has the card of post ${post}`).not.toBeNull();
-    // The video is the newer entry: with the post loaded, it would be too.
+    // The video is the newest entry: present, it would be the first card.
+    await expect(cards(page).first()).toHaveAttribute(
+      "href",
+      vkEntry(world, post).href,
+    );
     await expect(vkCard(page, vkEntry(world, video).href)).toHaveCount(0);
     await expect(rail(page)).not.toContainText(VK_TEXTS[video]!);
   },
@@ -1269,14 +1283,21 @@ Then(
     const { page, card } = await seekVkCard(world, video);
     expect(card, `the rail has the card of video ${video}`).not.toBeNull();
     await expect(card!).toContainText(cardDate(entry.at));
-    // Its own date: still just before the older post, not moved to the front.
-    const order = await cards(page).evaluateAll((links) =>
-      links.map((a) => a.getAttribute("href")),
+    // Its own date: the stored instant is the one VK gave it, and the card
+    // stands first again, just before the older post — not re-dated to the
+    // moment it was put back, which would place it after the post.
+    const [stored] = await rows<{ published_at: Date }>(
+      "SELECT published_at FROM feed_entries WHERE id=$1",
+      [entry.id],
     );
+    expect(stored!.published_at.toISOString()).toBe(entry.at);
     const post = [...vkOf(world).entries.entries()].find(
       ([id]) => id !== video,
     )![1];
-    expect(order.indexOf(entry.href)).toBe(order.indexOf(post.href) - 1);
+    const order = await cards(page).evaluateAll((links) =>
+      links.map((a) => a.getAttribute("href")),
+    );
+    expect(order.slice(0, 2)).toEqual([entry.href, post.href]);
   },
 );
 

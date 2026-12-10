@@ -12,6 +12,10 @@
 // nobody enumerated (three review rounds of PR #4663 each found new ones). Whether
 // a migration APPLIES on real data is not the guard's question: the release
 // rehearsal (`infra/deploy/bin/rehearse-migration.py`) replays it on a restored copy.
+//
+// Threat model: the guard catches an honest mistake, structurally — anything it
+// cannot prove additive holds. A migration deliberately disguised to slip past it
+// is caught by PR review and Mode (a), not by the guard.
 
 import { Buffer } from "node:buffer";
 
@@ -124,6 +128,9 @@ const ROLE_POWERS = new Set([
   "createrole",
   "isreplication",
 ]);
+
+/** CREATE ROLE options that make a membership (IN ROLE, ROLE, ADMIN). */
+const ROLE_MEMBERSHIPS = new Set(["addroleto", "rolemembers", "adminmembers"]);
 
 /** A nested statement of these kinds changes rows (a data-modifying CTE). */
 const DATA_MODIFYING = new Set([
@@ -280,23 +287,27 @@ function qualifiedFunc(funcname) {
   return `${parts.length > 1 ? parts.at(-2) : "public"}.${parts.at(-1)}`;
 }
 
-/** Record a created function under the names a call can reach it by. */
-function registerFunction(funcname, passed, ctx) {
-  const name = svals(funcname).at(-1);
-  const qualified = qualifiedFunc(funcname);
+/**
+ * Record a created function under the names a call can reach it by. A name this
+ * migration creates twice is never vetted: the guard does not resolve overloads,
+ * so it cannot tell which body a call runs.
+ */
+function registerFunction(node, passed, ctx) {
+  const name = svals(node.funcname).at(-1);
+  const qualified = qualifiedFunc(node.funcname);
   const forms = [qualified, name];
   // A function named like an allowlisted built-in captures every call by that name.
   if (forms.some((f) => READ_ONLY_CALLS.has(f))) {
     for (const f of forms) ctx.shadowed.add(f);
   }
-  // A failed CREATE OR REPLACE of the same name is not undone by a later passing one.
-  const was = (key) => ctx.functions.get(key) ?? true;
-  ctx.functions.set(qualified, was(qualified) && passed);
+  const first = (key) => !ctx.functions.has(key);
+  ctx.functions.set(qualified, first(qualified) && passed);
   // An unqualified call reaches a non-public function only through search_path.
   ctx.functions.set(
     name,
-    was(name) && qualified === `public.${name}` && passed,
+    first(name) && qualified === `public.${name}` && passed,
   );
+  if ((node.parameters ?? []).length === 0) ctx.nullary.add(qualified);
 }
 
 /**
@@ -597,7 +608,7 @@ function classifyDo(node, text, ctx) {
  * it is classified like the migration's own SQL, except that nothing this
  * migration created counts as new for it and an UPDATE / DELETE always holds.
  */
-function classifyFunction(node, text, ctx) {
+function classifyFunction(node, text, ctx, outer) {
   const name = svals(node.funcname).join(".");
   const option = (k) =>
     (node.options ?? []).find((o) => o.DefElem?.defname === k)?.DefElem.arg;
@@ -638,7 +649,8 @@ function classifyFunction(node, text, ctx) {
       `CreateFunctionStmt LANGUAGE ${lang} — only a PL/pgSQL or SQL body is readable`,
     );
   }
-  registerFunction(node.funcname, out.length === 0, ctx);
+  // A CREATE inside a DO block, dynamic SQL or a body may be conditional: never vetted.
+  registerFunction(node, out.length === 0 && outer.record, ctx);
   return out.map((r) => `function ${name}: ${r}`);
 }
 
@@ -651,7 +663,9 @@ function classifyTrigger(node, ctx) {
   const rel = relName(node.relation);
   const fn = qualifiedFunc(node.funcname);
   const out = expressionHolds(node.whenClause, ctx);
-  if (ctx.functions.get(fn) !== true && !ctx.created.has(rel)) {
+  // A trigger function takes no arguments: only that overload is the one vetted.
+  const vetted = ctx.functions.get(fn) === true && ctx.nullary.has(fn);
+  if (!vetted && !ctx.created.has(rel)) {
     out.push(
       `CreateTrigStmt ${node.trigname} ON ${rel} EXECUTE ${fn}() — neither a function this migration vetted nor a table it created`,
     );
@@ -662,13 +676,24 @@ function classifyTrigger(node, ctx) {
 /** Holds of a GRANT / REVOKE of privileges or of role membership, and of a CREATE ROLE. */
 function classifyPrivileges(type, node) {
   if (type === "CreateRoleStmt") {
-    return (node.options ?? [])
-      .map((o) => o.DefElem)
-      .filter((d) => ROLE_POWERS.has(d?.defname) && d.arg?.Boolean?.boolval)
+    const options = (node.options ?? []).map((o) => o.DefElem ?? {});
+    const powers = options
+      .filter((d) => ROLE_POWERS.has(d.defname) && d.arg?.Boolean?.boolval)
       .map(
         (d) =>
           `CreateRoleStmt ${node.role} ${d.defname === "isreplication" ? "REPLICATION" : d.defname.toUpperCase()} — bypasses the app's privileges or row security`,
       );
+    const members = options
+      .filter((d) => ROLE_MEMBERSHIPS.has(d.defname))
+      .flatMap((d) =>
+        (d.arg?.List?.items ?? []).map((r) => r.RoleSpec?.rolename ?? "?"),
+      )
+      .filter((r) => r.startsWith("pg_") || r === "?")
+      .map(
+        (r) =>
+          `CreateRoleStmt ${node.role} IN ROLE / ROLE / ADMIN ${r} — a predefined pg_* role grants server-level powers`,
+      );
+    return [...powers, ...members];
   }
   if (!node.is_grant) {
     return [
@@ -703,13 +728,19 @@ function classifyStatement(type, node, text, ctx, scope) {
       const temp =
         node.relation.relpersistence === "t" ||
         node.relation.schemaname === "pg_temp";
-      if (!node.if_not_exists && !temp && scope.record) {
+      // The previous release's writes to an existing parent are routed into its
+      // partition / child, so only a child of a table created here is new.
+      const parents = (node.inhRelations ?? []).map((r) =>
+        r.RangeVar ? relName(r.RangeVar) : "?",
+      );
+      const ownParents = parents.every((p) => ctx.created.has(p));
+      if (!node.if_not_exists && !temp && ownParents && scope.record) {
         ctx.created.add(relName(node.relation));
       }
       return [];
     }
     case "CreateFunctionStmt":
-      return classifyFunction(node, text, ctx);
+      return classifyFunction(node, text, ctx, scope);
     case "CreateTrigStmt":
       return classifyTrigger(node, ctx);
     case "CreateDomainStmt":
@@ -829,6 +860,7 @@ export async function classifyMigration(sql) {
     defaulted: new Set(),
     functions: new Map(),
     shadowed: new Set(),
+    nullary: new Set(),
   };
   const holds = [];
   for (const chunk of String(sql ?? "").split(BREAKPOINT)) {

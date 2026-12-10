@@ -831,6 +831,38 @@ describe("classifyMigration — the security review's escapes hold (relation ide
       `CREATE TABLE fresh (id int);--> statement-breakpoint\nCREATE TRIGGER t AFTER INSERT ON fresh FOR EACH ROW WHEN (cleanup(NEW.id)) EXECUTE FUNCTION set_updated_at();`,
       /FuncCall cleanup\(\)/,
     ],
+    // A function created in a DO block or dynamic SQL may be conditional: never vetted.
+    [
+      `DO $$ BEGIN CREATE FUNCTION public.g() RETURNS int LANGUAGE sql AS 'SELECT 1'; END $$;--> statement-breakpoint\nSELECT g();`,
+      /FuncCall g\(\)/,
+    ],
+    [
+      `DO $$ BEGIN EXECUTE 'CREATE FUNCTION public.touch() RETURNS trigger LANGUAGE plpgsql AS $b$ BEGIN RETURN NEW; END $b$'; END $$;--> statement-breakpoint\nCREATE TRIGGER t BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION touch();`,
+      /CreateTrigStmt t ON public\.users/,
+    ],
+    // Overloads: two functions by one name in this migration are never vetted.
+    [
+      `CREATE FUNCTION g() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;--> statement-breakpoint\nCREATE FUNCTION g(a int) RETURNS int LANGUAGE sql AS $$ SELECT a $$;--> statement-breakpoint\nSELECT g();`,
+      /FuncCall g\(\)/,
+    ],
+    // A trigger function is vetted only as the zero-argument overload.
+    [
+      `CREATE FUNCTION public.touch(a int) RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;--> statement-breakpoint\nCREATE TRIGGER t BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION touch();`,
+      /CreateTrigStmt t ON public\.users/,
+    ],
+    // A partition / child of an existing table receives the previous release's writes.
+    [
+      `CREATE TABLE users_p1 PARTITION OF users FOR VALUES IN (1);--> statement-breakpoint\nCREATE TRIGGER t AFTER INSERT ON users_p1 FOR EACH ROW EXECUTE FUNCTION set_updated_at();`,
+      /CreateTrigStmt t ON public\.users_p1/,
+    ],
+    [
+      `CREATE TABLE users_c () INHERITS (users);--> statement-breakpoint\nUPDATE users_c SET name = 'x';`,
+      /UpdateStmt public\.users_c/,
+    ],
+    [
+      `CREATE TABLE users_p1 PARTITION OF users FOR VALUES IN (1);--> statement-breakpoint\nDROP TABLE users_p1;`,
+      /DROP TABLE users_p1/,
+    ],
     // 3. Privileges.
     [`REVOKE SELECT ON users FROM app;`, /REVOKE/],
     [`REVOKE ALL ON SCHEMA agent_ro FROM PUBLIC;`, /REVOKE/],
@@ -841,6 +873,9 @@ describe("classifyMigration — the security review's escapes hold (relation ide
     [`CREATE ROLE r CREATEROLE;`, /CREATEROLE/i],
     [`CREATE ROLE r REPLICATION;`, /REPLICATION/i],
     [`ALTER ROLE app SUPERUSER;`, /AlterRoleStmt/],
+    [`CREATE ROLE r IN ROLE pg_read_server_files;`, /pg_read_server_files/],
+    [`CREATE ROLE r ROLE pg_monitor;`, /pg_monitor/],
+    [`CREATE ROLE r ADMIN pg_write_server_files;`, /pg_write_server_files/],
   ];
   for (const [sql, reason] of holds) {
     it(sql.replace(/\s+/g, " ").slice(0, 90), async () => {
@@ -863,6 +898,9 @@ describe("classifyMigration — the security review's escapes hold (relation ide
     `CREATE DOMAIN d AS int CHECK (VALUE > 0);`,
     // (a) a function this migration created and vetted, on an existing table, with a vetted WHEN.
     `CREATE OR REPLACE FUNCTION public.touch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at := now(); RETURN NEW; END $$;--> statement-breakpoint\nCREATE TRIGGER t BEFORE UPDATE ON users FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*) EXECUTE FUNCTION touch();`,
+    // A partition of a table this migration created is new too.
+    `CREATE TABLE fresh (id int) PARTITION BY LIST (id);--> statement-breakpoint\nCREATE TABLE fresh_1 PARTITION OF fresh FOR VALUES IN (1);--> statement-breakpoint\nCREATE TRIGGER t AFTER INSERT ON fresh_1 FOR EACH ROW EXECUTE FUNCTION set_updated_at();`,
+    `CREATE ROLE r NOLOGIN IN ROLE app_role;`,
     // (b) a shipped function on a table this migration plain-created.
     `CREATE TABLE fresh (id int);--> statement-breakpoint\nCREATE TRIGGER t BEFORE UPDATE ON fresh FOR EACH ROW EXECUTE FUNCTION set_updated_at();`,
   ]) {

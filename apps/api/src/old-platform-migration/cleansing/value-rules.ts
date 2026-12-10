@@ -231,7 +231,8 @@ export function email(value: string): RuleTrace {
  * A phone in E.164. Default country RU: a national 10-digit number (first
  * digit 3, 4, 8 or 9) and an 11-digit one starting with 8 or 7 become
  * `+7…`; an explicit `+` or `00` keeps its country (8–15 digits, no leading
- * 0; `+7` needs 11). Anything else is empty with the reason `unparseable`.
+ * 0; `+7` needs 11). Anything else is empty with the reason `unparseable`; a
+ * placeholder number (`isPlaceholderPhone`) with the reason `placeholder`.
  */
 export function phone(value: string): RuleTrace {
   const s = value.trim();
@@ -244,17 +245,42 @@ export function phone(value: string): RuleTrace {
     digits = digits.slice(2);
     international = true;
   }
+  let e164: string;
   if (international) {
     if (digits.length < 8 || digits.length > 15 || digits.startsWith("0"))
       return bad;
     if (digits.startsWith("7") && digits.length !== 11) return bad;
-    return trace("phone-e164", value, `+${digits}`);
-  }
-  if (digits.length === 11 && (digits[0] === "8" || digits[0] === "7"))
-    return trace("phone-e164", value, `+7${digits.slice(1)}`);
-  if (digits.length === 10 && "3489".includes(digits[0]!))
-    return trace("phone-e164", value, `+7${digits}`);
-  return bad;
+    e164 = digits;
+  } else if (digits.length === 11 && (digits[0] === "8" || digits[0] === "7"))
+    e164 = `7${digits.slice(1)}`;
+  else if (digits.length === 10 && "3489".includes(digits[0]!))
+    e164 = `7${digits}`;
+  else return bad;
+  if (isPlaceholderPhone(e164))
+    return trace("phone-e164", value, "", "placeholder");
+  return trace("phone-e164", value, `+${e164}`);
+}
+
+/**
+ * A placeholder phone — «nothing real was entered» — is service junk: empty
+ * with the reason `placeholder`, before any comparison. The significant
+ * digits are the last ten of the E.164 number (the RU national number; all
+ * of them when there are fewer), and they are a placeholder when they:
+ *
+ * - use at most two distinct digits (`+7 999 999-99-99`, `8 900 900-90-09`);
+ * - repeat one block of at most three digits (`+7 912 912-91-29`);
+ * - run consecutively up or down, wrapping 9 → 0 (`+7 901 234-56-78`,
+ *   `+7 987 654-32-10`).
+ */
+export function isPlaceholderPhone(e164Digits: string): boolean {
+  const d = e164Digits.slice(-10);
+  if (new Set(d).size <= 2) return true;
+  for (let period = 1; period <= 3; period++)
+    if ([...d].every((c, i) => i < period || c === d[i - period])) return true;
+  const step = (i: number) => (Number(d[i]) - Number(d[i - 1]) + 10) % 10;
+  for (const dir of [1, 9])
+    if ([...d].every((_, i) => i === 0 || step(i) === dir)) return true;
+  return false;
 }
 
 // ── full name ─────────────────────────────────────────────────────────────────

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  BARE_FULL_NAME_CONFIDENCE,
   FULL_NAME_BIRTH_DATE_THRESHOLD,
+  PLACEHOLDER_NAME_MAX_HOLDERS,
+  matchCounts,
   FULL_NAME_SETTLEMENT_SPECIALTY_THRESHOLD,
   PHONE_SURNAME_THRESHOLD,
   SOURCE_PRIORITY,
@@ -257,21 +258,12 @@ describe("#4604 people: never auto", () => {
     });
   });
 
-  it("#4604 people: a bare full name (no second attribute equal) is always queued", () => {
+  it("#4604 people: a bare full name (no second attribute equal) is no pair at all — it is not evidence", () => {
     const m = matchPeople([
       cand("p1", { name: FULL, birthDate: "1980-01-02" }),
       cand("p2", { name: FULL, settlementId: "s9" }),
     ]);
-    expect(m.pairs).toEqual([
-      {
-        a: "p1",
-        b: "p2",
-        rule: "bare-full-name",
-        confidence: BARE_FULL_NAME_CONFIDENCE,
-        decision: "queued",
-        held: "bare-full-name",
-      },
-    ]);
+    expect(m.pairs).toEqual([]);
     expect(m.groups).toEqual([]);
   });
 
@@ -444,16 +436,18 @@ describe("#4604 people: groups and the survivor", () => {
 
   it("#4604 people: an auto pair that would put a queued-only relation into one group stays queued (group-conflict)", () => {
     const FULL = { ...NAME, patronymic: "Тестович" };
-    // p1–p2 bare full name (queued); p1–p3 and p3–p2 exact e-mails would
-    // join them transitively.
+    const PHONE = "+79000004604";
+    // p1–p2 on a phone shared by three rows (queued); p1–p3 and p3–p2 exact
+    // e-mails would join them transitively.
     const m = matchPeople([
-      cand("p1", { name: FULL, emails: ["a@example.test"] }),
-      cand("p2", { name: FULL, emails: ["b@example.test"] }),
+      cand("p1", { name: FULL, phones: [PHONE], emails: ["a@example.test"] }),
+      cand("p2", { name: FULL, phones: [PHONE], emails: ["b@example.test"] }),
       cand("p3", { emails: ["a@example.test", "b@example.test"] }),
+      cand("p4", { name: FULL, phones: [PHONE] }),
     ]);
     expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
       decision: "queued",
-      held: "bare-full-name",
+      held: "shared-phone",
     });
     expect(pairOf(m.pairs, "p1", "p3")).toMatchObject({ decision: "auto" });
     expect(pairOf(m.pairs, "p2", "p3")).toMatchObject({
@@ -806,5 +800,153 @@ describe("#4604 people: survivorship", () => {
       "+79000000002",
     ]);
     expect(r.name.winner?.value).toEqual({ ...NAME, patronymic: "Тестович" });
+  });
+});
+
+describe("#4604 people: tightened rules (owner decision 2026-12-10)", () => {
+  const PHONE = "+79000004604";
+  const FULL = { ...NAME, patronymic: "Тестович" };
+  const SWAPPED = { ...FULL, surname: FULL.given, given: FULL.surname };
+
+  it(`#4604 people: a full name carried by more than ${PLACEHOLDER_NAME_MAX_HOLDERS} candidates is a placeholder — it makes no pair and is counted`, () => {
+    const many = Array.from(
+      { length: PLACEHOLDER_NAME_MAX_HOLDERS + 1 },
+      (_, i) =>
+        cand(`p${String(i).padStart(4, "0")}`, {
+          // every second holder has the parts swapped: one placeholder all the same
+          name: i % 2 === 0 ? FULL : SWAPPED,
+          birthDate: "1980-01-02",
+          phones: i < 2 ? [PHONE] : [],
+        }),
+    );
+    const m = matchPeople(many);
+    expect(m.pairs).toEqual([]);
+    expect(m.placeholderNameRows).toBe(PLACEHOLDER_NAME_MAX_HOLDERS + 1);
+    expect(matchCounts(many.length, m).placeholderNameRows).toBe(
+      PLACEHOLDER_NAME_MAX_HOLDERS + 1,
+    );
+    // At the limit the name is still a name.
+    const atLimit = matchPeople(many.slice(0, PLACEHOLDER_NAME_MAX_HOLDERS));
+    expect(atLimit.placeholderNameRows).toBe(0);
+    expect(pairOf(atLimit.pairs, "p0000", "p0002")).toMatchObject({
+      rule: "full-name-birth-date",
+      decision: "auto",
+    });
+  });
+
+  it("#4604 people: surname and given name swapped on one phone count as an equal name — phone-surname at the exact-name score", () => {
+    const exact = matchPeople([
+      cand("p1", { phones: [PHONE], name: FULL }),
+      cand("p2", { phones: [PHONE], name: FULL }),
+    ]);
+    const swapped = matchPeople([
+      cand("p1", { phones: [PHONE], name: FULL }),
+      cand("p2", { phones: [PHONE], name: SWAPPED }),
+    ]);
+    expect(pairOf(swapped.pairs, "p1", "p2")).toEqual(
+      pairOf(exact.pairs, "p1", "p2"),
+    );
+    expect(pairOf(swapped.pairs, "p1", "p2")).toMatchObject({
+      rule: "phone-surname",
+      decision: "auto",
+    });
+  });
+
+  it("#4604 people: a swapped name counts for the full-name rules too", () => {
+    const m = matchPeople([
+      cand("p1", { name: FULL, birthDate: "1980-01-02" }),
+      cand("p2", { name: SWAPPED, birthDate: "1980-01-02" }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      rule: "full-name-birth-date",
+      confidence: 0.95,
+      decision: "auto",
+    });
+  });
+
+  it("#4604 people: a swap never turns a never-auto reason into auto (shared phone, unverified identifier)", () => {
+    const shared = matchPeople([
+      cand("p1", { phones: [PHONE], name: FULL }),
+      cand("p2", { phones: [PHONE], name: SWAPPED }),
+      cand("p3", { phones: [PHONE], name: FULL }),
+    ]);
+    expect(pairOf(shared.pairs, "p1", "p2")).toMatchObject({
+      decision: "queued",
+      held: "shared-phone",
+    });
+    const live = matchPeople([
+      cand("p1", { phones: [PHONE], name: FULL, hasIdpSubject: true }),
+      cand("p2", { phones: [PHONE], name: SWAPPED }),
+    ]);
+    expect(pairOf(live.pairs, "p1", "p2")).toMatchObject({
+      decision: "queued",
+      held: "unverified-identifier",
+    });
+  });
+
+  it("#4604 people: two different known birth dates are provably different people — no pair whatever else matches, counted distinct", () => {
+    const m = matchPeople([
+      cand("p1", {
+        emails: ["x@example.test"],
+        phones: [PHONE],
+        name: FULL,
+        birthDate: "1980-01-02",
+      }),
+      cand("p2", {
+        emails: ["x@example.test"],
+        phones: [PHONE],
+        name: FULL,
+        birthDate: "1981-03-04",
+      }),
+    ]);
+    expect(m.pairs).toEqual([]);
+    expect(m.groups).toEqual([]);
+    expect(m.distinct).toBe(1);
+    expect(matchCounts(2, m).distinct).toBe(1);
+    // One birth date missing is no evidence either way.
+    const oneMissing = matchPeople([
+      cand("p1", { emails: ["x@example.test"], birthDate: "1980-01-02" }),
+      cand("p2", { emails: ["x@example.test"] }),
+    ]);
+    expect(pairOf(oneMissing.pairs, "p1", "p2")).toMatchObject({
+      rule: "same-email",
+      decision: "auto",
+    });
+    expect(oneMissing.distinct).toBe(0);
+  });
+
+  it("#4604 people: the same old id is one source record — differing birth dates do not split it", () => {
+    const m = matchPeople([
+      cand("p1", { oldIds: ["bubble:users:1"], birthDate: "1980-01-02" }),
+      cand("p2", {
+        oldIds: ["bubble:users:1"],
+        birthDate: "1981-03-04",
+        source: "directual",
+      }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      rule: "same-old-id",
+      decision: "auto",
+    });
+    expect(m.distinct).toBe(0);
+  });
+});
+
+describe("#4604 people: a rejected register pair is never queued again and never merged", () => {
+  it("#4604 people: the rejected pair leaves the output and still blocks a transitive join", () => {
+    const m = matchPeople(
+      [
+        cand("p1", { emails: ["a@example.test"] }),
+        cand("p2", { emails: ["a@example.test", "b@example.test"] }),
+        cand("p3", { emails: ["b@example.test"] }),
+      ],
+      { rejectedPairs: [{ a: "p2", b: "p1" }] },
+    );
+    expect(pairOf(m.pairs, "p1", "p2")).toBeUndefined();
+    expect(pairOf(m.pairs, "p2", "p3")).toMatchObject({ decision: "auto" });
+    expect(
+      m.groups.every((g) => !g.merges.some((x) => x.mergedId === "p1")),
+    ).toBe(true);
+    expect(m.groups.some((g) => g.survivorId === "p1")).toBe(false);
   });
 });

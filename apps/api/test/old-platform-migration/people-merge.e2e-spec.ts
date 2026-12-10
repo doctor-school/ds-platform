@@ -4,6 +4,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  MergeCandidateRefusal,
   PeopleMerge,
   PersonMergeRefusal,
   type PersonSourceKey,
@@ -99,6 +100,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     afterAll(async () => {
       await pool.query(`DROP TABLE IF EXISTS ${DEP_TABLE}`);
+      await pool.query(
+        `DELETE FROM merge_candidates WHERE left_id = ANY($1::uuid[]) OR right_id = ANY($1::uuid[])`,
+        [userIds],
+      );
       await pool.query(
         `DELETE FROM merge_log WHERE survivor_id = ANY($1::uuid[]) OR merged_id = ANY($1::uuid[])`,
         [userIds],
@@ -298,8 +303,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
             verifiedEmails: ["x@example.test"],
           }),
           cand(b.id, { emails: ["x@example.test"] }),
-          cand(c.id, { name }),
-          cand(d.id, { name }),
+          // Two live accounts on one e-mail: held, never auto.
+          cand(c.id, { name, emails: ["y@example.test"], hasIdpSubject: true }),
+          cand(d.id, { name, emails: ["y@example.test"], hasIdpSubject: true }),
         ],
         { run: `${TAG}-run-4` },
       );
@@ -308,10 +314,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
         {
           a: [c.id, d.id].sort()[0],
           b: [c.id, d.id].sort()[1],
-          rule: "bare-full-name",
-          confidence: 0.5,
+          rule: "same-email",
+          confidence: 1,
           decision: "queued",
-          held: "bare-full-name",
+          held: "two-idp-subjects",
         },
       ]);
       expect(report).toMatchObject({
@@ -328,9 +334,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           },
         },
       });
-      expect(report.pairs["same-email"]).toEqual({ auto: 1, queued: 0 });
-      expect(report.pairs["bare-full-name"]).toEqual({ auto: 0, queued: 1 });
-      expect(report.held["bare-full-name"]).toBe(1);
+      expect(report.pairs["same-email"]).toEqual({ auto: 1, queued: 1 });
+      expect(report.held["two-idp-subjects"]).toBe(1);
+      expect(report.register).toEqual({ written: 1, rejected: 0 });
       expect(report.merges.undone).toBeGreaterThanOrEqual(1);
       expect(JSON.stringify(report)).not.toMatch(/example\.test|Квазитестов/);
 
@@ -348,6 +354,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       );
       expect(again.report.merges.written).toBe(0);
       expect(again.report.merges.unchanged).toBe(1);
+      expect(again.report.register).toEqual({ written: 0, rejected: 0 });
       expect(again.report.merges.refused["merged-retired"]).toBe(0);
     });
 
@@ -473,6 +480,195 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(await merge.resolvePerson(b.key)).toBe(b.id);
       await merge.undo(ab, { run: `${TAG}-run-9` });
       expect(await merge.resolvePerson(a.key)).toBe(a.id);
+    });
+
+    /** Two live accounts on one e-mail: the pair is held (two-idp-subjects). */
+    const heldPair = (x: string, y: string): PersonCandidate[] =>
+      [x, y].map((id) => ({
+        id,
+        oldIds: [],
+        emails: [`held-${x}@example.test`],
+        phones: [],
+        name: null,
+        birthDate: null,
+        settlementId: null,
+        specialtyIds: [],
+        source: "bubble",
+        modifiedAt: null,
+        hasIdpSubject: true,
+        verifiedEmails: [],
+        verifiedPhones: [],
+        confirmed: [],
+      }));
+
+    async function registerRows(ids: readonly string[]) {
+      const { rows } = await pool.query(
+        `SELECT to_jsonb(m) AS row FROM merge_candidates m
+          WHERE left_id = ANY($1::uuid[]) OR right_id = ANY($1::uuid[])
+          ORDER BY left_id, right_id`,
+        [ids],
+      );
+      return rows.map((r) => r.row as Record<string, unknown>);
+    }
+
+    async function candidateRefusal(p: Promise<unknown>): Promise<string> {
+      const err = await p.then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(MergeCandidateRefusal);
+      return (err as MergeCandidateRefusal).reason;
+    }
+
+    it("#4604 register: a run records every queued pair (status queued, first seen run); a re-run over the same input writes nothing", async () => {
+      const a = await person();
+      const b = await person();
+      const [left, right] = [a.id, b.id].sort() as [string, string];
+      const first = await merge.applyAutoMerges(heldPair(a.id, b.id), {
+        run: `${TAG}-reg-1`,
+      });
+      expect(first.report.register).toEqual({ written: 1, rejected: 0 });
+      const rows = await registerRows([a.id, b.id]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        entity: "person",
+        left_id: left,
+        right_id: right,
+        rule: "same-email",
+        confidence: 1,
+        hold_reason: "two-idp-subjects",
+        status: "queued",
+        decided_at: null,
+        decided_by_user_id: null,
+        decided_by_run: null,
+        merge_log_id: null,
+        first_seen_run: `${TAG}-reg-1`,
+      });
+      const again = await merge.applyAutoMerges(heldPair(a.id, b.id), {
+        run: `${TAG}-reg-2`,
+      });
+      expect(again.report.register).toEqual({ written: 0, rejected: 0 });
+      expect(await registerRows([a.id, b.id])).toEqual(rows);
+    });
+
+    it("#4604 register: a rejected pair is never queued again and never merged — even when a later run would auto-merge it", async () => {
+      const a = await person();
+      const b = await person();
+      await merge.applyAutoMerges(heldPair(a.id, b.id), {
+        run: `${TAG}-reg-3`,
+      });
+      const [row] = await registerRows([a.id, b.id]);
+      await merge.rejectCandidate(row!.id as string, { userId: a.id });
+      const [rejected] = await registerRows([a.id, b.id]);
+      expect(rejected).toMatchObject({
+        status: "rejected",
+        decided_by_user_id: a.id,
+        decided_by_run: null,
+        merge_log_id: null,
+      });
+      expect(rejected!.decided_at).not.toBeNull();
+
+      // The same rows as two plain records on one e-mail would be an auto pair.
+      const plain = heldPair(a.id, b.id).map((c) => ({
+        ...c,
+        hasIdpSubject: false,
+      }));
+      const later = await merge.applyAutoMerges(plain, { run: `${TAG}-reg-4` });
+      expect(later.queued).toEqual([]);
+      expect(later.report.groups).toBe(0);
+      expect(later.report.merges.written).toBe(0);
+      expect(later.report.register).toEqual({ written: 0, rejected: 1 });
+      expect(await logRows([a.id, b.id])).toEqual([]);
+      expect(await registerRows([a.id, b.id])).toEqual([rejected]);
+    });
+
+    it("#4604 register: confirming merges through the merge log with the decider as actor and records the merge", async () => {
+      const a = await person();
+      const b = await person();
+      const decider = await person();
+      await merge.applyAutoMerges(heldPair(a.id, b.id), {
+        run: `${TAG}-reg-5`,
+      });
+      const [row] = await registerRows([a.id, b.id]);
+      const logId = await merge.confirmCandidate(
+        row!.id as string,
+        { userId: decider.id },
+        b.id,
+      );
+      const [log] = await logRows([a.id]);
+      expect(log).toMatchObject({
+        id: logId,
+        entity: "person",
+        survivor_id: b.id,
+        merged_id: a.id,
+        rule: "same-email",
+        confidence: 1,
+        merged_by_user_id: decider.id,
+        merged_by_run: null,
+      });
+      expect(await merge.resolvePerson(a.key)).toBe(b.id);
+      const [confirmed] = await registerRows([a.id, b.id]);
+      expect(confirmed).toMatchObject({
+        status: "confirmed",
+        decided_by_user_id: decider.id,
+        decided_by_run: null,
+        merge_log_id: logId,
+      });
+    });
+
+    it("#4604 register: a decided row refuses confirm and reject; a survivor that is not a side and a refused merge write nothing", async () => {
+      const a = await person();
+      const b = await person();
+      await merge.applyAutoMerges(heldPair(a.id, b.id), {
+        run: `${TAG}-reg-6`,
+      });
+      const [row] = await registerRows([a.id, b.id]);
+      const id = row!.id as string;
+      expect(
+        await candidateRefusal(
+          merge.confirmCandidate(id, { run: `${TAG}-reg-6` }, randomUUID()),
+        ),
+      ).toBe("not-a-side");
+      expect(
+        await candidateRefusal(
+          merge.rejectCandidate(randomUUID(), { run: `${TAG}-reg-6` }),
+        ),
+      ).toBe("missing");
+      // A merge the merge log refuses leaves the row queued.
+      await pool.query(
+        `UPDATE users SET record_status = 'retired', deleted_at = now() WHERE id = $1`,
+        [a.id],
+      );
+      expect(
+        await refusal(
+          merge.confirmCandidate(id, { run: `${TAG}-reg-6` }, b.id),
+        ),
+      ).toBe("merged-retired");
+      await pool.query(
+        `UPDATE users SET record_status = 'active', deleted_at = NULL WHERE id = $1`,
+        [a.id],
+      );
+      expect(await registerRows([a.id, b.id])).toEqual([row]);
+
+      await merge.rejectCandidate(id, { run: `${TAG}-reg-6` });
+      const [decided] = await registerRows([a.id, b.id]);
+      expect(decided).toMatchObject({
+        status: "rejected",
+        decided_by_run: `${TAG}-reg-6`,
+        decided_by_user_id: null,
+      });
+      expect(
+        await candidateRefusal(
+          merge.confirmCandidate(id, { run: `${TAG}-reg-6` }, a.id),
+        ),
+      ).toBe("decided");
+      expect(
+        await candidateRefusal(
+          merge.rejectCandidate(id, { run: `${TAG}-reg-6` }),
+        ),
+      ).toBe("decided");
+      expect(await registerRows([a.id, b.id])).toEqual([decided]);
+      expect(await logRows([a.id, b.id])).toEqual([]);
     });
   },
 );

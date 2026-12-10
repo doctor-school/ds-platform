@@ -130,6 +130,28 @@ describe("#4604 cleansing — value rules", () => {
     expect(phone(" ")).toMatchObject({ result: "", reason: "empty" });
   });
 
+  it("#4604 phone: a placeholder number is service junk — empty with the reason placeholder", () => {
+    for (const v of [
+      // ≤ 2 distinct digits in the significant (last ten) digits
+      "+7 999 999-99-99",
+      "8 (900) 900-90-09",
+      "+7 (988) 888-88-88",
+      // a block of ≤ 3 digits repeated
+      "+7 912 912 91 29",
+      // a consecutive ascending / descending run
+      "+7 901 234-56-78",
+      "9876543210",
+      // a foreign placeholder: the last ten digits are one digit
+      "+380 000 000 000",
+    ]) {
+      const t = phone(v);
+      expect(t.result, v).toBe("");
+      expect(t.reason, v).toBe("placeholder");
+    }
+    for (const v of ["+7 912 345-67-89", "+7 900 000-46-04", "+375291234567"])
+      expect(phone(v).reason, v).toBeUndefined();
+  });
+
   it("#4604 full-name: one string — surname given patronymic, given patronymic surname, surname given; case restored per hyphenated part", () => {
     expect(fullName("иванова-петрова АННА сергеевна").result).toEqual({
       surname: "Иванова-Петрова",

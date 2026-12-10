@@ -509,6 +509,16 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, entity, left_id, right_id, confidence, status, decided_at, decided_by_user_id, merge_log_id, created_at) ON public.merge_candidates TO agent_ro_owner;
+  CREATE VIEW agent_ro.merge_candidates AS
+    SELECT id, entity, left_id, right_id, confidence, status, decided_at, decided_by_user_id,
+           merge_log_id, created_at
+    FROM public.merge_candidates;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.merge_candidates is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, entity, survivor_id, merged_id, confidence, merged_at, merged_by_user_id, undone_at, undone_by_user_id) ON public.merge_log TO agent_ro_owner;
   CREATE VIEW agent_ro.merge_log AS
     SELECT id, entity, survivor_id, merged_id, confidence, merged_at, merged_by_user_id, undone_at,

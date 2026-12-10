@@ -45,6 +45,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
     /** Rewinds to the pre-0089 schema with an empty `old_platform_people`. */
     async function rewindToPre0089(c: pg.PoolClient): Promise<void> {
       await dropAgentRoViews(c);
+      // 0091 (the merge-candidate register) references merge_log: it goes first.
+      await c.query(`DROP TABLE "merge_candidates"`);
+      await c.query(`DROP TYPE "merge_candidate_status"`);
       await c.query(`DROP TABLE "value_crosswalk"`);
       await c.query(`DROP TABLE "merge_log"`);
       await c.query(`DROP TABLE "migration_crosswalk"`);

@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { STATES_BEGIN, STATES_END } from "../design/canvas-states.mjs";
-import { ghViewJson } from "./lib/gh";
+import { ghViewJson, headFilePaths } from "./lib/gh";
 import { normalizeTierFiles, resolveTier } from "./lib/change-tier";
 import {
   classifyCanvasCoEdit,
@@ -484,11 +484,15 @@ export async function runUiParityGuard(): Promise<void> {
   );
   if (!response.ok) fail(`could not fetch PR #${prNumber}: ${response.error}`);
   const pr = response.data;
-  const paths = (pr.files ?? []).map((file) => file.path);
+  // #4674: UI is judged on the head's files — a removed file renders nothing.
+  const paths = headFilePaths(pr.files);
   // #2389 D1: a vendored canvas and the UI built against it never share a PR —
-  // whatever the body declares, and before any N/A path can apply.
-  const coEdit = classifyCanvasCoEdit(paths);
-  const coEditCanvases = coEdit.ui.length
+  // whatever the body declares, and before any N/A path can apply. Any canvas
+  // change counts, a removal included.
+  const coEdit = classifyCanvasCoEdit(
+    (pr.files ?? []).map((file) => file.path),
+  );
+  const coEditCanvases = paths.some(isUiSourcePath)
     ? canvasCoEdits(coEdit.canvases, (path) => ({
         base: canvasBlob(path, REPO_ROOT),
         head: headCanvasBlob(path, pr.headRefOid ?? "", REPO_ROOT),

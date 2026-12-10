@@ -43,7 +43,7 @@
  *
  * Run: `pnpm lint:registry-research` (PR_NUMBER from the Actions context).
  */
-import { ghViewJson } from "./lib/gh";
+import { ghViewJson, headFilePaths } from "./lib/gh";
 import { isUiSourcePath } from "./lib/ui-surface";
 
 const TAG = "[registry-research]";
@@ -181,8 +181,8 @@ async function main(): Promise<void> {
   const pr = await ghPR(prNumber);
   if (!pr) fail(`could not fetch PR #${prNumber} metadata`);
 
-  const files = (pr.files ?? []).map((f) => f.path);
-  const uiFiles = files.filter(isUiSourcePath);
+  // #4674: a removed file renders nothing; a rename counts by its new path.
+  const uiFiles = headFilePaths(pr.files).filter(isUiSourcePath);
   if (uiFiles.length === 0) {
     info(
       `PR #${pr.number} touches no rendered app or design-system UI source, rule does not apply`,

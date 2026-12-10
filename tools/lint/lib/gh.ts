@@ -35,6 +35,22 @@ import { normalizeTierFiles } from "./change-tier";
 export type GhResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 /**
+ * The paths a PR leaves on its head (#4674) — what a «does this PR touch UI
+ * source» rule classifies (`ui-parity`, `ui-parity-review`, `stage-b`,
+ * `registry-research`). A removed file has nothing to render, so it cannot owe
+ * parity renders, a Stage-B GO or a registry-research artifact; a rename counts
+ * by its new path (the listing row's `path`, never its source). Completeness
+ * checks and change-tier keep the full listing.
+ */
+export function headFilePaths(
+  files: ReadonlyArray<Record<string, unknown>> = [],
+): string[] {
+  return normalizeTierFiles(files)
+    .filter((file) => file.status !== "removed" && file.status !== "deleted")
+    .map((file) => file.path);
+}
+
+/**
  * CI SEAM `PR_BODY` (Issue #651): when the workflow passes the event payload's
  * PR body via env (`PR_BODY: ${{ github.event.pull_request.body }}`), it
  * overrides the `body` field fetched by `gh pr view` for THAT PR. Rationale:

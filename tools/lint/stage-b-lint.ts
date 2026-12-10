@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ghViewJson } from "./lib/gh";
+import { ghViewJson, headFilePaths } from "./lib/gh";
 import { isUiSourcePath } from "./lib/ui-surface";
 import {
   classifyChangeTier,
@@ -272,8 +272,8 @@ async function main(): Promise<void> {
   const pr = await ghPR(prNumber);
   if (!pr) fail(`could not fetch PR #${prNumber} metadata`);
 
-  const files = (pr.files ?? []).map((f) => f.path);
-  const renderable = files.filter(isUiSourcePath);
+  // #4674: a removed file renders nothing; a rename counts by its new path.
+  const renderable = headFilePaths(pr.files).filter(isUiSourcePath);
   const allFiles = normalizeTierFiles(pr.files ?? []);
   const environmentSensitive = allFiles
     .flatMap((f) => [f.path, f.previousPath ?? ""])

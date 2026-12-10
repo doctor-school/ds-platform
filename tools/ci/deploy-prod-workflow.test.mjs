@@ -319,6 +319,40 @@ describe("deploy-prod.yml", () => {
     );
   });
 
+  it("4649: a release installs the migration guard's parser — pinned pnpm, root only, no lifecycle scripts — before the runner pre-flight; no other mode installs", () => {
+    const steps = wf.jobs.preflight.steps;
+    const at = (pred) => steps.findIndex(pred);
+    const pnpm = at((s) =>
+      String(s.uses ?? "").startsWith("pnpm/action-setup"),
+    );
+    const node = at((s) =>
+      String(s.uses ?? "").startsWith("actions/setup-node"),
+    );
+    const install = at((s) => /\bpnpm install\b/.test(s.run ?? ""));
+    const preflight = at((s) => s.name === "Runner pre-flight");
+    for (const i of [pnpm, node, install, preflight]) assert.ok(i >= 0);
+    assert.equal(
+      steps[pnpm].uses,
+      "pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86",
+    );
+    assert.equal(steps[pnpm].if, "inputs.mode == 'release'");
+    assert.equal(
+      steps[node].with.cache,
+      "${{ inputs.mode == 'release' && 'pnpm' || '' }}",
+    );
+    assert.equal(steps[install].if, "inputs.mode == 'release'");
+    assert.equal(
+      steps[install].run.trim(),
+      "pnpm install --frozen-lockfile --filter . --ignore-scripts",
+    );
+    assert.ok(pnpm < node && node < install && install < preflight);
+    // Exactly one install, in the pre-flight job.
+    const installs = Object.values(wf.jobs).flatMap((job) =>
+      (job.steps ?? []).filter((s) => /\bpnpm install\b/.test(s.run ?? "")),
+    );
+    assert.equal(installs.length, 1);
+  });
+
   it("prints status lines only: no journal, compose logs or raw status json", () => {
     const deploy = stepRuns(wf.jobs.deploy);
     for (const banned of [

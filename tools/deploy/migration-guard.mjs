@@ -106,6 +106,8 @@ const READ_ONLY_CALLS = new Set([
   "to_jsonb",
   "to_regclass",
   "to_regtype",
+  "to_tsvector",
+  "timezone",
   "trim",
   "txid_current",
   "unnest",
@@ -140,12 +142,24 @@ const DATA_MODIFYING = new Set([
   "MergeStmt",
 ]);
 
-/** DROP kinds that hold no data and no name a rolled-back app reads by value. */
-const DROP_PASS_KINDS = new Set([
-  "OBJECT_INDEX",
-  "OBJECT_TRIGGER",
-  "OBJECT_POLICY",
-]);
+/**
+ * DROP kinds that hold no data and no name a rolled-back app relies on. An index is
+ * not one: it may be the unique index a previous release's `ON CONFLICT` targets.
+ */
+const DROP_PASS_KINDS = new Set(["OBJECT_TRIGGER", "OBJECT_POLICY"]);
+
+/**
+ * drizzle-kit's name suffixes for a foreign key and a CHECK: dropping either only
+ * relaxes what the previous release may write.
+ */
+const RELAXING_SUFFIXES = ["_fk", "_check"];
+
+/** `CreateTrigStmt.timing` bits (PostgreSQL `TRIGGER_TYPE_BEFORE` / `_INSTEAD`). */
+const TRIGGER_BEFORE = 2;
+const TRIGGER_INSTEAD = 64;
+
+/** PL/pgSQL `RAISE` levels from ERROR (EXCEPTION, the default) up abort the write. */
+const ELOG_ERROR = 21;
 
 /** The PL/pgSQL statements a DO block may hold; their SQL and expressions are classified too. */
 const PLPGSQL_STATEMENTS = new Set([
@@ -348,6 +362,44 @@ function columnShape(colDef) {
   };
 }
 
+/** Every ColumnRef's column name under `tree`. */
+function columnRefs(tree, into) {
+  for (const [type, n] of nodes({ tree })) {
+    const last = type === "ColumnRef" ? n.fields?.at(-1)?.String?.sval : null;
+    if (last) into.add(last);
+  }
+  return into;
+}
+
+/** The columns a table constraint constrains; none when only an index names them. */
+function constrainedColumns(con) {
+  const cols = new Set();
+  if (con.indexname) return [];
+  switch (con.contype) {
+    case "CONSTR_CHECK":
+      columnRefs(con.raw_expr, cols);
+      break;
+    case "CONSTR_UNIQUE":
+    case "CONSTR_PRIMARY":
+      for (const c of [...svals(con.keys), ...svals(con.including)]) {
+        cols.add(c);
+      }
+      break;
+    case "CONSTR_FOREIGN":
+      for (const c of svals(con.fk_attrs)) cols.add(c);
+      break;
+    case "CONSTR_EXCLUSION":
+      for (const [type, n] of nodes(con.exclusions)) {
+        if (type === "IndexElem" && n.name) cols.add(n.name);
+      }
+      columnRefs([con.exclusions, con.where_clause], cols);
+      break;
+    default:
+      return [];
+  }
+  return [...cols];
+}
+
 function classifyAlterTable(node, ctx, scope) {
   const rel = node.relation ? relName(node.relation) : "?";
   if (node.objtype !== "OBJECT_TABLE") {
@@ -378,10 +430,28 @@ function classifyAlterTable(node, ctx, scope) {
         }
         break;
       }
-      case "AT_AddConstraint":
+      case "AT_AddConstraint": {
         // A CHECK expression runs for every existing row.
         out.push(...expressionHolds(cmd.def, ctx));
+        const con = cmd.def.Constraint;
+        const name = con.conname ? ` ${con.conname}` : "";
+        const cols = constrainedColumns(con);
+        const added = ctx.added.get(rel) ?? new Set();
+        const old = cols.filter((c) => !added.has(c));
+        // The previous release writes the old columns unchecked; NOT VALID still checks new rows.
+        if (cols.length === 0) {
+          out.push(
+            `${at} (ADD CONSTRAINT${name}) — no column it constrains is readable as one this migration added`,
+          );
+        } else if (old.length) {
+          out.push(
+            `${at} (ADD CONSTRAINT${name}) on ${old.join(", ")} — column(s) the previous release writes: its writes can violate it`,
+          );
+        } else if (con.conname && scope.record) {
+          ctx.constraints.add(`${rel}.${con.conname}`);
+        }
         break;
+      }
       case "AT_ColumnDefault":
         if (!cmd.def) {
           out.push(
@@ -405,6 +475,13 @@ function classifyAlterTable(node, ctx, scope) {
         if (cmd.behavior === "DROP_CASCADE") {
           out.push(
             `${at} (DROP CONSTRAINT ${cmd.name} CASCADE) — drops every dependent object`,
+          );
+        } else if (
+          !RELAXING_SUFFIXES.some((s) => cmd.name.endsWith(s)) &&
+          !ctx.constraints.has(`${rel}.${cmd.name}`)
+        ) {
+          out.push(
+            `${at} (DROP CONSTRAINT ${cmd.name}) — neither a foreign key (_fk) nor a CHECK (_check) by name, nor added by this migration: a dropped unique / primary key breaks the previous release's ON CONFLICT`,
           );
         }
         break;
@@ -488,11 +565,14 @@ function classifyDrop(node, ctx) {
       ? parts.every((p) => p?.length === 1 && p[0] === "agent_ro")
       : parts.every((p) => p?.length === 2 && p[0] === "agent_ro");
   if (inAgentRo) return [];
-  if (
-    node.removeType === "OBJECT_TABLE" &&
-    parts.every((p) => p && ctx.created.has(relKey(p)))
-  ) {
-    return [];
+  const own = (set) => parts.every((p) => p && set.has(relKey(p)));
+  if (node.removeType === "OBJECT_TABLE" && own(ctx.created)) return [];
+  if (node.removeType === "OBJECT_INDEX") {
+    return own(ctx.indexes)
+      ? []
+      : [
+          `${label} — an index this migration did not create: it may be the unique index the previous release's ON CONFLICT targets`,
+        ];
   }
   return [
     `${label} — only an agent_ro object, an index / trigger / policy, or a table this migration created may be dropped`,
@@ -585,7 +665,64 @@ function plpgsqlHolds(text, ctx, scope, label) {
     }
     if (type === "PLpgSQL_expr") out.push(...plpgsqlExprHolds(n, ctx, scope));
   }
-  return { holds: out };
+  return { holds: out, func: funcs[0].PLpgSQL_function };
+}
+
+/** Whether a PL/pgSQL `RETURN` expression is the literal NULL (cast or not). */
+function returnsNull(expr, ctx) {
+  try {
+    const [s] = ctx.parser.parseSync(`SELECT ${expr.query}`).stmts;
+    let val = s.stmt.SelectStmt.targetList?.[0]?.ResTarget?.val;
+    while (val?.TypeCast) val = val.TypeCast.arg;
+    return val?.A_Const?.isnull === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * How a trigger function's body can refuse, drop or rewrite the row it fires on:
+ * RAISE at EXCEPTION level, ASSERT, RETURN NULL, or a write to NEW / NEW.<col>
+ * (assignment, INTO, FETCH, GET DIAGNOSTICS). Empty when it can do none of these.
+ */
+function blockingOf(func, ctx) {
+  const datums = func.datums ?? [];
+  const newNo = func.new_varno;
+  const isNew = (no) =>
+    newNo !== undefined &&
+    no !== undefined &&
+    (no === newNo || datums[no]?.PLpgSQL_recfield?.recparentno === newNo);
+  const targets = (t) => [
+    ...(t?.PLpgSQL_row?.fields ?? []).map((f) => f.varno),
+    t?.PLpgSQL_rec?.dno,
+    t?.PLpgSQL_var?.dno,
+  ];
+  const out = new Set();
+  for (const [type, n] of nodes(func.action)) {
+    if (
+      type === "PLpgSQL_stmt_raise" &&
+      (n.elog_level ?? ELOG_ERROR) >= ELOG_ERROR
+    ) {
+      out.add("raises");
+    } else if (type === "PLpgSQL_stmt_assert") {
+      out.add("asserts");
+    } else if (
+      type === "PLpgSQL_stmt_return" &&
+      n.expr?.PLpgSQL_expr &&
+      returnsNull(n.expr.PLpgSQL_expr, ctx)
+    ) {
+      out.add("returns NULL");
+    }
+    if (!type.startsWith("PLpgSQL_stmt_")) continue;
+    const written = [
+      type === "PLpgSQL_stmt_assign" ? n.varno : undefined,
+      ...targets(n.target),
+      ...targets(n.var),
+      ...(n.diag_items ?? []).map((d) => d.PLpgSQL_diag_item?.target),
+    ];
+    if (written.some(isNew)) out.add("assigns NEW");
+  }
+  return [...out];
 }
 
 function classifyDo(node, text, ctx) {
@@ -618,18 +755,29 @@ function classifyFunction(node, text, ctx, outer) {
     created: new Set(),
     added: new Map(),
     defaulted: new Set(),
+    indexes: new Set(),
+    constraints: new Set(),
   };
   const scope = { record: false, live: true };
   // Parameter defaults are evaluated at every call.
   const out = expressionHolds(node.parameters, body);
+  let blocking = [];
   if (lang === "plpgsql") {
-    const { unreadable, holds } = plpgsqlHolds(
+    const { unreadable, holds, func } = plpgsqlHolds(
       text,
       body,
       scope,
       "CreateFunctionStmt",
     );
     out.push(...(unreadable ? [unreadable] : holds));
+    const trigger = svals(node.returnType?.names).at(-1) === "trigger";
+    if (func && trigger) blocking = blockingOf(func, ctx);
+    // A replaced trigger function may already run as a BEFORE trigger on an existing table.
+    if (node.replace && blocking.length) {
+      out.push(
+        `CREATE OR REPLACE … RETURNS trigger whose body ${blocking.join(", ")} — it may already gate an existing table's writes`,
+      );
+    }
   } else if (lang === "sql" && node.sql_body) {
     for (const item of node.sql_body.List?.items ?? []) {
       for (const stmt of item.List?.items ?? [item]) {
@@ -651,23 +799,38 @@ function classifyFunction(node, text, ctx, outer) {
   }
   // A CREATE inside a DO block, dynamic SQL or a body may be conditional: never vetted.
   registerFunction(node, out.length === 0 && outer.record, ctx);
+  ctx.blocking.set(qualifiedFunc(node.funcname), blocking);
   return out.map((r) => `function ${name}: ${r}`);
 }
 
 /**
- * A trigger runs its function on the previous release's writes too, so it passes
- * only for a function this migration created and vetted, or on a table this
- * migration created (the previous release never writes it).
+ * A trigger on a table this migration created passes: the previous release never
+ * writes it. On an existing table it runs on the previous release's writes, so it
+ * passes only as an AFTER trigger whose function this migration created and vetted
+ * and whose body cannot refuse, drop or rewrite the row.
  */
 function classifyTrigger(node, ctx) {
   const rel = relName(node.relation);
   const fn = qualifiedFunc(node.funcname);
   const out = expressionHolds(node.whenClause, ctx);
+  if (ctx.created.has(rel)) return out;
+  const head = `CreateTrigStmt ${node.trigname} ON ${rel} EXECUTE ${fn}()`;
+  const timing = node.timing ?? 0;
+  if (timing & (TRIGGER_BEFORE | TRIGGER_INSTEAD)) {
+    out.push(
+      `${head} ${timing & TRIGGER_INSTEAD ? "INSTEAD OF" : "BEFORE"} on a table this migration did not create — only an AFTER trigger may run on the previous release's writes`,
+    );
+  }
   // A trigger function takes no arguments: only that overload is the one vetted.
   const vetted = ctx.functions.get(fn) === true && ctx.nullary.has(fn);
-  if (!vetted && !ctx.created.has(rel)) {
+  const blocking = ctx.blocking.get(fn) ?? [];
+  if (!vetted) {
     out.push(
-      `CreateTrigStmt ${node.trigname} ON ${rel} EXECUTE ${fn}() — neither a function this migration vetted nor a table it created`,
+      `${head} — neither a function this migration vetted nor a table it created`,
+    );
+  } else if (blocking.length) {
+    out.push(
+      `${head} — its function ${blocking.join(", ")}: it can refuse, drop or rewrite the previous release's writes`,
     );
   }
   return out;
@@ -754,9 +917,15 @@ function classifyStatement(type, node, text, ctx, scope) {
         const [[t, n]] = Object.entries(e);
         return classifyStatement(t, n, text, ctx, scope);
       });
-    case "IndexStmt":
+    case "IndexStmt": {
+      const rel = relName(node.relation);
+      if (node.idxname && !node.if_not_exists && scope.record) {
+        ctx.indexes.add(`${schemaOf(node.relation)}.${node.idxname}`);
+      }
+      if (ctx.created.has(rel)) return [];
       // Index expressions and a partial-index predicate run for every existing row.
       return expressionHolds([node.indexParams, node.whereClause], ctx);
+    }
     case "ViewStmt":
       if (schemaOf(node.view) === "agent_ro" || !node.replace) return [];
       return [
@@ -861,6 +1030,9 @@ export async function classifyMigration(sql) {
     functions: new Map(),
     shadowed: new Set(),
     nullary: new Set(),
+    blocking: new Map(),
+    indexes: new Set(),
+    constraints: new Set(),
   };
   const holds = [];
   for (const chunk of String(sql ?? "").split(BREAKPOINT)) {

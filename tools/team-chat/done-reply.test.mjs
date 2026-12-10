@@ -59,21 +59,24 @@ class FakePlatform {
     this.states.set(id, state);
   }
 
-  run({ id, c, at, bake }) {
+  /** A `deploy-prod.yml` run of release `c`; `shape` = `{ status, conclusion, jobs }`. */
+  run({ id, c, at, shape }) {
     this.runs.push({
       id,
       title: `Deploy prod release ${sha(c)}`,
       createdAt: at,
+      status: shape.status,
+      conclusion: shape.conclusion,
     });
-    this.jobs.set(
-      id,
-      bake === undefined
-        ? [{ name: "deploy", status: "completed", conclusion: "success" }]
-        : [
-            { name: "deploy", status: "completed", conclusion: "success" },
-            bake,
-          ],
-    );
+    this.jobs.set(id, shape.jobs);
+  }
+
+  /** The same run, later: its status and jobs move on. */
+  reshape(id, shape) {
+    const run = this.runs.find((r) => r.id === id);
+    run.status = shape.status;
+    run.conclusion = shape.conclusion;
+    this.jobs.set(id, shape.jobs);
   }
 
   async listDeployments() {
@@ -100,24 +103,73 @@ class FakePlatform {
   }
 }
 
-const baked = { name: "bake", status: "completed", conclusion: "success" };
-const bakeRed = { name: "bake", status: "completed", conclusion: "failure" };
-const baking = { name: "bake", status: "in_progress", conclusion: null };
+// Run shapes as the Actions API reports them for deploy-prod.yml (#4650): a red
+// bake ends the `bake` job `success` with `outputs.verdict=red`, and then
+// `auto-rollback` runs; on a green bake it is listed `skipped`. A job still
+// waiting on `needs` is not listed while the run is in progress.
+const job = (name, status, conclusion = null) => ({ name, status, conclusion });
+const deployOk = job("deploy", "completed", "success");
+const shape = (status, ...jobs) => ({
+  status,
+  conclusion: status === "completed" ? "success" : null,
+  jobs,
+});
+/** The bake passed: `auto-rollback` skipped. */
+const baked = shape(
+  "completed",
+  deployOk,
+  job("bake", "completed", "success"),
+  job("auto-rollback", "completed", "skipped"),
+);
+/** A red bake that dispatched a rollback (its record comes later). */
+const bakeRed = shape(
+  "completed",
+  deployOk,
+  job("bake", "completed", "success"),
+  job("auto-rollback", "completed", "success"),
+);
+/** A red bake held for the owner (a migration in range): notifies only, no record. */
+const bakeRedHeld = shape(
+  "completed",
+  deployOk,
+  job("bake", "completed", "success"),
+  job("auto-rollback", "completed", "failure"),
+);
+/** The bake job itself failed. */
+const bakeFailed = shape(
+  "completed",
+  deployOk,
+  job("bake", "completed", "failure"),
+  job("auto-rollback", "completed", "success"),
+);
+/** Baking: `auto-rollback` is not listed yet. */
+const baking = shape("in_progress", deployOk, job("bake", "in_progress"));
+/** Red bake, auto-rollback running. */
+const rollingBack = shape(
+  "in_progress",
+  deployOk,
+  job("bake", "completed", "success"),
+  job("auto-rollback", "in_progress"),
+);
+/** The record is written inside `deploy`; `bake` is not listed yet. */
+const deploying = shape("in_progress", job("deploy", "in_progress"));
+/** A completed run from before the bake job existed (#4650). */
+const preBake = shape("completed", deployOk);
 
 // --- production SHA -----------------------------------------------------------
 
 test("a release through deploy-prod.yml counts once its bake passed", async () => {
   const p = new FakePlatform();
   p.deploy({ id: 1, c: "a", at: T0 - 120 * MIN });
-  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, bake: baked });
+  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, shape: baked });
   p.deploy({ id: 2, c: "b", at: T0 - 5 * MIN });
-  p.run({ id: 12, c: "b", at: T0 - 15 * MIN, bake: baking });
+  p.run({ id: 12, c: "b", at: T0 - 15 * MIN, shape: baking });
   // The newest release is still baking: the one before it counts.
   assert.equal(
     (await productionDeployment({ platform: p, now: T0 })).sha,
     sha("a"),
   );
-  p.jobs.set(12, [baked]);
+  p.reshape(12, baked);
   assert.equal(
     (await productionDeployment({ platform: p, now: T0 })).sha,
     sha("b"),
@@ -127,9 +179,16 @@ test("a release through deploy-prod.yml counts once its bake passed", async () =
 test("a red bake never counts; the rollback it triggers counts at once", async () => {
   const p = new FakePlatform();
   p.deploy({ id: 1, c: "a", at: T0 - 120 * MIN });
-  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, bake: baked });
+  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, shape: baked });
   p.deploy({ id: 2, c: "b", at: T0 - 20 * MIN });
-  p.run({ id: 12, c: "b", at: T0 - 30 * MIN, bake: bakeRed });
+  // The bake went red: its job ends `success`, auto-rollback is running.
+  p.run({ id: 12, c: "b", at: T0 - 30 * MIN, shape: rollingBack });
+  assert.equal(
+    (await productionDeployment({ platform: p, now: T0 })).sha,
+    sha("a"),
+  );
+  // The auto-rollback finished, its rollback record not yet written.
+  p.reshape(12, bakeRed);
   assert.equal(
     (await productionDeployment({ platform: p, now: T0 })).sha,
     sha("a"),
@@ -140,10 +199,42 @@ test("a red bake never counts; the rollback it triggers counts at once", async (
   assert.equal(live.kind, "rollback");
 });
 
+test("a red bake held for the owner writes no record and still never counts", async () => {
+  const p = new FakePlatform();
+  p.deploy({ id: 1, c: "a", at: T0 - 120 * MIN });
+  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, shape: baked });
+  p.deploy({ id: 2, c: "b", at: T0 - 20 * MIN });
+  p.run({ id: 12, c: "b", at: T0 - 30 * MIN, shape: bakeRedHeld });
+  // The red release stays the newest `success` record; the one before it is used.
+  assert.equal(
+    (await productionDeployment({ platform: p, now: T0 + 600 * MIN })).sha,
+    sha("a"),
+  );
+});
+
+test("a release whose run is still in progress does not count before its bake is listed", async () => {
+  const p = new FakePlatform();
+  p.deploy({ id: 1, c: "a", at: T0 - 120 * MIN });
+  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, shape: baked });
+  p.deploy({ id: 2, c: "b", at: T0 - 1 * MIN });
+  // The record is written inside `deploy`; `bake` (needs: deploy) is not listed yet.
+  p.run({ id: 12, c: "b", at: T0 - 10 * MIN, shape: deploying });
+  assert.equal(
+    (await productionDeployment({ platform: p, now: T0 })).sha,
+    sha("a"),
+  );
+  // Deploy done, bake still unlisted: still the release before it.
+  p.reshape(12, shape("in_progress", deployOk));
+  assert.equal(
+    (await productionDeployment({ platform: p, now: T0 })).sha,
+    sha("a"),
+  );
+});
+
 test("a redeploy and a break-glass rollback count as soon as they succeed", async () => {
   const p = new FakePlatform();
   p.deploy({ id: 1, c: "a", at: T0 - 120 * MIN });
-  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, bake: baked });
+  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, shape: baked });
   p.deploy({
     id: 2,
     c: "c",
@@ -159,7 +250,7 @@ test("a redeploy and a break-glass rollback count as soon as they succeed", asyn
 test("a failed or unknown record is passed over for the newest success", async () => {
   const p = new FakePlatform();
   p.deploy({ id: 1, c: "a", at: T0 - 120 * MIN });
-  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, bake: baked });
+  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, shape: baked });
   p.deploy({ id: 2, c: "b", at: T0 - 10 * MIN, state: "failure" });
   p.deploy({
     id: 3,
@@ -174,7 +265,7 @@ test("a failed or unknown record is passed over for the newest success", async (
 test("a break-glass release counts once 30 min old with no newer record in that window", async () => {
   const p = new FakePlatform();
   p.deploy({ id: 1, c: "a", at: T0 - 300 * MIN });
-  p.run({ id: 11, c: "a", at: T0 - 310 * MIN, bake: baked });
+  p.run({ id: 11, c: "a", at: T0 - 310 * MIN, shape: baked });
   p.deploy({ id: 2, c: "h", at: T0 - 29 * MIN, viaActions: false });
   assert.equal((await productionDeployment({ platform: p, now: T0 })).id, 1);
   const later = T0 + 1 * MIN;
@@ -188,21 +279,33 @@ test("a break-glass release counts once 30 min old with no newer record in that 
   assert.equal(BREAK_GLASS_SETTLE_MS, 30 * MIN);
 });
 
-test("bake verdict: the newest run of the SHA before the record; no bake job = from before the bake", async () => {
+test("bake verdict: the newest run of the SHA before the record, judged by run status, bake and auto-rollback", async () => {
   const p = new FakePlatform();
   const record = { sha: sha("a"), createdAt: T0 };
   assert.equal(await bakeVerdict(p, record), "no-run");
-  p.run({ id: 1, c: "a", at: T0 - 60 * MIN, bake: bakeRed });
-  p.run({ id: 2, c: "a", at: T0 - 20 * MIN, bake: baked });
+  p.run({ id: 1, c: "a", at: T0 - 60 * MIN, shape: bakeRed });
+  p.run({ id: 2, c: "a", at: T0 - 20 * MIN, shape: baked });
   // A run started after the record is a later re-dispatch, not this record's.
-  p.run({ id: 3, c: "a", at: T0 + 5 * MIN, bake: bakeRed });
-  p.run({ id: 4, c: "b", at: T0 - 10 * MIN, bake: bakeRed });
+  p.run({ id: 3, c: "a", at: T0 + 5 * MIN, shape: bakeRed });
+  p.run({ id: 4, c: "b", at: T0 - 10 * MIN, shape: bakeRed });
   assert.equal(await bakeVerdict(p, record), "passed");
-  p.jobs.set(2, [baking]);
-  assert.equal(await bakeVerdict(p, record), "pending");
-  p.jobs.set(2, [
-    { name: "deploy", status: "completed", conclusion: "success" },
-  ]);
+  for (const pending of [deploying, baking, rollingBack]) {
+    p.reshape(2, pending);
+    assert.equal(await bakeVerdict(p, record), "pending");
+  }
+  for (const red of [bakeRed, bakeRedHeld, bakeFailed]) {
+    p.reshape(2, red);
+    assert.equal(await bakeVerdict(p, record), "failed");
+  }
+  // A completed run with `bake` but no `auto-rollback` listed is not a shape
+  // deploy-prod.yml produces (both came with #4650): it does not count.
+  p.reshape(
+    2,
+    shape("completed", deployOk, job("bake", "completed", "success")),
+  );
+  assert.equal(await bakeVerdict(p, record), "failed");
+  // No bake job in a completed run: a release from before the bake existed.
+  p.reshape(2, preBake);
   assert.equal(await bakeVerdict(p, record), "passed");
   // A run titled by a short SHA prefix matches too.
   const q = new FakePlatform();
@@ -210,9 +313,11 @@ test("bake verdict: the newest run of the SHA before the record; no bake job = f
     id: 9,
     title: `Deploy prod release ${"a".repeat(10)}`,
     createdAt: T0 - MIN,
+    status: "completed",
+    conclusion: "success",
   });
-  q.jobs.set(9, [bakeRed]);
-  assert.equal(await bakeVerdict(q, record), "failed");
+  q.jobs.set(9, baked.jobs);
+  assert.equal(await bakeVerdict(q, record), "passed");
 });
 
 test("a release record without a findable run does not count", async () => {
@@ -514,9 +619,31 @@ test("a send that fails part-way records what reached the chat and reports the r
   assert.equal(issue.state, "closed");
 });
 
-test("a sent done reply whose record fails names the sent ids and leaves the request open", async () => {
+test("a done record that fails once is written again, never the reply re-sent", async () => {
   const ctx = setup({ comments: [replyRecord] });
   ctx.desk.failCommentAt = 1;
+  const git = fakeGit({
+    files: { [`${MERGE}:.github/ui-evidence/400/after.png`]: "PNGDATA" },
+  });
+  const { counts } = await run(ctx, git);
+  assert.equal(counts.sent, 1);
+  assert.equal(counts.failed, 0);
+  const issue = ctx.desk.issues[ctx.number - 1];
+  const done = issue.comments
+    .map((c) => parseSentRecord(c.body))
+    .filter((r) => r?.kind === "done");
+  assert.equal(done.length, 1);
+  assert.deepEqual(done[0].messageIds, [1000]);
+  assert.equal(issue.state, "closed");
+});
+
+test("a sent done reply whose record keeps failing names the sent ids and leaves the request open", async () => {
+  const ctx = setup({ comments: [replyRecord] });
+  ctx.desk.createComment = async () => {
+    const err = new Error("github POST comments: 422 Unprocessable Entity");
+    err.status = 422;
+    throw err;
+  };
   const git = fakeGit({
     files: { [`${MERGE}:.github/ui-evidence/400/after.png`]: "PNGDATA" },
   });

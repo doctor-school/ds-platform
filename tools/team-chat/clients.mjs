@@ -470,7 +470,7 @@ export function createGitHubPlatform({
     },
     /**
      * Runs of `workflow` created between `from` and `to` (ms), newest first, as
-     * `{ id, title, createdAt }`.
+     * `{ id, title, createdAt, status, conclusion }` (the latest attempt's).
      */
     async listRuns(workflow, { from, to }) {
       const range = `${isoMs(from)}..${isoMs(to)}`;
@@ -481,6 +481,8 @@ export function createGitHubPlatform({
         id: r.id,
         title: r.display_title ?? "",
         createdAt: Date.parse(r.created_at),
+        status: r.status ?? null,
+        conclusion: r.conclusion ?? null,
       }));
     },
     /** The jobs of a run (latest attempt) as `{ name, status, conclusion }`. */

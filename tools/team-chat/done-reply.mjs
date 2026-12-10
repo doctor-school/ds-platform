@@ -25,6 +25,7 @@ import {
   loadConfig,
   realSleep,
   runIfMain,
+  withRetry,
 } from "./clients.mjs";
 import {
   REQUEST_PREFIX,
@@ -45,9 +46,20 @@ export const DEFAULT_PLATFORM_REPO = "doctor-school/ds-platform";
 /** The request state this step reads (desk-records.mjs `REQUEST_STATES`). */
 export const AWAITING_RELEASE = "awaiting-release";
 
-/** The release workflow and its bake job (`.github/workflows/deploy-prod.yml`). */
+/**
+ * The release workflow, its bake job and the job that runs only when a
+ * release failed or its bake went red (`.github/workflows/deploy-prod.yml`).
+ */
 export const DEPLOY_WORKFLOW = "deploy-prod.yml";
 export const BAKE_JOB = "bake";
+export const AUTO_ROLLBACK_JOB = "auto-rollback";
+
+/**
+ * Attempts at writing the `sent:done` record after a send, on any failure: a
+ * duplicate record is harmless (any one `done` record marks the request),
+ * while a missing one makes the next hourly run send the reply again.
+ */
+export const DONE_RECORD_ATTEMPTS = 4;
 
 /** A break-glass release (no bake job) counts once this old with no newer record. */
 export const BREAK_GLASS_SETTLE_MS = 30 * 60 * 1000;
@@ -75,10 +87,16 @@ export const SKIP_REASONS = Object.freeze([
 /**
  * The verdict of a release record's bake, read from its `deploy-prod.yml`
  * run: the newest run titled `Deploy prod release <sha>` (the workflow's
- * `run-name`) created before the record. `passed` — the `bake` job concluded
- * `success`, or the run has no `bake` job at all (a release from before the
- * bake existed, #4650); `pending` — the job has not finished; `failed` — it
- * ended otherwise; `no-run` — no such run was found.
+ * `run-name`) created before the record. A red bake ends the `bake` job
+ * `success` with `verdict=red` (`tools/deploy/auto-rollback.mjs` `bake`), and
+ * `auto-rollback` runs exactly when the bake went red or failed or the deploy
+ * failed — and may only notify, writing no newer Deployment. So:
+ * `pending` — the run has not completed (a job waiting on `needs`, such as
+ * `bake` while the record's `deploy` job runs, is not listed yet); `passed` —
+ * the run completed, `bake` concluded `success` and `auto-rollback` was
+ * `skipped`, or the completed run has no `bake` job at all (a release from
+ * before the bake existed, #4650); `failed` — any other completed run;
+ * `no-run` — no such run was found.
  */
 export async function bakeVerdict(platform, record) {
   const runs = await platform.listRuns(DEPLOY_WORKFLOW, {
@@ -96,12 +114,14 @@ export async function bakeVerdict(platform, record) {
     })
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   if (!run) return "no-run";
-  const bake = (await platform.runJobs(run.id)).find(
-    (j) => j.name === BAKE_JOB,
-  );
+  if (run.status !== "completed") return "pending";
+  const jobs = await platform.runJobs(run.id);
+  const bake = jobs.find((j) => j.name === BAKE_JOB);
   if (!bake) return "passed";
-  if (bake.status !== "completed") return "pending";
-  return bake.conclusion === "success" ? "passed" : "failed";
+  const rollback = jobs.find((j) => j.name === AUTO_ROLLBACK_JOB);
+  return bake.conclusion === "success" && rollback?.conclusion === "skipped"
+    ? "passed"
+    : "failed";
 }
 
 /**
@@ -356,7 +376,10 @@ async function handleRequest(request, ctx) {
         date: Math.floor(now() / 1000),
         text: parsed.doneReply.text,
       });
-      await recordSent(desk, request.number, body, messageIds);
+      await withRetry(
+        () => recordSent(desk, request.number, body, messageIds),
+        { sleep, attempts: DONE_RECORD_ATTEMPTS, retryable: () => true },
+      );
       if (failure) throw failure;
       outcome = "sent";
     } finally {

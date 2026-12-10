@@ -599,6 +599,8 @@ test("platform reader: deployments with kind and author, runs, jobs, closing PRs
               id: 9,
               display_title: "Deploy prod release abc",
               created_at: "2026-12-10T01:50:00Z",
+              status: "in_progress",
+              conclusion: null,
             },
           ],
         });
@@ -661,6 +663,8 @@ test("platform reader: deployments with kind and author, runs, jobs, closing PRs
       id: 9,
       title: "Deploy prod release abc",
       createdAt: Date.parse("2026-12-10T01:50:00Z"),
+      status: "in_progress",
+      conclusion: null,
     },
   ]);
   assert.ok(

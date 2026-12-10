@@ -181,12 +181,13 @@ export function createTelegramClient({
     } catch {
       throw new TelegramError(method, res.status, "non-JSON answer");
     }
-    if (!json.ok) {
+    // Only a 2xx answer that says `ok: true` is a result; anything else fails.
+    if (!res.ok || json?.ok !== true) {
       throw new TelegramError(
         method,
-        json.error_code ?? res.status,
-        json.description ?? "",
-        json.parameters?.retry_after ?? null,
+        json?.error_code ?? res.status,
+        json?.description ?? "",
+        json?.parameters?.retry_after ?? null,
       );
     }
     return json.result;
@@ -220,16 +221,15 @@ export function createTelegramClient({
   };
 }
 
-// --- GitHub (the private desk repo) ------------------------------------------
+// --- GitHub -------------------------------------------------------------------
 
 /**
- * The Issues calls the desk needs. A GET is retried on any transient failure;
- * a POST only when GitHub refused it outright (a rate limit), because a POST
- * that met a server error may have been applied, and repeating it would log a
- * message twice.
+ * The GitHub REST/GraphQL transport shared by the desk and the ds-platform
+ * reader. A GET is retried on any transient failure; a write only when GitHub
+ * refused it outright (a rate limit), because a write that met a server error
+ * may have been applied, and repeating it would log a message twice.
  */
-export function createGitHubDesk({
-  repo,
+function createGitHubTransport({
   token,
   fetchImpl = fetch,
   sleep = realSleep,
@@ -280,18 +280,30 @@ export function createGitHubDesk({
         retryAfter,
       );
     }
-    return res.status === 204 ? null : res.json();
+    if (res.status === 204) return null;
+    // A parse error's message quotes the body; keep only the kind.
+    try {
+      return await res.json();
+    } catch {
+      throw new GitHubError(
+        method,
+        path.split("?")[0],
+        res.status,
+        "non-JSON answer",
+      );
+    }
   }
 
   // A rate-limit wait may run to GitHub's minute; other waits stay short.
   const capMs = SECONDARY_LIMIT_WAIT_SECONDS * 1000;
+  const refusedOnly = (err) =>
+    err.status === 429 || (err.status === 403 && err.retryAfter != null);
   const get = (path) => withRetry(() => request("GET", path), { sleep, capMs });
-  const post = (path, body) =>
-    withRetry(() => request("POST", path, body), {
+  const write = (method, path, body) =>
+    withRetry(() => request(method, path, body), {
       sleep,
       capMs,
-      retryable: (err) =>
-        err.status === 429 || (err.status === 403 && err.retryAfter != null),
+      retryable: refusedOnly,
     });
 
   async function paginate(path) {
@@ -305,6 +317,44 @@ export function createGitHubDesk({
     }
     return all;
   }
+
+  /** A GraphQL query (a read: retried like a GET); its `errors` throw. */
+  async function graphql(query, variables) {
+    const json = await withRetry(
+      () => request("POST", "/graphql", { query, variables }),
+      { sleep, capMs },
+    );
+    if (json?.errors?.length) {
+      throw new GitHubError(
+        "POST",
+        "/graphql",
+        200,
+        json.errors.map((e) => e?.message ?? "").join("; "),
+      );
+    }
+    return json?.data ?? null;
+  }
+
+  return { get, write, paginate, graphql };
+}
+
+/** The Issues calls the desk (the private repo `ds-team-desk`) needs. */
+export function createGitHubDesk({
+  repo,
+  token,
+  fetchImpl = fetch,
+  sleep = realSleep,
+  apiBase = "https://api.github.com",
+}) {
+  const { get, write, paginate } = createGitHubTransport({
+    token,
+    fetchImpl,
+    sleep,
+    apiBase,
+  });
+  const post = (path, body) => write("POST", path, body);
+  const labelsOf = (i) =>
+    (i.labels ?? []).map((l) => (typeof l === "string" ? l : l.name));
 
   const base = `/repos/${repo}`;
   return {
@@ -322,13 +372,20 @@ export function createGitHubDesk({
         }
       }
     },
-    async listIssues(label) {
+    /** Issues carrying `label` (`state`: `all`, `open` or `closed`). */
+    async listIssues(label, { state = "all" } = {}) {
       const items = await paginate(
-        `${base}/issues?state=all&labels=${encodeURIComponent(label)}`,
+        `${base}/issues?state=${state}&labels=${encodeURIComponent(label)}`,
       );
       return items
         .filter((i) => !i.pull_request)
-        .map((i) => ({ number: i.number, title: i.title }));
+        .map((i) => ({
+          number: i.number,
+          title: i.title,
+          state: i.state,
+          body: i.body ?? "",
+          labels: labelsOf(i),
+        }));
     },
     async getIssue(number) {
       const i = await get(`${base}/issues/${number}`);
@@ -336,13 +393,19 @@ export function createGitHubDesk({
         number: i.number,
         title: i.title,
         state: i.state,
-        labels: (i.labels ?? []).map((l) =>
-          typeof l === "string" ? l : l.name,
-        ),
+        body: i.body ?? "",
+        labels: labelsOf(i),
       };
     },
     async createIssue({ title, body, labels }) {
       return (await post(`${base}/issues`, { title, body, labels })).number;
+    },
+    /** Closes an Issue as completed; closing a closed one changes nothing. */
+    async closeIssue(number) {
+      await write("PATCH", `${base}/issues/${number}`, {
+        state: "closed",
+        state_reason: "completed",
+      });
     },
     async listComments(number) {
       const items = await paginate(`${base}/issues/${number}/comments`);
@@ -352,6 +415,126 @@ export function createGitHubDesk({
       return (await post(`${base}/issues/${number}/comments`, { body })).id;
     },
   };
+}
+
+/** The account GitHub names as the creator of a Deployment written by Actions. */
+export const ACTIONS_BOT_LOGIN = "github-actions[bot]";
+
+/**
+ * Read-only calls into the public ds-platform repository that the done-reply
+ * step (design §4.7) needs: its production Deployments, the deploy workflow's
+ * runs and jobs, and the PRs that closed an Issue.
+ */
+export function createGitHubPlatform({
+  repo,
+  token,
+  fetchImpl = fetch,
+  sleep = realSleep,
+  apiBase = "https://api.github.com",
+}) {
+  const { get, graphql } = createGitHubTransport({
+    token,
+    fetchImpl,
+    sleep,
+    apiBase,
+  });
+  const base = `/repos/${repo}`;
+  return {
+    repo,
+    /**
+     * The newest `production` Deployments, newest first, as `{ id, sha,
+     * createdAt, kind, viaActions }`: `kind` is the payload's `rollback` /
+     * `redeploy`, else `release` (`tools/deploy/deployment-record.mjs`);
+     * `viaActions` — written by a workflow run, not by the break-glass command.
+     */
+    async listDeployments(limit = 30) {
+      const items = await get(
+        `${base}/deployments?environment=production&per_page=${limit}`,
+      );
+      return items.map((d) => ({
+        id: d.id,
+        sha: d.sha,
+        createdAt: Date.parse(d.created_at),
+        kind: ["rollback", "redeploy"].includes(d.payload?.kind)
+          ? d.payload.kind
+          : "release",
+        viaActions: d.creator?.login === ACTIONS_BOT_LOGIN,
+      }));
+    },
+    /** The state of a Deployment's latest status, or `null` without one. */
+    async deploymentState(id) {
+      const [latest] = await get(
+        `${base}/deployments/${id}/statuses?per_page=1`,
+      );
+      return latest?.state ?? null;
+    },
+    /**
+     * Runs of `workflow` created between `from` and `to` (ms), newest first, as
+     * `{ id, title, createdAt, status, conclusion }` (the latest attempt's).
+     */
+    async listRuns(workflow, { from, to }) {
+      const range = `${isoMs(from)}..${isoMs(to)}`;
+      const json = await get(
+        `${base}/actions/workflows/${workflow}/runs?per_page=100&created=${encodeURIComponent(range)}`,
+      );
+      return (json?.workflow_runs ?? []).map((r) => ({
+        id: r.id,
+        title: r.display_title ?? "",
+        createdAt: Date.parse(r.created_at),
+        status: r.status ?? null,
+        conclusion: r.conclusion ?? null,
+      }));
+    },
+    /** The jobs of a run (latest attempt) as `{ name, status, conclusion }`. */
+    async runJobs(runId) {
+      const json = await get(`${base}/actions/runs/${runId}/jobs?per_page=100`);
+      return (json?.jobs ?? []).map((j) => ({
+        name: j.name,
+        status: j.status,
+        conclusion: j.conclusion ?? null,
+      }));
+    },
+    /** The PRs that close Issue `number`, as `{ number, merged, mergeCommit }`. */
+    async closingPullRequests(number) {
+      const [owner, name] = repo.split("/");
+      const data = await graphql(
+        `
+          query ($owner: String!, $name: String!, $number: Int!) {
+            repository(owner: $owner, name: $name) {
+              issue(number: $number) {
+                closedByPullRequestsReferences(
+                  first: 10
+                  includeClosedPrs: true
+                ) {
+                  nodes {
+                    number
+                    merged
+                    mergeCommit {
+                      oid
+                    }
+                  }
+                }
+              }
+            }
+          }
+        `,
+        { owner, name, number },
+      );
+      const issue = data?.repository?.issue;
+      if (!issue) {
+        throw new GitHubError("POST", "/graphql", 404, `no Issue #${number}`);
+      }
+      return issue.closedByPullRequestsReferences.nodes.map((n) => ({
+        number: n.number,
+        merged: n.merged === true,
+        mergeCommit: n.mergeCommit?.oid ?? null,
+      }));
+    },
+  };
+}
+
+function isoMs(ms) {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/u, "Z");
 }
 
 // --- configuration ------------------------------------------------------------
@@ -433,6 +616,15 @@ export function loadConfig({
   return cfg;
 }
 
+/**
+ * The desk repo the tools use — `DESK_REPO` from the env, else from
+ * `.env.local`, else {@link DEFAULT_DESK_REPO} — for readers outside the tools
+ * (`pnpm bootstrap`'s `## Team chat`), so both read the same repo.
+ */
+export function teamChatDeskRepo(env = process.env) {
+  return loadConfig({ env }).deskRepo;
+}
+
 // --- local safety -------------------------------------------------------------
 
 /**
@@ -441,15 +633,21 @@ export function loadConfig({
  * this public repository (design §2), so the tools refuse such a folder. A
  * folder not created yet is judged by its nearest existing ancestor.
  */
-export function isInsideGitWorkTree(dir) {
+export function isInsideGitWorkTree(dir, { spawn = spawnSync } = {}) {
   let probe = resolve(dir);
   while (!existsSync(probe) && dirname(probe) !== probe) probe = dirname(probe);
-  const r = spawnSync(
-    "git",
-    ["-C", probe, "rev-parse", "--is-inside-work-tree"],
-    { encoding: "utf8" },
+  const r = spawn("git", ["-C", probe, "rev-parse", "--is-inside-work-tree"], {
+    encoding: "utf8",
+    // git's own words, whatever the workstation's locale.
+    env: { ...process.env, LC_ALL: "C", LANGUAGE: "C" },
+  });
+  if (r.status === 0) return true;
+  // Fails closed: only git's own «not a git repository» answer clears the
+  // folder. A missing git (no status) or any other refusal (a «dubious
+  // ownership» 128) cannot tell, so the folder is treated as inside.
+  return !(
+    r.status === 128 && /not a git repository/iu.test(String(r.stderr ?? ""))
   );
-  return r.status === 0;
 }
 
 // --- entry point --------------------------------------------------------------

@@ -36,6 +36,8 @@ mode: inline
 | `in-work` → `awaiting-release` | its PR merged and the lead wrote the done reply          | swap label; body section `## Done reply` (text + `.github/ui-evidence/<PR>/` paths) |
 | closed                         | the desk job sent the done reply once live (design §4.7) | closed by the job — never by hand                                                   |
 
+**`## Done reply`** (what the desk job sends once the change is live, design §4.7): the reply text in the colleague's words, «ты», plain text; a line that is only a `.github/ui-evidence/<PR>/<file>.png|jpg` path (a list item or in backticks is fine) is a screenshot of that PR, read at its merge commit. The job replies in the thread of the request's first `sent:reply`, else of the first `tg:<chat>:<id>` key quoted in the body, so a request the lead never answered quotes the log header of the original ask. It checks every merged PR that closes the `ds-platform: #N` Issue; the request waits until all of them are live.
+
 A defect takes the same path as an accepted wish without the owner step: `triage` → `in-work` (a `do-hotfix-pr` Issue) → `awaiting-release`.
 
 All label edits run against the desk: `gh issue edit <N> -R doctor-school/ds-team-desk …`.

@@ -18,10 +18,12 @@ import {
 import { assertAllowedChat } from "./telegram-send.mjs";
 
 /**
- * The reactions the lead uses, all in Telegram's standard set (✅ is not):
- * 👀 taken into triage · 👌 done and live · 👍 noted · 🙏 thanks.
+ * The two marks the chat is set up to allow (design §4.1), both in Telegram's
+ * standard set: 👀 taken into triage · 👌 done and live. A non-premium bot
+ * keeps one reaction per message, so any other mark would replace the triage
+ * mark.
  */
-export const REACTIONS = Object.freeze(["👀", "👌", "👍", "🙏"]);
+export const REACTIONS = Object.freeze(["👀", "👌"]);
 
 function usage(message) {
   const err = new Error(

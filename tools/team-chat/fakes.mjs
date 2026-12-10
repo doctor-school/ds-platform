@@ -161,12 +161,25 @@ export class FakeDesk {
     this.labels.add(name);
   }
 
-  async listIssues(label) {
-    this.calls.push({ method: "listIssues", label });
+  async listIssues(label, { state = "all" } = {}) {
+    this.calls.push({ method: "listIssues", label, state });
     await this.hook("listIssues");
     return this.issues
       .filter((i) => i.labels.includes(label))
-      .map(({ number, title }) => ({ number, title }));
+      .filter((i) => state === "all" || (i.state ?? "open") === state)
+      .map((i) => ({
+        number: i.number,
+        title: i.title,
+        state: i.state ?? "open",
+        body: i.body,
+        labels: [...i.labels],
+      }));
+  }
+
+  async closeIssue(number) {
+    this.calls.push({ method: "closeIssue", number });
+    await this.hook("closeIssue");
+    this.issues.find((i) => i.number === number).state = "closed";
   }
 
   async getIssue(number) {
@@ -181,6 +194,7 @@ export class FakeDesk {
       number,
       title: issue.title,
       state: issue.state ?? "open",
+      body: issue.body,
       labels: [...issue.labels],
     };
   }

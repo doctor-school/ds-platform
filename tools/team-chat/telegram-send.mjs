@@ -30,6 +30,34 @@ export class SendError extends Error {
 }
 
 /**
+ * Messages that reached the chat but whose sent record could not be written
+ * to the desk. The message names the ids, so the lead records them by hand
+ * instead of sending again (which would post twice).
+ */
+export class UnrecordedSendError extends SendError {
+  constructor(messageIds, cause) {
+    super(
+      `team-chat send: sent message id(s) ${messageIds.join(",")} but the sent record failed (${cause?.message ?? cause}); record them by hand, do not send again`,
+      { sent: messageIds, cause },
+    );
+    this.name = "UnrecordedSendError";
+  }
+}
+
+/**
+ * Writes one sent record on a desk request; a failure becomes an
+ * {@link UnrecordedSendError} carrying the ids. The desk client retries only a
+ * refused POST itself: a repeat after a server error could record twice.
+ */
+export async function recordSent(desk, request, body, messageIds) {
+  try {
+    return await desk.createComment(request, body);
+  } catch (err) {
+    throw new UnrecordedSendError(messageIds, err);
+  }
+}
+
+/**
  * Refuses any chat but the team chat (`config.chatId`, TEAM_CHAT_ID) and the
  * public channel (`config.publicChannelId`, PUBLIC_CHANNEL_ID) — §4.6. Every
  * send, reaction and forward passes through it. An unset id matches nothing.
@@ -55,11 +83,11 @@ export function escapeHtml(text) {
     .replace(/"/gu, "&quot;");
 }
 
-/** The text Telegram counts against its limits: tags removed, entities decoded. */
-function visibleLength(html) {
+/** The text Telegram counts against its limits: tags removed, entities as one character. */
+function visibleText(html) {
   return html
     .replace(/<[^>]*>/gu, "")
-    .replace(/&(?:lt|gt|amp|quot|#\d+|#x[\da-f]+);/giu, "_").length;
+    .replace(/&(?:lt|gt|amp|quot|#\d+|#x[\da-f]+);/giu, "_");
 }
 
 /**
@@ -82,9 +110,10 @@ export function planSend({ text, html, photos = [] } = {}) {
     throw new SendError("team-chat send: give text or html, not both");
   }
   const body = html != null ? String(html) : escapeHtml(text ?? "");
-  const visible =
-    html != null ? visibleLength(body) : String(text ?? "").length;
-  const hasText = body.trim() !== "";
+  const shown = html != null ? visibleText(body) : String(text ?? "");
+  const visible = shown.length;
+  // Tags alone (`<b></b>`) are no text: Telegram would refuse an empty message.
+  const hasText = shown.trim() !== "";
   if (visible > TEXT_LIMIT) {
     throw new SendError(
       `team-chat send: refused: the text is ${visible} characters, over Telegram's ${TEXT_LIMIT}; shorten it`,
@@ -110,6 +139,23 @@ export function planSend({ text, html, photos = [] } = {}) {
     );
   });
   return plan;
+}
+
+/**
+ * How many photos reached the chat when the first `sentCount` message ids of
+ * `plan` were sent: a text message is one id and no photo, a media group one id
+ * per photo (Telegram delivers a group whole or not at all).
+ */
+export function sentPhotoCount(plan, sentCount) {
+  let ids = 0;
+  let photos = 0;
+  for (const step of plan) {
+    const n = step.method === "sendMediaGroup" ? step.photos.length : 1;
+    if (ids + n > sentCount) break;
+    ids += n;
+    if (step.method !== "sendMessage") photos += n;
+  }
+  return photos;
 }
 
 /** `sendMessage`, `sendPhoto(n)`… — a plan for a dry run or a log line. */

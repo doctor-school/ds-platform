@@ -15,6 +15,7 @@ import {
   escapeHtml,
   planSend,
   sendPlan,
+  sentPhotoCount,
 } from "./telegram-send.mjs";
 
 const config = { chatId: "-1001", publicChannelId: "-1002" };
@@ -231,4 +232,25 @@ test("a send is retried only when Telegram refused it outright (429)", async () 
     SendError,
   );
   assert.equal(flaky.calls.length, 1);
+});
+
+test("pre-built HTML made only of tags is no text", () => {
+  assert.throws(() => planSend({ html: "<b></b>" }), /nothing to send/u);
+  // With a photo it is a bare photo: no empty caption, no empty message.
+  assert.deepEqual(planSend({ html: "<i> </i>".trim(), photos: ["/p.png"] }), [
+    { method: "sendPhoto", photo: "/p.png" },
+  ]);
+});
+
+test("sentPhotoCount counts the photos among the ids that reached the chat", () => {
+  const plan = planSend({
+    text: "y".repeat(1100),
+    photos: Array.from({ length: 13 }, (_, i) => `/p${i}.png`),
+  });
+  // sendMessage, sendMediaGroup(10), sendMediaGroup(3)
+  assert.equal(sentPhotoCount(plan, 0), 0);
+  assert.equal(sentPhotoCount(plan, 1), 0);
+  assert.equal(sentPhotoCount(plan, 11), 10);
+  assert.equal(sentPhotoCount(plan, 14), 13);
+  assert.equal(sentPhotoCount(planSend({ text: "t" }), 1), 0);
 });

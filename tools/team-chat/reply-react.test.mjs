@@ -12,6 +12,7 @@ import { TelegramError } from "./clients.mjs";
 import { parseSentRecord } from "./desk-records.mjs";
 import { REACTIONS, parseReactArgs, react } from "./react.mjs";
 import { parseReplyArgs, readReplyInputs, reply } from "./reply.mjs";
+import { UnrecordedSendError } from "./telegram-send.mjs";
 
 const config = { chatId: "-1001", publicChannelId: "" };
 const noSleep = async () => {};
@@ -230,6 +231,35 @@ test("a send failing mid-plan still records what reached the chat", async () => 
   const record = parseSentRecord(desk.issues[number - 1].comments[0].body);
   assert.equal(record.messageIds.length, 1);
   assert.equal(record.kind, "reply");
+  // The text went out, the photo did not: the record counts what was sent.
+  assert.equal(record.photos, 0);
+});
+
+test("a sent reply whose record fails reports the sent ids instead of hiding them", async () => {
+  const telegram = new FakeTelegram();
+  const { desk, number } = deskWithRequest();
+  desk.failCommentAt = 1;
+  await assert.rejects(
+    reply({
+      telegram,
+      desk,
+      config,
+      request: number,
+      to: 5,
+      text: "x",
+      photos: ["/s/a.png", "/s/b.png"],
+      sleep: noSleep,
+      now,
+    }),
+    (err) => {
+      assert.ok(err instanceof UnrecordedSendError);
+      assert.deepEqual(err.sent, [1000, 1001]);
+      assert.match(err.message, /1000,1001/u);
+      assert.match(err.message, /do not send again/u);
+      return true;
+    },
+  );
+  assert.equal(desk.issues[number - 1].comments.length, 0);
 });
 
 test("dry run plans without sending or recording", async () => {
@@ -253,9 +283,12 @@ test("dry run plans without sending or recording", async () => {
 });
 
 test("react args and the emoji allowlist", () => {
-  assert.ok(REACTIONS.includes("👀"));
-  assert.ok(REACTIONS.includes("👌"));
-  assert.ok(!REACTIONS.includes("✅"));
+  // Only the two marks the chat is set up to allow (design §4.1).
+  assert.deepEqual([...REACTIONS], ["👀", "👌"]);
+  assert.throws(
+    () => parseReactArgs(["--to", "42", "--emoji", "👍"]),
+    /allowed/u,
+  );
   assert.deepEqual(parseReactArgs(["--to", "42", "--emoji", "👀"]), {
     to: 42,
     emoji: "👀",

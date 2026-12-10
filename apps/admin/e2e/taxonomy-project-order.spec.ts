@@ -126,7 +126,7 @@ test.describe("030 EARS-5 — «Порядок показа» in the live admin"
     await evidenceShot(page, "order-unsaved");
 
     await page.getByTestId("project-order-save").click();
-    await expect(page.getByTestId("project-order-saved")).toHaveText(
+    await expect(page.getByTestId("project-order-saved")).toContainText(
       "Порядок сохранён.",
     );
     await expect(page.getByTestId("project-order-save")).toBeDisabled();

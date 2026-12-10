@@ -147,6 +147,8 @@
     "team-chat:whoami": "node tools/team-chat/whoami.mjs",
     "team-chat:file": "node tools/team-chat/file.mjs",
     "team-chat:import": "node tools/team-chat/import.mjs",
+    "team-chat:reply": "node tools/team-chat/reply.mjs",
+    "team-chat:react": "node tools/team-chat/react.mjs",
     "worktree:teardown": "node tools/dev/worktree-teardown.mjs",
     "land:freshness": "node tools/gh/land-freshness.mjs",
     "pr:land": "node tools/gh/pr-land.mjs",

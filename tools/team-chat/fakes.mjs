@@ -21,6 +21,10 @@ export class FakeTelegram {
     };
     this.files = new Map();
     this.downloads = new Map();
+    /** One-shot error per method: the next call of that method throws it. */
+    this.failAt = new Map();
+    /** The id the next sent message gets. */
+    this.nextMessageId = 1000;
   }
 
   push(...updates) {
@@ -30,7 +34,41 @@ export class FakeTelegram {
   fail(method) {
     const next = this.failures.shift();
     if (next) throw next;
+    const once = this.failAt.get(method);
+    if (once) {
+      this.failAt.delete(method);
+      throw once;
+    }
     return method;
+  }
+
+  /** Records a send and answers with the Message(s) Telegram would return. */
+  send(method, params, count) {
+    this.calls.push({ method, params });
+    this.fail(method);
+    const messages = Array.from({ length: count }, () => ({
+      message_id: this.nextMessageId++,
+      chat: { id: Number(params.chat_id) },
+    }));
+    return method === "sendMediaGroup" ? messages : messages[0];
+  }
+
+  async sendMessage(params) {
+    return this.send("sendMessage", params, 1);
+  }
+
+  async sendPhoto(params) {
+    return this.send("sendPhoto", params, 1);
+  }
+
+  async sendMediaGroup(params) {
+    return this.send("sendMediaGroup", params, params.media.length);
+  }
+
+  async setMessageReaction(params) {
+    this.calls.push({ method: "setMessageReaction", params });
+    this.fail("setMessageReaction");
+    return true;
   }
 
   async getUpdates(params) {
@@ -129,6 +167,22 @@ export class FakeDesk {
     return this.issues
       .filter((i) => i.labels.includes(label))
       .map(({ number, title }) => ({ number, title }));
+  }
+
+  async getIssue(number) {
+    this.calls.push({ method: "getIssue", number });
+    const issue = this.issues.find((i) => i.number === number);
+    if (!issue) {
+      const err = new Error(`github GET /issues/${number}: 404 Not Found`);
+      err.status = 404;
+      throw err;
+    }
+    return {
+      number,
+      title: issue.title,
+      state: issue.state ?? "open",
+      labels: [...issue.labels],
+    };
   }
 
   async createIssue({ title, body, labels }) {

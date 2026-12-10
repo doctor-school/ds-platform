@@ -33,6 +33,12 @@
  * omitted; a malformed declaration is its own row; a failed source prints
  * `unavailable`; unowned holds add one count-only `## Warnings` row.
  *
+ * `## Team chat` (#4677): the private desk's counts (team-chat design §4.8) —
+ * untriaged log messages, requests in `proposal`, requests in
+ * `awaiting-release` — from one bounded GraphQL call. Unlike every other
+ * source, an unreachable desk prints NOTHING (no section, no warning): most
+ * sessions have no access to the private repo, and its absence is not a fault.
+ *
  * Hard rule: NEVER throw an unhandled error. Every failure path returns a
  * printable warning so the SessionStart hook does not crash. Exit code is
  * always 0 (warnings reported in a "Warnings" section).
@@ -84,6 +90,8 @@ import {
 } from "./gh/lib/roadmap-taxonomy.mjs";
 import { unreviewedShowPrs } from "./gh/merge-gate.mjs";
 import { loadTrackQueues, renderTracksSection } from "./track-queues";
+import { DEFAULT_DESK_REPO } from "./team-chat/clients.mjs";
+import { LOG_LABEL } from "./team-chat/desk-records.mjs";
 import {
   probeStageSlots,
   renderStageSlotSection,
@@ -781,6 +789,125 @@ export function renderEpicsSection(epics: EpicRow[] | null): string[] {
   return out;
 }
 
+// ── Team chat (#4677) ───────────────────────────────────────────────────────
+// The desk (`tools/team-chat/`, design 2026-12-10 §4.2) marks a log comment
+// triaged with the lead's `eyes` reaction; the lead runs as the `gh` account,
+// so «the lead's» is `viewerHasReacted`. Only OPEN logs are read: the
+// `triage-team-chat` skill closes a day log once every comment in it is
+// triaged, which keeps this one call bounded.
+
+/** Open log Issues read per call; more marks the count partial. */
+export const TEAM_CHAT_LOGS_LIMIT = 50;
+/** Comments read per log Issue; more marks the count partial. */
+export const TEAM_CHAT_COMMENTS_PER_LOG = 100;
+/** The whole probe's deadline: a slow desk must not slow the session start. */
+const TEAM_CHAT_TIMEOUT_MS = 8_000;
+
+export interface TeamChatCounts {
+  untriaged: number;
+  /** A log or the log list was larger than one page: `untriaged` is a floor. */
+  partial: boolean;
+  proposal: number;
+  awaitingRelease: number;
+}
+
+export function teamChatQuery(): string {
+  return `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    logs: issues(states: OPEN, labels: ["${LOG_LABEL}"], first: ${TEAM_CHAT_LOGS_LIMIT}) {
+      totalCount
+      nodes { comments(first: ${TEAM_CHAT_COMMENTS_PER_LOG}) { totalCount nodes { reactionGroups { content viewerHasReacted } } } }
+    }
+    proposal: issues(states: OPEN, labels: ["proposal"], first: 1) { totalCount }
+    awaiting: issues(states: OPEN, labels: ["awaiting-release"], first: 1) { totalCount }
+  }
+}`;
+}
+
+interface TeamChatAnswer {
+  data?: {
+    repository?: {
+      logs?: {
+        totalCount?: number;
+        nodes?: {
+          comments?: {
+            totalCount?: number;
+            nodes?: {
+              reactionGroups?: {
+                content?: string;
+                viewerHasReacted?: boolean;
+              }[];
+            }[];
+          };
+        }[];
+      };
+      proposal?: { totalCount?: number };
+      awaiting?: { totalCount?: number };
+    } | null;
+  };
+}
+
+/** The counts from a GraphQL answer, or `null` when it holds no repository. */
+export function parseTeamChatCounts(answer: unknown): TeamChatCounts | null {
+  const repo = (answer as TeamChatAnswer | null)?.data?.repository;
+  if (!repo?.logs || !repo.proposal || !repo.awaiting) return null;
+  const logs = repo.logs.nodes ?? [];
+  let untriaged = 0;
+  let partial = (repo.logs.totalCount ?? 0) > logs.length;
+  for (const log of logs) {
+    const comments = log.comments?.nodes ?? [];
+    if ((log.comments?.totalCount ?? 0) > comments.length) partial = true;
+    for (const c of comments) {
+      const eyes = (c.reactionGroups ?? []).some(
+        (g) => g.content === "EYES" && g.viewerHasReacted === true,
+      );
+      if (!eyes) untriaged += 1;
+    }
+  }
+  return {
+    untriaged,
+    partial,
+    proposal: repo.proposal.totalCount ?? 0,
+    awaitingRelease: repo.awaiting.totalCount ?? 0,
+  };
+}
+
+/** `null` (desk unreachable) renders no lines at all, by design §4.8. */
+export function renderTeamChatSection(counts: TeamChatCounts | null): string[] {
+  if (counts === null) return [];
+  const untriaged = `${counts.partial ? "≥" : ""}${counts.untriaged}`;
+  return [
+    "## Team chat",
+    `- untriaged messages: ${untriaged} · proposal (owner): ${counts.proposal} · awaiting-release: ${counts.awaitingRelease} — \`triage-team-chat\` skill`,
+  ];
+}
+
+async function probeTeamChat(): Promise<TeamChatCounts | null> {
+  const repo = (process.env.DESK_REPO ?? "").trim() || DEFAULT_DESK_REPO;
+  const [owner, name] = repo.split("/");
+  if (!owner || !name) return null;
+  try {
+    const { stdout } = await execa(
+      "gh",
+      [
+        "api",
+        "graphql",
+        "-f",
+        `query=${teamChatQuery()}`,
+        "-F",
+        `owner=${owner}`,
+        "-F",
+        `name=${name}`,
+      ],
+      { cwd: REPO_ROOT, timeout: TEAM_CHAT_TIMEOUT_MS },
+    );
+    return parseTeamChatCounts(JSON.parse(stdout));
+  } catch {
+    // Deliberately silent (no `note`): no access is the normal case.
+    return null;
+  }
+}
+
 interface GhIssueRef {
   number: number;
   title: string;
@@ -1203,6 +1330,7 @@ async function main(): Promise<void> {
     epics,
     stageSuite,
     trackQueues,
+    teamChat,
   ] = await Promise.all([
     gitState(),
     ghIssues(["--assignee", "@me", "--label", "agent-working"]),
@@ -1241,6 +1369,8 @@ async function main(): Promise<void> {
     primaryWorktreePath(REPO_ROOT).then((mainRoot) =>
       loadTrackQueues(REPO_ROOT, mainRoot),
     ),
+    // The private team-chat desk's counts (#4677). Never throws; null = absent.
+    probeTeamChat(),
   ]);
   for (const w of trackQueues.warnings) warnings.push(w);
   // The slot probe collects its own degrade reasons (unreachable box, a failing
@@ -1479,6 +1609,9 @@ async function main(): Promise<void> {
   const holdsWarn = releaseHoldsWarning(releaseHolds);
   if (holdsWarn) warnings.push(holdsWarn);
   out.push("");
+
+  const teamChatLines = renderTeamChatSection(teamChat);
+  if (teamChatLines.length > 0) out.push(...teamChatLines, "");
 
   out.push("## Stage slots");
   out.push(...renderStageSlotSection(stageSlots));

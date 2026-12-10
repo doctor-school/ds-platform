@@ -86,11 +86,12 @@ The inbox is a private GitHub repository: it is private, the lead already works 
 
 - **Message log** — one Issue per UTC day, `log: YYYY-MM-DD`. Each chat message, and each edit of one, is one comment: a machine header line followed by the text. The header is
   `tg:<chat_id>:<message_id>[@<edit_date>] · <ISO time> · <author display name> · reply-to:<message_id|—> · media:<kind:file_id,…|—>`.
-  The key `tg:<chat_id>:<message_id>@<edit_date>` identifies an edit, so a corrected text is never mistaken for the original. The lead marks a comment triaged with the `eyes` reaction; this mark is the triage cursor.
+  The key `tg:<chat_id>:<message_id>@<edit_date>` identifies an edit, so a corrected text is never mistaken for the original. The lead marks a comment triaged with the `eyes` reaction; this mark is the triage cursor. The lead closes a day log once every comment in it is triaged and its day is before yesterday (UTC). A comment lands in the log of the day its message or edit was sent, and Telegram keeps an update for at most 24 hours, so a closed log receives nothing more. The untriaged count therefore reads open logs only (§4.8). `log: history` closes the same way once its one-pass triage is done.
 - **Request** — one Issue per thing a colleague actually asked, `request: <the need in our words>`. It quotes the log comments it groups and carries exactly one state label:
   - `triage` → `answered` (closed);
   - `triage` → `proposal` (awaiting the owner) → `declined` (closed, with the reason given in the chat);
   - `proposal` → `accepted` → `in-work` (body line `ds-platform: #N`) → `awaiting-release` (body section `## Done reply` filled) → closed by the done-reply step (§4.7).
+  - `triage` → `in-work` for a defect, which the lead fixes without the owner (§4.5), then on as above.
 
 A request is the unit the owner discusses. A ds-platform Issue opened from it is written in product words. It never quotes a colleague and never names a person; it links back only as `Source: team chat request (private desk)` with the private Issue number.
 
@@ -147,9 +148,10 @@ The owner's answer moves the request to `accepted` (a ds-platform Issue in its t
 
 ### 4.6 Replies and reactions
 
-- `pnpm team-chat:reply --request <N> --to <message_id> --text-file <f> [--photo <png> …]` sends one of `sendMessage`, `sendPhoto` or `sendMediaGroup` with `reply_parameters` to the message, using HTML parse mode with escaping. It then records the sent message id and text on the request.
+- `pnpm team-chat:reply --request <N> --to <message_id> --text-file <f> [--photo <png> …]` sends one of `sendMessage`, `sendPhoto` or `sendMediaGroup` with `reply_parameters` to the message, using HTML parse mode with escaping. It then records on the request one sent record: the header `sent:<reply|done> · chat:<chat_id> · ids:<message_id,…> · reply-to:<message_id|—> · photos:<n> · <ISO time>`, then the text. A send that fails part-way still records the messages that reached the chat. The request, the text file (outside any git working tree) and the photos are checked before anything is sent.
 - `pnpm team-chat:react --to <message_id> --emoji <e>` calls `setMessageReaction`.
 - The bot never posts outside `TEAM_CHAT_ID` and `PUBLIC_CHANNEL_ID`; both scripts refuse any other chat id.
+- One module, `tools/team-chat/telegram-send.mjs`, plans and sends for the reply, the done reply (§4.7) and the public post (§5.4): the chat allowlist, the message limits and the photo rules of §5.4 have one definition.
 
 ### 4.7 Done reply once live
 
@@ -180,7 +182,7 @@ When the owner leaves a lead session to watch the chat, the session runs `/loop`
 3. sending what the lead decides alone;
 4. bringing requests that need the owner into the chat, with the analysis.
 
-Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat`. That section reads `ds-team-desk` and gives the counts of untriaged messages, requests in `proposal` and requests in `awaiting-release`; it prints nothing when the repo is unreachable.
+Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat`. That section reads `ds-team-desk` in one bounded GraphQL call and gives the counts of untriaged messages (comments of open logs without the session account's `eyes`), requests in `proposal` and requests in `awaiting-release`; it prints nothing when the repo is unreachable.
 
 ## 5. Public release channel
 

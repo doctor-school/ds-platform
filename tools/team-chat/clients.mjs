@@ -13,7 +13,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const DEFAULT_DESK_REPO = "doctor-school/ds-team-desk";
@@ -91,9 +91,67 @@ export async function withRetry(
 
 // --- Telegram ---------------------------------------------------------------
 
+/** Seconds a request that uploads local files may take beyond its wait. */
+const UPLOAD_SECONDS = 120;
+
+/** A local file to upload: `{ path }` (as `telegram-send.mjs` plans photos). */
+function isLocalFile(value) {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof value.path === "string"
+  );
+}
+
+/**
+ * The multipart body of a call that uploads local files, or `null` for a
+ * plain JSON call. A `{ path }` value is attached as the file itself; inside
+ * `media` (a media group) each `{ path }` becomes `attach://fileN` with the
+ * file as part `fileN`. Other objects are sent as JSON fields.
+ */
+function uploadForm(params) {
+  const files = [];
+  const attach = (file) => {
+    files.push(file);
+    return `attach://file${files.length - 1}`;
+  };
+  const direct = Object.entries(params).filter(([, v]) => isLocalFile(v));
+  let media = params.media;
+  if (Array.isArray(media) && media.some((m) => isLocalFile(m?.media))) {
+    media = media.map((m) =>
+      isLocalFile(m.media) ? { ...m, media: attach(m.media) } : m,
+    );
+  }
+  if (direct.length === 0 && files.length === 0) return null;
+  const form = new FormData();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) continue;
+    if (key === "media" && media !== value) {
+      form.append(key, JSON.stringify(media));
+    } else if (isLocalFile(value)) {
+      form.append(key, fileBlob(value), basename(value.path));
+    } else if (typeof value === "object") {
+      form.append(key, JSON.stringify(value));
+    } else {
+      form.append(key, String(value));
+    }
+  }
+  files.forEach((file, i) =>
+    form.append(`file${i}`, fileBlob(file), basename(file.path)),
+  );
+  return form;
+}
+
+function fileBlob({ path }) {
+  return new Blob([readFileSync(path)]);
+}
+
 /**
  * The Bot API methods the team-chat tools call. `getUpdates` waits up to its
  * own `timeout` (the long poll), so its request deadline is that plus a margin.
+ * The send methods take the Bot API's own parameters; a photo given as
+ * `{ path }` is uploaded from disk. Sending is planned and guarded in
+ * `telegram-send.mjs`; call these only through it.
  */
 export function createTelegramClient({
   token,
@@ -101,13 +159,17 @@ export function createTelegramClient({
   apiBase = "https://api.telegram.org",
 }) {
   async function call(method, params = {}, waitSeconds = 0) {
+    const form = uploadForm(params);
     let res;
     try {
       res = await fetchImpl(`${apiBase}/bot${token}/${method}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(params),
-        signal: AbortSignal.timeout((waitSeconds + 20) * 1000),
+        // A FormData body sets its own multipart content type.
+        headers: form ? {} : { "content-type": "application/json" },
+        body: form ?? JSON.stringify(params),
+        signal: AbortSignal.timeout(
+          (waitSeconds + (form ? UPLOAD_SECONDS : 20)) * 1000,
+        ),
       });
     } catch (err) {
       // The thrown message may quote the URL, which holds the token: keep only its kind.
@@ -134,6 +196,10 @@ export function createTelegramClient({
     getUpdates: (params) => call("getUpdates", params, params.timeout ?? 0),
     getMe: () => call("getMe"),
     getFile: (fileId) => call("getFile", { file_id: fileId }),
+    sendMessage: (params) => call("sendMessage", params),
+    sendPhoto: (params) => call("sendPhoto", params),
+    sendMediaGroup: (params) => call("sendMediaGroup", params),
+    setMessageReaction: (params) => call("setMessageReaction", params),
     async download(filePath) {
       let res;
       try {
@@ -264,6 +330,17 @@ export function createGitHubDesk({
         .filter((i) => !i.pull_request)
         .map((i) => ({ number: i.number, title: i.title }));
     },
+    async getIssue(number) {
+      const i = await get(`${base}/issues/${number}`);
+      return {
+        number: i.number,
+        title: i.title,
+        state: i.state,
+        labels: (i.labels ?? []).map((l) =>
+          typeof l === "string" ? l : l.name,
+        ),
+      };
+    },
     async createIssue({ title, body, labels }) {
       return (await post(`${base}/issues`, { title, body, labels })).number;
     },
@@ -314,7 +391,8 @@ function ghAuthToken() {
 /**
  * The tools' settings. The process env wins (the desk workflow's secrets); a
  * workstation falls back to `~/.ds-platform/.env.local` (or
- * `DS_PLATFORM_ENV_FILE`). `need` names the groups the caller requires —
+ * `DS_PLATFORM_ENV_FILE`). `PUBLIC_CHANNEL_ID` is read when set (only the
+ * send allowlist uses it). `need` names the groups the caller requires —
  * `telegram` (TEAM_BOT_TOKEN), `chat` (TEAM_CHAT_ID), `desk` (GH_TOKEN, else
  * `gh auth token`) — and a missing one fails naming only the key.
  */
@@ -330,6 +408,7 @@ export function loadConfig({
   const cfg = {
     botToken: pick("TEAM_BOT_TOKEN"),
     chatId: pick("TEAM_CHAT_ID"),
+    publicChannelId: pick("PUBLIC_CHANNEL_ID"),
     deskRepo: pick("DESK_REPO") || DEFAULT_DESK_REPO,
     ghToken: "",
   };

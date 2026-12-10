@@ -43,6 +43,8 @@ export function LifecycleImpactDialog({
   version,
   triggerLabel,
   triggerVariant = "outline",
+  triggerDisabled = false,
+  triggerDescribedBy,
   testId,
   namespace,
   onConfirmed,
@@ -53,7 +55,14 @@ export function LifecycleImpactDialog({
   confirmUrl: string;
   version: number;
   triggerLabel: string;
-  triggerVariant?: "default" | "outline";
+  triggerVariant?: "default" | "outline" | "secondary";
+  /**
+   * A transition the caller already knows can only be refused (e.g. restoring
+   * a link whose primary flag another row holds) is not offered: the trigger is
+   * disabled and `triggerDescribedBy` points at the sentence that says why.
+   */
+  triggerDisabled?: boolean;
+  triggerDescribedBy?: string | undefined;
   testId: string;
   /** The RU catalogue namespace the copy and the error keys are read from. */
   namespace: string;
@@ -89,7 +98,13 @@ export function LifecycleImpactDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant={triggerVariant} size="sm" data-testid={testId}>
+        <Button
+          variant={triggerVariant}
+          size="sm"
+          data-testid={testId}
+          disabled={triggerDisabled}
+          aria-describedby={triggerDescribedBy}
+        >
           {triggerLabel}
         </Button>
       </DialogTrigger>

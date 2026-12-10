@@ -937,8 +937,11 @@ export const projectPartnersUrl = {
     return `${ADMIN_BASE}/project-partners?${params.toString()}`;
   },
   row: (id: string) => `${ADMIN_BASE}/project-partners/${id}`,
-  command: (id: string, command: "retire" | "restore") =>
-    `${ADMIN_BASE}/project-partners/${id}/${command}`,
+  /** The §3.1 preview (030 EARS-4 → 012 EARS-13/14). A token binds one transition. */
+  impact: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/project-partners/${id}/lifecycle-impact?transition=${transition}`,
+  transition: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/project-partners/${id}/${transition}`,
 };
 
 /**
@@ -1161,12 +1164,19 @@ export async function putCongressAttendance(
  * holds ONLY what CRUD has no verb for — `draft → published`. The `custom` path
  * is what owns the Idempotency-Key / If-Match protocol headers a command owes.
  *
- * There is no `retire` and no `restore` here YET (#1295/#1296): the API exposes
- * neither for these kinds, and a builder for a route that 404s is a button that
- * lies. There will never be a `delete` (§3.1).
+ * A project's `retire` / `restore` are impact-gated (012 EARS-13/14, 030 EARS-7,
+ * #4656): `impact` reads the §3.1 preview, `transition` confirms it. Experts and
+ * organisations have no retire/restore route yet (#1295/#1296), and a builder
+ * for a route that 404s is a button that lies. There will never be a `delete`
+ * (§3.1).
  */
 export const projectsUrl = {
   publish: (id: string) => `${ADMIN_BASE}/projects/${id}/publish`,
+  /** The §3.1 preview. Transition-specific: a token binds exactly one of them. */
+  impact: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/projects/${id}/lifecycle-impact?transition=${transition}`,
+  transition: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/projects/${id}/${transition}`,
   /**
    * 030 EARS-2 — the project's ordered results: `GET` reads the set and the
    * project version, `PUT` replaces the whole set under that version.

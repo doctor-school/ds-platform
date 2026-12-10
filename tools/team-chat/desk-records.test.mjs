@@ -7,14 +7,18 @@ import assert from "node:assert/strict";
 import {
   HISTORY_LOG_TITLE,
   LOG_LABEL,
+  REQUEST_PREFIX,
   REQUEST_STATES,
+  SENT_KINDS,
   buildHeader,
+  buildSentRecord,
   dayLogTitle,
   formatMedia,
   isoSeconds,
   messageKey,
   parseHeader,
   parseLogComment,
+  parseSentRecord,
   utcDay,
 } from "./desk-records.mjs";
 
@@ -129,4 +133,77 @@ test("media list formats as kind:ref pairs or the dash", () => {
     "export:photos/p1.jpg",
   );
   assert.equal(isoSeconds(1), "1970-01-01T00:00:01Z");
+});
+
+test("a sent record is built in its format and parses back", () => {
+  assert.deepEqual(SENT_KINDS, ["reply", "done"]);
+  assert.equal(REQUEST_PREFIX, "request: ");
+  const body = buildSentRecord({
+    kind: "reply",
+    chatId: -1001,
+    messageIds: [11, 12],
+    replyTo: 42,
+    photos: 2,
+    date: 0,
+    text: "line one\nline two",
+  });
+  assert.equal(
+    body.split("\n")[0],
+    "sent:reply · chat:-1001 · ids:11,12 · reply-to:42 · photos:2 · 1970-01-01T00:00:00Z",
+  );
+  assert.deepEqual(parseSentRecord(body), {
+    kind: "reply",
+    chatId: "-1001",
+    messageIds: [11, 12],
+    replyTo: 42,
+    photos: 2,
+    time: "1970-01-01T00:00:00Z",
+    text: "line one\nline two",
+  });
+});
+
+test("a sent record without a reply target uses the dash; bad input is refused", () => {
+  const body = buildSentRecord({
+    kind: "done",
+    chatId: "-1002",
+    messageIds: [5],
+    replyTo: null,
+    photos: 0,
+    date: 1,
+    text: "",
+  });
+  assert.equal(parseSentRecord(body).replyTo, null);
+  assert.equal(parseSentRecord(body).text, "");
+  assert.throws(
+    () =>
+      buildSentRecord({
+        kind: "other",
+        chatId: "-1",
+        messageIds: [1],
+        date: 0,
+        text: "",
+      }),
+    /kind/u,
+  );
+  assert.throws(
+    () =>
+      buildSentRecord({
+        kind: "reply",
+        chatId: "-1",
+        messageIds: [],
+        date: 0,
+        text: "",
+      }),
+    /message id/u,
+  );
+  assert.equal(
+    parseSentRecord(
+      "tg:-1:2 · 1970-01-01T00:00:00Z · A · reply-to:— · media:—",
+    ),
+    null,
+  );
+  assert.equal(
+    parseSentRecord("sent:reply · chat:-1 · ids: · reply-to:— · photos:0 · x"),
+    null,
+  );
 });

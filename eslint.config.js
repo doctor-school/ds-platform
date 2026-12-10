@@ -112,6 +112,8 @@ export default [
         AbortController: "readonly",
         AbortSignal: "readonly",
         Response: "readonly",
+        FormData: "readonly",
+        Blob: "readonly",
       },
     },
   },

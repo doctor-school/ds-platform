@@ -306,3 +306,143 @@ test("a folder inside a git working tree is detected", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("telegram client uploads a local photo as multipart, other params as fields", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "team-chat-photo-"));
+  try {
+    const png = join(dir, "shot.png");
+    writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const seen = [];
+    const tg = createTelegramClient({
+      token: TOKEN,
+      fetchImpl: async (url, init) => {
+        seen.push({ url, body: init.body, headers: init.headers });
+        return jsonResponse(200, { ok: true, result: { message_id: 9 } });
+      },
+    });
+    const sent = await tg.sendPhoto({
+      chat_id: "-1001",
+      photo: { path: png },
+      caption: "c",
+      parse_mode: "HTML",
+      reply_parameters: { message_id: 3 },
+    });
+    assert.equal(sent.message_id, 9);
+    const form = seen[0].body;
+    assert.ok(form instanceof FormData);
+    assert.equal(seen[0].headers["content-type"], undefined);
+    assert.equal(form.get("chat_id"), "-1001");
+    assert.equal(form.get("caption"), "c");
+    assert.deepEqual(JSON.parse(form.get("reply_parameters")), {
+      message_id: 3,
+    });
+    const file = form.get("photo");
+    assert.equal(file.name, "shot.png");
+    assert.equal(file.size, 4);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("telegram client attaches media-group photos by attach:// names", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "team-chat-group-"));
+  try {
+    const a = join(dir, "a.png");
+    const b = join(dir, "b.jpg");
+    writeFileSync(a, "a");
+    writeFileSync(b, "bb");
+    const seen = [];
+    const tg = createTelegramClient({
+      token: TOKEN,
+      fetchImpl: async (url, init) => {
+        seen.push(init.body);
+        return jsonResponse(200, {
+          ok: true,
+          result: [{ message_id: 1 }, { message_id: 2 }],
+        });
+      },
+    });
+    await tg.sendMediaGroup({
+      chat_id: "-1001",
+      media: [
+        { type: "photo", media: { path: a }, caption: "c", parse_mode: "HTML" },
+        { type: "photo", media: { path: b } },
+      ],
+    });
+    const form = seen[0];
+    assert.deepEqual(JSON.parse(form.get("media")), [
+      {
+        type: "photo",
+        media: "attach://file0",
+        caption: "c",
+        parse_mode: "HTML",
+      },
+      { type: "photo", media: "attach://file1" },
+    ]);
+    assert.equal(form.get("file0").name, "a.png");
+    assert.equal(form.get("file1").size, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("telegram client sends text and reactions as JSON", async () => {
+  const seen = [];
+  const tg = createTelegramClient({
+    token: TOKEN,
+    fetchImpl: async (url, init) => {
+      seen.push({ url, body: JSON.parse(init.body) });
+      return jsonResponse(200, { ok: true, result: true });
+    },
+  });
+  await tg.sendMessage({ chat_id: "-1001", text: "t", parse_mode: "HTML" });
+  await tg.setMessageReaction({
+    chat_id: "-1001",
+    message_id: 4,
+    reaction: [{ type: "emoji", emoji: "👀" }],
+  });
+  assert.deepEqual(
+    seen.map((s) => s.url.split("/").at(-1)),
+    ["sendMessage", "setMessageReaction"],
+  );
+  assert.equal(seen[1].body.reaction[0].emoji, "👀");
+});
+
+test("github desk reads one Issue's title, state and labels", async () => {
+  const desk = createGitHubDesk({
+    repo: "example-org/example-desk",
+    token: "t",
+    sleep: noSleep,
+    fetchImpl: async (url) => {
+      assert.ok(url.endsWith("/repos/example-org/example-desk/issues/7"));
+      return jsonResponse(200, {
+        number: 7,
+        title: "request: x",
+        state: "open",
+        labels: [{ name: "triage" }],
+      });
+    },
+  });
+  assert.deepEqual(await desk.getIssue(7), {
+    number: 7,
+    title: "request: x",
+    state: "open",
+    labels: ["triage"],
+  });
+});
+
+test("config reads the public channel id beside the team chat id", () => {
+  const cfg = loadConfig({
+    env: {
+      DS_PLATFORM_ENV_FILE: join(tmpdir(), "team-chat-absent-env"),
+      TEAM_CHAT_ID: "-1001",
+      PUBLIC_CHANNEL_ID: "-1002",
+    },
+  });
+  assert.equal(cfg.publicChannelId, "-1002");
+  assert.equal(
+    loadConfig({ env: { DS_PLATFORM_ENV_FILE: join(tmpdir(), "absent") } })
+      .publicChannelId,
+    "",
+  );
+});

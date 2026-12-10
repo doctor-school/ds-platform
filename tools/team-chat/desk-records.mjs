@@ -26,6 +26,9 @@ export const REQUEST_STATES = Object.freeze([
   "awaiting-release",
 ]);
 
+/** The title prefix of a request Issue: `request: <the need in our words>`. */
+export const REQUEST_PREFIX = "request: ";
+
 const DASH = "—";
 const SEP = " · ";
 
@@ -131,4 +134,66 @@ export function headerKeys(body) {
     if (header) keys.push(header.key);
   }
   return keys;
+}
+
+// --- sent records -------------------------------------------------------------
+
+/**
+ * What a sent record reports: `reply` — the lead's reply (`team-chat:reply`,
+ * §4.6); `done` — the done reply once live (§4.7).
+ */
+export const SENT_KINDS = Object.freeze(["reply", "done"]);
+
+/**
+ * One comment on a request Issue recording what the bot sent into a chat: a
+ * header line, then the text as sent (before HTML escaping):
+ * `sent:<kind> · chat:<chat_id> · ids:<message_id,…> · reply-to:<message_id|—>
+ * · photos:<n> · <ISO time>`. `ids` lists every message that reached the chat,
+ * in send order (a media group is one id per photo).
+ */
+export function buildSentRecord({
+  kind,
+  chatId,
+  messageIds,
+  replyTo,
+  photos = 0,
+  date,
+  text,
+}) {
+  if (!SENT_KINDS.includes(kind)) {
+    throw new Error(`sent record: unknown kind ${JSON.stringify(kind)}`);
+  }
+  if (!Array.isArray(messageIds) || messageIds.length === 0) {
+    throw new Error("sent record: needs at least one message id");
+  }
+  const header = [
+    `sent:${kind}`,
+    `chat:${chatId}`,
+    `ids:${messageIds.join(",")}`,
+    `reply-to:${replyTo ?? DASH}`,
+    `photos:${photos}`,
+    isoSeconds(date),
+  ].join(SEP);
+  return `${header}\n${text ?? ""}`;
+}
+
+const SENT_RE =
+  /^sent:([a-z]+) · chat:(-?\d+) · ids:(\d+(?:,\d+)*) · reply-to:(\d+|—) · photos:(\d+) · (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)$/u;
+
+/** A sent record parsed back, or `null` for any other comment. */
+export function parseSentRecord(body) {
+  const nl = body.indexOf("\n");
+  const first = (nl === -1 ? body : body.slice(0, nl)).replace(/\r$/u, "");
+  const m = SENT_RE.exec(first);
+  if (!m || !SENT_KINDS.includes(m[1])) return null;
+  const [, kind, chatId, ids, replyTo, photos, time] = m;
+  return {
+    kind,
+    chatId,
+    messageIds: ids.split(",").map(Number),
+    replyTo: replyTo === DASH ? null : Number(replyTo),
+    photos: Number(photos),
+    time,
+    text: nl === -1 ? "" : body.slice(nl + 1),
+  };
 }

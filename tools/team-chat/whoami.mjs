@@ -4,7 +4,8 @@
 // `specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md`
 // §4.1 setup: how the lead learns TEAM_CHAT_ID). `getUpdates` is called with
 // no offset, so nothing is confirmed and the collector still receives every
-// update. Prints ids, types and titles only — never message content.
+// update. Prints the bot's own name and, per chat, its id and type only —
+// never a chat title, a member's username or any message content.
 //
 // Usage: pnpm team-chat:whoami
 // Env:   TEAM_BOT_TOKEN (see README.md).
@@ -38,11 +39,7 @@ export async function whoami({ telegram, sleep }) {
     for (const value of Object.values(update)) {
       const chat = value && typeof value === "object" ? value.chat : undefined;
       if (chat && !chats.has(chat.id)) {
-        chats.set(chat.id, {
-          id: chat.id,
-          type: chat.type,
-          title: chat.title ?? chat.username ?? "",
-        });
+        chats.set(chat.id, { id: chat.id, type: chat.type });
       }
     }
   }
@@ -54,8 +51,7 @@ export async function whoami({ telegram, sleep }) {
 
 export function formatWhoami({ bot, chats }) {
   const lines = [`bot ${bot.id} @${bot.username}`];
-  for (const c of chats)
-    lines.push(`chat ${c.id} ${c.type} ${c.title}`.trimEnd());
+  for (const c of chats) lines.push(`chat ${c.id} ${c.type}`);
   if (chats.length === 0)
     lines.push(
       "no pending updates: write a message in the chat, then run again",

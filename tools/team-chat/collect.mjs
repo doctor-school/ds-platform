@@ -9,9 +9,13 @@
 //      absent), headed in the §4.2 format;
 //   3. the offset is confirmed only past updates already handled, so an update
 //      whose write failed is delivered again on the next run.
-// Idempotent: the headers of the target day's log and the day before are read
-// first, and a key already present is skipped — two consumers racing on one
-// update write it once. A group upgrade (`migrate_to_chat_id`) stops the run
+// Idempotent: right before each append the target day's log is read again
+// (its comments; the Issue list too while no log of that day is known), and a
+// key already present is skipped. So a key another consumer — the cron run or
+// a live pull handling the same unconfirmed batch — logged before that read is
+// never written a second time. Two consumers can both write one key only when
+// both finish that read before either posts (one list call's window); the
+// copy then carries the same header key. A group upgrade (`migrate_to_chat_id`) stops the run
 // with a non-zero exit naming the new id, for the lead to update TEAM_CHAT_ID.
 // Output is counts only: this repository is public and the desk workflow's
 // logs must not carry chat content.
@@ -158,9 +162,11 @@ function previousDay(day) {
 
 /**
  * The day logs of one run: which keys each holds and the last logged version
- * (text + media) of each message, read once per day and kept current as the
- * run writes. Two logs of one day (two consumers creating it at once) are
- * read together; new comments go to the lowest-numbered one.
+ * (text + media) of each message, kept current as the run writes. Two logs of
+ * one day (two consumers creating it at once) are read together; new comments
+ * go to the lowest-numbered one. A day read before the current update is
+ * stale: {@link DayLogs#refresh} reads it again before an append, so what a
+ * parallel consumer wrote meanwhile is seen.
  */
 class DayLogs {
   constructor(desk) {
@@ -169,8 +175,7 @@ class DayLogs {
     this.days = new Map();
   }
 
-  async load(day) {
-    if (this.days.has(day)) return this.days.get(day);
+  async numbersOf(day) {
     if (!this.byTitle) {
       this.byTitle = new Map();
       for (const { number, title } of await this.desk.listIssues(LOG_LABEL)) {
@@ -178,10 +183,18 @@ class DayLogs {
         this.byTitle.get(title).push(number);
       }
     }
-    const numbers = [...(this.byTitle.get(dayLogTitle(day)) ?? [])].sort(
+    return [...(this.byTitle.get(dayLogTitle(day)) ?? [])].sort(
       (a, b) => a - b,
     );
-    const state = { numbers, keys: new Set(), versions: new Map() };
+  }
+
+  async read(day, numbers) {
+    const state = {
+      numbers,
+      keys: new Set(),
+      versions: new Map(),
+      stale: false,
+    };
     for (const number of numbers) {
       for (const { body } of await this.desk.listComments(number)) {
         const parsed = parseLogComment(body);
@@ -198,6 +211,30 @@ class DayLogs {
     }
     this.days.set(day, state);
     return state;
+  }
+
+  async load(day) {
+    if (this.days.has(day)) return this.days.get(day);
+    return this.read(day, await this.numbersOf(day));
+  }
+
+  /** Marks every day read so far as stale: the next update re-reads before appending. */
+  markStale() {
+    for (const state of this.days.values()) state.stale = true;
+  }
+
+  /**
+   * The day as it stands now: unchanged when read during the current update,
+   * otherwise its comments read again — and, while no log of that day is
+   * known, the Issue list too, so a log another consumer created is found.
+   */
+  async refresh(day) {
+    const state = await this.load(day);
+    if (!state.stale) return state;
+    if (state.numbers.length === 0) this.byTitle = null;
+    const numbers =
+      state.numbers.length === 0 ? await this.numbersOf(day) : state.numbers;
+    return this.read(day, numbers);
   }
 
   /** The last logged version of a message across its day and the day before. */
@@ -320,8 +357,9 @@ export async function collect({
 }
 
 async function handle(entry, logs, counts) {
-  const state = await logs.load(entry.day);
-  if (state.keys.has(entry.key)) {
+  logs.markStale();
+  // A key once logged stays logged, so a stale read is enough to skip one.
+  if ((await logs.load(entry.day)).keys.has(entry.key)) {
     counts.skippedDuplicate += 1;
     return;
   }
@@ -331,6 +369,11 @@ async function handle(entry, logs, counts) {
       counts.skippedUnchangedEdit += 1;
       return;
     }
+  }
+  // Read again right before posting: a parallel consumer may have logged it.
+  if ((await logs.refresh(entry.day)).keys.has(entry.key)) {
+    counts.skippedDuplicate += 1;
+    return;
   }
   await logs.append(entry);
   counts.written += 1;

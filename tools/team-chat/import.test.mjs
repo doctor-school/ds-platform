@@ -28,6 +28,7 @@ const BARE = 1234567890;
 const SUPERGROUP = `-${10n ** 12n + BigInt(BARE)}`; // -1001234567890
 const D1 = Date.UTC(2025, 0, 5, 10, 0) / 1000;
 const D2 = Date.UTC(2025, 0, 6, 11, 0) / 1000;
+const noSleep = async () => {};
 
 const root = mkdtempSync(join(tmpdir(), "team-chat-import-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -149,11 +150,16 @@ test("writes one comment per day into `log: history`, oldest first, in the heade
       message(5, D2 + 5, ""),
     ]),
   );
+  const waits = [];
   const counts = await importHistory({
     exportPath: file,
     chatId: SUPERGROUP,
     desk,
+    sleep: async (ms) => {
+      waits.push(ms);
+    },
   });
+  assert.deepEqual(waits, [1000], "a pause between two comment posts");
   const log = desk.issue(HISTORY_LOG_TITLE);
   assert.ok(log);
   assert.deepEqual(log.labels, ["log"]);
@@ -187,6 +193,7 @@ test("writes one comment per day into `log: history`, oldest first, in the heade
     days: 2,
     comments: 2,
     skippedAlreadyLogged: 0,
+    skippedAfterCollectionStart: 0,
     skippedService: 1,
     skippedNoContent: 1,
   });
@@ -204,24 +211,80 @@ test("skips messages already logged in the history or a day log; a re-run writes
   });
   desk.seed(dayLogTitle("2025-01-06"), ["log"], [`${header}\nseen by the bot`]);
   const file = writeExport(
-    groupExport([message(1, D1, "old"), message(2, D2, "seen by the bot")]),
+    groupExport([
+      message(1, D1, "old"),
+      message(2, D2, "seen by the bot"),
+      // A supergroup is deduplicated by key, not by date: a message of a
+      // collected day the bot did not log is still imported.
+      message(3, D2 + 60, "missed by the bot"),
+    ]),
   );
   const first = await importHistory({
     exportPath: file,
     chatId: SUPERGROUP,
     desk,
+    sleep: noSleep,
   });
-  assert.equal(first.messages, 1);
+  assert.equal(first.messages, 2);
   assert.equal(first.skippedAlreadyLogged, 1);
+  assert.equal(first.skippedAfterCollectionStart, 0);
   const again = await importHistory({
     exportPath: file,
     chatId: SUPERGROUP,
     desk,
+    sleep: noSleep,
   });
   assert.equal(again.messages, 0);
   assert.equal(again.comments, 0);
-  assert.equal(again.skippedAlreadyLogged, 2);
-  assert.equal(desk.issue(HISTORY_LOG_TITLE).comments.length, 1);
+  assert.equal(again.skippedAlreadyLogged, 3);
+  assert.equal(desk.issue(HISTORY_LOG_TITLE).comments.length, 2);
+});
+
+test("a basic-group export imports only the days before the first collected day log", async () => {
+  const BASIC = "-4242";
+  const D3 = Date.UTC(2025, 0, 7, 12, 0) / 1000;
+  const basicExport = (messages) =>
+    groupExport(messages, { type: "private_group", id: 4242 });
+  const messages = [
+    message(1, D1, "before the bot"),
+    // Ids are per account: id 2 here is not the bot's message 2.
+    message(2, D2, "collection day"),
+    message(3, D3, "later"),
+  ];
+  const desk = new FakeDesk();
+  const botHeader = buildHeader({
+    chatId: BASIC,
+    messageId: 99,
+    date: D2,
+    author: "Test Person",
+    replyTo: null,
+    media: [],
+  });
+  desk.seed(dayLogTitle("2025-01-07"), ["log"]);
+  desk.seed(dayLogTitle("2025-01-06"), ["log"], [`${botHeader}\nbot`]);
+  const counts = await importHistory({
+    exportPath: writeExport(basicExport(messages)),
+    chatId: BASIC,
+    desk,
+    sleep: noSleep,
+  });
+  assert.equal(counts.messages, 1);
+  assert.equal(counts.skippedAfterCollectionStart, 2);
+  assert.equal(counts.skippedAlreadyLogged, 0);
+  const history = desk.issue(HISTORY_LOG_TITLE).comments;
+  assert.equal(history.length, 1);
+  assert.match(history[0].body, /^## 2025-01-05\n\ntg:-4242:1 · /u);
+
+  // With no day log yet, the whole export is history.
+  const fresh = new FakeDesk();
+  const all = await importHistory({
+    exportPath: writeExport(basicExport(messages)),
+    chatId: BASIC,
+    desk: fresh,
+    sleep: noSleep,
+  });
+  assert.equal(all.messages, 3);
+  assert.equal(all.skippedAfterCollectionStart, 0);
 });
 
 test("a day over the comment limit splits at message boundaries", () => {

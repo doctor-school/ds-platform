@@ -17,7 +17,12 @@
 // header names them `media:export:<relative path>` for the lead to open from
 // the local export folder. A message whose key is already logged (in the
 // history or in a day log the collector wrote) is skipped, so a re-run writes
-// nothing twice. Prints counts only.
+// nothing twice. A basic group (`private_group`) numbers its messages per
+// account, so an exported id is not the id the bot saw: from such an export
+// only the days before the earliest collected `log: YYYY-MM-DD` are imported,
+// and later messages count as skipped-after-collection-start. Comments are
+// posted about a second apart (GitHub's secondary rate limit on content
+// creation). Prints counts only.
 //
 // Usage: pnpm team-chat:import --export <folder>/result.json
 // Env:   TEAM_CHAT_ID, DESK_REPO, GH_TOKEN (see README.md).
@@ -29,6 +34,7 @@ import {
   createGitHubDesk,
   isInsideGitWorkTree,
   loadConfig,
+  realSleep,
   runIfMain,
 } from "./clients.mjs";
 import {
@@ -43,6 +49,11 @@ import {
 
 /** GitHub's maximum comment body length. */
 export const COMMENT_LIMIT = 65_536;
+
+/** The pause between two comment posts. */
+export const POST_PACE_MS = 1000;
+
+const DAY_LOG_TITLE = /^log: (\d{4}-\d{2}-\d{2})$/u;
 
 /** Exit 2: the export was refused and nothing was written. */
 export class ImportRefusal extends Error {
@@ -199,11 +210,21 @@ export function packDay(day, blocks) {
   });
 }
 
-async function loggedKeys(desk, days) {
+/** The earliest `log: YYYY-MM-DD` day among the log Issues, or `null`. */
+function collectionStart(issues) {
+  let start = null;
+  for (const { title } of issues) {
+    const day = DAY_LOG_TITLE.exec(title)?.[1];
+    if (day && (start === null || day < start)) start = day;
+  }
+  return start;
+}
+
+async function loggedKeys(desk, issues, days) {
   const titles = new Set([HISTORY_LOG_TITLE, ...[...days].map(dayLogTitle)]);
   const keys = new Set();
   let historyNumber = null;
-  for (const { number, title } of await desk.listIssues(LOG_LABEL)) {
+  for (const { number, title } of issues) {
     if (!titles.has(title)) continue;
     if (
       title === HISTORY_LOG_TITLE &&
@@ -223,6 +244,8 @@ export async function importHistory({
   chatId,
   desk,
   isInsideGitTree = isInsideGitWorkTree,
+  sleep = realSleep,
+  paceMs = POST_PACE_MS,
 }) {
   const data = readExport(exportPath, chatId, isInsideGitTree);
   const counts = {
@@ -230,6 +253,7 @@ export async function importHistory({
     days: 0,
     comments: 0,
     skippedAlreadyLogged: 0,
+    skippedAfterCollectionStart: 0,
     skippedService: 0,
     skippedNoContent: 0,
   };
@@ -259,12 +283,21 @@ export async function importHistory({
   }
   candidates.sort((a, b) => a.date - b.date || a.id - b.id);
 
+  const issues = await desk.listIssues(LOG_LABEL);
+  // A basic group's exported ids are not the bot's: the key cannot match a
+  // collected message, so the collection's first day is the boundary instead.
+  const start = data.type === BASIC_GROUP_TYPE ? collectionStart(issues) : null;
+  const before =
+    start === null ? candidates : candidates.filter((c) => c.day < start);
+  counts.skippedAfterCollectionStart = candidates.length - before.length;
+
   const { keys, historyNumber } = await loggedKeys(
     desk,
-    new Set(candidates.map((c) => c.day)),
+    issues,
+    new Set(before.map((c) => c.day)),
   );
   const byDay = new Map();
-  for (const c of candidates) {
+  for (const c of before) {
     if (keys.has(messageKey({ chatId, messageId: c.id }))) {
       counts.skippedAlreadyLogged += 1;
       continue;
@@ -291,6 +324,7 @@ export async function importHistory({
     });
   }
   for (const body of comments) {
+    if (counts.comments > 0) await sleep(paceMs);
     await desk.createComment(number, body);
     counts.comments += 1;
   }
@@ -299,7 +333,7 @@ export async function importHistory({
 }
 
 export function formatCounts(c) {
-  return `team-chat import: messages=${c.messages} days=${c.days} comments=${c.comments} skipped-already-logged=${c.skippedAlreadyLogged} skipped-service=${c.skippedService} skipped-no-content=${c.skippedNoContent}`;
+  return `team-chat import: messages=${c.messages} days=${c.days} comments=${c.comments} skipped-already-logged=${c.skippedAlreadyLogged} skipped-after-collection-start=${c.skippedAfterCollectionStart} skipped-service=${c.skippedService} skipped-no-content=${c.skippedNoContent}`;
 }
 
 async function main(argv) {

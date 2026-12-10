@@ -18,7 +18,14 @@ import { pathToFileURL } from "node:url";
 
 export const DEFAULT_DESK_REPO = "doctor-school/ds-team-desk";
 
-const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const realSleep = (ms) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * GitHub's guidance for a secondary rate limit answered without `retry-after`:
+ * wait at least a minute before the next request.
+ */
+export const SECONDARY_LIMIT_WAIT_SECONDS = 60;
 
 // --- retry ------------------------------------------------------------------
 
@@ -44,8 +51,9 @@ export class GitHubError extends Error {
 /**
  * A transient failure: no answer (status 0), a `getUpdates` conflict with a
  * parallel consumer (409 — design §2 treats every conflict as retryable), a
- * rate limit (429, or GitHub's secondary limit: 403 with `retry-after`) or a
- * server error.
+ * rate limit (429, or GitHub's secondary limit: a 403 with `retry-after` or
+ * whose message names the secondary rate limit — the GitHub client gives that
+ * one a `retryAfter` of {@link SECONDARY_LIMIT_WAIT_SECONDS}) or a server error.
  */
 export function isRetryable(err) {
   const s = err?.status;
@@ -190,21 +198,32 @@ export function createGitHubDesk({
         () => "",
       );
       const ra = res.headers.get("retry-after");
+      // A secondary rate limit (403, or 429) is a refusal to retry later even
+      // when GitHub sends no `retry-after`.
+      const secondary =
+        (res.status === 403 || res.status === 429) &&
+        /secondary rate limit/iu.test(message);
+      let retryAfter = ra == null ? null : Number(ra);
+      if (retryAfter == null && secondary)
+        retryAfter = SECONDARY_LIMIT_WAIT_SECONDS;
       throw new GitHubError(
         method,
         path.split("?")[0],
         res.status,
         message,
-        ra == null ? null : Number(ra),
+        retryAfter,
       );
     }
     return res.status === 204 ? null : res.json();
   }
 
-  const get = (path) => withRetry(() => request("GET", path), { sleep });
+  // A rate-limit wait may run to GitHub's minute; other waits stay short.
+  const capMs = SECONDARY_LIMIT_WAIT_SECONDS * 1000;
+  const get = (path) => withRetry(() => request("GET", path), { sleep, capMs });
   const post = (path, body) =>
     withRetry(() => request("POST", path, body), {
       sleep,
+      capMs,
       retryable: (err) =>
         err.status === 429 || (err.status === 403 && err.retryAfter != null),
     });

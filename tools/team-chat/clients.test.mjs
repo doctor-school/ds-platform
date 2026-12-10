@@ -182,6 +182,53 @@ test("github desk creates a missing label, keeps an existing one", async () => {
   ]);
 });
 
+test("github desk retries a comment POST refused by the secondary rate limit", async () => {
+  let posts = 0;
+  const waits = [];
+  const desk = createGitHubDesk({
+    repo: "o/r",
+    token: "t",
+    sleep: async (ms) => {
+      waits.push(ms);
+    },
+    fetchImpl: async () => {
+      posts += 1;
+      if (posts === 1)
+        return jsonResponse(403, {
+          message: "You have exceeded a secondary rate limit.",
+        });
+      if (posts === 2)
+        return jsonResponse(
+          403,
+          { message: "You have exceeded a secondary rate limit." },
+          { "retry-after": "5" },
+        );
+      return jsonResponse(201, { id: 77 });
+    },
+  });
+  assert.equal(await desk.createComment(1, "x"), 77);
+  assert.equal(posts, 3);
+  assert.deepEqual(waits, [60_000, 5_000]);
+});
+
+test("github desk does not retry a plain 403", async () => {
+  let posts = 0;
+  const desk = createGitHubDesk({
+    repo: "o/r",
+    token: "t",
+    sleep: noSleep,
+    fetchImpl: async () => {
+      posts += 1;
+      return jsonResponse(403, { message: "Resource not accessible" });
+    },
+  });
+  await assert.rejects(
+    desk.createComment(1, "x"),
+    (err) => err instanceof GitHubError && err.status === 403,
+  );
+  assert.equal(posts, 1);
+});
+
 test("github desk does not repeat a comment POST after a server error", async () => {
   let posts = 0;
   const desk = createGitHubDesk({

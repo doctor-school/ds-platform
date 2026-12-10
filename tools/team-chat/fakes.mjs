@@ -78,6 +78,27 @@ export class FakeDesk {
     /** Make the n-th (1-based) `createComment` of this fake throw. */
     this.failCommentAt = 0;
     this.commentCount = 0;
+    /** One-shot hooks: `{ method, nth, fn }` runs `fn` before the n-th call. */
+    this.hooks = [];
+  }
+
+  /**
+   * Runs `fn` (once) just before the `nth` (1-based, counted from now) call of
+   * `method` is answered — a second consumer interleaved at that point.
+   */
+  before(method, nth, fn) {
+    const seen = this.calls.filter((c) => c.method === method).length;
+    this.hooks.push({ method, at: seen + nth, fn });
+  }
+
+  async hook(method) {
+    const count = this.calls.filter((c) => c.method === method).length;
+    const i = this.hooks.findIndex(
+      (h) => h.method === method && h.at === count,
+    );
+    if (i === -1) return;
+    const [{ fn }] = this.hooks.splice(i, 1);
+    await fn();
   }
 
   /** Seeds an Issue with existing comment bodies; returns its number. */
@@ -104,6 +125,7 @@ export class FakeDesk {
 
   async listIssues(label) {
     this.calls.push({ method: "listIssues", label });
+    await this.hook("listIssues");
     return this.issues
       .filter((i) => i.labels.includes(label))
       .map(({ number, title }) => ({ number, title }));
@@ -111,6 +133,7 @@ export class FakeDesk {
 
   async createIssue({ title, body, labels }) {
     this.calls.push({ method: "createIssue", title });
+    await this.hook("createIssue");
     const number = this.seed(title, labels ?? []);
     this.issues.at(-1).body = body;
     return number;
@@ -118,6 +141,7 @@ export class FakeDesk {
 
   async listComments(number) {
     this.calls.push({ method: "listComments", number });
+    await this.hook("listComments");
     return this.issues
       .find((i) => i.number === number)
       .comments.map((c) => ({ ...c }));
@@ -125,6 +149,7 @@ export class FakeDesk {
 
   async createComment(number, body) {
     this.calls.push({ method: "createComment", number });
+    await this.hook("createComment");
     this.commentCount += 1;
     if (this.commentCount === this.failCommentAt) {
       const err = new Error("github POST comments: 502 Bad Gateway");

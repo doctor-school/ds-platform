@@ -156,6 +156,52 @@ test("a key already in the day log is skipped (a racing consumer wrote it)", asy
   assert.equal(desk.issue(dayLogTitle("2026-12-10")).comments.length, 2);
 });
 
+test("two consumers interleaved on one unconfirmed batch log each message once", async () => {
+  const desk = new FakeDesk();
+  desk.seed(dayLogTitle("2026-12-10"), ["log"]);
+  const batch = () => [
+    msg(100, 30, DAY2, "one"),
+    msg(101, 31, DAY2, "two"),
+    msg(102, 32, DAY2, "three"),
+  ];
+  // The cron run (A) and a live pull (B) both received the same batch.
+  const cron = new FakeTelegram();
+  const live = new FakeTelegram();
+  cron.push(...batch());
+  live.push(...batch());
+  let liveCounts;
+  // A wrote "one"; B runs whole just before A re-reads the log for "two".
+  desk.before("listComments", 2, async () => {
+    liveCounts = await run(live, desk);
+  });
+  const cronCounts = await run(cron, desk);
+  const keys = desk
+    .issue(dayLogTitle("2026-12-10"))
+    .comments.map((c) => c.body.split(" · ")[0]);
+  assert.deepEqual(keys, [`tg:${CHAT}:30`, `tg:${CHAT}:31`, `tg:${CHAT}:32`]);
+  assert.equal(cronCounts.written, 1);
+  assert.equal(cronCounts.skippedDuplicate, 2);
+  assert.equal(liveCounts.written, 2);
+  assert.equal(liveCounts.skippedDuplicate, 1);
+});
+
+test("a consumer that starts after another finished writes nothing again", async () => {
+  const desk = new FakeDesk();
+  const cron = new FakeTelegram();
+  const live = new FakeTelegram();
+  cron.push(msg(110, 40, DAY2, "only"));
+  live.push(msg(110, 40, DAY2, "only"));
+  // B creates the day log and writes before A first lists the logs.
+  desk.before("listIssues", 1, async () => {
+    await run(live, desk);
+  });
+  const counts = await run(cron, desk);
+  assert.equal(counts.written, 0);
+  assert.equal(counts.skippedDuplicate, 1);
+  assert.equal(desk.issues.length, 1);
+  assert.equal(desk.issue(dayLogTitle("2026-12-10")).comments.length, 1);
+});
+
 test("messages of two UTC days go to two day logs", async () => {
   const { telegram, desk } = setup();
   telegram.push(msg(50, 9, DAY1, "day one"), msg(51, 10, DAY2, "day two"));

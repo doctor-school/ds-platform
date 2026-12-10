@@ -48,13 +48,28 @@ test("whoami lists the bot and each chat seen, without confirming any update", a
         chat: { id: -1003, type: "group", title: "Basic group" },
       },
     },
+    {
+      update_id: 5,
+      message: {
+        message_id: 2,
+        date: 0,
+        chat: {
+          id: 4004,
+          type: "private",
+          username: "synthetic_member",
+          first_name: "Synthetic",
+        },
+        text: "y",
+      },
+    },
   );
   const result = await whoami({ telegram });
   assert.equal(result.bot.username, "synthetic_test_bot");
   assert.deepEqual(result.chats, [
-    { id: -1001, type: "supergroup", title: "Synthetic group" },
-    { id: -1002, type: "channel", title: "Synthetic channel" },
-    { id: -1003, type: "group", title: "Basic group" },
+    { id: -1001, type: "supergroup" },
+    { id: -1002, type: "channel" },
+    { id: -1003, type: "group" },
+    { id: 4004, type: "private" },
   ]);
   const call = telegram.calls.find((c) => c.method === "getUpdates");
   assert.equal(
@@ -63,11 +78,27 @@ test("whoami lists the bot and each chat seen, without confirming any update", a
     "no offset: nothing is confirmed",
   );
   assert.equal(call.params.timeout, 0);
-  assert.equal(telegram.pending.length, 4);
+  assert.equal(telegram.pending.length, 5);
   const text = formatWhoami(result);
-  assert.match(text, /^bot 7000000001 @synthetic_test_bot$/mu);
-  assert.match(text, /^chat -1001 supergroup Synthetic group$/mu);
-  assert.ok(!text.includes('"x"'), "no message text is printed");
+  assert.equal(
+    text,
+    [
+      "bot 7000000001 @synthetic_test_bot",
+      "chat -1001 supergroup",
+      "chat -1002 channel",
+      "chat -1003 group",
+      "chat 4004 private",
+    ].join("\n"),
+  );
+  for (const leak of [
+    "Synthetic group",
+    "Synthetic channel",
+    "Basic group",
+    "synthetic_member",
+    "Synthetic",
+  ]) {
+    assert.ok(!text.includes(leak), `no chat title or username: ${leak}`);
+  }
 });
 
 test("file downloads one attachment into the given folder", async () => {

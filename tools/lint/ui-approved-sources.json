@@ -236,6 +236,8 @@
         "apps/admin/components/lifecycle-impact-dialog.tsx",
         "apps/admin/components/project-form.tsx",
         "apps/admin/components/project-lifecycle-actions.tsx",
+        "apps/admin/components/project-order-list.tsx",
+        "apps/admin/components/project-organisation-dialog.tsx",
         "apps/admin/components/project-output-kind-form.tsx",
         "apps/admin/components/project-partners-panel.tsx",
         "apps/admin/components/project-results-panel.tsx",
@@ -248,12 +250,15 @@
         "project-results",
         "project-list-flags",
         "project-lifecycle",
-        "output-kinds"
+        "output-kinds",
+        "project-organisations",
+        "project-order"
       ],
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/1578#issuecomment-5435209906",
         "https://github.com/doctor-school/ds-platform/issues/3503#issuecomment-6521347774",
-        "https://github.com/doctor-school/ds-platform/issues/4656#issuecomment-7576062194"
+        "https://github.com/doctor-school/ds-platform/issues/4656#issuecomment-7576062194",
+        "https://github.com/doctor-school/ds-platform/issues/3504#issuecomment-7587218313"
       ]
     },
     "feature-032-organisation-registry-v1": {

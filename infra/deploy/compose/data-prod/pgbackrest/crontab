@@ -10,13 +10,15 @@
 # offsite backup still running at 06:00 never blocks the repo1 incremental.
 # lock-extend.py (#4281) extends the Object Lock of what each offsite repo that is on
 # still needs, daily at 05:47 — after the 04:30 offsite backup has written its
-# objects. Its `lock-extend: repo=N …` summary lines go to the container log (PID 1's
-# stdout, which Alloy ships to Loki) as well as its file: they are the job's
-# freshness and health signal (#3671).
-# Output → /var/log/pgbackrest (the backup jobs' cron.log, the pusher's offsite-push.log).
-30 2 * * * /usr/local/bin/backup.sh full >> /var/log/pgbackrest/cron.log 2>&1
-0 0,6,12,18 * * * /usr/local/bin/backup.sh incr >> /var/log/pgbackrest/cron.log 2>&1
-30 4 * * 0 /usr/local/bin/backup.sh full offsite >> /var/log/pgbackrest/cron.log 2>&1
-30 4 * * 1-6 /usr/local/bin/backup.sh incr offsite >> /var/log/pgbackrest/cron.log 2>&1
-* * * * * /usr/local/bin/wal-offsite-push.sh >> /var/log/pgbackrest/offsite-push.log 2>&1
-47 5 * * * /usr/local/bin/lock-extend.py 2>&1 | tee -a /var/log/pgbackrest/lock-extend.log >/proc/1/fd/1
+# objects. Its `lock-extend: repo=N …` summary lines are the job's freshness and health
+# signal (#3671).
+# Output → the container log, never a file (#4646): cron-log.sh sends each job's stdout
+# and stderr to PID 1's, which Alloy ships to Loki, every line prefixed with the job
+# name (pgbackrest-backup / offsite-push / lock-extend) — the Loki queries are in
+# prod-incident-response.md §4 «Loki». The pusher prints only when it pushed or failed.
+30 2 * * * /usr/local/bin/cron-log.sh pgbackrest-backup /usr/local/bin/backup.sh full
+0 0,6,12,18 * * * /usr/local/bin/cron-log.sh pgbackrest-backup /usr/local/bin/backup.sh incr
+30 4 * * 0 /usr/local/bin/cron-log.sh pgbackrest-backup /usr/local/bin/backup.sh full offsite
+30 4 * * 1-6 /usr/local/bin/cron-log.sh pgbackrest-backup /usr/local/bin/backup.sh incr offsite
+* * * * * /usr/local/bin/cron-log.sh offsite-push /usr/local/bin/wal-offsite-push.sh
+47 5 * * * /usr/local/bin/cron-log.sh lock-extend /usr/local/bin/lock-extend.py

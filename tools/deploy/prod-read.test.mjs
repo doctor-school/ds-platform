@@ -267,8 +267,6 @@ describe("4144: host-state — the operator reads both boxes' host state", () =>
         { repo: 2, host: "s3.ap-southeast-2.idrivee2.com", state: "tcp-refused", http: null },
         { repo: 3, host: "s3.onidel.test", state: "reachable", http: 403 },
       ],
-      cronJobs: { cronLog: "2026-11-17T23:30:04Z", offsitePushLog: "2026-11-18T00:00:02Z", lockExtendLog: "absent" },
-      lockExtend: { modified: "absent", lines: [] },
     }),
   };
   it("prints each box's fields, one line per probe", () => {
@@ -291,40 +289,10 @@ describe("4144: host-state — the operator reads both boxes' host state", () =>
       "pgbackrest: pgBackRest 2.60.0",
       "offsite repo2 s3.ap-southeast-2.idrivee2.com: tcp-refused http=-",
       "offsite repo3 s3.onidel.test: reachable http=403",
-      "cron job backup (cron.log): log last written 2026-11-17T23:30:04Z",
-      "cron job offsite WAL push (offsite-push.log): log last written 2026-11-18T00:00:02Z",
-      "cron job lock-extend (lock-extend.log): absent — the job never wrote its log",
-      "lock-extend: no summary line (log absent)",
     ]);
-  });
-  it("4568: prints lock-extend's summary lines, a not-a-file log and the probe's error; rejects an unlisted field", () => {
-    const withLogs = (cronJobs, lockExtend) => hostStateLines({ ...answer, data: { ...answer.data, cronJobs, lockExtend } });
-    const line = "lock-extend: repo=3 mode=COMPLIANCE dry_run=0 success=1 versions=9 extended=2 failed=0 young_delete_markers=0 young_overwrites=0 min_remaining_days=25.00";
-    assert.deepEqual(
-      withLogs(
-        { cronLog: "not-a-file", offsitePushLog: "2026-11-18T00:00:02Z", lockExtendLog: "2026-11-18T02:47:09Z" },
-        { modified: "2026-11-18T02:47:09Z", lines: [line] },
-      ).slice(-5),
-      [
-        "cron job backup (cron.log): not-a-file — not read",
-        "cron job offsite WAL push (offsite-push.log): log last written 2026-11-18T00:00:02Z",
-        "cron job lock-extend (lock-extend.log): log last written 2026-11-18T02:47:09Z",
-        "lock-extend: last 1 summary lines (log modified 2026-11-18T02:47:09Z)",
-        `lock-extend:   ${line}`,
-      ],
-    );
-    const err = { error: "pgbackrest log volume not found" };
-    assert.deepEqual(withLogs(err, err).slice(-2), [
-      "cron jobs: error — pgbackrest log volume not found",
-      "lock-extend: error — pgbackrest log volume not found",
-    ]);
-    assert.throws(() => withLogs({ ...answer.data.cronJobs, env: "x" }, answer.data.lockExtend), /unlisted or missing field/);
-    assert.throws(() => withLogs(answer.data.cronJobs, { ...answer.data.lockExtend, raw: "x" }), /unlisted or missing field/);
-    assert.throws(() => withLogs(answer.data.cronJobs, { modified: "absent", lines: "x" }), /unlisted or missing field/);
   });
   it("4280: prints a failed offsite probe and no endpoint by their fixed lines; rejects an unlisted repo field", () => {
-    const withOffsite = (offsite) =>
-      hostStateLines({ ...answer, data: { ...answer.data, offsite } }).filter((l) => l.startsWith("offsite"));
+    const withOffsite = (offsite) => hostStateLines({ ...answer, data: { ...answer.data, offsite } });
     assert.equal(withOffsite({ error: "probe failed" }).at(-1), "offsite: error — probe failed");
     assert.equal(withOffsite([]).at(-1), "offsite: no repo endpoint set");
     assert.throws(

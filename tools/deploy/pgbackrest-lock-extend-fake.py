@@ -14,7 +14,7 @@ version is {"Key", "VersionId", "mode", "until_days", "head_error", "put_error"}
 arguments each factory call got, secrets included, for the test to compare, plus
 "stdout": what had reached the script's stdout at that call when it is a file (#4568).
 scenario "broken_stdout": true runs main() with fd 1 and fd 2 on a pipe whose reader is
-gone — cron's `2>&1 | tee` once tee has died (#4568).
+gone — cron-log.sh's pipe once its reader has died (#4568).
 """
 import datetime as dt
 import importlib.util

@@ -282,7 +282,7 @@ describe("3670/4298: offsite pgBackRest repos follow their data.env names and st
       expect(compose.services[svc].volumes).toContain("pgbackrest_log:/var/log/pgbackrest");
     }
     expect(readFileSync(join(DATA_PROD, "pgbackrest", "crontab"), "utf8")).toMatch(
-      /^\* \* \* \* \* \/usr\/local\/bin\/wal-offsite-push\.sh /m,
+      /^\* \* \* \* \* \/usr\/local\/bin\/cron-log\.sh offsite-push \/usr\/local\/bin\/wal-offsite-push\.sh$/m,
     );
   });
 

@@ -18,7 +18,6 @@ import {
   readFileSync,
   rmSync,
   statSync,
-  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -235,7 +234,7 @@ test("4250: the box checks the report attempt key with the workflow's own patter
   assert.equal(line, `REPORT_ATTEMPT_RE='${REPORT_ATTEMPT_RE.source}'`);
 });
 
-test("4144, 4568: both boxes run one host-state probe, which reads three fixed files, the sidecar's three fixed logs and no secret, env or config", () => {
+test("4144: both boxes run one host-state probe, which reads three fixed files and no secret, env or config", () => {
   const probe = (file) => {
     const m = readFileSync(file, "utf8").match(/^read -r -d '' HOST_STATE_PY <<'PY' \|\| true\n([\s\S]*?)\nPY$/m);
     assert.ok(m, `${file} defines HOST_STATE_PY`);
@@ -244,27 +243,9 @@ test("4144, 4568: both boxes run one host-state probe, which reads three fixed f
   const src = probe(ENTRYPOINT);
   assert.equal(probe(READ_ENTRYPOINT), src, "ds-read-entrypoint and ds-deploy-entrypoint carry the same probe");
   // one open(), on one of FILES only
-  assert.equal(src.match(/(?<!os\.)\bopen\(/g)?.length, 1);
+  assert.equal(src.match(/\bopen\(/g)?.length, 1);
   assert.match(src, /^FILES = \{"uptime": "\/proc\/uptime", "resolv": "\/etc\/resolv\.conf", "hosts": "\/etc\/hosts"\}$/m);
   assert.match(src, /with open\(root \+ FILES\[name\]/);
-  // #4568: os.open() on the log volume's directory and on CRON_LOGS' names in it only,
-  // never following a link the sidecar could plant; a name is opened O_PATH (no device's
-  // open runs) and only a regular file is reopened for reading, through its own fd
-  const osOpens = src.split("\n").filter((l) => /\bos\.open\(/.test(l));
-  assert.equal(osOpens.length, 3);
-  for (const want of [
-    /os\.open\(path, os\.O_RDONLY \| os\.O_DIRECTORY \| os\.O_NOFOLLOW\)/,
-    /os\.open\(name, os\.O_PATH \| os\.O_NOFOLLOW, dir_fd=dfd\)/,
-    /os\.open\(f"\/proc\/self\/fd\/\{pfd\}", os\.O_RDONLY \| os\.O_NONBLOCK\)/,
-  ])
-    assert.equal(osOpens.filter((l) => want.test(l)).length, 1, String(want));
-  const logFn = src.slice(src.indexOf("def log_file("), src.indexOf("def pgbackrest_logs("));
-  assert.ok(logFn.indexOf("S_ISREG") < logFn.indexOf("/proc/self/fd/"), "the type is checked before the read open");
-  assert.match(src, /^CRON_LOGS = \{"cronLog": "cron\.log", "offsitePushLog": "offsite-push\.log", "lockExtendLog": "lock-extend\.log"\}$/m);
-  // the join holds a lock-extend line to the probe's own pattern
-  const line = (file, name) => readFileSync(file, "utf8").split("\n").find((l) => l.startsWith(`${name} = `));
-  assert.ok(line(ENTRYPOINT, "LOCK_EXTEND_LINE"));
-  assert.equal(line(READ_ENTRYPOINT, "LOCK_EXTEND_JOIN_LINE")?.replace("LOCK_EXTEND_JOIN_LINE", "LOCK_EXTEND_LINE"), line(ENTRYPOINT, "LOCK_EXTEND_LINE"));
   for (const banned of [/environ/, /getenv/, /\/etc\/ds-platform/, /\.env\b/, /sys\.stdin/, /shell=True/, /pathlib/, /\bglob\b/])
     assert.doesNotMatch(src, banned);
 });
@@ -3772,7 +3753,6 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
   // through the hop under `dataRoot()`. The stubs tell the boxes apart by the basename
   // of DS_ENTRYPOINT_ROOT (`root` / `data-root`).
   const PG_VOLUME = () => join(dataRoot(), "var/lib/docker/volumes/ds-data-prod_pgdata/_data");
-  const LOG_VOLUME = () => join(dataRoot(), "var/lib/docker/volumes/ds-data-prod_pgbackrest_log/_data");
   const hostBox = ({
     names = { root: "ds-api-prod-host", "data-root": "ds-data-prod-host" },
     hosts = { root: true, "data-root": true },
@@ -3802,12 +3782,9 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     stub("hostname", ['[[ $# -eq 0 ]] || exit 2', 'cat "$STUB_DIR/hostname.$box"']);
     stub("getent", ['[[ $1 == hosts && $# -eq 2 ]] || exit 2', 'grep -qxF -- "$2" "$STUB_DIR/resolves.$box" || exit 2', 'echo "10.0.0.1 $2"']);
     stub("resolvectl", ['[[ $* == dns ]] || exit 2', '[[ -f $STUB_DIR/resolvectl.$box ]] || exit 1', 'cat "$STUB_DIR/resolvectl.$box"']);
-    // #4568: the pgbackrest sidecar's log volume, empty until a test writes its logs.
-    mkdirSync(LOG_VOLUME(), { recursive: true });
     stub("docker", [
       `[[ $box == data-root ]] || exit 9`,
       'case " $* " in',
-      `  *" volume inspect "*" ds-data-prod_pgbackrest_log "*) [[ -d "${LOG_VOLUME()}" ]] || exit 1; echo "${LOG_VOLUME()}" ;;`,
       `  *" volume inspect "*) echo "${PG_VOLUME()}" ;;`,
       `  *" psql "*) ${archiver === null ? "exit 1" : `echo '${archiver}'`} ;;`,
       '  *" pgbackrest version "*) echo "pgBackRest 2.60.0" ;;',
@@ -3903,111 +3880,6 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.match(log("docker"), /^compose exec -T postgres pgbackrest version$/m);
     assert.deepEqual(data.offsite, [], "no offsite endpoint set: no probe");
     assert.equal(log("curl"), "");
-    // #4568: the pgbackrest cron jobs' logs, none written yet: absent, never an error.
-    assert.deepEqual(data.cronJobs, { cronLog: "absent", offsitePushLog: "absent", lockExtendLog: "absent" });
-    assert.deepEqual(data.lockExtend, { modified: "absent", lines: [] });
-    assert.ok(!("cronJobs" in api) && !("lockExtend" in api), "the api box has no pgbackrest sidecar");
-  });
-
-  // --- 4568: the pgbackrest cron jobs' last runs and lock-extend.py's summary lines -----
-  const SUMMARY = (n, success) =>
-    `lock-extend: repo=${n} mode=${n === 2 ? "GOVERNANCE" : "COMPLIANCE"} dry_run=0 success=${success} ` +
-    `versions=1200 extended=40 failed=${1 - success} young_delete_markers=0 young_overwrites=0 min_remaining_days=25.01`;
-  const logFile = (name, body, when) => {
-    writeFileSync(join(LOG_VOLUME(), name), body);
-    if (when) utimesSync(join(LOG_VOLUME(), name), when, when);
-  };
-
-  it("4568: host-state answers each pgbackrest cron job's last run and lock-extend.py's last summary lines only", () => {
-    hostBox();
-    const at = (iso) => new Date(iso);
-    logFile("cron.log", "P00   INFO: backup command end: completed successfully\n", at("2026-12-08T01:30:05Z"));
-    logFile("offsite-push.log", "wal-offsite-push: repo3 pushed 2\n", at("2026-12-08T09:01:00Z"));
-    const old = Array.from({ length: 4 }, () => [SUMMARY(2, 1), SUMMARY(3, 1)]).flat();
-    logFile(
-      "lock-extend.log",
-      [
-        ...old,
-        "repo2: PROBLEM — backup/ds/x: HEAD failed (AccessDenied)",
-        "PGBACKREST_REPO2_S3_KEY_SECRET=planted-4568",
-        `${SUMMARY(2, 1)} PGBACKREST_REPO2_S3_KEY=planted-4568`,
-        "lock-extend: repo=3 planted-4568",
-        `lock-extend: ${"x".repeat(5000)}`,
-        "lock-extend: cannot read the env file (PermissionError)",
-        "lock-extend: repo=2 off (data.env lacks one of its four names)",
-        SUMMARY(2, 0),
-        SUMMARY(3, 1),
-        "",
-      ].join("\n"),
-      at("2026-12-08T02:51:30Z"),
-    );
-    const r = readRun("host-state");
-    assert.equal(r.status, 0, r.stderr);
-    const answer = decrypt(r.stdout);
-    closed(answer);
-    assert.deepEqual(answer.data.cronJobs, {
-      cronLog: "2026-12-08T01:30:05Z",
-      offsitePushLog: "2026-12-08T09:01:00Z",
-      lockExtendLog: "2026-12-08T02:51:30Z",
-    });
-    assert.deepEqual(answer.data.lockExtend, {
-      modified: "2026-12-08T02:51:30Z",
-      // the last six summary lines; a problem line, an env line, a line with a tail never
-      lines: [
-        SUMMARY(2, 1),
-        SUMMARY(3, 1),
-        "lock-extend: cannot read the env file (PermissionError)",
-        "lock-extend: repo=2 off (data.env lacks one of its four names)",
-        SUMMARY(2, 0),
-        SUMMARY(3, 1),
-      ],
-    });
-    assert.doesNotMatch(JSON.stringify(answer), /planted-4568|PROBLEM|xxxx/);
-    assert.match(log("docker"), /^volume inspect --format \{\{\.Mountpoint\}\} ds-data-prod_pgbackrest_log$/m);
-    assert.deepEqual(hostStateLines(answer).filter((l) => /^(cron job|lock-extend)/.test(l)), [
-      "cron job backup (cron.log): log last written 2026-12-08T01:30:05Z",
-      "cron job offsite WAL push (offsite-push.log): log last written 2026-12-08T09:01:00Z",
-      "cron job lock-extend (lock-extend.log): log last written 2026-12-08T02:51:30Z",
-      "lock-extend: last 6 summary lines (log modified 2026-12-08T02:51:30Z)",
-      `lock-extend:   ${SUMMARY(2, 1)}`,
-      `lock-extend:   ${SUMMARY(3, 1)}`,
-      "lock-extend:   lock-extend: cannot read the env file (PermissionError)",
-      "lock-extend:   lock-extend: repo=2 off (data.env lacks one of its four names)",
-      `lock-extend:   ${SUMMARY(2, 0)}`,
-      `lock-extend:   ${SUMMARY(3, 1)}`,
-    ]);
-  });
-
-  it("4568: host-state reads only a log file in the volume — a symlink out of it is never followed", () => {
-    hostBox();
-    writeFileSync(join(dir, "outside.log"), `${SUMMARY(2, 1)}\n`);
-    symlinkSync(join(dir, "outside.log"), join(LOG_VOLUME(), "lock-extend.log"));
-    mkdirSync(join(LOG_VOLUME(), "cron.log"));
-    const answer = decrypt(readRun("host-state").stdout);
-    closed(answer);
-    assert.deepEqual(answer.data.cronJobs, { cronLog: "not-a-file", offsitePushLog: "absent", lockExtendLog: "not-a-file" });
-    assert.deepEqual(answer.data.lockExtend, { modified: "not-a-file", lines: [] });
-  });
-
-  it("4568: host-state never opens a non-regular node in the volume for reading — a FIFO is not-a-file", () => {
-    hostBox();
-    const r = spawnSync("mkfifo", [join(LOG_VOLUME(), "offsite-push.log")]);
-    assert.equal(r.status, 0, String(r.stderr));
-    logFile("lock-extend.log", `${SUMMARY(2, 1)}\n`, new Date("2026-12-08T02:51:30Z"));
-    const answer = decrypt(readRun("host-state").stdout);
-    closed(answer);
-    assert.deepEqual(answer.data.cronJobs, { cronLog: "absent", offsitePushLog: "not-a-file", lockExtendLog: "2026-12-08T02:51:30Z" });
-    assert.deepEqual(answer.data.lockExtend, { modified: "2026-12-08T02:51:30Z", lines: [SUMMARY(2, 1)] });
-  });
-
-  it("4568: host-state answers a missing pgbackrest log volume by its fixed error for both sections", () => {
-    hostBox();
-    rmSync(LOG_VOLUME(), { recursive: true });
-    const answer = decrypt(readRun("host-state").stdout);
-    closed(answer);
-    assert.deepEqual(answer.data.cronJobs, { error: "pgbackrest log volume not found" });
-    assert.deepEqual(answer.data.lockExtend, { error: "pgbackrest log volume not found" });
-    assert.ok(hostStateLines(answer).includes("cron jobs: error — pgbackrest log volume not found"));
   });
 
   // --- 4280: each offsite repo's reachability from ds-data-prod ------------------------
@@ -4420,11 +4292,6 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       { ...good, offsite: [{ repo: 2, host: null, state: "reachable", http: 200 }] },
       { ...good, offsite: [{ repo: 2, host: null, state: "tunnel-down", http: null }] },
       { ...good, offsite: [{ repo: 2, host: "DS_SECRET.example.test", state: "endpoint-unparsed", http: null }] },
-      // #4568: a lock-extend line is a summary line, six at most; a job's run is a time.
-      { ...good, lockExtend: { modified: "absent", lines: ["lock-extend: repo=2 DS_SECRET=x"] } },
-      { ...good, lockExtend: { modified: "absent", lines: Array(7).fill("lock-extend: repo=2 off (data.env lacks one of its four names)") } },
-      { ...good, cronJobs: { ...good.cronJobs, cronLog: "DS_SECRET=x" } },
-      { ...good, cronJobs: { ...good.cronJobs, env: "absent", DS_SECRET: "absent" } },
     ]) {
       writeFileSync(join(dir, "bad.json"), JSON.stringify(bad));
       writeFileSync(join(stubs, "ssh"), `#!/usr/bin/env bash\ncat "${join(dir, "bad.json")}"\n`);

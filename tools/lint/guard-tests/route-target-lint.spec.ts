@@ -44,7 +44,7 @@ describe("route-target-lint", () => {
 
 /**
  * #1874 — `apps/doctor` nav targets were unchecked: `APPS` named only
- * portal/admin/academy-demo, so the #673 dead-link class was blocked on the
+ * portal, admin and the since-retired Academy review app, so the #673 dead-link class was blocked on the
  * academy and invisible on doctor.school (DEBT 2026-09-05, #1722 slice 3).
  */
 describe("route-target: apps/doctor is in scope (#1874)", () => {

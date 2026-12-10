@@ -31,9 +31,10 @@ import { resolve } from "node:path";
  * sign-in host (`apps/login`, ADR-0015 §4) each need a dev server, so a session
  * claims FOUR ports.
  *
- * `doctor` is +4, not the contiguous +2: `@ds/showcase` and `@ds/academy-demo`
- * hold fixed dev ports 3002 and 3003, so a contiguous triple would collide with
- * them in the single-session default set. +4 keeps the default set (3000, 3001,
+ * `doctor` is +4, not the contiguous +2: `@ds/showcase` holds the fixed dev port
+ * 3002 and 3003 stays reserved (unused; renumbering would move every running
+ * session's stand), so a contiguous triple would collide with them in the
+ * single-session default set. +4 keeps the default set (3000, 3001,
  * 3004) collision-free while every later set stays visually one block. `login`
  * takes the next free offset, +5 (default 3005 — the dev sign-in host origin the
  * IdP provisioning registers as IDP_SIGN_IN_BASE_URI).

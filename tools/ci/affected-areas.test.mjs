@@ -68,10 +68,6 @@ const WORKSPACE = workspaceFromManifests(
       name: "@ds/showcase",
       dependencies: { "@ds/design-system": "workspace:*" },
     },
-    "apps/academy-demo/package.json": {
-      name: "@ds/academy-demo",
-      devDependencies: { "@ds/design-system": "workspace:*" },
-    },
     "apps/mobile/package.json": { name: "@ds/mobile", dependencies: {} },
     "packages/auth-flow/package.json": {
       name: "@ds/auth-flow",
@@ -135,12 +131,8 @@ test("EARS-3: dependents are transitive and follow every dependency field", () =
     "playwright-axe-portal",
     "standalone-boot",
   ]);
-  // design-system reaches academy-demo through a devDependency.
-  assert.ok(
-    pr(["packages/design-system/src/button.tsx"]).jobs[
-      "playwright-academy-demo"
-    ],
-  );
+  // e2e reaches login through a devDependency.
+  assert.ok(pr(["packages/e2e/src/world.ts"]).jobs["playwright-axe-login"]);
 });
 
 test("EARS-4: docs-class and agent-tooling paths affect no heavy job", () => {

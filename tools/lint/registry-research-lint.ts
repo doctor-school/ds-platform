@@ -17,7 +17,7 @@
  * machine-checked requirement so the gate cannot be silently skipped.
  *
  * What it checks: if the PR diff touches any user-facing UI path
- * (apps/portal/**, apps/promo/**, apps/admin/**, apps/academy-demo/**,
+ * (apps/portal/**, apps/promo/**, apps/admin/**,
  * apps/doctor/**, apps/login/**, packages/design-system/**, and a shared package's
  * `src/ui/**`),
  * — the single source of that classification is `lib/ui-surface.ts`

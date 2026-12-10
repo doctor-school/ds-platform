@@ -8,7 +8,6 @@ import {
 
 describe("rendered UI source classification", () => {
   it.each([
-    "apps/academy-demo/src/app/page.tsx",
     "apps/admin/app/page.tsx",
     "apps/cms/src/components/custom.tsx",
     "apps/docs/app/page.tsx",
@@ -63,7 +62,7 @@ describe("rendered UI source classification", () => {
     "apps/doctor/components/__tests__/header.tsx",
     "apps/mobile/e2e/home.ts",
     "apps/cms/next.config.ts",
-    "apps/academy-demo/vitest.setup.ts",
+    "apps/portal/vitest.setup.ts",
     "packages/design-system/src/styles/allowed-tokens.json",
     "packages/design-system/src/primitives/button.test.ts",
     "packages/design-system/src/generated.d.ts",

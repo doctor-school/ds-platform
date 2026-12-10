@@ -17,7 +17,7 @@
  * `noopener` (reverse-tabnabbing / referrer-leak protection for a link that
  * opens a new browsing context).
  *
- * Scope surfaces: `apps/portal`, `apps/admin`, `apps/academy-demo`,
+ * Scope surfaces: `apps/portal`, `apps/admin`,
  * `packages/design-system/src` (the DS primitives the showcase inherits).
  * Tests / stories are excluded.
  *
@@ -78,7 +78,6 @@ const TAG = "[external-anchor]";
 const GLOBS = [
   "apps/portal/**/*.{ts,tsx}",
   "apps/admin/**/*.{ts,tsx}",
-  "apps/academy-demo/**/*.{ts,tsx}",
   "packages/design-system/src/**/*.{ts,tsx}",
 ];
 const IGNORE = [

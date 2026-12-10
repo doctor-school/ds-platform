@@ -1,8 +1,8 @@
 ---
 title: "INTERIM stub stories — вне продуктового скоупа"
-description: "Шесть историй временной статической заглушки главной Академии, живущей на / с релиза release-2026.08.16-2. Они описывают только заглушку и не являются продуктовым контрактом фичи 013 — этот контракт лежит в 013-product-ru.md (US-1…US-12)."
+description: "Шесть историй временной статической заглушки главной Академии, которая отдавалась на / с релиза release-2026.08.16-2, пока её не заменила главная Академии 029. Они описывают только заглушку и не являются продуктовым контрактом фичи 013 — этот контракт лежит в 013-product-ru.md (US-1…US-12)."
 slug: 013-academy-home-interim-stub-stories-ru
-status: Shipped
+status: Superseded
 surface: user-facing
 lang: ru
 ---
@@ -10,28 +10,26 @@ lang: ru
 > **RU (это)** · **EN:** [013-interim-stub-stories.md](./013-interim-stub-stories.md)
 
 > **ВРЕМЕННАЯ СТАТИЧЕСКАЯ ЗАГЛУШКА — НЕ продуктовый контракт фичи 013.**
-> Истории ниже описывают временную статическую главную, живущую на `/` с релиза
-> release-2026.08.16-2 (задачи
+> Истории ниже описывают временную статическую главную, которая отдавалась на
+> `/` с релиза release-2026.08.16-2 (задачи
 > [#1311](https://github.com/doctor-school/ds-platform/issues/1311) /
-> [#1312](https://github.com/doctor-school/ds-platform/issues/1312)). Канонический
+> [#1312](https://github.com/doctor-school/ds-platform/issues/1312)), пока её не
+> заменила на `/` главная Академии 029
+> ([#4243](https://github.com/doctor-school/ds-platform/issues/4243), PR
+> [#4321](https://github.com/doctor-school/ds-platform/pull/4321)); заглушка и её
+> dev-only двойник для ревью демонтированы в рамках
+> [#1323](https://github.com/doctor-school/ds-platform/issues/1323). Канонический
 > PRD фичи 013 — [`013-product-ru.md`](./013-product-ru.md), US-1…US-12: другой,
-> непересекающийся набор историй. Этот файл существует только для того, чтобы
-> INTERIM-триплет сохранял валидную трассировку `realizes:`, не указывая на
-> истории PRD, которые он не реализует. Замещается
-> [#1324](https://github.com/doctor-school/ds-platform/issues/1324); заглушка и
-> этот файл демонтируются задачей
-> [#1323](https://github.com/doctor-school/ds-platform/issues/1323).
+> непересекающийся набор историй.
 >
-> **Статус на 2026-08-17:** текст INTERIM-триплета **замещён** триплетом полной
-> главной в рамках
+> Текст INTERIM-триплета замещён триплетом полной главной в рамках
 > [#1324](https://github.com/doctor-school/ds-platform/issues/1324), поэтому
 > `013-requirements-en.md` / `-ru.md`, `013-design.md` и `013-scenarios.feature`
-> теперь описывают полную главную Академии. EARS-текст самой заглушки остаётся
-> доступен в истории git (spec-PR
-> [#1315](https://github.com/doctor-school/ds-platform/pull/1315), PR доставки
-> [#1318](https://github.com/doctor-school/ds-platform/pull/1318)) — заглушка
-> продолжает работать в продакшене, пока её не демонтирует #1323, и эти истории
-> остаются её продуктовой записью.
+> описывают полную главную Академии. EARS-текст самой заглушки лежит в истории
+> git (spec-PR [#1315](https://github.com/doctor-school/ds-platform/pull/1315),
+> PR доставки [#1318](https://github.com/doctor-school/ds-platform/pull/1318));
+> эти истории — продуктовая запись заглушки и не описывают работающую
+> поверхность.
 
 ## Истории заглушки
 

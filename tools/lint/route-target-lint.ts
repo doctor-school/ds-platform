@@ -7,12 +7,12 @@
  * matching `app/webinars/[slug]/room/page.tsx` route existed — a dead link that
  * typecheck/lint could not see (an href string is just a string). This guard
  * makes that class of defect fire at CI time: every internal nav target in
- * `apps/portal`, `apps/admin`, `apps/doctor`, and the dev-only `apps/academy-demo`
+ * `apps/portal`, `apps/admin` and `apps/doctor`
  * must resolve
  * to a real app-router route.
  *
  * ── What it scans ─────────────────────────────────────────────────────────────
- * For each app (`apps/portal`, `apps/admin`, `apps/academy-demo`, `apps/doctor`) it
+ * For each app (`apps/portal`, `apps/admin`, `apps/doctor`) it
  * collects internal navigation
  * targets from `*.ts`/`*.tsx` source (tests/stories excluded):
  *   - `<Link href="…">` / `href={"…"}` / `href={`…`}` (string OR template literal)
@@ -75,7 +75,6 @@ const TAG = "[route-target]";
 const APPS = [
   "apps/portal",
   "apps/admin",
-  "apps/academy-demo",
   "apps/doctor",
 ];
 

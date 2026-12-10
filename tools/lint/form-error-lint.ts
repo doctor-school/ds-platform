@@ -18,7 +18,7 @@
  * (#334).
  *
  * What it checks — in DS-consuming app UI source
- * (`apps/{portal,promo,admin,academy-demo}/{app,components,src}/**`, real .tsx
+ * (`apps/{portal,promo,admin}/{app,components,src}/**`, real .tsx
  * screens; tests / e2e / stories excluded): a hand-typed
  * form-error block, identified by the literal duplication signal — an opening JSX
  * tag that carries BOTH `role="alert"` AND a destructive text token
@@ -58,7 +58,7 @@ const REPO_ROOT = process.env.LINT_FIXTURE_ROOT
 const TAG = "[form-error]";
 
 // App-level UI source — the product apps that consume `@ds/design-system`
-// (portal / promo / admin / academy-demo), matching the `interaction-states` /
+// (portal / promo / admin), matching the `interaction-states` /
 // registry-research surface scope. `apps/docs` (Fumadocs), `apps/cms` (Payload)
 // and `apps/mobile` (React Native — no DOM `role="alert"`)
 // theme off their own host framework and do not consume the DS form primitives,
@@ -73,7 +73,6 @@ const APP_GLOBS = [
   "apps/admin/app/**/*.tsx",
   "apps/admin/components/**/*.tsx",
   "apps/admin/src/**/*.tsx",
-  "apps/academy-demo/app/**/*.tsx",
   // #1722 D11 — the room's display-name prompt is a `FormError` form and now
   // lives in the shared unit.
   "packages/room/src/**/*.tsx",

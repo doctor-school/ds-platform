@@ -342,7 +342,6 @@ export default [
       "**/*.spec.{ts,tsx}",
       "**/__tests__/**",
       "**/e2e/**",
-      "apps/academy-demo/app/academy-home-view.tsx",
       "apps/admin/app/events/[[]id[]]/page.tsx",
       "apps/admin/app/mfa/challenge/page.tsx",
       "apps/admin/app/mfa/enroll/page.tsx",

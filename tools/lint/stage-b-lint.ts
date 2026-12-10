@@ -130,7 +130,6 @@ function extractClosedIssues(body: string): number[] {
 const CI_E2E_CHECKS = [
   "api-e2e",
   "playwright-axe",
-  "playwright-academy-demo",
   "playwright-axe-portal",
   "playwright-axe-doctor",
   "playwright-axe-login",

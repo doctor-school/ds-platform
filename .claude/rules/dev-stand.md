@@ -45,7 +45,7 @@ Driven by `pnpm dev:*` (env-driven launcher `tools/dev/run.mjs`): reads `.env.lo
 
 ## Parallel sessions — ports + branch databases
 
-The `api :3000` / `portal :3001` / `doctor :3004` triple (ADR-0015 gave the platform two storefronts, so a session now claims three ports; `doctor` is +4 because 3002/3003 are the fixed `showcase`/`academy-demo` dev ports) is the single-session default only. Sessions run concurrently (AGENTS.md §6); ports and the dev database are shared resources:
+The `api :3000` / `portal :3001` / `doctor :3004` triple (ADR-0015 gave the platform two storefronts, so a session now claims three ports; `doctor` is +4 because 3002 is the fixed `showcase` dev port and 3003 stays reserved, unused) is the single-session default only. Sessions run concurrently (AGENTS.md §6); ports and the dev database are shared resources:
 
 - **Probe, don't reuse.** Run `pnpm dev:ports` — binds-and-releases to find the first free set (3000/3001/3004, then 3100/3101/3104, …) and prints the `API_PORT`/`PORTAL_PORT`/`DOCTOR_PORT` lines. Never bind the default blindly.
 - **Never kill a listener you did not start.** A foreign `localhost` server is likely another session's Stage-B live-review URL, which MUST stay up until the owner's verdict (AGENTS.md §6) — killing it is forbidden. (Overrides the single-session "KILL stale listeners first" step, which applies only to your own stale listeners on your own pair.)

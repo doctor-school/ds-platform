@@ -373,3 +373,93 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
     assert.equal(slotSuite.outputs.tally, "${{ steps.summary.outputs.tally }}");
   });
 });
+
+describe("stage.yml — the AUTO_DEPLOY trigger (#4651)", () => {
+  const job = stage.jobs["auto-deploy"];
+  const step = (id) => job.steps.find((s) => s.id === id);
+  const runs = (j) => (j.steps ?? []).map((s) => s.run ?? "").join("\n");
+
+  it("the suite job hands on the stage-suite state it wrote, after writing it", () => {
+    const suite = stage.jobs.suite;
+    assert.equal(
+      suite.outputs["stage-suite"],
+      "${{ steps.verdict.outputs.state }}",
+    );
+    const verdict = suite.steps.find((s) => s.id === "verdict");
+    assert.equal(verdict.name, "Commit status — the suite verdict");
+    const write = verdict.run.indexOf(
+      'gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA"',
+    );
+    const output = verdict.run.indexOf(
+      'echo "state=$state" >> "$GITHUB_OUTPUT"',
+    );
+    assert.ok(
+      write >= 0 && output > write,
+      "the output follows the status write",
+    );
+  });
+
+  it("runs on the main path only, after stage-suite success, only while AUTO_DEPLOY is on", () => {
+    assert.deepEqual(job.needs, ["converge", "suite"]);
+    assert.equal(
+      job.if,
+      "always() && github.event_name == 'workflow_run' && vars.AUTO_DEPLOY == 'on' && needs.converge.result == 'success' && needs.suite.outputs.stage-suite == 'success'",
+    );
+    assert.equal(environmentOf(job), undefined);
+  });
+
+  it("holds the minimal permissions: dispatch and read; the only stage job that may dispatch", () => {
+    assert.deepEqual(job.permissions, {
+      actions: "write",
+      contents: "read",
+      deployments: "read",
+      statuses: "read",
+      "pull-requests": "read",
+    });
+    for (const [name, other] of Object.entries(stage.jobs)) {
+      if (name === "auto-deploy") continue;
+      assert.notEqual(other.permissions?.actions, "write", name);
+      assert.equal(runs(other).includes("gh workflow run"), false, name);
+    }
+    const secrets = JSON.stringify(job).match(/secrets\.[A-Z_]+/g);
+    assert.deepEqual([...new Set(secrets)], ["secrets.MATTERMOST_WEBHOOK_URL"]);
+  });
+
+  it("decides, then dispatches a release of the candidate with the policy quote", () => {
+    assert.match(
+      step("decide").run,
+      /^node tools\/deploy\/auto-deploy\.mjs decide --sha "\$SHA"\s*$/,
+    );
+    const dispatch = step("dispatch");
+    assert.equal(dispatch.if, "steps.decide.outputs.action == 'dispatch'");
+    assert.deepEqual(dispatch.env, {
+      GH_TOKEN: "${{ github.token }}",
+      GH_REPO: "${{ github.repository }}",
+      TARGET: "${{ steps.decide.outputs.sha }}",
+      POLICY_QUOTE: "${{ steps.decide.outputs.quote }}",
+    });
+    assert.match(
+      dispatch.run,
+      /gh workflow run deploy-prod\.yml --ref main \\\n\s+-f mode=release -f sha="\$TARGET" -f owner_quote="\$POLICY_QUOTE"/,
+    );
+  });
+
+  it("posts one notice on a hold or a failed dispatch, and never retries", () => {
+    const notice = step("notice");
+    assert.equal(
+      notice.if,
+      "always() && (steps.decide.outputs.action == 'hold' || steps.dispatch.outcome == 'failure')",
+    );
+    assert.match(
+      notice.run,
+      /node tools\/deploy\/auto-deploy\.mjs notice --sha "\$SHA"/,
+    );
+    assert.equal(runs(job).match(/gh workflow run/g).length, 1);
+  });
+
+  it("every value reaches the steps through env:, never ${{ }} inside run:", () => {
+    for (const s of job.steps) {
+      assert.equal((s.run ?? "").includes("${{"), false, s.name);
+    }
+  });
+});

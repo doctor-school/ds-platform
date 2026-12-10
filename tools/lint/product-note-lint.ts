@@ -21,6 +21,10 @@
  *   - internal-only (chore / refactor / docs / tooling / deps)    → PASS always
  *     (`none` is the sanctioned value there)
  *
+ * Before that, on every PR: the `## Public note (RU)` section (#4679) is absent
+ * (= `none`), `none`, or the three-part shape with every named shot in the PR —
+ * else FAIL (`checkPublicNote`).
+ *
  * `none` is allowed only on an internal-only PR — a `feature`/`bug` PR must carry
  * the note a reader would actually notice (mirrors the session report's
  * «Для пользователя» paragraph — skill `report-task-outcome`).
@@ -42,6 +46,10 @@
 // `product-note:` single-line marker, HTML-comment + service-line stripping and the
 // real-note test are the SAME functions the merge post and the release digest use.
 import { extractNote, noteIsReal } from "../ci/post-product-note.mjs";
+// The public-note structural check (#4679, design 2026-12-10 §5.1) lives in this
+// guard rather than a sibling: it reads the same PR body through the same seam,
+// so it needs no new CI step, guard-policy row or preflight entry.
+import { parsePublicNote, shotPath } from "../ci/public-note.mjs";
 import { ghViewJson } from "./lib/gh";
 
 const TAG = "[product-note]";
@@ -59,6 +67,9 @@ interface GhPR {
   number: number;
   body: string;
   labels?: GhLabel[];
+}
+interface GhPRFiles {
+  files?: { path: string; changeType?: string }[];
 }
 
 function fail(msg: string): never {
@@ -85,6 +96,45 @@ function isUserFacing(labels: GhLabel[]): boolean {
   );
 }
 
+/**
+ * `## Public note (RU)` (§5.1): absent passes as `none` (PRs opened before the
+ * template carried the section); present, it is `none` or the three-part shape,
+ * and every named shot is added or modified by this PR under
+ * `.github/ui-evidence/<PR>/` — that directory is written only by its own PR,
+ * so the PR's file list at its head is where the shot exists.
+ */
+async function checkPublicNote(pr: GhPR): Promise<void> {
+  const parsed = parsePublicNote(pr.body ?? "");
+  if (parsed.kind === "absent" || parsed.kind === "none") {
+    info(
+      `PR #${pr.number}: Public note ${parsed.kind === "none" ? "`none`" : "absent (= none)"}`,
+    );
+    return;
+  }
+  if (parsed.kind === "invalid")
+    fail(`PR #${pr.number}: \`## Public note (RU)\` — ${parsed.reason}`);
+  const res = await ghViewJson<GhPRFiles>("pr", pr.number, "files");
+  if (!res.ok)
+    fail(
+      `could not list PR #${pr.number} files for the public-note shots: ${res.error}`,
+    );
+  const present = new Set(
+    (res.data.files ?? [])
+      .filter((f) => f.changeType !== "DELETED")
+      .map((f) => f.path),
+  );
+  const missing = parsed.shots
+    .map((name: string) => shotPath(pr.number, name))
+    .filter((path: string) => !present.has(path));
+  if (missing.length)
+    fail(
+      `PR #${pr.number}: \`## Public note (RU)\` names shot(s) missing at the head: ${missing.join(", ")}`,
+    );
+  info(
+    `PR #${pr.number}: Public note OK (Сайт: ${parsed.site}; shots ${parsed.shots.join(", ")})`,
+  );
+}
+
 async function main(): Promise<void> {
   if (process.env.GITHUB_EVENT_NAME !== "pull_request") {
     info(
@@ -101,6 +151,8 @@ async function main(): Promise<void> {
   const res = await ghViewJson<GhPR>("pr", prNumber, "number,body,labels");
   if (!res.ok) fail(`could not fetch PR #${prNumber} metadata: ${res.error}`);
   const pr = res.data;
+
+  await checkPublicNote(pr);
 
   const labels = pr.labels ?? [];
   const note = extractNote(pr.body ?? "");

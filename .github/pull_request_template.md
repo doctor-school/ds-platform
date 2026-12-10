@@ -21,6 +21,24 @@ go under `## Delivery evidence` — the `product-note-boundary` guard fails them
 
 none
 
+## Public note (RU)
+
+<!--
+What the site's users read in the public release channel. Keep `none` unless the
+users of a site will see the change. Otherwise exactly three parts:
+
+Сайт: Академия | doctor.school | оба
+1–3 short sentences to the user, «вы»: what changed for you and where to find it.
+public-shot: public-<slug>-after.png [public-<slug>-before.png]
+
+The named shots live in `.github/ui-evidence/<PR>/` (the `product-note` guard checks
+the shape and the shots). A real note merges only with a head-pinned Mode (a) review
+carrying `public-note: PASS sha256:<hex>` (`pnpm public-note:digest <PR>`), whatever
+the tier; editing the note or a shot after that review needs a new line.
+-->
+
+none
+
 ## Linked
 
 - Closes #<issue-number> (or "Relates #N" if partial; a Ship PR without an owner Issue: "Refs #<epic>")

@@ -68,6 +68,11 @@
  */
 import { normalizeReviewBody } from "./review-body.mjs";
 import {
+  computePublicNoteDigest,
+  publicNotePassDigests,
+  readFileAtRef,
+} from "../ci/public-note.mjs";
+import {
   classifyReleaseFiles,
   isVersionPackagesPr,
 } from "./release-review-exemption.mjs";
@@ -485,6 +490,31 @@ export function modeAVerdictWord(rawBody) {
  * @returns {{state: "no-verdict"|"request-changes"|"stale-approve"|"fresh-approve", verdict: string|null, commitId: string|null, submittedAt: string|null}}
  */
 export function classifyModeAVerdict(reviews, headSha) {
+  const latest = latestModeAReview(reviews);
+  if (!latest) {
+    return {
+      state: "no-verdict",
+      verdict: null,
+      commitId: null,
+      submittedAt: null,
+    };
+  }
+  const entry = {
+    verdict: latest.verdict,
+    commitId: latest.commitId,
+    submittedAt: latest.submittedAt,
+  };
+  if (entry.verdict === "REQUEST_CHANGES")
+    return { state: "request-changes", ...entry };
+  if (entry.commitId !== headSha) return { state: "stale-approve", ...entry };
+  return { state: "fresh-approve", ...entry };
+}
+
+/**
+ * The latest Mode-a review (selection rule of `classifyModeAVerdict`), with its
+ * normalised body, or null when no review has the Mode-a artifact shape.
+ */
+export function latestModeAReview(reviews) {
   const modeA = (Array.isArray(reviews) ? reviews : []).flatMap((r) => {
     const body = normalizeReviewBody(r?.body);
     const m = modeAVerdictWord(r?.body);
@@ -500,27 +530,84 @@ export function classifyModeAVerdict(reviews, headSha) {
             : m,
         commitId: r?.commit_id ?? null,
         submittedAt: r?.submitted_at ?? null,
+        body,
       },
     ];
   });
-  if (modeA.length === 0) {
-    return {
-      state: "no-verdict",
-      verdict: null,
-      commitId: null,
-      submittedAt: null,
-    };
-  }
+  if (modeA.length === 0) return null;
   // Latest Mode-a review wins; `>=` lets a later array position break ties.
   let latest = modeA[0];
   for (const cur of modeA.slice(1)) {
     if (runTimeMs(cur.submittedAt) >= runTimeMs(latest.submittedAt))
       latest = cur;
   }
-  if (latest.verdict === "REQUEST_CHANGES")
-    return { state: "request-changes", ...latest };
-  if (latest.commitId !== headSha) return { state: "stale-approve", ...latest };
-  return { state: "fresh-approve", ...latest };
+  return latest;
+}
+
+/**
+ * The public-note rule (#4679, design 2026-12-10 §5.2). `note` is
+ * `computePublicNoteDigest` over the PR body as it stands now and the shots at
+ * the head. A `none` / absent note adds nothing. A real note needs the latest
+ * Mode-a review to be an APPROVE pinned to the head (or to a head the verdict
+ * path accepted as a pure rebase, `acceptedCommitIds`) whose last
+ * `public-note: PASS sha256:<hex>` line equals the recomputed digest — on every
+ * path, a verified ship/show tier and `--mode-a-exempt` included, because the
+ * note goes public on release whatever the tier.
+ *
+ * @returns {{ok: boolean, required: boolean, reason?: string}}
+ */
+export function classifyPublicNoteGate(
+  note,
+  reviews,
+  headSha,
+  acceptedCommitIds = [],
+) {
+  if (note.kind === "absent" || note.kind === "none")
+    return { ok: true, required: false };
+  if (note.kind !== "note")
+    return {
+      ok: false,
+      required: true,
+      reason: `the \`## Public note (RU)\` section is not publishable: ${note.reason}`,
+    };
+  const need = `a pre-merge, head-pinned Mode (a) APPROVE carrying \`public-note: PASS sha256:${note.digest}\` (\`pnpm public-note:digest <N>\`) is required for a real public note, whatever its tier`;
+  const latest = latestModeAReview(reviews);
+  if (!latest)
+    return {
+      ok: false,
+      required: true,
+      reason: `no Mode (a) review — ${need}`,
+    };
+  if (latest.verdict !== "APPROVE")
+    return {
+      ok: false,
+      required: true,
+      reason: `the latest Mode (a) verdict is ${latest.verdict} — ${need}`,
+    };
+  if (
+    latest.commitId !== headSha &&
+    !acceptedCommitIds.includes(latest.commitId)
+  )
+    return {
+      ok: false,
+      required: true,
+      reason: `the latest Mode (a) review is pinned to ${(latest.commitId ?? "<unknown>").slice(0, 12)}, not the head ${headSha.slice(0, 12)} — ${need}`,
+    };
+  const lines = publicNotePassDigests(latest.body);
+  if (lines.length === 0)
+    return {
+      ok: false,
+      required: true,
+      reason: `the latest Mode (a) review carries no \`public-note: PASS sha256:<hex>\` line — ${need}`,
+    };
+  const reviewed = lines[lines.length - 1];
+  if (reviewed !== note.digest)
+    return {
+      ok: false,
+      required: true,
+      reason: `public-note digest mismatch — reviewed ${reviewed.slice(0, 12)}, now ${note.digest.slice(0, 12)}: the note text or a shot changed after the review; ${need}`,
+    };
+  return { ok: true, required: true };
 }
 
 /** One `git range-diff` row: `<n>:  <sha> <=|!|<|>> <n>:  <sha> <subject>`.
@@ -1150,6 +1237,8 @@ async function main() {
   }
 
   function assertCurrentReview() {
+    let reviews = null;
+    const rebaseAccepted = [];
     const redispatch = `Dispatch (or re-dispatch) request-mode-a-review against the CURRENT head, or — ONLY for a sanctioned no-Mode-a class (AGENTS.md §3.8: pure docs / test-only / generated-regen; the Version Packages bot PR) — re-run with --mode-a-exempt "<reason>". Do NOT merge.`;
     if (modeAExempt.exempt) {
       const filesRes = gh([
@@ -1180,10 +1269,9 @@ async function main() {
         `${TAG} MODE-A EXEMPT — verdict gate SKIPPED for PR #${prNumber}: ${modeAExempt.reason} ` +
           `(sanctioned classes only — AGENTS.md §3.8; this line is the audit record).\n`,
       );
-    } else if (changeTierMergeOnGreen()) {
-      return;
-    } else {
-      const verdict = classifyModeAVerdict(fetchReviews(prNumber), sha);
+    } else if (!changeTierMergeOnGreen()) {
+      reviews = fetchReviews(prNumber);
+      const verdict = classifyModeAVerdict(reviews, sha);
       if (verdict.state === "no-verdict") {
         die(
           `RED — PR #${prNumber} head ${sha.slice(0, 12)}: no Mode (a) review verdict found ` +
@@ -1205,6 +1293,7 @@ async function main() {
         // accept the pinned APPROVE when `git range-diff` proves that.
         const equiv = checkRebaseEquivalence(verdict.commitId ?? "", sha);
         if (equiv.accepted) {
+          rebaseAccepted.push(verdict.commitId);
           process.stdout.write(
             `${TAG} APPROVE at ${(verdict.commitId ?? "").slice(0, 12)} accepted for ${sha.slice(0, 12)}: ` +
               `pure rebase, ${equiv.equal}/${equiv.total} commits = (git range-diff origin/main; #1865).\n`,
@@ -1223,6 +1312,39 @@ async function main() {
           `${TAG} Mode-a verdict OK — PR #${prNumber}: APPROVE pinned at head ${sha.slice(0, 12)} (submitted ${verdict.submittedAt ?? "<unknown>"}).\n`,
         );
     }
+    assertPublicNote(reviews, rebaseAccepted);
+  }
+
+  // #4679 (design 2026-12-10 §5.2): runs after EVERY path above — exempt,
+  // verified ship/show and the verdict path — on the body as it stands now and
+  // the shots at the pinned head; `none` / absent adds no requirement.
+  function assertPublicNote(knownReviews, rebaseAccepted) {
+    const bodyRes = gh(["pr", "view", String(prNumber), "--json", "body"]);
+    if (bodyRes.status !== 0)
+      die(
+        `RED — PR #${prNumber}: cannot read the PR body for the public-note check: ${(bodyRes.stderr ?? "").trim()}. Do NOT merge.`,
+        1,
+      );
+    const note = computePublicNoteDigest({
+      body: JSON.parse(bodyRes.stdout).body ?? "",
+      prNumber,
+      readShot: (path) => readFileAtRef(path, sha),
+    });
+    if (note.kind === "absent" || note.kind === "none") return;
+    const res = classifyPublicNoteGate(
+      note,
+      knownReviews ?? fetchReviews(prNumber),
+      sha,
+      rebaseAccepted,
+    );
+    if (!res.ok)
+      die(
+        `RED — PR #${prNumber} head ${sha.slice(0, 12)}: ${res.reason}. Do NOT merge.`,
+        1,
+      );
+    process.stdout.write(
+      `${TAG} Public note OK — PR #${prNumber}: public-note: PASS sha256:${note.digest.slice(0, 12)}… matches the note and shots at head ${sha.slice(0, 12)}.\n`,
+    );
   }
   assertCurrentReview();
 

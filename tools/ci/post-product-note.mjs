@@ -27,6 +27,8 @@
 // `product-note` lint, the `product-note-boundary` lint, this per-merge post and
 // the PROD release digest (tools/deploy/release-notes.mjs) all import
 // `sectionBody` / `extractNote` / `noteIsReal` from here — no local copies.
+// The public-note helper (tools/ci/public-note.mjs, #4679) reuses the same
+// section boundary and comment stripping, so both notes cut a body identically.
 
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -37,7 +39,7 @@ const HEADING_RE = /^#{1,6}\s*product\s+note\b[^\n]*$/im;
 // spaced variants `- - -` / `* * *` / `_ _ _`), or end of body. Anchored on a
 // line boundary (leading `\n`, `$` under the `m` flag) so a `---` divider after a
 // top-of-body note no longer lets the English PR summary bleed in (Issue #659).
-const SECTION_STOP_RE =
+export const SECTION_STOP_RE =
   /\n(?:#{1,6}\s|[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$)/m;
 // A MACHINE-MARKER line (Issue #2489) — the structural end of the note. PR
 // bodies carry heading-less evidence lines (`registry-research: …`,
@@ -52,7 +54,7 @@ const SECTION_STOP_RE =
 export const MACHINE_MARKER_LINE_RE =
   /^[ \t>*-]*[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+)?:(?:[ \t]|$)/;
 const MARKER_RE = /^[ \t>*-]*product[- ]note\s*:\s*(.*)$/im;
-const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
+export const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 const NONE_RE = /^none[.!]?$/i;
 const PLACEHOLDER_RE = /^(n\/?a|tbd|todo|xxx|\.\.\.|<.*>|_+|-+)$/i;
 

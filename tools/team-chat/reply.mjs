@@ -7,7 +7,7 @@
 // the text. Prints counts and ids only.
 //
 // Usage: pnpm team-chat:reply --request <N> --to <message_id> --text-file <f>
-//          [--photo <png> …] [--dry-run]
+//          [--photo <png|jpg> …] [--dry-run]
 // The text file and any photo must lie outside a git working tree (the
 // session scratchpad): the reply is chat content and this repository is public.
 // Env:   TEAM_BOT_TOKEN, TEAM_CHAT_ID, GH_TOKEN (see README.md).
@@ -29,7 +29,9 @@ import {
   assertAllowedChat,
   describePlan,
   planSend,
+  recordSent,
   sendPlan,
+  sentPhotoCount,
 } from "./telegram-send.mjs";
 
 /** Bot API: a photo sent by upload is at most 10 MB. */
@@ -159,13 +161,11 @@ export async function reply({
     chatId: config.chatId,
     messageIds,
     replyTo: to,
-    photos: photos.length,
+    photos: sentPhotoCount(plan, messageIds.length),
     date: now(),
     text,
   });
-  // The desk client retries a refused POST itself; a repeat after a server
-  // error could record the reply twice.
-  await desk.createComment(request, body);
+  await recordSent(desk, request, body, messageIds);
   if (failure) throw failure;
   return { plan: describePlan(plan), messageIds };
 }

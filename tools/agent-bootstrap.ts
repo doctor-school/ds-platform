@@ -90,7 +90,7 @@ import {
 } from "./gh/lib/roadmap-taxonomy.mjs";
 import { unreviewedShowPrs } from "./gh/merge-gate.mjs";
 import { loadTrackQueues, renderTracksSection } from "./track-queues";
-import { DEFAULT_DESK_REPO } from "./team-chat/clients.mjs";
+import { teamChatDeskRepo } from "./team-chat/clients.mjs";
 import { LOG_LABEL } from "./team-chat/desk-records.mjs";
 import {
   probeStageSlots,
@@ -883,7 +883,7 @@ export function renderTeamChatSection(counts: TeamChatCounts | null): string[] {
 }
 
 async function probeTeamChat(): Promise<TeamChatCounts | null> {
-  const repo = (process.env.DESK_REPO ?? "").trim() || DEFAULT_DESK_REPO;
+  const repo = teamChatDeskRepo();
   const [owner, name] = repo.split("/");
   if (!owner || !name) return null;
   try {

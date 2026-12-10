@@ -247,8 +247,13 @@ class DayLogs {
     return best;
   }
 
+  /**
+   * Writes the entry into the day's oldest log; returns false when, after
+   * creating the day's log, a parallel consumer's log turned out to hold the
+   * key already.
+   */
   async append(entry) {
-    const state = await this.load(entry.day);
+    let state = await this.load(entry.day);
     if (state.numbers.length === 0) {
       await this.desk.ensureLabel(LOG_LABEL);
       const number = await this.desk.createIssue({
@@ -256,7 +261,15 @@ class DayLogs {
         body: `Team chat message log, UTC day ${entry.day}. One comment per message or edit (header: design §4.2).`,
         labels: [LOG_LABEL],
       });
-      state.numbers.push(number);
+      // Two consumers creating the day's log at once each made one: list the
+      // day's logs again (the new one included, even before the list shows
+      // it) and read them, so both write into the oldest and see each other.
+      this.byTitle = null;
+      const numbers = [
+        ...new Set([...(await this.numbersOf(entry.day)), number]),
+      ].sort((a, b) => a - b);
+      state = await this.read(entry.day, numbers);
+      if (state.keys.has(entry.key)) return false;
     }
     await this.desk.createComment(state.numbers[0], entry.body);
     remember(
@@ -267,6 +280,7 @@ class DayLogs {
       entry.text,
       entry.media,
     );
+    return true;
   }
 }
 
@@ -375,8 +389,8 @@ async function handle(entry, logs, counts) {
     counts.skippedDuplicate += 1;
     return;
   }
-  await logs.append(entry);
-  counts.written += 1;
+  if (await logs.append(entry)) counts.written += 1;
+  else counts.skippedDuplicate += 1;
 }
 
 async function main(argv) {

@@ -148,28 +148,28 @@ The owner's answer moves the request to `accepted` (a ds-platform Issue in its t
 
 ### 4.6 Replies and reactions
 
-- `pnpm team-chat:reply --request <N> --to <message_id> --text-file <f> [--photo <png> …]` sends one of `sendMessage`, `sendPhoto` or `sendMediaGroup` with `reply_parameters` to the message, using HTML parse mode with escaping. It then records on the request one sent record: the header `sent:<reply|done> · chat:<chat_id> · ids:<message_id,…> · reply-to:<message_id|—> · photos:<n> · <ISO time>`, then the text. A send that fails part-way still records the messages that reached the chat. The request, the text file (outside any git working tree) and the photos are checked before anything is sent.
-- `pnpm team-chat:react --to <message_id> --emoji <e>` calls `setMessageReaction`.
+- `pnpm team-chat:reply --request <N> --to <message_id> --text-file <f> [--photo <png|jpg> …]` sends one of `sendMessage`, `sendPhoto` or `sendMediaGroup` with `reply_parameters` to the message, using HTML parse mode with escaping. It then records on the request one sent record: the header `sent:<reply|done> · chat:<chat_id> · ids:<message_id,…> · reply-to:<message_id|—> · photos:<n> · <ISO time>`, then the text. A send that fails part-way still records the messages that reached the chat, and `photos:<n>` counts the photos that did. A record that fails after the send names the sent ids, so the lead records them by hand instead of sending again. The request, the text file (outside any git working tree) and the photos are checked before anything is sent.
+- `pnpm team-chat:react --to <message_id> --emoji <👀|👌>` calls `setMessageReaction`. Only the two marks of §4.1 are allowed: a non-premium bot keeps one reaction per message, so any other mark would replace the triage mark.
 - The bot never posts outside `TEAM_CHAT_ID` and `PUBLIC_CHANNEL_ID`; both scripts refuse any other chat id.
 - One module, `tools/team-chat/telegram-send.mjs`, plans and sends for the reply, the done reply (§4.7) and the public post (§5.4): the chat allowlist, the message limits and the photo rules of §5.4 have one definition.
 
 ### 4.7 Done reply once live
 
-A request reaches `awaiting-release` when its ds-platform Issue's PR merges and the lead has written `## Done reply` on it: the reply text, plus screenshot paths under `.github/ui-evidence/<PR>/` at the PR's merge SHA. A merge reaches only the DEV stand; done means live in production.
+A request reaches `awaiting-release` when its ds-platform Issue's PR merges and the lead has written `## Done reply` on it: the reply text, plus screenshot paths under `.github/ui-evidence/<PR>/` at the PR's merge SHA, each on a line of its own. A merge reaches only the DEV stand; done means live in production.
 
 The done-reply step runs in the desk job after collection, and is stateless. On every run it reads the production SHA from the newest `production` Deployment whose latest status is `success`:
 
 - A rollback or redeploy record (`deploy-prod.yml` modes `rollback` / `redeploy`, or the break-glass `--rollback`) counts as soon as it succeeds. It ships no new code and must immediately stop replies for what it rolled off.
 - A release record counts only after its bake:
-  - through `deploy-prod.yml`, once the run's `bake` job concluded `success`. A red bake triggers the auto-rollback, which records a newer Deployment;
-  - for a break-glass `pnpm deploy:prod`, which has no bake job, once the record is 30 minutes old with no newer Deployment.
+  - through `deploy-prod.yml` (a record written by `github-actions[bot]`), once the run's `bake` job concluded `success`. The run is the newest one titled `Deploy prod release <sha>` (the workflow's `run-name`) started before the record; a run from before the bake job existed counts as baked. A red bake triggers the auto-rollback, which records a newer Deployment;
+  - for a break-glass `pnpm deploy:prod` (a record written by a person), which has no bake job, once the record is 30 minutes old with no other Deployment written within those 30 minutes.
 - Until the newest release record passes, the step uses the newest record before it that does.
 
 Then, for **every** open `awaiting-release` request:
 
-- It resolves the request's ds-platform PR and that PR's squash commit.
+- It resolves the request's ds-platform Issue (`ds-platform: #N`), the merged PRs that close it, and their squash commits; the request waits until every one of them is live.
 - The change is live when that commit is an ancestor of the production SHA, or when a patch-equivalent commit is. The second case covers a `--ref` hotfix, using the same patch-id rule as `tools/deploy/release-notes.mjs` (`git cherry`), with the logic reused, not copied.
-- If it is live, the step sends the done reply in the original thread, sets 👌 and closes the request.
+- If it is live, the step sends the done reply in the original thread, records `sent:done` on the request, sets 👌 and closes the request. The original thread is the message the request's first `sent:reply` answered, else the first team-chat message key quoted in the request body. A request that already carries a `sent:done` record (a run stopped between send and close) is only marked and closed, never sent again.
 
 A rollback moves the production SHA back, so a rolled-off change stays unanswered until it ships again. Because every open request is checked on every run, several releases inside one hour lose nothing, and a `## Done reply` written after the release went out is sent on the next run.
 

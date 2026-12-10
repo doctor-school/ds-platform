@@ -202,6 +202,46 @@ test("a consumer that starts after another finished writes nothing again", async
   assert.equal(desk.issue(dayLogTitle("2026-12-10")).comments.length, 1);
 });
 
+test("two consumers creating the same day log at once both write into the oldest", async () => {
+  const desk = new FakeDesk();
+  const cron = new FakeTelegram();
+  const live = new FakeTelegram();
+  cron.push(msg(120, 50, DAY2, "from cron"));
+  live.push(msg(121, 51, DAY2, "from live"));
+  // B creates its own log of the day and writes, just before A creates one.
+  desk.before("createIssue", 1, async () => {
+    await run(live, desk);
+  });
+  const counts = await run(cron, desk);
+  assert.equal(counts.written, 1);
+  const logs = desk.issues.filter((i) => i.title === dayLogTitle("2026-12-10"));
+  assert.equal(logs.length, 2);
+  const [oldest, newer] = logs.sort((a, b) => a.number - b.number);
+  assert.deepEqual(
+    oldest.comments.map((c) => c.body.split(" · ")[0]),
+    [`tg:${CHAT}:51`, `tg:${CHAT}:50`],
+  );
+  assert.equal(newer.comments.length, 0);
+});
+
+test("a key the other consumer logged in its own new day log is not written again", async () => {
+  const desk = new FakeDesk();
+  const cron = new FakeTelegram();
+  const live = new FakeTelegram();
+  cron.push(msg(130, 60, DAY2, "same"));
+  live.push(msg(130, 60, DAY2, "same"));
+  desk.before("createIssue", 1, async () => {
+    await run(live, desk);
+  });
+  const counts = await run(cron, desk);
+  assert.equal(counts.written, 0);
+  assert.equal(counts.skippedDuplicate, 1);
+  const total = desk.issues
+    .filter((i) => i.title === dayLogTitle("2026-12-10"))
+    .reduce((n, i) => n + i.comments.length, 0);
+  assert.equal(total, 1);
+});
+
 test("messages of two UTC days go to two day logs", async () => {
   const { telegram, desk } = setup();
   telegram.push(msg(50, 9, DAY1, "day one"), msg(51, 10, DAY2, "day two"));

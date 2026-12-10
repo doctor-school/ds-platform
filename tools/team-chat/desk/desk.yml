@@ -34,12 +34,17 @@ jobs:
           repository: doctor-school/ds-platform
           ref: main
           persist-credentials: false
+          # The done-reply step checks ancestry and patch ids against the
+          # production SHA: the whole commit history, file contents on demand.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
 
       - name: Collect the team chat into the day logs
+        id: collect
         env:
           TEAM_BOT_TOKEN: ${{ secrets.TEAM_BOT_TOKEN }}
           TEAM_CHAT_ID: ${{ secrets.TEAM_CHAT_ID }}
@@ -47,4 +52,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node tools/team-chat/collect.mjs
 
-      # done-reply step: added by #4678
+      # Design §4.7: runs even when collection failed — the two are independent,
+      # and a request already live should not wait for the next hour.
+      - name: Done replies for what is live in production
+        if: ${{ !cancelled() }}
+        env:
+          TEAM_BOT_TOKEN: ${{ secrets.TEAM_BOT_TOKEN }}
+          TEAM_CHAT_ID: ${{ secrets.TEAM_CHAT_ID }}
+          DESK_REPO: ${{ github.repository }}
+          PLATFORM_REPO: doctor-school/ds-platform
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/team-chat/done-reply.mjs

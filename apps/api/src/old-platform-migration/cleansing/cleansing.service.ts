@@ -9,6 +9,7 @@ import {
   decideNoReferenceBook,
   decideReference,
   domainKey,
+  listDictionary,
   pickByRegion,
   planRow,
   positionValue,
@@ -17,6 +18,7 @@ import {
   type CrosswalkFields,
   type Decision,
   type DomainKey,
+  type ListDictionary,
   type MatchOutcome,
   type ReferenceCandidate,
   type RowPlan,
@@ -37,6 +39,8 @@ export interface CleansingFeedReport {
   readonly cells: number;
   /** Values the cells hold (a list cell holds several). */
   readonly values: number;
+  /** Of `values`: items a known comma-bearing title kept whole (list feeds; 0 otherwise). */
+  readonly dictionaryItems: number;
 }
 
 export interface CleansingDomainReport {
@@ -174,29 +178,76 @@ export class OldPlatformCleansing {
   }
 
   private async readFeeds(client: Client, prefix: string) {
-    const feeds: CleansingFeedReport[] = [];
-    const occurrences = new Map<CrosswalkDomain, Map<string, number>>();
+    const read: { f: CleansingFeed; rows: { v: string; n: number }[] }[] = [];
     for (const f of CLEANSING_FEEDS) {
       const { rows } = await client.query<{ v: string; n: number }>(
         `SELECT ${ident(f.column)} AS v, count(*)::int AS n
            FROM ${ident(prefix + f.schema)}.${ident(f.table)}
           WHERE ${ident(f.column)} IS NOT NULL AND ${ident(f.column)} <> ''
-          GROUP BY 1`,
+          GROUP BY 1 ORDER BY 1`,
       );
+      read.push({ f, rows });
+    }
+    const dictionaries = await this.listDictionaries(client, read);
+
+    const feeds: CleansingFeedReport[] = [];
+    const occurrences = new Map<CrosswalkDomain, Map<string, number>>();
+    for (const { f, rows } of read) {
       const byValue = occurrences.get(f.domain) ?? new Map<string, number>();
       occurrences.set(f.domain, byValue);
       let cells = 0;
       let values = 0;
+      let dictionaryItems = 0;
       for (const { v, n } of rows) {
-        const items = itemsOf(f, v);
+        const { items, dictionaryItems: whole } = f.list
+          ? splitList(v, dictionaries.get(f.domain))
+          : { items: [v], dictionaryItems: 0 };
         cells += n;
         values += n * items.length;
+        dictionaryItems += n * whole;
         for (const item of items)
           byValue.set(item, (byValue.get(item) ?? 0) + n);
       }
-      feeds.push({ feed: feedName(f), domain: f.domain, cells, values });
+      feeds.push({
+        feed: feedName(f),
+        domain: f.domain,
+        cells,
+        values,
+        dictionaryItems,
+      });
     }
     return { feeds, occurrences };
+  }
+
+  /**
+   * Per domain, the known titles a list cell is matched against before the
+   * comma split: the domain's own title feeds (its non-list feeds) and, for
+   * specialty, the Minzdrav book's names.
+   */
+  private async listDictionaries(
+    client: Client,
+    read: readonly { f: CleansingFeed; rows: readonly { v: string }[] }[],
+  ): Promise<Map<CrosswalkDomain, ListDictionary>> {
+    const titles = new Map<CrosswalkDomain, string[]>();
+    for (const { f, rows } of read) {
+      if (f.list) continue;
+      const list = titles.get(f.domain) ?? [];
+      titles.set(f.domain, list);
+      list.push(...rows.map((r) => r.v));
+    }
+    const { rows: book } = await client.query<{ name: string }>(
+      `SELECT name FROM specialties_minzdrav ORDER BY name`,
+    );
+    titles.set("specialty", [
+      ...(titles.get("specialty") ?? []),
+      ...book.map((r) => r.name),
+    ]);
+    return new Map(
+      [...titles].map(([domain, list]) => [
+        domain,
+        listDictionary([...new Set(list)].sort(byCodeUnit)),
+      ]),
+    );
   }
 
   private async cleanseDomain(
@@ -509,8 +560,4 @@ export class OldPlatformCleansing {
         columns(updates.slice(i, i + BATCH)),
       );
   }
-}
-
-function itemsOf(f: CleansingFeed, cell: string): string[] {
-  return f.list ? splitList(cell) : [cell];
 }

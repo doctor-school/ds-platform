@@ -7,8 +7,9 @@ import type { CrosswalkDomain } from "./reference-level.js";
  * named exclusion below; `test/old-platform-migration/cleansing-feeds.spec.ts`
  * re-derives the list from the register and fails on any drift.
  *
- * `list`: the cell holds several titles separated by commas (outside quotes,
- * `splitList`); otherwise the cell is one value.
+ * `list`: the cell holds several titles separated by commas (outside quotes;
+ * a known comma-bearing title of the domain is kept whole, `splitList`);
+ * otherwise the cell is one value.
  */
 export interface CleansingFeed {
   readonly domain: CrosswalkDomain;

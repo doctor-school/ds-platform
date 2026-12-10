@@ -53,9 +53,9 @@ const OPEN_QUOTE: Readonly<Record<string, string>> = {
   "„": "“",
 };
 
-/** A list cell → its items: split on commas outside quotes, trimmed, empties dropped. */
-export function splitList(cell: string): string[] {
-  const items: string[] = [];
+/** A cell's raw segments between commas outside quotes, untrimmed, empties kept. */
+function segments(cell: string): string[] {
+  const parts: string[] = [];
   let current = "";
   let close: string | null = null;
   for (const c of cell) {
@@ -63,14 +63,87 @@ export function splitList(cell: string): string[] {
       if (c === close) close = null;
     } else if (c in OPEN_QUOTE) close = OPEN_QUOTE[c]!;
     else if (c === ",") {
-      items.push(current);
+      parts.push(current);
       current = "";
       continue;
     }
     current += c;
   }
-  items.push(current);
-  return items.map((i) => i.trim()).filter((i) => i !== "");
+  parts.push(current);
+  return parts;
+}
+
+/** A segment's value-rule form: `cleanseText` then the comparison fold. */
+const segmentForm = (segment: string) =>
+  comparisonKey(cleanseText(segment).value).value;
+
+/**
+ * The domain's known titles that a comma split would cut: each title's
+ * segments in their value-rule form, joined by «,», grouped by segment count.
+ * `sizes` is the segment counts, largest first.
+ */
+export interface ListDictionary {
+  readonly byParts: ReadonlyMap<number, ReadonlySet<string>>;
+  readonly sizes: readonly number[];
+}
+
+/** Known titles → the dictionary `splitList` matches; titles with no comma outside quotes are left out. */
+export function listDictionary(titles: Iterable<string>): ListDictionary {
+  const byParts = new Map<number, Set<string>>();
+  for (const title of titles) {
+    const forms = segments(title).map(segmentForm);
+    if (forms.length < 2 || forms.some((f) => f === "")) continue;
+    const set = byParts.get(forms.length) ?? new Set<string>();
+    byParts.set(forms.length, set);
+    set.add(forms.join(","));
+  }
+  return { byParts, sizes: [...byParts.keys()].sort((a, b) => b - a) };
+}
+
+const NO_DICTIONARY = listDictionary([]);
+
+export interface ListItems {
+  /** The cell's items in cell order, trimmed, empties dropped. */
+  readonly items: string[];
+  /** Items a known comma-bearing title kept whole. */
+  readonly dictionaryItems: number;
+}
+
+/**
+ * A list cell → its items. The domain's known comma-bearing titles are taken
+ * first — on the value-rule form, the title with the most segments first,
+ * then left to right, and only as whole items (bounded by the cell's start /
+ * end or a comma outside quotes); what is left is split on commas outside
+ * quotes.
+ */
+export function splitList(
+  cell: string,
+  dictionary: ListDictionary = NO_DICTIONARY,
+): ListItems {
+  const parts = segments(cell);
+  /** Start segment → end segment (exclusive) of a run a known title claimed. */
+  const claimed = new Map<number, number>();
+  if (dictionary.sizes.length > 0) {
+    const forms = parts.map(segmentForm);
+    const free = forms.map(() => true);
+    for (const size of dictionary.sizes) {
+      const titles = dictionary.byParts.get(size)!;
+      for (let i = 0; i + size <= parts.length; i++) {
+        if (!free.slice(i, i + size).every(Boolean)) continue;
+        if (!titles.has(forms.slice(i, i + size).join(","))) continue;
+        claimed.set(i, i + size);
+        free.fill(false, i, i + size);
+      }
+    }
+  }
+  const items: string[] = [];
+  for (let i = 0; i < parts.length;) {
+    const end = claimed.get(i) ?? i + 1;
+    const item = parts.slice(i, end).join(",").trim();
+    if (item !== "") items.push(item);
+    i = end;
+  }
+  return { items, dictionaryItems: claimed.size };
 }
 
 // ── normalised keys ───────────────────────────────────────────────────────────

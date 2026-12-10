@@ -7,6 +7,7 @@ import {
   decideNoReferenceBook,
   decideReference,
   domainKey,
+  listDictionary,
   pickByRegion,
   planRow,
   positionValue,
@@ -27,17 +28,68 @@ const town = (id: string, title: string, regionTitle = "Тестовая обл�
 });
 
 describe("#4604 cleansing — reference level", () => {
-  it("#4604 list cells: split on commas outside quotes, items trimmed, empty items dropped", () => {
-    expect(splitList("Кардиология, Терапия ,, Педиатрия")).toEqual([
-      "Кардиология",
-      "Терапия",
-      "Педиатрия",
-    ]);
-    expect(splitList('ГБУЗ "ГКБ №1, филиал", «Клиника, 2»')).toEqual([
+  it("#4604 list cells: with no dictionary, split on commas outside quotes, items trimmed, empty items dropped", () => {
+    expect(splitList("Кардиология, Терапия ,, Педиатрия")).toEqual({
+      items: ["Кардиология", "Терапия", "Педиатрия"],
+      dictionaryItems: 0,
+    });
+    expect(splitList('ГБУЗ "ГКБ №1, филиал", «Клиника, 2»').items).toEqual([
       'ГБУЗ "ГКБ №1, филиал"',
       "«Клиника, 2»",
     ]);
-    expect(splitList("  ")).toEqual([]);
+    expect(splitList("  ").items).toEqual([]);
+    expect(splitList("Клиника, филиал 2", listDictionary([])).items).toEqual([
+      "Клиника",
+      "филиал 2",
+    ]);
+  });
+
+  const comma = listDictionary([
+    "Клиника, филиал 2",
+    "Клиника Тестова, отделение 3, корпус Б",
+    "Клиника Тестова, отделение 3",
+    "Терапия",
+  ]);
+
+  it("#4604 list cells: a cell that is exactly one known comma-bearing title is one value (matched on the value-rule form)", () => {
+    expect(splitList("Клиника, филиал 2", comma)).toEqual({
+      items: ["Клиника, филиал 2"],
+      dictionaryItems: 1,
+    });
+    expect(splitList("  клиника ,филиал  2 ", comma)).toEqual({
+      items: ["клиника ,филиал  2"],
+      dictionaryItems: 1,
+    });
+  });
+
+  it("#4604 list cells: a known comma-bearing title among other items stays whole, the rest is comma-split; the longest title wins", () => {
+    expect(splitList("Терапия, Клиника, филиал 2, Педиатрия", comma)).toEqual({
+      items: ["Терапия", "Клиника, филиал 2", "Педиатрия"],
+      dictionaryItems: 1,
+    });
+    expect(
+      splitList(
+        "Клиника Тестова, отделение 3, корпус Б, Клиника Тестова, отделение 3",
+        comma,
+      ),
+    ).toEqual({
+      items: [
+        "Клиника Тестова, отделение 3, корпус Б",
+        "Клиника Тестова, отделение 3",
+      ],
+      dictionaryItems: 2,
+    });
+  });
+
+  it("#4604 list cells: a known title is taken only as whole items — never inside a longer item", () => {
+    expect(splitList("Клиника, филиал 25, Терапия", comma)).toEqual({
+      items: ["Клиника", "филиал 25", "Терапия"],
+      dictionaryItems: 0,
+    });
+    expect(splitList("Новая Клиника, филиал 2", comma)).toEqual({
+      items: ["Новая Клиника", "филиал 2"],
+      dictionaryItems: 0,
+    });
   });
 
   it("#4604 settlement key: settlement types, «г.» and abbreviations stripped or expanded; folded like settlements.search_title; a region after the comma is a hint", () => {

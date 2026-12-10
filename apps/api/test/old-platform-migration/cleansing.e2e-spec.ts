@@ -56,12 +56,23 @@ const RAW: Readonly<Record<string, readonly Record<string, string>[]>> = {
     { city: "Дубльвиль, Пробная обл.", positions: "Зав. отделением" },
   ],
   "directual.city": [{ fullName: "Щуквырдск" }, { fullName: "—" }],
-  "directual.webuser": [{ city_text: "Квазиградск", work_places: "" }],
-  "directual.work_place": [{ title: "ООО Квазиклиника" }],
+  "directual.webuser": [
+    {
+      city_text: "Квазиградск",
+      work_places: "Квазиклиника, филиал 2, ООО Квазиклиника",
+    },
+  ],
+  "directual.work_place": [
+    { title: "ООО Квазиклиника" },
+    { title: "Квазиклиника, филиал 2" },
+  ],
   "directual.speciality": [{ title: "Квазилогия" }],
   "directual.position": [{ title: "Главный врач" }],
   "directual.association": [{ title: "Общество тестологов" }],
 };
+
+/** What a plain comma split would cut «Квазиклиника, филиал 2» into. */
+const COMMA_TITLE_FRAGMENTS = ["Квазиклиника", "филиал 2"];
 
 const SOURCE_VALUES = [
   ...new Set(
@@ -89,7 +100,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     async function cleanup(): Promise<void> {
       await pool.query(
         `DELETE FROM value_crosswalk WHERE source_value = ANY($1::text[])`,
-        [SOURCE_VALUES],
+        [[...SOURCE_VALUES, ...COMMA_TITLE_FRAGMENTS]],
       );
       for (const s of ["bubble", "directual"])
         await pool.query(`DROP SCHEMA IF EXISTS "${PREFIX}${s}" CASCADE`);
@@ -157,7 +168,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     beforeEach(async () => {
       await pool.query(
         `DELETE FROM value_crosswalk WHERE source_value = ANY($1::text[])`,
-        [SOURCE_VALUES],
+        [[...SOURCE_VALUES, ...COMMA_TITLE_FRAGMENTS]],
       );
       for (const s of ["bubble", "directual"]) {
         await pool.query(`DROP SCHEMA IF EXISTS "${PREFIX}${s}" CASCADE`);
@@ -284,7 +295,34 @@ describe.skipIf(!process.env.DATABASE_URL)(
         domain: "med-organisation",
         cells: 2,
         values: 3,
+        dictionaryItems: 0,
       });
+    });
+
+    it("#4604 §2.20: a list cell holding a known comma-bearing work-place title keeps it whole — no fragment rows", async () => {
+      const report = await run();
+      expect(
+        report.feeds.find(
+          (f) => f.feed === "raw_directual.webuser.work_places",
+        ),
+      ).toEqual({
+        feed: "raw_directual.webuser.work_places",
+        domain: "med-organisation",
+        cells: 1,
+        values: 2,
+        dictionaryItems: 1,
+      });
+      expect(
+        await crosswalk("med-organisation", "Квазиклиника, филиал 2"),
+      ).toMatchObject({
+        normalised_key: "квазиклиника филиал 2",
+        review_status: "queued",
+      });
+      for (const fragment of COMMA_TITLE_FRAGMENTS)
+        expect(
+          await crosswalk("med-organisation", fragment),
+          fragment,
+        ).toBeUndefined();
     });
 
     it("#4604 §2.20: positions get the normalised value auto-applied; medical organisations and associations are grouped by key and queued with no target", async () => {

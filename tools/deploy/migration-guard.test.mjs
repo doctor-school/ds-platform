@@ -26,7 +26,6 @@ const holdsOf = (sql) => classifyMigration(sql).holds;
 describe("classifyMigration — real migrations", () => {
   for (const file of [
     "0081_043_old_platform_people.sql", // new table + FK + audit trigger on it
-    "0082_agent_ro_read_schema.sql", // agent_ro roles/views, REVOKE, EXECUTE format()
     "0083_043_old_platform_consent_source.sql", // ADD COLUMN … NOT NULL, no default
     "0084_007_event_cancellation.sql", // CHECK on an existing table
     "0085_030_project_sought_expert.sql", // FK / CHECK on an existing table
@@ -53,6 +52,8 @@ describe("classifyMigration — real migrations", () => {
     // ADD COLUMN … DEFAULT … NOT NULL, then DROP DEFAULT: a rollback's inserts omit it
     "0055_projects_catalog.sql": /DROP DEFAULT on a column not proven nullable/,
     "0089_4604_migration_provenance.sql": /RENAME VALUE/,
+    // EXECUTE format('… %s …'): %s splices SQL text, not a quoted name or value
+    "0082_agent_ro_read_schema.sql": /DO block: EXECUTE of dynamic SQL/,
   };
   for (const [file, reason] of Object.entries(held)) {
     it(`${file} holds, naming the statement`, () => {
@@ -98,10 +99,20 @@ describe("classifyMigration — non-contracting statements pass", () => {
     `ALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("a" > 0) NOT VALID;`,
     `ALTER TABLE "projects" ADD CONSTRAINT "f" FOREIGN KEY ("b") REFERENCES "x"("id") ON DELETE cascade ON UPDATE no action;`,
     `ALTER TABLE "projects" ADD CONSTRAINT "u" UNIQUE ("a");`,
+    // pg_partman tuning that sets no retention: no partition is dropped.
+    `UPDATE partman.part_config SET infinite_time_partitions = true WHERE parent_table = 'public.audit_ledger';`,
+    `SELECT partman.create_parent(p_parent_table := 'public.t', p_control := 'created_at', p_interval := '1 month');`,
+    `SELECT 1;`,
+    `SELECT count(*), coalesce(max(a)::numeric(10, 2), 0) FROM "projects" WHERE a IN (1, 2);`,
+    `DO $$ BEGIN PERFORM 1; EXECUTE 'SELECT 1' USING 2; END $$;`,
+    `DO $$ BEGIN EXECUTE format('DROP VIEW agent_ro.%I', 'p'); END $$;`,
+    `DROP INDEX IF EXISTS "t_idx";`,
+    `DROP TRIGGER IF EXISTS "t" ON "projects";`,
+    `DROP VIEW IF EXISTS agent_ro.v CASCADE;`,
+    `CREATE TABLE "x" ("id" int)\n--> statement-breakpoint\nDROP TABLE "x";`,
     `ALTER TABLE "projects" ADD PRIMARY KEY ("id");`,
     `ALTER TABLE "projects" DROP CONSTRAINT "c";`,
     `ALTER TABLE "projects" DROP CONSTRAINT IF EXISTS "c";`,
-    `ALTER TABLE "projects" RENAME CONSTRAINT "a_fk" TO "b_fk";`,
     `ALTER TABLE "projects" ALTER COLUMN "a" SET NOT NULL;`,
     `ALTER TABLE "projects" ALTER COLUMN "a" DROP NOT NULL;`,
     `ALTER TABLE "projects" ALTER COLUMN "a" SET DEFAULT true;`,
@@ -109,7 +120,6 @@ describe("classifyMigration — non-contracting statements pass", () => {
     `ALTER TABLE "projects" ENABLE ROW LEVEL SECURITY;`,
     `ALTER TABLE "projects" DISABLE TRIGGER "t";`,
     `ALTER TABLE agent_ro.users RENAME TO people;`,
-    `ALTER INDEX "a_idx" RENAME TO "b_idx";`,
     `ALTER TRIGGER t ON projects RENAME TO t2;`,
     `ALTER ROLE agent_ro NOLOGIN;`,
     `ALTER TYPE "public"."stream_provider" ADD VALUE 'kinescope';`,
@@ -122,9 +132,7 @@ describe("classifyMigration — non-contracting statements pass", () => {
     `SELECT setval('s', 10);`,
     `UPDATE partman.part_config SET infinite_time_partitions = true WHERE parent_table = 'public.x';`,
     `DROP INDEX IF EXISTS "projects_idx";`,
-    `DROP VIEW public.v;`,
     `DROP TRIGGER IF EXISTS t ON projects;`,
-    `DROP FUNCTION IF EXISTS f();`,
     // agent_ro objects are re-derived around migrate (#4654): their DROP is not a contract.
     `DROP VIEW IF EXISTS agent_ro.users, agent_ro.events CASCADE;`,
     `DROP TABLE agent_ro.scratch;`,
@@ -245,6 +253,89 @@ describe("classifyMigration — contracting statements hold, the statement named
     ],
     [`WITH x AS (DELETE FROM y RETURNING *) SELECT 1;`, /data-modifying CTE/],
     [`VACUUM projects;`, /cannot read/],
+    // DROP of any object kind but an index / trigger / policy, and any CASCADE.
+    [`DROP EXTENSION IF EXISTS vector CASCADE;`, /DROP EXTENSION/],
+    [`DROP DOMAIN d CASCADE;`, /DROP DOMAIN/],
+    [`DROP FUNCTION f();`, /DROP FUNCTION/],
+    [`DROP SEQUENCE s;`, /DROP SEQUENCE/],
+    [`DROP OWNED BY app;`, /DROP OWNED/],
+    [`DROP VIEW "public"."v";`, /DROP VIEW — destroys public\.v/],
+    [`DROP MATERIALIZED VIEW mv;`, /DROP MATERIALIZED VIEW/],
+    [`DROP INDEX "t_idx" CASCADE;`, /CASCADE/],
+    [`CREATE TABLE "x" ("id" int); DROP TABLE "x" CASCADE;`, /CASCADE/],
+    // pg_partman retention drops partitions at the next maintenance run.
+    [
+      `UPDATE partman.part_config SET retention = '1 day', retention_keep_table = false WHERE parent_table = 'public.audit_ledger';`,
+      /retention/,
+    ],
+    [
+      `INSERT INTO partman.part_config (parent_table, retention) VALUES ('public.x', '1 day');`,
+      /retention/,
+    ],
+    [`INSERT INTO partman.part_config VALUES ('public.x');`, /column list/],
+    // drizzle-kit runs each `--> statement-breakpoint` chunk on its own.
+    [
+      `CREATE TABLE "x" ("id" int)\n--> statement-breakpoint\nDROP TABLE "users";`,
+      /DROP TABLE — destroys users/,
+    ],
+    [
+      `ALTER TABLE "users" ADD COLUMN "e" text\n--> statement-breakpoint\nDELETE FROM "users";`,
+      /DELETE/,
+    ],
+    // IF NOT EXISTS is a no-op on an existing object: it proves nothing new.
+    [
+      `CREATE TABLE IF NOT EXISTS "users" ("id" int); TRUNCATE "users";`,
+      /TRUNCATE/,
+    ],
+    [
+      `CREATE TABLE IF NOT EXISTS "users" ("id" int); DROP TABLE "users";`,
+      /DROP TABLE/,
+    ],
+    [
+      `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "email" text; UPDATE "users" SET "email" = NULL;`,
+      /UPDATE rewrites existing column\(s\) email/,
+    ],
+    // SQL the guard cannot read holds.
+    [
+      `DO $$ BEGIN EXECUTE 'ALTER TABLE users ' || 'DROP COLUMN legacy'; END $$;`,
+      /EXECUTE of dynamic SQL/,
+    ],
+    [
+      `DO $$ BEGIN EXECUTE format('ALTER TABLE %I %s', 'users', 'DROP COLUMN legacy'); END $$;`,
+      /EXECUTE of dynamic SQL/,
+    ],
+    [
+      `DO $$ BEGIN EXECUTE format('SELECT 1 %s', '; DROP TABLE users'); END $$;`,
+      /EXECUTE of dynamic SQL/,
+    ],
+    [
+      `DO $$ BEGIN EXECUTE format('DROP TABLE %1$I', 'x'); END $$;`,
+      /EXECUTE of dynamic SQL/,
+    ],
+    [
+      `DO $$ BEGIN EXECUTE format('CREATE TABLE %I (id int)', 'a'); EXECUTE format('DROP TABLE %I', 'users'); END $$;`,
+      /DROP TABLE/,
+    ],
+    [`DO $$ BEGIN CALL cleanup(); END $$;`, /DO block: .*CALL/],
+    [
+      `DO $$ BEGIN PERFORM partman.drop_partition_time('public.audit_ledger'); END $$;`,
+      /DO block: .*partman\.drop_partition_time/,
+    ],
+    [
+      `DO $$ BEGIN IF true THEN SELECT cleanup() INTO v; END IF; END $$;`,
+      /DO block: .*cleanup/,
+    ],
+    [
+      `SELECT partman.drop_partition_time('public.audit_ledger');`,
+      /partman\.drop_partition_time/,
+    ],
+    [`SELECT cleanup();`, /cleanup/],
+    // The api maps unique violations by constraint / index name.
+    [
+      `ALTER TABLE "users" RENAME CONSTRAINT "users_phone_unique" TO "u";`,
+      /RENAME/,
+    ],
+    [`ALTER INDEX "users_phone_unique" RENAME TO "u";`, /RENAME/],
   ];
   for (const [sql, reason] of cases) {
     it(sql.replace(/\s+/g, " ").slice(0, 90), () => {

@@ -44,6 +44,11 @@ function tokenize(sql) {
       i++;
     } else if (c === "-" && sql[i + 1] === "-") {
       const eol = sql.indexOf("\n", i);
+      // drizzle-kit's migrator runs each `--> statement-breakpoint` chunk on its
+      // own, so the marker ends a statement even without a `;`.
+      if (sql.startsWith("--> statement-breakpoint", i)) {
+        tokens.push({ k: "bp", v: "", start: i, end: i + 2 });
+      }
       i = eol === -1 ? n : eol + 1;
     } else if (c === "/" && sql[i + 1] === "*") {
       const end = sql.indexOf("*/", i + 2);
@@ -108,12 +113,15 @@ function tokenize(sql) {
   return tokens;
 }
 
-/** Split tokens on top-level `;` into statements (dollar bodies are one token). */
+/** A statement boundary: `;` or a drizzle-kit `--> statement-breakpoint`. */
+const isBoundary = (t) => (t.k === "p" && t.v === ";") || t.k === "bp";
+
+/** Split tokens on top-level boundaries into statements (dollar bodies are one token). */
 function statements(tokens) {
   const out = [];
   let cur = [];
   for (const t of tokens) {
-    if (t.k === "p" && t.v === ";") {
+    if (isBoundary(t)) {
       if (cur.length) out.push(cur);
       cur = [];
     } else cur.push(t);
@@ -221,23 +229,40 @@ function assignmentTargets(assignment) {
  * column, or null when every target is a column this migration added (an expand
  * backfill) on a relation it did not create.
  */
-function classifySet(rel, setTokens, ctx) {
+/** The columns `SET a = …, b = …` (up to FROM / WHERE / RETURNING) assigns; null when unreadable. */
+function setTargets(setTokens) {
   const stop = setTokens.findIndex(
     (x, k) =>
       ["from", "where", "returning"].includes(word(x)) &&
       topLevel(setTokens.slice(0, k + 1)).at(-1) === x,
   );
-  const assignments = splitTopLevel(
+  const targets = splitTopLevel(
     stop === -1 ? setTokens : setTokens.slice(0, stop),
-  );
-  const targets = assignments.flatMap(assignmentTargets);
-  if (targets.length === 0 || targets.some((c) => !c)) {
-    return "UPDATE whose SET targets the guard cannot read";
-  }
+  ).flatMap(assignmentTargets);
+  return targets.length === 0 || targets.some((c) => !c) ? null : targets;
+}
+
+function classifySet(rel, setTokens, ctx) {
+  const targets = setTargets(setTokens);
+  if (!targets) return "UPDATE whose SET targets the guard cannot read";
   const added = ctx.added.get(rel) ?? new Set();
   const existing = targets.filter((c) => !added.has(c));
   return existing.length
     ? `UPDATE rewrites existing column(s) ${existing.join(", ")} — the data an app rollback reads`
+    : null;
+}
+
+/**
+ * pg_partman's own settings hold no application row an app reads — except its
+ * retention columns: with one set, the next maintenance run DROPs old partitions.
+ */
+function classifyPartmanColumns(columns) {
+  if (!columns || columns.length === 0 || columns.some((c) => !c)) {
+    return "pg_partman settings the guard cannot read";
+  }
+  const retention = columns.filter((c) => c.startsWith("retention"));
+  return retention.length
+    ? `pg_partman ${retention.join(", ")} — the next maintenance run drops old partitions`
     : null;
 }
 
@@ -247,10 +272,12 @@ function classifyUpdate(t, ctx) {
   const { parts, next } = readName(t, i);
   if (parts.length === 0) return "UPDATE without a readable table name";
   const rel = relationKey(parts);
-  // pg_partman's own maintenance settings: no application row an app reads.
-  if (ctx.created.has(rel) || parts[0] === "partman") return null;
+  if (ctx.created.has(rel)) return null;
   const set = t.findIndex((x, k) => k >= next && word(x) === "set");
   if (set === -1) return "UPDATE without a readable SET";
+  if (parts[0] === "partman") {
+    return classifyPartmanColumns(setTargets(t.slice(set + 1)));
+  }
   return classifySet(rel, t.slice(set + 1), ctx);
 }
 
@@ -259,10 +286,23 @@ function classifyInsert(t, ctx) {
   const doUpdate = t.findIndex(
     (x, k) => word(x) === "do" && word(t[k + 1]) === "update",
   );
-  if (doUpdate === -1) return null;
   let i = 1;
   if (word(t[i]) === "into") i++;
-  const { parts } = readName(t, i);
+  const { parts, next } = readName(t, i);
+  if (parts[0] === "partman") {
+    if (t[next]?.k !== "p" || t[next].v !== "(") {
+      return "INSERT into pg_partman settings without a column list the guard can read";
+    }
+    const close = t.findIndex((x, k) => k > next && x.k === "p" && x.v === ")");
+    const problem = classifyPartmanColumns(
+      splitTopLevel(t.slice(next + 1, close)).map(
+        (p) => readName(p, 0).parts[0],
+      ),
+    );
+    if (problem || doUpdate === -1) return problem;
+    return classifyPartmanColumns(setTargets(t.slice(doUpdate + 3)));
+  }
+  if (doUpdate === -1) return null;
   if (parts.length === 0) return "INSERT without a readable table name";
   const rel = relationKey(parts);
   if (ctx.created.has(rel)) return null;
@@ -318,12 +358,15 @@ function classifyAlterColumn(rel, col, rest, ctx) {
   return null;
 }
 
-/** ADD [COLUMN] …: records the column as new; ADD CONSTRAINT passes. */
+/**
+ * ADD [COLUMN] …: records the column as new; ADD CONSTRAINT passes. `IF NOT
+ * EXISTS` is a no-op on a column that exists, so it records nothing.
+ */
 function recordAddColumn(rel, action, ctx) {
   let j = 1;
   if (word(action[j]) === "column") j++;
   if (CONSTRAINT_STARTERS.has(word(action[j]))) return null;
-  if (isWords(action, j, "if", "not", "exists")) j += 3;
+  if (isWords(action, j, "if", "not", "exists")) return null;
   if (!action[j] || (action[j].k !== "w" && action[j].k !== "id")) {
     return "ALTER TABLE … ADD without a readable column";
   }
@@ -353,9 +396,8 @@ function classifyAlterTable(t, ctx) {
       if (word(action[1]) !== "constraint")
         problem = "DROP COLUMN — destroys the column's data";
     } else if (head === "rename") {
-      // RENAME CONSTRAINT changes no name a query reads.
-      if (word(action[1]) !== "constraint")
-        problem = `RENAME — ${keywords(action, 3)} breaks an app rollback's queries`;
+      // RENAME CONSTRAINT too: the api maps a unique violation by its name.
+      problem = `RENAME — ${keywords(action, 3)} breaks an app rollback's queries`;
     } else if (isWords(action, 0, "set", "schema")) {
       problem =
         "SET SCHEMA — moves the table, a rename an app rollback's queries miss";
@@ -371,8 +413,12 @@ function classifyAlterTable(t, ctx) {
   return null;
 }
 
-/** Object kinds whose RENAME breaks a query an app rollback runs. */
+/**
+ * Object kinds whose RENAME breaks a query an app rollback runs — an index's name
+ * included: the api maps a unique violation by its constraint / index name.
+ */
 const RENAME_READ_KINDS = new Set([
+  "index",
   "type",
   "schema",
   "view",
@@ -410,39 +456,203 @@ function classifyAlterOther(t) {
   return null;
 }
 
-/** CREATE never contracts; it records the tables later statements may touch freely. */
+/**
+ * CREATE never contracts; a plain CREATE TABLE records the table later statements
+ * may touch freely. `IF NOT EXISTS` is a no-op on a table that exists, so it
+ * proves nothing new.
+ */
 function recordCreate(t, ctx) {
   let i = 1;
   if (isWords(t, i, "or", "replace")) i += 2;
   if (["temp", "temporary", "unlogged"].includes(word(t[i]))) i++;
   if (word(t[i]) !== "table") return null;
-  let j = i + 1;
-  if (isWords(t, j, "if", "not", "exists")) j += 3;
+  const j = i + 1;
+  if (isWords(t, j, "if", "not", "exists")) return null;
   const { parts } = readName(t, j);
   if (parts.length === 0) return "CREATE TABLE without a readable name";
   ctx.created.add(relationKey(parts));
   return null;
 }
 
-/** DROP of a data-holding object outside `agent_ro` and this migration's tables. */
-const DROP_DATA_KINDS = new Set(["table", "type", "schema"]);
+/**
+ * DROP kinds that hold no data and no name an app rollback's query reads — the
+ * same class as ALTER TABLE … DROP CONSTRAINT. Every other kind holds outside
+ * `agent_ro` (a table only when this migration did not create it).
+ */
+const DROP_PASS_KINDS = new Set(["index", "trigger", "policy"]);
+
+/** Two-word DROP kinds: `MATERIALIZED VIEW`, `FOREIGN TABLE`, … */
+const DROP_TWO_WORD_KINDS = new Set([
+  "materialized",
+  "foreign",
+  "event",
+  "text",
+]);
 
 function classifyDrop(t, ctx) {
   const kind = word(t[1]);
-  if (!DROP_DATA_KINDS.has(kind)) return null;
-  let i = 2;
+  if (kind === "owned") {
+    return "DROP OWNED — drops every object the role owns";
+  }
+  let i = DROP_TWO_WORD_KINDS.has(kind) ? 3 : 2;
+  const label = keywords(t.slice(1, i), 2);
+  if (word(t[i]) === "concurrently") i++;
   if (isWords(t, i, "if", "exists")) i += 2;
   const names = splitTopLevel(topLevel(t.slice(i)))
     .map((p) => readName(p, 0).parts)
     .filter((p) => p.length);
-  const contracting = names.filter(
-    (p) =>
-      !inAgentRo(p) && !(kind === "table" && ctx.created.has(relationKey(p))),
+  if (names.length === 0) return `DROP ${label} without a readable name`;
+  const outside = names.filter((p) => !inAgentRo(p));
+  if (outside.length === 0) return null;
+  const list = (ps) => ps.map((p) => p.join(".")).join(", ");
+  if (hasWord(t, "cascade")) {
+    return `DROP ${label} … CASCADE — also drops every object that depends on ${list(outside)}`;
+  }
+  if (DROP_PASS_KINDS.has(kind)) return null;
+  const contracting = outside.filter(
+    (p) => !(kind === "table" && ctx.created.has(relationKey(p))),
   );
-  if (names.length === 0)
-    return `DROP ${kind.toUpperCase()} without a readable name`;
   return contracting.length
-    ? `DROP ${kind.toUpperCase()} — destroys ${contracting.map((p) => p.join(".")).join(", ")}`
+    ? `DROP ${label} — destroys ${list(contracting)}`
+    : null;
+}
+
+/** Words before `(` that open a clause, a list or a subquery, not a function call. */
+const NOT_CALLS = new Set([
+  "all",
+  "and",
+  "any",
+  "array",
+  "as",
+  "by",
+  "case",
+  "else",
+  "exists",
+  "filter",
+  "from",
+  "in",
+  "into",
+  "join",
+  "lateral",
+  "not",
+  "on",
+  "or",
+  "over",
+  "row",
+  "select",
+  "some",
+  "then",
+  "union",
+  "using",
+  "values",
+  "when",
+  "where",
+  "with",
+  "within",
+]);
+
+/**
+ * Functions a SELECT / PERFORM may call: PostgreSQL built-ins that compute, read or
+ * set a sequence, and pg_partman's `create_parent` (it creates partitions). Any other
+ * function may change data the guard cannot see, so its call holds.
+ */
+const READ_ONLY_CALLS = new Set([
+  "abs",
+  "array_agg",
+  "array_length",
+  "avg",
+  "bool_and",
+  "bool_or",
+  "btrim",
+  "cardinality",
+  "ceil",
+  "char_length",
+  "coalesce",
+  "concat",
+  "concat_ws",
+  "count",
+  "current_setting",
+  "date_trunc",
+  "extract",
+  "floor",
+  "format",
+  "format_type",
+  "gen_random_uuid",
+  "generate_series",
+  "greatest",
+  "json_agg",
+  "json_build_array",
+  "json_build_object",
+  "jsonb_agg",
+  "jsonb_array_elements",
+  "jsonb_array_elements_text",
+  "jsonb_array_length",
+  "jsonb_build_array",
+  "jsonb_build_object",
+  "jsonb_each",
+  "jsonb_each_text",
+  "jsonb_object_agg",
+  "jsonb_typeof",
+  "least",
+  "left",
+  "length",
+  "lower",
+  "max",
+  "md5",
+  "min",
+  "now",
+  "nextval",
+  "nullif",
+  "partman.create_parent",
+  "position",
+  "quote_ident",
+  "quote_literal",
+  "regexp_replace",
+  "replace",
+  "right",
+  "round",
+  "row_number",
+  "setval",
+  "split_part",
+  "string_agg",
+  "substr",
+  "substring",
+  "sum",
+  "to_char",
+  "to_json",
+  "to_jsonb",
+  "to_regclass",
+  "to_regtype",
+  "trim",
+  "unnest",
+  "upper",
+]);
+
+/** The functions a statement calls (`name(` / `schema.name(`), outside casts. */
+function calledFunctions(t) {
+  const out = [];
+  for (let k = 0; k < t.length - 1; k++) {
+    const x = t[k];
+    if ((x.k !== "w" && x.k !== "id") || t[k + 1].k !== "p") continue;
+    if (t[k + 1].v !== "(") continue;
+    const prev = t[k - 1];
+    // `::numeric(10, 2)` / `CAST(x AS varchar(8))` name a type, not a call.
+    if (prev?.k === "p" && prev.v === ":") continue;
+    if (word(prev) === "as" || (x.k === "w" && NOT_CALLS.has(x.v))) continue;
+    const qualified = prev?.k === "p" && prev.v === "." && t[k - 2];
+    const name = qualified ? `${t[k - 2].v}.${x.v}` : x.v;
+    out.push(name.replace(/^pg_catalog\./, ""));
+  }
+  return out;
+}
+
+/** SELECT / PERFORM: a read, unless it calls a function outside READ_ONLY_CALLS. */
+function classifySelect(t) {
+  const unknown = [
+    ...new Set(calledFunctions(t).filter((f) => !READ_ONLY_CALLS.has(f))),
+  ];
+  return unknown.length
+    ? `${word(t[0]).toUpperCase()} calls ${unknown.join(", ")} — a function the guard cannot read`
     : null;
 }
 
@@ -455,25 +665,75 @@ function classifyWith(t) {
   );
   return modifying
     ? `WITH … ${modifying.v.toUpperCase()} — a data-modifying CTE`
-    : null;
+    : classifySelect(t);
 }
 
 /** Words after which a PL/pgSQL body starts a new statement. */
 const PLPGSQL_STATEMENT_START = new Set(["begin", "then", "else", "loop"]);
 
+/** The index of the `)` closing the `(` at `open`. */
+function closingParen(t, open) {
+  let depth = 0;
+  for (let k = open; k < t.length; k++) {
+    if (t[k].k === "p" && t[k].v === "(") depth++;
+    if (t[k].k === "p" && t[k].v === ")" && --depth === 0) return k;
+  }
+  return -1;
+}
+
 /**
- * The SQL an `EXECUTE` runs, when it is a literal or a `format()` of a literal
- * template (placeholders fill names and values only); null when dynamic.
+ * The SQL an `EXECUTE` runs, or null when the guard cannot read it. Readable: a
+ * lone literal, or `format()` of a literal template whose only placeholders are
+ * `%I` / `%L` — they fill a quoted name or value, never SQL text (`%s` does).
+ * Anything after it but `USING` (a `||`, …) makes the SQL dynamic.
  */
 function executedSql(t) {
-  if (t[1]?.k === "str" || t[1]?.k === "dol") return t[1].v;
-  if (word(t[1]) === "format" && t[2]?.v === "(" && t[3]?.k === "str") {
-    return t[3].v
-      .replace(/%%/g, "")
-      .replace(/%[IsL]/g, (m) => (m === "%L" ? "'p'" : "p"));
-  }
-  return null;
+  let sql;
+  let after;
+  let placeholders = false;
+  if (t[1]?.k === "str" || t[1]?.k === "dol") {
+    sql = t[1].v;
+    after = 2;
+  } else if (word(t[1]) === "format" && t[2]?.v === "(" && t[3]?.k === "str") {
+    const template = t[3].v.replace(/%%/g, "");
+    if (/%(?![IL])/.test(template)) return null;
+    placeholders = /%[IL]/.test(template);
+    sql = template.replace(/%[IL]/g, (m) => (m === "%L" ? "'p'" : "p"));
+    after = closingParen(t, 2) + 1;
+    if (after === 0) return null;
+  } else return null;
+  if (t[after] && word(t[after]) !== "using") return null;
+  return { sql, placeholders };
 }
+
+/** A copy of `ctx`: what a placeholder-named statement creates proves nothing. */
+function scratchCtx(ctx) {
+  return {
+    created: new Set(ctx.created),
+    added: new Map([...ctx.added].map(([rel, cols]) => [rel, new Set(cols)])),
+    nullable: new Set(ctx.nullable),
+  };
+}
+
+function classifyExecute(stmt, ctx) {
+  const executed = executedSql(stmt);
+  if (executed === null) return "EXECUTE of dynamic SQL the guard cannot read";
+  let tokens;
+  try {
+    tokens = tokenize(executed.sql);
+  } catch (e) {
+    return `EXECUTE is unparseable (${e.message})`;
+  }
+  const into = executed.placeholders ? scratchCtx(ctx) : ctx;
+  return (
+    statements(tokens)
+      .map((s) => classifyStatement(s, into))
+      .find(Boolean) ?? null
+  );
+}
+
+/** Statement heads read only inside a PL/pgSQL body: CALL holds, PERFORM is a SELECT. */
+const PLPGSQL_ONLY_KINDS = new Set(["call", "perform"]);
 
 function classifyDo(t, ctx) {
   const body = t.find((x) => x.k === "dol" || x.k === "str");
@@ -487,31 +747,20 @@ function classifyDo(t, ctx) {
   for (let k = 0; k < inner.length; k++) {
     const prev = inner[k - 1];
     const atStart =
-      k === 0 ||
-      (prev.k === "p" && prev.v === ";") ||
-      PLPGSQL_STATEMENT_START.has(word(prev));
-    if (!atStart || !STATEMENT_KINDS.has(word(inner[k]))) continue;
-    let end = inner.findIndex((x, m) => m > k && x.k === "p" && x.v === ";");
+      k === 0 || isBoundary(prev) || PLPGSQL_STATEMENT_START.has(word(prev));
+    const head = word(inner[k]);
+    if (
+      !atStart ||
+      !(STATEMENT_KINDS.has(head) || PLPGSQL_ONLY_KINDS.has(head))
+    )
+      continue;
+    let end = inner.findIndex((x, m) => m > k && isBoundary(x));
     if (end === -1) end = inner.length;
     const stmt = inner.slice(k, end);
-    let problem;
-    if (word(stmt[0]) === "execute") {
-      const sql = executedSql(stmt);
-      if (sql === null)
-        problem = "EXECUTE of dynamic SQL the guard cannot read";
-      else {
-        let tokens;
-        try {
-          tokens = tokenize(sql);
-        } catch (e) {
-          return `DO block: EXECUTE is unparseable (${e.message})`;
-        }
-        problem =
-          statements(tokens)
-            .map((s) => classifyStatement(s, ctx))
-            .find(Boolean) ?? null;
-      }
-    } else problem = classifyStatement(stmt, ctx);
+    const problem =
+      head === "execute"
+        ? classifyExecute(stmt, ctx)
+        : classifyStatement(stmt, ctx);
     if (problem) return `DO block: ${problem}`;
     k = end;
   }
@@ -559,10 +808,12 @@ function classifyStatement(t, ctx) {
       return classifyWith(t);
     case "do":
       return classifyDo(t, ctx);
+    case "select":
+    case "perform":
+      return classifySelect(t);
     case "grant":
     case "revoke":
     case "comment":
-    case "select":
       return null;
     default:
       return `statement the guard cannot read (${head ? head.toUpperCase() : t[0].v})`;

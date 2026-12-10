@@ -469,7 +469,7 @@ export function preflightChecks({
           "no deployed SHA from the release gate — cannot enumerate the migrations this release applies",
         );
       }
-      const res = migrationGuard({
+      const res = await migrationGuard({
         list: () => migrationChanges({ basis: basisSha, target: sha, git }),
         ownerQuote,
       });

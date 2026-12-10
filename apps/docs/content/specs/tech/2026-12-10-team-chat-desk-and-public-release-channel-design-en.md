@@ -8,7 +8,7 @@ issue: 4671
 
 # Team chat desk and public release channel
 
-Epic: [#4669](https://github.com/doctor-school/ds-platform/issues/4669); this document lands under [#4671](https://github.com/doctor-school/ds-platform/issues/4671). This document is the single place the plan lives; a session working on the epic reads it first and keeps it current.
+Epic: [#4669](https://github.com/doctor-school/ds-platform/issues/4669); this document lands under [#4671](https://github.com/doctor-school/ds-platform/issues/4671). It is the single place the plan lives; a session working on the epic reads it first and keeps it current.
 
 ## 1. Request and owner decisions
 
@@ -26,106 +26,153 @@ Owner decisions in the same exchange:
 
 ## 2. Constraints that shape the design
 
-- **This repository is public.** Its Issues, PR bodies and Actions logs are readable by anyone. Chat content (message text, colleagues' names, attachments) must never land in any of them. The chat inbox lives in a private store (§4.2). Code that touches chat content prints counts only.
-- **The Bot API has no history read.** A bot receives only updates that arrive after it joins (`getUpdates`); no method fetches older messages. History before the bot joined comes once from a Telegram Desktop export (§4.4).
+- **This repository is public.** Its Issues, PR bodies, Actions logs and committed files are readable by anyone. Chat content (message text, colleagues' names, attachments) never lands in any of them:
+  - the chat inbox lives in a private store (§4.2);
+  - code in this repository that touches chat content prints counts and ids only;
+  - its tests use synthetic fixtures;
+  - the history import refuses an export folder inside a git working tree (§4.4).
+- **The Bot API has no history read.** A bot receives only updates that arrive after it joins (`getUpdates`); no method fetches older messages. History before the bot joined comes once from a Telegram Desktop export (§4.4). Deletions are not delivered either: a message deleted in the chat stays in the desk log until the lead deletes its comment, which the lead does when a colleague asks.
 - **Privacy mode.** With the default privacy mode a bot in a group sees only commands, mentions and replies to itself. The bot runs with privacy mode disabled in BotFather, set _before_ it is added to the chat (the setting applies on join).
-- **One consumer per bot, 24 h retention.** `getUpdates` serves one consumer at a time (a parallel call gets `409 Conflict`) and Telegram keeps unconfirmed updates for 24 hours. Collection therefore needs a durable consumer that runs well inside 24 hours, whether or not a lead session is alive (§4.3).
+- **One consumer per bot, 24 h retention.** Telegram keeps unconfirmed updates for 24 hours. Collection needs a durable consumer that runs well inside that window whether or not a lead session is alive (§4.3). Parallel `getUpdates` calls from two consumers conflict; the documented behaviour is not exhaustive, so the collector treats any conflict error as retryable and its writes are idempotent.
+- **Group upgrades.** When a group is upgraded to a supergroup, its id changes and the old chat delivers `migrate_to_chat_id`. The collector then stops writing, fails the run naming the new id, and the lead updates `TEAM_CHAT_ID`.
 - **Webhooks are not used.** The RF hosting network cannot receive a Telegram webhook (#4165). The collector runs on GitHub-hosted runners and on the owner's workstation, both outside that network, and polls.
-- **Bot reactions are a fixed set.** A bot sets reactions only from Telegram's standard reaction emoji (`ReactionTypeEmoji`); ✅ is not among them as far as the lead knows. The implementation checks the current list. The marks are 👀 «taken into triage» and 👌 «done and live»; if 👌 is unavailable, use the closest listed «done» emoji and update this line.
-- **Message limits.** Text is at most 4096 characters, a media caption at most 1024, and a media group holds 2–10 items. The composer (§5.4) plans for these limits and never truncates silently.
+- **Reactions.** A bot sets reactions only from Telegram's standard emoji (`ReactionTypeEmoji`). 👀 and 👌 are in that list and ✅ is not. A non-premium bot sets one reaction per message, so a new mark replaces the old: 👀 «taken into triage», then 👌 «done and live». The chat's allowed-reactions setting must include both (§4.1).
+- **Message limits.** Text is at most 4096 characters, a media caption at most 1024, and a media group holds 2–10 items; a single photo goes through `sendPhoto`. The composer (§5.4) plans for these limits and never truncates silently.
+- **Forwarding.** A channel with «restrict saving content» on cannot have its posts forwarded. The public channel keeps that setting off (§4.1).
 
 ## 3. Architecture
 
-| Piece                                                                              | Where it lives                                                              | Owner of the piece           | Holds chat content     |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------- | ---------------------- |
-| The bot (token, privacy off, chat member, channel admin)                           | Telegram, created in BotFather                                              | owner's Telegram account     | —                      |
-| Code: collector, import, reply/react, done-reply, public composer, screenshot tool | `tools/team-chat/`, `tools/public-notes/` in this repo                      | lead                         | no (code only)         |
-| Inbox: message log, request records, desk state                                    | private repo `doctor-school/ds-team-desk` (Issues)                          | lead (created under the org) | **yes**                |
-| Durability cron + done-reply job                                                   | `ds-team-desk` Actions, checks out this repo's `main` to run the code       | lead                         | yes (private logs)     |
-| Public post at release                                                             | this repo's Actions, on the production Deployment success                   | lead                         | no (public notes only) |
-| Public note + its screenshots                                                      | the PR body `## Public note (RU)` + `.github/ui-evidence/<PR>/public-*.png` | PR author, Mode (a) reviewer | no (golden data)       |
-| Team log of releases                                                               | Mattermost «DS Платформа: Релизы» (BBM infra), `release-digest.yml`         | unchanged                    | no                     |
+| Piece                                                                              | Where it lives                                                              | Owner of the piece             | Holds chat content     |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------ | ---------------------- |
+| The bot (token, privacy off, chat member, channel admin)                           | Telegram, created in BotFather                                              | owner's Telegram account       | —                      |
+| Code: collector, import, reply/react, done-reply, public composer, screenshot tool | `tools/team-chat/`, `tools/public-notes/` in this repo                      | lead                           | no (code only)         |
+| Inbox: message log and request records                                             | private repo `doctor-school/ds-team-desk` (Issues)                          | lead (created under the org)   | **yes**                |
+| Desk job: collection + done-replies, hourly                                        | `ds-team-desk` Actions, checks out this repo's `main` to run the code       | lead                           | yes (private logs)     |
+| Public post at release                                                             | a `public-post` job of this repo's `deploy-prod.yml` (§5.4)                 | lead                           | no (public notes only) |
+| Public note + its screenshots                                                      | the PR body `## Public note (RU)` + `.github/ui-evidence/<PR>/public-*.png` | PR author; checked by Mode (a) | no (golden data)       |
+| Team log of releases                                                               | Mattermost «DS Платформа: Релизы» (BBM infra), `release-digest.yml`         | unchanged                      | no                     |
 
-The bot token lives in three places: Actions secrets of this repo (public posts), Actions secrets of `ds-team-desk` (collection, done-replies) and the owner's workstation `~/.ds-platform/.env.local` (live session pulls and replies). Rotation updates all three (`tools/team-chat/README.md` carries the procedure).
+The bot token lives in three places:
+
+- Actions secrets of this repo, for public posts;
+- Actions secrets of `ds-team-desk`, for collection and done-replies;
+- the owner's workstation `~/.ds-platform/.env.local`, for live session pulls and replies.
+
+Rotation updates all three; `tools/team-chat/README.md` carries the procedure.
 
 ## 4. Chat desk
 
-### 4.1 Bot setup (owner, once)
+### 4.1 Setup (once)
 
-1. BotFather: create the bot; `/setprivacy` → Disable; `/setjoingroups` stays enabled until the bot has joined, then Disable so nobody adds it elsewhere.
-2. Add the bot to the team chat. Tell the colleagues once that the bot reads the chat so the lead can sort their wishes. They are informed, not surprised.
-3. Create the public channel; add the bot as an administrator with the «post messages» right only.
-4. Store the token: `gh secret set TEAM_BOT_TOKEN -R doctor-school/ds-platform`, the same in `doctor-school/ds-team-desk`, and the `TEAM_BOT_TOKEN=` line in `~/.ds-platform/.env.local`. The owner types the value; it never passes through the chat with the agent.
-5. Export the chat history (Telegram Desktop → «Экспорт истории чата», JSON, with photos) to a local folder and give the lead the path.
+Owner:
 
-The lead then runs `pnpm team-chat:whoami`, which prints the bot name, the chat id and the channel id seen in pending updates (ids only). It stores the ids as `TEAM_CHAT_ID` / `PUBLIC_CHANNEL_ID` secrets in both repos.
+1. BotFather: create the bot; `/setprivacy` → Disable; after the bot has joined the chat, `/setjoingroups` → Disable so nobody adds it elsewhere.
+2. Add the bot to the team chat. Make sure the chat's allowed reactions include 👀 and 👌. Tell the colleagues once that the bot reads the chat so the lead can sort their wishes.
+3. Create the public channel with «restrict saving content» off; add the bot as an administrator with the «post messages» right only.
+4. Store the token: `gh secret set TEAM_BOT_TOKEN -R doctor-school/ds-platform`, the same in `doctor-school/ds-team-desk` once it exists, and the `TEAM_BOT_TOKEN=` line in `~/.ds-platform/.env.local`. The owner types the value; it never passes through the chat with the agent.
+5. Export the chat history: Telegram Desktop → «Экспорт истории чата», JSON, with photos. Save it to a folder outside any repository and give the lead the path.
+
+Lead:
+
+1. Create the private repo `doctor-school/ds-team-desk`.
+2. Run `pnpm team-chat:whoami`. It prints the bot name and the chat and channel ids seen in pending updates, ids only.
+3. Store the ids as `TEAM_CHAT_ID` / `PUBLIC_CHANNEL_ID` secrets in both repos.
+
+This setup is tracked as its own sub-issue (§7).
 
 ### 4.2 Inbox in `ds-team-desk`
 
 The inbox is a private GitHub repository: it is private, the lead already works through `gh`, and its Actions bring their own `GITHUB_TOKEN`. Records:
 
-- **Message log** — one Issue per UTC day, `log: YYYY-MM-DD`. Each chat message is one comment, with a machine header line followed by the text:
-  `tg:<chat_id>:<message_id> · <ISO time> · <author display name> · reply-to:<message_id|—> · media:<kind:file_id,…|—> · edit-of:<message_id|—>`.
-  The lead marks a comment triaged with the `eyes` reaction (this mark is the triage cursor).
+- **Message log** — one Issue per UTC day, `log: YYYY-MM-DD`. Each chat message, and each edit of one, is one comment: a machine header line followed by the text. The header is
+  `tg:<chat_id>:<message_id>[@<edit_date>] · <ISO time> · <author display name> · reply-to:<message_id|—> · media:<kind:file_id,…|—>`.
+  The key `tg:<chat_id>:<message_id>@<edit_date>` identifies an edit, so a corrected text is never mistaken for the original. The lead marks a comment triaged with the `eyes` reaction; this mark is the triage cursor.
 - **Request** — one Issue per thing a colleague actually asked, `request: <the need in our words>`. It quotes the log comments it groups and carries exactly one state label:
-  `triage` → `answered` (closed) | `proposal` (awaiting the owner) → `declined` (closed, with the reason given in the chat) | `accepted` → `in-work` (body line `ds-platform: #N`) → `awaiting-release` (body section `## Done reply` filled) → closed by the done-reply job.
-- **Desk state** — one pinned Issue `state: desk` whose body is a JSON block: the last release tag processed by the done-reply job, and the bot's last confirmed update id (for diagnostics only).
+  - `triage` → `answered` (closed);
+  - `triage` → `proposal` (awaiting the owner) → `declined` (closed, with the reason given in the chat);
+  - `proposal` → `accepted` → `in-work` (body line `ds-platform: #N`) → `awaiting-release` (body section `## Done reply` filled) → closed by the done-reply step (§4.7).
 
 A request is the unit the owner discusses. A ds-platform Issue opened from it is written in product words. It never quotes a colleague and never names a person; it links back only as `Source: team chat request (private desk)` with the private Issue number.
 
 ### 4.3 Collection
 
-`tools/team-chat/collect.mjs` calls `getUpdates` (long poll ≤ 25 s), appends each new `message` / `edited_message` from `TEAM_CHAT_ID` to the day's log, then confirms the offset. It confirms only past updates it has written. Updates from other chats and channel posts are dropped (counted). It is idempotent: before appending it reads the headers of the current and previous day's logs and skips a `tg:` id already present, so two consumers racing on one update write it once. A `409 Conflict` from a parallel consumer is retried with backoff. Output is counts only: read / written / skipped-duplicate / dropped-by-reason.
+`tools/team-chat/collect.mjs` works in this order:
+
+1. Calls `getUpdates` (long poll ≤ 25 s).
+2. Appends each new `message` / `edited_message` from `TEAM_CHAT_ID` to the day's log.
+3. Confirms the offset, only past updates it has written.
+
+Updates from other chats and channel posts are dropped and counted. The collector is idempotent: before appending, it reads the headers of the current and previous day's logs and skips a key already present, so two consumers racing on one update write it once. A conflict error from a parallel consumer is retried with backoff. Output is counts only: read / written / skipped-duplicate / dropped-by-reason.
 
 It runs in two places:
 
-- **Durability:** a `ds-team-desk` workflow, `cron: '17 * * * *'` (hourly, 23 h inside the retention window) plus `workflow_dispatch`. It checks out `doctor-school/ds-platform@main` and runs the collector. About 720 runs a month, inside the org's free private-repo Actions minutes.
+- **Durability:** the `ds-team-desk` desk workflow. It runs on `cron: '17 * * * *'` (hourly, 23 h inside the retention window) plus `workflow_dispatch`, as **one** job that checks out `doctor-school/ds-platform@main` and runs collection and then the done-reply step (§4.7). A measured comparable job takes about 41 s. That is about 720 billed minutes a month, inside the 2,000 free private-repo minutes of the org's Free plan, where `ds-team-desk` is the only private repository. A second job would double the bill, so the two steps share one job.
 - **Live:** `pnpm team-chat:pull` from the main tree of a lead session, with the token from `.env.local`. A session that watches the chat runs it under a self-paced `/loop`, so a new message reaches the lead within minutes, not within the hour.
 
-Attachments are not copied. The log keeps the `file_id`; `pnpm team-chat:file <file_id> <out-dir>` downloads one on demand into the scratchpad for the lead to look at. A `file_id` stays valid for the bot.
+Attachments are not copied. The log keeps the `file_id`, and `pnpm team-chat:file <file_id> <out-dir>` downloads one on demand into the scratchpad for the lead to look at. A `file_id` stays valid for the bot.
 
 ### 4.4 History import (once)
 
-`pnpm team-chat:import --export <folder>/result.json` reads the Telegram Desktop group export. It refuses, with nothing written, an unparsable file, a channel export, or a group whose id is not `TEAM_CHAT_ID`. It writes each text message into `log: history` in the same header format, oldest first. A message already logged by the collector is skipped. It prints counts. The lead triages the history in one pass and brings the owner one summary: what is already done, what is answered, which wishes need a decision.
+`pnpm team-chat:import --export <folder>/result.json` reads the Telegram Desktop group export. It reuses the export facts already established in `apps/api/src/materials/telegram/telegram-history-export.ts`: the export carries the bare chat id, while the Bot API id of the same chat carries the `-100` prefix. It refuses, with nothing written:
+
+- an unparsable file;
+- a channel export;
+- a group whose id does not match `TEAM_CHAT_ID`;
+- an export folder inside a git working tree.
+
+It writes the history into `log: history`, oldest first. One comment holds one day of messages, each in the header format above, so the import stays well under GitHub's content-creation rate limits. Exported photos are not uploaded. The header names them as `media:export:<relative path>`, and the lead opens them from the local export folder during the one-off triage. It prints counts. The lead triages the history in one pass and brings the owner one summary: what is already done, what is answered, which wishes need a decision.
 
 ### 4.5 Triage procedure
 
 Canon: project skill `apps/docs/content/skills/triage-team-chat/SKILL.md` (delivered in this epic). Per request:
 
-| Kind                                                  | Lead's action                                                                                                                                                          | Who decides                                                                                 |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Question («как сделать…», «где…»)                     | Answer in the thread: steps in plain words, screenshots from a stand or stage slot with golden data, never production (no real doctor in a picture), no internal names | lead; for the first two weeks the draft is shown to the owner in the session before sending |
-| Defect (the platform departs from approved behaviour) | 👀 + «взяли, чиним»; a `do-hotfix-pr` Issue in product words; done-reply on release                                                                                    | lead                                                                                        |
-| Wish (new or changed behaviour)                       | Product analysis, then one reasoned proposal to the owner                                                                                                              | owner                                                                                       |
-| Already done / already queued                         | Answer with how it works or where it stands                                                                                                                            | lead                                                                                        |
-| Not a request                                         | Mark triaged, no reply                                                                                                                                                 | lead                                                                                        |
+| Kind                                                  | Lead's action                                                                                                                                                          | Who decides |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Question («как сделать…», «где…»)                     | Answer in the thread: steps in plain words, screenshots from a stand or stage slot with golden data, never production (no real doctor in a picture), no internal names | lead        |
+| Defect (the platform departs from approved behaviour) | 👀 + «взяли, чиним»; a `do-hotfix-pr` Issue in product words; done-reply once live                                                                                     | lead        |
+| Wish (new or changed behaviour)                       | Product analysis, then one reasoned proposal to the owner                                                                                                              | owner       |
+| Already done / already queued                         | Answer with how it works or where it stands                                                                                                                            | lead        |
+| Not a request                                         | Mark triaged, no reply                                                                                                                                                 | lead        |
 
 The product analysis of a wish states:
 
 - what was literally asked;
-- the job behind it (what the colleague is trying to get done, and for whom: doctor, expert, partner, editor);
+- the job behind it: what the colleague is trying to get done, and for whom (doctor, expert, partner, editor);
 - what already exists in the product, in specs or in the track queues;
-- what it would contradict (the data model is canon and old-platform habits adapt to it; one-way doors; product decisions on record);
+- what it would contradict: the data model is canon and old-platform habits adapt to it; one-way doors; product decisions on record;
 - the options actually considered, with their UX and cost;
 - one recommendation.
 
-The owner's answer turns the request into `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or `declined`. Either way the colleague gets a reply in the thread saying what will happen and why. Replies use «ты», as the team does.
+The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`. Either way the colleague gets a reply in the thread saying what will happen and why. Replies use «ты», as the team does. The session report to the owner lists every reply the lead sent.
 
 ### 4.6 Replies and reactions
 
-- `pnpm team-chat:reply --request <N> --to <message_id> --text-file <f> [--photo <png> …]` sends `sendMessage` or `sendMediaGroup` with `reply_parameters` to the message, using HTML parse mode with escaping. It then records the sent message id and text on the request.
+- `pnpm team-chat:reply --request <N> --to <message_id> --text-file <f> [--photo <png> …]` sends one of `sendMessage`, `sendPhoto` or `sendMediaGroup` with `reply_parameters` to the message, using HTML parse mode with escaping. It then records the sent message id and text on the request.
 - `pnpm team-chat:react --to <message_id> --emoji <e>` calls `setMessageReaction`.
 - The bot never posts outside `TEAM_CHAT_ID` and `PUBLIC_CHANNEL_ID`; both scripts refuse any other chat id.
 
-### 4.7 Done reply on release
+### 4.7 Done reply once live
 
-A request reaches `awaiting-release` when its ds-platform Issue's PR merges. A merge reaches only the DEV stand; done means live. At that point the lead writes `## Done reply` on the request: the reply text and screenshot paths under `.github/ui-evidence/<PR>/` at the PR's merge SHA.
+A request reaches `awaiting-release` when its ds-platform Issue's PR merges and the lead has written `## Done reply` on it: the reply text, plus screenshot paths under `.github/ui-evidence/<PR>/` at the PR's merge SHA. A merge reaches only the DEV stand; done means live in production.
 
-The `ds-team-desk` done-reply job runs in the same hourly workflow and on `workflow_dispatch`. It reads the newest `release-*` tag of this repo. If that tag is newer than the desk state, it resolves the released PRs by the same range rule as the release digest (`tools/ci/post-release-digest.mjs` anchors + `tools/deploy/release-notes.mjs` patch-id range, reused, not copied). It maps them to their closing Issues. For every `awaiting-release` request linked to one of them, it sends the done reply in the original thread, sets 👌, and closes the request. Then it advances the desk state. A rollback release is a release tag too; a request whose PR was rolled off is not in that range, so it stays open.
+The done-reply step runs in the desk job after collection, and is stateless. On every run it reads the production SHA: the newest `production` Deployment whose latest status is `success`, recorded at least 15 minutes earlier, which is past the 10-minute bake window of `deploy-prod.yml` with its auto-rollback. Then, for **every** open `awaiting-release` request:
+
+- It resolves the request's ds-platform PR and that PR's squash commit.
+- The change is live when that commit is an ancestor of the production SHA, or when a patch-equivalent commit is. The second case covers a `--ref` hotfix, using the same patch-id rule as `tools/deploy/release-notes.mjs` (`git cherry`), with the logic reused, not copied.
+- If it is live, the step sends the done reply in the original thread, sets 👌 and closes the request.
+
+A rollback moves the production SHA back, so a rolled-off change stays unanswered until it ships again. Because every open request is checked on every run, several releases inside one hour lose nothing, and a `## Done reply` written after the release went out is sent on the next run.
 
 ### 4.8 A live session on the desk
 
-When the owner leaves a lead session to watch the chat, the session runs `/loop` (self-paced) over: `team-chat:pull` → triage new log comments → send what the lead decides alone → bring requests that need the owner into the chat with the analysis. Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat` with the counts of untriaged messages, requests in `proposal` and requests in `awaiting-release`. It reads `ds-team-desk` and prints nothing when the repo is unreachable.
+When the owner leaves a lead session to watch the chat, the session runs `/loop` (self-paced) over:
+
+1. `team-chat:pull`;
+2. triage of new log comments;
+3. sending what the lead decides alone;
+4. bringing requests that need the owner into the chat, with the analysis.
+
+Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat`. That section reads `ds-team-desk` and gives the counts of untriaged messages, requests in `proposal` and requests in `awaiting-release`; it prints nothing when the repo is unreachable.
 
 ## 5. Public release channel
 
@@ -139,16 +186,22 @@ Every PR template gains `## Public note (RU)` next to `## Product note (RU)`. It
 public-shot: public-<slug>-after.png  [public-<slug>-before.png]
 ```
 
-The section is written by the PR author when the PR is opened. The `product-note` guard family gains a structural check: the section is present; `none` or the three-part shape; every named shot exists under `.github/ui-evidence/<PR>/`. Wording is not machine-guarded; it is a Mode (a) review item (§5.2). For a change with an owner-visible difference, the public note and its shots sit in the Stage-B request, so the owner's GO covers the post. No separate approval step exists.
+The PR author writes the section when the PR is opened. The `product-note` guard family gains a structural check: the section is present; it is `none` or has the three-part shape; and every named shot exists under `.github/ui-evidence/<PR>/`.
 
-### 5.2 What a public note never says
+### 5.2 The gate: no public note ships unchecked
 
-The `request-mode-a-review` skill gains this check list:
+A note goes public within minutes of a release, and releases follow every green `main` (#4645). Neither tier-based review timing nor the owner's Stage-B covers every note: a Ship PR has no Mode (a), a Show PR has it only after the merge, and Stage-B exists only for an owner-visible difference. So the gate sits on the note itself:
+
+- **Merge gate.** A PR whose public note is not `none` needs a pre-merge, head-pinned Mode (a) verdict carrying the line `public-note: PASS`, **whatever its tier**. `pnpm merge:gate` enforces it; for a Ship or Show PR, that one review is the only addition to its tier's procedure. When the PR has an owner-visible difference, the note and its shots also sit in the Stage-B request.
+- **Composer check.** At release time the composer publishes an item only when its PR carries that line on its merged head. An item without it is held back and reported (§5.4), never posted.
+
+The `request-mode-a-review` skill gains the check list behind `public-note: PASS`:
 
 - No defect, vulnerability, attack, abuse, access-control or authentication-internals wording. A security fix gets `none` or a neutral user-visible effect («вход стал стабильнее»), never what was exploitable.
 - No infrastructure, providers, incidents, volumes, internal names, PR/Issue numbers or people.
 - Nothing that is not yet visible to every user of the named site (flags, staged rollouts).
 - The standing copy rules: address the user; no «бесплатно» or money framing.
+- The shots show golden data only and highlight what the text names.
 
 ### 5.3 Annotated screenshots
 
@@ -158,43 +211,59 @@ The look of the overlay and of a post (frame, highlight colour, caption pill, be
 
 ### 5.4 The post at release
 
-The new workflow `release-public-post.yml` runs on the same trigger as `release-digest.yml`: `deployment_status` success for `production`, plus `workflow_dispatch -f sha=`. It reuses the same range resolution. It collects every released PR whose public note is not `none`. None → no post, exit green. Otherwise it composes one post:
+A normal release reaches the team digest through `workflow_call` from `deploy-prod.yml`. The `GITHUB_TOKEN`-created Deployment of that run starts no `deployment_status` workflow, so a `deployment_status` trigger alone would miss every normal release. The public post follows the digest's wiring:
+
+- **Workflow.** `release-public-post.yml` triggers on `workflow_call` (with `sha` and the bot secrets), `deployment_status` (the break-glass `pnpm deploy:prod` path, the same guard as `release-digest.yml`) and `workflow_dispatch -f sha=`.
+- **Caller.** `deploy-prod.yml` gains a `public-post` job beside `digest`, with the same condition (`mode == 'release'`, a newly recorded success). It passes `TEAM_BOT_TOKEN`, `PUBLIC_CHANNEL_ID` and `TEAM_CHAT_ID` explicitly. Its failure never fails the release.
+- **Range.** It is resolved exactly as the digest resolves it (`tools/ci/post-release-digest.mjs` anchors + `tools/deploy/release-notes.mjs` patch-id range), reused, not copied.
+
+The composer collects every released PR whose public note is not `none`. It holds back any item that fails the composer check (§5.2) or is malformed; one bad note drops only its own item. No publishable item → no post, exit green. Otherwise it composes one post:
 
 - Heading «Обновление платформы».
-- Items grouped by site, Academy and doctor.school, «оба» under both; one line or short paragraph each.
-- Photos: all `-after` shots, with the before/after pairs as adjacent items. ≤ 10 photos → `sendMediaGroup` with the text as the first item's caption when it fits 1024 characters. Otherwise the text goes as `sendMessage` and the photos follow as a media group. More than 10 photos → several groups. Nothing is dropped silently.
+- Items grouped by site (Academy, doctor.school; «оба» under both), one line or short paragraph each.
+- Photos: the `-after` shots, and the before/after pairs as adjacent items. One photo → `sendPhoto`. 2–10 photos → `sendMediaGroup`, with the text as the first item's caption when it fits 1024 characters; otherwise the text goes as `sendMessage` and the photos follow. More than 10 → several groups, a leftover single photo by `sendPhoto`. Nothing is dropped silently.
 
-A rollback or an env-change redeploy posts nothing (no new range). A release whose public note is malformed fails the job loudly (red run, Mattermost notice) and posts nothing; the lead fixes the note through a follow-up PR.
+At most one post per release. Releases with only `none` notes post nothing, so the cadence follows user-visible changes, not deploys. A rollback or an env-change redeploy posts nothing. Held-back items go to the team Mattermost as a notice naming the PR and the reason. The lead posts them with `workflow_dispatch -f sha= -f prs=` once fixed.
 
-The kill switch is the repo variable `PUBLIC_POSTS_ENABLED`: unset or `false` → the job logs and skips green. It ships `false`. The lead switches it on after the owner has seen the first real composed post in a dry run (`--dry-run` renders the post into the job summary without sending).
+The kill switch is the repo variable `PUBLIC_POSTS_ENABLED`: unset or `false` → the job logs and skips green. It ships `false`. The lead switches it on after the owner has seen the first real composed post in a dry run: `--dry-run` renders the post into the job summary without sending.
 
 ### 5.5 Forward into the team chat
 
-After a successful channel post, the job forwards each sent message into `TEAM_CHAT_ID` (`forwardMessages`), so colleagues see the same post with its channel attribution. The channel's linked discussion group is deliberately not used: a public channel's discussion group admits any reader, which would open the internal chat to the public.
+After a successful channel post, the job forwards the sent messages into `TEAM_CHAT_ID` (`forwardMessages`), so colleagues see the same post with its channel attribution. The channel's linked discussion group is deliberately not used: comments on a public channel's posts land in its discussion group, so linking the team chat would open it to any reader.
 
 ## 6. Data handling
 
-- Chat content lives only in Telegram, in `ds-team-desk` and in the owner's workstation scratchpad. A ds-platform artifact refers to a request only as `Source: team chat request (private desk)`.
-- `ds-team-desk` stays private. Its Actions logs print counts and ids only.
+- Chat content lives only in Telegram, in `ds-team-desk` and in the owner's workstation scratchpad or export folder. A ds-platform artifact refers to a request only as `Source: team chat request (private desk)`.
+- `ds-team-desk` stays private. Its Actions logs print counts and ids only. This repo's workflows print public note content and ids only.
 - Screenshots in any answer or post come from golden data, never production.
-- The colleagues know the bot reads the chat (§4.1 step 2).
+- The colleagues know the bot reads the chat (§4.1).
 
 ## 7. Delivery
 
 Sub-issues of #4669, opened after this document merges:
 
-1. **Desk inbox and collection:** `ds-team-desk` repo, log/request/state records, `collect.mjs` (+ hourly workflow), `team-chat:pull`, `team-chat:whoami`, `team-chat:file`, `team-chat:import`.
-2. **Replies, reactions and triage:** `team-chat:reply`, `team-chat:react`, skill `triage-team-chat`, bootstrap `## Team chat`. Blocked by 1 (reads its record format).
-3. **Done reply on release:** the done-reply job. Blocked by 2 (sends through its reply path).
-4. **Public note and screenshots:** the PR-template section, the structural guard, the Mode (a) check list, `public-shot`, and the owner's Stage-A pick of the look.
-5. **Release public post:** `release-public-post.yml`, the composer, the forward, the kill switch. Blocked by 4 (reads its section and shots).
+0. **Setup:** the owner's and the lead's one-time steps of §4.1. Gates the live verification of 1, 2, 3 and 5, not their implementation: the code is tested against a fake Bot API in the pattern of `apps/api/src/materials/telegram/telegram-bot-api.fake.ts`.
+1. **Desk inbox and collection:**
+   - the log and request records;
+   - `collect.mjs` and the desk workflow;
+   - `team-chat:pull`, `team-chat:whoami`, `team-chat:file`, `team-chat:import`.
+2. **Replies, reactions and triage:** `team-chat:reply`, `team-chat:react`, skill `triage-team-chat`, bootstrap `## Team chat`. Blocked by 1, because it reads 1's record format.
+3. **Done reply once live:** the done-reply step. Blocked by 2, because it sends through 2's reply path.
+4. **Public note and its gate:**
+   - the PR-template section and the structural guard;
+   - the merge-gate rule and the Mode (a) check list (§5.2);
+   - `public-shot`;
+   - the owner's Stage-A pick of the look.
+5. **Release public post:** `release-public-post.yml`, the `public-post` job in `deploy-prod.yml`, the composer, the forward, the kill switch. Blocked by 4, because it reads 4's section, shots and `public-note: PASS` line.
 
-Tracks 1–3 and 4–5 are independent. The bot setup (§4.1) gates the live verification of 1, 2, 3 and 5, not their implementation: the code is tested against a fake Bot API in the pattern of `apps/api/src/materials/telegram/telegram-bot-api.fake.ts`.
+Lines 1–3 and 4–5 are independent of each other.
 
 ## 8. Considered and not taken
 
 - **Inbox in this repository's Issues** — public; chat content would be published.
-- **A long-running bot process on a box** — the RF network refuses webhooks, and a polling daemon on the DS boxes would add an always-on component and Telegram egress from RF (#4173 shows that egress is lossy). Hourly Actions polling plus live session pulls already meet the 24-hour retention with a wide margin.
+- **Plane** (`doctor-school`, self-hosted, private, with an intake queue) — the collector still needs compute, and Plane's intake turns an accepted item into a Plane work item. A code-level outcome would then also become a GitHub Issue, against «code-level → GitHub Issues, never both». A private GitHub repo keeps the inbox in the lead's existing `gh` tooling.
+- **Reusing the production API's Telegram poller** (`telegram-update-poller.service.ts`, 048) — it is product code for the feed, inside the production API, and it consumes the feed bot's updates. Team chat content would enter the product database and the production egress from RF (#4173 shows that egress is lossy), for an internal tool.
+- **A long-running bot process on a box** — the RF network refuses webhooks, and a polling daemon would add an always-on component and the same RF egress. Hourly Actions polling plus live session pulls meet the 24-hour retention with a wide margin.
 - **Messages pushed straight into a Claude Code session** — a session ends (restart, memory reaper, night) and its messages would be lost; the session reads the durable inbox instead.
 - **Periodic digest** — rejected by the owner (§1).
 - **Channel linked to the team chat as its discussion group** — opens the internal chat to the public (§5.5).

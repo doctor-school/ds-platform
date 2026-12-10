@@ -4,11 +4,12 @@ Idempotent, one-command production deploy for the always-on Timeweb environment
 (api-prod public + data-prod private). Formalises the on-box runbook in
 [`infra/deploy/README.md`](../../infra/deploy/README.md) §5–§10 — that README is
 the operational SSOT; this directory is the executable form of its steady-state
-steps. A production release runs in **Actions** (`deploy-prod.yml`, below): the
-agent dispatches it on the owner's word in chat, and the box-side release driver
+steps. A production release runs in **Actions** (`deploy-prod.yml`, below): every
+green `main` ships through it (continuous deployment; until auto-deploy is on the
+agent dispatches it on the owner's word in chat), and the box-side release driver
 on ds-api-prod runs `prod.mjs --local` (release-pipeline tech spec
 [`2026-10-16-release-pipeline-off-workstation-en.md`](../../apps/docs/content/specs/tech/2026-10-16-release-pipeline-off-workstation-en.md);
-when to propose one: the D+B trigger policy, release-cycle spec §10). The
+release policy: release-cycle spec §10.2 and §10.12). The
 workstation command `pnpm deploy:prod` is **break-glass** only, run as `breakglass`
 under the owner's offline key (hotfix `--ref`, `--rollback`, the gate exceptions);
 **first-time provisioning** (Terraform, DNS, secrets, Zitadel first-boot
@@ -34,8 +35,10 @@ bootstrap) is a one-time human setup, out of the steady-state loop.
 
 The normal production release runs in Actions, never from a workstation (spec
 `apps/docs/content/specs/tech/2026-10-16-release-pipeline-off-workstation-en.md`
-§3 item 3, §5 «Prod release driver.»). On the owner's word in chat the agent
-dispatches it with that word verbatim:
+§3 item 3, §5 «Prod release driver.»). Until auto-deploy is on (#4651) the agent
+dispatches it on the owner's word in chat, with that word verbatim; the word ships
+the green `pnpm release:lane` candidate at dispatch, with no re-ask (release-cycle
+spec §10.2):
 
 ```bash
 gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_quote="<the owner's words>"
@@ -755,19 +758,6 @@ and keeps IDrive's name for TLS. While that container is not running the line is
 `offsite repo2 s3.ap-southeast-2.idrivee2.com: tunnel-down http=-`, with no direct probe.
 The answer check (`ds-read-entrypoint` `OFFSITE_REPO`) admits a null host for
 `endpoint-unparsed` only, and refuses one with any other state.
-On ds-data-prod it also prints the pgbackrest sidecar's cron jobs (#4568), read on the
-host from the `ds-data-prod_pgbackrest_log` volume: `cron job <name> (<log>): log last
-written <UTC>` (the log's mtime: a run that prints nothing leaves it as it was) for `cron.log` (the repo1 and offsite backups), `offsite-push.log` (the WAL
-pusher) and `lock-extend.log` (`absent` when the job never wrote its log), then
-`lock-extend.py`'s last six `lock-extend: …` summary lines. Only a line that matches the
-summary pattern whole leaves the box (`ds-read-entrypoint` checks it again); `PROBLEM`
-lines, any other line and any file but the three are never read out. Nothing in the
-volume is followed: the directory and each name open `O_NOFOLLOW`; a name is opened
-`O_PATH` first, which runs no device's open, and one that is not a regular file answers
-`not-a-file` and is never opened for reading. Between the merge of #4568 and the release
-that ships the new entrypoints, `pnpm prod:read` of a `host-state` run fails with
-"unlisted or missing field": the deployed box does not answer `cronJobs`/`lockExtend` yet —
-expected, not a box fault.
 
 `data-secret.yml` `action=tunnel-key` (#4287) prints the public key of that tunnel's ssh
 key and its SHA256 fingerprint (ds-api-prod's relay verb `data-repo2-tunnel-key prod` →
@@ -1357,7 +1347,8 @@ is what GitHub Support needs to explain a refusal. Legitimate no-cut decisions
 derives the latest release (from Releases/tags), the currently deployed SHA (the
 latest production **Deployment** ⋈ the live `/v1/health` `version`), and the
 **merged-not-deployed** delta (product PRs merged into `main` but not yet
-present in the deployed SHA). A non-empty delta is the cue to propose a release
+present in the deployed SHA). The delta is information only: a release is
+proposed when a feature is done (release-cycle spec §10.12), never per merged PR
 (runbook: skill `run-prod-deploy` / `/deploy`).
 
 **Exit-code hygiene.** `gh workflow run`, `deploy:prod` (and any deploy/merge/migrate command) runs

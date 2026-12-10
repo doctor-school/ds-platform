@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -8,10 +8,16 @@ import pg from "pg";
 import {
   AGENT_RO_COLUMN_CLASSES,
   AGENT_RO_DENIED_SOURCE_COLUMNS,
+  AGENT_RO_EXCLUDED_TABLES,
   AGENT_RO_SOURCE_COLUMNS,
   AGENT_RO_VIEWS,
 } from "@ds/db/agent-ro";
 
+import {
+  AGENT_RO_VIEWS_SQL,
+  applyAgentRoViews,
+  dropAgentRoViews,
+} from "../setup/agent-ro-views.js";
 import { checkAll, type Manifest } from "./agent-ro-checks.js";
 
 // Release-pipeline spec A1 «CI test» (#4399): the schema `agent_ro`, its column
@@ -20,10 +26,18 @@ import { checkAll, type Manifest } from "./agent-ro-checks.js";
 // every A1 violation class is then injected inside a transaction that is always
 // rolled back, and must be caught. The second suite is A1's `read-sql` leg
 // (#4401).
-const MIGRATION = readFileSync(
-  resolve(__dirname, "../../drizzle/0082_agent_ro_read_schema.sql"),
-  "utf8",
-);
+//
+// The fixture database holds the cumulative state after every migration and
+// the views the migrate wrapper re-derived from `packages/db/src/agent-ro/
+// views.sql` after them (#4561); the re-apply test re-runs the newest migration
+// that creates the role (0082) and the derivation around it, as a migrate does.
+const DRIZZLE = resolve(__dirname, "../../drizzle");
+const MIGRATION = readdirSync(DRIZZLE)
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .map((f) => readFileSync(resolve(DRIZZLE, f), "utf8"))
+  .filter((sql) => sql.includes("CREATE ROLE agent_ro NOLOGIN;"))
+  .at(-1)!;
 
 const CLASSES: readonly string[] = AGENT_RO_COLUMN_CLASSES;
 const MANIFEST: Manifest = AGENT_RO_VIEWS;
@@ -60,6 +74,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       c: pg.PoolClient,
       manifest: Manifest = MANIFEST,
       sources: Manifest = SOURCES,
+      excluded: Readonly<Record<string, string>> = AGENT_RO_EXCLUDED_TABLES,
     ): Promise<string[]> {
       return checkAll(
         c,
@@ -67,6 +82,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         sources,
         AGENT_RO_DENIED_SOURCE_COLUMNS,
         CLASSES,
+        excluded,
       );
     }
 
@@ -79,7 +95,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     });
 
-    it("creates agent_ro NOLOGIN; the migration re-applies cleanly where the role already exists and never touches LOGIN", async () => {
+    it("creates agent_ro NOLOGIN; the migration and the view derivation re-apply cleanly where the role already exists and never touch LOGIN", async () => {
       expect(MIGRATION).toMatch(/CREATE ROLE agent_ro NOLOGIN;/);
       await inRollback(async (c) => {
         const canLogin = async () =>
@@ -94,12 +110,46 @@ describe.skipIf(!process.env.DATABASE_URL)(
         // states keeps it across a re-applied migration.
         for (const login of [false, true]) {
           await c.query(`ALTER ROLE agent_ro ${login ? "LOGIN" : "NOLOGIN"}`);
+          await dropAgentRoViews(c);
           for (const stmt of MIGRATION.split("--> statement-breakpoint")) {
             if (stmt.trim()) await c.query(stmt);
           }
+          await applyAgentRoViews(c);
+          await applyAgentRoViews(c);
           expect(await canLogin()).toEqual([{ rolcanlogin: login }]);
           expect(await violations(c)).toEqual([]);
         }
+      });
+    });
+
+    it("the views are derived: dropped, a migration contracts a column they read, re-created; the stale view is not re-created and fails the manifest", async () => {
+      await inRollback(async (c) => {
+        // Without the drop, Postgres refuses the contracting DDL (2BP01).
+        await c.query("SAVEPOINT guarded");
+        await expect(
+          c.query(`ALTER TABLE value_crosswalk DROP COLUMN review_status`),
+        ).rejects.toMatchObject({ code: "2BP01" });
+        await c.query("ROLLBACK TO SAVEPOINT guarded");
+
+        await dropAgentRoViews(c);
+        await c.query(`ALTER TABLE value_crosswalk DROP COLUMN review_status`);
+        await c.query(`ALTER TABLE event_experts DROP COLUMN program_role`);
+        await c.query(`DROP TABLE project_results`);
+        await c.query(AGENT_RO_VIEWS_SQL);
+
+        const { rows } = await c.query<{ relname: string }>(
+          `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'agent_ro' AND c.relkind = 'v' ORDER BY 1`,
+        );
+        const views = rows.map((r) => r.relname);
+        expect(views).not.toContain("value_crosswalk");
+        expect(views).not.toContain("event_experts");
+        expect(views).not.toContain("project_results");
+        expect(views).toContain("users");
+        expect(views).toHaveLength(Object.keys(MANIFEST).length - 3);
+        const found = await violations(c);
+        expect(found.join("\n")).toMatch(/value_crosswalk/);
+        expect(found.join("\n")).toMatch(/event_experts/);
       });
     });
 
@@ -231,7 +281,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             },
           };
           const found = await violations(c, bad);
-          for (const col of ["id", "bio", "family_name"])
+          for (const col of ["bio", "family_name"])
             expect(found, found.join("\n")).toContain(
               `unclassified-source-column: agent_ro.red_expert reads public.experts.${col}`,
             );
@@ -259,6 +309,65 @@ describe.skipIf(!process.env.DATABASE_URL)(
           expectKind(found, "unknown-source-column");
           expectKind(found, "source-type-class-mismatch");
           expectKind(found, "unread-source-column");
+        });
+      });
+
+      it("a public table with neither an agent_ro view nor an exclusion entry", async () => {
+        await inRollback(async (c) => {
+          await c.query(`CREATE TABLE public.red_uncovered (id uuid)`);
+          expect(await violations(c)).toContain(
+            "uncovered-table: public.red_uncovered has no agent_ro view and no exclusion entry",
+          );
+        });
+      });
+
+      it("an exclusion entry naming no table, or a table a view reads", async () => {
+        await inRollback(async (c) => {
+          const found = await violations(c, MANIFEST, SOURCES, {
+            ...AGENT_RO_EXCLUDED_TABLES,
+            red_ghost: "no such table",
+            users: "read by agent_ro.users",
+          });
+          expect(found).toContain("unknown-excluded-table: public.red_ghost");
+          expect(found).toContain(
+            "excluded-table-read: public.users is excluded yet read by a view",
+          );
+        });
+      });
+
+      it("a vocabulary source column with no CHECK literal list (users.role)", async () => {
+        await inRollback(async (c) => {
+          await c.query(
+            `CREATE VIEW agent_ro.red_vocab AS SELECT id, role FROM public.users`,
+          );
+          const found = await violations(
+            c,
+            {
+              ...MANIFEST,
+              red_vocab: { id: "internal-id", role: "vocabulary" },
+            },
+            { ...SOURCES, users: { ...SOURCES.users, role: "vocabulary" } },
+          );
+          expect(found, found.join("\n")).toContain(
+            "unproven-vocabulary: public.users.role: no validated CHECK restricts it to a literal list",
+          );
+        });
+      });
+
+      it("a vocabulary view column that is an expression, not a plain reference", async () => {
+        await inRollback(async (c) => {
+          // The note body is a classified text-shape source: only the
+          // pass-through rule keeps its text out of a vocabulary column.
+          await c.query(
+            `CREATE VIEW agent_ro.red_vocab AS SELECT id, substring(body, 1, 40) AS kind FROM public.application_notes`,
+          );
+          const found = await violations(c, {
+            ...MANIFEST,
+            red_vocab: { id: "internal-id", kind: "vocabulary" },
+          });
+          expect(found, found.join("\n")).toContain(
+            "unproven-vocabulary: agent_ro.red_vocab.kind is not a plain reference to a vocabulary source column",
+          );
         });
       });
 

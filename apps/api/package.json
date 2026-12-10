@@ -15,6 +15,7 @@
     "vk:import-history": "tsx src/materials/vk/vk-history-import.main.ts",
     "applications:import-partnership": "tsx src/applications/import-partnership-records.main.ts",
     "old-platform:import": "tsx src/old-platform-import/old-platform-import.main.ts",
+    "old-platform:cleanse": "tsx src/old-platform-migration/cleansing/cleansing.main.ts",
     "presence:export": "tsx scripts/presence-export.ts",
     "seed:events": "tsx scripts/seed-events.ts",
     "recordings:backfill": "tsx scripts/recordings-backfill.ts",
@@ -24,8 +25,8 @@
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "drizzle:generate": "drizzle-kit generate --config ../../packages/db/drizzle.config.ts",
-    "drizzle:migrate": "pnpm -w run dev:snapshot pre-mig-auto && drizzle-kit migrate --config ../../packages/db/drizzle.config.ts",
-    "drizzle:migrate:ci": "drizzle-kit migrate --config ../../packages/db/drizzle.config.ts"
+    "drizzle:migrate": "pnpm -w run dev:snapshot pre-mig-auto && node ../../packages/db/scripts/migrate.mjs",
+    "drizzle:migrate:ci": "node ../../packages/db/scripts/migrate.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1128.0",

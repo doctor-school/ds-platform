@@ -66,6 +66,8 @@ COPY repo-check.sh /usr/local/bin/repo-check.sh
 COPY startup-wait.sh /usr/local/bin/startup-wait.sh
 # #4281: keeps every current version in the offsite buckets locked (crontab, daily).
 COPY lock-extend.py /usr/local/bin/lock-extend.py
+# #4646: runs each cron job with its output in the container log (crontab).
+COPY cron-log.sh /usr/local/bin/cron-log.sh
 # User-crontab format (no user column) — installed into ROOT's crontab, which the
 # `cron -f` daemon (entrypoint) reads. Not placed in /etc/cron.d (that needs a user
 # column + would be double-processed).
@@ -74,6 +76,7 @@ RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/backup.sh \
        /usr/local/bin/pgbackrest-offsite.sh /usr/local/bin/pgbackrest-repo.sh \
        /usr/local/bin/wal-offsite-push.sh /usr/local/bin/repo-check.sh \
        /usr/local/bin/startup-wait.sh /usr/local/bin/lock-extend.py \
+       /usr/local/bin/cron-log.sh \
     && /usr/local/bin/lock-extend.py --help >/dev/null \
     && crontab /etc/pgbackrest.crontab
 

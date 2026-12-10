@@ -1,5 +1,7 @@
 import type pg from "pg";
 
+import { dropAgentRoViews } from "../setup/agent-ro-views.js";
+
 /**
  * The exact inverse of `0055_projects_catalog.sql` (030 EARS-17, #3503), for
  * the migration harnesses that rewind the schema past it inside a transaction
@@ -8,9 +10,11 @@ import type pg from "pg";
  *
  * Rows created after 0055 carry no former 012 kind; the rewound `kind` column
  * is NOT NULL again, so those rows get the first 012 kind — inside the same
- * rolled-back transaction, so nothing survives.
+ * rolled-back transaction, so nothing survives. The derived `agent_ro` views
+ * are dropped first, as every migrate does (#4561).
  */
 export async function rewindToPre0055(c: pg.PoolClient): Promise<void> {
+  await dropAgentRoViews(c);
   await c.query(`DROP TABLE "project_results"`);
   await c.query(`DROP TABLE "project_output_kinds"`);
   await c.query(`DROP TYPE "project_output_kind_status"`);

@@ -1,0 +1,517 @@
+import { normalizeSettlementQuery } from "@ds/schemas";
+
+import { cleanseText, comparisonKey, type RuleTrace } from "./value-rules.js";
+
+/**
+ * #4604 ADR-0016 design §2.20 — the reference level of the cleansing step:
+ * a source string → value rules → the domain's normalised key (typical forms
+ * removed) → grouping by key → a match decision against the domain's
+ * reference book → the `value_crosswalk` row. Pure: the runner
+ * (`cleansing.service.ts`) reads raw and the books and writes the rows.
+ */
+export type CrosswalkDomain =
+  "settlement" | "med-organisation" | "specialty" | "position" | "association";
+
+export const CROSSWALK_DOMAINS: readonly CrosswalkDomain[] = [
+  "settlement",
+  "med-organisation",
+  "specialty",
+  "position",
+  "association",
+];
+
+export type CrosswalkMethod =
+  "exact" | "normalised-key" | "similarity" | "reference-lookup" | "manual";
+
+export type ReviewStatus = "auto-applied" | "queued" | "confirmed" | "rejected";
+
+// ── thresholds ────────────────────────────────────────────────────────────────
+
+/** The source string equals the reference row's title verbatim. */
+export const EXACT_CONFIDENCE = 1;
+/** The normalised keys are equal (and, for a book, one row holds the key). */
+export const NORMALISED_KEY_CONFIDENCE = 0.95;
+/**
+ * pg_trgm `similarity` floor of a similarity candidate, per domain with a
+ * book. A candidate at or above it is queued WITH its target for the
+ * reviewer; below it the value is queued with no target. A similarity match
+ * is never auto-applied. Settlements: ~150k GAR names, so a high floor keeps
+ * random namesakes out; specialties: ~100 nomenclature names whose old titles
+ * are the doctor's form («кардиолог» ↔ «кардиология» ≈ 0.69, «хирург» ↔
+ * «хирургия» ≈ 0.45), so a low one.
+ */
+export const SIMILARITY_THRESHOLD = {
+  settlement: 0.6,
+  specialty: 0.4,
+} as const satisfies Partial<Record<CrosswalkDomain, number>>;
+
+// ── list cells ────────────────────────────────────────────────────────────────
+
+const OPEN_QUOTE: Readonly<Record<string, string>> = {
+  '"': '"',
+  "«": "»",
+  "„": "“",
+};
+
+/** A cell's raw segments between commas outside quotes, untrimmed, empties kept. */
+function segments(cell: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+  let close: string | null = null;
+  for (const c of cell) {
+    if (close !== null) {
+      if (c === close) close = null;
+    } else if (c in OPEN_QUOTE) close = OPEN_QUOTE[c]!;
+    else if (c === ",") {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += c;
+  }
+  parts.push(current);
+  return parts;
+}
+
+/** A segment's value-rule form: `cleanseText` then the comparison fold. */
+const segmentForm = (segment: string) =>
+  comparisonKey(cleanseText(segment).value).value;
+
+/**
+ * The domain's known titles that a comma split would cut: each title's
+ * segments in their value-rule form, joined by «,», grouped by segment count.
+ * `sizes` is the segment counts, largest first.
+ */
+export interface ListDictionary {
+  readonly byParts: ReadonlyMap<number, ReadonlySet<string>>;
+  readonly sizes: readonly number[];
+}
+
+/** Known titles → the dictionary `splitList` matches; titles with no comma outside quotes are left out. */
+export function listDictionary(titles: Iterable<string>): ListDictionary {
+  const byParts = new Map<number, Set<string>>();
+  for (const title of titles) {
+    const forms = segments(title).map(segmentForm);
+    if (forms.length < 2 || forms.some((f) => f === "")) continue;
+    const set = byParts.get(forms.length) ?? new Set<string>();
+    byParts.set(forms.length, set);
+    set.add(forms.join(","));
+  }
+  return { byParts, sizes: [...byParts.keys()].sort((a, b) => b - a) };
+}
+
+const NO_DICTIONARY = listDictionary([]);
+
+export interface ListItems {
+  /** The cell's items in cell order, trimmed, empties dropped. */
+  readonly items: string[];
+  /** Items a known comma-bearing title kept whole. */
+  readonly dictionaryItems: number;
+}
+
+/**
+ * A list cell → its items. The domain's known comma-bearing titles are taken
+ * first — on the value-rule form, the title with the most segments first,
+ * then left to right, and only as whole items (bounded by the cell's start /
+ * end or a comma outside quotes); what is left is split on commas outside
+ * quotes.
+ */
+export function splitList(
+  cell: string,
+  dictionary: ListDictionary = NO_DICTIONARY,
+): ListItems {
+  const parts = segments(cell);
+  /** Start segment → end segment (exclusive) of a run a known title claimed. */
+  const claimed = new Map<number, number>();
+  if (dictionary.sizes.length > 0) {
+    const forms = parts.map(segmentForm);
+    const free = forms.map(() => true);
+    for (const size of dictionary.sizes) {
+      const titles = dictionary.byParts.get(size)!;
+      for (let i = 0; i + size <= parts.length; i++) {
+        if (!free.slice(i, i + size).every(Boolean)) continue;
+        if (!titles.has(forms.slice(i, i + size).join(","))) continue;
+        claimed.set(i, i + size);
+        free.fill(false, i, i + size);
+      }
+    }
+  }
+  const items: string[] = [];
+  for (let i = 0; i < parts.length;) {
+    const end = claimed.get(i) ?? i + 1;
+    const item = parts.slice(i, end).join(",").trim();
+    if (item !== "") items.push(item);
+    i = end;
+  }
+  return { items, dictionaryItems: claimed.size };
+}
+
+// ── normalised keys ───────────────────────────────────────────────────────────
+
+export interface DomainKey {
+  /** The `normalised_key`; empty when the value is service junk. */
+  readonly key: string;
+  /** Settlement only: the folded text after the first comma (a region), else empty. */
+  readonly regionHint: string;
+  /** The cleansed display value (value rules, no folding). */
+  readonly display: string;
+  readonly traces: readonly RuleTrace[];
+}
+
+const SETTLEMENT_TYPE =
+  /^(?:(?:город|гор|пгт|пос|поселок|рп|р\.п|село|деревня|дер|станица|ст-ца|хутор|аул)(?:\.\s*|\s+)|(?:г|п|с|д|х)(?:\.\s*|\s+))/;
+const SETTLEMENT_TYPE_TRAILING = /\s+(?:г|город)\.?$/;
+const SETTLEMENT_ABBREVIATIONS: Readonly<Record<string, string>> = {
+  спб: "санкт-петербург",
+  "с-пб": "санкт-петербург",
+  "с.-петербург": "санкт-петербург",
+  "с-петербург": "санкт-петербург",
+  "с.петербург": "санкт-петербург",
+  "санкт петербург": "санкт-петербург",
+  питер: "санкт-петербург",
+  мск: "москва",
+  "н.новгород": "нижний новгород",
+  "н. новгород": "нижний новгород",
+  екб: "екатеринбург",
+};
+
+function settlementForms(value: string): RuleTrace {
+  let v = value
+    .replace(SETTLEMENT_TYPE, "")
+    .replace(SETTLEMENT_TYPE_TRAILING, "");
+  v = SETTLEMENT_ABBREVIATIONS[v] ?? v;
+  return { rule: "settlement-forms", source: value, result: v };
+}
+
+/** The shipped settlement-search fold (`@ds/schemas`), the one `settlements.search_title` is built with. */
+function settlementSearchFold(value: string): RuleTrace {
+  return {
+    rule: "settlement-search-fold",
+    source: value,
+    result: normalizeSettlementQuery(value),
+  };
+}
+
+function specialtyForms(value: string): RuleTrace {
+  return {
+    rule: "specialty-forms",
+    source: value,
+    result: value.replace(/^врач(?:\s*-\s*|\s+)/, "").trim(),
+  };
+}
+
+const MED_ORGANISATION_LEGAL_FORMS = new Set([
+  "гбуз",
+  "гауз",
+  "гбу",
+  "гку",
+  "гкуз",
+  "гуз",
+  "фгбу",
+  "фгау",
+  "фгбоу",
+  "фгаоу",
+  "гбоу",
+  "фгбну",
+  "фбуз",
+  "фкуз",
+  "огбуз",
+  "огауз",
+  "обуз",
+  "кгбуз",
+  "кгауз",
+  "мбуз",
+  "мауз",
+  "муз",
+  "бу",
+  "бюджетное",
+  "ооо",
+  "оао",
+  "зао",
+  "пао",
+  "ао",
+  "нуз",
+  "чуз",
+  "ано",
+  "ип",
+]);
+const ASSOCIATION_LEGAL_FORMS = new Set([
+  "ано",
+  "роо",
+  "моо",
+  "оо",
+  "ооо",
+  "нп",
+  "нко",
+  "ро",
+]);
+/** «ВО» (higher education) follows these and is a form only there. */
+const EDUCATION_FORMS = new Set(["фгбоу", "фгаоу", "гбоу"]);
+
+function words(value: string): string[] {
+  return value
+    .replace(/№\s*/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w !== "" && w !== "-");
+}
+
+function legalForms(rule: string, forms: ReadonlySet<string>) {
+  return (value: string): RuleTrace => {
+    const kept: string[] = [];
+    let prev = "";
+    for (const w of words(value)) {
+      const form = forms.has(w) || (w === "во" && EDUCATION_FORMS.has(prev));
+      prev = w;
+      if (!form) kept.push(w);
+    }
+    return { rule, source: value, result: kept.join(" ") };
+  };
+}
+
+function positionForms(value: string): RuleTrace {
+  return {
+    rule: "position-forms",
+    source: value,
+    result: words(value).join(" "),
+  };
+}
+
+const DOMAIN_FORMS: Readonly<
+  Record<Exclude<CrosswalkDomain, "settlement">, (v: string) => RuleTrace>
+> = {
+  specialty: specialtyForms,
+  "med-organisation": legalForms(
+    "med-organisation-forms",
+    MED_ORGANISATION_LEGAL_FORMS,
+  ),
+  association: legalForms("association-forms", ASSOCIATION_LEGAL_FORMS),
+  position: positionForms,
+};
+
+/**
+ * The `normalised_key` of a source string in a domain: the value rules
+ * (`cleanseText`), the comparison fold (case, ё), then the domain's typical
+ * forms — settlement types, «г.», abbreviations (settlement); the «врач»
+ * prefix (specialty); legal-form words, quotes, «№», punctuation
+ * (medical organisation, association); punctuation (position). A settlement
+ * key is finally folded by the settlement-search normalisation, so it
+ * compares equal to `settlements.search_title`.
+ */
+export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
+  const cleansed = cleanseText(source);
+  const traces: RuleTrace[] = [...cleansed.traces];
+  const display = cleansed.value;
+  if (display === "") return { key: "", regionHint: "", display, traces };
+
+  if (domain === "settlement") {
+    const comma = display.indexOf(",");
+    const title = comma < 0 ? display : display.slice(0, comma);
+    const hint = comma < 0 ? "" : display.slice(comma + 1).trim();
+    const folded = comparisonKey(title.trim());
+    traces.push(...folded.traces);
+    const forms = settlementForms(folded.value);
+    const fold = settlementSearchFold(forms.result);
+    traces.push(forms, fold);
+    return {
+      key: fold.result,
+      regionHint: comparisonKey(hint).value,
+      display,
+      traces,
+    };
+  }
+
+  const folded = comparisonKey(display);
+  traces.push(...folded.traces);
+  const forms = DOMAIN_FORMS[domain](folded.value);
+  traces.push(forms);
+  return {
+    key: forms.result.replace(/\s+/g, " ").trim(),
+    regionHint: "",
+    display,
+    traces,
+  };
+}
+
+// ── match decisions ───────────────────────────────────────────────────────────
+
+export interface ReferenceCandidate {
+  readonly id: string;
+  /** The reference row's title, verbatim. */
+  readonly title: string;
+  /** Settlement only: its region's title. */
+  readonly regionTitle?: string;
+}
+
+export interface SimilarCandidate {
+  readonly candidate: ReferenceCandidate;
+  /** pg_trgm `similarity` of the key and the candidate's key, 0..1. */
+  readonly score: number;
+}
+
+export type MatchOutcome =
+  | "exact"
+  | "normalised-key"
+  | "similarity"
+  | "ambiguous"
+  | "unmatched"
+  | "normalised-value"
+  | "no-reference-book";
+
+export interface CrosswalkFields {
+  readonly normalisedKey: string;
+  readonly targetId: string | null;
+  readonly targetValue: string | null;
+  readonly method: CrosswalkMethod | null;
+  readonly confidence: number | null;
+  readonly reviewStatus: ReviewStatus;
+}
+
+export type Decision = Omit<CrosswalkFields, "normalisedKey"> & {
+  readonly outcome: MatchOutcome;
+};
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+const queued = (outcome: MatchOutcome): Decision => ({
+  targetId: null,
+  targetValue: null,
+  method: null,
+  confidence: null,
+  reviewStatus: "queued",
+  outcome,
+});
+
+/**
+ * A domain with a reference book: one row holding the key → auto-applied
+ * (`exact` when the source equals its title, else `normalised-key`); several
+ * rows → `ambiguous`, queued with no target (never auto-applied); none → the
+ * best similarity candidate at or above `threshold` is queued as the target
+ * (`similarity`), else queued with no target (`unmatched`).
+ */
+export function decideReference(
+  sourceValue: string,
+  keyMatches: readonly ReferenceCandidate[],
+  similar: SimilarCandidate | null,
+  threshold: number,
+): Decision {
+  if (keyMatches.length > 1) return queued("ambiguous");
+  const only = keyMatches[0];
+  if (only !== undefined) {
+    const exact = only.title === sourceValue;
+    return {
+      targetId: only.id,
+      targetValue: null,
+      method: exact ? "exact" : "normalised-key",
+      confidence: exact ? EXACT_CONFIDENCE : NORMALISED_KEY_CONFIDENCE,
+      reviewStatus: "auto-applied",
+      outcome: exact ? "exact" : "normalised-key",
+    };
+  }
+  if (similar !== null && round3(similar.score) >= threshold)
+    return {
+      targetId: similar.candidate.id,
+      targetValue: null,
+      method: "similarity",
+      confidence: round3(similar.score),
+      reviewStatus: "queued",
+      outcome: "similarity",
+    };
+  return queued("unmatched");
+}
+
+/**
+ * A domain with no reference book yet. Position (it never gets one): the
+ * normalised value is the target, auto-applied. Medical organisation (FRMO)
+ * and association (the editorial list): queued with no target until their
+ * books land with their transforms.
+ */
+export function decideNoReferenceBook(
+  domain: "position" | "med-organisation" | "association",
+  value: string,
+): Decision {
+  if (domain !== "position") return queued("no-reference-book");
+  return {
+    targetId: null,
+    targetValue: value,
+    method: "normalised-key",
+    confidence: NORMALISED_KEY_CONFIDENCE,
+    reviewStatus: "auto-applied",
+    outcome: "normalised-value",
+  };
+}
+
+const GENERIC_REGION_WORDS = new Set([
+  "область",
+  "обл",
+  "край",
+  "республика",
+  "респ",
+  "автономный",
+  "автономная",
+  "округ",
+  "ао",
+  "район",
+  "город",
+  "г",
+]);
+
+/**
+ * Settlement namesakes narrowed by the region hint: every significant word of
+ * the hint (its stem, so «Мурманской» finds «Мурманская») must occur in the
+ * candidate's region title. A hint that narrows to none leaves them all.
+ */
+export function pickByRegion<T extends ReferenceCandidate>(
+  candidates: readonly T[],
+  regionHint: string,
+): T[] {
+  const stems = (regionHint.match(/\p{L}+/gu) ?? [])
+    .filter((w) => !GENERIC_REGION_WORDS.has(w))
+    .map((w) => w.slice(0, Math.max(4, w.length - 3)));
+  if (stems.length === 0) return [...candidates];
+  const picked = candidates.filter((c) => {
+    const region = normalizeSettlementQuery(c.regionTitle ?? "");
+    return stems.every((s) => region.includes(s));
+  });
+  return picked.length === 0 ? [...candidates] : picked;
+}
+
+/**
+ * A position group's value: its most frequent cleansed spelling (ties by
+ * code-unit order), first letter upper-cased.
+ */
+export function positionValue(spellings: ReadonlyMap<string, number>): string {
+  const [best] = [...spellings].sort(([a, na], [b, nb]) =>
+    nb !== na ? nb - na : a < b ? -1 : a > b ? 1 : 0,
+  );
+  const v = best?.[0] ?? "";
+  return v.charAt(0).toUpperCase() + v.slice(1);
+}
+
+// ── write plan ────────────────────────────────────────────────────────────────
+
+export type RowPlan = "insert" | "update" | "unchanged" | "kept-reviewed";
+
+/**
+ * What a run does to the `(domain, source_value)` row: insert it, update it,
+ * leave it — and never touch a row a reviewer `confirmed` or `rejected`.
+ */
+export function planRow(
+  existing: CrosswalkFields | undefined,
+  desired: CrosswalkFields,
+): RowPlan {
+  if (existing === undefined) return "insert";
+  if (
+    existing.reviewStatus === "confirmed" ||
+    existing.reviewStatus === "rejected"
+  )
+    return "kept-reviewed";
+  const same =
+    existing.normalisedKey === desired.normalisedKey &&
+    existing.targetId === desired.targetId &&
+    existing.targetValue === desired.targetValue &&
+    existing.method === desired.method &&
+    existing.confidence === desired.confidence &&
+    existing.reviewStatus === desired.reviewStatus;
+  return same ? "unchanged" : "update";
+}

@@ -3,7 +3,8 @@
 // rehearsal.» → «Release gate.», «Durable unit.», «Runtime budget.»).
 //
 // The phase sends the target tree's migration archive — the shape ds-read-entrypoint's
-// `rehearse_archive` builds: `drizzle/<tag>.sql` and `drizzle/meta/_journal.json` — through
+// `rehearse_archive` builds: `drizzle/<tag>.sql`, `drizzle/meta/_journal.json` and the
+// `agent_ro` view pair `agent-ro/{drop,views}.sql` (#4561) — through
 // the hop's data verb `rehearse <sha>` and polls `rehearsal-status <sha>` to a terminal
 // report. Its verdict is one line a public failure note may carry: the failed migration's
 // tag and SQLSTATE, or one fixed reason; never a message, which can quote a row value.
@@ -73,7 +74,11 @@ export function parseSkipRehearsal(args) {
 
 // ── the archive ─────────────────────────────────────────────────────────────
 
-/** The migration files of an extracted tree, as archive members (bytes untouched). */
+/**
+ * The migration files of an extracted tree and its `agent_ro` view pair
+ * (`packages/db/src/agent-ro/{drop,views}.sql`, which every migrate runs around the
+ * pending migrations), as archive members (bytes untouched).
+ */
 export function readTreeMigrations(tree) {
   const dir = join(tree, "apps", "api", "drizzle");
   const sql = readdirSync(dir, { withFileTypes: true })
@@ -82,9 +87,14 @@ export function readTreeMigrations(tree) {
       name: `drizzle/${e.name}`,
       data: readFileSync(join(dir, e.name)),
     }));
+  const agentRo = join(tree, "packages", "db", "src", "agent-ro");
   return [
     ...sql,
     { name: JOURNAL, data: readFileSync(join(dir, "meta", "_journal.json")) },
+    ...["drop.sql", "views.sql"].map((f) => ({
+      name: `agent-ro/${f}`,
+      data: readFileSync(join(agentRo, f)),
+    })),
   ];
 }
 

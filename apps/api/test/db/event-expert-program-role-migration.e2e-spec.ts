@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 
+import { dropAgentRoViews } from "../setup/agent-ro-views.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 
 // 012 EARS-31 (#4306) — the forward migration 0078 that gives every
@@ -36,6 +37,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     async function rewindToPre0078(c: pg.PoolClient): Promise<void> {
+      await dropAgentRoViews(c);
       await c.query(`ALTER TABLE "event_experts" DROP COLUMN "program_role"`);
       await c.query(`DROP TYPE "public"."event_expert_program_role"`);
     }

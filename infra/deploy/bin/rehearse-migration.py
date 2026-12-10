@@ -87,6 +87,12 @@ DATABASE = "ds_prod"
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 SQL_NAME_RE = re.compile(r"[A-Za-z0-9_]{1,128}\.sql")
 JOURNAL = "drizzle/meta/_journal.json"
+# The derived `agent_ro` read views (#4561; spec A1 «Column manifest»): every migrate
+# drops them before the pending migrations and re-creates them after, from these two
+# files of the archive (packages/db/src/agent-ro/ in the SHA's tree); the apply runs
+# them the same way, so the rehearsal sees what the migrate will do.
+AGENT_RO_DROP = "agent-ro/drop.sql"
+AGENT_RO_VIEWS = "agent-ro/views.sql"
 MAX_ARCHIVE_UNPACKED = 16 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 2000
 REPORTS_KEPT = 10
@@ -238,12 +244,19 @@ def file_hash(sql):
     return hashlib.sha256(sql.encode("utf-8")).hexdigest()
 
 
-def apply_script(migrations):
+def apply_script(migrations, agent_ro=None):
     """One psql script: every pending migration in ONE transaction, as the migrator
     does; its `__drizzle_migrations` row after it; a reading before the first and
-    after each. A failing statement stops psql (ON_ERROR_STOP) inside the open
-    transaction, which the closed session rolls back."""
-    lines = ["\\set VERBOSITY verbose", "BEGIN;", READING_SQL.rstrip("\n")]
+    after each. With the archive's `agent_ro` pair, as the api's migrate wrapper
+    (packages/db/scripts/migrate.mjs) does: the views dropped before the first
+    reading, re-created (drop + views) after the last, in the same transaction; a
+    failure there reports on the last migration. A failing statement stops psql
+    (ON_ERROR_STOP) inside the open transaction, which the closed session rolls
+    back."""
+    lines = ["\\set VERBOSITY verbose", "BEGIN;"]
+    if agent_ro:
+        lines.append(agent_ro["drop"].strip("\n"))
+    lines.append(READING_SQL.rstrip("\n"))
     for m in migrations:
         lines.append("\\echo @@BEGIN " + m["tag"])
         for stmt in split_statements(m["sql"]):
@@ -252,6 +265,9 @@ def apply_script(migrations):
         lines.append('INSERT INTO drizzle.__drizzle_migrations ("hash", "created_at") VALUES (\'%s\', %d);'
                      % (m["hash"], m["when"]))
         lines.append(READING_SQL.rstrip("\n"))
+    if agent_ro:
+        lines.append(agent_ro["drop"].strip("\n"))
+        lines.append(agent_ro["views"].strip("\n"))
     lines.append("COMMIT;")
     return "\n".join(lines) + "\n"
 
@@ -502,7 +518,8 @@ def newest_applied(prefix):
 
 def unpack(archive, dest):
     """The migration archive of ds-read-entrypoint, checked member by member: only
-    `drizzle/<tag>.sql` and `drizzle/meta/_journal.json`, regular files, bounded."""
+    `drizzle/<tag>.sql`, `drizzle/meta/_journal.json` and the `agent_ro` pair,
+    regular files, bounded."""
     total, files = 0, {}
     try:
         with tarfile.open(archive, mode="r:gz") as tar:
@@ -510,10 +527,10 @@ def unpack(archive, dest):
                 if i >= MAX_ARCHIVE_ENTRIES:
                     raise Stop(2, "the migration archive holds too many entries")
                 name = m.name
-                if m.isdir() and name.rstrip("/") in ("drizzle", "drizzle/meta"):
+                if m.isdir() and name.rstrip("/") in ("drizzle", "drizzle/meta", "agent-ro"):
                     continue
                 parts = name.split("/")
-                ok = m.isreg() and (name == JOURNAL or (
+                ok = m.isreg() and (name in (JOURNAL, AGENT_RO_DROP, AGENT_RO_VIEWS) or (
                     len(parts) == 2 and parts[0] == "drizzle" and SQL_NAME_RE.fullmatch(parts[1])))
                 if not ok:
                     raise Stop(2, "the migration archive holds an unexpected member")
@@ -525,7 +542,11 @@ def unpack(archive, dest):
         raise Stop(2, "the migration archive is not a readable gzip tar stream")
     if JOURNAL not in files:
         raise Stop(2, "the migration archive has no journal")
+    if (AGENT_RO_DROP in files) != (AGENT_RO_VIEWS in files):
+        raise Stop(2, "the migration archive holds one agent_ro file without the other")
     os.makedirs(os.path.join(dest, "drizzle", "meta"), mode=0o700)
+    if AGENT_RO_DROP in files or AGENT_RO_VIEWS in files:
+        os.makedirs(os.path.join(dest, "agent-ro"), mode=0o700)
     for name, data in files.items():
         with open(os.path.join(dest, name), "wb") as f:
             f.write(data)
@@ -540,6 +561,22 @@ def load_migrations(base, pending):
         with open(path, "rb") as f:
             sql = f.read().decode("utf-8")
         out.append({"tag": p["tag"], "when": p["when"], "sql": sql, "hash": file_hash(sql)})
+    return out
+
+
+def load_agent_ro(base):
+    """The archive's `agent_ro` pair, both or neither: None for a SHA before #4561,
+    whose migrate ran no derivation."""
+    out = {}
+    for key, name in (("drop", AGENT_RO_DROP), ("views", AGENT_RO_VIEWS)):
+        path = os.path.join(base, name)
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                out[key] = f.read().decode("utf-8")
+    if not out:
+        return None
+    if len(out) != 2:
+        raise Stop(2, "the migration archive holds one agent_ro file without the other")
     return out
 
 
@@ -812,7 +849,7 @@ def cmd_run(sha):
             return 0
         done = run(copy_prefix(sha) + ["psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "ds", "-d", DATABASE,
                                        "-f", "-"],
-                   stdin=apply_script(migrations).encode("utf-8"),
+                   stdin=apply_script(migrations, load_agent_ro(base)).encode("utf-8"),
                    timeout=max(30, int(started + RUNTIME_MAX_SEC - 60 - time.monotonic())))
         result, failed = parse_apply(done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace"),
                                      [m["tag"] for m in migrations], done.returncode)

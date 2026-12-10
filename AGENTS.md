@@ -30,7 +30,7 @@ Stack (ADR-0002–0006 in `apps/docs/content/adr/` + `README.md`): NestJS + Zod 
 
 ## 2. Repository conventions
 
-Monorepo pnpm 10 + Turborepo; trunk-based `<prefix>/<N>-<slug>`, Conventional Commits, squash/delete on merge. `.claude/rules/repo-conventions.md` holds the mandatory required fields, changesets, native technical dependency links, board Done and canonical landing. New feature specs land before implementation; corrections to approved behavior/docs may share its code PR (repo-conventions → ADRs & specs). Prod ships only through `deploy-prod.yml` on the owner's word and its release-readiness policy (break-glass: `pnpm deploy:prod`).
+Monorepo pnpm 10 + Turborepo; trunk-based `<prefix>/<N>-<slug>`, Conventional Commits, squash/delete on merge. `.claude/rules/repo-conventions.md` holds the mandatory required fields, changesets, native technical dependency links, board Done and canonical landing. New feature specs land before implementation; corrections to approved behavior/docs may share its code PR (repo-conventions → ADRs & specs). Prod ships only through `deploy-prod.yml` and its release holds: every green `main`, on the owner's word until auto-deploy is on (release-cycle spec §10.12; break-glass: `pnpm deploy:prod`).
 
 ---
 
@@ -123,7 +123,7 @@ Guards surface as PR Checks. Authoritative list/severity: `.github/workflows/ci.
 
 ## 7. Who decides
 
-- **Owner — the human in chat (the Tech Lead; the Product Lead on product calls):** the new look of a doctor- or sponsor-facing screen, email or SMS; a product fork with ≥2 viable outcomes; the GO on a difference users will see (§6); the prod release word; irreversible infra, money or data actions; board taxonomy.
+- **Owner — the human in chat (the Tech Lead; the Product Lead on product calls):** the new look of a doctor- or sponsor-facing screen, email or SMS; a product fork with ≥2 viable outcomes; the GO on a difference users will see (§6); the prod release word until auto-deploy, «стоп релизы», a non-expand migration; irreversible infra, money or data actions; board taxonomy.
 - **The agent lead (the AI session that orchestrates the work):** everything else — architecture, slice order, UX mechanics, admin screens, internal/tooling text, security trade-offs after research, review findings, stand/tooling/process fixes, test data. Decide, do it, report it in one line.
 
 Roles: Tech Lead — the single CODEOWNERS owner (ADR-0008 §2.7) and single human approver on PRs; Product Lead — Doctor.School owner, product and domain expertise; Partner — not in the dev loop.

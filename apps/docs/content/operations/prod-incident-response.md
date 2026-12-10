@@ -122,16 +122,22 @@ Timestamps are in nanoseconds. Both api refusal lines (`evt=api.refusal`) and th
 `ds-data-prod-postgres-1`, `ds-data-prod-redis-1`, `ds-data-prod-pgbackrest-1`),
 `unit` (systemd units; host journal lines carry `container=""`).
 
-| LogQL                                                                                                                                                  | Answers                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `{container="ds-api-prod-api-1"} \|~ "successfully started"`                                                                                           | the last good api boot                                                           |
-| `{container="ds-api-prod-api-1"} !~ "InstanceLoader\|RoutesResolver\|RouterExplorer"` from the boot time                                               | the boot error, without Nest's route-registration noise                          |
-| `{container="ds-api-prod-caddy-1"} \|~ "dial\|502"`                                                                                                    | upstream refused vs timed out                                                    |
-| `sum by (status, reason) (count_over_time({container="ds-api-prod-api-1"} \|= "api.refusal" \| json [1h]))`                                            | API refusals (401/403/429) by status and reason — a spike of one reason          |
-| `{container="ds-api-prod-api-1"} \|= "api.refusal" \| json \| ip24="<a.b.c.0/24>"`                                                                     | every refusal one network got (route template, reason, `requestId`)              |
-| `sum by (vhost, status) (count_over_time({container="ds-api-prod-caddy-1"} \|= "http.log.access" \| json vhost="request.host", status="status" [5m]))` | Caddy access by vhost and status (client IP masked to /24, no headers, no query) |
-| `{container="ds-data-prod-postgres-1"}`                                                                                                                | database start, recovery, connection errors                                      |
-| `{host=~"api-prod\|data-prod", container=""} \|~ "(?i)guest-shutdown\|power key\|unattended\|Powering off\|Rebooting"`                                 | who shut the VM down (provider powerdown, upgrade reboot, power key)             |
+Every prod log line reaches Loki: a process on a prod box logs to its container's stdout/stderr or to the journal, never only to a file — a file-only log is a bug. The `prod-file-logs` guard test (`tools/lint/guard-tests/prod-file-logs.spec.ts`) fails on a prod crontab or box script that redirects output to a file under `/var/log`; its two named exceptions are the offsite WAL spool (data the pusher reads back, not a log) and `/var/log/cloud-init-output.log` (first boot, before Docker and Alloy exist). The pgbackrest sidecar's cron jobs run through `cron-log.sh`, which writes each job's stdout and stderr to the container's own, every line prefixed with the job name (`pgbackrest-backup:`, `offsite-push:`, `lock-extend:`). pgBackRest also keeps its own file log in the `pgbackrest_log` volume as a second copy, except for the async archive-push process, which pgBackRest starts with no console: its `ds-archive-push-async.log` is file-only. A failed async push still reaches Loki, because the next `archive_command` run reports the async error in the postgres container log.
+
+| LogQL                                                                                                                                                  | Answers                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `{container="ds-api-prod-api-1"} \|~ "successfully started"`                                                                                           | the last good api boot                                                                               |
+| `{container="ds-api-prod-api-1"} !~ "InstanceLoader\|RoutesResolver\|RouterExplorer"` from the boot time                                               | the boot error, without Nest's route-registration noise                                              |
+| `{container="ds-api-prod-caddy-1"} \|~ "dial\|502"`                                                                                                    | upstream refused vs timed out                                                                        |
+| `sum by (status, reason) (count_over_time({container="ds-api-prod-api-1"} \|= "api.refusal" \| json [1h]))`                                            | API refusals (401/403/429) by status and reason — a spike of one reason                              |
+| `{container="ds-api-prod-api-1"} \|= "api.refusal" \| json \| ip24="<a.b.c.0/24>"`                                                                     | every refusal one network got (route template, reason, `requestId`)                                  |
+| `sum by (vhost, status) (count_over_time({container="ds-api-prod-caddy-1"} \|= "http.log.access" \| json vhost="request.host", status="status" [5m]))` | Caddy access by vhost and status (client IP masked to /24, no headers, no query)                     |
+| `{container="ds-data-prod-postgres-1"}`                                                                                                                | database start, recovery, connection errors                                                          |
+| `{container="ds-data-prod-pgbackrest-1"} \|~ "^pgbackrest-backup: "`                                                                                   | the scheduled backups (repo1 full/incr, offsite full/incr): start, pgBackRest's progress and result  |
+| `{container="ds-data-prod-pgbackrest-1"} \|~ "^offsite-push: "`                                                                                        | the offsite WAL pusher: one line per repo per minute it pushed or failed, nothing when idle          |
+| `{container="ds-data-prod-pgbackrest-1"} \|~ "^lock-extend: "`                                                                                         | the daily Object Lock extension: one `lock-extend: repo=N …` summary per repo and any `PROBLEM` line |
+| `{container="ds-data-prod-postgres-1"} \|~ "archive-push\|archive_command"`                                                                            | WAL archiving errors, the async archive-push's failures included                                     |
+| `{host=~"api-prod\|data-prod", container=""} \|~ "(?i)guest-shutdown\|power key\|unattended\|Powering off\|Rebooting"`                                 | who shut the VM down (provider powerdown, upgrade reboot, power key)                                 |
 
 ### netconsole
 
@@ -192,9 +198,21 @@ refused reference or entry name, exit 3 a missing case key.
 One `SELECT` of the lead's over the views of the schema `agent_ro` of `ds_prod`
 (release pipeline spec amendment A1; ADR-0011 A1 channel #12), run on
 ds-data-prod as the role `agent_ro`. The views carry internal ids, enums,
-timestamps, numbers, masked networks and text shapes only
-(`packages/db/src/agent-ro/manifest.ts`); a person is reached by internal user
-id, which `pnpm prod:case person-exists` resolves from an email or a phone.
+timestamps, numbers, masked networks, text shapes and CHECK-restricted text
+vocabularies only (`packages/db/src/agent-ro/manifest.ts`); a person is reached
+by internal user id, which `pnpm prod:case person-exists` resolves from an
+email or a phone.
+
+- **Coverage.** Every table of `public` has a view of the same name in
+  `agent_ro`, carrying every column the boundary allows, or is named with its
+  reason in `AGENT_RO_EXCLUDED_TABLES` (the api e2e fails a table with neither).
+  A new table joins `agent_ro` in the PR that creates it. A refusal `42501` on a
+  table, or a column the question needs that the boundary allows but no view
+  carries, is a bug to fix by a PR to the views and the manifest — never a
+  missing access to report.
+- **Derived views.** Every migrate drops the views and re-creates them after the
+  pending migrations from `packages/db/src/agent-ro/views.sql`; during a
+  release's migrate step a query may meet `42P01` for a few seconds — retry.
 
 ```sh
 pnpm prod:sql query.sql            # or: the query on its prompt / stdin, ended by EOF
@@ -300,15 +318,10 @@ future. The lead agent drafts the ticket text; it does not contact the provider.
 
 ## 7. What the read path cannot show
 
-- **SQL against prod data.** The old ssh + `docker exec psql` playbook is gone,
-  and there is no free-form query. The schema (applied migrations and catalogue)
-  is read through the prod read path (§1: `prod-observe.yml` `schema`, then
-  `pnpm prod:schema-drift`), counts through named aggregate `observe` entries,
-  and one person's masked trail for a support case through the named `case`
-  entries (`pnpm prod:case`, §1). Any other data question is one read-only
-  `SELECT` over the `agent_ro` views (`pnpm prod:sql`, §4 «Free read-only
-  query») once that verb is active on prod; a column no view carries needs a
-  reviewed PR that adds it to the views and the manifest together.
+- **Columns past the boundary.** Names, contacts, free-text bodies, `jsonb`
+  payloads, professional identifying fields, tokens and secrets are in no
+  `agent_ro` view (§4 «Free read-only query»); one person's masked trail for a
+  support case is read through the named `case` entries (`pnpm prod:case`, §1).
 - **Container state directly.** There is no `docker ps`; state is inferred. A red
   `/v1/health` + Caddy `connection refused` + recent api log lines = a live
   process with no listener (the container is up, the server never bound).

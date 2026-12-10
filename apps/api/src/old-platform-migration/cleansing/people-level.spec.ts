@@ -1,0 +1,810 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  BARE_FULL_NAME_CONFIDENCE,
+  FULL_NAME_BIRTH_DATE_THRESHOLD,
+  FULL_NAME_SETTLEMENT_SPECIALTY_THRESHOLD,
+  PHONE_SURNAME_THRESHOLD,
+  SOURCE_PRIORITY,
+  matchPeople,
+  personSurvivorship,
+  survive,
+  type FieldValue,
+  type PersonCandidate,
+  type PeopleRule,
+  type PersonPair,
+} from "./people-level.js";
+
+/**
+ * #4604 ADR-0016 design §2.20 «The cleansing step», people level — the pure
+ * matcher (exact keys, probable rules with their thresholds, the never-auto
+ * rules, transitive groups) and survivorship. Every value is synthetic.
+ */
+
+const NAME = { surname: "Квазитестов", given: "Пробий", patronymic: "" };
+
+function cand(
+  id: string,
+  over: Partial<PersonCandidate> = {},
+): PersonCandidate {
+  return {
+    id,
+    oldIds: [],
+    emails: [],
+    phones: [],
+    name: null,
+    birthDate: null,
+    settlementId: null,
+    specialtyIds: [],
+    source: "bubble",
+    modifiedAt: null,
+    hasIdpSubject: false,
+    verifiedEmails: [],
+    verifiedPhones: [],
+    confirmed: [],
+    ...over,
+  };
+}
+
+function pairOf(pairs: readonly PersonPair[], a: string, b: string) {
+  return pairs.find((p) => p.a === a && p.b === b);
+}
+
+describe("#4604 people: exact keys", () => {
+  it("#4604 people: the same old id is an auto pair with confidence 1", () => {
+    const m = matchPeople([
+      cand("p1", { oldIds: ["bubble:users:1"] }),
+      cand("p2", { oldIds: ["bubble:users:1"], source: "directual" }),
+    ]);
+    expect(m.pairs).toEqual([
+      {
+        a: "p1",
+        b: "p2",
+        rule: "same-old-id",
+        confidence: 1,
+        decision: "auto",
+      },
+    ]);
+  });
+
+  it("#4604 people: the same normalised e-mail is an auto pair with confidence 1 (the key folds case)", () => {
+    const m = matchPeople([
+      cand("p1", { emails: ["doc@example.test"] }),
+      cand("p2", { emails: ["Doc@Example.test"] }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      rule: "same-email",
+      confidence: 1,
+      decision: "auto",
+    });
+  });
+
+  it("#4604 people: rows that share nothing are no pair", () => {
+    const m = matchPeople([
+      cand("p1", { emails: ["a@example.test"], name: NAME }),
+      cand("p2", {
+        emails: ["b@example.test"],
+        name: { ...NAME, surname: "Другов" },
+      }),
+    ]);
+    expect(m.pairs).toEqual([]);
+    expect(m.groups).toEqual([]);
+  });
+});
+
+describe("#4604 people: probable rules and their thresholds", () => {
+  const PHONE = "+79000004604";
+
+  it(`#4604 people: phone + surname — at the threshold (${PHONE_SURNAME_THRESHOLD}, given name equal) → auto`, () => {
+    const m = matchPeople([
+      cand("p1", { phones: [PHONE], name: NAME }),
+      cand("p2", { phones: [PHONE], name: { ...NAME, given: "ПРОБИЙ" } }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toEqual({
+      a: "p1",
+      b: "p2",
+      rule: "phone-surname",
+      confidence: PHONE_SURNAME_THRESHOLD,
+      decision: "auto",
+    });
+  });
+
+  it("#4604 people: phone + surname — above the threshold (patronymic equal too) → auto", () => {
+    const n = { ...NAME, patronymic: "Тестович" };
+    const m = matchPeople([
+      cand("p1", { phones: [PHONE], name: n }),
+      cand("p2", { phones: [PHONE], name: n }),
+    ]);
+    const p = pairOf(m.pairs, "p1", "p2")!;
+    expect(p.rule).toBe("phone-surname");
+    expect(p.decision).toBe("auto");
+    expect(p.confidence).toBeGreaterThan(PHONE_SURNAME_THRESHOLD);
+  });
+
+  it("#4604 people: phone + surname — below the threshold (one given name missing) → not a pair", () => {
+    const m = matchPeople([
+      cand("p1", { phones: [PHONE], name: NAME }),
+      cand("p2", { phones: [PHONE], name: { ...NAME, given: "" } }),
+    ]);
+    expect(m.pairs).toEqual([]);
+  });
+
+  it(`#4604 people: full name + birth date — at the threshold (${FULL_NAME_BIRTH_DATE_THRESHOLD}, one patronymic missing) → auto`, () => {
+    const m = matchPeople([
+      cand("p1", { name: NAME, birthDate: "1980-01-02" }),
+      cand("p2", {
+        name: { ...NAME, surname: "квазитёстов", patronymic: "Тестович" },
+        birthDate: "1980-01-02",
+      }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      rule: "full-name-birth-date",
+      confidence: FULL_NAME_BIRTH_DATE_THRESHOLD,
+      decision: "auto",
+    });
+  });
+
+  it("#4604 people: full name + birth date — above the threshold (patronymic equal) → auto", () => {
+    const n = { ...NAME, patronymic: "Тестович" };
+    const m = matchPeople([
+      cand("p1", { name: n, birthDate: "1980-01-02" }),
+      cand("p2", { name: n, birthDate: "1980-01-02" }),
+    ]);
+    const p = pairOf(m.pairs, "p1", "p2")!;
+    expect(p).toMatchObject({ rule: "full-name-birth-date", decision: "auto" });
+    expect(p.confidence).toBeGreaterThan(FULL_NAME_BIRTH_DATE_THRESHOLD);
+  });
+
+  it("#4604 people: full name + birth date — below the threshold (patronymics differ) → not a pair", () => {
+    const m = matchPeople([
+      cand("p1", {
+        name: { ...NAME, patronymic: "Тестович" },
+        birthDate: "1980-01-02",
+      }),
+      cand("p2", {
+        name: { ...NAME, patronymic: "Пробович" },
+        birthDate: "1980-01-02",
+      }),
+    ]);
+    expect(m.pairs).toEqual([]);
+  });
+
+  it(`#4604 people: full name + settlement + specialty — at the threshold (${FULL_NAME_SETTLEMENT_SPECIALTY_THRESHOLD}, patronymic equal, one shared specialty) → auto`, () => {
+    const n = { ...NAME, patronymic: "Тестович" };
+    const m = matchPeople([
+      cand("p1", { name: n, settlementId: "s1", specialtyIds: ["k1", "k2"] }),
+      cand("p2", { name: n, settlementId: "s1", specialtyIds: ["k1"] }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      rule: "full-name-settlement-specialty",
+      confidence: FULL_NAME_SETTLEMENT_SPECIALTY_THRESHOLD,
+      decision: "auto",
+    });
+  });
+
+  it("#4604 people: full name + settlement + specialty — above the threshold (same specialty set) → auto", () => {
+    const n = { ...NAME, patronymic: "Тестович" };
+    const m = matchPeople([
+      cand("p1", { name: n, settlementId: "s1", specialtyIds: ["k1"] }),
+      cand("p2", { name: n, settlementId: "s1", specialtyIds: ["k1"] }),
+    ]);
+    const p = pairOf(m.pairs, "p1", "p2")!;
+    expect(p).toMatchObject({
+      rule: "full-name-settlement-specialty",
+      decision: "auto",
+    });
+    expect(p.confidence).toBeGreaterThan(
+      FULL_NAME_SETTLEMENT_SPECIALTY_THRESHOLD,
+    );
+  });
+
+  it("#4604 people: full name + settlement + specialty — below the threshold (no patronymic on either side) → not a pair", () => {
+    const m = matchPeople([
+      cand("p1", { name: NAME, settlementId: "s1", specialtyIds: ["k1"] }),
+      cand("p2", { name: NAME, settlementId: "s1", specialtyIds: ["k1"] }),
+    ]);
+    expect(m.pairs).toEqual([]);
+  });
+});
+
+describe("#4604 people: never auto", () => {
+  const PHONE = "+79000004604";
+  const FULL = { ...NAME, patronymic: "Тестович" };
+
+  it("#4604 people: a phone held by more than two rows never auto-merges, even at a score above the threshold", () => {
+    const m = matchPeople([
+      cand("p1", { phones: [PHONE], name: FULL }),
+      cand("p2", { phones: [PHONE], name: FULL }),
+      cand("p3", { phones: [PHONE], name: { ...FULL, given: "Другий" } }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      rule: "phone-surname",
+      decision: "queued",
+      held: "shared-phone",
+    });
+    expect(pairOf(m.pairs, "p1", "p2")!.confidence).toBeGreaterThan(
+      PHONE_SURNAME_THRESHOLD,
+    );
+    expect(m.groups).toEqual([]);
+  });
+
+  it("#4604 people: a phone held by rows of two different surnames never auto-merges; one held by exactly two rows of one surname is not shared", () => {
+    const shared = matchPeople([
+      cand("p1", { phones: [PHONE], name: FULL }),
+      cand("p2", { phones: [PHONE], name: FULL }),
+      cand("p3", { phones: [PHONE], name: { ...FULL, surname: "Иномейцев" } }),
+    ]);
+    expect(pairOf(shared.pairs, "p1", "p2")).toMatchObject({
+      decision: "queued",
+      held: "shared-phone",
+    });
+    const own = matchPeople([
+      cand("p1", { phones: [PHONE], name: FULL }),
+      cand("p2", { phones: [PHONE], name: FULL }),
+    ]);
+    expect(pairOf(own.pairs, "p1", "p2")).toMatchObject({ decision: "auto" });
+  });
+
+  it("#4604 people: a shared phone does not hold back an exact key of the same pair", () => {
+    const m = matchPeople([
+      cand("p1", { phones: [PHONE], name: FULL, emails: ["x@example.test"] }),
+      cand("p2", { phones: [PHONE], name: FULL, emails: ["x@example.test"] }),
+      cand("p3", { phones: [PHONE], name: FULL }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      rule: "same-email",
+      decision: "auto",
+    });
+  });
+
+  it("#4604 people: a bare full name (no second attribute equal) is always queued", () => {
+    const m = matchPeople([
+      cand("p1", { name: FULL, birthDate: "1980-01-02" }),
+      cand("p2", { name: FULL, settlementId: "s9" }),
+    ]);
+    expect(m.pairs).toEqual([
+      {
+        a: "p1",
+        b: "p2",
+        rule: "bare-full-name",
+        confidence: BARE_FULL_NAME_CONFIDENCE,
+        decision: "queued",
+        held: "bare-full-name",
+      },
+    ]);
+    expect(m.groups).toEqual([]);
+  });
+
+  it("#4604 people: two rows that both have an IdP subject never auto-merge, even on an exact key", () => {
+    const m = matchPeople([
+      cand("p1", { emails: ["x@example.test"], hasIdpSubject: true }),
+      cand("p2", { emails: ["x@example.test"], hasIdpSubject: true }),
+    ]);
+    expect(m.pairs).toEqual([
+      {
+        a: "p1",
+        b: "p2",
+        rule: "same-email",
+        confidence: 1,
+        decision: "queued",
+        held: "two-idp-subjects",
+      },
+    ]);
+    expect(m.groups).toEqual([]);
+  });
+});
+
+describe("#4604 people: a live account is joined automatically only on a verified contact", () => {
+  const PHONE = "+79000004604";
+  const FULL = { ...NAME, patronymic: "Тестович" };
+  const live = (over: Partial<PersonCandidate>) =>
+    cand("p1", { hasIdpSubject: true, ...over });
+
+  it("#4604 people: same-email into an IdP row — the e-mail verified on that row → auto; not verified → queued (unverified-identifier)", () => {
+    const verified = matchPeople([
+      live({ emails: ["x@example.test"], verifiedEmails: ["X@example.test"] }),
+      cand("p2", { emails: ["x@example.test"] }),
+    ]);
+    expect(pairOf(verified.pairs, "p1", "p2")).toMatchObject({
+      rule: "same-email",
+      decision: "auto",
+    });
+    const unverified = matchPeople([
+      live({
+        emails: ["x@example.test", "y@example.test"],
+        verifiedEmails: ["y@example.test"],
+      }),
+      cand("p2", { emails: ["x@example.test"] }),
+    ]);
+    expect(pairOf(unverified.pairs, "p1", "p2")).toMatchObject({
+      rule: "same-email",
+      decision: "queued",
+      held: "unverified-identifier",
+    });
+    expect(unverified.groups).toEqual([]);
+  });
+
+  it("#4604 people: phone-surname into an IdP row — the phone verified on that row → auto; not verified → queued (unverified-identifier)", () => {
+    const verified = matchPeople([
+      live({ phones: [PHONE], name: FULL, verifiedPhones: [PHONE] }),
+      cand("p2", { phones: [PHONE], name: FULL }),
+    ]);
+    expect(pairOf(verified.pairs, "p1", "p2")).toMatchObject({
+      rule: "phone-surname",
+      decision: "auto",
+    });
+    const unverified = matchPeople([
+      live({ phones: [PHONE], name: FULL }),
+      cand("p2", { phones: [PHONE], name: FULL, verifiedPhones: [PHONE] }),
+    ]);
+    expect(pairOf(unverified.pairs, "p1", "p2")).toMatchObject({
+      rule: "phone-surname",
+      decision: "queued",
+      held: "unverified-identifier",
+    });
+  });
+
+  it("#4604 people: same-old-id and the name rules into an IdP row are never auto (unverified-identifier), whatever is verified", () => {
+    const cases: [PeopleRule, Partial<PersonCandidate>][] = [
+      ["same-old-id", { oldIds: ["k:1"] }],
+      ["full-name-birth-date", { name: FULL, birthDate: "1980-01-02" }],
+      [
+        "full-name-settlement-specialty",
+        { name: FULL, settlementId: "s1", specialtyIds: ["k1"] },
+      ],
+    ];
+    for (const [rule, attrs] of cases) {
+      const m = matchPeople([
+        live({
+          ...attrs,
+          emails: ["a@example.test"],
+          verifiedEmails: ["a@example.test"],
+        }),
+        cand("p2", attrs),
+      ]);
+      expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+        rule,
+        decision: "queued",
+        held: "unverified-identifier",
+      });
+      expect(m.groups).toEqual([]);
+    }
+  });
+
+  it("#4604 people: the rule does not touch a pair where neither row has an IdP subject", () => {
+    const m = matchPeople([
+      cand("p1", { oldIds: ["k:1"] }),
+      cand("p2", { oldIds: ["k:1"] }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({ decision: "auto" });
+  });
+});
+
+describe("#4604 people: groups and the survivor", () => {
+  it("#4604 people: the side with an IdP subject is the survivor; the merged side never has one", () => {
+    const m = matchPeople([
+      cand("p1", { emails: ["x@example.test"], source: "bubble" }),
+      cand("p2", {
+        emails: ["x@example.test"],
+        source: "intake-2024",
+        hasIdpSubject: true,
+        verifiedEmails: ["x@example.test"],
+      }),
+    ]);
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p2",
+        merges: [{ mergedId: "p1", rule: "same-email", confidence: 1 }],
+      },
+    ]);
+  });
+
+  it("#4604 people: with no IdP subject the survivor is the row of the higher-priority source, then the newer, then the smaller id", () => {
+    const at = (d: string) => new Date(`${d}T00:00:00Z`);
+    const m = matchPeople([
+      cand("a1", {
+        oldIds: ["k:1"],
+        source: "directual",
+        modifiedAt: at("2024-01-01"),
+      }),
+      cand("a2", {
+        oldIds: ["k:1"],
+        source: "bubble",
+        modifiedAt: at("2020-01-01"),
+      }),
+      cand("b1", { oldIds: ["k:2"], modifiedAt: at("2020-01-01") }),
+      cand("b2", { oldIds: ["k:2"], modifiedAt: at("2024-01-01") }),
+      cand("c1", { oldIds: ["k:3"] }),
+      cand("c2", { oldIds: ["k:3"] }),
+    ]);
+    expect(m.groups.map((g) => g.survivorId)).toEqual(["a2", "b2", "c1"]);
+    expect(SOURCE_PRIORITY.slice(0, 3)).toEqual([
+      "bubble",
+      "directual",
+      "intake-2024",
+    ]);
+  });
+
+  it("#4604 people: transitive auto pairs form one group, each merged row carrying the rule that brought it in", () => {
+    const m = matchPeople([
+      cand("p1", { emails: ["x@example.test"], oldIds: ["k:1"] }),
+      cand("p2", { emails: ["x@example.test"] }),
+      cand("p3", { oldIds: ["k:1"] }),
+    ]);
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [
+          { mergedId: "p2", rule: "same-email", confidence: 1 },
+          { mergedId: "p3", rule: "same-old-id", confidence: 1 },
+        ],
+      },
+    ]);
+  });
+
+  it("#4604 people: an auto pair that would put a queued-only relation into one group stays queued (group-conflict)", () => {
+    const FULL = { ...NAME, patronymic: "Тестович" };
+    // p1–p2 bare full name (queued); p1–p3 and p3–p2 exact e-mails would
+    // join them transitively.
+    const m = matchPeople([
+      cand("p1", { name: FULL, emails: ["a@example.test"] }),
+      cand("p2", { name: FULL, emails: ["b@example.test"] }),
+      cand("p3", { emails: ["a@example.test", "b@example.test"] }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      decision: "queued",
+      held: "bare-full-name",
+    });
+    expect(pairOf(m.pairs, "p1", "p3")).toMatchObject({ decision: "auto" });
+    expect(pairOf(m.pairs, "p2", "p3")).toMatchObject({
+      rule: "same-email",
+      decision: "queued",
+      held: "group-conflict",
+    });
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [{ mergedId: "p3", rule: "same-email", confidence: 1 }],
+      },
+    ]);
+  });
+
+  it("#4604 people: two IdP rows are never joined through a third row", () => {
+    const m = matchPeople([
+      cand("p1", {
+        emails: ["a@example.test"],
+        hasIdpSubject: true,
+        verifiedEmails: ["a@example.test"],
+      }),
+      cand("p2", {
+        emails: ["b@example.test"],
+        hasIdpSubject: true,
+        verifiedEmails: ["b@example.test"],
+      }),
+      cand("p3", { emails: ["a@example.test", "b@example.test"] }),
+    ]);
+    expect(m.groups).toHaveLength(1);
+    expect(m.groups[0]!.survivorId).toBe("p1");
+    expect(pairOf(m.pairs, "p2", "p3")).toMatchObject({
+      decision: "queued",
+      held: "group-conflict",
+    });
+  });
+
+  it("#4604 people: the output is identical for any order of the input", () => {
+    const at = (d: string) => new Date(`${d}T00:00:00Z`);
+    const FULL = { ...NAME, patronymic: "Тестович" };
+    const input = [
+      cand("p1", { name: FULL, emails: ["a@example.test"], phones: ["+7900"] }),
+      cand("p2", { name: FULL, emails: ["b@example.test"], phones: ["+7900"] }),
+      cand("p3", { emails: ["a@example.test", "b@example.test"] }),
+      cand("p4", { name: FULL, birthDate: "1980-01-02", source: "directual" }),
+      cand("p5", {
+        name: FULL,
+        birthDate: "1980-01-02",
+        modifiedAt: at("2022-02-02"),
+      }),
+      cand("p6", { oldIds: ["k:1"], hasIdpSubject: true }),
+      cand("p7", { oldIds: ["k:1"] }),
+    ];
+    const expected = matchPeople(input);
+    let seed = 4604;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 20; i++) {
+      const shuffled = [...input].sort(() => rnd() - 0.5);
+      expect(matchPeople(shuffled)).toEqual(expected);
+    }
+    expect(expected.pairs.length).toBeGreaterThan(3);
+  });
+});
+
+describe("#4604 people: a live account takes in only rows with their own verified pair to it", () => {
+  const FULL = { ...NAME, patronymic: "Тестович" };
+  const live = cand("p1", {
+    emails: ["e1@example.test"],
+    hasIdpSubject: true,
+    verifiedEmails: ["e1@example.test"],
+  });
+  // p1 = L (live, verified e1, no name); p2 = X (e1 + name + birth date);
+  // p3 = Y (e2 + the same name + birth date) — L and Y never match.
+  const x = cand("p2", {
+    emails: ["e1@example.test"],
+    name: FULL,
+    birthDate: "1980-01-02",
+  });
+  const y = cand("p3", {
+    emails: ["e2@example.test"],
+    name: FULL,
+    birthDate: "1980-01-02",
+  });
+
+  it("#4604 people: L–X verified, X–Y by name + birth date → only X joins L; L–Y is queued (indirect-to-live-account) and X–Y is not merged", () => {
+    const m = matchPeople([live, x, y]);
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [{ mergedId: "p2", rule: "same-email", confidence: 1 }],
+      },
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({ decision: "auto" });
+    expect(pairOf(m.pairs, "p1", "p3")).toEqual({
+      a: "p1",
+      b: "p3",
+      rule: "full-name-birth-date",
+      confidence: 0.95,
+      decision: "queued",
+      held: "indirect-to-live-account",
+    });
+    expect(pairOf(m.pairs, "p2", "p3")).toMatchObject({
+      rule: "full-name-birth-date",
+      decision: "queued",
+      held: "indirect-to-live-account",
+    });
+  });
+
+  it("#4604 people: the rows held back from a live account form their own group when they still have auto pairs among themselves", () => {
+    const z = cand("p4", { emails: ["e2@example.test"], source: "directual" });
+    const m = matchPeople([live, x, y, z]);
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [{ mergedId: "p2", rule: "same-email", confidence: 1 }],
+      },
+      {
+        survivorId: "p3",
+        merges: [{ mergedId: "p4", rule: "same-email", confidence: 1 }],
+      },
+    ]);
+    // Z's relation to L carries the weakest link of its best path (X–Y).
+    expect(pairOf(m.pairs, "p1", "p4")).toMatchObject({
+      rule: "full-name-birth-date",
+      confidence: 0.95,
+      decision: "queued",
+      held: "indirect-to-live-account",
+    });
+    expect(pairOf(m.pairs, "p3", "p4")).toMatchObject({ decision: "auto" });
+  });
+
+  it("#4604 people: a chain where every row has its own verified pair with the live account merges whole, each row on its direct pair", () => {
+    const PHONE = "+79000004604";
+    const m = matchPeople([
+      cand("p1", {
+        emails: ["e1@example.test"],
+        phones: [PHONE],
+        name: FULL,
+        hasIdpSubject: true,
+        verifiedEmails: ["e1@example.test"],
+        verifiedPhones: [PHONE],
+      }),
+      cand("p2", {
+        emails: ["e1@example.test"],
+        name: FULL,
+        birthDate: "1980-01-02",
+      }),
+      cand("p3", { phones: [PHONE], name: FULL, birthDate: "1980-01-02" }),
+    ]);
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [
+          { mergedId: "p2", rule: "same-email", confidence: 1 },
+          { mergedId: "p3", rule: "phone-surname", confidence: 0.95 },
+        ],
+      },
+    ]);
+    expect(m.pairs.every((p) => p.held !== "indirect-to-live-account")).toBe(
+      true,
+    );
+  });
+
+  it("#4604 people: the split is identical for any order of the input", () => {
+    const input = [
+      live,
+      x,
+      y,
+      cand("p4", { emails: ["e2@example.test"], source: "directual" }),
+      cand("p5", { oldIds: ["k:5"] }),
+      cand("p6", { oldIds: ["k:5"] }),
+    ];
+    const expected = matchPeople(input);
+    let seed = 4490;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 20; i++)
+      expect(matchPeople([...input].sort(() => rnd() - 0.5))).toEqual(expected);
+    expect(expected.groups).toHaveLength(3);
+  });
+});
+
+describe("#4604 people: an undone merge is never auto-merged again", () => {
+  it("#4604 people: a pair with an undone merge (either direction) is queued (undone-merge), keeping its own rule", () => {
+    const input = [
+      cand("p1", { oldIds: ["k:1"] }),
+      cand("p2", { oldIds: ["k:1"] }),
+    ];
+    for (const [survivorId, mergedId] of [
+      ["p1", "p2"],
+      ["p2", "p1"],
+    ] as const) {
+      const m = matchPeople(input, {
+        undoneMerges: [
+          { survivorId, mergedId, rule: "same-old-id", confidence: 1 },
+        ],
+      });
+      expect(m.pairs).toEqual([
+        {
+          a: "p1",
+          b: "p2",
+          rule: "same-old-id",
+          confidence: 1,
+          decision: "queued",
+          held: "undone-merge",
+        },
+      ]);
+      expect(m.groups).toEqual([]);
+    }
+  });
+
+  it("#4604 people: an undone merge of two rows that are no pair this run is still queued and blocks their transitive join", () => {
+    // p1–p3 and p2–p3 are exact e-mails; p1–p2 match on nothing, but a
+    // reviewer undid their merge.
+    const m = matchPeople(
+      [
+        cand("p1", { emails: ["a@example.test"] }),
+        cand("p2", { emails: ["b@example.test"] }),
+        cand("p3", { emails: ["a@example.test", "b@example.test"] }),
+      ],
+      {
+        undoneMerges: [
+          {
+            survivorId: "p1",
+            mergedId: "p2",
+            rule: "same-email",
+            confidence: 1,
+          },
+        ],
+      },
+    );
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      decision: "queued",
+      held: "undone-merge",
+    });
+    expect(m.groups).toHaveLength(1);
+    expect(pairOf(m.pairs, "p2", "p3")).toMatchObject({
+      held: "group-conflict",
+    });
+  });
+
+  it("#4604 people: undone merges of rows outside the candidates are ignored", () => {
+    const m = matchPeople([cand("p1", { oldIds: ["k:1"] })], {
+      undoneMerges: [
+        {
+          survivorId: "p1",
+          mergedId: "zz",
+          rule: "same-old-id",
+          confidence: 1,
+        },
+      ],
+    });
+    expect(m.pairs).toEqual([]);
+  });
+});
+
+describe("#4604 people: survivorship", () => {
+  const at = (d: string) => new Date(`${d}T00:00:00Z`);
+  const v = (
+    value: string,
+    over: Partial<FieldValue<string>> = {},
+  ): FieldValue<string> => ({
+    value,
+    confirmed: false,
+    modifiedAt: null,
+    source: "bubble",
+    rowId: "r1",
+    ...over,
+  });
+  const opts = {
+    key: (s: string) => s,
+    completeness: (s: string) => s.length,
+    isEmpty: (s: string) => s === "",
+  };
+
+  it("#4604 people: a confirmed value beats a newer one; the loser is returned, not dropped", () => {
+    const r = survive(
+      [
+        v("old", { confirmed: true, modifiedAt: at("2020-01-01") }),
+        v("new", { modifiedAt: at("2024-01-01"), rowId: "r2" }),
+      ],
+      opts,
+    );
+    expect(r.winner?.value).toBe("old");
+    expect(r.losers.map((l) => l.value)).toEqual(["new"]);
+  });
+
+  it("#4604 people: a newer value beats a more complete one", () => {
+    const r = survive(
+      [
+        v("long-value", { modifiedAt: at("2020-01-01") }),
+        v("short", { modifiedAt: at("2024-01-01"), rowId: "r2" }),
+      ],
+      opts,
+    );
+    expect(r.winner?.value).toBe("short");
+  });
+
+  it("#4604 people: at the same time a more complete value wins; then the source priority breaks the tie", () => {
+    expect(
+      survive([v("ab"), v("abc", { rowId: "r2" })], opts).winner?.value,
+    ).toBe("abc");
+    expect(
+      survive(
+        [
+          v("xyz", { source: "intake-2024" }),
+          v("abc", { source: "directual", rowId: "r2" }),
+          v("def", { source: "getcourse", rowId: "r3" }),
+        ],
+        opts,
+      ).winner?.value,
+    ).toBe("abc");
+  });
+
+  it("#4604 people: empty values never win and equal values are one loser", () => {
+    const r = survive(
+      [v(""), v("abc", { rowId: "r2" }), v("ab", { rowId: "r3" }), v("ab")],
+      opts,
+    );
+    expect(r.winner?.value).toBe("abc");
+    expect(r.losers.map((l) => l.value)).toEqual(["ab"]);
+  });
+
+  it("#4604 people: per person field — a confirmed e-mail of the older row wins, the newer row's phone wins, the fuller name wins", () => {
+    const r = personSurvivorship([
+      cand("p1", {
+        emails: ["old@example.test"],
+        phones: ["+79000000001"],
+        name: { ...NAME, patronymic: "Тестович" },
+        modifiedAt: at("2020-01-01"),
+        confirmed: ["email"],
+      }),
+      cand("p2", {
+        emails: ["new@example.test"],
+        phones: ["+79000000002"],
+        name: NAME,
+        modifiedAt: at("2020-01-01"),
+        source: "directual",
+      }),
+      cand("p3", {
+        phones: ["+79000000003"],
+        modifiedAt: at("2024-01-01"),
+        source: "intake-2024",
+      }),
+    ]);
+    expect(r.email.winner?.value).toBe("old@example.test");
+    expect(r.email.losers.map((l) => l.value)).toEqual(["new@example.test"]);
+    expect(r.phone.winner?.value).toBe("+79000000003");
+    expect(r.phone.losers.map((l) => l.value)).toEqual([
+      "+79000000001",
+      "+79000000002",
+    ]);
+    expect(r.name.winner?.value).toEqual({ ...NAME, patronymic: "Тестович" });
+  });
+});

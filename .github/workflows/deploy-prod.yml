@@ -40,8 +40,11 @@ name: Deploy prod
 #               that visibly broke prod is rolled off without an owner word, §10),
 #               then `release-runner.mjs rollback-preflight`: the SHA is the target of
 #               one of the latest 3 `release-*` Releases, strictly behind the live
-#               SHA, with its `images-<sha>.json` recorded. No stage-suite, release
-#               gate or live-broadcast check.
+#               SHA (the newest `success` Deployment's) or that SHA itself — the
+#               last successful release under a release that failed after its swap
+#               (#4650) — with its `images-<sha>.json` recorded. The box driver's
+#               `check_behind_live` compares with the RUNNING SHA and stays strict.
+#               No stage-suite, release gate or live-broadcast check.
 #   deploy    — the same Environment and key: `rollback prod <sha>` with the manifest
 #               on stdin, polls `rollback-status prod <sha>` (status lines only; the
 #               verdict reads the unit state as well as the record), then no release
@@ -86,7 +89,7 @@ on:
         required: true
         type: string
       mode:
-        description: "`release` (default), `rollback` to a recent release behind the live SHA, or `redeploy` of the live SHA (recreates its containers with the box's current env files)."
+        description: "`release` (default), `rollback` to a recent release behind the live SHA (or the last successful one after a release that failed post-swap), or `redeploy` of the live SHA (recreates its containers with the box's current env files)."
         required: false
         default: release
         type: choice

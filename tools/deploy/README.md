@@ -566,7 +566,9 @@ spec §10.12 item 2), so a release run of `deploy-prod.yml` rolls itself off:
   migration expand-only, every one holds), when the previous SHA or the outcome is
   unknown, or when the phase is `finish` (after a green smoke) or unplaced. The owner
   gets the Mattermost notice «автооткат прода …» either way; the dispatched rollback
-  then posts its own «откат прода» outcome.
+  then posts its own «откат прода» outcome. A `migrate` failure on a range with no
+  migration leaves the previous release serving (`migrate` runs before `up -d`), so
+  the box refuses the dispatched rollback as `identical` after its «запущен откат».
 - **No loop.** Only a release run reaches these jobs; a rollback run dispatches
   nothing, so a failed automatic rollback ends with its own notice. The dispatched
   run waits in the `deploy-prod` concurrency group until the release run ends.

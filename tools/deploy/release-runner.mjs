@@ -24,7 +24,10 @@
 //       Before the box is touched: the reason ($REASON — env only) is not blank, the
 //       SHA is the target of one of the latest 3 `release-*` Releases, a strict
 //       ancestor of the live SHA (the latest successful production Deployment's;
-//       compare `<live>...<sha>` = `behind`), and its `images-<sha>.json` is
+//       compare `<live>...<sha>` = `behind`) or that live SHA itself (`identical`:
+//       the last successful release under a release that failed after its swap,
+//       #4650 — the box driver's `check_behind_live` compares with the RUNNING SHA
+//       and stays strict), and its `images-<sha>.json` is
 //       recorded and served by the registry. No stage-suite, release-gate or live-broadcast check: the target
 //       passed them when it shipped. Writes `images-run-id=<id>` to $GITHUB_OUTPUT.
 //   rollback-verdict --sha <sha> [--since <epoch-s>]

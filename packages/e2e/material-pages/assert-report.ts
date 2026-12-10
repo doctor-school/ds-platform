@@ -12,6 +12,7 @@ const ORIGINALS = [
   "A failed material read offers a retry",
   "A draft material has no public page",
   "The doctor storefront shows nothing of the feed",
+  "The doctor storefront shows no VK card",
 ];
 
 assertOperationalReport(

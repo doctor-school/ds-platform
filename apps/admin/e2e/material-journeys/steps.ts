@@ -15,6 +15,11 @@ import {
   removeTelegramRailSources,
   seedTelegramRailSource,
 } from "../support/feed-posts";
+import {
+  removeVkSources,
+  seedVkEntries,
+  seedVkSource,
+} from "../support/feed-vk";
 import { test, type AdminWorld } from "../support/fixtures";
 import {
   ensurePublishedExpert,
@@ -41,6 +46,11 @@ const RAIL_LABEL =
 const PREV = "Назад к более новым материалам";
 const NEXT = "Дальше, к более ранним материалам";
 const DESKTOP = { width: 1440, height: 900 };
+/** A 1×1 PNG: what VK's image servers answer inside the job. */
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
 const MSK_DAY_MONTH = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow",
   day: "numeric",
@@ -72,6 +82,13 @@ type State = {
   telegramSources: string[];
   /** «Источники» and the opened «Публикации», as the administrator reached them. */
   sourcePages?: string[];
+  /** VK sources (stored addresses) this scenario stored, removed with their entries after it. */
+  vkSources: string[];
+  /** The VK source of this scenario and its entries by VK object id. */
+  vk?: {
+    address: string;
+    entries: Map<number, { id: string; href: string; at: string }>;
+  };
 };
 const states = new WeakMap<AdminWorld, State>();
 function state(world: AdminWorld): State {
@@ -115,6 +132,7 @@ Before(
       contexts: [],
       materials: new Map(),
       telegramSources: [],
+      vkSources: [],
     });
     await rows("SELECT 1");
     observe(page);
@@ -123,6 +141,7 @@ Before(
 After({ tags: "@material-academy-journeys" }, async ({ world }) => {
   for (const context of state(world).contexts) await context.close();
   await removeTelegramRailSources(state(world).telegramSources);
+  await removeVkSources(state(world).vkSources);
 });
 
 /** The signed-out visitor, in its own browser context (no Admin cookies). */
@@ -136,6 +155,12 @@ async function visitor(world: AdminWorld): Promise<Page> {
     locale: "ru-RU",
   });
   current.contexts.push(context);
+  // A VK preview is referenced on VK's image servers, never copied (048
+  // EARS-41): inside the job they answer with a small image, so no request
+  // leaves it.
+  await context.route(/^https:\/\/sun9-\d\.userapi\.com\//u, (route) =>
+    route.fulfill({ contentType: "image/png", body: PIXEL }),
+  );
   current.visitor = await context.newPage();
   observe(current.visitor);
   return current.visitor;
@@ -159,7 +184,13 @@ async function openHome(page: Page): Promise<void> {
  * (048 EARS-14 / EARS-15).
  */
 async function seekCard(page: Page, slug: string): Promise<Locator | null> {
-  const card = cardOf(page, slug);
+  return seekLink(page, cardOf(page, slug), `/materials/${slug}`);
+}
+async function seekLink(
+  page: Page,
+  card: Locator,
+  label: string,
+): Promise<Locator | null> {
   const next = page.getByRole("button", { name: NEXT });
   for (let step = 0; step < 40; step += 1) {
     if (await card.count()) return card;
@@ -177,7 +208,7 @@ async function seekCard(page: Page, slug: string): Promise<Locator | null> {
       )
       .toBe(true);
   }
-  throw new Error(`The rail never settled while looking for ${slug}`);
+  throw new Error(`The rail never settled while looking for ${label}`);
 }
 async function visibleCard(page: Page, slug: string): Promise<Locator> {
   await openHome(page);
@@ -1046,5 +1077,267 @@ Then(
       await expectNoPageSideScroll(page);
       await expectNoAxeViolation(page);
     }
+  },
+);
+
+// ── Slice 3: the VK source on the Admin and its cards on the Academy ───────
+// (048 EARS-32 / EARS-47 / EARS-48 hide one VK video; EARS-52 on a phone.)
+// The job's API has no VK connector, so no Callback, reconcile or VK call
+// runs: a VK source and its entries are stored as the connector stores them
+// (`support/feed-vk.ts`, proven against the VK double by the API e2e
+// V-25…V-30); every When and Then runs in the browser on the real path.
+
+/** The VK community id the 048 slice-3 originals name for vk.com/bbm.academy. */
+const VK_GROUP_ID = 211000111;
+const VK_TEXTS: Record<number, string> = {
+  501: "Открыт набор на курс по PRP-терапии",
+  456239017: "PRP при гонартрозе — запись эфира",
+};
+
+function vkOf(world: AdminWorld) {
+  const vk = state(world).vk;
+  if (!vk) throw new Error("No VK source in this scenario");
+  return vk;
+}
+function vkEntry(world: AdminWorld, objectId: number) {
+  const entry = vkOf(world).entries.get(objectId);
+  if (!entry) throw new Error(`No VK entry ${objectId} in this scenario`);
+  return entry;
+}
+const vkCard = (page: Page, href: string) =>
+  rail(page).locator(`[data-slot] > a[href="${href}"]`);
+
+/** The visitor's Academy home, sought until the VK card is loaded. */
+async function seekVkCard(
+  world: AdminWorld,
+  objectId: number,
+): Promise<{ page: Page; card: Locator | null }> {
+  const page = await visitor(world);
+  await openHome(page);
+  const { href } = vkEntry(world, objectId);
+  return { page, card: await seekLink(page, vkCard(page, href), href) };
+}
+
+/** The administrator's «Публикации» of the scenario's VK source. */
+async function openVkPosts(page: Page, world: AdminWorld): Promise<void> {
+  const { address } = vkOf(world);
+  await page.goto("/materials/sources");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Источники" }),
+  ).toBeVisible();
+  await page
+    .getByTestId(`feed-source-posts-${address}`)
+    .filter({ visible: true })
+    .click();
+  await page.waitForURL(/\/materials\/sources\/[0-9a-f-]{36}$/u);
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: `Публикации · vk.com/${address}`,
+    }),
+  ).toBeVisible();
+}
+const vkPostCell = (page: Page, testId: string) =>
+  page.getByTestId(testId).filter({ visible: true });
+
+Given(
+  "the VK source {string} has the card of post {int} and the video card of video {int} in the rail",
+  async ({ world }, source: string, post: number, video: number) => {
+    const address = source.replace(/^vk\.com\//u, "");
+    const [{ listed }] = await rows<{ listed: number }>(
+      "SELECT count(*)::int AS listed FROM feed_sources WHERE platform='vk' AND (address=$1 OR vk_group_id=$2)",
+      [address, VK_GROUP_ID],
+    );
+    expect(
+      listed,
+      `${source} is already listed on this database (an aborted earlier run?)`,
+    ).toBe(0);
+    const seeded = await seedVkSource(address, {
+      reason: null,
+      groupId: VK_GROUP_ID,
+    });
+    const current = state(world);
+    current.vkSources.push(address);
+    operation("owned feed source", { sourceId: seeded.id, address });
+    // The video is the newer: once the post is loaded, a present video is too.
+    const at = {
+      [video]: new Date(Date.now() - 60_000).toISOString(),
+      [post]: new Date(Date.now() - 120_000).toISOString(),
+    };
+    const [videoId, postId] = await seedVkEntries(seeded, [
+      {
+        kind: "video",
+        objectId: video,
+        text: VK_TEXTS[video] ?? `Видео ${video}`,
+        at: at[video]!,
+        imageUrl: `https://sun9-2.userapi.com/impg/e2e-4007-${video}.jpg`,
+        durationSeconds: 754,
+      },
+      {
+        kind: "post",
+        objectId: post,
+        text: VK_TEXTS[post] ?? `Пост ${post}`,
+        at: at[post]!,
+        imageUrl: `https://sun9-1.userapi.com/impg/e2e-4007-${post}.jpg`,
+      },
+    ]);
+    current.vk = {
+      address,
+      entries: new Map([
+        [
+          video,
+          {
+            id: videoId!,
+            href: `https://vk.com/video-${VK_GROUP_ID}_${video}`,
+            at: at[video]!,
+          },
+        ],
+        [
+          post,
+          {
+            id: postId!,
+            href: `https://vk.com/wall-${VK_GROUP_ID}_${post}`,
+            at: at[post]!,
+          },
+        ],
+      ]),
+    };
+    // Accept branch: both cards are in the rail of the Academy home.
+    const { page, card } = await seekVkCard(world, post);
+    expect(card, `the rail has the card of post ${post}`).not.toBeNull();
+    await expect(card!).toContainText("BBM Academy · VK");
+    const videoCard = vkCard(page, vkEntry(world, video).href);
+    await expect(videoCard).toHaveCount(1);
+    await expect(videoCard).toContainText("BBM Academy · VK Видео");
+    await expect(videoCard.locator("[data-feed-card-duration]")).toHaveText(
+      "12:34",
+    );
+  },
+);
+
+When(
+  "the administrator chooses «Скрыть из ленты» on video {int} in «Публикации» and confirms",
+  async ({ page, world }, video: number) => {
+    const { id } = vkEntry(world, video);
+    await openVkPosts(page, world);
+    await expect(vkPostCell(page, `feed-post-state-${id}`)).toHaveText(
+      "В ленте",
+    );
+    await vkPostCell(page, `feed-post-hide-${id}`).click();
+    const confirm = page.getByTestId("feed-post-hide-dialog");
+    await expect(confirm).toBeVisible();
+    await page.getByTestId("feed-post-hide-confirm").click();
+    await expect(confirm).toBeHidden();
+  },
+);
+Then(
+  "the rail on the Academy home has the card of post {int} and no card of video {int}",
+  async ({ world }, post: number, video: number) => {
+    const { page, card } = await seekVkCard(world, post);
+    expect(card, `the rail has the card of post ${post}`).not.toBeNull();
+    // The video is the newer entry: with the post loaded, it would be too.
+    await expect(vkCard(page, vkEntry(world, video).href)).toHaveCount(0);
+    await expect(rail(page)).not.toContainText(VK_TEXTS[video]!);
+  },
+);
+Then(
+  "«Публикации» lists video {int} as «Скрыт»",
+  async ({ page, world }, video: number) => {
+    const { id } = vkEntry(world, video);
+    await expect(vkPostCell(page, `feed-post-state-${id}`)).toHaveText("Скрыт");
+    await expect(vkPostCell(page, `feed-post-unhide-${id}`)).toBeVisible();
+  },
+);
+When(
+  "the administrator chooses «Вернуть в ленту» on video {int}",
+  async ({ page, world }, video: number) => {
+    const { id } = vkEntry(world, video);
+    await vkPostCell(page, `feed-post-unhide-${id}`).click();
+    await expect(page.getByTestId("feed-post-notice")).toContainText(
+      "Пост вернулся в ленту на свою дату.",
+    );
+    await expect(vkPostCell(page, `feed-post-state-${id}`)).toHaveText(
+      "В ленте",
+    );
+  },
+);
+Then(
+  /^the rail again has the card of video (\d+) at its own date$/u,
+  async ({ world }, raw: string) => {
+    const video = Number(raw);
+    const entry = vkEntry(world, video);
+    const { page, card } = await seekVkCard(world, video);
+    expect(card, `the rail has the card of video ${video}`).not.toBeNull();
+    await expect(card!).toContainText(cardDate(entry.at));
+    // Its own date: still just before the older post, not moved to the front.
+    const order = await cards(page).evaluateAll((links) =>
+      links.map((a) => a.getAttribute("href")),
+    );
+    const post = [...vkOf(world).entries.entries()].find(
+      ([id]) => id !== video,
+    )![1];
+    expect(order.indexOf(entry.href)).toBe(order.indexOf(post.href) - 1);
+  },
+);
+
+When(
+  "a platform administrator opens «Источники» and the «Публикации» of {string}",
+  async ({ page, world }, source: string) => {
+    expect(source).toBe(`vk.com/${vkOf(world).address}`);
+    await expect(page.getByTestId("nav-materials")).toBeAttached();
+    await page.goto("/materials/sources");
+    const sources = page.url();
+    await openVkPosts(page, world);
+    state(world).sourcePages = [sources, page.url()];
+  },
+);
+
+/** The Academy's axe scope — the same tags as the Academy rail specs. */
+const ACADEMY_WCAG_TAGS = [
+  "wcag2a",
+  "wcag2aa",
+  "wcag21a",
+  "wcag21aa",
+  "wcag22aa",
+];
+
+Then(
+  "the home passes the accessibility check with both VK cards in the rail",
+  async ({ world }) => {
+    const vk = vkOf(world);
+    const entries = [...vk.entries.values()];
+    const post = entries.find((e) => e.href.includes("/wall-"));
+    const video = entries.find((e) => e.href.includes("/video-"));
+    const page = await visitor(world);
+    expect(page.viewportSize()?.width).toBe(state(world).viewport?.width);
+    const card = await seekLink(page, vkCard(page, post!.href), post!.href);
+    expect(card, "the rail has the VK post card").not.toBeNull();
+    await expect(vkCard(page, video!.href)).toHaveCount(1);
+    await expectNoPageSideScroll(page);
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every(
+          (a) =>
+            a.playState !== "running" ||
+            a.effect?.getTiming().iterations === Infinity,
+        ),
+    );
+    const results = await new AxeBuilder({ page })
+      .withTags(ACADEMY_WCAG_TAGS)
+      // The two leaf exclusions every full-page Academy scan carries
+      // (`feed-telegram-rail.spec.ts`): #2189 — the shared shell's BBM topbar
+      // keeps the owner-accepted canvas contrast; #2180 — the storefront
+      // footer's giant wordmark is aria-hidden decoration.
+      .exclude('[data-testid="shell-topbar"]')
+      .exclude('[data-testid="footer-giant"]')
+      .analyze();
+    expect(
+      results.violations.map((v) => ({
+        id: v.id,
+        nodes: v.nodes.flatMap((n) => n.target),
+      })),
+      `axe violations on the Academy home with both VK cards`,
+    ).toEqual([]);
   },
 );

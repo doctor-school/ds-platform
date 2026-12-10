@@ -206,6 +206,7 @@ export async function startMaterialPages() {
   }[] = [];
   const expertIds: string[] = [];
   const materialIds: string[] = [];
+  const vkSourceIds: string[] = [];
   let transport: Awaited<ReturnType<typeof startMaterialTransport>> | undefined;
   const env: NodeJS.ProcessEnv = {};
   for (const name of [
@@ -372,6 +373,19 @@ export async function startMaterialPages() {
         await query("DELETE FROM experts WHERE id = ANY($1::uuid[])", [
           expertIds,
         ]);
+      if (vkSourceIds.length) {
+        await query(
+          "DELETE FROM feed_entries WHERE feed_source_id = ANY($1::uuid[])",
+          [vkSourceIds],
+        );
+        await query(
+          "DELETE FROM feed_entry_vk_objects WHERE feed_source_id = ANY($1::uuid[])",
+          [vkSourceIds],
+        );
+        await query("DELETE FROM feed_sources WHERE id = ANY($1::uuid[])", [
+          vkSourceIds,
+        ]);
+      }
     } catch (error) {
       errors.push(error);
     }
@@ -381,6 +395,7 @@ export async function startMaterialPages() {
       errors: errors.length,
       materialIds,
       expertIds,
+      vkSourceIds,
     });
     if (errors.length)
       throw new AggregateError(errors, "Material runtime cleanup failed");
@@ -500,6 +515,48 @@ export async function startMaterialPages() {
           ((await response.json()) as { title: string }).title !== title
         )
           throw new Error("Real API material title mismatch");
+      },
+      /**
+       * 048 slice 3 — a switched-on, bound VK source with one wall post,
+       * stored as the VK connector stores them (no VK connector runs here;
+       * the mapping is proven against the VK double by the API e2e). Answers
+       * the post's `vk.com` permalink once the real feed read serves it.
+       */
+      async vkPost(
+        address: string,
+        groupId: number,
+        postId: number,
+        text: string,
+      ) {
+        const source = await query(
+          "INSERT INTO feed_sources (platform,address,enabled,status,status_reason,checked_at,vk_group_id) VALUES ('vk',$1,true,'ok',NULL,now(),$2) RETURNING id",
+          [address, groupId],
+        );
+        const sourceId = String(source.rows[0]!.id);
+        vkSourceIds.push(sourceId);
+        const href = `https://vk.com/wall-${groupId}_${postId}`;
+        const entry = await query(
+          "INSERT INTO feed_entries (source_platform,source_ref,feed_source_id,kind,title,source_name,href,published_at) VALUES ('vk',$1,$2,'post',$3,'BBM Academy · VK',$4,now()) RETURNING id",
+          [`${sourceId}:${groupId}:post:${postId}`, sourceId, text, href],
+        );
+        await query(
+          "INSERT INTO feed_entry_vk_objects (feed_source_id,vk_group_id,object_kind,vk_object_id,feed_entry_id) VALUES ($1,$2,'post',$3,$4)",
+          [sourceId, groupId, postId, String(entry.rows[0]!.id)],
+        );
+        const response = await fetch(`${api}/v1/public/feed`);
+        const served =
+          response.status === 200 &&
+          ((await response.json()) as { data: { href: string }[] }).data.some(
+            (card) => card.href === href,
+          );
+        log({
+          command: "verify real VK feed precondition",
+          href,
+          status: response.status,
+          served,
+        });
+        if (!served) throw new Error("Real API VK feed precondition mismatch");
+        return href;
       },
     };
   } catch (error) {

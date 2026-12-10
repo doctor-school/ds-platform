@@ -842,6 +842,29 @@ test.describe("048 EARS-38, EARS-44, EARS-47, EARS-52 — VK on «Источни
     );
   });
 
+  test("048 EARS-38: a VK source switched off and confirmed reads «Выключен»; «Включить» turns it back on", async () => {
+    await openSources(admin);
+    await cell(admin, `feed-source-disable-${vkMoved}`).click();
+    await admin.getByTestId("feed-source-disable-confirm").click();
+    await expect(admin.getByTestId("feed-source-disable-dialog")).toBeHidden();
+    await expect(admin.getByTestId("feed-source-notice")).toContainText(
+      `Источник vk.com/${vkMoved} выключен — его посты ушли из ленты.`,
+    );
+    await expect(cell(admin, `feed-source-state-${vkMoved}`)).toHaveText(
+      "Выключен",
+    );
+    await expect(cell(admin, `feed-source-disable-${vkMoved}`)).toHaveCount(0);
+
+    await cell(admin, `feed-source-enable-${vkMoved}`).click();
+    await expect(admin.getByTestId("feed-source-notice")).toContainText(
+      `Источник vk.com/${vkMoved} включён — его посты вернулись в ленту.`,
+    );
+    await expect(cell(admin, `feed-source-state-${vkMoved}`)).toHaveText(
+      "Включён",
+    );
+    await expect(cell(admin, `feed-source-disable-${vkMoved}`)).toBeVisible();
+  });
+
   test("048 EARS-44: each of the six VK reasons reads «Ошибка: <reason>»; the month's line warns from 8 000", async () => {
     for (const [n, reason] of REASONS.entries()) {
       await seedVkSource(reasonAddress(n), { reason });

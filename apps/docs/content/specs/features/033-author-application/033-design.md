@@ -27,7 +27,7 @@ This amendment overrides the partnership-intake parts of the 2026-11-27 amendmen
 
 - `applications.public.controller.ts` serves only 034's investor intake. `applications.partnership.service.ts`, the `"partnership"` bot-protection action, `PartnershipRequestIntake` / `PartnershipRequestIntakeResult` in `@ds/schemas` and their generated client entries are removed. The route answers like an unknown one.
 - The stage observation of #4121 is removed: the slot fixture `portal-partnership-unavailable`, the stage-edge host `academy-partnership-unavailable-<slot>`, the deploy `observe academy-partnership` verb and `packages/e2e/lib/stage-partnership-observation.ts`.
-- Kept: the `partnership` row of the kinds table (`applications.kinds.ts`), its payload and contact schemas, the admin view and the «Партнёрство» filter, and the EARS-19 import `import-partnership-records.ts`. They serve the stored rows and the import's pending production run ([#4262](https://github.com/doctor-school/ds-platform/issues/4262)).
+- Kept: the `partnership` row of the kinds table (`applications.kinds.ts`), its payload and contact schemas, the admin view and the «Партнёрство» filter, and the EARS-19 import `import-partnership-records.ts`. They serve the stored rows; the import never ran on production, because the store held no record when it was read on 2026-12-10 ([#4262](https://github.com/doctor-school/ds-platform/issues/4262)), and stays per the `DEBT.md` line on EARS-19.
 
 ## Placement
 

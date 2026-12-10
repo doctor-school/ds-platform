@@ -21,7 +21,7 @@ import { publishBlockers, taxonomyErrorKey } from "@/lib/taxonomy-errors";
  * (`direction-lifecycle-actions.tsx`):
  *
  * - **Publish only, only from `draft`.** Retire and restore are not this
- *   component's commands. A project's go through `ProjectLifecycleActions`
+ *   component's commands. A project's retire and restore go through `ProjectLifecycleActions`
  *   (the §3.1 lifecycle-impact preview, #4656), mounted beside this one on the
  *   project page; an expert and a partner have no retire / restore route yet
  *   (#1295/#1296), so rendering those buttons here would be controls that lie.

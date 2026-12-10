@@ -240,6 +240,11 @@ test.describe("012 EARS-13/14 — project retire / restore in the live admin", (
     await expect(rows).toHaveCount(2, { timeout: 20_000 });
     await expect(rows.filter({ hasText: project.title }).first()).toBeVisible();
     await expect(rows.filter({ hasText: orgTitle })).toHaveCount(1);
+    // Each row names its kind in the admin's own nouns, never the wire kind.
+    await expect(
+      rows.filter({ hasText: orgTitle }).getByText("Организация проекта"),
+    ).toBeVisible();
+    await expect(dialog.getByText(/project|↔/i)).toHaveCount(0);
     await dialog.getByRole("button", { name: "Отмена" }).click();
     await expect(dialog).toHaveCount(0);
     await page.reload();
@@ -270,6 +275,19 @@ test.describe("012 EARS-13/14 — project retire / restore in the live admin", (
     await expect(otherTab.getByTestId("project-partners-notice")).toContainText(
       "Связь снята.",
     );
+    // The restore preview of that link (a published project, a published
+    // organisation) names the link's state the way the panel does: «Снята».
+    await otherTab
+      .getByTestId("project-partners-show-retired")
+      .locator("xpath=ancestor::label[1]")
+      .click();
+    await otherTab.getByTestId(`project-partner-restore-${rowId}`).click();
+    const restoreRow = otherTab.getByTestId(
+      `project-partner-restore-${rowId}-affected-row`,
+    );
+    await expect(restoreRow).toContainText("Организация проекта");
+    await expect(restoreRow).toContainText("Снята");
+    await expect(restoreRow).not.toContainText("с публикации");
     await otherTab.close();
 
     await page.getByTestId("project-retire-submit").click();
@@ -311,5 +329,22 @@ test.describe("012 EARS-13/14 — project retire / restore in the live admin", (
     await expect(page.getByTestId("project-status")).toHaveText("Черновик");
     await expect(page.getByTestId("projects-publish")).toBeVisible();
     expect(page.url()).toBe(detailUrl);
+
+    // ── A never-published draft: withdrawing it changes no public page ─────
+    await page.getByTestId("project-retire").click();
+    await expect(dialog).toContainText("Проект ещё не опубликован.");
+    await expect(
+      page.getByTestId("project-retire-affected-empty"),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(dialog).not.toContainText("исчезнет с публичных страниц");
+    await evidenceShot(page, "draft-retire-preview", { fullPage: false });
+    await page.getByTestId("project-retire-submit").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("transition-notice")).toContainText(
+      "Черновик снят",
+    );
+    await expect(page.getByTestId("project-status")).toHaveText(
+      "Снят с публикации",
+    );
   });
 });

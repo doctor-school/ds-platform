@@ -15,6 +15,7 @@ import {
   DialogTrigger,
 } from "@ds/design-system";
 import type { LifecycleImpact, TaxonomyLifecycleTransition } from "@ds/schemas";
+import { lifecycleImpactKindKey } from "@/lib/lifecycle-impact";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 
 /**
@@ -47,6 +48,7 @@ export function LifecycleImpactDialog({
   triggerDescribedBy,
   testId,
   namespace,
+  copyVariant,
   onConfirmed,
   onError,
 }: {
@@ -66,6 +68,13 @@ export function LifecycleImpactDialog({
   testId: string;
   /** The RU catalogue namespace the copy and the error keys are read from. */
   namespace: string;
+  /**
+   * The `confirm.<variant>Title|Body` pair to read instead of the transition's
+   * own, when the same transition means something different from the current
+   * state — retiring a never-published draft withdraws nothing public, so its
+   * dialog must not say the record disappears from public pages.
+   */
+  copyVariant?: string | undefined;
   onConfirmed: (toastKey: string) => void;
   onError: (error: unknown, fallbackKey: string) => void;
 }) {
@@ -110,9 +119,11 @@ export function LifecycleImpactDialog({
       </DialogTrigger>
       <DialogContent data-testid={`${testId}-dialog`}>
         <DialogHeader>
-          <DialogTitle>{t(`${namespace}.confirm.${transition}Title`)}</DialogTitle>
+          <DialogTitle>
+            {t(`${namespace}.confirm.${copyVariant ?? transition}Title`)}
+          </DialogTitle>
           <DialogDescription>
-            {t(`${namespace}.confirm.${transition}Body`)}
+            {t(`${namespace}.confirm.${copyVariant ?? transition}Body`)}
           </DialogDescription>
         </DialogHeader>
 
@@ -156,15 +167,20 @@ export function LifecycleImpactDialog({
                       className="flex flex-wrap items-center gap-2 border-2 border-border p-2"
                       data-testid={`${testId}-affected-row`}
                     >
-                      <Badge variant="label">{row.kind}</Badge>
+                      {/* The operator reads the section noun, never the wire kind. */}
+                      <Badge variant="label">
+                        {t(lifecycleImpactKindKey(row.kind))}
+                      </Badge>
                       <span className="text-sm font-bold text-foreground">
                         {row.title}
                       </span>
-                      {/* A join row has no address of its own — saying so beats an
-                          empty cell the operator has to interpret. */}
-                      <span className="text-sm text-muted-foreground">
-                        {row.slug ?? t("common.notSet")}
-                      </span>
+                      {/* A join row has no address of its own, and its title
+                          already names both endpoints — no address slot. */}
+                      {row.slug ? (
+                        <span className="text-sm text-muted-foreground">
+                          {row.slug}
+                        </span>
+                      ) : null}
                       <Badge variant="label">
                         {t(`${namespace}.rowStatuses.${row.status}`)}
                       </Badge>

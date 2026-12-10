@@ -4587,6 +4587,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         "CREATE TABLE events (id uuid PRIMARY KEY)",
         "CREATE TABLE consent_records (id serial PRIMARY KEY)",
         "CREATE TABLE experts (id uuid PRIMARY KEY)",
+        "CREATE TABLE old_platform_people (user_id uuid PRIMARY KEY)",
         "CREATE TABLE registrations (id serial PRIMARY KEY, user_id uuid NOT NULL, event_id uuid NOT NULL, registered_at timestamptz NOT NULL, deleted_at timestamptz, confirmation_mail_status confirmation_mail_status)",
         `INSERT INTO users SELECT ${id("i")}, 'doctor' || i || '@example.test' FROM generate_series(1, 25) i`,
         `INSERT INTO events VALUES ('${EVENT}'), (${id(99)})`,
@@ -4617,6 +4618,8 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         ["table-rows", { table: "events" }, { rows: "<10" }],
         // 0 and 1 both read <10 above; the emptiness read tells them apart (#4176).
         ["table-empty", { table: "experts" }, { empty: true }],
+        // The guarded table of the old-platform-people contract migration (#4604).
+        ["table-empty", { table: "old_platform_people" }, { empty: true }],
         ["table-empty", { table: "consent_records" }, { empty: false }],
         ["table-empty", { table: "users" }, { empty: false }],
         ["event-registrations", { eventId: EVENT, since: "2026-01-01" }, { registrations: 19, doctors: 16 }],

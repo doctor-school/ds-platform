@@ -2,7 +2,7 @@ import type { JoinedPerson } from "./join.js";
 import { parseBubbleDate } from "./source-dates.js";
 
 /** 043 EARS-7 — the values of the `old_platform_consent_source` enum. */
-export type OldPlatformConsentSource = "form-registrant" | "bulk-2023";
+export type OldPlatformConsentSource = "form-checkbox" | "no-evidence";
 
 /**
  * The bulk load: [2023-08-13 00:00, 2023-08-15 00:00) Europe/Moscow, as UTC
@@ -16,11 +16,11 @@ const BULK_TO = Date.UTC(2023, 7, 14, 21, 0, 0);
  *
  * Only the Bubble `Creation Date` counts: a `WebUser` row is a copy made by
  * the Directual intake scenarios, so a `WebUser` link or date proves no
- * checkbox, and a `WebUser`-only person is `form-registrant`.
+ * checkbox, and a `WebUser`-only person is `form-checkbox`.
  *
- * Merged person (the members folded under one key): `bulk-2023` iff at least
+ * Merged person (the members folded under one key): `no-evidence` iff at least
  * one member Bubble row carries a parsed `Creation Date` AND every such date
- * is in the bulk window; otherwise `form-registrant` — a form registration
+ * is in the bulk window; otherwise `form-checkbox` — a form registration
  * on any of the person's Bubble rows proves the checkbox. A member Bubble row
  * with no parsed date neither makes nor breaks the bulk source.
  */
@@ -32,6 +32,6 @@ export function consentSource(
     return d === null ? [] : [d.getTime()];
   });
   return dates.length > 0 && dates.every((t) => t >= BULK_FROM && t < BULK_TO)
-    ? "bulk-2023"
-    : "form-registrant";
+    ? "no-evidence"
+    : "form-checkbox";
 }

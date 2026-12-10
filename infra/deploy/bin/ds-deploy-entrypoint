@@ -2473,7 +2473,7 @@ PROD_OBSERVATIONS = {
     # guarded table here (spec §5 «Prod read verbs.»).
     "table-empty": {
         "params": {"table": identifier("table", "users", "registrations", "consent_records", "events",
-                                       "experts")},
+                                       "experts", "old_platform_people")},
         "sql": 'SELECT NOT EXISTS (SELECT 1 FROM :"table") AS "empty"',
         "result": {"empty": "flag"},
     },

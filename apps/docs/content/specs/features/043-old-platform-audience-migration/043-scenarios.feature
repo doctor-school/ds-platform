@@ -26,7 +26,7 @@ Feature: The old platform's people are imported once and re-imported at cutover 
     When the operator runs the import
     Then three accounts exist with unverified e-mails, no credential and the role "doctor_guest"
     And the account of "B2" carries the city and the workplace of "W2"
-    And the consent source of "B1" is "bulk-2023" and of "B2" and "W3" is "form-registrant"
+    And the consent source of "B1" is "no-evidence" and of "B2" and "W3" is "form-checkbox"
     And no "consent_records" row exists for any of them
     And the report shows 3 created and no personal value
 

@@ -3733,6 +3733,12 @@ describe("#4172 golden volume covers the schema", () => {
       "the VK API client's own monthly call count (048 EARS-44); a seeded count would misstate the real account's budget",
     old_platform_people:
       "provenance of a migrated account (043), written only by the operator import; no screen reads it until #4356 (the account notice), which loses this exemption",
+    migration_crosswalk:
+      "old-platform provenance (ADR-0016 §2.20), written only by the migration transforms; never shown in the product",
+    merge_log:
+      "old-platform merge audit (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
+    value_crosswalk:
+      "old-platform value matching (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
     event_role_grants:
       "an authorization binding read only by the access check; no list screen ships (#2378) — the stage committee grant is the named one",
     // 025 holds: a price on a golden event changes its registration on every

@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
-id,model-change,migration_crosswalk.source_id,"as is; source_system Directual, source_entity sendler_log, target_table message_log; one message_log row per recipient of a campaign: channel e-mail, source migration; a recipient who resolves to no person stays raw","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"
+id,map,migration_crosswalk.source_id,"as is; source_system Directual, source_entity sendler_log, target_table message_log; one message_log row per recipient of a campaign: channel e-mail, source migration; a recipient who resolves to no person stays raw","ADR-0016 design §2.20, §2.22; owner 2026-12-08 (#4544 comment 7502402219)"
 user,model-change,message_log.person_id,the recipient (WebUser id) -> users.id through migration_crosswalk; unresolved stays raw,ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)
 newsletter,park,,,"join key only: -> sendler, whose template_id is carried as message_log.template (ADR-0016 design §2.22); kept in raw"
 resend_id,model-change,message_log.provider_message_id,as is — the old mail sender's message id,ADR-0016 design §2.22; owner 2026-12-08 (#4544 comment 7502402219)

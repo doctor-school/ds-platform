@@ -34,8 +34,8 @@ describe("043 old-platform import report schema", () => {
       "write-failed": 0,
     });
     expect(parsed.consentSource).toEqual({
-      "form-registrant": 0,
-      "bulk-2023": 0,
+      "form-checkbox": 0,
+      "no-evidence": 0,
     });
     expect(parsed.phone).toEqual({ stored: 0, "phone-unparsed": 0 });
     expect(parsed.specialty).toEqual({

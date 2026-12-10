@@ -34,6 +34,7 @@ import { FakeMailer } from "../../src/mailer/mailer.fake.js";
 import { MAILER } from "../../src/mailer/mailer.types.js";
 import { readOldPlatformExports } from "../../src/old-platform-import/export-reader.js";
 import { OldPlatformImport } from "../../src/old-platform-import/old-platform-import.service.js";
+import { crosswalkOf } from "./crosswalk.js";
 
 /**
  * 043 EARS-5 — a person whose key belongs to no DS Platform account is created
@@ -143,7 +144,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(await usersOf(emails)).toEqual([]);
       const prov = await pool.query(
-        `SELECT 1 FROM old_platform_people WHERE webuser_id = ANY($1)`,
+        `SELECT 1 FROM migration_crosswalk
+          WHERE source_system = 'directual' AND source_entity = 'webuser'
+            AND source_id = ANY($1)`,
         [["1", "2", "3", "4"].map(x.webUser)],
       );
       expect(prov.rowCount).toBe(0);
@@ -200,40 +203,59 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(r.created_at.getTime()).toBeLessThanOrEqual(dbAfter.getTime());
       }
 
+      // Every created account has its old_platform_people row; the old ids,
+      // the source dates and the run times are traced in migration_crosswalk
+      // (ADR-0016 §2.20), one row per old-platform record — a merged person
+      // keeps every old id. The deprecated old-id columns stay unwritten.
       const prov = await pool.query<{
         email: string;
         webuser_id: string | null;
         bubble_user_id: string | null;
-        source_modified_at: Date | null;
-        first_imported_at: Date;
-        last_imported_at: Date;
       }>(
-        `SELECT u.email, p.webuser_id, p.bubble_user_id, p.source_modified_at,
-                p.first_imported_at, p.last_imported_at
+        `SELECT u.email, p.webuser_id, p.bubble_user_id
            FROM old_platform_people p JOIN users u ON u.id = p.user_id
           WHERE u.email = ANY($1) ORDER BY u.email`,
         [emails],
       );
-      expect(prov.rows.map((r) => r.email)).toEqual(emails);
-      const [one, three, two] = prov.rows;
-      expect(one!.bubble_user_id).toBe(x.bubbleUser("1"));
-      expect([x.webUser("1"), x.webUser("3")]).toContain(one!.webuser_id);
-      expect(two!.bubble_user_id).toBe(x.bubbleUser("2"));
-      expect(two!.webuser_id).toBe(x.webUser("4"));
-      expect(three!.bubble_user_id).toBeNull();
-      expect(three!.webuser_id).toBe(x.webUser("2"));
-      for (const r of prov.rows) {
-        expect(r.source_modified_at).not.toBeNull();
-        expect(r.first_imported_at.getTime()).toBe(
-          r.last_imported_at.getTime(),
-        );
-        expect(r.first_imported_at.getTime()).toBeGreaterThanOrEqual(
-          before.getTime(),
-        );
-        expect(r.first_imported_at.getTime()).toBeLessThanOrEqual(
-          after.getTime(),
-        );
-      }
+      expect(prov.rows).toEqual(
+        emails.map((email) => ({
+          email,
+          webuser_id: null,
+          bubble_user_id: null,
+        })),
+      );
+      const [oneId, threeId, twoId] = rows.map((r) => r.id);
+      const traced = async (id: string) =>
+        (await crosswalkOf(pool, id)).map((r) => [r.source, r.sourceId]);
+      expect(await traced(oneId!)).toEqual([
+        ["bubble/users", x.bubbleUser("1")],
+        ["directual/webuser", x.webUser("1")],
+        ["directual/webuser", x.webUser("3")],
+      ]);
+      expect(await traced(twoId!)).toEqual([
+        ["bubble/users", x.bubbleUser("2")],
+        ["directual/webuser", x.webUser("4")],
+      ]);
+      expect(await traced(threeId!)).toEqual([
+        ["directual/webuser", x.webUser("2")],
+      ]);
+      // Each record carries its own last change in the source.
+      const [, w1, w3] = await crosswalkOf(pool, oneId!);
+      expect(w1!.sourceModifiedAt?.toISOString()).toBe(
+        "2023-09-01T10:00:00.000Z",
+      );
+      expect(w3!.sourceModifiedAt?.toISOString()).toBe(
+        "2024-10-02T10:00:00.000Z",
+      );
+      for (const id of [oneId!, twoId!, threeId!])
+        for (const r of await crosswalkOf(pool, id)) {
+          expect(r.sourceModifiedAt).not.toBeNull();
+          expect(r.firstRunAt.getTime()).toBe(r.lastRunAt.getTime());
+          expect(r.firstRunAt.getTime()).toBeGreaterThanOrEqual(
+            before.getTime(),
+          );
+          expect(r.firstRunAt.getTime()).toBeLessThanOrEqual(after.getTime());
+        }
 
       const consent = await pool.query(
         `SELECT 1 FROM consent_records WHERE user_id = ANY($1)`,
@@ -253,7 +275,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
     });
 
-    it("043 EARS-7: a created person's old_platform_people row records one consent source — bulk-2023 for a Bubble Creation Date on 2023-08-13/14 Moscow, form-registrant otherwise and for a WebUser-only person — and the earliest creation date over its rows; no consent row; the report counts the sources", async () => {
+    it("043 EARS-7: a created person's old_platform_people row records one consent source — no-evidence for a Bubble Creation Date on 2023-08-13/14 Moscow, form-checkbox otherwise and for a WebUser-only person — and the earliest creation date over its rows; no consent row; the report counts the sources", async () => {
       const x = await uniqueExport();
       const emails = ["synthetic.one", "synthetic.three", "synthetic.two"].map(
         x.email,
@@ -263,8 +285,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         .get(OldPlatformImport)
         .run(x.exports, { dryRun: true });
       expect(dry.consentSource).toEqual({
-        "form-registrant": 2,
-        "bulk-2023": 1,
+        "form-checkbox": 2,
+        "no-evidence": 1,
       });
 
       const report = await app
@@ -272,8 +294,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         .run(x.exports, { dryRun: false });
       expect(report.created).toBe(3);
       expect(report.consentSource).toEqual({
-        "form-registrant": 2,
-        "bulk-2023": 1,
+        "form-checkbox": 2,
+        "no-evidence": 1,
       });
 
       const prov = await pool.query<{
@@ -298,20 +320,20 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         // rows of 2023-08-28 and 2024-02-07 are later and prove no checkbox.
         {
           email: emails[0],
-          source: "bulk-2023",
+          source: "no-evidence",
           registered: "2023-08-13T10:00:00.000Z",
         },
-        // WebUser-only: form-registrant, its WebUser @dateCreated.
+        // WebUser-only: form-checkbox, its WebUser @dateCreated.
         {
           email: emails[1],
-          source: "form-registrant",
+          source: "form-checkbox",
           registered: "2024-01-02T10:00:00.000Z",
         },
         // Bubble "Jan 05, 2024 09:30 pm"; its WebUser row (18:00 UTC) is
         // earlier, so it is the registration date.
         {
           email: emails[2],
-          source: "form-registrant",
+          source: "form-checkbox",
           registered: "2024-01-05T18:00:00.000Z",
         },
       ]);
@@ -323,20 +345,27 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(consent.rowCount).toBe(0);
     });
 
-    it("043 EARS-5: when the old_platform_people write fails, the person's users row is rolled back with it and the run fails", async () => {
+    it("043 EARS-5: when the provenance write fails — an old id already traced to another account — the person's users row is rolled back with it and the run fails", async () => {
       const x = await uniqueExport();
-      // A provenance row already holding synthetic.three's WebUser id, on
-      // another account: the create callback's insert violates its unique key.
+      // A crosswalk row already tracing synthetic.three's WebUser id to
+      // another account: the create callback's crosswalk write refuses it.
       const holder = await pool.query<{ id: string }>(
         `INSERT INTO users (zitadel_sub, email, role)
          VALUES ($1, $2, 'doctor_guest') RETURNING id`,
         [`holder-${randomUUID()}`, x.email("holder")],
       );
+      const holderId = holder.rows[0]!.id;
       await pool.query(
-        `INSERT INTO old_platform_people
-           (user_id, webuser_id, consent_source, first_imported_at, last_imported_at)
-         VALUES ($1, $2, 'form-registrant', now(), now())`,
-        [holder.rows[0]!.id, x.webUser("2")],
+        `INSERT INTO old_platform_people (user_id, consent_source)
+         VALUES ($1, 'form-checkbox')`,
+        [holderId],
+      );
+      await pool.query(
+        `INSERT INTO migration_crosswalk
+           (source_system, source_entity, source_id, target_table, target_id,
+            first_run_at, last_run_at)
+         VALUES ('directual', 'webuser', $2, 'users', $1, now(), now())`,
+        [holderId, x.webUser("2")],
       );
 
       await expect(
@@ -344,11 +373,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ).rejects.toThrow();
 
       expect(await usersOf([x.email("synthetic.three")])).toEqual([]);
-      const prov = await pool.query<{ user_id: string }>(
-        `SELECT user_id FROM old_platform_people WHERE webuser_id = $1`,
+      const prov = await pool.query<{ target_id: string }>(
+        `SELECT target_id FROM migration_crosswalk
+          WHERE source_system = 'directual' AND source_entity = 'webuser'
+            AND source_id = $1`,
         [x.webUser("2")],
       );
-      expect(prov.rows).toEqual([{ user_id: holder.rows[0]!.id }]);
+      expect(prov.rows).toEqual([{ target_id: holderId }]);
     });
   },
 );

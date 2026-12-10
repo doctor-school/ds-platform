@@ -155,7 +155,15 @@ The owner's answer moves the request to `accepted` (a ds-platform Issue in its t
 
 A request reaches `awaiting-release` when its ds-platform Issue's PR merges and the lead has written `## Done reply` on it: the reply text, plus screenshot paths under `.github/ui-evidence/<PR>/` at the PR's merge SHA. A merge reaches only the DEV stand; done means live in production.
 
-The done-reply step runs in the desk job after collection, and is stateless. On every run it reads the production SHA: the newest `production` Deployment whose latest status is `success` and whose release has passed its bake. For a release through `deploy-prod.yml`, that means the run's `bake` job concluded `success`; a red bake triggers the auto-rollback, which records a newer Deployment. A break-glass `pnpm deploy:prod` has no bake job, so its Deployment counts once it is 30 minutes old with no newer Deployment. Then, for **every** open `awaiting-release` request:
+The done-reply step runs in the desk job after collection, and is stateless. On every run it reads the production SHA from the newest `production` Deployment whose latest status is `success`:
+
+- A rollback or redeploy record (`deploy-prod.yml` modes `rollback` / `redeploy`, or the break-glass `--rollback`) counts as soon as it succeeds. It ships no new code and must immediately stop replies for what it rolled off.
+- A release record counts only after its bake:
+  - through `deploy-prod.yml`, once the run's `bake` job concluded `success`. A red bake triggers the auto-rollback, which records a newer Deployment;
+  - for a break-glass `pnpm deploy:prod`, which has no bake job, once the record is 30 minutes old with no newer Deployment.
+- Until the newest release record passes, the step uses the newest record before it that does.
+
+Then, for **every** open `awaiting-release` request:
 
 - It resolves the request's ds-platform PR and that PR's squash commit.
 - The change is live when that commit is an ancestor of the production SHA, or when a patch-equivalent commit is. The second case covers a `--ref` hotfix, using the same patch-id rule as `tools/deploy/release-notes.mjs` (`git cherry`), with the logic reused, not copied.
@@ -216,7 +224,7 @@ A normal release reaches the team digest through `workflow_call` from `deploy-pr
 
 - **Workflow.** `release-public-post.yml` triggers on `workflow_call` (with `sha` and the bot secrets), `deployment_status` (the break-glass `pnpm deploy:prod` path, the same guard as `release-digest.yml`) and `workflow_dispatch -f sha=`.
 - **Caller.** `deploy-prod.yml` gains a `public-post` job with the digest's condition (`mode == 'release'`, a newly recorded success), placed after `bake` (`needs: [deploy, bake]`, `bake` succeeded). A release the health check rolls back is therefore never announced. It passes `TEAM_BOT_TOKEN`, `PUBLIC_CHANNEL_ID`, `TEAM_CHAT_ID` and `MATTERMOST_WEBHOOK_URL` (for the held-back notice) explicitly. GitHub accepts no `continue-on-error` on a job that calls another workflow, so the called workflow keeps itself non-fatal: its steps catch Telegram and composition failures, report them, and end green. The release outcome never depends on the post.
-- **Break-glass.** The `deployment_status` path has no bake job; it waits 15 minutes, then posts only if the production Deployment is still the newest one.
+- **Break-glass.** The `deployment_status` path has no bake job. It waits 30 minutes, the same rule as the done-reply (§4.7), then posts only if the production Deployment is still the newest one. A public post is harder to take back than a chat reply, so its wait is never the shorter of the two.
 - **Range.** It is resolved exactly as the digest resolves it (`tools/ci/post-release-digest.mjs` anchors + `tools/deploy/release-notes.mjs` patch-id range), reused, not copied.
 
 The composer collects every released PR whose public note is not `none`. It holds back any item that fails the composer check (§5.2) or is malformed; one bad note drops only its own item. No publishable item → no post, exit green. Otherwise it composes one post:

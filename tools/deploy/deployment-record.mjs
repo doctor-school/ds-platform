@@ -66,6 +66,18 @@ function firstNonEmptyLine(text) {
 }
 
 /**
+ * Whether a production Deployment ever succeeded, from its full status list
+ * (`deployments/<id>/statuses`). GitHub turns an earlier successful production
+ * Deployment `inactive` once a newer one succeeds, so a success a later release
+ * made `inactive` still counts; a record holding only `error` or `failure` does not.
+ *
+ * @param {{state?: string}[] | null | undefined} statuses
+ */
+export function deploymentEverSucceeded(statuses) {
+  return (statuses ?? []).some((s) => s?.state === "success");
+}
+
+/**
  * Assemble the two `gh api` request bodies for recording a deploy — PURE, no I/O.
  *
  * The `deployment` body creates the GitHub Deployment (recorded intent); its

@@ -40,6 +40,7 @@ import {
   postToMattermost,
   releasedPrNumbers,
 } from "../deploy/release-notes.mjs";
+import { deploymentEverSucceeded } from "../deploy/deployment-record.mjs";
 import {
   GH_MAX_BUFFER,
   checkRebaseEquivalence,
@@ -201,10 +202,12 @@ export function heldNotice({ sha, held }) {
  * The break-glass rule (§5.4, the §4.7 30-minute rule): after the wait, post only
  * when this production Deployment is still the newest, is a release record (a
  * rollback or redeploy record carries `payload.kind`), still reads `success`,
- * and no earlier Deployment of the same SHA succeeded (that release was
- * announced then). `deployments` newest first; `states` = latest status by id.
+ * and no earlier Deployment of the same SHA ever succeeded (that release was
+ * announced then; GitHub has since turned it `inactive`, which still counts —
+ * `deploymentEverSucceeded`). `deployments` newest first; `statuses` = each
+ * Deployment's full status list by id, newest first, as GitHub returns it.
  */
-export function breakGlassVerdict({ deploymentId, deployments, states }) {
+export function breakGlassVerdict({ deploymentId, deployments, statuses }) {
   const no = (reason) => ({ post: false, reason });
   const self = deployments.find((d) => d.id === deploymentId);
   if (!self)
@@ -224,19 +227,52 @@ export function breakGlassVerdict({ deploymentId, deployments, states }) {
     }
   }
   if (payload?.kind) return no(`a ${payload.kind} record ships no new release`);
-  if (states[deploymentId] !== "success")
-    return no(
-      `its latest status is ${states[deploymentId] ?? "unknown"}, not success`,
-    );
+  const latest = statuses[deploymentId]?.[0]?.state;
+  if (latest !== "success")
+    return no(`its latest status is ${latest ?? "unknown"}, not success`);
   const earlier = deployments.find(
     (d) =>
-      d.id !== deploymentId && d.sha === self.sha && states[d.id] === "success",
+      d.id !== deploymentId &&
+      d.sha === self.sha &&
+      deploymentEverSucceeded(statuses[d.id]),
   );
   if (earlier)
     return no(
       `this SHA was already deployed successfully (Deployment ${earlier.id}); its release was announced then`,
     );
   return { post: true, reason: "the newest production Deployment, a release" };
+}
+
+/**
+ * The break-glass verdict read from GitHub: the production Deployments (newest
+ * first) and, for this Deployment and every other one of its SHA, the full status
+ * list — the latest status alone would read an earlier, since superseded success
+ * as `inactive` and announce the release a second time.
+ *
+ * @param {{deploymentId: number, ghJson: (args: string[], what: string) => any}} args
+ */
+export function breakGlassViaGh({ deploymentId, ghJson }) {
+  const deployments = ghJson(
+    [
+      "api",
+      "repos/{owner}/{repo}/deployments?environment=production&per_page=100",
+    ],
+    "api deployments",
+  );
+  const self = deployments.find((d) => d.id === deploymentId);
+  const ids = [
+    deploymentId,
+    ...deployments
+      .filter((d) => d.id !== deploymentId && d.sha === self?.sha)
+      .map((d) => d.id),
+  ];
+  const statuses = {};
+  for (const id of ids)
+    statuses[id] = ghJson(
+      ["api", `repos/{owner}/{repo}/deployments/${id}/statuses?per_page=100`],
+      `api statuses of Deployment ${id}`,
+    );
+  return breakGlassVerdict({ deploymentId, deployments, statuses });
 }
 
 // --- the composer check (§5.2) ---------------------------------------------------
@@ -274,6 +310,7 @@ export function collectItems({
       const note = computePublicNoteDigest({
         body,
         prNumber: n,
+        at: `the merge commit ${mergeSha.slice(0, 12)}`,
         readShot: (path) => {
           const b = readShotAt(path, mergeSha);
           if (b) bytes.set(path, b);
@@ -570,31 +607,7 @@ function realDeps(env) {
       if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, md);
       else process.stdout.write(md);
     },
-    breakGlass: (deploymentId) => {
-      const deployments = ghJson(
-        [
-          "api",
-          "repos/{owner}/{repo}/deployments?environment=production&per_page=100",
-        ],
-        "api deployments",
-      );
-      const self = deployments.find((d) => d.id === deploymentId);
-      const ids = [
-        deploymentId,
-        ...deployments
-          .filter((d) => d.id !== deploymentId && d.sha === self?.sha)
-          .map((d) => d.id),
-      ];
-      const states = {};
-      for (const id of ids) {
-        const [latest] = ghJson(
-          ["api", `repos/{owner}/{repo}/deployments/${id}/statuses?per_page=1`],
-          `api statuses of Deployment ${id}`,
-        );
-        states[id] = latest?.state ?? null;
-      }
-      return breakGlassVerdict({ deploymentId, deployments, states });
-    },
+    breakGlass: (deploymentId) => breakGlassViaGh({ deploymentId, ghJson }),
   };
 }
 

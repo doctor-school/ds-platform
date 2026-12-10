@@ -9,6 +9,7 @@ import { TEXT_LIMIT, visibleLength } from "../team-chat/telegram-send.mjs";
 import {
   HEADING,
   breakGlassVerdict,
+  breakGlassViaGh,
   collectItems,
   composeMessages,
   heldNotice,
@@ -295,7 +296,9 @@ test("one bad note drops only its own item, with the reason", () => {
   assert.match(why[21], /digest mismatch/);
   assert.match(why[22], /no Mode \(a\) review/);
   assert.match(why[23], /Сайт/);
-  assert.match(why[24], /does not exist/);
+  // The composer reads shots at the merge commit, and the reason says so.
+  assert.match(why[24], /does not exist at the merge commit [0-9a-f]{12}/);
+  assert.doesNotMatch(why[24], /PR head/);
   assert.match(why[25], /not merged/);
   assert.match(why[26], /HTTP 502/);
 });
@@ -471,19 +474,21 @@ test("break-glass posts only when its Deployment is still the newest successful 
     sha,
     payload,
   });
+  // A Deployment's statuses as GitHub lists them: newest first.
+  const st = (...states) => states.map((state) => ({ state }));
   const base = { deploymentId: 5, sha: SHA };
   assert.deepEqual(
     breakGlassVerdict({
       ...base,
       deployments: [dep(5, SHA), dep(4, "e".repeat(40))],
-      states: { 5: "success" },
+      statuses: { 5: st("success") },
     }),
     { post: true, reason: "the newest production Deployment, a release" },
   );
   const newer = breakGlassVerdict({
     ...base,
     deployments: [dep(6, "f".repeat(40)), dep(5, SHA)],
-    states: { 5: "success" },
+    statuses: { 5: st("success") },
   });
   assert.equal(newer.post, false);
   assert.match(newer.reason, /newer/);
@@ -491,7 +496,7 @@ test("break-glass posts only when its Deployment is still the newest successful 
     const v = breakGlassVerdict({
       ...base,
       deployments: [dep(5, SHA, JSON.stringify({ kind }))],
-      states: { 5: "success" },
+      statuses: { 5: st("success") },
     });
     assert.equal(v.post, false);
     assert.match(v.reason, new RegExp(kind));
@@ -499,13 +504,15 @@ test("break-glass posts only when its Deployment is still the newest successful 
   const notOk = breakGlassVerdict({
     ...base,
     deployments: [dep(5, SHA)],
-    states: { 5: "failure" },
+    statuses: { 5: st("failure") },
   });
   assert.equal(notOk.post, false);
+  // GitHub turns an earlier successful production Deployment `inactive` once a
+  // newer one succeeds: its statuses read `inactive, success` (newest first).
   const again = breakGlassVerdict({
     ...base,
-    deployments: [dep(5, SHA), dep(3, SHA)],
-    states: { 5: "success", 3: "success" },
+    deployments: [dep(5, SHA), dep(4, "e".repeat(40)), dep(3, SHA)],
+    statuses: { 5: st("success"), 3: st("inactive", "success") },
   });
   assert.equal(again.post, false);
   assert.match(again.reason, /already/);
@@ -514,10 +521,50 @@ test("break-glass posts only when its Deployment is still the newest successful 
     breakGlassVerdict({
       ...base,
       deployments: [dep(5, SHA), dep(3, SHA)],
-      states: { 5: "success", 3: "failure" },
+      statuses: { 5: st("success"), 3: st("failure", "in_progress") },
     }).post,
     true,
   );
+});
+
+test("break-glass reads every status of an earlier same-SHA Deployment, as GitHub returns them", () => {
+  const other = "e".repeat(40);
+  const deployments = [
+    { id: 5, sha: SHA, payload: { releaseTag: "release-x" } },
+    { id: 4, sha: other, payload: { releaseTag: "release-w" } },
+    { id: 3, sha: SHA, payload: { releaseTag: "release-x" } },
+  ];
+  const statuses = {
+    5: [{ id: 51, state: "success" }],
+    4: [
+      { id: 42, state: "inactive" },
+      { id: 41, state: "success" },
+    ],
+    3: [
+      { id: 32, state: "inactive" },
+      { id: 31, state: "success" },
+    ],
+  };
+  const calls = [];
+  const ghJson = (args) => {
+    const path = args[1];
+    calls.push(path);
+    if (path.startsWith("repos/{owner}/{repo}/deployments?"))
+      return deployments;
+    const id = Number(path.match(/deployments\/(\d+)\/statuses/)[1]);
+    return statuses[id];
+  };
+  const v = breakGlassViaGh({ deploymentId: 5, ghJson });
+  assert.equal(v.post, false);
+  assert.match(v.reason, /already deployed successfully \(Deployment 3\)/);
+  // Every status of each same-SHA record, not only the latest one.
+  for (const id of [5, 3])
+    assert.ok(
+      calls.includes(
+        `repos/{owner}/{repo}/deployments/${id}/statuses?per_page=100`,
+      ),
+    );
+  assert.ok(!calls.some((c) => c.includes("deployments/4/")));
 });
 
 test("a break-glass run whose verdict is no posts nothing", async () => {

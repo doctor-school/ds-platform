@@ -233,8 +233,11 @@
         "apps/admin/app/projects/",
         "apps/admin/app/project-output-kinds/",
         "apps/admin/app/providers.tsx",
+        "apps/admin/components/lifecycle-impact-dialog.tsx",
         "apps/admin/components/project-form.tsx",
+        "apps/admin/components/project-lifecycle-actions.tsx",
         "apps/admin/components/project-output-kind-form.tsx",
+        "apps/admin/components/project-partners-panel.tsx",
         "apps/admin/components/project-results-panel.tsx",
         "apps/admin/components/publish-action.tsx",
         "apps/admin/messages/ru.json"
@@ -249,7 +252,8 @@
       ],
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/1578#issuecomment-5435209906",
-        "https://github.com/doctor-school/ds-platform/issues/3503#issuecomment-6521347774"
+        "https://github.com/doctor-school/ds-platform/issues/3503#issuecomment-6521347774",
+        "https://github.com/doctor-school/ds-platform/issues/4656#issuecomment-7576062194"
       ]
     },
     "feature-032-organisation-registry-v1": {

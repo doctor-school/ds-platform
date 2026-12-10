@@ -346,11 +346,13 @@ describe("deploy-prod.yml", () => {
       "pnpm install --frozen-lockfile --filter . --ignore-scripts",
     );
     assert.ok(pnpm < node && node < install && install < preflight);
-    // Exactly one install, in the pre-flight job.
-    const installs = Object.values(wf.jobs).flatMap((job) =>
-      (job.steps ?? []).filter((s) => /\bpnpm install\b/.test(s.run ?? "")),
-    );
-    assert.equal(installs.length, 1);
+    // Exactly two installs: the pre-flight's and the automatic rollback's (#4651 d).
+    const installs = Object.entries(wf.jobs)
+      .filter(([, job]) =>
+        (job.steps ?? []).some((s) => /\bpnpm install\b/.test(s.run ?? "")),
+      )
+      .map(([name]) => name);
+    assert.deepEqual(installs, ["preflight", "auto-rollback"]);
   });
 
   it("prints status lines only: no journal, compose logs or raw status json", () => {
@@ -1005,12 +1007,20 @@ describe("4650: the automatic rollback after a release", () => {
       "CREATE TABLE x ();",
     );
     git("add", ".");
-    git("commit", "-qm", "migration");
+    git("commit", "-qm", "additive migration");
+    const addSha = git("rev-parse", "HEAD");
+    writeFileSync(
+      path.join(dir, "apps/api/drizzle/0091_drop.sql"),
+      "DROP TABLE x;",
+    );
+    git("add", ".");
+    git("commit", "-qm", "contracting migration");
     return {
       gitDir: path.join(dir, ".git"),
       prev,
       sha,
-      migSha: git("rev-parse", "HEAD"),
+      addSha,
+      dropSha: git("rev-parse", "HEAD"),
     };
   })();
   const SHA = history.sha;
@@ -1207,12 +1217,37 @@ describe("4650: the automatic rollback after a release", () => {
     );
   });
 
-  it("a range carrying a migration holds and notifies — no dispatch", () => {
-    const r = dryRun({ env: failed, sha: history.migSha });
+  it("a range carrying only an additive migration rolls back (#4651 item d)", () => {
+    const r = dryRun({ env: failed, sha: history.addSha });
+    assert.equal(r.outputs.action, "rollback");
+    assert.equal(r.outputs.target, PREV);
+  });
+
+  it("a range carrying a contracting migration holds and notifies — no dispatch", () => {
+    const r = dryRun({ env: failed, sha: history.dropSha });
     assert.equal(r.outputs.action, "notify");
     assert.equal(r.ghArgs, null);
-    assert.match(r.outputs.text, /0090_x\.sql/);
+    assert.match(r.outputs.text, /0091_drop\.sql не аддитивна/);
     assert.equal(r.notice.status, 0, r.notice.stderr);
+  });
+
+  it("installs the classifier's SQL parser (workspace root only) before the decision", () => {
+    const names = job.steps.map((s) => s.name ?? s.uses);
+    const install = job.steps.findIndex(
+      (s) =>
+        s.run ===
+        "pnpm install --frozen-lockfile --filter . --ignore-scripts",
+    );
+    const decideAt = job.steps.findIndex((s) => s.id === "decide");
+    assert.ok(install >= 0, names.join(" | "));
+    assert.ok(install < decideAt, "install before the decision");
+    assert.ok(
+      job.steps
+        .slice(0, install)
+        .some((s) => String(s.uses ?? "").startsWith("pnpm/action-setup@")),
+      "pnpm set up before the install",
+    );
+    assert.equal(job.steps[install].if, undefined);
   });
 
   it("a pre-swap failure decides none — no dispatch, no notice", () => {

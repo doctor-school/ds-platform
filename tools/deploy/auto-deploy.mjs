@@ -6,8 +6,8 @@
  * `AUTO_DEPLOY` is `on` (the kill switch):
  *
  *   node tools/deploy/auto-deploy.mjs decide --sha <sha>
- *     Reads the release lane, the unfinished `deploy-prod.yml` runs and the production
- *     Deployments from GitHub; writes `action=dispatch|hold|none`, `sha=<candidate>`,
+ *     Reads the release lane and the `deploy-prod.yml` runs (with the jobs of the
+ *     release runs it walks) from GitHub; writes `action=dispatch|hold|none`, `sha=<candidate>`,
  *     `quote=<POLICY_QUOTE>` and `text=<one line>` to $GITHUB_OUTPUT.
  *
  *   node tools/deploy/auto-deploy.mjs notice --sha <sha> --action <a> --text <x>
@@ -21,7 +21,7 @@
 import { appendFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { AUTO_ROLLBACK_PREFIX, oneLine } from "./auto-rollback.mjs";
+import { oneLine } from "./auto-rollback.mjs";
 import {
   execSpawn,
   ghVia,
@@ -42,35 +42,102 @@ export const POLICY_QUOTE =
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
-function payloadOf(deployment) {
-  const p = deployment.payload;
-  if (typeof p !== "string") return p ?? {};
-  try {
-    return JSON.parse(p) ?? {};
-  } catch {
-    return {};
+/**
+ * The step names (b) reads from a release run's jobs — `deploy-prod.yml`'s own; the
+ * workflow-shape test pins that each exists there.
+ */
+export const DRIVER_STEP = "Start the release driver";
+export const DECIDE_STEP = "Decide the automatic rollback";
+export const ROLLBACK_DISPATCH_STEP = "Dispatch the rollback";
+export const NOTICE_STEP = "The automatic-rollback notice to Mattermost";
+
+/**
+ * A deploy-prod run's title (`run-name`): mode, the trigger's ` auto` mark (set when
+ * `owner_quote` is POLICY_QUOTE) and the target SHA; null for any other title.
+ */
+export function parseDeployRunTitle(title) {
+  const m = String(title ?? "").match(
+    /^Deploy prod (release|rollback|redeploy)( auto)? ([0-9a-f]{40})$/,
+  );
+  return m ? { mode: m[1], auto: Boolean(m[2]), sha: m[3] } : null;
+}
+
+const SETTLED = new Set(["success", "skipped"]);
+
+/**
+ * Why a completed release run holds the trigger, from its jobs; null when it left
+ * production either on its release or untouched. The `auto-rollback` job ran = the
+ * release failed after its swap, its outcome is unknown or its bake was not green —
+ * whatever the job decided or however it ended — except the decision `none` (decide
+ * green, no dispatch, no notice), which it reaches only for a pre-swap failure. A
+ * release driver that started with no auto-rollback record (the run was cancelled
+ * or a step broke before its terminal verdict) holds too: nothing proves production
+ * untouched.
+ *
+ * @param {Array<{name: string, conclusion: string|null,
+ *   steps?: Array<{name: string, conclusion: string|null}>}>} jobs
+ * @returns {string|null}
+ */
+export function releaseRunEvent(jobs) {
+  const job = (name) => jobs.find((j) => j.name === name);
+  const step = (j, name) =>
+    j?.steps?.find((s) => s.name === name)?.conclusion ?? null;
+  const ar = job("auto-rollback");
+  if (ar && ar.conclusion !== "skipped") {
+    const decide = step(ar, DECIDE_STEP);
+    const dispatch = step(ar, ROLLBACK_DISPATCH_STEP);
+    const notice = step(ar, NOTICE_STEP);
+    if (decide === "success" && dispatch === "skipped" && notice === "skipped")
+      return null;
+    if (decide !== "success")
+      return `автооткат не принял решения (decide: ${decide ?? "нет"})`;
+    if (dispatch !== "skipped")
+      return `автооткат запущен (dispatch: ${dispatch ?? "нет"})`;
+    return "автооткат не запущен, владелец уведомлён";
   }
+  const deploy = job("deploy");
+  if (deploy && !SETTLED.has(deploy.conclusion)) {
+    const driver = step(deploy, DRIVER_STEP);
+    if (driver !== null && driver !== "skipped")
+      return `драйвер релиза запущен, исход не записан (deploy: ${deploy.conclusion ?? "нет"})`;
+    return null;
+  }
+  const bake = job("bake");
+  if (deploy && bake && !SETTLED.has(bake.conclusion))
+    return `проверка /v1/health не завершена (bake: ${bake.conclusion ?? "нет"})`;
+  return null;
 }
 
 /**
- * (b) The automatic rollback that still holds the trigger, or null. Walks the
- * production Deployments newest first: an automatic rollback (its reason starts with
- * AUTO_ROLLBACK_PREFIX, any outcome) holds until a release NOT dispatched by the
- * trigger (`ownerQuote` ≠ POLICY_QUOTE) succeeded after it — the operator's release
- * of the fix or revert. The state is GitHub's own record; nothing is stored here.
+ * (b) The deploy-prod run that still holds the trigger, with why, or null. Walks the
+ * completed runs newest first: any rollback run (automatic or manual, any outcome)
+ * and any release run `releaseRunEvent` names hold until a release NOT dispatched by
+ * the trigger (no ` auto` mark) succeeded after it with no event of its own — the
+ * operator's release of the fix or revert. The state is GitHub's own run record;
+ * nothing is stored here. A release run's jobs are read only as the walk reaches it.
  *
- * @param {{deployments: Array<{id: number, sha: string, payload: object|string}>,
- *   readState: (id: number) => Promise<string|null>}} args
+ * @param {{deployRuns: Array<{id: number, status: string, conclusion: string|null,
+ *   display_title?: string, html_url?: string, created_at?: string}>,
+ *   readJobs: (id: number) => Promise<Array<object>>}} args
+ * @returns {Promise<{run: object, why: string}|null>}
  */
-export async function postRollbackHold({ deployments, readState }) {
-  for (const d of deployments) {
-    const p = payloadOf(d);
-    if (p.kind === "rollback") {
-      if (String(p.reason ?? "").startsWith(AUTO_ROLLBACK_PREFIX)) return d;
-      continue;
-    }
-    if (p.kind === "redeploy" || p.ownerQuote === POLICY_QUOTE) continue;
-    if ((await readState(d.id)) === "success") return null;
+export async function deployHold({ deployRuns, readJobs }) {
+  const runs = deployRuns
+    .filter((r) => r.status === "completed")
+    .sort(
+      (a, b) =>
+        String(b.created_at).localeCompare(String(a.created_at)) ||
+        Number(b.id) - Number(a.id),
+    );
+  for (const r of runs) {
+    const t = parseDeployRunTitle(r.display_title);
+    if (!t || t.mode === "redeploy") continue;
+    const short = t.sha.slice(0, 12);
+    if (t.mode === "rollback")
+      return { run: r, why: `откат на ${short} (${r.conclusion ?? "?"})` };
+    const why = releaseRunEvent(await readJobs(r.id));
+    if (why) return { run: r, why: `релиз ${short}: ${why}` };
+    if (r.conclusion === "success" && !t.auto) return null;
   }
   return null;
 }
@@ -78,17 +145,16 @@ export async function postRollbackHold({ deployments, readState }) {
 /**
  * The trigger's decision for the `main` SHA whose `stage-suite` just went green.
  *
- * @param {{sha: string, candidate: {sha: string|null, relation: string|null},
- *   deployRuns: Array<{status: string, display_title?: string, html_url?: string}>,
- *   deployments: Array<object>, readState: (id: number) => Promise<string|null>}} args
+ * @param {{sha: string, candidate: {sha: string|null, relation: string|null,
+ *   unreadable?: {sha: string, message: string}|null},
+ *   deployRuns: Array<object>, readJobs: (id: number) => Promise<Array<object>>}} args
  * @returns {Promise<{action: "dispatch"|"hold"|"none", sha: string, text: string}>}
  */
 export async function decideAutoDeploy({
   sha,
   candidate,
   deployRuns,
-  deployments,
-  readState,
+  readJobs,
 }) {
   const short = String(sha).slice(0, 12);
   const none = (text) => ({
@@ -102,6 +168,11 @@ export async function decideAutoDeploy({
     text: oneLine(text, 400),
   });
 
+  if (candidate?.unreadable) {
+    return hold(
+      `stage-suite коммита ${String(candidate.unreadable.sha).slice(0, 12)} не прочитан (${oneLine(candidate.unreadable.message, 120)}) — кандидат релиза не определён`,
+    );
+  }
   if (candidate?.sha !== sha) {
     return none(
       `кандидат релиза ${candidate?.sha ? String(candidate.sha).slice(0, 12) : "не найден"}, не ${short} — решит прогон стейджа кандидата`,
@@ -122,10 +193,10 @@ export async function decideAutoDeploy({
       `deploy-prod не закончен (${r.status}: ${oneLine(r.display_title, 80)} ${r.html_url ?? ""}) — релиз ${short} не запускается; решит следующий зелёный stage-suite`,
     );
   }
-  const rolledBack = await postRollbackHold({ deployments, readState });
-  if (rolledBack) {
+  const held = await deployHold({ deployRuns, readJobs });
+  if (held) {
     return hold(
-      `автодеплой стоит после автоотката на ${String(rolledBack.sha).slice(0, 12)}: в main всё ещё сломанный коммит. Смержите фикс или ревёрт и выпустите релиз вручную (owner_quote называет PR фикса) — после него автодеплой продолжится сам`,
+      `автодеплой стоит: ${held.why} ${held.run.html_url ?? ""} — в main может быть сломанный коммит. Смержите фикс или ревёрт и выпустите релиз вручную (owner_quote называет PR фикса) — после него автодеплой продолжится сам`,
     );
   }
   return { action: "dispatch", sha, text: `релиз ${short} — ${POLICY_QUOTE}` };
@@ -135,7 +206,7 @@ export async function decideAutoDeploy({
 export async function readAutoDeployFacts(repo, { spawn = execSpawn } = {}) {
   const gh = ghVia(spawn);
   const productionSha = await latestProductionSha(repo, gh);
-  const [history, runs, deployments] = await Promise.all([
+  const [history, runs] = await Promise.all([
     mainHistoryFromApi(repo, {
       minimum: STAGE_SUITE_WALK_DEPTH,
       through: productionSha,
@@ -145,13 +216,7 @@ export async function readAutoDeployFacts(repo, { spawn = execSpawn } = {}) {
       "api",
       `repos/${repo}/actions/workflows/deploy-prod.yml/runs?per_page=100`,
       "--jq",
-      ".workflow_runs[] | {status, display_title, html_url, created_at}",
-    ]),
-    gh([
-      "api",
-      `repos/${repo}/deployments?environment=production&per_page=100`,
-      "--jq",
-      ".[] | {id, sha, payload}",
+      ".workflow_runs[] | {id, status, conclusion, display_title, html_url, created_at}",
     ]),
   ]);
   const candidate = await laneCandidate({
@@ -162,16 +227,15 @@ export async function readAutoDeployFacts(repo, { spawn = execSpawn } = {}) {
   return {
     candidate,
     deployRuns: runs.map((l) => JSON.parse(l)),
-    deployments: deployments.map((l) => JSON.parse(l)),
-    readState: async (id) =>
+    readJobs: async (id) =>
       (
         await gh([
           "api",
-          `repos/${repo}/deployments/${id}/statuses?per_page=1`,
+          `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
           "--jq",
-          ".[].state",
+          ".jobs[] | {name, conclusion, steps: [(.steps // [])[] | {name, conclusion}]}",
         ])
-      )[0] ?? null,
+      ).map((l) => JSON.parse(l)),
   };
 }
 

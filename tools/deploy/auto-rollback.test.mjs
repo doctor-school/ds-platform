@@ -349,7 +349,11 @@ describe("classifiedMigrationsViaGit", () => {
     assert.equal(r[0].hold, null);
     assert.match(r[1].hold, /DROP TABLE x/);
     assert.deepEqual(
-      await classifiedMigrationsViaGit({ from: additive, to: additive, cwd: dir }),
+      await classifiedMigrationsViaGit({
+        from: additive,
+        to: additive,
+        cwd: dir,
+      }),
       [],
     );
   });
@@ -384,10 +388,61 @@ describe("classifiedMigrationsViaGit", () => {
     assert.match(unread.hold, /не прочитана — no parser/);
   });
 
+  // The parser is loaded on the first classification only (migration-guard
+  // loadParser); deploy-prod.yml's install of it may fail and the decision runs anyway.
+  const noParser = (calls) => async () => {
+    calls.push(1);
+    const e = new Error(
+      "Cannot find package '@libpg-query/parser' imported from migration-guard.mjs",
+    );
+    e.code = "ERR_MODULE_NOT_FOUND";
+    throw e;
+  };
+
+  it("an app-only range never loads the parser: with its import failing, the release still rolls back", async () => {
+    const { dir, base } = repo();
+    const to = commit(dir, { "apps/api/src/x.ts": "export {};" }, "app only");
+    const calls = [];
+    const migrations = await classifiedMigrationsViaGit({
+      from: base,
+      to,
+      cwd: dir,
+      classify: noParser(calls),
+    });
+    assert.deepEqual(calls, []);
+    const d = decide({ previousSha: base, sha: to, migrations });
+    assert.equal(d.action, "rollback");
+    assert.equal(d.target, base);
+  });
+
+  it("a migration range whose parser import fails is unreadable — notify, no rollback", async () => {
+    const { dir, base } = repo();
+    const to = commit(
+      dir,
+      { "apps/api/drizzle/0090_x.sql": "CREATE TABLE x ();" },
+      "migration",
+    );
+    const calls = [];
+    const migrations = await classifiedMigrationsViaGit({
+      from: base,
+      to,
+      cwd: dir,
+      classify: noParser(calls),
+    });
+    assert.equal(calls.length, 1);
+    const d = decide({ previousSha: base, sha: to, migrations });
+    assert.equal(d.action, "notify");
+    assert.match(d.text, /0090_x\.sql не аддитивна \(не прочитана/);
+  });
+
   it("an unknown SHA (git cannot tell) is null — the decision holds", async () => {
     const { dir, base } = repo();
     assert.equal(
-      await classifiedMigrationsViaGit({ from: "c".repeat(40), to: base, cwd: dir }),
+      await classifiedMigrationsViaGit({
+        from: "c".repeat(40),
+        to: base,
+        cwd: dir,
+      }),
       null,
     );
   });

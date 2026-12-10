@@ -484,11 +484,12 @@ jobs:
   # `release:lane` candidate when that is this SHA, through the unchanged
   # `deploy-prod.yml mode=release` and its pre-flight holds, with POLICY_QUOTE as the
   # `owner_quote`. It holds (one notice, no retry) while any deploy-prod run is
-  # unfinished or after an automatic rollback until an operator's release.
+  # unfinished, and after any rollback or a release that went wrong after its swap
+  # until an operator's release.
   # A GITHUB_TOKEN `workflow_dispatch` starts a run, unlike a GITHUB_TOKEN status.
   auto-deploy:
     needs: [converge, suite]
-    if: always() && github.event_name == 'workflow_run' && vars.AUTO_DEPLOY == 'on' && needs.converge.result == 'success' && needs.suite.outputs.stage-suite == 'success'
+    if: "!cancelled() && github.event_name == 'workflow_run' && vars.AUTO_DEPLOY == 'on' && needs.converge.result == 'success' && needs.suite.outputs.stage-suite == 'success'"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

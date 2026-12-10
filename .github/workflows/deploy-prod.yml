@@ -81,8 +81,10 @@ name: Deploy prod
 
 # The title ends with the target SHA: registry retention reads it from a queued or
 # running run and keeps that SHA's images (#3654) — a dispatched run's own head_sha is
-# the head of `main`, not the target.
-run-name: Deploy prod ${{ inputs.mode }} ${{ inputs.sha }}
+# the head of `main`, not the target. ` auto` marks a release the continuous-deployment
+# trigger dispatched (its owner_quote is POLICY_QUOTE, tools/deploy/auto-deploy.mjs):
+# the trigger's hold tells its own releases from the operator's by it (#4651).
+run-name: Deploy prod ${{ inputs.mode }}${{ inputs.owner_quote == 'continuous deployment — release-cycle spec §10.12 (AUTO_DEPLOY=on)' && ' auto' || '' }} ${{ inputs.sha }}
 
 on:
   workflow_dispatch:
@@ -715,14 +717,20 @@ jobs:
           # The decision reads the range's migrations from git history.
           fetch-depth: 0
           persist-credentials: false
-      # The decision classifies the range's migrations with the migration guard's
-      # @libpg-query/parser (#4651 item d), the pre-flight's root-only install.
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+      # The decision classifies the range's migrations with the migration guard's
+      # @libpg-query/parser (#4651 item d), the pre-flight's root-only install. A
+      # failed or hung install never skips the decision: it loads the parser only for
+      # a range carrying a migration, and an unloaded parser reads «не прочитана» →
+      # notify; an app-only range rolls back without it.
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        continue-on-error: true
+        timeout-minutes: 2
       - name: Install the migration classifier's SQL parser (workspace root only)
+        continue-on-error: true
+        timeout-minutes: 4
         run: pnpm install --frozen-lockfile --filter . --ignore-scripts
 
       - name: Decide the automatic rollback

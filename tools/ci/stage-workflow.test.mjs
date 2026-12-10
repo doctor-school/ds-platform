@@ -403,7 +403,7 @@ describe("stage.yml — the AUTO_DEPLOY trigger (#4651)", () => {
     assert.deepEqual(job.needs, ["converge", "suite"]);
     assert.equal(
       job.if,
-      "always() && github.event_name == 'workflow_run' && vars.AUTO_DEPLOY == 'on' && needs.converge.result == 'success' && needs.suite.outputs.stage-suite == 'success'",
+      "!cancelled() && github.event_name == 'workflow_run' && vars.AUTO_DEPLOY == 'on' && needs.converge.result == 'success' && needs.suite.outputs.stage-suite == 'success'",
     );
     assert.equal(environmentOf(job), undefined);
   });

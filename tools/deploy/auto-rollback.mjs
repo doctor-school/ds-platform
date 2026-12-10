@@ -183,7 +183,9 @@ export async function runBake({
  * classifier (#4649) on its content at `to`: `hold` is why it is not provably
  * additive (contracting, a modified or deleted shipped file, or unreadable), null
  * when it is additive. Null when git cannot tell (the previous SHA is not in the
- * checkout).
+ * checkout). The classifier loads its SQL parser on the first added migration only,
+ * so an app-only range needs no parser, and a failed `deploy-prod.yml` install of it
+ * reads each added migration «не прочитана» (#4651).
  *
  * @returns {Promise<Array<{file: string, hold: string|null}>|null>}
  */

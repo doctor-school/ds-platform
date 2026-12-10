@@ -15,6 +15,15 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
+import {
+  DECIDE_STEP,
+  DRIVER_STEP,
+  NOTICE_STEP,
+  POLICY_QUOTE,
+  ROLLBACK_DISPATCH_STEP,
+  parseDeployRunTitle,
+} from "../deploy/auto-deploy.mjs";
+
 /**
  * `.github/workflows/deploy-prod.yml` (#3158) — the release workflow's static
  * promises (spec 2026-10-16-release-pipeline-off-workstation §3 item 3, §4): the
@@ -212,7 +221,14 @@ describe("deploy-prod.yml", () => {
         );
       }
     }
-    const quoteUses = raw.match(/inputs\.owner_quote/g) ?? [];
+    // The run title only compares the quote with POLICY_QUOTE (pinned below) — the
+    // quote's text never reaches the title; every other use is an env: hand-off.
+    const quoteUses =
+      raw
+        .split("\n")
+        .filter((l) => !l.startsWith("run-name:"))
+        .join("\n")
+        .match(/inputs\.owner_quote/g) ?? [];
     const envUses = [...Object.values(wf.jobs)].flatMap((job) =>
       (job.steps ?? []).filter(
         (s) => s.env?.OWNER_QUOTE === "${{ inputs.owner_quote }}",
@@ -823,7 +839,46 @@ describe("3654: the registry check of the pre-flight", () => {
   it("the run title ends with the target SHA — retention keeps a queued or running run's images", () => {
     assert.equal(
       wf["run-name"],
-      "Deploy prod ${{ inputs.mode }} ${{ inputs.sha }}",
+      `Deploy prod \${{ inputs.mode }}\${{ inputs.owner_quote == '${POLICY_QUOTE}' && ' auto' || '' }} \${{ inputs.sha }}`,
+    );
+  });
+
+  it("#4651: the title marks the trigger's release (owner_quote = POLICY_QUOTE) with ` auto`, read back by the trigger's hold", () => {
+    const sha = "a".repeat(40);
+    // The expression GitHub evaluates, rendered for both quotes.
+    const render = (quote) =>
+      wf["run-name"]
+        .replace("${{ inputs.mode }}", "release")
+        .replace("${{ inputs.sha }}", sha)
+        .replace(
+          /\$\{\{ inputs\.owner_quote == '([^']*)' && ' auto' \|\| '' \}\}/,
+          (_, q) => (q === quote ? " auto" : ""),
+        );
+    assert.deepEqual(parseDeployRunTitle(render(POLICY_QUOTE)), {
+      mode: "release",
+      auto: true,
+      sha,
+    });
+    assert.deepEqual(parseDeployRunTitle(render("го в прод")), {
+      mode: "release",
+      auto: false,
+      sha,
+    });
+    assert.ok(
+      !POLICY_QUOTE.includes("'"),
+      "the quote fits a single-quoted literal",
+    );
+  });
+
+  it("#4651: the step names the trigger's hold reads from a release run exist", () => {
+    const names = (j) => j.steps.map((s) => s.name);
+    assert.ok(names(wf.jobs.deploy).includes(DRIVER_STEP));
+    const ar = names(wf.jobs["auto-rollback"]);
+    for (const n of [DECIDE_STEP, ROLLBACK_DISPATCH_STEP, NOTICE_STEP])
+      assert.ok(ar.includes(n), n);
+    assert.equal(
+      wf.jobs["auto-rollback"].steps.find((s) => s.name === DECIDE_STEP).id,
+      "decide",
     );
   });
 
@@ -1235,8 +1290,7 @@ describe("4650: the automatic rollback after a release", () => {
     const names = job.steps.map((s) => s.name ?? s.uses);
     const install = job.steps.findIndex(
       (s) =>
-        s.run ===
-        "pnpm install --frozen-lockfile --filter . --ignore-scripts",
+        s.run === "pnpm install --frozen-lockfile --filter . --ignore-scripts",
     );
     const decideAt = job.steps.findIndex((s) => s.id === "decide");
     assert.ok(install >= 0, names.join(" | "));
@@ -1248,6 +1302,34 @@ describe("4650: the automatic rollback after a release", () => {
       "pnpm set up before the install",
     );
     assert.equal(job.steps[install].if, undefined);
+  });
+
+  it("no parser-install step can skip the decision: each continues on error within a bounded time", () => {
+    const decideAt = job.steps.findIndex((s) => s.id === "decide");
+    const pnpmSetup = job.steps.findIndex((s) =>
+      String(s.uses ?? "").startsWith("pnpm/action-setup@"),
+    );
+    const install = job.steps.findIndex((s) =>
+      String(s.run ?? "").startsWith("pnpm install"),
+    );
+    for (const at of [pnpmSetup, install]) {
+      assert.equal(job.steps[at]["continue-on-error"], true, String(at));
+      assert.ok(job.steps[at]["timeout-minutes"] > 0, String(at));
+    }
+    const budget =
+      job.steps[pnpmSetup]["timeout-minutes"] +
+      job.steps[install]["timeout-minutes"];
+    assert.ok(
+      budget < job["timeout-minutes"],
+      "the decision keeps time to run",
+    );
+    // setup-node's pnpm cache would fail the step when pnpm failed to set up.
+    const node = job.steps.find((s) =>
+      String(s.uses ?? "").startsWith("actions/setup-node@"),
+    );
+    assert.equal(node.with.cache, undefined);
+    assert.equal(job.steps[decideAt].if, undefined);
+    assert.equal(job.steps[decideAt]["continue-on-error"], undefined);
   });
 
   it("a pre-swap failure decides none — no dispatch, no notice", () => {

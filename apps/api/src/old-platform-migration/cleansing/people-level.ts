@@ -53,6 +53,16 @@ export interface PersonCandidate {
   readonly modifiedAt: Date | null;
   /** The row has an IdP identity (a real account). */
   readonly hasIdpSubject: boolean;
+  /**
+   * The e-mails verified at the IdP on this row: `users.email` when
+   * `users.email_verified`; empty otherwise.
+   */
+  readonly verifiedEmails: readonly string[];
+  /**
+   * The phones verified at the IdP on this row: `users.phone` when
+   * `users.phone_verified`; empty otherwise.
+   */
+  readonly verifiedPhones: readonly string[];
   /** Fields whose value on this row is confirmed. */
   readonly confirmed: readonly PersonField[];
 }
@@ -74,6 +84,7 @@ export const HOLD_REASONS = [
   "bare-full-name",
   "two-idp-subjects",
   "group-conflict",
+  "unverified-identifier",
 ] as const;
 export type HoldReason = (typeof HOLD_REASONS)[number];
 
@@ -203,6 +214,8 @@ interface Row {
   readonly phones: ReadonlySet<string>;
   readonly name: NameKey;
   readonly specialties: ReadonlySet<string>;
+  readonly verifiedEmails: ReadonlySet<string>;
+  readonly verifiedPhones: ReadonlySet<string>;
 }
 
 function toRow(c: PersonCandidate): Row {
@@ -213,6 +226,8 @@ function toRow(c: PersonCandidate): Row {
     phones: new Set(c.phones.filter((v) => v !== "")),
     name: nameKey(c.name),
     specialties: new Set(c.specialtyIds),
+    verifiedEmails: new Set(c.verifiedEmails.map(emailKey)),
+    verifiedPhones: new Set(c.verifiedPhones),
   };
 }
 
@@ -285,7 +300,27 @@ function evaluate(x: Row, y: Row, sharedPhones: ReadonlySet<string>): Hit[] {
 
   if (x.c.hasIdpSubject && y.c.hasIdpSubject)
     return hits.map((h) => ({ ...h, held: h.held ?? "two-idp-subjects" }));
-  return hits;
+  const live = x.c.hasIdpSubject ? x : y.c.hasIdpSubject ? y : null;
+  if (live === null) return hits;
+  // A live account is joined automatically only on a contact verified on it
+  // at the IdP: same-email on a verified e-mail, phone-surname on a verified
+  // phone that is not shared; every other rule into it is held.
+  const verified = (rule: PeopleRule): boolean => {
+    if (rule === "same-email")
+      return [...x.emails].some(
+        (e) => y.emails.has(e) && live.verifiedEmails.has(e),
+      );
+    if (rule === "phone-surname")
+      return phones.some(
+        (p) => !sharedPhones.has(p) && live.verifiedPhones.has(p),
+      );
+    return false;
+  };
+  return hits.map((h) =>
+    h.held !== undefined || verified(h.rule)
+      ? h
+      : { ...h, held: "unverified-identifier" },
+  );
 }
 
 /** The pair's one result: an auto hit over a held one, then the score, then the rule order. */
@@ -366,7 +401,9 @@ function survivorOrder(x: PersonCandidate, y: PersonCandidate): number {
  * never-auto rules applied. Groups: the `auto` pairs, strongest first
  * (confidence, rule order, ids), joined by a constrained union — a pair whose
  * join would put two rows with a queued relation (or two rows with an IdP
- * subject) into one group is demoted to `queued` / `group-conflict`.
+ * subject) into one group is demoted to `queued` / `group-conflict`. A pair
+ * into a row with an IdP subject is `auto` only on a contact verified on that
+ * row (`unverified-identifier` otherwise).
  */
 export function matchPeople(
   candidates: readonly PersonCandidate[],

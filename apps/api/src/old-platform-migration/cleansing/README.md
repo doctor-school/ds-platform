@@ -35,7 +35,7 @@ Writes are upserts on `(domain, source_value)`; a row a reviewer `confirmed` or 
 
 ## People level
 
-The people transform hands the matcher one `PersonCandidate` per DS person row — its cleansed attributes (normalised e-mails, E.164 phones, full-name parts, birth date, settlement and specialty ids from `value_crosswalk`, source identity keys), its source and source modified time, whether it has an IdP subject, and which of its field values are confirmed. `matchPeople` is pure and deterministic: the input is sorted by id, so any input order gives the same output.
+The people transform hands the matcher one `PersonCandidate` per DS person row — its cleansed attributes (normalised e-mails, E.164 phones, full-name parts, birth date, settlement and specialty ids from `value_crosswalk`, source identity keys), its source and source modified time, whether it has an IdP subject and which of its e-mails and phones are verified at the IdP, and which of its field values are confirmed. `matchPeople` is pure and deterministic: the input is sorted by id, so any input order gives the same output.
 
 **Rules.** Rows become candidate pairs only through a shared block (an old id, an e-mail, a phone, or surname + given name); each pair gets its best firing rule (an auto result over a held one, then the score, then the rule order below). Names compare on their comparison key (case + ё fold), e-mails on `emailKey`. Scores are integer thousandths; a probable rule at or above its threshold is `auto`, below it the rows are no pair.
 
@@ -53,6 +53,7 @@ The people transform hands the matcher one `PersonCandidate` per DS person row �
 - `shared-phone` — the phone-surname rule on a phone held by more than two rows, or by rows of two or more different surnames. A shared phone holds back only the phone rule; an exact key or a name rule of the same pair still applies.
 - `bare-full-name` — a full name with nothing else equal.
 - `two-idp-subjects` — both rows have an IdP subject (two real accounts), on any rule, exact keys included.
+- `unverified-identifier` — a pair into a row with an IdP subject (a live account) that is not joined on a contact verified on that row at the IdP: `same-email` is `auto` only when the matched e-mail is the row's `users.email` with `email_verified`, `phone-surname` only when the matched (not shared) phone is its `users.phone` with `phone_verified` (`PersonCandidate.verifiedEmails` / `verifiedPhones`); `same-old-id` and the name rules into a live account are never `auto`. A live account is only ever joined automatically on a verified contact.
 - `group-conflict` — see grouping.
 
 **Grouping.** Groups are built from the `auto` pairs only, strongest first (confidence, rule order, ids), by a constrained union: a pair whose join would put two rows that have a `queued` relation, or two rows that both have an IdP subject, into one group is demoted to `queued` / `group-conflict`, so a queued relation is never merged transitively. **Survivor** of a group: the row with an IdP subject (at most one per group), then the higher source priority, then the newer source record, then the smaller id — so an auto merge's merged row never has an IdP subject. Each merged row carries the strongest accepted auto pair that brought it into the group (its `merge_log` rule and confidence).

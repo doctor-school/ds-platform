@@ -285,12 +285,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
         source: "bubble",
         modifiedAt: null,
         hasIdpSubject: false,
+        verifiedEmails: [],
+        verifiedPhones: [],
         confirmed: [],
         ...over,
       });
       const { report, queued } = await merge.applyAutoMerges(
         [
-          cand(a.id, { emails: ["x@example.test"], hasIdpSubject: true }),
+          cand(a.id, {
+            emails: ["x@example.test"],
+            hasIdpSubject: true,
+            verifiedEmails: ["x@example.test"],
+          }),
           cand(b.id, { emails: ["x@example.test"] }),
           cand(c.id, { name }),
           cand(d.id, { name }),
@@ -331,7 +337,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // A second run over the same candidates refuses the already-merged row.
       const again = await merge.applyAutoMerges(
         [
-          cand(a.id, { emails: ["x@example.test"], hasIdpSubject: true }),
+          cand(a.id, {
+            emails: ["x@example.test"],
+            hasIdpSubject: true,
+            verifiedEmails: ["x@example.test"],
+          }),
           cand(b.id, { emails: ["x@example.test"] }),
         ],
         { run: `${TAG}-run-5` },

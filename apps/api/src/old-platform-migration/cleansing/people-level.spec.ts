@@ -11,6 +11,7 @@ import {
   survive,
   type FieldValue,
   type PersonCandidate,
+  type PeopleRule,
   type PersonPair,
 } from "./people-level.js";
 
@@ -38,6 +39,8 @@ function cand(
     source: "bubble",
     modifiedAt: null,
     hasIdpSubject: false,
+    verifiedEmails: [],
+    verifiedPhones: [],
     confirmed: [],
     ...over,
   };
@@ -291,6 +294,92 @@ describe("#4604 people: never auto", () => {
   });
 });
 
+describe("#4604 people: a live account is joined automatically only on a verified contact", () => {
+  const PHONE = "+79000004604";
+  const FULL = { ...NAME, patronymic: "Тестович" };
+  const live = (over: Partial<PersonCandidate>) =>
+    cand("p1", { hasIdpSubject: true, ...over });
+
+  it("#4604 people: same-email into an IdP row — the e-mail verified on that row → auto; not verified → queued (unverified-identifier)", () => {
+    const verified = matchPeople([
+      live({ emails: ["x@example.test"], verifiedEmails: ["X@example.test"] }),
+      cand("p2", { emails: ["x@example.test"] }),
+    ]);
+    expect(pairOf(verified.pairs, "p1", "p2")).toMatchObject({
+      rule: "same-email",
+      decision: "auto",
+    });
+    const unverified = matchPeople([
+      live({
+        emails: ["x@example.test", "y@example.test"],
+        verifiedEmails: ["y@example.test"],
+      }),
+      cand("p2", { emails: ["x@example.test"] }),
+    ]);
+    expect(pairOf(unverified.pairs, "p1", "p2")).toMatchObject({
+      rule: "same-email",
+      decision: "queued",
+      held: "unverified-identifier",
+    });
+    expect(unverified.groups).toEqual([]);
+  });
+
+  it("#4604 people: phone-surname into an IdP row — the phone verified on that row → auto; not verified → queued (unverified-identifier)", () => {
+    const verified = matchPeople([
+      live({ phones: [PHONE], name: FULL, verifiedPhones: [PHONE] }),
+      cand("p2", { phones: [PHONE], name: FULL }),
+    ]);
+    expect(pairOf(verified.pairs, "p1", "p2")).toMatchObject({
+      rule: "phone-surname",
+      decision: "auto",
+    });
+    const unverified = matchPeople([
+      live({ phones: [PHONE], name: FULL }),
+      cand("p2", { phones: [PHONE], name: FULL, verifiedPhones: [PHONE] }),
+    ]);
+    expect(pairOf(unverified.pairs, "p1", "p2")).toMatchObject({
+      rule: "phone-surname",
+      decision: "queued",
+      held: "unverified-identifier",
+    });
+  });
+
+  it("#4604 people: same-old-id and the name rules into an IdP row are never auto (unverified-identifier), whatever is verified", () => {
+    const cases: [PeopleRule, Partial<PersonCandidate>][] = [
+      ["same-old-id", { oldIds: ["k:1"] }],
+      ["full-name-birth-date", { name: FULL, birthDate: "1980-01-02" }],
+      [
+        "full-name-settlement-specialty",
+        { name: FULL, settlementId: "s1", specialtyIds: ["k1"] },
+      ],
+    ];
+    for (const [rule, attrs] of cases) {
+      const m = matchPeople([
+        live({
+          ...attrs,
+          emails: ["a@example.test"],
+          verifiedEmails: ["a@example.test"],
+        }),
+        cand("p2", attrs),
+      ]);
+      expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+        rule,
+        decision: "queued",
+        held: "unverified-identifier",
+      });
+      expect(m.groups).toEqual([]);
+    }
+  });
+
+  it("#4604 people: the rule does not touch a pair where neither row has an IdP subject", () => {
+    const m = matchPeople([
+      cand("p1", { oldIds: ["k:1"] }),
+      cand("p2", { oldIds: ["k:1"] }),
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({ decision: "auto" });
+  });
+});
+
 describe("#4604 people: groups and the survivor", () => {
   it("#4604 people: the side with an IdP subject is the survivor; the merged side never has one", () => {
     const m = matchPeople([
@@ -299,6 +388,7 @@ describe("#4604 people: groups and the survivor", () => {
         emails: ["x@example.test"],
         source: "intake-2024",
         hasIdpSubject: true,
+        verifiedEmails: ["x@example.test"],
       }),
     ]);
     expect(m.groups).toEqual([
@@ -381,8 +471,16 @@ describe("#4604 people: groups and the survivor", () => {
 
   it("#4604 people: two IdP rows are never joined through a third row", () => {
     const m = matchPeople([
-      cand("p1", { emails: ["a@example.test"], hasIdpSubject: true }),
-      cand("p2", { emails: ["b@example.test"], hasIdpSubject: true }),
+      cand("p1", {
+        emails: ["a@example.test"],
+        hasIdpSubject: true,
+        verifiedEmails: ["a@example.test"],
+      }),
+      cand("p2", {
+        emails: ["b@example.test"],
+        hasIdpSubject: true,
+        verifiedEmails: ["b@example.test"],
+      }),
       cand("p3", { emails: ["a@example.test", "b@example.test"] }),
     ]);
     expect(m.groups).toHaveLength(1);

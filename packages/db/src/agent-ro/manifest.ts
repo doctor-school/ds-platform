@@ -42,7 +42,7 @@ export const AGENT_RO_COLUMN_CLASSES = [
   "enum",
   /** A timestamp or a date. */
   "timestamp",
-  /** A count, an amount of platform points, a duration, a position, a numeric id. */
+  /** A count, an amount of platform points, a duration, a position, or the numeric id of a platform-owned external object (a feed channel, group, post or message) — never a person's external account id. */
   "number",
   "boolean",
   /** `ip24` / IPv6 `/48`, masked by the view. */

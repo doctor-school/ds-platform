@@ -34,6 +34,10 @@ describe("classifyMigration — real migrations", () => {
     "0087_4603_regions_settlements.sql", // new tables, FK, (unique) indexes
     "0088_024_lesson_video_kinescope.sql", // types, enum ADD VALUE, tables, trigger
     "0004_audit_ledger_partman.sql", // pg_partman create_parent, no retention
+    // A CHECK widened by drop and same-name re-add on the same table.
+    "0047_congress_program_committee_role.sql",
+    "0063_telegram_connector.sql",
+    "0072_048_vk_connector.sql",
   ]) {
     it(`${file} is not contracting`, async () => {
       const res = await classifyMigration(real(file));
@@ -94,6 +98,27 @@ describe("classifyMigration — real migrations", () => {
     assert.match(holds[1].statement, /'form-registrant' TO 'form-checkbox'/);
     assert.match(holds[2].statement, /'bulk-2023' TO 'no-evidence'/);
   });
+
+  // An added column backfilled and made required without a DEFAULT (round 4, decision 1).
+  for (const [file, cols] of [
+    [
+      "0046_event_kinds_and_audience.sql",
+      ["kind_id", "audience", "default_audience"],
+    ],
+    ["0055_projects_catalog.sql", ["role_id"]],
+  ]) {
+    it(`${file} holds SET NOT NULL on ${cols.join(", ")}`, async () => {
+      const text = reasons(await holdsOf(real(file)));
+      for (const col of cols) {
+        assert.match(
+          text,
+          new RegExp(
+            `SET NOT NULL ${col}\\) — a column this migration added, without a DEFAULT`,
+          ),
+        );
+      }
+    });
+  }
 });
 
 describe("classifyMigration — allowlisted statements pass", () => {
@@ -192,13 +217,13 @@ describe("classifyMigration — allowlisted statements pass", () => {
 
   // Narrowing an existing column passes: the release rehearsal replays it on a restored
   // copy of production, so live rows that violate it fail the release before the swap.
-  it("SET NOT NULL passes, on an existing column too", async () => {
+  // A column this migration added passes only with a DEFAULT (round 4, decision 1).
+  it("SET NOT NULL passes on an existing column, and on an added one with a DEFAULT", async () => {
     for (const sql of [
       `ALTER TABLE "p" ADD COLUMN "s" text DEFAULT '' ;--> statement-breakpoint\nALTER TABLE "p" ALTER COLUMN "s" SET NOT NULL;`,
       `ALTER TABLE "p" ADD COLUMN "s" text;--> statement-breakpoint\nALTER TABLE "p" ALTER COLUMN "s" SET DEFAULT 'x';--> statement-breakpoint\nALTER TABLE "p" ALTER COLUMN "s" SET NOT NULL;`,
       `ALTER TABLE "projects" ALTER COLUMN "a" SET NOT NULL;`,
       `ALTER TABLE "users" ALTER COLUMN "email" SET NOT NULL;`,
-      `ALTER TABLE "projects" ADD COLUMN "slug" text;--> statement-breakpoint\nALTER TABLE "projects" ALTER COLUMN "slug" SET NOT NULL;`,
       `ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "s" text DEFAULT 'x';--> statement-breakpoint\nALTER TABLE "projects" ALTER COLUMN "s" SET NOT NULL;`,
     ]) {
       assert.deepEqual(await holdsOf(sql), []);
@@ -1051,6 +1076,113 @@ describe("classifyMigration — round 3: what the previous release's writes cann
     `ALTER TABLE "projects" ADD COLUMN "tsv" tsvector GENERATED ALWAYS AS (to_tsvector('russian', coalesce("title", ''))) STORED;`,
     `CREATE TABLE "t" ("id" int, "title" text);--> statement-breakpoint\nCREATE INDEX "t_fts" ON "t" USING gin (to_tsvector('russian', "title"));`,
     `CREATE TABLE "t" ("id" int, "title" text);--> statement-breakpoint\nCREATE INDEX "t_x" ON "t" (some_udf("title")) WHERE some_udf("title") IS NOT NULL;`,
+  ]) {
+    it(`passes: ${sql.replace(/\s+/g, " ").slice(0, 100)}`, async () => {
+      assert.deepEqual(await holdsOf(sql), []);
+    });
+  }
+});
+
+describe("classifyMigration — round 4: added columns made required, raising helpers, same-name re-adds, RETURN OLD", () => {
+  // Review 6276664252 on PR #4663.
+  const raising = `CREATE FUNCTION chk(v text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN IF v IS NULL THEN RAISE EXCEPTION 'consent'; END IF; END $$;--> statement-breakpoint\n`;
+  const after = (fn) =>
+    `CREATE TRIGGER t AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION ${fn}();`;
+  const holds = [
+    // 1. A column this migration added, made required without a DEFAULT: the previous
+    // release's inserts omit it, whatever the backfill filled in.
+    [
+      `ALTER TABLE "projects" ADD COLUMN "slug" text;--> statement-breakpoint\nALTER TABLE "projects" ALTER COLUMN "slug" SET NOT NULL;`,
+      /SET NOT NULL slug\) — a column this migration added, without a DEFAULT/,
+    ],
+    // 0055's shape: added, backfilled, then SET NOT NULL.
+    [
+      `ALTER TABLE "project_organisations" ADD COLUMN "role_id" uuid;--> statement-breakpoint\nUPDATE "project_organisations" SET "role_id" = '03200000-0000-4000-8000-000000000001';--> statement-breakpoint\nALTER TABLE "project_organisations" ALTER COLUMN "role_id" SET NOT NULL;`,
+      /SET NOT NULL role_id\) — a column this migration added/,
+    ],
+    // 0046's shape: two added columns, backfilled in a DO block, then SET NOT NULL each.
+    [
+      `ALTER TABLE "events" ADD COLUMN "kind_id" uuid;--> statement-breakpoint\nALTER TABLE "events" ADD COLUMN "audience" "event_audience";--> statement-breakpoint\nDO $$ BEGIN UPDATE events SET kind_id = '00460046-0000-4000-8000-000000000002', audience = 'doctors'; END $$;--> statement-breakpoint\nALTER TABLE "events" ALTER COLUMN "kind_id" SET NOT NULL;--> statement-breakpoint\nALTER TABLE "events" ALTER COLUMN "audience" SET NOT NULL;`,
+      /SET NOT NULL audience\) — a column this migration added/,
+    ],
+    // IF NOT EXISTS may add the column: without a DEFAULT it is treated as added.
+    [
+      `ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "s" text;--> statement-breakpoint\nALTER TABLE "projects" ALTER COLUMN "s" SET NOT NULL;`,
+      /SET NOT NULL s\) — a column this migration added/,
+    ],
+    // A constraint that implies NOT NULL over such a column.
+    [
+      `ALTER TABLE "projects" ADD COLUMN "k" uuid;--> statement-breakpoint\nALTER TABLE "projects" ADD PRIMARY KEY ("k");`,
+      /ADD CONSTRAINT\) — implies NOT NULL on k, a column this migration added, without a DEFAULT/,
+    ],
+    [
+      `ALTER TABLE "projects" ADD COLUMN "n" int;--> statement-breakpoint\nALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("n" IS NOT NULL AND "a" > 0);`,
+      /ADD CONSTRAINT c\) — implies NOT NULL on n/,
+    ],
+    // 2. Blocking is transitive through functions this migration created.
+    [
+      `${raising}CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM chk(NEW.consent_source); RETURN NULL; END $$;--> statement-breakpoint\n${after("f")}`,
+      /CreateTrigStmt t ON public\.users EXECUTE public\.f\(\) — its function calls public\.chk, which raises/,
+    ],
+    [
+      `${raising}CREATE OR REPLACE FUNCTION fence() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM chk(NEW.consent_source); RETURN NEW; END $$;`,
+      /function fence: CREATE OR REPLACE … RETURNS trigger whose body calls public\.chk, which raises/,
+    ],
+    // Through a chain, a SQL-language function included.
+    [
+      `${raising}CREATE FUNCTION mid(v text) RETURNS void LANGUAGE sql AS $$ SELECT chk(v) $$;--> statement-breakpoint\nCREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM mid(NEW.consent_source); RETURN NEW; END $$;--> statement-breakpoint\n${after("f")}`,
+      /its function calls public\.mid, which raises/,
+    ],
+    // A call cycle counts as blocking.
+    [
+      `CREATE FUNCTION a() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM 1; END $$;--> statement-breakpoint\nCREATE FUNCTION b() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM a(); END $$;--> statement-breakpoint\nCREATE FUNCTION g() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM b(); RETURN NEW; END $$;--> statement-breakpoint\nCREATE OR REPLACE FUNCTION a() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM b(); END $$;--> statement-breakpoint\n${after("g")}`,
+      /its function calls public\.b, which is in a call cycle/,
+    ],
+    // 3. A same-name re-add that can restore uniqueness, or none, holds.
+    [
+      `ALTER TABLE "projects" DROP CONSTRAINT "projects_slug_key";--> statement-breakpoint\nALTER TABLE "projects" ADD CONSTRAINT "projects_slug_key" UNIQUE ("slug", "org_id");`,
+      /DROP CONSTRAINT projects_slug_key\) — /,
+    ],
+    [
+      `ALTER TABLE "projects" DROP CONSTRAINT "projects_bounds";--> statement-breakpoint\nALTER TABLE "orgs" ADD CONSTRAINT "projects_bounds" CHECK ("a" > 0);`,
+      /DROP CONSTRAINT projects_bounds\) — /,
+    ],
+    [
+      `ALTER TABLE "projects" DROP CONSTRAINT "projects_bounds";--> statement-breakpoint\nDO $$ BEGIN ALTER TABLE "projects" ADD CONSTRAINT "projects_bounds" CHECK ("a" > 0); END $$;`,
+      /DROP CONSTRAINT projects_bounds\) — /,
+    ],
+    // 4. RETURN OLD in a replaced trigger function: a BEFORE UPDATE attachment discards the update.
+    [
+      `CREATE OR REPLACE FUNCTION freeze() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.published THEN RETURN OLD; END IF; RETURN NEW; END $$;`,
+      /function freeze: CREATE OR REPLACE … RETURNS trigger whose body returns OLD/,
+    ],
+  ];
+  for (const [sql, reason] of holds) {
+    it(sql.replace(/\s+/g, " ").slice(0, 110), async () => {
+      const res = await holdsOf(sql);
+      assert.ok(res.length > 0, `expected a hold for ${sql}`);
+      assert.ok(
+        res.some((h) => reason.test(h.reason)),
+        reasons(res),
+      );
+    });
+  }
+
+  for (const sql of [
+    // 1. An added column with a DEFAULT, from its ADD or a later SET DEFAULT.
+    `ALTER TABLE "projects" ADD COLUMN "k" text DEFAULT 'x';--> statement-breakpoint\nALTER TABLE "projects" ADD PRIMARY KEY ("k");`,
+    `ALTER TABLE "projects" ADD COLUMN "n" int;--> statement-breakpoint\nALTER TABLE "projects" ALTER COLUMN "n" SET DEFAULT 0;--> statement-breakpoint\nALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("n" IS NOT NULL);`,
+    `ALTER TABLE "projects" ADD COLUMN "n" int;--> statement-breakpoint\nALTER TABLE "projects" ADD CONSTRAINT "c" UNIQUE ("n");`,
+    `ALTER TABLE "projects" ADD COLUMN "n" int;--> statement-breakpoint\nALTER TABLE "projects" ADD CONSTRAINT "c" CHECK ("n" IS NOT NULL OR "a" > 0);`,
+    // 2. A trigger function calling a helper that cannot refuse the write.
+    `CREATE FUNCTION note(v text) RETURNS void LANGUAGE plpgsql AS $$ BEGIN RAISE NOTICE '%', v; END $$;--> statement-breakpoint\nCREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM note(NEW.email); RETURN NEW; END $$;--> statement-breakpoint\n${after("f")}`,
+    // 3. Widening a CHECK / FK by drop and same-name re-add on the same table (0047, 0063, 0072).
+    `ALTER TABLE "event_role_grants" DROP CONSTRAINT "event_role_grants_role_known";--> statement-breakpoint\nALTER TABLE "event_role_grants" ADD CONSTRAINT "event_role_grants_role_known" CHECK ("event_role_grants"."role" IN ('event-registrar', 'congress-program-committee'));`,
+    `ALTER TABLE "feed_entries" DROP CONSTRAINT "feed_entries_title_bounds";--> statement-breakpoint\nALTER TABLE "x" ADD COLUMN "y" int;--> statement-breakpoint\nALTER TABLE "feed_entries" ADD CONSTRAINT "feed_entries_title_bounds" CHECK (char_length("feed_entries"."title") <= 501);`,
+    `ALTER TABLE "feed_sources" DROP CONSTRAINT "feed_sources_address_pattern";--> statement-breakpoint\nALTER TABLE "feed_sources" ADD CONSTRAINT "feed_sources_address_pattern" CHECK ("feed_sources"."address" ~ '^[a-z0-9_.]{2,32}$');`,
+    `ALTER TABLE "projects" DROP CONSTRAINT "projects_owner";--> statement-breakpoint\nALTER TABLE "projects" ADD CONSTRAINT "projects_owner" FOREIGN KEY ("owner") REFERENCES "users"("id");`,
+    // 4. RETURN OLD from an AFTER trigger is ignored.
+    `CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN OLD; END $$;--> statement-breakpoint\n${after("f")}`,
   ]) {
     it(`passes: ${sql.replace(/\s+/g, " ").slice(0, 100)}`, async () => {
       assert.deepEqual(await holdsOf(sql), []);

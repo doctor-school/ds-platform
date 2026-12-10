@@ -164,6 +164,15 @@ const ELOG_ERROR = 21;
 /** The `blockingOf` kinds that still refuse a write from an AFTER trigger. */
 const REFUSES_AFTER = new Set(["raises", "asserts"]);
 
+/** How deep the guard follows calls among this migration's functions; deeper counts as refusing. */
+const CALL_DEPTH = 8;
+
+/**
+ * Constraint kinds whose drop and same-name re-add cannot restore lost uniqueness: an
+ * honest author re-adds a widened CHECK / FK as the kind it was.
+ */
+const READD_KINDS = new Set(["CONSTR_CHECK", "CONSTR_FOREIGN"]);
+
 /** The PL/pgSQL statements a DO block may hold; their SQL and expressions are classified too. */
 const PLPGSQL_STATEMENTS = new Set([
   "PLpgSQL_stmt_block",
@@ -335,6 +344,7 @@ function expressionHolds(tree, ctx) {
   const out = [];
   for (const [type, node] of nodes(tree)) {
     if (type === "FuncCall") {
+      ctx.calls?.add(qualifiedFunc(node.funcname));
       if (!callAllowed(node.funcname, ctx)) {
         out.push(
           `FuncCall ${funcName(node.funcname)}() — not a built-in on the allowlist nor a function this migration vetted`,
@@ -363,6 +373,23 @@ function columnShape(colDef) {
       types.includes("CONSTR_IDENTITY") ||
       types.includes("CONSTR_GENERATED"),
   };
+}
+
+/** The columns a table constraint makes NOT NULL: a primary key's, or a CHECK's `col IS NOT NULL` conjuncts. */
+function impliedNotNull(con) {
+  if (con.contype === "CONSTR_PRIMARY") return svals(con.keys);
+  if (con.contype !== "CONSTR_CHECK") return [];
+  const cols = [];
+  const walk = (e) => {
+    if (e?.BoolExpr?.boolop === "AND_EXPR") {
+      for (const a of e.BoolExpr.args ?? []) walk(a);
+    } else if (e?.NullTest?.nulltesttype === "IS_NOT_NULL") {
+      const col = e.NullTest.arg?.ColumnRef?.fields?.at(-1)?.String?.sval;
+      if (col) cols.push(col);
+    }
+  };
+  walk(con.raw_expr);
+  return cols;
 }
 
 /** Every ColumnRef's column name under `tree`. */
@@ -430,6 +457,8 @@ function classifyAlterTable(node, ctx, scope) {
         if (!cmd.missing_ok && scope.record) {
           addedColumns(ctx, rel).add(col.colname);
         }
+        // IF NOT EXISTS, or a DO block, may add it too: making it required needs a DEFAULT.
+        if (!supplied) ctx.undefaulted.add(`${rel}.${col.colname}`);
         break;
       }
       case "AT_AddConstraint": {
@@ -447,6 +476,18 @@ function classifyAlterTable(node, ctx, scope) {
         } else if (con.conname && scope.record) {
           ctx.constraints.add(`${rel}.${con.conname}`);
         }
+        if (con.conname && scope.record) {
+          const key = `${rel}.${con.conname}`;
+          if (!ctx.readded.has(key)) ctx.readded.set(key, new Set());
+          ctx.readded.get(key).add(con.contype);
+        }
+        for (const c of impliedNotNull(con)) {
+          if (ctx.undefaulted.has(`${rel}.${c}`)) {
+            out.push(
+              `${at} (ADD CONSTRAINT${name}) — implies NOT NULL on ${c}, a column this migration added, without a DEFAULT: the previous release's inserts omit it`,
+            );
+          }
+        }
         break;
       }
       case "AT_ColumnDefault":
@@ -457,25 +498,48 @@ function classifyAlterTable(node, ctx, scope) {
           break;
         }
         out.push(...expressionHolds(cmd.def, ctx));
+        if (scope.record) ctx.undefaulted.delete(`${rel}.${cmd.name}`);
         break;
-      // Narrowing an existing column passes, as ADD CONSTRAINT above.
+      // Narrowing an existing column passes, as ADD CONSTRAINT above. A column this
+      // migration added is one the previous release never writes: without a DEFAULT
+      // its inserts fail, however the backfill filled the existing rows.
       case "AT_SetNotNull":
+        if (ctx.undefaulted.has(`${rel}.${cmd.name}`)) {
+          out.push(
+            `${at} (SET NOT NULL ${cmd.name}) — a column this migration added, without a DEFAULT: the previous release's inserts omit it`,
+          );
+        }
+        break;
       case "AT_DropNotNull":
         break;
-      case "AT_DropConstraint":
+      case "AT_DropConstraint": {
+        const key = `${rel}.${cmd.name}`;
+        const reason = `${at} (DROP CONSTRAINT ${cmd.name}) — neither a foreign key (_fk) nor a CHECK (_check) by name, nor added by this migration, nor re-added under its name as a CHECK / FOREIGN KEY: a dropped unique / primary key breaks the previous release's ON CONFLICT`;
         if (cmd.behavior === "DROP_CASCADE") {
           out.push(
             `${at} (DROP CONSTRAINT ${cmd.name} CASCADE) — drops every dependent object`,
           );
         } else if (
-          !RELAXING_SUFFIXES.some((s) => cmd.name.endsWith(s)) &&
-          !ctx.constraints.has(`${rel}.${cmd.name}`)
+          RELAXING_SUFFIXES.some((s) => cmd.name.endsWith(s)) ||
+          ctx.constraints.has(key)
         ) {
-          out.push(
-            `${at} (DROP CONSTRAINT ${cmd.name}) — neither a foreign key (_fk) nor a CHECK (_check) by name, nor added by this migration: a dropped unique / primary key breaks the previous release's ON CONFLICT`,
-          );
+          break;
+        } else if (scope.record) {
+          // A widened CHECK / FK is dropped and re-added under its name later in the file.
+          ctx.deferred.push({
+            ...ctx.current,
+            check: () => {
+              const kinds = [...(ctx.readded.get(key) ?? [])];
+              const kept =
+                kinds.length && kinds.every((k) => READD_KINDS.has(k));
+              return kept ? [] : [reason];
+            },
+          });
+        } else {
+          out.push(reason);
         }
         break;
+      }
       default: {
         const label = AT_LABEL[cmd.subtype];
         const name = cmd.name ?? cmd.def?.ColumnDef?.colname ?? "";
@@ -659,21 +723,33 @@ function plpgsqlHolds(text, ctx, scope, label) {
   return { holds: out, func: funcs[0].PLpgSQL_function };
 }
 
-/** Whether a PL/pgSQL `RETURN` expression is the literal NULL (cast or not). */
-function returnsNull(expr, ctx) {
+/** A PL/pgSQL `RETURN` expression's value node, casts stripped; undefined when unreadable. */
+function returnedValue(expr, ctx) {
   try {
     const [s] = ctx.parser.parseSync(`SELECT ${expr.query}`).stmts;
     let val = s.stmt.SelectStmt.targetList?.[0]?.ResTarget?.val;
     while (val?.TypeCast) val = val.TypeCast.arg;
-    return val?.A_Const?.isnull === true;
+    return val;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
+/** What a `RETURN` hands a BEFORE trigger that drops (NULL) or discards (OLD) the write. */
+function returnBlocking(expr, func, ctx) {
+  const val = returnedValue(expr, ctx);
+  if (val?.A_Const?.isnull === true) return "returns NULL";
+  const fields = val?.ColumnRef?.fields ?? [];
+  const old =
+    func.old_varno !== undefined &&
+    fields.length === 1 &&
+    fields[0].String?.sval === "old";
+  return old ? "returns OLD" : null;
+}
+
 /**
- * How a trigger function's body can refuse, drop or rewrite the row it fires on:
- * RAISE at EXCEPTION level, ASSERT, RETURN NULL, or a write to NEW / NEW.<col>
+ * How a function's body can refuse, drop or rewrite the row a trigger fires on:
+ * RAISE at EXCEPTION level, ASSERT, RETURN NULL / OLD, or a write to NEW / NEW.<col>
  * (assignment, INTO, FETCH, GET DIAGNOSTICS). Empty when it can do none of these.
  */
 function blockingOf(func, ctx) {
@@ -697,12 +773,9 @@ function blockingOf(func, ctx) {
       out.add("raises");
     } else if (type === "PLpgSQL_stmt_assert") {
       out.add("asserts");
-    } else if (
-      type === "PLpgSQL_stmt_return" &&
-      n.expr?.PLpgSQL_expr &&
-      returnsNull(n.expr.PLpgSQL_expr, ctx)
-    ) {
-      out.add("returns NULL");
+    } else if (type === "PLpgSQL_stmt_return" && n.expr?.PLpgSQL_expr) {
+      const how = returnBlocking(n.expr.PLpgSQL_expr, func, ctx);
+      if (how) out.add(how);
     }
     if (!type.startsWith("PLpgSQL_stmt_")) continue;
     const written = [
@@ -747,11 +820,17 @@ function classifyFunction(node, text, ctx, outer) {
     added: new Map(),
     indexes: new Set(),
     constraints: new Set(),
+    undefaulted: new Set(),
+    calls: new Set(),
   };
   const scope = { record: false, live: true };
+  const qualified = qualifiedFunc(node.funcname);
+  const trigger = svals(node.returnType?.names).at(-1) === "trigger";
+  const gate = (why) =>
+    `CREATE OR REPLACE … RETURNS trigger whose body ${why} — it may already gate an existing table's writes`;
   // Parameter defaults are evaluated at every call.
   const out = expressionHolds(node.parameters, body);
-  let blocking = [];
+  let own = [];
   if (lang === "plpgsql") {
     const { unreadable, holds, func } = plpgsqlHolds(
       text,
@@ -760,14 +839,7 @@ function classifyFunction(node, text, ctx, outer) {
       "CreateFunctionStmt",
     );
     out.push(...(unreadable ? [unreadable] : holds));
-    const trigger = svals(node.returnType?.names).at(-1) === "trigger";
-    if (func && trigger) blocking = blockingOf(func, ctx);
-    // A replaced trigger function may already run as a BEFORE trigger on an existing table.
-    if (node.replace && blocking.length) {
-      out.push(
-        `CREATE OR REPLACE … RETURNS trigger whose body ${blocking.join(", ")} — it may already gate an existing table's writes`,
-      );
-    }
+    if (func) own = blockingOf(func, ctx);
   } else if (lang === "sql" && node.sql_body) {
     for (const item of node.sql_body.List?.items ?? []) {
       for (const stmt of item.List?.items ?? [item]) {
@@ -787,23 +859,78 @@ function classifyFunction(node, text, ctx, outer) {
       `CreateFunctionStmt LANGUAGE ${lang} — only a PL/pgSQL or SQL body is readable`,
     );
   }
+  const blocking = trigger ? own : [];
+  // A replaced trigger function may already run as a BEFORE trigger on an existing table.
+  if (node.replace && blocking.length) out.push(gate(blocking.join(", ")));
   // A CREATE inside a DO block, dynamic SQL or a body may be conditional: never vetted.
   registerFunction(node, out.length === 0 && outer.record, ctx);
-  ctx.blocking.set(qualifiedFunc(node.funcname), blocking);
+  ctx.blocking.set(qualified, blocking);
+  // Every definition by a name counts: the guard does not resolve overloads.
+  const prev = ctx.bodies.get(qualified);
+  ctx.bodies.set(qualified, {
+    refuses: [
+      ...new Set([
+        ...(prev?.refuses ?? []),
+        ...own.filter((b) => REFUSES_AFTER.has(b)),
+      ]),
+    ],
+    calls: new Set([...(prev?.calls ?? []), ...body.calls]),
+  });
+  // A helper it calls may be (re)defined later in the file: judged once the file is read.
+  if (node.replace && trigger && !blocking.length) {
+    ctx.deferred.push({
+      ...ctx.current,
+      check: () => {
+        const why = callRefusal(body.calls, ctx);
+        return why ? [`function ${name}: ${gate(why)}`] : [];
+      },
+    });
+  }
   return out.map((r) => `function ${name}: ${r}`);
+}
+
+/**
+ * Why calling `callee` can refuse a write: it, or a function of this migration it
+ * reaches, raises or asserts; a cycle or a deeper chain than `CALL_DEPTH` counts too.
+ * Null for a function this migration did not create.
+ */
+function refusalOf(callee, ctx, path) {
+  const entry = ctx.bodies.get(callee);
+  if (!entry) return null;
+  if (path.includes(callee)) return "is in a call cycle";
+  if (path.length >= CALL_DEPTH) {
+    return `nests calls deeper than ${CALL_DEPTH} levels`;
+  }
+  if (entry.refuses.length) return entry.refuses.join(", ");
+  for (const next of entry.calls) {
+    const why = refusalOf(next, ctx, [...path, callee]);
+    if (why) return why;
+  }
+  return null;
+}
+
+/** `calls <f>, which <why>` for the first call in `calls` that can refuse a write. */
+function callRefusal(calls, ctx) {
+  for (const callee of calls) {
+    const why = refusalOf(callee, ctx, []);
+    if (why) return `calls ${callee}, which ${why}`;
+  }
+  return null;
 }
 
 /**
  * A trigger on a table this migration created passes: the previous release never
  * writes it. On an existing table it runs on the previous release's writes, so it
  * passes only as an AFTER trigger whose function this migration created and vetted
- * and whose body cannot refuse the write. An AFTER trigger's return value and its
- * writes to NEW are ignored, so there only a RAISE / ASSERT refuses it.
+ * and whose body — or a function of this migration it calls — cannot refuse the
+ * write. An AFTER trigger's return value and its writes to NEW are ignored, so there
+ * only a RAISE / ASSERT refuses it.
  */
 function classifyTrigger(node, ctx) {
   const rel = relName(node.relation);
   const fn = qualifiedFunc(node.funcname);
-  const out = expressionHolds(node.whenClause, ctx);
+  const whenCalls = new Set();
+  const out = expressionHolds(node.whenClause, { ...ctx, calls: whenCalls });
   if (ctx.created.has(rel)) return out;
   const head = `CreateTrigStmt ${node.trigname} ON ${rel} EXECUTE ${fn}()`;
   const timing = node.timing ?? 0;
@@ -825,6 +952,20 @@ function classifyTrigger(node, ctx) {
     out.push(
       `${head} — its function ${blocking.join(", ")}: it can refuse the previous release's writes`,
     );
+  } else if (!(timing & (TRIGGER_BEFORE | TRIGGER_INSTEAD))) {
+    // A helper it calls may be (re)defined later in the file: judged once the file is read.
+    ctx.deferred.push({
+      ...ctx.current,
+      check: () => {
+        const calls = [...(ctx.bodies.get(fn)?.calls ?? []), ...whenCalls];
+        const why = callRefusal(calls, ctx);
+        return why
+          ? [
+              `${head} — its function ${why}: it can refuse the previous release's writes`,
+            ]
+          : [];
+      },
+    });
   }
   return out;
 }
@@ -946,6 +1087,7 @@ function classifyStatement(type, node, text, ctx, scope) {
     case "CallStmt": {
       const name = funcName(node.funccall?.funcname);
       const out = expressionHolds(node.funccall?.args, ctx);
+      ctx.calls?.add(qualifiedFunc(node.funccall?.funcname));
       if (!callAllowed(node.funccall?.funcname, ctx)) {
         out.push(
           `CallStmt CALL ${name}() — not a built-in on the allowlist nor a function this migration vetted`,
@@ -1023,8 +1165,14 @@ export async function classifyMigration(sql) {
     shadowed: new Set(),
     nullary: new Set(),
     blocking: new Map(),
+    bodies: new Map(),
     indexes: new Set(),
     constraints: new Set(),
+    readded: new Map(),
+    undefaulted: new Set(),
+    // Verdicts that depend on a later statement of the file, judged after the last one.
+    deferred: [],
+    current: { statement: "", at: 0 },
   };
   const holds = [];
   for (const chunk of String(sql ?? "").split(BREAKPOINT)) {
@@ -1043,14 +1191,21 @@ export async function classifyMigration(sql) {
     for (const s of stmts) {
       const [[type, node]] = Object.entries(s.stmt);
       const text = stmtText(bytes, s);
+      const statement = collapse(text);
+      ctx.current = { statement, at: holds.length };
       const reasons = classifyStatement(type, node, text, ctx, {
         record: true,
         live: false,
       });
       for (const reason of new Set(reasons)) {
-        holds.push({ statement: collapse(text), reason });
+        holds.push({ statement, reason });
       }
     }
+  }
+  // Each deferred hold goes in at its statement's place, so holds keep file order.
+  for (const { statement, at, check } of ctx.deferred.toReversed()) {
+    const late = [...new Set(check())].map((reason) => ({ statement, reason }));
+    holds.splice(at, 0, ...late);
   }
   return { contracting: holds.length > 0, holds };
 }

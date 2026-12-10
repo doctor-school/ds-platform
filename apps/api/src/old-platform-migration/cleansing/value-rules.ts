@@ -231,8 +231,9 @@ export function email(value: string): RuleTrace {
  * A phone in E.164. Default country RU: a national 10-digit number (first
  * digit 3, 4, 8 or 9) and an 11-digit one starting with 8 or 7 become
  * `+7…`; an explicit `+` or `00` keeps its country (8–15 digits, no leading
- * 0; `+7` needs 11). Anything else is empty with the reason `unparseable`; a
- * placeholder number (`isPlaceholderPhone`) with the reason `placeholder`.
+ * 0; `+7` needs 11). Anything else is empty with the reason `unparseable`.
+ * A placeholder number (`isPlaceholderPhone`) keeps its value: it may be one
+ * person's real number, so only the people matcher leaves it out of its keys.
  */
 export function phone(value: string): RuleTrace {
   const s = value.trim();
@@ -256,14 +257,15 @@ export function phone(value: string): RuleTrace {
   else if (digits.length === 10 && "3489".includes(digits[0]!))
     e164 = `7${digits}`;
   else return bad;
-  if (isPlaceholderPhone(e164))
-    return trace("phone-e164", value, "", "placeholder");
   return trace("phone-e164", value, `+${e164}`);
 }
 
 /**
- * A placeholder phone — «nothing real was entered» — is service junk: empty
- * with the reason `placeholder`, before any comparison. The significant
+ * A placeholder phone — «nothing real was entered», or a «beautiful» number
+ * many people typed — is no matching key: the people matcher neither pairs
+ * nor blocks on it and it never makes a phone shared, while the stored value
+ * stays (a real «beautiful» number of one person is still their contact).
+ * Takes the E.164 digits without the `+`. The significant
  * digits are the last ten of the E.164 number (the RU national number; all
  * of them when there are fewer), and they are a placeholder when they:
  *

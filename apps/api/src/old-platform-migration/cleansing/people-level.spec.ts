@@ -930,6 +930,118 @@ describe("#4604 people: tightened rules (owner decision 2026-12-10)", () => {
     });
     expect(m.distinct).toBe(0);
   });
+
+  /**
+   * The bridge: 1 and 2 carry two different birth dates; 4 (no birth date)
+   * shares an e-mail with each; 3 makes the phone shared. The union must not
+   * put 1 and 2 into one group through 4: the weaker join is queued.
+   */
+  const bridge = () => [
+    cand("p1", {
+      name: FULL,
+      birthDate: "1980-01-01",
+      emails: ["a@example.test"],
+      phones: [PHONE],
+    }),
+    cand("p2", {
+      name: FULL,
+      birthDate: "1990-05-05",
+      emails: ["b@example.test"],
+      phones: [PHONE],
+    }),
+    cand("p3", {
+      name: { surname: "Петротестов", given: "Пётр", patronymic: "" },
+      phones: [PHONE],
+    }),
+    cand("p4", { name: FULL, emails: ["a@example.test", "b@example.test"] }),
+  ];
+
+  it("#4604 people: no auto group ever holds two different known birth dates — a bridge row's second join is queued (group-conflict)", () => {
+    const m = matchPeople(bridge());
+    const groupOf = (id: string) =>
+      m.groups.find(
+        (g) => g.survivorId === id || g.merges.some((x) => x.mergedId === id),
+      );
+    expect(groupOf("p1")).toBeDefined();
+    expect(groupOf("p1")).not.toBe(groupOf("p2"));
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [{ mergedId: "p4", rule: "same-email", confidence: 1 }],
+      },
+    ]);
+    expect(pairOf(m.pairs, "p2", "p4")).toMatchObject({
+      rule: "same-email",
+      decision: "queued",
+      held: "group-conflict",
+    });
+    expect(m.distinct).toBe(1);
+  });
+
+  it("#4604 people: the birth-date bridge result is identical for any order of the input", () => {
+    const rows = bridge();
+    const expected = matchPeople(rows);
+    for (const order of [
+      [3, 2, 1, 0],
+      [1, 3, 0, 2],
+      [2, 0, 3, 1],
+      [3, 0, 1, 2],
+    ])
+      expect(matchPeople(order.map((i) => rows[i]!))).toEqual(expected);
+  });
+
+  it("#4604 people: rows tied by the same old id stay one record in a group even with two birth dates", () => {
+    const m = matchPeople([
+      cand("p1", { oldIds: ["bubble:users:1"], birthDate: "1980-01-02" }),
+      cand("p2", {
+        oldIds: ["bubble:users:1"],
+        birthDate: "1981-03-04",
+        emails: ["a@example.test"],
+        source: "directual",
+      }),
+      cand("p3", { emails: ["a@example.test"], source: "intake-2024" }),
+    ]);
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [
+          { mergedId: "p2", rule: "same-old-id", confidence: 1 },
+          { mergedId: "p3", rule: "same-email", confidence: 1 },
+        ],
+      },
+    ]);
+  });
+
+  it("#4604 people: a placeholder phone is no matching key — no pair, no shared-phone hold, counted — and stays the person's phone", () => {
+    const BEAUTIFUL = "+79129129129";
+    const rows = [
+      cand("p1", { phones: [BEAUTIFUL], name: FULL }),
+      cand("p2", { phones: [BEAUTIFUL], name: FULL }),
+      cand("p3", { phones: [BEAUTIFUL, PHONE], name: FULL }),
+      cand("p4", { phones: [PHONE], name: FULL }),
+    ];
+    const m = matchPeople(rows);
+    expect(pairOf(m.pairs, "p1", "p2")).toBeUndefined();
+    expect(pairOf(m.pairs, "p1", "p3")).toBeUndefined();
+    // The placeholder does not make p3's real phone shared: p3–p4 stays auto.
+    expect(pairOf(m.pairs, "p3", "p4")).toMatchObject({
+      rule: "phone-surname",
+      decision: "auto",
+    });
+    expect(m.placeholderPhoneRows).toBe(3);
+    expect(matchCounts(rows.length, m).placeholderPhoneRows).toBe(3);
+    // The stored value is untouched: the one holder keeps the number.
+    expect(personSurvivorship([rows[0]!]).phone.winner?.value).toBe(BEAUTIFUL);
+  });
+
+  it("#4604 people: a placeholder name is blank for matching only — the stored name survives", () => {
+    const rows = Array.from(
+      { length: PLACEHOLDER_NAME_MAX_HOLDERS + 1 },
+      (_, i) => cand(`p${String(i).padStart(4, "0")}`, { name: FULL }),
+    );
+    expect(matchPeople(rows).placeholderNameRows).toBe(rows.length);
+    expect(personSurvivorship([rows[0]!]).name.winner?.value).toEqual(FULL);
+  });
 });
 
 describe("#4604 people: a rejected register pair is never queued again and never merged", () => {

@@ -1,4 +1,9 @@
-import { comparisonKey, emailKey, type FullName } from "./value-rules.js";
+import {
+  comparisonKey,
+  emailKey,
+  isPlaceholderPhone,
+  type FullName,
+} from "./value-rules.js";
 
 /**
  * #4604 ADR-0016 design §2.20 «The cleansing step», people level — pure and
@@ -145,6 +150,8 @@ export interface PeopleMatch {
   readonly groups: readonly PersonGroup[];
   /** Rows whose full name is a placeholder (`PLACEHOLDER_NAME_MAX_HOLDERS`): it takes part in no rule. */
   readonly placeholderNameRows: number;
+  /** Rows holding a placeholder phone (`isPlaceholderPhone`): that phone is no matching key; the value stays. */
+  readonly placeholderPhoneRows: number;
   /** Pairs some rule matched that carry two different birth dates: provably two people, no pair. */
   readonly distinct: number;
 }
@@ -276,13 +283,17 @@ function placeholderNames(candidates: readonly PersonCandidate[]): Set<string> {
   );
 }
 
+/** An E.164 phone (`+…`) that is a placeholder: no matching key. */
+const placeholderPhone = (p: string) =>
+  p !== "" && isPlaceholderPhone(p.replace(/^\+/, ""));
+
 function toRow(c: PersonCandidate, placeholders: ReadonlySet<string>): Row {
   const name = nameKey(c.name);
   return {
     c,
     oldIds: new Set(c.oldIds.filter((v) => v !== "")),
     emails: new Set(c.emails.map(emailKey).filter((v) => v !== "")),
-    phones: new Set(c.phones.filter((v) => v !== "")),
+    phones: new Set(c.phones.filter((v) => v !== "" && !placeholderPhone(v))),
     name: placeholders.has(nameIdentity(name)) ? BLANK_NAME : name,
     specialties: new Set(c.specialtyIds),
     verifiedEmails: new Set(c.verifiedEmails.map(emailKey)),
@@ -302,6 +313,17 @@ const swapped = (x: NameKey, y: NameKey) =>
   x.given !== "" &&
   x.surname === y.given &&
   x.given === y.surname;
+
+/**
+ * Two rows that are provably two people: both carry a birth date and the
+ * dates differ. Rows tied by the same old id are excepted — one source record
+ * is never two people.
+ */
+const twoPeople = (x: Row, y: Row) =>
+  x.c.birthDate !== null &&
+  y.c.birthDate !== null &&
+  x.c.birthDate !== y.c.birthDate &&
+  !intersects(x.oldIds, y.oldIds);
 
 /**
  * Every rule that fires for one pair; `"distinct"` when the pair carries two
@@ -364,11 +386,7 @@ function evaluate(
         (sameSet ? 50 : 0),
     );
   }
-  const differentBirth =
-    x.c.birthDate !== null &&
-    y.c.birthDate !== null &&
-    x.c.birthDate !== y.c.birthDate;
-  if (differentBirth && !sameOldId) return hits.length > 0 ? "distinct" : [];
+  if (twoPeople(x, y)) return hits.length > 0 ? "distinct" : [];
 
   if (x.c.hasIdpSubject && y.c.hasIdpSubject)
     return hits.map((h) => ({ ...h, held: h.held ?? "two-idp-subjects" }));
@@ -521,7 +539,9 @@ export interface MatchOptions {
 
 /**
  * The people matcher. A full name carried by more than
- * `PLACEHOLDER_NAME_MAX_HOLDERS` rows is a placeholder and blank; a surname
+ * `PLACEHOLDER_NAME_MAX_HOLDERS` rows is a placeholder and blank, a
+ * placeholder phone (`isPlaceholderPhone`) is no key (both for matching only:
+ * the candidate's values are untouched); a surname
  * and given name swapped count as an equal name. Pairs: the best firing rule
  * per pair (exact keys, probable rules at or above their thresholds — a bare
  * full name is no pair), with the never-auto rules applied; a pair with two
@@ -529,7 +549,8 @@ export interface MatchOptions {
  * excepted); a pair with an undone merge is queued (`undone-merge`); a pair
  * rejected in the register is dropped. Groups: the `auto` pairs, strongest first (confidence,
  * rule order, ids), joined by a constrained union — a pair whose join would
- * put two rows with a queued relation (or two rows with an IdP subject) into
+ * put two rows with a queued relation, two rows with an IdP subject or two
+ * rows with two different known birth dates (the same old id excepted) into
  * one group is demoted to `queued` / `group-conflict`. A pair into a row with
  * an IdP subject is `auto` only on a contact verified on that row
  * (`unverified-identifier` otherwise), and a live account's group keeps only
@@ -545,6 +566,9 @@ export function matchPeople(
     .sort((x, y) => byCodeUnit(x.id, y.id))
     .map((c) => toRow(c, placeholders));
   const placeholderNameRows = rows.filter((r) => r.name === BLANK_NAME).length;
+  const placeholderPhoneRows = candidates.filter((c) =>
+    c.phones.some(placeholderPhone),
+  ).length;
   const sharedPhones = sharedPhoneSet(rows);
   const byId = new Map(rows.map((r) => [r.c.id, r.c]));
   const pairKey = (a: string, b: string) =>
@@ -605,7 +629,10 @@ export function matchPeople(
     else pairs[k] = { ...pairs[k]!, decision: "queued", held: "undone-merge" };
   }
 
-  // Constrained union of the auto pairs.
+  // Constrained union of the auto pairs. Besides a queued (or rejected)
+  // relation, two rows with two different known birth dates block a join —
+  // the pair rule alone would let a row without a birth date bridge them.
+  const rowOf = new Map(rows.map((r) => [r.c.id, r]));
   const queuedWith = new Map<string, Set<string>>();
   const relate = (a: string, b: string) => {
     queuedWith.set(a, (queuedWith.get(a) ?? new Set()).add(b));
@@ -633,7 +660,13 @@ export function matchPeople(
       [...c].some((id) => byId.get(id)!.hasIdpSubject);
     const conflict =
       (idp(cx) && idp(cy)) ||
-      [...cx].some((u) => [...cy].some((v) => queuedWith.get(u)?.has(v)));
+      [...cx].some((u) =>
+        [...cy].some(
+          (v) =>
+            queuedWith.get(u)?.has(v) ||
+            twoPeople(rowOf.get(u)!, rowOf.get(v)!),
+        ),
+      );
     if (conflict) {
       pairs[i] = { ...p, decision: "queued", held: "group-conflict" };
       continue;
@@ -742,7 +775,7 @@ export function matchPeople(
   }
   groups.sort((x, y) => byCodeUnit(x.survivorId, y.survivorId));
   pairs.sort((x, y) => byCodeUnit(x.a, y.a) || byCodeUnit(x.b, y.b));
-  return { pairs, groups, placeholderNameRows, distinct };
+  return { pairs, groups, placeholderNameRows, placeholderPhoneRows, distinct };
 }
 
 // ── survivorship ──────────────────────────────────────────────────────────────
@@ -880,6 +913,8 @@ export interface PeopleMatchCounts {
   readonly groups: number;
   /** Rows whose full name was a placeholder. */
   readonly placeholderNameRows: number;
+  /** Rows holding a placeholder phone (no matching key; the value kept). */
+  readonly placeholderPhoneRows: number;
   /** Matched pairs with two different birth dates — no pair. */
   readonly distinct: number;
 }
@@ -905,6 +940,7 @@ export function matchCounts(
     held,
     groups: match.groups.length,
     placeholderNameRows: match.placeholderNameRows,
+    placeholderPhoneRows: match.placeholderPhoneRows,
     distinct: match.distinct,
   };
 }

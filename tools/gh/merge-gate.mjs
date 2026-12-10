@@ -51,6 +51,14 @@
  *      against the head's latest workflow-run attempts (`startup_failure` or a
  *      zero-check suite = RED) and requires the ruleset-required `ci` success
  *      from the latest attempt (`classifyHeadBoard`).
+ *   8. Public-note rule (#4679, design 2026-12-10 §5.2) — after EVERY path of
+ *      rule 5 (verdict, verified ship/show, `--mode-a-exempt`), a PR body whose
+ *      `## Public note (RU)` is not `none`/absent needs the latest Mode (a)
+ *      review to be an APPROVE pinned to the head (or carried to it by a pure
+ *      rebase, the rule-5 range-diff probe) whose last `public-note: PASS
+ *      sha256:<hex>` line equals the digest recomputed from the body now and
+ *      the named shots at the head. A malformed note, a missing or unreadable
+ *      shot, no such review/line or a digest mismatch is RED.
  *
  * Bounded FOREGROUND poll with a mandatory terminal GREEN/RED/TIMEOUT line
  * (CLAUDE.md → checkpoint rule for CI waits; retro 85170286).
@@ -60,7 +68,8 @@
  *   pnpm merge:gate <pr#>                                # alias
  *
  * Exit codes: 0 = GREEN (ok to merge); 1 = RED (failed/cancelled run, zero
- * registered runs, head moved, or missing/stale/negative Mode-a verdict);
+ * registered runs, head moved, missing/stale/negative Mode-a verdict, or a
+ * real public note without a matching `public-note: PASS` line — rule 8);
  * 2 = TIMEOUT (still pending at deadline); 3 = usage / gh-spawn error;
  * 4 = worktree guard refusal.
  *
@@ -548,11 +557,14 @@ export function latestModeAReview(reviews) {
  * The public-note rule (#4679, design 2026-12-10 §5.2). `note` is
  * `computePublicNoteDigest` over the PR body as it stands now and the shots at
  * the head. A `none` / absent note adds nothing. A real note needs the latest
- * Mode-a review to be an APPROVE pinned to the head (or to a head the verdict
- * path accepted as a pure rebase, `acceptedCommitIds`) whose last
- * `public-note: PASS sha256:<hex>` line equals the recomputed digest — on every
+ * Mode-a review to be an APPROVE pinned to the head — or to an older head that
+ * the verdict path already accepted as a pure rebase (`acceptedCommitIds`) or
+ * that `rebaseProbe(approvedSha)` (the #1865 range-diff probe,
+ * `checkRebaseEquivalence`) proves a pure rebase of — whose last
+ * `public-note: PASS sha256:<hex>` line equals the recomputed digest. On every
  * path, a verified ship/show tier and `--mode-a-exempt` included, because the
- * note goes public on release whatever the tier.
+ * note goes public on release whatever the tier; the carry over a pure rebase
+ * is the same on every path.
  *
  * @returns {{ok: boolean, required: boolean, reason?: string}}
  */
@@ -561,9 +573,12 @@ export function classifyPublicNoteGate(
   reviews,
   headSha,
   acceptedCommitIds = [],
+  rebaseProbe = () => ({ accepted: false, reason: "no rebase probe" }),
 ) {
   if (note.kind === "absent" || note.kind === "none")
     return { ok: true, required: false };
+  if (note.kind === "unreadable-shot")
+    return { ok: false, required: true, reason: note.reason };
   if (note.kind !== "note")
     return {
       ok: false,
@@ -587,12 +602,15 @@ export function classifyPublicNoteGate(
   if (
     latest.commitId !== headSha &&
     !acceptedCommitIds.includes(latest.commitId)
-  )
-    return {
-      ok: false,
-      required: true,
-      reason: `the latest Mode (a) review is pinned to ${(latest.commitId ?? "<unknown>").slice(0, 12)}, not the head ${headSha.slice(0, 12)} — ${need}`,
-    };
+  ) {
+    const equiv = rebaseProbe(latest.commitId ?? "");
+    if (!equiv.accepted)
+      return {
+        ok: false,
+        required: true,
+        reason: `the latest Mode (a) review is pinned to ${(latest.commitId ?? "<unknown>").slice(0, 12)}, not the head ${headSha.slice(0, 12)}, and is not carried by a pure rebase (${equiv.reason}) — ${need}`,
+      };
+  }
   const lines = publicNotePassDigests(latest.body);
   if (lines.length === 0)
     return {
@@ -1336,6 +1354,7 @@ async function main() {
       knownReviews ?? fetchReviews(prNumber),
       sha,
       rebaseAccepted,
+      (approvedSha) => checkRebaseEquivalence(approvedSha, sha),
     );
     if (!res.ok)
       die(

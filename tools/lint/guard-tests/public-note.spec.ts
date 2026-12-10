@@ -9,8 +9,69 @@ import {
   publicNoteDigest,
   publicNotePassDigests,
   publicNoteSection,
+  readFileAtRef,
   shotPath,
 } from "../../ci/public-note.mjs";
+
+describe("public-note readFileAtRef() (#4679)", () => {
+  type Run = Parameters<typeof readFileAtRef>[2];
+  const fake = (res: {
+    status: number | null;
+    stdout?: Buffer;
+    stderr?: string;
+    error?: Error;
+  }) => {
+    const calls: string[][] = [];
+    const run = ((_cmd: string, args: string[]) => {
+      calls.push(args);
+      return {
+        stdout: res.stdout ?? Buffer.alloc(0),
+        stderr: Buffer.from(res.stderr ?? ""),
+        status: res.status,
+        error: res.error,
+      };
+    }) as unknown as Run;
+    return { run, calls };
+  };
+
+  it("asks for the raw media type (vnd.github.raw, not raw+json) and returns the bytes unchanged", () => {
+    const png = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0,
+    ]);
+    const { run, calls } = fake({ status: 0, stdout: png });
+    const out = readFileAtRef(
+      ".github/ui-evidence/7/public-a-after.png",
+      "abc",
+      run,
+    );
+    expect(Buffer.compare(out as Buffer, png)).toBe(0);
+    expect(calls[0]).toContain("Accept: application/vnd.github.raw");
+    expect(calls[0].join(" ")).not.toContain("raw+json");
+    expect(calls[0].at(-1)).toBe(
+      "repos/{owner}/{repo}/contents/.github/ui-evidence/7/public-a-after.png?ref=abc",
+    );
+  });
+
+  it("HTTP 404 → null (the file is absent at the ref)", () => {
+    const { run } = fake({ status: 1, stderr: "gh: Not Found (HTTP 404)" });
+    expect(readFileAtRef("x.png", "abc", run)).toBeNull();
+  });
+
+  it("any other failure → throws naming it (never reported as a missing file)", () => {
+    const { run } = fake({
+      status: 1,
+      stderr: "gh: Server Error (HTTP 502)",
+    });
+    expect(() => readFileAtRef("x.png", "abc", run)).toThrow(/HTTP 502/);
+    const spawnFail = fake({
+      status: null,
+      error: new Error("spawn gh ENOENT"),
+    });
+    expect(() => readFileAtRef("x.png", "abc", spawnFail.run)).toThrow(
+      /ENOENT/,
+    );
+  });
+});
 
 /**
  * The shared public-note helper (#4679, design 2026-12-10 §5.1–§5.2): one
@@ -174,6 +235,19 @@ describe("public-note digest (#4679)", () => {
       readShot: () => null,
     });
     expect(result).toMatchObject({ kind: "missing-shot" });
+    expect(result.digest).toBeUndefined();
+  });
+
+  it("computePublicNoteDigest: a shot that cannot be read → unreadable-shot naming the failure, never missing-shot", () => {
+    const result = computePublicNoteDigest({
+      body: body(NOTE),
+      prNumber: 42,
+      readShot: () => {
+        throw new Error("gh api contents failed: HTTP 401");
+      },
+    });
+    expect(result).toMatchObject({ kind: "unreadable-shot" });
+    expect(result.reason).toContain("HTTP 401");
     expect(result.digest).toBeUndefined();
   });
 

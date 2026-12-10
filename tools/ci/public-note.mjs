@@ -146,8 +146,9 @@ export function publicNoteDigest(text, shots) {
 
 /**
  * Parse `body` and, for a real note, read each named shot through `readShot`
- * (path → Buffer, or null when it does not exist at the head) and compute the
- * digest. Kinds: absent | none | invalid | missing-shot | note.
+ * (path → Buffer, null when it does not exist at the head, throws when it cannot
+ * be read) and compute the digest. Kinds: absent | none | invalid |
+ * missing-shot | unreadable-shot | note.
  */
 export function computePublicNoteDigest({ body, prNumber, readShot }) {
   const parsed = parsePublicNote(body);
@@ -155,7 +156,15 @@ export function computePublicNoteDigest({ body, prNumber, readShot }) {
   const shots = [];
   for (const name of parsed.shots) {
     const path = shotPath(prNumber, name);
-    const bytes = readShot(path);
+    let bytes;
+    try {
+      bytes = readShot(path);
+    } catch (err) {
+      return {
+        kind: "unreadable-shot",
+        reason: `cannot read named shot ${path} at the PR head: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
     if (!bytes)
       return {
         kind: "missing-shot",
@@ -179,24 +188,33 @@ export function publicNotePassDigests(text) {
 }
 
 /**
- * Read one repository file at `ref` through the contents API (raw media type),
- * so the merge gate and the CLI need no local checkout of the PR head. Null when
- * the file is absent or unreadable — both fail the gate closed.
+ * Read one repository file at `ref` through the contents API, so the merge gate
+ * and the CLI need no local checkout of the PR head. The media type is
+ * `application/vnd.github.raw` — the exact bytes `git show <ref>:<path>` prints;
+ * `vnd.github.raw+json` makes gh try to decode a binary body and exit 1
+ * (`transform: short source buffer`) on every PNG. Null only on HTTP 404 (the
+ * file is absent at `ref`); any other failure throws an Error naming it, so an
+ * outage or an auth error is never reported as a missing shot. Both fail the
+ * gate closed. `run` is the spawn seam for tests.
  */
-export function readFileAtRef(path, ref) {
+export function readFileAtRef(path, ref, run = spawnSync) {
   const encoded = path.split("/").map(encodeURIComponent).join("/");
-  const res = spawnSync(
+  const res = run(
     "gh",
     [
       "api",
       "-H",
-      "Accept: application/vnd.github.raw+json",
+      "Accept: application/vnd.github.raw",
       `repos/{owner}/{repo}/contents/${encoded}?ref=${ref}`,
     ],
     { maxBuffer: 64 * 1024 * 1024 },
   );
-  if (res.error || res.status !== 0) return null;
-  return res.stdout;
+  if (!res.error && res.status === 0) return Buffer.from(res.stdout);
+  const stderr = (res.stderr ?? "").toString().trim();
+  if (!res.error && /\bHTTP 404\b/.test(stderr)) return null;
+  throw new Error(
+    `gh api contents ${path}@${String(ref).slice(0, 12)} failed: ${res.error?.message ?? (stderr || `exit ${res.status}`)}`,
+  );
 }
 
 function main() {

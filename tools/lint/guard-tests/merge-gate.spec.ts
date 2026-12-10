@@ -1531,6 +1531,53 @@ describe("merge-gate classifyPublicNoteGate() (#4679, design 2026-12-10 §5.2)",
     expect(classifyPublicNoteGate(n, reviews, HEAD, [OLD]).ok).toBe(true);
   });
 
+  it("ship/show/exempt paths: the line on an older head is carried only when the range-diff probe proves a pure rebase", () => {
+    const n = note(bodyWith(NOTE));
+    const reviews = [review(`public-note: PASS sha256:${n.digest}`, OLD)];
+    const probed: string[] = [];
+    const pure = (sha: string) => {
+      probed.push(sha);
+      return { accepted: true, reason: "pure rebase" };
+    };
+    expect(classifyPublicNoteGate(n, reviews, HEAD, [], pure).ok).toBe(true);
+    expect(probed).toEqual([OLD]);
+    const rework = classifyPublicNoteGate(n, reviews, HEAD, [], () => ({
+      accepted: false,
+      reason: "git range-diff shows 1/2 commit(s) differing",
+    }));
+    expect(rework.ok).toBe(false);
+    expect(rework.reason).toContain("not carried by a pure rebase");
+    expect(rework.reason).toContain("1/2 commit(s) differing");
+  });
+
+  it("a carried line still has to match the digest recomputed at the new head", () => {
+    const reviewed = note(bodyWith(NOTE));
+    const edited = note(bodyWith(NOTE.replace("на главной", "в каталоге")));
+    const res = classifyPublicNoteGate(
+      edited,
+      [review(`public-note: PASS sha256:${reviewed.digest}`, OLD)],
+      HEAD,
+      [],
+      () => ({ accepted: true, reason: "pure rebase" }),
+    );
+    expect(res.reason).toContain("digest mismatch");
+  });
+
+  it("an unreadable shot → RED naming the read failure, not «missing» or «not publishable»", () => {
+    const n = computePublicNoteDigest({
+      body: bodyWith(NOTE),
+      prNumber: 7,
+      readShot: () => {
+        throw new Error("gh api contents x failed: HTTP 502");
+      },
+    });
+    const res = classifyPublicNoteGate(n, [], HEAD);
+    expect(res.ok).toBe(false);
+    expect(res.reason).toContain("cannot read named shot");
+    expect(res.reason).toContain("HTTP 502");
+    expect(res.reason).not.toContain("not publishable");
+  });
+
   it("latest Mode (a) verdict REQUEST_CHANGES → RED even with an older PASS line", () => {
     const n = note(bodyWith(NOTE));
     const res = classifyPublicNoteGate(

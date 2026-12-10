@@ -159,6 +159,12 @@ async function organization(
   operation("owned organisation", { id: row.id, title });
   return publish(page, "organisations", row);
 }
+/** The id of an active role named in the background (030 EARS-4 link role). */
+function roleId(page: Page, title: string): string {
+  const role = state(page).roles.find((r) => r.title === title);
+  if (!role) throw new Error(`Missing active role ${title}`);
+  return role.id;
+}
 async function project(page: Page, title: string) {
   const row = await api<Row>(page, "/v1/admin/projects", "POST", {
     title,
@@ -343,6 +349,8 @@ Given(
     const link = await api<Row>(page, "/v1/admin/project-partners", "POST", {
       projectId: value.project.id,
       partnerId: value.primary.id,
+      // 030 EARS-4 — a link names the role the organisation plays in it.
+      roleId: roleId(page, "Инвестор"),
       isPrimary: true,
     });
     expect(
@@ -581,6 +589,7 @@ Given(
     await api(page, "/v1/admin/project-partners", "POST", {
       projectId: value.project!.id,
       partnerId: value.hidden!.id,
+      roleId: roleId(page, "Инвестор"),
       isPrimary: false,
     });
     await results(page, value.project!);

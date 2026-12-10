@@ -347,7 +347,132 @@ describe.skipIf(!process.env.DATABASE_URL)(
         { run: `${TAG}-run-5` },
       );
       expect(again.report.merges.written).toBe(0);
-      expect(again.report.merges.refused["merged-retired"]).toBe(1);
+      expect(again.report.merges.unchanged).toBe(1);
+      expect(again.report.merges.refused["merged-retired"]).toBe(0);
+    });
+
+    it("#4604 people: a merged row that a person column with no foreign key references (a points account, a points fact) refuses has-dependents; a non-person subject does not", async () => {
+      const a = await person();
+      const b = await person();
+      const c = await person();
+      const actor = { run: `${TAG}-run-6` };
+      const pair = (mergedId: string) =>
+        merge.merge({
+          survivorId: a.id,
+          mergedId,
+          rule: "same-old-id",
+          confidence: 1,
+          actor,
+        });
+
+      const { rows: acct } = await pool.query<{ id: string }>(
+        `INSERT INTO points_accounts (subject_kind, subject_id, unit)
+         VALUES ('person', $1, 'attention_points') RETURNING id`,
+        [b.id],
+      );
+      const before = await state([a.id, b.id]);
+      const byAccount = await pair(b.id).then(
+        () => null,
+        (e: unknown) => e as PersonMergeRefusal,
+      );
+      expect(byAccount?.reason).toBe("has-dependents");
+      expect(byAccount?.message).toContain("points_accounts.subject_id");
+      expect(await state([a.id, b.id])).toEqual(before);
+      // A subject of another kind holding the same uuid is no person reference.
+      await pool.query(
+        `UPDATE points_accounts SET subject_kind = 'organisation' WHERE id = $1`,
+        [acct[0]!.id],
+      );
+      await pair(b.id);
+      await pool.query(`DELETE FROM points_accounts WHERE id = $1`, [
+        acct[0]!.id,
+      ]);
+
+      // points_facts is append-only: the synthetic fact stays (no FK).
+      await pool.query(
+        `INSERT INTO points_facts (event_id, type, person_id, occurred_at, outcome)
+         VALUES ($1, 'synthetic', $2, now(), 'no-effect')`,
+        [`${TAG}-fact-${c.id}`, c.id],
+      );
+      const byFact = await pair(c.id).then(
+        () => null,
+        (e: unknown) => e as PersonMergeRefusal,
+      );
+      expect(byFact?.reason).toBe("has-dependents");
+      expect(byFact?.message).toContain("points_facts.person_id");
+      expect(await logRows([c.id])).toEqual([]);
+    });
+
+    it("#4604 people: an undone auto merge is not redone on the next run — no new merge_log row, the row stays active, the pair is reported queued (undone-merge)", async () => {
+      const a = await person();
+      const b = await person();
+      const cand = (id: string): PersonCandidate => ({
+        id,
+        oldIds: [`${TAG}-old-${a.id}`],
+        emails: [],
+        phones: [],
+        name: null,
+        birthDate: null,
+        settlementId: null,
+        specialtyIds: [],
+        source: "bubble",
+        modifiedAt: null,
+        hasIdpSubject: false,
+        verifiedEmails: [],
+        verifiedPhones: [],
+        confirmed: [],
+      });
+      const input = [cand(a.id), cand(b.id)];
+      const [survivorId, mergedId] = [a.id, b.id].sort() as [string, string];
+
+      const first = await merge.applyAutoMerges(input, { run: `${TAG}-run-7` });
+      expect(first.report.merges.written).toBe(1);
+      const [log] = await logRows([mergedId]);
+      await merge.undo(log.id, { userId: survivorId });
+      const undone = await logRows([a.id, b.id]);
+
+      const again = await merge.applyAutoMerges(input, { run: `${TAG}-run-8` });
+      expect(again.report.merges.written).toBe(0);
+      expect(again.report.groups).toBe(0);
+      expect(again.report.held["undone-merge"]).toBe(1);
+      expect(again.queued).toEqual([
+        {
+          a: survivorId,
+          b: mergedId,
+          rule: "same-old-id",
+          confidence: 1,
+          decision: "queued",
+          held: "undone-merge",
+        },
+      ]);
+      expect(await logRows([a.id, b.id])).toEqual(undone);
+      const { rows } = await pool.query(
+        `SELECT record_status FROM users WHERE id = $1`,
+        [mergedId],
+      );
+      expect(rows[0].record_status).toBe("active");
+    });
+
+    it("#4604 people: the resolver after undoing a link of a chain — undo B→C resolves A to B; then undo A→B resolves A to A", async () => {
+      const a = await person();
+      const b = await person();
+      const c = await person();
+      const step = (survivorId: string, mergedId: string) =>
+        merge.merge({
+          survivorId,
+          mergedId,
+          rule: "same-email",
+          confidence: 1,
+          actor: { run: `${TAG}-run-9` },
+        });
+      const ab = await step(b.id, a.id);
+      const bc = await step(c.id, b.id);
+      expect(await merge.resolvePerson(a.key)).toBe(c.id);
+      await merge.undo(bc, { run: `${TAG}-run-9` });
+      expect(await merge.resolvePerson(a.key)).toBe(b.id);
+      expect(await merge.resolvePerson(b.key)).toBe(b.id);
+      await merge.undo(ab, { run: `${TAG}-run-9` });
+      expect(await merge.resolvePerson(a.key)).toBe(a.id);
     });
   },
 );

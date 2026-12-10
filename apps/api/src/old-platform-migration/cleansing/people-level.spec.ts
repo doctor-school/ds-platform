@@ -518,6 +518,197 @@ describe("#4604 people: groups and the survivor", () => {
   });
 });
 
+describe("#4604 people: a live account takes in only rows with their own verified pair to it", () => {
+  const FULL = { ...NAME, patronymic: "Тестович" };
+  const live = cand("p1", {
+    emails: ["e1@example.test"],
+    hasIdpSubject: true,
+    verifiedEmails: ["e1@example.test"],
+  });
+  // p1 = L (live, verified e1, no name); p2 = X (e1 + name + birth date);
+  // p3 = Y (e2 + the same name + birth date) — L and Y never match.
+  const x = cand("p2", {
+    emails: ["e1@example.test"],
+    name: FULL,
+    birthDate: "1980-01-02",
+  });
+  const y = cand("p3", {
+    emails: ["e2@example.test"],
+    name: FULL,
+    birthDate: "1980-01-02",
+  });
+
+  it("#4604 people: L–X verified, X–Y by name + birth date → only X joins L; L–Y is queued (indirect-to-live-account) and X–Y is not merged", () => {
+    const m = matchPeople([live, x, y]);
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [{ mergedId: "p2", rule: "same-email", confidence: 1 }],
+      },
+    ]);
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({ decision: "auto" });
+    expect(pairOf(m.pairs, "p1", "p3")).toEqual({
+      a: "p1",
+      b: "p3",
+      rule: "full-name-birth-date",
+      confidence: 0.95,
+      decision: "queued",
+      held: "indirect-to-live-account",
+    });
+    expect(pairOf(m.pairs, "p2", "p3")).toMatchObject({
+      rule: "full-name-birth-date",
+      decision: "queued",
+      held: "indirect-to-live-account",
+    });
+  });
+
+  it("#4604 people: the rows held back from a live account form their own group when they still have auto pairs among themselves", () => {
+    const z = cand("p4", { emails: ["e2@example.test"], source: "directual" });
+    const m = matchPeople([live, x, y, z]);
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [{ mergedId: "p2", rule: "same-email", confidence: 1 }],
+      },
+      {
+        survivorId: "p3",
+        merges: [{ mergedId: "p4", rule: "same-email", confidence: 1 }],
+      },
+    ]);
+    // Z's relation to L carries the weakest link of its best path (X–Y).
+    expect(pairOf(m.pairs, "p1", "p4")).toMatchObject({
+      rule: "full-name-birth-date",
+      confidence: 0.95,
+      decision: "queued",
+      held: "indirect-to-live-account",
+    });
+    expect(pairOf(m.pairs, "p3", "p4")).toMatchObject({ decision: "auto" });
+  });
+
+  it("#4604 people: a chain where every row has its own verified pair with the live account merges whole, each row on its direct pair", () => {
+    const PHONE = "+79000004604";
+    const m = matchPeople([
+      cand("p1", {
+        emails: ["e1@example.test"],
+        phones: [PHONE],
+        name: FULL,
+        hasIdpSubject: true,
+        verifiedEmails: ["e1@example.test"],
+        verifiedPhones: [PHONE],
+      }),
+      cand("p2", {
+        emails: ["e1@example.test"],
+        name: FULL,
+        birthDate: "1980-01-02",
+      }),
+      cand("p3", { phones: [PHONE], name: FULL, birthDate: "1980-01-02" }),
+    ]);
+    expect(m.groups).toEqual([
+      {
+        survivorId: "p1",
+        merges: [
+          { mergedId: "p2", rule: "same-email", confidence: 1 },
+          { mergedId: "p3", rule: "phone-surname", confidence: 0.95 },
+        ],
+      },
+    ]);
+    expect(m.pairs.every((p) => p.held !== "indirect-to-live-account")).toBe(
+      true,
+    );
+  });
+
+  it("#4604 people: the split is identical for any order of the input", () => {
+    const input = [
+      live,
+      x,
+      y,
+      cand("p4", { emails: ["e2@example.test"], source: "directual" }),
+      cand("p5", { oldIds: ["k:5"] }),
+      cand("p6", { oldIds: ["k:5"] }),
+    ];
+    const expected = matchPeople(input);
+    let seed = 4490;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 20; i++)
+      expect(matchPeople([...input].sort(() => rnd() - 0.5))).toEqual(expected);
+    expect(expected.groups).toHaveLength(3);
+  });
+});
+
+describe("#4604 people: an undone merge is never auto-merged again", () => {
+  it("#4604 people: a pair with an undone merge (either direction) is queued (undone-merge), keeping its own rule", () => {
+    const input = [
+      cand("p1", { oldIds: ["k:1"] }),
+      cand("p2", { oldIds: ["k:1"] }),
+    ];
+    for (const [survivorId, mergedId] of [
+      ["p1", "p2"],
+      ["p2", "p1"],
+    ] as const) {
+      const m = matchPeople(input, {
+        undoneMerges: [
+          { survivorId, mergedId, rule: "same-old-id", confidence: 1 },
+        ],
+      });
+      expect(m.pairs).toEqual([
+        {
+          a: "p1",
+          b: "p2",
+          rule: "same-old-id",
+          confidence: 1,
+          decision: "queued",
+          held: "undone-merge",
+        },
+      ]);
+      expect(m.groups).toEqual([]);
+    }
+  });
+
+  it("#4604 people: an undone merge of two rows that are no pair this run is still queued and blocks their transitive join", () => {
+    // p1–p3 and p2–p3 are exact e-mails; p1–p2 match on nothing, but a
+    // reviewer undid their merge.
+    const m = matchPeople(
+      [
+        cand("p1", { emails: ["a@example.test"] }),
+        cand("p2", { emails: ["b@example.test"] }),
+        cand("p3", { emails: ["a@example.test", "b@example.test"] }),
+      ],
+      {
+        undoneMerges: [
+          {
+            survivorId: "p1",
+            mergedId: "p2",
+            rule: "same-email",
+            confidence: 1,
+          },
+        ],
+      },
+    );
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      decision: "queued",
+      held: "undone-merge",
+    });
+    expect(m.groups).toHaveLength(1);
+    expect(pairOf(m.pairs, "p2", "p3")).toMatchObject({
+      held: "group-conflict",
+    });
+  });
+
+  it("#4604 people: undone merges of rows outside the candidates are ignored", () => {
+    const m = matchPeople([cand("p1", { oldIds: ["k:1"] })], {
+      undoneMerges: [
+        {
+          survivorId: "p1",
+          mergedId: "zz",
+          rule: "same-old-id",
+          confidence: 1,
+        },
+      ],
+    });
+    expect(m.pairs).toEqual([]);
+  });
+});
+
 describe("#4604 people: survivorship", () => {
   const at = (d: string) => new Date(`${d}T00:00:00Z`);
   const v = (

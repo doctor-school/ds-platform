@@ -51,16 +51,24 @@ export interface PersonCandidate {
   readonly source: MigrationSourceSystem;
   /** The source record's last change; null when the source carries none. */
   readonly modifiedAt: Date | null;
-  /** The row has an IdP identity (a real account). */
+  /**
+   * The row is a live account (a real IdP identity). Required, no default: an
+   * auto merge never retires a live account only because the caller says
+   * which rows are live — `users.zitadel_sub` is set on every row, so the flag
+   * cannot be read from the column. How the people transform derives it is
+   * #4490 (comment 7577468112): source records are clustered before any
+   * account exists, and every live account is passed with `true`.
+   */
   readonly hasIdpSubject: boolean;
   /**
    * The e-mails verified at the IdP on this row: `users.email` when
-   * `users.email_verified`; empty otherwise.
+   * `users.email_verified`; empty otherwise. Only IdP-verified contacts, never
+   * a source's own «confirmed» flag (#4490, comment 7577468112).
    */
   readonly verifiedEmails: readonly string[];
   /**
    * The phones verified at the IdP on this row: `users.phone` when
-   * `users.phone_verified`; empty otherwise.
+   * `users.phone_verified`; empty otherwise. Only IdP-verified contacts (#4490).
    */
   readonly verifiedPhones: readonly string[];
   /** Fields whose value on this row is confirmed. */
@@ -85,8 +93,21 @@ export const HOLD_REASONS = [
   "two-idp-subjects",
   "group-conflict",
   "unverified-identifier",
+  "indirect-to-live-account",
+  "undone-merge",
 ] as const;
 export type HoldReason = (typeof HOLD_REASONS)[number];
+
+/**
+ * A person merge that was undone (`merge_log.undone_at` set): the pair, in
+ * either direction, is never auto-merged again — it is queued `undone-merge`.
+ */
+export interface UndoneMerge {
+  readonly survivorId: string;
+  readonly mergedId: string;
+  readonly rule: PeopleRule;
+  readonly confidence: number;
+}
 
 /** One matched pair of rows, `a < b` by code unit. */
 export interface PersonPair {
@@ -395,23 +416,66 @@ function survivorOrder(x: PersonCandidate, y: PersonCandidate): number {
 
 // ── matching ──────────────────────────────────────────────────────────────────
 
+/** Pair strength: confidence, then the rule order, then the ids. */
+const strength = (p: PersonPair, q: PersonPair) =>
+  q.confidence - p.confidence ||
+  RULE_ORDER.get(p.rule)! - RULE_ORDER.get(q.rule)! ||
+  byCodeUnit(p.a, q.a) ||
+  byCodeUnit(p.b, q.b);
+
+const touches = (p: PersonPair, id: string) => p.a === id || p.b === id;
+
+/** The connected components of `ids` over `links` (both ends in `ids`), each sorted by id. */
+function componentsOf(
+  ids: ReadonlySet<string>,
+  links: readonly PersonPair[],
+): string[][] {
+  const seen = new Set<string>();
+  const out: string[][] = [];
+  for (const start of [...ids].sort(byCodeUnit)) {
+    if (seen.has(start)) continue;
+    const comp = [start];
+    seen.add(start);
+    for (let i = 0; i < comp.length; i++)
+      for (const p of links) {
+        if (!touches(p, comp[i]!)) continue;
+        const other = p.a === comp[i] ? p.b : p.a;
+        if (!ids.has(other) || seen.has(other)) continue;
+        seen.add(other);
+        comp.push(other);
+      }
+    out.push(comp.sort(byCodeUnit));
+  }
+  return out;
+}
+
+export interface MatchOptions {
+  /** The undone person merges among the candidates (`merge_log`): queued `undone-merge`. */
+  readonly undoneMerges?: readonly UndoneMerge[];
+}
+
 /**
  * The people matcher. Pairs: the best firing rule per pair (exact keys,
  * probable rules at or above their thresholds, the bare full name), with the
- * never-auto rules applied. Groups: the `auto` pairs, strongest first
- * (confidence, rule order, ids), joined by a constrained union — a pair whose
- * join would put two rows with a queued relation (or two rows with an IdP
- * subject) into one group is demoted to `queued` / `group-conflict`. A pair
- * into a row with an IdP subject is `auto` only on a contact verified on that
- * row (`unverified-identifier` otherwise).
+ * never-auto rules applied; a pair with an undone merge is queued
+ * (`undone-merge`). Groups: the `auto` pairs, strongest first (confidence,
+ * rule order, ids), joined by a constrained union — a pair whose join would
+ * put two rows with a queued relation (or two rows with an IdP subject) into
+ * one group is demoted to `queued` / `group-conflict`. A pair into a row with
+ * an IdP subject is `auto` only on a contact verified on that row
+ * (`unverified-identifier` otherwise), and a live account's group keeps only
+ * the rows with their own auto pair to it: the others are queued against it
+ * (`indirect-to-live-account`) and group among themselves.
  */
 export function matchPeople(
   candidates: readonly PersonCandidate[],
+  options: MatchOptions = {},
 ): PeopleMatch {
   const rows = [...candidates]
     .sort((x, y) => byCodeUnit(x.id, y.id))
     .map(toRow);
   const sharedPhones = sharedPhoneSet(rows);
+  const byId = new Map(rows.map((r) => [r.c.id, r.c]));
 
   const pairs: PersonPair[] = [];
   for (const [x, y] of blockedPairs(rows)) {
@@ -430,8 +494,35 @@ export function matchPeople(
     );
   }
 
+  // An undone merge is never redone: its pair is queued, a pair of its own
+  // when the two rows are no pair this run (the strongest undone row names it).
+  const pairAt = (a: string, b: string) =>
+    pairs.findIndex((p) => p.a === a && p.b === b);
+  const undone = (options.undoneMerges ?? [])
+    .filter(
+      (u) =>
+        u.survivorId !== u.mergedId &&
+        byId.has(u.survivorId) &&
+        byId.has(u.mergedId),
+    )
+    .map((u) => {
+      const [a, b] = [u.survivorId, u.mergedId].sort(byCodeUnit) as [
+        string,
+        string,
+      ];
+      return { a, b, rule: u.rule, confidence: u.confidence };
+    })
+    .sort((p, q) =>
+      strength({ ...p, decision: "auto" }, { ...q, decision: "auto" }),
+    );
+  for (const u of undone) {
+    const k = pairAt(u.a, u.b);
+    if (k === -1)
+      pairs.push({ ...u, decision: "queued", held: "undone-merge" });
+    else pairs[k] = { ...pairs[k]!, decision: "queued", held: "undone-merge" };
+  }
+
   // Constrained union of the auto pairs.
-  const byId = new Map(rows.map((r) => [r.c.id, r.c]));
   const queuedWith = new Map<string, Set<string>>();
   for (const p of pairs)
     if (p.decision === "queued") {
@@ -443,13 +534,8 @@ export function matchPeople(
   const order = pairs
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.decision === "auto")
-    .sort(
-      ({ p }, { p: q }) =>
-        q.confidence - p.confidence ||
-        RULE_ORDER.get(p.rule)! - RULE_ORDER.get(q.rule)! ||
-        byCodeUnit(p.a, q.a) ||
-        byCodeUnit(p.b, q.b),
-    );
+    .sort(({ p }, { p: q }) => strength(p, q));
+  /** The accepted auto pairs, in union order (strongest first). */
   const accepted: PersonPair[] = [];
   for (const { p, i } of order) {
     const cx = members(p.a);
@@ -473,30 +559,103 @@ export function matchPeople(
   }
 
   const groups: PersonGroup[] = [];
-  const done = new Set<Set<string>>();
-  for (const c of component.values()) {
-    if (done.has(c)) continue;
-    done.add(c);
-    const ordered = [...c].map((id) => byId.get(id)!).sort(survivorOrder);
-    const survivorId = ordered[0]!.id;
+  /**
+   * One group; each merged row carries its strongest accepted pair inside the
+   * group — with a live survivor, its direct pair with the survivor.
+   */
+  const toGroup = (ids: readonly string[]) => {
+    const inside = new Set(ids);
+    const ordered = ids.map((id) => byId.get(id)!).sort(survivorOrder);
+    const survivor = ordered[0]!;
     const merges = ordered
       .slice(1)
       .map((m) => {
         const via = accepted
-          .filter((p) => p.a === m.id || p.b === m.id)
-          .sort(
-            (p, q) =>
-              q.confidence - p.confidence ||
-              RULE_ORDER.get(p.rule)! - RULE_ORDER.get(q.rule)! ||
-              byCodeUnit(p.a, q.a) ||
-              byCodeUnit(p.b, q.b),
-          )[0]!;
+          .filter(
+            (p) =>
+              touches(p, m.id) &&
+              inside.has(p.a) &&
+              inside.has(p.b) &&
+              (!survivor.hasIdpSubject || touches(p, survivor.id)),
+          )
+          .sort(strength)[0]!;
         return { mergedId: m.id, rule: via.rule, confidence: via.confidence };
       })
       .sort((x, y) => byCodeUnit(x.mergedId, y.mergedId));
-    groups.push({ survivorId, merges });
+    groups.push({ survivorId: survivor.id, merges });
+  };
+
+  const done = new Set<Set<string>>();
+  const components = [...component.values()]
+    .filter((c) => !done.has(c) && done.add(c))
+    .map((c) => [...c].sort(byCodeUnit))
+    .sort((x, y) => byCodeUnit(x[0]!, y[0]!));
+  for (const c of components) {
+    const survivor = c.map((id) => byId.get(id)!).sort(survivorOrder)[0]!;
+    const live = survivor.id;
+    const direct = new Set(
+      accepted
+        .filter((p) => touches(p, live))
+        .map((p) => (p.a === live ? p.b : p.a)),
+    );
+    const held = new Set(c.filter((id) => id !== live && !direct.has(id)));
+    if (!survivor.hasIdpSubject || held.size === 0) {
+      toGroup(c);
+      continue;
+    }
+    // A live account takes in only the rows with their own auto pair to it.
+    if (direct.size > 0) toGroup([live, ...[...direct].sort(byCodeUnit)]);
+    // Each held row's relation to it: the weakest link of the row's best path
+    // to the live row — the pair whose join first connected them in the
+    // union order (strongest first).
+    const link = new Map<string, PersonPair>();
+    const sets = new Map<string, Set<string>>();
+    const setOf = (id: string) => sets.get(id) ?? new Set([id]);
+    const inComponent = new Set(c);
+    for (const p of accepted) {
+      if (!inComponent.has(p.a)) continue;
+      const sx = setOf(p.a);
+      const sy = setOf(p.b);
+      if (sx.has(p.b)) continue;
+      const other = sx.has(live) ? sy : sy.has(live) ? sx : null;
+      if (other !== null)
+        for (const id of other) if (!link.has(id)) link.set(id, p);
+      const joined = new Set([...sx, ...sy]);
+      for (const id of joined) sets.set(id, joined);
+    }
+    for (const id of [...held].sort(byCodeUnit)) {
+      const via = link.get(id)!;
+      const [a, b] = [live, id].sort(byCodeUnit) as [string, string];
+      pairs.push({
+        a,
+        b,
+        rule: via.rule,
+        confidence: via.confidence,
+        decision: "queued",
+        held: "indirect-to-live-account",
+      });
+    }
+    // An auto pair across the live group and a held row is not merged.
+    const kept = new Set([live, ...direct]);
+    pairs.forEach((p, i) => {
+      if (
+        p.decision === "auto" &&
+        ((kept.has(p.a) && held.has(p.b)) || (kept.has(p.b) && held.has(p.a)))
+      )
+        pairs[i] = {
+          ...p,
+          decision: "queued",
+          held: "indirect-to-live-account",
+        };
+    });
+    for (const sub of componentsOf(
+      held,
+      accepted.filter((p) => held.has(p.a) && held.has(p.b)),
+    ))
+      if (sub.length > 1) toGroup(sub);
   }
   groups.sort((x, y) => byCodeUnit(x.survivorId, y.survivorId));
+  pairs.sort((x, y) => byCodeUnit(x.a, y.a) || byCodeUnit(x.b, y.b));
   return { pairs, groups };
 }
 

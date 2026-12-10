@@ -10,6 +10,7 @@ import {
   type PeopleRule,
   type PersonCandidate,
   type PersonPair,
+  type UndoneMerge,
 } from "./people-level.js";
 
 /**
@@ -66,6 +67,8 @@ export interface PeopleLevelReport extends PeopleMatchCounts {
   readonly merges: {
     /** `merge_log` rows this run wrote. */
     readonly written: number;
+    /** Auto merges already active (the same survivor and merged row): not written again. */
+    readonly unchanged: number;
     /** Merges this run refused, per reason. */
     readonly refused: Readonly<Record<MergeRefusalReason, number>>;
     /** Person merges undone so far (`merge_log.undone_at` set). */
@@ -75,9 +78,49 @@ export interface PeopleLevelReport extends PeopleMatchCounts {
 
 type Client = pg.PoolClient;
 
+/** A column holding person ids: `from` is a SQL relation name (regclass text or quoted). */
+interface PersonReference {
+  readonly from: string;
+  readonly column: string;
+  readonly where: string | null;
+}
+
 const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
 const actorColumns = (a: MergeActor): [string | null, string | null] =>
   "userId" in a ? [a.userId, null] : [null, a.run];
+
+/** A column that holds a person's `users.id` with no foreign key. */
+export interface PersonReferenceWithoutFk {
+  readonly table: string;
+  readonly column: string;
+  /** The rows of the column that are person references, when not all are. */
+  readonly where?: string;
+}
+
+/**
+ * The person references the foreign-key introspection cannot see, checked by
+ * a merge like every foreign key to `users.id`. `people-merge.spec.ts` scans
+ * the Drizzle schema and fails on a uuid `*person_id` / `*user_id` /
+ * `subject_id` column with no foreign key that is in neither this list nor
+ * `NOT_PERSON_REFERENCES`.
+ */
+export const PERSON_REFERENCES_WITHOUT_FK: readonly PersonReferenceWithoutFk[] =
+  [
+    // Polymorphic subject (person = `users.id`), so no FK (points-ledger.ts).
+    {
+      table: "points_accounts",
+      column: "subject_id",
+      where: "subject_kind = 'person'",
+    },
+    { table: "points_facts", column: "person_id" },
+  ];
+
+/** uuid columns the scan matches by name that hold no person reference, with the reason. */
+export const NOT_PERSON_REFERENCES: readonly {
+  readonly table: string;
+  readonly column: string;
+  readonly reason: string;
+}[] = [];
 
 /** Every column that references `users.id` through a foreign key, as `table.column`. */
 const USER_REFERENCES = `
@@ -107,6 +150,14 @@ export class PeopleMerge {
    * Returns the `merge_log` id.
    */
   async merge(input: PersonMergeInput): Promise<string> {
+    return this.mergeWith(input, null);
+  }
+
+  /** `merge` with the person references already read (one read per run). */
+  private async mergeWith(
+    input: PersonMergeInput,
+    references: readonly PersonReference[] | null,
+  ): Promise<string> {
     if (input.survivorId === input.mergedId)
       throw new PersonMergeRefusal("same-row");
     return this.tx(async (client) => {
@@ -125,7 +176,11 @@ export class PeopleMerge {
         throw new PersonMergeRefusal("merged-retired");
       if (status.get(input.survivorId) !== "active")
         throw new PersonMergeRefusal("survivor-retired");
-      const dependents = await this.dependents(client, input.mergedId);
+      const dependents = await this.dependents(
+        client,
+        input.mergedId,
+        references ?? (await this.references(client)),
+      );
       if (dependents.length > 0)
         throw new PersonMergeRefusal("has-dependents", dependents.join(", "));
 
@@ -215,8 +270,11 @@ export class PeopleMerge {
 
   /**
    * Match the candidates and merge every auto group into its survivor (one
-   * transaction per merge; a refused merge is counted and skipped). Returns
-   * the people report and the queued pairs — returned, not persisted.
+   * transaction per merge; a refused merge is counted and skipped). A pair
+   * with an undone person merge (either direction) is never merged again — it
+   * is queued `undone-merge`; a merge that is already active is counted
+   * `unchanged`, not written again. Returns the people report and the queued
+   * pairs — returned, not persisted.
    */
   async applyAutoMerges(
     candidates: readonly PersonCandidate[],
@@ -225,21 +283,57 @@ export class PeopleMerge {
     readonly report: PeopleLevelReport;
     readonly queued: readonly PersonPair[];
   }> {
-    const match = matchPeople(candidates);
+    const { rows: logged } = await this.pool.query<{
+      survivor_id: string;
+      merged_id: string;
+      rule: PeopleRule;
+      confidence: number;
+      undone: boolean;
+    }>(
+      `SELECT survivor_id, merged_id, rule, confidence::float8 AS confidence,
+              undone_at IS NOT NULL AS undone
+         FROM merge_log
+        WHERE entity = 'person'
+          AND survivor_id = ANY($1::uuid[]) AND merged_id = ANY($1::uuid[])`,
+      [candidates.map((c) => c.id)],
+    );
+    const undoneMerges: UndoneMerge[] = logged
+      .filter((r) => r.undone)
+      .map((r) => ({
+        survivorId: r.survivor_id,
+        mergedId: r.merged_id,
+        rule: r.rule,
+        confidence: r.confidence,
+      }));
+    const active = new Set(
+      logged
+        .filter((r) => !r.undone)
+        .map((r) => `${r.survivor_id}\u0000${r.merged_id}`),
+    );
+    const match = matchPeople(candidates, { undoneMerges });
     const refused = Object.fromEntries(
       MERGE_REFUSAL_REASONS.map((r) => [r, 0]),
     ) as Record<MergeRefusalReason, number>;
     let written = 0;
+    let unchanged = 0;
+    const references = await this.references(this.pool);
     for (const group of match.groups)
       for (const m of group.merges) {
+        if (active.has(`${group.survivorId}\u0000${m.mergedId}`)) {
+          unchanged++;
+          continue;
+        }
         try {
-          await this.merge({
-            survivorId: group.survivorId,
-            mergedId: m.mergedId,
-            rule: m.rule,
-            confidence: m.confidence,
-            actor: { run: options.run },
-          });
+          await this.mergeWith(
+            {
+              survivorId: group.survivorId,
+              mergedId: m.mergedId,
+              rule: m.rule,
+              confidence: m.confidence,
+              actor: { run: options.run },
+            },
+            references,
+          );
           written++;
         } catch (err) {
           if (!(err instanceof PersonMergeRefusal)) throw err;
@@ -253,26 +347,42 @@ export class PeopleMerge {
     return {
       report: {
         ...matchCounts(candidates.length, match),
-        merges: { written, refused, undone: rows[0]!.n },
+        merges: { written, unchanged, refused, undone: rows[0]!.n },
       },
       queued: match.pairs.filter((p) => p.decision === "queued"),
     };
   }
 
-  /** `table.column` of every row that references the user. */
-  private async dependents(client: Client, userId: string): Promise<string[]> {
-    const { rows: refs } = await client.query<{ tbl: string; col: string }>(
+  /** Every person reference: the foreign keys to `users.id`, then the hand list. */
+  private async references(db: Client | pg.Pool): Promise<PersonReference[]> {
+    const { rows } = await db.query<{ tbl: string; col: string }>(
       USER_REFERENCES,
     );
+    return [
+      ...rows.map((r) => ({ from: r.tbl, column: r.col, where: null })),
+      ...PERSON_REFERENCES_WITHOUT_FK.map((r) => ({
+        from: ident(r.table),
+        column: r.column,
+        where: r.where ?? null,
+      })),
+    ];
+  }
+
+  /** `table.column` of every row that references the user. */
+  private async dependents(
+    client: Client,
+    userId: string,
+    refs: readonly PersonReference[],
+  ): Promise<string[]> {
     if (refs.length === 0) return [];
     const { rows } = await client.query<{ ref: string }>(
       refs
         .map(
           (r, i) =>
-            `SELECT $${i + 2}::text AS ref WHERE EXISTS (SELECT 1 FROM ${r.tbl} WHERE ${ident(r.col)} = $1)`,
+            `SELECT $${i + 2}::text AS ref WHERE EXISTS (SELECT 1 FROM ${r.from} WHERE ${ident(r.column)} = $1${r.where === null ? "" : ` AND (${r.where})`})`,
         )
         .join(" UNION ALL "),
-      [userId, ...refs.map((r) => `${r.tbl}.${r.col}`)],
+      [userId, ...refs.map((r) => `${r.from.replace(/"/g, "")}.${r.column}`)],
     );
     return rows.map((r) => r.ref);
   }

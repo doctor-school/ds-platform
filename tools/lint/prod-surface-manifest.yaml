@@ -392,6 +392,13 @@ routes:
     route: /projects/[id]
     file: apps/admin/app/projects/[id]/page.tsx
     status: product-ready
+  # 030 EARS-5 (#3504): «Порядок показа» — the operator's catalogue order of the
+  # non-retired projects, reached from the project list. Driven live in
+  # `apps/admin/e2e/taxonomy-project-order.spec.ts`.
+  - app: admin
+    route: /projects/order
+    file: apps/admin/app/projects/order/page.tsx
+    status: product-ready
   # 012 EARS-2 (#1284): the expert authoring vertical on the same shared list shell
   # and the same tabbed detail. Real product deliverables, driven live in
   # `apps/admin/e2e/taxonomy-experts.spec.ts` and axe-scanned in

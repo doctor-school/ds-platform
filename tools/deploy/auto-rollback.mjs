@@ -1,0 +1,422 @@
+#!/usr/bin/env node
+/**
+ * tools/deploy/auto-rollback.mjs — the release workflow's automatic rollback (#4650;
+ * release-cycle spec §10.12 «Guardrails required before switch-on» item 2, skill
+ * `run-prod-deploy` §4). Under continuous deployment a release may run with no
+ * session present, so `deploy-prod.yml` decides the rollback itself:
+ *
+ *   node tools/deploy/auto-rollback.mjs bake --sha <sha>
+ *     After a successful release: polls /v1/health for BAKE_MINUTES. Red = RED_STREAK
+ *     failed probes in a row (one blip is not a broken release). Writes
+ *     `verdict=green|red` and `detail=<the last failed probe>` to $GITHUB_OUTPUT.
+ *
+ *   node tools/deploy/auto-rollback.mjs decide --sha <sha> --terminal <t>
+ *       --previous-sha <p> --failed-phase <ph> --failed-reason <r>
+ *       --bake-result <job result> --bake-verdict <v> --bake-detail <d>
+ *     Writes `action=rollback|notify|none`, `target=<previous sha>` and `text=<one
+ *     line>` — the rollback's `reason` input, or why no rollback runs.
+ *
+ *   node tools/deploy/auto-rollback.mjs notice --sha <sha> --action <a>
+ *       --target <t> --text <x> --dispatch <step outcome>
+ *     The Mattermost notice to the owner (no webhook configured = skipped, green).
+ *
+ * The rollback itself is the unchanged `deploy-prod.yml mode=rollback` run, dispatched
+ * by the workflow: its own pre-flight, box checks, record and «откат прода» notice.
+ * A rollback run never dispatches anything, so a failed automatic rollback only
+ * notifies (no loop).
+ */
+import { spawnSync } from "node:child_process";
+import { appendFileSync, realpathSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+import { PROD_HEALTH_URL } from "./lib/remote.mjs";
+import { postToMattermost } from "./release-notes.mjs";
+
+/** The bake window after a successful release, and its probe cadence. */
+export const BAKE_MINUTES = 10;
+export const BAKE_INTERVAL_S = 30;
+/** Failed probes in a row that make the window red (~1.5 min of a down API). */
+export const RED_STREAK = 3;
+const PROBE_TIMEOUT_MS = 10_000;
+
+/**
+ * The release phases (tools/deploy/prod.mjs DEPLOY_PLAN) whose failure leaves the
+ * failed release's containers serving or unverified: `migrate` holds the swap
+ * (`migrate → up -d`), the later ones run on the swapped containers before the
+ * smoke turns green. Earlier phases fail with the previous release still serving
+ * (prod untouched, nothing to roll back); `finish` fails after a green smoke.
+ */
+export const ROLLBACK_PHASES = Object.freeze([
+  "migrate",
+  "runtime-configs",
+  "verify-running-sha",
+  "prune",
+  "smoke",
+]);
+export const PRE_SWAP_PHASES = Object.freeze([
+  "preflight",
+  "test-token",
+  "service-set",
+  "runtime-env",
+  "postgres-verify",
+  "previous-sha",
+  "runtime-config-backup",
+  "ship",
+  "install",
+  "data-prod-env",
+  "rehearse",
+  "data-prod-up",
+  "backup",
+  "pull",
+  "boot-verify",
+  "runtime-config-validate",
+  "idp",
+]);
+export const POST_SMOKE_PHASES = Object.freeze([
+  "finish",
+  "release-cut",
+  "deployment-record",
+]);
+
+/** The migrations a release applies (drizzle's journal dir of the api). */
+export const MIGRATION_FILE = /^apps\/api\/drizzle\/[^/]+\.sql$/;
+
+const FULL_SHA = /^[0-9a-f]{40}$/;
+const TEXT_MAX = 200;
+
+/** One line, no control characters, bounded: it rides a workflow input and a notice. */
+export function oneLine(text, max = TEXT_MAX) {
+  const s = String(text ?? "")
+    // eslint-disable-next-line no-control-regex -- the control characters are what is folded
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+/**
+ * One /v1/health probe: green only on 200, `status: "ok"` and the released SHA as
+ * `version` (the smoke's own `--expect-sha` rule, smoke-prod.mjs).
+ */
+export async function probeHealth({
+  sha,
+  fetchImpl = fetch,
+  url = PROD_HEALTH_URL,
+}) {
+  let res;
+  try {
+    res = await fetchImpl(url, {
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+  } catch (e) {
+    return {
+      ok: false,
+      detail: `/v1/health unreachable (${oneLine(e?.message, 80)})`,
+    };
+  }
+  if (res.status !== 200)
+    return { ok: false, detail: `/v1/health → ${res.status}` };
+  let json;
+  try {
+    json = JSON.parse(await res.text());
+  } catch {
+    return { ok: false, detail: "/v1/health body is not JSON" };
+  }
+  if (json?.status !== "ok") {
+    return {
+      ok: false,
+      detail: `/v1/health status=${oneLine(json?.status, 40) || "(absent)"}`,
+    };
+  }
+  if (json.version !== sha) {
+    return {
+      ok: false,
+      detail: `/v1/health version=${oneLine(json.version, 40) || "(absent)"} is not ${sha.slice(0, 12)}`,
+    };
+  }
+  return { ok: true, detail: "200 · status=ok · version matches" };
+}
+
+/**
+ * The bake window: probes every `intervalS` for `minutes`; red on `streak` failed
+ * probes in a row, green when the window ends without one.
+ *
+ * @returns {Promise<{verdict: "green"|"red", detail: string, probes: number}>}
+ */
+export async function runBake({
+  sha,
+  probe = (s) => probeHealth({ sha: s }),
+  sleep = (ms) => delay(ms),
+  now = () => Date.now(),
+  minutes = BAKE_MINUTES,
+  intervalS = BAKE_INTERVAL_S,
+  streak = RED_STREAK,
+  log = (l) => console.log(l),
+}) {
+  const end = now() + minutes * 60_000;
+  let failed = 0;
+  let probes = 0;
+  for (;;) {
+    const r = await probe(sha);
+    probes += 1;
+    log(`bake probe ${probes}: ${r.ok ? "green" : "red"} — ${r.detail}`);
+    failed = r.ok ? 0 : failed + 1;
+    if (failed >= streak) {
+      return {
+        verdict: "red",
+        detail: `${r.detail} (${failed} probes in a row)`,
+        probes,
+      };
+    }
+    if (now() >= end) return { verdict: "green", detail: "", probes };
+    await sleep(intervalS * 1000);
+  }
+}
+
+/**
+ * The migration files a release range carries, or null when git cannot tell (the
+ * previous SHA is not in the checkout).
+ */
+export function migrationsInRangeViaGit({ from, to, cwd = process.cwd() }) {
+  const r = spawnSync(
+    "git",
+    [
+      "diff",
+      "--name-only",
+      "--no-renames",
+      `${from}...${to}`,
+      "--",
+      "apps/api/drizzle/",
+    ],
+    { cwd, encoding: "utf8" },
+  );
+  if (r.status !== 0) return null;
+  return r.stdout
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => MIGRATION_FILE.test(l));
+}
+
+/**
+ * The decision after a release run. A release that failed after its swap, or whose
+ * /v1/health went red in the bake window, rolls back to the SHA live before it —
+ * unless the range carries a migration: an app rollback after a migration is the
+ * owner's call (spec §10.12 «What the owner keeps»), and until the migration guard
+ * (#4649) classifies a migration expand-only, an unclassified one is held — that
+ * guard's own «uncertain → hold» rule.
+ *
+ * @returns {{action: "rollback"|"notify"|"none", target: string, text: string}}
+ */
+export function decideAutoRollback({
+  sha,
+  terminal,
+  previousSha,
+  failedPhase,
+  failedReason,
+  bakeResult,
+  bakeVerdict,
+  bakeDetail,
+  migrations,
+}) {
+  const short = String(sha).slice(0, 12);
+  const none = { action: "none", target: "", text: "" };
+  const notify = (text) => ({
+    action: "notify",
+    target: "",
+    text: oneLine(text),
+  });
+
+  let cause;
+  if (terminal === "unknown") {
+    return notify(
+      `исход релиза ${short} неизвестен (связь с прод-сервером потеряна или 60 минут истекли) — автооткат не запускается`,
+    );
+  }
+  if (terminal === "failed") {
+    const phase = String(failedPhase ?? "");
+    if (PRE_SWAP_PHASES.includes(phase)) return none;
+    if (POST_SMOKE_PHASES.includes(phase)) {
+      return notify(
+        `релиз ${short} упал на шаге ${phase} после зелёного smoke — прод работает на новом релизе, автооткат не нужен`,
+      );
+    }
+    if (!ROLLBACK_PHASES.includes(phase)) {
+      return notify(
+        `релиз ${short} упал на шаге ${phase || "(не назван)"} — не ясно, переключён ли прод; автооткат не запускается`,
+      );
+    }
+    cause = `автооткат: релиз ${short} красный на шаге ${phase} — ${oneLine(failedReason, 120) || "причина не названа"}`;
+  } else if (terminal === "succeeded") {
+    if (
+      bakeResult === "failure" ||
+      (bakeResult === "success" && !["green", "red"].includes(bakeVerdict))
+    ) {
+      return notify(
+        `проверка /v1/health после релиза ${short} не выполнилась — автооткат не запускается`,
+      );
+    }
+    if (bakeResult !== "success" || bakeVerdict !== "red") return none;
+    cause = `автооткат: /v1/health красный в первые ${BAKE_MINUTES} минут после релиза ${short} — ${oneLine(bakeDetail, 120)}`;
+  } else {
+    return none;
+  }
+
+  if (!FULL_SHA.test(String(previousSha ?? "")) || previousSha === sha) {
+    return notify(
+      `${cause}; предыдущий релиз неизвестен — откатывать не на что`,
+    );
+  }
+  if (migrations === null || migrations === undefined) {
+    return notify(
+      `${cause}; миграции диапазона ${String(previousSha).slice(0, 12)}..${short} не прочитаны — автооткат ждёт решения владельца`,
+    );
+  }
+  if (migrations.length > 0) {
+    const names = migrations.map((f) => f.split("/").pop()).join(", ");
+    return notify(
+      `${cause}; релиз применил миграции ${names} — откат кода после миграции ждёт решения владельца`,
+    );
+  }
+  return { action: "rollback", target: previousSha, text: oneLine(cause) };
+}
+
+/** The owner's Mattermost notice of an automatic-rollback decision. */
+export function buildAutoRollbackNotice({
+  sha,
+  action,
+  target,
+  text,
+  dispatch,
+}) {
+  const short = String(sha).slice(0, 12);
+  if (action === "rollback") {
+    if (dispatch === "success") {
+      return `автооткат прода: запущен откат с ${short} на ${String(target).slice(0, 12)} — итог придёт отдельным сообщением «откат прода»\n${text}`;
+    }
+    return `автооткат прода не запустился (релиз ${short}) — нужен ручной откат на ${String(target).slice(0, 12)}\n${text}`;
+  }
+  return `автооткат прода не выполняется (релиз ${short})\n${text}`;
+}
+
+export async function runAutoRollbackNotice({
+  webhook,
+  post = (args) => postToMattermost(args),
+  log = (l) => console.log(l),
+  ...notice
+}) {
+  if (!webhook) {
+    log(
+      "MATTERMOST_WEBHOOK_URL is not configured — no automatic-rollback notice (green).",
+    );
+    return;
+  }
+  await post({ webhook, text: buildAutoRollbackNotice(notice) });
+  log("✓ automatic-rollback notice posted to Mattermost");
+}
+
+const COMMAND_FLAGS = Object.freeze({
+  bake: ["--sha"],
+  decide: [
+    "--sha",
+    "--terminal",
+    "--previous-sha",
+    "--failed-phase",
+    "--failed-reason",
+    "--bake-result",
+    "--bake-verdict",
+    "--bake-detail",
+  ],
+  notice: ["--sha", "--action", "--target", "--text", "--dispatch"],
+});
+
+/** `<command> --flag value …`; an unknown command or flag, or a bad SHA, is an error. */
+export function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  const allowed = COMMAND_FLAGS[command];
+  if (!allowed) return { error: `unknown command ${command ?? "(none)"}` };
+  const flags = {};
+  for (let i = 0; i < rest.length; i += 2) {
+    const flag = rest[i];
+    if (!allowed.includes(flag))
+      return { error: `${command} does not take ${flag}` };
+    if (i + 1 >= rest.length) return { error: `${flag} needs a value` };
+    flags[flag.slice(2)] = rest[i + 1];
+  }
+  if (!FULL_SHA.test(flags.sha ?? ""))
+    return { error: "--sha must be a full 40-hex SHA" };
+  return { command, flags };
+}
+
+function writeOutput(pairs) {
+  const text = Object.entries(pairs)
+    .map(([k, v]) => `${k}=${oneLine(v, 400)}\n`)
+    .join("");
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(process.env.GITHUB_OUTPUT, text);
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.error) {
+    console.error(`::error::auto-rollback: ${args.error}`);
+    process.exit(2);
+  }
+  const f = args.flags;
+  if (args.command === "bake") {
+    const r = await runBake({ sha: f.sha });
+    console.log(`bake: ${r.verdict}${r.detail ? ` — ${r.detail}` : ""}`);
+    writeOutput({ verdict: r.verdict, detail: r.detail });
+    return;
+  }
+  if (args.command === "decide") {
+    const previousSha = f["previous-sha"] ?? "";
+    const needsRange =
+      FULL_SHA.test(previousSha) &&
+      (f.terminal === "failed" ||
+        (f.terminal === "succeeded" && f["bake-verdict"] === "red"));
+    const d = decideAutoRollback({
+      sha: f.sha,
+      terminal: f.terminal,
+      previousSha,
+      failedPhase: f["failed-phase"],
+      failedReason: f["failed-reason"],
+      bakeResult: f["bake-result"],
+      bakeVerdict: f["bake-verdict"],
+      bakeDetail: f["bake-detail"],
+      migrations: needsRange
+        ? migrationsInRangeViaGit({ from: previousSha, to: f.sha })
+        : [],
+    });
+    console.log(
+      `auto-rollback: ${d.action}${d.target ? ` → ${d.target.slice(0, 12)}` : ""}${d.text ? ` — ${d.text}` : ""}`,
+    );
+    writeOutput(d);
+    return;
+  }
+  await runAutoRollbackNotice({
+    webhook: process.env.MATTERMOST_WEBHOOK_URL,
+    sha: f.sha,
+    action: f.action,
+    target: f.target ?? "",
+    text: f.text ?? "",
+    dispatch: f.dispatch ?? "",
+  });
+}
+
+const invoked = (() => {
+  try {
+    return (
+      realpathSync(process.argv[1] ?? "") ===
+      realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
+})();
+if (invoked) {
+  main().catch((e) => {
+    console.error(`::error::auto-rollback: ${e?.message ?? e}`);
+    process.exit(1);
+  });
+}

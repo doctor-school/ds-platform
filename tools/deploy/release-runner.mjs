@@ -24,7 +24,10 @@
 //       Before the box is touched: the reason ($REASON — env only) is not blank, the
 //       SHA is the target of one of the latest 3 `release-*` Releases, a strict
 //       ancestor of the live SHA (the latest successful production Deployment's;
-//       compare `<live>...<sha>` = `behind`), and its `images-<sha>.json` is
+//       compare `<live>...<sha>` = `behind`) or that live SHA itself (`identical`:
+//       the last successful release under a release that failed after its swap,
+//       #4650 — the box driver's `check_behind_live` compares with the RUNNING SHA
+//       and stays strict), and its `images-<sha>.json` is
 //       recorded and served by the registry. No stage-suite, release-gate or live-broadcast check: the target
 //       passed them when it shipped. Writes `images-run-id=<id>` to $GITHUB_OUTPUT.
 //   rollback-verdict --sha <sha> [--since <epoch-s>]
@@ -713,6 +716,15 @@ export function rollbackPreflightChecks({
       const status = JSON.parse(
         gh(["api", `repos/${repo}/compare/${live}...${sha}`]) || "{}",
       )?.status;
+      // #4650: `identical` is the last successful release under a release that
+      // failed after its swap — the failure record leaves the success record the
+      // newest, while the box runs the failed SHA. The box driver's own
+      // `check_behind_live` compares with the RUNNING SHA and stays strict.
+      if (status === "identical") {
+        return {
+          line: `${short} is the last successful release ${live.slice(0, 12)} — the box's running SHA decides (a release that failed after its swap)`,
+        };
+      }
       if (status !== "behind") {
         throw new Error(
           `${short} is not behind the live prod SHA ${live.slice(0, 12)} (compare status: ${status ?? "unknown"}) — a rollback never moves production forward`,

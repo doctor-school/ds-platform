@@ -23,6 +23,7 @@ bootstrap) is a one-time human setup, out of the steady-state loop.
 | `live-broadcast-check.mjs` | `deploy:check-live`                                                       | Read-only live-эфир probe (`GET /v1/public/events`, spec §10.4 item 7): `CLEAR` exit 0 / `LIVE`+`UNKNOWN` exit 1 (fail-closed); also a `prod.mjs` pre-flight hold.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `deploy-probe.mjs`         | `deploy:probe`                                                            | One-line box-reality probe (#905): health SHA + running api/portal/admin images/status over ssh; the STALLED watchdog message routes here.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `rollback-floor.mjs`       | —                                                                         | Rollback compatibility-floor guard (012 EARS-24, #1607): refuses a `--rollback` target that predates migration 0036 once prod has applied it (see below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `auto-rollback.mjs`        | —                                                                         | The release run's automatic rollback (#4650): the 10-min `/v1/health` bake after a success, the rollback-or-notify decision after a failed release or red bake, and the owner's Mattermost notice (see Automatic rollback below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `idp-policy.mjs`           | —                                                                         | Pure seams for the pipeline-owned IdP provision converge (#1997): the password-complexity read-back verdict and the `@ds/schemas` `PASSWORD_MIN_LENGTH` extraction consumed by `prod.mjs` (see step 5c).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `release-gate.mjs`         | —                                                                         | Release-blocker + open-batched-Stage-B pre-flight hold (#1662): probe + pure verdict consumed by `prod.mjs` (see below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `stage-main-check.mjs`     | —                                                                         | Stage `main` check (#2701): the last pre-flight step of a `--ref` hotfix — converge the stage `main` slot to the target and run the full stage suite from a clean checkout of it (see below). A `main` target reads the `stage-suite` status instead.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -216,8 +217,10 @@ gh workflow run deploy-prod.yml --ref main -f mode=rollback -f sha=<target sha> 
   blank (it reaches steps only through `env:`); the SHA is the target of one of
   the latest 3 `release-*` Releases (by date and sequence; drafts skipped); it is
   strictly behind the live SHA (the newest production Deployment with a `success`
-  status; compare `<live>...<sha>` = `behind`); its `images-<sha>.json` is
-  recorded. No stage-suite, release-gate or live-broadcast check. The box repeats
+  status; compare `<live>...<sha>` = `behind`) or that live SHA itself — the last
+  successful release under a release that failed after its swap, which the box,
+  comparing with its RUNNING SHA, admits as `behind` (#4650); its
+  `images-<sha>.json` is recorded. No stage-suite, release-gate or live-broadcast check. The box repeats
   the ancestry and release checks as the boundary and runs the migration floor.
 - **Deploy.** `ssh deploy@<api-prod> "rollback prod <sha>" < images-<sha>.json`,
   then polls `rollback-status prod <sha>` (30 min, status lines only). The verdict
@@ -542,6 +545,38 @@ The **deployed SHA is queryable over HTTP**: `GET /v1/health` → `{"version":�
 (retention keeps 3); a target older than that is pulled from **its** recorded
 `main`/`hotfix/*` manifest exactly as a deploy pulls (same token check, digest proof and
 logout), and a target without one refuses with that cause.
+
+### Automatic rollback (#4650)
+
+Under continuous deployment a release may run with no session present (release-cycle
+spec §10.12 item 2), so a release run of `deploy-prod.yml` rolls itself off:
+
+- **`bake`** — after a newly recorded success, `auto-rollback.mjs bake` polls
+  `/v1/health` every 30 s for 10 min; three probes in a row that are not 200 +
+  `status: ok` + the released `version` make the window red.
+- **`auto-rollback`** — runs when the release ended `failed` or `unknown`, or the bake
+  is red or did not complete. `auto-rollback.mjs decide` reads the poll's phase and
+  reason: a failure in `migrate`, `runtime-configs`, `verify-running-sha`, `prune` or
+  `smoke` (the swapped containers serve, unverified) or a red bake dispatches this
+  workflow in rollback mode to the poll's `previousSha`, the reason naming the failed
+  phase and probe (`автооткат: релиз <sha12> красный на шаге smoke — …`); a pre-swap
+  failure runs nothing (prod untouched). It notifies instead of rolling back when the
+  range `previousSha..sha` carries an `apps/api/drizzle/*.sql` migration (an app
+  rollback after a migration is the owner's call; until the #4649 classifier marks a
+  migration expand-only, every one holds), when the previous SHA or the outcome is
+  unknown, or when the phase is `finish` (after a green smoke) or unplaced. The owner
+  gets the Mattermost notice «автооткат прода …» either way; the dispatched rollback
+  then posts its own «откат прода» outcome. A `migrate` failure on a range with no
+  migration leaves the previous release serving (`migrate` runs before `up -d`), so
+  the box refuses the dispatched rollback as `identical` after its «запущен откат».
+- **No loop.** Only a release run reaches these jobs; a rollback run dispatches
+  nothing, so a failed automatic rollback ends with its own notice. The dispatched
+  run waits in the `deploy-prod` concurrency group until the release run ends.
+- **Rehearsal.** `tools/ci/deploy-prod-workflow.test.mjs` («4650») runs the workflow's
+  decide → dispatch → notice steps as written against a throwaway git history and a
+  stubbed `gh` (red smoke, red bake, migration hold, pre-swap failure);
+  `tools/deploy/auto-rollback.test.mjs` covers the decision, the bake window and the
+  health probe.
 
 ### Hotfix deploy (`--ref <sha>`, break-glass)
 

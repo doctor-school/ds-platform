@@ -1,0 +1,398 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+
+import {
+  BAKE_MINUTES,
+  POST_SMOKE_PHASES,
+  PRE_SWAP_PHASES,
+  RED_STREAK,
+  ROLLBACK_PHASES,
+  buildAutoRollbackNotice,
+  decideAutoRollback,
+  migrationsInRangeViaGit,
+  oneLine,
+  parseArgs,
+  probeHealth,
+  runAutoRollbackNotice,
+  runBake,
+} from "./auto-rollback.mjs";
+import { DEPLOY_PLAN } from "./prod.mjs";
+
+/**
+ * #4650 — the automatic rollback after a release (release-cycle spec §10.12 item 2,
+ * skill run-prod-deploy §4): the decision, the bake window, the notice.
+ */
+const SHA = "a".repeat(40);
+const PREV = "b".repeat(40);
+
+const decide = (over = {}) =>
+  decideAutoRollback({
+    sha: SHA,
+    terminal: "failed",
+    previousSha: PREV,
+    failedPhase: "smoke",
+    failedReason: "prod smoke RED (exit 1): failed probes api /v1/health",
+    bakeResult: "skipped",
+    bakeVerdict: "",
+    bakeDetail: "",
+    migrations: [],
+    ...over,
+  });
+
+describe("the release phases", () => {
+  it("place every DEPLOY_PLAN phase exactly once: pre-swap, rollback or post-smoke", () => {
+    assert.deepEqual(
+      [...PRE_SWAP_PHASES, ...ROLLBACK_PHASES, ...POST_SMOKE_PHASES],
+      [...DEPLOY_PLAN],
+    );
+  });
+});
+
+describe("decideAutoRollback — a release that failed", () => {
+  for (const phase of ROLLBACK_PHASES) {
+    it(`rolls back to the previous SHA after a failure in ${phase}, the reason naming the phase and probe`, () => {
+      const d = decide({ failedPhase: phase });
+      assert.equal(d.action, "rollback");
+      assert.equal(d.target, PREV);
+      assert.match(
+        d.text,
+        new RegExp(
+          `^автооткат: релиз ${SHA.slice(0, 12)} красный на шаге ${phase} — `,
+        ),
+      );
+    });
+  }
+
+  it("the smoke's failed probe rides the reason", () => {
+    assert.match(decide().text, /failed probes api \/v1\/health/);
+  });
+
+  for (const phase of [
+    "boot-verify",
+    "pull",
+    "idp",
+    "runtime-config-validate",
+    "preflight",
+  ]) {
+    it(`does nothing after a pre-swap failure in ${phase} — prod is untouched`, () => {
+      assert.deepEqual(decide({ failedPhase: phase }), {
+        action: "none",
+        target: "",
+        text: "",
+      });
+    });
+  }
+
+  it("a failure in finish (after a green smoke) notifies, no rollback", () => {
+    const d = decide({ failedPhase: "finish" });
+    assert.equal(d.action, "notify");
+    assert.match(d.text, /после зелёного smoke/);
+  });
+
+  it("an unnamed or unknown phase notifies, no rollback", () => {
+    for (const failedPhase of ["", "mystery"]) {
+      const d = decide({ failedPhase });
+      assert.equal(d.action, "notify", failedPhase);
+      assert.match(d.text, /не ясно, переключён ли прод/);
+    }
+  });
+
+  it("a lost outcome (terminal unknown) notifies, no rollback", () => {
+    const d = decide({ terminal: "unknown", failedPhase: "" });
+    assert.equal(d.action, "notify");
+    assert.match(d.text, /исход релиза .* неизвестен/);
+  });
+
+  it("a range carrying a migration holds the rollback for the owner and names it", () => {
+    const d = decide({ migrations: ["apps/api/drizzle/0090_x.sql"] });
+    assert.equal(d.action, "notify");
+    assert.match(d.text, /^автооткат: релиз .* красный на шаге smoke/);
+    assert.match(
+      d.text,
+      /миграции 0090_x\.sql — откат кода после миграции ждёт решения владельца/,
+    );
+  });
+
+  it("an unreadable migration range holds too", () => {
+    const d = decide({ migrations: null });
+    assert.equal(d.action, "notify");
+    assert.match(d.text, /не прочитаны/);
+  });
+
+  it("no previous SHA (or the same SHA) notifies — nothing to roll back to", () => {
+    for (const previousSha of ["", "nope", SHA]) {
+      const d = decide({ previousSha });
+      assert.equal(d.action, "notify", previousSha);
+      assert.match(d.text, /откатывать не на что/);
+    }
+  });
+});
+
+describe("decideAutoRollback — the bake window after a success", () => {
+  const ok = { terminal: "succeeded", failedPhase: "", failedReason: "" };
+
+  it("a red bake rolls back, the reason naming /v1/health and its last probe", () => {
+    const d = decide({
+      ...ok,
+      bakeResult: "success",
+      bakeVerdict: "red",
+      bakeDetail: "/v1/health → 502 (3 probes in a row)",
+    });
+    assert.equal(d.action, "rollback");
+    assert.equal(d.target, PREV);
+    assert.match(
+      d.text,
+      new RegExp(
+        `^автооткат: /v1/health красный в первые ${BAKE_MINUTES} минут после релиза ${SHA.slice(0, 12)} — /v1/health → 502`,
+      ),
+    );
+  });
+
+  it("a green bake, or none (an already-recorded success), does nothing", () => {
+    assert.equal(
+      decide({ ...ok, bakeResult: "success", bakeVerdict: "green" }).action,
+      "none",
+    );
+    assert.equal(decide({ ...ok, bakeResult: "skipped" }).action, "none");
+  });
+
+  it("a bake job that failed or wrote no verdict notifies", () => {
+    assert.equal(decide({ ...ok, bakeResult: "failure" }).action, "notify");
+    assert.equal(
+      decide({ ...ok, bakeResult: "success", bakeVerdict: "" }).action,
+      "notify",
+    );
+  });
+
+  it("a red bake over a migration holds", () => {
+    const d = decide({
+      ...ok,
+      bakeResult: "success",
+      bakeVerdict: "red",
+      bakeDetail: "x",
+      migrations: ["apps/api/drizzle/0090_x.sql"],
+    });
+    assert.equal(d.action, "notify");
+  });
+
+  it("no terminal verdict (the start was refused) does nothing", () => {
+    assert.equal(decide({ terminal: "" }).action, "none");
+  });
+});
+
+describe("the bake window", () => {
+  const clock = () => {
+    let t = 0;
+    return { now: () => t, sleep: async (ms) => void (t += ms) };
+  };
+
+  it("green when the window ends without RED_STREAK failures in a row", async () => {
+    const c = clock();
+    const seq = [true, false, false, true, false, false, true];
+    let i = 0;
+    const r = await runBake({
+      sha: SHA,
+      probe: async () => ({ ok: seq[i++ % seq.length], detail: "d" }),
+      ...c,
+      log: () => {},
+    });
+    assert.equal(r.verdict, "green");
+    // 10 min at 30 s: the probe at t=0 plus one per interval up to the end.
+    assert.equal(r.probes, BAKE_MINUTES * 2 + 1);
+  });
+
+  it("red on RED_STREAK failed probes in a row, naming the last", async () => {
+    const c = clock();
+    let n = 0;
+    const r = await runBake({
+      sha: SHA,
+      probe: async () => {
+        n += 1;
+        return n < 4
+          ? { ok: true, detail: "ok" }
+          : { ok: false, detail: `/v1/health → 502` };
+      },
+      ...c,
+      log: () => {},
+    });
+    assert.equal(r.verdict, "red");
+    assert.equal(r.probes, 3 + RED_STREAK);
+    assert.equal(r.detail, `/v1/health → 502 (${RED_STREAK} probes in a row)`);
+  });
+});
+
+describe("probeHealth", () => {
+  const res = (status, body) => async () => ({
+    status,
+    text: async () => body,
+  });
+
+  it("green only on 200, status ok and the released SHA", async () => {
+    const ok = await probeHealth({
+      sha: SHA,
+      fetchImpl: res(200, JSON.stringify({ status: "ok", version: SHA })),
+    });
+    assert.equal(ok.ok, true);
+  });
+
+  it("red on a non-200, a non-JSON body, status not ok, another version, or no answer", async () => {
+    const cases = [
+      [res(502, ""), /→ 502/],
+      [res(200, "<html>"), /not JSON/],
+      [
+        res(200, JSON.stringify({ status: "degraded", version: SHA })),
+        /status=degraded/,
+      ],
+      [
+        res(200, JSON.stringify({ status: "ok", version: PREV })),
+        /version=b{40} is not a{12}/,
+      ],
+      [res(200, JSON.stringify({ status: "ok" })), /version=\(absent\)/],
+      [
+        async () => {
+          throw new Error("ECONNREFUSED");
+        },
+        /unreachable \(ECONNREFUSED\)/,
+      ],
+    ];
+    for (const [fetchImpl, re] of cases) {
+      const r = await probeHealth({ sha: SHA, fetchImpl });
+      assert.equal(r.ok, false);
+      assert.match(r.detail, re);
+    }
+  });
+});
+
+describe("migrationsInRangeViaGit", () => {
+  const git = (cwd, ...args) => {
+    const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+
+  it("lists the range's api migration files only, and null for an unknown SHA", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "auto-rb-git-"));
+    git(dir, "init", "-q");
+    git(dir, "config", "user.email", "t@example.test");
+    git(dir, "config", "user.name", "t");
+    git(dir, "config", "commit.gpgsign", "false");
+    writeFileSync(path.join(dir, "a.txt"), "1");
+    git(dir, "add", ".");
+    git(dir, "commit", "-qm", "base");
+    const from = git(dir, "rev-parse", "HEAD");
+    mkdirSync(path.join(dir, "apps/api/drizzle/meta"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "apps/api/drizzle/0090_x.sql"),
+      "CREATE TABLE x ();",
+    );
+    writeFileSync(path.join(dir, "apps/api/drizzle/meta/_journal.json"), "{}");
+    writeFileSync(path.join(dir, "a.txt"), "2");
+    git(dir, "add", ".");
+    git(dir, "commit", "-qm", "migration");
+    const to = git(dir, "rev-parse", "HEAD");
+    assert.deepEqual(migrationsInRangeViaGit({ from, to, cwd: dir }), [
+      "apps/api/drizzle/0090_x.sql",
+    ]);
+    assert.deepEqual(migrationsInRangeViaGit({ from: to, to, cwd: dir }), []);
+    assert.equal(
+      migrationsInRangeViaGit({ from: "c".repeat(40), to, cwd: dir }),
+      null,
+    );
+  });
+});
+
+describe("the notice", () => {
+  it("a dispatched rollback names both SHAs and that the outcome follows", () => {
+    const text = buildAutoRollbackNotice({
+      sha: SHA,
+      action: "rollback",
+      target: PREV,
+      text: "автооткат: x",
+      dispatch: "success",
+    });
+    assert.equal(
+      text,
+      `автооткат прода: запущен откат с ${SHA.slice(0, 12)} на ${PREV.slice(0, 12)} — итог придёт отдельным сообщением «откат прода»\nавтооткат: x`,
+    );
+  });
+
+  it("a failed dispatch asks for a manual rollback", () => {
+    const text = buildAutoRollbackNotice({
+      sha: SHA,
+      action: "rollback",
+      target: PREV,
+      text: "x",
+      dispatch: "failure",
+    });
+    assert.match(
+      text,
+      /^автооткат прода не запустился .* нужен ручной откат на b{12}\nx$/,
+    );
+  });
+
+  it("a hold says no rollback runs", () => {
+    assert.equal(
+      buildAutoRollbackNotice({
+        sha: SHA,
+        action: "notify",
+        target: "none",
+        text: "why",
+        dispatch: "skipped",
+      }),
+      `автооткат прода не выполняется (релиз ${SHA.slice(0, 12)})\nwhy`,
+    );
+  });
+
+  it("posts through the webhook; none configured is skipped green", async () => {
+    const posts = [];
+    const logs = [];
+    await runAutoRollbackNotice({
+      webhook: "",
+      post: async (a) => posts.push(a),
+      log: (l) => logs.push(l),
+      sha: SHA,
+      action: "notify",
+      text: "w",
+    });
+    assert.equal(posts.length, 0);
+    assert.match(logs[0], /not configured/);
+    await runAutoRollbackNotice({
+      webhook: "https://hook",
+      post: async (a) => posts.push(a),
+      log: () => {},
+      sha: SHA,
+      action: "notify",
+      text: "w",
+    });
+    assert.equal(posts[0].webhook, "https://hook");
+    assert.match(posts[0].text, /не выполняется/);
+  });
+});
+
+describe("parseArgs and oneLine", () => {
+  it("admits each command's flags only and a full SHA", () => {
+    assert.deepEqual(parseArgs(["bake", "--sha", SHA]), {
+      command: "bake",
+      flags: { sha: SHA },
+    });
+    assert.match(
+      parseArgs(["bake", "--sha", SHA, "--x", "1"]).error,
+      /does not take --x/,
+    );
+    assert.match(parseArgs(["nope"]).error, /unknown command/);
+    assert.match(parseArgs(["bake", "--sha", "abc"]).error, /full 40-hex/);
+    assert.deepEqual(
+      parseArgs(["decide", "--sha", SHA, "--previous-sha", ""]).flags,
+      { sha: SHA, "previous-sha": "" },
+    );
+  });
+
+  it("flattens control characters and bounds the text", () => {
+    assert.equal(oneLine("a\nb\t\u0007c"), "a b c");
+    assert.equal(oneLine("x".repeat(300)).length, 200);
+  });
+});

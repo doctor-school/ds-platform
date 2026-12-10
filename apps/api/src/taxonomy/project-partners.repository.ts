@@ -112,9 +112,17 @@ export class ProjectPartnersRepository {
   }
 
   /**
-   * The §3.1 retire/restore confirmation transaction: SERIALIZABLE, so a link
-   * inserted concurrently with the confirmation is a serialization abort the
-   * caller maps to 412 `LIFECYCLE_IMPACT_STALE`.
+   * The §3.1 retire/restore confirmation transaction, run SERIALIZABLE; a
+   * serialization abort is mapped to 412 `LIFECYCLE_IMPACT_STALE` by the
+   * caller. PostgreSQL detects a concurrent phantom only when BOTH transactions
+   * are SERIALIZABLE, and the link writers run at READ COMMITTED — so what keeps
+   * a new link out of the window is the project row lock taken first: the
+   * project↔organisation create / update, the project↔expert commands and the
+   * results replace all lock the project row `FOR UPDATE` first and queue
+   * behind it. Not covered: event↔project link creation reads the project
+   * unlocked, and organisation / event lifecycle writes take no project lock,
+   * so such a write overlapping the confirmation is not seen by it — tracked
+   * separately.
    */
   serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.db, fn, {

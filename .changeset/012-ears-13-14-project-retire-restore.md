@@ -1,5 +1,5 @@
 ---
-"@ds/api": major
+"@ds/api": minor
 "@ds/admin": minor
 ---
 

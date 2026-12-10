@@ -419,6 +419,8 @@ export class ProjectPartnersService {
 
     // §3.1: SERIALIZABLE, and an abort is a stale confirmation (412
     // `LIFECYCLE_IMPACT_STALE`), never a server fault and never auto-retried.
+    // Concurrent writers are held off by the project row lock, not by SSI (see
+    // `serializableTransaction`).
     const updated = await withSerializationAbortMapping(() =>
       this.repo.serializableTransaction(async (tx) => {
         const [project] = await this.repo.lockProjects(tx, [seed.projectId]);

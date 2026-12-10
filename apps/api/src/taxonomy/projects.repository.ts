@@ -126,9 +126,18 @@ export class ProjectsRepository {
   }
 
   /**
-   * The §3.1 confirmation transaction: SERIALIZABLE, so a relation inserted
-   * concurrently with the confirmation (a phantom the row lock cannot see) is a
-   * serialization abort, mapped to 412 `LIFECYCLE_IMPACT_STALE` by the caller.
+   * The §3.1 confirmation transaction, run SERIALIZABLE; a serialization abort
+   * is mapped to 412 `LIFECYCLE_IMPACT_STALE` by the caller. PostgreSQL detects
+   * a concurrent phantom only when BOTH transactions are SERIALIZABLE, and the
+   * relation writers run at READ COMMITTED — so what keeps a new relation out
+   * of the window is the project row lock the confirmation takes first: the
+   * project↔organisation create / update, the project↔expert commands (§3.2
+   * order expert → project → relations) and the results replace all lock the
+   * project row `FOR UPDATE` first and queue behind it. Not covered: event↔
+   * project link creation reads the project unlocked, and opposite-endpoint
+   * lifecycle writes (event state, organisation status) take no project lock,
+   * so such a write overlapping the confirmation is not seen by it (public
+   * reads still filter the retired endpoint out) — tracked separately.
    */
   serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.db, fn, {

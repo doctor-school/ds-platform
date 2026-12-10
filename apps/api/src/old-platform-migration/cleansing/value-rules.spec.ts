@@ -8,6 +8,7 @@ import {
   email,
   fullName,
   fullNameFields,
+  isPlaceholderPhone,
   lookAlikes,
   phone,
   quotesDashes,
@@ -128,6 +129,29 @@ describe("#4604 cleansing — value rules", () => {
       expect(t.reason, v).toBe("unparseable");
     }
     expect(phone(" ")).toMatchObject({ result: "", reason: "empty" });
+  });
+
+  it("#4604 phone: a placeholder number keeps its E.164 value (it may be one person's real number) and is recognised by isPlaceholderPhone", () => {
+    for (const [v, e164] of [
+      // ≤ 2 distinct digits in the significant (last ten) digits
+      ["+7 999 999-99-99", "+79999999999"],
+      ["8 (900) 900-90-09", "+79009009009"],
+      ["+7 (988) 888-88-88", "+79888888888"],
+      // a block of ≤ 3 digits repeated
+      ["+7 912 912 91 29", "+79129129129"],
+      // a consecutive ascending / descending run
+      ["+7 901 234-56-78", "+79012345678"],
+      ["9876543210", "+79876543210"],
+      // a foreign placeholder: the last ten digits are one digit
+      ["+380 000 000 000", "+380000000000"],
+    ] as const) {
+      const t = phone(v);
+      expect(t.result, v).toBe(e164);
+      expect(t.reason, v).toBeUndefined();
+      expect(isPlaceholderPhone(e164.slice(1)), v).toBe(true);
+    }
+    for (const v of ["79123456789", "79000004604", "375291234567"])
+      expect(isPlaceholderPhone(v), v).toBe(false);
   });
 
   it("#4604 full-name: one string — surname given patronymic, given patronymic surname, surname given; case restored per hyphenated part", () => {

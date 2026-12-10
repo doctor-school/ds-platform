@@ -2,6 +2,8 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
 import {
+  mergeCandidateStatus,
+  mergeCandidates,
   mergeLog,
   mergeLogEntity,
   migrationCrosswalk,
@@ -113,6 +115,53 @@ describe("#4604 ADR-0016 §2.20: merge_log", () => {
       "merge_log_merged_by_one",
       "merge_log_not_self",
       "merge_log_undone_by_one",
+    ]);
+  });
+});
+
+describe("#4604 ADR-0016 §2.20: merge_candidates", () => {
+  it("§2.20: carries the register fields; the decider names an account or a migration run", () => {
+    expect(columnsOf(mergeCandidates)).toEqual({
+      id: { type: "uuid", notNull: true },
+      entity: { type: "merge_log_entity", notNull: true },
+      left_id: { type: "uuid", notNull: true },
+      right_id: { type: "uuid", notNull: true },
+      rule: { type: "text", notNull: true },
+      confidence: { type: "numeric(4, 3)", notNull: true },
+      hold_reason: { type: "text", notNull: true },
+      status: { type: "merge_candidate_status", notNull: true },
+      decided_at: { type: "timestamp with time zone", notNull: false },
+      decided_by_user_id: { type: "uuid", notNull: false },
+      decided_by_run: { type: "text", notNull: false },
+      merge_log_id: { type: "uuid", notNull: false },
+      first_seen_run: { type: "text", notNull: true },
+      created_at: { type: "timestamp with time zone", notNull: true },
+    });
+    expect(mergeCandidateStatus.enumValues).toEqual([
+      "queued",
+      "confirmed",
+      "rejected",
+    ]);
+  });
+
+  it("§2.20: one row per ordered pair and entity, indexed by status and by the right side; the checks hold the decision shape", () => {
+    expect(indexesOf(mergeCandidates)).toEqual({
+      merge_candidates_pair_key: {
+        unique: true,
+        on: ["entity", "left_id", "right_id"],
+      },
+      merge_candidates_right_idx: { unique: false, on: ["entity", "right_id"] },
+      merge_candidates_status_idx: { unique: false, on: ["entity", "status"] },
+    });
+    expect(
+      getTableConfig(mergeCandidates)
+        .checks.map((c) => c.name)
+        .sort(),
+    ).toEqual([
+      "merge_candidates_confidence_range",
+      "merge_candidates_decided_by_one",
+      "merge_candidates_merge_log_confirmed",
+      "merge_candidates_ordered",
     ]);
   });
 });

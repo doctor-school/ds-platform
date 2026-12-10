@@ -146,6 +146,81 @@ export const mergeLog = pgTable(
   ],
 );
 
+/**
+ * §2.20 — a merge candidate's decision: `queued` until it is decided,
+ * `confirmed` (the two rows are one — merged through the merge log) or
+ * `rejected` (two people — never queued or merged again).
+ */
+export const mergeCandidateStatus = pgEnum("merge_candidate_status", [
+  "queued",
+  "confirmed",
+  "rejected",
+]);
+
+/**
+ * §2.20 — `merge_candidates`: the merge-candidate register. Every disputed
+ * pair of two DS rows of one entity — a pair the merge rules matched but hold
+ * back from an automatic merge — and its decision. A disputed pair is not
+ * merged during the migration: the two rows stay two accounts until the
+ * person confirms they are one, or support decides.
+ *
+ * - `left_id` / `right_id` — the pair, ordered (`left_id < right_id`), one row
+ *   per pair and entity; plain uuids, because the table they point into
+ *   follows `entity` (like `merge_log`).
+ * - `rule` / `confidence` / `hold_reason` — the rule that matched, its score
+ *   in [0, 1] and why the pair was held, as first seen; a re-run that queues
+ *   the pair again writes nothing.
+ * - `status` with `decided_at` and its actor — the actor is two columns,
+ *   exactly one set once decided and none while queued, like the merge log's:
+ *   `decided_by_user_id` (the person or the support member, `restrict`) or
+ *   `decided_by_run`.
+ * - `merge_log_id` — the merge a confirmed pair became.
+ * - `first_seen_run` — the migration run that queued the pair first.
+ */
+export const mergeCandidates = pgTable(
+  "merge_candidates",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    entity: mergeLogEntity("entity").notNull(),
+    leftId: uuid("left_id").notNull(),
+    rightId: uuid("right_id").notNull(),
+    rule: text("rule").notNull(),
+    confidence: numeric("confidence", { precision: 4, scale: 3 }).notNull(),
+    holdReason: text("hold_reason").notNull(),
+    status: mergeCandidateStatus("status").notNull().default("queued"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedByUserId: uuid("decided_by_user_id").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    decidedByRun: text("decided_by_run"),
+    mergeLogId: uuid("merge_log_id").references(() => mergeLog.id, {
+      onDelete: "restrict",
+    }),
+    firstSeenRun: text("first_seen_run").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check("merge_candidates_ordered", sql`${t.leftId} < ${t.rightId}`),
+    check(
+      "merge_candidates_confidence_range",
+      sql`${t.confidence} >= 0 AND ${t.confidence} <= 1`,
+    ),
+    check(
+      "merge_candidates_decided_by_one",
+      sql`(${t.status} = 'queued' AND ${t.decidedAt} IS NULL AND ${t.decidedByUserId} IS NULL AND ${t.decidedByRun} IS NULL) OR (${t.status} <> 'queued' AND ${t.decidedAt} IS NOT NULL AND (${t.decidedByUserId} IS NULL) <> (${t.decidedByRun} IS NULL))`,
+    ),
+    check(
+      "merge_candidates_merge_log_confirmed",
+      sql`${t.mergeLogId} IS NULL OR ${t.status} = 'confirmed'`,
+    ),
+    uniqueIndex("merge_candidates_pair_key").on(t.entity, t.leftId, t.rightId),
+    index("merge_candidates_right_idx").on(t.entity, t.rightId),
+    index("merge_candidates_status_idx").on(t.entity, t.status),
+  ],
+);
+
 /** §2.20 — the reference book an old reference-field string is matched to. */
 export const valueCrosswalkDomain = pgEnum("value_crosswalk_domain", [
   "settlement",
@@ -228,4 +303,5 @@ export const valueCrosswalk = pgTable(
 
 export type MigrationCrosswalkRow = typeof migrationCrosswalk.$inferSelect;
 export type MergeLogRow = typeof mergeLog.$inferSelect;
+export type MergeCandidateRow = typeof mergeCandidates.$inferSelect;
 export type ValueCrosswalkRow = typeof valueCrosswalk.$inferSelect;

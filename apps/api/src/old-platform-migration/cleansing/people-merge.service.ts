@@ -10,6 +10,7 @@ import {
   type PeopleRule,
   type PersonCandidate,
   type PersonPair,
+  type RowPair,
   type UndoneMerge,
 } from "./people-level.js";
 
@@ -17,9 +18,12 @@ import {
  * #4604 ADR-0016 design §2.20 «Merge log» + «The cleansing step», people
  * level — the writes: merge two person rows (`merge`), undo a merge (`undo`),
  * find the live row a source record became (`resolvePerson`), and run the
- * matcher's auto groups (`applyAutoMerges`). Each merge and each undo is one
- * transaction. The crosswalk is never re-pointed: it keeps the row the source
- * record became, and the resolver follows the active merges.
+ * matcher's auto groups (`applyAutoMerges`), which records every held pair in
+ * the merge-candidate register (`merge_candidates`); a reviewer or support
+ * decides a registered pair (`confirmCandidate` / `rejectCandidate`). Each
+ * merge, undo and decision is one transaction. The crosswalk is never
+ * re-pointed: it keeps the row the source record became, and the resolver
+ * follows the active merges.
  */
 
 /** Who merges or undoes: a migration run, or the reviewer who confirmed it. */
@@ -34,6 +38,16 @@ export const MERGE_REFUSAL_REASONS = [
 ] as const;
 export type MergeRefusalReason = (typeof MERGE_REFUSAL_REASONS)[number];
 export type UndoRefusalReason = "missing" | "already-undone" | "merged-active";
+
+export type MergeCandidateRefusalReason = "missing" | "decided" | "not-a-side";
+
+/** A register decision that was refused; nothing was written. */
+export class MergeCandidateRefusal extends Error {
+  override readonly name = "MergeCandidateRefusal";
+  constructor(readonly reason: MergeCandidateRefusalReason) {
+    super(reason);
+  }
+}
 
 /** A merge or an undo that was refused; nothing was written. */
 export class PersonMergeRefusal extends Error {
@@ -73,6 +87,12 @@ export interface PeopleLevelReport extends PeopleMatchCounts {
     readonly refused: Readonly<Record<MergeRefusalReason, number>>;
     /** Person merges undone so far (`merge_log.undone_at` set). */
     readonly undone: number;
+  };
+  readonly register: {
+    /** `merge_candidates` rows this run wrote (pairs queued for the first time). */
+    readonly written: number;
+    /** Rejected register pairs among the candidates: neither queued nor merged. */
+    readonly rejected: number;
   };
 }
 
@@ -150,17 +170,18 @@ export class PeopleMerge {
    * Returns the `merge_log` id.
    */
   async merge(input: PersonMergeInput): Promise<string> {
-    return this.mergeWith(input, null);
+    return this.tx((client) => this.mergeIn(client, input, null));
   }
 
-  /** `merge` with the person references already read (one read per run). */
-  private async mergeWith(
+  /** `merge` inside the caller's transaction, the person references optionally already read (one read per run). */
+  private async mergeIn(
+    client: Client,
     input: PersonMergeInput,
     references: readonly PersonReference[] | null,
   ): Promise<string> {
     if (input.survivorId === input.mergedId)
       throw new PersonMergeRefusal("same-row");
-    return this.tx(async (client) => {
+    {
       const { rows } = await client.query<{
         id: string;
         record_status: string;
@@ -203,7 +224,7 @@ export class PeopleMerge {
         ],
       );
       return log[0]!.id;
-    });
+    }
   }
 
   /**
@@ -273,8 +294,11 @@ export class PeopleMerge {
    * transaction per merge; a refused merge is counted and skipped). A pair
    * with an undone person merge (either direction) is never merged again — it
    * is queued `undone-merge`; a merge that is already active is counted
-   * `unchanged`, not written again. Returns the people report and the queued
-   * pairs — returned, not persisted.
+   * `unchanged`, not written again. A pair rejected in the register is neither
+   * queued nor merged. Every queued pair is recorded in the register
+   * (`merge_candidates`, status `queued`, this run as `first_seen_run`) unless
+   * it is there already: a re-run over the same input writes nothing. Returns
+   * the people report and the queued pairs.
    */
   async applyAutoMerges(
     candidates: readonly PersonCandidate[],
@@ -310,7 +334,20 @@ export class PeopleMerge {
         .filter((r) => !r.undone)
         .map((r) => `${r.survivor_id}\u0000${r.merged_id}`),
     );
-    const match = matchPeople(candidates, { undoneMerges });
+    const { rows: rejectedRows } = await this.pool.query<{
+      left_id: string;
+      right_id: string;
+    }>(
+      `SELECT left_id, right_id FROM merge_candidates
+        WHERE entity = 'person' AND status = 'rejected'
+          AND left_id = ANY($1::uuid[]) AND right_id = ANY($1::uuid[])`,
+      [candidates.map((c) => c.id)],
+    );
+    const rejectedPairs: RowPair[] = rejectedRows.map((r) => ({
+      a: r.left_id,
+      b: r.right_id,
+    }));
+    const match = matchPeople(candidates, { undoneMerges, rejectedPairs });
     const refused = Object.fromEntries(
       MERGE_REFUSAL_REASONS.map((r) => [r, 0]),
     ) as Record<MergeRefusalReason, number>;
@@ -324,15 +361,18 @@ export class PeopleMerge {
           continue;
         }
         try {
-          await this.mergeWith(
-            {
-              survivorId: group.survivorId,
-              mergedId: m.mergedId,
-              rule: m.rule,
-              confidence: m.confidence,
-              actor: { run: options.run },
-            },
-            references,
+          await this.tx((client) =>
+            this.mergeIn(
+              client,
+              {
+                survivorId: group.survivorId,
+                mergedId: m.mergedId,
+                rule: m.rule,
+                confidence: m.confidence,
+                actor: { run: options.run },
+              },
+              references,
+            ),
           );
           written++;
         } catch (err) {
@@ -340,6 +380,23 @@ export class PeopleMerge {
           refused[err.reason as MergeRefusalReason]++;
         }
       }
+    const queued = match.pairs.filter((p) => p.decision === "queued");
+    const registered = await this.pool.query(
+      `INSERT INTO merge_candidates
+         (entity, left_id, right_id, rule, confidence, hold_reason, first_seen_run)
+       SELECT 'person', q.a, q.b, q.rule, q.confidence, q.held, $6
+         FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::numeric[], $5::text[])
+           AS q(a, b, rule, confidence, held)
+       ON CONFLICT (entity, left_id, right_id) DO NOTHING`,
+      [
+        queued.map((p) => p.a),
+        queued.map((p) => p.b),
+        queued.map((p) => p.rule),
+        queued.map((p) => p.confidence.toFixed(3)),
+        queued.map((p) => p.held!),
+        options.run,
+      ],
+    );
     const { rows } = await this.pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM merge_log
         WHERE entity = 'person' AND undone_at IS NOT NULL`,
@@ -348,9 +405,96 @@ export class PeopleMerge {
       report: {
         ...matchCounts(candidates.length, match),
         merges: { written, unchanged, refused, undone: rows[0]!.n },
+        register: {
+          written: registered.rowCount ?? 0,
+          rejected: rejectedPairs.length,
+        },
       },
-      queued: match.pairs.filter((p) => p.decision === "queued"),
+      queued,
     };
+  }
+
+  /**
+   * Confirm a registered person pair: the two rows are one person. Merges
+   * `survivorId`'s other side into it through `merge` (the pair's rule and
+   * confidence, the decider as actor) and marks the row `confirmed` with its
+   * `merge_log_id` — one transaction. Refuses with no write: no such pair
+   * (`missing`), an already decided one (`decided`), a survivor that is not a
+   * side of it (`not-a-side`), or a merge the merge log refuses
+   * (`PersonMergeRefusal`). Returns the `merge_log` id.
+   */
+  async confirmCandidate(
+    candidateId: string,
+    actor: MergeActor,
+    survivorId: string,
+  ): Promise<string> {
+    return this.tx(async (client) => {
+      const row = await this.queuedCandidate(client, candidateId);
+      if (survivorId !== row.left_id && survivorId !== row.right_id)
+        throw new MergeCandidateRefusal("not-a-side");
+      const logId = await this.mergeIn(
+        client,
+        {
+          survivorId,
+          mergedId: survivorId === row.left_id ? row.right_id : row.left_id,
+          rule: row.rule as PeopleRule,
+          confidence: Number(row.confidence),
+          actor,
+        },
+        null,
+      );
+      await this.decide(client, candidateId, "confirmed", actor, logId);
+      return logId;
+    });
+  }
+
+  /**
+   * Reject a registered person pair: two people. The row → `rejected` with the
+   * decider; no later run queues or merges the pair again. Refuses with no
+   * write: `missing`, `decided`.
+   */
+  async rejectCandidate(candidateId: string, actor: MergeActor): Promise<void> {
+    await this.tx(async (client) => {
+      await this.queuedCandidate(client, candidateId);
+      await this.decide(client, candidateId, "rejected", actor, null);
+    });
+  }
+
+  /** The queued person row of the register, locked; refuses a missing or decided one. */
+  private async queuedCandidate(client: Client, candidateId: string) {
+    const { rows } = await client.query<{
+      left_id: string;
+      right_id: string;
+      rule: string;
+      confidence: string;
+      status: string;
+    }>(
+      `SELECT left_id, right_id, rule, confidence::text AS confidence, status
+         FROM merge_candidates
+        WHERE id = $1::uuid AND entity = 'person' FOR UPDATE`,
+      [candidateId],
+    );
+    const row = rows[0];
+    if (row === undefined) throw new MergeCandidateRefusal("missing");
+    if (row.status !== "queued") throw new MergeCandidateRefusal("decided");
+    return row;
+  }
+
+  private async decide(
+    client: Client,
+    candidateId: string,
+    status: "confirmed" | "rejected",
+    actor: MergeActor,
+    mergeLogId: string | null,
+  ): Promise<void> {
+    const [byUser, byRun] = actorColumns(actor);
+    await client.query(
+      `UPDATE merge_candidates
+          SET status = $2, decided_at = now(), decided_by_user_id = $3,
+              decided_by_run = $4, merge_log_id = $5
+        WHERE id = $1`,
+      [candidateId, status, byUser, byRun, mergeLogId],
+    );
   }
 
   /** Every person reference: the foreign keys to `users.id`, then the hand list. */

@@ -3737,6 +3737,8 @@ describe("#4172 golden volume covers the schema", () => {
       "old-platform provenance (ADR-0016 §2.20), written only by the migration transforms; never shown in the product",
     merge_log:
       "old-platform merge audit (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
+    merge_candidates:
+      "old-platform merge-candidate register (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
     value_crosswalk:
       "old-platform value matching (ADR-0016 §2.20), written only by the migration and its review; never shown in the product",
     event_role_grants:

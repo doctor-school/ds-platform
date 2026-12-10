@@ -172,9 +172,9 @@ describe("taxonomyErrorKey — 012 EARS-6 relationship codes (#1288)", () => {
     expect(
       taxonomyErrorKey(
         { errorCode: "LIFECYCLE_IMPACT_STALE" },
-        "projects.errors.updateFailed",
+        "experts.errors.updateFailed",
       ),
-    ).toBe("projects.errors.updateFailed");
+    ).toBe("experts.errors.updateFailed");
   });
 
   it("EARS-6: every dialog copy key the panel renders exists in ru.json", () => {
@@ -458,6 +458,50 @@ describe("030 project container refusals", () => {
         "projectOutputKinds.errors.updateFailed",
       );
       expect(lookup(key), `${code} → ${key}`).toEqual(expect.any(String));
+    }
+  });
+});
+
+describe("taxonomyErrorKey — 012 EARS-13/14 project retire/restore (#4656)", () => {
+  it("EARS-13: the project entity and its organisation link map the impact-gate codes onto their own sentences", () => {
+    for (const ns of ["projects", "projectPartners"] as const) {
+      for (const [code, suffix] of [
+        ["INVALID_TRANSITION", "invalidTransition"],
+        ["LIFECYCLE_IMPACT_STALE", "impactStale"],
+        ["LIFECYCLE_IMPACT_REQUIRED", "impactRequired"],
+        ["RESOURCE_NOT_FOUND", "notFound"],
+        ["PRECONDITION_FAILED", "stale"],
+      ] as const) {
+        const key = taxonomyErrorKey(
+          { errorCode: code },
+          `${ns}.errors.transitionFailed`,
+        );
+        expect(key, `${ns} ${code}`).toBe(`${ns}.errors.${suffix}`);
+        expect(typeof lookup(key), key).toBe("string");
+      }
+    }
+  });
+
+  it("EARS-14: every dialog copy key the project and organisation-link dialogs render exists in ru.json", () => {
+    for (const ns of ["projects", "projectPartners"] as const) {
+      for (const transition of ["retire", "restore"] as const) {
+        for (const suffix of ["Title", "Body"] as const) {
+          expect(typeof lookup(`${ns}.confirm.${transition}${suffix}`)).toBe(
+            "string",
+          );
+        }
+        expect(typeof lookup(`${ns}.action.${transition}`)).toBe("string");
+        expect(typeof lookup(`${ns}.toast.${transition}d`)).toBe("string");
+      }
+      for (const key of ["affectedTitle", "affectedNone"] as const) {
+        expect(typeof lookup(`${ns}.confirm.${key}`)).toBe("string");
+      }
+      for (const status of ["published", "retired", "active"] as const) {
+        expect(typeof lookup(`${ns}.rowStatuses.${status}`)).toBe("string");
+      }
+      for (const key of ["impactLoadFailed", "transitionFailed"] as const) {
+        expect(typeof lookup(`${ns}.errors.${key}`)).toBe("string");
+      }
     }
   });
 });

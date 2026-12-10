@@ -5,6 +5,8 @@ import {
 import { expect, test } from "@playwright/test";
 import { academyPublicLinkPrefix } from "./support/academy-origin";
 import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
+import { evidenceShot } from "./support/evidence-shot";
+import { newLedger, removeSeed, seedProject } from "./support/project-page";
 
 /**
  * 012 EARS-1 (#1283), browser half — the REAL Refine → NestJS → Postgres path.
@@ -181,5 +183,133 @@ test.describe("012 EARS-1 — project authoring in the live admin", () => {
     // The address remains visible but never becomes an authored mutation field.
     await expect(page.getByTestId("project-slug")).toHaveCount(0);
     await expect(page.getByTestId("project-public-link")).toHaveText(publicUrl);
+  });
+});
+
+/**
+ * 012 EARS-13/14 + 030 EARS-7 (#4656), browser half — the project leaves and
+ * re-enters circulation from its «Публикация» tab through the §3.1
+ * lifecycle-impact preview. The API half (428 without a token, 412 on a moved
+ * world, the public reads dropping a retired project) is proven in
+ * `apps/api/test/taxonomy/project-lifecycle.e2e-spec.ts`; this proves the
+ * operator's arc on the running admin:
+ *
+ * - accept: the preview lists the project and its public organisation link,
+ *   the confirm retires the SAME record (URL unchanged), restore brings it back
+ *   as a draft with publish on offer again;
+ * - reject: «Отмена» changes nothing; a preview another operator outdated is
+ *   SHOWN as stale and re-read — the confirm is never auto-retried.
+ *
+ * The published project and its organisation are a production-shaped seed
+ * (`support/project-page.ts`), removed after the run.
+ */
+test.describe("012 EARS-13/14 — project retire / restore in the live admin", () => {
+  const ledger = newLedger("4656");
+
+  test.afterAll(async () => {
+    await removeSeed(ledger);
+  });
+
+  test("012 EARS-13: an operator withdraws a published project through the impact preview, a stale preview is re-read, and the same project comes back as a draft", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const project = await seedProject(ledger, {
+      name: "Школа ревматологии",
+      stage: "running",
+      results: [{ kind: "school", title: "Школа ревматологии" }],
+      organisations: [{ name: "Клиника суставов", role: "clinic" }],
+    });
+    const orgTitle = `Клиника суставов ${ledger.run}`;
+    const detailUrl = `${ADMIN_ORIGIN}/projects/${project.id}`;
+
+    await page.goto(detailUrl);
+    await expect(page.getByTestId("project-status")).toHaveText("Опубликован");
+    await page.getByTestId("tab-publish").click();
+    // A published project has no publish left — only the withdrawal.
+    await expect(page.getByTestId("projects-publish")).toHaveCount(0);
+    await expect(page.getByTestId("project-restore")).toHaveCount(0);
+
+    // ── Reject 1: the operator reads the consequences and cancels ──────────
+    await page.getByTestId("project-retire").click();
+    const dialog = page.getByTestId("project-retire-dialog");
+    await expect(dialog).toContainText("Снять проект с публикации?");
+    await expect(dialog.getByText(/удал/i)).toHaveCount(0);
+    const rows = page.getByTestId("project-retire-affected-row");
+    // The project itself and its public organisation link.
+    await expect(rows).toHaveCount(2, { timeout: 20_000 });
+    await expect(rows.filter({ hasText: project.title }).first()).toBeVisible();
+    await expect(rows.filter({ hasText: orgTitle })).toHaveCount(1);
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("project-status")).toHaveText("Опубликован");
+
+    // ── Reject 2: another operator moves the world under an open preview ───
+    await page.getByTestId("tab-publish").click();
+    await evidenceShot(page, "publish-tab-published");
+    await page.getByTestId("project-retire").click();
+    await expect(rows).toHaveCount(2, { timeout: 20_000 });
+    await evidenceShot(page, "retire-preview", { fullPage: false });
+
+    const otherTab = await page.context().newPage();
+    await otherTab.goto(detailUrl);
+    await otherTab.getByTestId("tab-partners").click();
+    const linkRow = otherTab
+      .getByTestId("project-partners-panel")
+      .locator('[data-testid^="project-partner-row-"]')
+      .filter({ hasText: orgTitle });
+    const rowId = (await linkRow.getAttribute("data-testid"))!.replace(
+      "project-partner-row-",
+      "",
+    );
+    await otherTab.getByTestId(`project-partner-retire-${rowId}`).click();
+    await otherTab
+      .getByTestId(`project-partner-retire-${rowId}-submit`)
+      .click();
+    await expect(otherTab.getByTestId("project-partners-notice")).toContainText(
+      "Связь снята.",
+    );
+    await otherTab.close();
+
+    await page.getByTestId("project-retire-submit").click();
+    await expect(
+      page.getByTestId("project-retire-stale"),
+      "a stale preview must be SHOWN, not retried",
+    ).toContainText("список затронутых записей обновлён");
+    // The dialog stayed open on the NEW preview: the link is gone from it.
+    await expect(dialog).toBeVisible();
+    await expect(rows).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.getByTestId("project-status")).toHaveText("Опубликован");
+    await evidenceShot(page, "retire-stale", { fullPage: false });
+
+    // ── Accept: the honest confirmation retires the same record ────────────
+    await page.getByTestId("project-retire-submit").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("transition-notice")).toContainText(
+      "Проект снят с публикации.",
+    );
+    await expect(page.getByTestId("project-status")).toHaveText(
+      "Снят с публикации",
+    );
+    expect(page.url()).toBe(detailUrl);
+    await expect(page.getByTestId("project-retire")).toHaveCount(0);
+    await evidenceShot(page, "publish-tab-retired");
+
+    // ── Restore: the SAME project returns as a draft ───────────────────────
+    await page.getByTestId("project-restore").click();
+    const restoreDialog = page.getByTestId("project-restore-dialog");
+    await expect(restoreDialog).toContainText("Вернуть проект в работу?");
+    await expect(
+      page.getByTestId("project-restore-affected-empty"),
+    ).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId("project-restore-submit").click();
+    await expect(restoreDialog).toHaveCount(0);
+    await expect(page.getByTestId("transition-notice")).toContainText(
+      "Проект возвращён в работу как черновик.",
+    );
+    await expect(page.getByTestId("project-status")).toHaveText("Черновик");
+    await expect(page.getByTestId("projects-publish")).toBeVisible();
+    expect(page.url()).toBe(detailUrl);
   });
 });

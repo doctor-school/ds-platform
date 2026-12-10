@@ -70,6 +70,7 @@ const READ_ONLY_CALLS = new Set([
   "jsonb_each",
   "jsonb_each_text",
   "jsonb_object_agg",
+  "jsonb_object_keys",
   "jsonb_typeof",
   "least",
   "left",
@@ -102,6 +103,7 @@ const READ_ONLY_CALLS = new Set([
   "to_regclass",
   "to_regtype",
   "trim",
+  "txid_current",
   "unnest",
   "upper",
 ]);
@@ -109,16 +111,18 @@ const READ_ONLY_CALLS = new Set([
 /** Statements that only add an object, whatever their options. */
 const ADDITIVE = new Set([
   "CreateSeqStmt",
-  "GrantStmt",
-  "GrantRoleStmt",
   "CommentStmt",
-  "CreateRoleStmt",
   "CreateExtensionStmt",
-  "CreateTrigStmt",
-  "CreateFunctionStmt",
   "CreateEnumStmt",
   "CompositeTypeStmt",
-  "CreateDomainStmt",
+]);
+
+/** Role attributes that bypass the app's privileges or its row security. */
+const ROLE_POWERS = new Set([
+  "superuser",
+  "bypassrls",
+  "createrole",
+  "isreplication",
 ]);
 
 /** A nested statement of these kinds changes rows (a data-modifying CTE). */
@@ -151,6 +155,7 @@ const PLPGSQL_STATEMENTS = new Set([
   "PLpgSQL_stmt_exit",
   "PLpgSQL_stmt_return",
   "PLpgSQL_stmt_return_query",
+  "PLpgSQL_stmt_return_next",
   "PLpgSQL_stmt_raise",
   "PLpgSQL_stmt_assert",
   "PLpgSQL_stmt_execsql",
@@ -254,16 +259,58 @@ function dropParts(o) {
 }
 
 /**
- * Holds for every function call outside READ_ONLY_CALLS and every nested
+ * Whether a call may run: a `pg_catalog`-qualified call of an allowlisted built-in;
+ * otherwise, by the name as written, a function this migration created whose body
+ * passed, or an allowlisted built-in this migration does not shadow.
+ */
+function callAllowed(funcname, ctx) {
+  const parts = svals(funcname);
+  if (parts[0] === "pg_catalog") {
+    return READ_ONLY_CALLS.has(parts.slice(1).join("."));
+  }
+  const name = parts.join(".");
+  if (ctx.shadowed.has(name)) return false;
+  if (ctx.functions.has(name)) return ctx.functions.get(name);
+  return READ_ONLY_CALLS.has(name);
+}
+
+/** `schema.name` of a function name as written (unqualified = public). */
+function qualifiedFunc(funcname) {
+  const parts = svals(funcname);
+  return `${parts.length > 1 ? parts.at(-2) : "public"}.${parts.at(-1)}`;
+}
+
+/** Record a created function under the names a call can reach it by. */
+function registerFunction(funcname, passed, ctx) {
+  const name = svals(funcname).at(-1);
+  const qualified = qualifiedFunc(funcname);
+  const forms = [qualified, name];
+  // A function named like an allowlisted built-in captures every call by that name.
+  if (forms.some((f) => READ_ONLY_CALLS.has(f))) {
+    for (const f of forms) ctx.shadowed.add(f);
+  }
+  // A failed CREATE OR REPLACE of the same name is not undone by a later passing one.
+  const was = (key) => ctx.functions.get(key) ?? true;
+  ctx.functions.set(qualified, was(qualified) && passed);
+  // An unqualified call reaches a non-public function only through search_path.
+  ctx.functions.set(
+    name,
+    was(name) && qualified === `public.${name}` && passed,
+  );
+}
+
+/**
+ * Holds for every function call `callAllowed` refuses and every nested
  * data-modifying statement under `tree`.
  */
-function expressionHolds(tree) {
+function expressionHolds(tree, ctx) {
   const out = [];
   for (const [type, node] of nodes(tree)) {
     if (type === "FuncCall") {
-      const name = funcName(node.funcname);
-      if (!READ_ONLY_CALLS.has(name)) {
-        out.push(`FuncCall ${name}() — not a built-in on the allowlist`);
+      if (!callAllowed(node.funcname, ctx)) {
+        out.push(
+          `FuncCall ${funcName(node.funcname)}() — not a built-in on the allowlist nor a function this migration vetted`,
+        );
       }
     } else if (DATA_MODIFYING.has(type)) {
       out.push(`${type} in a nested query — a data-modifying CTE`);
@@ -308,7 +355,7 @@ function classifyAlterTable(node, ctx, scope) {
         const col = cmd.def.ColumnDef;
         const { notNull, supplied } = columnShape(col);
         // A DEFAULT / GENERATED expression runs for every existing row.
-        out.push(...expressionHolds(col));
+        out.push(...expressionHolds(col, ctx));
         if (notNull && !supplied) {
           out.push(
             `${at} (ADD COLUMN ${col.colname} NOT NULL) without a DEFAULT — the previous release's inserts omit it`,
@@ -322,7 +369,7 @@ function classifyAlterTable(node, ctx, scope) {
       }
       case "AT_AddConstraint":
         // A CHECK expression runs for every existing row.
-        out.push(...expressionHolds(cmd.def));
+        out.push(...expressionHolds(cmd.def, ctx));
         break;
       case "AT_ColumnDefault":
         if (!cmd.def) {
@@ -331,7 +378,7 @@ function classifyAlterTable(node, ctx, scope) {
           );
           break;
         }
-        out.push(...expressionHolds(cmd.def));
+        out.push(...expressionHolds(cmd.def, ctx));
         if (scope.record) ctx.defaulted.add(`${rel}.${cmd.name}`);
         break;
       case "AT_SetNotNull":
@@ -365,9 +412,9 @@ function classifyAlterTable(node, ctx, scope) {
 const retentionTargets = (names) =>
   names.filter((n) => n && n.toLowerCase().includes("retention"));
 
-function classifyInsert(node) {
+function classifyInsert(node, ctx) {
   const rel = relName(node.relation);
-  const out = expressionHolds(node);
+  const out = expressionHolds(node, ctx);
   if (node.onConflictClause?.action === "ONCONFLICT_UPDATE") {
     out.push(
       `InsertStmt ${rel} ON CONFLICT DO UPDATE — rewrites existing rows`,
@@ -392,7 +439,7 @@ function classifyInsert(node) {
 
 function classifyUpdate(node, ctx) {
   const rel = relName(node.relation);
-  const out = expressionHolds(node);
+  const out = expressionHolds(node, ctx);
   const cols = (node.targetList ?? []).map((t) => t.ResTarget?.name);
   if (schemaOf(node.relation) === "partman") {
     // pg_partman tuning; only its retention settings destroy data (they drop partitions).
@@ -442,11 +489,11 @@ function classifyDrop(node, ctx) {
 }
 
 /** Holds of a PL/pgSQL expression, by the mode the PL/pgSQL parser read it in. */
-function plpgsqlExprHolds(expr, ctx) {
+function plpgsqlExprHolds(expr, ctx, scope) {
   const q = expr.query ?? "";
   switch (expr.parseMode ?? 0) {
     case 0: // a whole SQL statement
-      return sqlHolds(q, ctx, { record: false });
+      return sqlHolds(q, ctx, { record: false, live: scope.live });
     case 2: // an expression
       return selectExprHolds(`SELECT ${q}`, ctx);
     case 3:
@@ -462,7 +509,7 @@ function plpgsqlExprHolds(expr, ctx) {
 
 function selectExprHolds(sql, ctx) {
   try {
-    return expressionHolds(ctx.parser.parseSync(sql).stmts);
+    return expressionHolds(ctx.parser.parseSync(sql).stmts, ctx);
   } catch (e) {
     return [`unparseable expression (${collapse(sql)}) — ${message(e)}`];
   }
@@ -472,7 +519,7 @@ function selectExprHolds(sql, ctx) {
  * Dynamic SQL is readable only as a lone string literal; its content then passes
  * the same allowlist, and nothing it creates counts as created by this migration.
  */
-function dynamicHolds(expr, ctx) {
+function dynamicHolds(expr, ctx, scope) {
   let literal;
   try {
     const [s] = ctx.parser.parseSync(`SELECT ${expr.query}`).stmts;
@@ -491,7 +538,43 @@ function dynamicHolds(expr, ctx) {
       `EXECUTE of dynamic SQL (${collapse(expr.query)}) — only a lone string literal is readable`,
     ];
   }
-  return sqlHolds(literal, ctx, { record: false }).map((r) => `EXECUTE: ${r}`);
+  return sqlHolds(literal, ctx, { record: false, live: scope.live }).map(
+    (r) => `EXECUTE: ${r}`,
+  );
+}
+
+/**
+ * Holds of the PL/pgSQL body in `text` (a DO or CREATE FUNCTION statement): every
+ * statement on the allowlist, every embedded SQL and expression classified.
+ * `label` names the statement when the body is unreadable.
+ */
+function plpgsqlHolds(text, ctx, scope, label) {
+  let funcs;
+  try {
+    funcs = ctx.parser.parsePlPgSQLSync(text).plpgsql_funcs ?? [];
+  } catch (e) {
+    return { unreadable: `${label} — unparseable PL/pgSQL (${message(e)})` };
+  }
+  if (funcs.length !== 1) {
+    return { unreadable: `${label} — unparseable PL/pgSQL` };
+  }
+  const out = [];
+  for (const [type, n] of nodes(funcs[0])) {
+    if (type.startsWith("PLpgSQL_stmt_") && !PLPGSQL_STATEMENTS.has(type)) {
+      out.push(`${type} — not on the allowlist`);
+    }
+    if (type === "PLpgSQL_stmt_dynexecute" || type === "PLpgSQL_stmt_dynfors") {
+      out.push(...dynamicHolds(n.query.PLpgSQL_expr, ctx, scope));
+    }
+    if (
+      (type === "PLpgSQL_stmt_open" || type === "PLpgSQL_stmt_return_query") &&
+      n.dynquery
+    ) {
+      out.push(...dynamicHolds(n.dynquery.PLpgSQL_expr, ctx, scope));
+    }
+    if (type === "PLpgSQL_expr") out.push(...plpgsqlExprHolds(n, ctx, scope));
+  }
+  return { holds: out };
 }
 
 function classifyDo(node, text, ctx) {
@@ -500,30 +583,106 @@ function classifyDo(node, text, ctx) {
   if (lang && lang.toLowerCase() !== "plpgsql") {
     return [`DoStmt LANGUAGE ${lang} — only a PL/pgSQL block is readable`];
   }
-  let funcs;
-  try {
-    funcs = ctx.parser.parsePlPgSQLSync(text).plpgsql_funcs ?? [];
-  } catch (e) {
-    return [`DoStmt — unparseable PL/pgSQL (${message(e)})`];
+  const { unreadable, holds } = plpgsqlHolds(
+    text,
+    ctx,
+    { record: false, live: false },
+    "DoStmt",
+  );
+  return unreadable ? [unreadable] : holds.map((r) => `DO block: ${r}`);
+}
+
+/**
+ * A function body runs later, on the live rows of every release after this one:
+ * it is classified like the migration's own SQL, except that nothing this
+ * migration created counts as new for it and an UPDATE / DELETE always holds.
+ */
+function classifyFunction(node, text, ctx) {
+  const name = svals(node.funcname).join(".");
+  const option = (k) =>
+    (node.options ?? []).find((o) => o.DefElem?.defname === k)?.DefElem.arg;
+  const lang = (option("language")?.String?.sval ?? "sql").toLowerCase();
+  const body = {
+    ...ctx,
+    created: new Set(),
+    added: new Map(),
+    defaulted: new Set(),
+  };
+  const scope = { record: false, live: true };
+  // Parameter defaults are evaluated at every call.
+  const out = expressionHolds(node.parameters, body);
+  if (lang === "plpgsql") {
+    const { unreadable, holds } = plpgsqlHolds(
+      text,
+      body,
+      scope,
+      "CreateFunctionStmt",
+    );
+    out.push(...(unreadable ? [unreadable] : holds));
+  } else if (lang === "sql" && node.sql_body) {
+    for (const item of node.sql_body.List?.items ?? []) {
+      for (const stmt of item.List?.items ?? [item]) {
+        const [[type, n]] = Object.entries(stmt);
+        out.push(...classifyStatement(type, n, text, body, scope));
+      }
+    }
+  } else if (lang === "sql") {
+    const src = option("as")?.List?.items?.[0]?.String?.sval;
+    out.push(
+      ...(src === undefined
+        ? ["CreateFunctionStmt — no readable SQL body"]
+        : sqlHolds(src, body, scope)),
+    );
+  } else {
+    out.push(
+      `CreateFunctionStmt LANGUAGE ${lang} — only a PL/pgSQL or SQL body is readable`,
+    );
   }
-  if (funcs.length !== 1) return ["DoStmt — unparseable PL/pgSQL"];
-  const out = [];
-  for (const [type, n] of nodes(funcs[0])) {
-    if (type.startsWith("PLpgSQL_stmt_") && !PLPGSQL_STATEMENTS.has(type)) {
-      out.push(`${type} — not on the allowlist`);
-    }
-    if (type === "PLpgSQL_stmt_dynexecute" || type === "PLpgSQL_stmt_dynfors") {
-      out.push(...dynamicHolds(n.query.PLpgSQL_expr, ctx));
-    }
-    if (
-      (type === "PLpgSQL_stmt_open" || type === "PLpgSQL_stmt_return_query") &&
-      n.dynquery
-    ) {
-      out.push(...dynamicHolds(n.dynquery.PLpgSQL_expr, ctx));
-    }
-    if (type === "PLpgSQL_expr") out.push(...plpgsqlExprHolds(n, ctx));
+  registerFunction(node.funcname, out.length === 0, ctx);
+  return out.map((r) => `function ${name}: ${r}`);
+}
+
+/**
+ * A trigger runs its function on the previous release's writes too, so it passes
+ * only for a function this migration created and vetted, or on a table this
+ * migration created (the previous release never writes it).
+ */
+function classifyTrigger(node, ctx) {
+  const rel = relName(node.relation);
+  const fn = qualifiedFunc(node.funcname);
+  const out = expressionHolds(node.whenClause, ctx);
+  if (ctx.functions.get(fn) !== true && !ctx.created.has(rel)) {
+    out.push(
+      `CreateTrigStmt ${node.trigname} ON ${rel} EXECUTE ${fn}() — neither a function this migration vetted nor a table it created`,
+    );
   }
-  return out.map((r) => `DO block: ${r}`);
+  return out;
+}
+
+/** Holds of a GRANT / REVOKE of privileges or of role membership, and of a CREATE ROLE. */
+function classifyPrivileges(type, node) {
+  if (type === "CreateRoleStmt") {
+    return (node.options ?? [])
+      .map((o) => o.DefElem)
+      .filter((d) => ROLE_POWERS.has(d?.defname) && d.arg?.Boolean?.boolval)
+      .map(
+        (d) =>
+          `CreateRoleStmt ${node.role} ${d.defname === "isreplication" ? "REPLICATION" : d.defname.toUpperCase()} — bypasses the app's privileges or row security`,
+      );
+  }
+  if (!node.is_grant) {
+    return [
+      `${type} REVOKE — revoking can break the previous release's access`,
+    ];
+  }
+  if (type !== "GrantRoleStmt") return [];
+  return (node.granted_roles ?? [])
+    .map((r) => r.AccessPriv?.priv_name ?? "?")
+    .filter((r) => r.startsWith("pg_") || r === "?")
+    .map(
+      (r) =>
+        `GrantRoleStmt GRANT ${r} — a predefined pg_* role grants server-level powers`,
+    );
 }
 
 /**
@@ -533,12 +692,32 @@ function classifyDo(node, text, ctx) {
  */
 function classifyStatement(type, node, text, ctx, scope) {
   if (ADDITIVE.has(type)) return [];
+  if (scope.live && (type === "UpdateStmt" || type === "DeleteStmt")) {
+    return [
+      `${type} ${relName(node.relation)} in a function body — it runs later, on live rows`,
+    ];
+  }
   switch (type) {
-    case "CreateStmt":
-      if (!node.if_not_exists && scope.record) {
+    case "CreateStmt": {
+      // A TEMP table shadows a same-named table only for this session.
+      const temp =
+        node.relation.relpersistence === "t" ||
+        node.relation.schemaname === "pg_temp";
+      if (!node.if_not_exists && !temp && scope.record) {
         ctx.created.add(relName(node.relation));
       }
       return [];
+    }
+    case "CreateFunctionStmt":
+      return classifyFunction(node, text, ctx);
+    case "CreateTrigStmt":
+      return classifyTrigger(node, ctx);
+    case "CreateDomainStmt":
+      return expressionHolds(node.constraints, ctx);
+    case "GrantStmt":
+    case "GrantRoleStmt":
+    case "CreateRoleStmt":
+      return classifyPrivileges(type, node);
     case "CreateSchemaStmt":
       return (node.schemaElts ?? []).flatMap((e) => {
         const [[t, n]] = Object.entries(e);
@@ -546,7 +725,7 @@ function classifyStatement(type, node, text, ctx, scope) {
       });
     case "IndexStmt":
       // Index expressions and a partial-index predicate run for every existing row.
-      return expressionHolds([node.indexParams, node.whereClause]);
+      return expressionHolds([node.indexParams, node.whereClause], ctx);
     case "ViewStmt":
       if (schemaOf(node.view) === "agent_ro" || !node.replace) return [];
       return [
@@ -561,11 +740,11 @@ function classifyStatement(type, node, text, ctx, scope) {
     case "AlterTableStmt":
       return classifyAlterTable(node, ctx, scope);
     case "InsertStmt":
-      return classifyInsert(node);
+      return classifyInsert(node, ctx);
     case "UpdateStmt":
       return classifyUpdate(node, ctx);
     case "SelectStmt": {
-      const out = expressionHolds(node);
+      const out = expressionHolds(node, ctx);
       if (node.intoClause) {
         out.push("SelectStmt … INTO — creates and fills a table");
       }
@@ -573,9 +752,11 @@ function classifyStatement(type, node, text, ctx, scope) {
     }
     case "CallStmt": {
       const name = funcName(node.funccall?.funcname);
-      const out = expressionHolds(node.funccall?.args);
-      if (!READ_ONLY_CALLS.has(name)) {
-        out.push(`CallStmt CALL ${name}() — not a built-in on the allowlist`);
+      const out = expressionHolds(node.funccall?.args, ctx);
+      if (!callAllowed(node.funccall?.funcname, ctx)) {
+        out.push(
+          `CallStmt CALL ${name}() — not a built-in on the allowlist nor a function this migration vetted`,
+        );
       }
       return out;
     }
@@ -584,7 +765,7 @@ function classifyStatement(type, node, text, ctx, scope) {
     case "DeleteStmt": {
       const rel = relName(node.relation);
       return ctx.created.has(rel)
-        ? expressionHolds(node)
+        ? expressionHolds(node, ctx)
         : [`DeleteStmt ${rel} — destroys existing rows`];
     }
     case "TruncateStmt": {
@@ -646,6 +827,8 @@ export async function classifyMigration(sql) {
     created: new Set(),
     added: new Map(),
     defaulted: new Set(),
+    functions: new Map(),
+    shadowed: new Set(),
   };
   const holds = [];
   for (const chunk of String(sql ?? "").split(BREAKPOINT)) {
@@ -666,6 +849,7 @@ export async function classifyMigration(sql) {
       const text = stmtText(bytes, s);
       const reasons = classifyStatement(type, node, text, ctx, {
         record: true,
+        live: false,
       });
       for (const reason of new Set(reasons)) {
         holds.push({ statement: collapse(text), reason });

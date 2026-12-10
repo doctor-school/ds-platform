@@ -10,7 +10,8 @@ name: Deploy prod
 #               else, then `tools/deploy/release-runner.mjs preflight`: the SHA is in
 #               `main`, `stage-suite` is success, CI is green, the release gate, the
 #               live-broadcast gate and the migration guard pass (`migrations`, #4649:
-#               a contracting migration holds until owner_quote names its file), the
+#               a contracting migration holds until owner_quote names its file; the
+#               guard's SQL parser is the one root-only `pnpm install` of the job), the
 #               recorded `images-<sha>.json` exists, and the registry still serves
 #               every digest it records (#3654).
 #   deploy    — Environment `production` (deployment branches `main`, no required
@@ -188,9 +189,18 @@ jobs:
           # walk git history; a shallow clone fails them.
           fetch-depth: 0
           persist-credentials: false
+      # The migration guard parses SQL with @libpg-query/parser, a root devDependency:
+      # a release installs the workspace root only (no app, no build, no lifecycle
+      # script). Every other mode runs release-runner.mjs on node alone.
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        if: inputs.mode == 'release'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          cache: ${{ inputs.mode == 'release' && 'pnpm' || '' }}
+      - name: Install the migration guard's SQL parser (workspace root only)
+        if: inputs.mode == 'release'
+        run: pnpm install --frozen-lockfile --filter . --ignore-scripts
 
       - name: Runner pre-flight
         id: preflight

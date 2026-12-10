@@ -95,10 +95,9 @@ describe("classifyMigration — allowlisted statements pass", () => {
     `CREATE VIEW v AS SELECT 1;`,
     `CREATE OR REPLACE VIEW agent_ro.users AS SELECT id FROM public.users;`,
     `CREATE TYPE "public"."k" AS ENUM('a', 'b');`,
-    `CREATE OR REPLACE FUNCTION f() RETURNS int AS $$ BEGIN DELETE FROM x; RETURN 1; END $$ LANGUAGE plpgsql;`,
     `CREATE ROLE r NOLOGIN;`,
     `CREATE EXTENSION IF NOT EXISTS pg_trgm;`,
-    `CREATE TRIGGER t AFTER INSERT ON "projects" FOR EACH ROW EXECUTE FUNCTION f();`,
+    `CREATE TABLE "fresh" ("id" int);--> statement-breakpoint\nCREATE TRIGGER t AFTER INSERT ON "fresh" FOR EACH ROW EXECUTE FUNCTION set_updated_at();`,
     `ALTER TABLE "projects" ADD COLUMN "note" text;`,
     `ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "n" integer DEFAULT 0 NOT NULL;`,
     `ALTER TABLE "projects" ADD COLUMN "a" uuid DEFAULT gen_random_uuid() NOT NULL;`,
@@ -117,7 +116,6 @@ describe("classifyMigration — allowlisted statements pass", () => {
     `ALTER TYPE "public"."s" ADD VALUE IF NOT EXISTS 'x' BEFORE 'y';`,
     `GRANT SELECT (id) ON public.users TO agent_ro_owner;`,
     `GRANT agent_ro TO app;`,
-    `REVOKE ALL ON SCHEMA agent_ro FROM PUBLIC;`,
     `COMMENT ON COLUMN "projects"."a" IS 'drop this; update that';`,
     `INSERT INTO "kinds" ("id") VALUES (1);`,
     `INSERT INTO "projects" ("a") SELECT "a" FROM "old" ON CONFLICT DO NOTHING;`,
@@ -141,7 +139,7 @@ describe("classifyMigration — allowlisted statements pass", () => {
     `DO $$ BEGIN CREATE ROLE agent_ro NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;`,
     `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'k') THEN CREATE TYPE k AS ENUM ('a'); END IF; END $$;`,
     `DO $$ BEGIN IF (SELECT count(*) FROM x) > 0 THEN RAISE EXCEPTION 'no'; END IF; END $$;`,
-    `DO $$ BEGIN CREATE TRIGGER t AFTER INSERT ON projects FOR EACH ROW EXECUTE FUNCTION f(); END $$;`,
+    `CREATE TABLE fresh (id int);--> statement-breakpoint\nDO $$ BEGIN CREATE TRIGGER t AFTER INSERT ON fresh FOR EACH ROW EXECUTE FUNCTION f(); END $$;`,
     `DO $$ DECLARE n int := 0; v record; BEGIN FOR v IN SELECT relname FROM pg_class LOOP n := n + length(v.relname); END LOOP; END $$;`,
     `-- a comment that says DROP TABLE users;\nCREATE TABLE a (id int);`,
     `/* ALTER TABLE x DROP COLUMN y; */ CREATE INDEX i ON t (a);`,
@@ -729,6 +727,147 @@ describe("classifyMigration — every false pass from the Mode (a) reviews holds
       const res = await classifyMigration(sql);
       assert.ok(res.holds.length > 0, `expected a hold for ${sql}`);
       assert.equal(res.contracting, true);
+    });
+  }
+});
+
+describe("classifyMigration — the security review's escapes hold (relation identity, function bodies, privileges)", () => {
+  const holds = [
+    // 1. A TEMP table is never «created by this migration»; unqualified means public.
+    [
+      `CREATE TEMP TABLE users(id int); DROP TABLE public.users;`,
+      /DROP TABLE public\.users/,
+    ],
+    [
+      `CREATE TEMPORARY TABLE users(id int); DELETE FROM public.users;`,
+      /DeleteStmt public\.users/,
+    ],
+    [
+      `CREATE TEMP TABLE users(id int); UPDATE public.users SET id = 1;`,
+      /UpdateStmt public\.users/,
+    ],
+    // 2. A function body passes the same allowlist; UPDATE / DELETE in it always hold.
+    [
+      `CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM users; END $$;`,
+      /function f: DeleteStmt/,
+    ],
+    [
+      `CREATE OR REPLACE FUNCTION f() RETURNS int AS $$ BEGIN DELETE FROM x; RETURN 1; END $$ LANGUAGE plpgsql;`,
+      /function f: DeleteStmt/,
+    ],
+    [
+      `CREATE OR REPLACE FUNCTION t() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE users SET a = 1; RETURN NEW; END $$;`,
+      /function t: UpdateStmt/,
+    ],
+    [
+      `CREATE TABLE fresh (id int);--> statement-breakpoint\nCREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM fresh; END $$;`,
+      /function f: DeleteStmt public\.fresh/,
+    ],
+    [
+      `ALTER TABLE users ADD COLUMN n int;--> statement-breakpoint\nCREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN UPDATE users SET n = 1; END $$;`,
+      /function f: UpdateStmt/,
+    ],
+    [
+      `CREATE FUNCTION f() RETURNS void LANGUAGE sql AS $$ DELETE FROM users $$;`,
+      /function f: DeleteStmt/,
+    ],
+    [
+      `CREATE FUNCTION f() RETURNS void LANGUAGE sql BEGIN ATOMIC DELETE FROM users; END;`,
+      /function f: DeleteStmt/,
+    ],
+    [
+      `CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE 'DROP TABLE users'; END $$;`,
+      /function f: EXECUTE: DropStmt/,
+    ],
+    [
+      `CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM cleanup(); END $$;`,
+      /function f: FuncCall cleanup\(\)/,
+    ],
+    [`CREATE FUNCTION f() RETURNS int LANGUAGE c AS 'lib', 'f';`, /LANGUAGE c/],
+    [
+      `CREATE PROCEDURE p() LANGUAGE sql AS $$ TRUNCATE users $$;`,
+      /function p: TruncateStmt/,
+    ],
+    // A call to a function this migration created passes only when its body passed.
+    [
+      `CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $$ DELETE FROM users RETURNING 1 $$;--> statement-breakpoint\nSELECT f();`,
+      /FuncCall f\(\)/,
+    ],
+    // A function named like an allowlisted built-in shadows it: every unqualified call holds.
+    [
+      `CREATE FUNCTION public.setval(regclass, bigint) RETURNS bigint LANGUAGE sql AS $$ SELECT 1::bigint $$;--> statement-breakpoint\nSELECT setval('s', 1);`,
+      /FuncCall setval\(\)/,
+    ],
+    [
+      `CREATE FUNCTION lower(text) RETURNS text LANGUAGE sql AS $$ SELECT 'x' $$;--> statement-breakpoint\nCREATE INDEX i ON projects (lower(a));`,
+      /FuncCall lower\(\)/,
+    ],
+    [
+      `CREATE DOMAIN d AS int CHECK (cleanup(VALUE) > 0);`,
+      /FuncCall cleanup\(\)/,
+    ],
+    // A trigger runs its function on the previous release's writes too.
+    [
+      `CREATE TRIGGER t AFTER INSERT ON "projects" FOR EACH ROW EXECUTE FUNCTION f();`,
+      /CreateTrigStmt t ON public\.projects EXECUTE public\.f\(\)/,
+    ],
+    [
+      `CREATE TRIGGER t AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();`,
+      /CreateTrigStmt t ON public\.users/,
+    ],
+    [
+      `CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM users; RETURN NEW; END $$;--> statement-breakpoint\nCREATE TRIGGER t AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION f();`,
+      /CreateTrigStmt t ON public\.users/,
+    ],
+    [
+      `CREATE TEMP TABLE users (id int);--> statement-breakpoint\nCREATE TRIGGER t AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION set_updated_at();`,
+      /CreateTrigStmt t ON public\.users/,
+    ],
+    [
+      `CREATE TABLE IF NOT EXISTS fresh (id int);--> statement-breakpoint\nCREATE TRIGGER t AFTER INSERT ON fresh FOR EACH ROW EXECUTE FUNCTION set_updated_at();`,
+      /CreateTrigStmt t ON public\.fresh/,
+    ],
+    [
+      `CREATE TABLE fresh (id int);--> statement-breakpoint\nCREATE TRIGGER t AFTER INSERT ON fresh FOR EACH ROW WHEN (cleanup(NEW.id)) EXECUTE FUNCTION set_updated_at();`,
+      /FuncCall cleanup\(\)/,
+    ],
+    // 3. Privileges.
+    [`REVOKE SELECT ON users FROM app;`, /REVOKE/],
+    [`REVOKE ALL ON SCHEMA agent_ro FROM PUBLIC;`, /REVOKE/],
+    [`REVOKE app_role FROM app;`, /REVOKE/],
+    [`GRANT pg_read_server_files TO app;`, /pg_read_server_files/],
+    [`CREATE ROLE r SUPERUSER;`, /SUPERUSER/i],
+    [`CREATE ROLE r BYPASSRLS;`, /BYPASSRLS/i],
+    [`CREATE ROLE r CREATEROLE;`, /CREATEROLE/i],
+    [`CREATE ROLE r REPLICATION;`, /REPLICATION/i],
+    [`ALTER ROLE app SUPERUSER;`, /AlterRoleStmt/],
+  ];
+  for (const [sql, reason] of holds) {
+    it(sql.replace(/\s+/g, " ").slice(0, 90), async () => {
+      const res = await holdsOf(sql);
+      assert.ok(res.length > 0, `expected a hold for ${sql}`);
+      assert.ok(
+        res.some((h) => reason.test(h.reason)),
+        reasons(res),
+      );
+    });
+  }
+
+  for (const sql of [
+    `CREATE OR REPLACE FUNCTION t() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at := now(); INSERT INTO audit (id) VALUES (NEW.id); RETURN NEW; END $$;`,
+    `CREATE FUNCTION g() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;--> statement-breakpoint\nSELECT g();`,
+    `CREATE FUNCTION g() RETURNS int LANGUAGE sql IMMUTABLE BEGIN ATOMIC SELECT 1; END;`,
+    `CREATE FUNCTION public.setval(regclass, bigint) RETURNS bigint LANGUAGE sql AS $$ SELECT 1::bigint $$;--> statement-breakpoint\nSELECT pg_catalog.setval('s', 1);`,
+    `CREATE ROLE r NOLOGIN NOSUPERUSER NOBYPASSRLS;`,
+    `GRANT agent_ro TO app;`,
+    `CREATE DOMAIN d AS int CHECK (VALUE > 0);`,
+    // (a) a function this migration created and vetted, on an existing table, with a vetted WHEN.
+    `CREATE OR REPLACE FUNCTION public.touch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at := now(); RETURN NEW; END $$;--> statement-breakpoint\nCREATE TRIGGER t BEFORE UPDATE ON users FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*) EXECUTE FUNCTION touch();`,
+    // (b) a shipped function on a table this migration plain-created.
+    `CREATE TABLE fresh (id int);--> statement-breakpoint\nCREATE TRIGGER t BEFORE UPDATE ON fresh FOR EACH ROW EXECUTE FUNCTION set_updated_at();`,
+  ]) {
+    it(`passes: ${sql.replace(/\s+/g, " ").slice(0, 80)}`, async () => {
+      assert.deepEqual(await holdsOf(sql), []);
     });
   }
 });

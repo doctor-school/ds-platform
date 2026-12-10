@@ -91,6 +91,21 @@ test("updates from other chats and non-message updates are dropped, counted and 
   assert.equal(desk.issues.length, 0, "no log Issue for nothing to write");
 });
 
+test("a poll is logged with its question as the text", async () => {
+  const { telegram, desk } = setup();
+  const poll = msg(14, 5, DAY2, undefined, {
+    poll: { question: "Synthetic question?" },
+  });
+  delete poll.message.text;
+  telegram.push(poll);
+  const counts = await run(telegram, desk);
+  assert.equal(counts.written, 1);
+  assert.match(
+    desk.issue(dayLogTitle("2026-12-10")).comments[0].body,
+    /\nSynthetic question\?$/u,
+  );
+});
+
 test("an edit is logged under its @edit_date key; an unchanged edit is skipped", async () => {
   const { telegram, desk } = setup();
   telegram.push(msg(20, 5, DAY2, "first text"));

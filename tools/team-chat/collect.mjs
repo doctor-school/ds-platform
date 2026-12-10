@@ -121,7 +121,7 @@ export function classify(update, chatId) {
   if (message.migrate_to_chat_id)
     return { migrate: message.migrate_to_chat_id };
   const media = messageMedia(message);
-  const text = message.text ?? message.caption ?? "";
+  const text = message.text ?? message.caption ?? message.poll?.question ?? "";
   if (text === "" && media.length === 0) return { drop: "no-content" };
   const isEdit = Boolean(update.edited_message);
   const editDate = isEdit ? (message.edit_date ?? message.date) : 0;

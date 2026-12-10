@@ -55,7 +55,8 @@ diagnose() {
   dc logs --no-color --tail 60 postgres
   echo "--- pgbackrest sidecar log (tail)"
   dc logs --no-color --tail 60 pgbackrest
-  dc exec -T pgbackrest sh -c 'tail -n 60 /var/log/pgbackrest/offsite-push.log /var/log/pgbackrest/cron.log 2>/dev/null'
+  # The cron jobs log to the sidecar's container log (#4646), printed above; the async
+  # archive-push has no console, so its own file is the only record of it.
   dc exec -T postgres sh -c 'tail -n 40 /var/log/pgbackrest/ds-archive-push-async.log 2>/dev/null'
 }
 fail() {

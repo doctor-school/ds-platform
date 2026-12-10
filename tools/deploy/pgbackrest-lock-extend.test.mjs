@@ -78,7 +78,7 @@ function run(t, { env, scenario = {}, args = [], textfileDir, stdoutFile }) {
   const textfile = textfileDir ?? join(root, "textfile");
   writeFileSync(envPath, env);
   writeFileSync(scenarioPath, JSON.stringify(scenario));
-  // #4568: stdout into a file, as cron's pipe to tee — not a terminal, so Python buffers it
+  // #4568: stdout into a file, as cron-log.sh's pipe — not a terminal, so Python buffers it
   const fd = stdoutFile ? openSync(stdoutFile, "w+") : null;
   const r = spawnSync(
     PYTHON,
@@ -363,8 +363,8 @@ describe("4281: lock-extend.py keeps every current offsite version locked", { sk
     assert.match(readFileSync(SCRIPT, "utf8"), /^#!\/usr\/bin\/python3 -I\n/);
     assert.match(
       readFileSync(join(SIDECAR, "crontab"), "utf8"),
-      // The summary line reaches the container log (cron's PID 1 stdout) and the file.
-      /^47 5 \* \* \* \/usr\/local\/bin\/lock-extend\.py 2>&1 \| tee -a \/var\/log\/pgbackrest\/lock-extend\.log >\/proc\/1\/fd\/1$/m,
+      // The summary line reaches the container log (cron's PID 1 stdout/stderr) only (#4646).
+      /^47 5 \* \* \* \/usr\/local\/bin\/cron-log\.sh lock-extend \/usr\/local\/bin\/lock-extend\.py$/m,
     );
   });
 

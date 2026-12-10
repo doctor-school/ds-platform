@@ -46,7 +46,7 @@ which reads the env entrypoint.sh froze (0600).
     lock-extend.py [--repo N] [--dry-run] [--textfile-dir DIR]
 
 Each run prints one `lock-extend: repo=N …` line per repo (summary_line), which
-cron sends to the container log: the job's freshness and health signal (#3671).
+cron-log.sh sends to the container log: the job's freshness and health signal (#3671).
 --textfile-dir also writes them as node-exporter textfile gauges (BBM's names;
 labels service, host, dest, repo): backup_offsite_lock_refresh_{success,
 timestamp_seconds,extended_objects,failed_objects,min_remaining_days,
@@ -321,11 +321,11 @@ SUMMARY_FIELDS = ("versions", "extended", "failed", "young_delete_markers",
 
 
 def say(line, stream=None):
-    """Write one line out now: cron pipes stdout and stderr to tee, and Python
-    block-buffers a pipe, so an unflushed line waits for the run's end and is lost if it
-    never comes (#4568). Once tee is gone the write fails; a lost line must not stop the
-    extension, so the stream goes to /dev/null — no later line, nor the exit-time
-    flush, fails again."""
+    """Write one line out now: cron-log.sh pipes stdout and stderr to the container log
+    (#4646), and Python block-buffers a pipe, so an unflushed line waits for the run's end
+    and is lost if it never comes (#4568). Once the pipe's reader is gone the write
+    fails; a lost line must not stop the extension, so the stream goes to /dev/null —
+    no later line, nor the exit-time flush, fails again."""
     stream = stream or sys.stdout
     try:
         print(line, file=stream, flush=True)

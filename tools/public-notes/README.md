@@ -8,6 +8,8 @@ One post per user-visible production release into the public Telegram channel, f
 | ----------------------- | ----------------------------------------------------------------------------------------- |
 | `release-post.mjs`      | The composer: released PRs → composer check → one post → channel + forward → held notice. |
 | `release-post.test.mjs` | Synthetic PR bodies, shots and reviews; Telegram is `FakeTelegram` (`tools/team-chat/`).  |
+| `public-shot.mjs`       | `pnpm public-shot`: the annotated shots a public note names (below).                      |
+| `public-shot.test.mjs`  | Arguments, stand resolution, the overlay model and the run, against a recording browser.  |
 
 It reuses, never copies:
 
@@ -20,7 +22,7 @@ It reuses, never copies:
 
 1. It resolves the released PRs of the SHA, exactly as the release digest does.
 2. For every PR whose `## Public note (RU)` is not `none` (absent counts as `none`), it runs the composer check (§5.2): the digest recomputed from the PR body as it is now and the shots at the merge SHA must equal the latest `public-note: PASS sha256:<hex>` line of the latest Mode (a) APPROVE, pinned to the merged head or carried to it by a pure rebase. Anything else holds back that item alone, with its reason: no review, a stale line, a malformed note, a missing shot, an unmerged PR or a read failure.
-3. It composes one post: «Обновление платформы», items grouped by site (Академия, doctor.school; «оба» under both), and each item's shots once (a before shot right ahead of its after shot). Telegram refuses a text over 4096 characters, so a longer post continues in the next message at an item boundary. A continuation reopens its site heading, and nothing is truncated or dropped. A note that cannot fit one message even alone is held back.
+3. It composes one post: «Обновление платформы», items grouped by site (Академия, Витрина врача; «оба» under both), and each item's shots once (a before shot right ahead of its after shot). Telegram refuses a text over 4096 characters, so a longer post continues in the next message at an item boundary. A continuation reopens its site heading, and nothing is truncated or dropped. A note that cannot fit one message even alone is held back.
 4. It sends the post into `PUBLIC_CHANNEL_ID`, then forwards the sent messages into `TEAM_CHAT_ID` (`forwardMessages`).
 5. Held-back items go to the team Mattermost as one notice: PR numbers and reasons, no note text.
 
@@ -77,3 +79,18 @@ node tools/public-notes/release-post.mjs --sha <sha> --dry-run
 ```
 
 It needs `gh` auth, the release tags fetched (`git fetch --tags`) and the SHA in the local history. A dry run needs no Telegram configuration.
+
+## Annotated shots: `pnpm public-shot`
+
+The shots a `## Public note (RU)` names (design §5.1, §5.3), drawn to the owner-approved canvas `design-source/unit-public-shot.dc.html`. Playwright opens one route at 1280 × 800 or 390 × 844, light or dark (the visitor theme choice `ds-theme`), on a stand with golden data. The shot is the page as is: a red frame (`--color-destructive`) around each target element and a red caption pill (`--color-destructive` / `--color-destructive-foreground`) on the first frame's top edge, no scrim. A before/after pair carries neutral «Было» / «Стало» marks (`--color-foreground` on `--color-background`) bottom-right; a lone after shot has no mark and the before shot has no highlight. The overlay reads the page's own design-system tokens; a page that does not define them is refused.
+
+```sh
+pnpm public-shot --slug expert-events --site academy --path /experts/<slug> \
+  --target "<css selector>" --caption "Новое: ближайшие события" \
+  --at pr-<N> [--before main] [--viewport 390] [--theme dark] --pr <N>
+```
+
+- `--at` / `--before`: a stage slot (`main`, `pr-<N>`; its database is cloned from the golden template) or a local stand origin `http(s)://…`. A production host is refused. A slot needs `STAGE_BASE_DOMAIN`, `E2E_HTTP_USER` and `E2E_HTTP_PASS` (the trio `pnpm e2e:stage` reads, `tools/staging/README.md`); its `/v1/health` must answer, and the SHA it serves is printed.
+- The page scrolls only when the first target lies below the fold; the before shot takes the after shot's scroll position.
+- It writes `public-<slug>-after.png`, and with `--before` also `public-<slug>-before.png`, into `.github/ui-evidence/<N>/` (`--pr`) or `--out <dir>`. Nothing is written unless every shot rendered: a target that matches no visible element, a theme the page did not take, missing tokens or a caption wider than the viewport fail the run.
+- Git Bash rewrites a bare `/` argument into a Windows path: run it with `MSYS_NO_PATHCONV=1` there.

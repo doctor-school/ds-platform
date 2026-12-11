@@ -24,7 +24,7 @@ import {
 
 const HEADING_RE = /^#{1,6}\s*public\s+note\b[^\n]*$/im;
 const NONE_RE = /^none[.!]?$/i;
-const SITE_RE = /^Сайт:\s*(Академия|doctor\.school|оба)$/;
+const SITE_RE = /^Сайт:\s*(Академия|Витрина врача|оба)$/;
 const SHOT_LINE_RE = /^public-shot:\s*(.*)$/i;
 const SHOT_NAME_RE = /^public-[a-z0-9]+(?:-[a-z0-9]+)*-(after|before)\.png$/;
 const PASS_LINE_RE =
@@ -93,7 +93,7 @@ export function parsePublicNote(body) {
   const site = SITE_RE.exec(lines[0]);
   if (!site)
     return invalid(
-      "the first line must be `Сайт: Академия | doctor.school | оба`",
+      "the first line must be `Сайт: Академия | Витрина врача | оба`",
     );
   const shotLine = SHOT_LINE_RE.exec(lines[lines.length - 1]);
   if (!shotLine || lines.length < 3)

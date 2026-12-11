@@ -4,6 +4,7 @@ import {
   learningFacts,
   learningTests,
   type LearningCourseRow,
+  type LearningSchoolRow,
   type LearningStepRow,
 } from "@ds/db";
 import { randomInt, randomUUID } from "node:crypto";
@@ -107,6 +108,7 @@ import {
   loadQuestions,
   publicPartnerNames,
   publishedCoursesOfSchool,
+  publishedSchoolsOfDirections,
   questionCounts,
   schoolBySlug,
   scopesOf,
@@ -334,9 +336,37 @@ export class LearningDoctorService {
     schoolSlug: string,
     personId: string | null,
   ): Promise<LearningSchoolRead> {
-    const db = this.deps.db;
-    const school = await schoolBySlug(db, schoolSlug);
+    const school = await schoolBySlug(this.deps.db, schoolSlug);
     if (!school || school.state !== "published") throw notFound("school");
+    return this.schoolRead(school, personId);
+  }
+
+  /**
+   * 018 EARS-5 (#1500) — the published schools of the given directions (the
+   * specialty feed's own directions), each as its 023 school read: the same
+   * published courses, counts, `open`/`soon` status and per-doctor course
+   * states as `GET /v1/learning/schools/{slug}`, in school-title order.
+   */
+  async schoolsOfDirections(
+    directionIds: readonly string[],
+    personId: string | null,
+  ): Promise<LearningSchoolRead[]> {
+    const schools = await publishedSchoolsOfDirections(
+      this.deps.db,
+      directionIds,
+    );
+    const reads: LearningSchoolRead[] = [];
+    for (const school of schools)
+      reads.push(await this.schoolRead(school, personId));
+    return reads;
+  }
+
+  /** 023 EARS-3 — one published school's read (its row already loaded). */
+  private async schoolRead(
+    school: LearningSchoolRow,
+    personId: string | null,
+  ): Promise<LearningSchoolRead> {
+    const db = this.deps.db;
     const places = await coursePlaces(db, school.id);
     if (!places) throw notFound("school");
     const rows = await publishedCoursesOfSchool(db, school.id);

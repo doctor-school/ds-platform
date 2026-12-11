@@ -1,8 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { LearningDoctorService } from "@ds/learning/server";
 import {
   type AdjacentArea,
   type AdjacentAreas,
+  doctorCoursePath,
+  doctorSchoolPath,
   FEED_EVENTS_LIMIT,
+  type FeedSchools,
   type FeedEvents,
   parseDoctorEventsFeedQuery,
   type SpecialtyFeed,
@@ -20,7 +24,7 @@ import { TargetingRepository } from "./targeting.repository.js";
 import { TargetingService } from "./targeting.service.js";
 
 /**
- * 018 EARS-1 / EARS-4 (#1496, #1499) — the specialty feed (018-design §1, §7).
+ * 018 EARS-1 / EARS-4 / EARS-5 (#1496, #1499, #1500) — the specialty feed (018-design §1, §7).
  *
  * ## The envelope is a constant over the connected types (LD-1)
  *
@@ -56,6 +60,8 @@ export class SpecialtyFeedService {
     private readonly targeting: TargetingService,
     @Inject(TargetingRepository)
     private readonly targetingRows: TargetingRepository,
+    @Inject(LearningDoctorService)
+    private readonly learning: LearningDoctorService,
   ) {}
 
   async envelope(input: {
@@ -163,6 +169,69 @@ export class SpecialtyFeedService {
       .sort((a, b) => b.weight - a.weight)
       .map((entry) => entry.area);
     return { items };
+  }
+
+  /**
+   * 018 EARS-5 (#1500) — the schools and courses. A school reaches a feed only
+   * through its direction: the chosen specialty's OWN directions (017's
+   * {@link TargetingService.resolve}, the managed `direction_specialties` rows)
+   * — adjacent directions are the adjacent-areas block's (F-018-3), so no
+   * school of an adjacent direction is presented as the doctor's own. Each
+   * school is 023's school read ({@link LearningDoctorService.schoolsOfDirections}):
+   * publication, the `open`/`soon` status, counts and the signed-in doctor's
+   * course states are 023's rules, not re-derived here.
+   *
+   * An open school becomes an item followed by its published courses in
+   * school order, a course carried as a series of its published lessons; a
+   * `soon` school is «Готовится» in `preparing` (LD-4). The project of a
+   * school or course never reaches this read.
+   */
+  async schools(input: {
+    specialty: string;
+    personId: string | null;
+  }): Promise<FeedSchools> {
+    const { directions } = await this.inBook(() =>
+      this.targeting.resolve(input.specialty),
+    );
+    const reads = await this.learning.schoolsOfDirections(
+      directions.map((direction) => direction.id),
+      input.personId,
+    );
+    const feed: FeedSchools = { items: [], preparing: [] };
+    for (const { school, courses } of reads) {
+      if (school.status === "soon") {
+        feed.preparing.push({
+          slug: school.slug,
+          title: school.title,
+          soonNote: school.soonNote,
+          href: doctorSchoolPath(school.slug),
+        });
+        continue;
+      }
+      feed.items.push({
+        kind: "school",
+        slug: school.slug,
+        title: school.title,
+        description: school.description,
+        courseCount: school.courseCount,
+        lessonCount: school.lessonCount,
+        href: doctorSchoolPath(school.slug),
+      });
+      for (const course of courses)
+        feed.items.push({
+          kind: "course",
+          slug: course.slug,
+          title: course.title,
+          description: course.description,
+          school: { slug: school.slug, title: school.title },
+          seriesEpisodes: course.lessonCount,
+          academicHours: course.academicHours,
+          partner: course.partner,
+          state: course.state,
+          href: doctorCoursePath(course.slug),
+        });
+    }
+    return feed;
   }
 
   private resolve(reference: string): Promise<SpecialtyRef> {

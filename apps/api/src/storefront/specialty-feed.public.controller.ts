@@ -9,18 +9,27 @@ import {
 } from "@nestjs/common";
 import { ApiOkResponse } from "@nestjs/swagger";
 import type { FastifyRequest } from "fastify";
-import type { AdjacentAreas, FeedEvents, SpecialtyFeed } from "@ds/schemas";
+import type {
+  AdjacentAreas,
+  FeedEvents,
+  FeedSchools,
+  SpecialtyFeed,
+} from "@ds/schemas";
+import { type DrizzleHandle } from "@ds/db";
 import { Authz, Public } from "../authz/index.js";
+import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { optionalPersonId } from "../learning/learning.person.js";
 import {
   AdjacentAreasDto,
   FeedEventsDto,
+  FeedSchoolsDto,
   SpecialtyFeedDto,
 } from "./specialty-feed.dto.js";
 import { SpecialtyFeedService } from "./specialty-feed.service.js";
 import { SpecialtyProblemFilter } from "./specialties.problem-filter.js";
 
 /**
- * 018 EARS-1 (#1496) / EARS-4 (#1499) — the specialty feed reads
+ * 018 EARS-1 (#1496) / EARS-4 (#1499) / EARS-5 (#1500) — the specialty feed reads
  * (018-design §7): the envelope and one read per connected block.
  *
  * Public (ADR-0001): a guest reads the release-1 feed in full (EARS-11). The
@@ -28,6 +37,8 @@ import { SpecialtyProblemFilter } from "./specialties.problem-filter.js";
  * a specialty, so the body varies with the URL alone and both reads are
  * cacheable. The envelope's `viewer.loggedIn` is the one per-viewer field, so
  * the envelope is `private`; the events and adjacent blocks carry no per-viewer field.
+ * The schools block carries the signed-in doctor's course state (023), so it
+ * is `private, no-store` and varies by the session cookie, as 023's reads do.
  * Errors leave as RFC 7807 through the family's `SpecialtyProblemFilter`.
  */
 @Controller({ path: "storefront/feed", version: "1" })
@@ -36,6 +47,7 @@ export class SpecialtyFeedPublicController {
   constructor(
     @Inject(SpecialtyFeedService)
     private readonly feed: SpecialtyFeedService,
+    @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
   ) {}
 
   /** `GET /v1/storefront/feed/{specialty}` — the `SpecialtyFeed` envelope. */
@@ -70,6 +82,32 @@ export class SpecialtyFeedPublicController {
   })
   events(@Param("specialty") specialty: string): Promise<FeedEvents> {
     return this.feed.events({ specialty });
+  }
+
+  /**
+   * `GET /v1/storefront/feed/{specialty}/schools` — the schools-and-courses
+   * block (EARS-5): open schools with their courses as series, schools in
+   * preparation as «Готовится».
+   */
+  @Get(":specialty/schools")
+  @ApiOkResponse({ type: FeedSchoolsDto })
+  @Public()
+  @Header("Cache-Control", "private, no-store")
+  @Header("Vary", "Cookie")
+  @Authz({
+    access: "public",
+    check: "none",
+    audit: "none",
+    tests: ["EARS-5"],
+  })
+  async schools(
+    @Param("specialty") specialty: string,
+    @Req() req: FastifyRequest,
+  ): Promise<FeedSchools> {
+    return this.feed.schools({
+      specialty,
+      personId: await optionalPersonId(this.db, req),
+    });
   }
 
   /**

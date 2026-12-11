@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { DoctorEventCardSchema } from "../events/doctor-event-card.schema.js";
+import { LearningCourseProgressSchema } from "../learning/doctor.js";
 import { SpecialtyRefSchema } from "../specialties/specialties.schema.js";
 
 /**
@@ -187,6 +188,104 @@ export const AdjacentAreasSchema = z
   .object({ items: z.array(AdjacentAreaSchema) })
   .strict();
 export type AdjacentAreas = z.infer<typeof AdjacentAreasSchema>;
+
+/**
+ * 018 EARS-5 (#1500) — one school of the schools-and-courses block: an open
+ * school (023: a published school holding a published course) as the doctor's
+ * end product. Its counts are 023's — published courses and their published
+ * lessons. No project, project id, price or partner news has a field here, and
+ * the strict object refuses one added upstream.
+ */
+export const FeedSchoolItemSchema = z
+  .object({
+    kind: z.literal("school"),
+    slug: z.string().min(1),
+    title: z.string().min(1),
+    description: z.string(),
+    courseCount: z.number().int().nonnegative(),
+    lessonCount: z.number().int().nonnegative(),
+    /** The doctor-host school screen (023) — {@link doctorSchoolPath}. */
+    href: z.string().min(1),
+  })
+  .strict();
+export type FeedSchoolItem = z.infer<typeof FeedSchoolItemSchema>;
+
+/**
+ * 018 EARS-5 — one published course of an open school, carried as a series:
+ * `seriesEpisodes` is the course's published lessons — what the doctor can
+ * watch (023 counts a course in lessons, 023 D13; REQ-16 is the video format).
+ * `state` is the signed-in doctor's 023 course state from the 024 evaluator,
+ * null for a guest.
+ */
+export const FeedCourseItemSchema = z
+  .object({
+    kind: z.literal("course"),
+    slug: z.string().min(1),
+    title: z.string().min(1),
+    description: z.string(),
+    school: z
+      .object({ slug: z.string().min(1), title: z.string().min(1) })
+      .strict(),
+    seriesEpisodes: z.number().int().nonnegative(),
+    academicHours: z.number().int().nonnegative(),
+    /** 023 EARS-22 — the course partner's public name; null when not shown. */
+    partner: z
+      .object({ name: z.string().min(1) })
+      .strict()
+      .nullable(),
+    state: LearningCourseProgressSchema.nullable(),
+    /** The doctor-host course path (024) — {@link doctorCoursePath}. */
+    href: z.string().min(1),
+  })
+  .strict();
+export type FeedCourseItem = z.infer<typeof FeedCourseItemSchema>;
+
+/** One item of the schools-and-courses block. */
+export const FeedSchoolsItemSchema = z.discriminatedUnion("kind", [
+  FeedSchoolItemSchema,
+  FeedCourseItemSchema,
+]);
+export type FeedSchoolsItem = z.infer<typeof FeedSchoolsItemSchema>;
+
+/**
+ * 018 EARS-5 / LD-4 — a school in preparation («Готовится»): a published
+ * school with no published course yet (023's `soon`). `soonNote` is the
+ * school's own expected-date text — data, never fixed copy (023).
+ */
+export const FeedSchoolRefSchema = z
+  .object({
+    slug: z.string().min(1),
+    title: z.string().min(1),
+    soonNote: z.string().nullable(),
+    href: z.string().min(1),
+  })
+  .strict();
+export type FeedSchoolRef = z.infer<typeof FeedSchoolRefSchema>;
+
+/**
+ * 018 EARS-5 — the `FeedSchools` read of `GET /v1/storefront/feed/{code}/schools`
+ * (018-design §7): the open schools of the specialty's own directions, each
+ * followed by its published courses in school order, and the schools in
+ * preparation. Both empty for «Другое» and for a specialty no school reaches:
+ * the block then states so rather than disappearing (018-design §3).
+ */
+export const FeedSchoolsSchema = z
+  .object({
+    items: z.array(FeedSchoolsItemSchema),
+    preparing: z.array(FeedSchoolRefSchema),
+  })
+  .strict();
+export type FeedSchools = z.infer<typeof FeedSchoolsSchema>;
+
+/** The doctor-host path of a school screen (023). */
+export function doctorSchoolPath(schoolSlug: string): string {
+  return `/schools/${encodeURIComponent(schoolSlug)}`;
+}
+
+/** The doctor-host path of a course — its learner path (024). */
+export function doctorCoursePath(courseSlug: string): string {
+  return `/courses/${encodeURIComponent(courseSlug)}`;
+}
 
 /** The block reads of the envelope, by kind — one place mints the path. */
 export function specialtyFeedBlockRead(

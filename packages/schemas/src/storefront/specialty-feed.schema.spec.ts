@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   AdjacentAreaSchema,
   AdjacentAreasSchema,
+  doctorCoursePath,
+  doctorSchoolPath,
   FEED_VALUE_ITEM_COUNT,
   FeedBlockSchema,
+  FeedSchoolsSchema,
   FeedValueBlockSchema,
   specialtyFeedBlocks,
   specialtyFeedPath,
@@ -123,9 +126,9 @@ describe("018 EARS-8: the adjacent areas block of the feed envelope", () => {
 
   it("EARS-8: no score, similarity or unlabelled field can travel beside an entry — every object is strict", () => {
     for (const extra of ["score", "similarity", "rank", "weight"]) {
-      expect(AdjacentAreaSchema.safeParse({ ...area, [extra]: 1 }).success).toBe(
-        false,
-      );
+      expect(
+        AdjacentAreaSchema.safeParse({ ...area, [extra]: 1 }).success,
+      ).toBe(false);
       expect(
         AdjacentAreasSchema.safeParse({ items: [area], [extra]: 1 }).success,
       ).toBe(false);
@@ -138,5 +141,70 @@ describe("018 EARS-8: the adjacent areas block of the feed envelope", () => {
     ).toBe(false);
     const { direction: _direction, ...unlabelled } = area;
     expect(AdjacentAreaSchema.safeParse(unlabelled).success).toBe(false);
+  });
+});
+
+describe("018 EARS-5: the schools-and-courses read", () => {
+  const course = {
+    kind: "course" as const,
+    slug: "kardio",
+    title: "Кардиология",
+    description: "",
+    school: { slug: "school-a", title: "Школа" },
+    seriesEpisodes: 9,
+    academicHours: 18,
+    partner: null,
+    state: null,
+    href: doctorCoursePath("kardio"),
+  };
+  const school = {
+    kind: "school" as const,
+    slug: "school-a",
+    title: "Школа",
+    description: "",
+    courseCount: 1,
+    lessonCount: 9,
+    href: doctorSchoolPath("school-a"),
+  };
+  const preparing = {
+    slug: "school-b",
+    title: "Школа Б",
+    soonNote: null,
+    href: doctorSchoolPath("school-b"),
+  };
+
+  it("EARS-5: a course item carries its series episodes; a school in preparation stays in the block", () => {
+    const feed = { items: [school, course], preparing: [preparing] };
+    expect(FeedSchoolsSchema.parse(feed)).toEqual(feed);
+    expect(
+      FeedSchoolsSchema.parse({ items: [], preparing: [preparing] }),
+    ).toEqual({ items: [], preparing: [preparing] });
+    expect(doctorSchoolPath("school-a")).toBe("/schools/school-a");
+    expect(doctorCoursePath("kardio")).toBe("/courses/kardio");
+  });
+
+  it("EARS-5: no project, project id or price is a field of the read", () => {
+    for (const extra of [
+      { projectId: "00000000-0000-4000-8000-000000000000" },
+      { price: 0 },
+    ]) {
+      expect(
+        FeedSchoolsSchema.safeParse({
+          items: [{ ...course, ...extra }],
+          preparing: [],
+        }).success,
+      ).toBe(false);
+      expect(
+        FeedSchoolsSchema.safeParse({
+          items: [{ ...school, ...extra }],
+          preparing: [],
+        }).success,
+      ).toBe(false);
+    }
+    const { seriesEpisodes: _episodes, ...noEpisodes } = course;
+    expect(
+      FeedSchoolsSchema.safeParse({ items: [noEpisodes], preparing: [] })
+        .success,
+    ).toBe(false);
   });
 });

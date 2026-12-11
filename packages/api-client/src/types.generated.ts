@@ -3988,6 +3988,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storefront/feed/{specialty}/schools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SpecialtyFeedPublicController_schools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4941,6 +4957,41 @@ export interface components {
                 startsAt: string;
                 /** @enum {string} */
                 state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
+                title: string;
+            }[];
+        };
+        FeedSchoolsDto: {
+            items: ({
+                courseCount: number;
+                description: string;
+                href: string;
+                /** @constant */
+                kind: "school";
+                lessonCount: number;
+                slug: string;
+                title: string;
+            } | {
+                academicHours: number;
+                description: string;
+                href: string;
+                /** @constant */
+                kind: "course";
+                partner: {
+                    name: string;
+                } | null;
+                school: {
+                    slug: string;
+                    title: string;
+                };
+                seriesEpisodes: number;
+                slug: string;
+                state: ("not-started" | "started" | "done") | null;
+                title: string;
+            })[];
+            preparing: {
+                href: string;
+                slug: string;
+                soonNote: string | null;
                 title: string;
             }[];
         };
@@ -13076,6 +13127,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedEventsDto"];
+                };
+            };
+        };
+    };
+    SpecialtyFeedPublicController_schools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                specialty: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedSchoolsDto"];
                 };
             };
         };

@@ -136,7 +136,9 @@ export async function loadCourseTrees(
             .map((l) => ({
               id: l.id,
               title: l.title,
-              steps: ownSteps.filter((s) => s.lessonId === l.id).map(toStepModel),
+              steps: ownSteps
+                .filter((s) => s.lessonId === l.id)
+                .map(toStepModel),
             })),
         }))
         .filter((m) => !doctorView || m.lessons.length > 0),
@@ -310,7 +312,11 @@ export async function loadFactRecords(
     )
     // EARS-37 — in recorded order, so the first `branch-chosen` read is the first chosen.
     .orderBy(asc(learningFacts.recordedAt), asc(learningFacts.id));
-  for (const id of personIds) out.set(id, courses.map(() => []));
+  for (const id of personIds)
+    out.set(
+      id,
+      courses.map(() => []),
+    );
   for (const r of rows) {
     const i =
       (r.stepId !== null ? owner.get(r.stepId) : undefined) ??
@@ -596,6 +602,27 @@ export async function schoolBySlug(
     .from(learningSchools)
     .where(eq(learningSchools.slug, slug));
   return row;
+}
+
+/**
+ * 018 EARS-5 — the published schools of the given directions, in title order
+ * (a school reaches a specialty feed only through its direction).
+ */
+export async function publishedSchoolsOfDirections(
+  db: Handle,
+  directionIds: readonly string[],
+): Promise<LearningSchoolRow[]> {
+  if (directionIds.length === 0) return [];
+  return db
+    .select()
+    .from(learningSchools)
+    .where(
+      and(
+        inArray(learningSchools.directionId, [...directionIds]),
+        eq(learningSchools.state, "published"),
+      ),
+    )
+    .orderBy(asc(learningSchools.title), asc(learningSchools.id));
 }
 
 /** 023 EARS-3 — the school's published courses in school order. */

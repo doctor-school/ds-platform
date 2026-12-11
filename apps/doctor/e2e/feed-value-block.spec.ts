@@ -71,7 +71,7 @@ test("EARS-7: the value block renders its four items and ends on them", async ({
   expect(text.endsWith(ITEMS[3]![1])).toBe(true);
 });
 
-test("EARS-7: the value block sits right after the events block", async ({
+test("EARS-7: the value block sits after the events and the schools, before the adjacent areas (F-018-1)", async ({
   page,
 }) => {
   await openFeed(page, "light");
@@ -79,7 +79,7 @@ test("EARS-7: the value block sits right after the events block", async ({
   const kinds = await slots.evaluateAll((nodes) =>
     nodes.map((node) => node.getAttribute("data-feed-block-slot")),
   );
-  expect(kinds.indexOf("value")).toBe(kinds.indexOf("events") + 1);
+  expect(kinds).toEqual(["events", "schools", "value", "adjacent"]);
 });
 
 for (const width of [1440, 390]) {
@@ -93,14 +93,23 @@ for (const width of [1440, 390]) {
         4,
       );
       // The feature's own text (poster band + every block): no payer wording.
-      const feed = await page.getByTestId("specialty-feed").innerText();
+      // A partner course of the schools block carries the 024 partner mark
+      // (023 EARS-22; 018 Non-goals) — the mark is the partner's name on its
+      // own course, not a statement of who pays, so it is read off first.
+      const feed = (await page.getByTestId("specialty-feed").innerText()).replace(
+        /партн[её]рский материал · [^\n]*/gi,
+        "",
+      );
       for (const banned of PAYER_WORDING) {
         expect(feed, String(banned)).not.toMatch(banned);
       }
       // The whole page, 017's shell included: its footer names partners as an
       // audience («Экспертам и партнёрам»), which is not a financing statement,
       // so the page-wide pass checks every payer stem except that word.
-      const page_ = await page.locator("body").innerText();
+      const page_ = (await page.locator("body").innerText()).replace(
+        /партн[её]рский материал · [^\n]*/gi,
+        "",
+      );
       for (const banned of PAYER_WORDING.filter((w) => w !== PARTNER_WORDING)) {
         expect(page_, String(banned)).not.toMatch(banned);
       }

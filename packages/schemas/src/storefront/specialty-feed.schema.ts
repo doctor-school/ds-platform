@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import { DoctorEventCardSchema } from "../events/doctor-event-card.schema.js";
+import {
+  LearningCourseDocumentSchema,
+  LearningCourseProgressSchema,
+} from "../learning/doctor.js";
 import { SpecialtyRefSchema } from "../specialties/specialties.schema.js";
 
 /**
@@ -40,13 +44,14 @@ export const FEED_BLOCK_ORDER = [
 export type FeedBlockPosition = (typeof FEED_BLOCK_ORDER)[number];
 
 /**
- * The content types connected on the platform today. Release 1 of 018 connects
- * the nearest events (EARS-4), «Зачем это мне» (EARS-7) and the adjacent areas
- * (EARS-8); schools/lessons/leaderboard/communities join when 023 / 024 / 022 /
- * 027 connect their content.
+ * The content types connected on the platform today: the nearest events
+ * (EARS-4), the schools and courses of 023 (EARS-5), «Зачем это мне» (EARS-7)
+ * and the adjacent areas (EARS-8); lessons/leaderboard/communities join when
+ * 024 / 022 / 027 connect their content.
  */
 export const CONNECTED_FEED_BLOCKS = [
   "events",
+  "schools",
   "value",
   "adjacent",
 ] as const satisfies readonly FeedBlockPosition[];
@@ -60,6 +65,7 @@ export type FeedBlockKind = z.infer<typeof FeedBlockKindSchema>;
  */
 export const READ_FEED_BLOCKS = [
   "events",
+  "schools",
   "adjacent",
 ] as const satisfies readonly FeedBlockKind[];
 export type FeedReadBlockKind = (typeof READ_FEED_BLOCKS)[number];
@@ -136,6 +142,15 @@ export type SpecialtyFeed = z.infer<typeof SpecialtyFeedSchema>;
 export const FEED_EVENTS_LIMIT = 3;
 
 /**
+ * How many published courses the schools block carries, all after its FIRST
+ * school (018 EARS-5). LD-3: a block's depth is fixed and lives in one place in
+ * the feed's read contract, and schools hand depth on to the surface that owns
+ * it — every open school is its own card into its 023 school screen, where all
+ * its courses are; a later school carries no course item on the feed.
+ */
+export const FEED_SCHOOL_COURSES_LIMIT = 1;
+
+/**
  * 018 EARS-4 — the nearest events of a specialty. Each item is 019's ONE event
  * card payload (`DoctorEventCardSchema`, the `PublicEventSummary` of 019's
  * Event Model): `signUpCount` is `null` for an event whose «Скрыть число
@@ -188,6 +203,115 @@ export const AdjacentAreasSchema = z
   .strict();
 export type AdjacentAreas = z.infer<typeof AdjacentAreasSchema>;
 
+/**
+ * 018 EARS-5 (#1500) — one school of the schools-and-courses block: an open
+ * school (023: a published school holding a published course) as the doctor's
+ * end product. Its counts are 023's — published courses and their published
+ * lessons. No project, project id, price or partner news has a field here, and
+ * the strict object refuses one added upstream.
+ */
+export const FeedSchoolItemSchema = z
+  .object({
+    kind: z.literal("school"),
+    slug: z.string().min(1),
+    title: z.string().min(1),
+    description: z.string(),
+    courseCount: z.number().int().nonnegative(),
+    lessonCount: z.number().int().nonnegative(),
+    /** The doctor-host school screen (023) — {@link doctorSchoolPath}. */
+    href: z.string().min(1),
+  })
+  .strict();
+export type FeedSchoolItem = z.infer<typeof FeedSchoolItemSchema>;
+
+/**
+ * 018 EARS-5 — one published course of an open school, counted in lessons
+ * (023 D13): `lessonCount` is the course's published lessons — what the
+ * doctor can take.
+ * `state` is the signed-in doctor's 023 course state from the 024 evaluator,
+ * null for a guest. The card fields are the 023 course read's
+ * (`LearningSchoolCourse`: `document`, `nextLessonNumber` included), so the
+ * one `@ds/learning` course card draws the same course alike on the feed and
+ * on its school screen.
+ */
+export const FeedCourseItemSchema = z
+  .object({
+    kind: z.literal("course"),
+    slug: z.string().min(1),
+    title: z.string().min(1),
+    description: z.string(),
+    school: z
+      .object({ slug: z.string().min(1), title: z.string().min(1) })
+      .strict(),
+    lessonCount: z.number().int().nonnegative(),
+    academicHours: z.number().int().nonnegative(),
+    /** 023 EARS-1 — the document the course leads to and what it needs. */
+    document: LearningCourseDocumentSchema,
+    /** 023 EARS-22 — the course partner's public name; null when not shown. */
+    partner: z
+      .object({ name: z.string().min(1) })
+      .strict()
+      .nullable(),
+    state: LearningCourseProgressSchema.nullable(),
+    /**
+     * WHILE `state` is `started`, the course-wide ordinal (from 1) of the
+     * lesson holding the doctor's current step (023-design §4); null otherwise.
+     */
+    nextLessonNumber: z.number().int().positive().nullable(),
+    /** The doctor-host course path (024) — {@link doctorCoursePath}. */
+    href: z.string().min(1),
+  })
+  .strict();
+export type FeedCourseItem = z.infer<typeof FeedCourseItemSchema>;
+
+/** One item of the schools-and-courses block. */
+export const FeedSchoolsItemSchema = z.discriminatedUnion("kind", [
+  FeedSchoolItemSchema,
+  FeedCourseItemSchema,
+]);
+export type FeedSchoolsItem = z.infer<typeof FeedSchoolsItemSchema>;
+
+/**
+ * 018 EARS-5 / LD-4 — a school in preparation («Готовится»): a published
+ * school with no published course yet (023's `soon`). `soonNote` is the
+ * school's own expected-date text — data, never fixed copy (023).
+ */
+export const FeedSchoolRefSchema = z
+  .object({
+    slug: z.string().min(1),
+    title: z.string().min(1),
+    soonNote: z.string().nullable(),
+    href: z.string().min(1),
+  })
+  .strict();
+export type FeedSchoolRef = z.infer<typeof FeedSchoolRefSchema>;
+
+/**
+ * 018 EARS-5 — the `FeedSchools` read of `GET /v1/storefront/feed/{code}/schools`
+ * (018-design §7): every open school of the specialty's own directions in read
+ * order, the FIRST followed by at most {@link FEED_SCHOOL_COURSES_LIMIT} of its
+ * published courses in school order (LD-3 — the others' courses are on their
+ * school screens), and every school in preparation. Both empty for «Другое» and for a specialty no school reaches:
+ * the block then states so rather than disappearing (018-design §3).
+ */
+export const FeedSchoolsSchema = z
+  .object({
+    items: z.array(FeedSchoolsItemSchema),
+    preparing: z.array(FeedSchoolRefSchema),
+  })
+  .strict();
+export type FeedSchools = z.infer<typeof FeedSchoolsSchema>;
+
+/** The doctor-host path of a school screen (023). */
+export function doctorSchoolPath(schoolSlug: string): string {
+  return `/schools/${encodeURIComponent(schoolSlug)}`;
+}
+
+/** The doctor-host path of a course — its learner path (024). */
+export function doctorCoursePath(courseSlug: string): string {
+  return `/courses/${encodeURIComponent(courseSlug)}`;
+}
+
 /** The block reads of the envelope, by kind — one place mints the path. */
 export function specialtyFeedBlockRead(
   specialtyCode: string,
@@ -212,6 +336,7 @@ export function specialtyFeedBlocks(
       case "value":
         return { kind, items: content.value.items };
       case "events":
+      case "schools":
       case "adjacent":
         return { kind, read: specialtyFeedBlockRead(specialtyCode, kind) };
     }

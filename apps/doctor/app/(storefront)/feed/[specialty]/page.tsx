@@ -7,6 +7,7 @@ import { SpecialtyEventsBlock } from "@ds/events-storefront/feed";
 
 import { SpecialtyFeedAdjacentBlock } from "@/components/specialty-feed-adjacent-block";
 import { SpecialtyFeedHeader } from "@/components/specialty-feed-header";
+import { SpecialtyFeedSchoolsBlock } from "@/components/specialty-feed-schools-block";
 import { SpecialtyFeedValueBlock } from "@/components/specialty-feed-value-block";
 import { DOCTOR_AUTH_FLOW } from "@/lib/auth-flow.host-config";
 import { DOCTOR_EVENTS_STOREFRONT } from "@/lib/events-storefront.host-config";
@@ -14,6 +15,7 @@ import { fetchSpecialtyFeed } from "@/lib/specialty-feed";
 import { resolveRememberedSpecialty } from "@/lib/specialty-choice";
 import { retryDoctorEventsBlock } from "../../events/retry-block-action";
 import { retryDoctorAdjacentBlock } from "./retry-adjacent-action";
+import { retryDoctorSchoolsBlock } from "./retry-schools-action";
 
 /**
  * 018 EARS-1 (#1496) — `doctor.school/feed/<specialty>`, the specialty feed: a
@@ -23,11 +25,11 @@ import { retryDoctorAdjacentBlock } from "./retry-adjacent-action";
  * The page renders the breadcrumbs and the specialty heading, then exactly the
  * blocks the api's `SpecialtyFeed` envelope lists, in its order (LD-1): a
  * content type that is not connected is not in the envelope, so there is no
- * heading, placeholder or empty shell for it here. Release 1 connects the
- * nearest events (EARS-4), «Зачем это мне» (EARS-7, carried by the
- * envelope itself) and the adjacent areas (EARS-8, last, read on their own);
- * every further block plugs into
- * {@link BLOCK_RENDERERS} — the record is exhaustive over the connected kinds,
+ * heading, placeholder or empty shell for it here. Connected today: the
+ * nearest events (EARS-4), the schools and courses (EARS-5, right after the
+ * events), «Зачем это мне» (EARS-7, carried by the envelope itself) and the
+ * adjacent areas (EARS-8, last, read on their own); every further block plugs
+ * into {@link BLOCK_RENDERERS} — the record is exhaustive over the connected kinds,
  * so connecting a kind in `@ds/schemas` without its renderer fails the build.
  *
  * The specialty is the PATH: the page is about that specialty whatever this
@@ -44,6 +46,12 @@ const BLOCK_RENDERERS: Record<
     <SpecialtyEventsBlock
       config={DOCTOR_EVENTS_STOREFRONT}
       retry={retryDoctorEventsBlock}
+      specialtyCode={specialtyCode}
+    />
+  ),
+  schools: (specialtyCode) => (
+    <SpecialtyFeedSchoolsBlock
+      retry={retryDoctorSchoolsBlock}
       specialtyCode={specialtyCode}
     />
   ),

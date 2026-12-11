@@ -152,6 +152,13 @@ export interface FeedContentCardData {
   counter?: string | null;
   partner: { name: string } | null;
   cta: string;
+  /**
+   * Canvas `featured` (its `large` size): the lead card of a block — from the
+   * `layout` breakpoint a wider metric column (200px), a larger metric and
+   * title and roomier padding. Below it the canvas draws the normal size, so
+   * the phone card is unchanged. Absent or false — the normal size.
+   */
+  featured?: boolean;
 }
 
 /**
@@ -337,6 +344,8 @@ function FeedContentCard({
 }) {
   const soon = card.state === "soon";
   const gate = card.state === "gate";
+  // Canvas `size === 'large'` (desktop only; the `m` phone values ignore it).
+  const featured = card.featured === true;
   const progress =
     card.state === "started" && card.progress ? card.progress : null;
   const hasCta = !soon && !gate;
@@ -346,11 +355,17 @@ function FeedContentCard({
     <>
       <div
         className={cn(
-          "flex items-baseline gap-3 bg-tint px-4 py-3 layout:w-36 layout:flex-none layout:flex-col layout:justify-center layout:gap-2 layout:border-r-2 layout:px-4 layout:py-5",
+          "flex items-baseline gap-3 bg-tint px-4 py-3 layout:flex-none layout:flex-col layout:justify-center layout:gap-2 layout:border-r-2",
+          // Canvas `cols` 200px / 150px and `metricColStyle` padding 26px 22px / 20px 18px.
+          featured
+            ? "layout:w-50 layout:px-5.5 layout:py-6.5"
+            : "layout:w-36 layout:px-4 layout:py-5",
           // Canvas `metricColStyle`: a «скоро» card drops the column rule.
           soon ? "layout:border-transparent" : "layout:border-border",
         )}
       >
+        {/* Canvas `metricSize` 42px featured / 32px normal: the one nearest
+            token, `text-3xl` (40px), serves both. */}
         <span className="text-3xl leading-none font-extrabold tracking-tight text-tint-foreground tabular-nums">
           {card.metric.value}
         </span>
@@ -358,7 +373,13 @@ function FeedContentCard({
           {card.metric.label}
         </span>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 layout:px-6 layout:py-5">
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col gap-3 p-4",
+          // Canvas `bodyPad` 26px 30px / 20px 24px.
+          featured ? "layout:px-7.5 layout:py-6.5" : "layout:px-6 layout:py-5",
+        )}
+      >
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span
             className={cn(
@@ -380,8 +401,11 @@ function FeedContentCard({
           ) : null}
         </div>
         <div
+          data-feed-card-title=""
           className={cn(
             "text-lg leading-title font-extrabold tracking-tight text-pretty text-foreground",
+            // Canvas `titleSize` 24px on the featured card from `layout`.
+            featured && "layout:text-title-lg",
             !soon && "group-hover:text-primary-action",
           )}
         >

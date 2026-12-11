@@ -441,6 +441,10 @@ const FEED_EVENTS = [
 ];
 let specialtyEventsFailing = false;
 let specialtyAdjacentFailing = false;
+let specialtySchoolsFailing = false;
+let specialtySchoolsDelayMs = 0;
+/** `null` | `"partner"` | `"volume"` — which composition the fixture specialty's schools read answers. */
+let specialtySchoolsCase = null;
 
 /**
  * 018 EARS-7 — the envelope-carried «Зачем это мне» block, the same copy the
@@ -494,6 +498,142 @@ const FEED_ADJACENT = {
     feedHref: `/feed/${encodeURIComponent(specialty.code)}`,
   })),
 };
+
+/**
+ * 018 EARS-5 — the schools-and-courses read, in the api's contract shape: every
+ * open school, the FIRST followed by at most `FEED_SCHOOL_COURSES_LIMIT` (1) of
+ * its courses, later schools with none (LD-3), then every school in
+ * preparation. The fixture specialty answers the canvas composition — one open
+ * school, its course, a school in preparation; «Неврология» reaches only a
+ * school in preparation; every other specialty reaches none. A signed-in
+ * doctor's course carries its state; a guest's carries none. The control's
+ * `schoolsCase` swaps the fixture specialty's answer for the same school led by
+ * its partner course (`"partner"`, a finished course for a signed-in doctor) or
+ * a realistic volume (`"volume"`: three open schools of seven courses each and
+ * two schools in preparation). The read itself is proven against Postgres in
+ * `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
+ */
+const FEED_SCHOOL = { slug: "ortobiologiya", title: "Школа ортобиологии" };
+const ARTROSKOPIYA = {
+  slug: "artroskopiya",
+  title: "Школа артроскопии",
+  soonNote: "Первый курс — весной 2027",
+  href: "/schools/artroskopiya",
+};
+const VOLUME_SCHOOLS = [
+  { slug: "ortobiologiya", title: "Школа ортобиологии" },
+  { slug: "sportivnaya-travma", title: "Школа спортивной травмы" },
+  { slug: "endoprotezirovanie", title: "Школа эндопротезирования" },
+];
+function volumeSchools() {
+  return {
+    items: VOLUME_SCHOOLS.flatMap((school, schoolIndex) => [
+      {
+        kind: "school",
+        ...school,
+        description: "Цикл уроков и живых разборов направления.",
+        courseCount: 7,
+        lessonCount: 42,
+        href: `/schools/${school.slug}`,
+      },
+      // Only the first school carries a course — the contract's depth.
+      ...(schoolIndex === 0
+        ? [
+            {
+              kind: "course",
+              slug: `${school.slug}-kurs-1`,
+              title: `${school.title.replace("Школа ", "Курс ")}, уровень 1`,
+              description: "Разбор клинических случаев и протоколов.",
+              school,
+              lessonCount: 6,
+              academicHours: 18,
+              document: { kind: "certificate", prerequisites: "" },
+              partner: null,
+              state: null,
+              nextLessonNumber: null,
+              href: `/courses/${school.slug}-kurs-1`,
+            },
+          ]
+        : []),
+    ]),
+    preparing: [
+      ARTROSKOPIYA,
+      {
+        slug: "detskaya-ortopediya",
+        title: "Школа детской ортопедии",
+        soonNote: "Откроется летом 2027",
+        href: "/schools/detskaya-ortopediya",
+      },
+    ],
+  };
+}
+function feedSchools(code, signedIn) {
+  if (code === FEED_SPECIALTY.code && specialtySchoolsCase === "volume")
+    return volumeSchools();
+  if (code === FEED_SPECIALTY.code)
+    return fixtureSchools(signedIn, specialtySchoolsCase === "partner");
+  if (code === "nevrologiya")
+    return {
+      items: [],
+      preparing: [
+        {
+          slug: "neyroreabilitatsiya",
+          title: "Школа нейрореабилитации",
+          soonNote: "Откроется осенью 2027",
+          href: "/schools/neyroreabilitatsiya",
+        },
+      ],
+    };
+  return { items: [], preparing: [] };
+}
+
+function fixtureSchools(signedIn, partnerFirst) {
+  const course = partnerFirst
+    ? {
+        kind: "course",
+        slug: "prp-v-ortopedii",
+        title: "PRP-терапия в ортопедии",
+        description: "Показания, протокол приготовления и разбор ошибок.",
+        school: FEED_SCHOOL,
+        lessonCount: 3,
+        academicHours: 12,
+        document: { kind: "certificate", prerequisites: "" },
+        partner: { name: "Ортомед" },
+        state: signedIn ? "done" : null,
+        nextLessonNumber: null,
+        href: "/courses/prp-v-ortopedii",
+      }
+    : {
+        kind: "course",
+        slug: "ortobiologiya-osnovy",
+        title: "Ортобиология: от биологии тканей до протоколов",
+        description:
+          "Как устроено заживление тканей и где в нём место биологическим методам.",
+        school: FEED_SCHOOL,
+        lessonCount: 9,
+        academicHours: 36,
+        document: { kind: "certificate-nmo", prerequisites: "" },
+        partner: null,
+        state: signedIn ? "started" : null,
+        nextLessonNumber: signedIn ? 4 : null,
+        href: "/courses/ortobiologiya-osnovy",
+      };
+  return {
+    items: [
+      {
+        kind: "school",
+        ...FEED_SCHOOL,
+        description:
+          "Цикл уроков и живых разборов: от биологии тканей до протоколов применения.",
+        courseCount: 2,
+        lessonCount: 12,
+        href: "/schools/ortobiologiya",
+      },
+      course,
+    ],
+    preparing: [ARTROSKOPIYA],
+  };
+}
 
 /** The guest store of 017 LD-2, as the real api keeps it: `__Host-ds_specialty` = the entry id. */
 const SPECIALTY_COOKIE = "__Host-ds_specialty";
@@ -799,19 +939,31 @@ const server = createServer((request, response) => {
         const control = JSON.parse(body || "{}");
         specialtyEventsFailing = control.failing === true;
         specialtyAdjacentFailing = control.adjacentFailing === true;
+        specialtySchoolsFailing = control.schoolsFailing === true;
+        specialtySchoolsDelayMs = Number(control.schoolsDelayMs) || 0;
+        specialtySchoolsCase =
+          control.schoolsCase === "partner" || control.schoolsCase === "volume"
+            ? control.schoolsCase
+            : null;
       } catch {
         specialtyEventsFailing = false;
         specialtyAdjacentFailing = false;
+        specialtySchoolsFailing = false;
+        specialtySchoolsDelayMs = 0;
+        specialtySchoolsCase = null;
       }
       json(response, 200, {
         failing: specialtyEventsFailing,
         adjacentFailing: specialtyAdjacentFailing,
+        schoolsFailing: specialtySchoolsFailing,
+        schoolsDelayMs: specialtySchoolsDelayMs,
+        schoolsCase: specialtySchoolsCase,
       });
     });
     return undefined;
   }
   const feedPath =
-    /^\/v1\/storefront\/feed\/([^/]+)(\/events|\/adjacent)?$/.exec(
+    /^\/v1\/storefront\/feed\/([^/]+)(\/events|\/adjacent|\/schools)?$/.exec(
       url.pathname,
     );
   if (feedPath) {
@@ -826,9 +978,26 @@ const server = createServer((request, response) => {
         traceId: "e2e",
       });
     }
+    if (feedPath[2] === "/schools") {
+      const answer = () =>
+        specialtySchoolsFailing
+          ? json(response, 503, { status: 503 })
+          : json(
+              response,
+              200,
+              feedSchools(
+                code,
+                (request.headers.cookie ?? "").includes("__Host-ds_session="),
+              ),
+              { "cache-control": "private, no-store", vary: "Cookie" },
+            );
+      if (specialtySchoolsDelayMs > 0)
+        setTimeout(answer, specialtySchoolsDelayMs);
+      else answer();
+      return undefined;
+    }
     if (feedPath[2] === "/adjacent") {
-      if (specialtyAdjacentFailing)
-        return json(response, 503, { status: 503 });
+      if (specialtyAdjacentFailing) return json(response, 503, { status: 503 });
       return json(response, 200, { items: FEED_ADJACENT[code] ?? [] });
     }
     if (feedPath[2]) {
@@ -842,6 +1011,7 @@ const server = createServer((request, response) => {
       specialty: feedSpecialty,
       blocks: [
         { kind: "events", read: `/v1/storefront/feed/${code}/events` },
+        { kind: "schools", read: `/v1/storefront/feed/${code}/schools` },
         FEED_VALUE_BLOCK,
         { kind: "adjacent", read: `/v1/storefront/feed/${code}/adjacent` },
       ],

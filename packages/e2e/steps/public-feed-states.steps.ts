@@ -131,10 +131,11 @@ When("a visitor opens the feed", async ({ page }) => {
   );
 });
 Then(
-  "the feed response carries no entry for schools, lessons, leaderboard or communities",
+  "the feed response carries no entry for lessons, leaderboard or communities",
   async ({ page }) => {
     expect(state(page).envelope!.blocks.map((block) => block.kind)).toEqual([
       "events",
+      "schools",
       "value",
       "adjacent",
     ]);
@@ -145,25 +146,28 @@ Then(
   async ({ page }) => {
     const feed = page.getByTestId("specialty-feed");
     const slots = feed.locator("[data-feed-block-slot]");
-    await expect(slots).toHaveCount(3);
-    await expect(slots.nth(0)).toHaveAttribute(
-      "data-feed-block-slot",
-      "events",
-    );
-    await expect(slots.nth(1)).toHaveAttribute("data-feed-block-slot", "value");
-    await expect(slots.nth(2)).toHaveAttribute(
-      "data-feed-block-slot",
-      "adjacent",
-    );
-    for (const kind of ["schools", "lessons", "leaderboard", "communities"])
+    const connected = ["events", "schools", "value", "adjacent"];
+    await expect(slots).toHaveCount(connected.length);
+    for (const [index, kind] of connected.entries())
+      await expect(slots.nth(index)).toHaveAttribute(
+        "data-feed-block-slot",
+        kind,
+      );
+    for (const kind of ["lessons", "leaderboard", "communities"])
       await expect(
         feed.locator(
           `[data-feed-block-slot="${kind}"], [data-testid="specialty-feed-${kind}"]`,
         ),
       ).toHaveCount(0);
-    await expect(feed).not.toContainText(
-      /Школы и курсы|Уроки|Топ по специальности|Сообщества|Готовится|скоро/i,
-    );
+    // The schools block is connected (018 EARS-5): its own «Готовится» and
+    // course texts are its content, so the stand-in check reads every other
+    // block.
+    for (const kind of ["events", "value", "adjacent"])
+      await expect(
+        feed.locator(`[data-feed-block-slot="${kind}"]`),
+      ).not.toContainText(
+        /Уроки|Топ по специальности|Сообщества|Готовится|скоро/i,
+      );
   },
 );
 Then("its nearest-events item carries signUpCount null", async ({ page }) => {

@@ -1779,7 +1779,8 @@ jobs:
   playwright-axe:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run-playwright-axe == 'true'
-    runs-on: ubuntu-latest
+    # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -1811,7 +1812,8 @@ jobs:
   playwright-axe-portal:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run-playwright-axe-portal == 'true'
-    runs-on: ubuntu-latest
+    # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -1846,7 +1848,8 @@ jobs:
   playwright-axe-doctor:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run-playwright-axe-doctor == 'true'
-    runs-on: ubuntu-latest
+    # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -1903,7 +1906,8 @@ jobs:
   playwright-axe-login:
     needs: changes
     if: (needs.changes.outputs.code == 'true' || needs.changes.outputs.scenarios == 'true') && needs.changes.outputs.run-playwright-axe-login == 'true'
-    runs-on: ubuntu-latest
+    # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -1951,7 +1955,8 @@ jobs:
   admin-e2e:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run-admin-e2e == 'true'
-    runs-on: ubuntu-latest
+    # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
+    runs-on: ubuntu-24.04
     # #4628: one serial job outgrew its 60-minute limit (~56 min on main, the
     # 60:18 cancel of run 48277603247), so the tiers run as two legs on two
     # runners, each booting the same stack below; a step's `matrix.leg` test

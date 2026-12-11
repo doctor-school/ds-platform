@@ -60,7 +60,8 @@ permissions:
 
 jobs:
   public-feed-entry:
-    runs-on: ubuntu-latest
+    # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:

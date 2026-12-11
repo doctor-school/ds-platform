@@ -149,7 +149,7 @@ const item = (pr, site, text, photos = []) => ({ pr, site, text, photos });
 
 test("one post: the heading, items grouped by site, «оба» under both, photos once and before→after", () => {
   const { messages, tooLong } = composeMessages([
-    item(1, "doctor.school", "Курс стал короче.", [
+    item(1, "Витрина врача", "Курс стал короче.", [
       { name: "public-a-before.png", path: "/s/1-before" },
       { name: "public-a-after.png", path: "/s/1-after" },
     ]),
@@ -165,7 +165,7 @@ test("one post: the heading, items grouped by site, «оба» under both, photo
   const [m] = messages;
   assert.equal(
     m.html,
-    `<b>${HEADING}</b>\n\n<b>Академия</b>\n• Вход стал быстрее.\n• Каталог &lt;новый&gt; &amp; удобный.\n\n<b>doctor.school</b>\n• Курс стал короче.\n• Вход стал быстрее.`,
+    `<b>${HEADING}</b>\n\n<b>Академия</b>\n• Вход стал быстрее.\n• Каталог &lt;новый&gt; &amp; удобный.\n\n<b>Витрина врача</b>\n• Курс стал короче.\n• Вход стал быстрее.`,
   );
   assert.deepEqual(m.photos, [
     "/s/2-after",
@@ -183,7 +183,7 @@ test("one post: the heading, items grouped by site, «оба» under both, photo
 test("a post over the text limit splits at item boundaries, nothing truncated or dropped", () => {
   const long = "Очень длинное пояснение. ".repeat(40).trim(); // ~1000 chars
   const items = Array.from({ length: 9 }, (_, i) =>
-    item(i + 1, i < 5 ? "Академия" : "doctor.school", `${i + 1}: ${long}`, [
+    item(i + 1, i < 5 ? "Академия" : "Витрина врача", `${i + 1}: ${long}`, [
       { name: `public-x${i}-after.png`, path: `/s/${i}` },
     ]),
   );
@@ -196,7 +196,7 @@ test("a post over the text limit splits at item boundaries, nothing truncated or
   assert.ok(messages[0].html.startsWith(`<b>${HEADING}</b>`));
   // A continuation re-opens its site, so every item still sits under its site.
   for (const m of messages.slice(1))
-    assert.match(m.html, /^<b>(Академия|doctor\.school)<\/b>\n• /);
+    assert.match(m.html, /^<b>(Академия|Витрина врача)<\/b>\n• /);
   // Each photo rides with the message carrying its item, once.
   assert.deepEqual(
     messages.flatMap((m) => m.photos),
@@ -367,7 +367,7 @@ test("--dry-run with the switch on also sends nothing", async () => {
 
 test("switch on: posts once into the public channel, forwards it into the team chat, reports held items to Mattermost", async () => {
   const a = makePr(50, noteFor("Академия", "a", "Первый пункт.", true));
-  const b = makePr(51, noteFor("doctor.school", "b", "Второй пункт."));
+  const b = makePr(51, noteFor("Витрина врача", "b", "Второй пункт."));
   const bad = makePr(52, noteFor("Академия", "c", "Отложен."), { pass: false });
   const r = runner([a, b, bad]);
   const res = await r.run;

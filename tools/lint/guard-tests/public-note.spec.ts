@@ -127,13 +127,21 @@ describe("public-note parsePublicNote() (#4679)", () => {
     });
   });
 
-  it("accepts every site value: Академия | doctor.school | оба", () => {
-    for (const site of ["Академия", "doctor.school", "оба"]) {
+  it("accepts every site value: Академия | Витрина врача | оба", () => {
+    for (const site of ["Академия", "Витрина врача", "оба"]) {
       const parsed = parsePublicNote(
         body(NOTE.replace("Сайт: Академия", `Сайт: ${site}`)),
       );
       expect(parsed.kind).toBe("note");
     }
+  });
+
+  it("invalid: the domain «doctor.school» is not a site name (owner decision 2026-12-11: «Витрина врача»)", () => {
+    const parsed = parsePublicNote(
+      body(NOTE.replace("Сайт: Академия", "Сайт: doctor.school")),
+    );
+    expect(parsed).toMatchObject({ kind: "invalid" });
+    expect(parsed.reason).toContain("Сайт: Академия | Витрина врача | оба");
   });
 
   it("invalid: unknown site", () => {

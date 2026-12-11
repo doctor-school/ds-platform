@@ -1711,11 +1711,15 @@ export type CreateProjectPartnerRequest = z.infer<
 >;
 
 /**
- * `PATCH /v1/admin/project-partners/:id` — edit the SAME row's `isPrimary`.
- * Omission means unchanged. Setting it true while another ACTIVE row of the same
- * project holds it is 409 `RELATIONSHIP_CONFLICT`: the operator clears the
- * incumbent first, so «who is the primary partner» is never decided by whichever
- * request happened to reach the index first.
+ * `PATCH /v1/admin/project-partners/:id` — edit the SAME row's role, note and
+ * `isPrimary` (030 EARS-4). Omission means unchanged; a `null` or blank note
+ * clears it.
+ * A new `roleId` must be one of the organisation's ACTIVE 032 roles (else 400
+ * on `roleId`); an unchanged role is kept even if 032 has since retired it.
+ * Setting `isPrimary` true while another ACTIVE row of the same project holds it
+ * is 409 `RELATIONSHIP_CONFLICT`: the operator clears the incumbent first, so
+ * «who is the project's investor» is never decided by whichever request
+ * happened to reach the index first.
  */
 export const UpdateProjectPartnerRequestSchema = z
   .object({

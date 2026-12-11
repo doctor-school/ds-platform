@@ -208,7 +208,13 @@ describe("runPreflight", () => {
             .join("\n");
         }
         if (args[0] === "ls-tree") {
-          assert.deepEqual(args, ["ls-tree", "--name-only", SHA, "--", REGISTER]);
+          assert.deepEqual(args, [
+            "ls-tree",
+            "--name-only",
+            SHA,
+            "--",
+            REGISTER,
+          ]);
           return register === null ? "" : `${REGISTER}\n`;
         }
         if (args[1] === `${SHA}:${REGISTER}`) return register;

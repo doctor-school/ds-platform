@@ -374,7 +374,10 @@ describe("classifiedMigrationsViaGit", () => {
         to,
         cwd: dir,
       });
-      return { migrations, d: decide({ previousSha: base, sha: to, migrations }) };
+      return {
+        migrations,
+        d: decide({ previousSha: base, sha: to, migrations }),
+      };
     };
     // No entry: holds as the classifier says.
     let r = await decideAt(commit(dir, { ...drop, ...register(null) }, "none"));
@@ -382,7 +385,11 @@ describe("classifiedMigrationsViaGit", () => {
     assert.match(r.migrations[0].hold, /DROP TABLE x/);
     // safe: treated as additive — rolls back.
     r = await decideAt(
-      commit(dir, register({ verdict: "safe", reason: "x is unread since 0080" }), "safe"),
+      commit(
+        dir,
+        register({ verdict: "safe", reason: "x is unread since 0080" }),
+        "safe",
+      ),
     );
     assert.deepEqual(r.migrations, [{ file: "0091_drop.sql", hold: null }]);
     assert.equal(r.d.action, "rollback");
@@ -398,7 +405,10 @@ describe("classifiedMigrationsViaGit", () => {
     ]) {
       r = await decideAt(commit(dir, register(entry), entry.verdict));
       assert.equal(r.d.action, "notify");
-      assert.match(r.migrations[0].hold, new RegExp(`${entry.verdict} — ${entry.reason}`));
+      assert.match(
+        r.migrations[0].hold,
+        new RegExp(`${entry.verdict} — ${entry.reason}`),
+      );
     }
     // An invalid entry is no decision: the classifier's hold stands.
     r = await decideAt(
@@ -409,7 +419,9 @@ describe("classifiedMigrationsViaGit", () => {
     // The working tree's register is never read: only the released SHA's.
     writeFileSync(
       path.join(dir, "apps/api/migration-review.json"),
-      JSON.stringify({ "0091_drop.sql": { verdict: "safe", reason: "uncommitted" } }),
+      JSON.stringify({
+        "0091_drop.sql": { verdict: "safe", reason: "uncommitted" },
+      }),
     );
     r = await decideAt(git(dir, "rev-parse", "HEAD"));
     assert.equal(r.d.action, "notify");

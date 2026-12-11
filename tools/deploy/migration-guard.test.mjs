@@ -589,17 +589,35 @@ describe("registerEntryProblem — a register entry is a reviewed decision, neve
   it("a safe or rollback-unsafe entry with a real reason is valid", () => {
     assert.equal(registerEntryProblem(safe), null);
     assert.equal(
-      registerEntryProblem({ verdict: "rollback-unsafe", reason: "renames a column the old code reads" }),
+      registerEntryProblem({
+        verdict: "rollback-unsafe",
+        reason: "renames a column the old code reads",
+      }),
       null,
     );
   });
   it("an unknown verdict or a missing entry is a problem", () => {
     assert.match(registerEntryProblem(undefined), /no register entry/);
-    assert.match(registerEntryProblem({ verdict: "ok", reason: "x y" }), /verdict/);
+    assert.match(
+      registerEntryProblem({ verdict: "ok", reason: "x y" }),
+      /verdict/,
+    );
     assert.match(registerEntryProblem("safe"), /not an object/);
   });
   it("a placeholder reason is invalid", () => {
-    for (const reason of ["", "  ", "n/a", "N/A", "none", "tbd", "TODO", "<why>", "-", undefined, 3]) {
+    for (const reason of [
+      "",
+      "  ",
+      "n/a",
+      "N/A",
+      "none",
+      "tbd",
+      "TODO",
+      "<why>",
+      "-",
+      undefined,
+      3,
+    ]) {
       assert.match(
         registerEntryProblem({ verdict: "safe", reason }),
         /reason/,
@@ -608,15 +626,29 @@ describe("registerEntryProblem — a register entry is a reviewed decision, neve
     }
   });
   it("destroys-data needs the owner's verbatim quote and where it was given", () => {
-    const base = { verdict: "destroys-data", reason: "drops the legacy column with its data" };
+    const base = {
+      verdict: "destroys-data",
+      reason: "drops the legacy column with its data",
+    };
     assert.match(registerEntryProblem(base), /ownerQuote/);
-    assert.match(registerEntryProblem({ ...base, ownerQuote: "удаляй" }), /ownerQuoteSource/);
     assert.match(
-      registerEntryProblem({ ...base, ownerQuote: "tbd", ownerQuoteSource: "PR #1 comment" }),
+      registerEntryProblem({ ...base, ownerQuote: "удаляй" }),
+      /ownerQuoteSource/,
+    );
+    assert.match(
+      registerEntryProblem({
+        ...base,
+        ownerQuote: "tbd",
+        ownerQuoteSource: "PR #1 comment",
+      }),
       /ownerQuote/,
     );
     assert.equal(
-      registerEntryProblem({ ...base, ownerQuote: "удаляй колонку", ownerQuoteSource: "chat 2026-12-11" }),
+      registerEntryProblem({
+        ...base,
+        ownerQuote: "удаляй колонку",
+        ownerQuoteSource: "chat 2026-12-11",
+      }),
       null,
     );
   });
@@ -626,7 +658,13 @@ describe("readRegisterAt — the register as committed at a SHA", () => {
   const SHA = "b".repeat(40);
   const gitWith = (text) => (args) => {
     if (args[0] === "ls-tree") {
-      assert.deepEqual(args, ["ls-tree", "--name-only", SHA, "--", REGISTER_PATH]);
+      assert.deepEqual(args, [
+        "ls-tree",
+        "--name-only",
+        SHA,
+        "--",
+        REGISTER_PATH,
+      ]);
       return text === null ? "" : `${REGISTER_PATH}\n`;
     }
     assert.deepEqual(args, ["show", `${SHA}:${REGISTER_PATH}`]);
@@ -634,7 +672,10 @@ describe("readRegisterAt — the register as committed at a SHA", () => {
   };
   it("reads the JSON at the SHA, never the working tree", () => {
     assert.deepEqual(
-      readRegisterAt({ sha: SHA, git: gitWith('{"0090_a.sql":{"verdict":"safe","reason":"r r"}}') }),
+      readRegisterAt({
+        sha: SHA,
+        git: gitWith('{"0090_a.sql":{"verdict":"safe","reason":"r r"}}'),
+      }),
       { "0090_a.sql": { verdict: "safe", reason: "r r" } },
     );
   });
@@ -642,8 +683,14 @@ describe("readRegisterAt — the register as committed at a SHA", () => {
     assert.deepEqual(readRegisterAt({ sha: SHA, git: gitWith(null) }), {});
   });
   it("a register that is not a JSON object throws", () => {
-    assert.throws(() => readRegisterAt({ sha: SHA, git: gitWith("{") }), /migration-review\.json/);
-    assert.throws(() => readRegisterAt({ sha: SHA, git: gitWith("[]") }), /object/);
+    assert.throws(
+      () => readRegisterAt({ sha: SHA, git: gitWith("{") }),
+      /migration-review\.json/,
+    );
+    assert.throws(
+      () => readRegisterAt({ sha: SHA, git: gitWith("[]") }),
+      /object/,
+    );
   });
 });
 
@@ -662,7 +709,10 @@ describe("migrationGuard — the pre-flight verdict reads the reviewed register"
   };
 
   it("no migrations in the range → passes", async () => {
-    const res = await migrationGuard({ list: changes([]), register: registerOf({}) });
+    const res = await migrationGuard({
+      list: changes([]),
+      register: registerOf({}),
+    });
     assert.equal(res.ok, true);
     assert.match(res.line, /no migration/);
   });
@@ -706,7 +756,12 @@ describe("migrationGuard — the pre-flight verdict reads the reviewed register"
         register: registerOf({ "0090_drop_legacy.sql": entry }),
       });
       assert.equal(res.ok, true, res.reason);
-      assert.match(res.line, new RegExp(`0090_drop_legacy\\.sql: ${entry.verdict} — ${entry.reason}`));
+      assert.match(
+        res.line,
+        new RegExp(
+          `0090_drop_legacy\\.sql: ${entry.verdict} — ${entry.reason}`,
+        ),
+      );
     }
   });
 
@@ -714,7 +769,10 @@ describe("migrationGuard — the pre-flight verdict reads the reviewed register"
     const res = await migrationGuard({
       list: changes([addDrop]),
       register: registerOf({
-        "0090_drop_legacy.sql": { verdict: "destroys-data", reason: "drops data for real" },
+        "0090_drop_legacy.sql": {
+          verdict: "destroys-data",
+          reason: "drops data for real",
+        },
       }),
     });
     assert.equal(res.ok, false);
@@ -725,9 +783,15 @@ describe("migrationGuard — the pre-flight verdict reads the reviewed register"
     const res = await migrationGuard({
       list: changes([
         addDrop,
-        { file: "0092_rename.sql", status: "A", sql: `ALTER TABLE a RENAME TO b;` },
+        {
+          file: "0092_rename.sql",
+          status: "A",
+          sql: `ALTER TABLE a RENAME TO b;`,
+        },
       ]),
-      register: registerOf({ "0090_drop_legacy.sql": { verdict: "safe", reason: "unread column" } }),
+      register: registerOf({
+        "0090_drop_legacy.sql": { verdict: "safe", reason: "unread column" },
+      }),
     });
     assert.equal(res.ok, false);
     assert.match(res.reason, /0092_rename\.sql/);
@@ -738,7 +802,9 @@ describe("migrationGuard — the pre-flight verdict reads the reviewed register"
     for (const status of ["M", "D"]) {
       const res = await migrationGuard({
         list: changes([{ file: "0050_old.sql", status, sql: null }]),
-        register: registerOf({ "0050_old.sql": { verdict: "safe", reason: "trust me now" } }),
+        register: registerOf({
+          "0050_old.sql": { verdict: "safe", reason: "trust me now" },
+        }),
       });
       assert.equal(res.ok, false);
       assert.match(res.reason, /0050_old\.sql/);
@@ -802,7 +868,10 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
   });
 
   it("a held migration without an entry fails, naming file, statement, reason and remedy", async () => {
-    const { errors } = await reviewPrMigrations({ changes: [drop], register: {} });
+    const { errors } = await reviewPrMigrations({
+      changes: [drop],
+      register: {},
+    });
     assert.equal(errors.length, 1);
     assert.match(errors[0], /0095_drop\.sql/);
     assert.match(errors[0], /ALTER TABLE "p" DROP COLUMN "x"/);
@@ -822,7 +891,12 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
   it("destroys-data without the owner's quote and its source fails", async () => {
     const { errors } = await reviewPrMigrations({
       changes: [drop],
-      register: { "0095_drop.sql": { verdict: "destroys-data", reason: "drops x with its data" } },
+      register: {
+        "0095_drop.sql": {
+          verdict: "destroys-data",
+          reason: "drops x with its data",
+        },
+      },
     });
     assert.equal(errors.length, 1);
     assert.match(errors[0], /ownerQuote/);
@@ -831,7 +905,12 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
   it("a held migration with a valid entry passes", async () => {
     const r = await reviewPrMigrations({
       changes: [drop, table],
-      register: { "0095_drop.sql": { verdict: "rollback-unsafe", reason: "the old code reads x" } },
+      register: {
+        "0095_drop.sql": {
+          verdict: "rollback-unsafe",
+          reason: "the old code reads x",
+        },
+      },
     });
     assert.deepEqual(r, { errors: [], warnings: [] });
   });
@@ -840,7 +919,9 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
     for (const status of ["M", "D"]) {
       const { errors } = await reviewPrMigrations({
         changes: [{ file: "0050_old.sql", status, sql: null }],
-        register: { "0050_old.sql": { verdict: "safe", reason: "edited in place" } },
+        register: {
+          "0050_old.sql": { verdict: "safe", reason: "edited in place" },
+        },
       });
       assert.equal(errors.length, 1);
       assert.match(errors[0], /0050_old\.sql.*already-shipped/);

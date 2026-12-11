@@ -65,7 +65,10 @@ const entry = (e: object) => JSON.stringify({ "0095_drop.sql": e });
 describe("migration-review-lint", () => {
   it("green: an additive migration needs no entry", () => {
     const { code, stdout } = run(
-      repo({}, { "apps/api/drizzle/0095_t.sql": 'CREATE TABLE "t" ("id" int);' }),
+      repo(
+        {},
+        { "apps/api/drizzle/0095_t.sql": 'CREATE TABLE "t" ("id" int);' },
+      ),
     );
     expect(code).toBe(0);
     expect(stdout).toContain("[migration-review] OK");
@@ -78,15 +81,20 @@ describe("migration-review-lint", () => {
     expect(code).toBe(1);
     expect(stderr).toContain("0095_drop.sql");
     expect(stderr).toContain(DROP.replace(";", ""));
-    expect(stderr).toMatch(/add an entry for 0095_drop\.sql to apps\/api\/migration-review\.json/);
+    expect(stderr).toMatch(
+      /add an entry for 0095_drop\.sql to apps\/api\/migration-review\.json/,
+    );
   });
 
   it("red: a placeholder reason", () => {
     const { code, stderr } = run(
-      repo({}, {
-        "apps/api/drizzle/0095_drop.sql": DROP,
-        [REGISTER]: entry({ verdict: "safe", reason: "n/a" }),
-      }),
+      repo(
+        {},
+        {
+          "apps/api/drizzle/0095_drop.sql": DROP,
+          [REGISTER]: entry({ verdict: "safe", reason: "n/a" }),
+        },
+      ),
     );
     expect(code).toBe(1);
     expect(stderr).toMatch(/0095_drop\.sql: reason «n\/a» is a placeholder/);
@@ -94,10 +102,16 @@ describe("migration-review-lint", () => {
 
   it("red: destroys-data without the owner's quote", () => {
     const { code, stderr } = run(
-      repo({}, {
-        "apps/api/drizzle/0095_drop.sql": DROP,
-        [REGISTER]: entry({ verdict: "destroys-data", reason: "x goes with its rows" }),
-      }),
+      repo(
+        {},
+        {
+          "apps/api/drizzle/0095_drop.sql": DROP,
+          [REGISTER]: entry({
+            verdict: "destroys-data",
+            reason: "x goes with its rows",
+          }),
+        },
+      ),
     );
     expect(code).toBe(1);
     expect(stderr).toMatch(/ownerQuote is empty/);
@@ -105,40 +119,56 @@ describe("migration-review-lint", () => {
 
   it("green: a held migration with a valid entry", () => {
     const { code } = run(
-      repo({}, {
-        "apps/api/drizzle/0095_drop.sql": DROP,
-        [REGISTER]: entry({
-          verdict: "destroys-data",
-          reason: "x goes with its rows",
-          ownerQuote: "удаляй x",
-          ownerQuoteSource: "PR #1 comment, 2026-12-11",
-        }),
-      }),
+      repo(
+        {},
+        {
+          "apps/api/drizzle/0095_drop.sql": DROP,
+          [REGISTER]: entry({
+            verdict: "destroys-data",
+            reason: "x goes with its rows",
+            ownerQuote: "удаляй x",
+            ownerQuoteSource: "PR #1 comment, 2026-12-11",
+          }),
+        },
+      ),
     );
     expect(code).toBe(0);
   });
 
   it("red: a modified or deleted shipped migration", () => {
-    const base = { "apps/api/drizzle/0050_old.sql": 'CREATE TABLE "o" ("id" int);' };
+    const base = {
+      "apps/api/drizzle/0050_old.sql": 'CREATE TABLE "o" ("id" int);',
+    };
     const edited = run(
-      repo(base, { "apps/api/drizzle/0050_old.sql": 'CREATE TABLE "o" ("id" bigint);' }),
+      repo(base, {
+        "apps/api/drizzle/0050_old.sql": 'CREATE TABLE "o" ("id" bigint);',
+      }),
     );
     expect(edited.code).toBe(1);
-    expect(edited.stderr).toMatch(/0050_old\.sql: an already-shipped migration file was modified/);
+    expect(edited.stderr).toMatch(
+      /0050_old\.sql: an already-shipped migration file was modified/,
+    );
     const deleted = run(repo(base, {}, ["apps/api/drizzle/0050_old.sql"]));
     expect(deleted.code).toBe(1);
-    expect(deleted.stderr).toMatch(/0050_old\.sql: an already-shipped migration file was deleted/);
+    expect(deleted.stderr).toMatch(
+      /0050_old\.sql: an already-shipped migration file was deleted/,
+    );
   });
 
   it("warn only: an entry for a migration the classifier passes", () => {
     const { code, stdout } = run(
-      repo({}, {
-        "apps/api/drizzle/0095_drop.sql": 'CREATE TABLE "t" ("id" int);',
-        [REGISTER]: entry({ verdict: "safe", reason: "a new table" }),
-      }),
+      repo(
+        {},
+        {
+          "apps/api/drizzle/0095_drop.sql": 'CREATE TABLE "t" ("id" int);',
+          [REGISTER]: entry({ verdict: "safe", reason: "a new table" }),
+        },
+      ),
     );
     expect(code).toBe(0);
-    expect(stdout).toMatch(/WARN .*0095_drop\.sql: the classifier passes this migration/);
+    expect(stdout).toMatch(
+      /WARN .*0095_drop\.sql: the classifier passes this migration/,
+    );
   });
 
   it("red: no merge base with the base ref (fail closed)", () => {

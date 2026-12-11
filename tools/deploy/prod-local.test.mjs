@@ -12,6 +12,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -508,6 +509,36 @@ ${run.stderr}`,
     }
   } finally {
     rmSync(tree, { recursive: true, force: true });
+  }
+});
+
+// #4721: the box-side rollback runs prod.mjs through INSTALLED_TREE_DIR, a symlink
+// to trees/<sha> (lib/remote.mjs installedTreeLines). Node resolves the main
+// module's import.meta.url through the link but leaves process.argv[1] as given, so
+// a run-only-when-invoked-directly guard that compares the two paths skips main()
+// and exits 0 having done nothing — a rollback recorded `succeeded` with no swap.
+test("4721: prod.mjs invoked through a symlinked tree runs main()", () => {
+  const repo = join(import.meta.dirname, "../..");
+  const base = mkdtempSync(join(tmpdir(), "ds-linked-tree-"));
+  try {
+    const link = join(base, "tree");
+    symlinkSync(repo, link, "junction");
+    const run = spawnSync(
+      process.execPath,
+      [
+        join(link, "tools/deploy/prod.mjs"),
+        "--local",
+        "--rollback",
+        "not-a-sha",
+        "--images-file",
+        "-",
+      ],
+      { cwd: base, encoding: "utf8", input: "" },
+    );
+    assert.notEqual(run.status, 0, "main() never ran: the usage error is not reported");
+    assert.match(run.stderr + run.stdout, /full 40-hex/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });
 

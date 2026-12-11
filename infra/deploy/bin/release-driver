@@ -848,9 +848,11 @@ cmd_rollback_status() {
 # The rollback unit's process: prod.mjs --local --rollback from the TOOLING tree (the
 # newest forward install's), never from the target's own older tree, which has no
 # rollback path; prod.mjs fetches the target tree itself to read its files.
+# #4721: rc 0 records `succeeded` only while the running api carries the target —
+# an exit 0 that swapped nothing (a prod.mjs whose main() never ran) is a failure.
 cmd_run_rollback() {
   check_args "$@"
-  local env=$1 sha=$2 tooling rc
+  local env=$1 sha=$2 tooling rc live
   [[ $env == prod ]] || usage "the rollback runs prod only"
   [[ -x $NODE ]] || fail "node is not installed at $NODE (infra/deploy/bin/install-node.sh)"
   tooling=$(installed_tree)
@@ -862,7 +864,16 @@ cmd_run_rollback() {
   "$NODE" "$tooling/tools/deploy/prod.mjs" --local --rollback "$sha" --images-file -
   rc=$?
   set -e
-  if ((rc == 0)); then write_rollback_record "$sha" succeeded; else write_rollback_record "$sha" failed; fi
+  if ((rc == 0)); then
+    live=$(live_prod_sha)
+    if [[ $live != "$sha" ]]; then
+      write_rollback_record "$sha" failed
+      fail "the rollback to ${sha:0:12} exited 0 but the running api carries ${live:-no ds-api image} — nothing was rolled back"
+    fi
+    write_rollback_record "$sha" succeeded
+  else
+    write_rollback_record "$sha" failed
+  fi
   exit "$rc"
 }
 

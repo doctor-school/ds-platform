@@ -232,7 +232,10 @@ gh workflow run deploy-prod.yml --ref main -f mode=rollback -f sha=<target sha> 
   (`release-runner.mjs rollback-verdict`) reads the `-rollback` unit state as well
   as the record: a dead, failed or absent unit is succeeded only with rc 0 and a
   `succeeded` record, so a unit that died with its record still `running` is a
-  failure. Lost contact (ssh down four times in a row) or the time-out (the unit
+  failure. The unit itself records `succeeded` only when `prod.mjs --local
+--rollback` (which ends in the post-swap verify-running-sha) exits 0 AND the
+  running api carries the target; an exit 0 that left another SHA running is
+  `failed` (#4721). Lost contact (ssh down four times in a row) or the time-out (the unit
   keeps running on the box) is `unknown` → an `error` record that names which of
   the two it was (#3219).
 - **A dropped start call.** An ssh drop (rc 255) during `rollback prod <sha>`

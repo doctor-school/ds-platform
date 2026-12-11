@@ -77,7 +77,15 @@
 // `drizzle-kit migrate` are all no-ops when already current.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -3211,9 +3219,19 @@ async function main() {
 // Run main only when invoked directly (same guard as tools/gh/dispatch-probe.mjs),
 // so the pure watchdog/ssh-args helpers can be imported in unit tests without
 // firing the deploy pipeline. `pathToFileURL` yields canonical `file:///C:/…` on
-// Windows too.
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";
+// Windows too. #4721: node resolves the main module's import.meta.url through
+// symlinks but leaves argv[1] as given, and the box-side rollback runs this file
+// through the INSTALLED_TREE_DIR symlink — so argv[1] is compared by its real path,
+// or main() is skipped and the run exits 0 having done nothing.
+const invokedPath = process.argv[1] ? realPathOrSelf(resolve(process.argv[1])) : "";
 const selfPath = resolve(fileURLToPath(import.meta.url));
+function realPathOrSelf(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
 if (
   invokedPath &&
   invokedPath === selfPath &&

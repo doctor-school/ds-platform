@@ -6,6 +6,7 @@ import {
   doctorCoursePath,
   doctorSchoolPath,
   FEED_EVENTS_LIMIT,
+  FEED_SCHOOL_COURSES_LIMIT,
   type FeedSchools,
   type FeedEvents,
   parseDoctorEventsFeedQuery,
@@ -183,10 +184,12 @@ export class SpecialtyFeedService {
    * re-derived here, and every school of the feed is read in one batch (a
    * fixed number of queries, whatever the number of schools).
    *
-   * An open school becomes an item followed by its published courses in
-   * school order, a course counted in its published lessons (023 D13); a
-   * `soon` school is «Готовится» in `preparing` (LD-4). The project of a
-   * school or course never reaches this read.
+   * Every open school becomes an item, in read order. The FIRST is followed by
+   * at most {@link FEED_SCHOOL_COURSES_LIMIT} of its published courses in
+   * school order, a course counted in its published lessons (023 D13); a later
+   * school carries no course item — its card hands depth on to its school
+   * screen (LD-3). A `soon` school is «Готовится» in `preparing` (LD-4). The
+   * project of a school or course never reaches this read.
    */
   async schools(input: {
     specialty: string;
@@ -210,6 +213,7 @@ export class SpecialtyFeedService {
         });
         continue;
       }
+      const first = feed.items.length === 0;
       feed.items.push({
         kind: "school",
         slug: school.slug,
@@ -219,7 +223,8 @@ export class SpecialtyFeedService {
         lessonCount: school.lessonCount,
         href: doctorSchoolPath(school.slug),
       });
-      for (const course of courses)
+      const depth = first ? courses.slice(0, FEED_SCHOOL_COURSES_LIMIT) : [];
+      for (const course of depth)
         feed.items.push({
           kind: "course",
           slug: course.slug,

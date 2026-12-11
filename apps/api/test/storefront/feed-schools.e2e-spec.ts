@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   doctorCoursePath,
   doctorSchoolPath,
+  FEED_SCHOOL_COURSES_LIMIT,
   FeedSchoolsSchema,
   type FeedSchools,
 } from "@ds/schemas";
@@ -37,12 +38,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     let empty: Spec;
     let elsewhere: Spec;
     let wide: Spec;
+    let volume: Spec;
     let other: Spec;
     let open: BuiltCourse;
     let openSecond: BuiltCourse;
     let preparing: BuiltCourse;
     let draftSchool: BuiltCourse;
     let foreign: BuiltCourse;
+    let third: BuiltCourse;
+    let preparingSecond: BuiltCourse;
     const linkIds: string[] = [];
 
     const link = async (directionId: string, specialtyId: string) => {
@@ -80,10 +84,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         `SELECT s.id, s.code FROM specialties_minzdrav s
           WHERE s.is_other = false
             AND NOT EXISTS (SELECT 1 FROM direction_specialties ds WHERE ds.specialty_minzdrav_id = s.id)
-          ORDER BY random() LIMIT 5`,
+          ORDER BY random() LIMIT 6`,
       );
-      expect(free.rows.length).toBe(5);
-      [primary, partial, empty, elsewhere, wide] = free.rows as [
+      expect(free.rows.length).toBe(6);
+      [primary, partial, empty, elsewhere, wide, volume] = free.rows as [
+        Spec,
         Spec,
         Spec,
         Spec,
@@ -131,6 +136,23 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await link(open.f.directionId, wide.id);
       await link(foreign.f.directionId, wide.id);
       await link(preparing.f.directionId, wide.id);
+
+      // A realistic volume: three open schools of several courses each and two
+      // schools in preparation.
+      third = await buildCourse(h, {
+        school: { title: `Школа В ${randomUUID().slice(0, 8)}` },
+      });
+      const intoThird = { f: third.f, schoolId: third.schoolId };
+      await buildCourse(h, { into: intoThird });
+      await buildCourse(h, { into: intoThird });
+      await publishSchool(third.schoolId);
+      preparingSecond = await buildCourse(h, {
+        school: { title: `Школа Г ${randomUUID().slice(0, 8)}` },
+        publish: false,
+      });
+      await publishSchool(preparingSecond.schoolId, null);
+      for (const school of [open, foreign, third, preparing, preparingSecond])
+        await link(school.f.directionId, volume.id);
     });
 
     afterAll(async () => {
@@ -142,7 +164,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await h?.close();
     });
 
-    it("EARS-5: open schools and their published courses are the items, a course carrying its lesson count", async () => {
+    it("EARS-5: an open school is an item followed by its first published course, a course carrying its lesson count", async () => {
       const feed = await readSchools(primary.code);
       const schoolSlug = `school-${open.f.suffix}`;
       expect(feed.items).toEqual([
@@ -161,13 +183,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           state: null,
           href: doctorCoursePath(open.courseSlug),
         }),
-        expect.objectContaining({
-          kind: "course",
-          slug: openSecond.courseSlug,
-          lessonCount: 1,
-          state: null,
-        }),
       ]);
+      expect(FEED_SCHOOL_COURSES_LIMIT).toBe(1);
+      expect(JSON.stringify(feed)).not.toContain(openSecond.courseSlug);
     });
 
     it("EARS-5: a published school with no published course is «Готовится» in preparing, the draft school nowhere", async () => {
@@ -287,27 +305,47 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(many.statements).toBe(one.statements);
     });
 
-    it("EARS-5: on a read of several open schools each course follows its own school", async () => {
-      const feed = await readSchools(wide.code);
-      const openSlug = `school-${open.f.suffix}`;
-      const foreignSlug = `school-${foreign.f.suffix}`;
-      // Walk the items in order: a course belongs to the school item last seen.
-      let current: string | null = null;
-      const grouped: Record<string, string[]> = {};
-      for (const item of feed.items) {
-        if (item.kind === "school") {
-          current = item.slug;
-          grouped[item.slug] = [];
-          continue;
-        }
-        expect(current, `course ${item.slug} before any school`).not.toBeNull();
-        expect(item.school.slug).toBe(current);
-        grouped[current!]!.push(item.slug);
-      }
-      expect(grouped).toEqual({
-        [openSlug]: [open.courseSlug, openSecond.courseSlug],
-        [foreignSlug]: [foreign.courseSlug],
-      });
+    it("EARS-5: at a realistic volume every open school and every school in preparation is on the read, and only the first school carries its courses — up to the contract's depth", async () => {
+      const feed = await readSchools(volume.code);
+      const openSlugs = [open, foreign, third].map(
+        (c) => `school-${c.f.suffix}`,
+      );
+      const schools = feed.items.filter((i) => i.kind === "school");
+      expect(schools.map((i) => i.slug).sort()).toEqual([...openSlugs].sort());
+      expect(feed.preparing.map((s) => s.slug).sort()).toEqual(
+        [preparing, preparingSecond].map((c) => `school-${c.f.suffix}`).sort(),
+      );
+
+      // Read order: the first school, then its first courses, then every
+      // other school with no course item — their courses are on their school
+      // screens (LD-3).
+      const [first, ...rest] = feed.items;
+      expect(first?.kind).toBe("school");
+      const courses = rest.slice(0, FEED_SCHOOL_COURSES_LIMIT);
+      expect(courses.every((i) => i.kind === "course")).toBe(true);
+      expect(courses).toHaveLength(FEED_SCHOOL_COURSES_LIMIT);
+      for (const course of courses)
+        expect(course.kind === "course" && course.school.slug).toBe(
+          first!.slug,
+        );
+      expect(
+        rest.slice(FEED_SCHOOL_COURSES_LIMIT).every((i) => i.kind === "school"),
+      ).toBe(true);
+      expect(feed.items).toHaveLength(
+        openSlugs.length + FEED_SCHOOL_COURSES_LIMIT,
+      );
+
+      // The course is the first of its school's own 023 read.
+      const school = await call<{ courses: Array<{ slug: string }> }>(
+        h,
+        "GET",
+        `/learning/schools/${first!.slug}`,
+      );
+      expect(courses.map((c) => c.slug)).toEqual(
+        school.body.courses
+          .slice(0, FEED_SCHOOL_COURSES_LIMIT)
+          .map((c) => c.slug),
+      );
     });
 
     it("EARS-5: a guest reads the block; a signed-in doctor's courses carry their state", async () => {
@@ -316,10 +354,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const { headers } = await doctor(h);
       const signedIn = await readSchools(primary.code, headers);
       const courses = signedIn.items.filter((i) => i.kind === "course");
-      expect(courses.map((c) => c.state)).toEqual([
-        "not-started",
-        "not-started",
-      ]);
+      expect(courses.map((c) => c.state)).toEqual(["not-started"]);
     });
 
     it("EARS-5: a course item carries the 023 school read's card fields — its document and next lesson included — so the one course card draws it alike on both", async () => {
@@ -343,10 +378,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         const pick = (c: Record<string, unknown>) =>
           Object.fromEntries(fields.map((f) => [f, c[f]]));
         const onFeed = feed.items.filter((i) => i.kind === "course");
-        expect(onFeed.map((c) => c.slug)).toEqual(
-          school.body.courses.map((c) => c.slug),
+        // The feed carries the first of the school's courses (LD-3); those it
+        // carries are the 023 read's, field for field.
+        const returned = school.body.courses.slice(
+          0,
+          FEED_SCHOOL_COURSES_LIMIT,
         );
-        expect(onFeed.map(pick)).toEqual(school.body.courses.map(pick));
+        expect(onFeed.map((c) => c.slug)).toEqual(returned.map((c) => c.slug));
+        expect(onFeed.map(pick)).toEqual(returned.map(pick));
         for (const course of onFeed)
           expect(course.document).toEqual(
             expect.objectContaining({ kind: expect.any(String) }),

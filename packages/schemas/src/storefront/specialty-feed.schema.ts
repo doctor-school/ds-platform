@@ -142,6 +142,15 @@ export type SpecialtyFeed = z.infer<typeof SpecialtyFeedSchema>;
 export const FEED_EVENTS_LIMIT = 3;
 
 /**
+ * How many published courses the schools block carries, all after its FIRST
+ * school (018 EARS-5). LD-3: a block's depth is fixed and lives in one place in
+ * the feed's read contract, and schools hand depth on to the surface that owns
+ * it — every open school is its own card into its 023 school screen, where all
+ * its courses are; a later school carries no course item on the feed.
+ */
+export const FEED_SCHOOL_COURSES_LIMIT = 1;
+
+/**
  * 018 EARS-4 — the nearest events of a specialty. Each item is 019's ONE event
  * card payload (`DoctorEventCardSchema`, the `PublicEventSummary` of 019's
  * Event Model): `signUpCount` is `null` for an event whose «Скрыть число
@@ -279,9 +288,10 @@ export type FeedSchoolRef = z.infer<typeof FeedSchoolRefSchema>;
 
 /**
  * 018 EARS-5 — the `FeedSchools` read of `GET /v1/storefront/feed/{code}/schools`
- * (018-design §7): the open schools of the specialty's own directions, each
- * followed by its published courses in school order, and the schools in
- * preparation. Both empty for «Другое» and for a specialty no school reaches:
+ * (018-design §7): every open school of the specialty's own directions in read
+ * order, the FIRST followed by at most {@link FEED_SCHOOL_COURSES_LIMIT} of its
+ * published courses in school order (LD-3 — the others' courses are on their
+ * school screens), and every school in preparation. Both empty for «Другое» and for a specialty no school reaches:
  * the block then states so rather than disappearing (018-design §3).
  */
 export const FeedSchoolsSchema = z

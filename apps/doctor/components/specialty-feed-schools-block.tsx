@@ -278,17 +278,11 @@ function SkeletonSlot({ className }: { className: string }) {
 }
 
 /**
- * The block's card count: the canvas draws three (`d-feed · школы и курсы`).
- * A specialty's read can answer dozens of items; the feed shows a selection,
- * and each school card leads on to its school screen (023 EARS-4).
- */
-export const SCHOOLS_BLOCK_CARDS = 3;
-
-/**
- * The read's items, then its schools in preparation, as content cards — the
- * first {@link SCHOOLS_BLOCK_CARDS} of them in read order, so a school in
- * preparation shows only when it fits. The block's first school is the canvas
- * `featured` card (its `large` size).
+ * The read's items, then its schools in preparation, as content cards in read
+ * order — the read as it answers: its depth (every open school, the first one's
+ * courses up to `FEED_SCHOOL_COURSES_LIMIT`) is the feed's read contract (LD-3),
+ * not this host's. The block's first school is the canvas `featured` card (its
+ * `large` size).
  */
 export function schoolsCards(read: FeedSchools): FeedContentCardData[] {
   return [
@@ -298,7 +292,7 @@ export function schoolsCards(read: FeedSchools): FeedContentCardData[] {
         : courseCard(item, { href: item.href, schoolTitle: item.school.title }),
     ),
     ...read.preparing.map(preparingCard),
-  ].slice(0, SCHOOLS_BLOCK_CARDS);
+  ];
 }
 
 function schoolCard(

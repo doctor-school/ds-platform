@@ -12,15 +12,18 @@ import {
  * events (F-018-1 = Б), and its EARS-12 honest states (partial, empty).
  *
  * The events route tier (`playwright.events.config.ts`): the upstream is the
- * stand-in `e2e/support/doctor-events-api.mjs`, whose fixture specialty reaches
- * one open school with two courses (one a partner course) and a school in
- * preparation, «Неврология» only a school in preparation, and «Кардиология»
- * none. `POST /__e2e/specialty-feed { schoolsFailing, schoolsDelayMs,
- * schoolsCase }` fails or slows the block's read, or swaps the fixture
- * specialty's answer for the canvas composition (`"canvas"`: a school, a
- * course, a school in preparation) or a realistic volume (`"volume"`: 24 items
- * and two schools in preparation). The read itself is proven against Postgres
- * in `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
+ * stand-in `e2e/support/doctor-events-api.mjs`, which answers the read's
+ * contract shape (every open school, the first followed by
+ * `FEED_SCHOOL_COURSES_LIMIT` of its courses, then every school in
+ * preparation — LD-3). Its fixture specialty is the canvas composition — one
+ * open school, its course, a school in preparation; «Неврология» reaches only a
+ * school in preparation, and «Кардиология» none. `POST /__e2e/specialty-feed
+ * { schoolsFailing, schoolsDelayMs, schoolsCase }` fails or slows the block's
+ * read, or swaps the fixture specialty's answer for the school led by its
+ * partner course (`"partner"`) or a realistic volume (`"volume"`: three open
+ * schools of seven courses each and two schools in preparation). The read
+ * itself is proven against Postgres in
+ * `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
  *
  * With `FEED_EVIDENCE_DIR` set, the four parity renders (the volume case) are
  * captured there.
@@ -36,7 +39,7 @@ async function control(
   data: {
     schoolsFailing?: boolean;
     schoolsDelayMs?: number;
-    schoolsCase?: "canvas" | "volume";
+    schoolsCase?: "partner" | "volume";
   },
 ) {
   await request.post(`${API}/__e2e/specialty-feed`, { data });
@@ -93,35 +96,43 @@ test("018 EARS-5: the schools block stands right after the nearest events, under
 
 test("018 EARS-5: a course is counted in lessons («N уроков»), never as a series, and every open card is one link", async ({
   page,
+  request,
 }) => {
   await openFeed(page, FEED);
   const block = page.getByTestId("specialty-feed-schools");
   const links = block.locator('a[data-feed-card="content"]');
-  await expect(links).toHaveCount(3);
+  await expect(links).toHaveCount(2);
   expect(
     await links.evaluateAll((nodes) =>
       nodes.map((node) => node.getAttribute("href")),
     ),
-  ).toEqual([
-    "/schools/ortobiologiya",
-    "/courses/ortobiologiya-osnovy",
-    "/courses/prp-v-ortopedii",
-  ]);
+  ).toEqual(["/schools/ortobiologiya", "/courses/ortobiologiya-osnovy"]);
   await expect(links.nth(0)).toContainText("Открыть школу →");
   await expect(links.nth(1)).toContainText("9");
   await expect(links.nth(1)).toContainText("уроков");
   await expect(links.nth(1)).toContainText("Курс");
   await expect(links.nth(1)).toContainText("Школа ортобиологии");
   await expect(links.nth(1)).toContainText("Сертификат и НМО");
-  await expect(links.nth(2)).toContainText("3");
-  await expect(links.nth(2)).toContainText("урока");
-  const text = await block.innerText();
-  expect(text).not.toMatch(/сери[яийею]|сериал/i);
+  expect(await block.innerText()).not.toMatch(/сери[яийею]|сериал/i);
+
+  await control(request, { schoolsCase: "partner" });
+  await openFeed(page, FEED);
+  await expect(links.nth(1)).toContainText("3");
+  await expect(links.nth(1)).toContainText("урока");
+  expect(await block.innerText()).not.toMatch(/сери[яийею]|сериал/i);
 });
 
 test("018 EARS-5: a partner course carries the 024 partner mark, and only that course", async ({
   page,
+  request,
 }) => {
+  await openFeed(page, FEED);
+  await expect(
+    page
+      .getByTestId("specialty-feed-schools")
+      .getByText("Партнёрский материал"),
+  ).toHaveCount(0);
+  await control(request, { schoolsCase: "partner" });
   await openFeed(page, FEED);
   const block = page.getByTestId("specialty-feed-schools");
   await expect(block.getByText("Партнёрский материал · Ортомед")).toHaveCount(
@@ -159,7 +170,7 @@ test("018 EARS-5: the first school is the canvas featured card — from 1280 a 2
   expect(phone[0].title).toBe(phone[1].title);
 });
 
-test("018 EARS-5: at a realistic volume the block shows the canvas three cards in read order and nothing past them", async ({
+test("018 EARS-5: at a realistic volume every open school and every school in preparation has its card, in read order — only the first school followed by its course", async ({
   page,
   request,
 }) => {
@@ -167,7 +178,8 @@ test("018 EARS-5: at a realistic volume the block shows the canvas three cards i
   await page.setViewportSize({ width: 1280, height: 900 });
   await openFeed(page, FEED);
   const block = page.getByTestId("specialty-feed-schools");
-  await expect(block.getByTestId("specialty-feed-schools-item")).toHaveCount(3);
+  const items = block.getByTestId("specialty-feed-schools-item");
+  await expect(items).toHaveCount(6);
   expect(
     await block
       .locator("a")
@@ -175,17 +187,21 @@ test("018 EARS-5: at a realistic volume the block shows the canvas three cards i
   ).toEqual([
     "/schools/ortobiologiya",
     "/courses/ortobiologiya-kurs-1",
-    "/courses/ortobiologiya-kurs-2",
+    "/schools/sportivnaya-travma",
+    "/schools/endoprotezirovanie",
   ]);
-  // The schools in preparation come after the 24 items: they do not fit.
-  await expect(block).not.toContainText("Скоро");
+  // Both schools in preparation stay visible, as «скоро» cards with no link.
+  await expect(items.nth(4)).toContainText("Школа артроскопии");
+  await expect(items.nth(5)).toContainText("Школа детской ортопедии");
+  for (const index of [4, 5]) {
+    await expect(items.nth(index)).toContainText("Скоро");
+    await expect(items.nth(index).locator("a")).toHaveCount(0);
+  }
 });
 
 test("018 EARS-5: a school in preparation beside the open ones is a «скоро» card that leads nowhere", async ({
   page,
-  request,
 }) => {
-  await control(request, { schoolsCase: "canvas" });
   await openFeed(page, FEED);
   const items = page.getByTestId("specialty-feed-schools-item");
   await expect(items).toHaveCount(3);
@@ -281,6 +297,7 @@ test("018 EARS-5: a signed-in doctor's started and finished courses show their o
   page,
   context,
   baseURL,
+  request,
 }) => {
   await signIn(context, baseURL!);
   await openFeed(page, FEED);
@@ -288,6 +305,8 @@ test("018 EARS-5: a signed-in doctor's started and finished courses show their o
   await expect(
     block.locator('a[href="/courses/ortobiologiya-osnovy"]'),
   ).toContainText("Продолжить — урок 4 →");
+  await control(request, { schoolsCase: "partner" });
+  await openFeed(page, FEED);
   await expect(
     block.locator('a[href="/courses/prp-v-ortopedii"]'),
   ).toContainText("✓ Завершено");
@@ -365,7 +384,7 @@ for (const width of [1280, 390]) {
       const block = page.getByTestId("specialty-feed-schools");
       await expect(
         block.getByTestId("specialty-feed-schools-item"),
-      ).toHaveCount(3);
+      ).toHaveCount(6);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );

@@ -224,7 +224,7 @@ describe("#4604 ADR-0016 §2.20: value_crosswalk", () => {
   });
 });
 
-describe("#4604 ADR-0016 §2.1: old_platform_people expand step", () => {
+describe("#4604 ADR-0016 §2.1: old_platform_people", () => {
   it("§2.1: the consent source names the kind of evidence — form-checkbox / no-evidence", () => {
     expect(oldPlatformConsentSource.enumValues).toEqual([
       "form-checkbox",
@@ -232,10 +232,17 @@ describe("#4604 ADR-0016 §2.1: old_platform_people expand step", () => {
     ]);
   });
 
-  it("§2.1: the deprecated old-id and run-time columns are nullable and unchecked until the contract migration drops them", () => {
-    const cols = columnsOf(oldPlatformPeople);
-    expect(cols["first_imported_at"]?.notNull).toBe(false);
-    expect(cols["last_imported_at"]?.notNull).toBe(false);
-    expect(getTableConfig(oldPlatformPeople).checks).toEqual([]);
+  it("§2.1: the row holds the account, its consent source and the old registration date — the old ids and the run times live in migration_crosswalk", () => {
+    expect(columnsOf(oldPlatformPeople)).toEqual({
+      user_id: { type: "uuid", notNull: true },
+      consent_source: { type: "old_platform_consent_source", notNull: true },
+      old_registered_at: {
+        type: "timestamp with time zone",
+        notNull: false,
+      },
+    });
+    const config = getTableConfig(oldPlatformPeople);
+    expect(config.checks).toEqual([]);
+    expect(config.uniqueConstraints).toEqual([]);
   });
 });

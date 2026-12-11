@@ -1,4 +1,4 @@
-import { pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { pgEnum, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { users } from "./users.js";
 
@@ -30,9 +30,7 @@ export const oldPlatformConsentSource = pgEnum("old_platform_consent_source", [
  *
  * The old-platform ids, the source modification date and the run times are
  * traced in `migration_crosswalk` (ADR-0016 design §2.20), one row per source
- * record. The columns that held them here are deprecated: migration 0089
- * copied their values into the crosswalk, nothing reads or writes them, and
- * the contract migration of a following release drops them.
+ * record, never here.
  *
  * Written only inside the audited account transaction of
  * `AuthService.createPasswordlessAccount` (043-design §2: the callback is the
@@ -44,16 +42,6 @@ export const oldPlatformPeople = pgTable("old_platform_people", {
     .references(() => users.id, { onDelete: "restrict" }),
   consentSource: oldPlatformConsentSource("consent_source").notNull(),
   oldRegisteredAt: timestamp("old_registered_at", { withTimezone: true }),
-  /** @deprecated #4604 — in `migration_crosswalk` (`directual` / `webuser`). */
-  webuserId: text("webuser_id").unique(),
-  /** @deprecated #4604 — in `migration_crosswalk` (`bubble` / `users`). */
-  bubbleUserId: text("bubble_user_id").unique(),
-  /** @deprecated #4604 — `migration_crosswalk.source_modified_at`. */
-  sourceModifiedAt: timestamp("source_modified_at", { withTimezone: true }),
-  /** @deprecated #4604 — `migration_crosswalk.first_run_at`. */
-  firstImportedAt: timestamp("first_imported_at", { withTimezone: true }),
-  /** @deprecated #4604 — `migration_crosswalk.last_run_at`. */
-  lastImportedAt: timestamp("last_imported_at", { withTimezone: true }),
 });
 
 export type OldPlatformPersonRow = typeof oldPlatformPeople.$inferSelect;

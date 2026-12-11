@@ -11,7 +11,7 @@ import { dropAgentRoViews } from "../setup/agent-ro-views.js";
 //
 // Same harness as `organisations-migration.e2e-spec.ts`: every case runs inside
 // ONE transaction that is always rolled back. It rewinds the schema to its
-// pre-0089 shape (the exact inverse of 0089's DDL), empties
+// pre-0089 shape (the exact inverse of 0092, 0091 and 0089's DDL), empties
 // `old_platform_people`, seeds rows with the shipped old ids, then executes the
 // COMMITTED 0089 file statement by statement. Nothing survives the ROLLBACK.
 const MIGRATION = readFileSync(
@@ -45,6 +45,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
     /** Rewinds to the pre-0089 schema with an empty `old_platform_people`. */
     async function rewindToPre0089(c: pg.PoolClient): Promise<void> {
       await dropAgentRoViews(c);
+      // 0092 (the contract step) dropped the five columns 0089 copied from:
+      // they come back first, with their unique constraints, as 0081 made them.
+      await c.query(
+        `ALTER TABLE "old_platform_people"
+           ADD COLUMN "webuser_id" text,
+           ADD COLUMN "bubble_user_id" text,
+           ADD COLUMN "source_modified_at" timestamp with time zone,
+           ADD COLUMN "first_imported_at" timestamp with time zone,
+           ADD COLUMN "last_imported_at" timestamp with time zone,
+           ADD CONSTRAINT "old_platform_people_webuser_id_unique" UNIQUE ("webuser_id"),
+           ADD CONSTRAINT "old_platform_people_bubble_user_id_unique" UNIQUE ("bubble_user_id")`,
+      );
       // 0091 (the merge-candidate register) references merge_log: it goes first.
       await c.query(`DROP TABLE "merge_candidates"`);
       await c.query(`DROP TYPE "merge_candidate_status"`);

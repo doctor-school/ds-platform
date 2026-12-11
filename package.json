@@ -49,6 +49,7 @@
     "lint:form-rhythm": "tsx tools/lint/form-rhythm-lint.ts",
     "lint:interaction-states": "tsx tools/lint/interaction-states-lint.ts",
     "lint:migration-index": "tsx tools/lint/migration-index-lint.ts",
+    "lint:migration-review": "tsx tools/lint/migration-review-lint.ts",
     "lint:module-readme": "tsx tools/lint/module-readme-lint.ts",
     "lint:no-stub": "tsx tools/lint/no-stub-lint.ts",
     "lint:no-hardcoded-path": "tsx tools/lint/no-hardcoded-path-lint.ts",

@@ -196,15 +196,24 @@ describe("runPreflight", () => {
       openRequires: [],
       basisSha: BASIS,
     });
-    const gitWith = (files) => (args) => {
-      if (args[0] === "diff") {
-        assert.deepEqual(args.slice(3, 5), [BASIS, SHA]);
-        return Object.keys(files)
-          .map((f) => `A\tapps/api/drizzle/${f}`)
-          .join("\n");
-      }
-      return files[args[1].split("/").at(-1)];
-    };
+    const REGISTER = "apps/api/migration-review.json";
+    // `register` is the register's text committed at SHA; the working tree is never read.
+    const gitWith =
+      (files, register = null) =>
+      (args) => {
+        if (args[0] === "diff") {
+          assert.deepEqual(args.slice(3, 5), [BASIS, SHA]);
+          return Object.keys(files)
+            .map((f) => `A\tapps/api/drizzle/${f}`)
+            .join("\n");
+        }
+        if (args[0] === "ls-tree") {
+          assert.deepEqual(args, ["ls-tree", "--name-only", SHA, "--", REGISTER]);
+          return register === null ? "" : `${REGISTER}\n`;
+        }
+        if (args[1] === `${SHA}:${REGISTER}`) return register;
+        return files[args[1].split("/").at(-1)];
+      };
     const run = async (opts) => {
       const checks = preflightChecks({
         sha: SHA,
@@ -236,21 +245,37 @@ describe("runPreflight", () => {
       );
     });
 
-    it("a contracting migration refuses without the owner's word naming it", async () => {
-      const out = await run({ ownerQuote: "го в прод", git: gitWith(drop) });
+    it("a held migration without a register entry at the target refuses — even when the quote names it", async () => {
+      const out = await run({
+        ownerQuote: "го в прод, 0090_drop_legacy ок",
+        git: gitWith(drop),
+      });
       assert.ok(out.migrations instanceof Error);
       assert.match(
         out.migrations.message,
         /0090_drop_legacy\.sql: .*DROP COLUMN/,
       );
+      assert.match(out.migrations.message, /migration-review\.json/);
+      assert.doesNotMatch(out.migrations.message, /owner_quote/);
     });
 
-    it("the owner quote naming the migration file releases it", async () => {
+    it("the register entry committed at the target releases it, whatever the quote", async () => {
       const out = await run({
-        ownerQuote: "го в прод, 0090_drop_legacy ок",
-        git: gitWith(drop),
+        ownerQuote: "Выпускай",
+        git: gitWith(
+          drop,
+          JSON.stringify({
+            "0090_drop_legacy.sql": {
+              verdict: "rollback-unsafe",
+              reason: "the old code still selects legacy",
+            },
+          }),
+        ),
       });
-      assert.match(out.migrations.line, /0090_drop_legacy\.sql released/);
+      assert.match(
+        out.migrations.line,
+        /0090_drop_legacy\.sql: rollback-unsafe — the old code still selects legacy/,
+      );
     });
 
     it("refuses when the release gate anchored no deployed SHA", async () => {

@@ -7,8 +7,9 @@
 //   preflight --sha <sha>
 //       Before the box is touched: the SHA is in `main`, its `stage-suite` status is
 //       success, CI is green, the release gate passes, every migration of the
-//       `<deployed>..<sha>` range is non-contracting or named by the owner quote
-//       ($OWNER_QUOTE — env only; #4649, `migration-guard.mjs`), the live-broadcast
+//       `<deployed>..<sha>` range is non-contracting or carries a valid entry in the
+//       migration register `apps/api/migration-review.json` committed at <sha>
+//       (#4649, #4704, `migration-guard.mjs`), the live-broadcast
 //       gate passes, and the recorded `images-<sha>.json` exists and the registry
 //       still serves every digest it records ($REGISTRY_PULL_TOKEN, pull only).
 //       A rollback rehearsal ($REHEARSE_ROLLBACK=true — env only; #4694) also
@@ -102,7 +103,11 @@ import {
 } from "./release-gate.mjs";
 import { POLICY_QUOTE } from "./auto-deploy.mjs";
 import { postToMattermost } from "./release-notes.mjs";
-import { migrationChanges, migrationGuard } from "./migration-guard.mjs";
+import {
+  migrationChanges,
+  migrationGuard,
+  readRegisterAt,
+} from "./migration-guard.mjs";
 
 /** The `stage.yml` commit status the release requires (spec §3 item 3). */
 export const STAGE_SUITE_CONTEXT = "stage-suite";
@@ -477,7 +482,8 @@ export function preflightChecks({
       }
       const res = await migrationGuard({
         list: () => migrationChanges({ basis: basisSha, target: sha, git }),
-        ownerQuote,
+        // The decision was made at merge (#4704): read as committed at the target.
+        register: () => readRegisterAt({ sha, git }),
       });
       if (!res.ok) throw new Error(res.reason);
       return { line: `${res.line} (${basisSha.slice(0, 12)}..${short})` };

@@ -1,0 +1,10 @@
+{
+  "0089_4604_migration_provenance.sql": {
+    "verdict": "safe",
+    "reason": "DROP CONSTRAINT old_platform_people_old_id_present drops the CHECK 0081 created (webuser_id IS NOT NULL OR bubble_user_id IS NOT NULL) — not a unique or primary key, dropping it only relaxes; RENAME VALUE form-registrant→form-checkbox and bulk-2023→no-evidence on old_platform_consent_source rename in place, stored rows keep their meaning, and at the live release only the operator CLI old-platform:import writes those literals (OldPlatformImportModule has no controller or cron), so an app rollback never writes the old names"
+  },
+  "0090_4561_agent_ro_views_derived.sql": {
+    "verdict": "safe",
+    "reason": "the DO block's dynamic SQL drops only views (relkind 'v') in the agent_ro schema, and the migration recreates them; no app table is touched"
+  }
+}

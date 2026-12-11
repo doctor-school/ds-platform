@@ -1180,6 +1180,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # migration-review — every migration the branch adds that the release
+      # classifier (tools/deploy/migration-guard.mjs) holds carries its reviewed
+      # decision in apps/api/migration-review.json; a modified or deleted shipped
+      # migration fails (#4704, release-cycle spec §10.12 item 1). The release
+      # pre-flight and the automatic rollback only read the register. Diffs
+      # against the merge base with `origin/main` (the full checkout above).
+      # POSTURE: BLOCK, a plain step.
+      - name: migration-review
+        run: pnpm lint:migration-review
+
       # primitives-first — a raw `<button>`/`<a>`/`<input>`/`<select>`/`<textarea>`
       # (or a `next/link` default import under ANY alias), plus (#1103)
       # summary/details/role=button raw hosts and DS-primitive SHELLs whose

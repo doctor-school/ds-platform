@@ -4,7 +4,15 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type pg from "pg";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
@@ -93,6 +101,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Verify (e2e)", () => {
       [after],
     );
     return Number(rows[0]!.count);
+  }
+
+  /** Waits for a dispatched (background) issue tail to write its ledger rows. */
+  async function expectOtpSentCount(after: string, count: number) {
+    await vi.waitFor(
+      async () => expect(await otpSentCountSince(after)).toBe(count),
+      { timeout: 5000 },
+    );
   }
 
   beforeAll(async () => {
@@ -277,8 +293,10 @@ describe.skipIf(!process.env.DATABASE_URL)("Verify (e2e)", () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: "resend_requested" });
-    // Exactly one terminal otp.sent row for the actual re-issue (EARS-18).
-    expect(await otpSentCountSince(marker)).toBe(1);
+    // Exactly one terminal otp.sent row for the actual re-issue (EARS-18). The
+    // resend acks at once and issues the code + row in the dispatched tail
+    // (identical timing, EARS-16), so wait for that tail (#4706).
+    await expectOtpSentCount(marker, 1);
     // The mirror row is untouched (no users/consent write): still unverified.
     const { rows } = await pool.query(
       "SELECT email_verified FROM users WHERE email = $1",
@@ -295,6 +313,9 @@ describe.skipIf(!process.env.DATABASE_URL)("Verify (e2e)", () => {
 
     const markerKnown = await dbNow();
     const forKnown = await resend(email);
+    // The existing+unverified resend writes its row in the dispatched tail:
+    // settle it before the unknown marker, or a late row lands after it (#4706).
+    await expectOtpSentCount(markerKnown, 1);
     const markerUnknown = await dbNow();
     const forUnknown = await resend(unknown);
 
@@ -303,8 +324,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Verify (e2e)", () => {
     expect(forUnknown.statusCode).toBe(forKnown.statusCode);
     expect(forUnknown.json()).toEqual(forKnown.json());
     expect(forKnown.json()).toEqual({ status: "resend_requested" });
-    // The existing+unverified resend wrote a row; the unknown one wrote none.
-    expect(await otpSentCountSince(markerKnown)).toBeGreaterThanOrEqual(1);
+    // The unknown one wrote none.
     expect(await otpSentCountSince(markerUnknown)).toBe(0);
   });
 
@@ -323,7 +343,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Verify (e2e)", () => {
     expect(res.json()).toEqual({ status: "resend_requested" });
     // 003 EARS-25 (amended): the code that fits a verified account is the LOGIN
     // code — one issue, one row; the code step's resend is never a dead end.
-    expect(await otpSentCountSince(marker)).toBe(1);
+    await expectOtpSentCount(marker, 1);
     // The fresh code signs in through the same code submission.
     const signIn = await verify(email, FAKE_VALID_CODE);
     expect(signIn.statusCode).toBe(200);

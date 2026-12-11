@@ -91,18 +91,18 @@ describe("018 EARS-5: the schools-and-courses block", () => {
   });
 
   it("EARS-5: a course is counted in lessons — never as a series", () => {
-    const html = render(
-      ok({
-        items: [school, course("a", 9), course("b", 1), course("c", 3)],
-        preparing: [],
-      }),
-    );
-    const t = text(html);
-    expect(t).toMatch(/9\s+уроков/);
-    expect(t).toMatch(/1\s+урок(?![а-я])/);
-    expect(t).toMatch(/3\s+урока/);
-    expect(t).not.toMatch(/сери[яийе]|сериал/i);
-    expect(t).toContain("Курс");
+    for (const [lessons, counted] of [
+      [9, /9\s+уроков/],
+      [1, /1\s+урок(?![а-я])/],
+      [3, /3\s+урока/],
+    ] as const) {
+      const t = text(
+        render(ok({ items: [school, course("a", lessons)], preparing: [] })),
+      );
+      expect(t).toMatch(counted);
+      expect(t).not.toMatch(/сери[яийе]|сериал/i);
+      expect(t).toContain("Курс");
+    }
   });
 
   it("EARS-5: a partner course carries the partner mark; a course without one carries none", () => {
@@ -133,6 +133,50 @@ describe("018 EARS-5: the schools-and-courses block", () => {
     );
     expect(text(html)).toContain("Продолжить — урок 3 →");
     expect(text(html)).toContain("✓ Завершено");
+  });
+
+  it("EARS-5: the block shows at most the canvas three cards, in read order — a school in preparation only when it fits — and no link beyond its cards", () => {
+    // A specialty at realistic volume: three open schools of seven courses
+    // each (24 items) and two schools in preparation.
+    const schools = ["a", "b", "c"].map((slug): FeedSchoolItem => ({
+      ...school,
+      slug,
+      title: `Школа ${slug}`,
+      href: doctorSchoolPath(slug),
+    }));
+    const items = schools.flatMap((s) => [
+      s,
+      ...Array.from({ length: 7 }, (_, i) =>
+        course(`${s.slug}-${i}`, 5, {
+          school: { slug: s.slug, title: s.title },
+        }),
+      ),
+    ]);
+    expect(items).toHaveLength(24);
+    const html = render(
+      ok({
+        items,
+        preparing: [preparing, { ...preparing, slug: "x", href: "/schools/x" }],
+      }),
+    );
+    expect(
+      html.match(/data-testid="specialty-feed-schools-item"/g),
+    ).toHaveLength(3);
+    const hrefs = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(hrefs).toEqual(["/schools/a", "/courses/a-0", "/courses/a-1"]);
+    expect(text(html)).not.toContain("Школа артроскопии");
+
+    // The canvas composition — a school, a course, a school in preparation:
+    // the «скоро» card fits within the three.
+    const canvas = render(
+      ok({ items: [school, course("ortobio-1", 9)], preparing: [preparing] }),
+    );
+    expect(
+      canvas.match(/data-testid="specialty-feed-schools-item"/g),
+    ).toHaveLength(3);
+    expect(text(canvas)).toContain("Школа артроскопии");
   });
 
   it("EARS-5: a school in preparation beside open schools is a «скоро» card that leads nowhere", () => {
@@ -180,7 +224,6 @@ describe("018 EARS-5: the schools-and-courses block", () => {
     });
     expect(cards.map((card) => card.featured === true)).toEqual([
       true,
-      false,
       false,
       false,
     ]);

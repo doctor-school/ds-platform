@@ -15,11 +15,15 @@ import {
  * stand-in `e2e/support/doctor-events-api.mjs`, whose fixture specialty reaches
  * one open school with two courses (one a partner course) and a school in
  * preparation, «Неврология» only a school in preparation, and «Кардиология»
- * none. `POST /__e2e/specialty-feed { schoolsFailing, schoolsDelayMs }` fails
- * or slows the block's read. The read itself is proven against Postgres in
- * `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
+ * none. `POST /__e2e/specialty-feed { schoolsFailing, schoolsDelayMs,
+ * schoolsCase }` fails or slows the block's read, or swaps the fixture
+ * specialty's answer for the canvas composition (`"canvas"`: a school, a
+ * course, a school in preparation) or a realistic volume (`"volume"`: 24 items
+ * and two schools in preparation). The read itself is proven against Postgres
+ * in `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
  *
- * With `FEED_EVIDENCE_DIR` set, the four parity renders are captured there.
+ * With `FEED_EVIDENCE_DIR` set, the four parity renders (the volume case) are
+ * captured there.
  */
 const API = `http://127.0.0.1:${process.env.DOCTOR_EVENTS_FAKE_API_PORT ?? 3214}`;
 const FEED = "/feed/travmatologiya-i-ortopediya";
@@ -29,7 +33,11 @@ const EVIDENCE = process.env.FEED_EVIDENCE_DIR;
 
 async function control(
   request: APIRequestContext,
-  data: { schoolsFailing?: boolean; schoolsDelayMs?: number },
+  data: {
+    schoolsFailing?: boolean;
+    schoolsDelayMs?: number;
+    schoolsCase?: "canvas" | "volume";
+  },
 ) {
   await request.post(`${API}/__e2e/specialty-feed`, { data });
 }
@@ -151,13 +159,37 @@ test("018 EARS-5: the first school is the canvas featured card — from 1280 a 2
   expect(phone[0].title).toBe(phone[1].title);
 });
 
+test("018 EARS-5: at a realistic volume the block shows the canvas three cards in read order and nothing past them", async ({
+  page,
+  request,
+}) => {
+  await control(request, { schoolsCase: "volume" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openFeed(page, FEED);
+  const block = page.getByTestId("specialty-feed-schools");
+  await expect(block.getByTestId("specialty-feed-schools-item")).toHaveCount(3);
+  expect(
+    await block
+      .locator("a")
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))),
+  ).toEqual([
+    "/schools/ortobiologiya",
+    "/courses/ortobiologiya-kurs-1",
+    "/courses/ortobiologiya-kurs-2",
+  ]);
+  // The schools in preparation come after the 24 items: they do not fit.
+  await expect(block).not.toContainText("Скоро");
+});
+
 test("018 EARS-5: a school in preparation beside the open ones is a «скоро» card that leads nowhere", async ({
   page,
+  request,
 }) => {
+  await control(request, { schoolsCase: "canvas" });
   await openFeed(page, FEED);
   const items = page.getByTestId("specialty-feed-schools-item");
-  await expect(items).toHaveCount(4);
-  const soon = items.nth(3);
+  await expect(items).toHaveCount(3);
+  const soon = items.nth(2);
   await expect(soon).toContainText("Школа артроскопии");
   await expect(soon).toContainText("готовится");
   await expect(soon).toContainText("Скоро");
@@ -213,7 +245,7 @@ test("018 EARS-5: while the read is in flight the block shows its skeleton, then
   await expect(
     page.getByRole("heading", { level: 2, name: "Школы и курсы" }),
   ).toBeVisible();
-  await expect(page.getByTestId("specialty-feed-schools-item")).toHaveCount(4, {
+  await expect(page.getByTestId("specialty-feed-schools-item")).toHaveCount(3, {
     timeout: 15_000,
   });
   await expect(loading).toHaveCount(0);
@@ -241,7 +273,7 @@ test("018 EARS-5: a failed read is the block's own error, and «Повторит
       documents.push(req.url());
   });
   await block.getByRole("button", { name: "Повторить" }).click();
-  await expect(block.getByTestId("specialty-feed-schools-item")).toHaveCount(4);
+  await expect(block.getByTestId("specialty-feed-schools-item")).toHaveCount(3);
   expect(documents).toEqual([]);
 });
 
@@ -266,10 +298,10 @@ for (const path of [FEED, PARTIAL, EMPTY]) {
     page,
   }) => {
     await openFeed(page, path);
-    // The feature's own strings (EARS-5: «no doctor-facing string or block of
-    // this feature»): 017's shell footer — the one Academy crossing EARS-14
-    // keeps, «Закулисье платформы: проекты…» — is not this feature's.
-    const feed = await page.getByTestId("specialty-feed").innerText();
+    // EARS-5 bans these from «any doctor-facing string or block of this
+    // feature», so the scan reads the page's `<main>`; the shell footer around
+    // it is 017's chrome (its Academy crossing, EARS-14), not this feature's.
+    const feed = await page.locator("main").innerText();
     for (const banned of [
       /проект/i,
       /сери[яийею]|сериал/i,
@@ -323,15 +355,17 @@ test("018 EARS-5: the feed is axe-clean with the schools block in each of its st
 
 for (const width of [1280, 390]) {
   for (const theme of ["light", "dark"] as const) {
-    test(`018 EARS-5: the block renders without overflow · ${width} · ${theme}`, async ({
+    test(`018 EARS-5: the block renders without overflow at a realistic volume · ${width} · ${theme}`, async ({
       page,
+      request,
     }) => {
+      await control(request, { schoolsCase: "volume" });
       await page.setViewportSize({ width, height: 900 });
       await openFeed(page, FEED, theme);
       const block = page.getByTestId("specialty-feed-schools");
       await expect(
         block.getByTestId("specialty-feed-schools-item"),
-      ).toHaveCount(4);
+      ).toHaveCount(3);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );

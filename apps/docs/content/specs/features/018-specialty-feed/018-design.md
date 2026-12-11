@@ -103,16 +103,16 @@ The «Зачем это мне» block is editorial copy carried by the feed env
 
 ### `dataState` × block matrix
 
-| Block             | `обычно`                             | загрузка | пусто по специальности                                                           | частично пусто                | ошибка блока                               |
-| ----------------- | ------------------------------------ | -------- | -------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------ |
-| Statistics line   | three specialty-scoped counters      | skeleton | line renders with the counters it has                                            | missing counter omitted       | line omitted, feed unaffected              |
-| Ближайшие события | event cards + counter                | skeleton | «Общие события платформы →»                                                      | fewer cards, block stays      | «Не удалось загрузить события» + Повторить |
-| Школы и курсы     | cards, course as «N уроков»          | skeleton | «По вашей специальности пока нет школ» + Смежные ↓ + «Общие события платформы →» | «Готовится» card, block stays | reason + retry                             |
-| Уроки             | lesson of the day + «Все N уроков →» | skeleton | honest empty statement                                                           | block stays                   | reason + retry                             |
-| Зачем это мне     | four value items                     | n/a      | unchanged (editorial)                                                            | unchanged                     | n/a                                        |
-| Смежные области   | adjacent specialties                 | skeleton | «нет смежных областей» statement                                                 | fewer entries                 | reason + retry                             |
-| Топ специальности | consented rows                       | skeleton | no consented doctors yet — stated                                                | fewer rows                    | reason + retry                             |
-| Сообщества        | communities + link out               | skeleton | honest empty statement                                                           | fewer entries                 | reason + retry                             |
+| Block             | `обычно`                                                                          | загрузка | пусто по специальности                                                           | частично пусто                | ошибка блока                               |
+| ----------------- | --------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------ |
+| Statistics line   | three specialty-scoped counters                                                   | skeleton | line renders with the counters it has                                            | missing counter omitted       | line omitted, feed unaffected              |
+| Ближайшие события | event cards + counter                                                             | skeleton | «Общие события платформы →»                                                      | fewer cards, block stays      | «Не удалось загрузить события» + Повторить |
+| Школы и курсы     | the first three cards in read order (first school featured), course as «N уроков» | skeleton | «По вашей специальности пока нет школ» + Смежные ↓ + «Общие события платформы →» | «Готовится» card, block stays | reason + retry                             |
+| Уроки             | lesson of the day + «Все N уроков →»                                              | skeleton | honest empty statement                                                           | block stays                   | reason + retry                             |
+| Зачем это мне     | four value items                                                                  | n/a      | unchanged (editorial)                                                            | unchanged                     | n/a                                        |
+| Смежные области   | adjacent specialties                                                              | skeleton | «нет смежных областей» statement                                                 | fewer entries                 | reason + retry                             |
+| Топ специальности | consented rows                                                                    | skeleton | no consented doctors yet — stated                                                | fewer rows                    | reason + retry                             |
+| Сообщества        | communities + link out                                                            | skeleton | honest empty statement                                                           | fewer entries                 | reason + retry                             |
 
 A whole feed with nothing at all (EARS-12) renders the plain statement plus the adjacent areas and the general platform events — never a blank page.
 

@@ -443,6 +443,8 @@ let specialtyEventsFailing = false;
 let specialtyAdjacentFailing = false;
 let specialtySchoolsFailing = false;
 let specialtySchoolsDelayMs = 0;
+/** `null` | `"canvas"` | `"volume"` — which composition the fixture specialty's schools read answers. */
+let specialtySchoolsCase = null;
 
 /**
  * 018 EARS-7 — the envelope-carried «Зачем это мне» block, the same copy the
@@ -503,62 +505,69 @@ const FEED_ADJACENT = {
  * them a partner course) and a school in preparation; «Неврология» reaches
  * only a school in preparation; every other specialty reaches none. A
  * signed-in doctor's courses carry their state (started, done); a guest's carry
- * none. The read itself is proven against Postgres in
+ * none. The control's `schoolsCase` swaps the fixture specialty's answer for the
+ * canvas composition (a school, a course, a school in preparation) or a
+ * realistic volume (three schools of seven courses — 24 items — and two schools
+ * in preparation). The read itself is proven against Postgres in
  * `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
  */
 const FEED_SCHOOL = { slug: "ortobiologiya", title: "Школа ортобиологии" };
+const ARTROSKOPIYA = {
+  slug: "artroskopiya",
+  title: "Школа артроскопии",
+  soonNote: "Первый курс — весной 2027",
+  href: "/schools/artroskopiya",
+};
+const VOLUME_SCHOOLS = [
+  { slug: "ortobiologiya", title: "Школа ортобиологии" },
+  { slug: "sportivnaya-travma", title: "Школа спортивной травмы" },
+  { slug: "endoprotezirovanie", title: "Школа эндопротезирования" },
+];
+function volumeSchools() {
+  return {
+    items: VOLUME_SCHOOLS.flatMap((school) => [
+      {
+        kind: "school",
+        ...school,
+        description: "Цикл уроков и живых разборов направления.",
+        courseCount: 7,
+        lessonCount: 42,
+        href: `/schools/${school.slug}`,
+      },
+      ...Array.from({ length: 7 }, (_, index) => ({
+        kind: "course",
+        slug: `${school.slug}-kurs-${index + 1}`,
+        title: `${school.title.replace("Школа ", "Курс ")}, уровень ${index + 1}`,
+        description: "Разбор клинических случаев и протоколов.",
+        school,
+        lessonCount: 6,
+        academicHours: 18,
+        document: { kind: "certificate", prerequisites: "" },
+        partner: null,
+        state: null,
+        nextLessonNumber: null,
+        href: `/courses/${school.slug}-kurs-${index + 1}`,
+      })),
+    ]),
+    preparing: [
+      ARTROSKOPIYA,
+      {
+        slug: "detskaya-ortopediya",
+        title: "Школа детской ортопедии",
+        soonNote: "Откроется летом 2027",
+        href: "/schools/detskaya-ortopediya",
+      },
+    ],
+  };
+}
 function feedSchools(code, signedIn) {
-  if (code === FEED_SPECIALTY.code)
-    return {
-      items: [
-        {
-          kind: "school",
-          ...FEED_SCHOOL,
-          description:
-            "Цикл уроков и живых разборов: от биологии тканей до протоколов применения.",
-          courseCount: 2,
-          lessonCount: 12,
-          href: "/schools/ortobiologiya",
-        },
-        {
-          kind: "course",
-          slug: "ortobiologiya-osnovy",
-          title: "Ортобиология: от биологии тканей до протоколов",
-          description:
-            "Как устроено заживление тканей и где в нём место биологическим методам.",
-          school: FEED_SCHOOL,
-          lessonCount: 9,
-          academicHours: 36,
-          document: { kind: "certificate-nmo", prerequisites: "" },
-          partner: null,
-          state: signedIn ? "started" : null,
-          nextLessonNumber: signedIn ? 4 : null,
-          href: "/courses/ortobiologiya-osnovy",
-        },
-        {
-          kind: "course",
-          slug: "prp-v-ortopedii",
-          title: "PRP-терапия в ортопедии",
-          description: "Показания, протокол приготовления и разбор ошибок.",
-          school: FEED_SCHOOL,
-          lessonCount: 3,
-          academicHours: 12,
-          document: { kind: "certificate", prerequisites: "" },
-          partner: { name: "Ортомед" },
-          state: signedIn ? "done" : null,
-          nextLessonNumber: null,
-          href: "/courses/prp-v-ortopedii",
-        },
-      ],
-      preparing: [
-        {
-          slug: "artroskopiya",
-          title: "Школа артроскопии",
-          soonNote: "Первый курс — весной 2027",
-          href: "/schools/artroskopiya",
-        },
-      ],
-    };
+  if (code === FEED_SPECIALTY.code && specialtySchoolsCase === "volume")
+    return volumeSchools();
+  if (code === FEED_SPECIALTY.code && specialtySchoolsCase === "canvas") {
+    const full = fixtureSchools(signedIn);
+    return { items: full.items.slice(0, 2), preparing: full.preparing };
+  }
+  if (code === FEED_SPECIALTY.code) return fixtureSchools(signedIn);
   if (code === "nevrologiya")
     return {
       items: [],
@@ -572,6 +581,52 @@ function feedSchools(code, signedIn) {
       ],
     };
   return { items: [], preparing: [] };
+}
+
+function fixtureSchools(signedIn) {
+  return {
+    items: [
+      {
+        kind: "school",
+        ...FEED_SCHOOL,
+        description:
+          "Цикл уроков и живых разборов: от биологии тканей до протоколов применения.",
+        courseCount: 2,
+        lessonCount: 12,
+        href: "/schools/ortobiologiya",
+      },
+      {
+        kind: "course",
+        slug: "ortobiologiya-osnovy",
+        title: "Ортобиология: от биологии тканей до протоколов",
+        description:
+          "Как устроено заживление тканей и где в нём место биологическим методам.",
+        school: FEED_SCHOOL,
+        lessonCount: 9,
+        academicHours: 36,
+        document: { kind: "certificate-nmo", prerequisites: "" },
+        partner: null,
+        state: signedIn ? "started" : null,
+        nextLessonNumber: signedIn ? 4 : null,
+        href: "/courses/ortobiologiya-osnovy",
+      },
+      {
+        kind: "course",
+        slug: "prp-v-ortopedii",
+        title: "PRP-терапия в ортопедии",
+        description: "Показания, протокол приготовления и разбор ошибок.",
+        school: FEED_SCHOOL,
+        lessonCount: 3,
+        academicHours: 12,
+        document: { kind: "certificate", prerequisites: "" },
+        partner: { name: "Ортомед" },
+        state: signedIn ? "done" : null,
+        nextLessonNumber: null,
+        href: "/courses/prp-v-ortopedii",
+      },
+    ],
+    preparing: [ARTROSKOPIYA],
+  };
 }
 
 /** The guest store of 017 LD-2, as the real api keeps it: `__Host-ds_specialty` = the entry id. */
@@ -880,17 +935,23 @@ const server = createServer((request, response) => {
         specialtyAdjacentFailing = control.adjacentFailing === true;
         specialtySchoolsFailing = control.schoolsFailing === true;
         specialtySchoolsDelayMs = Number(control.schoolsDelayMs) || 0;
+        specialtySchoolsCase =
+          control.schoolsCase === "canvas" || control.schoolsCase === "volume"
+            ? control.schoolsCase
+            : null;
       } catch {
         specialtyEventsFailing = false;
         specialtyAdjacentFailing = false;
         specialtySchoolsFailing = false;
         specialtySchoolsDelayMs = 0;
+        specialtySchoolsCase = null;
       }
       json(response, 200, {
         failing: specialtyEventsFailing,
         adjacentFailing: specialtyAdjacentFailing,
         schoolsFailing: specialtySchoolsFailing,
         schoolsDelayMs: specialtySchoolsDelayMs,
+        schoolsCase: specialtySchoolsCase,
       });
     });
     return undefined;
@@ -930,8 +991,7 @@ const server = createServer((request, response) => {
       return undefined;
     }
     if (feedPath[2] === "/adjacent") {
-      if (specialtyAdjacentFailing)
-        return json(response, 503, { status: 503 });
+      if (specialtyAdjacentFailing) return json(response, 503, { status: 503 });
       return json(response, 200, { items: FEED_ADJACENT[code] ?? [] });
     }
     if (feedPath[2]) {

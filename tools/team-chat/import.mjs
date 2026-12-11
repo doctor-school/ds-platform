@@ -104,7 +104,12 @@ function validExport(data) {
   if (!Number.isSafeInteger(data.id) || !Array.isArray(data.messages))
     return false;
   return data.messages.every((m) => {
-    if (!m || !Number.isSafeInteger(m.id) || m.id <= 0) return false;
+    if (!m || !Number.isSafeInteger(m.id)) return false;
+    // A supergroup upgraded from a basic group exports the basic group's
+    // service messages (`create_group`, `migrate_to_supergroup`) with
+    // non-positive ids. They are skipped, never keyed; a message that reaches
+    // the desk keeps a positive id.
+    if (m.id <= 0 && m.type !== "service") return false;
     if (m.type === "unsupported") return true;
     if (m.type !== "message" && m.type !== "service") return false;
     if (typeof m.date_unixtime !== "string" || !/^\d+$/u.test(m.date_unixtime))

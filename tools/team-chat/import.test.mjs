@@ -93,6 +93,58 @@ test("refuses an unparsable file", async () => {
   );
 });
 
+test("a supergroup upgraded from a basic group: the pre-upgrade service messages carry non-positive ids and count as skipped-service", async () => {
+  const desk = new FakeDesk();
+  const service = (id, unix, action) => ({
+    id,
+    type: "service",
+    date_unixtime: String(unix),
+    action,
+  });
+  const file = writeExport(
+    groupExport([
+      service(-999_999_998, D1, "create_group"),
+      service(-999_999_997, D1 + 10, "migrate_to_supergroup"),
+      service(0, D1 + 15, "pin_message"),
+      service(1, D1 + 20, "migrate_from_group"),
+      message(2, D1 + 30, "after the upgrade"),
+    ]),
+  );
+  const counts = await importHistory({
+    exportPath: file,
+    chatId: SUPERGROUP,
+    desk,
+    sleep: noSleep,
+  });
+  assert.equal(counts.messages, 1);
+  assert.equal(counts.skippedService, 4);
+  const log = desk.issue(HISTORY_LOG_TITLE);
+  assert.equal(log.comments.length, 1);
+  assert.match(log.comments[0].body, /\ntg:-1001234567890:2 · /u);
+  assert.doesNotMatch(log.comments[0].body, /tg:-1001234567890:-/u);
+});
+
+test("refuses a message with a non-positive id, and a service message whose id is not a safe integer", async () => {
+  const service = (id) => ({
+    id,
+    type: "service",
+    date_unixtime: String(D1),
+    action: "create_group",
+  });
+  for (const id of [0, -5]) {
+    await refused(
+      writeExport(groupExport([message(id, D1, "x"), message(1, D1, "y")])),
+      "unparsable",
+    );
+  }
+  for (const id of [-1.5, "-5", 2 ** 53]) {
+    await refused(
+      writeExport(groupExport([service(id), message(1, D1, "y")])),
+      "unparsable",
+    );
+  }
+});
+
 test("refuses a channel export", async () => {
   await refused(
     writeExport(groupExport([], { type: "private_channel" })),

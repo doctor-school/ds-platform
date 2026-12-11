@@ -59,8 +59,11 @@ export type SchoolsBlockRetryAction = (
 /**
  * 018 EARS-5 (#1500) — «Школы и курсы», the block right after the nearest
  * events (F-018-1 = Б). Its read is `GET /v1/storefront/feed/{code}/schools`:
- * the open schools of the specialty's own directions, each followed by its
- * published courses, and the schools in preparation. Every card is the
+ * every open school of the specialty's own directions in read order, only the
+ * first followed by up to `FEED_SCHOOL_COURSES_LIMIT` of its courses (later
+ * schools carry none — their courses are on their 023 school screen), then
+ * every school in preparation. The block draws the read as it comes, the
+ * first school featured. Every card is the
  * design-system doctor content card (`FeedCard`, variant Б, LD-2).
  *
  * Not built from the canvas, on purpose: the series wording of the course

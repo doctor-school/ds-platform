@@ -6,8 +6,8 @@
 // Every migration file in `<deployed>..<target>` is parsed by the PostgreSQL 17
 // parser (libpg_query) and classified on its AST against an ALLOWLIST: a statement
 // passes only when its node type and options are proven expand-safe; every other
-// node — and SQL the parser cannot read — holds the release as contracting until a
-// manual dispatch carries an `owner_quote` naming that migration file. An allowlist
+// node — and SQL the parser cannot read — holds the release as contracting unless the
+// register `apps/api/migration-review.json` carries its reviewed decision (#4704). An allowlist
 // rather than a list of destructive shapes, because a denylist misses the shapes
 // nobody enumerated (three review rounds of PR #4663 each found new ones). Whether
 // a migration APPLIES on real data is not the guard's question: the release
@@ -1243,24 +1243,116 @@ export function migrationChanges({ basis, target, git }) {
 }
 
 /**
- * Whether the owner's word releases `file`: the quote names the migration file —
- * its full name, with or without `.sql` (skill `run-prod-deploy` checklist item 4).
+ * The migration register (#4704): the decision on every migration the classifier
+ * holds, made in review of the PR that adds it and committed with it. The release
+ * and the automatic rollback only read it, at the SHA they ship.
  */
-export function releasedByQuote(ownerQuote, file) {
-  const stem = file.replace(/\.sql$/, "");
-  const escaped = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(
-    `(^|[^A-Za-z0-9_])${escaped}(\\.sql)?(?![A-Za-z0-9_])`,
-  ).test(String(ownerQuote ?? ""));
+export const REGISTER_PATH = "apps/api/migration-review.json";
+
+/**
+ * `safe` — an app rollback over it runs and no data is lost; `rollback-unsafe` — no
+ * data is lost, but the previous release cannot run on the migrated schema;
+ * `destroys-data` — data is lost, released by the owner's word given at merge.
+ */
+export const VERDICTS = Object.freeze([
+  "safe",
+  "rollback-unsafe",
+  "destroys-data",
+]);
+
+const PLACEHOLDER = /^(n\/?a|none|tbd|todo|-+|\?+|\.+|…|<.*>)$/i;
+
+/**
+ * A reason must say why the migration is safe for every held statement; a one-word
+ * answer («ok», «safe») says nothing a reviewer can check.
+ */
+export const MIN_REASON_LENGTH = 20;
+
+/** Why a text field is not a real answer, or null. */
+function fieldProblem(name, value, minLength = 1) {
+  if (typeof value !== "string" || value.trim() === "")
+    return `${name} is empty`;
+  if (PLACEHOLDER.test(value.trim()))
+    return `${name} «${value.trim()}» is a placeholder`;
+  if (value.trim().length < minLength)
+    return `${name} «${value.trim()}» is shorter than ${minLength} characters`;
+  return null;
 }
 
 /**
- * The guard's verdict over the range's migrations.
+ * Why a register entry is not a reviewed decision, or null when it is one.
  *
- * @param {{list: () => Array<{file: string, status: string, sql: string|null}>, ownerQuote?: string}} args
+ * @returns {string|null}
+ */
+export function registerEntryProblem(entry) {
+  if (entry === undefined || entry === null) return "no register entry";
+  if (typeof entry !== "object" || Array.isArray(entry))
+    return "the register entry is not an object";
+  if (!VERDICTS.includes(entry.verdict)) {
+    return `verdict «${entry.verdict}» is not one of ${VERDICTS.join(" | ")}`;
+  }
+  const reason = fieldProblem("reason", entry.reason, MIN_REASON_LENGTH);
+  if (reason) return reason;
+  if (entry.verdict === "destroys-data") {
+    return (
+      fieldProblem("ownerQuote", entry.ownerQuote) ??
+      fieldProblem("ownerQuoteSource", entry.ownerQuoteSource)
+    );
+  }
+  return null;
+}
+
+/** Parse a register file's text; throws on anything but a JSON object. */
+export function parseRegister(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`${REGISTER_PATH} is not JSON — ${message(e)}`, {
+      cause: e,
+    });
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`${REGISTER_PATH} is not a JSON object`);
+  }
+  return parsed;
+}
+
+/**
+ * The register as committed at `sha` — never the working tree; `{}` when the SHA
+ * carries none. `git(args)` returns stdout (throws on a non-zero exit).
+ */
+export function readRegisterAt({ sha, git }) {
+  const listed = git(["ls-tree", "--name-only", sha, "--", REGISTER_PATH]);
+  if (String(listed).trim() === "") return {};
+  return parseRegister(git(["show", `${sha}:${REGISTER_PATH}`]));
+}
+
+/** The holds of one change: the classifier's for an added file, a hold for M/D. */
+async function holdsOfChange(c) {
+  if (c.status === "A") return (await classifyMigration(c.sql)).holds;
+  return [
+    {
+      statement: `${c.status} ${MIGRATIONS_DIR}/${c.file}`,
+      reason:
+        c.status === "D"
+          ? "an already-shipped migration file was deleted"
+          : "an already-shipped migration file was modified",
+    },
+  ];
+}
+
+const holdLines = (file, holds) =>
+  holds.map((h) => `${file}: ${h.reason} — \`${h.statement}\``);
+
+/**
+ * The guard's verdict over the range's migrations: a held migration ships only
+ * with a valid register entry; a modified or deleted shipped file always holds.
+ *
+ * @param {{list: () => Array<{file: string, status: string, sql: string|null}>, register: () => object}} args
  * @returns {Promise<{ok: true, line: string} | {ok: false, reason: string}>}
  */
-export async function migrationGuard({ list, ownerQuote }) {
+export async function migrationGuard({ list, register }) {
   let changes;
   try {
     changes = list();
@@ -1273,54 +1365,135 @@ export async function migrationGuard({ list, ownerQuote }) {
   if (changes.length === 0) {
     return { ok: true, line: "no migration in the range" };
   }
+  let entries;
+  try {
+    entries = register();
+  } catch (e) {
+    return {
+      ok: false,
+      reason: `cannot read the migration register ${REGISTER_PATH}: ${message(e)}`,
+    };
+  }
   const held = [];
-  const released = [];
+  const reviewed = [];
   for (const c of changes) {
     let holds;
-    if (c.status === "A") {
-      try {
-        ({ holds } = await classifyMigration(c.sql));
-      } catch (e) {
-        // The parser itself is missing or broken: nothing was classified, so fail closed.
-        return {
-          ok: false,
-          reason: `cannot classify ${c.file} — the SQL parser @libpg-query/parser did not load (${message(e)}); the release pre-flight installs it with \`pnpm install --frozen-lockfile --filter .\``,
-        };
-      }
-    } else {
-      holds = [
-        {
-          statement: `${c.status} ${MIGRATIONS_DIR}/${c.file}`,
-          reason:
-            c.status === "D"
-              ? "an already-shipped migration file was deleted"
-              : "an already-shipped migration file was modified",
-        },
-      ];
+    try {
+      holds = await holdsOfChange(c);
+    } catch (e) {
+      // The parser itself is missing or broken: nothing was classified, so fail closed.
+      return {
+        ok: false,
+        reason: `cannot classify ${c.file} — the SQL parser @libpg-query/parser did not load (${message(e)}); the release pre-flight installs it with \`pnpm install --frozen-lockfile --filter .\``,
+      };
     }
     if (holds.length === 0) continue;
-    if (releasedByQuote(ownerQuote, c.file)) released.push(c.file);
-    else held.push({ file: c.file, holds });
+    const entry = Object.hasOwn(entries, c.file) ? entries[c.file] : undefined;
+    const problem = c.status === "A" ? registerEntryProblem(entry) : null;
+    if (c.status === "A" && problem === null) {
+      reviewed.push(`${c.file}: ${entry.verdict} — ${entry.reason.trim()}`);
+    } else {
+      held.push({ file: c.file, holds, problem });
+    }
   }
   if (held.length > 0) {
-    const lines = held.flatMap(({ file, holds }) =>
-      holds.map((h) => `${file}: ${h.reason} — \`${h.statement}\``),
-    );
+    const lines = held.flatMap(({ file, holds, problem }) => [
+      ...holdLines(file, holds),
+      ...(problem && problem !== "no register entry"
+        ? [`${file}: register entry invalid — ${problem}`]
+        : []),
+    ]);
     return {
       ok: false,
       reason:
-        `${held.length} contracting migration(s) hold the release for the owner's word: ` +
-        `${lines.join("; ")} — a manual release dispatch whose owner_quote names the migration file ` +
-        `(${held.map((h) => `\`${h.file.replace(/\.sql$/, "")}\``).join(", ")}) releases it`,
+        `${held.length} migration(s) the classifier holds have no valid reviewed decision: ` +
+        `${lines.join("; ")} — a held migration ships once a PR lands its entry in ${REGISTER_PATH} ` +
+        `(verdict + reason, reviewed in Mode (a)); a modified or deleted shipped migration file never ships — restore it and add a new migration`,
     };
   }
-  const safeCount = changes.length - released.length;
   return {
     ok: true,
     line:
-      `${safeCount} migration(s) non-contracting` +
-      (released.length
-        ? `; ${released.join(", ")} released by the owner's word`
-        : ""),
+      `${changes.length - reviewed.length} migration(s) non-contracting` +
+      (reviewed.length ? `; ${reviewed.join("; ")}` : ""),
   };
+}
+
+/**
+ * The migration file names committed at `sha` — never the working tree.
+ * `git(args)` returns stdout (throws on a non-zero exit).
+ *
+ * @returns {Set<string>}
+ */
+export function migrationFilesAt({ sha, git }) {
+  const listed = git([
+    "ls-tree",
+    "--name-only",
+    sha,
+    "--",
+    `${MIGRATIONS_DIR}/`,
+  ]);
+  const files = new Set();
+  for (const line of String(listed).split(/\r?\n/)) {
+    if (!line.startsWith(`${MIGRATIONS_DIR}/`)) continue;
+    const file = line.slice(MIGRATIONS_DIR.length + 1);
+    if (MIGRATION_FILE.test(file)) files.add(file);
+  }
+  return files;
+}
+
+/**
+ * The PR guard `migration-review` (#4704): the migration decision is made at
+ * merge. `changes` = the PR's migration files vs its base (`migrationChanges`),
+ * `register` = the PR head's register, `migrationFiles` = the migration file
+ * names at the PR head (`migrationFilesAt`).
+ *
+ * @returns {Promise<{errors: string[], warnings: string[]}>}
+ */
+export async function reviewPrMigrations({
+  changes,
+  register,
+  migrationFiles,
+}) {
+  const errors = [];
+  const warnings = [];
+  for (const [file, entry] of Object.entries(register)) {
+    const problem = registerEntryProblem(entry);
+    if (problem) errors.push(`${REGISTER_PATH} → ${file}: ${problem}`);
+    // An entry for a file that does not exist yet would pre-decide content no
+    // reviewer has seen: the PR that later adds the file is told to review only
+    // the entries it adds or changes.
+    if (!migrationFiles.has(file)) {
+      errors.push(
+        `${REGISTER_PATH} → ${file}: no such migration file in ${MIGRATIONS_DIR}/ — an entry is added with the migration it decides, in the same PR`,
+      );
+    }
+  }
+  for (const c of changes) {
+    const holds = await holdsOfChange(c);
+    if (c.status !== "A") {
+      errors.push(
+        `${holdLines(c.file, holds).join("; ")} — a migration that may have shipped is never edited or deleted; restore it and add a new migration`,
+      );
+      continue;
+    }
+    const has = Object.hasOwn(register, c.file);
+    if (holds.length === 0) {
+      if (has) {
+        warnings.push(
+          `${REGISTER_PATH} → ${c.file}: the classifier passes this migration; the entry is not needed`,
+        );
+      }
+      continue;
+    }
+    if (!has) {
+      errors.push(
+        `${holdLines(c.file, holds).join("; ")} — add an entry for ${c.file} to ${REGISTER_PATH}: ` +
+          `{"verdict": "safe" | "rollback-unsafe" | "destroys-data", "reason": "<why, true for every held statement>"}; ` +
+          `destroys-data also needs "ownerQuote" (the owner's word, verbatim) and "ownerQuoteSource"`,
+      );
+    }
+    // A present entry was validated above with the rest of the register.
+  }
+  return { errors, warnings };
 }

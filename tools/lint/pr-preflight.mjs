@@ -178,6 +178,10 @@ export const STATIC_GUARDS = [
   // The proof ratchet (#4062) reads its baseline from the local merge base with
   // `origin/main` and calls `gh` only for a debt line added on the branch.
   { name: "scenario-proof", file: "scenario-proof-lint.ts" },
+  // The migration decision is made at merge (#4704): a held migration the branch
+  // adds needs its entry in apps/api/migration-review.json — diffs against the
+  // local merge base with `origin/main` — BLOCK.
+  { name: "migration-review", file: "migration-review-lint.ts" },
 ];
 
 /**

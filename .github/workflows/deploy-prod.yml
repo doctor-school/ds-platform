@@ -10,7 +10,7 @@ name: Deploy prod
 #               else, then `tools/deploy/release-runner.mjs preflight`: the SHA is in
 #               `main`, `stage-suite` is success, CI is green, the release gate, the
 #               live-broadcast gate and the migration guard pass (`migrations`, #4649:
-#               a contracting migration holds until owner_quote names its file; the
+#               a held migration ships only on its register entry decided at merge, #4704; the
 #               guard's SQL parser is the one root-only `pnpm install` of the job), the
 #               recorded `images-<sha>.json` exists, and the registry still serves
 #               every digest it records (#3654).
@@ -230,8 +230,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
-          # The migration guard (#4649): a contracting migration ships only when the
-          # owner's word names its file (skill run-prod-deploy checklist item 4).
+          # The rollback rehearsal (#4694) reads the quote; no quote releases a
+          # migration — the guard reads apps/api/migration-review.json (#4704).
           OWNER_QUOTE: ${{ inputs.owner_quote }}
           # #4694: a rollback rehearsal needs an app-only range and never the
           # trigger's quote.

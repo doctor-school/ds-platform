@@ -32,7 +32,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { PROD_HEALTH_URL } from "./lib/remote.mjs";
-import { classifyMigration, migrationChanges } from "./migration-guard.mjs";
+import {
+  classifyMigration,
+  migrationChanges,
+  readRegisterAt,
+  registerEntryProblem,
+} from "./migration-guard.mjs";
 import { postToMattermost } from "./release-notes.mjs";
 
 /** The bake window after a successful release, and its probe cadence. */
@@ -199,7 +204,9 @@ export async function runBake({
  * The release range's api migrations, each classified by the migration guard's
  * classifier (#4649) on its content at `to`: `hold` is why it is not provably
  * additive (contracting, a modified or deleted shipped file, or unreadable), null
- * when it is additive. Null when git cannot tell (the previous SHA is not in the
+ * when it is additive. A held migration whose register entry at `to` (#4704) is
+ * `safe` counts as additive; a `rollback-unsafe` or `destroys-data` entry replaces
+ * the hold with its verdict and reason. Null when git cannot tell (the previous SHA is not in the
  * checkout). The classifier loads its SQL parser on the first added migration only,
  * so an app-only range needs no parser, and a failed `deploy-prod.yml` install of it
  * reads each added migration «не прочитана» (#4651).
@@ -228,6 +235,14 @@ export async function classifiedMigrationsViaGit({
   } catch {
     return null;
   }
+  // The decision made at merge (#4704), as committed at the released SHA. An
+  // unreadable register is no decision: every held migration keeps its hold.
+  let register;
+  try {
+    register = changes.length ? readRegisterAt({ sha: to, git }) : {};
+  } catch {
+    register = {};
+  }
   const out = [];
   for (const c of changes) {
     if (c.status !== "A") {
@@ -242,10 +257,17 @@ export async function classifiedMigrationsViaGit({
     }
     try {
       const { holds } = await classify(c.sql);
-      out.push({
-        file: c.file,
-        hold: holds.length > 0 ? holds[0].reason : null,
-      });
+      const entry = Object.hasOwn(register, c.file)
+        ? register[c.file]
+        : undefined;
+      let hold = holds.length > 0 ? holds[0].reason : null;
+      if (hold !== null && registerEntryProblem(entry) === null) {
+        hold =
+          entry.verdict === "safe"
+            ? null
+            : `${entry.verdict} — ${entry.reason.trim()}`;
+      }
+      out.push({ file: c.file, hold });
     } catch (e) {
       out.push({
         file: c.file,
@@ -259,9 +281,9 @@ export async function classifiedMigrationsViaGit({
 /**
  * The decision after a release run. A release that failed after its swap, or whose
  * /v1/health went red in the bake window, rolls back to the SHA live before it —
- * unless the range carries a migration the guard's classifier cannot prove additive:
- * an app rollback after a contracting migration is the owner's call (spec §10.12
- * «What the owner keeps»), and an unread range holds by the guard's own «uncertain →
+ * unless the range carries a migration neither the classifier proves additive nor its
+ * register entry (#4704) marks `safe`: an app rollback over it is the owner's call
+ * (spec §10.12 «What the owner keeps»), and an unread range holds by the guard's own «uncertain →
  * hold» rule. Additive migrations stay compatible with the previous code.
  *
  * @param {{migrations: Array<{file: string, hold: string|null}>|null}} args

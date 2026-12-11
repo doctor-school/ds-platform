@@ -1,7 +1,7 @@
 // node --test tools/deploy/migration-guard.test.mjs
 // The release pre-flight's migration guard (#4649; release-cycle spec §10.12 item 1):
 // a contracting migration — it destroys data, or an app rollback cannot run against
-// it — holds for the owner's word on that migration; everything else ships. The
+// it — holds unless its register entry, decided at merge (#4704), releases it. The
 // classifier reads the PostgreSQL AST against an allowlist and is pinned against
 // the real `apps/api/drizzle/*.sql`.
 
@@ -13,8 +13,17 @@ import {
   classifyMigration,
   migrationChanges,
   migrationGuard,
-  releasedByQuote,
+  readRegisterAt,
+  REGISTER_PATH,
+  registerEntryProblem,
+  reviewPrMigrations,
 } from "./migration-guard.mjs";
+
+/** The committed register (`apps/api/migration-review.json`). */
+const realRegister = () =>
+  JSON.parse(
+    readFileSync(new URL(`../../${REGISTER_PATH}`, import.meta.url), "utf8"),
+  );
 
 const real = (file) =>
   readFileSync(
@@ -575,32 +584,121 @@ describe("migrationChanges — the range's migration files", () => {
   });
 });
 
-describe("releasedByQuote — the owner's word names the migration file", () => {
-  const FILE = "0085_030_project_sought_expert.sql";
-  it("the file name, with or without .sql, releases it", () => {
-    assert.ok(
-      releasedByQuote(
-        "го в прод, миграция 0085_030_project_sought_expert ок",
-        FILE,
-      ),
-    );
-    assert.ok(
-      releasedByQuote("0085_030_project_sought_expert.sql — выпускай", FILE),
+describe("registerEntryProblem — a register entry is a reviewed decision, never a placeholder", () => {
+  const safe = { verdict: "safe", reason: "drops a CHECK — only relaxes" };
+  it("a safe or rollback-unsafe entry with a real reason is valid", () => {
+    assert.equal(registerEntryProblem(safe), null);
+    assert.equal(
+      registerEntryProblem({
+        verdict: "rollback-unsafe",
+        reason: "renames a column the old code reads",
+      }),
+      null,
     );
   });
-  it("another file, a prefix of the name or the number alone does not", () => {
-    assert.ok(!releasedByQuote("го в прод", FILE));
-    assert.ok(!releasedByQuote("", FILE));
-    assert.ok(!releasedByQuote(undefined, FILE));
-    assert.ok(!releasedByQuote("миграция 0085 ок", FILE));
-    assert.ok(!releasedByQuote("0085_030_project_sought ок", FILE));
-    assert.ok(!releasedByQuote("0085_030_project_sought_expert_v2 ок", FILE));
-    assert.ok(!releasedByQuote("0086_030_project_show_on_home ок", FILE));
+  it("an unknown verdict or a missing entry is a problem", () => {
+    assert.match(registerEntryProblem(undefined), /no register entry/);
+    assert.match(
+      registerEntryProblem({ verdict: "ok", reason: "x y" }),
+      /verdict/,
+    );
+    assert.match(registerEntryProblem("safe"), /not an object/);
+  });
+  it("a placeholder reason is invalid", () => {
+    for (const reason of [
+      "",
+      "  ",
+      "n/a",
+      "N/A",
+      "none",
+      "tbd",
+      "TODO",
+      "<why>",
+      "ok",
+      "safe, x is unread",
+      "-",
+      undefined,
+      3,
+    ]) {
+      assert.match(
+        registerEntryProblem({ verdict: "safe", reason }),
+        /reason/,
+        JSON.stringify(reason),
+      );
+    }
+  });
+  it("destroys-data needs the owner's verbatim quote and where it was given", () => {
+    const base = {
+      verdict: "destroys-data",
+      reason: "drops the legacy column with its data",
+    };
+    assert.match(registerEntryProblem(base), /ownerQuote/);
+    assert.match(
+      registerEntryProblem({ ...base, ownerQuote: "удаляй" }),
+      /ownerQuoteSource/,
+    );
+    assert.match(
+      registerEntryProblem({
+        ...base,
+        ownerQuote: "tbd",
+        ownerQuoteSource: "PR #1 comment",
+      }),
+      /ownerQuote/,
+    );
+    assert.equal(
+      registerEntryProblem({
+        ...base,
+        ownerQuote: "удаляй колонку",
+        ownerQuoteSource: "chat 2026-12-11",
+      }),
+      null,
+    );
   });
 });
 
-describe("migrationGuard — the pre-flight verdict", () => {
+describe("readRegisterAt — the register as committed at a SHA", () => {
+  const SHA = "b".repeat(40);
+  const gitWith = (text) => (args) => {
+    if (args[0] === "ls-tree") {
+      assert.deepEqual(args, [
+        "ls-tree",
+        "--name-only",
+        SHA,
+        "--",
+        REGISTER_PATH,
+      ]);
+      return text === null ? "" : `${REGISTER_PATH}\n`;
+    }
+    assert.deepEqual(args, ["show", `${SHA}:${REGISTER_PATH}`]);
+    return text;
+  };
+  it("reads the JSON at the SHA, never the working tree", () => {
+    assert.deepEqual(
+      readRegisterAt({
+        sha: SHA,
+        git: gitWith('{"0090_a.sql":{"verdict":"safe","reason":"r r"}}'),
+      }),
+      { "0090_a.sql": { verdict: "safe", reason: "r r" } },
+    );
+  });
+  it("no register at the SHA is an empty register", () => {
+    assert.deepEqual(readRegisterAt({ sha: SHA, git: gitWith(null) }), {});
+  });
+  it("a register that is not a JSON object throws", () => {
+    assert.throws(
+      () => readRegisterAt({ sha: SHA, git: gitWith("{") }),
+      /migration-review\.json/,
+    );
+    assert.throws(
+      () => readRegisterAt({ sha: SHA, git: gitWith("[]") }),
+      /object/,
+    );
+  });
+});
+
+describe("migrationGuard — the pre-flight verdict reads the reviewed register", () => {
   const changes = (list) => () => list;
+  const registerOf = (entries) => () => entries;
   const addDrop = {
     file: "0090_drop_legacy.sql",
     status: "A",
@@ -613,7 +711,10 @@ describe("migrationGuard — the pre-flight verdict", () => {
   };
 
   it("no migrations in the range → passes", async () => {
-    const res = await migrationGuard({ list: changes([]), ownerQuote: "" });
+    const res = await migrationGuard({
+      list: changes([]),
+      register: registerOf({}),
+    });
     assert.equal(res.ok, true);
     assert.match(res.line, /no migration/);
   });
@@ -621,40 +722,66 @@ describe("migrationGuard — the pre-flight verdict", () => {
   it("non-contracting migrations → passes, counting them", async () => {
     const res = await migrationGuard({
       list: changes([addTable]),
-      ownerQuote: "",
+      register: registerOf({}),
     });
     assert.equal(res.ok, true);
     assert.match(res.line, /1 migration\(s\) non-contracting/);
   });
 
-  it("a contracting migration holds without a quote naming it (an automatic release never carries one)", async () => {
-    for (const ownerQuote of [undefined, "", "го в прод"]) {
+  it("a held migration without a register entry holds — the remedy is a register entry landed by PR", async () => {
+    const res = await migrationGuard({
+      list: changes([addTable, addDrop]),
+      register: registerOf({}),
+    });
+    assert.equal(res.ok, false);
+    assert.match(res.reason, /0090_drop_legacy\.sql/);
+    assert.match(res.reason, /ALTER TABLE "projects" DROP COLUMN "legacy"/);
+    assert.match(res.reason, /apps\/api\/migration-review\.json/);
+    assert.match(res.reason, /PR/);
+    assert.doesNotMatch(res.reason, /owner_quote|owner's word/);
+    assert.doesNotMatch(res.reason, /0091_new_table/);
+  });
+
+  it("a held migration with a valid entry passes and the line names its verdict and reason", async () => {
+    for (const entry of [
+      { verdict: "safe", reason: "the column is unread since 0080" },
+      { verdict: "rollback-unsafe", reason: "the old code reads the column" },
+      {
+        verdict: "destroys-data",
+        reason: "drops the legacy column with its data",
+        ownerQuote: "удаляй legacy",
+        ownerQuoteSource: "PR #1 comment, 2026-12-11",
+      },
+    ]) {
       const res = await migrationGuard({
         list: changes([addTable, addDrop]),
-        ownerQuote,
+        register: registerOf({ "0090_drop_legacy.sql": entry }),
       });
-      assert.equal(res.ok, false);
-      assert.match(res.reason, /0090_drop_legacy\.sql/);
-      assert.match(res.reason, /DROP COLUMN/);
-      assert.match(res.reason, /ALTER TABLE "projects" DROP COLUMN "legacy"/);
-      assert.match(res.reason, /owner_quote/);
-      assert.doesNotMatch(res.reason, /0091_new_table/);
+      assert.equal(res.ok, true, res.reason);
+      assert.match(
+        res.line,
+        new RegExp(
+          `0090_drop_legacy\\.sql: ${entry.verdict} — ${entry.reason}`,
+        ),
+      );
     }
   });
 
-  it("the owner's word naming the migration releases it, and is reported", async () => {
+  it("an invalid entry does not release the migration, and says why", async () => {
     const res = await migrationGuard({
-      list: changes([addTable, addDrop]),
-      ownerQuote: "го в прод, 0090_drop_legacy ок",
+      list: changes([addDrop]),
+      register: registerOf({
+        "0090_drop_legacy.sql": {
+          verdict: "destroys-data",
+          reason: "drops the data for real",
+        },
+      }),
     });
-    assert.equal(res.ok, true);
-    assert.match(
-      res.line,
-      /0090_drop_legacy\.sql released by the owner's word/,
-    );
+    assert.equal(res.ok, false);
+    assert.match(res.reason, /ownerQuote/);
   });
 
-  it("a quote naming one held migration does not release another", async () => {
+  it("an entry for one held migration does not release another", async () => {
     const res = await migrationGuard({
       list: changes([
         addDrop,
@@ -664,18 +791,28 @@ describe("migrationGuard — the pre-flight verdict", () => {
           sql: `ALTER TABLE a RENAME TO b;`,
         },
       ]),
-      ownerQuote: "0090_drop_legacy ок",
+      register: registerOf({
+        "0090_drop_legacy.sql": {
+          verdict: "safe",
+          reason: "the column is unread since 0080",
+        },
+      }),
     });
     assert.equal(res.ok, false);
     assert.match(res.reason, /0092_rename\.sql/);
     assert.doesNotMatch(res.reason, /0090_drop_legacy\.sql:/);
   });
 
-  it("a modified or deleted migration file holds (uncertain → hold)", async () => {
+  it("a modified or deleted migration file holds, whatever the register says", async () => {
     for (const status of ["M", "D"]) {
       const res = await migrationGuard({
         list: changes([{ file: "0050_old.sql", status, sql: null }]),
-        ownerQuote: "",
+        register: registerOf({
+          "0050_old.sql": {
+            verdict: "safe",
+            reason: "trust me, it is safe now",
+          },
+        }),
       });
       assert.equal(res.ok, false);
       assert.match(res.reason, /0050_old\.sql/);
@@ -683,15 +820,170 @@ describe("migrationGuard — the pre-flight verdict", () => {
     }
   });
 
-  it("a range that cannot be read holds (fail closed)", async () => {
+  it("a range or register that cannot be read holds (fail closed)", async () => {
     const res = await migrationGuard({
       list: () => {
         throw new Error("git exited 128: bad revision");
       },
-      ownerQuote: "",
+      register: registerOf({}),
     });
     assert.equal(res.ok, false);
     assert.match(res.reason, /cannot enumerate .*bad revision/);
+    const bad = await migrationGuard({
+      list: changes([addDrop]),
+      register: () => {
+        throw new Error("apps/api/migration-review.json is not JSON");
+      },
+    });
+    assert.equal(bad.ok, false);
+    assert.match(bad.reason, /cannot read the migration register.*not JSON/);
+  });
+
+  it("the real 0089 and 0090 pass through their committed register entries (release run 48713628754)", async () => {
+    const list = changes(
+      [
+        "0089_4604_migration_provenance.sql",
+        "0090_4561_agent_ro_views_derived.sql",
+        "0091_4604_merge_candidates.sql",
+      ].map((file) => ({ file, status: "A", sql: real(file) })),
+    );
+    const held = await migrationGuard({ list, register: registerOf({}) });
+    assert.equal(held.ok, false);
+    assert.match(held.reason, /0089_4604_migration_provenance\.sql/);
+    assert.match(held.reason, /0090_4561_agent_ro_views_derived\.sql/);
+    const res = await migrationGuard({ list, register: () => realRegister() });
+    assert.equal(res.ok, true, res.reason);
+    assert.match(res.line, /0089_4604_migration_provenance\.sql: safe — /);
+    assert.match(res.line, /0090_4561_agent_ro_views_derived\.sql: safe — /);
+    assert.doesNotMatch(res.line, /0091_4604_merge_candidates\.sql:/);
+  });
+
+  it("every committed register entry is valid", () => {
+    for (const [file, entry] of Object.entries(realRegister())) {
+      assert.equal(registerEntryProblem(entry), null, file);
+    }
+  });
+});
+
+describe("reviewPrMigrations — the PR guard: the decision is made at merge", () => {
+  const add = (file, sql) => ({ file, status: "A", sql });
+  const drop = add("0095_drop.sql", `ALTER TABLE "p" DROP COLUMN "x";`);
+  const table = add("0096_t.sql", `CREATE TABLE "t" ("id" int);`);
+  // The migration files at the PR head: the ones each case changes or names.
+  const review = (args) =>
+    reviewPrMigrations({
+      migrationFiles: new Set(["0050_old.sql", "0095_drop.sql", "0096_t.sql"]),
+      ...args,
+    });
+
+  it("an additive migration needs no entry", async () => {
+    const r = await review({ changes: [table], register: {} });
+    assert.deepEqual(r, { errors: [], warnings: [] });
+  });
+
+  it("a held migration without an entry fails, naming file, statement, reason and remedy", async () => {
+    const { errors } = await review({
+      changes: [drop],
+      register: {},
+    });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /0095_drop\.sql/);
+    assert.match(errors[0], /ALTER TABLE "p" DROP COLUMN "x"/);
+    assert.match(errors[0], /DROP COLUMN/);
+    assert.match(errors[0], /add an entry .*apps\/api\/migration-review\.json/);
+  });
+
+  it("a placeholder reason fails", async () => {
+    const { errors } = await review({
+      changes: [drop],
+      register: { "0095_drop.sql": { verdict: "safe", reason: "n/a" } },
+    });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /0095_drop\.sql.*reason/);
+  });
+
+  it("destroys-data without the owner's quote and its source fails", async () => {
+    const { errors } = await review({
+      changes: [drop],
+      register: {
+        "0095_drop.sql": {
+          verdict: "destroys-data",
+          reason: "drops x with its data",
+        },
+      },
+    });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /ownerQuote/);
+  });
+
+  it("a held migration with a valid entry passes", async () => {
+    const r = await review({
+      changes: [drop, table],
+      register: {
+        "0095_drop.sql": {
+          verdict: "rollback-unsafe",
+          reason: "the old code reads x",
+        },
+      },
+    });
+    assert.deepEqual(r, { errors: [], warnings: [] });
+  });
+
+  it("a modified or deleted shipped migration fails, entry or not", async () => {
+    for (const status of ["M", "D"]) {
+      const { errors } = await review({
+        changes: [{ file: "0050_old.sql", status, sql: null }],
+        register: {
+          "0050_old.sql": {
+            verdict: "safe",
+            reason: "edited in place, it is safe",
+          },
+        },
+      });
+      assert.equal(errors.length, 1);
+      assert.match(errors[0], /0050_old\.sql.*already-shipped/);
+    }
+  });
+
+  it("an entry for a migration the classifier passes only warns", async () => {
+    const r = await review({
+      changes: [table],
+      register: {
+        "0096_t.sql": {
+          verdict: "safe",
+          reason: "a new table, no app code reads it yet",
+        },
+      },
+    });
+    assert.deepEqual(r.errors, []);
+    assert.equal(r.warnings.length, 1);
+    assert.match(r.warnings[0], /0096_t\.sql/);
+  });
+
+  it("an invalid entry anywhere in the register fails", async () => {
+    const { errors } = await review({
+      changes: [],
+      register: { "0050_old.sql": { verdict: "maybe", reason: "x" } },
+    });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /0050_old\.sql/);
+  });
+
+  it("an entry for a migration file absent at the PR head fails", async () => {
+    const { errors } = await review({
+      changes: [],
+      register: {
+        "0099_future.sql": {
+          verdict: "safe",
+          reason: "decided before the migration was written",
+        },
+      },
+    });
+    assert.equal(errors.length, 1);
+    assert.match(
+      errors[0],
+      /0099_future\.sql: no such migration file in apps\/api\/drizzle\//,
+    );
   });
 });
 

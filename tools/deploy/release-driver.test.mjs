@@ -1651,9 +1651,19 @@ describe("2985: release-driver", { skip: SKIP }, () => {
             'printf "%s\\n" "$@" > "$STUB_DIR/node.args"',
             'cat "$1" > "$STUB_DIR/node.saw-tree" 2>/dev/null || true',
             'cat > "$STUB_DIR/node.stdin"',
+            // A green prod.mjs swaps the api to the target ($4) before it exits 0.
+            '[[ ${NODE_RC:-0} == 0 && -z ${NODE_NO_SWAP:-} ]] && printf "ds-api:%s\\n" "$4" > "$STUB_DIR/live-image"',
             'exit "${NODE_RC:-0}"',
           ].join("\n"),
         );
+      });
+
+      it("4721: an rc 0 that left the api on another SHA is a failed rollback, never succeeded", () => {
+        writeFileSync(join(dir, "live-image"), `ds-api:${OTHER}\n`);
+        const r = run(["_rollback", "prod", SHA], { env: { NODE_NO_SWAP: "1" } });
+        assert.equal(r.status, 1, r.stderr);
+        assert.match(r.stderr, /the running api carries/);
+        assert.equal(readRecord().state, "failed");
       });
 
       it("runs prod.mjs --local --rollback from the tooling tree, never a codeload of the target", () => {

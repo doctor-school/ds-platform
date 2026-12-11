@@ -27,14 +27,14 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     When the doctor opens the specialty feed
     Then the header, navigation and footer are rendered by feature 017's shell layout
     And the breadcrumbs and the specialty heading carrying «сменить специальность» are shown
-    And the blocks appear in the order: события, «Зачем это мне», смежные области
-    And the feed response lists exactly those three blocks
+    And the blocks appear in the order: события, школы и курсы, «Зачем это мне», смежные области
+    And the feed response lists exactly those four blocks
     And «сменить специальность» re-opens feature 017's catalog
 
   @EARS-1 @failure
   Scenario: A content type that is not connected has no block at all
     When a visitor opens the feed
-    Then the feed response carries no entry for schools, lessons, leaderboard or communities
+    Then the feed response carries no entry for lessons, leaderboard or communities
     And the page renders no heading, placeholder, «Готовится» or «скоро» stand-in and no empty shell for any of them
 
   @EARS-1 @happy @deferred-block:schools @deferred-block:lessons @deferred-block:leaderboard @deferred-block:communities
@@ -141,7 +141,7 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And no separate card kind is introduced for it
     And НМО appears only as an attribute of an event, never as a heading or a filter of the screen
 
-  @EARS-5 @happy @deferred-block:schools @rule
+  @EARS-5 @happy @rule @proof:app-e2e
   Scenario: A course is counted in lessons and a preparing school stays visible
     Given the schools content type is connected
     And a course of 9 published lessons and a school in preparation for the specialty
@@ -150,7 +150,7 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And the preparing school renders as «Готовится» inside the schools block
     And the schools block is not dropped from the feed
 
-  @EARS-5 @failure
+  @EARS-5 @failure @rule @proof:app-e2e
   Scenario: Academy vocabulary and commerce never reach the feed
     When a visitor opens the feed in any state
     Then the rendered page contains no occurrence of «проект»

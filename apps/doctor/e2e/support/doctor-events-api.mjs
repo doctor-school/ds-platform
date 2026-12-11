@@ -441,6 +441,8 @@ const FEED_EVENTS = [
 ];
 let specialtyEventsFailing = false;
 let specialtyAdjacentFailing = false;
+let specialtySchoolsFailing = false;
+let specialtySchoolsDelayMs = 0;
 
 /**
  * 018 EARS-7 — the envelope-carried «Зачем это мне» block, the same copy the
@@ -494,6 +496,79 @@ const FEED_ADJACENT = {
     feedHref: `/feed/${encodeURIComponent(specialty.code)}`,
   })),
 };
+
+/**
+ * 018 EARS-5 — the schools-and-courses read, as the api answers it: the
+ * fixture specialty reaches one open school with two published courses (one of
+ * them a partner course) and a school in preparation; «Неврология» reaches
+ * only a school in preparation; every other specialty reaches none. A
+ * signed-in doctor's courses carry their state (started, done); a guest's carry
+ * none. The read itself is proven against Postgres in
+ * `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
+ */
+const FEED_SCHOOL = { slug: "ortobiologiya", title: "Школа ортобиологии" };
+function feedSchools(code, signedIn) {
+  if (code === FEED_SPECIALTY.code)
+    return {
+      items: [
+        {
+          kind: "school",
+          ...FEED_SCHOOL,
+          description:
+            "Цикл уроков и живых разборов: от биологии тканей до протоколов применения.",
+          courseCount: 2,
+          lessonCount: 12,
+          href: "/schools/ortobiologiya",
+        },
+        {
+          kind: "course",
+          slug: "ortobiologiya-osnovy",
+          title: "Ортобиология: от биологии тканей до протоколов",
+          description:
+            "Как устроено заживление тканей и где в нём место биологическим методам.",
+          school: FEED_SCHOOL,
+          lessonCount: 9,
+          academicHours: 36,
+          partner: null,
+          state: signedIn ? "started" : null,
+          href: "/courses/ortobiologiya-osnovy",
+        },
+        {
+          kind: "course",
+          slug: "prp-v-ortopedii",
+          title: "PRP-терапия в ортопедии",
+          description: "Показания, протокол приготовления и разбор ошибок.",
+          school: FEED_SCHOOL,
+          lessonCount: 3,
+          academicHours: 12,
+          partner: { name: "Ортомед" },
+          state: signedIn ? "done" : null,
+          href: "/courses/prp-v-ortopedii",
+        },
+      ],
+      preparing: [
+        {
+          slug: "artroskopiya",
+          title: "Школа артроскопии",
+          soonNote: "Первый курс — весной 2027",
+          href: "/schools/artroskopiya",
+        },
+      ],
+    };
+  if (code === "nevrologiya")
+    return {
+      items: [],
+      preparing: [
+        {
+          slug: "neyroreabilitatsiya",
+          title: "Школа нейрореабилитации",
+          soonNote: "Откроется осенью 2027",
+          href: "/schools/neyroreabilitatsiya",
+        },
+      ],
+    };
+  return { items: [], preparing: [] };
+}
 
 /** The guest store of 017 LD-2, as the real api keeps it: `__Host-ds_specialty` = the entry id. */
 const SPECIALTY_COOKIE = "__Host-ds_specialty";
@@ -799,19 +874,25 @@ const server = createServer((request, response) => {
         const control = JSON.parse(body || "{}");
         specialtyEventsFailing = control.failing === true;
         specialtyAdjacentFailing = control.adjacentFailing === true;
+        specialtySchoolsFailing = control.schoolsFailing === true;
+        specialtySchoolsDelayMs = Number(control.schoolsDelayMs) || 0;
       } catch {
         specialtyEventsFailing = false;
         specialtyAdjacentFailing = false;
+        specialtySchoolsFailing = false;
+        specialtySchoolsDelayMs = 0;
       }
       json(response, 200, {
         failing: specialtyEventsFailing,
         adjacentFailing: specialtyAdjacentFailing,
+        schoolsFailing: specialtySchoolsFailing,
+        schoolsDelayMs: specialtySchoolsDelayMs,
       });
     });
     return undefined;
   }
   const feedPath =
-    /^\/v1\/storefront\/feed\/([^/]+)(\/events|\/adjacent)?$/.exec(
+    /^\/v1\/storefront\/feed\/([^/]+)(\/events|\/adjacent|\/schools)?$/.exec(
       url.pathname,
     );
   if (feedPath) {
@@ -825,6 +906,24 @@ const server = createServer((request, response) => {
         errorCode: "SPECIALTY_FEED_NOT_FOUND",
         traceId: "e2e",
       });
+    }
+    if (feedPath[2] === "/schools") {
+      const answer = () =>
+        specialtySchoolsFailing
+          ? json(response, 503, { status: 503 })
+          : json(
+              response,
+              200,
+              feedSchools(
+                code,
+                (request.headers.cookie ?? "").includes("__Host-ds_session="),
+              ),
+              { "cache-control": "private, no-store", vary: "Cookie" },
+            );
+      if (specialtySchoolsDelayMs > 0)
+        setTimeout(answer, specialtySchoolsDelayMs);
+      else answer();
+      return undefined;
     }
     if (feedPath[2] === "/adjacent") {
       if (specialtyAdjacentFailing)
@@ -842,6 +941,7 @@ const server = createServer((request, response) => {
       specialty: feedSpecialty,
       blocks: [
         { kind: "events", read: `/v1/storefront/feed/${code}/events` },
+        { kind: "schools", read: `/v1/storefront/feed/${code}/schools` },
         FEED_VALUE_BLOCK,
         { kind: "adjacent", read: `/v1/storefront/feed/${code}/adjacent` },
       ],

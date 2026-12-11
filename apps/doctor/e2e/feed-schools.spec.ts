@@ -1,0 +1,313 @@
+import AxeBuilder from "@axe-core/playwright";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
+
+/**
+ * 018 EARS-5 (#1500) — «Школы и курсы», the block right after the nearest
+ * events (F-018-1 = Б).
+ *
+ * The events route tier (`playwright.events.config.ts`): the upstream is the
+ * stand-in `e2e/support/doctor-events-api.mjs`, whose fixture specialty reaches
+ * one open school with two courses (one a partner course) and a school in
+ * preparation, «Неврология» only a school in preparation, and «Кардиология»
+ * none. `POST /__e2e/specialty-feed { schoolsFailing, schoolsDelayMs }` fails
+ * or slows the block's read. The read itself is proven against Postgres in
+ * `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
+ *
+ * With `FEED_EVIDENCE_DIR` set, the four parity renders are captured there.
+ */
+const API = `http://127.0.0.1:${process.env.DOCTOR_EVENTS_FAKE_API_PORT ?? 3214}`;
+const FEED = "/feed/travmatologiya-i-ortopediya";
+const PARTIAL = "/feed/nevrologiya";
+const EMPTY = "/feed/kardiologiya";
+const EVIDENCE = process.env.FEED_EVIDENCE_DIR;
+
+async function control(
+  request: APIRequestContext,
+  data: { schoolsFailing?: boolean; schoolsDelayMs?: number },
+) {
+  await request.post(`${API}/__e2e/specialty-feed`, { data });
+}
+
+async function openFeed(
+  page: Page,
+  path: string,
+  theme: "light" | "dark" = "light",
+) {
+  await page.addInitScript((value: string) => {
+    window.localStorage.setItem("ds-theme", value);
+  }, theme);
+  await page.goto(path);
+  await page.getByTestId("specialty-feed-schools").waitFor();
+  await expect(page.locator("html")).toHaveClass(
+    theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/,
+  );
+}
+
+async function signIn(context: BrowserContext, baseURL: string) {
+  await context.addCookies([
+    {
+      name: "__Host-ds_session",
+      value: "e2e-doctor",
+      domain: new URL(baseURL).hostname,
+      path: "/",
+      secure: true,
+      httpOnly: true,
+    },
+  ]);
+}
+
+test.afterEach(async ({ request }) => {
+  await control(request, {});
+});
+
+test("018 EARS-5: the schools block stands right after the nearest events, under its canvas eyebrow and heading", async ({
+  page,
+}) => {
+  await openFeed(page, FEED);
+  const kinds = await page
+    .locator("[data-feed-block-slot]")
+    .evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("data-feed-block-slot")),
+    );
+  expect(kinds).toEqual(["events", "schools", "value", "adjacent"]);
+  const block = page.getByTestId("specialty-feed-schools");
+  await expect(block).toContainText("Путь в новую специальность");
+  await expect(
+    block.getByRole("heading", { level: 2, name: "Школы и курсы" }),
+  ).toBeVisible();
+});
+
+test("018 EARS-5: a course is counted in lessons («N уроков»), never as a series, and every open card is one link", async ({
+  page,
+}) => {
+  await openFeed(page, FEED);
+  const block = page.getByTestId("specialty-feed-schools");
+  const links = block.locator('a[data-feed-card="content"]');
+  await expect(links).toHaveCount(3);
+  expect(
+    await links.evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("href")),
+    ),
+  ).toEqual([
+    "/schools/ortobiologiya",
+    "/courses/ortobiologiya-osnovy",
+    "/courses/prp-v-ortopedii",
+  ]);
+  await expect(links.nth(0)).toContainText("Открыть школу →");
+  await expect(links.nth(1)).toContainText("9");
+  await expect(links.nth(1)).toContainText("уроков");
+  await expect(links.nth(1)).toContainText("Курс");
+  await expect(links.nth(1)).toContainText("Школа ортобиологии");
+  await expect(links.nth(2)).toContainText("3");
+  await expect(links.nth(2)).toContainText("урока");
+  const text = await block.innerText();
+  expect(text).not.toMatch(/сери[яийею]|сериал/i);
+});
+
+test("018 EARS-5: a partner course carries the 024 partner mark, and only that course", async ({
+  page,
+}) => {
+  await openFeed(page, FEED);
+  const block = page.getByTestId("specialty-feed-schools");
+  await expect(block.getByText("Партнёрский материал · Ортомед")).toHaveCount(1);
+  await expect(
+    block
+      .locator('a[href="/courses/prp-v-ortopedii"]')
+      .getByText("Партнёрский материал · Ортомед"),
+  ).toBeVisible();
+});
+
+test("018 EARS-5: a school in preparation beside the open ones is a «скоро» card that leads nowhere", async ({
+  page,
+}) => {
+  await openFeed(page, FEED);
+  const items = page.getByTestId("specialty-feed-schools-item");
+  await expect(items).toHaveCount(4);
+  const soon = items.nth(3);
+  await expect(soon).toContainText("Школа артроскопии");
+  await expect(soon).toContainText("готовится");
+  await expect(soon).toContainText("Скоро");
+  await expect(soon).toContainText("Первый курс — весной 2027");
+  await expect(soon.locator("a")).toHaveCount(0);
+});
+
+test("018 EARS-5: a specialty with only a school in preparation keeps the block — «Готовится» and the school", async ({
+  page,
+}) => {
+  await openFeed(page, PARTIAL);
+  const block = page.getByTestId("specialty-feed-schools");
+  await expect(
+    block.getByRole("heading", { level: 2, name: "Школы и курсы" }),
+  ).toBeVisible();
+  const preparing = block.getByTestId("specialty-feed-schools-preparing");
+  await expect(preparing).toContainText("Готовится");
+  await expect(preparing).toContainText(
+    "Школы по вашей специальности готовятся",
+  );
+  await expect(preparing).toContainText("Школа нейрореабилитации");
+  await expect(preparing).toContainText("Откроется осенью 2027");
+  await expect(block.locator("a")).toHaveCount(0);
+});
+
+test("018 EARS-5: a specialty no school reaches keeps the block and says so, with the way to the adjacent areas", async ({
+  page,
+}) => {
+  await openFeed(page, EMPTY);
+  const empty = page.getByTestId("specialty-feed-schools-empty");
+  await expect(empty).toContainText("По вашей специальности пока нет школ");
+  await empty.getByRole("link", { name: "Смежные области ↓" }).click();
+  await expect(page).toHaveURL(/#specialty-feed-adjacent-heading$/);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Смежные области" }),
+  ).toBeInViewport();
+});
+
+test("018 EARS-5: while the read is in flight the block shows its skeleton, then its cards", async ({
+  page,
+  request,
+}) => {
+  await control(request, { schoolsDelayMs: 2500 });
+  await page.goto(FEED, { waitUntil: "commit" });
+  const loading = page.getByTestId("specialty-feed-schools-loading");
+  await expect(loading).toBeVisible();
+  await expect(loading).toHaveAttribute("aria-busy", "true");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Школы и курсы" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("specialty-feed-schools-item")).toHaveCount(4, {
+    timeout: 15_000,
+  });
+  await expect(loading).toHaveCount(0);
+});
+
+test("018 EARS-5: a failed read is the block's own error, and «Повторить» re-runs only this block", async ({
+  page,
+  request,
+}) => {
+  await control(request, { schoolsFailing: true });
+  await openFeed(page, FEED);
+  const block = page.getByTestId("specialty-feed-schools");
+  await expect(block.getByTestId("specialty-feed-schools-error")).toContainText(
+    "Не удалось загрузить школы и курсы",
+  );
+  // The siblings render as usual.
+  await expect(page.getByTestId("specialty-feed-events")).toBeVisible();
+  await expect(page.getByTestId("specialty-feed-value")).toBeVisible();
+  await expect(page.getByTestId("specialty-feed-adjacent")).toBeVisible();
+
+  await control(request, {});
+  const documents: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "GET" && req.resourceType() === "document")
+      documents.push(req.url());
+  });
+  await block.getByRole("button", { name: "Повторить" }).click();
+  await expect(block.getByTestId("specialty-feed-schools-item")).toHaveCount(4);
+  expect(documents).toEqual([]);
+});
+
+test("018 EARS-5: a signed-in doctor's started and finished courses show their own state", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await signIn(context, baseURL!);
+  await openFeed(page, FEED);
+  const block = page.getByTestId("specialty-feed-schools");
+  await expect(
+    block.locator('a[href="/courses/ortobiologiya-osnovy"]'),
+  ).toContainText("Продолжить →");
+  await expect(
+    block.locator('a[href="/courses/prp-v-ortopedii"]'),
+  ).toContainText("✓ Завершено");
+});
+
+for (const path of [FEED, PARTIAL, EMPTY]) {
+  test(`018 EARS-5: no «проект», series, partner news, Academy podcast, price, cart, subscription or payment anywhere on the page · ${path}`, async ({
+    page,
+  }) => {
+    await openFeed(page, path);
+    // The feature's own strings (EARS-5: «no doctor-facing string or block of
+    // this feature»): 017's shell footer — the one Academy crossing EARS-14
+    // keeps, «Закулисье платформы: проекты…» — is not this feature's.
+    const feed = await page.getByTestId("specialty-feed").innerText();
+    for (const banned of [
+      /проект/i,
+      /сери[яийею]|сериал/i,
+      /новост/i,
+      /подкаст/i,
+    ]) {
+      expect(feed, String(banned)).not.toMatch(banned);
+    }
+    // No price, cart, subscription or payment affordance anywhere on the
+    // surface, the shell included.
+    const body = await page.locator("body").innerText();
+    for (const banned of [
+      /₽|рубл|(?<![а-яё])руб\./i,
+      /цена|стоимост/i,
+      /корзин/i,
+      /подписк/i,
+      /оплат/i,
+      /купить|покупк/i,
+    ]) {
+      expect(body, String(banned)).not.toMatch(banned);
+    }
+    // No Academy project card or Academy material card in the feed.
+    await expect(
+      page
+        .getByTestId("specialty-feed")
+        .locator("[data-project-card-skeleton], [data-feed-card]:not([data-feed-card='content'])"),
+    ).toHaveCount(0);
+  });
+}
+
+test("018 EARS-5: the feed is axe-clean with the schools block in each of its states", async ({
+  page,
+}) => {
+  for (const path of [FEED, PARTIAL, EMPTY]) {
+    for (const theme of ["light", "dark"] as const) {
+      await openFeed(page, path, theme);
+      const results = await new AxeBuilder({ page })
+        .include('[data-testid="specialty-feed-schools"]')
+        .analyze();
+      expect(
+        results.violations.map(
+          (v) =>
+            `${path} ${theme} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`,
+        ),
+      ).toEqual([]);
+    }
+  }
+});
+
+for (const width of [1280, 390]) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`018 EARS-5: the block renders without overflow · ${width} · ${theme}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openFeed(page, FEED, theme);
+      const block = page.getByTestId("specialty-feed-schools");
+      await expect(block.getByTestId("specialty-feed-schools-item")).toHaveCount(
+        4,
+      );
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+      if (EVIDENCE) {
+        await block.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: `${EVIDENCE}/ev1500-feed-schools-${width}-${theme}.png`,
+          fullPage: true,
+        });
+      }
+    });
+  }
+}

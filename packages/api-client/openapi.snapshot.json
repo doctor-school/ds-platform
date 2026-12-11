@@ -13949,7 +13949,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "kind": {
-                      "enum": ["events", "adjacent"],
+                      "enum": ["events", "schools", "adjacent"],
                       "type": "string"
                     },
                     "read": {

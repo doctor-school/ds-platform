@@ -75,10 +75,11 @@ describe("018 EARS-7: the «Зачем это мне» value block of the feed e
     ).toBe(false);
   });
 
-  it("EARS-7: the envelope lists events then value, and mints no /value read", () => {
+  it("EARS-7: the envelope lists value after events and schools, and mints no /value read", () => {
     const blocks = specialtyFeedBlocks("01.02", { value });
     expect(blocks.map((block) => block.kind)).toEqual([
       "events",
+      "schools",
       "value",
       "adjacent",
     ]);
@@ -86,7 +87,7 @@ describe("018 EARS-7: the «Зачем это мне» value block of the feed e
       kind: "events",
       read: "/v1/storefront/feed/01.02/events",
     });
-    expect(blocks[1]).toEqual(value);
+    expect(blocks[2]).toEqual(value);
     expect(JSON.stringify(blocks)).not.toContain("/value");
   });
 });
@@ -172,6 +173,15 @@ describe("018 EARS-5: the schools-and-courses read", () => {
     soonNote: null,
     href: doctorSchoolPath("school-b"),
   };
+
+  it("EARS-5: the envelope connects the schools block at its F-018-1 position, right after the events, read-backed by its own read", () => {
+    const blocks = specialtyFeedBlocks("01.02", { value });
+    expect(blocks[1]).toEqual({
+      kind: "schools",
+      read: "/v1/storefront/feed/01.02/schools",
+    });
+    expect(FeedBlockSchema.safeParse({ kind: "schools" }).success).toBe(false);
+  });
 
   it("EARS-5: a course item carries its lesson count; a school in preparation stays in the block", () => {
     const feed = { items: [school, course], preparing: [preparing] };

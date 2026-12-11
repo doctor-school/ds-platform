@@ -287,6 +287,29 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(many.statements).toBe(one.statements);
     });
 
+    it("EARS-5: on a read of several open schools each course follows its own school", async () => {
+      const feed = await readSchools(wide.code);
+      const openSlug = `school-${open.f.suffix}`;
+      const foreignSlug = `school-${foreign.f.suffix}`;
+      // Walk the items in order: a course belongs to the school item last seen.
+      let current: string | null = null;
+      const grouped: Record<string, string[]> = {};
+      for (const item of feed.items) {
+        if (item.kind === "school") {
+          current = item.slug;
+          grouped[item.slug] = [];
+          continue;
+        }
+        expect(current, `course ${item.slug} before any school`).not.toBeNull();
+        expect(item.school.slug).toBe(current);
+        grouped[current!]!.push(item.slug);
+      }
+      expect(grouped).toEqual({
+        [openSlug]: [open.courseSlug, openSecond.courseSlug],
+        [foreignSlug]: [foreign.courseSlug],
+      });
+    });
+
     it("EARS-5: a guest reads the block; a signed-in doctor's courses carry their state", async () => {
       const guest = await read(primary.code, {});
       expect(guest.status).toBe(200);

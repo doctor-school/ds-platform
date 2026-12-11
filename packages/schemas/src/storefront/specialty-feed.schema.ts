@@ -41,13 +41,14 @@ export const FEED_BLOCK_ORDER = [
 export type FeedBlockPosition = (typeof FEED_BLOCK_ORDER)[number];
 
 /**
- * The content types connected on the platform today. Release 1 of 018 connects
- * the nearest events (EARS-4), «Зачем это мне» (EARS-7) and the adjacent areas
- * (EARS-8); schools/lessons/leaderboard/communities join when 023 / 024 / 022 /
- * 027 connect their content.
+ * The content types connected on the platform today: the nearest events
+ * (EARS-4), the schools and courses of 023 (EARS-5), «Зачем это мне» (EARS-7)
+ * and the adjacent areas (EARS-8); lessons/leaderboard/communities join when
+ * 024 / 022 / 027 connect their content.
  */
 export const CONNECTED_FEED_BLOCKS = [
   "events",
+  "schools",
   "value",
   "adjacent",
 ] as const satisfies readonly FeedBlockPosition[];
@@ -61,6 +62,7 @@ export type FeedBlockKind = z.infer<typeof FeedBlockKindSchema>;
  */
 export const READ_FEED_BLOCKS = [
   "events",
+  "schools",
   "adjacent",
 ] as const satisfies readonly FeedBlockKind[];
 export type FeedReadBlockKind = (typeof READ_FEED_BLOCKS)[number];
@@ -311,6 +313,7 @@ export function specialtyFeedBlocks(
       case "value":
         return { kind, items: content.value.items };
       case "events":
+      case "schools":
       case "adjacent":
         return { kind, read: specialtyFeedBlockRead(specialtyCode, kind) };
     }

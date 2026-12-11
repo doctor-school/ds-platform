@@ -6,4 +6,8 @@ export { CoursePathPage, SchoolPage, StepPage } from "./pages";
 export { SchoolScreen, SchoolScreenSkeleton, type SchoolScreenProps } from "./school-screen";
 export { CourseHeader } from "./course-header";
 export { buildPathView } from "./path-view";
-export { LEARNING_UI_COPY, SCHOOL_UI_COPY } from "./learning-ui-copy";
+export {
+  LEARNING_UI_COPY,
+  SCHOOL_UI_COPY,
+  academicHoursText,
+} from "./learning-ui-copy";

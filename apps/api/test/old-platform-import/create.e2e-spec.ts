@@ -206,24 +206,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       // Every created account has its old_platform_people row; the old ids,
       // the source dates and the run times are traced in migration_crosswalk
       // (ADR-0016 §2.20), one row per old-platform record — a merged person
-      // keeps every old id. The deprecated old-id columns stay unwritten.
-      const prov = await pool.query<{
-        email: string;
-        webuser_id: string | null;
-        bubble_user_id: string | null;
-      }>(
-        `SELECT u.email, p.webuser_id, p.bubble_user_id
+      // keeps every old id.
+      const prov = await pool.query<{ email: string }>(
+        `SELECT u.email
            FROM old_platform_people p JOIN users u ON u.id = p.user_id
           WHERE u.email = ANY($1) ORDER BY u.email`,
         [emails],
       );
-      expect(prov.rows).toEqual(
-        emails.map((email) => ({
-          email,
-          webuser_id: null,
-          bubble_user_id: null,
-        })),
-      );
+      expect(prov.rows).toEqual(emails.map((email) => ({ email })));
       const [oneId, threeId, twoId] = rows.map((r) => r.id);
       const traced = async (id: string) =>
         (await crosswalkOf(pool, id)).map((r) => [r.source, r.sourceId]);

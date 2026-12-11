@@ -538,10 +538,9 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (user_id, consent_source, old_registered_at, source_modified_at, first_imported_at, last_imported_at) ON public.old_platform_people TO agent_ro_owner;
+  GRANT SELECT (user_id, consent_source, old_registered_at) ON public.old_platform_people TO agent_ro_owner;
   CREATE VIEW agent_ro.old_platform_people AS
-    SELECT user_id, consent_source, old_registered_at, source_modified_at, first_imported_at,
-           last_imported_at
+    SELECT user_id, consent_source, old_registered_at
     FROM public.old_platform_people;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.old_platform_people is not re-created: %', SQLERRM;

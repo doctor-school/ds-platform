@@ -6,5 +6,9 @@
   "0090_4561_agent_ro_views_derived.sql": {
     "verdict": "safe",
     "reason": "the file only drops: the DO block's dynamic SQL drops only views (relkind 'v') in the agent_ro schema and creates nothing; every migrate path re-creates those views right after the migrations (packages/db/scripts/migrate.mjs: drop.sql, then the drizzle migrations, then views.sql from packages/db/src/agent-ro/); no app table is touched and the app reads no agent_ro view"
+  },
+  "0092_4604_old_platform_people_contract.sql": {
+    "verdict": "rollback-unsafe",
+    "reason": "drops webuser_id, bubble_user_id, source_modified_at, first_imported_at, last_imported_at (with the webuser_id / bubble_user_id unique constraints) from old_platform_people. No data is lost: 0089 (live since release-2026.12.11-1, fff381070) copied every value into migration_crosswalk, and the prod table-empty read on old_platform_people returned {\"empty\": true} (prod-observe run 48761904153, 2026-12-11T10:15:56Z). Since 0089 the importer neither reads nor writes these columns. Rollback-unsafe: release-2026.12.10-1 (7c094d0d3), still a rollback target, has old-platform:import writing these columns, so its writes would fail after the drop."
   }
 }

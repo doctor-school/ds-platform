@@ -811,6 +811,18 @@ const FLOOR_ROUTES: {
     url: `/v1/admin/projects/${ABSENT_ID}/results`,
     payload: {},
   },
+  // 030 EARS-5/EARS-18 (#3504) — «Порядок показа»: the order read and save.
+  {
+    endpoint: "GET /v1/admin/projects/order",
+    method: "GET",
+    url: "/v1/admin/projects/order",
+  },
+  {
+    endpoint: "PUT /v1/admin/projects/order",
+    method: "PUT",
+    url: "/v1/admin/projects/order",
+    payload: {},
+  },
   {
     endpoint: "GET /v1/admin/project-output-kinds",
     method: "GET",

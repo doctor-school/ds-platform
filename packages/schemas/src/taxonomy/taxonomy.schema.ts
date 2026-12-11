@@ -281,6 +281,47 @@ export const ProjectAdminListSchema = z.object({
 });
 export type ProjectAdminList = z.infer<typeof ProjectAdminListSchema>;
 
+// ── Project display order (030 EARS-5, «Порядок показа») ─────────────────────
+
+/** One project of the display order: enough to draw the row, nothing more. */
+export const ProjectOrderItemSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  status: z.enum(["draft", "published"]),
+  stage: ProjectStageSchema,
+});
+export type ProjectOrderItem = z.infer<typeof ProjectOrderItemSchema>;
+
+/**
+ * `GET` / `PUT /v1/admin/projects/order` — every non-retired project in display
+ * order. The response `ETag` is the order's version: a `PUT` echoes it as
+ * `If-Match`, and an order that moved since (a save, a new or restored project,
+ * a retire) is `412 PRECONDITION_FAILED` with nothing changed.
+ */
+export const ProjectOrderSchema = z.object({
+  data: z.array(ProjectOrderItemSchema),
+});
+export type ProjectOrder = z.infer<typeof ProjectOrderSchema>;
+
+/**
+ * `PUT /v1/admin/projects/order` — the WHOLE new order: every non-retired
+ * project exactly once. A list that is not exactly that set is `400
+ * VALIDATION_FAILED` on `ids`.
+ */
+export const ReplaceProjectOrderRequestSchema = z
+  .object({
+    ids: z
+      .array(TaxonomyIdSchema)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: "each project appears once",
+      }),
+  })
+  .strict();
+export type ReplaceProjectOrderRequest = z.infer<
+  typeof ReplaceProjectOrderRequestSchema
+>;
+
 // ── Expert authoring DTOs (012-design §2.2 matrix; EARS-2, #1284) ───────────
 
 export const EXPERT_PERSON_NAME_MIN = 1;
@@ -1632,6 +1673,20 @@ export type ProjectExpertAdminListQuery = z.infer<
 
 // ── project_partners authoring DTOs (012-design §5.1; EARS-10, #1292) ────────
 
+/** 030 EARS-4 — the bound of a project↔organisation link note. */
+export const PROJECT_ORGANISATION_NOTE_MAX = 160;
+
+/**
+ * 030 EARS-4 — the optional link note: trimmed, 0–160 characters; an empty or
+ * blank note and an explicit `null` both clear it (stored as `null`).
+ */
+export const ProjectOrganisationNoteSchema = z
+  .string()
+  .trim()
+  .max(PROJECT_ORGANISATION_NOTE_MAX)
+  .nullable()
+  .transform((v) => (v === null || v === "" ? null : v));
+
 /**
  * `POST /v1/admin/project-partners` — list one partner on one project.
  *
@@ -1645,6 +1700,9 @@ export const CreateProjectPartnerRequestSchema = z
   .object({
     projectId: TaxonomyIdSchema,
     partnerId: TaxonomyIdSchema,
+    /** 030 EARS-4 — one of the ACTIVE 032 roles the organisation holds. */
+    roleId: TaxonomyIdSchema,
+    note: ProjectOrganisationNoteSchema.optional(),
     isPrimary: z.boolean().default(false),
   })
   .strict();
@@ -1653,14 +1711,21 @@ export type CreateProjectPartnerRequest = z.infer<
 >;
 
 /**
- * `PATCH /v1/admin/project-partners/:id` — edit the SAME row's `isPrimary`.
- * Omission means unchanged. Setting it true while another ACTIVE row of the same
- * project holds it is 409 `RELATIONSHIP_CONFLICT`: the operator clears the
- * incumbent first, so «who is the primary partner» is never decided by whichever
- * request happened to reach the index first.
+ * `PATCH /v1/admin/project-partners/:id` — edit the SAME row's role, note and
+ * `isPrimary` (030 EARS-4). Omission means unchanged; a `null` or blank note
+ * clears it.
+ * A new `roleId` must be one of the organisation's ACTIVE 032 roles (else 400
+ * on `roleId`); an unchanged role is kept even if 032 has since retired it.
+ * Setting `isPrimary` true while another ACTIVE row of the same project holds it
+ * is 409 `RELATIONSHIP_CONFLICT`: the operator clears the incumbent first, so
+ * «who is the project's investor» is never decided by whichever request
+ * happened to reach the index first.
  */
 export const UpdateProjectPartnerRequestSchema = z
   .object({
+    /** 030 EARS-4 — re-role the link; one of the organisation's ACTIVE roles. */
+    roleId: TaxonomyIdSchema.optional(),
+    note: ProjectOrganisationNoteSchema.optional(),
     isPrimary: z.boolean().optional(),
   })
   .strict();
@@ -1677,6 +1742,10 @@ export const ProjectPartnerAdminDetailSchema = z.object({
   partnerId: z.string(),
   partnerTitle: z.string(),
   partnerSlug: z.string(),
+  /** 030 EARS-4 — the 032 role the organisation plays in this project. */
+  roleId: z.string(),
+  roleTitle: z.string(),
+  note: z.string().nullable(),
   isPrimary: z.boolean(),
   status: RelationshipStatusSchema,
   version: z.number().int().positive(),

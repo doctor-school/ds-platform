@@ -9,7 +9,7 @@ import {
 
 /**
  * 018 EARS-5 (#1500) — «Школы и курсы», the block right after the nearest
- * events (F-018-1 = Б).
+ * events (F-018-1 = Б), and its EARS-12 honest states (partial, empty).
  *
  * The events route tier (`playwright.events.config.ts`): the upstream is the
  * stand-in `e2e/support/doctor-events-api.mjs`, whose fixture specialty reaches
@@ -104,6 +104,7 @@ test("018 EARS-5: a course is counted in lessons («N уроков»), never as 
   await expect(links.nth(1)).toContainText("уроков");
   await expect(links.nth(1)).toContainText("Курс");
   await expect(links.nth(1)).toContainText("Школа ортобиологии");
+  await expect(links.nth(1)).toContainText("Сертификат и НМО");
   await expect(links.nth(2)).toContainText("3");
   await expect(links.nth(2)).toContainText("урока");
   const text = await block.innerText();
@@ -115,12 +116,39 @@ test("018 EARS-5: a partner course carries the 024 partner mark, and only that c
 }) => {
   await openFeed(page, FEED);
   const block = page.getByTestId("specialty-feed-schools");
-  await expect(block.getByText("Партнёрский материал · Ортомед")).toHaveCount(1);
+  await expect(block.getByText("Партнёрский материал · Ортомед")).toHaveCount(
+    1,
+  );
   await expect(
     block
       .locator('a[href="/courses/prp-v-ortopedii"]')
       .getByText("Партнёрский материал · Ортомед"),
   ).toBeVisible();
+});
+
+test("018 EARS-5: the first school is the canvas featured card — from 1280 a 200px metric column and a 24px title — and the courses keep the normal size", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openFeed(page, FEED);
+  const links = page
+    .getByTestId("specialty-feed-schools")
+    .locator('a[data-feed-card="content"]');
+  const geometry = (index: number) =>
+    links.nth(index).evaluate((el) => ({
+      column: (el.firstElementChild as HTMLElement).getBoundingClientRect()
+        .width,
+      title: getComputedStyle(
+        el.querySelector("[data-feed-card-title]") as HTMLElement,
+      ).fontSize,
+    }));
+  expect(await geometry(0)).toEqual({ column: 200, title: "24px" });
+  expect(await geometry(1)).toEqual({ column: 144, title: "20px" });
+
+  // Phone (canvas `m`): the featured card is the normal size.
+  await page.setViewportSize({ width: 390, height: 900 });
+  const phone = await Promise.all([geometry(0), geometry(1)]);
+  expect(phone[0].title).toBe(phone[1].title);
 });
 
 test("018 EARS-5: a school in preparation beside the open ones is a «скоро» card that leads nowhere", async ({
@@ -137,7 +165,7 @@ test("018 EARS-5: a school in preparation beside the open ones is a «скоро
   await expect(soon.locator("a")).toHaveCount(0);
 });
 
-test("018 EARS-5: a specialty with only a school in preparation keeps the block — «Готовится» and the school", async ({
+test("018 EARS-12: a specialty with only a school in preparation keeps the block — «Готовится» and the school", async ({
   page,
 }) => {
   await openFeed(page, PARTIAL);
@@ -155,12 +183,17 @@ test("018 EARS-5: a specialty with only a school in preparation keeps the block 
   await expect(block.locator("a")).toHaveCount(0);
 });
 
-test("018 EARS-5: a specialty no school reaches keeps the block and says so, with the way to the adjacent areas", async ({
+test("018 EARS-12: a specialty no school reaches keeps the block and says so in the canvas dashed frame, with the way to the adjacent areas and the general platform events", async ({
   page,
 }) => {
   await openFeed(page, EMPTY);
   const empty = page.getByTestId("specialty-feed-schools-empty");
   await expect(empty).toContainText("По вашей специальности пока нет школ");
+  await expect(empty).toHaveCSS("border-top-style", "dashed");
+  await expect(empty).toHaveCSS("text-align", "center");
+  await expect(
+    empty.getByRole("link", { name: "Общие события платформы →" }),
+  ).toHaveAttribute("href", "/events?specialty=all");
   await empty.getByRole("link", { name: "Смежные области ↓" }).click();
   await expect(page).toHaveURL(/#specialty-feed-adjacent-heading$/);
   await expect(
@@ -222,7 +255,7 @@ test("018 EARS-5: a signed-in doctor's started and finished courses show their o
   const block = page.getByTestId("specialty-feed-schools");
   await expect(
     block.locator('a[href="/courses/ortobiologiya-osnovy"]'),
-  ).toContainText("Продолжить →");
+  ).toContainText("Продолжить — урок 4 →");
   await expect(
     block.locator('a[href="/courses/prp-v-ortopedii"]'),
   ).toContainText("✓ Завершено");
@@ -262,7 +295,9 @@ for (const path of [FEED, PARTIAL, EMPTY]) {
     await expect(
       page
         .getByTestId("specialty-feed")
-        .locator("[data-project-card-skeleton], [data-feed-card]:not([data-feed-card='content'])"),
+        .locator(
+          "[data-project-card-skeleton], [data-feed-card]:not([data-feed-card='content'])",
+        ),
     ).toHaveCount(0);
   });
 }
@@ -294,9 +329,9 @@ for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await openFeed(page, FEED, theme);
       const block = page.getByTestId("specialty-feed-schools");
-      await expect(block.getByTestId("specialty-feed-schools-item")).toHaveCount(
-        4,
-      );
+      await expect(
+        block.getByTestId("specialty-feed-schools-item"),
+      ).toHaveCount(4);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );

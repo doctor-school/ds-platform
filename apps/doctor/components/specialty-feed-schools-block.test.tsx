@@ -7,14 +7,18 @@ import {
   type FeedSchoolItem,
   type FeedSchoolRef,
   type FeedSchools,
+  type LearningSchoolCourse,
 } from "@ds/schemas";
+import { schoolCourseCard } from "@ds/learning/ui";
 
 import {
   SpecialtyFeedSchoolsFrame,
   SpecialtyFeedSchoolsList,
   SpecialtyFeedSchoolsSkeleton,
+  schoolsCards,
   type SchoolsRead,
 } from "@/components/specialty-feed-schools-block";
+import { DOCTOR_LEARNING } from "@/lib/learning.host-config";
 
 /**
  * 018 EARS-5 — the schools-and-courses block renders what its read answers.
@@ -42,8 +46,10 @@ const course = (
   school: { slug: school.slug, title: school.title },
   lessonCount,
   academicHours: 36,
+  document: { kind: "certificate", prerequisites: "" },
   partner: null,
   state: null,
+  nextLessonNumber: null,
   href: doctorCoursePath(slug),
   ...extra,
 });
@@ -118,14 +124,14 @@ describe("018 EARS-5: the schools-and-courses block", () => {
       ok({
         items: [
           school,
-          course("s", 4, { state: "started" }),
+          course("s", 4, { state: "started", nextLessonNumber: 3 }),
           course("d", 2, { state: "done" }),
           course("n", 2, { state: "not-started" }),
         ],
         preparing: [],
       }),
     );
-    expect(text(html)).toContain("Продолжить →");
+    expect(text(html)).toContain("Продолжить — урок 3 →");
     expect(text(html)).toContain("✓ Завершено");
   });
 
@@ -148,13 +154,70 @@ describe("018 EARS-5: the schools-and-courses block", () => {
     expect(text(html)).not.toMatch(/ниже/);
   });
 
-  it("EARS-5: no school at all — the block stays and points at the adjacent areas", () => {
+  it("EARS-12: no school at all — the block stays: the canvas dashed frame, its statement, the adjacent areas and the general platform events", () => {
     const html = render(ok({ items: [], preparing: [] }));
     expect(html).toMatch(/<h2[^>]*>Школы и курсы<\/h2>/);
+    expect(html).toMatch(
+      /<div class="[^"]*border-dashed[^"]*text-center[^"]*" data-testid="specialty-feed-schools-empty"/,
+    );
     expect(text(html)).toContain("По вашей специальности пока нет школ");
     expect(html).toMatch(
       /<a [^>]*href="#specialty-feed-adjacent-heading"[^>]*>Смежные области ↓<\/a>/,
     );
+    expect(html).toMatch(
+      /<a [^>]*href="\/events\?specialty=all"[^>]*>Общие события платформы →<\/a>/,
+    );
+  });
+
+  it("EARS-5: the block's first school is the canvas featured card; the rest are the normal size", () => {
+    const cards = schoolsCards({
+      items: [
+        school,
+        course("a", 9),
+        { ...school, slug: "b", href: "/schools/b" },
+      ],
+      preparing: [preparing],
+    });
+    expect(cards.map((card) => card.featured === true)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("EARS-5: a course card on the feed is the one 023 course card — the same card as on its school screen", () => {
+    const shared = {
+      slug: "ortobio-1",
+      title: "Ортобиология. Базовый",
+      description: "Три модуля по шесть уроков.",
+      lessonCount: 18,
+      academicHours: 36,
+      document: { kind: "certificate-nmo", prerequisites: "" },
+      partner: { name: "Ортомед" },
+    } as const;
+    for (const progress of [
+      { state: null, nextLessonNumber: null },
+      { state: "not-started", nextLessonNumber: null },
+      { state: "started", nextLessonNumber: 4 },
+      { state: "done", nextLessonNumber: null },
+    ] as const) {
+      const onSchoolScreen: LearningSchoolCourse = {
+        id: "00000000-0000-4000-8000-000000000001",
+        ...shared,
+        ...progress,
+      };
+      const onFeed = schoolsCards({
+        items: [
+          school,
+          course(shared.slug, shared.lessonCount, { ...shared, ...progress }),
+        ],
+        preparing: [],
+      })[1];
+      expect(onFeed).toEqual(
+        schoolCourseCard(DOCTOR_LEARNING, school.title, onSchoolScreen),
+      );
+    }
   });
 
   it("EARS-5: a failed read is the block's own error with «Повторить»", () => {

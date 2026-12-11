@@ -36,7 +36,7 @@ flowchart TD
   B5 -. "adjacent specialty" .-> FA["the adjacent specialty's own feed"]
 ```
 
-The statistics line sits between the heading and block 1. Blocks 1–7 are the full order; the page renders only the blocks whose content type is connected (LD-1, requirements «Feed composition by content type») — release 1 renders the statistics line with colleagues only and blocks 1, 4 and 5 — and a newly connected type takes its numbered position with no other block moving. The order above is the F-018-1 constant of **LD-1**: it is a server-side value, identical for every viewer holding the same specialty, and there is no ranking input, no weighting and no per-viewer ordering anywhere in the read path.
+The statistics line sits between the heading and block 1. Blocks 1–7 are the full order; the page renders only the blocks whose content type is connected (LD-1, requirements «Feed composition by content type») — release 1 renders the statistics line with colleagues only and blocks 1, 2, 4 and 5 (the schools counter of the line is [#1498](https://github.com/doctor-school/ds-platform/issues/1498)) — and a newly connected type takes its numbered position with no other block moving. The order above is the F-018-1 constant of **LD-1**: it is a server-side value, identical for every viewer holding the same specialty, and there is no ranking input, no weighting and no per-viewer ordering anywhere in the read path.
 
 ## 2. The doctor content card unit
 
@@ -103,16 +103,16 @@ The «Зачем это мне» block is editorial copy carried by the feed env
 
 ### `dataState` × block matrix
 
-| Block             | `обычно`                             | загрузка | пусто по специальности                             | частично пусто                | ошибка блока                               |
-| ----------------- | ------------------------------------ | -------- | -------------------------------------------------- | ----------------------------- | ------------------------------------------ |
-| Statistics line   | three specialty-scoped counters      | skeleton | line renders with the counters it has              | missing counter omitted       | line omitted, feed unaffected              |
-| Ближайшие события | event cards + counter                | skeleton | «Общие события платформы →»                        | fewer cards, block stays      | «Не удалось загрузить события» + Повторить |
-| Школы и курсы     | cards, course as «N уроков»          | skeleton | «По вашей специальности пока нет школ» + Смежные ↓ | «Готовится» card, block stays | reason + retry                             |
-| Уроки             | lesson of the day + «Все N уроков →» | skeleton | honest empty statement                             | block stays                   | reason + retry                             |
-| Зачем это мне     | four value items                     | n/a      | unchanged (editorial)                              | unchanged                     | n/a                                        |
-| Смежные области   | adjacent specialties                 | skeleton | «нет смежных областей» statement                   | fewer entries                 | reason + retry                             |
-| Топ специальности | consented rows                       | skeleton | no consented doctors yet — stated                  | fewer rows                    | reason + retry                             |
-| Сообщества        | communities + link out               | skeleton | honest empty statement                             | fewer entries                 | reason + retry                             |
+| Block             | `обычно`                             | загрузка | пусто по специальности                                                           | частично пусто                | ошибка блока                               |
+| ----------------- | ------------------------------------ | -------- | -------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------ |
+| Statistics line   | three specialty-scoped counters      | skeleton | line renders with the counters it has                                            | missing counter omitted       | line omitted, feed unaffected              |
+| Ближайшие события | event cards + counter                | skeleton | «Общие события платформы →»                                                      | fewer cards, block stays      | «Не удалось загрузить события» + Повторить |
+| Школы и курсы     | cards, course as «N уроков»          | skeleton | «По вашей специальности пока нет школ» + Смежные ↓ + «Общие события платформы →» | «Готовится» card, block stays | reason + retry                             |
+| Уроки             | lesson of the day + «Все N уроков →» | skeleton | honest empty statement                                                           | block stays                   | reason + retry                             |
+| Зачем это мне     | four value items                     | n/a      | unchanged (editorial)                                                            | unchanged                     | n/a                                        |
+| Смежные области   | adjacent specialties                 | skeleton | «нет смежных областей» statement                                                 | fewer entries                 | reason + retry                             |
+| Топ специальности | consented rows                       | skeleton | no consented doctors yet — stated                                                | fewer rows                    | reason + retry                             |
+| Сообщества        | communities + link out               | skeleton | honest empty statement                                                           | fewer entries                 | reason + retry                             |
 
 A whole feed with nothing at all (EARS-12) renders the plain statement plus the adjacent areas and the general platform events — never a blank page.
 

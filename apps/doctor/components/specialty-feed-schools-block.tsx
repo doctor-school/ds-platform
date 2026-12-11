@@ -1,28 +1,25 @@
 import { Suspense, type ReactNode } from "react";
 import { headers } from "next/headers";
-import type {
-  FeedCourseItem,
-  FeedSchoolItem,
-  FeedSchoolRef,
-  FeedSchools,
-} from "@ds/schemas";
+import type { FeedSchoolItem, FeedSchoolRef, FeedSchools } from "@ds/schemas";
 import { Badge } from "@ds/design-system/badge";
-import {
-  FeedCard,
-  type FeedContentCardData,
-} from "@ds/design-system/blocks";
-import { Link } from "@ds/design-system/link";
+import { Button } from "@ds/design-system/button";
+import { FeedCard, type FeedContentCardData } from "@ds/design-system/blocks";
 import { Skeleton } from "@ds/design-system/skeleton";
 import { BlockError, BlockRetry } from "@ds/events-storefront/block";
-import { SCHOOL_UI_COPY, academicHoursText } from "@ds/learning/ui";
+import { SCHOOL_UI_COPY, courseCard } from "@ds/learning/ui";
 
-import { fetchSpecialtyFeedSchools, type FeedSchoolsRead } from "@/lib/specialty-feed";
+import { DOCTOR_EVENTS_STOREFRONT } from "@/lib/events-storefront.host-config";
+import {
+  fetchSpecialtyFeedSchools,
+  type FeedSchoolsRead,
+} from "@/lib/specialty-feed";
 
 /**
  * Canvas labels (`design-source/doctor-feed.dc.html`, «d-feed · школы и
- * курсы») and the block's own states (018-design §3). The course words are
- * 023's own (`SCHOOL_UI_COPY`), so a course reads the same on the feed and on
- * its school screen.
+ * курсы») and the block's own states (018-design §3). A course card is 023's
+ * own (`courseCard` of `@ds/learning/ui`, the one mapping the school screen
+ * mounts too), so a course reads the same on the feed and on its school
+ * screen.
  */
 const COPY = {
   kicker: "Путь в новую специальность",
@@ -36,6 +33,7 @@ const COPY = {
   preparingTitle: "Школы по вашей специальности готовятся",
   empty: "По вашей специальности пока нет школ",
   toAdjacent: "Смежные области ↓",
+  toGeneralEvents: "Общие события платформы →",
   loading: "Школы и курсы загружаются",
   errorTitle: "Не удалось загрузить школы и курсы",
   errorBody: "Сервер не ответил. Проверьте соединение и попробуйте снова.",
@@ -43,6 +41,13 @@ const COPY = {
 
 /** The anchor of the adjacent-areas heading (`specialty-feed-adjacent-block.tsx`). */
 const ADJACENT_ANCHOR = "#specialty-feed-adjacent-heading";
+
+/**
+ * The platform's general events — 019's listing under its «Все
+ * специальности» scope (`specialty=all`, 019 LD-9); the bare listing would
+ * apply the doctor's own «Моя и смежные» default.
+ */
+const GENERAL_EVENTS_HREF = `${DOCTOR_EVENTS_STOREFRONT.routes.listing}?specialty=all`;
 
 export type SchoolsRead = FeedSchoolsRead;
 
@@ -60,8 +65,10 @@ export type SchoolsBlockRetryAction = (
  *
  * Not built from the canvas, on purpose: the series wording of the course
  * card (023 D13 — a course is counted in lessons), its «записались» counter
- * (the read carries no such number), the guest gate and the progress bar
- * (the read carries no gate marker and no percent), and the canvas sentence
+ * (the read carries no such number), the guest gate (023 EARS-8: a guest
+ * reads a school, its courses and their paths in full; the gate stands where
+ * a lesson starts — #1506), the progress bar (#1507), the partner mark on the
+ * school (023 EARS-22: the mark belongs to the partner course), and the canvas sentence
  * of the preparing state («Первой откроется … события … ниже»: no read orders
  * the openings, and the events stand above under F-018-1 = Б) — the preparing
  * state names the schools from the read instead. No interest control (LD-4).
@@ -104,7 +111,11 @@ async function SpecialtyFeedSchoolsRead({
 }
 
 /** The block's section, eyebrow and heading around its body. */
-export function SpecialtyFeedSchoolsFrame({ children }: { children: ReactNode }) {
+export function SpecialtyFeedSchoolsFrame({
+  children,
+}: {
+  children: ReactNode;
+}) {
   return (
     <section
       aria-labelledby="specialty-feed-schools-heading"
@@ -153,21 +164,7 @@ export function SpecialtyFeedSchoolsList({
     );
   }
   const { items, preparing } = read.value;
-  if (items.length === 0 && preparing.length === 0) {
-    return (
-      <div
-        className="flex flex-col items-start gap-3"
-        data-testid="specialty-feed-schools-empty"
-      >
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          {COPY.empty}
-        </p>
-        <Link asChild variant="inline" weight="strong" size="sm">
-          <a href={ADJACENT_ANCHOR}>{COPY.toAdjacent}</a>
-        </Link>
-      </div>
-    );
-  }
+  if (items.length === 0 && preparing.length === 0) return <NoSchools />;
   if (items.length === 0) return <PreparingOnly preparing={preparing} />;
   return (
     <ul
@@ -212,6 +209,34 @@ function PreparingOnly({ preparing }: { preparing: readonly FeedSchoolRef[] }) {
   );
 }
 
+/**
+ * Canvas `stEmptySpec`: no school reaches the specialty — the centred dashed
+ * frame, the statement, then the way on: the adjacent areas further down this
+ * page and the platform's general events (019). The canvas sentence between
+ * them («там уже есть 12 уроков …») counts lessons no read carries, so it is
+ * not drawn.
+ */
+function NoSchools() {
+  return (
+    <div
+      className="border-2 border-dashed border-faint p-7 text-center layout:p-12"
+      data-testid="specialty-feed-schools-empty"
+    >
+      <p className="m-0 text-lg font-extrabold tracking-tight text-foreground layout:text-xl">
+        {COPY.empty}
+      </p>
+      <div className="mt-5.5 flex flex-wrap justify-center gap-3.5">
+        <Button asChild>
+          <a href={ADJACENT_ANCHOR}>{COPY.toAdjacent}</a>
+        </Button>
+        <Button asChild variant="outline">
+          <a href={GENERAL_EVENTS_HREF}>{COPY.toGeneralEvents}</a>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** The block's placeholder while its read is in flight (canvas `stLoading`). */
 export function SpecialtyFeedSchoolsSkeleton() {
   return (
@@ -252,17 +277,25 @@ function SkeletonSlot({ className }: { className: string }) {
   );
 }
 
-/** The read's items, then its schools in preparation, as content cards. */
+/**
+ * The read's items, then its schools in preparation, as content cards. The
+ * block's first school is the canvas `featured` card (its `large` size).
+ */
 export function schoolsCards(read: FeedSchools): FeedContentCardData[] {
   return [
-    ...read.items.map((item) =>
-      item.kind === "school" ? schoolCard(item) : courseCard(item),
+    ...read.items.map((item, index) =>
+      item.kind === "school"
+        ? schoolCard(item, index === 0)
+        : courseCard(item, { href: item.href, schoolTitle: item.school.title }),
     ),
     ...read.preparing.map(preparingCard),
   ];
 }
 
-function schoolCard(school: FeedSchoolItem): FeedContentCardData {
+function schoolCard(
+  school: FeedSchoolItem,
+  featured: boolean,
+): FeedContentCardData {
   return {
     kind: "content",
     href: school.href,
@@ -278,34 +311,7 @@ function schoolCard(school: FeedSchoolItem): FeedContentCardData {
     state: null,
     partner: null,
     cta: COPY.openSchool,
-  };
-}
-
-/** 023 EARS-5 / EARS-22 — the course as 023's own card reads it, counted in lessons. */
-function courseCard(course: FeedCourseItem): FeedContentCardData {
-  const state =
-    course.state === "done" || course.state === "started" ? course.state : null;
-  return {
-    kind: "content",
-    href: course.href,
-    kicker: SCHOOL_UI_COPY.courseKicker,
-    scope: course.school.title,
-    title: course.title,
-    description: course.description || null,
-    metric: {
-      value: String(course.lessonCount),
-      label: SCHOOL_UI_COPY.lessonsWord(course.lessonCount),
-    },
-    facts:
-      course.academicHours > 0 ? [academicHoursText(course.academicHours)] : [],
-    state,
-    partner: course.partner,
-    cta:
-      state === "done"
-        ? SCHOOL_UI_COPY.cta.done
-        : state === "started"
-          ? SCHOOL_UI_COPY.cta.started(null)
-          : SCHOOL_UI_COPY.cta.open,
+    featured,
   };
 }
 

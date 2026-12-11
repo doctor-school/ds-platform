@@ -154,8 +154,10 @@ describe("018 EARS-5: the schools-and-courses read", () => {
     school: { slug: "school-a", title: "Школа" },
     lessonCount: 9,
     academicHours: 18,
+    document: { kind: "certificate" as const, prerequisites: "" },
     partner: null,
     state: null,
+    nextLessonNumber: null,
     href: doctorCoursePath("kardio"),
   };
   const school = {

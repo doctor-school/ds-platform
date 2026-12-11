@@ -4973,10 +4973,16 @@ export interface components {
             } | {
                 academicHours: number;
                 description: string;
+                document: {
+                    /** @enum {string} */
+                    kind: "certificate" | "certificate-nmo";
+                    prerequisites: string;
+                };
                 href: string;
                 /** @constant */
                 kind: "course";
                 lessonCount: number;
+                nextLessonNumber: number | null;
                 partner: {
                     name: string;
                 } | null;

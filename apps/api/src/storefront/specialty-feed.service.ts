@@ -228,8 +228,10 @@ export class SpecialtyFeedService {
           school: { slug: school.slug, title: school.title },
           lessonCount: course.lessonCount,
           academicHours: course.academicHours,
+          document: course.document,
           partner: course.partner,
           state: course.state,
+          nextLessonNumber: course.nextLessonNumber,
           href: doctorCoursePath(course.slug),
         });
     }

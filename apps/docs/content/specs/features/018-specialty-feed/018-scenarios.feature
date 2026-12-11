@@ -8,9 +8,9 @@
 # The feed is additive by content type (LD-1). The Background seeds only the
 # release-1 types. A scenario tagged @deferred-block:<type> asserts a block or unit
 # whose type is not connected yet, seeds it in its own Given, and runs once the
-# delivery named in «Feed composition by content type» connects it: schools (023),
-# lessons (024), leaderboard (022 consent), communities (027), content-card (with
-# its first consumer).
+# delivery named in «Feed composition by content type» connects it: the schools
+# counter of the statistics line (#1498), lessons (024), leaderboard (022 consent),
+# communities (027), content-card (with its first consumer).
 
 @host:doctor
 Feature: A doctor returns to one screen that shows what to attend, what to learn and who to grow with
@@ -227,7 +227,7 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
   Scenario: A guest reads the release-1 feed in full
     Given a visitor with no account
     When the visitor opens the feed
-    Then the events, «Зачем это мне» and adjacent-areas blocks render in full
+    Then the events, «Школы и курсы», «Зачем это мне» and adjacent-areas blocks render in full
     And no block response carries a gate marker
     And no card or block renders «нужна регистрация» or any other account prompt
 
@@ -260,16 +260,22 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
       | Ближайшие события | загрузка  | its skeleton                          |
       | Ближайшие события | пусто     | the general platform events statement |
 
-    @deferred-block:schools
-    Examples:
-      | block         | dataState | render                                     |
-      | Школы и курсы | пусто     | «По вашей специальности пока нет школ»     |
-      | Школы и курсы | частично  | the «Готовится» card with the block intact |
-
     @deferred-block:communities
     Examples:
       | block      | dataState | render             |
       | Сообщества | обычно    | the community list |
+
+  @EARS-12 @happy @rule @proof:app-e2e
+  Scenario Outline: The schools block renders exactly one honest state
+    Given the block "Школы и курсы" is in data state "<dataState>"
+    When a visitor opens the feed
+    Then the block renders "<render>"
+    And no empty labelled box and no unresolving spinner is shown
+
+    Examples:
+      | dataState | render                                                                                          |
+      | пусто     | «По вашей специальности пока нет школ» with «Смежные области ↓» and «Общие события платформы →» |
+      | частично  | the «Готовится» card naming the schools in preparation, with the block intact                   |
 
   @EARS-12 @failure
   Scenario: A failing block is contained and retries only itself

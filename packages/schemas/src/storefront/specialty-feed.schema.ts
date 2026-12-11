@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import { DoctorEventCardSchema } from "../events/doctor-event-card.schema.js";
-import { LearningCourseProgressSchema } from "../learning/doctor.js";
+import {
+  LearningCourseDocumentSchema,
+  LearningCourseProgressSchema,
+} from "../learning/doctor.js";
 import { SpecialtyRefSchema } from "../specialties/specialties.schema.js";
 
 /**
@@ -217,7 +220,10 @@ export type FeedSchoolItem = z.infer<typeof FeedSchoolItemSchema>;
  * (023 D13): `lessonCount` is the course's published lessons — what the
  * doctor can take.
  * `state` is the signed-in doctor's 023 course state from the 024 evaluator,
- * null for a guest.
+ * null for a guest. The card fields are the 023 course read's
+ * (`LearningSchoolCourse`: `document`, `nextLessonNumber` included), so the
+ * one `@ds/learning` course card draws the same course alike on the feed and
+ * on its school screen.
  */
 export const FeedCourseItemSchema = z
   .object({
@@ -230,12 +236,19 @@ export const FeedCourseItemSchema = z
       .strict(),
     lessonCount: z.number().int().nonnegative(),
     academicHours: z.number().int().nonnegative(),
+    /** 023 EARS-1 — the document the course leads to and what it needs. */
+    document: LearningCourseDocumentSchema,
     /** 023 EARS-22 — the course partner's public name; null when not shown. */
     partner: z
       .object({ name: z.string().min(1) })
       .strict()
       .nullable(),
     state: LearningCourseProgressSchema.nullable(),
+    /**
+     * WHILE `state` is `started`, the course-wide ordinal (from 1) of the
+     * lesson holding the doctor's current step (023-design §4); null otherwise.
+     */
+    nextLessonNumber: z.number().int().positive().nullable(),
     /** The doctor-host course path (024) — {@link doctorCoursePath}. */
     href: z.string().min(1),
   })

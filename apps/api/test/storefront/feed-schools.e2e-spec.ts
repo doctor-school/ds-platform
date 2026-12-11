@@ -321,5 +321,37 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "not-started",
       ]);
     });
+
+    it("EARS-5: a course item carries the 023 school read's card fields — its document and next lesson included — so the one course card draws it alike on both", async () => {
+      const schoolSlug = `school-${open.f.suffix}`;
+      for (const headers of [{}, (await doctor(h)).headers]) {
+        const feed = await readSchools(primary.code, headers);
+        const school = await call<{
+          courses: Array<Record<string, unknown> & { slug: string }>;
+        }>(h, "GET", `/learning/schools/${schoolSlug}`, headers);
+        expect(school.status).toBe(200);
+        const fields = [
+          "title",
+          "description",
+          "lessonCount",
+          "academicHours",
+          "document",
+          "partner",
+          "state",
+          "nextLessonNumber",
+        ] as const;
+        const pick = (c: Record<string, unknown>) =>
+          Object.fromEntries(fields.map((f) => [f, c[f]]));
+        const onFeed = feed.items.filter((i) => i.kind === "course");
+        expect(onFeed.map((c) => c.slug)).toEqual(
+          school.body.courses.map((c) => c.slug),
+        );
+        expect(onFeed.map(pick)).toEqual(school.body.courses.map(pick));
+        for (const course of onFeed)
+          expect(course.document).toEqual(
+            expect.objectContaining({ kind: expect.any(String) }),
+          );
+      }
+    });
   },
 );

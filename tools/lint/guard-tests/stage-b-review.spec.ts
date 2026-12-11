@@ -36,7 +36,11 @@ function fixture(
       JSON.stringify({
         number: 700,
         body: `Stage-B-batch-approved: yes\nStage-B-new-section: no\nStage-B-owner-quote: Approved the decomposition\nStage-B-source: owner-relay:session#batch\nStage-B-deferred-prs: #201\nStage-B-surfaces: ${path}`,
-        comments: gateComments,
+        // A team account wrote the gate records unless a case says otherwise (#4693).
+        comments: gateComments.map((c) => ({
+          author_association: "MEMBER",
+          ...c,
+        })),
       }),
     );
     for (const [id, artifact] of Object.entries(artifacts))

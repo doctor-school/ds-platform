@@ -73,6 +73,26 @@ describe("stage-b-lint", () => {
     expect(code).toBe(0);
   });
 
+  it("red (#4693): a linked-Issue GO comment from an outside account (`NONE`) does not count → exit 1", () => {
+    const { code, stderr } = runGuard(
+      GUARD,
+      caseDir("stage-b", "red-comment-go-outsider"),
+      { env: prEnv("4693", "red-comment-go-outsider") },
+    );
+    expect(code).toBe(1);
+    expect(stderr).toContain("Stage-B");
+  });
+
+  it("red (#4693): a GO comment with no author association fails closed → exit 1", () => {
+    const { code, stderr } = runGuard(
+      GUARD,
+      caseDir("stage-b", "red-comment-go-no-association"),
+      { env: prEnv("4695", "red-comment-go-no-association") },
+    );
+    expect(code).toBe(1);
+    expect(stderr).toContain("Stage-B");
+  });
+
   it("red (#691 regression): portal render + no Stage-B marker anywhere → exit 1", () => {
     const { code, stderr } = runGuard(
       GUARD,
@@ -362,6 +382,16 @@ describe("stage-b-lint", () => {
       );
       expect(code).toBe(1);
       expect(stderr).toContain("FAIL");
+    });
+
+    it("red (#4693): a Stage-check PASS comment from an outside account does not count → exit 1", () => {
+      const { code, stderr } = runGuard(
+        GUARD,
+        caseDir("stage-b", "red-env-sensitive-check-comment-outsider"),
+        { env: prEnv("4697", "red-env-sensitive-check-comment-outsider") },
+      );
+      expect(code).toBe(1);
+      expect(stderr).toContain("Stage-check");
     });
 
     it("green: the Stage-check PASS may live in a PR comment → exit 0", () => {

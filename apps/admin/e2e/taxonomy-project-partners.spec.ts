@@ -494,6 +494,174 @@ test.describe("030 EARS-4 — a project's organisations in the live admin", () =
     );
   });
 
+  test("012 EARS-22: from the organisation's own page the «Инвестор проекта» mark is withheld for a project that has an investor, and a mark that lost the race is refused by the server", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const stamp = Date.now();
+    const held = await createProject(page, `Занятый инвестор ${stamp}`);
+    const free = await createProject(page, `Свободный инвестор ${stamp}`);
+    const incumbent = await createOrganisation(
+      page,
+      `Основной Фармаком ${stamp}`,
+      ["Инвестор"],
+    );
+    const rival = await createOrganisation(page, `Быстрый Медтех ${stamp}`, [
+      "Инвестор",
+    ]);
+    const candidate = await createOrganisation(page, `Новый Биотек ${stamp}`, [
+      "Инвестор",
+    ]);
+    const investorRole = (await activeRoles(page)).get("Инвестор");
+    await adminApi(page, "/v1/admin/project-partners", "POST", {
+      projectId: held.id,
+      partnerId: incumbent.id,
+      roleId: investorRole,
+      isPrimary: true,
+    });
+
+    // ── The chosen project already has an investor: the mark is not offered ─
+    await page.goto(candidate.url);
+    await page.getByTestId("tab-projects").click();
+    await page.getByTestId("project-organisation-add").click();
+    let dialog = page.getByTestId("project-organisation-add-dialog");
+    await selectRelationshipCombobox(
+      page,
+      "project-organisation-project-combobox",
+      held.title,
+      held.title,
+    );
+    await expect(
+      dialog.getByTestId("project-organisation-add-investor"),
+    ).toBeDisabled();
+    await expect(
+      dialog.getByTestId("project-organisation-add-investor-hint"),
+    ).toContainText(`Инвестор проекта уже назначен: ${incumbent.title}`);
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+
+    // ── A free project, ticked — then another operator sets its investor ────
+    await page.getByTestId("project-organisation-add").click();
+    dialog = page.getByTestId("project-organisation-add-dialog");
+    await selectRelationshipCombobox(
+      page,
+      "project-organisation-project-combobox",
+      free.title,
+      free.title,
+    );
+    await dialog
+      .getByTestId("project-organisation-add-role")
+      .selectOption({ label: "Инвестор" });
+    const mark = dialog.getByTestId("project-organisation-add-investor");
+    await expect(mark).toBeEnabled();
+    await toggle(mark);
+    await adminApi(page, "/v1/admin/project-partners", "POST", {
+      projectId: free.id,
+      partnerId: rival.id,
+      roleId: investorRole,
+      isPrimary: true,
+    });
+    const refused = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/v1/admin/project-partners") &&
+        response.request().method() === "POST",
+    );
+    await dialog.getByTestId("project-organisation-add-submit").click();
+    const answer = await refused;
+    expect(answer.status()).toBe(409);
+    expect((await answer.json()).errorCode).toBe("RELATIONSHIP_CONFLICT");
+    await expect(
+      dialog.getByTestId("project-organisation-add-investor-hint"),
+    ).toContainText(`Инвестор проекта уже назначен: ${rival.title}`);
+    await expect(page.getByTestId("project-partners-empty")).toBeVisible();
+
+    // The operator takes the tick off and the same link goes through, unmarked.
+    await toggle(mark);
+    await dialog.getByTestId("project-organisation-add-submit").click();
+    await expect(page.getByTestId("project-partners-notice")).toContainText(
+      "Организация добавлена к проекту.",
+    );
+    const rowId = await rowIdOf(page, free.title);
+    await expect(
+      page.getByTestId(`project-partner-primary-${rowId}`),
+    ).toHaveCount(0);
+  });
+
+  test("012 EARS-22: from the organisation's own page a retired investor link cannot be restored while another link holds the mark", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const stamp = Date.now();
+    const project = await createProject(page, `Возврат основного ${stamp}`);
+    const retired = await createOrganisation(page, `Старый основной ${stamp}`, [
+      "Инвестор",
+    ]);
+    const incumbent = await createOrganisation(
+      page,
+      `Новый основной ${stamp}`,
+      ["Инвестор"],
+    );
+    const investorRole = (await activeRoles(page)).get("Инвестор");
+    await adminApi(page, "/v1/admin/project-partners", "POST", {
+      projectId: project.id,
+      partnerId: retired.id,
+      roleId: investorRole,
+      isPrimary: true,
+    });
+
+    // ── Retire the investor link from the organisation's page ──────────────
+    await page.goto(retired.url);
+    await page.getByTestId("tab-projects").click();
+    const rowId = await rowIdOf(page, project.title);
+    await page.getByTestId(`project-partner-retire-${rowId}`).click();
+    await page.getByTestId(`project-partner-retire-${rowId}-submit`).click();
+    await expect(page.getByTestId("project-partners-notice")).toContainText(
+      "Связь снята.",
+    );
+    await toggle(page.getByTestId("project-partners-show-retired"));
+    const restore = page.getByTestId(`project-partner-restore-${rowId}`);
+    await expect(restore).toBeEnabled();
+
+    // ── Another operator gives the mark to another link; this page has not
+    //    re-read yet, so the restore reaches the server and is refused there ─
+    await adminApi(page, "/v1/admin/project-partners", "POST", {
+      projectId: project.id,
+      partnerId: incumbent.id,
+      roleId: investorRole,
+      isPrimary: true,
+    });
+    await restore.click();
+    const confirm = page.getByTestId(`project-partner-restore-${rowId}-submit`);
+    await expect(confirm).toBeEnabled();
+    const refused = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/v1/admin/project-partners/${rowId}/`) &&
+        response.request().method() === "POST",
+    );
+    await confirm.click();
+    const answer = await refused;
+    expect(answer.status()).toBe(409);
+    expect((await answer.json()).errorCode).toBe("RELATIONSHIP_CONFLICT");
+    await expect(
+      page.getByTestId("project-partners-command-error"),
+    ).toContainText(
+      "У проекта уже есть инвестор. Сначала снимите отметку «Инвестор проекта» с текущего — ничего не изменилось.",
+    );
+    await expect(
+      page.getByTestId(`project-partner-status-${rowId}`),
+    ).toContainText("Снята");
+
+    // ── Re-read: the restore is withheld and says why ──────────────────────
+    await page.reload();
+    await page.getByTestId("tab-projects").click();
+    await toggle(page.getByTestId("project-partners-show-retired"));
+    await expect(
+      page.getByTestId(`project-partner-restore-${rowId}`),
+    ).toBeDisabled();
+    await expect(
+      page.getByTestId(`project-partner-row-primary-taken-${rowId}`),
+    ).toContainText("Сначала снимите отметку");
+  });
+
   test("012 EARS-10: a retired link comes back as the SAME row, and a retired investor waits while another organisation holds the mark", async ({
     page,
   }) => {

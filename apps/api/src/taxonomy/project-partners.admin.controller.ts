@@ -96,7 +96,9 @@ export class ProjectPartnersAdminController {
   /**
    * EARS-10 — `POST /v1/admin/project-partners`. A create asking for
    * `isPrimary: true` while an active primary exists is 409
-   * `RELATIONSHIP_CONFLICT` with ZERO mutation and zero audit row.
+   * `RELATIONSHIP_CONFLICT` with ZERO mutation and zero audit row. 030 EARS-4:
+   * the link carries the role the organisation plays in the project (one of
+   * its ACTIVE 032 roles) and an optional note.
    */
   @Post()
   @HttpCode(201)
@@ -111,14 +113,16 @@ export class ProjectPartnersAdminController {
     // The domain audit row is written by feature 010's capture trigger inside
     // the command transaction (012-design §6) — this is the AUTH-audit tier.
     audit: "low-stakes",
-    tests: ["EARS-10", "EARS-16", "EARS-17"],
+    tests: ["EARS-10", "EARS-16", "EARS-17", "030 EARS-4"],
   })
   async create(
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<unknown> {
     // 1. Key shape — before any payload work (§5.1 failure order).
-    const key = this.idempotency.requireKey(req.headers[IDEMPOTENCY_KEY_HEADER]);
+    const key = this.idempotency.requireKey(
+      req.headers[IDEMPOTENCY_KEY_HEADER],
+    );
     // 2. Request shape + payload.
     const parsed = CreateProjectPartnerRequestSchema.safeParse(
       readJsonBody(req, false),
@@ -181,8 +185,10 @@ export class ProjectPartnersAdminController {
   }
 
   /**
-   * EARS-10 — `PATCH /v1/admin/project-partners/:id`. The ONE way the primary
-   * flag moves: set it on a project whose seat is free, having cleared the
+   * EARS-10 / 030 EARS-4 — `PATCH /v1/admin/project-partners/:id`. Edits the
+   * SAME link's role (re-role to one of the organisation's ACTIVE 032 roles),
+   * note (set or cleared) and «Инвестор проекта» mark. The ONE way the mark
+   * moves: set it on a project whose seat is free, having cleared the
    * incumbent first. Racing the incumbent is 409, never a silent overwrite.
    */
   @Patch(":id")
@@ -193,7 +199,7 @@ export class ProjectPartnersAdminController {
     check: "fast-path",
     revalidate: "live",
     audit: "low-stakes",
-    tests: ["EARS-10", "EARS-16", "EARS-17"],
+    tests: ["EARS-10", "EARS-16", "EARS-17", "030 EARS-4"],
   })
   async update(
     @Param("id") id: string,
@@ -203,7 +209,9 @@ export class ProjectPartnersAdminController {
     if (!CANONICAL_UUID_REGEX.test(id)) {
       throw new TaxonomyError("RESOURCE_NOT_FOUND");
     }
-    const key = this.idempotency.requireKey(req.headers[IDEMPOTENCY_KEY_HEADER]);
+    const key = this.idempotency.requireKey(
+      req.headers[IDEMPOTENCY_KEY_HEADER],
+    );
     const rawIfMatch = requireIfMatch(req);
     const expectedVersion = requireVersion(rawIfMatch);
 
@@ -340,7 +348,9 @@ export class ProjectPartnersAdminController {
     if (!CANONICAL_UUID_REGEX.test(id)) {
       throw new TaxonomyError("RESOURCE_NOT_FOUND");
     }
-    const key = this.idempotency.requireKey(req.headers[IDEMPOTENCY_KEY_HEADER]);
+    const key = this.idempotency.requireKey(
+      req.headers[IDEMPOTENCY_KEY_HEADER],
+    );
     const rawIfMatch = requireIfMatch(req);
     const expectedVersion = requireVersion(rawIfMatch);
     const impactToken = this.impact.requireToken(

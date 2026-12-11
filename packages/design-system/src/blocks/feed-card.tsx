@@ -144,6 +144,12 @@ export interface FeedContentCardData {
    * Without it a started card draws no bar.
    */
   progress?: { value: number; label: string } | null;
+  /**
+   * The counter line in the footer, before the partner mark («Уже записались
+   * 37 ортопедов», canvas `counter`), composed by the caller; hidden on a
+   * «скоро» card. Without it the card draws no counter.
+   */
+  counter?: string | null;
   partner: { name: string } | null;
   cta: string;
 }
@@ -334,6 +340,8 @@ function FeedContentCard({
   const progress =
     card.state === "started" && card.progress ? card.progress : null;
   const hasCta = !soon && !gate;
+  // Canvas `hasCounter`: the caller's counter, never on a «скоро» card.
+  const counter = !soon && card.counter ? card.counter : null;
   const body = (
     <>
       <div
@@ -394,10 +402,12 @@ function FeedContentCard({
             <div
               aria-hidden="true"
               data-feed-card-progress=""
-              className="h-2 border border-hairline bg-section"
+              // Canvas `trackBg`: section light, white 8% over the card dark.
+              className="h-2 border border-hairline bg-section dark:bg-foreground/8"
             >
               <div
-                className="h-full bg-primary"
+                // Canvas `accent` fill: #2D84F2 light / #6BB1F7 dark.
+                className="h-full bg-info"
                 style={{
                   width: `${Math.max(0, Math.min(100, progress.value))}%`,
                 }}
@@ -408,8 +418,16 @@ function FeedContentCard({
             </span>
           </div>
         ) : null}
-        {card.partner || hasCta ? (
+        {counter || card.partner || hasCta ? (
           <div className="mt-auto flex flex-wrap items-center gap-3 pt-2">
+            {counter ? (
+              <span
+                data-feed-card-counter=""
+                className="text-xs font-extrabold text-success-text"
+              >
+                {counter}
+              </span>
+            ) : null}
             {card.partner ? (
               <span className="border border-hairline px-2 py-1 text-xs font-extrabold tracking-wide text-faint uppercase">
                 {FEED_CARD_COPY.partner(card.partner.name)}
@@ -424,11 +442,11 @@ function FeedContentCard({
         ) : null}
       </div>
       {gate ? (
-        // Canvas `gated`: the full-width strip under both columns, a hairline
-        // rule on a phone and the frame rule from the layout breakpoint.
+        // Canvas `gated`: the full-width strip under both columns, a 2px rule —
+        // hairline on a phone, the frame colour from the layout breakpoint.
         <div
           data-feed-card-gate=""
-          className="flex w-full items-center gap-2.5 border-t border-hairline bg-tint px-4 py-3 text-sm font-extrabold text-tint-foreground group-hover:underline group-hover:underline-offset-4 layout:border-t-2 layout:border-border layout:px-4.5"
+          className="flex w-full items-center gap-2.5 border-t-2 border-hairline bg-tint px-4 py-3 text-caption font-extrabold text-tint-foreground group-hover:underline group-hover:underline-offset-3 layout:border-border layout:px-4.5"
         >
           <span aria-hidden="true">🔒</span>
           {FEED_CARD_COPY.gate}

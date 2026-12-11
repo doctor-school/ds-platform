@@ -412,6 +412,88 @@ describe("FeedCard — doctor content card states (018 EARS-2)", () => {
     );
   });
 
+  it.each([
+    ["normal", null],
+    ["started", "started"],
+    ["completed", "done"],
+    ["gate", "gate"],
+  ] as const)(
+    "018 EARS-2: the %s card shows the caller's counter in the footer, before the partner mark (canvas hasCounter)",
+    (_label, state) => {
+      const { container } = render(
+        <FeedCard
+          card={content({
+            state,
+            progress: { value: 40, label: "Вы прошли 40%" },
+            counter: "Уже записались 37 ортопедов",
+            partner: { name: "Партнёр А" },
+          })}
+        />,
+      );
+      const counter = container.querySelector("[data-feed-card-counter]");
+      expect(counter?.textContent).toBe("Уже записались 37 ортопедов");
+      expect(classesOf(counter)).toContain("text-success-text");
+      const partner = screen.getByText(FEED_CARD_COPY.partner("Партнёр А"));
+      expect(counter?.parentElement).toBe(partner.parentElement);
+      expect(
+        counter!.compareDocumentPosition(partner) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
+
+  it("018 EARS-2: a «скоро» card hides the counter (canvas hasCounter = counter && !soon)", () => {
+    const { container } = render(
+      <FeedCard
+        card={content({
+          state: "soon",
+          counter: "Уже записались 37 ортопедов",
+        })}
+      />,
+    );
+    expect(container.querySelector("[data-feed-card-counter]")).toBeNull();
+    expect(screen.queryByText("Уже записались 37 ортопедов")).toBeNull();
+  });
+
+  it("018 EARS-2: without a caller counter the card draws none — the card prints no number of its own", () => {
+    const { container } = render(<FeedCard card={content()} />);
+    expect(container.querySelector("[data-feed-card-counter]")).toBeNull();
+  });
+
+  it("018 EARS-2: the progress bar draws the canvas accent fill and a track lighter than the card in dark theme", () => {
+    const { container } = render(
+      <FeedCard
+        card={content({
+          state: "started",
+          progress: { value: 40, label: "Вы прошли 40%" },
+        })}
+      />,
+    );
+    const bar = container.querySelector("[data-feed-card-progress]");
+    // Canvas trackBg: oklch(.955 .004 250) light (= section), white 8% dark.
+    expect(classesOf(bar)).toEqual(
+      expect.arrayContaining(["bg-section", "dark:bg-foreground/8"]),
+    );
+    // Canvas accent: #2D84F2 light / #6BB1F7 dark (= info).
+    expect(classesOf(bar?.firstElementChild)).toContain("bg-info");
+  });
+
+  it("018 EARS-2: the gate strip draws the canvas 2px rule (hairline on a phone, frame from the layout breakpoint) and 13px text", () => {
+    const { container } = render(
+      <FeedCard card={content({ state: "gate" })} />,
+    );
+    const classes = classesOf(container.querySelector("[data-feed-card-gate]"));
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "border-t-2",
+        "border-hairline",
+        "layout:border-border",
+        "text-caption",
+        "group-hover:underline-offset-3",
+      ]),
+    );
+  });
+
   it("018 EARS-2: the content variant has no cover-image slot", () => {
     const withCover = {
       ...content(),

@@ -278,6 +278,18 @@ test.describe("018 EARS-2: doctor content card states", () => {
     expect(await cssProp(soon, "transform")).toBe(before);
   });
 
+  test("018 EARS-2: the counter shows in the card footer and is hidden on a «скоро» card", async ({
+    page,
+  }) => {
+    const normal = card(page, /Открыть урок →/).first();
+    await expect(normal.locator("[data-feed-card-counter]")).toHaveText(
+      "Уже записались 37 ортопедов",
+    );
+    await expect(
+      card(page, /Скоро/).locator("[data-feed-card-counter]"),
+    ).toHaveCount(0);
+  });
+
   test("018 EARS-2: a started card draws its progress bar at the given value", async ({
     page,
   }) => {

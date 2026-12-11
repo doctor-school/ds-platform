@@ -4974,7 +4974,7 @@ const FEED_CARD_PROPS: PropRow[] = [
     type: "FeedCard (@ds/schemas)",
     required: true,
     description:
-      "One feed card; the variant follows card.kind (news | column | post | video) and, for a post, card.source.platform (telegram | vk); the partner mark follows card.partner. A doctor content card (kind content, FeedContentCardData) takes state null | started (+ progress {value, label}) | done | gate | soon.",
+      "One feed card; the variant follows card.kind (news | column | post | video) and, for a post, card.source.platform (telegram | vk); the partner mark follows card.partner. A doctor content card (kind content, FeedContentCardData) takes state null | started (+ progress {value, label}) | done | gate | soon and an optional caller counter (hidden on soon).",
   },
   {
     name: "now",
@@ -5048,13 +5048,17 @@ function feedContentSample(
     metric: { value: "24", label: "минуты" },
     facts: ["Модуль 2", "Тест после урока"],
     state: null,
+    counter: "Уже записались 37 ортопедов",
     partner: null,
     cta: "Открыть урок →",
     ...over,
   };
 }
 
-/** The 018 EARS-2 state set — hover and focus are driven on the normal card. */
+/**
+ * The 018 EARS-2 state set — hover and focus are driven on the normal card.
+ * Every case carries the canvas counter; the «скоро» case shows it hidden.
+ */
 const FEED_CONTENT_CASES: Array<[string, FeedContentCardData]> = [
   ["content · normal (hover · focus)", feedContentSample()],
   [

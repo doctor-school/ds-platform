@@ -20,6 +20,7 @@ import type {
   LearningNodeState,
   LearningPathAuthor,
   LearningPathStep,
+  LearningSchoolCourse,
   LearningSchoolInterest,
   LearningSchoolRead,
   LearningStepBody,
@@ -108,6 +109,7 @@ import {
   loadQuestions,
   publicPartnerNames,
   publishedCoursesOfSchool,
+  publishedCoursesOfSchools,
   publishedSchoolsOfDirections,
   questionCounts,
   schoolBySlug,
@@ -132,6 +134,43 @@ interface Evaluated {
   loaded: LoadedCourse;
   evaluator: LearningCourseEvaluator;
   evaluation: LearningEvaluation;
+}
+
+/**
+ * 023 EARS-3 / LD-4 — a published school's status and counts from its
+ * published courses: `open` with at least one, else `soon`; the lesson count
+ * is the sum of its courses' (023 D13).
+ */
+function schoolStatus(
+  courses: readonly LearningSchoolCourse[],
+): Pick<
+  LearningSchoolRead["school"],
+  "status" | "courseCount" | "lessonCount"
+> {
+  return {
+    status: courses.length > 0 ? "open" : "soon",
+    courseCount: courses.length,
+    lessonCount: courses.reduce((sum, c) => sum + c.lessonCount, 0),
+  };
+}
+
+/**
+ * 018 EARS-5 — one school of a specialty feed: the parts of the 023 school
+ * read the feed shows (no expert, direction or interest is read for it).
+ */
+export interface LearningFeedSchool {
+  school: Pick<
+    LearningSchoolRead["school"],
+    | "id"
+    | "slug"
+    | "title"
+    | "description"
+    | "soonNote"
+    | "status"
+    | "courseCount"
+    | "lessonCount"
+  >;
+  courses: LearningSchoolCourse[];
 }
 
 /** A step node's kicker facts (EARS-13): a test's questions and pass mark, a download's file. */
@@ -343,22 +382,41 @@ export class LearningDoctorService {
 
   /**
    * 018 EARS-5 (#1500) — the published schools of the given directions (the
-   * specialty feed's own directions), each as its 023 school read: the same
-   * published courses, counts, `open`/`soon` status and per-doctor course
-   * states as `GET /v1/learning/schools/{slug}`, in school-title order.
+   * specialty feed's own directions) in school-title order, each with the
+   * same published courses, counts, `open`/`soon` status and per-doctor course
+   * states as the 023 school read (`GET /v1/learning/schools/{slug}`) — the
+   * same {@link courseReads} and {@link schoolStatus}, so 023 stays the single
+   * source of those rules. Read in a fixed number of queries whatever the
+   * number of schools: the schools, all their courses and every course's tree,
+   * layers and facts are loaded at once (023-design §4 «One batched read»);
+   * the parts the feed does not show (the leading expert, the direction, the
+   * doctor's interest in a school) are not read.
    */
   async schoolsOfDirections(
     directionIds: readonly string[],
     personId: string | null,
-  ): Promise<LearningSchoolRead[]> {
-    const schools = await publishedSchoolsOfDirections(
-      this.deps.db,
-      directionIds,
+  ): Promise<LearningFeedSchool[]> {
+    const db = this.deps.db;
+    const schools = await publishedSchoolsOfDirections(db, directionIds);
+    const rows = await publishedCoursesOfSchools(
+      db,
+      schools.map((s) => s.id),
     );
-    const reads: LearningSchoolRead[] = [];
-    for (const school of schools)
-      reads.push(await this.schoolRead(school, personId));
-    return reads;
+    const courses = await this.courseReads(db, rows, personId);
+    return schools.map((school) => {
+      const own = courses.filter((_, i) => rows[i]!.schoolId === school.id);
+      return {
+        school: {
+          id: school.id,
+          slug: school.slug,
+          title: school.title,
+          description: school.description,
+          soonNote: school.soonNote,
+          ...schoolStatus(own),
+        },
+        courses: own,
+      };
+    });
   }
 
   /** 023 EARS-3 — one published school's read (its row already loaded). */
@@ -369,16 +427,54 @@ export class LearningDoctorService {
     const db = this.deps.db;
     const places = await coursePlaces(db, school.id);
     if (!places) throw notFound("school");
-    const rows = await publishedCoursesOfSchool(db, school.id);
+    const courses = await this.courseReads(
+      db,
+      await publishedCoursesOfSchool(db, school.id),
+      personId,
+    );
+    return {
+      school: {
+        id: school.id,
+        slug: school.slug,
+        title: school.title,
+        description: school.description,
+        facts: school.facts,
+        soonNote: school.soonNote,
+        communityUrl: school.communityUrl,
+        mentoringOffer: school.mentoringOffer,
+        internshipOffer: school.internshipOffer,
+        ...schoolStatus(courses),
+      },
+      direction: places.direction,
+      expert: await this.author(places.expert),
+      signedIn: personId !== null,
+      interested: personId
+        ? await hasActiveInterest(db, personId, school.id)
+        : null,
+      courses,
+    };
+  }
+
+  /**
+   * 023 EARS-3, EARS-22 — the doctor read of the given published courses, in
+   * the order given: each course's data and, for a signed-in doctor, its
+   * state from the 024 evaluator. 023-design §4 «One batched read»: every
+   * course's tree, the rule layers of all their items and the doctor's facts
+   * are loaded once, whatever the number of courses (or of their schools);
+   * each course is then evaluated in memory.
+   */
+  private async courseReads(
+    db: Handle,
+    rows: readonly LearningCourseRow[],
+    personId: string | null,
+  ): Promise<LearningSchoolCourse[]> {
+    if (rows.length === 0) return [];
     const partners = await publicPartnerNames(
       db,
       rows.flatMap((r) =>
         r.partnerOrganisationId ? [r.partnerOrganisationId] : [],
       ),
     );
-    // 023-design §4 «One batched read»: every course's tree, the rule layers
-    // of all their items and the doctor's facts are loaded once; each course
-    // is then evaluated in memory.
     const trees = await loadCourseTrees(db, rows, true);
     const scopes = new Map(
       trees.flatMap(scopesOf).map((sc) => [`${sc.kind}:${sc.id}`, sc] as const),
@@ -388,7 +484,7 @@ export class LearningDoctorService {
       ? await loadFactsOfCourses(db, personId, trees)
       : trees.map(() => []);
     const now = this.now();
-    const courses = trees.map((loaded, i) => {
+    return trees.map((loaded, i) => {
       const { row } = loaded;
       const { evaluation } = evaluateCourse({
         course: loaded.model,
@@ -407,29 +503,6 @@ export class LearningDoctorService {
           : null,
       };
     });
-    return {
-      school: {
-        id: school.id,
-        slug: school.slug,
-        title: school.title,
-        description: school.description,
-        facts: school.facts,
-        soonNote: school.soonNote,
-        communityUrl: school.communityUrl,
-        mentoringOffer: school.mentoringOffer,
-        internshipOffer: school.internshipOffer,
-        status: courses.length > 0 ? "open" : "soon",
-        courseCount: courses.length,
-        lessonCount: courses.reduce((sum, c) => sum + c.lessonCount, 0),
-      },
-      direction: places.direction,
-      expert: await this.author(places.expert),
-      signedIn: personId !== null,
-      interested: personId
-        ? await hasActiveInterest(db, personId, school.id)
-        : null,
-      courses,
-    };
   }
 
   /** 023 EARS-7 — `PUT /v1/me/learning/schools/{schoolId}/interest` (idempotent). */

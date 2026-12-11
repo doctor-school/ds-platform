@@ -177,9 +177,11 @@ export class SpecialtyFeedService {
    * {@link TargetingService.resolve}, the managed `direction_specialties` rows)
    * — adjacent directions are the adjacent-areas block's (F-018-3), so no
    * school of an adjacent direction is presented as the doctor's own. Each
-   * school is 023's school read ({@link LearningDoctorService.schoolsOfDirections}):
-   * publication, the `open`/`soon` status, counts and the signed-in doctor's
-   * course states are 023's rules, not re-derived here.
+   * school comes from {@link LearningDoctorService.schoolsOfDirections}, which
+   * shares 023's school-read core: publication, the `open`/`soon` status,
+   * counts and the signed-in doctor's course states are 023's rules, not
+   * re-derived here, and every school of the feed is read in one batch (a
+   * fixed number of queries, whatever the number of schools).
    *
    * An open school becomes an item followed by its published courses in
    * school order, a course counted in its published lessons (023 D13); a

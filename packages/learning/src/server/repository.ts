@@ -626,16 +626,28 @@ export async function publishedSchoolsOfDirections(
 }
 
 /** 023 EARS-3 — the school's published courses in school order. */
-export async function publishedCoursesOfSchool(
+export function publishedCoursesOfSchool(
   db: Handle,
   schoolId: string,
 ): Promise<LearningCourseRow[]> {
+  return publishedCoursesOfSchools(db, [schoolId]);
+}
+
+/**
+ * 023 EARS-3 — the published courses of several schools in one read, each
+ * school's in school order (018 EARS-5 reads every school of a feed at once).
+ */
+export async function publishedCoursesOfSchools(
+  db: Handle,
+  schoolIds: readonly string[],
+): Promise<LearningCourseRow[]> {
+  if (schoolIds.length === 0) return [];
   return db
     .select()
     .from(learningCourses)
     .where(
       and(
-        eq(learningCourses.schoolId, schoolId),
+        inArray(learningCourses.schoolId, [...schoolIds]),
         eq(learningCourses.state, "published"),
       ),
     )

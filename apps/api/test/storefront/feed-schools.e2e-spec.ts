@@ -10,10 +10,12 @@ import {
   bootHarness,
   buildCourse,
   call,
+  DEVICE,
   doctor,
   type BuiltCourse,
   type Harness,
 } from "../learning/harness.js";
+import { SpecialtyFeedService } from "../../src/storefront/specialty-feed.service.js";
 
 /**
  * 018 EARS-5 (#1500) — `GET /v1/storefront/feed/{specialty}/schools`, the
@@ -34,6 +36,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     let partial: Spec;
     let empty: Spec;
     let elsewhere: Spec;
+    let wide: Spec;
     let other: Spec;
     let open: BuiltCourse;
     let openSecond: BuiltCourse;
@@ -77,10 +80,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         `SELECT s.id, s.code FROM specialties_minzdrav s
           WHERE s.is_other = false
             AND NOT EXISTS (SELECT 1 FROM direction_specialties ds WHERE ds.specialty_minzdrav_id = s.id)
-          ORDER BY random() LIMIT 4`,
+          ORDER BY random() LIMIT 5`,
       );
-      expect(free.rows.length).toBe(4);
-      [primary, partial, empty, elsewhere] = free.rows as [
+      expect(free.rows.length).toBe(5);
+      [primary, partial, empty, elsewhere, wide] = free.rows as [
+        Spec,
         Spec,
         Spec,
         Spec,
@@ -121,6 +125,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       foreign = await buildCourse(h);
       await publishSchool(foreign.schoolId);
       await link(foreign.f.directionId, elsewhere.id);
+
+      // A specialty reaching two open schools and a school in preparation —
+      // the batching test compares its read with the one-school `elsewhere`.
+      await link(open.f.directionId, wide.id);
+      await link(foreign.f.directionId, wide.id);
+      await link(preparing.f.directionId, wide.id);
     });
 
     afterAll(async () => {
@@ -220,6 +230,61 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(raw).not.toMatch(/projectId|проект|price|цена|₽/i);
       for (const f of [open.f, preparing.f])
         expect(raw).not.toContain(f.projectId);
+    });
+
+    it("EARS-5: the read is per reader — private, no-store, varying by Cookie — for a guest and a signed-in doctor", async () => {
+      // A signed-in doctor's course states are on this payload: a shared
+      // cache must never serve one reader's read to another.
+      const { headers } = await doctor(h);
+      for (const reader of [DEVICE, headers]) {
+        const res = await h.app.inject({
+          method: "GET",
+          url: `/v1/storefront/feed/${encodeURIComponent(primary.code)}/schools`,
+          headers: reader,
+        });
+        expect(res.statusCode).toBe(200);
+        expect(res.headers["cache-control"]).toBe("private, no-store");
+        expect(String(res.headers["vary"])).toMatch(/\bCookie\b/i);
+      }
+    });
+
+    it("EARS-5: every school of the feed is read in one batch — the query count does not grow with the schools", async () => {
+      const feed = h.app.get(SpecialtyFeedService);
+      const { personId } = await doctor(h);
+      // Count the statements the read actually issues. This counts because the
+      // read runs OFF THE POOL: drizzle's non-transactional session dispatches
+      // through `pool.query`, the method patched here (the recordings
+      // projection precedent, `recordings/projection.spec.ts`).
+      const statementsOf = async (specialty: string) => {
+        const original = h.pool.query.bind(h.pool);
+        let statements = 0;
+        (h.pool as unknown as { query: typeof h.pool.query }).query = ((
+          ...args: unknown[]
+        ) => {
+          statements += 1;
+          return (original as (...a: unknown[]) => unknown)(...args);
+        }) as typeof h.pool.query;
+        try {
+          const read = await feed.schools({ specialty, personId });
+          return { statements, read };
+        } finally {
+          (h.pool as unknown as { query: typeof h.pool.query }).query =
+            original;
+        }
+      };
+      // Warm any per-process lookups so both counts measure the read alone.
+      await statementsOf(elsewhere.code);
+      await statementsOf(wide.code);
+
+      const one = await statementsOf(elsewhere.code);
+      const many = await statementsOf(wide.code);
+      const openSchools = (r: FeedSchools) =>
+        r.items.filter((i) => i.kind === "school").length;
+      expect(openSchools(one.read)).toBe(1);
+      expect(openSchools(many.read)).toBe(2);
+      expect(many.read.preparing).toHaveLength(1);
+      expect(one.statements).toBeGreaterThan(0);
+      expect(many.statements).toBe(one.statements);
     });
 
     it("EARS-5: a guest reads the block; a signed-in doctor's courses carry their state", async () => {

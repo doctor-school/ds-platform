@@ -11,6 +11,7 @@ import type {
   ProjectPartnerAdminList,
   UpdateProjectPartnerRequest,
 } from "@ds/schemas";
+import { LifecycleImpactDialog } from "@/components/lifecycle-impact-dialog";
 import { RelationshipEndpointPicker } from "@/components/relationship-endpoint-picker";
 import {
   canClaimInvariantSeat,
@@ -431,48 +432,40 @@ function LinkRow({
         </p>
       ) : null}
 
-      <Button
-        type="button"
-        size="sm"
-        variant="secondary"
-        data-testid={`project-partner-${transition}-${row.id}`}
-        loading={mutation.isPending}
-        aria-describedby={
+      {/* 030 EARS-4 → 012 EARS-13/14: the link move is previewed and confirmed
+          against the signed envelope, like every other impact-gated join. */}
+      <LifecycleImpactDialog
+        transition={transition}
+        namespace="projectPartners"
+        impactUrl={projectPartnersUrl.impact(row.id, transition)}
+        confirmUrl={projectPartnersUrl.transition(row.id, transition)}
+        version={row.version}
+        triggerLabel={t(`projectPartners.action.${transition}`)}
+        triggerVariant="secondary"
+        testId={`project-partner-${transition}-${row.id}`}
+        triggerDescribedBy={
           transition === "restore" &&
           claimsPrimaryFlag &&
           rowActionState.kind !== "available"
             ? rowConstraintId
             : undefined
         }
-        disabled={
+        triggerDisabled={
           transition === "restore" &&
           claimsPrimaryFlag &&
           rowActionState.actionDisabled
         }
-        onClick={() =>
-          mutate(
-            {
-              url: projectPartnersUrl.command(row.id, transition),
-              method: "post",
-              values: {},
-              meta: { version: row.version },
-            },
-            {
-              onSuccess: () => onDone(`projectPartners.toast.${transition}d`),
-              onError: (error) =>
-                onError(
-                  error,
-                  "projectPartners.errors.transitionFailed",
-                  transition === "restore" && row.isPrimary
-                    ? { action: "restore-primary" }
-                    : undefined,
-                ),
-            },
+        onConfirmed={onDone}
+        onError={(error, fallbackKey) =>
+          onError(
+            error,
+            fallbackKey,
+            transition === "restore" && row.isPrimary
+              ? { action: "restore-primary" }
+              : undefined,
           )
         }
-      >
-        {t(`projectPartners.action.${transition}`)}
-      </Button>
+      />
     </div>
   );
 }

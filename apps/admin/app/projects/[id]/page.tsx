@@ -20,6 +20,7 @@ import { EventProjectsPanel } from "@/components/event-projects-panel";
 import { ProjectExpertsPanel } from "@/components/project-experts-panel";
 import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { PublishAction } from "@/components/publish-action";
+import { ProjectLifecycleActions } from "@/components/project-lifecycle-actions";
 import { ProjectResultsPanel } from "@/components/project-results-panel";
 import {
   publishBlockers,
@@ -39,11 +40,11 @@ const BLOCKER_TAB: Record<string, string> = {
 
 /**
  * Project detail / edit (012 EARS-1) in the Stage-A composition-B tabbed layout
- * (#1282, owner pick 2026-08-17). «Публикация» (012 EARS-5, #1287) now has
- * something to show — the publish command — so the tab ships; the withdraw and
- * restore halves join it with their own routes (#1295/#1296). An empty
- * placeholder tab is still never rendered: it would advertise a surface that
- * does nothing.
+ * (#1282, owner pick 2026-08-17). «Публикация» owns the project's whole
+ * lifecycle: publish (012 EARS-5, #1287) and retire / restore through the
+ * §3.1 lifecycle-impact preview (012 EARS-13/14, 030 EARS-7, #4656). An empty
+ * placeholder tab is never rendered: it would advertise a surface that does
+ * nothing.
  *
  * Every save carries the row's `version` as `If-Match`, and the detail is refetched
  * afterwards, so the next edit asserts the version the server actually holds
@@ -63,6 +64,10 @@ export default function ProjectDetailPage() {
   const [saved, setSaved] = useState(false);
   // Controlled, so a refused publish can open the tab of each missing item.
   const [tab, setTab] = useState("main");
+  // The «Публикация» tab shows ONE lifecycle outcome at a time (#4656): when
+  // one control acts, the other remounts, dropping its earlier notice.
+  const [publishEpoch, setPublishEpoch] = useState(0);
+  const [lifecycleEpoch, setLifecycleEpoch] = useState(0);
 
   const statusLabels: Record<TaxonomyStatus, string> = {
     draft: t("projects.statuses.draft"),
@@ -228,20 +233,38 @@ export default function ProjectDetailPage() {
                 <ProjectPartnersPanel mode="project" entityId={detail.id} />
               </TabsContent>
 
-              {/* «Публикация» (012 EARS-5, 030 EARS-6) — publish only, and only
-                  from a draft: the withdraw/restore routes are #3504's. A
-                  refusal lists each missing item as a control opening the tab
-                  that fixes it. */}
+              {/* «Публикация» — the project's whole lifecycle. Publish (012
+                  EARS-5, 030 EARS-6) only from a draft; a refusal lists each
+                  missing item as a control opening the tab that fixes it.
+                  Retire / restore (012 EARS-13/14, 030 EARS-7, #4656) go
+                  through the lifecycle-impact preview. One outcome at a time:
+                  a publish attempt remounts the retire / restore control and a
+                  settled retire / restore remounts the publish panel, so no
+                  notice outlives the action that came after it. */}
               <TabsContent value="publish">
-                <PublishAction
-                  namespace="projects"
-                  id={detail.id}
-                  status={detail.status}
-                  version={detail.version}
-                  publishUrl={projectsUrl.publish}
-                  onPublished={() => void query.refetch()}
-                  onOpenBlocker={(item) => setTab(BLOCKER_TAB[item] ?? "main")}
-                />
+                <div className="flex flex-col gap-6">
+                  <PublishAction
+                    key={`publish-${publishEpoch}`}
+                    namespace="projects"
+                    id={detail.id}
+                    status={detail.status}
+                    version={detail.version}
+                    publishUrl={projectsUrl.publish}
+                    onPublished={() => void query.refetch()}
+                    onOpenBlocker={(item) =>
+                      setTab(BLOCKER_TAB[item] ?? "main")
+                    }
+                    onAttempt={() => setLifecycleEpoch((n) => n + 1)}
+                  />
+                  <ProjectLifecycleActions
+                    key={`lifecycle-${lifecycleEpoch}`}
+                    id={detail.id}
+                    status={detail.status}
+                    version={detail.version}
+                    onTransition={() => void query.refetch()}
+                    onOutcome={() => setPublishEpoch((n) => n + 1)}
+                  />
+                </div>
               </TabsContent>
             </Tabs>
           </>

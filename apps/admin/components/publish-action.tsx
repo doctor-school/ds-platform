@@ -20,10 +20,12 @@ import { publishBlockers, taxonomyErrorKey } from "@/lib/taxonomy-errors";
  * It is deliberately the DIRECTION publish half and nothing more
  * (`direction-lifecycle-actions.tsx`):
  *
- * - **Publish only, only from `draft`.** Retire and restore do not exist for
- *   these three kinds yet (#1295/#1296) — the API has no route to call — so
- *   rendering those buttons would be controls that lie. A record that is already
- *   published shows a state sentence and no action.
+ * - **Publish only, only from `draft`.** Retire and restore are not this
+ *   component's commands. A project's retire and restore go through `ProjectLifecycleActions`
+ *   (the §3.1 lifecycle-impact preview, #4656), mounted beside this one on the
+ *   project page; an expert and a partner have no retire / restore route yet
+ *   (#1295/#1296), so rendering those buttons here would be controls that lie.
+ *   A record that is already published shows a state sentence and no action.
  * - **A plain command, no impact dialog.** A publish withdraws nothing, so the
  *   §3.1 preview gate has an empty consequence set to display; the gate exists
  *   to make an operator SEE what disappears.
@@ -44,6 +46,7 @@ export function PublishAction({
   publishUrl,
   onPublished,
   onOpenBlocker,
+  onAttempt,
 }: {
   /** The message + error namespace: `projects` | `experts` | `organisations`. */
   namespace: "projects" | "experts" | "organisations";
@@ -60,6 +63,12 @@ export function PublishAction({
    * the tabs.
    */
   onOpenBlocker?: (item: string) => void;
+  /**
+   * Called as a publish is sent, before its outcome: a host with other
+   * lifecycle controls beside this one clears their notices, so the tab shows
+   * one action's outcome at a time (#4656).
+   */
+  onAttempt?: () => void;
 }) {
   const t = useTranslations();
   const { mutate: publish, mutation: publishing } = useCustomMutation();
@@ -127,6 +136,7 @@ export function PublishAction({
             onClick={() => {
               setErrorKey(null);
               setPublished(false);
+              onAttempt?.();
               publish(
                 {
                   url: publishUrl(id),

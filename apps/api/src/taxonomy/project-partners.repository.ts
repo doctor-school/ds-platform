@@ -68,6 +68,21 @@ export interface ProjectPartnerRow {
   partner: { id: string; slug: string; title: string };
 }
 
+/** One incident link plus both endpoints' lifecycle — the §3.1 preview input. */
+export interface ProjectPartnerIncidentRow {
+  relation: ProjectOrganisation;
+  project: {
+    id: string;
+    title: string;
+    status: "draft" | "published" | "retired";
+  };
+  partner: {
+    id: string;
+    title: string;
+    status: "draft" | "published" | "retired";
+  };
+}
+
 /** The field patch a write applies. `undefined` means unchanged. */
 export interface ProjectPartnerPatch {
   isPrimary?: boolean;
@@ -94,6 +109,73 @@ export class ProjectPartnersRepository {
   /** Run `fn` in one audit-attributed transaction (feature 010 attribution). */
   transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.db, fn);
+  }
+
+  /**
+   * The §3.1 retire/restore confirmation transaction, run SERIALIZABLE; a
+   * serialization abort is mapped to 412 `LIFECYCLE_IMPACT_STALE` by the
+   * caller. PostgreSQL detects a concurrent phantom only when BOTH transactions
+   * are SERIALIZABLE, and the link writers run at READ COMMITTED — so what keeps
+   * a new link out of the window is the project row lock taken first: the
+   * project↔organisation create / update, the project↔expert commands and the
+   * results replace all lock the project row `FOR UPDATE` first and queue
+   * behind it. Not covered: event↔project link creation reads the project
+   * unlocked, and organisation / event lifecycle writes take no project lock,
+   * so such a write overlapping the confirmation is not seen by it — tracked
+   * separately.
+   */
+  serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return withRequestAuditContext(this.db, fn, {
+      isolationLevel: "serializable",
+    });
+  }
+
+  /** {@link discoverIncident} against the pool — the preview's optimistic read. */
+  discoverIncidentAnywhere(
+    projectId: string,
+    partnerId: string,
+  ): Promise<ProjectPartnerIncidentRow[]> {
+    return this.discoverIncident(this.db, projectId, partnerId);
+  }
+
+  /**
+   * Every retained link either endpoint of the target is part of — retired
+   * ones included — with both endpoints' lifecycle (012-design §3.1). A link
+   * move changes no endpoint (§3), but which of these resolve publicly is what
+   * the operator is shown, so a change to any of them makes a preview stale.
+   */
+  async discoverIncident(
+    tx: Tx | Db,
+    projectId: string,
+    partnerId: string,
+  ): Promise<ProjectPartnerIncidentRow[]> {
+    return tx
+      .select({
+        relation: projectOrganisations,
+        project: {
+          id: projects.id,
+          title: projects.title,
+          status: projects.status,
+        },
+        partner: {
+          id: organisations.id,
+          title: organisations.title,
+          status: organisations.status,
+        },
+      })
+      .from(projectOrganisations)
+      .innerJoin(projects, eq(projects.id, projectOrganisations.projectId))
+      .innerJoin(
+        organisations,
+        eq(organisations.id, projectOrganisations.organisationId),
+      )
+      .where(
+        or(
+          eq(projectOrganisations.projectId, projectId),
+          eq(projectOrganisations.organisationId, partnerId),
+        ),
+      )
+      .orderBy(asc(projectOrganisations.id));
   }
 
   /** Step 1 of the lock order: the parent project(s), ascending stable id. */

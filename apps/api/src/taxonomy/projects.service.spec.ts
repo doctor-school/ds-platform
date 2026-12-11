@@ -1,6 +1,7 @@
 import type { Project } from "@ds/db";
 import { describe, expect, it, vi } from "vitest";
 import type { ObjectStorage } from "../storage/index.js";
+import type { LifecycleImpactService } from "./lifecycle-impact.service.js";
 import type {
   IdempotencyLease,
   IdempotencyService,
@@ -91,6 +92,8 @@ function serviceWith(
     {} as unknown as MediaCleanupService,
     {} as unknown as ObjectStorage,
     relations,
+    // Publish never previews: the §3.1 envelope belongs to retire/restore.
+    {} as unknown as LifecycleImpactService,
   );
   return { service, repo, relations, transitionVersioned };
 }

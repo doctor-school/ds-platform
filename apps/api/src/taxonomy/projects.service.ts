@@ -3,10 +3,15 @@ import type { Project } from "@ds/db";
 import {
   type AdminTaxonomyListQuery,
   type CreateProjectRequest,
+  expertDisplayName,
+  isPublicCancelled,
+  type LifecycleImpact,
+  type LifecycleImpactRow,
   type ProjectAdminDetail,
   type ProjectAdminList,
   type ProjectStage,
   STAGE_NOTE_REQUIRED_MESSAGE,
+  type TaxonomyLifecycleTransition,
   taxonomyETag,
   type UpdateProjectRequest,
 } from "@ds/schemas";
@@ -29,8 +34,21 @@ import {
   type ExpertLifecycle,
   ProjectExpertsRepository,
 } from "./project-experts.repository.js";
-import { ProjectsRepository } from "./projects.repository.js";
-import { markReplayable, TaxonomyError } from "./taxonomy.errors.js";
+import { PUBLIC_EVENT_STATES } from "./event-projects.repository.js";
+import {
+  type LifecycleImpactBinding,
+  LifecycleImpactService,
+  type LifecycleImpactTuple,
+} from "./lifecycle-impact.service.js";
+import {
+  type ProjectIncident,
+  ProjectsRepository,
+} from "./projects.repository.js";
+import {
+  markReplayable,
+  TaxonomyError,
+  withSerializationAbortMapping,
+} from "./taxonomy.errors.js";
 import { allocateTaxonomySlug, taxonomySlugBase } from "./taxonomy-slug.js";
 
 // 012 EARS-1 (#1283) — the project authoring commands. This is the layer where
@@ -67,6 +85,18 @@ export interface PublishProjectInput {
   lease: IdempotencyLease;
 }
 
+/** `POST /v1/admin/projects/:id/{retire|restore}` — impact-gated (§3.1). */
+export interface ProjectTransitionInput {
+  id: string;
+  transition: TaxonomyLifecycleTransition;
+  expectedVersion: number;
+  impactToken: string;
+  lease: IdempotencyLease;
+}
+
+/** The §3.1 target kind this vertical previews and binds envelopes against. */
+const TARGET_KIND = "project" as const;
+
 /** A command result plus the ETag the client must echo on its next write. */
 export interface ProjectCommandResult {
   detail: ProjectAdminDetail;
@@ -95,7 +125,45 @@ export class ProjectsService {
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(ProjectExpertsRepository)
     private readonly relations: ProjectExpertsRepository,
+    @Inject(LifecycleImpactService)
+    private readonly impact: LifecycleImpactService,
   ) {}
+
+  /**
+   * `POST /v1/admin/projects/:id/{retire|restore}` — the §3.1 gated pair
+   * (012 EARS-13/14; 030 EARS-7 «Снять с публикации» / «Вернуть»).
+   */
+  transition(input: ProjectTransitionInput): Promise<ProjectCommandResult> {
+    return this.fenced(input.lease, () => this.transitionCommand(input));
+  }
+
+  /**
+   * `GET /v1/admin/projects/:id/lifecycle-impact?transition=` (§3.1) — what
+   * the transition would change, plus the signed envelope authorizing exactly
+   * THIS transition against exactly this discovered set.
+   */
+  async lifecycleImpact(
+    id: string,
+    transition: TaxonomyLifecycleTransition,
+  ): Promise<LifecycleImpact> {
+    const target = await this.repo.findById(id);
+    if (!target) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    assertProjectTransitionApplies(target.status, transition);
+
+    const incident = await this.repo.discoverIncidentAnywhere(id);
+    return {
+      transition,
+      version: target.version,
+      affected: affectedRows(target, transition, incident),
+      impactToken: this.impact.issue({
+        transition,
+        targetKind: TARGET_KIND,
+        targetId: target.id,
+        targetVersion: target.version,
+        fingerprint: this.impact.fingerprint(fingerprintTuples(incident)),
+      }),
+    };
+  }
 
   /** `POST /v1/admin/projects` — create one draft project. */
   create(input: CreateProjectInput): Promise<ProjectCommandResult> {
@@ -419,6 +487,82 @@ export class ProjectsService {
     };
   }
 
+  /**
+   * 012 EARS-13/14 — retire or restore the SAME project row behind the §3.1
+   * envelope. §3.2: retiring the project itself is allowed and leaves every
+   * join untouched, so no expert is locked — the transition changes no expert
+   * state and no curator seat; a later publish revalidates the curator.
+   */
+  private async transitionCommand(
+    input: ProjectTransitionInput,
+  ): Promise<ProjectCommandResult> {
+    // Optimistic pre-flight OUTSIDE the transaction: a doomed request never
+    // opens a SERIALIZABLE one. The authoritative checks all repeat inside.
+    const preflight = await this.repo.findById(input.id);
+    if (!preflight) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+
+    // LD-1: a SERIALIZABLE abort is a stale confirmation, not a server fault —
+    // mapped to the same 412 as every other stale mode, never auto-retried.
+    const row = await withSerializationAbortMapping(() =>
+      this.repo.serializableTransaction(async (tx) => {
+        const locked = await this.repo.lockById(tx, input.id);
+        if (!locked) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+        if (locked.version !== input.expectedVersion) {
+          throw new TaxonomyError(
+            "PRECONDITION_FAILED",
+            "the project changed since it was read; reload and retry",
+          );
+        }
+        assertProjectTransitionApplies(locked.status, input.transition);
+
+        // Recompute the fingerprint under the lock and verify the envelope
+        // against it BEFORE any write: a link created, retired or restored
+        // since the preview, an opposite endpoint whose eligibility moved, or a
+        // result added or removed makes the confirmation stale with zero
+        // domain and zero audit mutation.
+        const incident = await this.repo.discoverIncident(tx, input.id);
+        const expected: LifecycleImpactBinding = {
+          transition: input.transition,
+          targetKind: TARGET_KIND,
+          targetId: locked.id,
+          targetVersion: locked.version,
+          fingerprint: this.impact.fingerprint(fingerprintTuples(incident)),
+        };
+        this.impact.verify(input.impactToken, expected);
+
+        const moved = await this.repo.transitionVersioned(
+          tx,
+          input.id,
+          input.expectedVersion,
+          input.transition === "retire"
+            ? { status: "retired", deletedAt: new Date() }
+            : // §102: an ordinary restore returns an entity to `draft` — never
+              // straight back to `published`; `first_published_at` is kept.
+              { status: "draft", deletedAt: null },
+        );
+        if (!moved) {
+          throw new TaxonomyError(
+            "PRECONDITION_FAILED",
+            "the project changed since it was read; reload and retry",
+          );
+        }
+        const results = incident.results.length;
+        const detail = await this.toDetail(moved, results);
+        await this.idempotency.complete(tx, input.lease, {
+          status: 200,
+          body: detail,
+          etag: taxonomyETag(moved.version),
+        });
+        return { row: moved, results };
+      }),
+    );
+
+    return {
+      detail: await this.toDetail(row.row, row.results),
+      etag: taxonomyETag(row.row.version),
+    };
+  }
+
   /** `GET /v1/admin/projects/:id` — detail by stable id, retired rows included. */
   async detail(id: string): Promise<ProjectCommandResult> {
     const row = await this.repo.findById(id);
@@ -529,6 +673,137 @@ export class ProjectsService {
       updatedAt: row.updatedAt.toISOString(),
     };
   }
+}
+
+/**
+ * An entity has THREE states, so which transition applies depends on where the
+ * row is: `draft | published → retire`, `retired → restore` (§102). Asking for
+ * the one that does not apply means the operator is looking at a stale screen,
+ * and 409 `INVALID_TRANSITION` says so.
+ */
+function assertProjectTransitionApplies(
+  status: "draft" | "published" | "retired",
+  transition: TaxonomyLifecycleTransition,
+): void {
+  const applies =
+    transition === "retire" ? status !== "retired" : status === "retired";
+  if (applies) return;
+  throw new TaxonomyError(
+    "INVALID_TRANSITION",
+    transition === "retire"
+      ? "this project is already retired"
+      : "this project is not retired, so there is nothing to restore",
+  );
+}
+
+/**
+ * What the operator is SHOWN (§3.1): only currently-public projections the
+ * transition withdraws. Retiring a PUBLISHED project withdraws the project
+ * itself and every active link whose opposite endpoint is public; retiring a
+ * draft withdraws nothing anyone can see; a restore returns the project to
+ * `draft`, so it truthfully adds nothing either. Hidden and retired relations
+ * are never listed — they are covered by the fingerprint below instead.
+ */
+function affectedRows(
+  project: Project,
+  transition: TaxonomyLifecycleTransition,
+  incident: ProjectIncident,
+): LifecycleImpactRow[] {
+  if (transition !== "retire" || project.status !== "published") return [];
+  const rows: LifecycleImpactRow[] = [
+    {
+      kind: "project",
+      id: project.id,
+      title: project.title,
+      slug: project.slug,
+      status: "published",
+    },
+  ];
+  for (const link of incident.events) {
+    if (link.status !== "active" || !isPublicEvent(link.event)) continue;
+    rows.push({
+      kind: "event↔project",
+      id: link.relationId,
+      title: `«${link.event.title} — ${project.title}»`,
+      slug: null,
+      status: "active",
+    });
+  }
+  for (const link of incident.experts) {
+    if (link.status !== "active" || link.expert.status !== "published") {
+      continue;
+    }
+    rows.push({
+      kind: "project↔expert",
+      id: link.relationId,
+      title: `«${project.title} — ${expertDisplayName(link.expert) ?? ""}»`,
+      slug: null,
+      status: "active",
+    });
+  }
+  for (const link of incident.partners) {
+    if (link.status !== "active" || link.partner.status !== "published") {
+      continue;
+    }
+    rows.push({
+      kind: "project↔partner",
+      id: link.relationId,
+      title: `«${project.title} — ${link.partner.title}»`,
+      slug: null,
+      status: "active",
+    });
+  }
+  return rows;
+}
+
+/** The public-event test the event↔project traversal applies (§5.2). */
+function isPublicEvent(
+  event: ProjectIncident["events"][number]["event"],
+): boolean {
+  return (
+    event.recordStatus === "active" &&
+    ((PUBLIC_EVENT_STATES as readonly string[]).includes(event.state) ||
+      isPublicCancelled(event))
+  );
+}
+
+/**
+ * The canonical fingerprint input (§3.1): EVERY retained relation of the
+ * project — retired ones included — with its opposite endpoint's eligibility
+ * inputs, plus the project's results (≥1 result is part of the public
+ * condition, 030 EARS-17).
+ */
+function fingerprintTuples(incident: ProjectIncident): LifecycleImpactTuple[] {
+  return [
+    ...incident.events.map((link) => ({
+      kind: "event_projects",
+      id: link.relationId,
+      version: link.version,
+      state: link.status,
+      eligibility: `${link.event.id}:${link.event.recordStatus}:${link.event.state}:${link.event.cancelledFrom ?? ""}`,
+    })),
+    ...incident.experts.map((link) => ({
+      kind: "project_experts",
+      id: link.relationId,
+      version: link.version,
+      state: `${link.status}:${link.role}`,
+      eligibility: `${link.expert.id}:${link.expert.status}`,
+    })),
+    ...incident.partners.map((link) => ({
+      kind: "project_partners",
+      id: link.relationId,
+      version: link.version,
+      state: `${link.status}:${link.isPrimary ? "primary" : "secondary"}`,
+      eligibility: `${link.partner.id}:${link.partner.status}`,
+    })),
+    ...incident.results.map((result) => ({
+      kind: "project_results",
+      id: result.id,
+      version: null,
+      state: "present",
+      eligibility: String(result.position),
+    })),
+  ];
 }
 
 /**

@@ -216,7 +216,16 @@ export function taxonomyErrorKey(
   // `RELATIONSHIP_CONFLICT` has exactly one meaning: a narrowing of the allowed
   // formats was refused because events of the kind still carry a removed one.
   // The sentence says so; the page lists the named events under it.
-  if (ns === "eventProjects" || ns === "directions" || ns === "eventKinds") {
+  //
+  // `projects` (012 EARS-13/14 + 030 EARS-7, #4656) is gated like `directions`:
+  // retiring a project withdraws its event, expert and organisation links from
+  // the public surface, so the operator confirms the set the preview listed.
+  if (
+    ns === "eventProjects" ||
+    ns === "directions" ||
+    ns === "eventKinds" ||
+    ns === "projects"
+  ) {
     switch (code) {
       case "RELATIONSHIP_CONFLICT":
         if (ns === "eventProjects") return "eventProjects.errors.duplicatePair";
@@ -289,6 +298,12 @@ export function taxonomyErrorKey(
         return "projectPartners.errors.duplicatePair";
       case "INVALID_TRANSITION":
         return "projectPartners.errors.invalidTransition";
+      // The link's retire/restore is §3.1 impact-gated (030 EARS-4, #4656): a
+      // stale preview makes the dialog re-read it, never retry the confirm.
+      case "LIFECYCLE_IMPACT_STALE":
+        return "projectPartners.errors.impactStale";
+      case "LIFECYCLE_IMPACT_REQUIRED":
+        return "projectPartners.errors.impactRequired";
       case "RESOURCE_NOT_FOUND":
         return "projectPartners.errors.notFound";
       case "VALIDATION_FAILED":

@@ -18692,6 +18692,27 @@
         "tags": ["ProjectPartnersAdmin"]
       }
     },
+    "/v1/admin/project-partners/{id}/lifecycle-impact": {
+      "get": {
+        "operationId": "ProjectPartnersAdminController_lifecycleImpact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ProjectPartnersAdmin"]
+      }
+    },
     "/v1/admin/project-partners/{id}/restore": {
       "post": {
         "operationId": "ProjectPartnersAdminController_restore",
@@ -18796,6 +18817,27 @@
         "tags": ["ProjectsAdmin"]
       }
     },
+    "/v1/admin/projects/{id}/lifecycle-impact": {
+      "get": {
+        "operationId": "ProjectsAdminController_lifecycleImpact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ProjectsAdmin"]
+      }
+    },
     "/v1/admin/projects/{id}/publish": {
       "post": {
         "operationId": "ProjectsAdminController_publish",
@@ -18838,6 +18880,27 @@
         "tags": ["ProjectCuratorAdmin"]
       }
     },
+    "/v1/admin/projects/{id}/restore": {
+      "post": {
+        "operationId": "ProjectsAdminController_restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ProjectsAdmin"]
+      }
+    },
     "/v1/admin/projects/{id}/results": {
       "get": {
         "operationId": "ProjectsAdminController_results",
@@ -18860,6 +18923,27 @@
       },
       "put": {
         "operationId": "ProjectsAdminController_replaceResults",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ProjectsAdmin"]
+      }
+    },
+    "/v1/admin/projects/{id}/retire": {
+      "post": {
+        "operationId": "ProjectsAdminController_retire",
         "parameters": [
           {
             "in": "path",

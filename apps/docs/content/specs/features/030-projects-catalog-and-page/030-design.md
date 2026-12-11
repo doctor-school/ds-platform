@@ -19,7 +19,7 @@ There is **no running counterpart** of the catalog or the project page: PRD [015
 | `project_experts` (role `curator` / `member`; the published-project curator invariant of 012 EARS-5)                                                                                                                                                                   | unchanged; the curator's display name and the expert count are read for the hero (EARS-13)                                                                          |
 | `project_partners` (`is_primary`, ≤ 1 active primary) — renamed `project_organisations` by 032 slice 1 (#3492)                                                                                                                                                         | gains `role_id` and `note`; `is_primary` is the «Инвестор проекта» mark (EARS-4)                                                                                    |
 | `event_projects` (project ↔ event output)                                                                                                                                                                                                                              | unchanged; the scale line and the since-year read it (EARS-9, EARS-13)                                                                                              |
-| `apps/api/src/taxonomy/projects.admin.controller.ts` — list, create, detail, patch, publish; **no retire / restore** (they are 012 EARS-13 / EARS-14, #1295 / #1296, open)                                                                                             | form fields change; new results, order, output-kind endpoints; retire / restore come from #1295 / #1296 (see Dependencies)                                          |
+| `apps/api/src/taxonomy/projects.admin.controller.ts` — list, create, detail, patch, publish, and retire / restore through the 012 lifecycle-impact preview (012 EARS-13 / EARS-14, #4656)                                                                              | form fields change; new results, order, output-kind endpoints; retire / restore follow the 012 protocol (see Dependencies)                                          |
 | Public reads `GET /v1/public/projects/{key}/events·experts·partners` and the reverse traversals embedding `PublicProjectSummary { kind, … }` — **no storefront consumer** (no import in `apps/portal`, `apps/doctor` or `packages/*` outside `schemas` / `api-client`) | `PublicProjectSummary` drops `kind`, gains `stage`; new `GET /v1/public/projects`, `/scale`, `/{key}`, `/{key}/results` (EARS-8, 9, 13)                             |
 | `apps/admin/app/projects/` (list, `create`, `[id]` with tabs incl. `ProjectPartnersPanel`, `PublishAction`); `apps/admin/components/project-form.tsx` with the kind select                                                                                             | kind select removed; stage + stage note; «Результаты» tab; panel reshaped to «Организации»; new «Порядок показа» and «Виды результатов» (EARS-1…5)                  |
 | `apps/portal/app/academy-home-view.tsx` `ProjectsSection` renders the first three items of the full catalog read `GET /v1/public/projects`, shared with the 029 hero's count                                                                                           | the section renders the first three items of the home selection `?onHome=true` with the shared card, «Все проекты →» → `/projects` (EARS-12, EARS-22)               |
@@ -142,23 +142,23 @@ sequenceDiagram
 
 Headers (`Idempotency-Key`, `If-Match`, `Lifecycle-Impact-Token`), problem codes and the multipart media contract of today's `admin/projects` controller are kept.
 
-| Method + path                                                   | Purpose                                          | EARS    |
-| --------------------------------------------------------------- | ------------------------------------------------ | ------- |
-| `POST /v1/admin/projects` · `PATCH /v1/admin/projects/{id}`     | fields, stage, stage note (no kind)              | EARS-1  |
-| `POST`/`PATCH /v1/admin/projects` `soughtExpert` (nullable)     | set / clear «Кого ищет проект»                   | EARS-21 |
-| `POST` / `PATCH /v1/admin/projects…` `showOnHome` (boolean)     | set / clear «Показывать на главной»              | EARS-22 |
-| `GET` / `PUT /v1/admin/projects/{id}/results`                   | read / replace the ordered result set            | EARS-2  |
-| `GET` / `POST /v1/admin/project-output-kinds` · `PATCH …/{id}`  | kind list (with result counts), create, rename   | EARS-3  |
-| `POST /v1/admin/project-output-kinds/{id}/retire` / `…/restore` | retire (refused while held) / restore            | EARS-3  |
-| `POST` / `PATCH /v1/admin/project-partners…` (paths kept)       | link with `roleId`, `note`, `isPrimary`          | EARS-4  |
-| `GET` / `PUT /v1/admin/projects/order`                          | ordered ids + order ETag / save the order        | EARS-5  |
-| `POST /v1/admin/projects/{id}/publish`                          | publish with the 030 requirement set             | EARS-6  |
-| `…/{id}/lifecycle-impact` + `…/{id}/retire` / `…/restore`       | 012 EARS-13 / EARS-14 for projects (#1295/#1296) | EARS-7  |
-| `GET /v1/public/projects`                                       | ordered catalog items                            | EARS-8  |
-| `GET /v1/public/projects?onHome=true`                           | the home selection: marked public projects       | EARS-22 |
-| `GET /v1/public/projects/scale`                                 | scale line                                       | EARS-9  |
-| `GET /v1/public/projects/{idOrSlug}` · `…/{idOrSlug}/results`   | project page and its results block               | EARS-13 |
-| `GET /v1/public/projects/{idOrSlug}` `soughtExpert`             | «Кого ищет проект» or `null`                     | EARS-21 |
+| Method + path                                                   | Purpose                                        | EARS    |
+| --------------------------------------------------------------- | ---------------------------------------------- | ------- |
+| `POST /v1/admin/projects` · `PATCH /v1/admin/projects/{id}`     | fields, stage, stage note (no kind)            | EARS-1  |
+| `POST`/`PATCH /v1/admin/projects` `soughtExpert` (nullable)     | set / clear «Кого ищет проект»                 | EARS-21 |
+| `POST` / `PATCH /v1/admin/projects…` `showOnHome` (boolean)     | set / clear «Показывать на главной»            | EARS-22 |
+| `GET` / `PUT /v1/admin/projects/{id}/results`                   | read / replace the ordered result set          | EARS-2  |
+| `GET` / `POST /v1/admin/project-output-kinds` · `PATCH …/{id}`  | kind list (with result counts), create, rename | EARS-3  |
+| `POST /v1/admin/project-output-kinds/{id}/retire` / `…/restore` | retire (refused while held) / restore          | EARS-3  |
+| `POST` / `PATCH /v1/admin/project-partners…` (paths kept)       | link with `roleId`, `note`, `isPrimary`        | EARS-4  |
+| `GET` / `PUT /v1/admin/projects/order`                          | ordered ids + order ETag / save the order      | EARS-5  |
+| `POST /v1/admin/projects/{id}/publish`                          | publish with the 030 requirement set           | EARS-6  |
+| `…/{id}/lifecycle-impact` + `…/{id}/retire` / `…/restore`       | 012 EARS-13 / EARS-14 for projects (#4656)     | EARS-7  |
+| `GET /v1/public/projects`                                       | ordered catalog items                          | EARS-8  |
+| `GET /v1/public/projects?onHome=true`                           | the home selection: marked public projects     | EARS-22 |
+| `GET /v1/public/projects/scale`                                 | scale line                                     | EARS-9  |
+| `GET /v1/public/projects/{idOrSlug}` · `…/{idOrSlug}/results`   | project page and its results block             | EARS-13 |
+| `GET /v1/public/projects/{idOrSlug}` `soughtExpert`             | «Кого ищет проект» or `null`                   | EARS-21 |
 
 `/scale` and `/order` are literal segments registered before `/:idOrSlug` (a slug can never equal them: `scale` and `order` are added to the reserved-slug list of the slugifier). Every admin route: `roles: [platform_admin]`, the MFA admin session, CSRF, `revalidate: "live"` on writes (EARS-18). The `endpoint-authz` and `route-mount` guards see the new routes as rows of their matrices.
 
@@ -212,7 +212,7 @@ stateDiagram-v2
 ## Dependencies
 
 - **032 slice 1 «Registry and roles» (#3492)** — `blocked_by`: `project_organisations`, `organisation_roles` and the investor seed role must exist (EARS-4, EARS-17). **032 «Public projections» (#3494)** — `blocked_by` for EARS-8 / 9 / 13 / 15 (display predicate and the count).
-- **012 EARS-13 / EARS-14 for projects (#1295 / #1296)** — `blocked_by` of the «Organisations, order, lifecycle» package (EARS-4, 5, 7): project retire and restore do not exist today (`apps/admin/app/projects/[id]/page.tsx` publishes only). Both Issues are open and tracked; EARS-7 of 030 states the catalog consequences, the transitions themselves (#1295 retirement through the signed impact preview, #1296 restore) are those Issues' deliverable (Lead decisions 13, 15).
+- **012 EARS-13 / EARS-14 for projects (#4656)** — `blocked_by` of the «Organisations, order, lifecycle» package (EARS-4, 5, 7): a project is retired and restored through the 012 signed lifecycle-impact preview (`GET /v1/admin/projects/{id}/lifecycle-impact`, `POST …/retire` / `…/restore`; the admin project page offers «Снять с публикации» / «Вернуть»), and the project↔organisation link's retire / restore require the same preview. EARS-7 of 030 states the catalog consequences; the transitions themselves are 012's protocol, delivered for projects by #4656 (Lead decisions 13, 15).
 - **033 slice 1 page (#4031) and 034 slice 1 page (#4238)** — the «Подать заявку» page `/apply` and the «Инвесторам» page `/investors`. The catalog plate and «Войти в проект» lead to both, the free investor place to 034; the «Catalog and home block» package (EARS-10, 11, 12, 19; #3506) and the «Project page» package (EARS-14, 15, 16, 20, 21; #3507) are each `blocked_by` #4031 and #4238 until those pages exist, so no link ships to a missing page (PRD «no link leads to a missing page»; Lead decision 16).
 - **029** consumes the shared card and the home selection read (`?onHome=true`) for its relaunched home; 030 already replaces the fixture section (EARS-12), so 029 moves the block, never re-implements it.
 
@@ -223,7 +223,7 @@ flowchart LR
   R[032 #3492 / #3494] --> A
   A[Project container<br/>EARS-1,2,3,6,17,18] --> B[Organisations, order, lifecycle<br/>EARS-4,5,7]
   A --> C[Public reads<br/>EARS-8,9,13]
-  L[012 #1295 / #1296] --> B
+  L[012 EARS-13/14 for projects #4656] --> B
   C --> D[Catalog and home block<br/>EARS-10,11,12,19]
   C --> E[Project page<br/>EARS-14,15,16,20,21]
   P[033 #4031 / 034 #4238 pages] --> D
@@ -253,9 +253,9 @@ The PRD's _agent-proposed — UNCONFIRMED_ items, specified as the PRD writes th
 10. **Scale-line partners** = 032 EARS-12 count of all published organisations, the counting rule the PRD defers to (EARS-9).
 11. **«Проекты» joins the Academy navigation** in slice 1 (canvas nav set А); «Эксперты» waits for 031 (EARS-10).
 12. **The home's existing projects section is wired in slice 1** to the real read and the shared card, rather than waiting for 029, so the fixture never coexists with a real catalog (EARS-12).
-13. **Project retire / restore stay owned by 012 #1295 / #1296**; 030's lifecycle package is `blocked_by` them instead of re-implementing the 012 transition protocol.
+13. **Project retire / restore are owned by 012** (EARS-13 / EARS-14, delivered for projects by #4656); 030's lifecycle package is `blocked_by` that delivery instead of re-implementing the 012 transition protocol.
 14. **Sought expert** (canvas `academy-project.dc.html` «Войти в проект», Stage A approved): an optional plain-text project field «Кого ищет проект» (1–120 characters, empty ⇒ none), edited on the admin project form and projected by the project read; set, the expert card reads «Проект ищет <text>.» with the stored text verbatim; empty, the card shows no such sentence and keeps its heading and action (EARS-21). A free text, not a reference to the doctor-storefront specialty book: the Academy's experts need not have a doctor-storefront specialty.
-15. **Retire / restore prerequisites are real**: #1295 (012 EARS-13) and #1296 (012 EARS-14) are open, tracked Issues and stay the `blocked_by` of the «Organisations, order, lifecycle» package (Dependencies).
+15. **Retire / restore prerequisites are real**: project retire and restore (012 EARS-13 / EARS-14, #4656) are the `blocked_by` of the «Organisations, order, lifecycle» package (Dependencies).
 16. **Application pages first**: the «Catalog and home block» and «Project page» packages are `blocked_by` #4031 (033 slice 1 page) and #4238 (034 slice 1 page) until those pages exist; no link is shipped to a missing page (Dependencies).
 17. **Catalog header copy is not pinned by EARS**: the canvas header «Всё для врачей бесплатно» conflicts with ADR-0016 §4 and with the platform rule that the wording «бесплатно» is not used; the header wording is a Stage-A copy item of the catalog-UI Issue (EARS-10 pins only the scale line).
 18. **Results are their own read**: `GET /v1/public/projects/{idOrSlug}/results` is separate from the project read, so the «Результаты» block loads, fails and retries alone while the rest of the page works (EARS-13, EARS-14).

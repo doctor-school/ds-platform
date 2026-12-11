@@ -17,6 +17,9 @@ import {
   CreateProjectPartnerRequestSchema,
   IDEMPOTENCY_KEY_HEADER,
   IF_MATCH_HEADER,
+  LIFECYCLE_IMPACT_TOKEN_HEADER,
+  type LifecycleImpact,
+  LifecycleImpactQuerySchema,
   parseIfMatchVersion,
   type ProjectPartnerAdminList,
   ProjectPartnerAdminListQuerySchema,
@@ -27,6 +30,7 @@ import {
   type IdempotencyOutcome,
   IdempotencyService,
 } from "./idempotency.service.js";
+import { LifecycleImpactService } from "./lifecycle-impact.service.js";
 import { ProjectPartnersService } from "./project-partners.service.js";
 import { TaxonomyError } from "./taxonomy.errors.js";
 import { TaxonomyProblemFilter } from "./taxonomy.problem-filter.js";
@@ -54,6 +58,8 @@ export class ProjectPartnersAdminController {
     private readonly links: ProjectPartnersService,
     @Inject(IdempotencyService)
     private readonly idempotency: IdempotencyService,
+    @Inject(LifecycleImpactService)
+    private readonly impact: LifecycleImpactService,
   ) {}
 
   /**
@@ -241,7 +247,41 @@ export class ProjectPartnersAdminController {
     return detail;
   }
 
-  /** EARS-10 — `POST /v1/admin/project-partners/:id/retire`. */
+  /**
+   * EARS-13/14 / §3.1 (030 EARS-4) — the lifecycle-impact PREVIEW of a link
+   * move plus the signed `impactToken` that authorizes confirming exactly it.
+   * A read: no idempotency record.
+   */
+  @Get(":id/lifecycle-impact")
+  @Authz({
+    access: "authenticated",
+    roles: ["platform_admin"],
+    check: "fast-path",
+    audit: "none",
+    tests: ["EARS-10", "EARS-13", "EARS-14"],
+  })
+  lifecycleImpact(
+    @Param("id") id: string,
+    @Query() rawQuery: Record<string, string>,
+  ): Promise<LifecycleImpact> {
+    if (!CANONICAL_UUID_REGEX.test(id)) {
+      throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    }
+    const parsed = LifecycleImpactQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      throw new TaxonomyError(
+        "VALIDATION_FAILED",
+        "invalid lifecycle-impact query",
+        parsed.error.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
+      );
+    }
+    return this.links.lifecycleImpact(id, parsed.data.transition);
+  }
+
+  /** EARS-10/13 — `POST /v1/admin/project-partners/:id/retire`, impact-gated. */
   @Post(":id/retire")
   @HttpCode(200)
   @Authz({
@@ -250,7 +290,7 @@ export class ProjectPartnersAdminController {
     check: "fast-path",
     revalidate: "live",
     audit: "low-stakes",
-    tests: ["EARS-10", "EARS-14", "EARS-16", "EARS-17"],
+    tests: ["EARS-10", "EARS-13", "EARS-14", "EARS-16", "EARS-17"],
   })
   retire(
     @Param("id") id: string,
@@ -261,9 +301,9 @@ export class ProjectPartnersAdminController {
   }
 
   /**
-   * EARS-10 — `POST /v1/admin/project-partners/:id/restore`. Restoring a row
-   * that still carries the flag while another active row took it is 409, not a
-   * constraint fault.
+   * EARS-10/14 — `POST /v1/admin/project-partners/:id/restore`, impact-gated.
+   * Restoring a row that still carries the flag while another active row took
+   * it is 409, not a constraint fault.
    */
   @Post(":id/restore")
   @HttpCode(200)
@@ -284,10 +324,12 @@ export class ProjectPartnersAdminController {
   }
 
   /**
-   * Both transitions share one body because they share the whole contract: no
-   * request body at all, the target `If-Match`, a canonical `Idempotency-Key`,
-   * and a fingerprint over `{method, path, ifMatch}` — there is no payload to
-   * bind, so the asserted version IS the request's identity.
+   * Both transitions share one body because they share the whole §3.1
+   * contract, in this failure order: idempotency key shape → If-Match presence
+   * → If-Match usability → impact-token presence (428
+   * `LIFECYCLE_IMPACT_REQUIRED`) → the SERIALIZABLE command. No request body;
+   * the token joins the idempotency fingerprint, because two confirmations
+   * quoting one key but different previews are different requests.
    */
   private async transition(
     id: string,
@@ -301,6 +343,9 @@ export class ProjectPartnersAdminController {
     const key = this.idempotency.requireKey(req.headers[IDEMPOTENCY_KEY_HEADER]);
     const rawIfMatch = requireIfMatch(req);
     const expectedVersion = requireVersion(rawIfMatch);
+    const impactToken = this.impact.requireToken(
+      req.headers[LIFECYCLE_IMPACT_TOKEN_HEADER],
+    );
 
     const route = `/v1/admin/project-partners/:id/${transition}`;
     const path = `/v1/admin/project-partners/${id}/${transition}`;
@@ -313,14 +358,16 @@ export class ProjectPartnersAdminController {
       fingerprint: this.idempotency.fingerprint({
         method: "POST",
         path,
+        payload: { impactToken },
         ifMatch: rawIfMatch,
       }),
     });
     if (replayed(outcome, reply)) return outcome.replay.body;
 
+    const input = { id, expectedVersion, impactToken, lease: outcome.lease };
     const { detail, etag } = await (transition === "retire"
-      ? this.links.retire({ id, expectedVersion, lease: outcome.lease })
-      : this.links.restore({ id, expectedVersion, lease: outcome.lease }));
+      ? this.links.retire(input)
+      : this.links.restore(input));
     void reply.header("etag", etag);
     return detail;
   }

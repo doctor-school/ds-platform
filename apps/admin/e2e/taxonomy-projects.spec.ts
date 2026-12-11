@@ -6,7 +6,12 @@ import { expect, test } from "@playwright/test";
 import { academyPublicLinkPrefix } from "./support/academy-origin";
 import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
 import { evidenceShot } from "./support/evidence-shot";
-import { newLedger, removeSeed, seedProject } from "./support/project-page";
+import {
+  newLedger,
+  removeSeed,
+  seatCurator,
+  seedProject,
+} from "./support/project-page";
 
 /**
  * 012 EARS-1 (#1283), browser half — the REAL Refine → NestJS → Postgres path.
@@ -333,9 +338,9 @@ test.describe("012 EARS-13/14 — project retire / restore in the live admin", (
     // ── A never-published draft: withdrawing it changes no public page ─────
     await page.getByTestId("project-retire").click();
     await expect(dialog).toContainText("Проект ещё не опубликован.");
-    await expect(
-      page.getByTestId("project-retire-affected-empty"),
-    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("project-retire-affected-empty")).toBeVisible(
+      { timeout: 20_000 },
+    );
     await expect(dialog).not.toContainText("исчезнет с публичных страниц");
     await evidenceShot(page, "draft-retire-preview", { fullPage: false });
     await page.getByTestId("project-retire-submit").click();
@@ -346,5 +351,53 @@ test.describe("012 EARS-13/14 — project retire / restore in the live admin", (
     await expect(page.getByTestId("project-status")).toHaveText(
       "Снят с публикации",
     );
+
+    // ── One lifecycle notice at a time: whichever control on the tab acts
+    // next, its outcome replaces the previous action's notice ──────────────
+    const restoreNotice = "Проект возвращён в работу как черновик.";
+    await page.getByTestId("project-restore").click();
+    await expect(
+      page.getByTestId("project-restore-affected-empty"),
+    ).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId("project-restore-submit").click();
+    await expect(restoreDialog).toHaveCount(0);
+    await expect(page.getByTestId("transition-notice")).toContainText(
+      restoreNotice,
+    );
+    await expect(page.getByTestId("project-status")).toHaveText("Черновик");
+
+    // A refused publish: its refusal is the one message on the tab.
+    await page.getByTestId("projects-publish").click();
+    await expect(page.getByTestId("publish-blocker-curator")).toBeVisible();
+    await expect(
+      page.getByTestId("transition-notice"),
+      "the restore notice must not sit beside the publish refusal",
+    ).toHaveCount(0);
+
+    // A curator seated, the publish goes through: «опубликован» alone.
+    await seatCurator(ledger, project.id);
+    await page.getByTestId("projects-publish").click();
+    await expect(page.getByTestId("publish-notice")).toContainText(
+      "Проект опубликован.",
+    );
+    await expect(page.getByTestId("project-status")).toHaveText("Опубликован");
+    await expect(page.getByTestId("publish-error")).toHaveCount(0);
+    await expect(
+      page.getByTestId("transition-notice"),
+      "the restore notice must not outlive the publish that followed it",
+    ).toHaveCount(0);
+
+    // And back: a retire after the publish leaves only its own notice.
+    await page.getByTestId("project-retire").click();
+    await expect(rows.first()).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId("project-retire-submit").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("transition-notice")).toContainText(
+      "Проект снят с публикации.",
+    );
+    await expect(
+      page.getByTestId("publish-notice"),
+      "the publish notice must not outlive the retire that followed it",
+    ).toHaveCount(0);
   });
 });

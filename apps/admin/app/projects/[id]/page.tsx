@@ -64,6 +64,10 @@ export default function ProjectDetailPage() {
   const [saved, setSaved] = useState(false);
   // Controlled, so a refused publish can open the tab of each missing item.
   const [tab, setTab] = useState("main");
+  // The «Публикация» tab shows ONE lifecycle outcome at a time (#4656): when
+  // one control acts, the other remounts, dropping its earlier notice.
+  const [publishEpoch, setPublishEpoch] = useState(0);
+  const [lifecycleEpoch, setLifecycleEpoch] = useState(0);
 
   const statusLabels: Record<TaxonomyStatus, string> = {
     draft: t("projects.statuses.draft"),
@@ -233,13 +237,14 @@ export default function ProjectDetailPage() {
                   EARS-5, 030 EARS-6) only from a draft; a refusal lists each
                   missing item as a control opening the tab that fixes it.
                   Retire / restore (012 EARS-13/14, 030 EARS-7, #4656) go
-                  through the lifecycle-impact preview. The publish panel
-                  remounts on entering or leaving «снят», so its «опубликован»
-                  notice never outlives the state it described. */}
+                  through the lifecycle-impact preview. One outcome at a time:
+                  a publish attempt remounts the retire / restore control and a
+                  settled retire / restore remounts the publish panel, so no
+                  notice outlives the action that came after it. */}
               <TabsContent value="publish">
                 <div className="flex flex-col gap-6">
                   <PublishAction
-                    key={detail.status === "retired" ? "retired" : "live"}
+                    key={`publish-${publishEpoch}`}
                     namespace="projects"
                     id={detail.id}
                     status={detail.status}
@@ -249,12 +254,15 @@ export default function ProjectDetailPage() {
                     onOpenBlocker={(item) =>
                       setTab(BLOCKER_TAB[item] ?? "main")
                     }
+                    onAttempt={() => setLifecycleEpoch((n) => n + 1)}
                   />
                   <ProjectLifecycleActions
+                    key={`lifecycle-${lifecycleEpoch}`}
                     id={detail.id}
                     status={detail.status}
                     version={detail.version}
                     onTransition={() => void query.refetch()}
+                    onOutcome={() => setPublishEpoch((n) => n + 1)}
                   />
                 </div>
               </TabsContent>

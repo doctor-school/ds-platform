@@ -46,6 +46,7 @@ export function PublishAction({
   publishUrl,
   onPublished,
   onOpenBlocker,
+  onAttempt,
 }: {
   /** The message + error namespace: `projects` | `experts` | `organisations`. */
   namespace: "projects" | "experts" | "organisations";
@@ -62,6 +63,12 @@ export function PublishAction({
    * the tabs.
    */
   onOpenBlocker?: (item: string) => void;
+  /**
+   * Called as a publish is sent, before its outcome: a host with other
+   * lifecycle controls beside this one clears their notices, so the tab shows
+   * one action's outcome at a time (#4656).
+   */
+  onAttempt?: () => void;
 }) {
   const t = useTranslations();
   const { mutate: publish, mutation: publishing } = useCustomMutation();
@@ -129,6 +136,7 @@ export function PublishAction({
             onClick={() => {
               setErrorKey(null);
               setPublished(false);
+              onAttempt?.();
               publish(
                 {
                   url: publishUrl(id),

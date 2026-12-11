@@ -28,12 +28,19 @@ export function ProjectLifecycleActions({
   status,
   version,
   onTransition,
+  onOutcome,
 }: {
   id: string;
   status: TaxonomyStatus;
   version: number;
   /** Re-read the detail: the version moved, so the next write must assert the new one. */
   onTransition: () => void;
+  /**
+   * Called when a retire / restore settles (confirmed or refused): the host
+   * clears the publish control's notice, so the tab shows one action's
+   * outcome at a time (#4656).
+   */
+  onOutcome: () => void;
 }) {
   const t = useTranslations();
   const [errorKey, setErrorKey] = useState<string | null>(null);
@@ -73,11 +80,13 @@ export function ProjectLifecycleActions({
             setNoticeKey(
               retiringDraft ? "projects.toast.retiredDraft" : toastKey,
             );
+            onOutcome();
             onTransition();
           }}
           onError={(error, fallbackKey) => {
             setNoticeKey(null);
             setErrorKey(taxonomyErrorKey(error, fallbackKey));
+            onOutcome();
           }}
         />
       </div>

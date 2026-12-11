@@ -4976,6 +4976,7 @@ export interface components {
                 href: string;
                 /** @constant */
                 kind: "course";
+                lessonCount: number;
                 partner: {
                     name: string;
                 } | null;
@@ -4983,7 +4984,6 @@ export interface components {
                     slug: string;
                     title: string;
                 };
-                seriesEpisodes: number;
                 slug: string;
                 state: ("not-started" | "started" | "done") | null;
                 title: string;

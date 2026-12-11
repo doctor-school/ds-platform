@@ -132,7 +132,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await h?.close();
     });
 
-    it("EARS-5: open schools and their published courses are the items, a course carrying its series episodes", async () => {
+    it("EARS-5: open schools and their published courses are the items, a course carrying its lesson count", async () => {
       const feed = await readSchools(primary.code);
       const schoolSlug = `school-${open.f.suffix}`;
       expect(feed.items).toEqual([
@@ -147,14 +147,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           kind: "course",
           slug: open.courseSlug,
           school: expect.objectContaining({ slug: schoolSlug }),
-          seriesEpisodes: 2,
+          lessonCount: 2,
           state: null,
           href: doctorCoursePath(open.courseSlug),
         }),
         expect.objectContaining({
           kind: "course",
           slug: openSecond.courseSlug,
-          seriesEpisodes: 1,
+          lessonCount: 1,
           state: null,
         }),
       ]);

@@ -151,7 +151,7 @@ describe("018 EARS-5: the schools-and-courses read", () => {
     title: "Кардиология",
     description: "",
     school: { slug: "school-a", title: "Школа" },
-    seriesEpisodes: 9,
+    lessonCount: 9,
     academicHours: 18,
     partner: null,
     state: null,
@@ -173,7 +173,7 @@ describe("018 EARS-5: the schools-and-courses read", () => {
     href: doctorSchoolPath("school-b"),
   };
 
-  it("EARS-5: a course item carries its series episodes; a school in preparation stays in the block", () => {
+  it("EARS-5: a course item carries its lesson count; a school in preparation stays in the block", () => {
     const feed = { items: [school, course], preparing: [preparing] };
     expect(FeedSchoolsSchema.parse(feed)).toEqual(feed);
     expect(
@@ -201,9 +201,9 @@ describe("018 EARS-5: the schools-and-courses read", () => {
         }).success,
       ).toBe(false);
     }
-    const { seriesEpisodes: _episodes, ...noEpisodes } = course;
+    const { lessonCount: _lessons, ...noLessons } = course;
     expect(
-      FeedSchoolsSchema.safeParse({ items: [noEpisodes], preparing: [] })
+      FeedSchoolsSchema.safeParse({ items: [noLessons], preparing: [] })
         .success,
     ).toBe(false);
   });

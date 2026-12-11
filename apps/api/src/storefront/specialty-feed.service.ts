@@ -182,7 +182,7 @@ export class SpecialtyFeedService {
    * course states are 023's rules, not re-derived here.
    *
    * An open school becomes an item followed by its published courses in
-   * school order, a course carried as a series of its published lessons; a
+   * school order, a course counted in its published lessons (023 D13); a
    * `soon` school is «Готовится» in `preparing` (LD-4). The project of a
    * school or course never reaches this read.
    */
@@ -224,7 +224,7 @@ export class SpecialtyFeedService {
           title: course.title,
           description: course.description,
           school: { slug: school.slug, title: school.title },
-          seriesEpisodes: course.lessonCount,
+          lessonCount: course.lessonCount,
           academicHours: course.academicHours,
           partner: course.partner,
           state: course.state,

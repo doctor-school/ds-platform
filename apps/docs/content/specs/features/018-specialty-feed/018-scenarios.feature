@@ -142,11 +142,11 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And НМО appears only as an attribute of an event, never as a heading or a filter of the screen
 
   @EARS-5 @happy @deferred-block:schools
-  Scenario: A course is presented as a series and a preparing school stays visible
+  Scenario: A course is counted in lessons and a preparing school stays visible
     Given the schools content type is connected
-    And a course of 9 episodes and a school in preparation for the specialty
+    And a course of 9 published lessons and a school in preparation for the specialty
     When a visitor opens the feed
-    Then the course card states «9 серий»
+    Then the course card states «9 уроков» and no «серий»
     And the preparing school renders as «Готовится» inside the schools block
     And the schools block is not dropped from the feed
 

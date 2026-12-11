@@ -86,7 +86,7 @@ export class SpecialtyFeedPublicController {
 
   /**
    * `GET /v1/storefront/feed/{specialty}/schools` — the schools-and-courses
-   * block (EARS-5): open schools with their courses as series, schools in
+   * block (EARS-5): open schools with their courses, schools in
    * preparation as «Готовится».
    */
   @Get(":specialty/schools")

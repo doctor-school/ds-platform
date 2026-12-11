@@ -58,13 +58,13 @@ stateDiagram-v2
 
 `Started`, `Completed` and `Gate` are viewer-dependent and therefore resolved on the server from the session plus the points/progress ledger (ADR-0016 §6); `Soon` is content-dependent and resolved from the publication state (**LD-4**). Hover and focus are pure presentation states of the primitive.
 
-| Consumer               | Uses the card for                        | Owns                    |
-| ---------------------- | ---------------------------------------- | ----------------------- |
-| 018 · schools block    | schools, courses (with `seriesEpisodes`) | this spec               |
-| 018 · lessons block    | lesson of the day                        | this spec               |
-| 023 · school screen    | modules / courses inside the school      | feature 023             |
-| 024 · learning module  | lessons inside the module                | feature 024             |
-| home page · selections | mixed selections                         | feature 017's home page |
+| Consumer               | Uses the card for                     | Owns                    |
+| ---------------------- | ------------------------------------- | ----------------------- |
+| 018 · schools block    | schools, courses (with `lessonCount`) | this spec               |
+| 018 · lessons block    | lesson of the day                     | this spec               |
+| 023 · school screen    | modules / courses inside the school   | feature 023             |
+| 024 · learning module  | lessons inside the module             | feature 024             |
+| home page · selections | mixed selections                      | feature 017's home page |
 
 Events use Feature 004's shared **`WebinarCard`** (`packages/design-system/src/primitives/webinar-card.tsx`, composition source `unit-event-card.dc.html`), not the doctor content card — Feature 019 widens that existing event unit, and an offline meet-up is a `format` of the same card (EARS-4), never a new card kind.
 
@@ -107,7 +107,7 @@ The «Зачем это мне» block is editorial copy carried by the feed env
 | ----------------- | ------------------------------------ | -------- | -------------------------------------------------- | ----------------------------- | ------------------------------------------ |
 | Statistics line   | three specialty-scoped counters      | skeleton | line renders with the counters it has              | missing counter omitted       | line omitted, feed unaffected              |
 | Ближайшие события | event cards + counter                | skeleton | «Общие события платформы →»                        | fewer cards, block stays      | «Не удалось загрузить события» + Повторить |
-| Школы и курсы     | cards, course as «N серий»           | skeleton | «По вашей специальности пока нет школ» + Смежные ↓ | «Готовится» card, block stays | reason + retry                             |
+| Школы и курсы     | cards, course as «N уроков»          | skeleton | «По вашей специальности пока нет школ» + Смежные ↓ | «Готовится» card, block stays | reason + retry                             |
 | Уроки             | lesson of the day + «Все N уроков →» | skeleton | honest empty statement                             | block stays                   | reason + retry                             |
 | Зачем это мне     | four value items                     | n/a      | unchanged (editorial)                              | unchanged                     | n/a                                        |
 | Смежные области   | adjacent specialties                 | skeleton | «нет смежных областей» statement                   | fewer entries                 | reason + retry                             |
@@ -149,8 +149,8 @@ erDiagram
   DIRECTIONS ||--o{ SPECIALTY_DIRECTION : "managed link (017)"
   DIRECTIONS ||--o{ DIRECTION_ADJACENCY : "weighted self-relation"
   DIRECTIONS ||--o{ SCHOOLS : "school belongs to a direction"
-  SCHOOLS ||--o{ COURSES : "course = series"
-  COURSES ||--o{ LESSONS : "episode"
+  SCHOOLS ||--o{ COURSES : "school offers"
+  COURSES ||--o{ LESSONS : "lesson"
   DIRECTIONS ||--o{ EVENTS : "event targets a direction"
   DIRECTIONS ||--o{ COMMUNITIES : "community of a direction"
   DOCTORS ||--o{ LEADERBOARD_CONSENT : "separate public-display consent"
@@ -169,7 +169,7 @@ Every targeted block filters on `TargetingSet.directions`; the adjacent-areas bl
 | ------------------------------------------------- | ------ | ---------------------- | ------------------------------------------------------------------------------------------------ |
 | `GET /v1/storefront/feed/{specialty}`             | public | `SpecialtyFeed`        | envelope, fixed order (LD-1)                                                                     |
 | `GET /v1/storefront/feed/{specialty}/events`      | public | `FeedEvents`           | `signUpCount` (`null` when «Скрыть число записавшихся» is on, 019 EARS-19), `format`, `nmo` attr |
-| `GET /v1/storefront/feed/{specialty}/schools`     | public | `FeedSchools`          | `seriesEpisodes`, `preparing[]` (LD-4)                                                           |
+| `GET /v1/storefront/feed/{specialty}/schools`     | public | `FeedSchools`          | course `lessonCount` (023 D13: counted in lessons, never «N серий»), `preparing[]` (LD-4)        |
 | `GET /v1/storefront/feed/{specialty}/lessons`     | public | `FeedLessons`          | `sharedWithMobileApp: true`                                                                      |
 | `GET /v1/storefront/feed/{specialty}/adjacent`    | public | `AdjacentAreas`        | from the managed relation only                                                                   |
 | `GET /v1/storefront/feed/{specialty}/leaderboard` | public | `SpecialtyLeaderboard` | consented rows only                                                                              |

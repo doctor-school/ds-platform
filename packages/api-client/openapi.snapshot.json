@@ -4897,6 +4897,11 @@
                       "const": "course",
                       "type": "string"
                     },
+                    "lessonCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "partner": {
                       "anyOf": [
                         {
@@ -4930,11 +4935,6 @@
                       "required": ["slug", "title"],
                       "type": "object"
                     },
-                    "seriesEpisodes": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
                     "slug": {
                       "minLength": 1,
                       "type": "string"
@@ -4961,7 +4961,7 @@
                     "title",
                     "description",
                     "school",
-                    "seriesEpisodes",
+                    "lessonCount",
                     "academicHours",
                     "partner",
                     "state",

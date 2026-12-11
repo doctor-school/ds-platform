@@ -211,9 +211,9 @@ export const FeedSchoolItemSchema = z
 export type FeedSchoolItem = z.infer<typeof FeedSchoolItemSchema>;
 
 /**
- * 018 EARS-5 — one published course of an open school, carried as a series:
- * `seriesEpisodes` is the course's published lessons — what the doctor can
- * watch (023 counts a course in lessons, 023 D13; REQ-16 is the video format).
+ * 018 EARS-5 — one published course of an open school, counted in lessons
+ * (023 D13): `lessonCount` is the course's published lessons — what the
+ * doctor can take.
  * `state` is the signed-in doctor's 023 course state from the 024 evaluator,
  * null for a guest.
  */
@@ -226,7 +226,7 @@ export const FeedCourseItemSchema = z
     school: z
       .object({ slug: z.string().min(1), title: z.string().min(1) })
       .strict(),
-    seriesEpisodes: z.number().int().nonnegative(),
+    lessonCount: z.number().int().nonnegative(),
     academicHours: z.number().int().nonnegative(),
     /** 023 EARS-22 — the course partner's public name; null when not shown. */
     partner: z

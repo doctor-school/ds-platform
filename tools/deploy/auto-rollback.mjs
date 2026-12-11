@@ -281,9 +281,9 @@ export async function classifiedMigrationsViaGit({
 /**
  * The decision after a release run. A release that failed after its swap, or whose
  * /v1/health went red in the bake window, rolls back to the SHA live before it —
- * unless the range carries a migration the guard's classifier cannot prove additive:
- * an app rollback after a contracting migration is the owner's call (spec §10.12
- * «What the owner keeps»), and an unread range holds by the guard's own «uncertain →
+ * unless the range carries a migration neither the classifier proves additive nor its
+ * register entry (#4704) marks `safe`: an app rollback over it is the owner's call
+ * (spec §10.12 «What the owner keeps»), and an unread range holds by the guard's own «uncertain →
  * hold» rule. Additive migrations stay compatible with the previous code.
  *
  * @param {{migrations: Array<{file: string, hold: string|null}>|null}} args

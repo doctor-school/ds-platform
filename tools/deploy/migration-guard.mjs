@@ -6,8 +6,8 @@
 // Every migration file in `<deployed>..<target>` is parsed by the PostgreSQL 17
 // parser (libpg_query) and classified on its AST against an ALLOWLIST: a statement
 // passes only when its node type and options are proven expand-safe; every other
-// node — and SQL the parser cannot read — holds the release as contracting until a
-// manual dispatch carries an `owner_quote` naming that migration file. An allowlist
+// node — and SQL the parser cannot read — holds the release as contracting unless the
+// register `apps/api/migration-review.json` carries its reviewed decision (#4704). An allowlist
 // rather than a list of destructive shapes, because a denylist misses the shapes
 // nobody enumerated (three review rounds of PR #4663 each found new ones). Whether
 // a migration APPLIES on real data is not the guard's question: the release

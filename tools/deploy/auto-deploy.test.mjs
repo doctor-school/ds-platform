@@ -18,7 +18,7 @@ import {
   releaseRunEvent,
   runAutoDeployNotice,
 } from "./auto-deploy.mjs";
-import { releasedByQuote } from "./migration-guard.mjs";
+import { migrationGuard } from "./migration-guard.mjs";
 
 /**
  * #4651 — the AUTO_DEPLOY trigger (release-cycle spec §10.12 item 3, skill
@@ -522,20 +522,23 @@ describe("POLICY_QUOTE and parseArgs", () => {
     assert.match(POLICY_QUOTE, /AUTO_DEPLOY=on/);
   });
 
-  it("the quote releases no migration — the pre-flight still holds a contracting one the trigger dispatches", () => {
+  it("the quote releases no migration — the pre-flight holds an unregistered held one the trigger dispatches (#4704)", async () => {
     const dir = fileURLToPath(
       new URL("../../apps/api/drizzle/", import.meta.url),
     );
     const files = readdirSync(dir).filter((f) => f.endsWith(".sql"));
     assert.ok(files.length > 0, "the api migrations are found");
-    for (const f of files) {
-      assert.equal(releasedByQuote(POLICY_QUOTE, f), false, f);
-      assert.equal(
-        releasedByQuote(POLICY_QUOTE, `apps/api/drizzle/${f}`),
-        false,
-        f,
-      );
-    }
+    const file = files.at(-1).replace(/^(\d+)/, (n) => String(Number(n) + 1));
+    const res = await migrationGuard({
+      list: () => [
+        { file, status: "A", sql: `ALTER TABLE "p" DROP COLUMN "x";` },
+      ],
+      register: () => ({}),
+      // The guard takes no quote: a release quote never decides a migration.
+      ownerQuote: `${POLICY_QUOTE} ${file}`,
+    });
+    assert.equal(res.ok, false);
+    assert.match(res.reason, /migration-review\.json/);
   });
 
   it("admits each command's flags only and a full SHA", () => {

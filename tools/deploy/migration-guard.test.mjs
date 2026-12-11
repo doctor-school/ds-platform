@@ -1,7 +1,7 @@
 // node --test tools/deploy/migration-guard.test.mjs
 // The release pre-flight's migration guard (#4649; release-cycle spec §10.12 item 1):
 // a contracting migration — it destroys data, or an app rollback cannot run against
-// it — holds for the owner's word on that migration; everything else ships. The
+// it — holds unless its register entry, decided at merge (#4704), releases it. The
 // classifier reads the PostgreSQL AST against an allowlist and is pinned against
 // the real `apps/api/drizzle/*.sql`.
 

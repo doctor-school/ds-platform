@@ -191,7 +191,7 @@ Without a live session nothing is lost: the hourly job collects, and the next se
 Every PR template gains `## Public note (RU)` next to `## Product note (RU)`. It holds either `none` or:
 
 ```
-Сайт: Академия | doctor.school | оба
+Сайт: Академия | Витрина врача | оба
 <1–3 short sentences to the user, «вы»: what changed for you and where to find it>
 public-shot: public-<slug>-after.png  [public-<slug>-before.png]
 ```
@@ -218,7 +218,7 @@ The `request-mode-a-review` skill gains the check list behind `public-note: PASS
 
 `pnpm public-shot` (Playwright) renders one route at a given viewport (1280 and 390) and theme on a stand or PR slot with the golden seed. It draws the highlight as an overlay: an outline around the target element(s) and a short caption pill, in design-system tokens. It writes `public-<slug>-after.png`, and with `--before <ref>` the same shot from the base ref as `public-<slug>-before.png`. A new feature gets an «after» with the highlight; a change gets the before/after pair. Real production data is never used.
 
-The look of the overlay and of a post (frame, highlight colour, caption pill, before/after layout) is a new public visual. The owner picks it once (Stage A), from variants the lead draws on the design board; the tool implements the pick.
+The look of the overlay and of a post is a public visual the owner picked on the design board (Stage A): `design-source/unit-public-shot.dc.html` and `design-source/public-post.dc.html`. The shot is the page as is, in a neutral frame with no brand field. The changed element gets a red frame (`--color-destructive`) and a red caption pill (`--color-destructive` / `--color-destructive-foreground`) on the frame's top edge, with no scrim. Neutral «Было / Стало» marks (`--color-foreground` / `--color-background`) sit bottom-right, only on a before/after pair: a lone «after» carries no mark, and the «before» carries no highlight. The tool implements that canvas; its usage is in `tools/public-notes/README.md`.
 
 ### 5.4 The post at release
 
@@ -232,7 +232,7 @@ A normal release reaches the team digest through `workflow_call` from `deploy-pr
 The composer collects every released PR whose public note is not `none`. It holds back any item that fails the composer check (§5.2) or is malformed; one bad note drops only its own item. No publishable item → no post, exit green. Otherwise it composes one post:
 
 - Heading «Обновление платформы».
-- Items grouped by site (Academy, doctor.school; «оба» under both), one line or short paragraph each.
+- Items grouped by site («Академия», «Витрина врача»; «оба» under both), one line or short paragraph each.
 - Photos: the `-after` shots, and the before/after pairs as adjacent items. One photo → `sendPhoto`. 2–10 photos → `sendMediaGroup`, with the text as the first item's caption when it fits 1024 characters; otherwise the text goes as `sendMessage` and the photos follow. More than 10 → several groups, a leftover single photo by `sendPhoto`. Nothing is dropped silently.
 - Text over Telegram's 4096 characters: the post continues in the next message at an item boundary, each message with the photos of the items it first lists; a continuation reopens its site heading. A note that cannot fit one message even alone is held back.
 

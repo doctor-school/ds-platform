@@ -67,6 +67,7 @@ export interface SeedLedger {
   run: string;
   projects: string[];
   organisations: string[];
+  experts: string[];
   /**
    * 030 EARS-22 — projects outside the run whose «Показывать на главной» a
    * scenario cleared; {@link removeSeed} sets the mark back on them.
@@ -79,6 +80,7 @@ export function newLedger(tag: string): SeedLedger {
     run: `${tag}-${Date.now().toString(36)}`,
     projects: [],
     organisations: [],
+    experts: [],
     homeMarksCleared: [],
   };
 }
@@ -159,6 +161,39 @@ export async function seedProject(
   }
 }
 
+/**
+ * 012 EARS-5 — seat a published expert as the project's one active curator,
+ * so a draft of the run's project can be published again (the §2.3 curator
+ * invariant). The expert is the run's own, removed by {@link removeSeed}.
+ */
+export async function seatCurator(
+  ledger: SeedLedger,
+  projectId: string,
+): Promise<void> {
+  const c = client();
+  await c.connect();
+  try {
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO experts
+         (slug, family_name, given_name, credentials, professional_role,
+          affiliation, bio, status, first_published_at)
+       VALUES ($1, 'Куратор', $2, 'к.м.н.', 'Ревматолог', 'Клиника суставов',
+               'Профессиональная биография куратора проекта.', 'published', now())
+       RETURNING id`,
+      [`e2e-${ledger.run}-expert-${ledger.experts.length}`, ledger.run],
+    );
+    const expertId = rows[0]!.id;
+    ledger.experts.push(expertId);
+    await c.query(
+      `INSERT INTO project_experts (project_id, expert_id, role)
+       VALUES ($1, $2, 'curator')`,
+      [projectId, expertId],
+    );
+  } finally {
+    await c.end();
+  }
+}
+
 export async function removeSeed(ledger: SeedLedger): Promise<void> {
   const c = client();
   await c.connect();
@@ -173,6 +208,10 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
       "DELETE FROM project_organisations WHERE project_id = ANY($1)",
       [ledger.projects],
     );
+    await c.query(
+      "DELETE FROM project_experts WHERE project_id = ANY($1) OR expert_id = ANY($2)",
+      [ledger.projects, ledger.experts],
+    );
     await c.query("DELETE FROM project_results WHERE project_id = ANY($1)", [
       ledger.projects,
     ]);
@@ -184,6 +223,7 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
     await c.query("DELETE FROM organisations WHERE id = ANY($1)", [
       ledger.organisations,
     ]);
+    await c.query("DELETE FROM experts WHERE id = ANY($1)", [ledger.experts]);
   } finally {
     await c.end();
   }

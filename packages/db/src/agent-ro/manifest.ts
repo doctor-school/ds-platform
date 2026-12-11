@@ -603,9 +603,6 @@ export const AGENT_RO_VIEWS = {
     user_id: "internal-id",
     consent_source: "enum",
     old_registered_at: "timestamp",
-    source_modified_at: "timestamp",
-    first_imported_at: "timestamp",
-    last_imported_at: "timestamp",
   },
   organisation_role_assignments: {
     organisation_id: "internal-id",
@@ -1339,9 +1336,6 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     user_id: "internal-id",
     consent_source: "enum",
     old_registered_at: "timestamp",
-    source_modified_at: "timestamp",
-    first_imported_at: "timestamp",
-    last_imported_at: "timestamp",
   },
   organisation_role_assignments: {
     organisation_id: "internal-id",
@@ -1598,7 +1592,6 @@ export const AGENT_RO_DENIED_SOURCE_COLUMNS: Readonly<
   learning_rule_changes: ["before", "after", "actor_sub"],
   learning_video_masters: ["file_name", "created_by_sub", "object_key", "etag"],
   learning_video_handoffs: ["error_detail"],
-  old_platform_people: ["webuser_id", "bubble_user_id"],
   migration_crosswalk: ["source_id"],
   value_crosswalk: ["source_value", "normalised_key", "target_value"],
   points_facts: ["attributes", "trace"],

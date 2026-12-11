@@ -27,7 +27,7 @@ none
 What the site's users read in the public release channel. Keep `none` unless the
 users of a site will see the change. Otherwise exactly three parts:
 
-Сайт: Академия | doctor.school | оба
+Сайт: Академия | Витрина врача | оба
 1–3 short sentences to the user, «вы»: what changed for you and where to find it.
 public-shot: public-<slug>-after.png [public-<slug>-before.png]
 

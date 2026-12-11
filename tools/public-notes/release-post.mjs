@@ -66,7 +66,7 @@ import {
 
 export const HEADING = "Обновление платформы";
 /** Site groups in post order; a note for «оба» is listed under both (§5.4). */
-const SITES = ["Академия", "doctor.school"];
+const SITES = ["Академия", "Витрина врача"];
 const BOTH = "оба";
 const HEX_RE = /^[0-9a-f]{7,40}$/i;
 const WORKFLOW = "release-public-post.yml";

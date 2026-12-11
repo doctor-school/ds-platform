@@ -8,6 +8,7 @@ import {
   selectRelationshipCombobox,
 } from "./support/relationship-combobox";
 import { signInAsAdmin } from "@ds/e2e/admin-events";
+import { evidenceShot } from "./support/evidence-shot";
 
 /**
  * 012 EARS-10 (#1292), browser half — the REAL Refine → NestJS → Postgres path
@@ -251,6 +252,12 @@ test.describe("012 EARS-10 — project↔partner relationships in the live admin
       "data-testid",
     ))!.replace("project-partner-row-", "");
     await page.getByTestId(`project-partner-retire-${retiredRowId}`).click();
+    await page
+      .getByTestId(`project-partner-retire-${retiredRowId}-submit`)
+      .click();
+    await expect(page.getByTestId("project-partners-notice")).toContainText(
+      "Связь снята.",
+    );
     await linkPartner(page, incumbent.title, true);
 
     await page.goto(retired.url);
@@ -361,7 +368,16 @@ test.describe("012 EARS-10 — project↔partner relationships in the live admin
     );
 
     // ── Retire: the row leaves the active list but not the system ──────────
+    // Through the §3.1 preview (030 EARS-4): the dialog lists what the public
+    // surface loses before the confirm is offered.
     await page.getByTestId(`project-partner-retire-${rowId}`).click();
+    await expect(
+      page.getByTestId(`project-partner-retire-${rowId}-impact`),
+    ).toBeVisible();
+    await evidenceShot(page, "partner-link-retire-preview", {
+      fullPage: false,
+    });
+    await page.getByTestId(`project-partner-retire-${rowId}-submit`).click();
     await expect(page.getByTestId("project-partners-notice")).toContainText(
       "Связь снята.",
     );
@@ -376,6 +392,7 @@ test.describe("012 EARS-10 — project↔partner relationships in the live admin
       partner.title,
     );
     await page.getByTestId(`project-partner-restore-${rowId}`).click();
+    await page.getByTestId(`project-partner-restore-${rowId}-submit`).click();
     await expect(page.getByTestId("project-partners-notice")).toContainText(
       "Связь возвращена.",
     );

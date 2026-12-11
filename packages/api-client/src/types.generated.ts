@@ -2228,6 +2228,22 @@ export interface paths {
         patch: operations["ProjectPartnersAdminController_update"];
         trace?: never;
     };
+    "/v1/admin/project-partners/{id}/lifecycle-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProjectPartnersAdminController_lifecycleImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/project-partners/{id}/restore": {
         parameters: {
             query?: never;
@@ -2292,6 +2308,22 @@ export interface paths {
         patch: operations["ProjectsAdminController_update"];
         trace?: never;
     };
+    "/v1/admin/projects/{id}/lifecycle-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProjectsAdminController_lifecycleImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/projects/{id}/publish": {
         parameters: {
             query?: never;
@@ -2324,6 +2356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/projects/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProjectsAdminController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/projects/{id}/results": {
         parameters: {
             query?: never;
@@ -2334,6 +2382,22 @@ export interface paths {
         get: operations["ProjectsAdminController_results"];
         put: operations["ProjectsAdminController_replaceResults"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/projects/{id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProjectsAdminController_retire"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10633,6 +10697,25 @@ export interface operations {
             };
         };
     };
+    ProjectPartnersAdminController_lifecycleImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ProjectPartnersAdminController_restore: {
         parameters: {
             query?: never;
@@ -10743,6 +10826,25 @@ export interface operations {
             };
         };
     };
+    ProjectsAdminController_lifecycleImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ProjectsAdminController_publish: {
         parameters: {
             query?: never;
@@ -10781,6 +10883,25 @@ export interface operations {
             };
         };
     };
+    ProjectsAdminController_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ProjectsAdminController_results: {
         parameters: {
             query?: never;
@@ -10801,6 +10922,25 @@ export interface operations {
         };
     };
     ProjectsAdminController_replaceResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsAdminController_retire: {
         parameters: {
             query?: never;
             header?: never;

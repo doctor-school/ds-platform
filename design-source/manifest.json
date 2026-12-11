@@ -255,6 +255,13 @@
       "pulledAt": "2026-12-02T11:07:39.078Z",
       "remotePath": "project/events-feed.dc.html"
     },
+    "public-post.dc.html": {
+      "sha256": "770d0a82051a67b8ff932f6474c6a6734727262c4247381639ffe1d8c7e30375",
+      "pulledSha256": "3fb674666f37e5098120568a16fa3a421aeccf17cdad4b575e68d1f858159294",
+      "pulledAt": "2026-12-11T09:00:29.699Z",
+      "remotePath": "project/public-post.dc.html",
+      "note": "public channel Stage A approved by the owner 2026-12-11 on board v1796979298-4f5e (#4679)"
+    },
     "room.dc.html": {
       "sha256": "1ec30f4ca1073f607560b3456acb834d53ecb009a7f080a5f89f064df5086ab5",
       "pulledSha256": "c4412357fe81a2c26782d3835da3731e6cc4c3492ec8d5ea090b5be7a18abd63",
@@ -320,6 +327,13 @@
       "pulledAt": "2026-12-07T09:02:39.789Z",
       "remotePath": "project/unit-project-card.dc.html",
       "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633657-49ca"
+    },
+    "unit-public-shot.dc.html": {
+      "sha256": "2e23e0dc016d34d0314f27f8372a7126c8f760b5f010c98efd8cb3b8ed80ec77",
+      "pulledSha256": "5f313c6e603049420f60e5e389f960c9366dadfde4e4bda152b62731565ac926",
+      "pulledAt": "2026-12-11T09:00:29.616Z",
+      "remotePath": "project/unit-public-shot.dc.html",
+      "note": "public channel Stage A approved by the owner 2026-12-11 on board v1796979298-4f5e (#4679)"
     },
     "unit-room-frame.dc.html": {
       "sha256": "b8b87e44f44df08c69e51bdbc14f23e0207ee8403132ec08e4dd8b01e201fb01",

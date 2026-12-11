@@ -62,6 +62,10 @@ export const FEED_CARD_COPY = {
   partner: (name: string) => `Партнёрский материал · ${name}`,
   /** The doctor content card's done mark (canvas `unit-content-card` «✓ Завершено»). */
   done: "✓ Завершено",
+  /** The doctor content card's «скоро» badge (canvas `unit-content-card` «Скоро»). */
+  soon: "Скоро",
+  /** The doctor content card's gate line (canvas `unit-content-card` `gated`). */
+  gate: "Смотреть — нужна регистрация →",
   /** The `post` network (canvas `SRC.telegram`): field mark, chip, mark. */
   telegram: {
     net: "Telegram",
@@ -106,6 +110,14 @@ export function formatFeedDuration(totalSeconds: number): string {
  * and scope, the title, the description, a facts line, the done mark, the
  * partner mark and the call to action. Every text is the caller's data or
  * copy; the card prints no number of its own.
+ *
+ * 018 EARS-2 (#1497) — the state set (canvas `state`): normal, hover and focus;
+ * `started` with the caller's `progress` (the bar and its label); `done` (the
+ * done mark); `gate` — still the one link, to the caller's `href` (the
+ * registration route with its return target; the unit stays route-agnostic),
+ * the gate line in place of the call to action; `soon` — no link at all (a
+ * «скоро» card leads nowhere, so it is not a dead link): the «Скоро» badge, a
+ * dashed frame, no call to action and no hover. No cover-image slot.
  */
 export interface FeedContentCardData {
   kind: "content";
@@ -120,8 +132,24 @@ export interface FeedContentCardData {
   metric: { value: string; label: string };
   /** Extra facts in one line, joined with « · ». */
   facts: readonly string[];
-  /** The viewer's state; null for a guest or not started. */
-  state: "done" | "started" | null;
+  /**
+   * The viewer's state; null for the normal card (a guest with access, or not
+   * started). `gate` — the viewer must register first; `soon` — announced,
+   * not open yet.
+   */
+  state: "done" | "started" | "gate" | "soon" | null;
+  /**
+   * The progress of a `started` card: the bar's value in percent (held within
+   * 0–100) and its label («Вы прошли 40%»), both computed by the caller.
+   * Without it a started card draws no bar.
+   */
+  progress?: { value: number; label: string } | null;
+  /**
+   * The counter line in the footer, before the partner mark («Уже записались
+   * 37 ортопедов», canvas `counter`), composed by the caller; hidden on a
+   * «скоро» card. Without it the card draws no counter.
+   */
+  counter?: string | null;
   partner: { name: string } | null;
   cta: string;
 }
@@ -307,16 +335,22 @@ function FeedContentCard({
   card: FeedContentCardData;
   className?: string | undefined;
 }) {
-  return (
-    <a
-      href={card.href}
-      data-feed-card="content"
-      className={cn(
-        "group flex flex-col border-0 border-border bg-card text-inherit no-underline shadow-none transition duration-150 focus-visible:shadow-focus focus-visible:outline-none layout:flex-row layout:border-2 layout:shadow-lg layout:hover:translate-x-px layout:hover:translate-y-px layout:hover:shadow-md",
-        className,
-      )}
-    >
-      <div className="flex items-baseline gap-3 bg-tint px-4 py-3 layout:w-36 layout:flex-none layout:flex-col layout:justify-center layout:gap-2 layout:border-r-2 layout:border-border layout:px-4 layout:py-5">
+  const soon = card.state === "soon";
+  const gate = card.state === "gate";
+  const progress =
+    card.state === "started" && card.progress ? card.progress : null;
+  const hasCta = !soon && !gate;
+  // Canvas `hasCounter`: the caller's counter, never on a «скоро» card.
+  const counter = !soon && card.counter ? card.counter : null;
+  const body = (
+    <>
+      <div
+        className={cn(
+          "flex items-baseline gap-3 bg-tint px-4 py-3 layout:w-36 layout:flex-none layout:flex-col layout:justify-center layout:gap-2 layout:border-r-2 layout:px-4 layout:py-5",
+          // Canvas `metricColStyle`: a «скоро» card drops the column rule.
+          soon ? "layout:border-transparent" : "layout:border-border",
+        )}
+      >
         <span className="text-3xl leading-none font-extrabold tracking-tight text-tint-foreground tabular-nums">
           {card.metric.value}
         </span>
@@ -326,19 +360,31 @@ function FeedContentCard({
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 layout:px-6 layout:py-5">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-extrabold tracking-eyebrow text-primary-action uppercase">
+          <span
+            className={cn(
+              "font-extrabold tracking-eyebrow uppercase",
+              // Canvas `kickerColor`: faint on a «скоро» card.
+              soon ? "text-faint" : "text-primary-action",
+            )}
+          >
             {card.kicker}
           </span>
           {card.scope ? (
             <span className="font-bold text-faint">· {card.scope}</span>
           ) : null}
+          {soon ? <Badge variant="label">{FEED_CARD_COPY.soon}</Badge> : null}
           {card.state === "done" ? (
             <span className="ml-auto text-sm font-extrabold whitespace-nowrap text-success-text">
               {FEED_CARD_COPY.done}
             </span>
           ) : null}
         </div>
-        <div className="text-lg leading-title font-extrabold tracking-tight text-pretty text-foreground group-hover:text-primary-action">
+        <div
+          className={cn(
+            "text-lg leading-title font-extrabold tracking-tight text-pretty text-foreground",
+            !soon && "group-hover:text-primary-action",
+          )}
+        >
           {card.title}
         </div>
         {card.description ? (
@@ -351,17 +397,90 @@ function FeedContentCard({
             {card.facts.join(" · ")}
           </div>
         ) : null}
-        <div className="mt-auto flex flex-wrap items-center gap-3 pt-2">
-          {card.partner ? (
-            <span className="border border-hairline px-2 py-1 text-xs font-extrabold tracking-wide text-faint uppercase">
-              {FEED_CARD_COPY.partner(card.partner.name)}
+        {progress ? (
+          <div className="flex flex-col gap-2 pt-1">
+            <div
+              aria-hidden="true"
+              data-feed-card-progress=""
+              // Canvas `trackBg`: section light, white 8% over the card dark.
+              className="h-2 border border-hairline bg-section dark:bg-foreground/8"
+            >
+              <div
+                // Canvas `accent` fill: #2D84F2 light / #6BB1F7 dark.
+                className="h-full bg-info"
+                style={{
+                  width: `${Math.max(0, Math.min(100, progress.value))}%`,
+                }}
+              />
+            </div>
+            <span className="text-xs font-bold text-muted-foreground">
+              {progress.label}
             </span>
-          ) : null}
-          <span className="ml-auto text-sm font-extrabold whitespace-nowrap text-primary-action underline decoration-2 underline-offset-4">
-            {card.cta}
-          </span>
-        </div>
+          </div>
+        ) : null}
+        {counter || card.partner || hasCta ? (
+          <div className="mt-auto flex flex-wrap items-center gap-3 pt-2">
+            {counter ? (
+              <span
+                data-feed-card-counter=""
+                className="text-xs font-extrabold text-success-text"
+              >
+                {counter}
+              </span>
+            ) : null}
+            {card.partner ? (
+              <span className="border border-hairline px-2 py-1 text-xs font-extrabold tracking-wide text-faint uppercase">
+                {FEED_CARD_COPY.partner(card.partner.name)}
+              </span>
+            ) : null}
+            {hasCta ? (
+              <span className="ml-auto text-sm font-extrabold whitespace-nowrap text-primary-action underline decoration-2 underline-offset-4">
+                {card.cta}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
+      {gate ? (
+        // Canvas `gated`: the full-width strip under both columns, a 2px rule —
+        // hairline on a phone, the frame colour from the layout breakpoint.
+        <div
+          data-feed-card-gate=""
+          className="flex w-full items-center gap-2.5 border-t-2 border-hairline bg-tint px-4 py-3 text-caption font-extrabold text-tint-foreground group-hover:underline group-hover:underline-offset-3 layout:border-border layout:px-4.5"
+        >
+          <span aria-hidden="true">🔒</span>
+          {FEED_CARD_COPY.gate}
+        </div>
+      ) : null}
+    </>
+  );
+
+  if (soon) {
+    // A «скоро» card leads nowhere yet: no link, no hover, no focus stop
+    // (canvas `soonBorder`: a dashed frame, no offset shadow).
+    return (
+      <div
+        data-feed-card="content"
+        className={cn(
+          "flex flex-col border-0 border-border bg-card shadow-none layout:flex-row layout:border-2 layout:border-dashed layout:border-faint",
+          className,
+        )}
+      >
+        {body}
+      </div>
+    );
+  }
+  return (
+    <a
+      href={card.href}
+      data-feed-card="content"
+      className={cn(
+        "group flex flex-col border-0 border-border bg-card text-inherit no-underline shadow-none transition duration-150 focus-visible:shadow-focus focus-visible:outline-none layout:flex-row layout:border-2 layout:shadow-lg layout:hover:translate-x-px layout:hover:translate-y-px layout:hover:shadow-md",
+        gate && "layout:flex-wrap",
+        className,
+      )}
+    >
+      {body}
     </a>
   );
 }

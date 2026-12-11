@@ -248,6 +248,269 @@ describe("FeedCard — doctor content card (variant Б)", () => {
 });
 
 /**
+ * 018 EARS-2 (#1497) — the state set of the doctor content card, variant Б of
+ * `design-source/unit-content-card.dc.html` (canvas `state` = обычная / начата /
+ * завершена / гейт / скоро).
+ */
+describe("FeedCard — doctor content card states (018 EARS-2)", () => {
+  const content = (
+    over: Partial<FeedContentCardData> = {},
+  ): FeedContentCardData => ({
+    kind: "content",
+    href: "/lessons/prp-knee",
+    kicker: "Урок",
+    scope: "Ортобиология",
+    title: "PRP при гонартрозе",
+    description: null,
+    metric: { value: "24", label: "минуты" },
+    facts: [],
+    state: null,
+    partner: null,
+    cta: "Открыть →",
+    ...over,
+  });
+  const classesOf = (el: Element | null | undefined) =>
+    (el?.className ?? "").toString().split(/\s+/);
+
+  it("018 EARS-2: the normal card is one link with its call to action and no state mark, bar, gate line or «скоро» badge", () => {
+    const { container } = render(<FeedCard card={content()} />);
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe("/lessons/prp-knee");
+    expect(links[0]?.textContent).toContain("Открыть →");
+    expect(screen.queryByText(FEED_CARD_COPY.done)).toBeNull();
+    expect(screen.queryByText(FEED_CARD_COPY.soon)).toBeNull();
+    expect(screen.queryByText(FEED_CARD_COPY.gate)).toBeNull();
+    expect(container.querySelector("[data-feed-card-progress]")).toBeNull();
+  });
+
+  it("018 EARS-2: hover presses the framed card and tints the title; keyboard focus shows the focus shadow", () => {
+    const { container } = render(<FeedCard card={content()} />);
+    const card = container.querySelector('[data-feed-card="content"]');
+    const classes = classesOf(card);
+    expect(classes).toContain("layout:hover:shadow-md");
+    expect(classes).toContain("layout:hover:translate-x-px");
+    expect(classes).toContain("focus-visible:shadow-focus");
+    expect(classes).toContain("focus-visible:outline-none");
+    expect(classesOf(screen.getByText("PRP при гонартрозе"))).toContain(
+      "group-hover:text-primary-action",
+    );
+  });
+
+  it("018 EARS-2: a started card shows its progress bar at the caller's value and the caller's progress label", () => {
+    const { container } = render(
+      <FeedCard
+        card={content({
+          state: "started",
+          progress: { value: 40, label: "Вы прошли 40%" },
+          cta: "Продолжить →",
+        })}
+      />,
+    );
+    const bar = container.querySelector("[data-feed-card-progress]");
+    expect(bar).not.toBeNull();
+    expect(bar?.getAttribute("aria-hidden")).toBe("true");
+    const fill = bar?.firstElementChild as HTMLElement | null;
+    expect(fill?.style.width).toBe("40%");
+    expect(screen.getByText("Вы прошли 40%")).toBeTruthy();
+    expect(screen.getByRole("link").textContent).toContain("Продолжить →");
+  });
+
+  it("018 EARS-2: the progress bar is held within 0–100 (canvas clamp)", () => {
+    const { container, rerender } = render(
+      <FeedCard
+        card={content({
+          state: "started",
+          progress: { value: 140, label: "Вы прошли всё" },
+        })}
+      />,
+    );
+    const fill = () =>
+      container.querySelector("[data-feed-card-progress]")
+        ?.firstElementChild as HTMLElement | null;
+    expect(fill()?.style.width).toBe("100%");
+    rerender(
+      <FeedCard
+        card={content({
+          state: "started",
+          progress: { value: -5, label: "Вы начали" },
+        })}
+      />,
+    );
+    expect(fill()?.style.width).toBe("0%");
+  });
+
+  it("018 EARS-2: a started card without a progress value draws no bar — the card prints no number of its own", () => {
+    const { container } = render(
+      <FeedCard card={content({ state: "started" })} />,
+    );
+    expect(container.querySelector("[data-feed-card-progress]")).toBeNull();
+  });
+
+  it("018 EARS-2: progress shows only on a started card", () => {
+    const { container } = render(
+      <FeedCard
+        card={content({
+          state: "done",
+          progress: { value: 100, label: "Вы прошли 100%" },
+        })}
+      />,
+    );
+    expect(container.querySelector("[data-feed-card-progress]")).toBeNull();
+    expect(screen.queryByText("Вы прошли 100%")).toBeNull();
+  });
+
+  it("018 EARS-2: a completed card shows the done mark «✓ Завершено» and stays one link", () => {
+    render(<FeedCard card={content({ state: "done" })} />);
+    expect(screen.getByText(FEED_CARD_COPY.done)).toBeTruthy();
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("018 EARS-2: a gate card is still one link — to the caller's registration href — with the gate line in place of the call to action", () => {
+    const { container } = render(
+      <FeedCard
+        card={content({
+          state: "gate",
+          href: "/register?return=%2Flessons%2Fprp-knee",
+        })}
+      />,
+    );
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]?.getAttribute("href")).toBe(
+      "/register?return=%2Flessons%2Fprp-knee",
+    );
+    expect(links[0]?.textContent).toContain(FEED_CARD_COPY.gate);
+    expect(links[0]?.textContent).not.toContain("Открыть →");
+    const lock = container.querySelector("[data-feed-card-gate] [aria-hidden]");
+    expect(lock?.textContent).toBe("🔒");
+  });
+
+  it("018 EARS-2: a «скоро» card is no link — nothing to open, no call to action — and carries the «Скоро» badge", () => {
+    const { container } = render(
+      <FeedCard card={content({ state: "soon" })} />,
+    );
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    expect(screen.getByText(FEED_CARD_COPY.soon)).toBeTruthy();
+    expect(screen.queryByText("Открыть →")).toBeNull();
+    const card = container.querySelector('[data-feed-card="content"]');
+    expect(card?.tagName).toBe("DIV");
+    expect(card?.hasAttribute("href")).toBe(false);
+  });
+
+  it("018 EARS-2: a «скоро» card has a dashed frame with no offset shadow and no hover press (canvas soonBorder)", () => {
+    const { container } = render(
+      <FeedCard card={content({ state: "soon" })} />,
+    );
+    const card = container.querySelector('[data-feed-card="content"]');
+    const classes = classesOf(card);
+    expect(classes).toContain("layout:border-dashed");
+    expect(classes).not.toContain("layout:shadow-lg");
+    expect(classes.some((c) => c.includes("hover:"))).toBe(false);
+    expect(classesOf(screen.getByText("PRP при гонартрозе"))).not.toContain(
+      "group-hover:text-primary-action",
+    );
+  });
+
+  it.each([
+    ["normal", null],
+    ["started", "started"],
+    ["completed", "done"],
+    ["gate", "gate"],
+  ] as const)(
+    "018 EARS-2: the %s card shows the caller's counter in the footer, before the partner mark (canvas hasCounter)",
+    (_label, state) => {
+      const { container } = render(
+        <FeedCard
+          card={content({
+            state,
+            progress: { value: 40, label: "Вы прошли 40%" },
+            counter: "Уже записались 37 ортопедов",
+            partner: { name: "Партнёр А" },
+          })}
+        />,
+      );
+      const counter = container.querySelector("[data-feed-card-counter]");
+      expect(counter?.textContent).toBe("Уже записались 37 ортопедов");
+      expect(classesOf(counter)).toContain("text-success-text");
+      const partner = screen.getByText(FEED_CARD_COPY.partner("Партнёр А"));
+      expect(counter?.parentElement).toBe(partner.parentElement);
+      expect(
+        counter!.compareDocumentPosition(partner) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
+
+  it("018 EARS-2: a «скоро» card hides the counter (canvas hasCounter = counter && !soon)", () => {
+    const { container } = render(
+      <FeedCard
+        card={content({
+          state: "soon",
+          counter: "Уже записались 37 ортопедов",
+        })}
+      />,
+    );
+    expect(container.querySelector("[data-feed-card-counter]")).toBeNull();
+    expect(screen.queryByText("Уже записались 37 ортопедов")).toBeNull();
+  });
+
+  it("018 EARS-2: without a caller counter the card draws none — the card prints no number of its own", () => {
+    const { container } = render(<FeedCard card={content()} />);
+    expect(container.querySelector("[data-feed-card-counter]")).toBeNull();
+  });
+
+  it("018 EARS-2: the progress bar draws the canvas accent fill and a track lighter than the card in dark theme", () => {
+    const { container } = render(
+      <FeedCard
+        card={content({
+          state: "started",
+          progress: { value: 40, label: "Вы прошли 40%" },
+        })}
+      />,
+    );
+    const bar = container.querySelector("[data-feed-card-progress]");
+    // Canvas trackBg: oklch(.955 .004 250) light (= section), white 8% dark.
+    expect(classesOf(bar)).toEqual(
+      expect.arrayContaining(["bg-section", "dark:bg-foreground/8"]),
+    );
+    // Canvas accent: #2D84F2 light / #6BB1F7 dark (= info).
+    expect(classesOf(bar?.firstElementChild)).toContain("bg-info");
+  });
+
+  it("018 EARS-2: the gate strip draws the canvas 2px rule (hairline on a phone, frame from the layout breakpoint) and 13px text", () => {
+    const { container } = render(
+      <FeedCard card={content({ state: "gate" })} />,
+    );
+    const classes = classesOf(container.querySelector("[data-feed-card-gate]"));
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "border-t-2",
+        "border-hairline",
+        "layout:border-border",
+        "text-caption",
+        "group-hover:underline-offset-3",
+      ]),
+    );
+  });
+
+  it("018 EARS-2: the content variant has no cover-image slot", () => {
+    const withCover = {
+      ...content(),
+      image: { url: "https://cdn.example/cover.jpg" },
+      coverUrl: "https://cdn.example/cover.jpg",
+    };
+    // @ts-expect-error — FeedContentCardData declares no `image` / `coverUrl`.
+    const typed: FeedContentCardData = { ...content(), image: null };
+    expect(typed.kind).toBe("content");
+    const { container } = render(
+      <FeedCard card={withCover as FeedContentCardData} />,
+    );
+    expect(container.querySelector("img")).toBeNull();
+  });
+});
+
+/**
  * 023 EARS-5 — the course row, variant В «строка» of
  * `design-source/unit-content-card.dc.html` (`kind: "content-row"`): the
  * kicker, the title, the meta and the arrow — one same-tab link.

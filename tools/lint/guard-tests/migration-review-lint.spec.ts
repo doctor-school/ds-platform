@@ -100,6 +100,42 @@ describe("migration-review-lint", () => {
     expect(stderr).toMatch(/0095_drop\.sql: reason «n\/a» is a placeholder/);
   });
 
+  it("red: a reason shorter than 20 characters is a placeholder", () => {
+    const { code, stderr } = run(
+      repo(
+        {},
+        {
+          "apps/api/drizzle/0095_drop.sql": DROP,
+          [REGISTER]: entry({ verdict: "safe", reason: "ok, x is unread" }),
+        },
+      ),
+    );
+    expect(code).toBe(1);
+    expect(stderr).toMatch(
+      /0095_drop\.sql: reason «ok, x is unread» is shorter than 20 characters/,
+    );
+  });
+
+  it("red: an entry for a migration file that does not exist at HEAD", () => {
+    const { code, stderr } = run(
+      repo(
+        {},
+        {
+          [REGISTER]: JSON.stringify({
+            "0099_future.sql": {
+              verdict: "safe",
+              reason: "decided before the migration was written",
+            },
+          }),
+        },
+      ),
+    );
+    expect(code).toBe(1);
+    expect(stderr).toMatch(
+      /0099_future\.sql: no such migration file in apps\/api\/drizzle\//,
+    );
+  });
+
   it("red: destroys-data without the owner's quote", () => {
     const { code, stderr } = run(
       repo(
@@ -161,7 +197,10 @@ describe("migration-review-lint", () => {
         {},
         {
           "apps/api/drizzle/0095_drop.sql": 'CREATE TABLE "t" ("id" int);',
-          [REGISTER]: entry({ verdict: "safe", reason: "a new table" }),
+          [REGISTER]: entry({
+            verdict: "safe",
+            reason: "a new table, no app code reads it yet",
+          }),
         },
       ),
     );

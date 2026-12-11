@@ -420,7 +420,10 @@ describe("classifiedMigrationsViaGit", () => {
     writeFileSync(
       path.join(dir, "apps/api/migration-review.json"),
       JSON.stringify({
-        "0091_drop.sql": { verdict: "safe", reason: "uncommitted" },
+        "0091_drop.sql": {
+          verdict: "safe",
+          reason: "uncommitted, never committed",
+        },
       }),
     );
     r = await decideAt(git(dir, "rev-parse", "HEAD"));

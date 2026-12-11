@@ -13,8 +13,9 @@
  * ship, so the release never asks the owner about a migration.
  *
  * Fails (exit 1): a held migration without an entry; an invalid entry anywhere in
- * the register; a modified or deleted migration file; a merge base git cannot
- * compute. Warns (exit 0): an entry for an added migration the classifier passes.
+ * the register (a placeholder or a reason under 20 characters included); an entry
+ * naming no migration file at `HEAD`; a modified or deleted migration file; a merge
+ * base git cannot compute. Warns (exit 0): an entry for an added migration the classifier passes.
  *
  * Reads committed state only (`HEAD` and the merge base) — what CI and the release
  * judge; commit before running it locally.
@@ -30,6 +31,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   migrationChanges,
+  migrationFilesAt,
   readRegisterAt,
   reviewPrMigrations,
 } from "../deploy/migration-guard.mjs";
@@ -73,6 +75,7 @@ async function main(): Promise<number> {
     ({ errors, warnings } = await reviewPrMigrations({
       changes,
       register: readRegisterAt({ sha: "HEAD", git }),
+      migrationFiles: migrationFilesAt({ sha: "HEAD", git }),
     }));
   } catch (e) {
     console.error(`${TAG} FAIL — ${(e as Error).message}`);

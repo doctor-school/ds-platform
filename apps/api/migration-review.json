@@ -5,6 +5,6 @@
   },
   "0090_4561_agent_ro_views_derived.sql": {
     "verdict": "safe",
-    "reason": "the DO block's dynamic SQL drops only views (relkind 'v') in the agent_ro schema, and the migration recreates them; no app table is touched"
+    "reason": "the file only drops: the DO block's dynamic SQL drops only views (relkind 'v') in the agent_ro schema and creates nothing; every migrate path re-creates those views right after the migrations (packages/db/scripts/migrate.mjs: drop.sql, then the drizzle migrations, then views.sql from packages/db/src/agent-ro/); no app table is touched and the app reads no agent_ro view"
   }
 }

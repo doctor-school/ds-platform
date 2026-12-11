@@ -1262,12 +1262,20 @@ export const VERDICTS = Object.freeze([
 
 const PLACEHOLDER = /^(n\/?a|none|tbd|todo|-+|\?+|\.+|…|<.*>)$/i;
 
+/**
+ * A reason must say why the migration is safe for every held statement; a one-word
+ * answer («ok», «safe») says nothing a reviewer can check.
+ */
+export const MIN_REASON_LENGTH = 20;
+
 /** Why a text field is not a real answer, or null. */
-function fieldProblem(name, value) {
+function fieldProblem(name, value, minLength = 1) {
   if (typeof value !== "string" || value.trim() === "")
     return `${name} is empty`;
   if (PLACEHOLDER.test(value.trim()))
     return `${name} «${value.trim()}» is a placeholder`;
+  if (value.trim().length < minLength)
+    return `${name} «${value.trim()}» is shorter than ${minLength} characters`;
   return null;
 }
 
@@ -1283,7 +1291,7 @@ export function registerEntryProblem(entry) {
   if (!VERDICTS.includes(entry.verdict)) {
     return `verdict «${entry.verdict}» is not one of ${VERDICTS.join(" | ")}`;
   }
-  const reason = fieldProblem("reason", entry.reason);
+  const reason = fieldProblem("reason", entry.reason, MIN_REASON_LENGTH);
   if (reason) return reason;
   if (entry.verdict === "destroys-data") {
     return (
@@ -1412,18 +1420,54 @@ export async function migrationGuard({ list, register }) {
 }
 
 /**
+ * The migration file names committed at `sha` — never the working tree.
+ * `git(args)` returns stdout (throws on a non-zero exit).
+ *
+ * @returns {Set<string>}
+ */
+export function migrationFilesAt({ sha, git }) {
+  const listed = git([
+    "ls-tree",
+    "--name-only",
+    sha,
+    "--",
+    `${MIGRATIONS_DIR}/`,
+  ]);
+  const files = new Set();
+  for (const line of String(listed).split(/\r?\n/)) {
+    if (!line.startsWith(`${MIGRATIONS_DIR}/`)) continue;
+    const file = line.slice(MIGRATIONS_DIR.length + 1);
+    if (MIGRATION_FILE.test(file)) files.add(file);
+  }
+  return files;
+}
+
+/**
  * The PR guard `migration-review` (#4704): the migration decision is made at
  * merge. `changes` = the PR's migration files vs its base (`migrationChanges`),
- * `register` = the PR head's register.
+ * `register` = the PR head's register, `migrationFiles` = the migration file
+ * names at the PR head (`migrationFilesAt`).
  *
  * @returns {Promise<{errors: string[], warnings: string[]}>}
  */
-export async function reviewPrMigrations({ changes, register }) {
+export async function reviewPrMigrations({
+  changes,
+  register,
+  migrationFiles,
+}) {
   const errors = [];
   const warnings = [];
   for (const [file, entry] of Object.entries(register)) {
     const problem = registerEntryProblem(entry);
     if (problem) errors.push(`${REGISTER_PATH} → ${file}: ${problem}`);
+    // An entry for a file that does not exist yet would pre-decide content no
+    // reviewer has seen: the PR that later adds the file is told to review only
+    // the entries it adds or changes.
+    if (!migrationFiles.has(file)) {
+      errors.push(
+        `${REGISTER_PATH} → ${file}: no such migration file in ${MIGRATIONS_DIR}/ — an entry is added with the migration it decides, in the same PR`,
+      );
+    }
   }
   for (const c of changes) {
     const holds = await holdsOfChange(c);

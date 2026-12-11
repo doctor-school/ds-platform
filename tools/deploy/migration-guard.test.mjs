@@ -614,6 +614,8 @@ describe("registerEntryProblem — a register entry is a reviewed decision, neve
       "tbd",
       "TODO",
       "<why>",
+      "ok",
+      "safe, x is unread",
       "-",
       undefined,
       3,
@@ -771,7 +773,7 @@ describe("migrationGuard — the pre-flight verdict reads the reviewed register"
       register: registerOf({
         "0090_drop_legacy.sql": {
           verdict: "destroys-data",
-          reason: "drops data for real",
+          reason: "drops the data for real",
         },
       }),
     });
@@ -790,7 +792,10 @@ describe("migrationGuard — the pre-flight verdict reads the reviewed register"
         },
       ]),
       register: registerOf({
-        "0090_drop_legacy.sql": { verdict: "safe", reason: "unread column" },
+        "0090_drop_legacy.sql": {
+          verdict: "safe",
+          reason: "the column is unread since 0080",
+        },
       }),
     });
     assert.equal(res.ok, false);
@@ -803,7 +808,10 @@ describe("migrationGuard — the pre-flight verdict reads the reviewed register"
       const res = await migrationGuard({
         list: changes([{ file: "0050_old.sql", status, sql: null }]),
         register: registerOf({
-          "0050_old.sql": { verdict: "safe", reason: "trust me now" },
+          "0050_old.sql": {
+            verdict: "safe",
+            reason: "trust me, it is safe now",
+          },
         }),
       });
       assert.equal(res.ok, false);
@@ -861,14 +869,20 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
   const add = (file, sql) => ({ file, status: "A", sql });
   const drop = add("0095_drop.sql", `ALTER TABLE "p" DROP COLUMN "x";`);
   const table = add("0096_t.sql", `CREATE TABLE "t" ("id" int);`);
+  // The migration files at the PR head: the ones each case changes or names.
+  const review = (args) =>
+    reviewPrMigrations({
+      migrationFiles: new Set(["0050_old.sql", "0095_drop.sql", "0096_t.sql"]),
+      ...args,
+    });
 
   it("an additive migration needs no entry", async () => {
-    const r = await reviewPrMigrations({ changes: [table], register: {} });
+    const r = await review({ changes: [table], register: {} });
     assert.deepEqual(r, { errors: [], warnings: [] });
   });
 
   it("a held migration without an entry fails, naming file, statement, reason and remedy", async () => {
-    const { errors } = await reviewPrMigrations({
+    const { errors } = await review({
       changes: [drop],
       register: {},
     });
@@ -880,7 +894,7 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
   });
 
   it("a placeholder reason fails", async () => {
-    const { errors } = await reviewPrMigrations({
+    const { errors } = await review({
       changes: [drop],
       register: { "0095_drop.sql": { verdict: "safe", reason: "n/a" } },
     });
@@ -889,7 +903,7 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
   });
 
   it("destroys-data without the owner's quote and its source fails", async () => {
-    const { errors } = await reviewPrMigrations({
+    const { errors } = await review({
       changes: [drop],
       register: {
         "0095_drop.sql": {
@@ -903,7 +917,7 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
   });
 
   it("a held migration with a valid entry passes", async () => {
-    const r = await reviewPrMigrations({
+    const r = await review({
       changes: [drop, table],
       register: {
         "0095_drop.sql": {
@@ -917,10 +931,13 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
 
   it("a modified or deleted shipped migration fails, entry or not", async () => {
     for (const status of ["M", "D"]) {
-      const { errors } = await reviewPrMigrations({
+      const { errors } = await review({
         changes: [{ file: "0050_old.sql", status, sql: null }],
         register: {
-          "0050_old.sql": { verdict: "safe", reason: "edited in place" },
+          "0050_old.sql": {
+            verdict: "safe",
+            reason: "edited in place, it is safe",
+          },
         },
       });
       assert.equal(errors.length, 1);
@@ -929,9 +946,14 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
   });
 
   it("an entry for a migration the classifier passes only warns", async () => {
-    const r = await reviewPrMigrations({
+    const r = await review({
       changes: [table],
-      register: { "0096_t.sql": { verdict: "safe", reason: "a new table" } },
+      register: {
+        "0096_t.sql": {
+          verdict: "safe",
+          reason: "a new table, no app code reads it yet",
+        },
+      },
     });
     assert.deepEqual(r.errors, []);
     assert.equal(r.warnings.length, 1);
@@ -939,12 +961,29 @@ describe("reviewPrMigrations — the PR guard: the decision is made at merge", (
   });
 
   it("an invalid entry anywhere in the register fails", async () => {
-    const { errors } = await reviewPrMigrations({
+    const { errors } = await review({
       changes: [],
       register: { "0050_old.sql": { verdict: "maybe", reason: "x" } },
     });
     assert.equal(errors.length, 1);
     assert.match(errors[0], /0050_old\.sql/);
+  });
+
+  it("an entry for a migration file absent at the PR head fails", async () => {
+    const { errors } = await review({
+      changes: [],
+      register: {
+        "0099_future.sql": {
+          verdict: "safe",
+          reason: "decided before the migration was written",
+        },
+      },
+    });
+    assert.equal(errors.length, 1);
+    assert.match(
+      errors[0],
+      /0099_future\.sql: no such migration file in apps\/api\/drizzle\//,
+    );
   });
 });
 

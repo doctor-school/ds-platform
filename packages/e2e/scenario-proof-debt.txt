@@ -397,7 +397,7 @@
 017 | The storefront design gate runs before implementation and the owner confirms the render
 017 | «Другое» gets the general selection and is told so
 018 | A counter with no source is omitted rather than zeroed
-018 | A course is presented as a series and a preparing school stays visible
+018 | A course is counted in lessons and a preparing school stays visible | #1500
 018 | A doctor without consent is told calmly instead of losing the block
 018 | A failing block is contained and retries only itself
 018 | A feed route defining its own header is a defect

@@ -141,7 +141,7 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And no separate card kind is introduced for it
     And НМО appears only as an attribute of an event, never as a heading or a filter of the screen
 
-  @EARS-5 @happy @deferred-block:schools
+  @EARS-5 @happy @deferred-block:schools @rule
   Scenario: A course is counted in lessons and a preparing school stays visible
     Given the schools content type is connected
     And a course of 9 published lessons and a school in preparation for the specialty

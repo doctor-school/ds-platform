@@ -1,0 +1,42 @@
+name: Install Playwright browsers
+description: Install Playwright browsers and their system packages for one workspace package, without the runner's Microsoft apt source.
+
+# #4765. `playwright install --with-deps` runs `apt-get update`, which fails when any
+# one source fails. The ubuntu-24.04 runner image ships
+# /etc/apt/sources.list.d/microsoft-prod.list (package packages-microsoft-prod), and
+# packages.microsoft.com answers 403 at times. Playwright takes its system packages from
+# the Ubuntu archive, and its `chrome` channel script takes Google Chrome from
+# dl.google.com, so neither needs that source.
+#
+# A local action: the job must have run `actions/checkout` and `pnpm install` before it.
+
+inputs:
+  package:
+    description: Workspace package whose Playwright version is installed, e.g. `@ds/e2e`
+    required: true
+  browsers:
+    description: Space-separated Playwright browsers or channels, e.g. `chromium chrome`
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Remove the Microsoft apt source
+      shell: bash
+      # Matched by content, not by name: an image update may rename the file or move it
+      # to the deb822 `.sources` format. An unmatched glob stays literal and is skipped.
+      run: |
+        for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+          if [ -f "$source" ] && grep -q 'packages\.microsoft\.com' "$source"; then
+            echo "removing $source"
+            sudo rm -- "$source"
+          fi
+        done
+    - name: Install the browsers
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        BROWSERS: ${{ inputs.browsers }}
+      run: |
+        read -ra browsers <<< "$BROWSERS"
+        pnpm --filter "$PACKAGE" exec playwright install --with-deps "${browsers[@]}"

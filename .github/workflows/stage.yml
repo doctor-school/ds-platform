@@ -296,7 +296,8 @@ jobs:
       # `chrome`: Google Chrome for the 024 V-27 lesson-video player — the stage
       # Kinescope project is Widevine-encrypted and Playwright's Chromium has no CDM
       # (`apps/doctor/e2e/learning-video-kinescope-live.spec.ts`, tools/staging/README.md).
-      - run: pnpm --filter @ds/e2e exec playwright install --with-deps chromium chrome
+      - uses: ./.github/actions/playwright-install
+        with: { package: "@ds/e2e", browsers: chromium chrome }
 
       - name: Mask the suite secrets
         env:
@@ -641,7 +642,8 @@ jobs:
       # `chrome`: Google Chrome for the 024 V-27 lesson-video player — the stage
       # Kinescope project is Widevine-encrypted and Playwright's Chromium has no CDM
       # (`apps/doctor/e2e/learning-video-kinescope-live.spec.ts`, tools/staging/README.md).
-      - run: pnpm --filter @ds/e2e exec playwright install --with-deps chromium chrome
+      - uses: ./.github/actions/playwright-install
+        with: { package: "@ds/e2e", browsers: chromium chrome }
 
       - name: Mask the suite secrets
         env:

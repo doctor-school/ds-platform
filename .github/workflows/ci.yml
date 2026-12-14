@@ -1800,7 +1800,8 @@ jobs:
       # Build the showcase (and its workspace deps) so `next start` serves a real
       # production build — the same path the `build` step exercises, no special env.
       - run: pnpm exec turbo run build --filter=@ds/showcase
-      - run: pnpm --filter @ds/showcase exec playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-install
+        with: { package: "@ds/showcase", browsers: chromium }
       - run: pnpm --filter @ds/showcase test:e2e:ci
       - name: NativeSelect mobile first-attempt repeat (3051)
         run: >-
@@ -1833,7 +1834,8 @@ jobs:
       # Build the portal (and its workspace deps) so `next start` serves a real
       # production build — the same path the `build` step exercises, no special env.
       - run: pnpm exec turbo run build --filter=@ds/portal
-      - run: pnpm --filter @ds/portal exec playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-install
+        with: { package: "@ds/portal", browsers: chromium }
       - run: pnpm --filter @ds/portal test:e2e:ci
         env:
           # #3147 — the portal's required request-time doctor-storefront origin
@@ -1878,7 +1880,8 @@ jobs:
       - run: pnpm exec turbo run build --filter=@ds/doctor
         env:
           API_PROXY_TARGET: http://127.0.0.1:3214
-      - run: pnpm --filter @ds/doctor exec playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-install
+        with: { package: "@ds/doctor", browsers: chromium }
       - run: pnpm --filter @ds/doctor test:e2e:ci
         env:
           # #3147 — the doctor storefront's required request-time Academy origin
@@ -1931,7 +1934,8 @@ jobs:
       - run: pnpm exec turbo run build --filter=@ds/login
         env:
           API_PROXY_TARGET: http://127.0.0.1:3216
-      - run: pnpm --filter @ds/login exec playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-install
+        with: { package: "@ds/login", browsers: chromium }
       - run: pnpm --filter @ds/login test:e2e:ci
 
   # ─── admin-e2e: the admin flows tier + admin axe sweep (#1647) ────────
@@ -2304,7 +2308,8 @@ jobs:
       # proof the whole boot chain reached the tiers — not on the flows result.
       - name: Install the Playwright browser
         id: pw-install
-        run: pnpm --filter @ds/admin exec playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-install
+        with: { package: "@ds/admin", browsers: chromium }
       - name: Admin spec-owned registry originals
         if: matrix.leg == 'journeys'
         env:

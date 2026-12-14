@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/public-feed-entry.yml"
+      - ".github/actions/playwright-install/**"
       - "packages/e2e/**"
       - "apps/doctor/**"
       - "apps/admin/**"
@@ -29,6 +30,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/public-feed-entry.yml"
+      - ".github/actions/playwright-install/**"
       - "packages/e2e/**"
       - "apps/doctor/**"
       - "apps/admin/**"
@@ -210,7 +212,8 @@ jobs:
           printf '%s\n' '{"command":"drizzle:migrate:ci against job-owned ds_probe_${{ matrix.task }}"}' >> "$E2E_FEED_ENTRY_LOG"
           pnpm --filter @ds/api drizzle:migrate:ci
       - name: Install Chromium
-        run: pnpm --filter @ds/e2e exec playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-install
+        with: { package: "@ds/e2e", browsers: chromium }
       - name: Execute the exact three canonical originals and enforce their actual receipt
         run: |
           pnpm --filter @ds/e2e exec bddgen --config feed-entry.config.ts

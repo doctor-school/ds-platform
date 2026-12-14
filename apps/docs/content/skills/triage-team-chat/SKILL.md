@@ -18,7 +18,8 @@ mode: inline
 - **ds-platform is public.** Chat content (message text, colleagues' names, attachments) never enters a ds-platform Issue, PR, commit, comment or log. It lives only in Telegram, in the private desk `doctor-school/ds-team-desk` and in the session scratchpad.
 - A ds-platform Issue opened from a request is written in product words. It never quotes a colleague and never names a person; it links back only as `Source: team chat request (private desk) #<desk N>`.
 - Reply text files and fetched attachments go to the session scratchpad; the tools refuse a folder inside a git working tree.
-- Screenshots in a reply come from a stand or a stage slot with golden data, never production: no real doctor in a picture.
+- Screenshots in a reply come from a stand or a stage slot with golden data, never production: no real doctor in a picture. One command takes a highlighted one (details: `tools/public-notes/README.md` → Annotated shots); look at the image before sending it:
+  `pnpm public-shot --slug <slug> --site academy|doctor|admin --path </route> --target "<css of the block>" --caption "<≤40 characters>" --at main --out <scratchpad>/shots`
 
 ## Desk records (design §4.2)
 

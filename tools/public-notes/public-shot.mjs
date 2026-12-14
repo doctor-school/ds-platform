@@ -14,12 +14,13 @@
 // Golden data only (design §6): a stand is a stage slot (`main`, `pr-<N>`, cloned
 // from the golden template) or a local stand origin; a production host is refused.
 //
-// Usage: pnpm public-shot --slug <slug> --site academy|doctor --path </route>
+// Usage: pnpm public-shot --slug <slug> --site academy|doctor|admin --path </route>
 //          --target <css> [--target <css>…] --caption <text>
 //          --at <slot|origin> [--before <slot|origin>]
 //          [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)
-// Env (slot form): STAGE_BASE_DOMAIN, E2E_HTTP_USER, E2E_HTTP_PASS — the same trio
-// `pnpm e2e:stage` reads without ssh. See README.md.
+// A slot needs nothing exported: the gate is read from the stage box over ssh, and
+// `--site admin` signs in as the agent admin (stand-access.mjs). The exported trio
+// STAGE_BASE_DOMAIN, E2E_HTTP_USER, E2E_HTTP_PASS wins over the box. See README.md.
 
 /* global document, getComputedStyle, localStorage, requestAnimationFrame, window -- the in-page functions below run in the browser */
 
@@ -30,10 +31,17 @@ import { pathToFileURL } from "node:url";
 import { preflightVerdict, slotHealthUrl } from "../staging/e2e-stage.mjs";
 import {
   SLOT_NAME_RE,
-  assertBaseDomain,
   basicAuthHeader,
   slotHostnames,
 } from "../staging/slot.mjs";
+import {
+  GATE_COOKIE,
+  exportedGate,
+  gateCookie,
+  readAgentAdmin,
+  signInAgentAdmin,
+  stageGate,
+} from "./stand-access.mjs";
 
 /** The canvas frames: 1280 × 800 (ratio 0.625) and 390 × 844 (ratio 2.16). */
 export const VIEWPORTS = Object.freeze({
@@ -41,7 +49,7 @@ export const VIEWPORTS = Object.freeze({
   390: Object.freeze({ width: 390, height: 844 }),
 });
 export const THEMES = Object.freeze(["light", "dark"]);
-export const SITES = Object.freeze(["academy", "doctor"]);
+export const SITES = Object.freeze(["academy", "doctor", "admin"]);
 export const MARKS = Object.freeze({ before: "Было", after: "Стало" });
 /** One short line on the frame's top edge; longer text does not fit a 390 shot. */
 export const CAPTION_MAX = 40;
@@ -66,10 +74,16 @@ export const OVERLAY_TOKENS = Object.freeze([
 
 function usage(message) {
   const err = new Error(
-    `public-shot: ${message}\nusage: pnpm public-shot --slug <slug> --site academy|doctor --path </route> --target <css> [--target <css>…] --caption <text> --at <slot|origin> [--before <slot|origin>] [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)`,
+    `public-shot: ${message}\nusage: pnpm public-shot --slug <slug> --site academy|doctor|admin --path </route> --target <css> [--target <css>…] --caption <text> --at <slot|origin> [--before <slot|origin>] [--viewport 1280|390] [--theme light|dark] (--pr <N> | --out <dir>)`,
   );
   err.exitCode = 2;
   return err;
+}
+
+/** A route of the stand itself: `//host/x` and `/\host/x` resolve to another origin. */
+function isOwnRoute(path) {
+  const base = "http://stand.invalid";
+  return path.startsWith("/") && URL.parse(path, base)?.origin === base;
 }
 
 export function parseArgs(argv) {
@@ -109,9 +123,12 @@ export function parseArgs(argv) {
   }
   if (!SLUG_RE.test(o.slug ?? ""))
     throw usage("--slug takes lower-case kebab-case (public-<slug>-after.png)");
-  if (!SITES.includes(o.site)) throw usage("--site takes academy or doctor");
-  if (!(o.path ?? "").startsWith("/"))
-    throw usage("--path takes the route, starting with /");
+  if (!SITES.includes(o.site))
+    throw usage("--site takes academy, doctor or admin");
+  if (!isOwnRoute(o.path ?? ""))
+    throw usage(
+      "--path takes a route of the stand, starting with one / (never another host)",
+    );
   if (o.targets.length === 0)
     throw usage("--target names the changed element (a CSS selector)");
   if (!o.caption || [...o.caption].length > CAPTION_MAX)
@@ -139,7 +156,9 @@ export function shotNames(slug, withBefore) {
   return names;
 }
 
-function isProductionHost(host) {
+function isProductionHost(hostname) {
+  // `doctor.school.` is the same host: the trailing dot only marks the name absolute.
+  const host = hostname.toLowerCase().replace(/\.+$/, "");
   return (
     host === "doctor.school" ||
     (host.endsWith(".doctor.school") && !host.endsWith(".stage.doctor.school"))
@@ -147,48 +166,50 @@ function isProductionHost(host) {
 }
 
 /**
- * Where a shot renders. `main` / `pr-<N>` → that stage slot's storefront host
- * behind the stand's basic auth, with its api health URL; `http(s)://…` → a local
- * stand origin as given. A production host is refused: public shots show golden
- * data only.
+ * Where a shot renders. `main` / `pr-<N>` → that stage slot's host behind the stand's
+ * gate, with its api health URL; `http(s)://…` → a local stand origin as given. A
+ * production host is refused: public shots show golden data only. `gate` is the way
+ * through the stage gate (stand-access.mjs). It is sent to stage hosts only: the
+ * basic-auth pair to the shot's own origin, the cookie to the stage base domain.
  */
-export function resolveStand(where, site, env) {
+export function resolveStand(where, site, gate) {
   if (/^https?:\/\//i.test(where)) {
     const url = new URL(where);
-    if (isProductionHost(url.hostname.toLowerCase()))
+    if (isProductionHost(url.hostname))
       throw usage(
         `${url.origin} is production — public shots come from golden data only (a stage slot or a local stand)`,
       );
-    const user = env.E2E_HTTP_USER;
-    const pass = env.E2E_HTTP_PASS;
+    if (site === "admin")
+      throw usage(
+        "--site admin takes a stage slot (main | pr-<N>): the agent admin exists on the stage only",
+      );
+    const onStage =
+      gate?.httpCredentials &&
+      url.protocol === "https:" &&
+      url.hostname.endsWith(`.${gate.baseDomain}`);
     return {
       label: url.origin,
       origin: url.origin,
       healthUrl: null,
-      httpCredentials: user && pass ? { username: user, password: pass } : null,
+      httpCredentials: onStage
+        ? { ...gate.httpCredentials, origin: url.origin }
+        : null,
+      gateCookie: null,
     };
   }
   if (!SLOT_NAME_RE.test(where))
     throw usage(
       `--at / --before takes a stage slot (main | pr-<N>) or a stand origin http(s)://…, not ${JSON.stringify(where)}`,
     );
-  if (!env.STAGE_BASE_DOMAIN)
-    throw usage(
-      "STAGE_BASE_DOMAIN is not set — a slot shot needs the stand's base domain (tools/staging/README.md)",
-    );
-  const baseDomain = assertBaseDomain(env.STAGE_BASE_DOMAIN);
-  if (!env.E2E_HTTP_USER || !env.E2E_HTTP_PASS)
-    throw usage(
-      "E2E_HTTP_USER / E2E_HTTP_PASS are not set — the stand sits behind basic auth (tools/staging/README.md)",
-    );
+  const origin = `https://${slotHostnames(where, gate.baseDomain)[site]}`;
   return {
     label: `slot ${where}`,
-    origin: `https://${slotHostnames(where, baseDomain)[site]}`,
-    healthUrl: slotHealthUrl(where, baseDomain),
-    httpCredentials: {
-      username: env.E2E_HTTP_USER,
-      password: env.E2E_HTTP_PASS,
-    },
+    origin,
+    healthUrl: slotHealthUrl(where, gate.baseDomain),
+    httpCredentials: gate.httpCredentials
+      ? { ...gate.httpCredentials, origin }
+      : null,
+    gateCookie: gate.token ? gateCookie(gate) : null,
   };
 }
 
@@ -281,7 +302,7 @@ function readyInPage({ tokens }) {
  * above it) or to a given position, then return the visible targets' viewport
  * rectangles and the selectors that matched no visible element.
  */
-async function measureInPage({ targets, scrollY }) {
+export async function measureInPage({ targets, scrollY }) {
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
@@ -322,7 +343,7 @@ async function measureInPage({ targets, scrollY }) {
 }
 
 /** Insert the overlay; keep the pill inside the viewport, report when it cannot fit. */
-function drawInPage({ model }) {
+export function drawInPage({ model }) {
   const root = document.createElement("div");
   root.setAttribute("data-public-shot-overlay", "");
   const add = (style, text) => {
@@ -364,9 +385,11 @@ function drawInPage({ model }) {
 
 async function checkHealth(stand, fetchHealth) {
   if (!stand.healthUrl) return null;
-  const { username, password } = stand.httpCredentials;
+  const { gateCookie: cookie, httpCredentials: pair } = stand;
   const health = await fetchHealth(stand.healthUrl, {
-    authorization: basicAuthHeader(username, password),
+    ...(cookie
+      ? { cookie: `${GATE_COOKIE}=${cookie.value}` }
+      : { authorization: basicAuthHeader(pair.username, pair.password) }),
     accept: "application/json",
   });
   const verdict = preflightVerdict(health);
@@ -377,25 +400,40 @@ async function checkHealth(stand, fetchHealth) {
   return verdict.sha;
 }
 
-async function render(browser, stand, o, { highlight, mark, scrollY }) {
+/** The shot shows the stand it names: a redirect elsewhere (production too) is refused. */
+function assertOnStand(page, stand, path) {
+  const { origin } = new URL(page.url());
+  if (origin !== stand.origin)
+    throw new Error(
+      `public-shot: ${stand.label}${path} left the stand for ${origin}`,
+    );
+}
+
+async function render(browser, stand, o, { highlight, mark, scrollY, signIn }) {
   const context = await browser.newContext({
     baseURL: stand.origin,
     viewport: VIEWPORTS[o.viewport],
     deviceScaleFactor: 2,
     colorScheme: o.theme,
     reducedMotion: "reduce",
+    // The readers' locale and clock, not those of the machine that takes the shot.
+    locale: "ru-RU",
+    timezoneId: "Europe/Moscow",
     ...(stand.httpCredentials
       ? { httpCredentials: stand.httpCredentials }
       : {}),
   });
   try {
+    if (stand.gateCookie) await context.addCookies([stand.gateCookie]);
     const page = await context.newPage();
     // The visitor's explicit theme choice (the shell toggle's `ds-theme` key): both
     // storefronts honour it, while only the Academy also follows the system scheme.
     await page.addInitScript((theme) => {
       localStorage.setItem("ds-theme", theme);
     }, o.theme);
+    if (signIn) await signIn(page, stand);
     await page.goto(o.path, { waitUntil: "networkidle" });
+    assertOnStand(page, stand, o.path);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const ready = await page.evaluate(readyInPage, {
       op: "ready",
@@ -428,6 +466,7 @@ async function render(browser, stand, o, { highlight, mark, scrollY }) {
       throw new Error(
         `public-shot: the caption «${o.caption}» does not fit the ${o.viewport} viewport — shorten --caption`,
       );
+    assertOnStand(page, stand, o.path);
     const png = await page.screenshot({
       type: "png",
       fullPage: false,
@@ -446,14 +485,23 @@ async function render(browser, stand, o, { highlight, mark, scrollY }) {
 export async function publicShot(o, effects) {
   const { env, launch, fetchHealth, log = () => {} } = effects;
   const names = shotNames(o.slug, Boolean(o.before));
-  const after = resolveStand(o.at, o.site, env);
-  const before = o.before ? resolveStand(o.before, o.site, env) : null;
+  // The box is read only for a slot whose gate is not exported.
+  const gate = [o.at, o.before].some((w) => w && SLOT_NAME_RE.test(w))
+    ? await effects.stageGate(env)
+    : exportedGate(env);
+  const after = resolveStand(o.at, o.site, gate);
+  const before = o.before ? resolveStand(o.before, o.site, gate) : null;
   const served = {};
   const afterSha = await checkHealth(after, fetchHealth);
   if (afterSha) served.after = afterSha;
   if (before) {
     const beforeSha = await checkHealth(before, fetchHealth);
     if (beforeSha) served.before = beforeSha;
+  }
+  let signIn = null;
+  if (o.site === "admin") {
+    const secrets = await effects.readAgentAdmin();
+    signIn = (page, stand) => effects.signIn(page, { stand, secrets });
   }
   const browser = await launch();
   let shots;
@@ -462,12 +510,14 @@ export async function publicShot(o, effects) {
       highlight: true,
       mark: before ? MARKS.after : null,
       scrollY: null,
+      signIn,
     });
     const b = before
       ? await render(browser, before, o, {
           highlight: false,
           mark: MARKS.before,
           scrollY: a.scrollY,
+          signIn,
         })
       : null;
     shots = [[names.after, a.png], ...(b ? [[names.before, b.png]] : [])];
@@ -493,7 +543,12 @@ async function fetchHealthReal(url, headers) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
   try {
-    const res = await fetch(url, { headers, signal: controller.signal });
+    // The gate secret goes to this URL only: a redirect is an answer, never followed.
+    const res = await fetch(url, {
+      headers,
+      redirect: "manual",
+      signal: controller.signal,
+    });
     return { status: res.status, body: await res.text() };
   } catch (e) {
     return {
@@ -506,13 +561,35 @@ async function fetchHealthReal(url, headers) {
   }
 }
 
+/**
+ * Load Playwright. It reads DEBUG once, on load, and its protocol log prints cookies and
+ * typed values, so the variable is dropped first whenever the run holds a stage secret.
+ */
+export async function loadBrowser(env, { at, before }, { load, warn }) {
+  const secret =
+    exportedGate(env) || [at, before].some((w) => w && SLOT_NAME_RE.test(w));
+  if (secret && env.DEBUG) {
+    delete env.DEBUG;
+    warn(
+      "[public-shot] DEBUG is ignored: Playwright's log would print the stage secrets",
+    );
+  }
+  return load();
+}
+
 async function main(argv) {
   const o = parseArgs(argv);
-  const { chromium } = await import("playwright");
+  const { chromium } = await loadBrowser(process.env, o, {
+    load: () => import("playwright"),
+    warn: (line) => process.stderr.write(`${line}\n`),
+  });
   await publicShot(o, {
     env: process.env,
     launch: () => chromium.launch(),
     fetchHealth: fetchHealthReal,
+    stageGate,
+    readAgentAdmin,
+    signIn: signInAgentAdmin,
     mkdir,
     writeFile,
     log: (line) => process.stdout.write(`${line}\n`),

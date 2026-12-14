@@ -134,6 +134,22 @@ async function createDirectionForScan(page: Page): Promise<string> {
 }
 
 /**
+ * A draft project through the real create form. A new project joins the display
+ * order (030 EARS-5), so the order scan uses it both to have rows to move on any
+ * database and, from a second tab, to make the screen's held order stale.
+ */
+async function createProjectForScan(page: Page, title: string): Promise<void> {
+  await page.goto("/projects/create");
+  await page.getByTestId("project-form").waitFor({ state: "visible" });
+  await page.locator("#title").fill(title);
+  await page.locator("#description").fill("Описание для скана порядка показа.");
+  await chooseProjectDefaultAudience(page);
+  await chooseProjectStage(page);
+  await page.getByTestId("submit-project").click();
+  await page.waitForURL(/\/projects\/[0-9a-f-]{36}$/);
+}
+
+/**
  * Block until nothing on the page is still ANIMATING, so axe samples a settled
  * state rather than a frame of a transition.
  *
@@ -359,6 +375,52 @@ test.describe("007 EARS-11 axe-core a11y scan of the admin event surface", () =>
     await page
       .getByTestId("output-kind-lifecycle")
       .waitFor({ state: "visible" });
+    for (const theme of THEMES) await scan(page, theme);
+  });
+
+  // 030 EARS-5 (#3504) — «Порядок показа»: the whole-list table with per-row
+  // «Выше» / «Ниже» buttons (their row-naming `aria-label`s and disabled ends),
+  // the unsaved hint, the success notice and the stale-save refusal with
+  // «Обновить» — two Alert colour states no other project surface renders.
+  test("030 EARS-5: the project order list, unsaved, saved and stale states pass WCAG 2 A/AA (light)", async ({
+    page,
+    context,
+  }) => {
+    await loginAsAdmin(page);
+    // Two fresh projects, so the list has rows to move on any database.
+    const stamp = Date.now();
+    for (const suffix of ["A", "B"]) {
+      await createProjectForScan(page, `Axe-скан порядок ${suffix} ${stamp}`);
+    }
+
+    await page.goto("/projects/order");
+    const save = page.getByTestId("project-order-save");
+    await save.waitFor({ state: "visible" });
+    for (const theme of THEMES) await scan(page, theme);
+
+    await page
+      .locator('[data-testid^="project-order-down-"]:visible')
+      .first()
+      .click();
+    await page
+      .getByTestId("project-order-unsaved")
+      .waitFor({ state: "visible" });
+    for (const theme of THEMES) await scan(page, theme);
+
+    await save.click();
+    await page.getByTestId("project-order-saved").waitFor({ state: "visible" });
+    for (const theme of THEMES) await scan(page, theme);
+
+    // A project created in another tab joins the order: the next save is stale.
+    await page
+      .locator('[data-testid^="project-order-down-"]:visible')
+      .first()
+      .click();
+    const other = await context.newPage();
+    await createProjectForScan(other, `Axe-скан порядок В ${stamp}`);
+    await other.close();
+    await save.click();
+    await page.getByTestId("project-order-stale").waitFor({ state: "visible" });
     for (const theme of THEMES) await scan(page, theme);
   });
 

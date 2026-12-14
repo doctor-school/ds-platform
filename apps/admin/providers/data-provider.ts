@@ -31,6 +31,8 @@ import type {
   OrganisationAdminListItem,
   ProjectAdminDetail,
   ProjectAdminListItem,
+  ProjectOrder,
+  ReplaceProjectOrderRequest,
   CreateDirectionRequest,
   RecordingCommand,
   RelationshipStatus,
@@ -1182,7 +1184,68 @@ export const projectsUrl = {
    * project version, `PUT` replaces the whole set under that version.
    */
   results: (id: string) => `${ADMIN_BASE}/projects/${id}/results`,
+  /** 030 EARS-5 — «Порядок показа»: every non-retired project, in display order. */
+  order: () => `${ADMIN_BASE}/projects/order`,
 };
+
+/** 030 EARS-5 — the display order plus the `ETag` the next save must echo. */
+export interface ProjectOrderRead {
+  order: ProjectOrder;
+  etag: string;
+}
+
+/**
+ * 030 EARS-5 — `GET /v1/admin/projects/order`. Not the Refine `custom` path:
+ * the order's version is an OPAQUE `ETag` (not a row `version` number), and
+ * `custom` returns the body only — so this read keeps the header it needs.
+ */
+export async function fetchProjectOrder(): Promise<ProjectOrderRead> {
+  const res = await fetch(projectsUrl.order(), {
+    credentials: "include",
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) throw await toHttpError(res);
+  return readProjectOrder(res);
+}
+
+/**
+ * 030 EARS-5 — `PUT /v1/admin/projects/order`: the WHOLE order under the
+ * `ETag` it was read at, with a fresh `Idempotency-Key` and the CSRF proof. A
+ * refusal throws the problem body (`412` when the order moved since the read).
+ */
+export async function saveProjectOrder(
+  ids: string[],
+  etag: string,
+): Promise<ProjectOrderRead> {
+  const body: ReplaceProjectOrderRequest = { ids };
+  const res = await fetch(projectsUrl.order(), {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+      "idempotency-key": idempotencyKey(),
+      "if-match": etag,
+      ...adminCsrfHeaders(),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await toHttpError(res);
+  return readProjectOrder(res);
+}
+
+async function readProjectOrder(res: Response): Promise<ProjectOrderRead> {
+  const etag = res.headers.get("etag");
+  if (!etag) {
+    // Without the version the next save cannot be made under `If-Match`; a
+    // silent empty precondition would be a 428 later, so the read fails now.
+    throw {
+      message: "Ответ без версии порядка",
+      statusCode: res.status,
+    } satisfies TaxonomyHttpError;
+  }
+  return { order: (await res.json()) as ProjectOrder, etag };
+}
 
 /**
  * 030 EARS-3 — the output-kind reference book («Виды результатов»). Like the

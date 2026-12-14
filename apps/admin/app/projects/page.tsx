@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Authenticated, useList } from "@refinedev/core";
 import { useTranslations } from "next-intl";
+import { Link as DsLink } from "@ds/design-system";
 import type { DataTableColumn } from "@ds/design-system/blocks";
 import type { ProjectAdminListItem, TaxonomyStatus } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
@@ -99,6 +101,17 @@ export default function ProjectsListPage() {
           description={t("projects.listDescription")}
           createHref="/projects/create"
           createLabel={t("projects.createButton")}
+          // 030 EARS-5 — the entry to «Порядок показа»: the catalog order is set
+          // there, not by this list's own (edit-time) order.
+          notice={t.rich("projects.orderNotice", {
+            link: (chunks) => (
+              <DsLink asChild>
+                <Link href="/projects/order" data-testid="projects-order-link">
+                  {chunks}
+                </Link>
+              </DsLink>
+            ),
+          })}
           statusLabels={statusLabels}
           caption={t("projects.tableCaption")}
           record={{

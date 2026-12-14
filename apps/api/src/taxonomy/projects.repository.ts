@@ -46,6 +46,15 @@ export interface ProjectInsert {
   defaultAudience: EventAudience;
 }
 
+/** 030 EARS-5 — one row of the «Порядок показа» list. */
+export interface ProjectOrderRow {
+  id: string;
+  slug: string;
+  title: string;
+  status: "draft" | "published";
+  stage: ProjectStage;
+}
+
 /** The field patch a PATCH applies. `undefined` means unchanged. */
 export interface ProjectPatch {
   title?: string;
@@ -112,6 +121,8 @@ export interface ProjectIncident {
 export interface ProjectLifecyclePatch {
   status?: "draft" | "published" | "retired";
   deletedAt?: Date | null;
+  /** 030 EARS-5 — a restored project goes last. */
+  displayPosition?: number;
   /** Written by the FIRST publish only; never re-stamped (LD-3). */
   firstPublishedAt?: Date;
 }
@@ -239,14 +250,23 @@ export class ProjectsRepository {
   }
 
   /**
-   * 030 EARS-5 — the next display position: last among non-retired rows.
-   * Serialized by a transaction-scoped advisory lock so two concurrent creates
-   * never take the same slot.
+   * 030 EARS-5 — the one lock every writer of the display order takes: a
+   * create, a restore (both append last) and an order save. Transaction-scoped,
+   * so it is released by the commit or rollback that ends the write.
    */
-  async nextDisplayPosition(tx: Tx): Promise<number> {
+  async lockDisplayOrder(tx: Tx): Promise<void> {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended('projects-display-order', 0))`,
     );
+  }
+
+  /**
+   * 030 EARS-5 — the next display position: last among non-retired rows.
+   * Serialized by the display-order lock so two concurrent creates never take
+   * the same slot and an order save never interleaves with an append.
+   */
+  async nextDisplayPosition(tx: Tx): Promise<number> {
+    await this.lockDisplayOrder(tx);
     const [row] = await tx
       .select({
         next: sql<number>`coalesce(max(${projects.displayPosition}) + 1, 0)`,
@@ -254,6 +274,49 @@ export class ProjectsRepository {
       .from(projects)
       .where(isNull(projects.deletedAt));
     return Number(row?.next ?? 0);
+  }
+
+  /**
+   * 030 EARS-5 — every non-retired project in display order: the position, a
+   * project without one last, the stable id breaking ties — the same order the
+   * public catalog applies inside each stage group.
+   */
+  async displayOrder(tx?: Tx): Promise<ProjectOrderRow[]> {
+    return (tx ?? this.db)
+      .select({
+        id: projects.id,
+        slug: projects.slug,
+        title: projects.title,
+        status: projects.status,
+        stage: projects.stage,
+      })
+      .from(projects)
+      .where(isNull(projects.deletedAt))
+      .orderBy(sql`${projects.displayPosition} ASC NULLS LAST`, asc(projects.id))
+      .then((rows) =>
+        rows.map((row) => ({
+          ...row,
+          status: row.status as ProjectOrderRow["status"],
+        })),
+      );
+  }
+
+  /**
+   * 030 EARS-5 — store a whole order as ONE statement: position `i` for the
+   * `i`-th id. The caller holds the display-order lock and has checked the ids
+   * are exactly the non-retired set.
+   */
+  async writeDisplayOrder(tx: Tx, ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const rows = sql.join(
+      ids.map((id, index) => sql`(${id}::uuid, ${index}::integer)`),
+      sql`, `,
+    );
+    await tx.execute(sql`
+      update ${projects}
+         set display_position = v.position
+        from (values ${rows}) as v(id, position)
+       where ${projects.id} = v.id`);
   }
 
   /** 030 EARS-6 / EARS-17 — how many results the project declares. */

@@ -88,7 +88,8 @@ name: Deploy prod
 # Continuous deployment (#4761; release-cycle spec §10.12 item 3):
 #   refusal-notice   — the pre-flight refused the trigger's own release: one Mattermost
 #                      notice naming the gate.
-#   wake-auto-deploy — a healthy run of any mode ended: `auto-deploy.yml` decides again.
+#   wake-auto-deploy — a release run ended, whatever its outcome: `auto-deploy.yml`
+#                      decides again.
 #
 # The rollback runs on this path; the escape hatches do not: no skip-ci-check,
 # release-gate exemption, live-broadcast override or hotfix ref. Those stay
@@ -892,14 +893,15 @@ jobs:
       TEAM_CHAT_ID: ${{ secrets.TEAM_CHAT_ID }}
       MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
 
-  # #4761: the last job of a healthy run wakes the continuous-deployment trigger, which
-  # releases what turned green while this run held the lane. A dispatch, not a
+  # #4761: the last job of every release run wakes the continuous-deployment trigger,
+  # which releases what turned green while this run held the lane. A dispatch, not a
   # `workflow_run` on this workflow: GitHub starts no workflow from a run GITHUB_TOKEN
   # dispatched (every automatic release), `workflow_dispatch` excepted. A refused or
-  # failed release and one whose auto-rollback ran NEVER wake it: that would be an endless
-  # refuse/dispatch loop. A failed digest or public post says nothing about production
-  # and does not stop it. It must need every other job: the trigger reads this run as
-  # over once all the others have ended.
+  # failed release wakes it too, and the trigger's own rules end the chain there: it
+  # never releases again a SHA that has a release run without a newer CI or stage run of
+  # it, and it holds after a release that may have touched production, reading the jobs
+  # above and never this one. A rollback or a redeploy wakes nothing. It must need
+  # every other job: the trigger reads this run as over once all the others have ended.
   wake-auto-deploy:
     needs:
       [
@@ -911,10 +913,7 @@ jobs:
         digest,
         public-post,
       ]
-    if: >-
-      !cancelled() && needs.deploy.result == 'success' &&
-      (needs.bake.result == 'success' || needs.bake.result == 'skipped') &&
-      needs.auto-rollback.result == 'skipped'
+    if: always() && inputs.mode == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

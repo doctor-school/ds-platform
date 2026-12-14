@@ -4,13 +4,13 @@
  * release-cycle spec §10.12 item 3, skill `run-prod-deploy`). `auto-deploy.yml` runs
  * it, only while the repository variable `AUTO_DEPLOY` is `on` (the kill switch),
  * each time something a release waits for has ended: a CI-gating workflow run on
- * `main`, a `Stage main` run, or a healthy `deploy-prod.yml` run.
+ * `main`, a `Stage main` run, or a `deploy-prod.yml` release, whatever its outcome.
  *
  *   node tools/deploy/auto-deploy.mjs decide [--event <GITHUB_EVENT_PATH file>]
  *     Judges the CURRENT release-lane candidate, not the SHA of the waking event: its
- *     CI verdict (the pre-flight's own, ci-gate.mjs) and the `deploy-prod.yml` runs,
- *     read from GitHub. Writes `action=dispatch|hold|none`, `sha=<candidate>`,
- *     `notify=true|false`, `last-run=<newest deploy-prod run id>`,
+ *     CI verdict (the pre-flight's own, ci-gate.mjs), then the `deploy-prod.yml` runs
+ *     as they are after it, read from GitHub. Writes `action=dispatch|hold|none`,
+ *     `sha=<candidate>`, `notify=true|false`, `last-run=<newest deploy-prod run id>`,
  *     `quote=<POLICY_QUOTE>` and `text=<one line>` to $GITHUB_OUTPUT.
  *
  *   node tools/deploy/auto-deploy.mjs await-run --sha <sha> --after <run id>
@@ -26,9 +26,10 @@
  *     the Mattermost notice naming the failed step and its refusal line ($REFUSAL).
  *
  * The release itself is the unchanged `deploy-prod.yml mode=release` run with every
- * pre-flight hold. Nothing loops: a failed or refused release wakes nothing, and a SHA
- * that already had a release run is released again only when a CI or stage run of that
- * very SHA ended after it.
+ * pre-flight hold. Nothing loops, though a failed or refused release wakes the trigger
+ * too: a SHA that already had a release run is released again only when a CI or stage
+ * run of that very SHA ended after it, and a release that may have touched production
+ * holds (`deployHold`).
  */
 import { appendFileSync, readFileSync } from "node:fs";
 
@@ -68,7 +69,7 @@ export const DECIDE_STEP = "Decide the automatic rollback";
 export const ROLLBACK_DISPATCH_STEP = "Dispatch the rollback";
 export const NOTICE_STEP = "The automatic-rollback notice to Mattermost";
 
-/** The last job of a healthy `deploy-prod.yml` run: it starts `auto-deploy.yml`. */
+/** The last job of every `deploy-prod.yml` release run: it starts `auto-deploy.yml`. */
 export const WAKE_JOB = "wake-auto-deploy";
 /** The job whose refusal `refusal-notice` reports. */
 export const PREFLIGHT_JOB = "preflight";
@@ -215,47 +216,46 @@ export async function deployHold({ deployRuns, readJobs }) {
 /**
  * The trigger's decision on the current release-lane candidate.
  *
+ * The deploy-prod runs are read once, after the CI verdict, which may take minutes to
+ * settle: every rule on them judges the lane as it is at the dispatch.
+ *
  * `notify` keeps the notices to one per cause without stored state: a hold is
  * announced when the waking event concerns the candidate (a CI or stage run of that
- * SHA ended), or when a rollback run just ended; any other wake-up repeats a hold
- * already announced. An unread fact is always announced.
+ * SHA ended), a hold on the lane also when a release run just ended; any other
+ * wake-up repeats a hold already announced. An unread fact is always announced.
  *
  * @param {{candidate: {sha: string|null, relation: string|null,
  *   unreadable?: {sha: string, message: string}|null},
  *   wake?: {sha: string|null, at: string, deployRunId: number|null},
  *   readCi: () => Promise<{state: string, red: string[], pending: string[]}>,
- *   deployRuns: Array<object>, readJobs: (id: number) => Promise<Array<object>>}} args
+ *   readRuns: () => Promise<Array<object>>,
+ *   readJobs: (id: number) => Promise<Array<object>>}} args
  * @returns {Promise<{action: "dispatch"|"hold"|"none", sha: string, text: string,
- *   notify: boolean}>}
+ *   notify: boolean, lastRun?: number}>} `lastRun` is the newest run a dispatch judged.
  */
 export async function decideAutoDeploy({
   candidate,
   wake = wakeOf(null),
   readCi,
-  deployRuns,
+  readRuns,
   readJobs,
 }) {
   const sha = candidate?.sha ?? "";
   const short = sha.slice(0, 12);
   const concerns = Boolean(sha) && wake.sha === sha;
-  const modeOf = (r) => parseDeployRunTitle(r.display_title)?.mode;
-  const rollbackEnded =
-    wake.deployRunId !== null &&
-    deployRuns.some(
-      (r) => r.id === wake.deployRunId && modeOf(r) === "rollback",
-    );
   const none = (text) => ({
     action: "none",
     sha,
     text: oneLine(text, 400),
     notify: false,
   });
-  const hold = (text, notify = concerns || rollbackEnded) => ({
+  const hold = (text, notify = concerns) => ({
     action: "hold",
     sha,
     text: oneLine(text, 400),
     notify,
   });
+  const holdLane = (text) => hold(text, concerns || wake.deployRunId !== null);
 
   if (candidate?.unreadable) {
     return hold(
@@ -271,27 +271,27 @@ export async function decideAutoDeploy({
     );
   }
 
-  const open = openRuns(deployRuns);
-  // Anything but a release or redeploy that is simply running: a rollback, or a run
-  // whose title names no mode.
-  const risky = open.find(
-    (r) => !["release", "redeploy"].includes(modeOf(r) ?? ""),
-  );
-  const releasing = open.some((r) => {
-    const t = parseDeployRunTitle(r.display_title);
-    return t?.mode === "release" && t.sha === sha;
-  });
-  if (releasing && !risky) return none(`релиз ${short} уже идёт`);
-
   let ci;
   try {
     ci = await readCi();
   } catch (e) {
-    return hold(
-      `CI коммита ${short} не прочитан — ${oneLine(e?.message ?? e, 200)}`,
-      true,
-    );
+    ci = { state: "unread", error: oneLine(e?.message ?? e, 200) };
   }
+  const deployRuns = await readRuns();
+  const ownReleases = deployRuns.filter((r) => {
+    const t = parseDeployRunTitle(r.display_title);
+    return t?.mode === "release" && t.sha === sha;
+  });
+  const open = openRuns(deployRuns);
+  // Anything but a release: a rollback, a redeploy, or a run whose title names no mode.
+  const other = open.find(
+    (r) => parseDeployRunTitle(r.display_title)?.mode !== "release",
+  );
+  if (!other && open.some((r) => ownReleases.includes(r)))
+    return none(`релиз ${short} уже идёт`);
+
+  if (ci.state === "unread")
+    return hold(`CI коммита ${short} не прочитан — ${ci.error}`, true);
   if (ci.state === "pending" || ci.state === "empty") {
     return none(
       `CI коммита ${short} ещё идёт${ci.pending?.length ? ` (${ci.pending.join(", ")})` : ""} — решит его завершение`,
@@ -304,30 +304,26 @@ export async function decideAutoDeploy({
   }
 
   // (a) GitHub keeps ONE pending run per concurrency group: a release dispatched now
-  // would replace a pending rollback.
-  if (risky) {
-    return hold(
-      `deploy-prod не закончен (${risky.status}: ${oneLine(risky.display_title, 80)} ${risky.html_url ?? ""}) — релиз ${short} не запускается`,
+  // would replace a pending rollback. Only a release wakes the trigger when it ends.
+  if (other) {
+    return holdLane(
+      `deploy-prod не закончен (${other.status}: ${oneLine(other.display_title, 80)} ${other.html_url ?? ""}) — релиз ${short} не запускается. Его конец автодеплой не разбудит: решит следующий CI или стейдж на main либо запуск auto-deploy.yml вручную`,
     );
   }
   if (open.length > 0) {
     return none(
-      `deploy-prod занят (${open[0].status}: ${oneLine(open[0].display_title, 80)}) — решит его успешное завершение`,
+      `deploy-prod занят (${open[0].status}: ${oneLine(open[0].display_title, 80)}) — решит его завершение`,
     );
   }
   const held = await deployHold({ deployRuns, readJobs });
   if (held) {
-    return hold(
+    return holdLane(
       `автодеплой стоит: ${held.why} ${held.run.html_url ?? ""} — в main может быть сломанный коммит. Смержите фикс или ревёрт и выпустите релиз вручную (owner_quote называет PR фикса) — после него автодеплой продолжится сам`,
     );
   }
   // A SHA with a release run behind it is released again only on new evidence about
   // that SHA: without this every later wake-up would re-dispatch a refused release.
-  const tried = deployRuns
-    .filter((r) => {
-      const t = parseDeployRunTitle(r.display_title);
-      return t?.mode === "release" && t.sha === sha;
-    })
+  const tried = ownReleases
     .map((r) => String(r.created_at))
     .sort()
     .at(-1);
@@ -341,6 +337,7 @@ export async function decideAutoDeploy({
     sha,
     text: `релиз ${short} — ${POLICY_QUOTE}`,
     notify: false,
+    lastRun: Math.max(0, ...deployRuns.map((r) => r.id)),
   };
 }
 
@@ -383,7 +380,10 @@ export async function readCiVerdict({
   }
 }
 
-/** The facts the decision reads, every one from the GitHub API through `gh`. */
+/**
+ * The facts the decision reads, every one from the GitHub API through `gh`. The CI
+ * verdict and the deploy-prod runs are readers: the decision orders them.
+ */
 export async function readAutoDeployFacts(
   repo,
   {
@@ -404,31 +404,33 @@ export async function readAutoDeployFacts(
       ])
     ).map((l) => JSON.parse(l));
   const productionSha = await latestProductionSha(repo, gh);
-  const [history, runs] = await Promise.all([
-    mainHistoryFromApi(repo, {
-      minimum: STAGE_SUITE_WALK_DEPTH,
-      through: productionSha,
-      gh,
-    }),
-    readDeployRuns(repo, gh),
-  ]);
+  const history = await mainHistoryFromApi(repo, {
+    minimum: STAGE_SUITE_WALK_DEPTH,
+    through: productionSha,
+    gh,
+  });
   const candidate = await laneCandidate({
     history,
     readState: (s) => stageSuiteState(repo, s, gh),
     productionSha,
   });
   // GitHub may list a job that has just ended as running for a moment: without the
-  // re-read that run would hold the lane with nothing left to wake the trigger.
-  const at = runs.findIndex((r) => r.id === wake.deployRunId);
-  for (let i = 1; at >= 0 && runs[at].status !== "completed"; i++) {
-    runs[at] = settleWakingRun(runs[at], await readJobs(runs[at].id));
-    if (runs[at].status === "completed" || i >= 4) break;
-    await sleep(10_000);
-  }
+  // re-read that run would hold the lane with nothing left to wake the trigger. The
+  // whole list is read again each time, so the decision never sees an older one.
+  const readRuns = async () => {
+    for (let i = 1; ; i++) {
+      const runs = await readDeployRuns(repo, gh);
+      const at = runs.findIndex((r) => r.id === wake.deployRunId);
+      if (at < 0 || runs[at].status === "completed") return runs;
+      runs[at] = settleWakingRun(runs[at], await readJobs(runs[at].id));
+      if (runs[at].status === "completed" || i >= 4) return runs;
+      await sleep(10_000);
+    }
+  };
   return {
     candidate,
     wake,
-    deployRuns: runs,
+    readRuns,
     readJobs,
     readCi: () => readVerdict({ sha: candidate.sha, repo }),
   };
@@ -554,15 +556,12 @@ async function main() {
   const repo = process.env.GITHUB_REPOSITORY;
   if (args.command === "decide") {
     let d;
-    let lastRun = 0;
     try {
       if (!repo) throw new Error("GITHUB_REPOSITORY is not set");
       const wake = wakeOf(
         f.event ? JSON.parse(readFileSync(f.event, "utf8")) : null,
       );
-      const facts = await readAutoDeployFacts(repo, { wake });
-      lastRun = Math.max(0, ...facts.deployRuns.map((r) => r.id));
-      d = await decideAutoDeploy(facts);
+      d = await decideAutoDeploy(await readAutoDeployFacts(repo, { wake }));
     } catch (e) {
       // Unread facts hold: the trigger never releases on a guess.
       d = {
@@ -575,7 +574,8 @@ async function main() {
     console.log(
       `auto-deploy: ${d.action}${d.sha ? ` → ${d.sha.slice(0, 12)}` : ""}${d.text ? ` — ${d.text}` : ""}${d.action === "hold" && !d.notify ? " (already announced)" : ""}`,
     );
-    writeOutput({ ...d, "last-run": lastRun, quote: POLICY_QUOTE });
+    const { lastRun = 0, ...output } = d;
+    writeOutput({ ...output, "last-run": lastRun, quote: POLICY_QUOTE });
     return;
   }
   if (args.command === "await-run") {

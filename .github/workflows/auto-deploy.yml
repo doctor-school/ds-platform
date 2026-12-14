@@ -9,16 +9,17 @@ name: Auto deploy
 #   workflow_run      — every workflow the pre-flight counts as CI and that runs on
 #                       `main` by itself (ci-gate.mjs; the workflow test pins the list),
 #                       and `Stage main`, green or red.
-#   workflow_dispatch — the last job of a healthy `deploy-prod.yml` run (its
-#                       `wake-auto-deploy`; a `workflow_run` never fires for a run
-#                       GITHUB_TOKEN dispatched). A refused or failed release does not.
-#                       By hand, with no input: decide now.
+#   workflow_dispatch — the last job of every `deploy-prod.yml` release run (its
+#                       `wake-auto-deploy`; GitHub starts no `workflow_run` for a run
+#                       GITHUB_TOKEN dispatched), refused and failed ones included; a
+#                       rollback or a redeploy wakes nothing. By hand, with no input:
+#                       decide now.
 #
 # The decision (tools/deploy/auto-deploy.mjs) judges the current `release:lane`
 # candidate, not the commit of the waking event, and releases it through the unchanged
 # `deploy-prod.yml mode=release` and its pre-flight holds, with POLICY_QUOTE as the
-# `owner_quote`. CI still running, or a healthy release under way = wait in silence. Red
-# CI, a pending rollback, a release that went wrong or any rollback before it = hold,
+# `owner_quote`. CI still running, or another release under way = wait in silence. Red
+# CI, an unfinished rollback or redeploy, a release that went wrong or any rollback before it = hold,
 # with one notice.
 #
 # This workflow's runs attach to the `main` head, so ci-gate.mjs ignores its path.

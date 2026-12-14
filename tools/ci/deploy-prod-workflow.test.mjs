@@ -23,7 +23,9 @@ import {
   ROLLBACK_DISPATCH_STEP,
   WAKE_JOB,
   parseDeployRunTitle,
+  releaseRunEvent,
 } from "../deploy/auto-deploy.mjs";
+import { NON_CI_WORKFLOW_PATHS } from "../deploy/ci-gate.mjs";
 
 /**
  * `.github/workflows/deploy-prod.yml` (#3158) — the release workflow's static
@@ -1216,8 +1218,15 @@ describe("4761: the refusal notice and the trigger's wake-up", () => {
       "vars",
       "needs",
       "cancelled",
+      "always",
       `return ${job.if.replace(/needs\.([a-z]+-[a-z-]+)/g, 'needs["$1"]')}`,
-    )(inputs, vars, needs, () => cancelled);
+    )(
+      inputs,
+      vars,
+      needs,
+      () => cancelled,
+      () => true,
+    );
 
   describe("refusal-notice", () => {
     const job = wf.jobs["refusal-notice"];
@@ -1274,33 +1283,47 @@ describe("4761: the refusal notice and the trigger's wake-up", () => {
 
   describe("wake-auto-deploy", () => {
     const job = wf.jobs[WAKE_JOB];
-    const ok = { result: "success" };
-    const skipped = { result: "skipped" };
-    const failure = { result: "failure" };
-    const HEALTHY = { deploy: ok, bake: ok, "auto-rollback": skipped };
-
-    it("runs after a healthy run of any mode, last of all jobs", () => {
+    it("runs at the end of every release run — refused, failed, rolled back and cancelled ones too", () => {
       assert.deepEqual(
         [...job.needs].sort(),
         Object.keys(wf.jobs)
           .filter((n) => n !== WAKE_JOB)
           .sort(),
       );
-      assert.equal(runs(job, { needs: HEALTHY }), true);
-      assert.equal(runs(job, { needs: { ...HEALTHY, bake: skipped } }), true);
+      // No outcome is read: `always()` and the mode are the whole condition.
+      assert.equal(job.if, "always() && inputs.mode == 'release'");
+      for (const cancelled of [false, true])
+        assert.equal(
+          runs(job, { inputs: { mode: "release" }, cancelled }),
+          true,
+        );
     });
 
-    it("never runs after a refused, failed, rolled-back or cancelled run — no loop", () => {
-      for (const needs of [
-        { deploy: skipped, bake: skipped, "auto-rollback": skipped },
-        { deploy: failure, bake: skipped, "auto-rollback": skipped },
-        { deploy: failure, bake: skipped, "auto-rollback": ok },
-        { deploy: ok, bake: ok, "auto-rollback": ok },
-        { deploy: ok, bake: failure, "auto-rollback": ok },
-        { deploy: ok, bake: { result: "cancelled" }, "auto-rollback": skipped },
+    it("never runs after a rollback or a redeploy", () => {
+      for (const mode of ["rollback", "redeploy"])
+        assert.equal(runs(job, { inputs: { mode } }), false, mode);
+    });
+
+    it("its job changes nothing in how a release run is read", () => {
+      const jobs = (deploy, steps) => [
+        { name: "deploy", conclusion: deploy, steps },
+        { name: "bake", conclusion: "skipped", steps: [] },
+        { name: "auto-rollback", conclusion: "skipped", steps: [] },
+      ];
+      const driver = [{ name: DRIVER_STEP, conclusion: "success" }];
+      for (const [before, held] of [
+        [jobs("skipped", []), false],
+        [jobs("failure", driver), true],
       ])
-        assert.equal(runs(job, { needs }), false, JSON.stringify(needs));
-      assert.equal(runs(job, { needs: HEALTHY, cancelled: true }), false);
+        for (const conclusion of [null, "success", "failure"]) {
+          const after = [...before, { name: WAKE_JOB, conclusion, steps: [] }];
+          assert.equal(releaseRunEvent(after), releaseRunEvent(before));
+          assert.equal(releaseRunEvent(after) !== null, held);
+        }
+      // The CI gate counts no deploy-prod run, so none of its jobs.
+      assert.ok(
+        NON_CI_WORKFLOW_PATHS.includes(".github/workflows/deploy-prod.yml"),
+      );
     });
 
     it("dispatches auto-deploy.yml on main with this run's id, and never reddens the run", () => {

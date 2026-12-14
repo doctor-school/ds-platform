@@ -614,24 +614,24 @@ it, in any order, so the end of each wakes the workflow (#4761):
 - `workflow_run` of every workflow `ci-gate.mjs` counts as CI that runs on `main` by
   itself, and of `Stage main`, green or red. A new gating workflow on `main` must join
   the list: `tools/ci/auto-deploy-workflow.test.mjs` fails until it does;
-- `workflow_dispatch` from `wake-auto-deploy`, the last job of a healthy
-  `deploy-prod.yml` run (GitHub starts no `workflow_run` for a run `GITHUB_TOKEN`
-  dispatched). A refused or failed run never wakes it. By hand, with no input: decide
-  now.
+- `workflow_dispatch` from `wake-auto-deploy`, the last job of every
+  `deploy-prod.yml` release run, refused and failed ones included (GitHub starts no
+  `workflow_run` for a run `GITHUB_TOKEN` dispatched). A rollback or a redeploy wakes
+  nothing. By hand, with no input: decide now.
 
 Decisions run one at a time (`concurrency` with `queue: max`; filtered runs get a group
 of their own). Its path is in `NON_CI_WORKFLOW_PATHS`: its runs attach to the `main`
 head. `auto-deploy.mjs decide` reads, from the GitHub API only, the current
 `release:lane` candidate, that candidate's CI verdict (`ci-gate.mjs`, as the
-pre-flight) and the `deploy-prod.yml` runs, with the jobs of the release runs it walks:
+pre-flight) and then, once CI has settled, the `deploy-prod.yml` runs, with the jobs of the release runs it walks:
 
 - no candidate, already live, or its own release under way → nothing; not ahead of
   production → hold;
 - CI pending or not reported (re-read for 90 s) → nothing, its end decides again; CI
   red → hold naming the red checks; unreadable → hold;
-- **(a)** a rollback queued / pending / waiting / in progress → hold: a dispatch would
-  replace a pending one in the concurrency group. Another release or a redeploy under
-  way → nothing, its healthy end decides again;
+- **(a)** a rollback or a redeploy queued / pending / waiting / in progress → hold: a
+  dispatch would replace a pending one in the concurrency group, and its end wakes
+  nothing. Another release under way → nothing, its end decides again;
 - **(b)** newest run first: any rollback run (automatic or manual, any outcome), a
   release run whose `auto-rollback` job ran with any outcome but the pre-swap
   «none» (decide green, dispatch and notice skipped), or a release run whose driver
@@ -653,8 +653,8 @@ refuses a `POLICY_QUOTE` release unless `AUTO_DEPLOY` is `on` — nothing touche
 hold, no rollback. Which unfinished run the lead cancels: skill `run-prod-deploy` §4a.
 
 A hold exits green. Its notice («автодеплой: …», `auto-deploy.mjs notice`) is posted when
-a CI or stage run of the candidate, or a rollback's end, woke the trigger; any other
-wake-up that meets the same hold stays silent. Unreadable GitHub facts, an unreadable
+a CI or stage run of the candidate woke the trigger, and for (a) and (b) also when a
+release's end did; any other wake-up that meets the same hold stays silent. Unreadable GitHub facts, an unreadable
 `stage-suite` on a newer `main` SHA included, hold and always notify. When the
 pre-flight refuses the trigger's own release, the `refusal-notice` job of
 `deploy-prod.yml` posts one notice with the failed step and its refusal line (silent

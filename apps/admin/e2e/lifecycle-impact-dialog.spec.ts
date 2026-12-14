@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
+import { ADMIN_QUERY_MAX_RETRIES } from "../lib/admin-query-retry";
 import { adminWrite } from "./support/admin-write";
 import { evidenceShot } from "./support/evidence-shot";
 import {
@@ -51,6 +52,7 @@ async function openLinkRetire(
   submit: Locator;
   notice: Locator;
   notShown: Locator;
+  place: Locator;
 }> {
   await page.goto(`${ADMIN_ORIGIN}/projects/${project.id}`);
   await page.getByTestId("tab-partners").click();
@@ -68,6 +70,7 @@ async function openLinkRetire(
     submit: page.getByTestId(`project-partner-retire-${id}-submit`),
     notice: page.getByTestId(`project-partner-investor-shown-${id}`),
     notShown: page.getByTestId(`project-partner-investor-not-shown-${id}`),
+    place: page.getByTestId(`project-partner-investor-${id}`),
   };
 }
 
@@ -184,6 +187,9 @@ test.describe("012 EARS-13 — the shared lifecycle-impact preview", () => {
     await expect(investor.submit).toBeEnabled();
     await expect(investor.notice).toBeHidden();
     await expect(investor.notShown).toBeHidden();
+    // A live region from the start, so the sentence is announced when it comes.
+    await expect(investor.place).toHaveAttribute("aria-live", "polite");
+    await expect(investor.place).toHaveAttribute("aria-busy", "true");
     const before = await investor.submit.boundingBox();
     release();
     await expect(investor.notice).toBeVisible();
@@ -199,14 +205,19 @@ test.describe("012 EARS-13 — the shared lifecycle-impact preview", () => {
 
     // A read that fails makes no claim and does not block the operator.
     await page.unroute(reads);
-    await page.route(reads, (route) =>
-      route.fulfill({ status: 500, json: { code: "INTERNAL" } }),
-    );
-    const refused = page.waitForResponse(reads);
+    let refusals = 0;
+    await page.route(reads, (route) => {
+      refusals += 1;
+      return route.fulfill({ status: 500, json: { code: "INTERNAL" } });
+    });
     const failed = await openLinkRetire(page, project, "Фармаком");
-    await refused;
     await expect(failed.submit).toBeEnabled();
-    await page.waitForLoadState("networkidle");
+    // The first read and every retry are refused, and the dialog has settled on
+    // the failure: no read is running any more.
+    await expect
+      .poll(() => refusals, { timeout: 20_000 })
+      .toBe(1 + ADMIN_QUERY_MAX_RETRIES);
+    await expect(failed.place).toHaveAttribute("aria-busy", "false");
     await expect(failed.notice).toBeHidden();
     await expect(failed.notShown).toBeHidden();
     await page.unroute(reads);
@@ -287,6 +298,35 @@ test.describe("012 EARS-13 — the shared lifecycle-impact preview", () => {
     }
   });
 
+  test("030 EARS-17: a published project without results is not said to leave public pages", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const project = await seedProject(ledger, {
+      name: "Школа гастроэнтерологии",
+      stage: "running",
+      results: [],
+      organisations: [{ name: "Клиника желудка", role: "clinic" }],
+    });
+    await page.goto(`${ADMIN_ORIGIN}/projects/${project.id}`);
+    await page.getByTestId("tab-publish").click();
+
+    const dialog = await openRetire(page, "project");
+    await evidenceShot(page, "impact-project-no-results", { fullPage: false });
+    await expect(dialog).toContainText(
+      "У проекта нет результатов, поэтому на публичных страницах его сейчас нет. Связи останутся в системе — проект можно будет вернуть.",
+    );
+    await expect(dialog).not.toContainText("исчезнет с публичных страниц");
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expect(page.getByTestId("project-status")).toHaveText("Опубликован");
+
+    await openRetire(page, "project");
+    await page.getByTestId("project-retire-submit").click();
+    await expect(page.getByTestId("project-status")).toHaveText(
+      "Снят с публикации",
+    );
+  });
+
   test("012 EARS-13: a draft direction is not said to leave public pages, and a published one without links does not contradict itself", async ({
     page,
   }) => {
@@ -316,7 +356,7 @@ test.describe("012 EARS-13 — the shared lifecycle-impact preview", () => {
     await evidenceShot(page, "impact-empty-direction", { fullPage: false });
     await expect(published).toContainText("исчезнет с публичных страниц");
     await expect(published).toContainText(
-      "Связей, которые видны на публичных страницах, у направления нет.",
+      "Видимых на сайте связей с мероприятиями, специальностями и смежными направлениями нет.",
     );
     await expect(published).not.toContainText(NOTHING_PUBLIC);
     await page.getByTestId("direction-retire-submit").click();

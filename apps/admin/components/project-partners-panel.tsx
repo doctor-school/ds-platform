@@ -443,7 +443,9 @@ function LinkRow({
  *
  * Both sentences share one place that is taken from the start, and the true one
  * turns visible: the operator never waits for these reads, and the buttons do
- * not move under the pointer. A failed read makes no claim.
+ * not move under the pointer. The place is a polite live region from the start,
+ * busy while the reads run, so the sentence is also announced. A failed read
+ * makes no claim.
  */
 function InvestorShownNotice({ row }: { row: ProjectPartnerAdminDetail }) {
   const t = useTranslations();
@@ -471,7 +473,12 @@ function InvestorShownNotice({ row }: { row: ProjectPartnerAdminDetail }) {
     `col-start-1 row-start-1 text-sm text-foreground${visible ? "" : " invisible"}`;
 
   return (
-    <div className="grid">
+    <div
+      className="grid"
+      aria-live="polite"
+      aria-busy={project.isFetching || organisation.isFetching}
+      data-testid={`project-partner-investor-${row.id}`}
+    >
       <p
         className={sentence(settled && shown)}
         data-testid={`project-partner-investor-shown-${row.id}`}

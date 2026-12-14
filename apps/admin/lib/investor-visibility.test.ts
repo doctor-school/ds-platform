@@ -9,7 +9,7 @@ describe("030 EARS-15 — the investor the public project page shows", () => {
     expect(investorShownOnProjectPage(project, organisation)).toBe(true);
   });
 
-  it("030 EARS-15: no claim when the page or the name is not public, or a read is missing", () => {
+  it("030 EARS-15: not shown when the page or the name is not public, or a detail is missing", () => {
     expect(
       investorShownOnProjectPage({ ...project, status: "draft" }, organisation),
     ).toBe(false);

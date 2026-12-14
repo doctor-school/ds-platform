@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Authenticated, useCreate } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert } from "@ds/design-system";
 import type { ProjectAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { ProjectForm } from "@/components/project-form";
+import { SaveRefusal } from "@/components/save-refusal";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { CreateProjectVars } from "@/providers/data-provider";
 
@@ -35,9 +35,9 @@ export default function CreateProjectPage() {
           {t("projects.createTitle")}
         </h1>
         {errorKey ? (
-          <Alert variant="danger" className="mb-4" data-testid="create-error">
+          <SaveRefusal className="mb-4" data-testid="create-error">
             {t(errorKey)}
-          </Alert>
+          </SaveRefusal>
         ) : null}
         <ProjectForm
           submitLabel={t("common.save")}

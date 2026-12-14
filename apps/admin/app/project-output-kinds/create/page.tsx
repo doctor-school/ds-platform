@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Authenticated, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert } from "@ds/design-system";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { ProjectOutputKindForm } from "@/components/project-output-kind-form";
+import { SaveRefusal } from "@/components/save-refusal";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { projectOutputKindsUrl } from "@/providers/data-provider";
 
@@ -38,9 +38,9 @@ export default function CreateProjectOutputKindPage() {
           {t("projectOutputKinds.createTitle")}
         </h1>
         {errorKey ? (
-          <Alert variant="danger" className="mb-4" data-testid="create-error">
+          <SaveRefusal className="mb-4" data-testid="create-error">
             {t(errorKey)}
-          </Alert>
+          </SaveRefusal>
         ) : null}
         <ProjectOutputKindForm
           submitLabel={t("common.save")}

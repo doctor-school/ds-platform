@@ -26,6 +26,7 @@ import type {
   CongressIntakeSettings,
   CongressSubmissionKind,
 } from "@ds/schemas";
+import { SaveRefusal } from "@/components/save-refusal";
 import {
   INTAKE_KIND_ORDER,
   formatIntakeDay,
@@ -126,9 +127,9 @@ export function CongressIntakeSettingsForm({
           </Alert>
         ) : null}
         {outcome === "failed" ? (
-          <Alert variant="danger" data-testid="congress-intake-failed">
+          <SaveRefusal data-testid="congress-intake-failed">
             {t("errors.saveFailed")}
-          </Alert>
+          </SaveRefusal>
         ) : null}
 
         <Card>

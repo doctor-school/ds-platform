@@ -14,6 +14,7 @@ import type {
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { ProjectOutputKindForm } from "@/components/project-output-kind-form";
+import { SaveRefusal } from "@/components/save-refusal";
 import {
   outputKindHolders,
   refusedFields,
@@ -105,8 +106,7 @@ export default function ProjectOutputKindDetailPage() {
             </p>
 
             {errorKey ? (
-              <Alert
-                variant="danger"
+              <SaveRefusal
                 className="mb-4"
                 data-testid="output-kind-error"
               >
@@ -127,7 +127,7 @@ export default function ProjectOutputKindDetailPage() {
                     ))}
                   </ul>
                 ) : null}
-              </Alert>
+              </SaveRefusal>
             ) : noticeKey ? (
               <Alert
                 variant="success"

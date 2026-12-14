@@ -12,6 +12,7 @@ import { BackToList } from "@/components/back-to-list";
 import { EventKindForm } from "@/components/event-kind-form";
 import { EventKindLifecycleActions } from "@/components/event-kind-lifecycle-actions";
 import { StatusChip } from "@/components/status-chip";
+import { SaveRefusal } from "@/components/save-refusal";
 import {
   narrowRefusal,
   taxonomyErrorKey,
@@ -93,8 +94,7 @@ export default function EventKindDetailPage() {
             />
 
             {errorKey ? (
-              <Alert
-                variant="danger"
+              <SaveRefusal
                 className="mb-4"
                 data-testid="update-error"
               >
@@ -130,7 +130,7 @@ export default function EventKindDetailPage() {
                     ) : null}
                   </div>
                 ) : null}
-              </Alert>
+              </SaveRefusal>
             ) : saved ? (
               <Alert
                 variant="success"

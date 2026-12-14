@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Authenticated, useCreate } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert } from "@ds/design-system";
 import type { MaterialAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
@@ -12,6 +11,7 @@ import {
   MaterialForm,
   type MaterialFieldRefusals,
 } from "@/components/material-form";
+import { SaveRefusal } from "@/components/save-refusal";
 import { materialRefusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { CreateMaterialVars } from "@/providers/data-provider";
 
@@ -44,9 +44,9 @@ export default function CreateMaterialPage() {
           {t("materials.createTitle")}
         </h1>
         {errorKey ? (
-          <Alert variant="danger" className="mb-4" data-testid="create-error">
+          <SaveRefusal className="mb-4" data-testid="create-error">
             {t(errorKey)}
-          </Alert>
+          </SaveRefusal>
         ) : null}
         <MaterialForm
           submitLabel={t("common.save")}

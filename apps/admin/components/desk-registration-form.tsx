@@ -40,6 +40,7 @@ import {
 } from "@ds/schemas";
 import { SettlementCombobox } from "@/components/settlement-combobox";
 import { SpecialtyCombobox } from "@/components/specialty-combobox";
+import { SaveRefusalLine } from "@/components/save-refusal";
 import { deskEntryFailure } from "@/lib/congress-roster";
 import {
   DeskRegistrationFormSchema,
@@ -391,7 +392,9 @@ export function DeskRegistrationForm({
                 </FormError>
               ) : null}
               {refusal ? (
-                <FormError data-testid="desk-entry-error">{refusal}</FormError>
+                <SaveRefusalLine data-testid="desk-entry-error">
+                  {refusal}
+                </SaveRefusalLine>
               ) : null}
             </form>
           </Form>

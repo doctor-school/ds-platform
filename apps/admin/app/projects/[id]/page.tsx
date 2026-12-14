@@ -22,6 +22,7 @@ import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { PublishAction } from "@/components/publish-action";
 import { ProjectLifecycleActions } from "@/components/project-lifecycle-actions";
 import { ProjectResultsPanel } from "@/components/project-results-panel";
+import { SaveRefusal } from "@/components/save-refusal";
 import {
   publishBlockers,
   refusedFields,
@@ -109,13 +110,12 @@ export default function ProjectDetailPage() {
             </div>
 
             {errorKey ? (
-              <Alert
-                variant="danger"
+              <SaveRefusal
                 className="mb-4"
                 data-testid="update-error"
               >
                 {t(errorKey)}
-              </Alert>
+              </SaveRefusal>
             ) : saved ? (
               <Alert
                 variant="success"

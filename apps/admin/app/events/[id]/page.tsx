@@ -31,6 +31,7 @@ import { RecordingsPanel } from "@/components/recordings-panel";
 import { EventProjectsPanel } from "@/components/event-projects-panel";
 import { EventDirectionsPanel } from "@/components/event-directions-panel";
 import { StateBadge } from "@/components/state-badge";
+import { SaveRefusal } from "@/components/save-refusal";
 import { eventUpdateVars } from "@/lib/event-update-vars";
 import { formatMskDateTime } from "@/lib/msk";
 import { useAdminAccess } from "@/lib/use-admin-access";
@@ -238,13 +239,12 @@ export default function EventEditPage() {
                     </CardHeader>
                     <CardContent>
                       {editError ? (
-                        <Alert
-                          variant="danger"
+                        <SaveRefusal
                           className="mb-4"
                           data-testid="edit-error"
                         >
                           {editError}
-                        </Alert>
+                        </SaveRefusal>
                       ) : null}
                       {editOk ? (
                         <Alert

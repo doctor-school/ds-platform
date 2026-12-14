@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import {
-  Alert,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -23,6 +22,7 @@ import {
 } from "@ds/design-system";
 import type { FeedSourceAdmin } from "@ds/schemas";
 import { FeedSourceForm } from "@/components/feed-source-form";
+import { SaveRefusal } from "@/components/save-refusal";
 import { feedSourceAddressLabel } from "@/lib/feed-source-address";
 import {
   feedSourceErrorKey,
@@ -176,9 +176,9 @@ export function FeedSourceRowActions({
             </DialogDescription>
           </DialogHeader>
           {editErrorKey ? (
-            <Alert variant="danger" data-testid="feed-source-edit-error">
+            <SaveRefusal data-testid="feed-source-edit-error">
               {t(editErrorKey)}
-            </Alert>
+            </SaveRefusal>
           ) : null}
           <FeedSourceForm
             mode="edit"

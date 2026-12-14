@@ -18,6 +18,7 @@ import { BackToList } from "@/components/back-to-list";
 import { OrganisationForm } from "@/components/organisation-form";
 import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { PublishAction } from "@/components/publish-action";
+import { SaveRefusal } from "@/components/save-refusal";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import {
   organisationsUrl,
@@ -100,13 +101,12 @@ export default function OrganisationDetailPage() {
             </div>
 
             {errorKey ? (
-              <Alert
-                variant="danger"
+              <SaveRefusal
                 className="mb-4"
                 data-testid="update-error"
               >
                 {t(errorKey)}
-              </Alert>
+              </SaveRefusal>
             ) : saved ? (
               <Alert
                 variant="success"

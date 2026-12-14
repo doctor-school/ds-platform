@@ -13,6 +13,7 @@ import type {
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { OrganisationRoleForm } from "@/components/organisation-role-form";
+import { SaveRefusal } from "@/components/save-refusal";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { organisationRolesUrl } from "@/providers/data-provider";
 
@@ -90,13 +91,12 @@ export default function OrganisationRoleDetailPage() {
             </p>
 
             {errorKey ? (
-              <Alert
-                variant="danger"
+              <SaveRefusal
                 className="mb-4"
                 data-testid="update-error"
               >
                 {t(errorKey)}
-              </Alert>
+              </SaveRefusal>
             ) : saved ? (
               <Alert
                 variant="success"

@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Authenticated, useCreate } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert } from "@ds/design-system";
 import type { OrganisationAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { OrganisationForm } from "@/components/organisation-form";
+import { SaveRefusal } from "@/components/save-refusal";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { CreateOrganisationVars } from "@/providers/data-provider";
 
@@ -41,9 +41,9 @@ export default function CreateOrganisationPage() {
           {t("organisations.createTitle")}
         </h1>
         {errorKey ? (
-          <Alert variant="danger" className="mb-4" data-testid="create-error">
+          <SaveRefusal className="mb-4" data-testid="create-error">
             {t(errorKey)}
-          </Alert>
+          </SaveRefusal>
         ) : null}
         <OrganisationForm
           submitLabel={t("common.save")}

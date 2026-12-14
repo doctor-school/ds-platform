@@ -15,13 +15,15 @@ export async function adminWrite(
   page: Page,
   input: {
     path: string;
+    /** `POST` unless the write edits a row in place. */
+    method?: "POST" | "PATCH";
     payload?: unknown;
     version?: number;
     coverBase64?: string;
   },
 ): Promise<Written> {
   const result = await page.evaluate(
-    async ({ path, payload, version, coverBase64 }) => {
+    async ({ path, method = "POST", payload, version, coverBase64 }) => {
       const csrf =
         document.cookie
           .split("; ")
@@ -51,7 +53,7 @@ export async function adminWrite(
         body = JSON.stringify(payload);
       }
       const res = await fetch(path, {
-        method: "POST",
+        method,
         credentials: "include",
         headers,
         body,

@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Authenticated, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert } from "@ds/design-system";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { OrganisationRoleForm } from "@/components/organisation-role-form";
+import { SaveRefusal } from "@/components/save-refusal";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { organisationRolesUrl } from "@/providers/data-provider";
 
@@ -38,9 +38,9 @@ export default function CreateOrganisationRolePage() {
           {t("organisationRoles.createTitle")}
         </h1>
         {errorKey ? (
-          <Alert variant="danger" className="mb-4" data-testid="create-error">
+          <SaveRefusal className="mb-4" data-testid="create-error">
             {t(errorKey)}
-          </Alert>
+          </SaveRefusal>
         ) : null}
         <OrganisationRoleForm
           submitLabel={t("common.save")}

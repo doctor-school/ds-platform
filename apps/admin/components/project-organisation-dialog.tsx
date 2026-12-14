@@ -5,7 +5,6 @@ import { useForm } from "react-hook-form";
 import { useCustomMutation, useOne } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import {
-  Alert,
   Button,
   Checkbox,
   Dialog,
@@ -34,6 +33,7 @@ import {
   type UpdateProjectPartnerRequest,
 } from "@ds/schemas";
 import { RelationshipEndpointPicker } from "@/components/relationship-endpoint-picker";
+import { SaveRefusal } from "@/components/save-refusal";
 import {
   projectOrganisationRefusal,
   type ProjectOrganisationField,
@@ -299,7 +299,7 @@ export function ProjectOrganisationDialog({
         </DialogHeader>
 
         {banner ? (
-          <Alert variant="danger" data-testid={`${testId}-error`}>
+          <SaveRefusal data-testid={`${testId}-error`}>
             <div className="flex flex-col gap-2">
               <span>{t(banner.key)}</span>
               {banner.stale ? (
@@ -320,7 +320,7 @@ export function ProjectOrganisationDialog({
                 </div>
               ) : null}
             </div>
-          </Alert>
+          </SaveRefusal>
         ) : null}
 
         <Form {...form}>

@@ -13,6 +13,7 @@ import {
   RELEASE_WORKFLOW_PATH,
   REGISTRY_RETENTION_WORKFLOW_PATH,
   RECOVERY_CUSTODY_WORKFLOW_PATH,
+  AUTO_DEPLOY_WORKFLOW_PATH,
   NON_CI_WORKFLOW_PATHS,
   fetchDeployCiBoard,
 } from "./ci-gate.mjs";
@@ -354,6 +355,28 @@ test("3684: with the non-CI paths ignored, a red stage.yml check-run still refus
   assert.deepEqual(v.red, ["stage-deploy=failure"]);
 });
 
+test("4761: the trigger's own run on the main head, running or red, never gates the release it dispatches", () => {
+  const SUITE_AUTO = 92749280299;
+  for (const over of [
+    { status: "in_progress", conclusion: null },
+    { conclusion: "failure" },
+  ]) {
+    const v = classifyDeployCheckRuns(
+      [...REPO_ROWS, run("auto-deploy", SUITE_AUTO, over)],
+      [
+        ...WORKFLOW_RUNS,
+        {
+          name: "Auto deploy",
+          path: AUTO_DEPLOY_WORKFLOW_PATH,
+          check_suite_id: SUITE_AUTO,
+        },
+      ],
+      { ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS },
+    );
+    assert.equal(v.state, "green", JSON.stringify(over));
+  }
+});
+
 // Live shape of run 42622224249 (#3662): the scheduled custody read of the prod
 // boxes, attached to whatever main head was current (release candidate f1255d35a).
 const SUITE_CUSTODY = 92749280233;
@@ -386,7 +409,7 @@ test("3662: a red scheduled recovery-custody.yml check-run does not refuse the g
   );
 });
 
-test("3662: the non-CI workflow set is exactly deploy-prod.yml + release.yml + registry-retention.yml + recovery-custody.yml", () => {
+test("3662: the non-CI workflow set is exactly deploy-prod.yml + release.yml + registry-retention.yml + recovery-custody.yml + auto-deploy.yml", () => {
   assert.deepEqual(
     [...NON_CI_WORKFLOW_PATHS].sort(),
     [
@@ -394,6 +417,7 @@ test("3662: the non-CI workflow set is exactly deploy-prod.yml + release.yml + r
       RELEASE_WORKFLOW_PATH,
       REGISTRY_RETENTION_WORKFLOW_PATH,
       RECOVERY_CUSTODY_WORKFLOW_PATH,
+      AUTO_DEPLOY_WORKFLOW_PATH,
     ].sort(),
   );
   assert.equal(Object.isFrozen(NON_CI_WORKFLOW_PATHS), true);

@@ -9,21 +9,29 @@ import {
   NOTICE_STEP,
   POLICY_QUOTE,
   ROLLBACK_DISPATCH_STEP,
+  WAKE_JOB,
+  awaitDispatchedRun,
   buildAutoDeployNotice,
+  buildRefusalNotice,
   decideAutoDeploy,
   deployHold,
   parseArgs,
   parseDeployRunTitle,
   readAutoDeployFacts,
+  readCiVerdict,
+  refusedStep,
   releaseRunEvent,
   runAutoDeployNotice,
+  settleWakingRun,
+  wakeOf,
 } from "./auto-deploy.mjs";
 import { migrationGuard } from "./migration-guard.mjs";
 
 /**
- * #4651 — the AUTO_DEPLOY trigger (release-cycle spec §10.12 item 3, skill
- * run-prod-deploy): the candidate rule, the dispatch guard (a), the hold after a
- * release that went wrong or any rollback (b) and the notice.
+ * #4651, #4761 — the AUTO_DEPLOY trigger (release-cycle spec §10.12 item 3, skill
+ * run-prod-deploy): the candidate rule, its CI verdict, the dispatch guard (a), the
+ * hold after a release that went wrong or any rollback (b), the one-notice and
+ * no-loop rules, and the notices.
  */
 const SHA = "a".repeat(40);
 const LIVE = "b".repeat(40);
@@ -128,31 +136,49 @@ const history = (...entries) => {
   };
 };
 
+/** A CI or stage run of `sha` that ended, by default after every run above. */
+const closed = (sha = SHA, at = "2026-12-14T11:16:02Z") => ({
+  sha,
+  at,
+  deployRunId: null,
+});
+/** The healthy deploy-prod run `id` that ended. */
+const released = (id) => ({ sha: null, at: "", deployRunId: id });
+const CI = {
+  green: { state: "green", red: [], pending: [] },
+  pending: { state: "pending", red: [], pending: ["core"] },
+  empty: { state: "empty", red: [], pending: [] },
+  red: { state: "red", red: ["core=failure"], pending: [] },
+};
+
 const decide = (over = {}) =>
   decideAutoDeploy({
-    sha: SHA,
+    wake: closed(),
+    readCi: async () => CI.green,
     candidate: { sha: SHA, relation: "ahead", unreadable: null },
     ...history([run(1, "release", { sha: LIVE }), JOBS.green]),
     ...over,
   });
 
+const open = (r) => ({ ...r, status: "in_progress", conclusion: null });
+
 const RESUME = [/фикс или ревёрт/, /вручную/, /продолжится сам/];
 
 describe("decideAutoDeploy — the candidate", () => {
-  it("dispatches this run's SHA when it is the releasable lane candidate", async () => {
-    const d = await decide();
-    assert.equal(d.action, "dispatch");
-    assert.equal(d.sha, SHA);
+  it("dispatches the releasable lane candidate, whichever commit's event woke it", async () => {
+    for (const wake of [closed(SHA), closed(OLD), released(1), wakeOf(null)]) {
+      const d = await decide({ wake });
+      assert.equal(d.action, "dispatch", JSON.stringify(wake));
+      assert.equal(d.sha, SHA);
+      assert.equal(d.notify, false);
+    }
   });
 
-  it("dispatches nothing when the candidate is another SHA — a newer stage run decides", async () => {
-    for (const candidate of [
-      { sha: OLD, relation: "ahead", unreadable: null },
-      { sha: null, relation: null, unreadable: null },
-    ]) {
-      const d = await decide({ candidate });
-      assert.equal(d.action, "none", JSON.stringify(candidate));
-    }
+  it("does nothing without a candidate", async () => {
+    const d = await decide({
+      candidate: { sha: null, relation: null, unreadable: null },
+    });
+    assert.equal(d.action, "none");
   });
 
   it("holds, with a notice, when a newer SHA's stage-suite cannot be read", async () => {
@@ -166,6 +192,7 @@ describe("decideAutoDeploy — the candidate", () => {
     assert.equal(d.action, "hold");
     assert.match(d.text, /cccccccccccc/);
     assert.match(d.text, /HTTP 502/);
+    assert.equal(d.notify, true);
   });
 
   it("does nothing when the candidate is already live", async () => {
@@ -187,7 +214,7 @@ describe("decideAutoDeploy — the candidate", () => {
 });
 
 describe("decideAutoDeploy — (a) the dispatch guard", () => {
-  it("holds while any deploy-prod run is unfinished, in any mode", async () => {
+  it("holds while a rollback is unfinished, in any status", async () => {
     for (const status of [
       "queued",
       "pending",
@@ -209,6 +236,35 @@ describe("decideAutoDeploy — (a) the dispatch guard", () => {
       assert.match(d.text, /deploy-prod/);
       assert.match(d.text, /https:\/\/example\.test\/run\/1/);
     }
+  });
+
+  it("waits in silence for a healthy release or redeploy of another SHA", async () => {
+    for (const mode of ["release", "redeploy"]) {
+      const d = await decide({
+        deployRuns: [open(run(2, mode, { sha: OLD }))],
+      });
+      assert.equal(d.action, "none", mode);
+      assert.equal(d.notify, false, mode);
+    }
+  });
+
+  it("holds for a pending rollback behind a running release, the candidate's own included, and for a run of no readable mode", async () => {
+    for (const sha of [SHA, OLD]) {
+      const d = await decide({
+        deployRuns: [
+          open(run(2, "release", { auto: true, sha })),
+          open(run(3, "rollback", { sha: LIVE })),
+        ],
+      });
+      assert.equal(d.action, "hold", sha);
+      assert.match(d.text, /run\/3/);
+    }
+    const d = await decide({
+      deployRuns: [
+        { ...open(run(2, "release")), display_title: "Deploy prod" },
+      ],
+    });
+    assert.equal(d.action, "hold");
   });
 
   it("finished runs do not hold", async () => {
@@ -400,6 +456,319 @@ describe("decideAutoDeploy — (b) a release that went wrong, or any rollback, h
   });
 });
 
+describe("decideAutoDeploy — the candidate's CI (#4761)", () => {
+  it("waits in silence while CI runs or has not reported", async () => {
+    for (const state of ["pending", "empty"]) {
+      const d = await decide({ readCi: async () => CI[state] });
+      assert.equal(d.action, "none", state);
+      assert.equal(d.notify, false, state);
+    }
+  });
+
+  it("red CI holds, with a notice only when the waking run is the candidate's", async () => {
+    const own = await decide({ readCi: async () => CI.red });
+    assert.equal(own.action, "hold");
+    assert.equal(own.notify, true);
+    assert.match(own.text, /core=failure/);
+    for (const wake of [closed(OLD), released(1), wakeOf(null)]) {
+      const d = await decide({ readCi: async () => CI.red, wake });
+      assert.equal(d.action, "hold");
+      assert.equal(d.notify, false, JSON.stringify(wake));
+    }
+  });
+
+  it("red CI is announced even while another release runs — its end will not repeat it", async () => {
+    const d = await decide({
+      readCi: async () => CI.red,
+      deployRuns: [open(run(2, "release", { sha: OLD }))],
+    });
+    assert.equal(d.action, "hold");
+    assert.equal(d.notify, true);
+  });
+
+  it("unreadable CI holds, always with a notice", async () => {
+    const d = await decide({
+      wake: closed(OLD),
+      readCi: async () => {
+        throw new Error("HTTP 502");
+      },
+    });
+    assert.equal(d.action, "hold");
+    assert.equal(d.notify, true);
+    assert.match(d.text, /HTTP 502/);
+  });
+});
+
+describe("decideAutoDeploy — no loop, one notice (#4761)", () => {
+  it("a candidate with a release run behind it is released again only after a newer CI or stage run of it", async () => {
+    const h = history(
+      [
+        run(2, "release", { auto: true, conclusion: "failure" }),
+        JOBS.preflightFailed,
+      ],
+      [run(1, "release", { sha: LIVE }), JOBS.green],
+    );
+    for (const wake of [
+      closed(OLD),
+      released(1),
+      wakeOf(null),
+      closed(SHA, "2026-12-10T00:00:01Z"),
+      closed(SHA, ""),
+    ]) {
+      const d = await decide({ ...h, wake });
+      assert.equal(d.action, "none", JSON.stringify(wake));
+      assert.equal(d.notify, false);
+    }
+    assert.equal((await decide({ ...h, wake: closed() })).action, "dispatch");
+  });
+
+  it("a release that succeeded but is not yet read as live is never dispatched again by its own end", async () => {
+    const d = await decide({
+      ...history([run(2, "release", { auto: true }), JOBS.green]),
+      wake: released(2),
+    });
+    assert.equal(d.action, "none");
+  });
+
+  it("the hold after a rollback is announced by the rollback's end and by the candidate's runs, not by other wake-ups", async () => {
+    const h = history(
+      [run(3, "rollback", { sha: LIVE }), []],
+      [run(2, "release", { auto: true, sha: OLD }), JOBS.green],
+    );
+    for (const [wake, notify] of [
+      [released(3), true],
+      [closed(SHA), true],
+      [closed(OLD), false],
+    ]) {
+      const d = await decide({ ...h, wake });
+      assert.equal(d.action, "hold");
+      assert.equal(d.notify, notify, JSON.stringify(wake));
+    }
+  });
+});
+
+/**
+ * #4761 — the events of one release lane in any order, each decided on the state
+ * GitHub would show at that moment; a dispatch becomes an open run of the candidate.
+ */
+describe("the lane, event by event (#4761)", () => {
+  const lane = () => {
+    const s = {
+      candidate: LIVE,
+      live: LIVE,
+      ci: {},
+      runs: [[run(1, "release", { sha: LIVE }), JOBS.green]],
+      clock: 10,
+      dispatched: [],
+      notices: 0,
+    };
+    const at = () => `2026-12-10T00:00:${++s.clock}Z`;
+    const wakeUp = async (wake) => {
+      const d = await decideAutoDeploy({
+        candidate: {
+          sha: s.candidate,
+          relation: s.candidate === s.live ? "live" : "ahead",
+          unreadable: null,
+        },
+        wake,
+        readCi: async () => CI[s.ci[s.candidate] ?? "empty"],
+        ...history(...s.runs),
+      });
+      if (d.notify) s.notices++;
+      if (d.action === "dispatch") {
+        s.dispatched.push(d.sha);
+        const r = run(++s.clock, "release", { auto: true, sha: d.sha });
+        s.runs.push([open(r), []]);
+      }
+      return d;
+    };
+    return {
+      s,
+      ci: (sha, state) => {
+        s.ci[sha] = state;
+        return wakeUp(closed(sha, at()));
+      },
+      stage: (sha) => {
+        s.candidate = sha;
+        return wakeUp(closed(sha, at()));
+      },
+      /** The running release ends; only a healthy one wakes the trigger. */
+      end: async (kind) => {
+        const last = s.runs.at(-1);
+        const ok = kind === "green";
+        last[0] = {
+          ...last[0],
+          status: "completed",
+          conclusion: ok ? "success" : "failure",
+        };
+        last[1] = JOBS[kind];
+        if (!ok) return null;
+        s.live = parseDeployRunTitle(last[0].display_title).sha;
+        return wakeUp(released(last[0].id));
+      },
+    };
+  };
+
+  it("the stage suite first, CI last: waits, then CI's end dispatches (the 2026-12-14 incident)", async () => {
+    const l = lane();
+    l.s.ci[SHA] = "pending";
+    assert.equal((await l.stage(SHA)).action, "none");
+    await l.ci(SHA, "green");
+    assert.deepEqual([l.s.dispatched, l.s.notices], [[SHA], 0]);
+  });
+
+  it("CI first, the stage suite last: one dispatch", async () => {
+    const l = lane();
+    assert.equal((await l.ci(SHA, "green")).action, "none");
+    await l.stage(SHA);
+    assert.deepEqual(l.s.dispatched, [SHA]);
+  });
+
+  it("CI red: one notice and no dispatch, whatever else ends; the green re-run dispatches", async () => {
+    const l = lane();
+    l.s.ci[SHA] = "pending";
+    await l.stage(SHA);
+    await l.ci(SHA, "red");
+    await l.ci(OLD, "green");
+    await l.ci(OLD, "red");
+    assert.deepEqual([l.s.dispatched, l.s.notices], [[], 1]);
+    await l.ci(SHA, "green");
+    assert.deepEqual([l.s.dispatched, l.s.notices], [[SHA], 1]);
+  });
+
+  it("two close events: one dispatch, while the release runs and after it was refused", async () => {
+    const l = lane();
+    l.s.ci[SHA] = "green";
+    await l.stage(SHA);
+    await l.ci(SHA, "green");
+    assert.deepEqual(l.s.dispatched, [SHA]);
+    await l.end("preflightFailed");
+    await l.ci(OLD, "green");
+    assert.deepEqual([l.s.dispatched, l.s.notices], [[SHA], 0]);
+  });
+
+  it("B turns green while A is being released: A's healthy end dispatches B, and B's end stops", async () => {
+    const l = lane();
+    l.s.ci[OLD] = "green";
+    await l.stage(OLD);
+    l.s.ci[SHA] = "pending";
+    await l.stage(SHA);
+    assert.equal((await l.ci(SHA, "green")).action, "none");
+    await l.end("green");
+    assert.deepEqual(l.s.dispatched, [OLD, SHA]);
+    assert.equal((await l.end("green")).action, "none");
+    assert.deepEqual([l.s.dispatched, l.s.notices], [[OLD, SHA], 0]);
+  });
+
+  it("a release that failed after its swap holds every later commit", async () => {
+    const l = lane();
+    l.s.ci[OLD] = "green";
+    await l.stage(OLD);
+    await l.end("rolledBack");
+    l.s.ci[SHA] = "green";
+    const d = await l.stage(SHA);
+    assert.deepEqual([d.action, d.notify], ["hold", true]);
+    assert.deepEqual(l.s.dispatched, [OLD]);
+  });
+});
+
+describe("wakeOf and settleWakingRun (#4761)", () => {
+  it("reads the tested SHA: head_sha of a CI run, the title of a stage run", () => {
+    const at = "2026-12-14T11:16:02Z";
+    const payload = (file, over) => ({
+      workflow: { path: `.github/workflows/${file}` },
+      workflow_run: { head_sha: SHA, updated_at: at, ...over },
+    });
+    assert.deepEqual(wakeOf(payload("ci.yml")), closed(SHA, at));
+    const stage = (display_title) =>
+      wakeOf(payload("stage.yml", { display_title })).sha;
+    assert.equal(stage(`Stage main ${OLD}`), OLD);
+    assert.equal(stage(`Stage pr-1 ${OLD}`), null);
+  });
+
+  it("reads the deploy run id of a dispatch; a hand dispatch names nothing", () => {
+    assert.equal(wakeOf({ inputs: { "deploy-run": "42" } }).deployRunId, 42);
+    for (const p of [
+      null,
+      {},
+      { inputs: null },
+      { inputs: { "deploy-run": "x" } },
+    ])
+      assert.equal(wakeOf(p).deployRunId, null);
+  });
+
+  const r = open(run(7, "release"));
+  const jobs = (...entries) =>
+    [["deploy", "completed", "success"], ...entries].map(
+      ([name, status, conclusion]) => ({ name, status, conclusion }),
+    );
+
+  it("the waking run is over once every job but the wake-up has ended", () => {
+    const wake = [WAKE_JOB, "in_progress", null];
+    const s = settleWakingRun(r, jobs(wake));
+    assert.deepEqual([s.status, s.conclusion], ["completed", "success"]);
+    const digest = ["digest / digest", "completed", "failure"];
+    assert.equal(settleWakingRun(r, jobs(wake, digest)).conclusion, "failure");
+  });
+
+  it("a run still at work, or one with no wake-up job, stays open", () => {
+    for (const j of [
+      [],
+      jobs(),
+      jobs([WAKE_JOB, "queued", null], ["bake", "in_progress", null]),
+    ])
+      assert.equal(settleWakingRun(r, j), r);
+  });
+});
+
+describe("readCiVerdict and awaitDispatchedRun (#4761)", () => {
+  const board = (status, conclusion) => ({
+    checkRuns: [{ name: "ci", status, conclusion, check_suite_id: 1 }],
+    workflowRuns: [{ path: ".github/workflows/ci.yml", check_suite_id: 1 }],
+  });
+
+  it("reads a pending board again, a bounded number of times, and a settled one once", async () => {
+    const pending = board("in_progress", null);
+    const green = board("completed", "success");
+    for (const [boards, state, reads] of [
+      [[green], "green", 1],
+      [[board("completed", "failure")], "red", 1],
+      [[pending, green], "green", 2],
+      [[pending, pending, pending, pending, green], "pending", 4],
+    ]) {
+      let n = 0;
+      const v = await readCiVerdict({
+        sha: SHA,
+        repo: "o/r",
+        fetchBoard: () => boards[n++],
+        sleep: async () => {},
+      });
+      assert.deepEqual([v.state, n], [state, reads]);
+    }
+  });
+
+  it("waits for a newer release run of the SHA, through a failed read, and gives up in bounds", async () => {
+    const answers = [
+      async () => [run(2, "release", { auto: true })],
+      async () => {
+        throw new Error("HTTP 502");
+      },
+      async () => [run(3, "release", { sha: OLD }), run(4, "rollback")],
+      async () => [run(5, "release", { auto: true })],
+    ];
+    let n = 0;
+    const args = {
+      sha: SHA,
+      after: 2,
+      readRuns: () => answers[n++](),
+      sleep: async () => {},
+    };
+    assert.equal((await awaitDispatchedRun(args)).id, 5);
+    n = 0;
+    assert.equal(await awaitDispatchedRun({ ...args, polls: 3 }), null);
+  });
+});
+
 describe("releaseRunEvent and parseDeployRunTitle", () => {
   it("a green release, a pre-flight refusal and a pre-swap decision are no event", () => {
     for (const kind of [
@@ -471,6 +840,50 @@ describe("readAutoDeployFacts", () => {
     assert.equal(f.deployRuns.length, 1);
     assert.equal(f.deployRuns[0].conclusion, "success");
     assert.deepEqual(await f.readJobs(7), JOBS.green);
+    const d = await decideAutoDeploy({ ...f, readCi: async () => CI.green });
+    assert.equal(d.action, "dispatch");
+  });
+
+  it("4761: the run that woke it no longer holds the lane; any other open run does", async () => {
+    let bakeReads = 0;
+    const spawn = async (_cmd, [, p]) => {
+      if (p.includes("/deployments?"))
+        return JSON.stringify({ id: 9, sha: LIVE });
+      if (p.includes("/deployments/9/")) return "success";
+      if (p.includes("/commits?"))
+        return [
+          JSON.stringify({ sha: SHA, parents: [LIVE] }),
+          JSON.stringify({ sha: LIVE, parents: [] }),
+        ].join("\n");
+      if (p.includes("/status?")) return "success";
+      if (p.includes("/workflows/deploy-prod.yml/runs"))
+        return JSON.stringify(open(run(7, "release", { sha: LIVE })));
+      return [
+        ...JOBS.green.map((j) => ({
+          ...j,
+          // The first read still lists the ended bake as running.
+          status:
+            j.name === "bake" && bakeReads++ === 0
+              ? "in_progress"
+              : "completed",
+        })),
+        { name: WAKE_JOB, status: "in_progress", conclusion: null },
+      ]
+        .map((j) => JSON.stringify(j))
+        .join("\n");
+    };
+    for (const [id, action] of [
+      [7, "dispatch"],
+      [6, "none"],
+    ]) {
+      const f = await readAutoDeployFacts("o/r", {
+        wake: released(id),
+        sleep: async () => {},
+        spawn,
+      });
+      const d = await decideAutoDeploy({ ...f, readCi: async () => CI.green });
+      assert.equal(d.action, action, String(id));
+    }
   });
 });
 
@@ -488,6 +901,53 @@ describe("the notice", () => {
       text: "",
     });
     assert.match(t, /не запустился/);
+  });
+
+  it("4761: a dispatched run that never appeared is not called a failed dispatch; an unread candidate has no SHA", () => {
+    const t = buildAutoDeployNotice({
+      sha: SHA,
+      action: "dispatch",
+      dispatch: "success",
+      visible: "failure",
+    });
+    assert.match(t, /не появился/);
+    assert.equal(/не запустился/.test(t), false);
+    assert.match(
+      buildAutoDeployNotice({ sha: "", action: "hold", text: "why" }),
+      /^автодеплой: релиз не запущен\nwhy$/,
+    );
+  });
+
+  it("4761: a refusal names the failed step and its one-line reason, bounded", () => {
+    const step = refusedStep([
+      {
+        name: "preflight",
+        conclusion: "failure",
+        steps: [
+          { name: "Check the SHA", conclusion: "success" },
+          { name: "Runner pre-flight", conclusion: "failure" },
+          { name: "Rollback pre-flight", conclusion: "skipped" },
+        ],
+      },
+    ]);
+    assert.equal(step, "Runner pre-flight");
+    const t = buildRefusalNotice({
+      sha: SHA,
+      step,
+      refusal: `ci: CI is RED\n${"x".repeat(900)}`,
+      url: "https://example.test/run/1",
+    });
+    assert.match(
+      t,
+      /отклонил релиз aaaaaaaaaaaa — Runner pre-flight: ci: CI is RED x/,
+    );
+    assert.ok(t.length < 700);
+    // A lost runner leaves no failed step; unread jobs leave neither.
+    assert.equal(
+      refusedStep([{ name: "preflight", conclusion: "cancelled", steps: [] }]),
+      "pre-flight cancelled",
+    );
+    assert.equal(refusedStep([]), null);
   });
 
   it("posts through the webhook; none configured is skipped green", async () => {
@@ -542,11 +1002,23 @@ describe("POLICY_QUOTE and parseArgs", () => {
   });
 
   it("admits each command's flags only and a full SHA", () => {
-    assert.deepEqual(parseArgs(["decide", "--sha", SHA]), {
+    assert.deepEqual(parseArgs(["decide", "--event", "e.json"]), {
       command: "decide",
-      flags: { sha: SHA },
+      flags: { event: "e.json" },
     });
-    assert.match(parseArgs(["decide", "--sha", "abc"]).error, /full 40-hex/);
+    assert.equal(parseArgs(["decide"]).error, undefined);
+    assert.match(
+      parseArgs(["refusal-notice", "--sha", "abc"]).error,
+      /full 40-hex/,
+    );
+    assert.match(
+      parseArgs(["await-run", "--sha", SHA, "--after", ""]).error,
+      /run id/,
+    );
+    assert.equal(
+      parseArgs(["notice", "--sha", "", "--action", "hold"]).error,
+      undefined,
+    );
     assert.match(parseArgs(["decide", "--text", "x"]).error, /does not take/);
     assert.match(parseArgs(["nope"]).error, /unknown command/);
     assert.equal(

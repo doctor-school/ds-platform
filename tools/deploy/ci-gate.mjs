@@ -60,6 +60,13 @@ export const RECOVERY_CUSTODY_WORKFLOW_PATH =
   ".github/workflows/recovery-custody.yml";
 
 /**
+ * The continuous-deployment trigger (#4761). Each `workflow_run` run attaches its
+ * check-runs to the `main` head — the SHA it may be about to release: counted as CI,
+ * its own running job would refuse that release. It tests nothing about the SHA.
+ */
+export const AUTO_DEPLOY_WORKFLOW_PATH = ".github/workflows/auto-deploy.yml";
+
+/**
  * Repo workflows whose check-runs are not CI for the prod pre-flight — the set
  * both callers (`prod.mjs`, `release-runner.mjs`) pass as `ignoreWorkflowPaths`.
  */
@@ -68,6 +75,7 @@ export const NON_CI_WORKFLOW_PATHS = Object.freeze([
   RELEASE_WORKFLOW_PATH,
   REGISTRY_RETENTION_WORKFLOW_PATH,
   RECOVERY_CUSTODY_WORKFLOW_PATH,
+  AUTO_DEPLOY_WORKFLOW_PATH,
 ]);
 
 /** Conclusions the deploy gate accepts as "not red". Unchanged from the

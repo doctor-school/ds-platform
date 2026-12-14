@@ -85,6 +85,11 @@ name: Deploy prod
 #               recreated with the box's current env files. Then no release cut and
 #               a new Deployment record `redeploy @ <sha12> — «<quote>»`. No digest.
 #
+# Continuous deployment (#4761; release-cycle spec §10.12 item 3):
+#   refusal-notice   — the pre-flight refused the trigger's own release: one Mattermost
+#                      notice naming the gate.
+#   wake-auto-deploy — a healthy run of any mode ended: `auto-deploy.yml` decides again.
+#
 # The rollback runs on this path; the escape hatches do not: no skip-ci-check,
 # release-gate exemption, live-broadcast override or hotfix ref. Those stay
 # break-glass on the workstation path (`pnpm deploy:prod`).
@@ -171,6 +176,8 @@ jobs:
       postgres-artifact-run-id: ${{ steps.postgres-artifact.outputs.run-id }}
       postgres-artifact-id: ${{ steps.postgres-artifact.outputs.artifact-id }}
       postgres-artifact-digest: ${{ steps.postgres-artifact.outputs.digest }}
+      # #4761: the one-line refusal `refusal-notice` reports.
+      refusal: ${{ steps.preflight.outputs.refusal || steps.postgres-artifact.outputs.refusal }}
     steps:
       - name: Refuse an empty owner quote or rollback reason, and the trigger's release while AUTO_DEPLOY is off
         env:
@@ -178,8 +185,8 @@ jobs:
           OWNER_QUOTE: ${{ inputs.owner_quote }}
           REASON: ${{ inputs.reason }}
           REHEARSE_ROLLBACK: ${{ inputs.rehearse_rollback }}
-          # #4740: a run keeps the `vars` of its creation. The stage run behind the
-          # trigger may be older than «стоп релизы»; this run is created at dispatch.
+          # #4740: a run keeps the `vars` of its creation. The trigger's run may be older
+          # than «стоп релизы»; this run is created at dispatch.
           AUTO_DEPLOY: ${{ vars.AUTO_DEPLOY }}
           # POLICY_QUOTE of tools/deploy/auto-deploy.mjs (pinned by the workflow test).
           POLICY_QUOTE: "continuous deployment — release-cycle spec §10.12 (AUTO_DEPLOY=on)"
@@ -277,6 +284,39 @@ jobs:
           REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
           OWNER_QUOTE: ${{ inputs.owner_quote }}
         run: node tools/deploy/release-runner.mjs redeploy-preflight --sha "$SHA"
+
+  # #4761: the trigger's own release refused by the pre-flight — any step, a lost runner
+  # or a time-out included — has no operator watching it: one Mattermost notice names
+  # the gate. An operator's release reports in its own chat. Silent while AUTO_DEPLOY is
+  # off: that refusal (#4740) is the owner's own switch. It touches nothing and sets no
+  # hold: `releaseRunEvent` (auto-deploy.mjs) reads only deploy, bake and auto-rollback.
+  refusal-notice:
+    needs: preflight
+    if: >-
+      !cancelled() && needs.preflight.result != 'success' &&
+      inputs.mode == 'release' && vars.AUTO_DEPLOY == 'on' &&
+      inputs.owner_quote == 'continuous deployment — release-cycle spec §10.12 (AUTO_DEPLOY=on)'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # The failed step's name, from this run's own jobs.
+      actions: read
+      contents: read
+      # The workflow-auth wiring every `gh`-running job carries (Issue #10).
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: The refused automatic release notice to Mattermost
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+          REFUSAL: ${{ needs.preflight.outputs.refusal }}
+        run: node tools/deploy/auto-deploy.mjs refusal-notice --sha "$SHA"
 
   deploy:
     needs: preflight
@@ -851,3 +891,50 @@ jobs:
       PUBLIC_CHANNEL_ID: ${{ secrets.PUBLIC_CHANNEL_ID }}
       TEAM_CHAT_ID: ${{ secrets.TEAM_CHAT_ID }}
       MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+
+  # #4761: the last job of a healthy run wakes the continuous-deployment trigger, which
+  # releases what turned green while this run held the lane. A dispatch, not a
+  # `workflow_run` on this workflow: GitHub starts no workflow from a run GITHUB_TOKEN
+  # dispatched (every automatic release), `workflow_dispatch` excepted. A refused or
+  # failed release and one whose auto-rollback ran NEVER wake it: that would be an endless
+  # refuse/dispatch loop. A failed digest or public post says nothing about production
+  # and does not stop it. It must need every other job: the trigger reads this run as
+  # over once all the others have ended.
+  wake-auto-deploy:
+    needs:
+      [
+        preflight,
+        refusal-notice,
+        deploy,
+        bake,
+        auto-rollback,
+        digest,
+        public-post,
+      ]
+    if: >-
+      !cancelled() && needs.deploy.result == 'success' &&
+      (needs.bake.result == 'success' || needs.bake.result == 'skipped') &&
+      needs.auto-rollback.result == 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # `gh workflow run auto-deploy.yml`.
+      actions: write
+      # The workflow-auth wiring every `gh`-running job carries (Issue #10).
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Wake the continuous-deployment trigger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # Never red: a failed wake-up must not turn a good release into a failed run.
+        # No ref flag: the dispatch runs the default branch's (`main`) workflow.
+        run: |
+          for attempt in 1 2 3; do
+            if gh workflow run auto-deploy.yml -f deploy-run="$GITHUB_RUN_ID"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::the continuous-deployment trigger was not woken — run auto-deploy.yml by hand"

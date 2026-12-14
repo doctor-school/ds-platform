@@ -1,0 +1,122 @@
+name: Auto deploy
+
+# The continuous-deployment trigger (#4651, #4761; release-cycle spec §10.12 item 3,
+# skill run-prod-deploy §4a). Off unless the repository variable AUTO_DEPLOY is `on` —
+# the kill switch.
+#
+# A release waits for three things that end in any order: the commit's CI, its stage
+# suite and the release before it. The end of each one starts this workflow:
+#   workflow_run      — every workflow the pre-flight counts as CI and that runs on
+#                       `main` by itself (ci-gate.mjs; the workflow test pins the list),
+#                       and `Stage main`, green or red.
+#   workflow_dispatch — the last job of a healthy `deploy-prod.yml` run (its
+#                       `wake-auto-deploy`; a `workflow_run` never fires for a run
+#                       GITHUB_TOKEN dispatched). A refused or failed release does not.
+#                       By hand, with no input: decide now.
+#
+# The decision (tools/deploy/auto-deploy.mjs) judges the current `release:lane`
+# candidate, not the commit of the waking event, and releases it through the unchanged
+# `deploy-prod.yml mode=release` and its pre-flight holds, with POLICY_QUOTE as the
+# `owner_quote`. CI still running, or a healthy release under way = wait in silence. Red
+# CI, a pending rollback, a release that went wrong or any rollback before it = hold,
+# with one notice.
+#
+# This workflow's runs attach to the `main` head, so ci-gate.mjs ignores its path.
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Stage main
+      - Runtime images
+      - Material reading originals
+      - Public feed entry originals
+      - PostgreSQL artifact
+      - pgBackRest offsite proof
+      - Link sweep
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy-run:
+        description: "Set by deploy-prod.yml: the id of the run that just ended. Empty by hand."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# One decision at a time, in order, none dropped (`queue: max`). A run whose job would
+# skip gets a group of its own. The condition is the job's `if` (pinned by the test).
+concurrency:
+  group: ${{ (vars.AUTO_DEPLOY == 'on' && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.head_branch == 'main' && contains(fromJSON('["push", "schedule", "workflow_run"]'), github.event.workflow_run.event))) && 'auto-deploy' || format('auto-deploy-other-{0}', github.run_id) }}
+  queue: max
+
+jobs:
+  auto-deploy:
+    if: vars.AUTO_DEPLOY == 'on' && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.head_branch == 'main' && contains(fromJSON('["push", "schedule", "workflow_run"]'), github.event.workflow_run.event))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # `gh workflow run deploy-prod.yml` and the deploy-prod run list.
+      actions: write
+      # The candidate's check-runs.
+      checks: read
+      contents: read
+      # The production Deployments and the `stage-suite` statuses the decision reads.
+      deployments: read
+      statuses: read
+      # The workflow-auth wiring every `gh`-running job carries (Issue #10).
+      pull-requests: read
+    steps:
+      # No ref: both events check out the `main` head, never the waking run's commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Decide the automatic release
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/deploy/auto-deploy.mjs decide --event "$GITHUB_EVENT_PATH"
+
+      - name: Dispatch the release
+        id: dispatch
+        if: steps.decide.outputs.action == 'dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: ${{ steps.decide.outputs.sha }}
+          POLICY_QUOTE: ${{ steps.decide.outputs.quote }}
+        run: |
+          gh workflow run deploy-prod.yml --ref main \
+            -f mode=release -f sha="$TARGET" -f owner_quote="$POLICY_QUOTE"
+          echo "release dispatched: ${TARGET:0:12}"
+
+      # The next decision starts when this run ends: it must see this release.
+      - name: Wait until the release run is listed
+        id: visible
+        if: steps.dispatch.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.decide.outputs.sha }}
+          LAST_RUN: ${{ steps.decide.outputs.last-run }}
+        run: node tools/deploy/auto-deploy.mjs await-run --sha "$TARGET" --after "$LAST_RUN"
+
+      - name: The auto-deploy notice to Mattermost
+        id: notice
+        if: always() && (steps.decide.outputs.notify == 'true' || steps.dispatch.outcome == 'failure' || steps.visible.outcome == 'failure')
+        env:
+          MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+          CANDIDATE: ${{ steps.decide.outputs.sha }}
+          ACTION: ${{ steps.decide.outputs.action }}
+          TEXT: ${{ steps.decide.outputs.text }}
+          DISPATCH: ${{ steps.dispatch.outcome }}
+          VISIBLE: ${{ steps.visible.outcome }}
+        run: |
+          node tools/deploy/auto-deploy.mjs notice --sha "$CANDIDATE" --action "$ACTION" \
+            --text "$TEXT" --dispatch "${DISPATCH:-skipped}" --visible "${VISIBLE:-skipped}"

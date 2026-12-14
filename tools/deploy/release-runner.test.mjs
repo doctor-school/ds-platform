@@ -19,6 +19,7 @@ import {
   releaseStatusLine,
   preflightChecks,
   redeployPreflightChecks,
+  refusalOutput,
   reportRecord,
   rollbackPreflightChecks,
   rollbackVerdict,
@@ -163,6 +164,17 @@ describe("stageSuiteProblem", () => {
       ),
       /is pending/,
     );
+  });
+});
+
+describe("refusalOutput", () => {
+  it("4761: hands on the gate and its reason as one bounded output line", () => {
+    const out = refusalOutput({
+      failed: "ci",
+      reason: `CI still running\nsha=evil\n${"x".repeat(900)}`,
+    });
+    assert.match(out, /^refusal=ci: CI still running sha=evil x+…\n$/);
+    assert.ok(out.length <= "refusal=".length + 301);
   });
 });
 

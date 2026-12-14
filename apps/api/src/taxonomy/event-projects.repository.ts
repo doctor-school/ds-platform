@@ -4,6 +4,7 @@ import type { DrizzleHandle, Event, EventProject, Project } from "@ds/db";
 import { eventKinds, eventProjects, events, projects } from "@ds/db";
 import type { EventProjectAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { claimEvents, claimProjects } from "./link-parent-claim.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { withRelationConflictMapping } from "./taxonomy.errors.js";
@@ -65,9 +66,10 @@ export class EventProjectsRepository {
   }
 
   /**
-   * The §3.1 confirmation boundary: `SERIALIZABLE`, so a phantom relation
-   * inserted by a concurrent transaction that overlaps this one cannot slip
-   * past the fingerprint recheck. The isolation level is declared as the
+   * The §3.1 confirmation boundary, `SERIALIZABLE`. That alone does not see a
+   * link a READ COMMITTED writer commits while this transaction runs; what
+   * turns the overlap into an abort is the writer's claim on the parent rows
+   * locked below (`link-parent-claim.ts`). The isolation level is declared as the
    * transaction OPENS (see `AuditTransactionConfig`) — the audit GUCs are
    * ordinary queries, and PostgreSQL refuses to change isolation after the
    * first one.
@@ -202,13 +204,15 @@ export class EventProjectsRepository {
     return row ?? null;
   }
 
-  async findEvent(tx: Tx | Db, id: string): Promise<Event | null> {
-    const [row] = await tx.select().from(events).where(eq(events.id, id));
+  /** The event a new link hangs off, claimed first (`link-parent-claim.ts`). */
+  async claimEvent(tx: Tx, id: string): Promise<Event | null> {
+    const [row] = await claimEvents(tx, [id]);
     return row ?? null;
   }
 
-  async findProject(tx: Tx | Db, id: string): Promise<Project | null> {
-    const [row] = await tx.select().from(projects).where(eq(projects.id, id));
+  /** The project a new link hangs off, claimed after the event. */
+  async claimProject(tx: Tx, id: string): Promise<Project | null> {
+    const [row] = await claimProjects(tx, [id]);
     return row ?? null;
   }
 

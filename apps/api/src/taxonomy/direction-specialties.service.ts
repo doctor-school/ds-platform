@@ -100,7 +100,7 @@ export class DirectionSpecialtiesService {
     const { directionId, specialtyMinzdravId } = input.payload;
 
     const row = await this.repo.transaction(async (tx) => {
-      const direction = await this.repo.findDirection(tx, directionId);
+      const direction = await this.repo.claimDirection(tx, directionId);
       if (!direction) {
         throw new TaxonomyError(
           "RESOURCE_NOT_FOUND",

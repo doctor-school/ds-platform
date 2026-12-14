@@ -10,11 +10,13 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { DrizzleHandle, Direction } from "@ds/db";
+import type { Direction, DrizzleHandle, Event } from "@ds/db";
 import {
   directionAdjacency,
   directions,
   directionSpecialties,
+  eventDirections,
+  events,
   specialtiesMinzdrav,
 } from "@ds/db";
 import type { AdminTaxonomyListQuery } from "@ds/schemas";
@@ -63,7 +65,7 @@ export interface DirectionLifecyclePatch {
  * lifecycle, plus the operator-readable label of the OPPOSITE endpoint.
  */
 export interface DirectionIncidentRelation {
-  kind: "direction↔specialty" | "direction↔direction";
+  kind: "direction↔specialty" | "direction↔direction" | "event↔direction";
   id: string;
   version: number;
   status: "active" | "retired";
@@ -74,9 +76,12 @@ export interface DirectionIncidentRelation {
    * of the CLOSED Минздрав book and has no lifecycle of its own, so it reads
    * `closed-book`; an adjacent direction contributes its own status, because an
    * endpoint that became published between preview and confirmation changes
-   * what the confirmed transition would expose.
+   * what the confirmed transition would expose; an event contributes the same
+   * inputs its own traversal is gated on.
    */
   eligibility: string;
+  /** The opposite endpoint of an event link — only a public one is LISTED. */
+  event?: Pick<Event, "state" | "recordStatus" | "cancelledFrom">;
 }
 
 export interface DirectionAdjacencyFingerprintRow {
@@ -116,8 +121,10 @@ export class DirectionsRepository {
   /**
    * The retire/restore boundary (LD-1): `SERIALIZABLE`, because the impact
    * fingerprint recomputed inside it must see a snapshot no concurrent join
-   * write can have moved under it. A publish keeps the ordinary boundary — it
-   * binds no dependency snapshot.
+   * write can have moved under it. The join writers run at READ COMMITTED, where
+   * PostgreSQL detects no conflict by itself; their claim on the direction row
+   * (`link-parent-claim.ts`) is what aborts this transaction on an overlap. A
+   * publish keeps the ordinary boundary — it binds no dependency snapshot.
    */
   serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.db, fn, {
@@ -286,7 +293,35 @@ export class DirectionsRepository {
         ),
       );
 
+    const eventRows = await tx
+      .select({
+        id: eventDirections.id,
+        version: eventDirections.version,
+        status: eventDirections.status,
+        directionTitle: self.title,
+        eventId: events.id,
+        eventTitle: events.title,
+        event: {
+          state: events.state,
+          recordStatus: events.recordStatus,
+          cancelledFrom: events.cancelledFrom,
+        },
+      })
+      .from(eventDirections)
+      .innerJoin(self, eq(self.id, eventDirections.directionId))
+      .innerJoin(events, eq(events.id, eventDirections.eventId))
+      .where(eq(eventDirections.directionId, directionId));
+
     return [
+      ...eventRows.map((row) => ({
+        kind: "event↔direction" as const,
+        id: row.id,
+        version: row.version,
+        status: row.status,
+        title: `${row.eventTitle} — ${row.directionTitle}`,
+        eligibility: `${row.eventId}:${row.event.recordStatus}:${row.event.state}:${row.event.cancelledFrom ?? ""}`,
+        event: row.event,
+      })),
       ...specialtyRows.map((row) => ({
         kind: "direction↔specialty" as const,
         id: row.id,

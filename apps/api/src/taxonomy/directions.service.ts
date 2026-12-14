@@ -17,6 +17,7 @@ import {
   type DirectionIncidentRelation,
   DirectionsRepository,
 } from "./directions.repository.js";
+import { isPublicEvent } from "./event-directions.service.js";
 import {
   type IdempotencyLease,
   IdempotencyService,
@@ -437,7 +438,11 @@ function affectedRows(
   incident: readonly DirectionIncidentRelation[],
 ): LifecycleImpactRow[] {
   return incident
-    .filter((relation) => relation.status === "active")
+    .filter(
+      (relation) =>
+        relation.status === "active" &&
+        (!relation.event || isPublicEvent(relation.event)),
+    )
     .map((relation) => ({
       kind: relation.kind,
       id: relation.id,

@@ -5,7 +5,6 @@ import {
   count,
   eq,
   gt,
-  inArray,
   isNull,
   ne,
   or,
@@ -21,6 +20,7 @@ import {
 } from "@ds/db";
 import type { ProjectPartnerAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { claimOrganisations, claimProjects } from "./link-parent-claim.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { withRelationConflictMapping } from "./taxonomy.errors.js";
@@ -122,14 +122,9 @@ export class ProjectPartnersRepository {
    * The §3.1 retire/restore confirmation transaction, run SERIALIZABLE; a
    * serialization abort is mapped to 412 `LIFECYCLE_IMPACT_STALE` by the
    * caller. PostgreSQL detects a concurrent phantom only when BOTH transactions
-   * are SERIALIZABLE, and the link writers run at READ COMMITTED — so what keeps
-   * a new link out of the window is the project row lock taken first: the
-   * project↔organisation create / update, the project↔expert commands and the
-   * results replace all lock the project row `FOR UPDATE` first and queue
-   * behind it. Not covered: event↔project link creation reads the project
-   * unlocked, and organisation / event lifecycle writes take no project lock,
-   * so such a write overlapping the confirmation is not seen by it — tracked
-   * separately.
+   * are SERIALIZABLE, and the link writers run at READ COMMITTED — so what
+   * aborts this transaction on an overlapping link write is that writer's claim
+   * on the project and organisation rows (`link-parent-claim.ts`).
    */
   serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.db, fn, {
@@ -185,20 +180,13 @@ export class ProjectPartnersRepository {
       .orderBy(asc(projectOrganisations.id));
   }
 
-  /** Step 1 of the lock order: the parent project(s), ascending stable id. */
-  async lockProjects(tx: Tx, ids: string[]): Promise<ProjectLifecycle[]> {
-    const ordered = [...new Set(ids)].sort();
-    if (ordered.length === 0) return [];
-    return tx
-      .select({
-        id: projects.id,
-        status: projects.status,
-        deletedAt: projects.deletedAt,
-      })
-      .from(projects)
-      .where(inArray(projects.id, ordered))
-      .orderBy(asc(projects.id))
-      .for("update");
+  /**
+   * Step 1 of the lock order: the parent project(s), ascending stable id —
+   * claimed, so a concurrent confirmation sees the link write as well as
+   * queuing behind it (`link-parent-claim.ts`).
+   */
+  lockProjects(tx: Tx, ids: string[]): Promise<ProjectLifecycle[]> {
+    return claimProjects(tx, ids);
   }
 
   /**
@@ -220,20 +208,13 @@ export class ProjectPartnersRepository {
   }
 
   /**
-   * The lifecycle of the partner endpoint, WITHOUT locking: a partner's own
-   * lifecycle cannot violate this join's invariant (there is no lower bound), so
-   * locking it would widen the lock set for nothing. It is read only to refuse
-   * linking a soft-deleted row.
+   * The partner endpoint, claimed after the project: a link confirmation
+   * fingerprints every link of BOTH endpoints, so a write to another project's
+   * link of the same organisation has to be visible to it. The row handed back
+   * is also what refuses linking a soft-deleted organisation.
    */
-  async partnerLifecycle(tx: Tx, id: string): Promise<PartnerLifecycle | null> {
-    const [row] = await tx
-      .select({
-        id: organisations.id,
-        status: organisations.status,
-        deletedAt: organisations.deletedAt,
-      })
-      .from(organisations)
-      .where(eq(organisations.id, id));
+  async claimPartner(tx: Tx, id: string): Promise<PartnerLifecycle | null> {
+    const [row] = await claimOrganisations(tx, [id]);
     return row ?? null;
   }
 

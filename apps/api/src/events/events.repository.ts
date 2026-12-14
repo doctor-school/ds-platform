@@ -64,6 +64,11 @@ import {
   beforeEventCursor,
   eventCursorInstant,
 } from "../taxonomy/public-event-cursor.js";
+import {
+  claimDirections,
+  claimEvents,
+  claimProjects,
+} from "../taxonomy/link-parent-claim.js";
 
 /**
  * The terminal `audit_ledger` row a named lifecycle transition appends (EARS-4;
@@ -458,6 +463,13 @@ export class EventsRepository {
           })),
         );
       }
+      // 012 EARS-13 — the copied links are link writes too: their projects and
+      // directions are claimed before the inserts, so a retire being confirmed
+      // meanwhile is refused as stale. A retired parent does not refuse the copy
+      // (EARS-22 carries every active link). The source, which a replacement
+      // updates below, is taken before them: events go before projects and
+      // directions in every link write.
+      if (replacement) await claimEvents(tx, [sourceId]);
       const projects = await tx
         .select({ projectId: eventProjects.projectId })
         .from(eventProjects)
@@ -468,6 +480,10 @@ export class EventsRepository {
           ),
         );
       if (projects.length > 0) {
+        await claimProjects(
+          tx,
+          projects.map((p) => p.projectId),
+        );
         await tx
           .insert(eventProjects)
           .values(projects.map((p) => ({ eventId: row.id, ...p })));
@@ -482,6 +498,10 @@ export class EventsRepository {
           ),
         );
       if (directions.length > 0) {
+        await claimDirections(
+          tx,
+          directions.map((d) => d.directionId),
+        );
         await tx
           .insert(eventDirections)
           .values(directions.map((d) => ({ eventId: row.id, ...d })));

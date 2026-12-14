@@ -16,6 +16,7 @@ import type { DrizzleHandle, Expert, Project, ProjectExpert } from "@ds/db";
 import { experts, projectExperts, projects } from "@ds/db";
 import type { ProjectExpertAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { claimProjects } from "./link-parent-claim.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 
@@ -140,20 +141,13 @@ export class ProjectExpertsRepository {
       .for("update");
   }
 
-  /** Step 2 of the §3.2 lock order: the parent project(s), ascending stable id. */
-  async lockProjects(tx: Tx, ids: string[]): Promise<ProjectLifecycle[]> {
-    const ordered = [...new Set(ids)].sort();
-    if (ordered.length === 0) return [];
-    return tx
-      .select({
-        id: projects.id,
-        status: projects.status,
-        deletedAt: projects.deletedAt,
-      })
-      .from(projects)
-      .where(inArray(projects.id, ordered))
-      .orderBy(asc(projects.id))
-      .for("update");
+  /**
+   * Step 2 of the §3.2 lock order: the parent project(s), ascending stable id —
+   * claimed, so a concurrent confirmation of the project's retire sees the link
+   * write as well as queuing behind it (`link-parent-claim.ts`).
+   */
+  lockProjects(tx: Tx, ids: string[]): Promise<ProjectLifecycle[]> {
+    return claimProjects(tx, ids);
   }
 
   /**

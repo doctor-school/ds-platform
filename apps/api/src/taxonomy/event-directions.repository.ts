@@ -9,6 +9,7 @@ import { directions, eventDirections, eventKinds, events } from "@ds/db";
 import type { EventDirectionAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
+import { claimDirections, claimEvents } from "./link-parent-claim.js";
 import { withRelationConflictMapping } from "./taxonomy.errors.js";
 import {
   afterEventCursor,
@@ -59,9 +60,10 @@ export class EventDirectionsRepository {
   }
 
   /**
-   * The §3.1 confirmation boundary: `SERIALIZABLE`, so a phantom relation
-   * inserted by a concurrent transaction that overlaps this one cannot slip
-   * past the fingerprint recheck. The isolation level is declared as the
+   * The §3.1 confirmation boundary, `SERIALIZABLE`. That alone does not see a
+   * link a READ COMMITTED writer commits while this transaction runs; what
+   * turns the overlap into an abort is the writer's claim on the parent rows
+   * locked below (`link-parent-claim.ts`). The isolation level is declared as the
    * transaction OPENS — the audit GUCs are ordinary queries, and PostgreSQL
    * refuses to change isolation after the first one.
    */
@@ -201,16 +203,15 @@ export class EventDirectionsRepository {
     return row ?? null;
   }
 
-  async findEvent(tx: Tx | Db, id: string): Promise<Event | null> {
-    const [row] = await tx.select().from(events).where(eq(events.id, id));
+  /** The event a new link hangs off, claimed first (`link-parent-claim.ts`). */
+  async claimEvent(tx: Tx, id: string): Promise<Event | null> {
+    const [row] = await claimEvents(tx, [id]);
     return row ?? null;
   }
 
-  async findDirection(tx: Tx | Db, id: string): Promise<Direction | null> {
-    const [row] = await tx
-      .select()
-      .from(directions)
-      .where(eq(directions.id, id));
+  /** The direction a new link hangs off, claimed after the event. */
+  async claimDirection(tx: Tx, id: string): Promise<Direction | null> {
+    const [row] = await claimDirections(tx, [id]);
     return row ?? null;
   }
 

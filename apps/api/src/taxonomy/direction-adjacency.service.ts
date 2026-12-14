@@ -105,14 +105,18 @@ export class DirectionAdjacencyService {
     const { directionId, adjacentDirectionId, kind, weight } = input.payload;
 
     const row = await this.repo.transaction(async (tx) => {
-      const source = await this.repo.findDirection(tx, directionId);
+      const ends = await this.repo.claimEnds(tx, [
+        directionId,
+        adjacentDirectionId,
+      ]);
+      const source = ends.get(directionId);
       if (!source) {
         throw new TaxonomyError(
           "RESOURCE_NOT_FOUND",
           "no such direction to author an edge from",
         );
       }
-      const target = await this.repo.findDirection(tx, adjacentDirectionId);
+      const target = ends.get(adjacentDirectionId);
       if (!target) {
         throw new TaxonomyError(
           "RESOURCE_NOT_FOUND",

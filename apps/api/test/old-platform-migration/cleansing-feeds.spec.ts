@@ -3,12 +3,16 @@ import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { parseCsv } from "../../src/old-platform-import/csv.js";
 import {
   CLEANSING_FEEDS,
   CLEANSING_FEED_EXCLUSIONS,
   feedName,
 } from "../../src/old-platform-migration/cleansing/feeds.js";
+
+const { parseCsv } = (await import(
+  new URL("../../../../tools/old-platform/mapping/csv.mjs", import.meta.url)
+    .href
+)) as { parseCsv: (text: string) => string[][] };
 
 /**
  * #4604 — the cleansing feeds are derived from the mapping register, not from
@@ -34,7 +38,6 @@ function registerRoutes(): Map<string, string> {
     const table = file.slice(0, -".csv".length);
     const [header, ...rows] = parseCsv(
       readFileSync(join(REGISTER, file), "utf8"),
-      ",",
     );
     const col = (name: string) => header!.indexOf(name);
     for (const row of rows) {

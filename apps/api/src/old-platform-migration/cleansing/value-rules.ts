@@ -11,7 +11,7 @@ import { parseBubbleDate, parseDirectualDate } from "./source-dates.js";
  * Text cleansing (`cleanseText`) runs whitespace → quotes-dashes → look-alike
  * → service-junk; the comparison key (`comparisonKey`) adds case → yo on top.
  * E-mail, phone, full name and the source dates are rules of their own; the
- * people level (#4604 PR C) and the 043 person key call them.
+ * people level (#4604 PR C) and the people import (#4490) call them.
  */
 export type ValueRuleId =
   | "whitespace"
@@ -212,7 +212,7 @@ export function chain(
 
 // ── e-mail ────────────────────────────────────────────────────────────────────
 
-/** The e-mail key: trimmed and lower-cased (the 043 person key reads it). */
+/** The e-mail key: trimmed and lower-cased. */
 export function emailKey(value: string): string {
   return value.trim().toLowerCase();
 }

@@ -32,9 +32,10 @@ export const oldPlatformConsentSource = pgEnum("old_platform_consent_source", [
  * traced in `migration_crosswalk` (ADR-0016 design §2.20), one row per source
  * record, never here.
  *
- * Written only inside the audited account transaction of
- * `AuthService.createPasswordlessAccount` (043-design §2: the callback is the
- * only writer), so the row and its `users` row commit or fail together.
+ * Written only by the people import (#4490, `old-platform:people`) inside the
+ * audited transaction that writes the rest of the account: for a new account
+ * the one `AuthService.createPasswordlessAccount` opens, so the row and its
+ * `users` row commit or fail together; for an existing account one of its own.
  */
 export const oldPlatformPeople = pgTable("old_platform_people", {
   userId: uuid("user_id")

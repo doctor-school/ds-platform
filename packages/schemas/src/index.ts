@@ -11,7 +11,6 @@ export * from "./materials/index.js";
 export * from "./points/index.js";
 export * from "./learning/index.js";
 export * from "./applications/index.js";
-export * from "./old-platform-import/index.js";
 export * from "./me/index.js";
 export * from "./health/index.js";
 export * from "./readiness/index.js";

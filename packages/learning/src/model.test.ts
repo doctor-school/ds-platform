@@ -381,30 +381,31 @@ describe("023 course rules summary", () => {
     run([], layers({ scopeKind: "course", scopeId: COURSE, values, preset })).evaluator;
 
   it("023 EARS-11: the course rules summary says what opens when — one sentence per unlock rule — and what counts as done", () => {
-    expect(run([]).evaluator.rulesSummary(course)).toBe(
+    expect(run([]).evaluator.rulesSummary(course, "certificate")).toBe(
       "Следующий урок открывается, когда пройден предыдущий. Курс засчитывается, когда пройдены все модули. Сертификат выдаётся за весь курс.",
     );
-    expect(atCourse({ unlock: { kind: "immediate" } }).rulesSummary(course)).toMatch(/^Все уроки открыты сразу\. Курс засчитывается/);
-    expect(atCourse({ unlock: { kind: "from-date", instant: "2026-12-01T09:00:00Z" } }).rulesSummary(course)).toMatch(
+    expect(atCourse({ unlock: { kind: "immediate" } }).rulesSummary(course, "certificate")).toMatch(/^Все уроки открыты сразу\. Курс засчитывается/);
+    expect(atCourse({ unlock: { kind: "from-date", instant: "2026-12-01T09:00:00Z" } }).rulesSummary(course, "certificate")).toMatch(
       /^Уроки открываются с 1 декабря 2026\. Курс засчитывается/,
     );
     // The unlock clause speaks at the lesson scope — the item it opens — never «все модули».
     const byExpression = atCourse({ unlock: { kind: "expression", rule: { condition: "lessons-done" } } }).rulesSummary(
       course,
+      "certificate",
     );
     expect(byExpression).toMatch(/^Уроки открываются, когда пройдены все уроки\. /);
     expect(byExpression).not.toContain("Уроки открываются, когда пройдены все модули");
     expect(
-      atCourse({ unlock: { kind: "expression", rule: { condition: "manual-mark" } } }).rulesSummary(course),
+      atCourse({ unlock: { kind: "expression", rule: { condition: "manual-mark" } } }).rulesSummary(course, "certificate"),
     ).toMatch(/^Уроки открываются, когда куратор отметил прохождение\. /);
-    expect(atCourse({ "testOut.allowed": true }).rulesSummary(course)).toContain(
+    expect(atCourse({ "testOut.allowed": true }).rulesSummary(course, "certificate")).toContain(
       "Следующий урок открывается, когда пройден предыдущий. Урок можно засчитать досрочно, сдав его тест. Курс засчитывается",
     );
   });
 
   it("023 EARS-11: the summary never names a rules preset", () => {
     for (const preset of LEARNING_PRESET_SEEDS) {
-      const summary = atCourse(preset.values, preset.name).rulesSummary(course);
+      const summary = atCourse(preset.values, preset.name).rulesSummary(course, "certificate");
       for (const name of Object.values(LEARNING_PRESET_NAMES)) expect(summary).not.toContain(name);
     }
   });
@@ -412,7 +413,7 @@ describe("023 course rules summary", () => {
   it("023 EARS-12: a one-module course's sentences speak of its lessons, never of «все модули»", () => {
     const single = { ...COURSE_MODEL, modules: [COURSE_MODEL.modules[0]!] };
     const { evaluator } = evaluateCourse({ course: single, layers: layers(), facts: [], now: NOW });
-    const summary = evaluator.rulesSummary(course);
+    const summary = evaluator.rulesSummary(course, "certificate");
     expect(summary).toContain("Курс засчитывается, когда пройдены все уроки.");
     expect(summary).not.toMatch(/модул/);
   });
@@ -420,10 +421,19 @@ describe("023 course rules summary", () => {
   it("023 EARS-13: the certificate sentence is built from the course's resolved completion rule", () => {
     const marked = atCourse({ "completion.course": { condition: "manual-mark" } });
     // The completion clause is said once — in the done sentence — never repeated in the certificate one.
-    expect(marked.rulesSummary(course)).toMatch(
+    expect(marked.rulesSummary(course, "certificate")).toMatch(
       /Курс засчитывается, когда куратор отметил прохождение\. Сертификат выдаётся за весь курс\.$/,
     );
-    expect(marked.rulesSummary(course).match(/куратор отметил прохождение/g)).toHaveLength(1);
+    expect(marked.rulesSummary(course, "certificate").match(/куратор отметил прохождение/g)).toHaveLength(1);
+  });
+
+  it("023 EARS-13: a course without a document keeps its rules sentences and says nothing of a certificate", () => {
+    expect(run([]).evaluator.rulesSummary(course, "none")).toBe(
+      "Следующий урок открывается, когда пройден предыдущий. Курс засчитывается, когда пройдены все модули.",
+    );
+    expect(run([]).evaluator.rulesSummary(course, "certificate-nmo")).toBe(
+      run([]).evaluator.rulesSummary(course, "certificate"),
+    );
   });
 
   it("023 EARS-13: WHILE the rules open every lesson immediately, a doctor opens any lesson directly and the earlier lessons stay not done", () => {

@@ -21,7 +21,8 @@ import {
  * { schoolsFailing, schoolsDelayMs, schoolsCase }` fails or slows the block's
  * read, or swaps the fixture specialty's answer for the school led by its
  * partner course (`"partner"`) or a realistic volume (`"volume"`: three open
- * schools of seven courses each and two schools in preparation). The read
+ * schools of seven courses each and two schools in preparation), or its course
+ * turned into one without a document (`"no-document"`). The read
  * itself is proven against Postgres in
  * `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
  *
@@ -39,7 +40,7 @@ async function control(
   data: {
     schoolsFailing?: boolean;
     schoolsDelayMs?: number;
-    schoolsCase?: "partner" | "volume";
+    schoolsCase?: "partner" | "volume" | "no-document";
   },
 ) {
   await request.post(`${API}/__e2e/specialty-feed`, { data });
@@ -121,6 +122,68 @@ test("018 EARS-5: a course is counted in lessons («N уроков»), never as 
   await expect(links.nth(1)).toContainText("урока");
   expect(await block.innerText()).not.toMatch(/сери[яийею]|сериал/i);
 });
+
+for (const width of [1280, 390]) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`023 EARS-5, EARS-13: a course without a document names no certificate on its card and on its course page · ${width} · ${theme}`, async ({
+      page,
+      request,
+    }) => {
+      const PROMISE = /сертификат|НМО|документ/i;
+      const card = page.locator('a[href="/courses/ortobiologiya-osnovy"]');
+      const shoot = async (name: string) => {
+        if (EVIDENCE)
+          await page.screenshot({
+            path: `${EVIDENCE}/${name}-${width}-${theme}.png`,
+          });
+      };
+      await page.setViewportSize({ width, height: 900 });
+
+      // The same course with a document promises it on both screens.
+      await openFeed(page, FEED, theme);
+      await expect(
+        card.getByText("36 академических часов · Сертификат и НМО", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await page.goto("/courses/ortobiologiya-osnovy");
+      await expect(
+        page.getByRole("heading", { level: 1, name: /^Ортобиология/ }),
+      ).toBeVisible();
+      await expect(page.locator("main")).toContainText(
+        "Сертификат выдаётся за весь курс",
+      );
+      await expect(page.locator("#node-document")).toBeVisible();
+
+      await control(request, { schoolsCase: "no-document" });
+      await openFeed(page, FEED, theme);
+      await expect(
+        card.getByText("36 академических часов", { exact: true }),
+      ).toBeVisible();
+      expect(await card.innerText()).not.toMatch(PROMISE);
+      await card.scrollIntoViewIfNeeded();
+      await shoot("feed-card");
+      await card.click();
+      await expect(
+        page.getByRole("heading", { level: 1, name: /^Ортобиология/ }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "Следующий урок открывается, когда пройден предыдущий. Курс засчитывается, когда пройдены все уроки.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await expect(page.locator("#node-document")).toHaveCount(0);
+      expect(await page.locator("main").innerText()).not.toMatch(PROMISE);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+      await shoot("course-page");
+    });
+  }
+}
 
 test("018 EARS-5: a partner course carries the 024 partner mark, and only that course", async ({
   page,

@@ -592,6 +592,7 @@ export const STRUCTURE_COPY = {
   documentKind: {
     certificate: "Сертификат",
     "certificate-nmo": "Сертификат с баллами НМО",
+    none: "Без документа",
   },
   documentPrerequisites: "Что нужно для документа",
   publishCourse: "Опубликовать курс",

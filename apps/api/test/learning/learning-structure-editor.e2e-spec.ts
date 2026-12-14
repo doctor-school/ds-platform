@@ -323,6 +323,22 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ).toHaveLength(1);
     });
 
+    it("EARS-1, EARS-27: «Без документа» — the document kind `none` is saved and read back, and no other kind is accepted", async () => {
+      const saved = await admin<Course>(h, "PATCH", `/courses/${tree.courseId}`, {
+        payload: { documentKind: "none" },
+        ifMatch: await etagOf(`/courses/${tree.courseId}`),
+      });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect(saved.body.documentKind).toBe("none");
+      const back = await admin<Course>(h, "GET", `/courses/${tree.courseId}`);
+      expect(back.body.documentKind).toBe("none");
+      const refused = await admin<Problem>(h, "PATCH", `/courses/${tree.courseId}`, {
+        payload: { documentKind: "diploma" },
+        ifMatch: saved.etag!,
+      });
+      expect(refused.status).toBe(400);
+    });
+
     it("EARS-27: publishing a course without a published lesson is refused 409 PUBLISH_REQUIREMENTS_NOT_MET", async () => {
       const r = await admin<Course>(h, "POST", "/courses", {
         payload: {

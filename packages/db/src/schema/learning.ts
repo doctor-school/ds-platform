@@ -33,10 +33,11 @@ import { users } from "./users.js";
 /** The structure's two-state lifecycle (EARS-1, EARS-4). */
 export const learningState = pgEnum("learning_state", ["draft", "published"]);
 
-/** 023 EARS-1 — the document a course leads to. */
+/** 023 EARS-1 — the document a course leads to; `none` = the course promises no document. */
 export const learningDocumentKind = pgEnum("learning_document_kind", [
   "certificate",
   "certificate-nmo",
+  "none",
 ]);
 
 /** 023 EARS-1 — one «О школе» fact; at most four per school (validated in `@ds/schemas`). */

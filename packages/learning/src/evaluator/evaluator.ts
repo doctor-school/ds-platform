@@ -1,4 +1,5 @@
 import type {
+  LearningDocumentKind,
   LearningLockReason,
   LearningNodeState,
   LearningRuleNode,
@@ -108,10 +109,11 @@ export class LearningCourseEvaluator implements LearningEvalContext {
   /**
    * 023 EARS-11, EARS-13 — the course header's rules summary: what opens when
    * (one sentence per unlock rule, plus test-out), what counts as done, and
-   * that the certificate needs the whole course. Built from resolved values
-   * only, so a preset's name never appears.
+   * that the certificate needs the whole course — the last one only for a
+   * course that leads to a document. Built from resolved values only, so a
+   * preset's name never appears.
    */
-  rulesSummary(ref: LearningItemRef): string {
+  rulesSummary(ref: LearningItemRef, documentKind: LearningDocumentKind): string {
     const U = LEARNING_COPY_RU.unlockSentence;
     const unlock = this.setting("unlock", ref);
     const opens =
@@ -128,7 +130,7 @@ export class LearningCourseEvaluator implements LearningEvalContext {
       // The done sentence carries the completion clause; the certificate
       // sentence does not repeat it.
       this.sentence(ref),
-      LEARNING_COPY_RU.certificateSentence,
+      documentKind === "none" ? null : LEARNING_COPY_RU.certificateSentence,
     ]
       .filter((s): s is string => s !== null)
       .map((s) => `${s}.`)

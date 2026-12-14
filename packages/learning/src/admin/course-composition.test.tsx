@@ -291,6 +291,28 @@ describe("CourseCompositionScreen", () => {
     );
   });
 
+  it("023 EARS-1, EARS-27: «Без документа» is a document choice — saved, and read back as the checked one", async () => {
+    const t = mount();
+    const none = await screen.findByLabelText("Без документа");
+    expect(screen.getByLabelText("Сертификат")).toBeChecked();
+    fireEvent.click(none);
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() =>
+      expect(t.updateCourse).toHaveBeenCalledWith(
+        AID.course,
+        expect.objectContaining({ documentKind: "none" }),
+        2,
+      ),
+    );
+    cleanup();
+    mount(
+      fakeTransport({
+        course: async () => course({ documentKind: "none" }),
+      }),
+    );
+    expect(await screen.findByLabelText("Без документа")).toBeChecked();
+  });
+
   it("023 EARS-27: publishing a course without a published lesson is refused in staff words", async () => {
     const t = mount(
       fakeTransport({

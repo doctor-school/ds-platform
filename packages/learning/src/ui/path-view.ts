@@ -14,7 +14,8 @@ import {
 
 // 024 EARS-13 / EARS-14 — the course path read projected onto the «snake» of
 // `design-source/doctor-course.dc.html` v16: one node per step, lessons as runs
-// of consecutive nodes, a club node per module, the document node last.
+// of consecutive nodes, a club node per module, the document node last
+// (none for a course that leads to no document).
 //
 // The canvas draws three viewers (`renderVals`): a guest — every lesson step
 // `plain`, no state word, no reason, the line open throughout; a signed-in
@@ -104,8 +105,8 @@ export interface OutlineModule {
 export interface PathView {
   sections: PathSection[];
   outline: OutlineModule[];
-  /** The document row closing the outline (its path node id). */
-  documentRow: { nodeId: string; tone: OutlineLesson["tone"]; label: string };
+  /** The document row closing the outline (its path node id); null when the course leads to no document. */
+  documentRow: { nodeId: string; tone: OutlineLesson["tone"]; label: string } | null;
   /** The canvas's exception: one module — no module plates, no module rows. */
   single: boolean;
   lessonCount: number;
@@ -249,7 +250,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
         line: guest ? "open" : line(mod.club.state),
       });
     }
-    if (mi === path.modules.length - 1) {
+    if (path.document && mi === path.modules.length - 1) {
       nodes.push({
         id: "document",
         kind: "doc",
@@ -314,16 +315,18 @@ export function buildPathView(path: LearningCoursePath): PathView {
         : null,
     };
   });
-  const docState = path.document.state;
+  const docState = path.document?.state ?? null;
 
   return {
     sections,
     outline,
-    documentRow: {
-      nodeId: "document",
-      tone: rowTone(docState),
-      label: C.document.title + (guest ? "" : `. ${wordOf(docState.status, false)}`),
-    },
+    documentRow: docState
+      ? {
+          nodeId: "document",
+          tone: rowTone(docState),
+          label: C.document.title + (guest ? "" : `. ${wordOf(docState.status, false)}`),
+        }
+      : null,
     single: path.modules.length === 1,
     lessonCount,
     doneLessons,

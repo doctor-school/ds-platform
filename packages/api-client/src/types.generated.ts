@@ -5055,7 +5055,7 @@ export interface components {
                 description: string;
                 document: {
                     /** @enum {string} */
-                    kind: "certificate" | "certificate-nmo";
+                    kind: "certificate" | "certificate-nmo" | "none";
                     prerequisites: string;
                 };
                 href: string;
@@ -5227,7 +5227,7 @@ export interface components {
             academicHours: number;
             description: string;
             /** @enum {string} */
-            documentKind: "certificate" | "certificate-nmo";
+            documentKind: "certificate" | "certificate-nmo" | "none";
             documentPrerequisites: string;
             /** Format: uuid */
             id: string;
@@ -5247,7 +5247,7 @@ export interface components {
             academicHours: number;
             description: string;
             /** @enum {string} */
-            documentKind: "certificate" | "certificate-nmo";
+            documentKind: "certificate" | "certificate-nmo" | "none";
             documentPrerequisites: string;
             /** Format: uuid */
             id: string;
@@ -5302,7 +5302,7 @@ export interface components {
                 academicHours: number;
                 description: string;
                 /** @enum {string} */
-                documentKind: "certificate" | "certificate-nmo";
+                documentKind: "certificate" | "certificate-nmo" | "none";
                 documentPrerequisites: string;
                 /** Format: uuid */
                 id: string;
@@ -5333,7 +5333,7 @@ export interface components {
                 description: string;
                 document: {
                     /** @enum {string} */
-                    kind: "certificate" | "certificate-nmo";
+                    kind: "certificate" | "certificate-nmo" | "none";
                     prerequisites: string;
                 };
                 /** Format: uuid */
@@ -5429,7 +5429,7 @@ export interface components {
                     /** @constant */
                     status: "test-out-reachable";
                 };
-            };
+            } | null;
             modules: {
                 club: {
                     state: {
@@ -6174,7 +6174,7 @@ export interface components {
                 description: string;
                 document: {
                     /** @enum {string} */
-                    kind: "certificate" | "certificate-nmo";
+                    kind: "certificate" | "certificate-nmo" | "none";
                     prerequisites: string;
                 };
                 /** Format: uuid */

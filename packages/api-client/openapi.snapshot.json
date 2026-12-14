@@ -4893,7 +4893,7 @@
                       "additionalProperties": false,
                       "properties": {
                         "kind": {
-                          "enum": ["certificate", "certificate-nmo"],
+                          "enum": ["certificate", "certificate-nmo", "none"],
                           "type": "string"
                         },
                         "prerequisites": {
@@ -5673,7 +5673,7 @@
             "type": "string"
           },
           "documentKind": {
-            "enum": ["certificate", "certificate-nmo"],
+            "enum": ["certificate", "certificate-nmo", "none"],
             "type": "string"
           },
           "documentPrerequisites": {
@@ -5756,7 +5756,7 @@
             "type": "string"
           },
           "documentKind": {
-            "enum": ["certificate", "certificate-nmo"],
+            "enum": ["certificate", "certificate-nmo", "none"],
             "type": "string"
           },
           "documentPrerequisites": {
@@ -5992,7 +5992,7 @@
                   "type": "string"
                 },
                 "documentKind": {
-                  "enum": ["certificate", "certificate-nmo"],
+                  "enum": ["certificate", "certificate-nmo", "none"],
                   "type": "string"
                 },
                 "documentPrerequisites": {
@@ -6154,7 +6154,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "kind": {
-                    "enum": ["certificate", "certificate-nmo"],
+                    "enum": ["certificate", "certificate-nmo", "none"],
                     "type": "string"
                   },
                   "prerequisites": {
@@ -6388,139 +6388,146 @@
             ]
           },
           "document": {
-            "additionalProperties": false,
-            "properties": {
-              "state": {
-                "oneOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "status": {
-                        "const": "done",
-                        "type": "string"
-                      }
-                    },
-                    "required": ["status"],
-                    "type": "object"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "status": {
-                        "const": "current",
-                        "type": "string"
-                      }
-                    },
-                    "required": ["status"],
-                    "type": "object"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "status": {
-                        "const": "open",
-                        "type": "string"
-                      }
-                    },
-                    "required": ["status"],
-                    "type": "object"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "reason": {
-                        "oneOf": [
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "kind": {
-                                "const": "previous",
-                                "type": "string"
-                              }
-                            },
-                            "required": ["kind"],
-                            "type": "object"
-                          },
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "at": {
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
-                                "type": "string"
-                              },
-                              "kind": {
-                                "const": "date",
-                                "type": "string"
-                              }
-                            },
-                            "required": ["kind", "at"],
-                            "type": "object"
-                          },
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "kind": {
-                                "const": "expression",
-                                "type": "string"
-                              }
-                            },
-                            "required": ["kind"],
-                            "type": "object"
-                          },
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "kind": {
-                                "const": "registration",
-                                "type": "string"
-                              }
-                            },
-                            "required": ["kind"],
-                            "type": "object"
-                          },
-                          {
-                            "additionalProperties": false,
-                            "properties": {
-                              "kind": {
-                                "const": "entry-test",
-                                "type": "string"
-                              },
-                              "stepId": {
-                                "format": "uuid",
-                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                                "type": "string"
-                              }
-                            },
-                            "required": ["kind", "stepId"],
-                            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "state": {
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "status": {
+                            "const": "done",
+                            "type": "string"
                           }
-                        ]
+                        },
+                        "required": ["status"],
+                        "type": "object"
                       },
-                      "status": {
-                        "const": "locked",
-                        "type": "string"
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "status": {
+                            "const": "current",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["status"],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "status": {
+                            "const": "open",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["status"],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "reason": {
+                            "oneOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "kind": {
+                                    "const": "previous",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["kind"],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "at": {
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "const": "date",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["kind", "at"],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "kind": {
+                                    "const": "expression",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["kind"],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "kind": {
+                                    "const": "registration",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["kind"],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "kind": {
+                                    "const": "entry-test",
+                                    "type": "string"
+                                  },
+                                  "stepId": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["kind", "stepId"],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "const": "locked",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["status", "reason"],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "status": {
+                            "const": "test-out-reachable",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["status"],
+                        "type": "object"
                       }
-                    },
-                    "required": ["status", "reason"],
-                    "type": "object"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "status": {
-                        "const": "test-out-reachable",
-                        "type": "string"
-                      }
-                    },
-                    "required": ["status"],
-                    "type": "object"
+                    ]
                   }
-                ]
+                },
+                "required": ["state"],
+                "type": "object"
+              },
+              {
+                "type": "null"
               }
-            },
-            "required": ["state"],
-            "type": "object"
+            ]
           },
           "modules": {
             "items": {
@@ -9789,7 +9796,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "kind": {
-                      "enum": ["certificate", "certificate-nmo"],
+                      "enum": ["certificate", "certificate-nmo", "none"],
                       "type": "string"
                     },
                     "prerequisites": {

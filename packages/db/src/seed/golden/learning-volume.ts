@@ -391,7 +391,11 @@ export function buildGoldenLearningVolume(
         state: "published",
         description: `${lessons} ${plural(lessons, "урок", "урока", "уроков")} с памяткой и видеолекцией: диагностика, тактика ведения и разбор клинических ситуаций по действующим рекомендациям.`,
         academicHours: lessons * 2 + (c % 2),
-        documentKind: nmo ? "certificate-nmo" : "certificate",
+        documentKind: nmo
+          ? "certificate-nmo"
+          : quick
+            ? "none"
+            : "certificate",
         documentPrerequisites: nmo
           ? "Действующее свидетельство об аккредитации специалиста"
           : "",

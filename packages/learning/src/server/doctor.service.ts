@@ -585,17 +585,18 @@ export class LearningDoctorService {
         state: this.stateOf(e, course.id),
         ...this.courseData(course, e.loaded.lessons.length, partners),
         // 023 EARS-11, EARS-13 — the 024 builder over resolved values; no preset name.
-        rulesSummary: e.evaluator.rulesSummary({
-          kind: "course",
-          id: course.id,
-        }),
+        rulesSummary: e.evaluator.rulesSummary(
+          { kind: "course", id: course.id },
+          course.documentKind,
+        ),
       },
       direction: places.direction,
       school: places.school,
       author: await this.author(places.expert),
       signedIn: personId !== null,
       modules,
-      document: { state: e.evaluation.document },
+      document:
+        course.documentKind === "none" ? null : { state: e.evaluation.document },
       current: e.evaluation.current,
     };
   }

@@ -476,10 +476,11 @@ export const LEARNING_UI_COPY = {
   actionFailed: "Не получилось. Попробуйте ещё раз.",
 } as const;
 
-/** 023 EARS-5, EARS-10 — what a course leads to, by its document kind. */
+/** 023 EARS-5, EARS-11 — what a course leads to, by its document kind; null = the surface names no document. */
 export const DOCUMENT_LABEL = {
   certificate: "Сертификат",
   "certificate-nmo": "Сертификат и НМО",
+  none: null,
 } as const;
 
 /**

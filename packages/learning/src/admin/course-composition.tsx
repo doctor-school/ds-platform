@@ -619,6 +619,7 @@ function ClubRemoved({
 const DOCUMENT_KINDS: LearningDocumentKind[] = [
   "certificate",
   "certificate-nmo",
+  "none",
 ];
 
 /** The identity of the course's EARS-1 data the form edits. */

@@ -313,6 +313,30 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(r.body.course.rulesSummary).not.toContain(course.body.appliedPreset);
     });
 
+    it("023 EARS-1, EARS-13: a course of the kind `none` reads as a course without a document — no document node, no certificate sentence", async () => {
+      type PathRead = {
+        course: { document: { kind: string }; rulesSummary: string };
+        document: { state: { status: string } } | null;
+      };
+      const path = (slug: string) =>
+        call<PathRead>(h, "GET", `/learning/courses/${slug}/path`);
+      const withDocument = await path(second.courseSlug);
+      expect(withDocument.body.course.document.kind).toBe("certificate");
+      expect(withDocument.body.document).not.toBeNull();
+      expect(withDocument.body.course.rulesSummary).toContain("Сертификат");
+
+      const lone = await buildCourse(h, { course: { documentKind: "none" } });
+      await publishSchool(lone.schoolId);
+      const r = await path(lone.courseSlug);
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body.course.document.kind).toBe("none");
+      expect(r.body.document).toBeNull();
+      expect(r.body.course.rulesSummary.length).toBeGreaterThan(0);
+      expect(r.body.course.rulesSummary).not.toMatch(/сертификат|НМО|документ/i);
+      const school = await read(`school-${lone.f.suffix}`);
+      expect(school.body.courses.map((c) => c.document.kind)).toEqual(["none"]);
+    });
+
     it("023 EARS-21: the lesson read carries the course slug and the lesson's first step", async () => {
       const r = await call<{
         course: { slug: string };

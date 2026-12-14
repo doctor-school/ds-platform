@@ -10,6 +10,7 @@ import {
   portal,
   removeSeed,
   saveSoughtExpert,
+  seatCurator,
   seedProject,
   storedSoughtExpert,
   type SeededProject,
@@ -21,14 +22,15 @@ import {
  * `GET /v1/public/projects/{slug}` server-side and its results in the browser:
  *
  * - EARS-14 — the catalog card opens the page; breadcrumb, hero (stage badge,
- *   curator-free counts line), «Результаты» with «на doctor.school ↗» only on a
- *   result with a storefront page, «в плане» for a «Скоро» project, and the
- *   block's own load error with «Повторить» that reloads the block alone; a
- *   draft or unknown slug is the Academy not-found page with a real 404.
+ *   curator as plain text, counts line), «Результаты» with «на doctor.school ↗»
+ *   only on a result with a storefront page, «в плане» for a «Скоро» project,
+ *   and the block's own load error with «Повторить» that reloads the block
+ *   alone; a draft or unknown slug is the Academy not-found page with a real 404.
  * - EARS-15 — the investor named as text with the compliance line, the free
  *   place «Стать инвестором проекта», the other organisations with role and
  *   note, and an investor hidden by its name rule shown nowhere.
- * - EARS-16 / EARS-21 — «Войти в проект» with the sought line only when set;
+ * - EARS-16 / EARS-21 — «Войти в проект», whose two actions open the 033
+ *   application page and the 034 investor page; the sought line only when set;
  *   the admin form field «Кого ищет проект» set → on the page, cleared → gone,
  *   121 characters → a field error and no change.
  * - EARS-20 — no side scroll at 390 px; axe WCAG 2 A/AA in both schemes.
@@ -141,6 +143,7 @@ test.describe("030 the Academy project page", () => {
         },
       ],
     });
+    await seatCurator(ledger, running.id);
     soon = await seedProject(ledger, {
       name: "Ревматология",
       stage: "soon",
@@ -181,7 +184,7 @@ test.describe("030 the Academy project page", () => {
     );
     await expect(page.getByRole("main")).toHaveCount(1);
 
-    // EARS-14 — breadcrumb, stage badge, counts line.
+    // EARS-14 — breadcrumb, stage badge, curator, counts line.
     const crumbs = page.getByRole("navigation", { name: "Навигация" });
     await expect(crumbs.getByRole("link", { name: "Проекты" })).toHaveAttribute(
       "href",
@@ -189,8 +192,14 @@ test.describe("030 the Academy project page", () => {
     );
     await expect(page.getByText("проект идёт", { exact: true })).toBeVisible();
     await expect(
-      page.getByText(/^2 результата · 0 экспертов · с \d{4} года$/),
+      page.getByText(/^2 результата · 1 эксперт · с \d{4} года$/),
     ).toBeVisible();
+    // The curator is plain text: the name is on the page, and in no link.
+    const curator = `Куратор ${ledger.run}`;
+    await expect(
+      page.getByText(`Куратор проекта — ${curator}`, { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: curator })).toHaveCount(0);
 
     // EARS-14 — results: one storefront link, one plain card.
     const results = page.getByRole("region", { name: "Результаты проекта" });
@@ -234,6 +243,20 @@ test.describe("030 the Academy project page", () => {
     await expectNoPageSideScroll(page);
     await page.setViewportSize(WIDE);
     await shots(page, "project-page-running");
+  });
+
+  test("030 EARS-16: the two actions of «Войти в проект» open the application page and the investor page", async ({
+    page,
+  }) => {
+    for (const [action, path, title] of [
+      ["Зайти как эксперт — подать заявку", "/apply", "Заявка автора"],
+      ["Обсудить проект", "/investors", "Инвесторам"],
+    ] as const) {
+      await openProjectPage(page, running);
+      await page.getByRole("link", { name: action }).click();
+      await expect(page).toHaveURL(`${portal()}${path}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    }
   });
 
   test("030 EARS-14: the results block fails alone and «Повторить» reloads it", async ({

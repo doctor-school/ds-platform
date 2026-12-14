@@ -7,6 +7,7 @@ import type {
   LearningCourseAdmin,
   LearningCourseComposition,
   LearningCourseList,
+  LearningFeedbackList,
   LearningLessonAdmin,
   LearningModuleAdmin,
   LearningPreset,
@@ -131,6 +132,8 @@ export const learningAdminTransport: LearningAdminTransport = {
   createLesson: (body) =>
     call<LearningLessonAdmin>(learningUrl.lessons(), "post", body),
   lesson: (id) => call<LearningLessonAdmin>(learningUrl.lesson(id), "get"),
+  lessonFeedback: (id, page) =>
+    call<LearningFeedbackList>(learningUrl.lessonFeedback(id, page), "get"),
   publishLesson: (id, version) =>
     call<LearningLessonAdmin>(
       learningUrl.lessonState(id, "publish"),

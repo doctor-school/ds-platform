@@ -4,10 +4,11 @@ import { useParams } from "next/navigation";
 import { Authenticated } from "@refinedev/core";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { Button, Label } from "@ds/design-system";
+import { Label } from "@ds/design-system";
 import { CourseCompositionScreen } from "@ds/learning/admin";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
+import { LearningPartnerField } from "@/components/learning-partner-field";
 import { LearningRelationPicker } from "@/components/learning-relation-picker";
 import {
   adminQueryClient,
@@ -42,33 +43,11 @@ export default function LearningCoursePage() {
             lessonHref={(lessonId) => `/learning/lessons/${lessonId}`}
             rulesHref={(kind, scopeId) => `/learning/rules/${kind}/${scopeId}`}
             schoolHref={(schoolId) => `/learning/schools/${schoolId}`}
-            partnerField={({ id: fieldId, value, onChange }) => (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={fieldId}>
-                  {t("learning.schools.fields.partner")}
-                </Label>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="min-w-0 flex-1">
-                    <LearningRelationPicker
-                      id={fieldId}
-                      resource="organisations"
-                      value={value}
-                      onChange={onChange}
-                      placeholder={t("learning.schools.pick.partner")}
-                    />
-                  </div>
-                  {value ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="field"
-                      onClick={() => onChange(null)}
-                    >
-                      {t("learning.schools.clearPartner")}
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
+            partnerField={(field) => (
+              <LearningPartnerField
+                {...field}
+                label={t("learning.schools.fields.partner")}
+              />
             )}
             clubField={({ id: fieldId, value, initialLabel, onChange }) => (
               <div className="flex flex-col gap-1.5">

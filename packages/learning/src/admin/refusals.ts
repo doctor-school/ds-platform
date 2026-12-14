@@ -24,6 +24,16 @@ import { asRefusal } from "./transport";
 // path: `steps`, `steps.<i>.media`, `steps.<i>.source`, `steps.<i>.<payload
 // field>`, `exitTest`, `entryTest`; every other refusal names its field errors.
 
+const PARTNER_PATH = "partnerOrganisationId";
+
+/** 024 EARS-28 — the partner field's own error of a refused step write, or null. */
+export function partnerRefusal(error: unknown): string | null {
+  const refused = (asRefusal(error).fieldErrors ?? []).some(
+    ({ path }) => path === PARTNER_PATH,
+  );
+  return refused ? ADMIN_COPY.partnerUnknown : null;
+}
+
 /** The items of a refused publish, or null for any other refusal. */
 export function publishRefusalItems(
   error: unknown,
@@ -81,7 +91,10 @@ export function refusedFieldLines(
     if (series) return series;
     // EARS-18 — a lesson holds one entry test.
     if (path === "payload.kind") return ADMIN_COPY.secondEntryTest;
+    // 023 EARS-22 / 024 EARS-28 — the picked partner left the 032 registry.
     const field = path.split(".")[0] ?? path;
+    if (path === PARTNER_PATH && message === "unknown organisation")
+      return `${FIELD_LABEL[path]}: ${ADMIN_COPY.partnerUnknown}`;
     return `${FIELD_LABEL[field] ?? path}: ${message}`;
   });
 }

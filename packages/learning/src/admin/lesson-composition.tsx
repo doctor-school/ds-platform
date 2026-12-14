@@ -28,10 +28,13 @@ import {
   QUESTION_FORMAT_LABEL,
   RULES_COPY as R,
 } from "./admin-copy";
+import { LessonFeedback } from "./lesson-feedback";
+import type { PartnerField } from "./partner-field";
 import { questionErrorsOf, type QuestionErrors } from "./question-editor";
 import {
   isPublishedRefusal,
   isStale,
+  partnerRefusal,
   publishRefusalItems,
   refusedFieldLines,
 } from "./refusals";
@@ -41,6 +44,7 @@ import {
   AddStepForm,
   QuestionImageForm,
   StepFileForm,
+  StepPartnerForm,
   StepSourceForm,
   TestQuestionsForm,
   storedTestKind,
@@ -63,6 +67,11 @@ export interface LessonCompositionScreenProps {
   courseHref?: string;
   /** EARS-29 — the rules editor of a scope, when the host has one. */
   rulesHref?: (scopeKind: LearningScopeKind, scopeId: string) => string;
+  /**
+   * EARS-28 — the host's picker of a 032 partner organisation, the course
+   * screen's; absent, a step's partner is left as it is.
+   */
+  partnerField?: PartnerField;
 }
 
 type Refusal =
@@ -87,6 +96,7 @@ export function LessonCompositionScreen({
   providerLabels,
   courseHref,
   rulesHref,
+  partnerField,
 }: LessonCompositionScreenProps) {
   const [lesson, setLesson] = useState<LearningLessonAdmin | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -99,6 +109,12 @@ export function LessonCompositionScreen({
     key: string;
     errors: QuestionErrors;
   } | null>(null);
+  const [partnerError, setPartnerError] = useState<{
+    key: string;
+    text: string;
+  } | null>(null);
+  const partnerErrorFor = (key: string): string | null =>
+    partnerError?.key === key ? partnerError.text : null;
   const errorsFor = (key: string): QuestionErrors =>
     questionErrors?.key === key ? questionErrors.errors : {};
   // The errors are keyed by question position: adding or removing a question
@@ -144,18 +160,19 @@ export function LessonCompositionScreen({
 
   /**
    * Run one write; `next` = the lesson the write answered, or reload. A write
-   * of a test's questions names its form (`target`) and the payload it sent,
-   * so a refusal's question field errors land on that form's fields.
+   * of a step's form names that form (`target`) and the payload it sent, so a
+   * refusal's question and partner field errors land on that form's fields.
    */
   async function write(
     run: () => Promise<LearningLessonAdmin | unknown>,
     answersLesson = false,
-    target?: { key: string; payload: unknown },
+    target?: { key: string; payload?: unknown },
   ): Promise<boolean> {
     if (!lesson) return false;
     setBusy(true);
     setRefusal(null);
     setQuestionErrors(null);
+    setPartnerError(null);
     try {
       const body = await run();
       if (answersLesson) setLesson(body as LearningLessonAdmin);
@@ -174,11 +191,14 @@ export function LessonCompositionScreen({
         const formatAt = formatsOf(target?.payload);
         const lines = refusedFieldLines(error, formatAt);
         const fieldErrors = asRefusal(error).fieldErrors ?? [];
-        if (target)
+        if (target) {
           setQuestionErrors({
             key: target.key,
             errors: questionErrorsOf(fieldErrors, formatAt),
           });
+          const partner = partnerRefusal(error);
+          if (partner) setPartnerError({ key: target.key, text: partner });
+        }
         // EARS-28 — a corrective step refused because it left the course: the
         // picker re-reads the course's steps, keeping the open form's draft.
         if (fieldErrors.some((f) => f.path.endsWith(".correctiveStepId")))
@@ -386,6 +406,20 @@ export function LessonCompositionScreen({
                   transport.setStepMedia(step.id, file, step.version),
                 )
               }
+              partnerField={partnerField}
+              partnerError={partnerErrorFor(step.id)}
+              onPartner={(partnerOrganisationId) =>
+                void write(
+                  () =>
+                    transport.updateStep(
+                      step.id,
+                      { partnerOrganisationId },
+                      step.version,
+                    ),
+                  false,
+                  { key: step.id },
+                )
+              }
               courseSteps={lesson.courseSteps}
               questionErrors={errorsFor(step.id)}
               onQuestionsShift={clearErrorsOf(step.id)}
@@ -419,6 +453,8 @@ export function LessonCompositionScreen({
           questionErrors={errorsFor("new")}
           onQuestionsShift={clearErrorsOf("new")}
           experts={transport}
+          partnerField={partnerField}
+          partnerError={partnerErrorFor("new")}
           onAdd={(body: CreateLearningStepRequest) =>
             write(() => transport.createStep(body), false, {
               key: "new",
@@ -427,6 +463,12 @@ export function LessonCompositionScreen({
           }
         />
       ) : null}
+
+      <LessonFeedback
+        key={lesson.id}
+        lessonId={lesson.id}
+        transport={transport}
+      />
     </div>
   );
 }
@@ -458,7 +500,13 @@ function StepRow({
   onSeriesSave,
   onPartSource,
   onReload,
+  partnerField,
+  partnerError,
+  onPartner,
 }: {
+  partnerField: PartnerField | undefined;
+  partnerError: string | null;
+  onPartner: (partnerOrganisationId: string | null) => void;
   lessonNo: number;
   stepCount: number;
   published: boolean;
@@ -640,8 +688,22 @@ function StepRow({
                 {C.fileSet(step.media.contentType, step.media.sizeBytes)}
               </p>
             ) : null}
+            {!editable && step.partnerOrganisationId ? (
+              <p className="text-sm text-muted-foreground">
+                {C.partnerMaterial}
+              </p>
+            ) : null}
             {editable ? (
               <>
+                {partnerField ? (
+                  <StepPartnerForm
+                    step={step}
+                    busy={busy}
+                    error={partnerError}
+                    partnerField={partnerField}
+                    onSave={onPartner}
+                  />
+                ) : null}
                 <StepSourceForm
                   step={step}
                   busy={busy}

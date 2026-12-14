@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signInAsAdmin } from "@ds/e2e/admin-events";
+import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
 import { adminWrite, expectNoPageSideScroll } from "./support/admin-write";
 import { evidenceShot } from "./support/evidence-shot";
+import { signInDoctorOnAdminOrigin } from "./support/storefront-session";
+import { selectRelationshipCombobox } from "./support/relationship-combobox";
 
 /**
  * 024 EARS-28 / EARS-29 slice 1 (#4011) — the «Обучение» section on the REAL
@@ -745,4 +747,209 @@ test("024 EARS-8 / EARS-18 — a staff member makes a lesson's entry test, reads
   await form.getByLabel("Вид теста").selectOption("exit");
   await form.getByRole("button", { name: "Добавить шаг" }).click();
   await expect(page.getByTestId("step-row-3")).toContainText("Итоговый тест · Ещё один входной");
+});
+
+/** The first page of the lesson's feedback as the staff endpoint answers it. */
+async function staffFeedback(page: Page, lessonId: string): Promise<string> {
+  return page.evaluate(async (id) => {
+    const res = await fetch(`/v1/admin/learning/lessons/${id}/feedback`, {
+      credentials: "include",
+      headers: { accept: "application/json" },
+    });
+    return res.text();
+  }, lessonId);
+}
+
+test("024 EARS-28 / EARS-23 — a staff member marks a download as a partner's, is refused an organisation the registry does not hold, and reads the doctors' feedback without the doctors", async ({
+  page,
+  browser,
+}) => {
+  const run = `p${RUN}`;
+  const PARTNER = `Партнёр памяток ${run}`;
+  const FIRST = "Памятка полезная.";
+  const LAST = `Первая строка отзыва\n\n<b>не разметка</b> ${"оченьдлинноеслово".repeat(20)}`;
+  const PER_PAGE = 20;
+  await page.setViewportSize(WIDE);
+  await signInAsAdmin(page);
+  await page.goto("/learning");
+  const { courseId, projectId } = await authorCourse(page, run);
+  await adminWrite(page, {
+    path: "/v1/admin/organisations",
+    payload: { title: PARTNER },
+  });
+  const module = await adminWrite(page, {
+    path: "/v1/admin/learning/modules",
+    payload: { courseId, title: MODULE_TITLE },
+  });
+  const lesson = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: module.id, projectId, title: LESSON_TITLE },
+  });
+  await page.goto(`/learning/lessons/${lesson.id}`);
+  const feedback = page.getByTestId("lesson-feedback");
+  await expect(feedback.getByText("Отзывов пока нет")).toBeVisible();
+
+  // The picker shows only for a type that may carry a partner.
+  const form = page.getByTestId("add-step-form");
+  await form.getByLabel("Тип шага").selectOption("video");
+  await expect(form.getByLabel("Партнёр материала")).toHaveCount(0);
+  await form.getByLabel("Тип шага").selectOption("download");
+  await form.getByLabel("Название шага").fill("Памятка");
+  await form.getByLabel("Длительность шага, мин").fill("2");
+  await form.getByLabel("Имя файла у врача").fill("pamyatka.pdf");
+  await selectRelationshipCombobox(page, "new-step-partner", PARTNER, PARTNER);
+
+  // Reject: the registry has no delete, so the request leaves the browser with
+  // an id the registry does not hold; the API's own refusal comes back.
+  await page.route("**/v1/admin/learning/steps", (route) =>
+    route.continue({
+      postData: JSON.stringify({
+        ...(route.request().postDataJSON() as object),
+        partnerOrganisationId: crypto.randomUUID(),
+      }),
+    }),
+  );
+  await form.getByRole("button", { name: "Добавить шаг" }).click();
+  const field = form.getByLabel("Партнёр материала");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveAccessibleDescription(
+    "Такой организации нет в реестре — выберите другую.",
+  );
+  await expect(page.getByTestId("step-row-1")).toHaveCount(0);
+  await expect(form.getByLabel("Название шага")).toHaveValue("Памятка");
+  await shots(page, "step-partner-refused");
+
+  // Accept: the same form saves with the picked partner.
+  await page.unroute("**/v1/admin/learning/steps");
+  await form.getByRole("button", { name: "Добавить шаг" }).click();
+  const step = page.getByTestId("step-row-1");
+  await expect(step.getByLabel("Партнёр материала")).toContainText(PARTNER);
+  await expect(page.getByTestId("write-refusal")).toHaveCount(0);
+  await page.reload();
+  await expect(step.getByLabel("Партнёр материала")).toContainText(PARTNER);
+
+  // Removed and set again on the stored step.
+  const save = step.getByRole("button", { name: "Сохранить партнёра" });
+  // The row re-mounts on the saved version, so each saved state is read back
+  // on a fresh page: what shows is what the server holds.
+  const saved = async () => {
+    const answered = page.waitForResponse(
+      (res) =>
+        res.request().method() === "PATCH" &&
+        res.url().includes("/v1/admin/learning/steps/"),
+    );
+    await save.click();
+    expect((await answered).status()).toBe(200);
+    await page.reload();
+    await expect(save).toBeDisabled();
+  };
+  await expect(save).toBeDisabled();
+  await step.getByRole("button", { name: "Убрать партнёра" }).click();
+  await saved();
+  await expect(step.getByLabel("Партнёр материала")).toContainText(
+    "Без партнёра",
+  );
+  const stepId = (await adminLesson(page, lesson.id)).steps[0]!.id;
+  await selectRelationshipCombobox(
+    page,
+    `step-${stepId}-partner`,
+    PARTNER,
+    PARTNER,
+  );
+  await saved();
+  await expect(step.getByLabel("Партнёр материала")).toContainText(PARTNER);
+  await shots(page, "step-partner");
+
+  // The file and the exit test, then the lesson and the course are published.
+  await step.getByLabel("Файл").setInputFiles({
+    name: "pamyatka.pdf",
+    mimeType: "application/pdf",
+    buffer: PDF,
+  });
+  await step.getByRole("button", { name: "Загрузить файл" }).click();
+  await expect(step).toContainText("Файл загружен: application/pdf");
+  await adminWrite(page, {
+    path: "/v1/admin/learning/steps",
+    payload: {
+      lessonId: lesson.id,
+      type: "test",
+      title: "Итоговый тест",
+      durationMin: 3,
+      payload: {
+        kind: "exit",
+        questions: [
+          {
+            text: "Норма интервала PQ?",
+            options: [
+              { text: "120–200 мс", correct: true },
+              { text: "300 мс", correct: false },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  await expect(page.getByTestId("lesson-state")).toHaveText("Опубликован");
+  await expect(step).toContainText("Партнёрский материал");
+  const courseVersion = await page.evaluate(async (id) => {
+    const res = await fetch(`/v1/admin/learning/courses/${id}`, {
+      credentials: "include",
+    });
+    return ((await res.json()) as { version: number }).version;
+  }, courseId);
+  await adminWrite(page, {
+    path: `/v1/admin/learning/courses/${courseId}/publish`,
+    version: courseVersion,
+  });
+
+  // One doctor sends one more than a page through the real doctor endpoint.
+  const context = await browser.newContext({ baseURL: ADMIN_ORIGIN });
+  const doctorPage = await context.newPage();
+  await doctorPage.goto("/login");
+  const doctor = await signInDoctorOnAdminOrigin(doctorPage, "feedback-doctor");
+  const texts = [
+    FIRST,
+    ...Array.from({ length: PER_PAGE - 1 }, (_, i) => `Отзыв номер ${i + 2}.`),
+    LAST,
+  ];
+  for (const text of texts) {
+    const status = await doctorPage.evaluate(
+      async ({ id, body }) => {
+        const res = await fetch(`/v1/me/learning/steps/${id}/feedback`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: body }),
+        });
+        return res.status;
+      },
+      { id: stepId, body: text },
+    );
+    expect(status).toBe(201);
+  }
+  await context.close();
+
+  // Newest first, a page at a time, the text as written, the doctor absent.
+  await page.reload();
+  const items = feedback.getByTestId("lesson-feedback-item");
+  await expect(items).toHaveCount(PER_PAGE);
+  await expect(
+    feedback.getByText(`Всего отзывов: ${PER_PAGE + 1}`),
+  ).toBeVisible();
+  await expect(items.first()).toContainText("Памятка");
+  expect(
+    await items.first().getByTestId("lesson-feedback-text").textContent(),
+  ).toBe(LAST);
+  await shots(page, "lesson-feedback");
+  await feedback.getByRole("button", { name: "Страница 2" }).click();
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText(FIRST);
+  await expect(feedback).not.toContainText(doctor.email);
+  const body = await staffFeedback(page, lesson.id);
+  expect(body).not.toContain(doctor.email);
+  expect(Object.keys((JSON.parse(body) as { data: object[] }).data[0]!)).toEqual(
+    ["id", "stepTitle", "text", "at"],
+  );
 });

@@ -3,6 +3,8 @@ import type {
   LearningCourseAdmin,
   LearningCourseComposition,
   LearningSchoolAdminDetail,
+  LearningFeedbackAdmin,
+  LearningFeedbackList,
   LearningLessonAdmin,
   LearningPreset,
   LearningScopeRules,
@@ -262,6 +264,7 @@ export function fakeTransport(
     createModule: vi.fn(async () => course().modules[0]),
     createLesson: vi.fn(async () => lesson({ id: AID.lesson2, steps: [] })),
     lesson: vi.fn(async () => lesson()),
+    lessonFeedback: vi.fn(async () => feedbackPage([])),
     publishLesson: vi.fn(async () => lesson({ state: "published" })),
     unpublishLesson: vi.fn(async () => lesson()),
     createStep: vi.fn(async () => videoStep()),
@@ -311,6 +314,14 @@ export function videoUploadRead(
     resendable: false,
     ...over,
   };
+}
+
+/** 024 EARS-28 — one page of a lesson's feedback as the staff read answers it. */
+export function feedbackPage(
+  data: LearningFeedbackAdmin[],
+  over: Partial<LearningFeedbackList> = {},
+): LearningFeedbackList {
+  return { data, total: data.length, page: 1, pageSize: 20, ...over };
 }
 
 /** A refused admin write as the host transport throws it (012 problem body). */

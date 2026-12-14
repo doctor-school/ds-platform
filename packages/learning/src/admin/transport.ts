@@ -5,6 +5,7 @@ import type {
   CreateLearningStepRequest,
   LearningCourseAdmin,
   LearningCourseComposition,
+  LearningFeedbackList,
   LearningLessonAdmin,
   LearningModuleAdmin,
   LearningEarnedProgress,
@@ -91,6 +92,8 @@ export interface LearningAdminTransport {
   createModule(body: CreateLearningModuleRequest): Promise<LearningModuleAdmin>;
   createLesson(body: CreateLearningLessonRequest): Promise<LearningLessonAdmin>;
   lesson(lessonId: string): Promise<LearningLessonAdmin>;
+  /** EARS-28 — `GET …/lessons/{id}/feedback`: one page, newest first, without the doctors. */
+  lessonFeedback(lessonId: string, page: number): Promise<LearningFeedbackList>;
   publishLesson(
     lessonId: string,
     version: number,

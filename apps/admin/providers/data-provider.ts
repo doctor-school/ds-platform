@@ -1364,6 +1364,9 @@ export const learningUrl = {
   lesson: (id: string) => `${LEARNING_BASE}/lessons/${encodeURIComponent(id)}`,
   lessonState: (id: string, verb: "publish" | "unpublish") =>
     `${LEARNING_BASE}/lessons/${encodeURIComponent(id)}/${verb}`,
+  /** 024 EARS-28 — one page of the lesson's feedback, newest first. */
+  lessonFeedback: (lessonId: string, page: number) =>
+    `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/feedback?page=${page}`,
   stepOrder: (lessonId: string) =>
     `${LEARNING_BASE}/lessons/${encodeURIComponent(lessonId)}/step-order`,
   steps: () => `${LEARNING_BASE}/steps`,

@@ -165,7 +165,7 @@ const move = <T,>(list: T[], from: number, to: number): T[] => {
   return next;
 };
 
-function FieldError({ id, text }: { id: string; text?: string | undefined }) {
+export function FieldError({ id, text }: { id: string; text?: string | undefined }) {
   if (!text) return null;
   return (
     <p id={id} data-testid={id} className="text-sm text-destructive-text">

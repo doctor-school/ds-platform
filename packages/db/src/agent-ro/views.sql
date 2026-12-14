@@ -733,6 +733,15 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, user_id, kind, is_primary, source, created_at) ON public.user_contacts TO agent_ro_owner;
+  CREATE VIEW agent_ro.user_contacts AS
+    SELECT id, user_id, kind, is_primary, source, created_at
+    FROM public.user_contacts;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.user_contacts is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, domain, target_id, method, confidence, review_status, reviewed_by_user_id, reviewed_at) ON public.value_crosswalk TO agent_ro_owner;
   CREATE VIEW agent_ro.value_crosswalk AS
     SELECT id, domain, target_id, method, confidence, review_status, reviewed_by_user_id, reviewed_at

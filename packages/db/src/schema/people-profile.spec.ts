@@ -1,0 +1,95 @@
+import { getTableConfig } from "drizzle-orm/pg-core";
+import { describe, expect, it } from "vitest";
+
+import { AUDIT_PD_COLUMNS } from "../audit.js";
+import { settlements } from "./addresses.js";
+import { doctorSpecialtyRole } from "./doctor-specialties.js";
+import {
+  userContactKind,
+  userContacts,
+  userContactSource,
+} from "./user-contacts.js";
+import { userGender, users } from "./users.js";
+
+// ADR-0016 design §2.1 (#4490) — the person's profile columns, the additional
+// contacts and the `additional` specialty role. The rows themselves are proven
+// on Postgres in `apps/api/test/db/people-profile.e2e-spec.ts`.
+
+function column(table: Parameters<typeof getTableConfig>[0], name: string) {
+  return getTableConfig(table).columns.find((c) => c.name === name);
+}
+
+const PROFILE_COLUMNS: Readonly<Record<string, string>> = {
+  surname: "text",
+  first_name: "text",
+  patronymic: "text",
+  gender: "user_gender",
+  settlement_id: "uuid",
+  settlement_source_text: "text",
+  social_links: "jsonb",
+};
+
+describe("users profile columns (ADR-0016 design §2.1)", () => {
+  it("are nullable and carry no default", () => {
+    for (const [name, type] of Object.entries(PROFILE_COLUMNS)) {
+      const c = column(users, name);
+      expect(c?.getSQLType(), name).toBe(type);
+      expect(c?.notNull, name).toBe(false);
+      expect(c?.hasDefault, name).toBe(false);
+    }
+    expect(userGender.enumValues).toEqual(["female", "male"]);
+  });
+
+  it("settlement_id references settlements with restrict", () => {
+    const fks = getTableConfig(users).foreignKeys;
+    expect(fks).toHaveLength(1);
+    expect(fks[0]!.reference().columns.map((c) => c.name)).toEqual([
+      "settlement_id",
+    ]);
+    expect(fks[0]!.reference().foreignTable).toBe(settlements);
+    expect(fks[0]!.onDelete).toBe("restrict");
+  });
+
+  it("are masked in the audit ledger, the birth date included", () => {
+    expect(AUDIT_PD_COLUMNS.users).toEqual(
+      expect.arrayContaining([...Object.keys(PROFILE_COLUMNS), "birth_date"]),
+    );
+  });
+});
+
+describe("user_contacts (ADR-0016 design §2.1)", () => {
+  it("has exactly the canon's columns and vocabularies", () => {
+    expect(
+      getTableConfig(userContacts)
+        .columns.map((c) => c.name)
+        .sort(),
+    ).toEqual([
+      "created_at",
+      "id",
+      "is_primary",
+      "kind",
+      "source",
+      "user_id",
+      "value",
+    ]);
+    expect(userContactKind.enumValues).toEqual(["email", "phone"]);
+    expect(userContactSource.enumValues).toEqual(["migration"]);
+    expect(column(userContacts, "is_primary")?.default).toBe(false);
+  });
+
+  it("references users with restrict", () => {
+    const fk = getTableConfig(userContacts).foreignKeys[0]!;
+    expect(fk.reference().foreignTable).toBe(users);
+    expect(fk.onDelete).toBe("restrict");
+  });
+
+  it("masks the contact value in the audit ledger", () => {
+    expect(AUDIT_PD_COLUMNS.user_contacts).toEqual(["value"]);
+  });
+});
+
+describe("doctor_specialty_role (ADR-0016 design §2.1)", () => {
+  it("is primary or additional", () => {
+    expect(doctorSpecialtyRole.enumValues).toEqual(["primary", "additional"]);
+  });
+});

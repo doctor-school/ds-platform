@@ -645,6 +645,13 @@
       "when": 1796984467735,
       "tag": "0092_4604_old_platform_people_contract",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797228350856,
+      "tag": "0093_4490_people_profile",
+      "breakpoints": true
     }
   ]
 }

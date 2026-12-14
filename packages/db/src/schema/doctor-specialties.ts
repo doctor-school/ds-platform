@@ -19,22 +19,26 @@ import { users } from "./users.js";
 // LD-1 is the reason this is a table and not a `users.primary_specialty_id`
 // column: 017 ships exactly ONE primary specialty per doctor, but the cap is a
 // property of a partial unique index here rather than of the shape of the
-// profile row. Raising it later (a second specialty, a `role` other than
-// `primary`) is dropping one index and widening one enum — additive — instead of
-// re-modelling a column into a table and rewriting every read that resolved it.
+// profile row. The `additional` specialties a doctor holds besides the primary
+// one (ADR-0016 design §2.1) are further rows of the same table.
 //
-// No second-specialty control, field or flag ships with it: `role` has exactly
-// one member today, and the partial unique index means the database itself
-// refuses a second active primary row. The shape is a storage choice, not a
-// hidden feature (LD-1).
+// No second-specialty control, field or flag ships with it: no product path
+// writes an `additional` row, and the partial unique index means the database
+// itself refuses a second active primary row.
 
 /**
- * The role a link row expresses. Exactly one member in 017 — `primary`, the
- * single specialty every targeting read resolves. It is an ENUM rather than a
- * free-text column so that widening it later is a reviewed migration and not an
- * arbitrary string a caller can invent.
+ * The role a link row expresses (ADR-0016 design §2.1):
+ *
+ * - `primary` — the single specialty every targeting read resolves;
+ * - `additional` — a specialty the doctor holds besides the primary one; any
+ *   number of active rows.
+ *
+ * A read that means «the doctor's specialty» filters `role = 'primary'`.
  */
-export const doctorSpecialtyRole = pgEnum("doctor_specialty_role", ["primary"]);
+export const doctorSpecialtyRole = pgEnum("doctor_specialty_role", [
+  "primary",
+  "additional",
+]);
 
 /**
  * `doctor_specialties` — a doctor's chosen specialty, as a link row.

@@ -780,6 +780,14 @@ export const AGENT_RO_VIEWS = {
     failing_since: "timestamp",
     updated_at: "timestamp",
   },
+  user_contacts: {
+    id: "internal-id",
+    user_id: "internal-id",
+    kind: "enum",
+    is_primary: "boolean",
+    source: "enum",
+    created_at: "timestamp",
+  },
   value_crosswalk: {
     id: "internal-id",
     domain: "enum",
@@ -1513,6 +1521,14 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     failing_since: "timestamp",
     updated_at: "timestamp",
   },
+  user_contacts: {
+    id: "internal-id",
+    user_id: "internal-id",
+    kind: "enum",
+    is_primary: "boolean",
+    source: "enum",
+    created_at: "timestamp",
+  },
   value_crosswalk: {
     id: "internal-id",
     domain: "enum",
@@ -1546,7 +1562,21 @@ export const AGENT_RO_EXCLUDED_TABLES: Readonly<Record<string, string>> = {
 export const AGENT_RO_DENIED_SOURCE_COLUMNS: Readonly<
   Record<string, readonly string[] | "all">
 > = {
-  users: ["zitadel_sub", "email", "phone", "display_name", "birth_date"],
+  users: [
+    "zitadel_sub",
+    "email",
+    "phone",
+    "display_name",
+    "birth_date",
+    "surname",
+    "first_name",
+    "patronymic",
+    "gender",
+    "settlement_id",
+    "settlement_source_text",
+    "social_links",
+  ],
+  user_contacts: ["value"],
   events: [
     "slug",
     "title",

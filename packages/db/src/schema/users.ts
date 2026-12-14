@@ -5,12 +5,15 @@ import {
   date,
   customType,
   index,
+  jsonb,
+  pgEnum,
   pgTable,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { settlements } from "./addresses.js";
 import { recordStatus } from "./lifecycle.js";
 
 // `citext` (case-insensitive text) is a Postgres extension type, not a native
@@ -23,6 +26,20 @@ const citext = customType<{ data: string }>({
     return "citext";
   },
 });
+
+/** The person's gender (ADR-0016 design §2.1). */
+export const userGender = pgEnum("user_gender", ["female", "male"]);
+
+/**
+ * `users.social_links` — the person's public profile links, each an `http(s)`
+ * URL; a key is absent when the person has none.
+ */
+export interface UserSocialLinks {
+  telegram?: string;
+  instagram?: string;
+  youtube?: string;
+  website?: string;
+}
 
 // Domain mirror of the Zitadel identity (003-design §5). `apps/api` (the BFF)
 // owns this row; Zitadel owns the credential. `zitadel_sub` is the join key back
@@ -44,6 +61,21 @@ export const users = pgTable(
     // `PUT /v1/me/birth-date`. Nullable:
     // no backfill, an account without it is asked before its first poster.
     birthDate: date("birth_date", { mode: "string" }),
+    // Profile columns (ADR-0016 design §2.1, #4490): nullable personal data
+    // under ADR-0009, masked in the audit ledger (`AUDIT_PD_COLUMNS`). No
+    // product path writes them; the old-platform migration fills them.
+    surname: text("surname"),
+    firstName: text("first_name"),
+    patronymic: text("patronymic"),
+    gender: userGender("gender"),
+    // The link to the settlement reference book (§2.15), empty until a match;
+    // the old platform's string stays beside it and never changes. The region
+    // is not stored: it derives from the settlement.
+    settlementId: uuid("settlement_id").references(() => settlements.id, {
+      onDelete: "restrict",
+    }),
+    settlementSourceText: text("settlement_source_text"),
+    socialLinks: jsonb("social_links").$type<UserSocialLinks>(),
     emailVerified: boolean("email_verified").notNull().default(false),
     phoneVerified: boolean("phone_verified").notNull().default(false),
     role: text("role").notNull().default("doctor_guest"),

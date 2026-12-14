@@ -3733,6 +3733,8 @@ describe("#4172 golden volume covers the schema", () => {
       "the VK API client's own monthly call count (048 EARS-44); a seeded count would misstate the real account's budget",
     old_platform_people:
       "provenance of a migrated account (043), written only by the operator import; no screen reads it until #4356 (the account notice), which loses this exemption",
+    user_contacts:
+      "a migrated person's additional contacts (ADR-0016 §2.1), written only by the old-platform migration; no screen reads them",
     migration_crosswalk:
       "old-platform provenance (ADR-0016 §2.20), written only by the migration transforms; never shown in the product",
     merge_log:

@@ -1,0 +1,5 @@
+raw_column,decision,target,rule,reason
+id,park,,,"cursor and counter variables of the Directual sync jobs (42 rows, all numeric); technical"
+value,park,,,"cursor and counter variables of the Directual sync jobs (42 rows, all numeric); technical"
+@dateCreated,park,,,"cursor and counter variables of the Directual sync jobs (42 rows, all numeric); technical"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

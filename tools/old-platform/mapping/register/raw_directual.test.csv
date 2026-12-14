@@ -1,0 +1,5 @@
+raw_column,decision,target,rule,reason
+id,park,,,"developer test table (278 rows, 2 distinct texts); no product data"
+text,park,,,"developer test table (278 rows, 2 distinct texts); no product data"
+@dateCreated,park,,,"developer test table (278 rows, 2 distinct texts); no product data"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

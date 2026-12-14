@@ -1,0 +1,13 @@
+raw_column,decision,target,rule,reason
+title,park,,,"partner catalogue of the 2023 event-planning module (8 rows, none of the titles in raw_bubble.partners, no event linked), marked deprecated on Bubble; the live partner list is raw_bubble.partners"
+application,park,,,"partner catalogue of the 2023 event-planning module (8 rows, none of the titles in raw_bubble.partners, no event linked), marked deprecated on Bubble; the live partner list is raw_bubble.partners"
+description,park,,,"partner catalogue of the 2023 event-planning module (8 rows, none of the titles in raw_bubble.partners, no event linked), marked deprecated on Bubble; the live partner list is raw_bubble.partners"
+did,park,,,"partner catalogue of the 2023 event-planning module (8 rows, none of the titles in raw_bubble.partners, no event linked), marked deprecated on Bubble; the live partner list is raw_bubble.partners"
+events,park,,,0 non-empty rows: never filled; kept in raw
+international name,park,,,"partner catalogue of the 2023 event-planning module (8 rows, none of the titles in raw_bubble.partners, no event linked), marked deprecated on Bubble; the live partner list is raw_bubble.partners"
+partner,park,,,0 non-empty rows: never filled; kept in raw
+Creation Date,park,,,"partner catalogue of the 2023 event-planning module (8 rows, none of the titles in raw_bubble.partners, no event linked), marked deprecated on Bubble; the live partner list is raw_bubble.partners"
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,park,,,"partner catalogue of the 2023 event-planning module (8 rows, none of the titles in raw_bubble.partners, no event linked), marked deprecated on Bubble; the live partner list is raw_bubble.partners"

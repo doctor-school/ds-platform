@@ -1,0 +1,11 @@
+raw_column,decision,target,rule,reason
+id,park,,,"template stub synced from Bubble (2 rows, bodies of 1 and 13 characters; no raw_directual.sendler campaign uses them); message bodies are not migrated (ADR-0016 design §2.22)"
+body,park,,,"template stub synced from Bubble (2 rows, bodies of 1 and 13 characters; no raw_directual.sendler campaign uses them); message bodies are not migrated (ADR-0016 design §2.22)"
+creator,park,,,"template stub synced from Bubble (2 rows, bodies of 1 and 13 characters; no raw_directual.sendler campaign uses them); message bodies are not migrated (ADR-0016 design §2.22)"
+dateCreated,park,,,"template stub synced from Bubble (2 rows, bodies of 1 and 13 characters; no raw_directual.sendler campaign uses them); message bodies are not migrated (ADR-0016 design §2.22)"
+directual_templateId,park,,,"template stub synced from Bubble (2 rows, bodies of 1 and 13 characters; no raw_directual.sendler campaign uses them); message bodies are not migrated (ADR-0016 design §2.22)"
+subject,park,,,"template stub synced from Bubble (2 rows, bodies of 1 and 13 characters; no raw_directual.sendler campaign uses them); message bodies are not migrated (ADR-0016 design §2.22)"
+title,park,,,"template stub synced from Bubble (2 rows, bodies of 1 and 13 characters; no raw_directual.sendler campaign uses them); message bodies are not migrated (ADR-0016 design §2.22)"
+delete,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,"template stub synced from Bubble (2 rows, bodies of 1 and 13 characters; no raw_directual.sendler campaign uses them); message bodies are not migrated (ADR-0016 design §2.22)"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

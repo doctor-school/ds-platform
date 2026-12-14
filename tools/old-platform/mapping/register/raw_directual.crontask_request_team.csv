@@ -1,0 +1,14 @@
+raw_column,decision,target,rule,reason
+id,park,,,run log of the Bubble -> Directual request_team sync job (communications and logs domain); no product reader
+dateStart,park,,,run log of the Bubble -> Directual request_team sync job (communications and logs domain); no product reader
+dateEnd,park,,,run log of the Bubble -> Directual request_team sync job (communications and logs domain); no product reader
+objectsCount,park,,,run log of the Bubble -> Directual request_team sync job (communications and logs domain); no product reader
+objectsUpdated,park,,,0 non-empty rows: never filled; kept in raw
+requestResult,park,,,run log of the Bubble -> Directual request_team sync job (communications and logs domain); no product reader; the answer is an empty page on every run: the job never received an object
+prevUpdate,park,,,run log of the Bubble -> Directual request_team sync job (communications and logs domain); no product reader
+objectsCreated,park,,,0 non-empty rows: never filled; kept in raw
+objectsUpdatedLinks,park,,,0 non-empty rows: never filled; kept in raw
+objectsCreatedLinks,park,,,0 non-empty rows: never filled; kept in raw
+started,park,,,run log of the Bubble -> Directual request_team sync job (communications and logs domain); no product reader
+@dateCreated,park,,,run log of the Bubble -> Directual request_team sync job (communications and logs domain); no product reader
+@dateChanged,park,,,technical change time of the Directual row; no product reader

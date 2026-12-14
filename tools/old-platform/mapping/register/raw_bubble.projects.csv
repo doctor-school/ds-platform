@@ -17,7 +17,7 @@ invite_desc,park,,,0 non-empty rows: never filled
 logo,park,,,project logo on 12 projects; DS projects carry a cover only; future project-branding feature
 manager,park,,,staff member responsible for the project (internal accounts); DS has no project-manager role; future ownership feature
 members,park,,,invite list of closed projects (25 rows); future closed-events feature
-partners,map,project_organisations.organisation_id,"ids of a Bubble partner-link object, not partner ids (0 of 14 resolve to partners, none shared with partners.events; the object is not in the 2026-11 export): no project_organisations row comes from this export; resolves once that object is exported (#4421), the first then is_primary",
+partners,map,project_organisations.organisation_id,"list of raw_bubble.partners_projects ids (14 of 14 resolve, 13 projects) → that row's partner → migration_crosswalk (Bubble partners → organisations.id); its type gives the partnership level; role = investor; the first is_primary",
 payment_type,park,,,0 non-empty rows: never filled
 price,park,,,0 non-empty rows: never filled
 private_name,park,,,internal admin name on 97 projects; DS projects have one public title

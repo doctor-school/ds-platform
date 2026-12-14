@@ -1,0 +1,8 @@
+raw_column,decision,target,rule,reason
+id,park,,,"mirror of raw_bubble.partnertypes (same ids, titles and order on all 9 rows; Bubble wins)"
+title,park,,,"mirror of raw_bubble.partnertypes (same ids, titles and order on all 9 rows; Bubble wins)"
+itemNumber,park,,,"mirror of raw_bubble.partnertypes (same ids, titles and order on all 9 rows; Bubble wins)"
+titpePlural,park,,,"mirror of raw_bubble.partnertypes (same ids, titles and order on all 9 rows; Bubble wins)"
+bubble_id,park,,,"mirror of raw_bubble.partnertypes (same ids, titles and order on all 9 rows; Bubble wins)"
+@dateCreated,park,,,"mirror of raw_bubble.partnertypes (same ids, titles and order on all 9 rows; Bubble wins)"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

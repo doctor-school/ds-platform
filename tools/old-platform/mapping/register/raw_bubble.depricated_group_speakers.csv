@@ -1,0 +1,9 @@
+raw_column,decision,target,rule,reason
+spec,park,,,"supplier catalogue of the 2023 event-planning module (venue, catering, equipment categories, test entries among them), marked deprecated on Bubble; it links to no event, partner or speaker; no DS reader"
+subgroup,park,,,"supplier catalogue of the 2023 event-planning module (venue, catering, equipment categories, test entries among them), marked deprecated on Bubble; it links to no event, partner or speaker; no DS reader"
+supplier,park,,,0 non-empty rows: never filled; kept in raw
+Creation Date,park,,,"supplier catalogue of the 2023 event-planning module (venue, catering, equipment categories, test entries among them), marked deprecated on Bubble; it links to no event, partner or speaker; no DS reader"
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,0 non-empty rows: never filled; kept in raw
+unique id,park,,,"supplier catalogue of the 2023 event-planning module (venue, catering, equipment categories, test entries among them), marked deprecated on Bubble; it links to no event, partner or speaker; no DS reader"

@@ -1,0 +1,8 @@
+raw_column,decision,target,rule,reason
+action,park,,,"log of the old mobile app (6 rows of one action: a person removed from an event); registrations are built from raw_bubble.user_events; stays raw only (brief, communications and logs row)"
+raw,park,,,"log of the old mobile app (6 rows of one action: a person removed from an event); registrations are built from raw_bubble.user_events; stays raw only (brief, communications and logs row)"
+Creation Date,park,,,"log of the old mobile app (6 rows of one action: a person removed from an event); registrations are built from raw_bubble.user_events; stays raw only (brief, communications and logs row)"
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,park,,,"log of the old mobile app (6 rows of one action: a person removed from an event); registrations are built from raw_bubble.user_events; stays raw only (brief, communications and logs row)"

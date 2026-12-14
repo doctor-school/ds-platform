@@ -7,7 +7,7 @@ comment,park,,,0 non-empty rows: never filled; kept in raw
 cycles,park,,,0 non-empty rows: never filled; kept in raw
 description,map,organisations.description,trim; plain text within the 0-1000 bound (12 filled),
 employee,park,,,0 non-empty rows: never filled; kept in raw
-events,model-change,event_organisations.event_id,"list of Bubble event-partner join ids shared with events.partners (406 of 420 ids appear there; 42 partners): event = the one whose events.partners holds the id, organisation = this partner; the join object itself is not in the export",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+events,park,,,"stale reverse list: all 420 ids resolve to raw_bubble.partners_projects, but on 195 of them that row names another partner and 109 ids are listed by 2-6 partners; Directual agrees with the link row on 190 of the 195, so partners_projects.partner carries the organisation"
 inn,park,,,0 non-empty rows: never filled; kept in raw
 kpp,park,,,0 non-empty rows: never filled; kept in raw
 ks,park,,,0 non-empty rows: never filled; kept in raw

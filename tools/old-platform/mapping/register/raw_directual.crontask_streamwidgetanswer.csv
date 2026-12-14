@@ -1,0 +1,17 @@
+raw_column,decision,target,rule,reason
+id,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+dateStart,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+dateEnd,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+objectsCount,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+objectsUpdated,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+requestResult,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader; copies of the synced widget answers; 21 of 6713 answer ids are in no landed table and live only here; widget answers wait for the live-interaction decision (#4577)
+prevUpdate,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+objectsCreated,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+objectsUpdatedLinks,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+objectsCreatedLinks,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+started,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+cursor,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+json,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader; copies of the synced widget answers; 21 of 4294 answer ids are in no landed table and live only here; widget answers wait for the live-interaction decision (#4577)
+currentObjectJson,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader; copies of the synced widget answers; 1 of 149 answer ids is in no landed table and live only here; widget answers wait for the live-interaction decision (#4577)
+@dateCreated,park,,,run log of the Bubble -> Directual streamwidgetanswer sync job (communications and logs domain); no product reader
+@dateChanged,park,,,technical change time of the Directual row; no product reader

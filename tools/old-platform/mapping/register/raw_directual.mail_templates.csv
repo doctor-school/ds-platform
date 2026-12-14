@@ -1,0 +1,8 @@
+raw_column,decision,target,rule,reason
+id,park,,,letter template of the old mail sender (10 rows; no letter in raw_directual.sendmail has one of these subjects); message bodies are not migrated and DS owns its own templates (ADR-0016 design §2.22)
+subject,park,,,letter template of the old mail sender (10 rows; no letter in raw_directual.sendmail has one of these subjects); message bodies are not migrated and DS owns its own templates (ADR-0016 design §2.22)
+body,park,,,letter template of the old mail sender (10 rows; no letter in raw_directual.sendmail has one of these subjects); message bodies are not migrated and DS owns its own templates (ADR-0016 design §2.22)
+delete,park,,,0 non-empty rows: never filled; kept in raw
+name,park,,,letter template of the old mail sender (10 rows; no letter in raw_directual.sendmail has one of these subjects); message bodies are not migrated and DS owns its own templates (ADR-0016 design §2.22)
+@dateCreated,park,,,letter template of the old mail sender (10 rows; no letter in raw_directual.sendmail has one of these subjects); message bodies are not migrated and DS owns its own templates (ADR-0016 design §2.22)
+@dateChanged,park,,,technical change time of the Directual row; no product reader

@@ -1,0 +1,14 @@
+raw_column,decision,target,rule,reason
+id,park,,,journal of 129 data-import runs (counts and status); technical log
+name,park,,,journal of 129 data-import runs (counts and status); technical log
+countInserted,park,,,journal of 129 data-import runs (counts and status); technical log
+countUpdated,park,,,journal of 129 data-import runs (counts and status); technical log
+countNotified,park,,,journal of 129 data-import runs (counts and status); technical log
+countRaw,park,,,journal of 129 data-import runs (counts and status); technical log
+countProcessed,park,,,journal of 129 data-import runs (counts and status); technical log
+statusCode,park,,,journal of 129 data-import runs (counts and status); technical log
+statusDesc,park,,,journal of 129 data-import runs (counts and status); technical log
+dateCreated,park,,,journal of 129 data-import runs (counts and status); technical log
+errorMsg,park,,,journal of 129 data-import runs (counts and status); technical log
+@dateCreated,park,,,journal of 129 data-import runs (counts and status); technical log
+@dateChanged,park,,,technical change time of the Directual row; no product reader

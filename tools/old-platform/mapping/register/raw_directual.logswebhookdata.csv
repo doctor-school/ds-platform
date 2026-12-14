@@ -1,0 +1,7 @@
+raw_column,decision,target,rule,reason
+id,park,,,1 test call of a webhook with an empty body; technical log
+body,park,,,0 non-empty rows: never filled; kept in raw
+headers,park,,,1 test call of a webhook with an empty body; technical log
+urlData,park,,,1 test call of a webhook with an empty body; technical log
+@dateCreated,park,,,1 test call of a webhook with an empty body; technical log
+@dateChanged,park,,,technical change time of the Directual row; no product reader

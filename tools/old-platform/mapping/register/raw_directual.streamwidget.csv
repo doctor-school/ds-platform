@@ -1,0 +1,20 @@
+raw_column,decision,target,rule,reason
+id,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+delete,park,,,0 non-empty rows: never filled; kept in raw
+button_text,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+description,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+duration,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+end_date,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+end_sch_id,park,,,0 non-empty rows: never filled; kept in raw
+event,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+pollOptions,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+start_date,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+start_sch_id,park,,,0 non-empty rows: never filled; kept in raw
+status,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+title,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+type,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+maxNumberOfAnswers,park,,,0 non-empty rows: never filled; kept in raw
+streamWidgetAnswers,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+@dateCreated,park,,,mirror of raw_bubble.streamwidgets (same id on 576 of 580 rows; the 4 Directual-only widgets belong to Bubble events); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+@dateChanged,park,,,technical change time of the Directual row; no product reader

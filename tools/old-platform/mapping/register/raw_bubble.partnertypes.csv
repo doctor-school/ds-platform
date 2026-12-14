@@ -1,0 +1,10 @@
+raw_column,decision,target,rule,reason
+title,model-change,partnership_levels.title,"9 labels: 6 are levels of ADR-0016 design §2.17 (strategic, general, event, single-broadcast, scientific-programme, exhibition) → matched by title, never duplicated; 3 are not levels (project partner, not confirmed, one partner-specific label) → no level, see partners_projects.type",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+id,park,,,old numeric id on 1 of 9 rows; nothing references it
+itemNumber,model-change,partnership_levels.position,integer display order of the 6 carried levels,ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+titpePlural,park,,,plural heading of the old partner block; derived from the level title; the storefront owns its headings
+Creation Date,park,,,creation time of a dictionary row; no product reader
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,map,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity partnertypes, target_table partnership_levels, target_id = the new uuid; only for the 6 carried levels; raw_directual.partners_projects.type lists these ids",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

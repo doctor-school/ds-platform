@@ -1,0 +1,26 @@
+raw_column,decision,target,rule,reason
+accountCorrespondent,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+accountCurrency,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+accountPayment,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+accountTransit,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+addressLegal,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+addressPhysical,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+addressPostal,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+bankLocation,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+bankName,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+BIC,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+CAO,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+CEO,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+dataRequisites,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+Fax,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+INN,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+KPP,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+OGRN,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+OKPO,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+OKVED,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+phoneNumber,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+Creation Date,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,park,,,legal and bank details of the operator company (1 row); no DS table holds them - the legal pages of the storefronts do

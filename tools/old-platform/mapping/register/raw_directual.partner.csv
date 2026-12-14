@@ -1,0 +1,20 @@
+raw_column,decision,target,rule,reason
+id,park,,,"mirror of raw_bubble.partners (same ids on all 71 rows, no Directual-only row; Bubble wins)"
+delete,park,,,0 non-empty rows: never filled; kept in raw
+comment,park,,,0 non-empty rows: never filled; kept in raw
+cycles,park,,,0 non-empty rows: never filled; kept in raw
+description,park,,,"mirror of raw_bubble.partners (same ids on all 71 rows, no Directual-only row; Bubble wins)"
+employee,park,,,0 non-empty rows: never filled; kept in raw
+events,park,,,"stale mirror of raw_bubble.partners.events (differs on 13 rows, fills 1); the event link is carried by partners_projects.partner"
+logo,park,,,"mirror of raw_bubble.partners (same ids on all 71 rows, no Directual-only row; Bubble wins)"
+manager,park,,,0 non-empty rows: never filled; kept in raw
+request_event,park,,,0 non-empty rows: never filled; kept in raw
+request_team,park,,,0 non-empty rows: never filled; kept in raw
+role,park,,,0 non-empty rows: never filled; kept in raw
+status,park,,,"mirror of raw_bubble.partners (same ids on all 71 rows, no Directual-only row; Bubble wins)"
+team,park,,,0 non-empty rows: never filled; kept in raw
+title,park,,,"mirror of raw_bubble.partners (same ids on all 71 rows, no Directual-only row; Bubble wins)"
+trade_name,park,,,"mirror of raw_bubble.partners (same ids on all 71 rows, no Directual-only row; Bubble wins)"
+website,park,,,"mirror of raw_bubble.partners (same ids on all 71 rows, no Directual-only row; Bubble wins)"
+@dateCreated,park,,,"mirror of raw_bubble.partners (same ids on all 71 rows, no Directual-only row; Bubble wins)"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

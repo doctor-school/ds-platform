@@ -1,0 +1,14 @@
+raw_column,decision,target,rule,reason
+comment,park,,,0 non-empty rows: never filled; kept in raw
+description,park,,,0 non-empty rows: never filled; kept in raw
+end,model-change,programme_talks.ends_at,"as start (64 filled, all later than their start); empty → null",ADR-0016 design §2.18 (programme model)
+partners,model-change,programme_talks.organisation_id,partner title → raw_bubble.partners.title (3 of 3) → migration_crosswalk (Bubble partners → organisations.id),ADR-0016 design §2.18 (programme model)
+speakers,model-change,programme_talks.speakers,"account e-mails (65 on 56 rows, all in Bubble Users): e-mail → speakers.user → migration_crosswalk (Bubble speakers → experts.id) (50 of 65); no speaker card → the source record stays on the reference row, shown read-only until matched",ADR-0016 design §2.18 (programme model)
+start,model-change,programme_talks.starts_at,"the stored date is a placeholder, only the time of day counts: export zone +07 → Moscow time, joined to the section's day (all 321 filled rows sit on one placeholder day in Moscow time)",ADR-0016 design §2.18 (programme model)
+theme,model-change,programme_talks.topic,trim; the 2 rows with neither topic nor start stay raw,ADR-0016 design §2.18 (programme model)
+userSpeakers,model-change,programme_talks.speakers,"the later form of speakers (no row fills both): list of Bubble event_people ids (204 of 204 on 171 rows resolve, each with a speaker) → migration_crosswalk (Bubble speakers → experts.id); list order",ADR-0016 design §2.18 (programme model)
+Creation Date,park,,,authoring time of the talk; ADR-0016 design §2.18 keeps none
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,map,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity programms, target_table programme_talks, target_id = the new uuid",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

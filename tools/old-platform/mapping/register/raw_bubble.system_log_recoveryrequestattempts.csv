@@ -1,0 +1,18 @@
+raw_column,decision,target,rule,reason
+date,park,,,"password-recovery request log; DS signs in by code and carries no old password; stays raw only (brief, communications and logs row)"
+email,park,,,"address typed into the recovery form (4572 distinct; 9 are not in Bubble Users, 1 of them in no landed people base); typed, not verified; stays raw only (brief, communications and logs row)"
+errorCode,park,,,0 non-empty rows: never filled; kept in raw
+errorMessage,park,,,0 non-empty rows: never filled; kept in raw
+recoveryAttempts,park,,,0 non-empty rows: never filled; kept in raw
+recreated,park,,,0 non-empty rows: never filled; kept in raw
+session,park,,,"password-recovery request log; DS signs in by code and carries no old password; stays raw only (brief, communications and logs row)"
+successfull,park,,,"password-recovery request log; DS signs in by code and carries no old password; stays raw only (brief, communications and logs row)"
+token,park,,,"password-recovery request log; DS signs in by code and carries no old password; stays raw only (brief, communications and logs row)"
+type,park,,,"password-recovery request log; DS signs in by code and carries no old password; stays raw only (brief, communications and logs row)"
+used,park,,,"password-recovery request log; DS signs in by code and carries no old password; stays raw only (brief, communications and logs row)"
+user,park,,,0 non-empty rows: never filled; kept in raw
+Creation Date,park,,,"password-recovery request log; DS signs in by code and carries no old password; stays raw only (brief, communications and logs row)"
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,park,,,"password-recovery request log; DS signs in by code and carries no old password; stays raw only (brief, communications and logs row)"

@@ -1,0 +1,18 @@
+raw_column,decision,target,rule,reason
+folderRaw,park,,,0 non-empty rows: never filled; kept in raw
+network,park,,,0 non-empty rows: never filled; kept in raw
+dirtyFile,park,,,0 non-empty rows: never filled; kept in raw
+uniqFileName,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+uuid,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+dateCreated,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+extension,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+originalFileName,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+finalFileName,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+folder,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+source,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+uploaded,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+urlLink,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+size,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+id,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+@dateCreated,park,,,"upload journal of the Directual platform (10 images stored by Directual itself, not on the Bubble CDN; no column names a record they belong to); technical"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

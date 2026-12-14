@@ -1,0 +1,16 @@
+raw_column,decision,target,rule,reason
+id,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+dateStart,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+dateEnd,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+objectsCount,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+objectsUpdated,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+requestResult,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader; copies of the synced source objects at sync time; all 3159 object ids in it are landed in the job's own Bubble or Directual table
+prevUpdate,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+objectsCreated,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+objectsUpdatedLinks,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+objectsCreatedLinks,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+started,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+json,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader; copies of the synced source objects at sync time; all 627 object ids in it are landed in the job's own Bubble or Directual table
+currentObjectJson,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader; copies of the synced source objects at sync time; all 122 object ids in it are landed in the job's own Bubble or Directual table
+@dateCreated,park,,,run log of the Bubble -> Directual workplace sync job (communications and logs domain); no product reader
+@dateChanged,park,,,technical change time of the Directual row; no product reader

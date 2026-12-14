@@ -1,0 +1,8 @@
+raw_column,decision,target,rule,reason
+id,park,,,mirror of raw_bubble.eventspecialties (same id on 2876 of 2888 rows); the specialties of an event carried from raw_directual.event come from its own main_specialties / other_specialties ids
+event,park,,,0 non-empty rows: never filled; kept in raw
+itemNumber,park,,,mirror of raw_bubble.eventspecialties (same id on 2876 of 2888 rows); the specialties of an event carried from raw_directual.event come from its own main_specialties / other_specialties ids
+Main,park,,,mirror of raw_bubble.eventspecialties (same id on 2876 of 2888 rows); the specialties of an event carried from raw_directual.event come from its own main_specialties / other_specialties ids
+Speciality,park,,,mirror of raw_bubble.eventspecialties (same id on 2876 of 2888 rows); the specialties of an event carried from raw_directual.event come from its own main_specialties / other_specialties ids
+@dateCreated,park,,,mirror of raw_bubble.eventspecialties (same id on 2876 of 2888 rows); the specialties of an event carried from raw_directual.event come from its own main_specialties / other_specialties ids
+@dateChanged,park,,,technical change time of the Directual row; no product reader

@@ -1,0 +1,8 @@
+raw_column,decision,target,rule,reason
+id,map,migration_crosswalk.source_id,"mirrored rows: Bubble wins; Directual-only rows: the 2 days listed by 2 events carried from raw_directual.event: source_system Directual, source_entity time_blocks, target_table programme_days; the other 8 belong to no event → raw",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+date,model-change,programme_days.date,"mirrored rows: Bubble wins; Directual-only rows: those 2 days, ISO (UTC) → Moscow date",ADR-0016 design §2.18 (programme model)
+blocks,model-change,programme_sections.day_id,"mirrored rows: Bubble wins; Directual-only rows: those 2 days → 2 raw_bubble.blocks rows (same ids; listed by no Bubble time block), one section each, created once by raw_bubble.blocks",ADR-0016 design §2.18 (programme model)
+delete,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,sync time; ADR-0016 design §2.18 keeps no authoring time of a programme day
+@dateChanged,park,,,technical change time of the Directual row; no product reader

@@ -1,0 +1,12 @@
+raw_column,decision,target,rule,reason
+id,park,,,"outgoing Telegram bot messages (473, all to one chat); no link to a person, while message_log is keyed by person_id (ADR-0016 design §2.22); kept in raw"
+chatKey,park,,,"outgoing Telegram bot messages (473, all to one chat); no link to a person, while message_log is keyed by person_id (ADR-0016 design §2.22); kept in raw"
+keyboardId,park,,,0 non-empty rows: never filled; kept in raw
+botName,park,,,0 non-empty rows: never filled; kept in raw
+date,park,,,"outgoing Telegram bot messages (473, all to one chat); no link to a person, while message_log is keyed by person_id (ADR-0016 design §2.22); kept in raw"
+text,park,,,"outgoing Telegram bot messages (473, all to one chat); no link to a person, while message_log is keyed by person_id (ADR-0016 design §2.22); kept in raw"
+layoutText,park,,,0 non-empty rows: never filled; kept in raw
+botId,park,,,"outgoing Telegram bot messages (473, all to one chat); no link to a person, while message_log is keyed by person_id (ADR-0016 design §2.22); kept in raw"
+key,park,,,"outgoing Telegram bot messages (473, all to one chat); no link to a person, while message_log is keyed by person_id (ADR-0016 design §2.22); kept in raw"
+@dateCreated,park,,,"outgoing Telegram bot messages (473, all to one chat); no link to a person, while message_log is keyed by person_id (ADR-0016 design §2.22); kept in raw"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

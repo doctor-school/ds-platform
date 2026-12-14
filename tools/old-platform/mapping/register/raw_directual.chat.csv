@@ -1,0 +1,8 @@
+raw_column,decision,target,rule,reason
+id,park,,,mirror of raw_bubble.chats (same id on all 1616 rows); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+event,park,,,the broadcast of the chat; fills 159 rows Bubble emptied when the event was deleted (141 of them resolve to raw_directual.event); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+messages,park,,,mirror of raw_bubble.chats (same id on all 1616 rows); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+delete,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,mirror of raw_bubble.chats (same id on all 1616 rows); owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
+@dateChanged,park,,,technical change time of the Directual row; no product reader

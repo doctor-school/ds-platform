@@ -1,0 +1,7 @@
+raw_column,decision,target,rule,reason
+id,park,,,"incoming Telegram bot webhook (440 calls); Telegram has no link to a person; stays raw only (brief, communications and logs row)"
+body,park,,,"incoming Telegram bot webhook (440 calls); Telegram has no link to a person; stays raw only (brief, communications and logs row)"
+headers,park,,,"incoming Telegram bot webhook (440 calls); Telegram has no link to a person; stays raw only (brief, communications and logs row)"
+urlData,park,,,"incoming Telegram bot webhook (440 calls); Telegram has no link to a person; stays raw only (brief, communications and logs row)"
+@dateCreated,park,,,"incoming Telegram bot webhook (440 calls); Telegram has no link to a person; stays raw only (brief, communications and logs row)"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

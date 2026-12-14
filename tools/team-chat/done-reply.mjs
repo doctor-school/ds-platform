@@ -17,6 +17,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
+import { parseDeployRunTitle } from "../deploy/auto-deploy.mjs";
+import { deploymentEverSucceeded } from "../deploy/deployment-record.mjs";
 import { parseCherryVerbose } from "../deploy/release-notes.mjs";
 import {
   createGitHubDesk,
@@ -86,8 +88,8 @@ export const SKIP_REASONS = Object.freeze([
 
 /**
  * The verdict of a release record's bake, read from its `deploy-prod.yml`
- * run: the newest run titled `Deploy prod release <sha>` (the workflow's
- * `run-name`) created before the record. A red bake ends the `bake` job
+ * run: the newest release run of its SHA, automatic or manual, by the run's
+ * title (`parseDeployRunTitle`), created before the record. A red bake ends the `bake` job
  * `success` with `verdict=red` (`tools/deploy/auto-rollback.mjs` `bake`), and
  * `auto-rollback` runs exactly when the bake went red or failed or the deploy
  * failed — and may only notify, writing no newer Deployment. So:
@@ -105,11 +107,11 @@ export async function bakeVerdict(platform, record) {
   });
   const run = runs
     .filter((r) => {
-      const m = /^Deploy prod release ([0-9a-f]{7,40})$/iu.exec(r.title);
+      const t = parseDeployRunTitle(r.title);
       return (
-        m !== null &&
-        r.createdAt <= record.createdAt &&
-        String(record.sha).toLowerCase().startsWith(m[1].toLowerCase())
+        t?.mode === "release" &&
+        t.sha === record.sha &&
+        r.createdAt <= record.createdAt
       );
     })
     .sort((a, b) => b.createdAt - a.createdAt)[0];
@@ -126,16 +128,19 @@ export async function bakeVerdict(platform, record) {
 
 /**
  * The Deployment whose SHA production runs, per §4.7, or `null`: the newest
- * `production` record whose latest status is `success` and that counts — a
- * rollback or redeploy at once; a release through `deploy-prod.yml` once its
- * bake passed; a break-glass release (written by a person, not by Actions)
- * once it is {@link BREAK_GLASS_SETTLE_MS} old with no other record written
- * within that window. Until the newest release counts, an older one is used.
+ * `production` record that ever reached `success` and that counts — a rollback or
+ * redeploy at once; a release through `deploy-prod.yml` once its bake passed; a
+ * break-glass release (written by a person, not by Actions) once it is
+ * {@link BREAK_GLASS_SETTLE_MS} old with no other record written within that
+ * window. Until the newest release counts, an older record is used, which
+ * GitHub has made `inactive` by then. The walk stops at the first record that
+ * counts, so a rollback is always met before the release it rolled off.
  */
 export async function productionDeployment({ platform, now = Date.now() }) {
   const records = await platform.listDeployments();
   for (const [i, record] of records.entries()) {
-    if ((await platform.deploymentState(record.id)) !== "success") continue;
+    const statuses = await platform.deploymentStatuses(record.id);
+    if (!deploymentEverSucceeded(statuses)) continue;
     if (record.kind !== "release") return record;
     if (record.viaActions) {
       if ((await bakeVerdict(platform, record)) === "passed") return record;

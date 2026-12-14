@@ -40,13 +40,17 @@ after(() => {
 class FakePlatform {
   constructor() {
     this.deployments = [];
-    this.states = new Map();
+    this.statuses = new Map();
     this.runs = [];
     this.jobs = new Map();
     this.closing = new Map();
     this.calls = [];
   }
 
+  /**
+   * A production record in state `state`. As GitHub does, a success turns every
+   * earlier successful record `inactive`: its statuses read `inactive, success`.
+   */
   deploy({
     id,
     c,
@@ -56,14 +60,22 @@ class FakePlatform {
     state = "success",
   }) {
     this.deployments.push({ id, sha: sha(c), createdAt: at, kind, viaActions });
-    this.states.set(id, state);
+    if (state === "success") {
+      for (const list of this.statuses.values()) {
+        if (list[0].state === "success") list.unshift({ state: "inactive" });
+      }
+    }
+    this.statuses.set(id, [{ state }]);
   }
 
-  /** A `deploy-prod.yml` run of release `c`; `shape` = `{ status, conclusion, jobs }`. */
-  run({ id, c, at, shape }) {
+  /**
+   * A `deploy-prod.yml` run of release `c`; `shape` = `{ status, conclusion, jobs }`,
+   * `auto` — dispatched by the continuous-deployment trigger.
+   */
+  run({ id, c, at, shape, auto = false }) {
     this.runs.push({
       id,
-      title: `Deploy prod release ${sha(c)}`,
+      title: `Deploy prod release${auto ? " auto" : ""} ${sha(c)}`,
       createdAt: at,
       status: shape.status,
       conclusion: shape.conclusion,
@@ -84,8 +96,8 @@ class FakePlatform {
     return [...this.deployments].sort((a, b) => b.createdAt - a.createdAt);
   }
 
-  async deploymentState(id) {
-    return this.states.get(id) ?? null;
+  async deploymentStatuses(id) {
+    return this.statuses.get(id) ?? [];
   }
 
   async listRuns(workflow, { from, to }) {
@@ -307,17 +319,61 @@ test("bake verdict: the newest run of the SHA before the record, judged by run s
   // No bake job in a completed run: a release from before the bake existed.
   p.reshape(2, preBake);
   assert.equal(await bakeVerdict(p, record), "passed");
-  // A run titled by a short SHA prefix matches too.
-  const q = new FakePlatform();
-  q.runs.push({
-    id: 9,
-    title: `Deploy prod release ${"a".repeat(10)}`,
-    createdAt: T0 - MIN,
-    status: "completed",
-    conclusion: "success",
-  });
-  q.jobs.set(9, baked.jobs);
-  assert.equal(await bakeVerdict(q, record), "passed");
+  // A rollback or redeploy run of the same SHA is not the release's run.
+  for (const [id, mode] of [
+    [5, "rollback"],
+    [6, "redeploy"],
+  ]) {
+    p.runs.push({
+      id,
+      title: `Deploy prod ${mode} ${sha("a")}`,
+      createdAt: T0 - MIN,
+      status: "in_progress",
+      conclusion: null,
+    });
+  }
+  assert.equal(await bakeVerdict(p, record), "passed");
+});
+
+test("an automatic release counts after its bake like a manual one", async () => {
+  const p = new FakePlatform();
+  p.deploy({ id: 1, c: "a", at: T0 - 120 * MIN });
+  p.run({ id: 11, c: "a", at: T0 - 130 * MIN, shape: baked, auto: true });
+  p.deploy({ id: 2, c: "b", at: T0 - 5 * MIN });
+  p.run({ id: 12, c: "b", at: T0 - 15 * MIN, shape: baking, auto: true });
+  const live = () => productionDeployment({ platform: p, now: T0 });
+  assert.equal((await live()).sha, sha("a"));
+  p.reshape(12, bakeRedHeld);
+  assert.equal((await live()).sha, sha("a"));
+  p.reshape(12, baked);
+  assert.equal((await live()).sha, sha("b"));
+});
+
+test("while a release bakes, an inactive predecessor counts only if it passed and was not rolled off", async () => {
+  const p = new FakePlatform();
+  const live = () => productionDeployment({ platform: p, now: T0 });
+  p.deploy({ id: 1, c: "a", at: T0 - 300 * MIN });
+  p.run({ id: 11, c: "a", at: T0 - 310 * MIN, shape: baked });
+  // Passed its bake, then rolled off by hand: only the rollback record tells.
+  p.deploy({ id: 2, c: "b", at: T0 - 240 * MIN });
+  p.run({ id: 12, c: "b", at: T0 - 250 * MIN, shape: baked });
+  p.deploy({ id: 3, c: "a", at: T0 - 200 * MIN, kind: "rollback" });
+  assert.equal((await live()).id, 3);
+  // The next release is baking: the rollback, now inactive, still stands
+  // between it and the rolled-off one.
+  p.deploy({ id: 4, c: "c", at: T0 - 100 * MIN });
+  p.run({ id: 14, c: "c", at: T0 - 110 * MIN, shape: baking, auto: true });
+  assert.equal((await live()).id, 3);
+  // It passed; then a red bake held for the owner, a failed release and a
+  // release in its bake: the passed one counts, the red and failed ones never.
+  p.reshape(14, baked);
+  p.deploy({ id: 5, c: "d", at: T0 - 60 * MIN });
+  p.run({ id: 15, c: "d", at: T0 - 70 * MIN, shape: bakeRedHeld, auto: true });
+  p.deploy({ id: 6, c: "e", at: T0 - 30 * MIN, state: "failure" });
+  p.run({ id: 16, c: "e", at: T0 - 40 * MIN, shape: baked, auto: true });
+  p.deploy({ id: 7, c: "f", at: T0 - 5 * MIN });
+  p.run({ id: 17, c: "f", at: T0 - 15 * MIN, shape: baking, auto: true });
+  assert.equal((await live()).id, 4);
 });
 
 test("a release record without a findable run does not count", async () => {

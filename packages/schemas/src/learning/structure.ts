@@ -401,10 +401,11 @@ export const LearningSchoolFactsSchema = z
   .array(LearningSchoolFactSchema)
   .max(LEARNING_SCHOOL_FACTS_MAX);
 
-/** The document a course leads to (023 EARS-1). */
+/** The document a course leads to; `none` = it promises no document (023 EARS-1). */
 export const LearningDocumentKindSchema = z.enum([
   "certificate",
   "certificate-nmo",
+  "none",
 ]);
 export type LearningDocumentKind = z.infer<typeof LearningDocumentKindSchema>;
 

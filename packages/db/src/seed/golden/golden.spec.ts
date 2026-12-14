@@ -3430,7 +3430,7 @@ describe("023 EARS-5 (#4017) golden schools at volume", () => {
   it("varies hours, document kinds and partners; partners are published golden organisations", () => {
     const all = V.flatMap((s) => coursesOf(s.id));
     expect(new Set(all.map((c) => c.documentKind))).toEqual(
-      new Set(["certificate", "certificate-nmo"]),
+      new Set(["certificate", "certificate-nmo", "none"]),
     );
     expect(new Set(all.map((c) => c.academicHours)).size).toBeGreaterThan(3);
     const partnered = all.filter((c) => c.partnerOrganisationId);

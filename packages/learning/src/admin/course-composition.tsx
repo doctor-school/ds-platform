@@ -588,11 +588,7 @@ function ModuleClubForm({
   );
 }
 
-function ClubNow({
-  clubEvent,
-}: {
-  clubEvent: LearningModuleClubEvent | null;
-}) {
+function ClubNow({ clubEvent }: { clubEvent: LearningModuleClubEvent | null }) {
   return (
     <p className="text-sm text-muted-foreground" data-testid="module-club-now">
       {clubEvent
@@ -619,6 +615,7 @@ function ClubRemoved({
 const DOCUMENT_KINDS: LearningDocumentKind[] = [
   "certificate",
   "certificate-nmo",
+  "none",
 ];
 
 /** The identity of the course's EARS-1 data the form edits. */
@@ -725,16 +722,18 @@ function CourseDetailsForm({
               </Radio>
             ))}
           </fieldset>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="course-prerequisites">
-              {S.documentPrerequisites}
-            </Label>
-            <Textarea
-              id="course-prerequisites"
-              value={prerequisites}
-              onChange={(e) => setPrerequisites(e.target.value)}
-            />
-          </div>
+          {documentKind === "none" ? null : (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="course-prerequisites">
+                {S.documentPrerequisites}
+              </Label>
+              <Textarea
+                id="course-prerequisites"
+                value={prerequisites}
+                onChange={(e) => setPrerequisites(e.target.value)}
+              />
+            </div>
+          )}
           {partnerField
             ? partnerField({
                 id: "course-partner",

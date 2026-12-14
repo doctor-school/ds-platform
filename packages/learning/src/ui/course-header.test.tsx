@@ -83,6 +83,33 @@ describe("023 — the course header", () => {
     ).toBeInTheDocument();
   });
 
+  it("023 EARS-11, EARS-13: a course without a document names none — no header rows, no path node, no outline row", () => {
+    const rules =
+      "Следующий урок открывается, когда пройден предыдущий. Курс засчитывается, когда пройдены все уроки.";
+    const { container } = render(
+      <CoursePath
+        courseSlug="kardio"
+        config={CONFIG}
+        initial={header({
+          course: {
+            ...coursePath().course,
+            rulesSummary: rules,
+            // The text an editor left behind names nothing either.
+            document: { kind: "none", prerequisites: "Подтверждённый диплом" },
+          },
+          document: null,
+        })}
+      />,
+    );
+    expect(screen.getByText(rules)).toBeInTheDocument();
+    expect(
+      [...container.querySelectorAll("dt")].map((dt) => dt.textContent),
+    ).toEqual(["Ведущий эксперт", "Как проходить курс"]);
+    expect(container.querySelector("#node-document")).toBeNull();
+    expect(container.querySelector('a[href="#node-document"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/сертификат|НМО|документ|диплом/i);
+  });
+
   it("023 EARS-11: no prerequisites row without prerequisites", () => {
     render(
       <CoursePath courseSlug="kardio" config={CONFIG} initial={header()} />,

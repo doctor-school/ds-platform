@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LearningSchoolCourse, LearningSchoolRead } from "@ds/schemas";
 
 import { SchoolScreen, SchoolScreenSkeleton } from "./school-screen";
+import { schoolCourseCard } from "./school-cards";
 import { CONFIG } from "./__tests__/fixtures";
 import { schoolInterestFetch, soonSchool } from "./__tests__/school-soon";
 
@@ -159,6 +160,32 @@ describe("023 — the school screen", () => {
       "4 академических часа · Сертификат и НМО",
     );
     expect(cards[0]).toHaveTextContent("Открыть путь курса →");
+  });
+
+  it("023 EARS-5: a course without a document names none — the hours stand alone, and no hours leave no facts line", () => {
+    const none = { kind: "none", prerequisites: "" } as const;
+    render(
+      <SchoolScreen
+        config={CONFIG}
+        read={school({
+          courses: [
+            course(1, { document: none }),
+            course(2, { document: none, academicHours: 0 }),
+          ],
+        })}
+      />,
+    );
+    const cards = screen
+      .getAllByRole("link")
+      .filter((a) => a.getAttribute("href")?.startsWith("/courses/"));
+    expect(screen.getByText("2 академических часа")).toBeInTheDocument();
+    for (const card of cards)
+      expect(card).not.toHaveTextContent(/сертификат|НМО|документ/i);
+    expect(cards[1]).not.toHaveTextContent(/академическ/);
+    expect(
+      schoolCourseCard(CONFIG, "Школа", course(2, { document: none, academicHours: 0 }))
+        .facts,
+    ).toEqual([]);
   });
 
   it("023 EARS-5: a card carries the doctor's state — done and started", () => {

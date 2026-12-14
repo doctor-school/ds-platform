@@ -510,7 +510,8 @@ const FEED_ADJACENT = {
  * `schoolsCase` swaps the fixture specialty's answer for the same school led by
  * its partner course (`"partner"`, a finished course for a signed-in doctor) or
  * a realistic volume (`"volume"`: three open schools of seven courses each and
- * two schools in preparation). The read itself is proven against Postgres in
+ * two schools in preparation), or makes its course one without a document
+ * (`"no-document"`, 023 EARS-1 kind `none`). The read itself is proven against Postgres in
  * `apps/api/test/storefront/feed-schools.e2e-spec.ts`.
  */
 const FEED_SCHOOL = { slug: "ortobiologiya", title: "Школа ортобиологии" };
@@ -570,6 +571,17 @@ function volumeSchools() {
 function feedSchools(code, signedIn) {
   if (code === FEED_SPECIALTY.code && specialtySchoolsCase === "volume")
     return volumeSchools();
+  if (code === FEED_SPECIALTY.code && specialtySchoolsCase === "no-document") {
+    const answer = fixtureSchools(signedIn, false);
+    return {
+      ...answer,
+      items: answer.items.map((item) =>
+        item.kind === "course"
+          ? { ...item, document: { kind: "none", prerequisites: "" } }
+          : item,
+      ),
+    };
+  }
   if (code === FEED_SPECIALTY.code)
     return fixtureSchools(signedIn, specialtySchoolsCase === "partner");
   if (code === "nevrologiya")
@@ -632,6 +644,72 @@ function fixtureSchools(signedIn, partnerFirst) {
       course,
     ],
     preparing: [ARTROSKOPIYA],
+  };
+}
+
+/** The fixture course as a guest reads its path: one module, two lessons, a document node only WHILE it leads to one. */
+function fixtureCoursePath(withDocument) {
+  const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const locked = { status: "locked", reason: { kind: "previous" } };
+  const lesson = (n, title, state) => ({
+    id: id(10 + n),
+    number: n,
+    title,
+    durationMin: 45,
+    stepCount: 1,
+    state,
+    steps: [
+      {
+        id: id(100 + n),
+        type: "video",
+        title,
+        durationMin: 45,
+        test: null,
+        file: null,
+        state,
+      },
+    ],
+  });
+  return {
+    course: {
+      id: id(1),
+      slug: "ortobiologiya-osnovy",
+      title: "Ортобиология: от биологии тканей до протоколов",
+      state: { status: "open" },
+      description:
+        "Как устроено заживление тканей и где в нём место биологическим методам.",
+      academicHours: 36,
+      lessonCount: 2,
+      document: {
+        kind: withDocument ? "certificate-nmo" : "none",
+        prerequisites: "",
+      },
+      partner: null,
+      rulesSummary: [
+        "Следующий урок открывается, когда пройден предыдущий.",
+        "Курс засчитывается, когда пройдены все уроки.",
+        ...(withDocument ? ["Сертификат выдаётся за весь курс."] : []),
+      ].join(" "),
+    },
+    direction: { slug: "travmatologiya", title: "Травматология и ортопедия" },
+    school: FEED_SCHOOL,
+    author: null,
+    signedIn: false,
+    modules: [
+      {
+        id: id(2),
+        title: "Основы",
+        position: 1,
+        state: { status: "open" },
+        club: null,
+        lessons: [
+          lesson(1, "Биология заживления", { status: "open" }),
+          lesson(2, "Клеточные методы", locked),
+        ],
+      },
+    ],
+    document: withDocument ? { state: locked } : null,
+    current: { stepId: id(101), lessonId: id(11) },
   };
 }
 
@@ -942,7 +1020,7 @@ const server = createServer((request, response) => {
         specialtySchoolsFailing = control.schoolsFailing === true;
         specialtySchoolsDelayMs = Number(control.schoolsDelayMs) || 0;
         specialtySchoolsCase =
-          control.schoolsCase === "partner" || control.schoolsCase === "volume"
+          ["partner", "volume", "no-document"].includes(control.schoolsCase)
             ? control.schoolsCase
             : null;
       } catch {
@@ -1020,6 +1098,17 @@ const server = createServer((request, response) => {
         loggedIn: (request.headers.cookie ?? "").includes("__Host-ds_session="),
       },
     });
+  }
+
+  // 024 EARS-13 — the path read of the feed fixture's course, so its card leads
+  // to a rendered course page; its document follows the `schoolsCase` control.
+  if (url.pathname === "/v1/learning/courses/ortobiologiya-osnovy/path") {
+    return json(
+      response,
+      200,
+      fixtureCoursePath(specialtySchoolsCase !== "no-document"),
+      { "cache-control": "private, no-store", vary: "Cookie" },
+    );
   }
 
   // The shell reads these on every route; «unknown» is a valid answer for both.

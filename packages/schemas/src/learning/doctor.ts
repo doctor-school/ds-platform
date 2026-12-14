@@ -184,7 +184,8 @@ export const LearningCoursePathSchema = z.strictObject({
     /**
      * 023 EARS-11, EARS-13 — the 024 sentence builder's summary for the course
      * scope from its resolved rules: what opens when, what counts as done and
-     * that the certificate needs the whole course; never a preset's name.
+     * that the certificate needs the whole course (unless the course leads to
+     * no document); never a preset's name.
      */
     rulesSummary: z.string(),
   }),
@@ -195,8 +196,8 @@ export const LearningCoursePathSchema = z.strictObject({
   /** false = a guest; states computed with no facts (EARS-13). */
   signedIn: z.boolean(),
   modules: z.array(LearningPathModuleSchema),
-  /** The course document node, last on the path. */
-  document: z.strictObject({ state: LearningNodeStateSchema }),
+  /** The course document node, last on the path; null for a course of the document kind `none`. */
+  document: z.strictObject({ state: LearningNodeStateSchema }).nullable(),
   /** «Вы здесь» — the first open, not done step; null when none. */
   current: z.strictObject({ stepId: z.uuid(), lessonId: z.uuid() }).nullable(),
 });

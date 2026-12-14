@@ -240,12 +240,13 @@ export function CoursePath({ courseSlug, config, initial, points }: CoursePathPr
   }, [courseSlug]);
 
   const view = useMemo(() => (path ? buildPathView(path) : null), [path]);
+  const documentRow = view?.documentRow ?? null;
   const href = (id: string) => stepHref(config, courseSlug, id);
   const nodes = view ? view.sections.flatMap((sec) => sec.nodes) : [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   // Canvas `defaultSel`: «Вы здесь» while in progress, the document once
-  // completed, else the first step.
+  // completed (a course without one has no such node), else the first step.
   const selected =
     nodes.find((n) => n.id === selectedId) ??
     nodes.find((n) => n.here) ??
@@ -525,16 +526,18 @@ export function CoursePath({ courseSlug, config, initial, points }: CoursePathPr
                         </div>
                       );
                     })}
-                    <OutlineRow
-                      href={`#node-${view.documentRow.nodeId}`}
-                      label={view.documentRow.label}
-                      tone={view.documentRow.tone}
-                      ring={selected?.id === view.documentRow.nodeId}
-                      strong
-                      onClick={navPick(view.documentRow.nodeId, null)}
-                    >
-                      <span className="min-w-0 flex-auto">{C.document.title}</span>
-                    </OutlineRow>
+                    {documentRow ? (
+                      <OutlineRow
+                        href={`#node-${documentRow.nodeId}`}
+                        label={documentRow.label}
+                        tone={documentRow.tone}
+                        ring={selected?.id === documentRow.nodeId}
+                        strong
+                        onClick={navPick(documentRow.nodeId, null)}
+                      >
+                        <span className="min-w-0 flex-auto">{C.document.title}</span>
+                      </OutlineRow>
+                    ) : null}
                   </nav>
                 </aside>
               )}

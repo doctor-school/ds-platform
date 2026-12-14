@@ -17,6 +17,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
+import { parseDeployRunTitle } from "../deploy/auto-deploy.mjs";
+import { deploymentEverSucceeded } from "../deploy/deployment-record.mjs";
+import { PROD_HEALTH_URL } from "../deploy/lib/remote.mjs";
+import { probeHealthSha } from "../deploy/release-gate.mjs";
 import { parseCherryVerbose } from "../deploy/release-notes.mjs";
 import {
   createGitHubDesk,
@@ -86,16 +90,16 @@ export const SKIP_REASONS = Object.freeze([
 
 /**
  * The verdict of a release record's bake, read from its `deploy-prod.yml`
- * run: the newest run titled `Deploy prod release <sha>` (the workflow's
- * `run-name`) created before the record. A red bake ends the `bake` job
+ * run: the newest release run of its SHA, automatic or manual, by the run's
+ * title (`parseDeployRunTitle`), created before the record. A red bake ends the `bake` job
  * `success` with `verdict=red` (`tools/deploy/auto-rollback.mjs` `bake`), and
  * `auto-rollback` runs exactly when the bake went red or failed or the deploy
  * failed — and may only notify, writing no newer Deployment. So:
  * `pending` — the run has not completed (a job waiting on `needs`, such as
  * `bake` while the record's `deploy` job runs, is not listed yet); `passed` —
  * the run completed, `bake` concluded `success` and `auto-rollback` was
- * `skipped`, or the completed run has no `bake` job at all (a release from
- * before the bake existed, #4650); `failed` — any other completed run;
+ * `skipped`, or the run concluded `success` with no `bake` job at all (a
+ * release from before the bake existed, #4650); `failed` — any other completed run;
  * `no-run` — no such run was found.
  */
 export async function bakeVerdict(platform, record) {
@@ -105,11 +109,11 @@ export async function bakeVerdict(platform, record) {
   });
   const run = runs
     .filter((r) => {
-      const m = /^Deploy prod release ([0-9a-f]{7,40})$/iu.exec(r.title);
+      const t = parseDeployRunTitle(r.title);
       return (
-        m !== null &&
-        r.createdAt <= record.createdAt &&
-        String(record.sha).toLowerCase().startsWith(m[1].toLowerCase())
+        t?.mode === "release" &&
+        t.sha === record.sha &&
+        r.createdAt <= record.createdAt
       );
     })
     .sort((a, b) => b.createdAt - a.createdAt)[0];
@@ -117,7 +121,7 @@ export async function bakeVerdict(platform, record) {
   if (run.status !== "completed") return "pending";
   const jobs = await platform.runJobs(run.id);
   const bake = jobs.find((j) => j.name === BAKE_JOB);
-  if (!bake) return "passed";
+  if (!bake) return run.conclusion === "success" ? "passed" : "failed";
   const rollback = jobs.find((j) => j.name === AUTO_ROLLBACK_JOB);
   return bake.conclusion === "success" && rollback?.conclusion === "skipped"
     ? "passed"
@@ -126,16 +130,29 @@ export async function bakeVerdict(platform, record) {
 
 /**
  * The Deployment whose SHA production runs, per §4.7, or `null`: the newest
- * `production` record whose latest status is `success` and that counts — a
- * rollback or redeploy at once; a release through `deploy-prod.yml` once its
- * bake passed; a break-glass release (written by a person, not by Actions)
- * once it is {@link BREAK_GLASS_SETTLE_MS} old with no other record written
- * within that window. Until the newest release counts, an older one is used.
+ * `production` record that ever reached `success` and that counts — a rollback or
+ * redeploy at once; a release through `deploy-prod.yml` once its bake passed; a
+ * break-glass release (written by a person, not by Actions) once it is
+ * {@link BREAK_GLASS_SETTLE_MS} old with no other record written within that
+ * window. Until the newest release counts, an older record is used, which
+ * GitHub has made `inactive` by then.
+ *
+ * Whatever its kind, a record counts only when its SHA is `servedSha` — what
+ * production reports at `/v1/health` — or an ancestor of it. The records alone
+ * do not tell what was rolled off: a rollback recorded as `error` or `failure`
+ * may have moved production back, and a break-glass one writes no record.
  */
-export async function productionDeployment({ platform, now = Date.now() }) {
+export async function productionDeployment({
+  platform,
+  git,
+  servedSha,
+  now = Date.now(),
+}) {
   const records = await platform.listDeployments();
   for (const [i, record] of records.entries()) {
-    if ((await platform.deploymentState(record.id)) !== "success") continue;
+    const statuses = await platform.deploymentStatuses(record.id);
+    if (!deploymentEverSucceeded(statuses)) continue;
+    if (!isAncestor(git, record.sha, servedSha)) continue;
     if (record.kind !== "release") return record;
     if (record.viaActions) {
       if ((await bakeVerdict(platform, record)) === "passed") return record;
@@ -253,6 +270,17 @@ function ensureCommit(git, sha) {
   if (r.status !== 0) throw new GitError(`fetch ${sha.slice(0, 12)}`, r);
 }
 
+/** Whether `commit` is `of` or an ancestor of it. */
+function isAncestor(git, commit, of) {
+  if (commit === of) return true;
+  ensureCommit(git, of);
+  ensureCommit(git, commit);
+  const r = git(["merge-base", "--is-ancestor", commit, of]);
+  if (r.status !== 0 && r.status !== 1)
+    throw new GitError("merge-base --is-ancestor", r);
+  return r.status === 0;
+}
+
 /**
  * Whether `commit` runs in production at `prodSha`: it is an ancestor of
  * `prodSha`, or a patch-equivalent commit is (a `--ref` hotfix shipped as a
@@ -260,11 +288,7 @@ function ensureCommit(git, sha) {
  * `parseCherryVerbose`, marks `commit` with `-` then.
  */
 export function isLive(git, { commit, prodSha }) {
-  ensureCommit(git, prodSha);
-  ensureCommit(git, commit);
-  const anc = git(["merge-base", "--is-ancestor", commit, prodSha]);
-  if (anc.status === 0) return true;
-  if (anc.status !== 1) throw new GitError("merge-base --is-ancestor", anc);
+  if (isAncestor(git, commit, prodSha)) return true;
   const cherry = git(["cherry", "-v", prodSha, commit, `${commit}^`]);
   if (cherry.status !== 0) throw new GitError("cherry", cherry);
   const { matched } = parseCherryVerbose(cherry.stdout);
@@ -391,10 +415,14 @@ async function handleRequest(request, ctx) {
   return outcome;
 }
 
+const FULL_SHA = /^[0-9a-f]{40}$/u;
+
 /**
- * Runs the step once. Returns `{ production, counts, failures }`; a failure of
- * one request (its message names ids and statuses only) does not stop the
- * others.
+ * Runs the step once. Returns `{ production, reason, counts, failures }`;
+ * without a production SHA to judge by, `production` is `null`, `reason` says
+ * why and no request is read. A failure of one request (its message names ids
+ * and statuses only) does not stop the others. `readServed` reads the SHA
+ * production serves as `{ sha, error }` (`probeHealthSha`).
  */
 export async function doneReply({
   desk,
@@ -402,13 +430,26 @@ export async function doneReply({
   telegram,
   git,
   config,
+  readServed = () => probeHealthSha(PROD_HEALTH_URL),
   sleep = realSleep,
   now = () => Date.now(),
 }) {
   const counts = emptyDoneCounts();
   const failures = [];
-  const production = await productionDeployment({ platform, now: now() });
-  if (!production) return { production: null, counts, failures };
+  const nothing = (reason) => ({ production: null, reason, counts, failures });
+  const served = await readServed();
+  if (!FULL_SHA.test(served.sha ?? "")) {
+    return nothing(
+      `production SHA unknown (/v1/health: ${served.error ?? "no full commit SHA in version"})`,
+    );
+  }
+  const production = await productionDeployment({
+    platform,
+    git,
+    servedSha: served.sha,
+    now: now(),
+  });
+  if (!production) return nothing("no production Deployment counts yet");
   const requests = await desk.listIssues(AWAITING_RELEASE, { state: "open" });
   const ctx = {
     desk,
@@ -434,7 +475,7 @@ export async function doneReply({
       failures.push(`request #${request.number}: ${err?.message ?? err}`);
     }
   }
-  return { production, counts, failures };
+  return { production, reason: null, counts, failures };
 }
 
 async function main(argv) {
@@ -448,7 +489,7 @@ async function main(argv) {
   const cfg = loadConfig({ need: ["telegram", "chat", "desk"] });
   const platformRepo =
     (process.env.PLATFORM_REPO ?? "").trim() || DEFAULT_PLATFORM_REPO;
-  const { production, counts, failures } = await doneReply({
+  const { production, reason, counts, failures } = await doneReply({
     desk: createGitHubDesk({ repo: cfg.deskRepo, token: cfg.ghToken }),
     platform: createGitHubPlatform({ repo: platformRepo, token: cfg.ghToken }),
     telegram: createTelegramClient({ token: cfg.botToken }),
@@ -456,9 +497,7 @@ async function main(argv) {
     config: cfg,
   });
   if (!production) {
-    process.stdout.write(
-      "team-chat done-reply: no production Deployment counts yet; nothing checked\n",
-    );
+    process.stdout.write(`team-chat done-reply: ${reason}; nothing checked\n`);
     return 0;
   }
   process.stdout.write(

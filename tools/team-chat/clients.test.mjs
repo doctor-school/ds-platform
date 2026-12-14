@@ -591,7 +591,10 @@ test("platform reader: deployments with kind and author, runs, jobs, closing PRs
         ]);
       }
       if (u.pathname.endsWith("/statuses"))
-        return jsonResponse(200, [{ state: "success" }]);
+        return jsonResponse(200, [
+          { id: 8, state: "inactive" },
+          { id: 7, state: "success" },
+        ]);
       if (u.pathname.endsWith("/runs"))
         return jsonResponse(200, {
           workflow_runs: [
@@ -653,7 +656,11 @@ test("platform reader: deployments with kind and author, runs, jobs, closing PRs
       viaActions: false,
     },
   ]);
-  assert.equal(await platform.deploymentState(3), "success");
+  // A superseded success reads `inactive, success`: both come back.
+  assert.deepEqual(await platform.deploymentStatuses(3), [
+    { state: "inactive" },
+    { state: "success" },
+  ]);
   const runs = await platform.listRuns("deploy-prod.yml", {
     from: Date.parse("2026-12-09T20:00:00Z"),
     to: Date.parse("2026-12-10T02:00:00Z"),

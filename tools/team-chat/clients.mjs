@@ -462,12 +462,12 @@ export function createGitHubPlatform({
         viaActions: d.creator?.login === ACTIONS_BOT_LOGIN,
       }));
     },
-    /** The state of a Deployment's latest status, or `null` without one. */
-    async deploymentState(id) {
-      const [latest] = await get(
-        `${base}/deployments/${id}/statuses?per_page=1`,
+    /** Every status of a Deployment as `{ state }`, newest first. */
+    async deploymentStatuses(id) {
+      const items = await get(
+        `${base}/deployments/${id}/statuses?per_page=100`,
       );
-      return latest?.state ?? null;
+      return items.map((s) => ({ state: s.state }));
     },
     /**
      * Runs of `workflow` created between `from` and `to` (ms), newest first, as

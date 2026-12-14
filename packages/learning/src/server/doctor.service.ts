@@ -2,6 +2,8 @@ import {
   experts,
   learningAttempts,
   learningFacts,
+  learningFeedback,
+  learningLessonRatings,
   learningTests,
   type LearningCourseRow,
   type LearningSchoolRow,
@@ -15,6 +17,8 @@ import type {
   LearningAttemptResult,
   LearningAttemptResultQuestion,
   LearningCoursePath,
+  LearningFeedbackReceipt,
+  LearningLessonRating,
   LearningLessonRead,
   LearningStatusReason,
   LearningNodeState,
@@ -24,9 +28,12 @@ import type {
   LearningSchoolInterest,
   LearningSchoolRead,
   LearningStepBody,
+  LearningStepPartner,
   LearningStepRead,
+  RateLearningLessonRequest,
   RecordLearningFactRequest,
   RecordLearningFactResponse,
+  SendLearningFeedbackRequest,
   SubmitLearningAttemptRequest,
 } from "@ds/schemas";
 import {
@@ -698,8 +705,96 @@ export class LearningDoctorService {
         id: owner.lesson.id,
       }),
       body: await this.body(owner.step, e, personId),
+      partner: await this.stepPartner(owner.step),
+      lessonRating: await this.lessonRating(personId, owner.lesson.id),
       nextStepId: nextOpen,
     };
+  }
+
+  /** EARS-16 — a partner's step stays marked WHILE the organisation's name is not public, unnamed. */
+  private async stepPartner(
+    row: LearningStepRow,
+  ): Promise<LearningStepPartner | null> {
+    const id = row.partnerOrganisationId;
+    if (!id) return null;
+    const names = await publicPartnerNames(this.deps.db, [id]);
+    return { name: names.get(id) ?? null };
+  }
+
+  private async lessonRating(
+    personId: string,
+    lessonId: string,
+  ): Promise<number | null> {
+    const [row] = await this.deps.db
+      .select({ stars: learningLessonRatings.stars })
+      .from(learningLessonRatings)
+      .where(
+        and(
+          eq(learningLessonRatings.personId, personId),
+          eq(learningLessonRatings.lessonId, lessonId),
+        ),
+      );
+    return row?.stars ?? null;
+  }
+
+  // ── The lesson rating and the step feedback (EARS-23) ─────────────────────
+
+  /** EARS-23 — one rating per doctor and lesson; a later one replaces it. */
+  async rateLesson(
+    personId: string,
+    lessonId: string,
+    { stars }: RateLearningLessonRequest,
+  ): Promise<LearningLessonRating> {
+    return this.deps.transaction(async (tx) => {
+      const owner = await courseOfLesson(tx, lessonId);
+      if (
+        !owner ||
+        owner.lesson.state !== "published" ||
+        owner.course.state !== "published"
+      )
+        throw notFound("lesson");
+      const e = await this.evaluate(tx, owner.course, personId);
+      const steps = e.evaluator.index.lessons.get(lessonId)?.lesson.steps ?? [];
+      if (steps.every((s) => this.stateOf(e, s.id).status === "locked"))
+        throw locked();
+      const at = this.now();
+      await tx
+        .insert(learningLessonRatings)
+        .values({ personId, lessonId, stars, at })
+        .onConflictDoUpdate({
+          target: [
+            learningLessonRatings.personId,
+            learningLessonRatings.lessonId,
+          ],
+          set: { stars, at },
+        });
+      return { lessonId, stars, at: at.toISOString() };
+    });
+  }
+
+  /** EARS-23 — feedback on a partner's step; each send is a new row. */
+  async sendFeedback(
+    personId: string,
+    stepId: string,
+    { text }: SendLearningFeedbackRequest,
+  ): Promise<LearningFeedbackReceipt> {
+    return this.deps.transaction(async (tx) => {
+      const owner = await this.publishedStep(tx, stepId);
+      const e = await this.evaluate(tx, owner.course, personId);
+      if (this.stateOf(e, stepId).status === "locked") throw locked();
+      if (!owner.step.partnerOrganisationId)
+        throw new LearningServerError(
+          "LEARNING_FEEDBACK_NOT_TAKEN",
+          "the step takes no feedback",
+          [{ path: "stepId", message: "not a partner's material" }],
+        );
+      const at = this.now();
+      const [row] = await tx
+        .insert(learningFeedback)
+        .values({ personId, stepId, text, at })
+        .returning({ id: learningFeedback.id });
+      return { id: row!.id, stepId, at: at.toISOString() };
+    });
   }
 
   /** EARS-50 — a fresh viewer token per read for a Kinescope source only. */

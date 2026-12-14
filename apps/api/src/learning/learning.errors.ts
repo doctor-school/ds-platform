@@ -17,7 +17,8 @@ import {
 // lease); the doctor routes add the two learning codes:
 // `403 LEARNING_STEP_LOCKED` and `409 LEARNING_ATTEMPT_UNAVAILABLE` (with
 // `nextAt`, when the next attempt opens) and `422 LEARNING_SERIES_PART_INVALID`
-// (EARS-37); the admin routes add `409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED`
+// (EARS-37) and `422 LEARNING_FEEDBACK_NOT_TAKEN` (EARS-23: the step has no
+// partner); the admin routes add `409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED`
 // (EARS-35).
 
 const ADMIN_CODE: Record<string, TaxonomyErrorCode> = {
@@ -63,6 +64,7 @@ const DOCTOR_STATUS: Record<LearningServerError["code"], number> = {
   EVENT_ID_RESERVED: 422,
   LEARNING_SERIES_PART_INVALID: 422,
   LEARNING_SERIES_OPTION_REMOVAL_REFUSED: 409,
+  LEARNING_FEEDBACK_NOT_TAKEN: 422,
 };
 
 /**

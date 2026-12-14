@@ -18,10 +18,14 @@ import {
   CANONICAL_UUID_REGEX,
   type LearningAttempt,
   type LearningAttemptResult,
+  type LearningFeedbackReceipt,
+  type LearningLessonRating,
   type LearningSchoolInterest,
   type LearningStepRead,
+  RateLearningLessonRequestSchema,
   RecordLearningFactRequestSchema,
   type RecordLearningFactResponse,
+  SendLearningFeedbackRequestSchema,
   SubmitLearningAttemptRequestSchema,
 } from "@ds/schemas";
 import type { z } from "zod";
@@ -32,6 +36,8 @@ import { ApiCreatedResponse, ApiOkResponse } from "@nestjs/swagger";
 import {
   LearningAttemptDto,
   LearningAttemptResultDto,
+  LearningFeedbackReceiptDto,
+  LearningLessonRatingDto,
   LearningSchoolInterestDto,
   LearningStepReadDto,
   RecordLearningFactResponseDto,
@@ -71,6 +77,38 @@ export class LearningMeController {
     const personId = await callerPersonId(this.db, req);
     requireUuid(stepId, "step");
     return this.learning.step(stepId, personId);
+  }
+
+  /** EARS-23 — the doctor's rating of a lesson; a repeat replaces it. */
+  @Put("lessons/:lessonId/rating")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-23"] })
+  @ApiOkResponse({ type: LearningLessonRatingDto })
+  async rate(
+    @Param("lessonId") lessonId: string,
+    @Req() req: FastifyRequest,
+  ): Promise<LearningLessonRating> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(lessonId, "lesson");
+    const body = parse(RateLearningLessonRequestSchema, req.body);
+    return this.learning.rateLesson(personId, lessonId, body);
+  }
+
+  /** EARS-23 — feedback on a partner's step; the answer never repeats its text. */
+  @Post("steps/:stepId/feedback")
+  @HttpCode(201)
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-23"] })
+  @ApiCreatedResponse({ type: LearningFeedbackReceiptDto })
+  async feedback(
+    @Param("stepId") stepId: string,
+    @Req() req: FastifyRequest,
+  ): Promise<LearningFeedbackReceipt> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(stepId, "step");
+    const body = parse(SendLearningFeedbackRequestSchema, req.body);
+    return this.learning.sendFeedback(personId, stepId, body);
   }
 
   @Post("facts")

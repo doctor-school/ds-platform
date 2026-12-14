@@ -1428,6 +1428,22 @@ export interface paths {
         patch: operations["LearningAdminController_updateLesson"];
         trace?: never;
     };
+    "/v1/admin/learning/lessons/{id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LearningAdminController_lessonFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/learning/lessons/{id}/publish": {
         parameters: {
             query?: never;
@@ -3028,6 +3044,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/learning/lessons/{lessonId}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["LearningMeController_rate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/learning/schools/{schoolId}/interest": {
         parameters: {
             query?: never;
@@ -3054,6 +3086,22 @@ export interface paths {
         get: operations["LearningMeController_step"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/learning/steps/{stepId}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningMeController_feedback"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5653,6 +5701,27 @@ export interface components {
             };
             signedIn: boolean;
         };
+        LearningFeedbackListDto: {
+            data: {
+                /** Format: date-time */
+                at: string;
+                /** Format: uuid */
+                id: string;
+                stepTitle: string;
+                text: string;
+            }[];
+            page: number;
+            pageSize: number;
+            total: number;
+        };
+        LearningFeedbackReceiptDto: {
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            stepId: string;
+        };
         LearningLessonAdminDto: {
             courseSteps: {
                 /** Format: uuid */
@@ -5684,6 +5753,7 @@ export interface components {
                     contentType: string;
                     sizeBytes: number;
                 } | null;
+                partnerOrganisationId: string | null;
                 partVideoUploads: {
                     [key: string]: {
                         errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
@@ -5797,6 +5867,13 @@ export interface components {
             teaser: string;
             title: string;
             version: number;
+        };
+        LearningLessonRatingDto: {
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            lessonId: string;
+            stars: number;
         };
         LearningLessonReadDto: {
             course: {
@@ -6330,6 +6407,7 @@ export interface components {
                 contentType: string;
                 sizeBytes: number;
             } | null;
+            partnerOrganisationId: string | null;
             partVideoUploads: {
                 [key: string]: {
                     errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
@@ -6522,7 +6600,11 @@ export interface components {
             lessonCompletionSentence: string;
             /** Format: uuid */
             lessonId: string;
+            lessonRating: number | null;
             nextStepId: string | null;
+            partner: {
+                name: string | null;
+            } | null;
             step: {
                 completionSentence: string;
                 durationMin: number;
@@ -9442,6 +9524,27 @@ export interface operations {
             };
         };
     };
+    LearningAdminController_lessonFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningFeedbackListDto"];
+                };
+            };
+        };
+    };
     LearningAdminController_publishLesson: {
         parameters: {
             query?: never;
@@ -11951,6 +12054,27 @@ export interface operations {
             };
         };
     };
+    LearningMeController_rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningLessonRatingDto"];
+                };
+            };
+        };
+    };
     LearningMeController_registerInterest: {
         parameters: {
             query?: never;
@@ -12010,6 +12134,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearningStepReadDto"];
+                };
+            };
+        };
+    };
+    LearningMeController_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stepId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningFeedbackReceiptDto"];
                 };
             };
         };

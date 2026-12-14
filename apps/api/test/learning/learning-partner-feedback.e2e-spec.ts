@@ -24,7 +24,7 @@ interface StepAdmin extends Problem {
   partnerOrganisationId: string | null;
 }
 interface StepRead extends Problem {
-  partner: { name: string } | null;
+  partner: { name: string | null } | null;
   lessonRating: number | null;
 }
 interface FeedbackPage extends Problem {
@@ -54,10 +54,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       (
         await h.pool.query<{ id: string }>(
           `INSERT INTO organisations (slug, title, status, first_published_at, public_name_visible, deleted_at)
-           VALUES ($1, $2, 'published', now(), $3, $4) RETURNING id`,
+           VALUES ($1, $2, $3, now(), $4, $5) RETURNING id`,
           [
             `org-${randomUUID()}`,
             title,
+            opts.retired ? "retired" : "published",
             opts.visible ?? true,
             opts.retired ? new Date() : null,
           ],
@@ -286,19 +287,30 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect((await readStep(d.headers, id)).body.partner).toBeNull();
     });
 
-    it("024 EARS-16: a partner that does not show its name publicly is not named to the doctor", async () => {
-      const own = await buildCourse(h, { publish: false });
+    it("024 EARS-16: a partner that does not show its name, or is retired later, still marks the step, unnamed, and takes feedback", async () => {
+      const own = await buildCourse(h, { publish: false, lessons: 2 });
       await setPartner(own.downloadId, hiddenPartnerId);
+      const unpublishedId = await organisation("Снятый партнёр");
+      await setPartner(own.lessons[1]!.downloadId, unpublishedId);
+      await h.pool.query(
+        "UPDATE organisations SET status = 'retired', deleted_at = now() WHERE id = $1",
+        [unpublishedId],
+      );
       await setRules(h, "course", own.courseId, {
         order: "free",
         unlock: { kind: "immediate" },
       });
       await publish(h, own);
       const d = await doctor(h);
-      const read = await readStep(d.headers, own.downloadId);
-      expect(read.status, JSON.stringify(read.body)).toBe(200);
-      expect(read.body.partner).toBeNull();
-      expect(JSON.stringify(read.body)).not.toContain("Скрытый партнёр");
+      for (const l of own.lessons) {
+        const read = await readStep(d.headers, l.downloadId);
+        expect(read.status, JSON.stringify(read.body)).toBe(200);
+        expect(read.body.partner).toEqual({ name: null });
+        expect(JSON.stringify(read.body)).not.toMatch(/(Скрытый|Снятый) партнёр/);
+        const sent = await send(d.headers, l.downloadId, { text: "Отзыв" });
+        expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+        expect(JSON.stringify(sent.body)).not.toMatch(/(Скрытый|Снятый) партнёр/);
+      }
     });
 
     // ── The lesson rating (EARS-23) ───────────────────────────────────────

@@ -159,8 +159,18 @@ export const LearningPathAuthorSchema = z.strictObject({
 });
 export type LearningPathAuthor = z.infer<typeof LearningPathAuthorSchema>;
 
-/** 023 EARS-22, 024 EARS-16 — a course's or a step's partner: the 032 organisation's name, only WHILE it is shown publicly. */
+/** 023 EARS-22 — a course's partner: the 032 organisation's name, only WHILE it is shown publicly. */
 export const LearningCoursePartnerSchema = z.strictObject({ name: z.string() });
+
+/**
+ * 024 EARS-16 — the partner whose material a step is. `name` is the 032
+ * organisation's name WHILE it is shown publicly, else null: the step is still
+ * marked as a partner's («Партнёрский материал»), without the name.
+ */
+export const LearningStepPartnerSchema = z.strictObject({
+  name: z.string().nullable(),
+});
+export type LearningStepPartner = z.infer<typeof LearningStepPartnerSchema>;
 
 /** 023 EARS-1 — the document a course leads to and what it needs. */
 export const LearningCourseDocumentSchema = z.strictObject({
@@ -421,12 +431,8 @@ export const LearningStepReadSchema = z.strictObject({
   step: LearningLessonStepSchema,
   lessonCompletionSentence: z.string(),
   body: LearningStepBodySchema,
-  /**
-   * EARS-16 — the partner whose material the step is («Партнёрский материал ·
-   * <partner>»): the 032 organisation's name, only WHILE it is shown publicly;
-   * null on a step without a partner.
-   */
-  partner: LearningCoursePartnerSchema.nullable(),
+  /** EARS-16 — the partner whose material the step is; null on a step without one. */
+  partner: LearningStepPartnerSchema.nullable(),
   /** EARS-23 — the doctor's current rating of the lesson, one to five; null = not rated. */
   lessonRating: LearningStarsSchema.nullable(),
   /** The next step WHEN the order allows it (it is not locked), else null. */

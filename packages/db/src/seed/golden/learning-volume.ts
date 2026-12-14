@@ -56,7 +56,14 @@ import {
   GOLDEN_COURSE_MEMO_CONTENT_TYPE,
   GOLDEN_COURSE_MEMO_KEY,
 } from "./learning.js";
-import { buildGoldenLearningPathVolume } from "./learning-path-volume.js";
+import {
+  buildGoldenLearningFeedback,
+  type GoldenLearningFeedback,
+} from "./learning-feedback.js";
+import {
+  buildGoldenLearningPathVolume,
+  GOLDEN_LEARNING_PATH_COURSES,
+} from "./learning-path-volume.js";
 import {
   buildGoldenLearningResults,
   GOLDEN_LEARNING_PATH_PASS_MARK,
@@ -328,6 +335,9 @@ export interface GoldenLearningVolume {
   learningRuleChanges: (typeof learningRuleChanges.$inferInsert)[];
   /** #4019 — the «скоро» school's interests (023 EARS-7, `learning-soon-volume.ts`). */
   learningSchoolInterests: GoldenLearningSoonVolume["learningSchoolInterests"];
+  /** 024 EARS-23 (#4013) — the ratings and the partner-step feedback (`learning-feedback.ts`). */
+  learningLessonRatings: GoldenLearningFeedback["learningLessonRatings"];
+  learningFeedback: GoldenLearningFeedback["learningFeedback"];
 }
 
 /** Builds the volume schools and the golden doctor's facts; `created` is the dataset's creation instant. */
@@ -355,6 +365,8 @@ export function buildGoldenLearningVolume(
     learningNodeStatus: [],
     learningRuleChanges: [],
     learningSchoolInterests: [],
+    learningLessonRatings: [],
+    learningFeedback: [],
   };
   const doctors = golden.workerPool.verifiedCardiologist;
   const factAt = (day: number) =>
@@ -591,6 +603,24 @@ export function buildGoldenLearningVolume(
   out.learningFacts.push(...results.learningFacts);
   out.learningAttempts.push(...results.learningAttempts);
   out.learningNodeStatus.push(...results.learningNodeStatus);
+  // 024 EARS-23 (#4013) — the partners' materials on the long paths and what
+  // the doctors who reached them rated and wrote.
+  const courseOfModule = new Map(
+    path.learningModules.map((m) => [m.id!, m.courseId]),
+  );
+  const courseOfLesson = new Map(
+    path.learningLessons.map((l) => [l.id!, courseOfModule.get(l.moduleId)]),
+  );
+  const feedback = buildGoldenLearningFeedback({
+    courses: GOLDEN_LEARNING_PATH_COURSES.map((course) =>
+      path.learningSteps.filter(
+        (s) => courseOfLesson.get(s.lessonId) === course.id,
+      ),
+    ),
+    facts: results.learningFacts,
+  });
+  out.learningLessonRatings.push(...feedback.learningLessonRatings);
+  out.learningFeedback.push(...feedback.learningFeedback);
   // #4019 — the «скоро» school and its interests, after every row above.
   const soon = buildGoldenLearningSoonVolume(created);
   out.learningSchools.push(...soon.learningSchools);

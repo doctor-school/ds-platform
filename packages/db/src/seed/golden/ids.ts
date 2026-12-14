@@ -112,6 +112,8 @@ export const GOLDEN_GROUP = Object.freeze({
   // 024 EARS-32 (#4272) — the `order` items and `match` pairs of the long paths.
   learningQuestionItems: 0x0028,
   learningQuestionPairs: 0x0029,
+  // 024 EARS-23 (#4013) — the feedback on the partners' materials.
+  learningFeedback: 0x002a,
 });
 
 /**

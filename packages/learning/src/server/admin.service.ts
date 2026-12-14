@@ -14,6 +14,7 @@ import {
   learningQuestions,
   learningRuleLayers,
   learningSchools,
+  learningFeedback,
   learningSteps,
   learningTests,
   organisations,
@@ -37,6 +38,8 @@ import {
   type LearningCourseStepChoice,
   type LearningEarnedProgress,
   type LearningElementType,
+  type LearningFeedbackList,
+  type LearningFeedbackListQuery,
   type LearningLessonAdmin,
   type LearningModuleAdmin,
   type LearningModuleClubEvent,
@@ -69,7 +72,7 @@ import {
   type LearningRulesAuthority,
 } from "@ds/schemas";
 import type { LearningSchoolAdminDetail } from "@ds/schemas";
-import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import {
   elementType,
   type LearningMediaDef,
@@ -479,6 +482,31 @@ async function assertPartner(
       path: "partnerOrganisationId",
       message: "unknown organisation",
     });
+}
+
+/**
+ * EARS-2, EARS-28 — a step's partner: only a type that takes one (a `download`)
+ * may name it, and it is a live row of the 032 registry.
+ */
+async function assertStepPartner(
+  tx: LearningTx,
+  type: string,
+  partnerOrganisationId: string | null,
+): Promise<void> {
+  if (partnerOrganisationId === null) return;
+  if (!elementType(type)?.partner)
+    throw fieldError(
+      "partnerOrganisationId",
+      `a ${type} step takes no partner`,
+    );
+  const issues: { path: string; message: string }[] = [];
+  await assertPartner(tx, partnerOrganisationId, issues);
+  if (issues.length > 0)
+    throw new LearningServerError(
+      "VALIDATION_FAILED",
+      "the step is refused",
+      issues,
+    );
 }
 
 /** EARS-28 — the course's live steps in path order, by module and lesson. */
@@ -1151,6 +1179,45 @@ export class LearningAdminService {
     return { body, etag: taxonomyETag(owner.lesson.version) };
   }
 
+  /**
+   * EARS-23, EARS-28 — the doctors' feedback on the lesson's partner steps,
+   * newest first; a removed step's feedback stays. It never selects the person.
+   */
+  async lessonFeedback(
+    lessonId: string,
+    { page, pageSize }: LearningFeedbackListQuery,
+  ): Promise<LearningFeedbackList> {
+    const owner = await courseOfLesson(this.deps.db, lessonId);
+    if (!owner) throw notFound("lesson");
+    const ofLesson = eq(learningSteps.lessonId, lessonId);
+    const [rows, [counted]] = await Promise.all([
+      this.deps.db
+        .select({
+          id: learningFeedback.id,
+          stepTitle: learningSteps.title,
+          text: learningFeedback.text,
+          at: learningFeedback.at,
+        })
+        .from(learningFeedback)
+        .innerJoin(learningSteps, eq(learningSteps.id, learningFeedback.stepId))
+        .where(ofLesson)
+        .orderBy(desc(learningFeedback.at), desc(learningFeedback.id))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+      this.deps.db
+        .select({ total: count() })
+        .from(learningFeedback)
+        .innerJoin(learningSteps, eq(learningSteps.id, learningFeedback.stepId))
+        .where(ofLesson),
+    ]);
+    return {
+      data: rows.map((r) => ({ ...r, at: r.at.toISOString() })),
+      total: counted?.total ?? 0,
+      page,
+      pageSize,
+    };
+  }
+
   async updateLesson(
     lessonId: string,
     patch: UpdateLearningLessonRequest,
@@ -1292,6 +1359,8 @@ export class LearningAdminService {
       const owner = await courseOfLesson(tx, input.lessonId);
       if (!owner) throw fieldError("lessonId", "unknown lesson");
       await this.lockDraftLesson(tx, input.lessonId);
+      const partnerOrganisationId = input.partnerOrganisationId ?? null;
+      await assertStepPartner(tx, input.type, partnerOrganisationId);
       if (input.type === "test") {
         await assertCorrectiveSteps(tx, owner.course, null, check.payload);
         await assertOneEntryTest(tx, input.lessonId, null, check.payload);
@@ -1322,6 +1391,7 @@ export class LearningAdminService {
           durationMin: input.durationMin,
           position: (last ?? 0) + 1,
           payload: isTest ? { kind: check.payload["kind"] } : payload,
+          partnerOrganisationId,
         })
         .returning();
       if (isTest) await this.writeTest(tx, row!.id, check.payload, false);
@@ -1365,6 +1435,10 @@ export class LearningAdminService {
       const set: Partial<LearningStepRow> = {};
       if (patch.title !== undefined) set.title = patch.title;
       if (patch.durationMin !== undefined) set.durationMin = patch.durationMin;
+      if (patch.partnerOrganisationId !== undefined) {
+        await assertStepPartner(tx, current.type, patch.partnerOrganisationId);
+        set.partnerOrganisationId = patch.partnerOrganisationId;
+      }
       if (patch.payload !== undefined) {
         const check = validateStepPayload(current.type, patch.payload);
         if (!check.ok)
@@ -2712,6 +2786,7 @@ export class LearningAdminService {
         row.provider && row.embedRef
           ? { provider: row.provider, embedRef: row.embedRef }
           : null,
+      partnerOrganisationId: row.partnerOrganisationId,
       playedPartIds,
       videoUpload:
         row.type === "video"

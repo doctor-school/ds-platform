@@ -192,6 +192,9 @@ export interface GoldenDataset {
   learningRuleChanges: GoldenLearningVolume["learningRuleChanges"];
   /** #4019 — the «скоро» school's interests (023 EARS-7). */
   learningSchoolInterests: GoldenLearningVolume["learningSchoolInterests"];
+  /** 024 EARS-23 (#4013) — the lesson ratings and the partner-step feedback. */
+  learningLessonRatings: GoldenLearningVolume["learningLessonRatings"];
+  learningFeedback: GoldenLearningVolume["learningFeedback"];
   /** #4172 — the golden doctors' attention-points accruals (`points-ledger.ts`). */
   pointsLedger: GoldenPointsLedger;
   /** 033 (#4030) — the admin «Заявки» queue and its team notes. */
@@ -1096,6 +1099,8 @@ function mergeGoldenLearning(
   | "learningNodeStatus"
   | "learningRuleChanges"
   | "learningSchoolInterests"
+  | "learningLessonRatings"
+  | "learningFeedback"
 > {
   return {
     learningSchools: [...course.learningSchools, ...volume.learningSchools],
@@ -1120,6 +1125,8 @@ function mergeGoldenLearning(
     learningNodeStatus: volume.learningNodeStatus,
     learningRuleChanges: volume.learningRuleChanges,
     learningSchoolInterests: volume.learningSchoolInterests,
+    learningLessonRatings: volume.learningLessonRatings,
+    learningFeedback: volume.learningFeedback,
   };
 }
 

@@ -3755,11 +3755,6 @@ describe("#4172 golden volume covers the schema", () => {
       "a hold needs a priced item and a stable registration — #4188 (the priced golden event with a doctor's Pul on hold)",
     points_obligations:
       "an obligation hangs off an advance-covered hold — #4188",
-    // 023 EARS-23 records with no reader in any app or package yet.
-    learning_lesson_ratings:
-      "023 EARS-23 rating; nothing reads it yet — seed with its first read",
-    learning_feedback:
-      "023 EARS-23 feedback; nothing reads it yet — seed with its first read",
     // 024 §10 (#4574) — in-flight integration records written only by a real
     // upload: a seeded handoff would name a Kinescope video that does not exist
     // in the slot's project, and the sweep would title-search and fail it.
@@ -4520,6 +4515,78 @@ describe("#4019 golden «скоро» school", () => {
       golden.workerPool.verifiedCardiologist.map((d) => d.id),
     );
     expect(interests.filter((i) => pool.has(i.personId))).toEqual([]);
+  });
+});
+
+describe("024 EARS-23 (#4013) golden lesson ratings and partner feedback", () => {
+  const dataset = buildGoldenDataset(now, subjects);
+  const partnerSteps = dataset.learningSteps.filter(
+    (s) => s.partnerOrganisationId,
+  );
+  const pool = new Set(golden.workerPool.verifiedCardiologist.map((d) => d.id));
+
+  it("024 EARS-16: marks only downloads, each with a published golden organisation", () => {
+    expect(partnerSteps).toHaveLength(4);
+    const published = new Set(
+      dataset.partners.filter((p) => p.status === "published").map((p) => p.id),
+    );
+    for (const step of partnerSteps) {
+      expect(step.type).toBe("download");
+      expect(published.has(step.partnerOrganisationId!)).toBe(true);
+    }
+  });
+
+  it("024 EARS-28: the staff lists hold the canvas volumes 3 / 22 / 62 / 200, each on its own lesson", () => {
+    expect(
+      partnerSteps
+        .map(
+          (s) =>
+            dataset.learningFeedback.filter((f) => f.stepId === s.id).length,
+        )
+        .sort((a, b) => a - b),
+    ).toEqual([3, 22, 62, 200]);
+    expect(new Set(partnerSteps.map((s) => s.lessonId)).size).toBe(4);
+    expect(dataset.learningFeedback).toHaveLength(287);
+  });
+
+  it("024 EARS-23: a feedback comes from a doctor who opened the step, after opening it and before now, within the contract's length", () => {
+    const opened = new Map(
+      dataset.learningFacts
+        .filter((f) => f.kind === "opened")
+        .map((f) => [`${f.personId} ${f.stepId}`, f.occurredAt as Date]),
+    );
+    for (const f of dataset.learningFeedback) {
+      const at = f.at as Date;
+      const from = opened.get(`${f.personId} ${f.stepId}`);
+      expect(from && from < at && at <= now, f.id).toBe(true);
+      expect(f.text).toBe(f.text.trim());
+      expect(f.text.length).toBeGreaterThan(0);
+      expect(f.text.length).toBeLessThanOrEqual(2000);
+    }
+  });
+
+  it("024 EARS-23: one rating per learner and passed lesson, every star value, some lessons unrated, none by a login doctor", () => {
+    const ratings = dataset.learningLessonRatings;
+    expect(ratings.length).toBeGreaterThan(200);
+    expect(new Set(ratings.map((r) => `${r.personId} ${r.lessonId}`)).size).toBe(
+      ratings.length,
+    );
+    expect(new Set(ratings.map((r) => r.stars))).toEqual(
+      new Set([1, 2, 3, 4, 5]),
+    );
+    expect(ratings.filter((r) => pool.has(r.personId))).toEqual([]);
+    const passed = new Map(
+      dataset.learningNodeStatus
+        .filter((n) => n.itemKind === "lesson" && n.status === "done")
+        .map((n) => [`${n.personId} ${n.itemId}`, n.since as Date]),
+    );
+    for (const r of ratings) {
+      const since = passed.get(`${r.personId} ${r.lessonId}`);
+      expect(since && since <= (r.at as Date) && (r.at as Date) <= now).toBe(
+        true,
+      );
+    }
+    expect(ratings.length).toBeLessThan(passed.size);
   });
 });
 

@@ -41,6 +41,10 @@ export interface KinescopePlayer {
 
 export interface KinescopeCreateOptions {
   url: string;
+  /** The whole `create` budget, ms: past it `create` rejects (the API's default is 30 000). */
+  timeout: number;
+  /** One load of the frame, ms: past it the API reloads the frame, once (the API's default is 15 000). */
+  attemptTimeout: number;
   size: { width: string; height: string };
   behavior: { autoPlay: boolean; playsInline: boolean };
   ui: { language: "ru" };

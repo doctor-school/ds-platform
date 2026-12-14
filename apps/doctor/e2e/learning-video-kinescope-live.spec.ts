@@ -132,7 +132,7 @@ const KINESCOPE_IFRAME_API_SRC =
  * handoff a named D16 failure well inside the `stage-suite` job budget.
  */
 const HANDOFF_DONE_MS = 15 * 60_000;
-/** How long a refused video is watched for a clock that must not move. */
+/** How long a refused video is watched, from its refused licence, for a clock that must not move. */
 const REFUSAL_WATCH_MS = 30_000;
 
 const STEPS = {
@@ -956,6 +956,14 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       const secondVideo = foreign.url.split("/").pop() ?? "";
       expect(secondVideo).not.toBe(firstVideo);
       expect(tokenVideoId(foreign.token!)).toBe(secondVideo);
+      // The watch starts at the refusal, not at the mount: a player page still
+      // loading has been refused nothing yet (#4658).
+      await expect
+        .poll(
+          () => licences(seen.requests("foreign token"), secondVideo).length,
+          { message: "a licence request was made", timeout: 90_000 },
+        )
+        .toBeGreaterThan(0);
       await page.waitForTimeout(REFUSAL_WATCH_MS);
       // Which failure input the refusal reached (#4632): the player's own
       // `Error` after the IFrame API handshake, or none — recorded explicitly.
@@ -989,10 +997,6 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
         seen.requests("foreign token"),
         secondVideo,
       );
-      expect(
-        foreignLicences.length,
-        "a licence request was made",
-      ).toBeGreaterThan(0);
       expect(
         foreignLicences.every((status) => status >= 400 && status < 500),
         `licence answers ${foreignLicences.join(", ")}`,

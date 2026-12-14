@@ -179,9 +179,13 @@ export class PasswordlessAccounts {
       // is an honest 503. `IdpPasswordPolicyError` is unreachable on this path —
       // there is no password to reject — so it is deliberately not mapped here.
       // The cause (an HTTP status, no submitted value) is for the people import;
-      // it is never part of a response.
+      // it is never part of a response. Without `description` the options object
+      // would drop `error` from the body.
       if (err instanceof IdpInvalidArgumentError) {
-        throw new BadRequestException(GENERIC_FAILURE, { cause: err });
+        throw new BadRequestException(GENERIC_FAILURE, {
+          cause: err,
+          description: "Bad Request",
+        });
       }
       if (err instanceof IdpUnavailableError) {
         throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);

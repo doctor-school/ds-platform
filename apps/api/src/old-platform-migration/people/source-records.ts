@@ -1,0 +1,577 @@
+import { nameEvidence, nameOrder } from "../cleansing/name-order.js";
+import {
+  personByExactKey,
+  type MigrationSourceSystem,
+} from "../cleansing/people-level.js";
+import {
+  splitList,
+  type ListDictionary,
+} from "../cleansing/reference-level.js";
+import {
+  cleanseText,
+  email as emailRule,
+  emailKey,
+  serviceJunk,
+  type FullName,
+} from "../cleansing/value-rules.js";
+import { responseEntries } from "./response-entries.js";
+import {
+  birthDateCell,
+  contactEntries,
+  contactList,
+  emailCell,
+  genderCell,
+  idList,
+  mainEmail,
+  nameCells,
+  phoneCell,
+  socialCells,
+  systemDate,
+  Tally,
+  type ListedContact,
+  type PersonGender,
+  type SocialLinks,
+} from "./source-fields.js";
+
+/**
+ * #4490 — the raw person rows → one cleansed `SourceRecord` per row. Pure: the
+ * rows and the reference lookups come in, records and counts go out, and the
+ * result does not depend on the order of the rows.
+ */
+
+/** A raw row: every selected column as text, NULL read as ''. */
+export type RawRow = Readonly<Record<string, string>>;
+
+/** The people-domain raw rows, only the columns of `raw-people.ts`. */
+export interface RawPeople {
+  readonly bubbleUsers: readonly RawRow[];
+  readonly webUsers: readonly RawRow[];
+  readonly allUsers: readonly RawRow[];
+  readonly newUsers: readonly RawRow[];
+  readonly looseUsers: readonly RawRow[];
+  /** The payload rows with no `all_user_link`. */
+  readonly exchange: readonly RawRow[];
+  /** How many payload rows carry an `all_user_link`; they are not read. */
+  readonly exchangeLinked: number;
+  readonly response: readonly RawRow[];
+  readonly cities: readonly RawRow[];
+  readonly specialities: readonly RawRow[];
+  readonly additionalEmails: readonly RawRow[];
+  readonly additionalPhones: readonly RawRow[];
+  readonly supplierCards: readonly RawRow[];
+  readonly speakers: readonly RawRow[];
+}
+
+/** What the reference level already decided, by source value. */
+export interface ReferenceLinks {
+  readonly settlements: ReadonlyMap<string, string>;
+  readonly specialties: ReadonlyMap<string, string>;
+  /** The known comma-bearing specialty titles of `splitList`. */
+  readonly specialtyTitles: ListDictionary;
+}
+
+/** The raw tables whose rows are persons, in report order. */
+export const PERSON_ENTITIES = [
+  "bubble:users",
+  "directual:webuser",
+  "intake-2024:all_users",
+  "intake-2024:new_users",
+  "intake-2024:loose_users",
+  "intake-2024:exchange_datawebhookdata",
+  "intake-2024:response",
+] as const;
+export type PersonEntity = (typeof PERSON_ENTITIES)[number];
+
+/** Why a row of `exchange_datawebhookdata` is no person of its own. */
+export const PAYLOAD_REASONS = [
+  "linked-to-all-users",
+  "loose-users-payload",
+  "known-email",
+  "no-email",
+] as const;
+export type PayloadReason = (typeof PAYLOAD_REASONS)[number];
+
+/** The settlement as one unit: the source text and the link of that very text. */
+export interface SettlementUnit {
+  readonly text: string;
+  readonly id: string | null;
+}
+
+export interface SourceRecord {
+  /** `<system>:<entity>:<source id>`. */
+  readonly id: string;
+  readonly system: MigrationSourceSystem;
+  readonly entity: PersonEntity;
+  readonly sourceId: string;
+  readonly oldIds: readonly string[];
+  /** The person's own main e-mail — the sign-in address and a matching key; '' when there is none. */
+  readonly email: string;
+  /** The primary e-mail cell is filled and is no address. */
+  readonly invalidEmail: boolean;
+  /** The primary phone in E.164, '' when there is none. */
+  readonly phone: string;
+  /** Contacts only, never a matching key. */
+  readonly extraEmails: readonly string[];
+  readonly extraPhones: readonly string[];
+  readonly name: FullName | null;
+  readonly birthDate: string | null;
+  readonly gender: PersonGender | null;
+  readonly settlement: SettlementUnit | null;
+  readonly social: SocialLinks;
+  /** The linked specialties in source order. */
+  readonly specialtyIds: readonly string[];
+  readonly unmatchedSpecialties: readonly string[];
+  readonly createdAt: Date | null;
+  readonly modifiedAt: Date | null;
+  /** The source marks the row deleted. */
+  readonly deleted: boolean;
+  /** The old platform's staff blocked the person (`WebUser.isBlocked`). */
+  readonly blocked: boolean;
+  /** A `response` entry that carries a test marker. */
+  readonly test: boolean;
+}
+
+export interface SourceRecords {
+  /** Sorted by id. */
+  readonly records: readonly SourceRecord[];
+  readonly rowsRead: Readonly<Record<PersonEntity, number>>;
+  readonly payloadRows: Readonly<Record<PayloadReason, number>>;
+  readonly tally: Tally;
+  /** `WebUser` rows the old platform's staff blocked (`isBlocked`). */
+  readonly blockedRows: number;
+  /** Supplier cards that lead to no person of Bubble `Users`. */
+  readonly supplierCardsUnresolved: number;
+}
+
+/** The people cannot be planned; nothing is written. The message carries table, column and field names only. */
+export class PeopleRefusal extends Error {
+  override readonly name = "PeopleRefusal";
+}
+
+export const byCodeUnit = (a: string, b: string) =>
+  a < b ? -1 : a > b ? 1 : 0;
+const cell = (r: RawRow, column: string) => r[column] ?? "";
+const isTrue = (v: string) => v.trim().toLowerCase() === "true";
+const unique = (values: readonly string[]) => [
+  ...new Set(values.filter((v) => v !== "")),
+];
+const recordId = (entity: PersonEntity, sourceId: string) =>
+  `${entity}:${sourceId}`;
+const zeroes = <K extends string>(keys: readonly K[]) =>
+  Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
+
+/** The cells of one person row, before any rule. */
+interface PersonCells {
+  readonly entity: PersonEntity;
+  readonly sourceId: string;
+  readonly oldIds?: readonly string[];
+  readonly email?: string;
+  readonly phone?: string;
+  readonly extraEmails?: readonly string[];
+  readonly extraPhones?: readonly string[];
+  readonly name?: FullName;
+  readonly birthDate?: string;
+  readonly gender?: string;
+  /** The settlement titles in the order they are tried. */
+  readonly settlement?: readonly string[];
+  /** The row that carries the four `*_link` columns. */
+  readonly social?: RawRow;
+  readonly specialties?: readonly string[];
+  readonly created: string;
+  readonly modified: string;
+  readonly deleted?: boolean;
+  readonly blocked?: boolean;
+  readonly test?: boolean;
+}
+
+function toRecord(
+  c: PersonCells,
+  links: ReferenceLinks,
+  tally: Tally,
+): SourceRecord {
+  const system = c.entity.split(":")[0] as MigrationSourceSystem;
+  const dates = system === "bubble" ? "bubble" : "directual";
+  const primary = emailCell(c.email ?? "", tally, "email");
+  const phone = phoneCell(c.phone ?? "", tally, "phone");
+  const text = (c.settlement ?? []).find((v) => cleanseText(v).value !== "");
+  const titles = (c.specialties ?? []).filter(
+    (t) => serviceJunk(t).result !== "",
+  );
+  const social = c.social ?? {};
+  return {
+    id: recordId(c.entity, c.sourceId),
+    system,
+    entity: c.entity,
+    sourceId: c.sourceId,
+    oldIds: unique([recordId(c.entity, c.sourceId), ...(c.oldIds ?? [])]),
+    email: primary.value,
+    invalidEmail: primary.invalid,
+    phone,
+    extraEmails: unique(
+      (c.extraEmails ?? []).map(
+        (v) => emailCell(v, tally, "additional-email").value,
+      ),
+    ).filter((v) => v !== primary.value),
+    extraPhones: unique(
+      (c.extraPhones ?? []).map((v) => phoneCell(v, tally, "additional-phone")),
+    ).filter((v) => v !== phone),
+    name: c.name === undefined ? null : nameCells(c.name, tally),
+    birthDate: birthDateCell(c.birthDate ?? "", tally),
+    gender: genderCell(c.gender ?? "", tally),
+    settlement:
+      text === undefined
+        ? null
+        : { text, id: links.settlements.get(text) ?? null },
+    social: socialCells(
+      {
+        telegram: cell(social, "telegram_link"),
+        instagram: cell(social, "instagram_link"),
+        youtube: cell(social, "youtube_link"),
+        website: cell(social, "website_link"),
+      },
+      tally,
+    ),
+    specialtyIds: unique(titles.map((t) => links.specialties.get(t) ?? "")),
+    unmatchedSpecialties: unique(
+      titles.filter((t) => !links.specialties.has(t)),
+    ),
+    createdAt: systemDate(dates, c.created, tally),
+    modifiedAt: systemDate(dates, c.modified, tally),
+    deleted: c.deleted ?? false,
+    blocked: c.blocked ?? false,
+    test: c.test ?? false,
+  };
+}
+
+const validEmails = (values: readonly string[]) =>
+  unique(values.map((v) => emailRule(v).result));
+
+/**
+ * The supplier cards' contacts per Bubble user id: card → speaker → the
+ * speaker's `user`, which holds the Bubble user's id or e-mail.
+ */
+function supplierContacts(raw: RawPeople) {
+  const byId = new Set(raw.bubbleUsers.map((r) => cell(r, "unique id")));
+  const byEmail = new Map<string, string>();
+  for (const r of raw.bubbleUsers) {
+    const k = emailKey(cell(r, "email"));
+    const id = cell(r, "unique id");
+    const held = byEmail.get(k);
+    if (k !== "" && (held === undefined || id < held)) byEmail.set(k, id);
+  }
+  const speakerUser = new Map(
+    raw.speakers.map((r) => [cell(r, "unique id"), cell(r, "user").trim()]),
+  );
+  const contacts = new Map<string, { emails: string[]; phones: string[] }>();
+  let unresolved = 0;
+  for (const card of raw.supplierCards) {
+    const user = speakerUser.get(cell(card, "supplier").trim()) ?? "";
+    const owner = byId.has(user) ? user : byEmail.get(emailKey(user));
+    if (user === "" || owner === undefined) {
+      unresolved++;
+      continue;
+    }
+    const c = contacts.get(owner) ?? { emails: [], phones: [] };
+    contacts.set(owner, c);
+    c.emails.push(cell(card, "email"));
+    c.phones.push(cell(card, "phone"));
+  }
+  return { contacts, unresolved };
+}
+
+export function buildSourceRecords(
+  raw: RawPeople,
+  links: ReferenceLinks,
+): SourceRecords {
+  const tally = new Tally();
+  const rowsRead = zeroes(PERSON_ENTITIES);
+  const payloadRows = zeroes(PAYLOAD_REASONS);
+  const records: SourceRecord[] = [];
+  const push = (c: PersonCells) => records.push(toRecord(c, links, tally));
+
+  const lookup = (rows: readonly RawRow[], value: string) =>
+    new Map(rows.map((r) => [cell(r, "id"), cell(r, value)]));
+  const cities = lookup(raw.cities, "fullName");
+  const specialities = lookup(raw.specialities, "title");
+  const extraEmail = lookup(raw.additionalEmails, "email");
+  const extraPhone = lookup(raw.additionalPhones, "phone");
+  /** The values behind a cell of row ids; an id with no row is counted. */
+  const behind = (
+    map: ReadonlyMap<string, string>,
+    ids: string,
+    field: string,
+  ) =>
+    idList(ids).map((id) => {
+      const v = map.get(id);
+      if (v === undefined) tally.unparsedField(field);
+      return v ?? "";
+    });
+  const titles = (v: string) => splitList(v, links.specialtyTitles).items;
+
+  const suppliers = supplierContacts(raw);
+  const bubbleIds = new Set(raw.bubbleUsers.map((r) => cell(r, "unique id")));
+  rowsRead["bubble:users"] = raw.bubbleUsers.length;
+  for (const r of raw.bubbleUsers) {
+    const card = suppliers.contacts.get(cell(r, "unique id"));
+    push({
+      entity: "bubble:users",
+      sourceId: cell(r, "unique id"),
+      email: cell(r, "email"),
+      phone: cell(r, "phone"),
+      extraEmails: [
+        ...contactList(cell(r, "add_emails")),
+        ...(card?.emails ?? []),
+      ],
+      extraPhones: [
+        ...contactList(cell(r, "add_phones")),
+        ...(card?.phones ?? []),
+      ],
+      name: {
+        surname: cell(r, "lastName"),
+        given: cell(r, "firstName"),
+        patronymic: cell(r, "middleName"),
+      },
+      birthDate: cell(r, "birthday"),
+      gender: cell(r, "gender"),
+      settlement: [cell(r, "city"), cell(r, "city_text")],
+      social: r,
+      specialties: titles(cell(r, "specialties")),
+      created: cell(r, "Creation Date"),
+      modified: cell(r, "Modified Date"),
+    });
+  }
+
+  let blockedRows = 0;
+  rowsRead["directual:webuser"] = raw.webUsers.length;
+  for (const r of raw.webUsers) {
+    const blocked = isTrue(cell(r, "isBlocked"));
+    if (blocked) blockedRows++;
+    const bubbleId = cell(r, "bubble_id").trim();
+    const mirrors = bubbleIds.has(bubbleId);
+    if (bubbleId !== "" && !mirrors) tally.unparsedField("bubble-id");
+    push({
+      entity: "directual:webuser",
+      sourceId: cell(r, "id"),
+      oldIds: mirrors ? [recordId("bubble:users", bubbleId)] : [],
+      email: cell(r, "email"),
+      phone: cell(r, "phone"),
+      extraEmails: behind(
+        extraEmail,
+        cell(r, "add_emails"),
+        "additional-email-id",
+      ),
+      extraPhones: behind(
+        extraPhone,
+        cell(r, "add_phones"),
+        "additional-phone-id",
+      ),
+      name: {
+        surname: cell(r, "lastName"),
+        given: cell(r, "firstName"),
+        patronymic: cell(r, "middleName"),
+      },
+      birthDate: cell(r, "birth_date"),
+      gender: cell(r, "gender"),
+      settlement: [
+        ...behind(cities, cell(r, "city"), "settlement-id"),
+        cell(r, "city_text"),
+      ],
+      social: r,
+      specialties: behind(specialities, cell(r, "specialties"), "specialty-id"),
+      created: cell(r, "@dateCreated_2"),
+      modified: cell(r, "@dateChanged_2"),
+      deleted: isTrue(cell(r, "delete")),
+      blocked,
+    });
+  }
+
+  rowsRead["intake-2024:all_users"] = raw.allUsers.length;
+  for (const r of raw.allUsers) {
+    const bubbleId = cell(r, "unique_id").trim();
+    push({
+      entity: "intake-2024:all_users",
+      sourceId: cell(r, "id"),
+      oldIds: bubbleIds.has(bubbleId)
+        ? [recordId("bubble:users", bubbleId)]
+        : [],
+      email: cell(r, "email"),
+      phone: cell(r, "phone"),
+      extraEmails: contactList(cell(r, "add_emails")),
+      extraPhones: contactList(cell(r, "add_phones")),
+      name: {
+        surname: cell(r, "surname"),
+        given: cell(r, "name"),
+        patronymic: cell(r, "middle"),
+      },
+      birthDate: cell(r, "birthday"),
+      gender: cell(r, "gender"),
+      settlement: [cell(r, "city")],
+      social: r,
+      specialties: titles(cell(r, "specialties")),
+      created: cell(r, "@dateCreated"),
+      modified: cell(r, "@dateChanged"),
+    });
+  }
+
+  rowsRead["intake-2024:new_users"] = raw.newUsers.length;
+  for (const r of raw.newUsers)
+    push({
+      entity: "intake-2024:new_users",
+      sourceId: cell(r, "id"),
+      email: cell(r, "email"),
+      created: cell(r, "@dateCreated"),
+      modified: cell(r, "@dateChanged"),
+    });
+
+  // Every address of the bases above: an unlinked payload naming one is no
+  // person of its own. It is never a key of the payload's person.
+  const known = new Set<string>();
+  for (const r of records)
+    for (const v of [r.email, ...r.extraEmails]) if (v !== "") known.add(v);
+
+  const looseIds = new Set(
+    raw.looseUsers.map((r) => cell(r, "ids").trim()).filter((v) => v !== ""),
+  );
+  const payloadEmails = new Map<string, ListedContact[]>();
+  const own: RawRow[] = [];
+  payloadRows["linked-to-all-users"] = raw.exchangeLinked;
+  for (const r of [...raw.exchange].sort((a, b) =>
+    byCodeUnit(cell(a, "id"), cell(b, "id")),
+  )) {
+    const ids = cell(r, "ids").trim();
+    const emails = contactEntries(cell(r, "emails"));
+    const valid = validEmails(emails.map((c) => c.value));
+    if (looseIds.has(ids)) {
+      payloadRows["loose-users-payload"]++;
+      const list = payloadEmails.get(ids) ?? [];
+      payloadEmails.set(ids, list);
+      list.push(...emails);
+    } else if (valid.length === 0) payloadRows["no-email"]++;
+    else if (valid.some((v) => known.has(v))) payloadRows["known-email"]++;
+    else own.push(r);
+  }
+
+  /** The main address of a list; several candidates give none and are counted. */
+  const mainOf = (listed: readonly ListedContact[]) => {
+    const m = mainEmail(listed);
+    if (m.several) tally.unparsedField("main-email");
+    return m.value;
+  };
+
+  // `loose_users` has no e-mail column: an address stands in `fail_mail` or in
+  // the payload of the same `ids`; `fail_mail` mostly holds the phone.
+  rowsRead["intake-2024:loose_users"] = raw.looseUsers.length;
+  for (const r of raw.looseUsers) {
+    const fail = cell(r, "fail_mail").trim();
+    const failIsEmail = fail.includes("@");
+    const payload = payloadEmails.get(cell(r, "ids").trim()) ?? [];
+    const failMail = failIsEmail ? (validEmails([fail])[0] ?? "") : "";
+    // The payload's own main address, else the one of `fail_mail`.
+    const inPayload = emailRule(mainEmail(payload).value).result !== "";
+    const email =
+      failMail !== "" && !inPayload
+        ? failMail
+        : mainOf(payload) || (failIsEmail ? fail : "");
+    const phone = cell(r, "phone");
+    const usable = phoneCell(phone, new Tally(), "phone") !== "";
+    push({
+      entity: "intake-2024:loose_users",
+      sourceId: cell(r, "id"),
+      email,
+      extraEmails: validEmails([failMail, ...payload.map((c) => c.value)]),
+      phone: usable || failIsEmail || fail === "" ? phone : fail,
+      name: {
+        surname: cell(r, "lastName"),
+        given: cell(r, "firstName"),
+        patronymic: cell(r, "secondName"),
+      },
+      created: cell(r, "@dateCreated_2"),
+      modified: cell(r, "@dateChanged_2"),
+    });
+  }
+
+  rowsRead["intake-2024:exchange_datawebhookdata"] =
+    raw.exchange.length + raw.exchangeLinked;
+  for (const r of own) {
+    const emails = contactEntries(cell(r, "emails"));
+    const phones = contactList(cell(r, "phones"));
+    push({
+      entity: "intake-2024:exchange_datawebhookdata",
+      sourceId: cell(r, "id"),
+      email: mainOf(emails),
+      extraEmails: emails.map((c) => c.value),
+      phone: phones[0] ?? "",
+      extraPhones: phones.slice(1),
+      name: {
+        surname: cell(r, "family_name"),
+        given: cell(r, "first_name"),
+        patronymic: cell(r, "second_name"),
+      },
+      gender: cell(r, "sex"),
+      settlement: [cell(r, "city")],
+      created: cell(r, "@dateCreated"),
+      modified: cell(r, "@dateChanged"),
+    });
+  }
+
+  for (const r of raw.response) {
+    if (cell(r, "response").trim() === "") continue;
+    const entries = responseEntries(cell(r, "response"));
+    if (entries === null)
+      throw new PeopleRefusal(
+        "raw_directual.response.response holds no list of entries",
+      );
+    rowsRead["intake-2024:response"] += entries.length;
+    entries.forEach((e, i) =>
+      push({
+        entity: "intake-2024:response",
+        sourceId: `${cell(r, "id")}#${i + 1}`,
+        email: mainOf(e.emails),
+        extraEmails: e.emails.map((c) => c.value),
+        phone: e.phones[0] ?? "",
+        extraPhones: e.phones.slice(1),
+        name: e.name,
+        gender: e.gender,
+        settlement: [e.city],
+        created: cell(r, "@dateCreated"),
+        modified: cell(r, "@dateChanged"),
+        test: e.test,
+      }),
+    );
+  }
+
+  records.sort((a, b) => byCodeUnit(a.id, b.id));
+  const bad = records.find(
+    (r, i) => r.sourceId === "" || r.id === records[i - 1]?.id,
+  );
+  if (bad !== undefined)
+    throw new PeopleRefusal(`an empty or repeated source id in ${bad.entity}`);
+
+  const personOf = personByExactKey(
+    records.map((r) => ({
+      id: r.id,
+      oldIds: r.oldIds,
+      emails: [r.email],
+      birthDate: r.birthDate,
+      source: r.system,
+      modifiedAt: r.modifiedAt,
+    })),
+  );
+  const evidence = nameEvidence(
+    records.map((r) => ({ person: personOf.get(r.id)!, name: r.name })),
+  );
+  return {
+    records: records.map((r) => {
+      if (r.name === null) return r;
+      const name = nameOrder(r.name, evidence).result;
+      if (name === r.name) return r;
+      tally.correction("name-order");
+      return { ...r, name };
+    }),
+    rowsRead,
+    payloadRows,
+    tally,
+    blockedRows,
+    supplierCardsUnresolved: suppliers.unresolved,
+  };
+}

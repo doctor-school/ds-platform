@@ -190,7 +190,11 @@ export const FULL_NAME_SETTLEMENT_SPECIALTY_THRESHOLD = 0.85;
  * only loses its name rules — a missed merge, never a wrong one.
  */
 export const PLACEHOLDER_NAME_MAX_HOLDERS = 100;
-/** A phone held by more rows than this is shared (never auto). */
+/**
+ * A phone held by more people than this is shared (never auto). Rows tied by an
+ * exact key are one person (`phoneHolders`); for a pair with a live account
+ * every row counts.
+ */
 export const SHARED_PHONE_MAX_HOLDERS = 2;
 
 /**
@@ -333,8 +337,12 @@ const twoPeople = (x: Row, y: Row) =>
 function evaluate(
   x: Row,
   y: Row,
-  sharedPhones: ReadonlySet<string>,
+  phonesShared: SharedPhones,
 ): Hit[] | "distinct" {
+  const sharedPhones =
+    x.c.hasIdpSubject || y.c.hasIdpSubject
+      ? phonesShared.byRow
+      : phonesShared.byPerson;
   const hits: Hit[] = [];
   const at = (rule: PeopleRule, score: number, held?: HoldReason) => {
     if (score >= THRESHOLD[rule])
@@ -423,24 +431,112 @@ function best(hits: readonly Hit[]): Hit | undefined {
   )[0];
 }
 
+/** The shared phones, counted two ways. */
+interface SharedPhones {
+  /** Holders are people (`phoneHolders`): read for a pair of source records. */
+  readonly byPerson: ReadonlySet<string>;
+  /** Every row is a holder: read for a pair with a live account, so a hold on one never loosens. */
+  readonly byRow: ReadonlySet<string>;
+}
+
 /**
- * A phone is shared when more than two rows hold it or its holders carry ≥ 2
- * different surnames — two holders whose surname and given name are swapped
+ * The person behind each row, as far as an exact key proves it: the rows tied
+ * by the same old id or the same e-mail — a tie to a live account only on an
+ * e-mail verified on it, two live accounts never — and not `apart` (a rejected
+ * or undone pair). A tied set with two different birth dates anywhere in it
+ * proves nothing: each of its rows stands for itself. A row that
+ * is not in the result is its own holder.
+ */
+function phoneHolders(
+  blocked: readonly (readonly [Row, Row])[],
+  apart: (a: string, b: string) => boolean,
+): Map<Row, Row> {
+  const setOf = new Map<Row, Row[]>();
+  for (const [x, y] of blocked) {
+    const live = x.c.hasIdpSubject ? x : y.c.hasIdpSubject ? y : null;
+    const tied =
+      live === null
+        ? intersects(x.oldIds, y.oldIds) || intersects(x.emails, y.emails)
+        : !(x.c.hasIdpSubject && y.c.hasIdpSubject) &&
+          [...x.emails].some(
+            (e) => y.emails.has(e) && live.verifiedEmails.has(e),
+          );
+    if (!tied || apart(x.c.id, y.c.id)) continue;
+    const sx = setOf.get(x) ?? [x];
+    const sy = setOf.get(y) ?? [y];
+    if (sx === sy) continue;
+    const joined = [...sx, ...sy];
+    for (const r of joined) setOf.set(r, joined);
+  }
+  const holder = new Map<Row, Row>();
+  for (const set of new Set(setOf.values())) {
+    const split = set.some((x, i) =>
+      set.some((y, j) => j > i && (twoPeople(x, y) || apart(x.c.id, y.c.id))),
+    );
+    if (!split) for (const r of set) holder.set(r, set[0]!);
+  }
+  return holder;
+}
+
+/**
+ * Source records → the person behind each, by record id: the same tie as the
+ * holders of a phone (`phoneHolders`), for a rule that counts people before the
+ * matching. A record tied to no other is its own person.
+ */
+export function personByExactKey(
+  records: readonly Pick<
+    PersonCandidate,
+    "id" | "oldIds" | "emails" | "birthDate" | "source" | "modifiedAt"
+  >[],
+): Map<string, string> {
+  const rows = records.map((r) =>
+    toRow(
+      {
+        ...r,
+        // Only the exact keys pair the rows here.
+        phones: [],
+        name: null,
+        settlementId: null,
+        specialtyIds: [],
+        hasIdpSubject: false,
+        verifiedEmails: [],
+        verifiedPhones: [],
+        confirmed: [],
+      },
+      new Set(),
+    ),
+  );
+  const holders = phoneHolders(blockedPairs(rows), () => false);
+  return new Map(rows.map((r) => [r.c.id, (holders.get(r) ?? r).c.id]));
+}
+
+/**
+ * A phone is shared when more than `SHARED_PHONE_MAX_HOLDERS` holders have it,
+ * or when two or more holders do and its rows carry ≥ 2 different surnames —
+ * rows that all carry one full name, surname and given name swapped or not,
  * carry one name.
  */
-function sharedPhoneSet(rows: readonly Row[]): Set<string> {
-  const holders = new Map<string, Row[]>();
+function sharedPhoneSet(
+  rows: readonly Row[],
+  holderOf: (r: Row) => Row,
+): Set<string> {
+  const byPhone = new Map<string, Row[]>();
   for (const r of rows)
-    for (const p of r.phones) holders.set(p, [...(holders.get(p) ?? []), r]);
+    for (const p of r.phones) {
+      const list = byPhone.get(p);
+      if (list === undefined) byPhone.set(p, [r]);
+      else list.push(r);
+    }
   const shared = new Set<string>();
-  for (const [p, hs] of holders) {
-    const surnames = new Set(
-      hs.map((h) => h.name.surname).filter((s) => s !== ""),
-    );
-    const oneSwappedName = hs.length === 2 && swapped(hs[0]!.name, hs[1]!.name);
+  for (const [p, hs] of byPhone) {
+    const holders = new Set(hs.map(holderOf)).size;
+    const named = hs.filter((h) => h.name.surname !== "");
+    const surnames = new Set(named.map((h) => h.name.surname)).size;
+    const identities = new Set(named.map((h) => nameIdentity(h.name)));
+    const oneName = identities.size === 1 && !identities.has("");
     if (
-      hs.length > SHARED_PHONE_MAX_HOLDERS ||
-      (surnames.size >= 2 && !oneSwappedName)
+      holders > SHARED_PHONE_MAX_HOLDERS ||
+      (holders >= 2 && surnames >= 2 && !oneName)
     )
       shared.add(p);
   }
@@ -569,18 +665,29 @@ export function matchPeople(
   const placeholderPhoneRows = candidates.filter((c) =>
     c.phones.some(placeholderPhone),
   ).length;
-  const sharedPhones = sharedPhoneSet(rows);
   const byId = new Map(rows.map((r) => [r.c.id, r.c]));
   const pairKey = (a: string, b: string) =>
     a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
   const rejected = new Set(
     (options.rejectedPairs ?? []).map((p) => pairKey(p.a, p.b)),
   );
+  const undoneKeys = new Set(
+    (options.undoneMerges ?? []).map((u) => pairKey(u.survivorId, u.mergedId)),
+  );
+  const blocked = blockedPairs(rows);
+  const holders = phoneHolders(blocked, (a, b) => {
+    const key = pairKey(a, b);
+    return rejected.has(key) || undoneKeys.has(key);
+  });
+  const phonesShared: SharedPhones = {
+    byPerson: sharedPhoneSet(rows, (r) => holders.get(r) ?? r),
+    byRow: sharedPhoneSet(rows, (r) => r),
+  };
 
   const pairs: PersonPair[] = [];
   let distinct = 0;
-  for (const [x, y] of blockedPairs(rows)) {
-    const hits = evaluate(x, y, sharedPhones);
+  for (const [x, y] of blocked) {
+    const hits = evaluate(x, y, phonesShared);
     if (hits === "distinct") {
       distinct++;
       continue;
@@ -676,6 +783,15 @@ export function matchPeople(
     accepted.push(p);
   }
 
+  /** The accepted pairs per row, in union order — the groups read only their own rows' pairs. */
+  const acceptedOf = new Map<string, PersonPair[]>();
+  for (const p of accepted)
+    for (const id of [p.a, p.b]) {
+      const list = acceptedOf.get(id);
+      if (list === undefined) acceptedOf.set(id, [p]);
+      else list.push(p);
+    }
+
   const groups: PersonGroup[] = [];
   /**
    * One group; each merged row carries its strongest accepted pair inside the
@@ -688,10 +804,10 @@ export function matchPeople(
     const merges = ordered
       .slice(1)
       .map((m) => {
-        const via = accepted
+        const via = acceptedOf
+          .get(m.id)!
           .filter(
             (p) =>
-              touches(p, m.id) &&
               inside.has(p.a) &&
               inside.has(p.b) &&
               (!survivor.hasIdpSubject || touches(p, survivor.id)),
@@ -712,9 +828,7 @@ export function matchPeople(
     const survivor = c.map((id) => byId.get(id)!).sort(survivorOrder)[0]!;
     const live = survivor.id;
     const direct = new Set(
-      accepted
-        .filter((p) => touches(p, live))
-        .map((p) => (p.a === live ? p.b : p.a)),
+      acceptedOf.get(live)!.map((p) => (p.a === live ? p.b : p.a)),
     );
     const held = new Set(c.filter((id) => id !== live && !direct.has(id)));
     if (!survivor.hasIdpSubject || held.size === 0) {

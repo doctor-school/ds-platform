@@ -16,7 +16,7 @@ import {
 import {
   consentSource,
   type OldPlatformConsentSource,
-} from "./consent-source.js";
+} from "../old-platform-migration/people/consent-source.js";
 import type { OldPlatformExports } from "./export-reader.js";
 import {
   OLD_PLATFORM_FIELD_WRITERS,

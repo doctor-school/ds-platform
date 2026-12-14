@@ -16,6 +16,7 @@
     "applications:import-partnership": "tsx src/applications/import-partnership-records.main.ts",
     "old-platform:import": "tsx src/old-platform-import/old-platform-import.main.ts",
     "old-platform:cleanse": "tsx src/old-platform-migration/cleansing/cleansing.main.ts",
+    "old-platform:people": "tsx src/old-platform-migration/people/people.main.ts",
     "presence:export": "tsx scripts/presence-export.ts",
     "seed:events": "tsx scripts/seed-events.ts",
     "recordings:backfill": "tsx scripts/recordings-backfill.ts",

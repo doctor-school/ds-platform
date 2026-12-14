@@ -9,7 +9,9 @@ One post per user-visible production release into the public Telegram channel, f
 | `release-post.mjs`      | The composer: released PRs → composer check → one post → channel + forward → held notice. |
 | `release-post.test.mjs` | Synthetic PR bodies, shots and reviews; Telegram is `FakeTelegram` (`tools/team-chat/`).  |
 | `public-shot.mjs`       | `pnpm public-shot`: the annotated shots a public note names (below).                      |
-| `public-shot.test.mjs`  | Arguments, stand resolution, the overlay model and the run, against a recording browser.  |
+| `public-shot.test.mjs`  | Arguments, stand resolution, the overlay, the in-page scroll and clamp, and the run.      |
+| `stand-access.mjs`      | The way through the stage gate and the agent-admin sign-in for `public-shot`.             |
+| `stand-access.test.mjs` | The gate and credential reads and the sign-in, against a fake box and page.               |
 
 It reuses, never copies:
 
@@ -90,7 +92,18 @@ pnpm public-shot --slug expert-events --site academy --path /experts/<slug> \
   --at pr-<N> [--before main] [--viewport 390] [--theme dark] --pr <N>
 ```
 
-- `--at` / `--before`: a stage slot (`main`, `pr-<N>`; its database is cloned from the golden template) or a local stand origin `http(s)://…`. A production host is refused. A slot needs `STAGE_BASE_DOMAIN`, `E2E_HTTP_USER` and `E2E_HTTP_PASS` (the trio `pnpm e2e:stage` reads, `tools/staging/README.md`); its `/v1/health` must answer, and the SHA it serves is printed.
+- `--at` / `--before`: a stage slot (`main`, `pr-<N>`; its database is cloned from the golden template) or a local stand origin `http(s)://…`. A production host is refused. A slot's `/v1/health` must answer, and the SHA it serves is printed.
+- **The gate.** With nothing exported, the tool reads `STAGE_BASE_DOMAIN` and `STAGE_GATE_TOKEN` (those two lines only) from the stage box over ssh and passes the gate with the `ds_stage_gate` cookie, set for the stage base domain only. A complete exported trio `STAGE_BASE_DOMAIN`, `E2E_HTTP_USER`, `E2E_HTTP_PASS` (`tools/staging/README.md`) wins, and the box is then not read for the gate. The pair is sent only to the shot's own stage origin. Without ssh and without the trio the run is refused.
+- **The admin.** `--site admin` takes a slot only and signs in as the agent admin (`tools/staging/README.md` → «Agent admin sign-in recipe»); its credentials come from the box over ssh, also when the trio is exported. A code already used in the same 30 seconds is refused by the admin, so the tool waits for the next one. The admin has no dark theme.
+- **The target** is the block or section that changed, not its heading: the caption pill sits on the frame's top edge and covers what lies right above the target and its first line.
+- Dates and times render in `ru-RU`, Moscow time, whatever the machine's own settings.
 - The page scrolls only when the first target lies below the fold; the before shot takes the after shot's scroll position.
 - It writes `public-<slug>-after.png`, and with `--before` also `public-<slug>-before.png`, into `.github/ui-evidence/<N>/` (`--pr`) or `--out <dir>`. Nothing is written unless every shot rendered: a target that matches no visible element, a theme the page did not take, missing tokens or a caption wider than the viewport fail the run.
+- **A screenshot for a team-chat reply** (design §4.6) goes to a folder outside the repository, and `pnpm team-chat:reply --photo` takes the file. Look at the image before sending it: golden data only.
+
+  ```sh
+  pnpm public-shot --slug events --site doctor --path /events --target "[data-testid=events-compact-month]" --caption "Календарь эфиров" --at main --out <scratchpad>/shots
+  pnpm public-shot --slug admin-events --site admin --path /events --target "[data-testid=events-filters]" --caption "Поиск и фильтры" --at main --out <scratchpad>/shots
+  ```
+
 - Git Bash rewrites a bare `/` argument into a Windows path: run it with `MSYS_NO_PATHCONV=1` there.

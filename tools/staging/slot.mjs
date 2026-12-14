@@ -2539,6 +2539,23 @@ export async function readBoxEnvFile(path, { optional = false } = {}) {
   }
 }
 
+/**
+ * The shell text printing ONLY the named keys' lines of a root-only env file. A file
+ * without any of them prints nothing (grep's exit 1); an unreadable file fails.
+ */
+export function boxEnvKeysScript(path, keys) {
+  for (const key of keys) {
+    if (!ENV_KEY_RE.test(key)) throw new SlotError(`not an env key: ${JSON.stringify(key)}`);
+  }
+  const line = `^[[:space:]]*(export[[:space:]]+)?(${keys.join("|")})[[:space:]]*=`;
+  return `${quoteCommand(["sudo", "grep", "-E", "--", line, path])} || test $? -eq 1`;
+}
+
+/** {@link readBoxEnvFile} narrowed to the named keys: the rest of the file never leaves the box. */
+export async function readBoxEnvKeys(path, keys) {
+  return parseEnvFile(await sshCapture(STAGE_1, boxEnvKeysScript(path, keys)));
+}
+
 /** The bootstrap PAT, from the root-only file the stage provisioning writes. */
 async function readIdpPat() {
   let pat;

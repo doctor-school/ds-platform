@@ -63,6 +63,7 @@ import {
   healthVerdict,
   migrateCommandPlan,
   parseArgs,
+  boxEnvKeysScript,
   parseEnvFile,
   parseLiveSlots,
   liveSlotsScript,
@@ -583,6 +584,15 @@ test("an append never truncates, and the delimiter can never be forged", () => {
   // A body that does not end in a newline would silently gain one from the heredoc,
   // so the bytes on the box would differ from the bytes that were rendered.
   assert.throws(() => remoteWriteScript("/tmp/x", "no trailing newline", 0o640), SlotError);
+});
+
+test("a narrowed box env read prints the named keys only and never lets a name into the shell", () => {
+  assert.equal(
+    boxEnvKeysScript("/etc/ds-platform/stage.env", ["STAGE_BASE_DOMAIN", "STAGE_GATE_TOKEN"]),
+    "sudo grep -E -- '^[[:space:]]*(export[[:space:]]+)?(STAGE_BASE_DOMAIN|STAGE_GATE_TOKEN)[[:space:]]*=' " +
+      "/etc/ds-platform/stage.env || test $? -eq 1",
+  );
+  assert.throws(() => boxEnvKeysScript("/etc/ds-platform/stage.env", ["A|.*"]), SlotError);
 });
 
 test("the box env file is parsed, not sourced", () => {

@@ -77,6 +77,8 @@ describe("deploy-prod.yml", () => {
       OWNER_QUOTE: "${{ inputs.owner_quote }}",
       REASON: "${{ inputs.reason }}",
       REHEARSE_ROLLBACK: "${{ inputs.rehearse_rollback }}",
+      AUTO_DEPLOY: "${{ vars.AUTO_DEPLOY }}",
+      POLICY_QUOTE,
     });
     const release = step.run.indexOf("release | redeploy)");
     const rollback = step.run.indexOf("rollback)");
@@ -1131,6 +1133,71 @@ describe("deploy-prod.yml postgres artifact delivery", () => {
       assert.match(r.stdout, /postgres-artifact\/images\.tar/);
     });
   }
+});
+
+describe("4740: the trigger's release is refused unless AUTO_DEPLOY is on", () => {
+  const step = wf.jobs.preflight.steps[0];
+  const firstStep = (env) =>
+    spawnSync("bash", ["-e", "-c", step.run], {
+      timeout: 30_000,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        MODE: "release",
+        REASON: "why",
+        REHEARSE_ROLLBACK: "false",
+        // The quote the step compares with, as the workflow gives it.
+        POLICY_QUOTE: step.env.POLICY_QUOTE,
+        ...env,
+      },
+    });
+
+  it("refuses the policy quote for off, unset and any other value, naming the switch; `on` passes", () => {
+    // An unset repository variable reaches the step as an empty string.
+    for (const AUTO_DEPLOY of ["off", "", "true"]) {
+      const r = firstStep({ OWNER_QUOTE: POLICY_QUOTE, AUTO_DEPLOY });
+      assert.equal(r.status, 1, `AUTO_DEPLOY=${AUTO_DEPLOY}`);
+      assert.match(r.stdout, /^::error::.*AUTO_DEPLOY.*nothing was touched/m);
+    }
+    const on = firstStep({ OWNER_QUOTE: POLICY_QUOTE, AUTO_DEPLOY: "on" });
+    assert.equal(on.status, 0, on.stdout + on.stderr);
+  });
+
+  it("an operator's release, a redeploy and a rollback pass while the switch is off", () => {
+    for (const env of [
+      { MODE: "release", OWNER_QUOTE: "го в прод" },
+      { MODE: "redeploy", OWNER_QUOTE: "го в прод" },
+      // The automatic rollback dispatches a reason and no quote.
+      { MODE: "rollback", OWNER_QUOTE: "" },
+    ]) {
+      const r = firstStep({ ...env, AUTO_DEPLOY: "off" });
+      assert.equal(r.status, 0, `${env.MODE}: ${r.stdout}${r.stderr}`);
+    }
+  });
+
+  it("the refusal skips every later job, the automatic rollback included", () => {
+    // `auto-rollback` is the one job that outlives a failed pre-flight (always()).
+    for (const [name, job] of Object.entries(wf.jobs)) {
+      if (/always\(\)|failure\(\)|cancelled\(\)/.test(job.if ?? ""))
+        assert.equal(name, "auto-rollback");
+    }
+    // Its condition, evaluated with the facts of a refused pre-flight: the deploy and
+    // bake jobs skipped, their outputs empty.
+    const runs = new Function(
+      "always",
+      "inputs",
+      "needs",
+      `return ${wf.jobs["auto-rollback"].if}`,
+    );
+    const skipped = { result: "skipped", outputs: {} };
+    const evaluate = (deploy) =>
+      runs(() => true, { mode: "release" }, { deploy, bake: skipped });
+    assert.equal(evaluate(skipped), false);
+    assert.equal(
+      evaluate({ result: "failure", outputs: { terminal: "failed" } }),
+      true,
+    );
+  });
 });
 
 describe("4650: the automatic rollback after a release", () => {

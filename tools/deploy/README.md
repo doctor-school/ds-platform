@@ -628,6 +628,11 @@ runs it walks:
 - otherwise → `gh workflow run deploy-prod.yml --ref main -f mode=release -f
 sha=<candidate> -f owner_quote="$POLICY_QUOTE"` (POLICY_QUOTE cites spec §10.12).
 
+The dispatched run checks the switch again (#4740): a run keeps the `vars` of its
+creation, so a stage run older than «стоп релизы» still reads `on`. The first step of
+the `deploy-prod.yml` pre-flight refuses a `POLICY_QUOTE` release unless `AUTO_DEPLOY`
+is `on` — nothing touched, no hold, no rollback.
+
 A hold posts one notice («автодеплой: …», `auto-deploy.mjs notice`) and exits green;
 nothing retries. Unreadable GitHub facts, an unreadable `stage-suite` on a newer
 `main` SHA included, hold. The switch-on gate (live rehearsal on

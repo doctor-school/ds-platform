@@ -7,7 +7,8 @@ name: Deploy prod
 #   gh workflow run deploy-prod.yml --ref main -f sha=<sha> -f owner_quote="<the owner's words>"
 #
 #   preflight — refuses an empty or whitespace-only owner_quote before anything
-#               else, then `tools/deploy/release-runner.mjs preflight`: the SHA is in
+#               else, and the trigger's release (its owner_quote is POLICY_QUOTE) unless
+#               the repository variable AUTO_DEPLOY is `on` (#4740), then `tools/deploy/release-runner.mjs preflight`: the SHA is in
 #               `main`, `stage-suite` is success, CI is green, the release gate, the
 #               live-broadcast gate and the migration guard pass (`migrations`, #4649:
 #               a held migration ships only on its register entry decided at merge, #4704; the
@@ -171,12 +172,17 @@ jobs:
       postgres-artifact-id: ${{ steps.postgres-artifact.outputs.artifact-id }}
       postgres-artifact-digest: ${{ steps.postgres-artifact.outputs.digest }}
     steps:
-      - name: Refuse an empty owner quote or rollback reason
+      - name: Refuse an empty owner quote or rollback reason, and the trigger's release while AUTO_DEPLOY is off
         env:
           MODE: ${{ inputs.mode }}
           OWNER_QUOTE: ${{ inputs.owner_quote }}
           REASON: ${{ inputs.reason }}
           REHEARSE_ROLLBACK: ${{ inputs.rehearse_rollback }}
+          # #4740: a run keeps the `vars` of its creation. The stage run behind the
+          # trigger may be older than «стоп релизы»; this run is created at dispatch.
+          AUTO_DEPLOY: ${{ vars.AUTO_DEPLOY }}
+          # POLICY_QUOTE of tools/deploy/auto-deploy.mjs (pinned by the workflow test).
+          POLICY_QUOTE: "continuous deployment — release-cycle spec §10.12 (AUTO_DEPLOY=on)"
         run: |
           if [ "$REHEARSE_ROLLBACK" = true ] && [ "$MODE" != release ]; then
             echo "::error::rehearse_rollback runs with mode=release only — the rehearsal is a release whose bake is forced red"
@@ -186,6 +192,10 @@ jobs:
             release | redeploy)
               if [ -z "${OWNER_QUOTE//[[:space:]]/}" ]; then
                 echo "::error::owner_quote is empty — a production release or redeploy needs the owner's word in chat, or for an incident redeploy of the live SHA the standing authorization (spec §10)"
+                exit 1
+              fi
+              if [ "$MODE" = release ] && [ "$OWNER_QUOTE" = "$POLICY_QUOTE" ] && [ "$AUTO_DEPLOY" != on ]; then
+                echo "::error::the repository variable AUTO_DEPLOY is not on (now: '$AUTO_DEPLOY') — the continuous-deployment trigger's release is refused; nothing was touched"
                 exit 1
               fi
               echo "owner quote: present (${#OWNER_QUOTE} chars)" ;;

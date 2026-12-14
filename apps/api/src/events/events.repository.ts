@@ -16,6 +16,7 @@ import {
   eventRecordings,
   eventRoleGrants,
   events,
+  experts,
   registrations,
   streamConfig,
 } from "@ds/db";
@@ -66,6 +67,7 @@ import {
 } from "../taxonomy/public-event-cursor.js";
 import {
   claimDirections,
+  claimEventKinds,
   claimEvents,
   claimProjects,
 } from "../taxonomy/link-parent-claim.js";
@@ -280,9 +282,10 @@ export interface LiveEventRow {
 }
 
 /**
- * 012 EARS-26 — read the referenced kind `FOR SHARE` inside the write
- * transaction: a concurrent retire / narrowing of the kind waits for this write
- * (or this write waits for it), so the classification check cannot be raced.
+ * 012 EARS-26 — read the kind an edit leaves unchanged `FOR SHARE` inside the
+ * write transaction: a concurrent retire / narrowing of the kind waits for this
+ * write (or this write waits for it), so the classification check cannot be
+ * raced. A write that gives an event its kind takes {@link claimKind} instead.
  */
 async function lockKind(tx: Tx, kindId: string): Promise<EventKind | null> {
   const [kind] = await tx
@@ -291,6 +294,26 @@ async function lockKind(tx: Tx, kindId: string): Promise<EventKind | null> {
     .where(eq(eventKinds.id, kindId))
     .for("share");
   return kind ?? null;
+}
+
+/**
+ * 012 EARS-13 (#4734) — the kind an event is being given, claimed: a retire of
+ * the kind being confirmed meanwhile is refused as stale instead of missing the
+ * event (`link-parent-claim.ts`). An edit also claims the kind the event leaves,
+ * whose incident set loses it. Claims of one kind queue until commit, so a write
+ * that keeps the kind stays on {@link lockKind}.
+ */
+async function claimKind(
+  tx: Tx,
+  kindId: string,
+  leavingKindId?: string,
+): Promise<EventKind | null> {
+  const claimed = await claimEventKinds(
+    tx,
+    leavingKindId === undefined ? [kindId] : [kindId, leavingKindId],
+  );
+  // A uuid the caller typed in upper case names the same row.
+  return claimed.find((kind) => kind.id === kindId.toLowerCase()) ?? null;
 }
 
 /** The kind fields an admin event read projects (`kind`). */
@@ -391,7 +414,7 @@ export class EventsRepository {
     return withRequestAuditContext(this.db, async (tx) => {
       // 012 EARS-26 — classification checked against the LOCKED kind row.
       assertEventClassification(
-        await lockKind(tx, event.kindId),
+        await claimKind(tx, event.kindId),
         event.participationFormat ?? "online",
       );
       const [row] = await tx.insert(events).values(event).returning();
@@ -435,14 +458,11 @@ export class EventsRepository {
     replacement?: { expectedSourceVersion: number },
   ): Promise<EventAggregate> {
     return withRequestAuditContext(this.db, async (tx) => {
-      assertEventClassification(
-        await lockKind(tx, event.kindId),
-        event.participationFormat ?? "online",
-      );
-      const [row] = await tx.insert(events).values(event).returning();
-      if (!row) throw new Error("event copy insert returned no row");
-
-      const experts = await tx
+      // Lock order (`link-parent-claim.ts`): the experts of the copied links,
+      // then the source a replacement updates below, then the kind. The link
+      // inserts lock the experts anyway, through their foreign key, but only
+      // once this transaction already holds the kind.
+      const speakers = await tx
         .select()
         .from(eventExperts)
         .where(
@@ -452,9 +472,29 @@ export class EventsRepository {
           ),
         )
         .orderBy(asc(eventExperts.position));
-      if (experts.length > 0) {
+      if (speakers.length > 0) {
+        await tx
+          .select({ id: experts.id })
+          .from(experts)
+          .where(
+            inArray(
+              experts.id,
+              speakers.map((link) => link.expertId),
+            ),
+          )
+          .orderBy(asc(experts.id))
+          .for("key share");
+      }
+      if (replacement) await claimEvents(tx, [sourceId]);
+      assertEventClassification(
+        await claimKind(tx, event.kindId),
+        event.participationFormat ?? "online",
+      );
+      const [row] = await tx.insert(events).values(event).returning();
+      if (!row) throw new Error("event copy insert returned no row");
+      if (speakers.length > 0) {
         await tx.insert(eventExperts).values(
-          experts.map((link) => ({
+          speakers.map((link) => ({
             eventId: row.id,
             expertId: link.expertId,
             programRole: link.programRole,
@@ -466,10 +506,7 @@ export class EventsRepository {
       // 012 EARS-13 — the copied links are link writes too: their projects and
       // directions are claimed before the inserts, so a retire being confirmed
       // meanwhile is refused as stale. A retired parent does not refuse the copy
-      // (EARS-22 carries every active link). The source, which a replacement
-      // updates below, is taken before them: events go before projects and
-      // directions in every link write.
-      if (replacement) await claimEvents(tx, [sourceId]);
+      // (EARS-22 carries every active link).
       const projects = await tx
         .select({ projectId: eventProjects.projectId })
         .from(eventProjects)
@@ -587,7 +624,7 @@ export class EventsRepository {
     // same acting admin.
     return withRequestAuditContext(this.db, async (tx) => {
       assertEventClassification(
-        await lockKind(tx, event.kindId),
+        await claimKind(tx, event.kindId),
         event.participationFormat ?? "online",
       );
       const [row] = await tx.insert(events).values(event).returning();
@@ -665,8 +702,11 @@ export class EventsRepository {
         .where(and(eq(events.id, id), ACTIVE_EVENT))
         .for("update");
       if (!current) return null;
+      const kindId = patch.kindId?.toLowerCase() ?? current.kindId;
       assertEventClassification(
-        await lockKind(tx, patch.kindId ?? current.kindId),
+        kindId === current.kindId
+          ? await lockKind(tx, kindId)
+          : await claimKind(tx, kindId, current.kindId),
         patch.participationFormat ?? current.format,
       );
       const [row] = await tx

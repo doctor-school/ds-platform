@@ -180,10 +180,9 @@ export class EventKindsRepository {
    * 012 EARS-25 — the retained events of this kind whose format is one of
    * `formats`. A narrowing that would leave any of them outside the kind's
    * allowed set is refused, so this read runs under the kind's `FOR UPDATE`
-   * lock: an event write holds the kind `FOR SHARE`, so no event can take a
+   * lock: an event write locks or claims the kind first, so no event can take a
    * removed format between this read and the narrowing's commit.
-   */
-  /**
+   *
    * The events of `kindId` carrying any of `formats`: their total count and the
    * first `limit` of them by title. Capped in SQL, so a kind with hundreds of
    * events never loads (or returns) them all.

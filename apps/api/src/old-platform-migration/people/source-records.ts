@@ -423,11 +423,12 @@ export function buildSourceRecords(
       modified: cell(r, "@dateChanged"),
     });
 
-  // Every address of the bases above: an unlinked payload naming one is no
-  // person of its own. It is never a key of the payload's person.
+  // Every PRIMARY address of the bases above: an unlinked payload naming one is
+  // no person of its own. It is never a key of the payload's person. An
+  // additional address is a contact and proves no person (ADR-0016 design
+  // §2.20), so a payload naming one stays a person.
   const known = new Set<string>();
-  for (const r of records)
-    for (const v of [r.email, ...r.extraEmails]) if (v !== "") known.add(v);
+  for (const r of records) if (r.email !== "") known.add(r.email);
 
   const looseIds = new Set(
     raw.looseUsers.map((r) => cell(r, "ids").trim()).filter((v) => v !== ""),
@@ -547,8 +548,10 @@ export function buildSourceRecords(
   if (bad !== undefined)
     throw new PeopleRefusal(`an empty or repeated source id in ${bad.entity}`);
 
+  // A row the source marks deleted takes part in nothing: it is no evidence.
+  const standing = records.filter((r) => !r.deleted);
   const personOf = personByExactKey(
-    records.map((r) => ({
+    standing.map((r) => ({
       id: r.id,
       oldIds: r.oldIds,
       emails: [r.email],
@@ -558,7 +561,7 @@ export function buildSourceRecords(
     })),
   );
   const evidence = nameEvidence(
-    records.map((r) => ({ person: personOf.get(r.id)!, name: r.name })),
+    standing.map((r) => ({ person: personOf.get(r.id)!, name: r.name })),
   );
   return {
     records: records.map((r) => {

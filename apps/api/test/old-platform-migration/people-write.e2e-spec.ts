@@ -1,0 +1,1144 @@
+import { randomUUID } from "node:crypto";
+
+import { VersioningType } from "@nestjs/common";
+import {
+  FastifyAdapter,
+  type NestFastifyApplication,
+} from "@nestjs/platform-fastify";
+import { Test } from "@nestjs/testing";
+import type pg from "pg";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import { AppModule } from "../../src/app.module.js";
+import { FAKE_VALID_CODE, FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
+import {
+  IDP_CLIENT,
+  IdpInvalidArgumentError,
+  IdpUnavailableError,
+} from "../../src/auth/idp/idp.types.js";
+import { PasswordlessAccounts } from "../../src/auth/passwordless-accounts.js";
+import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
+import { runPeopleCli } from "../../src/old-platform-migration/people/people.cli.js";
+import { OldPlatformPeopleModule } from "../../src/old-platform-migration/people/people.module.js";
+import {
+  MISSING_IDP_SETTINGS,
+  OldPlatformPeople,
+  PEOPLE_LOCK,
+} from "../../src/old-platform-migration/people/people.service.js";
+import type { PeopleReport } from "../../src/old-platform-migration/people/people-report.js";
+import {
+  REPEATED_FAILURES_TO_STOP,
+  UNAVAILABLE_FAILURES_TO_STOP,
+} from "../../src/old-platform-migration/people/people-writer.js";
+import {
+  RATE_LIMIT_THRESHOLDS,
+  RELAXED_RATE_LIMIT,
+} from "../setup/rate-limit.js";
+import { hostLogin, Jar, withSignInHost } from "../setup/storefront-harness.js";
+import {
+  dropRawLayer,
+  loadRawLayer,
+  type RawLayer,
+} from "./people-fixtures.js";
+
+/**
+ * #4490 — the people import writing to a real Postgres with the fake IdP.
+ * Synthetic raw tables under a per-process prefix; every account of a test
+ * holds its `tag` in the e-mail. Every value is made up.
+ */
+const PREFIX = `pwrite_${process.pid}_`;
+
+describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
+  "#4490 old-platform people import — writes (e2e)",
+  () => {
+    let app: NestFastifyApplication;
+    let pool: pg.Pool;
+    let people: OldPlatformPeople;
+    /** The import's own instance, not the API's. */
+    let accounts: PasswordlessAccounts;
+    const idp = new FakeIdpClient();
+    const ids = {
+      region: randomUUID(),
+      settlement: randomUUID(),
+      specialties: [randomUUID(), randomUUID()] as const,
+    };
+    const CITY = `Тестоград ${ids.settlement}`;
+    const TITLES = ids.specialties.map((id) => `Специальность ${id}`);
+    let tag = "";
+    const mail = (who: string) => `${who}.${tag}@x.example`;
+    const phone = (n: number) =>
+      `+7916${String(parseInt(tag.slice(0, 5), 16) + n).padStart(7, "0")}`;
+
+    const bubble = (id: string, over: Record<string, string> = {}) => ({
+      "unique id": `${tag}-${id}`,
+      "Creation Date": "Mar 28, 2023 3:47 pm",
+      "Modified Date": "Mar 28, 2024 3:47 pm",
+      email: mail(id),
+      ...over,
+    });
+    const full = () =>
+      bubble("full", {
+        phone: phone(1),
+        add_emails: mail("extra"),
+        lastName: "Пробникова",
+        firstName: "Анна",
+        middleName: "Тестовна",
+        birthday: "Jan 5, 1970 9:00 am",
+        gender: "Женщина",
+        city: CITY,
+        telegram_link: "https://t.me/probnikova",
+        specialties: TITLES.join(", "),
+      });
+    const load = (raw: RawLayer) => loadRawLayer(pool, PREFIX, raw);
+    const run = (over: Partial<Parameters<typeof people.run>[0]> = {}) =>
+      people.run({ rawPrefix: PREFIX, dryRun: false, ...over });
+
+    const addUser = async (
+      who: string,
+      over: Record<string, unknown> = {},
+    ): Promise<string> => {
+      const row = {
+        id: randomUUID(),
+        zitadel_sub: `sub-${randomUUID()}`,
+        email: mail(who),
+        ...over,
+      };
+      const columns = Object.keys(row);
+      await pool.query(
+        `INSERT INTO users (${columns.join(", ")})
+         VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")})`,
+        Object.values(row),
+      );
+      return row.id;
+    };
+    const userOf = async (who: string) =>
+      (
+        await pool.query<Record<string, unknown> & { id: string }>(
+          `SELECT *, birth_date::text AS birth_date FROM users WHERE email = $1`,
+          [mail(who)],
+        )
+      ).rows[0]!;
+    const subOf = async (who: string) =>
+      (await idp.findUserByEmail(mail(who)))!;
+    const ledger = async (sub: string) =>
+      (
+        await pool.query(
+          `SELECT 1 FROM audit_ledger
+            WHERE subject_id = $1 AND event_type = 'auth.register'`,
+          [sub],
+        )
+      ).rows;
+
+    /** Every row the import may touch, of this test's accounts, and the ledger size. */
+    const contents = async () => {
+      const mine = `SELECT id FROM users WHERE email::text LIKE '%${tag}%'`;
+      const out: Record<string, unknown> = {};
+      for (const [table, column] of [
+        ["users", "id"],
+        ["user_contacts", "user_id"],
+        ["doctor_specialties", "doctor_id"],
+        ["old_platform_people", "user_id"],
+        ["migration_crosswalk", "target_id"],
+        ["consent_records", "user_id"],
+        ["merge_candidates", "left_id"],
+      ] as const)
+        out[table] = (
+          await pool.query(
+            `SELECT to_jsonb(t) AS row FROM ${table} t
+              WHERE ${column} IN (${mine}) ORDER BY to_jsonb(t)::text`,
+          )
+        ).rows;
+      out["audit_ledger"] = (
+        await pool.query(`SELECT count(*)::int AS n FROM audit_ledger`)
+      ).rows;
+      return out;
+    };
+    const noWrites = (r: PeopleReport) => {
+      expect(Object.values(r.run.writes).every((n) => n === 0)).toBe(true);
+      expect(r.run).toMatchObject({
+        persons: { created: 0, updated: 0, failed: 0, remaining: 0 },
+        finished: 0,
+        pairs: { queued: 0 },
+        failures: {},
+        stopped: null,
+      });
+    };
+
+    beforeAll(async () => {
+      const moduleRef = await withSignInHost(
+        Test.createTestingModule({
+          imports: [AppModule, OldPlatformPeopleModule],
+        })
+          .overrideProvider(IDP_CLIENT)
+          .useValue(idp)
+          .overrideProvider(MISSING_IDP_SETTINGS)
+          .useValue([])
+          .overrideProvider(RATE_LIMIT_THRESHOLDS)
+          .useValue(RELAXED_RATE_LIMIT),
+      ).compile();
+      app = moduleRef.createNestApplication<NestFastifyApplication>(
+        new FastifyAdapter(),
+      );
+      app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
+      await app.init();
+      await app.getHttpAdapter().getInstance().ready();
+      pool = app.get<pg.Pool>(DRIZZLE_POOL);
+      people = app.get(OldPlatformPeople);
+      accounts = app
+        .select(OldPlatformPeopleModule)
+        .get(PasswordlessAccounts, { strict: true });
+      await pool.query(
+        `INSERT INTO regions (id, fias_id, title) VALUES ($1, $1, 'Тест')`,
+        [ids.region],
+      );
+      await pool.query(
+        `INSERT INTO settlements (id, fias_id, title, kind, region_id)
+         VALUES ($1, $1, $2, 'г', $3)`,
+        [ids.settlement, CITY, ids.region],
+      );
+      for (const [i, id] of ids.specialties.entries())
+        await pool.query(
+          `INSERT INTO specialties_minzdrav (id, code, name) VALUES ($1, $2, $3)`,
+          [id, `t4490-${id}`, TITLES[i]],
+        );
+      for (const [domain, value, target] of [
+        ["settlement", CITY, ids.settlement],
+        ["specialty", TITLES[0], ids.specialties[0]],
+        ["specialty", TITLES[1], ids.specialties[1]],
+      ])
+        await pool.query(
+          `INSERT INTO value_crosswalk
+             (domain, source_value, normalised_key, target_id, method, confidence, review_status)
+           VALUES ($1, $2, $2, $3, 'exact', 1, 'auto-applied')`,
+          [domain, value, target],
+        );
+    });
+
+    beforeEach(() => {
+      tag = randomUUID().slice(0, 8);
+    });
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      const { rows } = await pool.query<{ id: string; sub: string }>(
+        `SELECT id, zitadel_sub AS sub FROM users WHERE email::text LIKE $1`,
+        [`%${tag}%`],
+      );
+      const mine = rows.map((r) => r.id);
+      await pool.query(
+        `DELETE FROM merge_candidates
+          WHERE left_id = ANY($1::uuid[]) OR right_id = ANY($1::uuid[])`,
+        [mine],
+      );
+      await pool.query(
+        `DELETE FROM sign_in_host_records WHERE subject = ANY($1)`,
+        [rows.map((r) => r.sub)],
+      );
+      for (const [table, column] of [
+        ["migration_crosswalk", "target_id"],
+        ["old_platform_people", "user_id"],
+        ["doctor_specialties", "doctor_id"],
+        ["user_contacts", "user_id"],
+        ["consent_records", "user_id"],
+        ["users", "id"],
+      ])
+        await pool.query(
+          `DELETE FROM ${table} WHERE ${column} = ANY($1::uuid[])`,
+          [mine],
+        );
+    });
+
+    afterAll(async () => {
+      await dropRawLayer(pool, PREFIX);
+      await pool.query(
+        `DELETE FROM value_crosswalk WHERE target_id = ANY($1::uuid[])`,
+        [[ids.settlement, ...ids.specialties]],
+      );
+      await pool.query(`DELETE FROM settlements WHERE id = $1`, [
+        ids.settlement,
+      ]);
+      await pool.query(`DELETE FROM regions WHERE id = $1`, [ids.region]);
+      await pool.query(
+        `DELETE FROM specialties_minzdrav WHERE id = ANY($1::uuid[])`,
+        [ids.specialties],
+      );
+      await app.close();
+    });
+
+    it("#4490: a new person gets an account with every table filled, no users.phone and no consent row; the dry run told the same counts; the second run writes nothing", async () => {
+      await load({
+        bubbleUsers: [full()],
+        webUsers: [
+          {
+            id: `${tag}-w`,
+            bubble_id: `${tag}-full`,
+            email: mail("second"),
+            "@dateCreated_2": "Tue Mar 28 11:30:21 UTC 2023",
+            "@dateChanged_2": "Tue Mar 28 11:30:21 UTC 2023",
+          },
+        ],
+      });
+      const dry = await run({ dryRun: true });
+      expect(await userOf("full")).toBeUndefined();
+      const report = await run();
+      expect({ ...report, dryRun: true }).toEqual(dry);
+      expect(report.run).toMatchObject({
+        persons: { created: 1, updated: 0, unchanged: 0, failed: 0 },
+        failures: {},
+        stopped: null,
+      });
+
+      const u = await userOf("full");
+      expect(u).toMatchObject({
+        display_name: "Пробникова Анна",
+        surname: "Пробникова",
+        first_name: "Анна",
+        patronymic: "Тестовна",
+        birth_date: "1970-01-05",
+        gender: "female",
+        settlement_id: ids.settlement,
+        settlement_source_text: CITY,
+        social_links: { telegram: "https://t.me/probnikova" },
+        phone: null,
+        email_verified: false,
+        phone_verified: false,
+        role: "doctor_guest",
+      });
+      const rows = async (query: string) =>
+        (await pool.query(query, [u.id])).rows;
+      expect(
+        await rows(
+          `SELECT kind, value, is_primary, source FROM user_contacts
+            WHERE user_id = $1 ORDER BY kind, value`,
+        ),
+      ).toEqual([
+        ...[mail("extra"), mail("second")].map((value) => ({
+          kind: "email",
+          value,
+          is_primary: false,
+          source: "migration",
+        })),
+        {
+          kind: "phone",
+          value: phone(1),
+          is_primary: true,
+          source: "migration",
+        },
+      ]);
+      expect(
+        await rows(
+          `SELECT specialty_id, role FROM doctor_specialties
+            WHERE doctor_id = $1 ORDER BY role`,
+        ),
+      ).toEqual([
+        { specialty_id: ids.specialties[0], role: "primary" },
+        { specialty_id: ids.specialties[1], role: "additional" },
+      ]);
+      const [moved] = await rows(
+        `SELECT consent_source, old_registered_at FROM old_platform_people WHERE user_id = $1`,
+      );
+      expect(moved).toEqual({
+        consent_source: "form-checkbox",
+        old_registered_at: new Date("2023-03-28T11:30:21.000Z"),
+      });
+      expect(
+        await rows(
+          `SELECT source_system, source_entity, source_id FROM migration_crosswalk
+            WHERE target_table = 'users' AND target_id = $1 ORDER BY 1`,
+        ),
+      ).toEqual([
+        {
+          source_system: "bubble",
+          source_entity: "users",
+          source_id: `${tag}-full`,
+        },
+        {
+          source_system: "directual",
+          source_entity: "webuser",
+          source_id: `${tag}-w`,
+        },
+      ]);
+      expect(
+        await rows(`SELECT 1 FROM consent_records WHERE user_id = $1`),
+      ).toEqual([]);
+      const sub = await subOf("full");
+      expect(idp.grantedRoles(sub)).toEqual(["doctor_guest"]);
+      expect(await ledger(sub)).toHaveLength(1);
+
+      const before = await contents();
+      const createUser = vi.spyOn(idp, "createUser");
+      const grant = vi.spyOn(idp, "grantProjectRole");
+      noWrites(await run());
+      expect(await contents()).toEqual(before);
+      expect(createUser).not.toHaveBeenCalled();
+      expect(grant).not.toHaveBeenCalled();
+    });
+
+    it("#4490: a later source date updates the crosswalk row's dates; a record traced to another account is not re-pointed and the two accounts are queued once", async () => {
+      await load({ bubbleUsers: [full()] });
+      await run();
+      const other = await addUser("other", { email_verified: true });
+      const { id } = await userOf("full");
+      await pool.query(
+        `INSERT INTO migration_crosswalk
+           (source_system, source_entity, source_id, target_table, target_id, first_run_at, last_run_at)
+         VALUES ('directual', 'webuser', $1, 'users', $2, now(), now())`,
+        [`${tag}-w`, other],
+      );
+      await load({
+        bubbleUsers: [{ ...full(), "Modified Date": "Apr 1, 2024 3:47 pm" }],
+        webUsers: [
+          { id: `${tag}-w`, bubble_id: `${tag}-full`, email: mail("full") },
+        ],
+      });
+      const report = await run();
+      expect(report.run).toMatchObject({
+        persons: { updated: 1 },
+        writes: { crosswalkUpdated: 1, crosswalkAdded: 0 },
+        recordsTracedElsewhere: 1,
+        pairs: { queued: 1 },
+      });
+      const traced = await pool.query(
+        `SELECT target_id, source_modified_at, first_run_at < last_run_at AS again
+           FROM migration_crosswalk WHERE source_id LIKE $1 ORDER BY source_system`,
+        [`${tag}%`],
+      );
+      expect(traced.rows).toEqual([
+        {
+          target_id: id,
+          source_modified_at: new Date("2024-04-01T15:47:00.000Z"),
+          again: true,
+        },
+        { target_id: other, source_modified_at: null, again: false },
+      ]);
+      const queued = await pool.query(
+        `SELECT left_id, right_id, status FROM merge_candidates
+          WHERE left_id = ANY($1::uuid[])`,
+        [[id, other]],
+      );
+      const [left_id, right_id] = [id, other].sort();
+      expect(queued.rows).toEqual([{ left_id, right_id, status: "queued" }]);
+      noWrites(await run());
+    });
+
+    it("#4490: 043 EARS-7 — a later run never changes a recorded consent source; the old registration date is filled only while empty", async () => {
+      await load({ bubbleUsers: [full()] });
+      await run();
+      const { id } = await userOf("full");
+      const moved = async () =>
+        (
+          await pool.query(
+            `SELECT consent_source, old_registered_at FROM old_platform_people WHERE user_id = $1`,
+            [id],
+          )
+        ).rows;
+      const bulk = {
+        "Creation Date": "Aug 13, 2023 3:47 pm",
+        "Modified Date": "Mar 28, 2024 3:47 pm",
+      };
+      await load({ bubbleUsers: [{ ...full(), ...bulk }] });
+      const before = await moved();
+      const report = await run();
+      // The input alone now gives the other source.
+      expect(report.consentSources).toMatchObject({ "no-evidence": 1 });
+      noWrites(report);
+      expect(await moved()).toEqual(before);
+
+      await pool.query(
+        `UPDATE old_platform_people SET old_registered_at = NULL WHERE user_id = $1`,
+        [id],
+      );
+      expect((await run()).run.writes).toMatchObject({ oldRegisteredAt: 1 });
+      expect(await moved()).toEqual([
+        {
+          consent_source: "form-checkbox",
+          old_registered_at: new Date("2023-08-13T15:47:00.000Z"),
+        },
+      ]);
+    });
+
+    it("#4490: a settlement link that becomes known later is added beside the stored text", async () => {
+      const city = `Новоград ${tag}`;
+      await load({ bubbleUsers: [{ ...full(), city }] });
+      await run();
+      expect(await userOf("full")).toMatchObject({
+        settlement_id: null,
+        settlement_source_text: city,
+      });
+      await pool.query(
+        `INSERT INTO value_crosswalk
+           (domain, source_value, normalised_key, target_id, method, confidence, review_status)
+         VALUES ('settlement', $1, $1, $2, 'exact', 1, 'confirmed')`,
+        [city, ids.settlement],
+      );
+      expect((await run()).run).toMatchObject({
+        persons: { updated: 1 },
+        writes: { settlementLink: 1, settlementText: 0 },
+      });
+      expect(await userOf("full")).toMatchObject({
+        settlement_id: ids.settlement,
+        settlement_source_text: city,
+      });
+      noWrites(await run());
+    });
+
+    it("#4490: a given name that reads as a patronymic is kept on the create path; the dry run told the same counts", async () => {
+      const odd = [
+        ["odd1", "Анна", "Абрамович", "Ивановна"],
+        ["odd2", "Иванов", "Петрович", "Иван"],
+        ["odd3", "Мамедов", "Али Вагиф оглы", "Вагиф"],
+      ] as const;
+      await addUser("live", {
+        email_verified: true,
+        display_name: "Анна Абрамович",
+      });
+      await addUser("other", {
+        email_verified: true,
+        display_name: "Пробова Анна Львовна",
+      });
+      const named = (
+        id: string,
+        lastName: string,
+        firstName: string,
+        middleName: string,
+      ) => bubble(id, { lastName, firstName, middleName });
+      await load({
+        bubbleUsers: [
+          full(),
+          ...odd.map((o) => named(...o)),
+          named("live", "Абрамович", "Анна", "Ивановна"),
+          named("other", "Пробова", "Анна", "Ильинична"),
+        ],
+      });
+      const dry = await run({ dryRun: true });
+      const report = await run();
+      expect({ ...report, dryRun: true }).toEqual(dry);
+      expect(report.run).toMatchObject({
+        persons: { created: 4, updated: 2, failed: 0 },
+        nameConflicts: 1,
+      });
+      const names = async (who: string) => {
+        const u = await userOf(who);
+        return [u["surname"], u["first_name"], u["patronymic"]];
+      };
+      for (const [who, ...parts] of odd)
+        expect(await names(who)).toEqual(parts);
+      expect(await names("live")).toEqual(["Абрамович", "Анна", "Ивановна"]);
+      expect(await names("other")).toEqual([null, null, null]);
+    });
+
+    // ── interruption ──────────────────────────────────────────────────────────
+
+    /** The account of `full` after an interrupted run and the next one. */
+    const completed = async (report: PeopleReport) => {
+      expect(report.run).toMatchObject({
+        persons: { created: 0, updated: 1, failed: 0, remaining: 0 },
+        finished: 1,
+        failures: {},
+      });
+      const sub = await subOf("full");
+      expect(await userOf("full")).toMatchObject({
+        zitadel_sub: sub,
+        surname: "Пробникова",
+        display_name: "Пробникова Анна",
+        settlement_id: ids.settlement,
+      });
+      expect(idp.grantedRoles(sub)).toEqual(["doctor_guest"]);
+      expect(await ledger(sub)).toHaveLength(1);
+      const grant = vi.spyOn(idp, "grantProjectRole");
+      grant.mockClear();
+      const before = await contents();
+      noWrites(await run());
+      expect(await contents()).toEqual(before);
+      expect(grant).not.toHaveBeenCalled();
+    };
+
+    it("#4490: killed after the IdP create — the next run attaches the IdP user, grants once and writes one Registered row", async () => {
+      await load({ bubbleUsers: [full()] });
+      const create = idp.createUser.bind(idp);
+      vi.spyOn(idp, "createUser").mockImplementationOnce(async (input) => {
+        await create(input);
+        throw new Error("killed");
+      });
+      expect((await run()).run).toMatchObject({
+        persons: { created: 0, failed: 1 },
+        failures: { Error: 1 },
+      });
+      expect(await userOf("full")).toBeUndefined();
+      const report = await run();
+      expect(report.run.foundAtIdp).toBe(1);
+      await completed(report);
+    });
+
+    it("#4490: killed after the IdP create and the IdP webhook wrote the users row — the next run completes that account", async () => {
+      await load({ bubbleUsers: [full()] });
+      await idp.createUser({ email: mail("full"), credential: "none" });
+      await addUser("full", { zitadel_sub: await subOf("full") });
+      const dry = await run({ dryRun: true });
+      expect(dry.run).toMatchObject({ persons: { updated: 1 }, finished: 1 });
+      await completed(await run());
+    });
+
+    it("#4490: thrown inside the account transaction — no row stays, and the next run completes the account", async () => {
+      await load({ bubbleUsers: [full()] });
+      const create = accounts.createPasswordlessAccount.bind(accounts);
+      vi.spyOn(accounts, "createPasswordlessAccount").mockImplementationOnce(
+        (input, write) =>
+          create(input, async (...args) => {
+            await write(...args);
+            throw new Error("killed");
+          }),
+      );
+      expect((await run()).run.persons).toMatchObject({ failed: 1 });
+      expect(await userOf("full")).toBeUndefined();
+      await completed(await run());
+    });
+
+    it("#4490: killed before the grant, then between the grant and the ledger row — the next run completes the account", async () => {
+      await load({ bubbleUsers: [full()] });
+      vi.spyOn(idp, "grantProjectRole").mockRejectedValueOnce(
+        new Error("killed"),
+      );
+      expect((await run()).run.persons).toMatchObject({ failed: 1 });
+      expect(await userOf("full")).toBeDefined();
+      expect(idp.grantedRoles(await subOf("full"))).toEqual([]);
+      vi.spyOn(accounts, "completePasswordlessAccount").mockImplementationOnce(
+        async (sub) => {
+          await idp.grantProjectRole(sub, "doctor_guest");
+          throw new Error("killed");
+        },
+      );
+      expect((await run()).run.persons).toMatchObject({ failed: 1 });
+      await completed(await run());
+    });
+
+    it.each([{ deactivated: "before the run" }, { deactivated: "during it" }])(
+      "#4490: an unfinished account deactivated $deactivated gets nothing, is counted and fails the exit; a run after the reactivation completes it",
+      async ({ deactivated }) => {
+        await load({ bubbleUsers: [full()] });
+        vi.spyOn(idp, "grantProjectRole").mockRejectedValueOnce(
+          new Error("killed"),
+        );
+        expect((await run()).run.persons).toMatchObject({ failed: 1 });
+        const { id } = await userOf("full");
+        const deactivate = () =>
+          pool.query(`UPDATE users SET deactivated_at = now() WHERE id = $1`, [
+            id,
+          ]);
+        if (deactivated === "before the run") await deactivate();
+        // The record changed since: an active account would get the new date.
+        await load({
+          bubbleUsers: [{ ...full(), "Modified Date": "Apr 1, 2024 3:47 pm" }],
+        });
+        const before = (await contents())["migration_crosswalk"];
+        const grant = vi.spyOn(idp, "grantProjectRole");
+        grant.mockClear();
+        const stdout: string[] = [];
+        const stderr: string[] = [];
+        const code = await runPeopleCli([`--raw-prefix=${PREFIX}`], {
+          open: async () => ({
+            people: {
+              run: async (o) => {
+                if (deactivated === "during it") {
+                  // After the plan and the bulk read, before the first write.
+                  const inner = people as unknown as {
+                    write: (...a: unknown[]) => Promise<unknown>;
+                  };
+                  const write = inner.write.bind(people);
+                  vi.spyOn(inner, "write").mockImplementationOnce(
+                    async (...a) => {
+                      await deactivate();
+                      return write(...a);
+                    },
+                  );
+                }
+                return people.run(o);
+              },
+            },
+            close: async () => undefined,
+          }),
+          stdout: (s) => void stdout.push(s),
+          stderr: (s) => void stderr.push(s),
+        });
+        expect(code).toBe(1);
+        expect(stderr.join("")).toContain("1 unfinished accounts");
+        const report = JSON.parse(stdout.join("")) as PeopleReport;
+        expect(report.run).toMatchObject({
+          persons: { created: 0, updated: 0, unchanged: 0, closed: 1 },
+          finished: 0,
+          closedUnfinished: 1,
+          failures: {},
+          stopped: null,
+        });
+        expect(Object.values(report.run.writes).every((n) => n === 0)).toBe(
+          true,
+        );
+        expect((await contents())["migration_crosswalk"]).toEqual(before);
+        expect(grant).not.toHaveBeenCalled();
+
+        await pool.query(
+          `UPDATE users SET deactivated_at = NULL WHERE id = $1`,
+          [id],
+        );
+        await completed(await run());
+      },
+    );
+
+    it.each([{ path: "create" }, { path: "fill" }])(
+      "#4490: a registration that commits while the import waits for the account keeps it ($path path)",
+      async ({ path }) => {
+        await load({ bubbleUsers: [full()] });
+        const create = idp.createUser.bind(idp);
+        const bare = async () => {
+          await create({ email: mail("full"), credential: "none" });
+          return addUser("full", { zitadel_sub: await subOf("full") });
+        };
+        const registration = await pool.connect();
+        try {
+          // The registration's own order: the `users` row, then the consent row.
+          const open = async (id: string) => {
+            await registration.query("BEGIN");
+            await registration.query(
+              `UPDATE users SET updated_at = now() WHERE id = $1`,
+              [id],
+            );
+          };
+          let id = "";
+          if (path === "fill") {
+            id = await bare();
+            await open(id);
+          } else
+            vi.spyOn(idp, "createUser").mockImplementationOnce(
+              async (input) => {
+                id = await bare();
+                await open(id);
+                return create(input);
+              },
+            );
+          const running = run();
+          await vi.waitFor(
+            async () => {
+              const { rows } = await pool.query(
+                `SELECT 1 FROM pg_stat_activity
+                  WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+              );
+              expect(rows).toHaveLength(1);
+            },
+            { timeout: 20_000, interval: 50 },
+          );
+          await registration.query(
+            `INSERT INTO consent_records (user_id, purpose, version) VALUES ($1, 'tos', '1')`,
+            [id],
+          );
+          await registration.query("COMMIT");
+          expect((await running).run).toMatchObject({
+            persons: { created: 0, updated: 0, failed: 1 },
+            failures: { AccountClaimed: 1 },
+          });
+        } finally {
+          await registration.query("ROLLBACK");
+          registration.release();
+        }
+        expect(await userOf("full")).toMatchObject({ surname: null });
+        expect(idp.grantedRoles(await subOf("full"))).toEqual([]);
+        expect(await ledger(await subOf("full"))).toEqual([]);
+      },
+    );
+
+    // ── live accounts ─────────────────────────────────────────────────────────
+
+    it("#4490: a live account keeps its values, role, verification, consents and grants; only its empty fields are filled", async () => {
+      const id = await addUser("full", {
+        email_verified: true,
+        phone: phone(9),
+        phone_verified: true,
+        role: "doctor",
+        display_name: "Анна Пробникова",
+        birth_date: "1970-01-05",
+        gender: "male",
+      });
+      await pool.query(
+        `INSERT INTO consent_records (user_id, purpose, version) VALUES ($1, 'tos', '1')`,
+        [id],
+      );
+      await pool.query(
+        `INSERT INTO doctor_specialties (doctor_id, specialty_id, role, status, deleted_at)
+         VALUES ($1, $2, 'primary', 'retired', now())`,
+        [id, ids.specialties[1]],
+      );
+      const before = await userOf("full");
+      const consents = (await contents())["consent_records"];
+      await load({ bubbleUsers: [full()] });
+      const grant = vi.spyOn(idp, "grantProjectRole");
+      const createUser = vi.spyOn(idp, "createUser");
+      const report = await run();
+      expect(report.run).toMatchObject({
+        persons: { created: 0, updated: 1 },
+        finished: 0,
+        nameConflicts: 0,
+        writes: { birthDate: 0, gender: 0, surname: 1, specialtyPrimary: 0 },
+      });
+      expect(await userOf("full")).toEqual({
+        ...before,
+        surname: "Пробникова",
+        first_name: "Анна",
+        patronymic: "Тестовна",
+        settlement_id: ids.settlement,
+        settlement_source_text: CITY,
+        social_links: { telegram: "https://t.me/probnikova" },
+        updated_at: expect.any(Date) as Date,
+      });
+      expect((await contents())["consent_records"]).toEqual(consents);
+      expect(
+        (
+          await pool.query(
+            `SELECT specialty_id, role, status FROM doctor_specialties
+              WHERE doctor_id = $1 ORDER BY status`,
+            [id],
+          )
+        ).rows,
+      ).toEqual([
+        {
+          specialty_id: ids.specialties[0],
+          role: "additional",
+          status: "active",
+        },
+        {
+          specialty_id: ids.specialties[1],
+          role: "primary",
+          status: "retired",
+        },
+      ]);
+      expect(await ledger(before["zitadel_sub"] as string)).toEqual([]);
+      // Without a Registered row of its own it is still not taken for unfinished.
+      noWrites(await run());
+      expect(grant).not.toHaveBeenCalled();
+      expect(createUser).not.toHaveBeenCalled();
+    });
+
+    it("#4490: a name conflict writes no name part and is counted", async () => {
+      await addUser("full", { email_verified: true, surname: "Тестова" });
+      await load({ bubbleUsers: [full()] });
+      expect((await run()).run).toMatchObject({
+        nameConflicts: 1,
+        writes: { surname: 0, firstName: 0, patronymic: 0 },
+      });
+      expect(await userOf("full")).toMatchObject({
+        surname: "Тестова",
+        first_name: null,
+        patronymic: null,
+      });
+    });
+
+    it("#4490: an unverified account somebody registered is not touched: its person is email-held", async () => {
+      const id = await addUser("full");
+      await pool.query(
+        `INSERT INTO consent_records (user_id, purpose, version) VALUES ($1, 'tos', '1')`,
+        [id],
+      );
+      await load({ bubbleUsers: [full()] });
+      const before = await contents();
+      const report = await run();
+      expect(report.persons.skipped["email-held"]).toBe(1);
+      noWrites(report);
+      expect(await contents()).toEqual(before);
+    });
+
+    it.each([{ verified: false }, { verified: true }])(
+      "#4490: an account registered between the plan and the write (verified: $verified) is not written to; the next run judges it",
+      async ({ verified }) => {
+        await load({ bubbleUsers: [full()] });
+        const create = idp.createUser.bind(idp);
+        let before: unknown;
+        vi.spyOn(idp, "createUser").mockImplementationOnce(async (input) => {
+          await create({ email: mail("full"), credential: "none" });
+          const id = await addUser("full", {
+            zitadel_sub: await subOf("full"),
+            email_verified: verified,
+            gender: "male",
+          });
+          await pool.query(
+            `INSERT INTO consent_records (user_id, purpose, version) VALUES ($1, 'tos', '1')`,
+            [id],
+          );
+          before = await contents();
+          return create(input);
+        });
+        const grant = vi.spyOn(idp, "grantProjectRole");
+        expect((await run()).run).toMatchObject({
+          persons: { created: 0, updated: 0, unchanged: 0, failed: 1 },
+          finished: 0,
+          failures: { AccountClaimed: 1 },
+          stopped: null,
+        });
+        expect(await contents()).toEqual(before);
+        expect(grant).not.toHaveBeenCalled();
+
+        const next = await run();
+        if (verified) {
+          expect(next.run).toMatchObject({
+            persons: { created: 0, updated: 1, failed: 0 },
+            finished: 0,
+            failures: {},
+          });
+          expect(await userOf("full")).toMatchObject({
+            gender: "male",
+            surname: "Пробникова",
+            settlement_id: ids.settlement,
+          });
+        } else {
+          expect(next.persons.skipped["email-held"]).toBe(1);
+          noWrites(next);
+          expect(await contents()).toEqual(before);
+        }
+        expect(grant).not.toHaveBeenCalled();
+        expect(await ledger(await subOf("full"))).toEqual([]);
+      },
+    );
+
+    it("#4490: two live accounts sharing a phone are not merged: one queued pair, once", async () => {
+      const live = [
+        await addUser("live-a", {
+          phone: phone(2),
+          phone_verified: true,
+          display_name: "Пробова Вера",
+        }),
+        await addUser("live-b", {
+          phone: phone(2).replace("+7", "8"),
+          phone_verified: true,
+          display_name: "Пробова Вера",
+        }),
+      ];
+      await load({});
+      const pairs = async () =>
+        (
+          await pool.query(
+            `SELECT left_id, right_id, status FROM merge_candidates
+              WHERE left_id = ANY($1::uuid[]) OR right_id = ANY($1::uuid[])`,
+            [live],
+          )
+        ).rows;
+      await run();
+      const [left_id, right_id] = [...live].sort();
+      expect(await pairs()).toEqual([{ left_id, right_id, status: "queued" }]);
+      noWrites(await run());
+      expect(await pairs()).toHaveLength(1);
+      const active = await pool.query(
+        `SELECT 1 FROM users WHERE id = ANY($1::uuid[]) AND record_status = 'active'`,
+        [live],
+      );
+      expect(active.rowCount).toBe(2);
+    });
+
+    // ── the run ───────────────────────────────────────────────────────────────
+
+    it("#4490: one address of two persons makes one account; one failing person does not stop the rest, and nothing printed holds a value of a person", async () => {
+      await load({
+        bubbleUsers: [
+          { ...full(), email: mail("full") },
+          bubble("bad", { lastName: "Пробникова", firstName: "Вера" }),
+          bubble("good"),
+        ],
+        allUsers: [
+          { id: `${tag}-a`, email: mail("full"), birthday: "1980-01-05" },
+        ],
+      });
+      const create = idp.createUser.bind(idp);
+      vi.spyOn(idp, "createUser").mockImplementation((input) =>
+        input.email === mail("bad")
+          ? Promise.reject(new IdpInvalidArgumentError(mail("bad")))
+          : create(input),
+      );
+      const printed: string[] = [];
+      const stdout: string[] = [];
+      const streams = [process.stdout, process.stderr].map((stream) =>
+        vi.spyOn(stream, "write").mockImplementation((s) => {
+          printed.push(String(s));
+          return true;
+        }),
+      );
+      const code = await runPeopleCli([`--raw-prefix=${PREFIX}`], {
+        open: async () => ({ people, close: async () => undefined }),
+        stdout: (s) => void stdout.push(s),
+        stderr: (s) => void printed.push(s),
+      });
+      for (const s of streams) s.mockRestore();
+      expect(code).toBe(1);
+      const report = JSON.parse(stdout.join("")) as PeopleReport;
+      expect(report.run).toMatchObject({
+        persons: { created: 2, failed: 1, remaining: 0 },
+        failures: { BadRequestException: 1 },
+        stopped: null,
+      });
+      expect(report.persons.skipped["email-held"]).toBe(1);
+      expect(await userOf("good")).toBeDefined();
+      expect(await userOf("full")).toBeDefined();
+      expect([...printed, ...stdout].join("")).not.toMatch(
+        new RegExp(`${tag}|x\\.example|Пробников|Анна|\\+7916`),
+      );
+    });
+
+    it("#4490: --limit writes the first n persons that need a write and counts the rest; the run that leaves none queues the pairs", async () => {
+      await load({
+        bubbleUsers: ["a", "b", "c"].map((id) =>
+          bubble(id, {
+            phone: phone(3),
+            lastName: "Пробникова",
+            firstName: "Анна",
+          }),
+        ),
+      });
+      expect((await run({ limit: 2 })).run).toMatchObject({
+        persons: { created: 2, remaining: 1 },
+        pairs: { queued: 0, postponed: true },
+      });
+      expect(await userOf("c")).toBeUndefined();
+      expect((await run({ limit: 2 })).run).toMatchObject({
+        persons: { created: 1, unchanged: 2, remaining: 0 },
+        pairs: { queued: 3, postponed: false },
+      });
+      noWrites(await run());
+    });
+
+    it("#4490: an unreachable IdP stops the run after a few failures in a row; the rest remain and the next run makes them", async () => {
+      const n = UNAVAILABLE_FAILURES_TO_STOP + 3;
+      await load({
+        bubbleUsers: Array.from({ length: n }, (_, i) => bubble(`p${i}`)),
+      });
+      const down = vi
+        .spyOn(idp, "createUser")
+        .mockRejectedValue(new IdpUnavailableError());
+      expect((await run({ concurrency: 1 })).run).toMatchObject({
+        persons: {
+          created: 0,
+          failed: UNAVAILABLE_FAILURES_TO_STOP,
+          remaining: 3,
+        },
+        stopped: "unavailable",
+      });
+      down.mockRestore();
+      expect((await run()).run.persons).toMatchObject({
+        created: n,
+        failed: 0,
+      });
+    });
+
+    it("#4490: a role grant refused to everyone stops the run after a bounded number of accounts; the next run completes them", async () => {
+      const n = REPEATED_FAILURES_TO_STOP + 3;
+      await load({
+        bubbleUsers: Array.from({ length: n }, (_, i) => bubble(`p${i}`)),
+      });
+      const refused = vi
+        .spyOn(idp, "grantProjectRole")
+        .mockRejectedValue(
+          new Error("zitadel grant project role failed: HTTP 403"),
+        );
+      expect((await run({ concurrency: 1 })).run).toMatchObject({
+        persons: {
+          created: 0,
+          failed: REPEATED_FAILURES_TO_STOP,
+          remaining: 3,
+        },
+        stopped: "repeated:Error",
+      });
+      refused.mockRestore();
+      expect((await run()).run).toMatchObject({
+        persons: { created: 3, updated: REPEATED_FAILURES_TO_STOP, failed: 0 },
+        finished: REPEATED_FAILURES_TO_STOP,
+      });
+    });
+
+    it("#4490: persons the IdP refuses for their own data never stop a run: those behind them are written, in every run", async () => {
+      const n = REPEATED_FAILURES_TO_STOP + 5;
+      const bad = Array.from({ length: n }, (_, i) => `a${i}`);
+      const good = ["y", "z"];
+      await load({ bubbleUsers: [...bad, ...good].map((id) => bubble(id)) });
+      const create = idp.createUser.bind(idp);
+      const refused = new Set(bad.map(mail));
+      vi.spyOn(idp, "createUser").mockImplementation((input) =>
+        refused.has(input.email!)
+          ? Promise.reject(new IdpInvalidArgumentError())
+          : create(input),
+      );
+      expect((await run({ concurrency: 1, limit: n })).run).toMatchObject({
+        persons: { created: 0, failed: n, remaining: good.length },
+        stopped: null,
+      });
+      const printed: string[] = [];
+      const code = await runPeopleCli(
+        [`--raw-prefix=${PREFIX}`, "--concurrency=1"],
+        {
+          open: async () => ({ people, close: async () => undefined }),
+          stdout: (s) => void printed.push(s),
+          stderr: () => undefined,
+        },
+      );
+      expect(code).toBe(1);
+      expect((JSON.parse(printed.join("")) as PeopleReport).run).toMatchObject({
+        persons: { created: good.length, failed: n, remaining: 0 },
+        failures: { BadRequestException: n },
+        stopped: null,
+      });
+      for (const id of good) expect(await userOf(id)).toBeDefined();
+      expect(await userOf("a0")).toBeUndefined();
+    });
+
+    it("#4490: a refusal of the import itself — a rejected service token — stops the run like any repeated failure", async () => {
+      const n = REPEATED_FAILURES_TO_STOP + 3;
+      await load({
+        bubbleUsers: Array.from({ length: n }, (_, i) => bubble(`p${i}`)),
+      });
+      vi.spyOn(idp, "createUser").mockRejectedValue(
+        new IdpInvalidArgumentError("HTTP 401", 401),
+      );
+      expect((await run({ concurrency: 1 })).run).toMatchObject({
+        persons: { failed: REPEATED_FAILURES_TO_STOP, remaining: 3 },
+        stopped: "repeated:BadRequestException",
+      });
+    });
+
+    it("#4490: a run beside a running one is refused, and so is a run with a blocked person; nothing is written", async () => {
+      await load({
+        webUsers: [
+          { id: `${tag}-w`, email: mail("blocked"), isBlocked: "true" },
+        ],
+      });
+      const before = await contents();
+      await expect(run()).rejects.toThrow(/1 persons with a blocked record/);
+      const holder = await pool.connect();
+      try {
+        await holder.query(`SELECT pg_advisory_lock(hashtextextended($1, 0))`, [
+          PEOPLE_LOCK,
+        ]);
+        await expect(run()).rejects.toThrow(/another people import/);
+      } finally {
+        await holder.query(`SELECT pg_advisory_unlock_all()`);
+        holder.release();
+      }
+      expect(await contents()).toEqual(before);
+    });
+
+    it("#4490: a created account signs in with the 003 e-mail code", async () => {
+      await load({ bubbleUsers: [full()] });
+      await run();
+      await idp.requestEmailLoginCode(mail("full"), "login");
+      const res = await hostLogin(app, new Jar(), mail("full"), {
+        code: FAKE_VALID_CODE,
+        channel: "email",
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      expect((await userOf("full"))["email_verified"]).toBe(true);
+      // Signing in makes it a live account; the next run still changes nothing.
+      noWrites(await run());
+    });
+  },
+);

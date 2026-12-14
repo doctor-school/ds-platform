@@ -8,31 +8,23 @@ lang: en
 
 > Requirements: [`043-requirements-en.md`](./043-requirements-en.md) · PRD: [`043-product.md`](./043-product.md) · Scenarios: [`043-scenarios.feature`](./043-scenarios.feature) · Source record: [`legacy-recon.md`](../../product/old-platform-migration/legacy-recon.md)
 
-> **Superseded by the mapping register and the people-domain SQL transform** (owner's restatement of 2026-12-01; [brief](../../product/old-platform-migration/brief.md), raw landing [#4420](https://github.com/doctor-school/ds-platform/issues/4420), exports [#4421](https://github.com/doctor-school/ds-platform/issues/4421), [#1825](https://github.com/doctor-school/ds-platform/issues/1825)). The whole old platform lands raw in the production database and moves into the DS model through SQL transforms per domain, so this people-only importer is replaced, and its scope cuts are withdrawn: the first run plus a cutover re-run, skipping people with no e-mail (EARS-4), GetCourse-only people left out, and old-platform roles, partner teams and service fields not carried (EARS-5). **Stay in force (landed):** the `old_platform_people` row with its consent-source rule — `no-evidence` for a Bubble `Creation Date` on 2023-08-13/14 (Europe/Moscow) and for every account created from the 2024 intake (no registration form, so no checkbox is proven), `form-checkbox` for every other person (the evidence kinds that replace the shipped `no-evidence` / `form-checkbox`) — and the old registration date (EARS-7), its old ids and run times moving into the provenance crosswalk `migration_crosswalk` (ADR-0016 design §2.1, §2.20); and the exclusion of a migrated person without a `partner-data-sharing` consent from the sponsor presence export (EARS-16). The people-domain transform keeps both; the importer CLI landed for EARS-1…EARS-6 gives way to it.
+> **Superseded by the mapping register and the people-domain SQL transform** (owner's restatement of 2026-12-01; [brief](../../product/old-platform-migration/brief.md), raw landing [#4420](https://github.com/doctor-school/ds-platform/issues/4420), exports [#4421](https://github.com/doctor-school/ds-platform/issues/4421), [#1825](https://github.com/doctor-school/ds-platform/issues/1825)). The whole old platform lands raw in the production database and moves into the DS model through SQL transforms per domain, so this people-only importer is replaced, and its scope cuts are withdrawn: the first run plus a cutover re-run, skipping people with no e-mail (EARS-4), GetCourse-only people left out, and old-platform roles, partner teams and service fields not carried (EARS-5). **Stay in force (landed):** the `old_platform_people` row with its consent-source rule — `no-evidence` for a Bubble `Creation Date` on 2023-08-13/14 (Europe/Moscow) and for every account created from the 2024 intake (no registration form, so no checkbox is proven), `form-checkbox` for every other person (the evidence kinds that replace the shipped `no-evidence` / `form-checkbox`) — and the old registration date (EARS-7), its old ids and run times moving into the provenance crosswalk `migration_crosswalk` (ADR-0016 design §2.1, §2.20); and the exclusion of a migrated person without a `partner-data-sharing` consent from the sponsor presence export (EARS-16). The people-domain transform keeps both; the importer CLI landed for EARS-1…EARS-6 is removed, and its successor is `old-platform:people` (`apps/api/src/old-platform-migration/people/README.md`, [#4490](https://github.com/doctor-school/ds-platform/issues/4490)). What follows describes the replaced importer.
 
 # 043 — Design
 
 ## 1. Placement
 
-| Piece                  | Location                                                                                                         | Why                                                                                                                                        |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Import module          | `apps/api/src/old-platform-import/` (`OldPlatformImportModule`, `OldPlatformImport` service)                     | A shared-API capability with no host projection (PRD «Capability owner»)                                                                   |
-| Operator entry         | `apps/api/src/old-platform-import/old-platform-import.main.ts`, script `old-platform:import` in `@ds/api`        | Under `src/` so it compiles into the api image's `dist/` and runs on the API host — the 033 `import-partnership-records.main.ts` precedent |
-| Account creation       | `AuthService.createPasswordlessAccount` (044 EARS-4/6)                                                           | Canon: the one passwordless path; 043 adds no second create                                                                                |
-| Schema                 | `packages/db/src/schema/users.ts`, new `user-contacts.ts`, new `old-platform-people.ts`, `doctor-specialties.ts` | Drizzle SSOT (ADR-0003); profile attributes on `users` per ADR-0016 design §2.1                                                            |
-| Report contract        | `packages/schemas/src/old-platform-import/report.schema.ts`                                                      | The stdout JSON is the operator's machine-readable contract                                                                                |
-| Specialty crosswalk    | `apps/api/src/old-platform-import/specialty-crosswalk.ts`                                                        | Dictionary titles only — no personal data — so it is checked in                                                                            |
-| Presence export filter | `apps/api/src/room/presence-derivation.service.ts`                                                               | 006 EARS-5's one derivation; the filter is one join, not a second export                                                                   |
+| Piece                  | Location                                                                                                                         | Why                                                                                                                                        |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Import module          | removed; its successor is `apps/api/src/old-platform-migration/people/` (`OldPlatformPeopleModule`, `OldPlatformPeople` service) | A shared-API capability with no host projection (PRD «Capability owner»)                                                                   |
+| Operator entry         | successor: `apps/api/src/old-platform-migration/people/people.main.ts`, script `old-platform:people` in `@ds/api`                | Under `src/` so it compiles into the api image's `dist/` and runs on the API host — the 033 `import-partnership-records.main.ts` precedent |
+| Account creation       | `PasswordlessAccounts.createPasswordlessAccount` (044 EARS-4/6)                                                                  | Canon: the one passwordless path; 043 adds no second create                                                                                |
+| Schema                 | `packages/db/src/schema/users.ts`, new `user-contacts.ts`, new `old-platform-people.ts`, `doctor-specialties.ts`                 | Drizzle SSOT (ADR-0003); profile attributes on `users` per ADR-0016 design §2.1                                                            |
+| Report contract        | successor: `apps/api/src/old-platform-migration/people/people-report.ts`                                                         | The stdout JSON is the operator's machine-readable contract                                                                                |
+| Specialty crosswalk    | successor: the `value_crosswalk` rows of `old-platform:cleanse` (`apps/api/src/old-platform-migration/cleansing/`)               | Dictionary titles only — no personal data                                                                                                  |
+| Presence export filter | `apps/api/src/room/presence-derivation.service.ts`                                                                               | 006 EARS-5's one derivation; the filter is one join, not a second export                                                                   |
 
-```bash
-# on the API host — a one-off api container with the export directory mounted read-only:
-sudo docker compose run --rm --no-deps -v /srv/old-platform-export:/import:ro api \
-  node dist/old-platform-import/old-platform-import.main.js --source /import [--dry-run]
-# on a workstation, against the dev stand (synthetic fixtures only):
-pnpm --filter @ds/api old-platform:import -- --source <dir> [--dry-run]
-```
-
-The operator removes the mounted export from the host after the run. The export directory never enters git, CI or a container image.
+The run command and its options: [`people/README.md`](https://github.com/doctor-school/ds-platform/blob/main/apps/api/src/old-platform-migration/people/README.md#run). The successor reads the raw layer in the database, so no export directory is mounted on the API host.
 
 ## 2. Run pipeline
 
@@ -40,9 +32,9 @@ The operator removes the mounted export from the host after the run. The export 
 sequenceDiagram
   autonumber
   participant Op as Operator
-  participant CLI as old-platform:import
-  participant Imp as OldPlatformImport
-  participant Auth as AuthService (044 path)
+  participant CLI as Import CLI (removed)
+  participant Imp as Import service (removed)
+  participant Auth as PasswordlessAccounts (044 path)
   participant IdP as Identity provider
   participant DB as Postgres
   participant S3 as Object storage

@@ -1,12 +1,17 @@
 import { randomUUID } from "node:crypto";
 
-import pg from "pg";
+import { createDrizzle } from "@ds/db";
+import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { COMMON_GIVEN_MIN_PEOPLE } from "../../src/old-platform-migration/cleansing/name-order.js";
 import { OldPlatformPeople } from "../../src/old-platform-migration/people/people.service.js";
-import { RAW_PEOPLE_TABLES } from "../../src/old-platform-migration/people/raw-people.js";
 import { PeopleRefusal } from "../../src/old-platform-migration/people/source-records.js";
+import {
+  dropRawLayer,
+  loadRawLayer,
+  type RawLayer,
+} from "./people-fixtures.js";
 
 /**
  * #4490 — the people dry run against real Postgres: synthetic raw tables under
@@ -19,8 +24,6 @@ const mail = (name: string) => `${name}.${MARK}@x.example`;
 const CITY = `Тестоград ${MARK}`;
 const SHARED_PHONE = `+7916${String(1000000 + (process.pid % 8999999))}`;
 
-type Rows = readonly Record<string, string>[];
-
 const bubble = (id: string, over: Record<string, string>) => ({
   "unique id": id,
   "Creation Date": "Mar 28, 2023 3:47 pm",
@@ -28,7 +31,7 @@ const bubble = (id: string, over: Record<string, string>) => ({
   ...over,
 });
 
-const RAW: Readonly<Partial<Record<keyof typeof RAW_PEOPLE_TABLES, Rows>>> = {
+const RAW: RawLayer = {
   bubbleUsers: [
     // Enough «Анна» given names to make the swapped pair below evident.
     ...Array.from({ length: COMMON_GIVEN_MIN_PEOPLE }, (_, i) =>
@@ -108,28 +111,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ids.sharedB,
     ];
 
-    const dropRaw = async () => {
-      for (const s of ["bubble", "directual"])
-        await pool.query(`DROP SCHEMA IF EXISTS "${PREFIX}${s}" CASCADE`);
-    };
-
-    async function loadRaw(reverse = false): Promise<void> {
-      await dropRaw();
-      for (const s of ["bubble", "directual"])
-        await pool.query(`CREATE SCHEMA "${PREFIX}${s}"`);
-      for (const [key, t] of Object.entries(RAW_PEOPLE_TABLES)) {
-        const name = `"${PREFIX}${t.schema}"."${t.table}"`;
-        await pool.query(
-          `CREATE TABLE ${name} (${t.columns.map((c) => `"${c}" text`).join(", ")})`,
-        );
-        const rows = [...(RAW[key as keyof typeof RAW] ?? [])];
-        for (const row of reverse ? rows.reverse() : rows)
-          await pool.query(
-            `INSERT INTO ${name} VALUES (${t.columns.map((_, i) => `$${i + 1}`).join(", ")})`,
-            t.columns.map((c) => row[c] ?? null),
-          );
-      }
-    }
+    const loadRaw = (reverse = false) =>
+      loadRawLayer(pool, PREFIX, RAW, reverse);
 
     const addUser = (
       id: string,
@@ -151,8 +134,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
       );
 
     beforeAll(async () => {
-      pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-      people = new OldPlatformPeople(pool);
+      const handle = createDrizzle(process.env.DATABASE_URL!);
+      pool = handle.pool;
+      const never = () => Promise.reject(new Error("a dry run calls no IdP"));
+      people = new OldPlatformPeople(
+        pool,
+        handle.db,
+        {
+          createPasswordlessAccount: never,
+          completePasswordlessAccount: never,
+        },
+        ["IDP_ISSUER"],
+      );
       await addUser(ids.live, mail("live"), { verified: true });
       // The earlier run made `merged`; a later merge folded it into `created`.
       await addUser(ids.created, mail("created"));
@@ -192,7 +185,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     beforeEach(() => loadRaw());
 
     afterAll(async () => {
-      await dropRaw();
+      await dropRawLayer(pool, PREFIX);
       await pool.query(`DELETE FROM value_crosswalk WHERE source_value = $1`, [
         CITY,
       ]);
@@ -275,7 +268,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     it("#4490: the report places every row read and carries no value of a person", async () => {
-      const report = await people.dryRun(options);
+      const report = await people.run({ ...options, dryRun: true });
       expect(report.dryRun).toBe(true);
       expect(report.entities["bubble:users"]).toMatchObject({
         rowsRead: RAW.bubbleUsers!.length,
@@ -307,11 +300,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
           )
         ).rows[0];
       const before = await written();
-      const first = await people.dryRun(options);
+      const first = await people.run({ ...options, dryRun: true });
       const persons = (await planned()).plan.persons;
-      expect(await people.dryRun(options)).toEqual(first);
+      expect(await people.run({ ...options, dryRun: true })).toEqual(first);
       await loadRaw(true);
-      expect(await people.dryRun(options)).toEqual(first);
+      expect(await people.run({ ...options, dryRun: true })).toEqual(first);
       expect((await planned()).plan.persons).toEqual(persons);
       expect(await written()).toEqual(before);
     });
@@ -320,8 +313,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await pool.query(
         `ALTER TABLE "${PREFIX}bubble"."users" DROP COLUMN "Modified Date"`,
       );
-      await expect(people.dryRun(options)).rejects.toThrow(PeopleRefusal);
-      await expect(people.dryRun(options)).rejects.toThrow(
+      await expect(people.run({ ...options, dryRun: true })).rejects.toThrow(
+        PeopleRefusal,
+      );
+      await expect(people.run({ ...options, dryRun: true })).rejects.toThrow(
         /raw_bubble\.users\.Modified Date/,
       );
     });

@@ -26,7 +26,7 @@ import {
  * 044 — the public congress sign-up surface (`apps/api/src/congress/README.md`).
  *
  * Imports `AuthModule` because account creation belongs to the auth engine, not
- * to this surface: the intake calls `AuthService.createPasswordlessAccount` and
+ * to this surface: the intake calls `PasswordlessAccounts.createPasswordlessAccount` and
  * owns no IdP call, no mirror upsert and no role grant of its own.
  *
  * Imports `MailerModule` for the same reason at one remove: 044 EARS-13's

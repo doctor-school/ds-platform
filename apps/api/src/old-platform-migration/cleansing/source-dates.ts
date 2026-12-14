@@ -1,10 +1,10 @@
 /**
- * 043 — the system dates of the two exports, read from the export formats
+ * The system dates of the two exports, read from the export formats
  * (never from a person's row): Directual writes `@dateCreated` /
  * `@dateChanged` as `EEE MMM dd HH:mm:ss UTC yyyy` (every row of the
  * 2026-11-27 export carries `UTC`); Bubble writes `Creation Date` /
  * `Modified Date` as `MMM d, yyyy h:mm am|pm`, read here as UTC. A value
- * outside its format is no date (`null`): it orders after every dated row.
+ * outside its format is no date (`null`).
  */
 const MONTHS: Readonly<Record<string, number>> = {
   Jan: 0,
@@ -61,10 +61,4 @@ export function parseBubbleDate(value: string): Date | null {
   if (h12 < 1 || h12 > 12) return null;
   const hour = (h12 % 12) + (m[6]!.toLowerCase() === "pm" ? 12 : 0);
   return utc(Number(m[3]), MONTHS[m[1]!], Number(m[2]), hour, Number(m[5]), 0);
-}
-
-/** Latest first; an undated row after every dated one; ties keep order. */
-export function byLatestFirst(a: Date | null, b: Date | null): number {
-  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
-  return b.getTime() - a.getTime();
 }

@@ -33,7 +33,7 @@ import { eventClassificationSql } from "../setup/event-classification.js";
 // The accounts are created through the real 003 registration (so the `users`
 // row is the one production writes); the migration mark, the consent row and
 // the beats are seeded directly — the import itself is covered by
-// `old-platform-import/create.e2e-spec.ts`. The export is read through the
+// `old-platform-migration/people-write.e2e-spec.ts`. The export is read through the
 // same `PresenceDerivationService` the CLI calls. Runs against dev-stand
 // Postgres; skips when DATABASE_URL / IDP_ISSUER is absent (requirements
 // Verification, row 16).

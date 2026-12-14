@@ -3,6 +3,7 @@ import {
   type PeopleMatchCounts,
 } from "../cleansing/people-level.js";
 import type { OldPlatformConsentSource } from "./consent-source.js";
+import type { WriteCounts } from "./people-changes.js";
 import {
   NAME_PARTS,
   SKIP_REASONS,
@@ -33,7 +34,7 @@ export interface EntityReport {
   readonly ofSkipped: number;
 }
 
-export interface PeopleReport {
+export interface PeoplePlanReport {
   readonly dryRun: boolean;
   readonly entities: Readonly<Record<PersonEntity, EntityReport>>;
   readonly payloadRows: Readonly<Record<PayloadReason, number>>;
@@ -46,6 +47,8 @@ export interface PeopleReport {
     readonly heldWithFreeEmail: number;
     /** `phone-only` persons with a valid additional e-mail; the skip stands. */
     readonly phoneOnlyWithExtraEmail: number;
+    /** `no-identifier` persons that hold several addresses, none of them marked main. */
+    readonly noIdentifierSeveralEmails: number;
     readonly severalTargets: number;
     readonly sharedTargets: number;
     /** Persons created or existing with a blocked record. */
@@ -85,7 +88,50 @@ export interface PeopleReport {
   readonly supplierCardsUnresolved: number;
 }
 
-const sorted = (m: ReadonlyMap<string, number>) =>
+/** What the run wrote; in a dry run, what it would write. */
+export interface PeopleRunReport {
+  /** Adds up to the persons with a target (`persons.create` + `persons.existing`). */
+  readonly persons: {
+    readonly created: number;
+    readonly updated: number;
+    readonly unchanged: number;
+    /** The account is deactivated or retired: nothing is written to it. */
+    readonly closed: number;
+    readonly failed: number;
+    /** Persons that need a write and were not reached: `--limit`, or the run stopped. */
+    readonly remaining: number;
+  };
+  /** Of `finished`: the create call met the IdP user the interrupted run had left; a dry run cannot tell. */
+  readonly foundAtIdp: number;
+  /** Of `updated`: accounts an interrupted run left without their grant and `Registered` row. */
+  readonly finished: number;
+  /** Of `closed`: accounts an interrupted run left unfinished; a run after the reactivation completes them. */
+  readonly closedUnfinished: number;
+  readonly writes: Readonly<WriteCounts>;
+  /** Persons whose account holds another name; no name part is written. */
+  readonly nameConflicts: number;
+  /** Source records traced to another account than their person's; not re-pointed. */
+  readonly recordsTracedElsewhere: number;
+  readonly pairs: {
+    readonly queued: number;
+    /** The two accounts are in the register already. */
+    readonly registered: number;
+    readonly sameAccount: number;
+    readonly withoutAccount: number;
+    readonly repeated: number;
+    /** Persons remain: the run that leaves none queues the pairs. */
+    readonly postponed: boolean;
+  };
+  readonly failures: Readonly<Record<string, number>>;
+  /** Why the run ended before its last person; null when it did not. */
+  readonly stopped: string | null;
+}
+
+export interface PeopleReport extends PeoplePlanReport {
+  readonly run: PeopleRunReport;
+}
+
+export const sorted = (m: ReadonlyMap<string, number>) =>
   Object.fromEntries([...m].sort(([a], [b]) => byCodeUnit(a, b)));
 
 /** Rows read = not persons + records of created + of existing + of skipped, per entity. */
@@ -122,7 +168,7 @@ export function peopleReport(
   source: SourceRecords,
   plan: PeoplePlan,
   dryRun: boolean,
-): PeopleReport {
+): PeoplePlanReport {
   assertPlacedOnce(source, plan);
   const entities = {} as Record<PersonEntity, EntityReport>;
   const counts = new Map(
@@ -187,6 +233,12 @@ export function peopleReport(
           p.target.kind === "skip" &&
           p.target.reason === "phone-only" &&
           p.records.some((r) => r.extraEmails.length > 0),
+      ),
+      noIdentifierSeveralEmails: of(
+        (p) =>
+          p.target.kind === "skip" &&
+          p.target.reason === "no-identifier" &&
+          new Set(p.records.flatMap((r) => r.extraEmails)).size > 1,
       ),
       severalTargets: plan.severalTargets,
       sharedTargets: plan.sharedTargets,

@@ -1,0 +1,345 @@
+import {
+  comparisonKey,
+  emailKey,
+  patronymicIn,
+} from "../cleansing/value-rules.js";
+import type { PersonPlan } from "./people-plan.js";
+import type { PersonGender, SocialLinks } from "./source-fields.js";
+import type { SourceRecord } from "./source-records.js";
+
+/**
+ * #4490 — what to change in one account: a person's plan + the account as it
+ * stands → the change set. Pure: the dry run counts the same sets the run
+ * writes, and a set over its own result is empty. Only empty fields are filled
+ * (ADR-0016 design §2.20).
+ */
+
+/** The account as stored; what the import never writes (e-mail, phone, role, verification) is only read. */
+export interface AccountState {
+  readonly id: string;
+  readonly email: string | null;
+  readonly displayName: string | null;
+  readonly surname: string | null;
+  readonly firstName: string | null;
+  readonly patronymic: string | null;
+  readonly birthDate: string | null;
+  readonly gender: PersonGender | null;
+  readonly settlementId: string | null;
+  readonly settlementSourceText: string | null;
+  readonly socialLinks: SocialLinks | null;
+  /** Deactivated at the IdP or retired: nothing is written to it. */
+  readonly closed: boolean;
+  readonly contacts: readonly ContactRow[];
+  /** Every `doctor_specialties` row, retired ones included. */
+  readonly specialties: readonly SpecialtyRow[];
+  /** The `old_platform_people` row. */
+  readonly moved: { readonly registeredAt: Date | null } | null;
+}
+export interface ContactRow {
+  readonly kind: "email" | "phone";
+  readonly value: string;
+  readonly isPrimary: boolean;
+}
+export interface SpecialtyRow {
+  readonly specialtyId: string;
+  readonly role: "primary" | "additional";
+}
+
+/** A `migration_crosswalk` row of a source record: the account it stands for now and the source date. */
+export interface Trace {
+  readonly userId: string;
+  readonly modifiedAt: Date | null;
+}
+
+/** An account that does not exist yet, as `createPasswordlessAccount` makes it. */
+export const newAccount = (id: string, email: string): AccountState => ({
+  id,
+  email,
+  displayName: null,
+  surname: null,
+  firstName: null,
+  patronymic: null,
+  birthDate: null,
+  gender: null,
+  settlementId: null,
+  settlementSourceText: null,
+  socialLinks: null,
+  closed: false,
+  contacts: [],
+  specialties: [],
+  moved: null,
+});
+
+/** `users` columns by their Drizzle names. */
+export interface ProfileChange {
+  surname?: string;
+  firstName?: string;
+  patronymic?: string;
+  birthDate?: string;
+  gender?: PersonGender;
+  settlementId?: string;
+  settlementSourceText?: string;
+  socialLinks?: SocialLinks;
+}
+
+export interface ChangeSet {
+  readonly profile: ProfileChange;
+  readonly contacts: readonly ContactRow[];
+  readonly specialties: readonly SpecialtyRow[];
+  /** `old_platform_people`: a new row, or only its empty date. */
+  readonly moved: "insert" | "date" | null;
+  readonly tracesAdded: readonly SourceRecord[];
+  /** Traced records the source changed later than the crosswalk knows. */
+  readonly tracesUpdated: readonly SourceRecord[];
+  /** The other accounts the person's records are traced to; never re-pointed. */
+  readonly tracedElsewhere: readonly string[];
+  /** The account holds another name: no name part is written. */
+  readonly nameConflict: boolean;
+}
+
+const NOTHING: ChangeSet = {
+  profile: {},
+  contacts: [],
+  specialties: [],
+  moved: null,
+  tracesAdded: [],
+  tracesUpdated: [],
+  tracedElsewhere: [],
+  nameConflict: false,
+};
+
+const same = (a: string, b: string) =>
+  comparisonKey(a).value === comparisonKey(b).value;
+const words = (v: string) =>
+  comparisonKey(v)
+    .value.split(/\s+/)
+    .filter((w) => w !== "");
+const filled = (v: string | null): v is string => v !== null && v !== "";
+
+type Name = NonNullable<PersonPlan["name"]>;
+
+/**
+ * Does the display name hold this surname and given name, in either order? A
+ * plan that knows only one of the two agrees only with a display name of that
+ * one. Among the words left, a patronymic that differs is another person's; a
+ * surname or a given name can itself look like a patronymic, so only those.
+ */
+function displayAgrees(display: string, name: Name): boolean {
+  const left = words(display);
+  for (const w of [...words(name.surname), ...words(name.given)]) {
+    const i = left.indexOf(w);
+    if (i < 0) return false;
+    left.splice(i, 1);
+  }
+  if ((name.surname === "" || name.given === "") && left.length > 0)
+    return false;
+  const patronymic = patronymicIn(left.join(" "));
+  return (
+    patronymic === "" ||
+    name.patronymic === "" ||
+    same(patronymic, name.patronymic)
+  );
+}
+
+function nameChange(
+  name: Name | null,
+  a: AccountState,
+): { readonly change: ProfileChange; readonly conflict: boolean } {
+  if (name === null) return { change: {}, conflict: false };
+  const parts = [
+    ["surname", a.surname, name.surname],
+    ["firstName", a.firstName, name.given],
+    ["patronymic", a.patronymic, name.patronymic],
+  ] as const;
+  const change: ProfileChange = {};
+  for (const [column, held, value] of parts)
+    if (!filled(held) && value !== "") change[column] = value;
+  const differs =
+    parts.some(
+      ([, held, value]) => filled(held) && value !== "" && !same(held, value),
+    ) ||
+    (filled(a.displayName) && !displayAgrees(a.displayName, name));
+  // A part the account holds and the old platform does not know is no agreement.
+  const unproved = parts.some(
+    ([, held, value]) => filled(held) && value === "",
+  );
+  const wanted = Object.keys(change).length > 0;
+  if (differs || (unproved && wanted)) return { change: {}, conflict: true };
+  return { change, conflict: false };
+}
+
+/** The text and the link are one unit: a link is added later only beside the very text it belongs to. */
+function settlementChange(p: PersonPlan, a: AccountState): ProfileChange {
+  if (p.settlement === null || a.settlementId !== null) return {};
+  const { text, id } = p.settlement;
+  if (!filled(a.settlementSourceText))
+    return {
+      settlementSourceText: text,
+      ...(id === null ? {} : { settlementId: id }),
+    };
+  return a.settlementSourceText === text && id !== null
+    ? { settlementId: id }
+    : {};
+}
+
+export function changesOf(
+  p: PersonPlan,
+  a: AccountState,
+  traces: ReadonlyMap<string, Trace>,
+  /** The account was made by this very call: its display name is the plan's own. */
+  fresh = false,
+): ChangeSet {
+  if (a.closed) return NOTHING;
+  const name = nameChange(p.name, fresh ? { ...a, displayName: null } : a);
+  const profile: ProfileChange = { ...name.change, ...settlementChange(p, a) };
+  if (a.birthDate === null && p.birthDate !== null)
+    profile.birthDate = p.birthDate;
+  if (a.gender === null && p.gender !== null) profile.gender = p.gender;
+  const social = { ...p.social, ...a.socialLinks };
+  if (Object.keys(social).length > Object.keys(a.socialLinks ?? {}).length)
+    profile.socialLinks = social;
+
+  const own = a.email === null ? "" : emailKey(a.email);
+  const planned: ContactRow[] = [...p.contacts];
+  // An account the IdP found under another main address keeps its own.
+  if (
+    p.email !== null &&
+    !planned.some((c) => c.kind === "email" && c.value === emailKey(p.email!))
+  )
+    planned.unshift({
+      kind: "email",
+      value: emailKey(p.email),
+      isPrimary: false,
+    });
+  const hasPrimaryPhone = a.contacts.some(
+    (c) => c.kind === "phone" && c.isPrimary,
+  );
+  const contacts = planned
+    .filter(
+      (c) =>
+        !(c.kind === "email" && c.value === own) &&
+        !a.contacts.some((h) => h.kind === c.kind && h.value === c.value),
+    )
+    .map((c) => ({
+      kind: c.kind,
+      value: c.value,
+      isPrimary: c.isPrimary && !hasPrimaryPhone,
+    }));
+
+  const hadPrimary = a.specialties.some((s) => s.role === "primary");
+  const specialties = p.specialtyIds.flatMap(
+    (specialtyId, i): SpecialtyRow[] =>
+      a.specialties.some((s) => s.specialtyId === specialtyId)
+        ? []
+        : [
+            {
+              specialtyId,
+              role: i === 0 && !hadPrimary ? "primary" : "additional",
+            },
+          ],
+  );
+
+  const tracesAdded: SourceRecord[] = [];
+  const tracesUpdated: SourceRecord[] = [];
+  const tracedElsewhere: string[] = [];
+  for (const r of p.records) {
+    const t = traces.get(r.id);
+    if (t === undefined) tracesAdded.push(r);
+    else if (t.userId !== a.id) tracedElsewhere.push(t.userId);
+    else if (
+      r.modifiedAt !== null &&
+      r.modifiedAt.getTime() > (t.modifiedAt?.getTime() ?? -Infinity)
+    )
+      tracesUpdated.push(r);
+  }
+  return {
+    profile,
+    contacts,
+    specialties,
+    moved:
+      a.moved === null
+        ? "insert"
+        : a.moved.registeredAt === null && p.registeredAt !== null
+          ? "date"
+          : null,
+    tracesAdded,
+    tracesUpdated,
+    tracedElsewhere,
+    nameConflict: name.conflict,
+  };
+}
+
+/** The account after the set: the next person of the same account is computed over it. */
+export function applied(
+  a: AccountState,
+  p: PersonPlan,
+  c: ChangeSet,
+): AccountState {
+  return {
+    ...a,
+    ...c.profile,
+    contacts: [...a.contacts, ...c.contacts],
+    specialties: [...a.specialties, ...c.specialties],
+    moved: c.moved === null ? a.moved : { registeredAt: p.registeredAt },
+  };
+}
+
+// ── counts ────────────────────────────────────────────────────────────────────
+
+/** Everything the import writes to an account, one count per kind. */
+export const WRITE_KINDS = [
+  "surname",
+  "firstName",
+  "patronymic",
+  "birthDate",
+  "gender",
+  "settlementText",
+  "settlementLink",
+  "socialLinks",
+  "contactEmail",
+  "contactPhone",
+  "specialtyPrimary",
+  "specialtyAdditional",
+  "oldPlatformPerson",
+  "oldRegisteredAt",
+  "crosswalkAdded",
+  "crosswalkUpdated",
+] as const;
+export type WriteKind = (typeof WRITE_KINDS)[number];
+export type WriteCounts = Record<WriteKind, number>;
+
+export const noWrites = (): WriteCounts =>
+  Object.fromEntries(WRITE_KINDS.map((k) => [k, 0])) as WriteCounts;
+
+export function writesOf(c: ChangeSet): WriteCounts {
+  const has = (v: unknown) => (v === undefined ? 0 : 1);
+  const contacts = (kind: ContactRow["kind"]) =>
+    c.contacts.filter((x) => x.kind === kind).length;
+  const specialties = (role: SpecialtyRow["role"]) =>
+    c.specialties.filter((x) => x.role === role).length;
+  return {
+    surname: has(c.profile.surname),
+    firstName: has(c.profile.firstName),
+    patronymic: has(c.profile.patronymic),
+    birthDate: has(c.profile.birthDate),
+    gender: has(c.profile.gender),
+    settlementText: has(c.profile.settlementSourceText),
+    settlementLink: has(c.profile.settlementId),
+    socialLinks: has(c.profile.socialLinks),
+    contactEmail: contacts("email"),
+    contactPhone: contacts("phone"),
+    specialtyPrimary: specialties("primary"),
+    specialtyAdditional: specialties("additional"),
+    oldPlatformPerson: c.moved === "insert" ? 1 : 0,
+    oldRegisteredAt: c.moved === "date" ? 1 : 0,
+    crosswalkAdded: c.tracesAdded.length,
+    crosswalkUpdated: c.tracesUpdated.length,
+  };
+}
+
+export function addWrites(total: WriteCounts, more: WriteCounts): void {
+  for (const k of WRITE_KINDS) total[k] += more[k];
+}
+
+export const isEmpty = (c: ChangeSet) =>
+  Object.values(writesOf(c)).every((n) => n === 0);

@@ -54,7 +54,11 @@ export class IdpPasswordPolicyError extends Error {
  * residual "deterministic 4xx that is neither" so it can never surface as a 500.
  */
 export class IdpInvalidArgumentError extends Error {
-  constructor(message = "IdP rejected the request (invalid argument)") {
+  /** `status` — the IdP's HTTP status, where the adapter has one. */
+  constructor(
+    message = "IdP rejected the request (invalid argument)",
+    readonly status?: number,
+  ) {
     super(message);
     this.name = "IdpInvalidArgumentError";
   }

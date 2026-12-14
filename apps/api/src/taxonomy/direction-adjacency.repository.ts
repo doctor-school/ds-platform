@@ -17,6 +17,7 @@ import type {
 } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
+import { claimDirections } from "./link-parent-claim.js";
 import { withRelationConflictMapping } from "./taxonomy.errors.js";
 
 // #1483 (ADR-0016 §2.8, 017-design §5) — Drizzle data access for the DIRECTED
@@ -138,7 +139,9 @@ export class DirectionAdjacencyRepository {
    * `directions` rows in id order first. Both ends live in the SAME table, so
    * the canonical order cannot be "source before target" — two commands moving
    * the mirrored edges of one pair would then lock the same two rows in opposite
-   * orders and deadlock. Ordering by id is the only total order available.
+   * orders and deadlock. Ordering by id is the only total order available. The
+   * ends are claimed, not only locked, so a concurrent confirmation of either
+   * direction's retire sees the edge move (`link-parent-claim.ts`).
    */
   async lockForWrite(
     tx: Tx,
@@ -150,14 +153,10 @@ export class DirectionAdjacencyRepository {
       .where(eq(directionAdjacency.id, id));
     if (!existing) return null;
 
-    const ends = [existing.directionId, existing.adjacentDirectionId].sort();
-    for (const endId of ends) {
-      await tx
-        .select({ id: directions.id })
-        .from(directions)
-        .where(eq(directions.id, endId))
-        .for("update");
-    }
+    await claimDirections(tx, [
+      existing.directionId,
+      existing.adjacentDirectionId,
+    ]);
 
     const [locked] = await tx
       .select()
@@ -218,12 +217,17 @@ export class DirectionAdjacencyRepository {
     return row ?? null;
   }
 
-  async findDirection(tx: Tx | Db, id: string): Promise<Direction | null> {
-    const [row] = await tx
-      .select()
-      .from(directions)
-      .where(eq(directions.id, id));
-    return row ?? null;
+  /**
+   * Both ends of a new edge, claimed in id order (`link-parent-claim.ts`) and
+   * handed back by id — the source and the target share one table, so neither
+   * can simply go first.
+   */
+  async claimEnds(
+    tx: Tx,
+    ids: readonly string[],
+  ): Promise<Map<string, Direction>> {
+    const rows = await claimDirections(tx, ids);
+    return new Map(rows.map((row) => [row.id, row]));
   }
 
   /** Apply the attribute patch and bump `version`, guarded by the expected one. */

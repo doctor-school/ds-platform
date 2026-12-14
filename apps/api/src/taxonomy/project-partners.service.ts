@@ -320,7 +320,7 @@ export class ProjectPartnersService {
       const [project] = await this.repo.lockProjects(tx, [projectId]);
       if (!project) throw new TaxonomyError("RESOURCE_NOT_FOUND");
       // 030 EARS-4: only a non-retired organisation of the 032 registry.
-      const partner = await this.repo.partnerLifecycle(tx, partnerId);
+      const partner = await this.repo.claimPartner(tx, partnerId);
       if (!partner || partner.deletedAt) {
         throw new TaxonomyError("RESOURCE_NOT_FOUND");
       }
@@ -375,6 +375,7 @@ export class ProjectPartnersService {
     const updated = await this.repo.transaction(async (tx) => {
       const [project] = await this.repo.lockProjects(tx, [seed.projectId]);
       if (!project) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+      await this.repo.claimPartner(tx, seed.organisationId);
       const relations = await this.repo.lockRelationsOfProject(
         tx,
         seed.projectId,
@@ -454,12 +455,13 @@ export class ProjectPartnersService {
 
     // §3.1: SERIALIZABLE, and an abort is a stale confirmation (412
     // `LIFECYCLE_IMPACT_STALE`), never a server fault and never auto-retried.
-    // Concurrent writers are held off by the project row lock, not by SSI (see
+    // A link write at READ COMMITTED aborts it through the parent claims (see
     // `serializableTransaction`).
     const updated = await withSerializationAbortMapping(() =>
       this.repo.serializableTransaction(async (tx) => {
         const [project] = await this.repo.lockProjects(tx, [seed.projectId]);
         if (!project) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+        await this.repo.claimPartner(tx, seed.organisationId);
         const relations = await this.repo.lockRelationsOfProject(
           tx,
           seed.projectId,

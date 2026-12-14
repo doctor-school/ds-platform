@@ -133,14 +133,14 @@ export class EventDirectionsService {
     const { eventId, directionId } = input.payload;
 
     const row = await this.repo.transaction(async (tx) => {
-      const event = await this.repo.findEvent(tx, eventId);
+      const event = await this.repo.claimEvent(tx, eventId);
       if (!event) {
         throw new TaxonomyError("RESOURCE_NOT_FOUND", "no such event to tag");
       }
       // EARS-11's «only existing directions» is enforced HERE, not merely by the
       // selector: an unknown id is 404, so an operator (or a script) cannot
       // conjure a direction by referencing one that was never authored.
-      const direction = await this.repo.findDirection(tx, directionId);
+      const direction = await this.repo.claimDirection(tx, directionId);
       if (!direction) {
         throw new TaxonomyError(
           "RESOURCE_NOT_FOUND",
@@ -412,7 +412,7 @@ export interface PublicKey {
  * cancelled from `published` keeps its public page (004 EARS-20), so the
  * page's chips answer for it too; one cancelled from `draft` does not.
  */
-function isPublicEvent(
+export function isPublicEvent(
   event: Pick<Event, "state" | "recordStatus" | "cancelledFrom">,
 ): boolean {
   return (

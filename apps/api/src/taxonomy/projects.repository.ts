@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, count, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DrizzleHandle, Event, Project } from "@ds/db";
 import {
   eventProjects,
@@ -140,15 +140,13 @@ export class ProjectsRepository {
    * The §3.1 confirmation transaction, run SERIALIZABLE; a serialization abort
    * is mapped to 412 `LIFECYCLE_IMPACT_STALE` by the caller. PostgreSQL detects
    * a concurrent phantom only when BOTH transactions are SERIALIZABLE, and the
-   * relation writers run at READ COMMITTED — so what keeps a new relation out
-   * of the window is the project row lock the confirmation takes first: the
-   * project↔organisation create / update, the project↔expert commands (§3.2
-   * order expert → project → relations) and the results replace all lock the
-   * project row `FOR UPDATE` first and queue behind it. Not covered: event↔
-   * project link creation reads the project unlocked, and opposite-endpoint
-   * lifecycle writes (event state, organisation status) take no project lock,
-   * so such a write overlapping the confirmation is not seen by it (public
-   * reads still filter the retired endpoint out) — tracked separately.
+   * relation writers run at READ COMMITTED — so what aborts this transaction on
+   * an overlapping relation write is that the writer updates the project row
+   * first: every link write claims it (`link-parent-claim.ts`), and the results
+   * replace bumps its version. Not covered: opposite-endpoint lifecycle writes
+   * (event state, organisation status) leave the project row alone, so such a
+   * write overlapping the confirmation is not seen by it (public reads still
+   * filter the retired endpoint out).
    */
   serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.db, fn, {
@@ -304,10 +302,18 @@ export class ProjectsRepository {
   /**
    * 030 EARS-5 — store a whole order as ONE statement: position `i` for the
    * `i`-th id. The caller holds the display-order lock and has checked the ids
-   * are exactly the non-retired set.
+   * are exactly the non-retired set. The rows are locked in id order first: an
+   * event copy claims several projects in that order (`link-parent-claim.ts`),
+   * and the UPDATE alone would take them in plan order and could deadlock.
    */
   async writeDisplayOrder(tx: Tx, ids: readonly string[]): Promise<void> {
     if (ids.length === 0) return;
+    await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(inArray(projects.id, [...ids]))
+      .orderBy(asc(projects.id))
+      .for("no key update");
     const rows = sql.join(
       ids.map((id, index) => sql`(${id}::uuid, ${index}::integer)`),
       sql`, `,

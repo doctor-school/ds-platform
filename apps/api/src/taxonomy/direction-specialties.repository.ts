@@ -10,6 +10,7 @@ import { directions, directionSpecialties, specialtiesMinzdrav } from "@ds/db";
 import type { DirectionSpecialtyAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
+import { claimDirections } from "./link-parent-claim.js";
 import { withRelationConflictMapping } from "./taxonomy.errors.js";
 
 // #1483 (ADR-0016 §2.8, 017-design §5) — Drizzle data access for the
@@ -76,7 +77,9 @@ export class DirectionSpecialtiesRepository {
    * Read the link FOR UPDATE together with both endpoints, in the LD-2/LD-4
    * canonical lock order a relation command uses: the endpoint rows before the
    * join row, never target-first — inverting that order deadlocks against an
-   * entity command under load.
+   * entity command under load. The direction is claimed rather than only locked:
+   * this runs at READ COMMITTED, and a lock alone would let the move slip past a
+   * concurrent confirmation of the direction's retire (`link-parent-claim.ts`).
    */
   async lockForTransition(
     tx: Tx,
@@ -88,11 +91,7 @@ export class DirectionSpecialtiesRepository {
       .where(eq(directionSpecialties.id, id));
     if (!existing) return null;
 
-    await tx
-      .select({ id: directions.id })
-      .from(directions)
-      .where(eq(directions.id, existing.directionId))
-      .for("update");
+    await claimDirections(tx, [existing.directionId]);
     await tx
       .select({ id: specialtiesMinzdrav.id })
       .from(specialtiesMinzdrav)
@@ -179,11 +178,9 @@ export class DirectionSpecialtiesRepository {
     return row ?? null;
   }
 
-  async findDirection(tx: Tx | Db, id: string): Promise<Direction | null> {
-    const [row] = await tx
-      .select()
-      .from(directions)
-      .where(eq(directions.id, id));
+  /** The direction a new link hangs off, claimed (`link-parent-claim.ts`). */
+  async claimDirection(tx: Tx, id: string): Promise<Direction | null> {
+    const [row] = await claimDirections(tx, [id]);
     return row ?? null;
   }
 

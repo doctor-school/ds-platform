@@ -130,14 +130,14 @@ export class EventProjectsService {
     const { eventId, projectId } = input.payload;
 
     const row = await this.repo.transaction(async (tx) => {
-      const event = await this.repo.findEvent(tx, eventId);
+      const event = await this.repo.claimEvent(tx, eventId);
       if (!event) {
         throw new TaxonomyError(
           "RESOURCE_NOT_FOUND",
           "no such event to relate",
         );
       }
-      const project = await this.repo.findProject(tx, projectId);
+      const project = await this.repo.claimProject(tx, projectId);
       if (!project) {
         throw new TaxonomyError(
           "RESOURCE_NOT_FOUND",

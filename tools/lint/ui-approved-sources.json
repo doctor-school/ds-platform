@@ -246,11 +246,14 @@
         "impact-preview-long",
         "impact-preview-investor",
         "impact-preview-draft",
-        "impact-preview-empty"
+        "impact-preview-empty",
+        "school-direction-retired",
+        "project-publish-no-results"
       ],
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/4705#issuecomment-7690335565",
-        "https://github.com/doctor-school/ds-platform/issues/4705#issuecomment-7690421245"
+        "https://github.com/doctor-school/ds-platform/issues/4705#issuecomment-7690421245",
+        "https://github.com/doctor-school/ds-platform/issues/4749#issuecomment-7699139460"
       ]
     },
     "feature-030-project-container-admin-v1": {

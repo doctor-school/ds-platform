@@ -3,8 +3,13 @@ import {
   DOCTOR_GUEST_ROLE,
   IDP_CLIENT,
   type IdpClient,
+  type IdpUser,
 } from "./idp/idp.types.js";
-import { UserMirrorService } from "./user-mirror.service.js";
+import {
+  needsMirrorWrite,
+  UserMirrorService,
+  type MirrorUpsert,
+} from "./user-mirror.service.js";
 import { AUTH_AUDIT, type AuthAuditLog } from "./session/auth-audit.types.js";
 
 /**
@@ -18,13 +23,20 @@ import { AUTH_AUDIT, type AuthAuditLog } from "./session/auth-audit.types.js";
  *
  * The sweep reconciles the full mirror depth (#753, design §11):
  *
+ * - **The list only names candidates (#4757).** Reading a large directory takes
+ *   minutes, and people confirm, register and leave meanwhile. A user whom the
+ *   list shows out of step with the mirror is read again at the IdP, and only
+ *   that answer decides the write; everybody else gets no write and no IdP call
+ *   (#3330). A failed re-read fails the pass: it never reads as a deleted user.
  * - **Upsert + grant** every active Zitadel human user, ensuring the
  *   `doctor_guest` grant (identifier-less machine/service accounts are skipped —
  *   they are not `doctor_guest` candidates and the `users_email_or_phone` CHECK
  *   would fail the sweep closed).
  * - **Conflict resolution (Zitadel-wins).** Zitadel is the identity SoT, so the
  *   upsert overwrites the mirror's identity fields; `role`/`id`/`created_at`
- *   stay mirror-owned ({@link UserMirrorService.upsert}). When an upsert
+ *   stay mirror-owned ({@link UserMirrorService.upsert}). A row somebody else
+ *   writes during the pass is left to the next one
+ *   ({@link UserMirrorService.upsertIfUnchanged}). When an upsert
  *   actually changes an identity field on an existing row, the sweep appends an
  *   `auth.reconcile.divergence` audit event naming only the changed field names
  *   (never the values — PII-minimal).
@@ -60,9 +72,9 @@ export class ReconcileService {
   ) {}
 
   /**
-   * Reconcile the mirror against Zitadel. Returns how many active users were
-   * reconciled (upserted + granted) and how many mirror rows were soft-deleted
-   * this pass (deactivated-in-Zitadel + absent-from-enumeration).
+   * Reconcile the mirror against Zitadel. Returns how many active human users
+   * the pass covered, written or already in step, and how many mirror rows it
+   * soft-deleted (inactive at Zitadel or gone from it).
    */
   async sweep(): Promise<{ reconciled: number; deactivated: number }> {
     // #4658: the absence candidates are the rows active BEFORE the enumeration
@@ -80,81 +92,87 @@ export class ReconcileService {
         (holder) => holder.sub,
       ),
     );
-    // The set of EVERY enumerated Zitadel sub, built BEFORE the machine-account
-    // skip below — an absent mirror row is detected against the *complete*
-    // enumeration. A machine account has no mirror row, so including its sub in
-    // this set cannot false-positive the absent-row soft-delete pass.
-    const enumeratedSubs = new Set(idpUsers.map((u) => u.sub));
+    // #4757: read AFTER the list, so a confirmation that landed while the list
+    // was being read is in these rows; and BEFORE the re-reads below, so a row
+    // that still holds these values at its write is no newer than its re-read.
+    const rows = await this.mirror.listIdentities();
 
     let reconciled = 0;
     let deactivated = 0;
+
+    /** Bring one mirror row in step with the user as the IdP holds it now. */
+    const reconcileOne = async (sub: string): Promise<void> => {
+      const user = await this.idp.getUserOrThrow(sub);
+      if (!user?.active) {
+        // Deactivated or hard-deleted in Zitadel (#753): never re-authorized.
+        if (await this.mirror.softDelete(sub)) deactivated += 1;
+        return;
+      }
+      if (!user.email && !user.phone) return;
+      const { changedIdentityFields } = await this.mirror.upsertIfUnchanged(
+        toMirror(user),
+        rows.get(sub),
+      );
+      // Zitadel-wins divergence (#753): if the upsert overwrote an identity
+      // field on an existing row, record it — names only, never values.
+      if (changedIdentityFields.length > 0) {
+        await this.audit.record({
+          type: "ReconcileDivergence",
+          sub,
+          fields: changedIdentityFields,
+        });
+      }
+      // #157: the sweep is the eventual-consistency backstop of the grant too, so
+      // a user whose register/webhook grant never landed becomes authorized here
+      // (the OIDC token's project-roles claim is the authz source the guard
+      // reads). Only a missing grant is written (#4439).
+      if (!holders.has(sub)) {
+        await this.idp.grantProjectRole(sub, DOCTOR_GUEST_ROLE);
+      }
+      reconciled += 1;
+    };
 
     for (const u of idpUsers) {
       // `idp.listUsers()` enumerates EVERY Zitadel user, including machine /
       // service accounts (e.g. the BFF's own service user) that have neither
       // email nor phone. The `users` mirror models human doctor identities
       // (design §5) and the DB enforces a `users_email_or_phone` CHECK
-      // constraint — a machine account is not a `doctor_guest` candidate, and
-      // upserting one fails the whole sweep closed. Skip the identifier-less
-      // rows so the human users still reconcile (#119, surfaced live the first
-      // time the sweep ran against real Zitadel via the manual trigger).
+      // constraint — a machine account is not a `doctor_guest` candidate, so the
+      // identifier-less rows are skipped (#119).
       if (!u.email && !u.phone) continue;
-
-      // Deactivated in Zitadel (#753): soft-delete the mirror row and do NOT
-      // re-grant — a deactivated account must not be re-authorized.
-      if (!u.active) {
-        if (await this.mirror.softDelete(u.sub)) deactivated += 1;
-        continue;
-      }
-
-      const { changedIdentityFields } = await this.mirror.upsert({
-        zitadelSub: u.sub,
-        email: u.email,
-        phone: u.phone,
-        emailVerified: u.emailVerified,
-        phoneVerified: u.phoneVerified,
-      });
-      // Zitadel-wins divergence (#753): if the upsert overwrote an identity
-      // field on an existing row, record it — names only, never values.
-      if (changedIdentityFields.length > 0) {
-        await this.audit.record({
-          type: "ReconcileDivergence",
-          sub: u.sub,
-          fields: changedIdentityFields,
-        });
-      }
-      // #157: idempotently ensure the `doctor_guest` grant — the sweep is the
-      // eventual-consistency backstop that closes a webhook-miss divergence, so
-      // a user whose register/webhook grant never landed becomes authorized here
-      // (the OIDC token's project-roles claim is the authz source the guard reads;
-      // the mirror row is a downstream projection). Only a missing grant is
-      // written (#4439).
-      if (!holders.has(u.sub)) {
-        await this.idp.grantProjectRole(u.sub, DOCTOR_GUEST_ROLE);
-      }
-      reconciled += 1;
+      const row = rows.get(u.sub);
+      const inStep = u.active
+        ? holders.has(u.sub) && !needsMirrorWrite(row, toMirror(u))
+        : !row || row.deactivatedAt !== null;
+      if (!inStep) await reconcileOne(u.sub);
+      else if (u.active) reconciled += 1;
     }
 
     // Hard-deleted in Zitadel (#753): a still-active mirror row whose sub is
-    // absent from the full enumeration → soft-delete it. A user deactivated
-    // above was enumerated, so it is never counted twice.
+    // absent from the COMPLETE enumeration, machine accounts included.
     //
     // Guard: only run the absent-row pass on a NON-EMPTY enumeration. An empty
     // `listUsers()` result almost never means "Zitadel genuinely has zero
     // users" while the mirror holds rows — it is far more likely a failed or
-    // blocked enumeration (the real adapter now throws on a non-2xx, but this is
-    // belt-and-braces) — and treating it as "everyone was deleted" would wipe
-    // the entire mirror. Skip the destructive pass rather than risk that.
+    // blocked enumeration (the real adapter throws on a non-2xx, but this is
+    // belt-and-braces).
     if (idpUsers.length > 0) {
+      const enumeratedSubs = new Set(idpUsers.map((u) => u.sub));
       for (const sub of activeBefore) {
-        if (!enumeratedSubs.has(sub) && (await this.mirror.softDelete(sub))) {
-          deactivated += 1;
-        }
+        if (!enumeratedSubs.has(sub)) await reconcileOne(sub);
       }
     }
 
-    // `reconciled` counts the active human doctor identities mirrored;
-    // `deactivated` counts the mirror rows soft-deleted this pass.
     return { reconciled, deactivated };
   }
+}
+
+function toMirror(user: IdpUser): MirrorUpsert {
+  return {
+    zitadelSub: user.sub,
+    email: user.email,
+    phone: user.phone,
+    emailVerified: user.emailVerified,
+    phoneVerified: user.phoneVerified,
+  };
 }

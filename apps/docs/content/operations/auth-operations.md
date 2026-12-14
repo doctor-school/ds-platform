@@ -100,9 +100,12 @@ endpoint (`.claude/rules/dev-stand.md` — LAN is a trusted zone).
 ## Reconciliation sweep
 
 `ReconcileService.sweep()` enumerates every Zitadel user (`idp.listUsers()`) and
-idempotently upserts each **human** identity into the mirror, re-asserting the
-`doctor_guest` grant. It returns `{ reconciled: N }` — the count of human doctor
-identities mirrored.
+compares each **human** identity with its mirror row and `doctor_guest` grant. A
+user out of step is read again at the IdP and then written or soft-deleted by
+that answer; a user already in step gets no write (#4757, #3330). It returns
+`reconciled` — the active human identities the pass covered, written or already
+in step — and `deactivated`, the rows it soft-deleted. A failed re-read fails the
+pass; the next one continues.
 
 > **Machine/service accounts are skipped.** `listUsers()` enumerates _every_
 > Zitadel user, including machine/service accounts (e.g. the BFF's own service

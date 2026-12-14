@@ -123,8 +123,11 @@ export class DirectionsRepository {
    * fingerprint recomputed inside it must see a snapshot no concurrent join
    * write can have moved under it. The join writers run at READ COMMITTED, where
    * PostgreSQL detects no conflict by itself; their claim on the direction row
-   * (`link-parent-claim.ts`) is what aborts this transaction on an overlap. A
-   * publish keeps the ordinary boundary — it binds no dependency snapshot.
+   * (`link-parent-claim.ts`) is what aborts this transaction on an overlap. Not
+   * covered: an opposite endpoint's own write (an event's state change, an
+   * adjacent direction's publish) leaves this direction's row alone, so one that
+   * overlaps the confirmation is not seen by it. A publish keeps the ordinary
+   * boundary — it binds no dependency snapshot.
    */
   serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.db, fn, {

@@ -625,6 +625,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("012 EARS-13: when an event is classified under the direction between the preview and the confirmation, the confirmation shall be 412 and a fresh preview shall list the link", async () => {
       const [eventId, directionId] = [await event(), await direction()];
+      await pool.query(
+        "UPDATE directions SET status = 'published', first_published_at = now() WHERE id = $1",
+        [directionId],
+      );
       const preview = await previewed("directions", directionId);
       const created = await post("/v1/admin/event-directions", {
         eventId,
@@ -650,12 +654,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           adjacentDirectionId,
           kind: "related",
         });
-      // Both queue on the HIGHER id. In id order each has to hold the lower one
-      // first, so they line up; in source-then-target order each would hold the
-      // row the other one waits for.
+      // The gate holds the LOWER id. In id order both queue there holding
+      // nothing, so they run one after the other; in source-then-target order
+      // the second would hold the higher one while it waits, and the first
+      // needs that row next.
       const [lo, hi] = [a, b].sort();
       const responses = await ordered(
-        `SELECT 1 FROM directions WHERE id = '${hi}' FOR UPDATE`,
+        `SELECT 1 FROM directions WHERE id = '${lo}' FOR UPDATE`,
         () => edge(lo!, hi!),
         () => edge(hi!, lo!),
       );

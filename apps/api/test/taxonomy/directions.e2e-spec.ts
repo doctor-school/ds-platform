@@ -20,7 +20,11 @@ import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
 } from "../setup/rate-limit.js";
-import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import {
+  deleteEventFixture,
+  deleteUserFixture,
+} from "../setup/fixture-cleanup.js";
+import { eventClassificationSql } from "../setup/event-classification.js";
 import { registerUniqueFakeUserFixture } from "../setup/fixture-registration.js";
 
 // 012 EARS-3 (#1285) — the curated direction authoring vertical over the REAL
@@ -857,6 +861,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const neighbour = await created(
         await createJson({ payload: validPayload({ title: "Неврология" }) }),
       );
+      expect((await publish(target.id, 1)).statusCode).toBe(200);
       const preview = await previewed(target.id, "retire");
       expect(preview.impactToken).toBeTypeOf("string");
 
@@ -876,7 +881,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(res.statusCode).toBe(412);
       expect(problem(res).errorCode).toBe("LIFECYCLE_IMPACT_STALE");
       const row = await directionRow(target.id);
-      expect(row).toMatchObject({ status: "draft", version: 1 });
+      expect(row).toMatchObject({ status: "published", version: 2 });
       expect(row.deleted_at).toBeNull();
 
       // Re-previewing after the change confirms cleanly: the operator is shown
@@ -890,6 +895,58 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         token: fresh.impactToken,
       });
       expect(ok.statusCode).toBe(200);
+    });
+
+    it("012 EARS-13: when a draft direction's retire or a retired direction's restore is previewed, the system shall list no affected row, and a published one's retire shall list its links", async () => {
+      const target = await created(
+        await createJson({ payload: validPayload() }),
+      );
+      const neighbour = await created(
+        await createJson({ payload: validPayload({ title: "Неврология" }) }),
+      );
+      await pool.query(
+        `INSERT INTO direction_specialties (direction_id, specialty_minzdrav_id)
+           SELECT $1, id FROM specialties_minzdrav ORDER BY code LIMIT 1`,
+        [target.id],
+      );
+      await pool.query(
+        `INSERT INTO direction_adjacency (direction_id, adjacent_direction_id, kind)
+           VALUES ($1, $2, $3)`,
+        [target.id, neighbour.id, DIRECTION_ADJACENCY_KINDS[0]],
+      );
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
+           VALUES ($1, 'Эфир направления', 'Кардиология', now(), 90, 'published', ${eventClassificationSql()})
+           RETURNING id`,
+        [`e-4664-${randomUUID()}`],
+      );
+      const eventId = rows[0]!.id;
+      try {
+        await pool.query(
+          "INSERT INTO event_directions (event_id, direction_id) VALUES ($1, $2)",
+          [eventId, target.id],
+        );
+
+        // A draft is on no public page, so its retire takes nothing off one.
+        expect((await previewed(target.id, "retire")).affected).toEqual([]);
+
+        expect((await publish(target.id, 1)).statusCode).toBe(200);
+        const published = await previewed(target.id, "retire");
+        expect(published.affected.map((a) => a.kind).sort()).toEqual([
+          "direction↔direction",
+          "direction↔specialty",
+          "event↔direction",
+        ]);
+
+        // A restore returns a draft, so it adds nothing public either.
+        expect((await move(target.id, "retire")).statusCode).toBe(200);
+        expect((await previewed(target.id, "restore")).affected).toEqual([]);
+      } finally {
+        await pool.query("DELETE FROM event_directions WHERE event_id = $1", [
+          eventId,
+        ]);
+        await deleteEventFixture(pool, eventId);
+      }
     });
 
     // ── helpers ───────────────────────────────────────────────────────────

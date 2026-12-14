@@ -25,7 +25,9 @@ import { directions, events, organisations, projects } from "@ds/db";
 // snapshot abort (40001 → 412 `LIFECYCLE_IMPACT_STALE`):
 //   - link first → the confirmation is refused as stale;
 //   - retire first → the claim waits, returns the row as the retire left it,
-//     and the caller refuses the retired parent.
+//     and the caller decides: the event, specialty and adjacency creates refuse
+//     a retired parent, the organisation and expert links and the event copy
+//     are still written to it.
 // `version` does not move, so no ETag goes stale, and the 010 capture trigger
 // records changes, not touches, so the audit trail stays silent.
 //

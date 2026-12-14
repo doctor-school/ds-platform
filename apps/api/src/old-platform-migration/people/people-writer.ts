@@ -1,4 +1,7 @@
-import { ServiceUnavailableException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import type { DrizzleHandle } from "@ds/db";
 
 import { auditContextStore } from "../../audit/audit-context.js";
@@ -6,7 +9,11 @@ import {
   withRequestAuditContext,
   type AuditedTransaction,
 } from "../../audit/audit-context.tx.js";
-import { IdpUnavailableError } from "../../auth/idp/idp.types.js";
+import { isUniqueViolation } from "../../auth/auth.service.js";
+import {
+  IdpInvalidArgumentError,
+  IdpUnavailableError,
+} from "../../auth/idp/idp.types.js";
 import type { PasswordlessAccounts } from "../../auth/passwordless-accounts.js";
 import {
   changesOf,
@@ -21,9 +28,8 @@ import { accountStates, isUnclaimed, writeChanges } from "./people-state.js";
 export const UNAVAILABLE_FAILURES_TO_STOP = 5;
 /**
  * How many failures of any other one class in a row stop it: a role grant
- * refused to everyone, a missing setting. Higher than the one above: persons
- * the IdP refuses for their own data fail again in every run, at its front once
- * the others are done, and a few of them must not stop it.
+ * refused to everyone, a missing setting. Persons refused for their own data
+ * ({@link isPersonRefused}) are not among them.
  */
 export const REPEATED_FAILURES_TO_STOP = 25;
 
@@ -127,7 +133,12 @@ export class PeopleWriter {
         );
         return { changes, closed: false };
       },
-    );
+    ).catch((err: unknown) => {
+      // As the create path maps it: rolled back, a conflict of this person's data.
+      throw isUniqueViolation(err)
+        ? new BadRequestException("unique violation", { cause: err })
+        : err;
+    });
     if (closed)
       return {
         userId,
@@ -182,6 +193,19 @@ export function failureClass(err: unknown): string {
     .map(codeOf)
     .find((c) => c !== null);
   return code == null ? name : `${name}:${code}`;
+}
+
+/**
+ * This one person's data was refused and no row was written for them: the IdP
+ * found the request invalid, or a unique value is taken. Both reach the import
+ * as `BadRequestException`. A failure after the account's transaction (the
+ * grant, the ledger row) is never one, and neither is an IdP 4xx that is about
+ * the caller: a rejected token (401, 403), a wrong address (404), a limit (429).
+ */
+export function isPersonRefused(err: unknown): boolean {
+  if (!(err instanceof BadRequestException)) return false;
+  const refusal = chain(err).find((e) => e instanceof IdpInvalidArgumentError);
+  return [undefined, 400, 422].includes(refusal?.status);
 }
 
 const DOWN_CODE =

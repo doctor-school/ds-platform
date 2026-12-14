@@ -497,6 +497,7 @@ export class ZitadelIdpClient implements IdpClient {
       if (res.status >= 400 && res.status < 500) {
         throw new IdpInvalidArgumentError(
           `zitadel createUser rejected the request: HTTP ${res.status}`,
+          res.status,
         );
       }
       throw new IdpUnavailableError(

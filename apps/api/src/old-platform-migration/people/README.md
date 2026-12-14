@@ -108,7 +108,7 @@ A run stopped at any point is finished by the next one: the account ends with on
 - an account put into the database by hand (seeded by SQL, unverified, with none of those rows);
 - the bare row of a registration that was killed, or is still running, between its IdP create and its transaction. Its IdP user holds a password somebody chose. This is safe: both sides hold the same address, the account stays unverified, and the first code entered from that mailbox replaces any password set before it (003 EARS-41), so only the owner of the mailbox reaches the data.
 
-One failing person is counted by its error class and the run goes on. `UNAVAILABLE_FAILURES_TO_STOP` (5) failures in a row of an unreachable IdP or database stop it, and so do `REPEATED_FAILURES_TO_STOP` (25) of any other one class, such as a role grant refused to everyone. `AccountClaimed` neither counts nor ends a row. The second number is higher because persons refused for their own data fail again in every run and, once the others are done, stand next to each other. A person with a `blocked` record refuses the run before any write.
+One failing person is counted by its error class and the run goes on. Persons the IdP refuses as invalid (400, 422) or whose unique value is taken (`BadRequestException`) have nothing written in DS, never stop the run, and neither count nor end a row: they fail again in every run, and the persons behind them are still written. `UNAVAILABLE_FAILURES_TO_STOP` (5) failures in a row of an unreachable IdP or database stop it, and so do `REPEATED_FAILURES_TO_STOP` (25) of any other one class, such as a role grant refused to everyone or a service token the IdP rejects. `AccountClaimed` neither counts nor ends a row. A setting the IdP answers with 400 for everyone, such as a wrong `IDP_ORG_ID`, reads as refused persons: the run goes to the end, writes no account and exits 1. A person with a `blocked` record refuses the run before any write.
 
 ## Run
 
@@ -130,7 +130,7 @@ pnpm --filter @ds/api old-platform:people -- [--raw-prefix <prefix>] --dry-run
 
 One run at a time: a second one is refused (a Postgres advisory lock). Progress goes to stderr, counts only.
 
-The process boots `OldPlatformPeopleModule` alone — the database, the IdP client without a mailer, the audit ledger. The scheduled jobs, the mail worker and the session hooks of the API are not in it.
+The process boots `OldPlatformPeopleModule` alone — the database, the IdP client without a mailer, the audit ledger. Without `IDP_ISSUER` or `IDP_SERVICE_TOKEN` that client would be the in-memory fake, so a writing run is refused by the missing names before it connects to anything; a dry run needs no IdP. The scheduled jobs, the mail worker and the session hooks of the API are not in it.
 
 The heap cap is required for a full-size run. Measured on a synthetic input of that size (122,241 records + 90,000 accounts, the pure steps without the database reads): about 36 s, peak memory about 1.2 GB; a 1.0 GB heap is too small, and without a cap the process grew to about 2.0 GB.
 

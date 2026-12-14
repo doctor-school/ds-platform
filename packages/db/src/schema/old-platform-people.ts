@@ -34,7 +34,7 @@ export const oldPlatformConsentSource = pgEnum("old_platform_consent_source", [
  *
  * Written only by the people import (#4490, `old-platform:people`) inside the
  * audited transaction that writes the rest of the account: for a new account
- * the one `AuthService.createPasswordlessAccount` opens, so the row and its
+ * the one `PasswordlessAccounts.createPasswordlessAccount` opens, so the row and its
  * `users` row commit or fail together; for an existing account one of its own.
  */
 export const oldPlatformPeople = pgTable("old_platform_people", {

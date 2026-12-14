@@ -178,8 +178,10 @@ export class PasswordlessAccounts {
       // 4xx, never a bare 500 and never an existence oracle; a 5xx/network fault
       // is an honest 503. `IdpPasswordPolicyError` is unreachable on this path —
       // there is no password to reject — so it is deliberately not mapped here.
+      // The cause (an HTTP status, no submitted value) is for the people import;
+      // it is never part of a response.
       if (err instanceof IdpInvalidArgumentError) {
-        throw new BadRequestException(GENERIC_FAILURE);
+        throw new BadRequestException(GENERIC_FAILURE, { cause: err });
       }
       if (err instanceof IdpUnavailableError) {
         throw new ServiceUnavailableException(GENERIC_UNAVAILABLE);

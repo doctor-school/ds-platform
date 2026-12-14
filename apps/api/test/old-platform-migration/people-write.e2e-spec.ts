@@ -30,6 +30,7 @@ import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { runPeopleCli } from "../../src/old-platform-migration/people/people.cli.js";
 import { OldPlatformPeopleModule } from "../../src/old-platform-migration/people/people.module.js";
 import {
+  MISSING_IDP_SETTINGS,
   OldPlatformPeople,
   PEOPLE_LOCK,
 } from "../../src/old-platform-migration/people/people.service.js";
@@ -179,6 +180,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         })
           .overrideProvider(IDP_CLIENT)
           .useValue(idp)
+          .overrideProvider(MISSING_IDP_SETTINGS)
+          .useValue([])
           .overrideProvider(RATE_LIMIT_THRESHOLDS)
           .useValue(RELAXED_RATE_LIMIT),
       ).compile();
@@ -1051,6 +1054,55 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await run()).run).toMatchObject({
         persons: { created: 3, updated: REPEATED_FAILURES_TO_STOP, failed: 0 },
         finished: REPEATED_FAILURES_TO_STOP,
+      });
+    });
+
+    it("#4490: persons the IdP refuses for their own data never stop a run: those behind them are written, in every run", async () => {
+      const n = REPEATED_FAILURES_TO_STOP + 5;
+      const bad = Array.from({ length: n }, (_, i) => `a${i}`);
+      const good = ["y", "z"];
+      await load({ bubbleUsers: [...bad, ...good].map((id) => bubble(id)) });
+      const create = idp.createUser.bind(idp);
+      const refused = new Set(bad.map(mail));
+      vi.spyOn(idp, "createUser").mockImplementation((input) =>
+        refused.has(input.email!)
+          ? Promise.reject(new IdpInvalidArgumentError())
+          : create(input),
+      );
+      expect((await run({ concurrency: 1, limit: n })).run).toMatchObject({
+        persons: { created: 0, failed: n, remaining: good.length },
+        stopped: null,
+      });
+      const printed: string[] = [];
+      const code = await runPeopleCli(
+        [`--raw-prefix=${PREFIX}`, "--concurrency=1"],
+        {
+          open: async () => ({ people, close: async () => undefined }),
+          stdout: (s) => void printed.push(s),
+          stderr: () => undefined,
+        },
+      );
+      expect(code).toBe(1);
+      expect((JSON.parse(printed.join("")) as PeopleReport).run).toMatchObject({
+        persons: { created: good.length, failed: n, remaining: 0 },
+        failures: { BadRequestException: n },
+        stopped: null,
+      });
+      for (const id of good) expect(await userOf(id)).toBeDefined();
+      expect(await userOf("a0")).toBeUndefined();
+    });
+
+    it("#4490: a refusal of the import itself — a rejected service token — stops the run like any repeated failure", async () => {
+      const n = REPEATED_FAILURES_TO_STOP + 3;
+      await load({
+        bubbleUsers: Array.from({ length: n }, (_, i) => bubble(`p${i}`)),
+      });
+      vi.spyOn(idp, "createUser").mockRejectedValue(
+        new IdpInvalidArgumentError("HTTP 401", 401),
+      );
+      expect((await run({ concurrency: 1 })).run).toMatchObject({
+        persons: { failed: REPEATED_FAILURES_TO_STOP, remaining: 3 },
+        stopped: "repeated:BadRequestException",
       });
     });
 

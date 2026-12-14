@@ -10,6 +10,15 @@ import { DrizzleRegisteredEmailDirectory } from "./registered-email.directory.js
 import { ZitadelIdpClient } from "./zitadel.idp.js";
 
 /**
+ * The settings whose absence makes {@link createIdpClient} choose the in-memory
+ * fake; empty — the real adapter. For a process that must not write against it.
+ */
+export function missingIdpSettings(): string[] {
+  const env = loadEnv();
+  return (["IDP_ISSUER", "IDP_SERVICE_TOKEN"] as const).filter((n) => !env[n]);
+}
+
+/**
  * The single place the concrete IdP adapter is chosen, for the API
  * (`IdpModule`) and for the old-platform people import, which runs outside it.
  * Without a `mailer` every call that delivers a code fails closed.

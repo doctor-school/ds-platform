@@ -332,6 +332,10 @@ function nameTokens(cleansed: string): NameToken[] {
   return tokens;
 }
 
+/** The first word of a name text that reads as a patronymic, its particle included; "" — none. */
+export const patronymicIn = (value: string): string =>
+  nameTokens(cleanseText(value).value).find((t) => t.patronymic)?.text ?? "";
+
 /**
  * One full-name string → surname / given / patronymic: «Surname Given
  * Patronymic», «Given Patronymic Surname», «Surname Given», «Given
@@ -340,9 +344,6 @@ function nameTokens(cleansed: string): NameToken[] {
  * as «МакДональд» stays). An empty or junk value → `empty`; one word, more
  * than three, or three with no patronymic → `unparsed`.
  */
-/** The first word of a name text that reads as a patronymic, its particle included; "" — none. */
-export const patronymicIn = (value: string): string =>
-  nameTokens(cleanseText(value).value).find((t) => t.patronymic)?.text ?? "";
 export function fullName(value: string): RuleTrace<FullName | null> {
   const cleansed = cleanseText(value).value;
   if (cleansed === "") return trace("full-name", value, null, "empty");

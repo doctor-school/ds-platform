@@ -41,6 +41,7 @@ import {
 } from "./people-state.js";
 import {
   failureClass,
+  isPersonRefused,
   isUnavailable,
   AccountClaimed,
   PeopleWriter,
@@ -79,6 +80,8 @@ export const MAX_CONCURRENCY = 16;
 export const PROGRESS_EVERY = 500;
 /** One run at a time, whoever starts it: a session advisory lock on this name. */
 export const PEOPLE_LOCK = "old-platform:people";
+/** The names of the absent IdP settings (`string[]`); any — a writing run is refused. */
+export const MISSING_IDP_SETTINGS = Symbol("MISSING_IDP_SETTINGS");
 /** `merge_candidates.first_seen_run`. */
 const RUN = "old-platform:people";
 
@@ -123,6 +126,8 @@ export class OldPlatformPeople {
       PasswordlessAccounts,
       "createPasswordlessAccount" | "completePasswordlessAccount"
     >,
+    @Inject(MISSING_IDP_SETTINGS)
+    private readonly missingIdp: readonly string[],
   ) {}
 
   /**
@@ -131,6 +136,10 @@ export class OldPlatformPeople {
    */
   async run(options: PeopleRunOptions): Promise<PeopleReport> {
     if (options.dryRun) return this.execute(options, () => null);
+    if (this.missingIdp.length > 0)
+      throw new PeopleRefusal(
+        `no IdP to write to, not set: ${this.missingIdp.join(", ")}`,
+      );
     const lock = await this.pool.connect();
     let lost: string | null = null;
     // Without a listener a dropped idle connection ends the process.
@@ -317,8 +326,10 @@ export class OldPlatformPeople {
         ds.traces,
         (id) => ds.subs.get(id)!,
       );
-      // The failures in a row of one class. A claimed account says nothing
-      // about the next person: it neither counts nor ends a row.
+      // The failures in a row of one class. A claimed account and a person
+      // refused for their own data say nothing about the next person: they
+      // neither count nor end a row, or the refused ones, next to each other in
+      // every later run, would keep it from reaching the persons behind them.
       let row = { name: "", length: 0 };
       let seen = 0;
       const one = async (task: PersonTask) => {
@@ -335,7 +346,7 @@ export class OldPlatformPeople {
           persons.failed++;
           const name = failureClass(err);
           failures.set(name, (failures.get(name) ?? 0) + 1);
-          if (!(err instanceof AccountClaimed)) {
+          if (!(err instanceof AccountClaimed) && !isPersonRefused(err)) {
             const down = isUnavailable(err);
             const reason = down ? "unavailable" : `repeated:${name}`;
             row = {

@@ -137,10 +137,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const handle = createDrizzle(process.env.DATABASE_URL!);
       pool = handle.pool;
       const never = () => Promise.reject(new Error("a dry run calls no IdP"));
-      people = new OldPlatformPeople(pool, handle.db, {
-        createPasswordlessAccount: never,
-        completePasswordlessAccount: never,
-      });
+      people = new OldPlatformPeople(
+        pool,
+        handle.db,
+        {
+          createPasswordlessAccount: never,
+          completePasswordlessAccount: never,
+        },
+        ["IDP_ISSUER"],
+      );
       await addUser(ids.live, mail("live"), { verified: true });
       // The earlier run made `merged`; a later merge folded it into `created`.
       await addUser(ids.created, mail("created"));

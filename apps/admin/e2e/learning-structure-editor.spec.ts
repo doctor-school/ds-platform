@@ -332,6 +332,7 @@ test("023 EARS-26 / EARS-27 / EARS-28 — a staff member builds a school, its co
   // EARS-1: «Без документа» is a document choice, saved and read back.
   await expect(page.getByLabel("Сертификат", { exact: true })).toBeChecked();
   await page.getByText("Без документа", { exact: true }).click();
+  await expect(page.getByLabel("Что нужно для документа")).toHaveCount(0);
   await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(page.getByTestId("write-saved")).toContainText("Сохранено.");
   await page.reload();

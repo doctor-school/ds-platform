@@ -313,6 +313,35 @@ describe("CourseCompositionScreen", () => {
     expect(await screen.findByLabelText("Без документа")).toBeChecked();
   });
 
+  it("023 EARS-1, EARS-27: «Без документа» hides «Что нужно для документа» and keeps its text", async () => {
+    const t = mount(
+      fakeTransport({
+        course: async () =>
+          course({ documentPrerequisites: "Подтверждённые документы" }),
+      }),
+    );
+    expect(await screen.findByLabelText("Что нужно для документа")).toHaveValue(
+      "Подтверждённые документы",
+    );
+    fireEvent.click(screen.getByLabelText("Без документа"));
+    expect(screen.queryByLabelText("Что нужно для документа")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() =>
+      expect(t.updateCourse).toHaveBeenCalledWith(
+        AID.course,
+        expect.objectContaining({
+          documentKind: "none",
+          documentPrerequisites: "Подтверждённые документы",
+        }),
+        2,
+      ),
+    );
+    fireEvent.click(screen.getByLabelText("Сертификат"));
+    expect(screen.getByLabelText("Что нужно для документа")).toHaveValue(
+      "Подтверждённые документы",
+    );
+  });
+
   it("023 EARS-27: publishing a course without a published lesson is refused in staff words", async () => {
     const t = mount(
       fakeTransport({

@@ -589,8 +589,8 @@ test("an append never truncates, and the delimiter can never be forged", () => {
 test("a narrowed box env read prints the named keys only and never lets a name into the shell", () => {
   assert.equal(
     boxEnvKeysScript("/etc/ds-platform/stage.env", ["STAGE_BASE_DOMAIN", "STAGE_GATE_TOKEN"]),
-    "sudo grep -E -- '^[[:space:]]*(export[[:space:]]+)?(STAGE_BASE_DOMAIN|STAGE_GATE_TOKEN)[[:space:]]*=' " +
-      "/etc/ds-platform/stage.env || test $? -eq 1",
+    "sudo sed -nE '/^[[:space:]]*(export[[:space:]]+)?(STAGE_BASE_DOMAIN|STAGE_GATE_TOKEN)[[:space:]]*=/p' " +
+      "/etc/ds-platform/stage.env",
   );
   assert.throws(() => boxEnvKeysScript("/etc/ds-platform/stage.env", ["A|.*"]), SlotError);
 });

@@ -10,6 +10,7 @@ import {
   OVERLAY_TOKENS,
   VIEWPORTS,
   drawInPage,
+  loadBrowser,
   measureInPage,
   overlayModel,
   parseArgs,
@@ -99,6 +100,11 @@ test("parseArgs refuses what the shot cannot honour", () => {
     [[...without("--site"), "--site", "doctor.school"], /--site/],
     [without("--path"), /--path/],
     [[...without("--path"), "--path", "experts"], /--path/],
+    // Each of these resolves to another host than the stand.
+    [[...without("--path"), "--path", "//admin.example.test/x"], /--path/],
+    [[...without("--path"), "--path", "/\\admin.example.test/x"], /--path/],
+    [[...without("--path"), "--path", "/\t/admin.example.test/x"], /--path/],
+    [[...without("--path"), "--path", "//"], /--path/],
     [without("--target"), /--target/],
     [without("--caption"), /--caption/],
     [[...without("--caption"), "--caption", "x".repeat(41)], /--caption/],
@@ -297,6 +303,7 @@ function fakeBrowser({
   dark = null,
   tokens = true,
   overflow = false,
+  landsOn = [],
 } = {}) {
   const log = [];
   let theme = "light";
@@ -304,6 +311,8 @@ function fakeBrowser({
     async goto(url, opts) {
       log.push(["goto", url, opts?.waitUntil]);
     },
+    // Where the page is at each origin check: on its stand unless the case moves it.
+    url: () => `${landsOn.shift() ?? ctxOpts.origin}/events`,
     async addInitScript() {
       log.push(["initScript"]);
     },
@@ -508,6 +517,49 @@ test("publicShot fails closed: a caption pill past the viewport edge", async () 
   const e = effects(b);
   await assert.rejects(publicShot(parseArgs(BASE), e.effects), /caption/);
   assert.deepEqual(e.written, []);
+});
+
+test("publicShot fails closed: a page that left the stand, by a redirect or just before the shot", async () => {
+  const stand = "https://academy-pr-4711.stage.example.test";
+  for (const landsOn of [
+    ["https://academy.doctor.school"],
+    [stand, "https://academy.doctor.school"],
+  ]) {
+    const b = fakeBrowser({ landsOn: [...landsOn] });
+    const e = effects(b);
+    await assert.rejects(
+      publicShot(parseArgs(BASE), e.effects),
+      /left the stand for https:\/\/academy\.doctor\.school/,
+    );
+    assert.deepEqual(e.written, []);
+    assert.ok(!b.log.some((l) => l[0] === "screenshot"));
+  }
+});
+
+test("loadBrowser: Playwright never loads with a DEBUG value while a secret is in play", async () => {
+  const load = async (env, where) => {
+    const lines = [];
+    const seen = await loadBrowser(
+      env,
+      { at: where, before: null },
+      {
+        load: async () => ("DEBUG" in env ? env.DEBUG : null),
+        warn: (line) => lines.push(line),
+      },
+    );
+    return { seen, warned: lines.length };
+  };
+  const local = "http://localhost:3001";
+  for (const DEBUG of ["pw:*", "*", "pw:protocol"]) {
+    assert.deepEqual(await load({ DEBUG }, "main"), { seen: null, warned: 1 });
+    assert.deepEqual(await load({ DEBUG, ...STAGE_ENV }, local), {
+      seen: null,
+      warned: 1,
+    });
+    // A local stand without credentials keeps the protocol log.
+    assert.deepEqual(await load({ DEBUG }, local), { seen: DEBUG, warned: 0 });
+  }
+  assert.deepEqual(await load({}, "main"), { seen: null, warned: 0 });
 });
 
 test("publicShot fails closed: an unhealthy slot is never shot", async () => {

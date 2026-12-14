@@ -80,6 +80,12 @@ function usage(message) {
   return err;
 }
 
+/** A route of the stand itself: `//host/x` and `/\host/x` resolve to another origin. */
+function isOwnRoute(path) {
+  const base = "http://stand.invalid";
+  return path.startsWith("/") && URL.parse(path, base)?.origin === base;
+}
+
 export function parseArgs(argv) {
   const o = {
     slug: null,
@@ -119,8 +125,10 @@ export function parseArgs(argv) {
     throw usage("--slug takes lower-case kebab-case (public-<slug>-after.png)");
   if (!SITES.includes(o.site))
     throw usage("--site takes academy, doctor or admin");
-  if (!(o.path ?? "").startsWith("/"))
-    throw usage("--path takes the route, starting with /");
+  if (!isOwnRoute(o.path ?? ""))
+    throw usage(
+      "--path takes a route of the stand, starting with one / (never another host)",
+    );
   if (o.targets.length === 0)
     throw usage("--target names the changed element (a CSS selector)");
   if (!o.caption || [...o.caption].length > CAPTION_MAX)
@@ -392,6 +400,15 @@ async function checkHealth(stand, fetchHealth) {
   return verdict.sha;
 }
 
+/** The shot shows the stand it names: a redirect elsewhere (production too) is refused. */
+function assertOnStand(page, stand, path) {
+  const { origin } = new URL(page.url());
+  if (origin !== stand.origin)
+    throw new Error(
+      `public-shot: ${stand.label}${path} left the stand for ${origin}`,
+    );
+}
+
 async function render(browser, stand, o, { highlight, mark, scrollY, signIn }) {
   const context = await browser.newContext({
     baseURL: stand.origin,
@@ -416,6 +433,7 @@ async function render(browser, stand, o, { highlight, mark, scrollY, signIn }) {
     }, o.theme);
     if (signIn) await signIn(page, stand);
     await page.goto(o.path, { waitUntil: "networkidle" });
+    assertOnStand(page, stand, o.path);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const ready = await page.evaluate(readyInPage, {
       op: "ready",
@@ -448,6 +466,7 @@ async function render(browser, stand, o, { highlight, mark, scrollY, signIn }) {
       throw new Error(
         `public-shot: the caption «${o.caption}» does not fit the ${o.viewport} viewport — shorten --caption`,
       );
+    assertOnStand(page, stand, o.path);
     const png = await page.screenshot({
       type: "png",
       fullPage: false,
@@ -542,9 +561,28 @@ async function fetchHealthReal(url, headers) {
   }
 }
 
+/**
+ * Load Playwright. It reads DEBUG once, on load, and its protocol log prints cookies and
+ * typed values, so the variable is dropped first whenever the run holds a stage secret.
+ */
+export async function loadBrowser(env, { at, before }, { load, warn }) {
+  const secret =
+    exportedGate(env) || [at, before].some((w) => w && SLOT_NAME_RE.test(w));
+  if (secret && env.DEBUG) {
+    delete env.DEBUG;
+    warn(
+      "[public-shot] DEBUG is ignored: Playwright's log would print the stage secrets",
+    );
+  }
+  return load();
+}
+
 async function main(argv) {
   const o = parseArgs(argv);
-  const { chromium } = await import("playwright");
+  const { chromium } = await loadBrowser(process.env, o, {
+    load: () => import("playwright"),
+    warn: (line) => process.stderr.write(`${line}\n`),
+  });
   await publicShot(o, {
     env: process.env,
     launch: () => chromium.launch(),

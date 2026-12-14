@@ -16,8 +16,8 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
+import { isMain } from "../../deploy/lib/is-main.mjs";
 import { STALL_BUDGET_BUILD_MS, sshScript } from "../../deploy/lib/remote.mjs";
 import { STAGE_1, remoteWriteScript } from "../../staging/slot.mjs";
 
@@ -38,6 +38,11 @@ export function parseArgs(argv) {
 
 /** The token in `path` (`~/` expanded: PowerShell does not); the value is never echoed. */
 export function readToken(path) {
+  if (/(github_pat|gh[a-z])_/.test(path)) {
+    throw new Error(
+      "--token-file takes a path; the value given looks like a token (not shown)",
+    );
+  }
   const full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
   const token = readFileSync(full, "utf8").trim();
   if (!/^github_pat_[A-Za-z0-9_]+$/.test(token)) {
@@ -87,10 +92,7 @@ async function main() {
   });
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(`✗ ${e.message}`);
     process.exit(1);

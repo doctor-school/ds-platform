@@ -102,7 +102,7 @@ A request is the unit the owner discusses. A ds-platform Issue opened from it is
 
 `tools/team-chat/collect.mjs` works in this order:
 
-1. Calls `getUpdates`: `timeout=0` from the cron, which only drains what is pending, and a long poll of up to 25 s from a live session.
+1. Calls `getUpdates`: `timeout=0` from the desk job, which only drains what is pending, and a long poll of up to 25 s from a live session.
 2. Appends each new `message` / `edited_message` from `TEAM_CHAT_ID` to the day's log.
 3. Confirms the offset, only past updates it has written.
 
@@ -188,7 +188,7 @@ When the owner leaves a lead session to watch the chat, the session runs `/loop`
 3. sending what the lead decides alone;
 4. bringing requests that need the owner into the chat, with the analysis.
 
-Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat`. That section reads `ds-team-desk` in one bounded GraphQL call and gives the counts of untriaged messages (comments of open logs without the session account's `eyes`), requests in `proposal` and requests in `awaiting-release`; it prints nothing when the repo is unreachable. A second bounded call reads the last successful desk run; when it is older than 3 hours the section carries a warning naming the timer, so a dead timer or an expired token is noticed at the next session start.
+Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat`. That section reads `ds-team-desk` in one bounded GraphQL call and gives the counts of untriaged messages (comments of open logs without the session account's `eyes`), requests in `proposal` and requests in `awaiting-release`; it prints nothing when the repo is unreachable. A second bounded call reads the last successful desk run; when it is older than 3 hours, or there is none, the section carries a warning naming the timer, so a dead timer or an expired token is noticed at the next session start. When the desk answers but its run list does not, the section says that the last desk run could not be read: the age is unknown, not good.
 
 ## 5. Public release channel
 

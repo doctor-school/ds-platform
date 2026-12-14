@@ -2,12 +2,13 @@
 // against a local API double through the real curl, the units' contract, and the
 // remote script the installer renders. Nothing here reaches a box or GitHub.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -195,6 +196,38 @@ describe("the installer", () => {
       () => parseArgs(["--token", TOKEN]),
       (e) => !e.message.includes(TOKEN),
     );
+  });
+
+  it("refuses a token given as the path without echoing it", () => {
+    for (const value of [TOKEN, "ghp_classic000000", `"${TOKEN}"`]) {
+      assert.throws(
+        () => readToken(value),
+        (e) => /takes a path/.test(e.message) && !e.message.includes(value),
+      );
+    }
+  });
+
+  it("runs when started through a linked directory", () => {
+    const dir = mkdtempSync(join(tmpdir(), "desk-link-"));
+    try {
+      const link = join(dir, "timer");
+      symlinkSync(
+        fileURLToPath(new URL("./timer", import.meta.url)),
+        link,
+        "junction",
+      );
+      const r = spawnSync(
+        process.execPath,
+        [join(link, "install.mjs"), "--bogus"],
+        {
+          encoding: "utf8",
+        },
+      );
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /usage/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("accepts a fine-grained token only and never echoes a refused one", () => {

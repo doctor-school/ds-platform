@@ -4,7 +4,8 @@
 # MinIO, Mailpit, sms-sink, sms-aero-adapter, Caddy) plus every live preview slot
 # (`main` + `pr-*`), each slot running the whole `api-prod` service set from images
 # the box builds itself out of a tree the operator ships over SSH (the production
-# deploy shape) — no registry, no CI agent and no unit of ours runs here.
+# deploy shape) — no registry and no CI agent; the one host unit of ours is the
+# team chat desk's timer (#4726, compose/stg-infra/README.md -> «Prerequisites» step 6).
 #
 # Resource shapes are the ones already verified against timeweb-cloud/timeweb-cloud
 # provider schema v1.7.1 for the production plane (see network.tf's header): a server

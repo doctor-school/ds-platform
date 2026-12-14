@@ -39,7 +39,7 @@ node tools/team-chat/done-reply.mjs                   # the desk job's second st
 node --test tools/team-chat/*.test.mjs                # tests (also part of pnpm test:tools)
 ```
 
-Run `team-chat:pull` from the main tree of a lead session. A session that watches the chat runs it under a self-paced `/loop`. The triage procedure is the project skill [`triage-team-chat`](../../apps/docs/content/skills/triage-team-chat/SKILL.md); `pnpm bootstrap` prints `## Team chat` (untriaged messages of open logs, requests in `proposal`, in `awaiting-release`) when the desk is readable, and nothing otherwise. When the last successful desk run is older than 3 hours the section adds a warning naming the timer.
+Run `team-chat:pull` from the main tree of a lead session. A session that watches the chat runs it under a self-paced `/loop`. The triage procedure is the project skill [`triage-team-chat`](../../apps/docs/content/skills/triage-team-chat/SKILL.md); `pnpm bootstrap` prints `## Team chat` (untriaged messages of open logs, requests in `proposal`, in `awaiting-release`) when the desk is readable, and nothing otherwise. When the last successful desk run is older than 3 hours, or there is none, the section adds a warning naming the timer. «the last desk run could not be read» means the desk answered but its run list did not (a timeout, or a `gh` account without access to Actions there): check with `gh run list -R doctor-school/ds-team-desk`.
 
 ## Sending: `telegram-send.mjs`
 
@@ -118,7 +118,7 @@ The command is repeatable and ends by starting the service once: exit 0 means Gi
 ssh ds-stage-1 'systemctl list-timers ds-team-desk-dispatch.timer; sudo journalctl -u ds-team-desk-dispatch -n 20 --no-pager'
 ```
 
-To remove it, run `sudo systemctl disable --now ds-team-desk-dispatch.timer` on the box and delete the token file and the token itself on GitHub.
+To remove it, run `sudo systemctl disable --now ds-team-desk-dispatch.timer` on the box and delete the token file and the token itself on GitHub. A rebuilt box has neither the timer nor the token: install again with a new token (`infra/deploy/compose/stg-infra/README.md` → «Prerequisites» step 6).
 
 ## Token rotation
 

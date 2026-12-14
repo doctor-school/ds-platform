@@ -7,7 +7,7 @@
 # operator ships a committed tree over SSH and the box builds its own images, exactly
 # as production does (spec §5, `tools/staging/slot.mjs`); the regression suite runs on
 # the operator's machine against the slot's public hosts — so no Node toolchain, no
-# Playwright host libraries, no CI agent and no unit of ours on this box.
+# Playwright host libraries, no CI agent and no unit of the stand on this box.
 #
 # WHY IT MUST STAY THIS SHORT (#2121). Timeweb hard-resets a new server ~2 minutes
 # after the IP and firewall resources attach, mid-first-boot. A `runcmd` that runs for
@@ -25,6 +25,10 @@
 # provisioning step on the running box — infra/deploy/compose/stg-infra/README.md ->
 # "Prerequisites (owner, once)", step 5. A rebuild without it fires
 # HostTelemetryStale-ds-stage-1 (#3767).
+#
+# The one host timer of ours, ds-team-desk-dispatch.timer (#4726, the team chat desk), is
+# NOT installed here for the same reason: its token cannot exist at first boot. After a
+# rebuild run its installer again — the same section, step 6.
 #
 # Rendered by templatefile() from stage-1.tf with ONE variable:
 #   deploy_ssh_pubkey — the operator public key at var.stage_1_ssh_pubkey_path,

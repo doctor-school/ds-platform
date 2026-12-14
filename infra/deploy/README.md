@@ -76,7 +76,8 @@ touches it.
 - Bootstrap: `cloud-init/stage-1.yaml` — the `api-prod` hardening set plus `git`, and
   deliberately nothing more: the provider hard-resets a new box mid-first-boot (#2121),
   so anything longer than the prod set is killed part-way. No CI agent and no unit of
-  ours runs here: the box builds its own images from a tree the operator ships over SSH,
+  the stand runs here (the one host unit of ours is the team chat desk's timer, #4726,
+  `compose/stg-infra/README.md` → «Prerequisites» step 6): the box builds its own images from a tree the operator ships over SSH,
   and the regression suite runs on the operator's machine (`tools/staging/README.md`).
 - Services, bring-up order, the Zitadel converge, the slot compose projects and the
   acceptance commands: **`compose/stg-infra/README.md`**.

@@ -647,6 +647,9 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
   real adapter's `listUsers()` **throws** on a non-2xx (an outage must not read as
   "zero users") and paginates in full (a >100-user page must not truncate), and the
   sweep **skips** the absent-row pass on an empty enumeration.
+  The pass compares only the rows that were active **before** the enumeration
+  started (#4658): a sweep can run for minutes, and whoever registers meanwhile is
+  in the mirror but not in the enumeration.
 
   > `deactivated_at` is a downstream **projection flag, NOT an authz gate** — it is
   > deliberately not wired into `AuthzGuard` or the login path. Authz stays

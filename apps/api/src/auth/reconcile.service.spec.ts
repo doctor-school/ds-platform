@@ -194,6 +194,39 @@ describe("ReconcileService.sweep — #119 EARS-19 backstop", () => {
     expect(result.deactivated).toBe(1);
   });
 
+  it.each(["listUsers", "grantProjectRole"] as const)(
+    "EARS-19 (#4658): keeps active a user who registers while the sweep runs (during %s)",
+    async (step) => {
+      // The pass works from the enumeration it took at its start and can run for
+      // minutes. A doctor registered meanwhile is in the mirror and not in that
+      // enumeration — that is «new», never «hard-deleted at the IdP».
+      const { idp } = fakeIdp([{ sub: "human-1", email: "doc@ds.test" }]);
+      const { mirror, softDeleted, isActive } = fakeMirror({
+        activeSubs: ["human-1", "ghost"],
+      });
+      const original = idp[step].bind(idp) as (...a: unknown[]) => unknown;
+      Object.assign(idp, {
+        [step]: async (...args: unknown[]) => {
+          const answer = await original(...args);
+          await mirror.upsert({
+            zitadelSub: "newcomer",
+            emailVerified: true,
+            phoneVerified: false,
+          });
+          return answer;
+        },
+      });
+      const { audit } = fakeAudit();
+
+      const result = await new ReconcileService(idp, mirror, audit).sweep();
+
+      expect(isActive("newcomer")).toBe(true);
+      // The row that predates the enumeration is still detected as absent.
+      expect(softDeleted).toEqual(["ghost"]);
+      expect(result.deactivated).toBe(1);
+    },
+  );
+
   it("EARS-19: soft-deletes a mirror row for a user Zitadel reports inactive, and does not re-grant it", async () => {
     const { idp, granted } = fakeIdp([
       { sub: "gone", email: "gone@ds.test", active: false },

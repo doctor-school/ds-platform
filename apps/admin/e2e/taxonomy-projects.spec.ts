@@ -247,7 +247,7 @@ test.describe("012 EARS-13/14 — project retire / restore in the live admin", (
     await expect(rows.filter({ hasText: orgTitle })).toHaveCount(1);
     // Each row names its kind in the admin's own nouns, never the wire kind.
     await expect(
-      rows.filter({ hasText: orgTitle }).getByText("Организация проекта"),
+      rows.filter({ hasText: orgTitle }).getByText("Связь: проект — организация"),
     ).toBeVisible();
     await expect(dialog.getByText(/project|↔/i)).toHaveCount(0);
     await dialog.getByRole("button", { name: "Отмена" }).click();
@@ -290,7 +290,7 @@ test.describe("012 EARS-13/14 — project retire / restore in the live admin", (
     const restoreRow = otherTab.getByTestId(
       `project-partner-restore-${rowId}-affected-row`,
     );
-    await expect(restoreRow).toContainText("Организация проекта");
+    await expect(restoreRow).toContainText("Связь: проект — организация");
     await expect(restoreRow).toContainText("Снята");
     await expect(restoreRow).not.toContainText("с публикации");
     await otherTab.close();

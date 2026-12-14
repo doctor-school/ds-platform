@@ -5,11 +5,14 @@ import { useCustom } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import { Alert, Badge, Button, Switch } from "@ds/design-system";
 import type {
+  OrganisationAdminDetail,
+  ProjectAdminDetail,
   ProjectPartnerAdminDetail,
   ProjectPartnerAdminList,
 } from "@ds/schemas";
 import { LifecycleImpactDialog } from "@/components/lifecycle-impact-dialog";
 import { ProjectOrganisationDialog } from "@/components/project-organisation-dialog";
+import { investorShownOnProjectPage } from "@/lib/investor-visibility";
 import {
   relationshipRowActionState,
   retryRelationshipOccupancy,
@@ -19,7 +22,11 @@ import {
   type TaxonomyErrorContext,
 } from "@/lib/taxonomy-errors";
 import { useRelationshipOccupancy } from "@/lib/use-relationship-occupancy";
-import { projectPartnersUrl } from "@/providers/data-provider";
+import {
+  organisationsUrl,
+  projectPartnersUrl,
+  projectsUrl,
+} from "@/providers/data-provider";
 
 /**
  * The project↔organisation relationship editor (012 EARS-10, 012-design
@@ -402,6 +409,11 @@ function LinkRow({
           version={row.version}
           triggerLabel={t(`projectPartners.action.${transition}`)}
           triggerVariant="secondary"
+          publicNotice={
+            transition === "retire" && row.isPrimary ? (
+              <InvestorShownNotice row={row} />
+            ) : undefined
+          }
           testId={`project-partner-${transition}-${row.id}`}
           triggerDescribedBy={
             restoresMark && rowActionState.kind !== "available"
@@ -419,6 +431,59 @@ function LinkRow({
           }
         />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Whether the public project page shows this organisation as the investor, said
+ * on retiring the investor link (#4705). It depends on the organisation's name
+ * rule and the project's results, which the link row does not carry, so both
+ * admin details are read while the dialog is open.
+ *
+ * Both sentences share one place that is taken from the start, and the true one
+ * turns visible: the operator never waits for these reads, and the buttons do
+ * not move under the pointer. A failed read makes no claim.
+ */
+function InvestorShownNotice({ row }: { row: ProjectPartnerAdminDetail }) {
+  const t = useTranslations();
+  const { query: project } = useCustom<ProjectAdminDetail>({
+    url: projectsUrl.detail(row.projectId),
+    method: "get",
+    queryOptions: { staleTime: 0 },
+    errorNotification: false,
+  });
+  const { query: organisation } = useCustom<OrganisationAdminDetail>({
+    url: organisationsUrl.detail(row.partnerId),
+    method: "get",
+    queryOptions: { staleTime: 0 },
+    errorNotification: false,
+  });
+  const settled = [project, organisation].every(
+    (read) => read.isSuccess && !read.isFetching,
+  );
+  const shown = investorShownOnProjectPage(
+    project.data?.data,
+    organisation.data?.data,
+  );
+
+  const sentence = (visible: boolean) =>
+    `col-start-1 row-start-1 text-sm text-foreground${visible ? "" : " invisible"}`;
+
+  return (
+    <div className="grid">
+      <p
+        className={sentence(settled && shown)}
+        data-testid={`project-partner-investor-shown-${row.id}`}
+      >
+        {t("projectPartners.confirm.investorShown")}
+      </p>
+      <p
+        className={sentence(settled && !shown)}
+        data-testid={`project-partner-investor-not-shown-${row.id}`}
+      >
+        {t("projectPartners.confirm.investorNotShown")}
+      </p>
     </div>
   );
 }

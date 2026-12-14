@@ -1173,6 +1173,7 @@ export async function putCongressAttendance(
  * (§3.1).
  */
 export const projectsUrl = {
+  detail: (id: string) => `${ADMIN_BASE}/projects/${id}`,
   publish: (id: string) => `${ADMIN_BASE}/projects/${id}/publish`,
   /** The §3.1 preview. Transition-specific: a token binds exactly one of them. */
   impact: (id: string, transition: TaxonomyLifecycleTransition) =>
@@ -1272,6 +1273,7 @@ export const expertsUrl = {
 };
 
 export const organisationsUrl = {
+  detail: (id: string) => `${ADMIN_BASE}/organisations/${id}`,
   publish: (id: string) => `${ADMIN_BASE}/organisations/${id}/publish`,
 };
 

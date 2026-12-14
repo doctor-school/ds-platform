@@ -82,6 +82,7 @@ export const SHOWCASE_REGISTRY: ShowcaseEntry[] = [
   { id: "checkbox", section: "primitives" },
   { id: "radio", section: "primitives" },
   { id: "switch", section: "primitives" },
+  { id: "star-rating", section: "primitives" },
   { id: "alert", section: "primitives" },
   { id: "skeleton", section: "primitives" },
 

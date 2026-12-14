@@ -35,6 +35,13 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * `E2E_LEARNING_COURSE_SLUG` by `tools/staging/live-tiers.mjs`, its school
  * (`golden.learning.school`, 023 #4017) as `E2E_LEARNING_SCHOOL_SLUG`.
  *
+ * 024 EARS-16 / EARS-23 (#4013) — the partner's mark and the lesson rating:
+ * after the passed test the doctor rates the lesson, finds the rating on a
+ * reload and replaces it, and a send that fails restores the stored rating;
+ * the course's own download carries no partner mark, while lesson 2 of the
+ * 12-module golden course (`E2E_LEARNING_PARTNER_COURSE_SLUG`) holds a
+ * partner's download, marked with the partner's name.
+ *
  * Harness (production builds; api :3000, doctor :3004 bound to 127.0.0.1,
  * sign-in host :3005, portal :3001):
  *   E2E_DOCTOR_URL=http://localhost:3004 E2E_PORTAL_URL=http://localhost:3001 \
@@ -50,6 +57,7 @@ requireLiveStandEnv([
   "IDP_ISSUER",
   "E2E_LEARNING_COURSE_SLUG",
   "E2E_LEARNING_SCHOOL_SLUG",
+  "E2E_LEARNING_PARTNER_COURSE_SLUG",
 ]);
 
 const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
@@ -57,6 +65,8 @@ const PORTAL_URL = (process.env.E2E_PORTAL_URL ?? "").replace(/\/$/, "");
 const SLUG = process.env.E2E_LEARNING_COURSE_SLUG ?? "";
 /** 023 — the published school of that course; the journey enters the course from it. */
 const SCHOOL_SLUG = process.env.E2E_LEARNING_SCHOOL_SLUG ?? "";
+/** 024 EARS-16 — a published course whose lesson 2 holds a partner's download. */
+const PARTNER_SLUG = process.env.E2E_LEARNING_PARTNER_COURSE_SLUG ?? "";
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
 /** `E2E_THEME=dark` runs the same journey in the dark theme (the dark evidence renders). */
 const DARK = process.env.E2E_THEME === "dark";
@@ -375,6 +385,8 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await expect(page.getByText("Материал открыт", { exact: true })).toBeVisible();
     await expect(page.getByText(/^Шаг 2 из 3 · Материал для скачивания · PDF · \d+(,\d)? [КМ]Б$/)).toBeVisible();
     await expect(page.getByText(/^PDF · \d+(,\d)? [КМ]Б$/)).toBeVisible();
+    // EARS-16 — no partner on this step: no mark.
+    await expect(page.getByText(/Партнёрский материал/)).toHaveCount(0);
     // The `opened` fact completes the step: «Дальше» to the test appears in place.
     await expect(page.getByRole("link", { name: "Дальше" })).toBeVisible();
     await expect(strip.getByRole("link", { name: /Вы здесь$/ })).toHaveCount(1);
@@ -390,6 +402,8 @@ test.describe("024 — the doctor's course path and step screens", () => {
       await page.getByRole("button", { name: "Ответить" }).click();
     }
     await expect(page.getByText(/Тест не сдан: 0\s% при пороге \d+\s%/)).toBeVisible();
+    // EARS-23 — the rating belongs to the passed lesson.
+    await expect(page.getByRole("group", { name: "Оценка урока" })).toHaveCount(0);
     await axeClean(page);
     await shoot(page, "step-test-failed-1280");
     await page.getByRole("button", { name: "Повторить тест" }).click();
@@ -400,6 +414,52 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await expect(page.getByText(/Тест сдан: 100\s% при пороге \d+\s%/)).toBeVisible();
     await expect(page.getByText("Урок пройден")).toBeVisible();
     await shoot(page, "step-test-passed-1280");
+
+    // EARS-23 — «Как вам урок?»: rate by keyboard, find the rating on a reload, replace it.
+    const star = (n: number) => page.getByRole("button", { name: `Оценка ${n} из 5` });
+    const expectRated = async (stars: number | null) => {
+      for (const n of [1, 2, 3, 4, 5]) {
+        await expect(star(n)).toHaveAttribute("aria-pressed", String(n === stars));
+        await expect(star(n)).not.toHaveAttribute("aria-disabled", "true");
+      }
+    };
+    const answered = (status: number) =>
+      page.waitForResponse((r) => r.request().method() === "PUT" && /\/lessons\/[^/]+\/rating$/.test(r.url()) && r.status() === status);
+    await expect(page.getByText("Как вам урок?", { exact: true })).toBeVisible();
+    await expectRated(null);
+    await star(4).focus();
+    let reply = answered(200);
+    await page.keyboard.press("Enter");
+    await reply;
+    await expectRated(4);
+    await expect(star(4)).toBeFocused();
+    await axeClean(page);
+    await shoot(page, "step-rating-1280");
+    await page.reload();
+    await expect(star(1)).toBeEnabled();
+    await expectRated(4);
+    reply = answered(200);
+    await star(5).click();
+    await reply;
+    await expectRated(5);
+    // Reject: the send fails — the stored rating is back, with the error.
+    await context.route("**/v1/me/learning/lessons/*/rating", (route) => route.abort());
+    await star(1).click();
+    await expect(page.getByText("Не получилось. Попробуйте ещё раз.", { exact: true })).toBeVisible();
+    await expectRated(5);
+    await axeClean(page);
+    await shoot(page, "step-rating-failed-1280");
+    await page.setViewportSize(PHONE);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const n of [1, 5]) {
+      const box = (await star(n).boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await shoot(page, "step-rating-failed-390");
+    await page.setViewportSize(DESKTOP);
+    await context.unroute("**/v1/me/learning/lessons/*/rating");
+    await page.reload();
+    await expectRated(5);
 
     // The path: lesson 1 done, lesson 2 is «Вы здесь».
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
@@ -422,6 +482,56 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await expect(page.getByRole("button", { name: "Смотреть видео" })).toBeEnabled();
     await axeClean(page);
     await shoot(page, "step-video-390");
+    await context.close();
+  });
+
+  test("024 EARS-16: a partner's download carries «Партнёрский материал · <partner>» in its header, the lesson's other steps carry none", async ({ browser }) => {
+    test.setTimeout(240_000);
+    const doctor = { email: newEmail(), password: livePassword() };
+    await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
+    const context = await browser.newContext({ locale: "ru-RU", viewport: DESKTOP });
+    if (DARK) await context.addInitScript(DARK_INIT);
+    await context.route("https://www.youtube.com/embed/**", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: YOUTUBE_FIXTURE }),
+    );
+    const page = await context.newPage();
+    await signInPageThroughHost(page, DOCTOR_URL, doctor);
+    const mark = page.getByText(/^Партнёрский материал/);
+    const watch = async () => {
+      const button = page.getByRole("button", { name: "Смотреть видео" });
+      await expect(button).toBeEnabled();
+      await expect(mark).toHaveCount(0);
+      await button.click();
+      await expect(page.getByText("Просмотрено 100 %", { exact: true })).toBeVisible({ timeout: 90_000 });
+      await page.getByRole("link", { name: "Дальше" }).click();
+    };
+
+    // Lesson 1: the video, then the exit test.
+    await page.goto(`${DOCTOR_URL}/courses/${PARTNER_SLUG}`);
+    await page.getByRole("link", { name: "Начать курс" }).click();
+    await watch();
+    await expect(page.getByRole("button", { name: "Начать тест" })).toBeEnabled();
+    await expect(mark).toHaveCount(0);
+    await page.getByRole("button", { name: "Начать тест" }).click();
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole("radiogroup").getByText("Верно", { exact: true }).click();
+      await page.getByRole("button", { name: "Ответить" }).click();
+    }
+    await expect(page.getByText(/Тест сдан: 100\s%/)).toBeVisible();
+
+    // Lesson 2: the video, then the partner's download.
+    await page.goto(`${DOCTOR_URL}/courses/${PARTNER_SLUG}`);
+    await page.getByRole("button", { name: /Урок 2, шаг 1\. .*Вы здесь/ }).click();
+    await page.getByTestId("node-summary").getByRole("link", { name: /^(Начать|Продолжить)$/ }).click();
+    await watch();
+    await expect(page.getByRole("link", { name: "Скачать" })).toBeVisible();
+    await expect(mark).toHaveText(/^Партнёрский материал · \S.*$/);
+    await axeClean(page);
+    await shoot(page, "step-partner-1280");
+    await page.setViewportSize(PHONE);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await axeClean(page);
+    await shoot(page, "step-partner-390");
     await context.close();
   });
 });

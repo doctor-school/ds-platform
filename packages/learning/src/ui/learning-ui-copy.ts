@@ -471,6 +471,10 @@ export const LEARNING_UI_COPY = {
     n === null ? "" : `Осталось попыток: ${n}.`,
   nextAttemptAt: (at: string) =>
     `Следующая попытка — ${DATE_TIME.format(new Date(at))}.`,
+  // 024 EARS-23 — the lesson rating (`doctor-lesson.dc.html`).
+  rateLesson: "Как вам урок?",
+  ratingLabel: "Оценка урока",
+  ratingStar: (n: number) => `Оценка ${n} из 5`,
   retryTest: "Повторить тест",
   unavailableTest: "Новая попытка сейчас недоступна.",
   actionFailed: "Не получилось. Попробуйте ещё раз.",

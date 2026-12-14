@@ -31,8 +31,10 @@ import { AUTH_AUDIT, type AuthAuditLog } from "./session/auth-audit.types.js";
  * - **Soft-delete / deactivation.** A user Zitadel reports **inactive**, or one
  *   **absent** from the enumeration entirely (hard-deleted at the IdP), has its
  *   still-active mirror row soft-deleted (`deactivated_at = now()`); a
- *   deactivated user is not re-granted. The row is never hard-deleted — the
- *   audit trail and FK'd consent/registration/session rows must survive.
+ *   deactivated user is not re-granted. Only a row active before the enumeration
+ *   started can be absent from it: a later registration is new, not deleted
+ *   (#4658). The row is never hard-deleted — the audit trail and FK'd
+ *   consent/registration/session rows must survive.
  * - **Reactivation.** A soft-deleted user that reappears active in Zitadel is
  *   restored (its `deactivated_at` cleared) on the next upsert — symmetric
  *   convergence in both directions.
@@ -63,6 +65,12 @@ export class ReconcileService {
    * this pass (deactivated-in-Zitadel + absent-from-enumeration).
    */
   async sweep(): Promise<{ reconciled: number; deactivated: number }> {
+    // #4658: the absence candidates are the rows active BEFORE the enumeration
+    // starts. A user exists at Zitadel before the mirror has a row, so each of
+    // these was there to be enumerated. Read after the enumeration, the set also
+    // holds everyone who registered during it or during the writes below (minutes
+    // on a large directory), and the absent-row pass would soft-delete them.
+    const activeBefore = await this.mirror.listActiveSubs();
     const idpUsers = await this.idp.listUsers();
     // #4439: one paged holder read per pass instead of one IdP write per user —
     // the write cost grew with the user population and kept the IdP saturated.
@@ -128,8 +136,8 @@ export class ReconcileService {
     }
 
     // Hard-deleted in Zitadel (#753): a still-active mirror row whose sub is
-    // absent from the full enumeration → soft-delete it. Read the active set
-    // AFTER the loop so users just deactivated above are not re-counted.
+    // absent from the full enumeration → soft-delete it. A user deactivated
+    // above was enumerated, so it is never counted twice.
     //
     // Guard: only run the absent-row pass on a NON-EMPTY enumeration. An empty
     // `listUsers()` result almost never means "Zitadel genuinely has zero
@@ -138,7 +146,7 @@ export class ReconcileService {
     // belt-and-braces) — and treating it as "everyone was deleted" would wipe
     // the entire mirror. Skip the destructive pass rather than risk that.
     if (idpUsers.length > 0) {
-      for (const sub of await this.mirror.listActiveSubs()) {
+      for (const sub of activeBefore) {
         if (!enumeratedSubs.has(sub) && (await this.mirror.softDelete(sub))) {
           deactivated += 1;
         }

@@ -913,7 +913,7 @@ export function renderTeamChatSection(
   const untriaged = `${counts.partial ? "≥" : ""}${counts.untriaged}`;
   return [
     "## Team chat",
-    `- untriaged messages: ${untriaged} · proposal (owner): ${counts.proposal} · awaiting-release: ${counts.awaitingRelease} — \`triage-team-chat\` skill`,
+    `- untriaged messages: ${untriaged} · proposal (owner): ${counts.proposal} · awaiting-release: ${counts.awaitingRelease} — counts only; on the owner's «проверь чат» / «разбери чат» / «дежурь в чате»: \`triage-team-chat\` skill`,
     ...(stale === null ? [] : [stale]),
   ];
 }

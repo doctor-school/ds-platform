@@ -79,7 +79,7 @@ describe("agent-bootstrap ## Team chat (#4677)", () => {
     expect(parseTeamChatCounts(null)).toBeNull();
   });
 
-  it("renders the three counts and the skill", () => {
+  it("renders the three counts and the owner command the skill waits for", () => {
     expect(
       renderTeamChatSection(
         {
@@ -92,7 +92,7 @@ describe("agent-bootstrap ## Team chat (#4677)", () => {
       ),
     ).toEqual([
       "## Team chat",
-      "- untriaged messages: 3 · proposal (owner): 2 · awaiting-release: 1 — `triage-team-chat` skill",
+      "- untriaged messages: 3 · proposal (owner): 2 · awaiting-release: 1 — counts only; on the owner's «проверь чат» / «разбери чат» / «дежурь в чате»: `triage-team-chat` skill",
     ]);
     expect(
       renderTeamChatSection(

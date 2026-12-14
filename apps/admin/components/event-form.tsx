@@ -51,6 +51,7 @@ import {
 } from "@/lib/form-schemas";
 import { showsRescheduleHint } from "@/lib/event-reschedule-hint";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 
 /**
  * The authored payload the form emits (007 EARS-1/2). The МСК wall-clock is the
@@ -233,7 +234,6 @@ export function EventForm({
   }, [savedAt, form]);
 
   function submit(fieldsValue: EventFormFields) {
-    if (pdfError) return;
     submitted.current = fieldsValue;
     onSubmit({
       title: fieldsValue.title,
@@ -272,13 +272,17 @@ export function EventForm({
     });
   }
 
+  const onFormSubmit = useRevealingSubmit(form, submit, {
+    blocked: Boolean(pdfError),
+  });
+
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-5"
         data-testid="event-form"
         noValidate
-        onSubmit={form.handleSubmit(submit)}
+        onSubmit={onFormSubmit}
       >
         <h2 className="text-sm font-extrabold uppercase tracking-micro text-muted-foreground">
           {t("events.sections.details")}
@@ -588,7 +592,10 @@ export function EventForm({
                 }}
               />
               {pdfError ? (
-                <FormError data-testid="program-pdf-error">
+                <FormError
+                  data-submit-problem=""
+                  data-testid="program-pdf-error"
+                >
                   {pdfError}
                 </FormError>
               ) : detail?.programPdfUrl ? (

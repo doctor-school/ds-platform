@@ -79,7 +79,11 @@ export function FeedSourceForm({
 
   useEffect(() => {
     if (addressRefusal) {
-      form.setError("address", { type: "server", message: addressRefusal });
+      form.setError(
+        "address",
+        { type: "server", message: addressRefusal },
+        { shouldFocus: true },
+      );
     }
   }, [addressRefusal, form]);
 

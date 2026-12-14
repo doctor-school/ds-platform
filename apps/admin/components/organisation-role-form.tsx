@@ -58,10 +58,14 @@ export function OrganisationRoleForm({
 
   useEffect(() => {
     if (refused.includes("title")) {
-      form.setError("title", {
-        type: "server",
-        message: t("organisationRoles.errors.titleTaken"),
-      });
+      form.setError(
+        "title",
+        {
+          type: "server",
+          message: t("organisationRoles.errors.titleTaken"),
+        },
+        { shouldFocus: true },
+      );
     }
   }, [refused, form, t]);
 

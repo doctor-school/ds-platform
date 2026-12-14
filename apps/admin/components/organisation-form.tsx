@@ -40,6 +40,7 @@ import {
   type OrganisationFormFields,
 } from "@/lib/form-schemas";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { useAcademyPublicUrl } from "@/components/academy-origin-provider";
 import { organisationRolesUrl } from "@/providers/data-provider";
 import {
@@ -154,26 +155,32 @@ export function OrganisationForm({
     }
   }, [refused, form, t]);
 
+  const submit = useRevealingSubmit(
+    form,
+    (fields) => {
+      if (!rolesReady) return;
+      onSubmit({
+        title: fields.title,
+        websiteUrl: fields.websiteUrl.trim(),
+        description: fields.description.trim(),
+        // Kept in the book's order, whatever order the boxes were ticked.
+        roleIds: submittedRoleIds(roles, fields.roleIds),
+        publicNameVisible: fields.publicNameVisible,
+        publicLogoVisible: fields.publicLogoVisible,
+        logo,
+        removeLogo,
+      });
+    },
+    { blocked: Boolean(logoError) },
+  );
+
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-6"
         data-testid="organisation-form"
         noValidate
-        onSubmit={form.handleSubmit((fields) => {
-          if (logoError || !rolesReady) return;
-          onSubmit({
-            title: fields.title,
-            websiteUrl: fields.websiteUrl.trim(),
-            description: fields.description.trim(),
-            // Kept in the book's order, whatever order the boxes were ticked.
-            roleIds: submittedRoleIds(roles, fields.roleIds),
-            publicNameVisible: fields.publicNameVisible,
-            publicLogoVisible: fields.publicLogoVisible,
-            logo,
-            removeLogo,
-          });
-        })}
+        onSubmit={submit}
       >
         <FormSection legend={t("organisations.sections.main")}>
           <FormField
@@ -233,7 +240,10 @@ export function OrganisationForm({
               }}
             />
             {logoError ? (
-              <FormError data-testid="organisation-logo-error">
+              <FormError
+                data-submit-problem=""
+                data-testid="organisation-logo-error"
+              >
                 {logoError}
               </FormError>
             ) : null}

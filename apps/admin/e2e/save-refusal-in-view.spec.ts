@@ -58,20 +58,31 @@ test("#4718 a refused expert save puts its reason in view and in focus", async (
         `Конфликтова${run}`,
       );
 
-      // The same row saved elsewhere: this page now holds a stale version.
-      await adminWrite(page, {
-        path: `/v1/admin/experts/${expert.id}`,
-        method: "PATCH",
-        payload: { affiliation: "Другая вкладка" },
-        version: expert.version,
-      });
-
+      // The same row saved elsewhere: this page then holds a stale version.
+      const savedElsewhere = (version: number) =>
+        adminWrite(page, {
+          path: `/v1/admin/experts/${expert.id}`,
+          method: "PATCH",
+          payload: { affiliation: `Другая вкладка ${version}` },
+          version,
+        });
       const refusal = page.getByTestId("update-error");
+
+      await savedElsewhere(expert.version);
       await page.getByTestId("expert-professional-role").fill("Кардиолог");
+      // A refused save makes the page read the row again, so it knows the
+      // current version; the next conflict has to come after that read.
+      const readAgain = page.waitForResponse(
+        (response) =>
+          response.request().method() === "GET" &&
+          new URL(response.url()).pathname === `/v1/admin/experts/${expert.id}`,
+      );
       await pressSave(page);
       await expectInViewAndFocused(refusal);
+      const current = (await (await readAgain).json()) as { version: number };
 
       // Refused again: the banner comes back to the operator, not only once.
+      await savedElsewhere(current.version);
       await pressSave(page);
       await expectInViewAndFocused(refusal);
 

@@ -78,7 +78,7 @@ Feature: 030 — Projects: the container, its admin, the «Все проекты
     When a visitor opens the catalog
     Then the header reads «3 проекта · 4 партнёра» and «98 эфиров с 2024 года»
 
-  @EARS-10 @EARS-12
+  @EARS-10 @EARS-12 @rule @proof:app-e2e
   Scenario: With no public project the catalog says so and the home hides its block
     Given there is no public project
     When a visitor opens the catalog

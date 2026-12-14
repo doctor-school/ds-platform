@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
 
 import { expectNoPageSideScroll } from "./support/admin-write";
+import { withNoPublicProject } from "./support/project-page";
 
 /**
  * 030 «Все проекты» and the home block «Что мы делаем» (#3506) on the REAL
@@ -16,14 +17,17 @@ import { expectNoPageSideScroll } from "./support/admin-write";
  * - EARS-9 / EARS-10 — the header's scale line in Russian plural forms.
  * - EARS-12 — the home block shows the first three catalog cards, and
  *   «Все проекты →» opens the catalog.
+ * - EARS-10 / EARS-12 — with no public project the catalog says that projects
+ *   are being prepared and the home has no projects block.
  * - EARS-20 — both pages at 390 px without side scrolling, and an axe WCAG 2
  *   A/AA scan of each in both Academy schemes.
  *
  * EARS-19 (the doctor storefront's not-found page for `/projects`) runs live
  * in the 030 BDD original «The doctor storefront has no projects»
- * (`packages/e2e/steps/public-project-refusals.steps.ts`); the empty and
- * error states are unit-pinned (`apps/portal/app/projects/projects-catalog.test.tsx`)
- * — a shared stand database is never emptied of public projects.
+ * (`packages/e2e/steps/public-project-refusals.steps.ts`); the read-error
+ * state is unit-pinned (`apps/portal/app/projects/projects-catalog.test.tsx`).
+ * The empty catalog takes the projects of the run's OWN database off the site
+ * and publishes them again; the shared `ds_dev` is refused.
  *
  * ENV SET: `E2E_PORTAL_URL` (the Academy storefront; CI `admin-e2e` boots it
  * for the flows tier, so CI has no skip path) and `DATABASE_URL` (the stand
@@ -364,5 +368,30 @@ test.describe("030 «Все проекты» and «Что мы делаем» �
 
     await block.getByRole("link", { name: "Все проекты →" }).click();
     await expect(page).toHaveURL(`${PORTAL}/projects`);
+  });
+
+  test("030 EARS-10, EARS-12: with no public project the catalog says so and the home hides its block", async ({
+    page,
+  }) => {
+    await page.setViewportSize(WIDE);
+    await withNoPublicProject(async () => {
+      await page.goto(`${PORTAL}/projects`);
+      await expect(page.getByText("Проекты готовятся")).toBeVisible();
+      await expect(page.locator('[data-feed-card="project"]')).toHaveCount(0);
+      await expect(page.locator("[data-projects-scale]")).toHaveCount(0);
+      const plate = page.locator("[data-projects-plate]");
+      await expect(
+        plate.getByRole("link", { name: "Предложить проект" }),
+      ).toBeVisible();
+      await expect(
+        plate.getByRole("link", { name: "Стать партнёром" }),
+      ).toBeVisible();
+
+      await page.goto(`${PORTAL}/`);
+      await expect(page.getByTestId("academy-home-sections")).toBeVisible();
+      await expect(
+        page.locator('[data-academy-section="projects"]'),
+      ).toHaveCount(0);
+    });
   });
 });

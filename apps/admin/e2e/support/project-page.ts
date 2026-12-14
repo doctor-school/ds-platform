@@ -229,6 +229,39 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
   }
 }
 
+/**
+ * 030 EARS-10 — runs `read` while the database holds no public project, then
+ * publishes the same projects again, whatever `read` did. The shared dev
+ * database is refused: other sessions read their projects there. CI and the
+ * branch databases (`ds_dev_<n>`) have one reader, this run.
+ */
+export async function withNoPublicProject(
+  read: () => Promise<void>,
+): Promise<void> {
+  const c = client();
+  await c.connect();
+  try {
+    const { rows: db } = await c.query<{ name: string }>(
+      "SELECT current_database() AS name",
+    );
+    if (db[0]!.name === "ds_dev")
+      throw new Error("the empty catalog needs a branch database, not ds_dev");
+    const { rows } = await c.query<{ id: string }>(
+      "UPDATE projects SET status = 'draft' WHERE status = 'published' RETURNING id",
+    );
+    try {
+      await read();
+    } finally {
+      await c.query(
+        "UPDATE projects SET status = 'published' WHERE id = ANY($1)",
+        [rows.map((row) => row.id)],
+      );
+    }
+  } finally {
+    await c.end();
+  }
+}
+
 /** The stored «Кого ищет проект» of a project, straight from the database. */
 export async function storedSoughtExpert(id: string): Promise<string | null> {
   const c = client();

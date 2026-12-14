@@ -5,6 +5,7 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
+import multipart from "@fastify/multipart";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
 import { AppModule } from "../../src/app.module.js";
@@ -20,7 +21,11 @@ import {
   deleteEventFixture,
   deleteUserFixture,
 } from "../setup/fixture-cleanup.js";
-import { eventClassificationSql } from "../setup/event-classification.js";
+import {
+  eventClassification,
+  eventClassificationSql,
+} from "../setup/event-classification.js";
+import { EventsRepository } from "../../src/events/events.repository.js";
 
 // 012 EARS-13 (#4664) — a link write racing the confirmation of a retire that
 // the link is incident to. Both sides are the real HTTP commands in their own
@@ -31,9 +36,12 @@ import { eventClassificationSql } from "../setup/event-classification.js";
 //     write at its INSERT/UPDATE, after everything it does to its parents; the
 //     confirmation is then started and has to wait for it. It took its snapshot
 //     before the link committed, so it must answer 412, not confirm a preview
-//     that no longer holds;
+//     that no longer holds (an event write is stopped the same way, at `events`);
 //   - «retire first»: a lock on the parent row queues the confirmation, then the
 //     link write behind it. The retire commits and the create is refused.
+//
+// The deadlock cases (#4734, #4737) queue their commands behind one lock in the
+// order that closes a circle when either side takes its rows out of order.
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
   "012 EARS-13 link writes racing a lifecycle-impact confirmation (e2e)",
   () => {
@@ -55,6 +63,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       directions: [] as string[],
       experts: [] as string[],
       organisations: [] as string[],
+      event_kinds: [] as string[],
       keys: [] as string[],
     };
 
@@ -65,6 +74,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       url: string,
       payload: object,
       headers: Record<string, string> = {},
+      method: "POST" | "PATCH" = "POST",
     ): Promise<Response> {
       const key = randomUUID();
       ids.keys.push(key);
@@ -72,7 +82,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       // is lazy until something subscribes to it.
       return (async () =>
         await app.inject({
-          method: "POST",
+          method,
           url,
           headers: {
             ...device,
@@ -146,21 +156,29 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         `INSERT INTO directions (slug, title) VALUES ($1, $2) RETURNING id`,
         [`d-4664-${randomUUID()}`, `Направление ${randomUUID().slice(0, 8)}`],
       );
-    const event = () =>
+    const eventKind = () =>
+      insert(
+        "event_kinds",
+        `INSERT INTO event_kinds (slug, title, allowed_formats, status, first_published_at)
+         VALUES ($1, $2, '{online}', 'published', now()) RETURNING id`,
+        [`k-4734-${randomUUID()}`, `Вид ${randomUUID().slice(0, 8)}`],
+      );
+    const event = (kindId?: string) =>
       insert(
         "events",
         `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
-         VALUES ($1, 'Эфир 4664', 'Кардиология', now(), 90, 'published', ${eventClassificationSql()})
+         VALUES ($1, 'Эфир 4664', 'Кардиология', now(), 90, 'published', ${eventClassificationSql("experts", kindId)})
          RETURNING id`,
         [`e-4664-${randomUUID()}`],
       );
-    const expert = () =>
+    const expert = (status: "draft" | "published" = "published") =>
       insert(
         "experts",
         `INSERT INTO experts
-           (slug, family_name, given_name, professional_role, credentials, affiliation, status, first_published_at)
-         VALUES ($1, 'Петрова', 'А. А.', 'Кардиолог', 'д.м.н.', 'НМИЦ', 'published', now()) RETURNING id`,
-        [`x-4664-${randomUUID()}`],
+           (slug, family_name, given_name, professional_role, credentials, affiliation, bio, status, first_published_at)
+         VALUES ($1, 'Петрова', 'А. А.', 'Кардиолог', 'д.м.н.', 'НМИЦ', 'Биография', $2,
+                 ${status === "published" ? "now()" : "NULL"}) RETURNING id`,
+        [`x-4664-${randomUUID()}`, status],
       );
     async function organisation(): Promise<string> {
       const id = await insert(
@@ -190,6 +208,110 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return rows[0]!.status;
     }
 
+    async function kindStatus(id: string): Promise<string> {
+      const { rows } = await pool.query<{ status: string }>(
+        "SELECT status::text FROM event_kinds WHERE id = $1",
+        [id],
+      );
+      return rows[0]!.status;
+    }
+    async function speaker(eventId: string, expertId: string): Promise<string> {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO event_experts (event_id, expert_id, position)
+         VALUES ($1, $2, 0) RETURNING id`,
+        [eventId, expertId],
+      );
+      return rows[0]!.id;
+    }
+    async function cancelled(eventId: string): Promise<void> {
+      await pool.query(
+        `UPDATE events SET state = 'cancelled', cancelled_from = 'published',
+                cancellation_reason = 'other' WHERE id = $1`,
+        [eventId],
+      );
+    }
+
+    // ── Event and expert commands ──────────────────────────────────────────
+
+    /** The event form: one JSON `payload` part of a multipart body. */
+    async function eventForm(
+      method: "POST" | "PATCH",
+      url: string,
+      payload: object,
+    ): Promise<Response> {
+      const form = new FormData();
+      form.set("payload", JSON.stringify(payload));
+      const encoded = new globalThis.Response(form);
+      return await app.inject({
+        method,
+        url,
+        headers: {
+          ...device,
+          ...adminHeaders(adminSid),
+          "content-type": encoded.headers.get("content-type")!,
+        },
+        payload: Buffer.from(await encoded.arrayBuffer()),
+      });
+    }
+    /** Remember the event a 201 created, for the teardown. */
+    async function keepEvent(res: Response): Promise<Response> {
+      if (res.statusCode === 201) {
+        ids.events.push((JSON.parse(res.payload) as { id: string }).id);
+      }
+      return res;
+    }
+    const createEvent = (kindId: string) => async () =>
+      keepEvent(
+        await eventForm("POST", "/v1/admin/events", {
+          title: `Эфир 4734 ${randomUUID().slice(0, 8)}`,
+          school: "Кардиология",
+          startsAtMsk: "2031-03-17T19:00",
+          durationMin: 90,
+          specialties: ["cardiology"],
+          ...eventClassification("experts", kindId),
+        }),
+      );
+    const createLegacy = (kindId: string) => async () =>
+      keepEvent(
+        await post("/v1/admin/legacy-broadcasts", {
+          title: `Архивный эфир 4734 ${randomUUID().slice(0, 8)}`,
+          heldAtMsk: "2025-03-17T19:00",
+          ...eventClassification("experts", kindId),
+          durationMin: 90,
+          specialties: ["cardiology"],
+          recording: {
+            kind: "edited",
+            provider: "youtube",
+            embedRef: "dQw4w9WgXcQ",
+          },
+        }),
+      );
+    const copyEvent =
+      (
+        sourceId: string,
+        body: object = {},
+        headers: Record<string, string> = {},
+      ) =>
+      async () =>
+        keepEvent(
+          await post(
+            `/v1/admin/events/${sourceId}/copy`,
+            { startsAt: "2027-02-01T10:00:00+03:00", ...body },
+            headers,
+          ),
+        );
+    const patchEvent = (id: string, payload: object) =>
+      eventForm("PATCH", `/v1/admin/events/${id}`, payload);
+    const publishExpert = (id: string) =>
+      post(`/v1/admin/experts/${id}/publish`, {}, { "if-match": 'W/"1"' });
+    const patchSpeaker = (id: string, payload: object) =>
+      post(
+        `/v1/admin/event-experts/${id}`,
+        payload,
+        { "if-match": 'W/"1"' },
+        "PATCH",
+      );
+
     // ── Lock-driven ordering ───────────────────────────────────────────────
 
     /** Wait until `n` commands are blocked on a lock, or `early` finished. */
@@ -213,22 +335,25 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       if (!done) throw new Error(`no ${n} blocked command(s) appeared`);
     }
 
-    /** Run `first` then `second` behind one lock, then release it. */
-    async function ordered(
+    /** Start the commands one by one behind one lock, then release it. */
+    async function ordered<T extends readonly (() => Promise<unknown>)[]>(
       gateSql: string,
-      first: () => Promise<Response>,
-      second: () => Promise<Response>,
-    ): Promise<[Response, Response]> {
+      ...commands: T
+    ): Promise<{ -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
       const gate = await pool.connect();
       try {
         await gate.query("BEGIN");
         await gate.query(gateSql);
-        const a = first();
-        await untilBlocked(1);
-        const b = second();
-        await untilBlocked(2, b);
+        const running: Promise<unknown>[] = [];
+        for (const command of commands) {
+          const started = command();
+          running.push(started);
+          await untilBlocked(running.length, started);
+        }
         await gate.query("COMMIT");
-        return await Promise.all([a, b]);
+        return (await Promise.all(running)) as {
+          -readonly [K in keyof T]: Awaited<ReturnType<T[K]>>;
+        };
       } finally {
         await gate.query("ROLLBACK");
         gate.release();
@@ -254,6 +379,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       app = moduleRef.createNestApplication<NestFastifyApplication>(
         new FastifyAdapter(),
       );
+      await app.register(multipart);
       app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });
       await app.init();
       await app.getHttpAdapter().getInstance().ready();
@@ -307,6 +433,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ]);
       }
       for (const id of ids.events.splice(0)) await deleteEventFixture(pool, id);
+      await pool.query("DELETE FROM event_kinds WHERE id = ANY($1)", [
+        ids.event_kinds.splice(0),
+      ]);
       await pool.query("DELETE FROM projects WHERE id = ANY($1)", [projects]);
       await pool.query("DELETE FROM directions WHERE id = ANY($1)", [
         directions,
@@ -691,5 +820,210 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(rows.map((r) => r.version)).toEqual([1, 1]);
     });
+
+    // ── #4734: the event kind, the parent every event write carries ────────
+
+    it.each([
+      ["create", (kindId: string) => createEvent(kindId), 201],
+      ["archival create", (kindId: string) => createLegacy(kindId), 201],
+      ["copy", async (kindId: string) => copyEvent(await event(kindId)), 201],
+      [
+        "edit that takes the kind",
+        async (kindId: string) => {
+          const eventId = await event();
+          return () => patchEvent(eventId, { kindId });
+        },
+        200,
+      ],
+    ] as const)(
+      "012 EARS-13: when an event write carrying the kind is in flight as the kind's retire is confirmed, the confirmation shall be 412 and the kind stay published — %s",
+      async (_name, arrange, status) => {
+        const kindId = await eventKind();
+        const write = await arrange(kindId);
+        const preview = await previewed("event-kinds", kindId);
+
+        const [written, retired] = await ordered(
+          "LOCK TABLE events IN SHARE ROW EXCLUSIVE MODE",
+          write,
+          () => confirm("event-kinds", kindId, preview),
+        );
+
+        expect(written.statusCode, written.payload).toBe(status);
+        expectStale(retired);
+        expect(await kindStatus(kindId)).toBe("published");
+
+        // A fresh preview accounts for the event and confirms.
+        const fresh = await confirm(
+          "event-kinds",
+          kindId,
+          await previewed("event-kinds", kindId),
+        );
+        expect(fresh.statusCode, fresh.payload).toBe(200);
+      },
+    );
+
+    it("012 EARS-13: when an event is leaving the kind as the kind's retire is confirmed, the confirmation shall be 412", async () => {
+      const [kindId, other] = [await eventKind(), await eventKind()];
+      const eventId = await event(kindId);
+      const preview = await previewed("event-kinds", kindId);
+      const [edited, retired] = await ordered(
+        "LOCK TABLE events IN SHARE ROW EXCLUSIVE MODE",
+        () => patchEvent(eventId, { kindId: other }),
+        () => confirm("event-kinds", kindId, preview),
+      );
+      expect(edited.statusCode, edited.payload).toBe(200);
+      expectStale(retired);
+    });
+
+    it("012 EARS-13: when an event create waits behind the kind's retire, the create shall be refused and leave no event", async () => {
+      const kindId = await eventKind();
+      const preview = await previewed("event-kinds", kindId);
+      const [retired, created] = await ordered(
+        `SELECT 1 FROM event_kinds WHERE id = '${kindId}' FOR UPDATE`,
+        () => confirm("event-kinds", kindId, preview),
+        createEvent(kindId),
+      );
+      expect(retired.statusCode, retired.payload).toBe(200);
+      expect(created.statusCode, created.payload).toBe(400);
+      const { rows } = await pool.query(
+        "SELECT id FROM events WHERE kind_id = $1",
+        [kindId],
+      );
+      expect(rows).toHaveLength(0);
+    });
+
+    // The gate holds the LOWER id: in id order both edits queue there holding no
+    // kind. In any other order the later one would hold the higher kind while it
+    // waits, and the earlier one needs that next; the two start orders cover
+    // old-then-new and new-then-old.
+    it.each(["lower", "higher"] as const)(
+      "012 EARS-13: when two events swap kinds at once, both edits shall be saved — the kind claims never deadlock (the event of the %s kind id first)",
+      async (first) => {
+        const [lo, hi] = [await eventKind(), await eventKind()].sort();
+        const [one, two] = [await event(lo), await event(hi)];
+        const swaps = [
+          () => patchEvent(one, { kindId: hi! }),
+          () => patchEvent(two, { kindId: lo! }),
+        ] as const;
+        const responses = await ordered(
+          `SELECT 1 FROM event_kinds WHERE id = '${lo}' FOR UPDATE`,
+          ...(first === "lower" ? swaps : ([swaps[1], swaps[0]] as const)),
+        );
+        expect(responses.map((r) => r.statusCode)).toEqual([200, 200]);
+      },
+    );
+
+    it("012 EARS-13: an event create shall leave the kind's version and audit trail untouched", async () => {
+      const kindId = await eventKind();
+      const state = async () => ({
+        trail: (
+          await pool.query(
+            `SELECT event_type FROM audit_ledger
+              WHERE metadata -> 'pk' ->> 'id' = $1 ORDER BY created_at`,
+            [kindId],
+          )
+        ).rows,
+        kind: (
+          await pool.query(
+            "SELECT version, updated_at FROM event_kinds WHERE id = $1",
+            [kindId],
+          )
+        ).rows,
+      });
+      const before = await state();
+      const created = await createEvent(kindId)();
+      expect(created.statusCode, created.payload).toBe(201);
+      expect(await state()).toEqual(before);
+    });
+
+    it("012 EARS-13: when a replacement copy overlaps an event write on its source, the two shall not deadlock — the source goes before the kind", async () => {
+      const kindId = await eventKind();
+      const sourceId = await event(kindId);
+      await cancelled(sourceId);
+      // Through the repository: the service refuses an edit of an event it read
+      // as cancelled, so only an edit that read it earlier gets this far.
+      const [edited, copied] = await ordered(
+        `SELECT 1 FROM events WHERE id = '${sourceId}' FOR UPDATE`,
+        () =>
+          app.get(EventsRepository).updateEvent(sourceId, { title: "Позже" }),
+        copyEvent(sourceId, { asReplacement: true }, { "if-match": 'W/"1"' }),
+      );
+      expect(edited?.event.title).toBe("Позже");
+      // The edit moved the source, so the replacement is refused, not aborted.
+      expect(copied.statusCode, copied.payload).toBe(412);
+    });
+
+    it("012 EARS-13: when a replacement copy overlaps an event↔expert write on its source, both shall finish — the experts go before the source", async () => {
+      const [sourceId, expertId] = [await event(), await expert()];
+      const linkId = await speaker(sourceId, expertId);
+      await cancelled(sourceId);
+      const [copied, linked] = await ordered(
+        `SELECT 1 FROM events WHERE id = '${sourceId}' FOR UPDATE`,
+        copyEvent(sourceId, { asReplacement: true }, { "if-match": 'W/"1"' }),
+        () => patchSpeaker(linkId, { role: "Модератор" }),
+      );
+      expect(copied.statusCode, copied.payload).toBe(201);
+      expect(linked.statusCode, linked.payload).toBe(200);
+    });
+
+    it("012 EARS-13: when a copy, an expert publication and an event edit overlap on one kind and one expert, all three shall finish", async () => {
+      const kindId = await eventKind();
+      const expertId = await expert("draft");
+      const [edited, copied] = [await event(kindId), await event(kindId)];
+      await speaker(edited, expertId);
+      await speaker(copied, expertId);
+      // The edit queues on its event, the publication on the same event holding
+      // the expert. A copy that held the kind before it reached the expert would
+      // close the circle with the edit, which needs the kind next.
+      const responses = await ordered(
+        `SELECT 1 FROM events WHERE id = '${edited}' FOR UPDATE`,
+        () => patchEvent(edited, { title: "Эфир 4734" }),
+        () => publishExpert(expertId),
+        copyEvent(copied),
+      );
+      expect(responses.map((r) => r.statusCode)).toEqual([200, 200, 201]);
+    });
+
+    // ── #4737: expert publication and event↔expert writes ──────────────────
+
+    it("012 EARS-5: when an event↔expert write queues behind the expert's publication, both shall finish — neither holds the row the other needs", async () => {
+      const [eventId, expertId] = [await event(), await expert("draft")];
+      const linkId = await speaker(eventId, expertId);
+      const [published, linked] = await ordered(
+        `SELECT 1 FROM events WHERE id = '${eventId}' FOR UPDATE`,
+        () => publishExpert(expertId),
+        () => patchSpeaker(linkId, { role: "Модератор" }),
+      );
+      expect(published.statusCode, published.payload).toBe(200);
+      expect(linked.statusCode, linked.payload).toBe(200);
+    });
+
+    it.each([
+      ["keeps the slot", { role: "Модератор" }, 200],
+      ["moves the slot", { position: 5 }, 412],
+    ] as const)(
+      "012 EARS-5.11: when the expert's publication queues behind an event↔expert write that %s, it shall finish without a deadlock and be refused only if the links changed",
+      async (_name, patch, status) => {
+        const [eventId, expertId] = [await event(), await expert("draft")];
+        const linkId = await speaker(eventId, expertId);
+        const [linked, published] = await ordered(
+          `SELECT 1 FROM events WHERE id = '${eventId}' FOR UPDATE`,
+          () => patchSpeaker(linkId, patch),
+          () => publishExpert(expertId),
+        );
+        expect(linked.statusCode, linked.payload).toBe(200);
+        expect(published.statusCode, published.payload).toBe(status);
+        if (status === 412) {
+          expect(JSON.parse(published.payload)).toMatchObject({
+            errorCode: "PRECONDITION_FAILED",
+          });
+        }
+        const { rows } = await pool.query<{ status: string }>(
+          "SELECT status::text FROM experts WHERE id = $1",
+          [expertId],
+        );
+        expect(rows[0]!.status).toBe(status === 200 ? "published" : "draft");
+      },
+    );
   },
 );

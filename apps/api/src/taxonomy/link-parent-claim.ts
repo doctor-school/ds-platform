@@ -4,13 +4,20 @@ import type {
   Direction,
   DrizzleHandle,
   Event,
+  EventKind,
   Organisation,
   Project,
 } from "@ds/db";
-import { directions, events, organisations, projects } from "@ds/db";
+import {
+  directions,
+  eventKinds,
+  events,
+  organisations,
+  projects,
+} from "@ds/db";
 
-// 012 EARS-13 (#4664) — how a link write takes its parent rows, so that it can
-// never slip past a concurrent lifecycle-impact confirmation (012-design §3.1).
+// 012 EARS-13 (#4664) — how a link write, or an event write that changes the
+// event's kind, takes its parent rows, so that it can never slip past a concurrent lifecycle-impact confirmation (012-design §3.1).
 //
 // The confirmation runs SERIALIZABLE, the link writes READ COMMITTED, and
 // PostgreSQL's conflict detection needs BOTH sides serializable. A row lock on
@@ -25,14 +32,15 @@ import { directions, events, organisations, projects } from "@ds/db";
 // snapshot abort (40001 → 412 `LIFECYCLE_IMPACT_STALE`):
 //   - link first → the confirmation is refused as stale;
 //   - retire first → the claim waits, returns the row as the retire left it,
-//     and the caller decides: the event, specialty and adjacency creates refuse
-//     a retired parent, the organisation and expert links and the event copy
-//     are still written to it.
+//     and the caller decides: the event, specialty and adjacency links and a
+//     write that gives an event the kind refuse a retired parent; the
+//     organisation and expert links and the links of an event copy are still
+//     written to it.
 // `version` does not move, so no ETag goes stale, and the 010 capture trigger
 // records changes, not touches, so the audit trail stays silent.
 //
-// Lock order: experts → events → projects / directions → organisations → link
-// rows, ids ascending within one table.
+// Lock order: experts → events → event kinds → projects / directions →
+// organisations → link rows, ids ascending within one table.
 
 type Db = DrizzleHandle["db"];
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -59,6 +67,13 @@ async function claim(
 /** The claimed rows as of the claim, ascending id; an unknown id has no row. */
 export function claimEvents(tx: Tx, ids: readonly string[]): Promise<Event[]> {
   return claim(tx, events, ids) as Promise<Event[]>;
+}
+
+export function claimEventKinds(
+  tx: Tx,
+  ids: readonly string[],
+): Promise<EventKind[]> {
+  return claim(tx, eventKinds, ids) as Promise<EventKind[]>;
 }
 
 export function claimProjects(

@@ -341,10 +341,10 @@ export class ExpertsService {
    * publication state), so publication itself can no longer double-book a
    * position.
    *
-   * Lock order is «parent events ascending, then the expert» — the same
-   * ascending-id discipline §3.2 fixes for the project vertical, for the same
-   * deadlock reason. A link set that moved between discovery and the locks is a
-   * 412, never a late event lock.
+   * Lock order is the §3.1 one: the expert, then its events by ascending id —
+   * the order every `event_experts` write takes, so the two queue instead of
+   * deadlocking (#4737). A link set that moved between the discovery and the
+   * locks is a 412, never a late event lock.
    */
   private async publishCommand(
     input: PublishExpertInput,
@@ -357,14 +357,14 @@ export class ExpertsService {
     const row = await this.repo.transaction(async (tx) => {
       // 1. Discover the affected events BEFORE any lock.
       const discovered = await this.repo.activeEventSlots(tx, input.id);
-      // 2. Lock them, ascending stable id (the repository owns the ordering).
+      // 2. Lock the expert.
+      const locked = await this.repo.lockById(tx, input.id);
+      if (!locked) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+      // 3. Then the events, ascending stable id (the repository owns the ordering).
       await this.repo.lockEvents(
         tx,
         discovered.map((slot) => slot.eventId),
       );
-      // 3. Only now the expert.
-      const locked = await this.repo.lockById(tx, input.id);
-      if (!locked) throw new TaxonomyError("RESOURCE_NOT_FOUND");
       if (locked.version !== input.expectedVersion) {
         throw new TaxonomyError(
           "PRECONDITION_FAILED",

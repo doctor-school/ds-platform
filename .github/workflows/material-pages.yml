@@ -10,6 +10,7 @@ on:
       - "apps/docs/content/specs/features/048-materials-feed/**"
       - "packages/**"
       - ".github/workflows/material-pages.yml"
+      - ".github/actions/playwright-install/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "turbo.json"
@@ -61,7 +62,8 @@ jobs:
           test "$ready" = true
           printf '%s\n' '{"command":"pnpm --filter @ds/api drizzle:migrate:ci","database":"ds_probe_3702"}' >> "$E2E_MATERIAL_ARTIFACT_DIR/stand-ops-3702.log"
           DATABASE_URL="$E2E_MATERIAL_DATABASE_URL" pnpm --filter @ds/api drizzle:migrate:ci
-      - run: pnpm --filter @ds/e2e exec playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-install
+        with: { package: "@ds/e2e", browsers: chromium }
       - name: Run the three canonical reading-page originals
         run: |
           pnpm --filter @ds/e2e exec bddgen --config material-pages.config.ts

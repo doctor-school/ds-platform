@@ -49,6 +49,7 @@ const run = (
   display_title: `Deploy prod ${mode}${auto ? " auto" : ""} ${sha}`,
   html_url: `https://example.test/run/${id}`,
   created_at: `2026-12-10T00:00:${String(id).padStart(2, "0")}Z`,
+  run_started_at: `2026-12-10T00:00:${String(id).padStart(2, "0")}Z`,
 });
 
 const job = (name, conclusion, steps = []) => ({
@@ -449,7 +450,6 @@ describe("decideAutoDeploy — (b) a release that went wrong, or any rollback, h
   it("a run re-run after the operator's success counts at its last start, not at its creation", async () => {
     const rerun = (r) => ({ ...r, run_started_at: "2026-12-10T12:00:00Z" });
     const released = [run(3, "release", { sha: OLD }), JOBS.green];
-    const started = (r) => ({ ...r, run_started_at: r.created_at });
     const rollback = run(2, "rollback", { sha: LIVE });
     const failed = run(2, "release", { auto: true, conclusion: "failure" });
     const attempts = (...kinds) =>
@@ -471,10 +471,37 @@ describe("decideAutoDeploy — (b) a release that went wrong, or any rollback, h
       [rollback, []],
       [failed, JOBS.notify],
     ]) {
-      const d = await decide(
-        history([started(released[0]), released[1]], [started(r), jobs]),
-      );
+      const d = await decide(history(released, [r, jobs]));
       assert.equal(d.action, "dispatch");
+    }
+  });
+
+  it("an operator's release clears only what last started before it was created", async () => {
+    const rollback = [run(3, "rollback", { sha: LIVE }), []];
+    const old = run(2, "release", { sha: OLD });
+    // Its digest or wake job re-run after the rollback releases nothing.
+    await holds("old release re-run", rollback, [
+      { ...old, run_started_at: "2026-12-10T12:00:00Z" },
+      JOBS.green.map((j) => ({ ...j, run_attempt: 2 })),
+    ]);
+    const fix = run(4, "release", { sha: OLD });
+    const d = await decide(history([fix, JOBS.green], rollback));
+    assert.equal(d.action, "dispatch");
+    // Created in the same second: not proven later.
+    await holds(
+      "same second",
+      [{ ...fix, created_at: rollback[0].run_started_at }, JOBS.green],
+      rollback,
+    );
+    // An unread timestamp on either side proves no order.
+    for (const key of ["created_at", "run_started_at"]) {
+      const blank = (r) => ({ ...r, [key]: undefined });
+      await holds(`release ${key}`, [blank(fix), JOBS.green], rollback);
+      await holds(
+        `rollback ${key}`,
+        [fix, JOBS.green],
+        [blank(rollback[0]), []],
+      );
     }
   });
 
@@ -608,6 +635,7 @@ describe("decideAutoDeploy — the deploy-prod runs are read after CI (#4761)", 
     const later = {
       ...run(2, "release", { conclusion: "failure" }),
       created_at: "2026-12-14T11:17:00Z",
+      run_started_at: "2026-12-14T11:17:00Z",
     };
     for (const r of [open(later), later])
       assert.equal(

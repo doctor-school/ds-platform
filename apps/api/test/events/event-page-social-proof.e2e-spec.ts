@@ -310,6 +310,26 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(page.signUps?.total).toBe(card?.signUpCount);
     });
 
+    it("020 EARS-3: an active `additional` specialty never moves a colleague into «same» or «adjacent» — the partition reads the primary one (#4490)", async () => {
+      const { id, slug } = await seedEvent({ state: "published" });
+      const unrelated = await seedUser("doctor_guest", unrelatedSpecialty.id);
+      for (const specialtyId of [sameSpecialty.id, adjacentSpecialty.id]) {
+        await pool.query(
+          "INSERT INTO doctor_specialties (doctor_id, specialty_id, role) VALUES ($1, $2, 'additional')",
+          [unrelated, specialtyId],
+        );
+      }
+      await register(unrelated, id);
+      await register(await seedUser("doctor_guest", sameSpecialty.id), id);
+
+      const page = await readBothHosts(slug);
+      expect(page.signUps).toEqual({
+        total: 2,
+        sameSpecialty: 1,
+        adjacentSpecialties: 0,
+      });
+    });
+
     it("020 EARS-3: the public event read serves `signUps: null` at zero sign-ups — absent, not zero-shaped", async () => {
       const { id, slug } = await seedEvent({ state: "published" });
       // A staff sign-up alone is still zero colleagues.

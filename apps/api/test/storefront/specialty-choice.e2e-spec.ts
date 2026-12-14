@@ -316,6 +316,32 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(retired[0]!.deletedAt).not.toBeNull();
     });
 
+    it("EARS-6.6: an active `additional` specialty is never read as the doctor's choice and survives a re-choice (#4490)", async () => {
+      const doctor = await seedDoctor();
+      const { first, second, other } = await bookEntries();
+      await db.insert(doctorSpecialties).values({
+        doctorId: doctor.id,
+        specialtyId: second.id,
+        role: "additional",
+      });
+
+      // With no primary row the profile holds no choice: the session one is
+      // adopted instead of the additional specialty being served.
+      const adopted = await choices.resolveForDoctor(doctor.sub, first.id);
+      expect(adopted.choice.specialty).toEqual(first);
+      expect(adopted.consumedSession).toBe(true);
+      const read = await choices.resolveForDoctor(doctor.sub, null);
+      expect(read.choice.specialty).toEqual(first);
+
+      // A re-choice retires the primary row only.
+      await choices.chooseAsDoctor(doctor.sub, other.id);
+      const active = await activeLinkRows(doctor.id);
+      expect(active.map((row) => [row.role, row.specialtyId]).sort()).toEqual([
+        ["additional", second.id],
+        ["primary", other.id],
+      ]);
+    });
+
     it("EARS-6.7: an anonymous choice is ADOPTED into a profile that holds none", async () => {
       const doctor = await seedDoctor();
       const { first } = await bookEntries();

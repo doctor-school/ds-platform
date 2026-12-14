@@ -43,6 +43,8 @@ const AUDITED_TABLES = [
   // moved the deadline» (046-design «Settings in platform data»).
   "congress_submission_settings",
   "congress_submission_kind_settings",
+  // ADR-0016 §2.1 (#4490) — a person's additional contacts.
+  "user_contacts",
 ] as const;
 
 /** Design §5 allowlist — tables that must NOT carry the capture trigger. */
@@ -411,6 +413,94 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(diff["email"]).toEqual({ masked: true });
       expect(diff["phone"]).toEqual({ masked: true });
       expect(JSON.stringify(trail[0])).not.toContain(email);
+    });
+
+    it("010 EARS-7: every profile column of users and the birth date are masked, on insert and on update (#4490)", async () => {
+      const marker = randomUUID();
+      const { rows: regions } = await pool.query<{ id: string }>(
+        `INSERT INTO regions (fias_id, title) VALUES ($1, 'audit-e2e region') RETURNING id`,
+        [randomUUID()],
+      );
+      const { rows: settlements } = await pool.query<{ id: string }>(
+        `INSERT INTO settlements (fias_id, title, kind, region_id)
+         VALUES ($1, 'audit-e2e settlement', 'г', $2) RETURNING id`,
+        [randomUUID(), regions[0]!.id],
+      );
+      const settlementId = settlements[0]!.id;
+      const { id } = await insertUser();
+      try {
+        await pool.query(
+          `UPDATE users SET surname = $2, first_name = $3, patronymic = $4,
+                  gender = 'female', birth_date = '1980-02-03', settlement_id = $5,
+                  settlement_source_text = $6, social_links = $7, updated_at = now()
+            WHERE id = $1`,
+          [
+            id,
+            `surname-${marker}`,
+            `first-${marker}`,
+            `patronymic-${marker}`,
+            settlementId,
+            `settlement-${marker}`,
+            JSON.stringify({ website: `https://example.test/${marker}` }),
+          ],
+        );
+        const columns = [
+          "birth_date",
+          "first_name",
+          "gender",
+          "patronymic",
+          "settlement_id",
+          "settlement_source_text",
+          "social_links",
+          "surname",
+        ];
+        const [update] = await trailRows("users", "update", "id", id);
+        expect(Object.keys(update!.metadata.diff).sort()).toEqual(columns);
+        const [insert] = await trailRows("users", "insert", "id", id);
+        for (const column of columns) {
+          expect(update!.metadata.diff[column], column).toEqual({
+            masked: true,
+          });
+          expect(insert!.metadata.diff[column], column).toEqual({
+            masked: true,
+          });
+        }
+        const serialized = JSON.stringify(update);
+        for (const value of [marker, "1980-02-03", settlementId]) {
+          expect(serialized).not.toContain(value);
+        }
+      } finally {
+        await pool.query(
+          `UPDATE users SET settlement_id = NULL WHERE id = $1`,
+          [id],
+        );
+        await pool.query(`DELETE FROM settlements WHERE id = $1`, [
+          settlementId,
+        ]);
+        await pool.query(`DELETE FROM regions WHERE id = $1`, [regions[0]!.id]);
+      }
+    });
+
+    it("010 EARS-7: a user_contacts write masks the contact value and nothing else (#4490)", async () => {
+      const { id: userId } = await insertUser();
+      const value = `audit-e2e-${randomUUID()}@example.test`;
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO user_contacts (user_id, kind, value, source)
+         VALUES ($1, 'email', $2, 'migration') RETURNING id`,
+        [userId, value],
+      );
+      const trail = await trailRows(
+        "user_contacts",
+        "insert",
+        "id",
+        rows[0]!.id,
+      );
+      expect(trail).toHaveLength(1);
+      const diff = trail[0]!.metadata.diff;
+      expect(diff["value"]).toEqual({ masked: true });
+      expect(diff["user_id"]).toEqual({ new: userId });
+      expect(diff["kind"]).toEqual({ new: "email" });
+      expect(JSON.stringify(trail[0])).not.toContain(value);
     });
 
     it("010 EARS-7: a consent_records write masks its subject-identifying column", async () => {

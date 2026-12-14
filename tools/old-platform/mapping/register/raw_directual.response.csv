@@ -1,5 +1,5 @@
 raw_column,decision,target,rule,reason
 id,park,,,"envelope of one stored payload of 2024-05-27; technical, see response"
-response,park,,,"one cell holding a JSON list of 2963 people (name parts, e-mail inside the full-name text, phone, gender): 2961 match a landed people base by e-mail or phone (2939 e-mails are in Bubble Users, 2940 in WebUser) and their accounts come from there; 2 entries match none. Kept in raw: whether those 2 become accounts and whether the list may fill empty profile names is a people-rule question (#4725)"
+response,park,,,"one cell holding a JSON list of 2963 people (name parts, e-mail inside the full-name text, phone, gender), so the row stays park, but the people transform reads it: 2961 match a landed people base by e-mail or phone (2939 e-mails are in Bubble Users, 2940 in WebUser) and their accounts come from their own bases; 2 are in no other base: one is a test record and stays raw (reason test-record), the other is carried as a person of the 2024 intake with its own migration_crosswalk row (source_system the 2024 flow, source_entity response, source_id = <row id>#<1-based position in the list>); rule settled on #4490, comment 7689396737"
 @dateCreated,park,,,"envelope of one stored payload of 2024-05-27; technical, see response"
 @dateChanged,park,,,technical change time of the Directual row; no product reader

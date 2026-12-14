@@ -19,6 +19,7 @@ export default defineConfig({
     "../../packages/db/src/schema/event-vocabulary.ts",
     "../../packages/db/src/schema/idempotency-keys.ts",
     "../../packages/db/src/schema/users.ts",
+    "../../packages/db/src/schema/user-contacts.ts",
     "../../packages/db/src/schema/consent-records.ts",
     "../../packages/db/src/schema/audit-ledger.ts",
     "../../packages/db/src/schema/events.ts",

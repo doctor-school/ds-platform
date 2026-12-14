@@ -37,7 +37,7 @@ export interface PersonResult {
   readonly userId: string;
   readonly outcome: "created" | "updated" | "unchanged";
   readonly changes: ChangeSet;
-  /** The create call met an IdP user that was there already. */
+  /** The create call met the IdP user an interrupted run left without a `users` row or with a bare one. */
   readonly foundAtIdp: boolean;
   /** The grant and the ledger row of an earlier, interrupted create were made good. */
   readonly finished: boolean;
@@ -68,7 +68,6 @@ export class PeopleWriter {
 
   private async create(person: PersonPlan): Promise<PersonResult> {
     let changes!: ChangeSet;
-    let made = true;
     const account = await this.auth.createPasswordlessAccount(
       {
         email: person.email!,
@@ -78,23 +77,21 @@ export class PeopleWriter {
       },
       async (tx, userId, alreadyExisted) => {
         // A found user nobody claimed is what an earlier run left at the IdP.
-        made = !alreadyExisted || (await isUnclaimed(tx, userId));
-        changes = await this.change(tx, person, userId, made);
+        // Any other came after the plan: the matcher never judged it, and its
+        // e-mail may be unverified.
+        if (alreadyExisted && !(await isUnclaimed(tx, userId)))
+          throw new AccountClaimed();
+        changes = await this.change(tx, person, userId, true);
       },
     );
     const found = account.alreadyExisted;
-    if (found && made)
-      await this.auth.completePasswordlessAccount(account.sub, []);
+    if (found) await this.auth.completePasswordlessAccount(account.sub, []);
     return {
       userId: account.userId,
-      outcome: !found
-        ? "created"
-        : made || !isEmpty(changes)
-          ? "updated"
-          : "unchanged",
+      outcome: found ? "updated" : "created",
       changes,
       foundAtIdp: found,
-      finished: found && made,
+      finished: found,
     };
   }
 

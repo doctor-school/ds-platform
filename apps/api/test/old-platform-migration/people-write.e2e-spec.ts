@@ -663,6 +663,58 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await contents()).toEqual(before);
     });
 
+    it.each([{ verified: false }, { verified: true }])(
+      "#4490: an account registered between the plan and the write (verified: $verified) is not written to; the next run judges it",
+      async ({ verified }) => {
+        await load({ bubbleUsers: [full()] });
+        const create = idp.createUser.bind(idp);
+        let before: unknown;
+        vi.spyOn(idp, "createUser").mockImplementationOnce(async (input) => {
+          await create({ email: mail("full"), credential: "none" });
+          const id = await addUser("full", {
+            zitadel_sub: await subOf("full"),
+            email_verified: verified,
+            gender: "male",
+          });
+          await pool.query(
+            `INSERT INTO consent_records (user_id, purpose, version) VALUES ($1, 'tos', '1')`,
+            [id],
+          );
+          before = await contents();
+          return create(input);
+        });
+        const grant = vi.spyOn(idp, "grantProjectRole");
+        expect((await run()).run).toMatchObject({
+          persons: { created: 0, updated: 0, unchanged: 0, failed: 1 },
+          finished: 0,
+          failures: { AccountClaimed: 1 },
+          stopped: null,
+        });
+        expect(await contents()).toEqual(before);
+        expect(grant).not.toHaveBeenCalled();
+
+        const next = await run();
+        if (verified) {
+          expect(next.run).toMatchObject({
+            persons: { created: 0, updated: 1, failed: 0 },
+            finished: 0,
+            failures: {},
+          });
+          expect(await userOf("full")).toMatchObject({
+            gender: "male",
+            surname: "Пробникова",
+            settlement_id: ids.settlement,
+          });
+        } else {
+          expect(next.persons.skipped["email-held"]).toBe(1);
+          noWrites(next);
+          expect(await contents()).toEqual(before);
+        }
+        expect(grant).not.toHaveBeenCalled();
+        expect(await ledger(await subOf("full"))).toEqual([]);
+      },
+    );
+
     it("#4490: two live accounts sharing a phone are not merged: one queued pair, once", async () => {
       const live = [
         await addUser("live-a", {

@@ -99,7 +99,7 @@ export interface PeopleRunReport {
     /** Persons that need a write and were not reached: `--limit`, or the run stopped. */
     readonly remaining: number;
   };
-  /** Of `updated` / `unchanged`: the create call met a user the IdP already had. */
+  /** Of `finished`: the create call met the IdP user the interrupted run had left; a dry run cannot tell. */
   readonly foundAtIdp: number;
   /** Of `updated`: accounts an interrupted run left without their grant and `Registered` row. */
   readonly finished: number;

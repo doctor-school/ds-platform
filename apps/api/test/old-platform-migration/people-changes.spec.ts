@@ -14,6 +14,7 @@ import {
 import { accountPairs } from "../../src/old-platform-migration/people/people-pairs.js";
 import { planPeople } from "../../src/old-platform-migration/people/people-plan.js";
 import {
+  AccountClaimed,
   failureClass,
   isUnavailable,
 } from "../../src/old-platform-migration/people/people-writer.js";
@@ -275,6 +276,7 @@ describe("#4490 failures of a person", () => {
     ])
       expect(isUnavailable(err)).toBe(true);
     for (const err of [
+      new AccountClaimed(),
       wrapped("23505"),
       new Error("zitadel grant project role failed: HTTP 403"),
       record(A, "a1"),

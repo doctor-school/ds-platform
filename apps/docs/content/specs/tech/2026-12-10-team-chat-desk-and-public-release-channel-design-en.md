@@ -92,9 +92,11 @@ The inbox is a private GitHub repository: it is private, the lead already works 
   The key `tg:<chat_id>:<message_id>@<edit_date>` identifies an edit, so a corrected text is never mistaken for the original. The lead marks a comment triaged with the `eyes` reaction; this mark is the triage cursor. The lead closes a day log once every comment in it is triaged and its day is before yesterday (UTC). A comment lands in the log of the day its message or edit was sent, and Telegram keeps an update for at most 24 hours, so a closed log receives nothing more. The untriaged count therefore reads open logs only (§4.8). `log: history` closes the same way once its one-pass triage is done.
 - **Request** — one Issue per thing a colleague actually asked, `request: <the need in our words>`. It quotes the log comments it groups and carries exactly one state label:
   - `triage` → `answered` (closed);
-  - `triage` → `proposal` (awaiting the owner) → `declined` (closed, with the reason given in the chat);
-  - `proposal` → `accepted` → `in-work` (body line `ds-platform: #N`) → `awaiting-release` (body section `## Done reply` filled) → closed by the done-reply step (§4.7).
+  - `triage` → `proposal` (awaiting the owner) → `declined` (closed once the reason is given in the chat);
+  - `proposal` → `accepted` (body line `ds-platform: #N`) → `in-work` → `awaiting-release` (body section `## Done reply` filled) → closed by the done-reply step (§4.7).
   - `triage` → `in-work` for a defect, which the lead fixes without the owner (§4.5), then on as above.
+
+  A reply that waits for the owner's command (§4.5) is kept in the body section `## Draft reply`. Labels follow the work, not the reply; a request with a draft stays open and does not reach `awaiting-release`.
 
 A request is the unit the owner discusses. A ds-platform Issue opened from it is written in product words. It never quotes a colleague and never names a person; it links back only as `Source: team chat request (private desk)` with the private Issue number.
 
@@ -131,7 +133,7 @@ It writes the history into `log: history`, oldest first. One comment holds one d
 
 ### 4.5 Triage procedure
 
-Canon: project skill `apps/docs/content/skills/triage-team-chat/SKILL.md` (delivered in this epic). Per request:
+Canon: project skill `apps/docs/content/skills/triage-team-chat/SKILL.md` (delivered in this epic). Triage starts only on one of the owner's three commands in the current session; the skill's **When** defines them and what each may send. Where the command allows no sending, the replies below wait as drafts on their requests. Per request:
 
 | Kind                                                  | Lead's action                                                                                                                                                          | Who decides |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
@@ -153,6 +155,8 @@ The product analysis of a wish states:
 The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`. Either way the colleague gets a reply in the thread saying what will happen and why. Replies use «ты», as the team does. The session report to the owner lists every reply the lead sent.
 
 ### 4.6 Replies and reactions
+
+A session sends a reply or a reaction only under an owner's command that allows it (§4.5). The done reply (§4.7) and the forward of the post (§5.5) are jobs and need no command.
 
 - `pnpm team-chat:reply --request <N> --to <message_id> --text-file <f> [--photo <png|jpg> …]` sends one of `sendMessage`, `sendPhoto` or `sendMediaGroup` with `reply_parameters` to the message, using HTML parse mode with escaping. It then records on the request one sent record: the header `sent:<reply|done> · chat:<chat_id> · ids:<message_id,…> · reply-to:<message_id|—> · photos:<n> · <ISO time>`, then the text. A send that fails part-way still records the messages that reached the chat, and `photos:<n>` counts the photos that did. A record that fails after the send names the sent ids, so the lead records them by hand instead of sending again. The request, the text file (outside any git working tree) and the photos are checked before anything is sent.
 - A reply's screenshots come from `pnpm public-shot` (§5.3) on slot `main`, storefront or admin, written with `--out` to a folder outside the repository.
@@ -183,14 +187,14 @@ A rollback moves the production SHA back, so a rolled-off change stays unanswere
 
 ### 4.8 A live session on the desk
 
-When the owner leaves a lead session to watch the chat, the session runs `/loop` (self-paced) over:
+On the owner's command to watch the chat («дежурь в чате», §4.5), the session runs `/loop` (self-paced) over:
 
 1. `team-chat:pull`;
 2. triage of new log comments;
 3. sending what the lead decides alone;
 4. bringing requests that need the owner into the chat, with the analysis.
 
-Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat`. That section reads `ds-team-desk` in one bounded GraphQL call and gives the counts of untriaged messages (comments of open logs without the session account's `eyes`), requests in `proposal` and requests in `awaiting-release`; it prints nothing when the repo is unreachable. A second bounded call reads the last successful desk run; when it is older than 3 hours, or there is none, the section carries a warning naming the timer, so a dead timer or an expired token is noticed at the next session start. When the desk answers but its run list does not, the section says that the last desk run could not be read: the age is unknown, not good.
+Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat`. Its counts inform and are not a command to triage (§4.5). That section reads `ds-team-desk` in one bounded GraphQL call and gives the counts of untriaged messages (comments of open logs without the session account's `eyes`), requests in `proposal` and requests in `awaiting-release`; it prints nothing when the repo is unreachable. A second bounded call reads the last successful desk run; when it is older than 3 hours, or there is none, the section carries a warning naming the timer, so a dead timer or an expired token is noticed at the next session start. When the desk answers but its run list does not, the section says that the last desk run could not be read: the age is unknown, not good.
 
 ## 5. Public release channel
 

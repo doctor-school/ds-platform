@@ -22,6 +22,24 @@ raw_bubble.associations,8,Modified Date,Modified Date,208,208
 raw_bubble.associations,9,Slug,Slug,208,0
 raw_bubble.associations,10,Creator,Creator,208,208
 raw_bubble.associations,11,unique id,unique id,208,208
+raw_bubble.blocks,1,date,date,61,58
+raw_bubble.blocks,2,itemNumber,itemNumber,61,61
+raw_bubble.blocks,3,moderators,moderators,61,20
+raw_bubble.blocks,4,programs,programs,61,46
+raw_bubble.blocks,5,speakers,speakers,61,38
+raw_bubble.blocks,6,title,title,61,60
+raw_bubble.blocks,7,Creation Date,Creation Date,61,61
+raw_bubble.blocks,8,Modified Date,Modified Date,61,61
+raw_bubble.blocks,9,Slug,Slug,61,0
+raw_bubble.blocks,10,Creator,Creator,61,29
+raw_bubble.blocks,11,unique id,unique id,61,61
+raw_bubble.chats,1,event,event,1621,1286
+raw_bubble.chats,2,messages,messages,1621,575
+raw_bubble.chats,3,Creation Date,Creation Date,1621,1621
+raw_bubble.chats,4,Modified Date,Modified Date,1621,1621
+raw_bubble.chats,5,Slug,Slug,1621,0
+raw_bubble.chats,6,Creator,Creator,1621,1621
+raw_bubble.chats,7,unique id,unique id,1621,1621
 raw_bubble.cities,1,fullName,fullName,538,501
 raw_bubble.cities,2,dadataCode,dadataCode,538,0
 raw_bubble.cities,3,shortName,shortName,538,0
@@ -50,6 +68,58 @@ raw_bubble.depricated_contacs_suppliers,11,Modified Date,Modified Date,433,433
 raw_bubble.depricated_contacs_suppliers,12,Slug,Slug,433,0
 raw_bubble.depricated_contacs_suppliers,13,Creator,Creator,433,127
 raw_bubble.depricated_contacs_suppliers,14,unique id,unique id,433,433
+raw_bubble.depricated_delivery_groups,1,title,title,13,13
+raw_bubble.depricated_delivery_groups,2,did,did,13,0
+raw_bubble.depricated_delivery_groups,3,speakers,speakers,13,4
+raw_bubble.depricated_delivery_groups,4,subgroup,subgroup,13,3
+raw_bubble.depricated_delivery_groups,5,Creation Date,Creation Date,13,13
+raw_bubble.depricated_delivery_groups,6,Modified Date,Modified Date,13,13
+raw_bubble.depricated_delivery_groups,7,Slug,Slug,13,0
+raw_bubble.depricated_delivery_groups,8,Creator,Creator,13,13
+raw_bubble.depricated_delivery_groups,9,unique id,unique id,13,13
+raw_bubble.depricated_group_speakers,1,spec,spec,2,2
+raw_bubble.depricated_group_speakers,2,subgroup,subgroup,2,2
+raw_bubble.depricated_group_speakers,3,supplier,supplier,2,0
+raw_bubble.depricated_group_speakers,4,Creation Date,Creation Date,2,2
+raw_bubble.depricated_group_speakers,5,Modified Date,Modified Date,2,2
+raw_bubble.depricated_group_speakers,6,Slug,Slug,2,0
+raw_bubble.depricated_group_speakers,7,Creator,Creator,2,0
+raw_bubble.depricated_group_speakers,8,unique id,unique id,2,2
+raw_bubble.depricated_product_partners,1,title,title,8,8
+raw_bubble.depricated_product_partners,2,application,application,8,2
+raw_bubble.depricated_product_partners,3,description,description,8,7
+raw_bubble.depricated_product_partners,4,did,did,8,6
+raw_bubble.depricated_product_partners,5,events,events,8,0
+raw_bubble.depricated_product_partners,6,international name,international name,8,7
+raw_bubble.depricated_product_partners,7,partner,partner,8,0
+raw_bubble.depricated_product_partners,8,Creation Date,Creation Date,8,8
+raw_bubble.depricated_product_partners,9,Modified Date,Modified Date,8,8
+raw_bubble.depricated_product_partners,10,Slug,Slug,8,0
+raw_bubble.depricated_product_partners,11,Creator,Creator,8,8
+raw_bubble.depricated_product_partners,12,unique id,unique id,8,8
+raw_bubble.depricated_product_suppliers,1,title,title,24,24
+raw_bubble.depricated_product_suppliers,2,city,city,24,21
+raw_bubble.depricated_product_suppliers,3,description,description,24,23
+raw_bubble.depricated_product_suppliers,4,did,did,24,17
+raw_bubble.depricated_product_suppliers,5,group,group,24,24
+raw_bubble.depricated_product_suppliers,6,rating,rating,24,0
+raw_bubble.depricated_product_suppliers,7,speakers,speakers,24,1
+raw_bubble.depricated_product_suppliers,8,subgroup,subgroup,24,16
+raw_bubble.depricated_product_suppliers,9,supplier,supplier,24,0
+raw_bubble.depricated_product_suppliers,10,Creation Date,Creation Date,24,24
+raw_bubble.depricated_product_suppliers,11,Modified Date,Modified Date,24,24
+raw_bubble.depricated_product_suppliers,12,Slug,Slug,24,0
+raw_bubble.depricated_product_suppliers,13,Creator,Creator,24,7
+raw_bubble.depricated_product_suppliers,14,unique id,unique id,24,24
+raw_bubble.depricated_subgroup_deliveries,1,title,title,26,26
+raw_bubble.depricated_subgroup_deliveries,2,did,did,26,22
+raw_bubble.depricated_subgroup_deliveries,3,group,group,26,17
+raw_bubble.depricated_subgroup_deliveries,4,spec,spec,26,4
+raw_bubble.depricated_subgroup_deliveries,5,Creation Date,Creation Date,26,26
+raw_bubble.depricated_subgroup_deliveries,6,Modified Date,Modified Date,26,26
+raw_bubble.depricated_subgroup_deliveries,7,Slug,Slug,26,0
+raw_bubble.depricated_subgroup_deliveries,8,Creator,Creator,26,7
+raw_bubble.depricated_subgroup_deliveries,9,unique id,unique id,26,26
 raw_bubble.dscoinstransactions,1,amount,amount,9903,9903
 raw_bubble.dscoinstransactions,2,coinType,coinType,9903,9903
 raw_bubble.dscoinstransactions,3,comment,comment,9903,9903
@@ -80,6 +150,19 @@ raw_bubble.event_people,15,Modified Date,Modified Date,1620,1620
 raw_bubble.event_people,16,Slug,Slug,1620,0
 raw_bubble.event_people,17,Creator,Creator,1620,667
 raw_bubble.event_people,18,unique id,unique id,1620,1620
+raw_bubble.eventprogramfiles,1,active,active,245,245
+raw_bubble.eventprogramfiles,2,description,description,245,0
+raw_bubble.eventprogramfiles,3,event,event,245,237
+raw_bubble.eventprogramfiles,4,eventProgramFilesType,eventProgramFilesType,245,245
+raw_bubble.eventprogramfiles,5,file,file,245,245
+raw_bubble.eventprogramfiles,6,order,order,245,245
+raw_bubble.eventprogramfiles,7,title,title,245,0
+raw_bubble.eventprogramfiles,8,url,url,245,0
+raw_bubble.eventprogramfiles,9,Creation Date,Creation Date,245,245
+raw_bubble.eventprogramfiles,10,Modified Date,Modified Date,245,245
+raw_bubble.eventprogramfiles,11,Slug,Slug,245,0
+raw_bubble.eventprogramfiles,12,Creator,Creator,245,67
+raw_bubble.eventprogramfiles,13,unique id,unique id,245,245
 raw_bubble.events,1,accreditationStatus,accreditationStatus,1287,1287
 raw_bubble.events,2,address,address,1287,118
 raw_bubble.events,3,archive,archive,1287,1287
@@ -158,6 +241,15 @@ raw_bubble.events,75,Modified Date,Modified Date,1287,1287
 raw_bubble.events,76,Slug,Slug,1287,1287
 raw_bubble.events,77,Creator,Creator,1287,246
 raw_bubble.events,78,unique id,unique id,1287,1287
+raw_bubble.eventspecialties,1,event,event,3175,0
+raw_bubble.eventspecialties,2,itemNumber,itemNumber,3175,3175
+raw_bubble.eventspecialties,3,Main,Main,3175,2847
+raw_bubble.eventspecialties,4,Speciality,Speciality,3175,3175
+raw_bubble.eventspecialties,5,Creation Date,Creation Date,3175,3175
+raw_bubble.eventspecialties,6,Modified Date,Modified Date,3175,3175
+raw_bubble.eventspecialties,7,Slug,Slug,3175,0
+raw_bubble.eventspecialties,8,Creator,Creator,3175,1050
+raw_bubble.eventspecialties,9,unique id,unique id,3175,3175
 raw_bubble.links,1,completed?,completed?,53,53
 raw_bubble.links,2,email,email,53,0
 raw_bubble.links,3,inValid?,inValid?,53,0
@@ -170,6 +262,36 @@ raw_bubble.links,9,Modified Date,Modified Date,53,53
 raw_bubble.links,10,Slug,Slug,53,0
 raw_bubble.links,11,Creator,Creator,53,43
 raw_bubble.links,12,unique id,unique id,53,53
+raw_bubble.messages,1,chat,chat,10050,9994
+raw_bubble.messages,2,dateCreated,dateCreated,10050,10050
+raw_bubble.messages,3,fullName,fullName,10050,8062
+raw_bubble.messages,4,isModerator,isModerator,10050,1239
+raw_bubble.messages,5,replyToMessage,replyToMessage,10050,503
+raw_bubble.messages,6,text,text,10050,10048
+raw_bubble.messages,7,user,user,10050,9060
+raw_bubble.messages,8,Creation Date,Creation Date,10050,10050
+raw_bubble.messages,9,Modified Date,Modified Date,10050,10050
+raw_bubble.messages,10,Slug,Slug,10050,0
+raw_bubble.messages,11,Creator,Creator,10050,9060
+raw_bubble.messages,12,unique id,unique id,10050,10050
+raw_bubble.mobilelogs,1,action,action,6,6
+raw_bubble.mobilelogs,2,raw,raw,6,6
+raw_bubble.mobilelogs,3,Creation Date,Creation Date,6,6
+raw_bubble.mobilelogs,4,Modified Date,Modified Date,6,6
+raw_bubble.mobilelogs,5,Slug,Slug,6,0
+raw_bubble.mobilelogs,6,Creator,Creator,6,5
+raw_bubble.mobilelogs,7,unique id,unique id,6,6
+raw_bubble.news,1,newsTitle,newsTitle,3,3
+raw_bubble.news,2,itemPosition,itemPosition,3,3
+raw_bubble.news,3,newsBtnUrl,newsBtnUrl,3,3
+raw_bubble.news,4,newsCover,newsCover,3,3
+raw_bubble.news,5,newsDescription,newsDescription,3,0
+raw_bubble.news,6,show?,show?,3,3
+raw_bubble.news,7,Creation Date,Creation Date,3,3
+raw_bubble.news,8,Modified Date,Modified Date,3,3
+raw_bubble.news,9,Slug,Slug,3,0
+raw_bubble.news,10,Creator,Creator,3,2
+raw_bubble.news,11,unique id,unique id,3,3
 raw_bubble.nmopointstrasactions,1,code,code,29145,29145
 raw_bubble.nmopointstrasactions,2,count,count,29145,29136
 raw_bubble.nmopointstrasactions,3,date,date,29145,0
@@ -183,6 +305,13 @@ raw_bubble.nmopointstrasactions,10,Modified Date,Modified Date,29145,29145
 raw_bubble.nmopointstrasactions,11,Slug,Slug,29145,0
 raw_bubble.nmopointstrasactions,12,Creator,Creator,29145,18911
 raw_bubble.nmopointstrasactions,13,unique id,unique id,29145,29145
+raw_bubble.options,1,correct?,correct?,111,111
+raw_bubble.options,2,text,text,111,111
+raw_bubble.options,3,Creation Date,Creation Date,111,111
+raw_bubble.options,4,Modified Date,Modified Date,111,111
+raw_bubble.options,5,Slug,Slug,111,0
+raw_bubble.options,6,Creator,Creator,111,40
+raw_bubble.options,7,unique id,unique id,111,111
 raw_bubble.orders,1,amount,amount,161,4
 raw_bubble.orders,2,congress_reg_temp_email,congress_reg_temp_email,161,3
 raw_bubble.orders,3,date,date,161,4
@@ -203,6 +332,12 @@ raw_bubble.orders,17,Modified Date,Modified Date,161,161
 raw_bubble.orders,18,Slug,Slug,161,0
 raw_bubble.orders,19,Creator,Creator,161,101
 raw_bubble.orders,20,unique id,unique id,161,161
+raw_bubble.pages,1,title,title,15,15
+raw_bubble.pages,2,Creation Date,Creation Date,15,15
+raw_bubble.pages,3,Modified Date,Modified Date,15,15
+raw_bubble.pages,4,Slug,Slug,15,14
+raw_bubble.pages,5,Creator,Creator,15,15
+raw_bubble.pages,6,unique id,unique id,15,15
 raw_bubble.partners,1,title,title,71,71
 raw_bubble.partners,2,address,address,71,0
 raw_bubble.partners,3,bank name,bank name,71,0
@@ -233,6 +368,47 @@ raw_bubble.partners,27,Modified Date,Modified Date,71,71
 raw_bubble.partners,28,Slug,Slug,71,0
 raw_bubble.partners,29,Creator,Creator,71,11
 raw_bubble.partners,30,unique id,unique id,71,71
+raw_bubble.partners_projects,1,current_limit,current_limit,1021,832
+raw_bubble.partners_projects,2,event,event,1021,987
+raw_bubble.partners_projects,3,file,file,1021,0
+raw_bubble.partners_projects,4,invited_users,invited_users,1021,0
+raw_bubble.partners_projects,5,limit,limit,1021,0
+raw_bubble.partners_projects,6,managers,managers,1021,0
+raw_bubble.partners_projects,7,number contract,number contract,1021,0
+raw_bubble.partners_projects,8,number score,number score,1021,0
+raw_bubble.partners_projects,9,paid,paid,1021,0
+raw_bubble.partners_projects,10,partner,partner,1021,1021
+raw_bubble.partners_projects,11,product,product,1021,0
+raw_bubble.partners_projects,12,project,project,1021,17
+raw_bubble.partners_projects,13,PromoCodes,PromoCodes,1021,9
+raw_bubble.partners_projects,14,rating,rating,1021,1004
+raw_bubble.partners_projects,15,sum,sum,1021,1021
+raw_bubble.partners_projects,16,type,type,1021,1015
+raw_bubble.partners_projects,17,Creation Date,Creation Date,1021,1021
+raw_bubble.partners_projects,18,Modified Date,Modified Date,1021,1021
+raw_bubble.partners_projects,19,Slug,Slug,1021,0
+raw_bubble.partners_projects,20,Creator,Creator,1021,382
+raw_bubble.partners_projects,21,unique id,unique id,1021,1021
+raw_bubble.partnertypes,1,title,title,9,9
+raw_bubble.partnertypes,2,id,id,9,1
+raw_bubble.partnertypes,3,itemNumber,itemNumber,9,7
+raw_bubble.partnertypes,4,titpePlural,titpePlural,9,7
+raw_bubble.partnertypes,5,Creation Date,Creation Date,9,9
+raw_bubble.partnertypes,6,Modified Date,Modified Date,9,9
+raw_bubble.partnertypes,7,Slug,Slug,9,0
+raw_bubble.partnertypes,8,Creator,Creator,9,9
+raw_bubble.partnertypes,9,unique id,unique id,9,9
+raw_bubble.patientcases,1,title,title,2,2
+raw_bubble.patientcases,2,active,active,2,2
+raw_bubble.patientcases,3,day,day,2,2
+raw_bubble.patientcases,4,event,event,2,2
+raw_bubble.patientcases,5,patientCasesRooms,patientCasesRooms,2,2
+raw_bubble.patientcases,6,status,status,2,0
+raw_bubble.patientcases,7,Creation Date,Creation Date,2,2
+raw_bubble.patientcases,8,Modified Date,Modified Date,2,2
+raw_bubble.patientcases,9,Slug,Slug,2,0
+raw_bubble.patientcases,10,Creator,Creator,2,0
+raw_bubble.patientcases,11,unique id,unique id,2,2
 raw_bubble.patientcasesroomguests,1,patientCases,patientCases,1402,1402
 raw_bubble.patientcasesroomguests,2,room,room,1402,1402
 raw_bubble.patientcasesroomguests,3,user,user,1402,0
@@ -241,6 +417,26 @@ raw_bubble.patientcasesroomguests,5,Modified Date,Modified Date,1402,1402
 raw_bubble.patientcasesroomguests,6,Slug,Slug,1402,0
 raw_bubble.patientcasesroomguests,7,Creator,Creator,1402,1392
 raw_bubble.patientcasesroomguests,8,unique id,unique id,1402,1402
+raw_bubble.patientcasesrooms,1,guest,guest,4,4
+raw_bubble.patientcasesrooms,2,item,item,4,4
+raw_bubble.patientcasesrooms,3,patientCases,patientCases,4,4
+raw_bubble.patientcasesrooms,4,status,status,4,4
+raw_bubble.patientcasesrooms,5,title,title,4,4
+raw_bubble.patientcasesrooms,6,url,url,4,4
+raw_bubble.patientcasesrooms,7,Creation Date,Creation Date,4,4
+raw_bubble.patientcasesrooms,8,Modified Date,Modified Date,4,4
+raw_bubble.patientcasesrooms,9,Slug,Slug,4,0
+raw_bubble.patientcasesrooms,10,Creator,Creator,4,4
+raw_bubble.patientcasesrooms,11,unique id,unique id,4,4
+raw_bubble.polloptions,1,correct,correct,2086,2083
+raw_bubble.polloptions,2,count,count,2086,1634
+raw_bubble.polloptions,3,hideCorrect,hideCorrect,2086,2013
+raw_bubble.polloptions,4,title,title,2086,2075
+raw_bubble.polloptions,5,Creation Date,Creation Date,2086,2086
+raw_bubble.polloptions,6,Modified Date,Modified Date,2086,2086
+raw_bubble.polloptions,7,Slug,Slug,2086,0
+raw_bubble.polloptions,8,Creator,Creator,2086,975
+raw_bubble.polloptions,9,unique id,unique id,2086,2086
 raw_bubble.positions,1,title,title,24,24
 raw_bubble.positions,2,id,id,24,24
 raw_bubble.positions,3,Creation Date,Creation Date,24,24
@@ -248,6 +444,25 @@ raw_bubble.positions,4,Modified Date,Modified Date,24,24
 raw_bubble.positions,5,Slug,Slug,24,0
 raw_bubble.positions,6,Creator,Creator,24,24
 raw_bubble.positions,7,unique id,unique id,24,24
+raw_bubble.programms,1,comment,comment,323,0
+raw_bubble.programms,2,description,description,323,0
+raw_bubble.programms,3,end,end,323,64
+raw_bubble.programms,4,partners,partners,323,3
+raw_bubble.programms,5,speakers,speakers,323,56
+raw_bubble.programms,6,start,start,323,321
+raw_bubble.programms,7,theme,theme,323,321
+raw_bubble.programms,8,userSpeakers,userSpeakers,323,171
+raw_bubble.programms,9,Creation Date,Creation Date,323,323
+raw_bubble.programms,10,Modified Date,Modified Date,323,323
+raw_bubble.programms,11,Slug,Slug,323,0
+raw_bubble.programms,12,Creator,Creator,323,109
+raw_bubble.programms,13,unique id,unique id,323,323
+raw_bubble.project_counts,1,count,count,1,1
+raw_bubble.project_counts,2,Creation Date,Creation Date,1,1
+raw_bubble.project_counts,3,Modified Date,Modified Date,1,1
+raw_bubble.project_counts,4,Slug,Slug,1,0
+raw_bubble.project_counts,5,Creator,Creator,1,1
+raw_bubble.project_counts,6,unique id,unique id,1,1
 raw_bubble.projects,1,title,title,172,172
 raw_bubble.projects,2,accreditation_status,accreditation_status,172,172
 raw_bubble.projects,3,archive,archive,172,172
@@ -279,6 +494,55 @@ raw_bubble.projects,28,Modified Date,Modified Date,172,172
 raw_bubble.projects,29,Slug,Slug,172,172
 raw_bubble.projects,30,Creator,Creator,172,33
 raw_bubble.projects,31,unique id,unique id,172,172
+raw_bubble.questiontolectors,1,author,author,2160,2102
+raw_bubble.questiontolectors,2,dateCreated,dateCreated,2160,2160
+raw_bubble.questiontolectors,3,event,event,2160,2127
+raw_bubble.questiontolectors,4,fullName,fullName,2160,1939
+raw_bubble.questiontolectors,5,text,text,2160,2160
+raw_bubble.questiontolectors,6,Creation Date,Creation Date,2160,2160
+raw_bubble.questiontolectors,7,Modified Date,Modified Date,2160,2160
+raw_bubble.questiontolectors,8,Slug,Slug,2160,0
+raw_bubble.questiontolectors,9,Creator,Creator,2160,2102
+raw_bubble.questiontolectors,10,unique id,unique id,2160,2160
+raw_bubble.rating_from_managers,1,comment,comment,1134,4
+raw_bubble.rating_from_managers,2,deadlines,deadlines,1134,6
+raw_bubble.rating_from_managers,3,event,event,1134,992
+raw_bubble.rating_from_managers,4,partner,partner,1134,1131
+raw_bubble.rating_from_managers,5,partner_project,partner_project,1134,1004
+raw_bubble.rating_from_managers,6,price,price,1134,6
+raw_bubble.rating_from_managers,7,product,product,1134,0
+raw_bubble.rating_from_managers,8,quality,quality,1134,6
+raw_bubble.rating_from_managers,9,rating_manager,rating_manager,1134,0
+raw_bubble.rating_from_managers,10,suppler,suppler,1134,0
+raw_bubble.rating_from_managers,11,suppler_event,suppler_event,1134,0
+raw_bubble.rating_from_managers,12,type,type,1134,1134
+raw_bubble.rating_from_managers,13,Creation Date,Creation Date,1134,1134
+raw_bubble.rating_from_managers,14,Modified Date,Modified Date,1134,1134
+raw_bubble.rating_from_managers,15,Slug,Slug,1134,0
+raw_bubble.rating_from_managers,16,Creator,Creator,1134,451
+raw_bubble.rating_from_managers,17,unique id,unique id,1134,1134
+raw_bubble.rating_from_users,1,comment,comment,68,68
+raw_bubble.rating_from_users,2,event,event,68,68
+raw_bubble.rating_from_users,3,rating_speakers,rating_speakers,68,67
+raw_bubble.rating_from_users,4,star_all,star_all,68,68
+raw_bubble.rating_from_users,5,star_organizers,star_organizers,68,0
+raw_bubble.rating_from_users,6,star_program,star_program,68,0
+raw_bubble.rating_from_users,7,user,user,68,59
+raw_bubble.rating_from_users,8,Creation Date,Creation Date,68,68
+raw_bubble.rating_from_users,9,Modified Date,Modified Date,68,68
+raw_bubble.rating_from_users,10,Slug,Slug,68,0
+raw_bubble.rating_from_users,11,Creator,Creator,68,59
+raw_bubble.rating_from_users,12,unique id,unique id,68,68
+raw_bubble.rating_speakers,1,event,event,137,0
+raw_bubble.rating_speakers,2,event_people,event_people,137,137
+raw_bubble.rating_speakers,3,speaker,speaker,137,137
+raw_bubble.rating_speakers,4,star,star,137,137
+raw_bubble.rating_speakers,5,user,user,137,120
+raw_bubble.rating_speakers,6,Creation Date,Creation Date,137,137
+raw_bubble.rating_speakers,7,Modified Date,Modified Date,137,137
+raw_bubble.rating_speakers,8,Slug,Slug,137,0
+raw_bubble.rating_speakers,9,Creator,Creator,137,120
+raw_bubble.rating_speakers,10,unique id,unique id,137,137
 raw_bubble.refcodes,1,code,code,6379,6378
 raw_bubble.refcodes,2,owner,owner,6379,6322
 raw_bubble.refcodes,3,referals,referals,6379,0
@@ -301,6 +565,13 @@ raw_bubble.roles,11,Modified Date,Modified Date,9,9
 raw_bubble.roles,12,Slug,Slug,9,0
 raw_bubble.roles,13,Creator,Creator,9,9
 raw_bubble.roles,14,unique id,unique id,9,9
+raw_bubble.soundchecks,1,device,device,1,1
+raw_bubble.soundchecks,2,success,success,1,1
+raw_bubble.soundchecks,3,Creation Date,Creation Date,1,1
+raw_bubble.soundchecks,4,Modified Date,Modified Date,1,1
+raw_bubble.soundchecks,5,Slug,Slug,1,0
+raw_bubble.soundchecks,6,Creator,Creator,1,1
+raw_bubble.soundchecks,7,unique id,unique id,1,1
 raw_bubble.speakers,1,comment,comment,394,0
 raw_bubble.speakers,2,contacs,contacs,394,393
 raw_bubble.speakers,3,description,description,394,346
@@ -332,6 +603,17 @@ raw_bubble.specialties,5,Modified Date,Modified Date,106,106
 raw_bubble.specialties,6,Slug,Slug,106,0
 raw_bubble.specialties,7,Creator,Creator,106,106
 raw_bubble.specialties,8,unique id,unique id,106,106
+raw_bubble.streams,1,autostartKey,autostartKey,9,0
+raw_bubble.streams,2,date_start,date_start,9,3
+raw_bubble.streams,3,event,event,9,5
+raw_bubble.streams,4,isActive,isActive,9,8
+raw_bubble.streams,5,second_video_link,second_video_link,9,1
+raw_bubble.streams,6,youtube_link,youtube_link,9,3
+raw_bubble.streams,7,Creation Date,Creation Date,9,9
+raw_bubble.streams,8,Modified Date,Modified Date,9,9
+raw_bubble.streams,9,Slug,Slug,9,0
+raw_bubble.streams,10,Creator,Creator,9,9
+raw_bubble.streams,11,unique id,unique id,9,9
 raw_bubble.streamwidgetanswers,1,dateCreated,dateCreated,14842,14817
 raw_bubble.streamwidgetanswers,2,event,event,14842,14622
 raw_bubble.streamwidgetanswers,3,pollOptions,pollOptions,14842,7261
@@ -344,6 +626,24 @@ raw_bubble.streamwidgetanswers,9,Modified Date,Modified Date,14842,14842
 raw_bubble.streamwidgetanswers,10,Slug,Slug,14842,0
 raw_bubble.streamwidgetanswers,11,Creator,Creator,14842,14252
 raw_bubble.streamwidgetanswers,12,unique id,unique id,14842,14842
+raw_bubble.streamwidgets,1,button_text,button_text,586,149
+raw_bubble.streamwidgets,2,description,description,586,150
+raw_bubble.streamwidgets,3,duration,duration,586,586
+raw_bubble.streamwidgets,4,end_date,end_date,586,586
+raw_bubble.streamwidgets,5,event,event,586,586
+raw_bubble.streamwidgets,6,id,id,586,0
+raw_bubble.streamwidgets,7,maxNumberOfAnswers,maxNumberOfAnswers,586,0
+raw_bubble.streamwidgets,8,pollOptions,pollOptions,586,436
+raw_bubble.streamwidgets,9,start_date,start_date,586,586
+raw_bubble.streamwidgets,10,status,status,586,586
+raw_bubble.streamwidgets,11,streamWidgetAnswers,streamWidgetAnswers,586,538
+raw_bubble.streamwidgets,12,streamWidgetType,streamWidgetType,586,586
+raw_bubble.streamwidgets,13,title,title,586,586
+raw_bubble.streamwidgets,14,Creation Date,Creation Date,586,586
+raw_bubble.streamwidgets,15,Modified Date,Modified Date,586,586
+raw_bubble.streamwidgets,16,Slug,Slug,586,0
+raw_bubble.streamwidgets,17,Creator,Creator,586,265
+raw_bubble.streamwidgets,18,unique id,unique id,586,586
 raw_bubble.support_questions,1,admin_opened,admin_opened,125,125
 raw_bubble.support_questions,2,answer,answer,125,0
 raw_bubble.support_questions,3,email,email,125,124
@@ -360,6 +660,92 @@ raw_bubble.support_questions,13,Modified Date,Modified Date,125,125
 raw_bubble.support_questions,14,Slug,Slug,125,0
 raw_bubble.support_questions,15,Creator,Creator,125,95
 raw_bubble.support_questions,16,unique id,unique id,125,125
+raw_bubble.system_events,1,events,events,1,1
+raw_bubble.system_events,2,show?,show?,1,1
+raw_bubble.system_events,3,Creation Date,Creation Date,1,1
+raw_bubble.system_events,4,Modified Date,Modified Date,1,1
+raw_bubble.system_events,5,Slug,Slug,1,0
+raw_bubble.system_events,6,Creator,Creator,1,1
+raw_bubble.system_events,7,unique id,unique id,1,1
+raw_bubble.system_log_confirmationrequestattempts,1,date,date,6698,6698
+raw_bubble.system_log_confirmationrequestattempts,2,session,session,6698,21
+raw_bubble.system_log_confirmationrequestattempts,3,sessionVisit,sessionVisit,6698,12
+raw_bubble.system_log_confirmationrequestattempts,4,success,success,6698,0
+raw_bubble.system_log_confirmationrequestattempts,5,token,token,6698,6698
+raw_bubble.system_log_confirmationrequestattempts,6,type,type,6698,6698
+raw_bubble.system_log_confirmationrequestattempts,7,user,user,6698,6683
+raw_bubble.system_log_confirmationrequestattempts,8,visited,visited,6698,6698
+raw_bubble.system_log_confirmationrequestattempts,9,Creation Date,Creation Date,6698,6698
+raw_bubble.system_log_confirmationrequestattempts,10,Modified Date,Modified Date,6698,6698
+raw_bubble.system_log_confirmationrequestattempts,11,Slug,Slug,6698,0
+raw_bubble.system_log_confirmationrequestattempts,12,Creator,Creator,6698,6679
+raw_bubble.system_log_confirmationrequestattempts,13,unique id,unique id,6698,6698
+raw_bubble.system_log_recoveryattempts,1,date,date,9747,9747
+raw_bubble.system_log_recoveryattempts,2,errorCode,errorCode,9747,0
+raw_bubble.system_log_recoveryattempts,3,errorMessage,errorMessage,9747,0
+raw_bubble.system_log_recoveryattempts,4,recoveryRequestAttempt,recoveryRequestAttempt,9747,7078
+raw_bubble.system_log_recoveryattempts,5,session,session,9747,337
+raw_bubble.system_log_recoveryattempts,6,successfull,successfull,9747,7625
+raw_bubble.system_log_recoveryattempts,7,token,token,9747,7078
+raw_bubble.system_log_recoveryattempts,8,type,type,9747,0
+raw_bubble.system_log_recoveryattempts,9,user,user,9747,0
+raw_bubble.system_log_recoveryattempts,10,Creation Date,Creation Date,9747,9747
+raw_bubble.system_log_recoveryattempts,11,Modified Date,Modified Date,9747,9747
+raw_bubble.system_log_recoveryattempts,12,Slug,Slug,9747,0
+raw_bubble.system_log_recoveryattempts,13,Creator,Creator,9747,1395
+raw_bubble.system_log_recoveryattempts,14,unique id,unique id,9747,9747
+raw_bubble.system_log_recoveryrequestattempts,1,date,date,14882,14882
+raw_bubble.system_log_recoveryrequestattempts,2,email,email,14882,14882
+raw_bubble.system_log_recoveryrequestattempts,3,errorCode,errorCode,14882,0
+raw_bubble.system_log_recoveryrequestattempts,4,errorMessage,errorMessage,14882,0
+raw_bubble.system_log_recoveryrequestattempts,5,recoveryAttempts,recoveryAttempts,14882,0
+raw_bubble.system_log_recoveryrequestattempts,6,recreated,recreated,14882,0
+raw_bubble.system_log_recoveryrequestattempts,7,session,session,14882,201
+raw_bubble.system_log_recoveryrequestattempts,8,successfull,successfull,14882,14656
+raw_bubble.system_log_recoveryrequestattempts,9,token,token,14882,14656
+raw_bubble.system_log_recoveryrequestattempts,10,type,type,14882,14850
+raw_bubble.system_log_recoveryrequestattempts,11,used,used,14882,5892
+raw_bubble.system_log_recoveryrequestattempts,12,user,user,14882,0
+raw_bubble.system_log_recoveryrequestattempts,13,Creation Date,Creation Date,14882,14882
+raw_bubble.system_log_recoveryrequestattempts,14,Modified Date,Modified Date,14882,14882
+raw_bubble.system_log_recoveryrequestattempts,15,Slug,Slug,14882,0
+raw_bubble.system_log_recoveryrequestattempts,16,Creator,Creator,14882,4450
+raw_bubble.system_log_recoveryrequestattempts,17,unique id,unique id,14882,14882
+raw_bubble.system_sessions,1,clientId,clientId,17520,16694
+raw_bubble.system_sessions,2,creationDate,creationDate,17520,17520
+raw_bubble.system_sessions,3,page,page,17520,17520
+raw_bubble.system_sessions,4,user,user,17520,5979
+raw_bubble.system_sessions,5,useragent,useragent,17520,17520
+raw_bubble.system_sessions,6,Creation Date,Creation Date,17520,17520
+raw_bubble.system_sessions,7,Modified Date,Modified Date,17520,17520
+raw_bubble.system_sessions,8,Slug,Slug,17520,0
+raw_bubble.system_sessions,9,Creator,Creator,17520,5979
+raw_bubble.system_sessions,10,unique id,unique id,17520,17520
+raw_bubble.systemrequisites,1,accountCorrespondent,accountCorrespondent,1,1
+raw_bubble.systemrequisites,2,accountCurrency,accountCurrency,1,1
+raw_bubble.systemrequisites,3,accountPayment,accountPayment,1,1
+raw_bubble.systemrequisites,4,accountTransit,accountTransit,1,1
+raw_bubble.systemrequisites,5,addressLegal,addressLegal,1,1
+raw_bubble.systemrequisites,6,addressPhysical,addressPhysical,1,1
+raw_bubble.systemrequisites,7,addressPostal,addressPostal,1,1
+raw_bubble.systemrequisites,8,bankLocation,bankLocation,1,1
+raw_bubble.systemrequisites,9,bankName,bankName,1,1
+raw_bubble.systemrequisites,10,BIC,BIC,1,1
+raw_bubble.systemrequisites,11,CAO,CAO,1,1
+raw_bubble.systemrequisites,12,CEO,CEO,1,1
+raw_bubble.systemrequisites,13,dataRequisites,dataRequisites,1,1
+raw_bubble.systemrequisites,14,Fax,Fax,1,1
+raw_bubble.systemrequisites,15,INN,INN,1,1
+raw_bubble.systemrequisites,16,KPP,KPP,1,1
+raw_bubble.systemrequisites,17,OGRN,OGRN,1,1
+raw_bubble.systemrequisites,18,OKPO,OKPO,1,1
+raw_bubble.systemrequisites,19,OKVED,OKVED,1,1
+raw_bubble.systemrequisites,20,phoneNumber,phoneNumber,1,1
+raw_bubble.systemrequisites,21,Creation Date,Creation Date,1,1
+raw_bubble.systemrequisites,22,Modified Date,Modified Date,1,1
+raw_bubble.systemrequisites,23,Slug,Slug,1,0
+raw_bubble.systemrequisites,24,Creator,Creator,1,1
+raw_bubble.systemrequisites,25,unique id,unique id,1,1
 raw_bubble.temp_s,1,email,email,12241,11931
 raw_bubble.temp_s,2,raw resp,raw resp,12241,12236
 raw_bubble.temp_s,3,Creation Date,Creation Date,12241,12241
@@ -374,6 +760,13 @@ raw_bubble.temparsenmos,4,Modified Date,Modified Date,11951,11951
 raw_bubble.temparsenmos,5,Slug,Slug,11951,0
 raw_bubble.temparsenmos,6,Creator,Creator,11951,0
 raw_bubble.temparsenmos,7,unique id,unique id,11951,11951
+raw_bubble.time_blocks,1,blocks,blocks,42,42
+raw_bubble.time_blocks,2,date,date,42,42
+raw_bubble.time_blocks,3,Creation Date,Creation Date,42,42
+raw_bubble.time_blocks,4,Modified Date,Modified Date,42,42
+raw_bubble.time_blocks,5,Slug,Slug,42,0
+raw_bubble.time_blocks,6,Creator,Creator,42,15
+raw_bubble.time_blocks,7,unique id,unique id,42,42
 raw_bubble.user_events,1,emailUser,emailUser,47563,44976
 raw_bubble.user_events,2,end_date,end_date,47563,15426
 raw_bubble.user_events,3,event,event,47563,46774
@@ -459,6 +852,20 @@ raw_bubble.users,65,Creation Date,Creation Date,39933,39933
 raw_bubble.users,66,Modified Date,Modified Date,39933,39933
 raw_bubble.users,67,Slug,Slug,39933,0
 raw_bubble.users,68,unique id,unique id,39933,39933
+raw_bubble.webhook_notification_robokassas,1,order_id,order_id,7,5
+raw_bubble.webhook_notification_robokassas,2,raw,raw,7,7
+raw_bubble.webhook_notification_robokassas,3,Creation Date,Creation Date,7,7
+raw_bubble.webhook_notification_robokassas,4,Modified Date,Modified Date,7,7
+raw_bubble.webhook_notification_robokassas,5,Slug,Slug,7,0
+raw_bubble.webhook_notification_robokassas,6,Creator,Creator,7,7
+raw_bubble.webhook_notification_robokassas,7,unique id,unique id,7,7
+raw_bubble.workplaces,1,title,title,4827,4710
+raw_bubble.workplaces,2,type,type,4827,4827
+raw_bubble.workplaces,3,Creation Date,Creation Date,4827,4827
+raw_bubble.workplaces,4,Modified Date,Modified Date,4827,4827
+raw_bubble.workplaces,5,Slug,Slug,4827,0
+raw_bubble.workplaces,6,Creator,Creator,4827,4682
+raw_bubble.workplaces,7,unique id,unique id,4827,4827
 raw_directual.additional_user_email,1,id,id,80,80
 raw_directual.additional_user_email,2,user_id,user_id,80,0
 raw_directual.additional_user_email,3,email,email,80,47
@@ -521,6 +928,23 @@ raw_directual.association,5,websiteURL,websiteURL,206,0
 raw_directual.association,6,delete,delete,206,0
 raw_directual.association,7,@dateCreated,@dateCreated,206,206
 raw_directual.association,8,@dateChanged,@dateChanged,206,206
+raw_directual.block,1,id,id,75,75
+raw_directual.block,2,bubble_id,bubble_id,75,0
+raw_directual.block,3,date,date,75,72
+raw_directual.block,4,moderators,moderators,75,30
+raw_directual.block,5,programs,programs,75,61
+raw_directual.block,6,title,title,75,74
+raw_directual.block,7,delete,delete,75,0
+raw_directual.block,8,itemNumber,itemNumber,75,75
+raw_directual.block,9,@dateCreated,@dateCreated,75,75
+raw_directual.block,10,@dateChanged,@dateChanged,75,75
+raw_directual.chat,1,id,id,1616,1616
+raw_directual.chat,2,bubble_id,bubble_id,1616,0
+raw_directual.chat,3,event,event,1616,1442
+raw_directual.chat,4,messages,messages,1616,575
+raw_directual.chat,5,delete,delete,1616,0
+raw_directual.chat,6,@dateCreated,@dateCreated,1616,1616
+raw_directual.chat,7,@dateChanged,@dateChanged,1616,1616
 raw_directual.city,1,id,id,2150,2150
 raw_directual.city,2,fullName,fullName,2150,549
 raw_directual.city,3,shortName,shortName,2150,0
@@ -528,6 +952,140 @@ raw_directual.city,4,dadataCode,dadataCode,2150,0
 raw_directual.city,5,delete,delete,2150,0
 raw_directual.city,6,@dateCreated,@dateCreated,2150,2150
 raw_directual.city,7,@dateChanged,@dateChanged,2150,2150
+raw_directual.crontask_additionaluseremail,1,id,id,5133,5133
+raw_directual.crontask_additionaluseremail,2,dateStart,dateStart,5133,5133
+raw_directual.crontask_additionaluseremail,3,dateEnd,dateEnd,5133,5019
+raw_directual.crontask_additionaluseremail,4,objectsCount,objectsCount,5133,5019
+raw_directual.crontask_additionaluseremail,5,objectsUpdated,objectsUpdated,5133,4
+raw_directual.crontask_additionaluseremail,6,requestResult,requestResult,5133,5019
+raw_directual.crontask_additionaluseremail,7,prevUpdate,prevUpdate,5133,5133
+raw_directual.crontask_additionaluseremail,8,objectsCreated,objectsCreated,5133,36
+raw_directual.crontask_additionaluseremail,9,objectsUpdatedLinks,objectsUpdatedLinks,5133,4
+raw_directual.crontask_additionaluseremail,10,objectsCreatedLinks,objectsCreatedLinks,5133,36
+raw_directual.crontask_additionaluseremail,11,started,started,5133,5097
+raw_directual.crontask_additionaluseremail,12,@dateCreated,@dateCreated,5133,5133
+raw_directual.crontask_additionaluseremail,13,@dateChanged,@dateChanged,5133,5133
+raw_directual.crontask_additionaluserphone,1,id,id,4496,4496
+raw_directual.crontask_additionaluserphone,2,dateStart,dateStart,4496,4496
+raw_directual.crontask_additionaluserphone,3,dateEnd,dateEnd,4496,4386
+raw_directual.crontask_additionaluserphone,4,objectsCount,objectsCount,4496,4386
+raw_directual.crontask_additionaluserphone,5,objectsUpdated,objectsUpdated,4496,8
+raw_directual.crontask_additionaluserphone,6,requestResult,requestResult,4496,4386
+raw_directual.crontask_additionaluserphone,7,prevUpdate,prevUpdate,4496,4496
+raw_directual.crontask_additionaluserphone,8,objectsCreated,objectsCreated,4496,39
+raw_directual.crontask_additionaluserphone,9,objectsUpdatedLinks,objectsUpdatedLinks,4496,8
+raw_directual.crontask_additionaluserphone,10,objectsCreatedLinks,objectsCreatedLinks,4496,39
+raw_directual.crontask_additionaluserphone,11,started,started,4496,4461
+raw_directual.crontask_additionaluserphone,12,@dateCreated,@dateCreated,4496,4496
+raw_directual.crontask_additionaluserphone,13,@dateChanged,@dateChanged,4496,4496
+raw_directual.crontask_association,1,id,id,3692,3692
+raw_directual.crontask_association,2,dateStart,dateStart,3692,3692
+raw_directual.crontask_association,3,dateEnd,dateEnd,3692,3575
+raw_directual.crontask_association,4,objectsCount,objectsCount,3692,3575
+raw_directual.crontask_association,5,objectsUpdated,objectsUpdated,3692,194
+raw_directual.crontask_association,6,requestResult,requestResult,3692,3575
+raw_directual.crontask_association,7,prevUpdate,prevUpdate,3692,3692
+raw_directual.crontask_association,8,objectsCreated,objectsCreated,3692,110
+raw_directual.crontask_association,9,objectsUpdatedLinks,objectsUpdatedLinks,3692,194
+raw_directual.crontask_association,10,objectsCreatedLinks,objectsCreatedLinks,3692,110
+raw_directual.crontask_association,11,started,started,3692,3655
+raw_directual.crontask_association,12,@dateCreated,@dateCreated,3692,3692
+raw_directual.crontask_association,13,@dateChanged,@dateChanged,3692,3692
+raw_directual.crontask_block,1,id,id,3602,3602
+raw_directual.crontask_block,2,dateStart,dateStart,3602,3602
+raw_directual.crontask_block,3,dateEnd,dateEnd,3602,3494
+raw_directual.crontask_block,4,objectsCount,objectsCount,3602,3494
+raw_directual.crontask_block,5,objectsUpdated,objectsUpdated,3602,6
+raw_directual.crontask_block,6,requestResult,requestResult,3602,3494
+raw_directual.crontask_block,7,prevUpdate,prevUpdate,3602,3602
+raw_directual.crontask_block,8,objectsCreated,objectsCreated,3602,32
+raw_directual.crontask_block,9,objectsUpdatedLinks,objectsUpdatedLinks,3602,6
+raw_directual.crontask_block,10,objectsCreatedLinks,objectsCreatedLinks,3602,32
+raw_directual.crontask_block,11,started,started,3602,3567
+raw_directual.crontask_block,12,@dateCreated,@dateCreated,3602,3602
+raw_directual.crontask_block,13,@dateChanged,@dateChanged,3602,3602
+raw_directual.crontask_chat,1,id,id,3648,3648
+raw_directual.crontask_chat,2,dateStart,dateStart,3648,3648
+raw_directual.crontask_chat,3,dateEnd,dateEnd,3648,3535
+raw_directual.crontask_chat,4,objectsCount,objectsCount,3648,3535
+raw_directual.crontask_chat,5,objectsUpdated,objectsUpdated,3648,1582
+raw_directual.crontask_chat,6,requestResult,requestResult,3648,3535
+raw_directual.crontask_chat,7,prevUpdate,prevUpdate,3648,3648
+raw_directual.crontask_chat,8,objectsCreated,objectsCreated,3648,318
+raw_directual.crontask_chat,9,objectsUpdatedLinks,objectsUpdatedLinks,3648,1582
+raw_directual.crontask_chat,10,objectsCreatedLinks,objectsCreatedLinks,3648,318
+raw_directual.crontask_chat,11,started,started,3648,3612
+raw_directual.crontask_chat,12,@dateCreated,@dateCreated,3648,3648
+raw_directual.crontask_chat,13,@dateChanged,@dateChanged,3648,3648
+raw_directual.crontask_city,1,id,id,3795,3795
+raw_directual.crontask_city,2,dateStart,dateStart,3795,3795
+raw_directual.crontask_city,3,dateEnd,dateEnd,3795,3672
+raw_directual.crontask_city,4,objectsCount,objectsCount,3795,3672
+raw_directual.crontask_city,5,objectsUpdated,objectsUpdated,3795,4
+raw_directual.crontask_city,6,requestResult,requestResult,3795,3671
+raw_directual.crontask_city,7,prevUpdate,prevUpdate,3795,3795
+raw_directual.crontask_city,8,objectsCreated,objectsCreated,3795,168
+raw_directual.crontask_city,9,objectsUpdatedLinks,objectsUpdatedLinks,3795,4
+raw_directual.crontask_city,10,objectsCreatedLinks,objectsCreatedLinks,3795,168
+raw_directual.crontask_city,11,started,started,3795,3755
+raw_directual.crontask_city,12,cursor,cursor,3795,3755
+raw_directual.crontask_city,13,@dateCreated,@dateCreated,3795,3795
+raw_directual.crontask_city,14,@dateChanged,@dateChanged,3795,3795
+raw_directual.crontask_dispatch,1,id,id,455699,455699
+raw_directual.crontask_dispatch,2,dateStart,dateStart,455699,455699
+raw_directual.crontask_dispatch,3,dateEnd,dateEnd,455699,455698
+raw_directual.crontask_dispatch,4,objectsCount,objectsCount,455699,455698
+raw_directual.crontask_dispatch,5,objectsUpdated,objectsUpdated,455699,0
+raw_directual.crontask_dispatch,6,requestResult,requestResult,455699,455698
+raw_directual.crontask_dispatch,7,prevUpdate,prevUpdate,455699,455699
+raw_directual.crontask_dispatch,8,objectsCreated,objectsCreated,455699,0
+raw_directual.crontask_dispatch,9,objectsUpdatedLinks,objectsUpdatedLinks,455699,0
+raw_directual.crontask_dispatch,10,objectsCreatedLinks,objectsCreatedLinks,455699,0
+raw_directual.crontask_dispatch,11,started,started,455699,455699
+raw_directual.crontask_dispatch,12,@dateCreated,@dateCreated,455699,455699
+raw_directual.crontask_dispatch,13,@dateChanged,@dateChanged,455699,455699
+raw_directual.crontask_event,1,id,id,8759,8759
+raw_directual.crontask_event,2,dateStart,dateStart,8759,8759
+raw_directual.crontask_event,3,dateEnd,dateEnd,8759,8758
+raw_directual.crontask_event,4,objectsCount,objectsCount,8759,8758
+raw_directual.crontask_event,5,objectsUpdated,objectsUpdated,8759,8080
+raw_directual.crontask_event,6,requestResult,requestResult,8759,192
+raw_directual.crontask_event,7,prevUpdate,prevUpdate,8759,8759
+raw_directual.crontask_event,8,objectsCreated,objectsCreated,8759,372
+raw_directual.crontask_event,9,objectsUpdatedLinks,objectsUpdatedLinks,8759,8080
+raw_directual.crontask_event,10,objectsCreatedLinks,objectsCreatedLinks,8759,372
+raw_directual.crontask_event,11,started,started,8759,8759
+raw_directual.crontask_event,12,json,json,8759,8566
+raw_directual.crontask_event,13,currentObjectJson,currentObjectJson,8759,7899
+raw_directual.crontask_event,14,@dateCreated,@dateCreated,8759,8759
+raw_directual.crontask_event,15,@dateChanged,@dateChanged,8759,8759
+raw_directual.crontask_event_people,1,id,id,1954,1954
+raw_directual.crontask_event_people,2,dateStart,dateStart,1954,1954
+raw_directual.crontask_event_people,3,dateEnd,dateEnd,1954,1953
+raw_directual.crontask_event_people,4,objectsCount,objectsCount,1954,1953
+raw_directual.crontask_event_people,5,objectsUpdated,objectsUpdated,1954,567
+raw_directual.crontask_event_people,6,requestResult,requestResult,1954,1953
+raw_directual.crontask_event_people,7,prevUpdate,prevUpdate,1954,1954
+raw_directual.crontask_event_people,8,objectsCreated,objectsCreated,1954,413
+raw_directual.crontask_event_people,9,objectsUpdatedLinks,objectsUpdatedLinks,1954,567
+raw_directual.crontask_event_people,10,objectsCreatedLinks,objectsCreatedLinks,1954,413
+raw_directual.crontask_event_people,11,started,started,1954,1954
+raw_directual.crontask_event_people,12,@dateCreated,@dateCreated,1954,1954
+raw_directual.crontask_event_people,13,@dateChanged,@dateChanged,1954,1954
+raw_directual.crontask_eventspecialties,1,id,id,1325,1325
+raw_directual.crontask_eventspecialties,2,dateStart,dateStart,1325,1325
+raw_directual.crontask_eventspecialties,3,dateEnd,dateEnd,1325,1324
+raw_directual.crontask_eventspecialties,4,objectsCount,objectsCount,1325,1324
+raw_directual.crontask_eventspecialties,5,objectsUpdated,objectsUpdated,1325,190
+raw_directual.crontask_eventspecialties,6,requestResult,requestResult,1325,1324
+raw_directual.crontask_eventspecialties,7,prevUpdate,prevUpdate,1325,1325
+raw_directual.crontask_eventspecialties,8,objectsCreated,objectsCreated,1325,318
+raw_directual.crontask_eventspecialties,9,objectsUpdatedLinks,objectsUpdatedLinks,1325,190
+raw_directual.crontask_eventspecialties,10,objectsCreatedLinks,objectsCreatedLinks,1325,318
+raw_directual.crontask_eventspecialties,11,started,started,1325,1325
+raw_directual.crontask_eventspecialties,12,cursor,cursor,1325,1325
+raw_directual.crontask_eventspecialties,13,@dateCreated,@dateCreated,1325,1325
+raw_directual.crontask_eventspecialties,14,@dateChanged,@dateChanged,1325,1325
 raw_directual.crontask_nmopointstrasaction,1,id,id,9572,9572
 raw_directual.crontask_nmopointstrasaction,2,dateStart,dateStart,9572,9572
 raw_directual.crontask_nmopointstrasaction,3,dateEnd,dateEnd,9572,9463
@@ -544,6 +1102,348 @@ raw_directual.crontask_nmopointstrasaction,13,json,json,9572,9268
 raw_directual.crontask_nmopointstrasaction,14,currentObjectJson,currentObjectJson,9572,2102
 raw_directual.crontask_nmopointstrasaction,15,@dateCreated,@dateCreated,9572,9572
 raw_directual.crontask_nmopointstrasaction,16,@dateChanged,@dateChanged,9572,9572
+raw_directual.crontask_notetopartner,1,id,id,3088,3088
+raw_directual.crontask_notetopartner,2,dateStart,dateStart,3088,3088
+raw_directual.crontask_notetopartner,3,dateEnd,dateEnd,3088,2971
+raw_directual.crontask_notetopartner,4,objectsCount,objectsCount,3088,2971
+raw_directual.crontask_notetopartner,5,objectsUpdated,objectsUpdated,3088,0
+raw_directual.crontask_notetopartner,6,requestResult,requestResult,3088,2971
+raw_directual.crontask_notetopartner,7,prevUpdate,prevUpdate,3088,3088
+raw_directual.crontask_notetopartner,8,objectsCreated,objectsCreated,3088,0
+raw_directual.crontask_notetopartner,9,objectsUpdatedLinks,objectsUpdatedLinks,3088,0
+raw_directual.crontask_notetopartner,10,objectsCreatedLinks,objectsCreatedLinks,3088,0
+raw_directual.crontask_notetopartner,11,started,started,3088,3051
+raw_directual.crontask_notetopartner,12,@dateCreated,@dateCreated,3088,3088
+raw_directual.crontask_notetopartner,13,@dateChanged,@dateChanged,3088,3088
+raw_directual.crontask_partner,1,id,id,3636,3636
+raw_directual.crontask_partner,2,dateStart,dateStart,3636,3636
+raw_directual.crontask_partner,3,dateEnd,dateEnd,3636,3524
+raw_directual.crontask_partner,4,objectsCount,objectsCount,3636,3524
+raw_directual.crontask_partner,5,objectsUpdated,objectsUpdated,3636,131
+raw_directual.crontask_partner,6,requestResult,requestResult,3636,3524
+raw_directual.crontask_partner,7,prevUpdate,prevUpdate,3636,3636
+raw_directual.crontask_partner,8,objectsCreated,objectsCreated,3636,38
+raw_directual.crontask_partner,9,objectsUpdatedLinks,objectsUpdatedLinks,3636,131
+raw_directual.crontask_partner,10,objectsCreatedLinks,objectsCreatedLinks,3636,38
+raw_directual.crontask_partner,11,started,started,3636,3600
+raw_directual.crontask_partner,12,@dateCreated,@dateCreated,3636,3636
+raw_directual.crontask_partner,13,@dateChanged,@dateChanged,3636,3636
+raw_directual.crontask_partneremployeerole,1,id,id,3616,3616
+raw_directual.crontask_partneremployeerole,2,dateStart,dateStart,3616,3616
+raw_directual.crontask_partneremployeerole,3,dateEnd,dateEnd,3616,3506
+raw_directual.crontask_partneremployeerole,4,objectsCount,objectsCount,3616,3506
+raw_directual.crontask_partneremployeerole,5,objectsUpdated,objectsUpdated,3616,0
+raw_directual.crontask_partneremployeerole,6,requestResult,requestResult,3616,3506
+raw_directual.crontask_partneremployeerole,7,prevUpdate,prevUpdate,3616,3616
+raw_directual.crontask_partneremployeerole,8,objectsCreated,objectsCreated,3616,0
+raw_directual.crontask_partneremployeerole,9,objectsUpdatedLinks,objectsUpdatedLinks,3616,0
+raw_directual.crontask_partneremployeerole,10,objectsCreatedLinks,objectsCreatedLinks,3616,0
+raw_directual.crontask_partneremployeerole,11,started,started,3616,3581
+raw_directual.crontask_partneremployeerole,12,@dateCreated,@dateCreated,3616,3616
+raw_directual.crontask_partneremployeerole,13,@dateChanged,@dateChanged,3616,3616
+raw_directual.crontask_partners_project,1,id,id,3779,3779
+raw_directual.crontask_partners_project,2,dateStart,dateStart,3779,3779
+raw_directual.crontask_partners_project,3,dateEnd,dateEnd,3779,3778
+raw_directual.crontask_partners_project,4,objectsCount,objectsCount,3779,3778
+raw_directual.crontask_partners_project,5,objectsUpdated,objectsUpdated,3779,850
+raw_directual.crontask_partners_project,6,requestResult,requestResult,3779,3778
+raw_directual.crontask_partners_project,7,prevUpdate,prevUpdate,3779,3779
+raw_directual.crontask_partners_project,8,objectsCreated,objectsCreated,3779,430
+raw_directual.crontask_partners_project,9,objectsUpdatedLinks,objectsUpdatedLinks,3779,850
+raw_directual.crontask_partners_project,10,objectsCreatedLinks,objectsCreatedLinks,3779,430
+raw_directual.crontask_partners_project,11,started,started,3779,3779
+raw_directual.crontask_partners_project,12,@dateCreated,@dateCreated,3779,3779
+raw_directual.crontask_partners_project,13,@dateChanged,@dateChanged,3779,3779
+raw_directual.crontask_partnertype,1,id,id,3716,3716
+raw_directual.crontask_partnertype,2,dateStart,dateStart,3716,3716
+raw_directual.crontask_partnertype,3,dateEnd,dateEnd,3716,3599
+raw_directual.crontask_partnertype,4,objectsCount,objectsCount,3716,3599
+raw_directual.crontask_partnertype,5,objectsUpdated,objectsUpdated,3716,0
+raw_directual.crontask_partnertype,6,requestResult,requestResult,3716,3599
+raw_directual.crontask_partnertype,7,prevUpdate,prevUpdate,3716,3716
+raw_directual.crontask_partnertype,8,objectsCreated,objectsCreated,3716,2
+raw_directual.crontask_partnertype,9,objectsUpdatedLinks,objectsUpdatedLinks,3716,0
+raw_directual.crontask_partnertype,10,objectsCreatedLinks,objectsCreatedLinks,3716,2
+raw_directual.crontask_partnertype,11,started,started,3716,3679
+raw_directual.crontask_partnertype,12,@dateCreated,@dateCreated,3716,3716
+raw_directual.crontask_partnertype,13,@dateChanged,@dateChanged,3716,3716
+raw_directual.crontask_polloption,1,id,id,3052,3052
+raw_directual.crontask_polloption,2,dateStart,dateStart,3052,3052
+raw_directual.crontask_polloption,3,dateEnd,dateEnd,3052,2939
+raw_directual.crontask_polloption,4,objectsCount,objectsCount,3052,2939
+raw_directual.crontask_polloption,5,objectsUpdated,objectsUpdated,3052,525
+raw_directual.crontask_polloption,6,requestResult,requestResult,3052,2939
+raw_directual.crontask_polloption,7,prevUpdate,prevUpdate,3052,3052
+raw_directual.crontask_polloption,8,objectsCreated,objectsCreated,3052,325
+raw_directual.crontask_polloption,9,objectsUpdatedLinks,objectsUpdatedLinks,3052,525
+raw_directual.crontask_polloption,10,objectsCreatedLinks,objectsCreatedLinks,3052,325
+raw_directual.crontask_polloption,11,started,started,3052,3016
+raw_directual.crontask_polloption,12,@dateCreated,@dateCreated,3052,3052
+raw_directual.crontask_polloption,13,@dateChanged,@dateChanged,3052,3052
+raw_directual.crontask_position,1,id,id,2958,2958
+raw_directual.crontask_position,2,dateStart,dateStart,2958,2958
+raw_directual.crontask_position,3,dateEnd,dateEnd,2958,2851
+raw_directual.crontask_position,4,objectsCount,objectsCount,2958,2851
+raw_directual.crontask_position,5,objectsUpdated,objectsUpdated,2958,0
+raw_directual.crontask_position,6,requestResult,requestResult,2958,2851
+raw_directual.crontask_position,7,prevUpdate,prevUpdate,2958,2958
+raw_directual.crontask_position,8,objectsCreated,objectsCreated,2958,2
+raw_directual.crontask_position,9,objectsUpdatedLinks,objectsUpdatedLinks,2958,0
+raw_directual.crontask_position,10,objectsCreatedLinks,objectsCreatedLinks,2958,2
+raw_directual.crontask_position,11,started,started,2958,2924
+raw_directual.crontask_position,12,@dateCreated,@dateCreated,2958,2958
+raw_directual.crontask_position,13,@dateChanged,@dateChanged,2958,2958
+raw_directual.crontask_program,1,id,id,3604,3604
+raw_directual.crontask_program,2,dateStart,dateStart,3604,3604
+raw_directual.crontask_program,3,dateEnd,dateEnd,3604,3496
+raw_directual.crontask_program,4,objectsCount,objectsCount,3604,3496
+raw_directual.crontask_program,5,objectsUpdated,objectsUpdated,3604,12
+raw_directual.crontask_program,6,requestResult,requestResult,3604,3496
+raw_directual.crontask_program,7,prevUpdate,prevUpdate,3604,3604
+raw_directual.crontask_program,8,objectsCreated,objectsCreated,3604,28
+raw_directual.crontask_program,9,objectsUpdatedLinks,objectsUpdatedLinks,3604,12
+raw_directual.crontask_program,10,objectsCreatedLinks,objectsCreatedLinks,3604,28
+raw_directual.crontask_program,11,started,started,3604,3569
+raw_directual.crontask_program,12,@dateCreated,@dateCreated,3604,3604
+raw_directual.crontask_program,13,@dateChanged,@dateChanged,3604,3604
+raw_directual.crontask_project,1,id,id,3654,3654
+raw_directual.crontask_project,2,dateStart,dateStart,3654,3654
+raw_directual.crontask_project,3,dateEnd,dateEnd,3654,3542
+raw_directual.crontask_project,4,objectsCount,objectsCount,3654,3542
+raw_directual.crontask_project,5,objectsUpdated,objectsUpdated,3654,943
+raw_directual.crontask_project,6,requestResult,requestResult,3654,3542
+raw_directual.crontask_project,7,prevUpdate,prevUpdate,3654,3654
+raw_directual.crontask_project,8,objectsCreated,objectsCreated,3654,56
+raw_directual.crontask_project,9,objectsUpdatedLinks,objectsUpdatedLinks,3654,943
+raw_directual.crontask_project,10,objectsCreatedLinks,objectsCreatedLinks,3654,56
+raw_directual.crontask_project,11,started,started,3654,3618
+raw_directual.crontask_project,12,@dateCreated,@dateCreated,3654,3654
+raw_directual.crontask_project,13,@dateChanged,@dateChanged,3654,3654
+raw_directual.crontask_questiontolector,1,id,id,1953,1953
+raw_directual.crontask_questiontolector,2,dateStart,dateStart,1953,1953
+raw_directual.crontask_questiontolector,3,dateEnd,dateEnd,1953,1952
+raw_directual.crontask_questiontolector,4,objectsCount,objectsCount,1953,1952
+raw_directual.crontask_questiontolector,5,objectsUpdated,objectsUpdated,1953,470
+raw_directual.crontask_questiontolector,6,requestResult,requestResult,1953,1952
+raw_directual.crontask_questiontolector,7,prevUpdate,prevUpdate,1953,1953
+raw_directual.crontask_questiontolector,8,objectsCreated,objectsCreated,1953,398
+raw_directual.crontask_questiontolector,9,objectsUpdatedLinks,objectsUpdatedLinks,1953,470
+raw_directual.crontask_questiontolector,10,objectsCreatedLinks,objectsCreatedLinks,1953,398
+raw_directual.crontask_questiontolector,11,started,started,1953,1953
+raw_directual.crontask_questiontolector,12,@dateCreated,@dateCreated,1953,1953
+raw_directual.crontask_questiontolector,13,@dateChanged,@dateChanged,1953,1953
+raw_directual.crontask_rating_from_manager,1,id,id,4364,4364
+raw_directual.crontask_rating_from_manager,2,dateStart,dateStart,4364,4364
+raw_directual.crontask_rating_from_manager,3,dateEnd,dateEnd,4364,4264
+raw_directual.crontask_rating_from_manager,4,objectsCount,objectsCount,4364,4264
+raw_directual.crontask_rating_from_manager,5,objectsUpdated,objectsUpdated,4364,803
+raw_directual.crontask_rating_from_manager,6,requestResult,requestResult,4364,4264
+raw_directual.crontask_rating_from_manager,7,prevUpdate,prevUpdate,4364,4364
+raw_directual.crontask_rating_from_manager,8,objectsCreated,objectsCreated,4364,421
+raw_directual.crontask_rating_from_manager,9,objectsUpdatedLinks,objectsUpdatedLinks,4364,803
+raw_directual.crontask_rating_from_manager,10,objectsCreatedLinks,objectsCreatedLinks,4364,421
+raw_directual.crontask_rating_from_manager,11,started,started,4364,4332
+raw_directual.crontask_rating_from_manager,12,@dateCreated,@dateCreated,4364,4364
+raw_directual.crontask_rating_from_manager,13,@dateChanged,@dateChanged,4364,4364
+raw_directual.crontask_rating_from_partner,1,id,id,105042,105042
+raw_directual.crontask_rating_from_partner,2,dateStart,dateStart,105042,105042
+raw_directual.crontask_rating_from_partner,3,dateEnd,dateEnd,105042,105041
+raw_directual.crontask_rating_from_partner,4,objectsCount,objectsCount,105042,105041
+raw_directual.crontask_rating_from_partner,5,objectsUpdated,objectsUpdated,105042,0
+raw_directual.crontask_rating_from_partner,6,requestResult,requestResult,105042,105041
+raw_directual.crontask_rating_from_partner,7,prevUpdate,prevUpdate,105042,105042
+raw_directual.crontask_rating_from_partner,8,objectsCreated,objectsCreated,105042,0
+raw_directual.crontask_rating_from_partner,9,objectsUpdatedLinks,objectsUpdatedLinks,105042,0
+raw_directual.crontask_rating_from_partner,10,objectsCreatedLinks,objectsCreatedLinks,105042,0
+raw_directual.crontask_rating_from_partner,11,started,started,105042,105042
+raw_directual.crontask_rating_from_partner,12,@dateCreated,@dateCreated,105042,105042
+raw_directual.crontask_rating_from_partner,13,@dateChanged,@dateChanged,105042,105042
+raw_directual.crontask_rating_from_user,1,id,id,4859,4859
+raw_directual.crontask_rating_from_user,2,dateStart,dateStart,4859,4859
+raw_directual.crontask_rating_from_user,3,dateEnd,dateEnd,4859,4749
+raw_directual.crontask_rating_from_user,4,objectsCount,objectsCount,4859,4749
+raw_directual.crontask_rating_from_user,5,objectsUpdated,objectsUpdated,4859,47
+raw_directual.crontask_rating_from_user,6,requestResult,requestResult,4859,4749
+raw_directual.crontask_rating_from_user,7,prevUpdate,prevUpdate,4859,4859
+raw_directual.crontask_rating_from_user,8,objectsCreated,objectsCreated,4859,75
+raw_directual.crontask_rating_from_user,9,objectsUpdatedLinks,objectsUpdatedLinks,4859,47
+raw_directual.crontask_rating_from_user,10,objectsCreatedLinks,objectsCreatedLinks,4859,75
+raw_directual.crontask_rating_from_user,11,started,started,4859,4823
+raw_directual.crontask_rating_from_user,12,@dateCreated,@dateCreated,4859,4859
+raw_directual.crontask_rating_from_user,13,@dateChanged,@dateChanged,4859,4859
+raw_directual.crontask_rating_partner_manager,1,id,id,3559,3559
+raw_directual.crontask_rating_partner_manager,2,dateStart,dateStart,3559,3559
+raw_directual.crontask_rating_partner_manager,3,dateEnd,dateEnd,3559,3451
+raw_directual.crontask_rating_partner_manager,4,objectsCount,objectsCount,3559,3451
+raw_directual.crontask_rating_partner_manager,5,objectsUpdated,objectsUpdated,3559,0
+raw_directual.crontask_rating_partner_manager,6,requestResult,requestResult,3559,3451
+raw_directual.crontask_rating_partner_manager,7,prevUpdate,prevUpdate,3559,3559
+raw_directual.crontask_rating_partner_manager,8,objectsCreated,objectsCreated,3559,0
+raw_directual.crontask_rating_partner_manager,9,objectsUpdatedLinks,objectsUpdatedLinks,3559,0
+raw_directual.crontask_rating_partner_manager,10,objectsCreatedLinks,objectsCreatedLinks,3559,0
+raw_directual.crontask_rating_partner_manager,11,started,started,3559,3525
+raw_directual.crontask_rating_partner_manager,12,@dateCreated,@dateCreated,3559,3559
+raw_directual.crontask_rating_partner_manager,13,@dateChanged,@dateChanged,3559,3559
+raw_directual.crontask_rating_speaker,1,id,id,3560,3560
+raw_directual.crontask_rating_speaker,2,dateStart,dateStart,3560,3560
+raw_directual.crontask_rating_speaker,3,dateEnd,dateEnd,3560,3452
+raw_directual.crontask_rating_speaker,4,objectsCount,objectsCount,3560,3452
+raw_directual.crontask_rating_speaker,5,objectsUpdated,objectsUpdated,3560,35
+raw_directual.crontask_rating_speaker,6,requestResult,requestResult,3560,3452
+raw_directual.crontask_rating_speaker,7,prevUpdate,prevUpdate,3560,3560
+raw_directual.crontask_rating_speaker,8,objectsCreated,objectsCreated,3560,52
+raw_directual.crontask_rating_speaker,9,objectsUpdatedLinks,objectsUpdatedLinks,3560,35
+raw_directual.crontask_rating_speaker,10,objectsCreatedLinks,objectsCreatedLinks,3560,52
+raw_directual.crontask_rating_speaker,11,started,started,3560,3526
+raw_directual.crontask_rating_speaker,12,@dateCreated,@dateCreated,3560,3560
+raw_directual.crontask_rating_speaker,13,@dateChanged,@dateChanged,3560,3560
+raw_directual.crontask_refcode,1,id,id,1326,1326
+raw_directual.crontask_refcode,2,dateStart,dateStart,1326,1326
+raw_directual.crontask_refcode,3,dateEnd,dateEnd,1326,1325
+raw_directual.crontask_refcode,4,objectsCount,objectsCount,1326,1325
+raw_directual.crontask_refcode,5,objectsUpdated,objectsUpdated,1326,413
+raw_directual.crontask_refcode,6,requestResult,requestResult,1326,1325
+raw_directual.crontask_refcode,7,prevUpdate,prevUpdate,1326,1326
+raw_directual.crontask_refcode,8,objectsCreated,objectsCreated,1326,690
+raw_directual.crontask_refcode,9,objectsUpdatedLinks,objectsUpdatedLinks,1326,413
+raw_directual.crontask_refcode,10,objectsCreatedLinks,objectsCreatedLinks,1326,690
+raw_directual.crontask_refcode,11,started,started,1326,1326
+raw_directual.crontask_refcode,12,cursor,cursor,1326,1326
+raw_directual.crontask_refcode,13,@dateCreated,@dateCreated,1326,1326
+raw_directual.crontask_refcode,14,@dateChanged,@dateChanged,1326,1326
+raw_directual.crontask_request_event,1,id,id,3602,3602
+raw_directual.crontask_request_event,2,dateStart,dateStart,3602,3602
+raw_directual.crontask_request_event,3,dateEnd,dateEnd,3602,3492
+raw_directual.crontask_request_event,4,objectsCount,objectsCount,3602,3492
+raw_directual.crontask_request_event,5,objectsUpdated,objectsUpdated,3602,0
+raw_directual.crontask_request_event,6,requestResult,requestResult,3602,3492
+raw_directual.crontask_request_event,7,prevUpdate,prevUpdate,3602,3602
+raw_directual.crontask_request_event,8,objectsCreated,objectsCreated,3602,0
+raw_directual.crontask_request_event,9,objectsUpdatedLinks,objectsUpdatedLinks,3602,0
+raw_directual.crontask_request_event,10,objectsCreatedLinks,objectsCreatedLinks,3602,0
+raw_directual.crontask_request_event,11,started,started,3602,3567
+raw_directual.crontask_request_event,12,@dateCreated,@dateCreated,3602,3602
+raw_directual.crontask_request_event,13,@dateChanged,@dateChanged,3602,3602
+raw_directual.crontask_request_team,1,id,id,3558,3558
+raw_directual.crontask_request_team,2,dateStart,dateStart,3558,3558
+raw_directual.crontask_request_team,3,dateEnd,dateEnd,3558,3451
+raw_directual.crontask_request_team,4,objectsCount,objectsCount,3558,3451
+raw_directual.crontask_request_team,5,objectsUpdated,objectsUpdated,3558,0
+raw_directual.crontask_request_team,6,requestResult,requestResult,3558,3451
+raw_directual.crontask_request_team,7,prevUpdate,prevUpdate,3558,3558
+raw_directual.crontask_request_team,8,objectsCreated,objectsCreated,3558,0
+raw_directual.crontask_request_team,9,objectsUpdatedLinks,objectsUpdatedLinks,3558,0
+raw_directual.crontask_request_team,10,objectsCreatedLinks,objectsCreatedLinks,3558,0
+raw_directual.crontask_request_team,11,started,started,3558,3524
+raw_directual.crontask_request_team,12,@dateCreated,@dateCreated,3558,3558
+raw_directual.crontask_request_team,13,@dateChanged,@dateChanged,3558,3558
+raw_directual.crontask_role,1,id,id,3647,3647
+raw_directual.crontask_role,2,dateStart,dateStart,3647,3647
+raw_directual.crontask_role,3,dateEnd,dateEnd,3647,3533
+raw_directual.crontask_role,4,objectsCount,objectsCount,3647,3533
+raw_directual.crontask_role,5,objectsUpdated,objectsUpdated,3647,641
+raw_directual.crontask_role,6,requestResult,requestResult,3647,3533
+raw_directual.crontask_role,7,prevUpdate,prevUpdate,3647,3647
+raw_directual.crontask_role,8,objectsCreated,objectsCreated,3647,0
+raw_directual.crontask_role,9,objectsUpdatedLinks,objectsUpdatedLinks,3647,641
+raw_directual.crontask_role,10,objectsCreatedLinks,objectsCreatedLinks,3647,0
+raw_directual.crontask_role,11,started,started,3647,3611
+raw_directual.crontask_role,12,@dateCreated,@dateCreated,3647,3647
+raw_directual.crontask_role,13,@dateChanged,@dateChanged,3647,3647
+raw_directual.crontask_specialty,1,id,id,3641,3641
+raw_directual.crontask_specialty,2,dateStart,dateStart,3641,3641
+raw_directual.crontask_specialty,3,dateEnd,dateEnd,3641,3526
+raw_directual.crontask_specialty,4,objectsCount,objectsCount,3641,3526
+raw_directual.crontask_specialty,5,objectsUpdated,objectsUpdated,3641,0
+raw_directual.crontask_specialty,6,requestResult,requestResult,3641,3526
+raw_directual.crontask_specialty,7,prevUpdate,prevUpdate,3641,3641
+raw_directual.crontask_specialty,8,objectsCreated,objectsCreated,3641,3
+raw_directual.crontask_specialty,9,objectsUpdatedLinks,objectsUpdatedLinks,3641,0
+raw_directual.crontask_specialty,10,objectsCreatedLinks,objectsCreatedLinks,3641,3
+raw_directual.crontask_specialty,11,started,started,3641,3604
+raw_directual.crontask_specialty,12,@dateCreated,@dateCreated,3641,3641
+raw_directual.crontask_specialty,13,@dateChanged,@dateChanged,3641,3641
+raw_directual.crontask_stream,1,id,id,5473,5473
+raw_directual.crontask_stream,2,dateStart,dateStart,5473,5473
+raw_directual.crontask_stream,3,dateEnd,dateEnd,5473,5360
+raw_directual.crontask_stream,4,objectsCount,objectsCount,5473,5360
+raw_directual.crontask_stream,5,objectsUpdated,objectsUpdated,5473,81
+raw_directual.crontask_stream,6,requestResult,requestResult,5473,5360
+raw_directual.crontask_stream,7,prevUpdate,prevUpdate,5473,5473
+raw_directual.crontask_stream,8,objectsCreated,objectsCreated,5473,51
+raw_directual.crontask_stream,9,objectsUpdatedLinks,objectsUpdatedLinks,5473,81
+raw_directual.crontask_stream,10,objectsCreatedLinks,objectsCreatedLinks,5473,51
+raw_directual.crontask_stream,11,started,started,5473,5437
+raw_directual.crontask_stream,12,@dateCreated,@dateCreated,5473,5473
+raw_directual.crontask_stream,13,@dateChanged,@dateChanged,5473,5473
+raw_directual.crontask_streamwidget,1,id,id,3590,3590
+raw_directual.crontask_streamwidget,2,dateStart,dateStart,3590,3590
+raw_directual.crontask_streamwidget,3,dateEnd,dateEnd,3590,3479
+raw_directual.crontask_streamwidget,4,objectsCount,objectsCount,3590,3479
+raw_directual.crontask_streamwidget,5,objectsUpdated,objectsUpdated,3590,618
+raw_directual.crontask_streamwidget,6,requestResult,requestResult,3590,3479
+raw_directual.crontask_streamwidget,7,prevUpdate,prevUpdate,3590,3590
+raw_directual.crontask_streamwidget,8,objectsCreated,objectsCreated,3590,328
+raw_directual.crontask_streamwidget,9,objectsUpdatedLinks,objectsUpdatedLinks,3590,618
+raw_directual.crontask_streamwidget,10,objectsCreatedLinks,objectsCreatedLinks,3590,328
+raw_directual.crontask_streamwidget,11,started,started,3590,3555
+raw_directual.crontask_streamwidget,12,@dateCreated,@dateCreated,3590,3590
+raw_directual.crontask_streamwidget,13,@dateChanged,@dateChanged,3590,3590
+raw_directual.crontask_streamwidgetanswer,1,id,id,3006,3006
+raw_directual.crontask_streamwidgetanswer,2,dateStart,dateStart,3006,3006
+raw_directual.crontask_streamwidgetanswer,3,dateEnd,dateEnd,3006,2896
+raw_directual.crontask_streamwidgetanswer,4,objectsCount,objectsCount,3006,2896
+raw_directual.crontask_streamwidgetanswer,5,objectsUpdated,objectsUpdated,3006,509
+raw_directual.crontask_streamwidgetanswer,6,requestResult,requestResult,3006,2896
+raw_directual.crontask_streamwidgetanswer,7,prevUpdate,prevUpdate,3006,3006
+raw_directual.crontask_streamwidgetanswer,8,objectsCreated,objectsCreated,3006,306
+raw_directual.crontask_streamwidgetanswer,9,objectsUpdatedLinks,objectsUpdatedLinks,3006,509
+raw_directual.crontask_streamwidgetanswer,10,objectsCreatedLinks,objectsCreatedLinks,3006,306
+raw_directual.crontask_streamwidgetanswer,11,started,started,3006,2970
+raw_directual.crontask_streamwidgetanswer,12,cursor,cursor,3006,2970
+raw_directual.crontask_streamwidgetanswer,13,json,json,3006,2707
+raw_directual.crontask_streamwidgetanswer,14,currentObjectJson,currentObjectJson,3006,644
+raw_directual.crontask_streamwidgetanswer,15,@dateCreated,@dateCreated,3006,3006
+raw_directual.crontask_streamwidgetanswer,16,@dateChanged,@dateChanged,3006,3006
+raw_directual.crontask_support_question,1,id,id,66005,66005
+raw_directual.crontask_support_question,2,dateStart,dateStart,66005,66005
+raw_directual.crontask_support_question,3,dateEnd,dateEnd,66005,66003
+raw_directual.crontask_support_question,4,objectsCount,objectsCount,66005,66003
+raw_directual.crontask_support_question,5,objectsUpdated,objectsUpdated,66005,5407
+raw_directual.crontask_support_question,6,requestResult,requestResult,66005,66003
+raw_directual.crontask_support_question,7,prevUpdate,prevUpdate,66005,66005
+raw_directual.crontask_support_question,8,objectsCreated,objectsCreated,66005,133
+raw_directual.crontask_support_question,9,objectsUpdatedLinks,objectsUpdatedLinks,66005,5407
+raw_directual.crontask_support_question,10,objectsCreatedLinks,objectsCreatedLinks,66005,133
+raw_directual.crontask_support_question,11,started,started,66005,66005
+raw_directual.crontask_support_question,12,@dateCreated,@dateCreated,66005,66005
+raw_directual.crontask_support_question,13,@dateChanged,@dateChanged,66005,66005
+raw_directual.crontask_template,1,id,id,3689,3689
+raw_directual.crontask_template,2,dateStart,dateStart,3689,3689
+raw_directual.crontask_template,3,dateEnd,dateEnd,3689,3572
+raw_directual.crontask_template,4,objectsCount,objectsCount,3689,3572
+raw_directual.crontask_template,5,objectsUpdated,objectsUpdated,3689,0
+raw_directual.crontask_template,6,requestResult,requestResult,3689,3572
+raw_directual.crontask_template,7,prevUpdate,prevUpdate,3689,3689
+raw_directual.crontask_template,8,objectsCreated,objectsCreated,3689,2
+raw_directual.crontask_template,9,objectsUpdatedLinks,objectsUpdatedLinks,3689,0
+raw_directual.crontask_template,10,objectsCreatedLinks,objectsCreatedLinks,3689,2
+raw_directual.crontask_template,11,started,started,3689,3652
+raw_directual.crontask_template,12,@dateCreated,@dateCreated,3689,3689
+raw_directual.crontask_template,13,@dateChanged,@dateChanged,3689,3689
+raw_directual.crontask_timeblock,1,id,id,3599,3599
+raw_directual.crontask_timeblock,2,dateStart,dateStart,3599,3599
+raw_directual.crontask_timeblock,3,dateEnd,dateEnd,3599,3489
+raw_directual.crontask_timeblock,4,objectsCount,objectsCount,3599,3489
+raw_directual.crontask_timeblock,5,objectsUpdated,objectsUpdated,3599,5
+raw_directual.crontask_timeblock,6,requestResult,requestResult,3599,3489
+raw_directual.crontask_timeblock,7,prevUpdate,prevUpdate,3599,3599
+raw_directual.crontask_timeblock,8,objectsCreated,objectsCreated,3599,27
+raw_directual.crontask_timeblock,9,objectsUpdatedLinks,objectsUpdatedLinks,3599,5
+raw_directual.crontask_timeblock,10,objectsCreatedLinks,objectsCreatedLinks,3599,27
+raw_directual.crontask_timeblock,11,started,started,3599,3563
+raw_directual.crontask_timeblock,12,@dateCreated,@dateCreated,3599,3599
+raw_directual.crontask_timeblock,13,@dateChanged,@dateChanged,3599,3599
 raw_directual.crontask_userevent,1,id,id,1162,1162
 raw_directual.crontask_userevent,2,dateStart,dateStart,1162,1162
 raw_directual.crontask_userevent,3,dateEnd,dateEnd,1162,1141
@@ -560,6 +1460,101 @@ raw_directual.crontask_userevent,13,json,json,1162,932
 raw_directual.crontask_userevent,14,currentObjectJson,currentObjectJson,1162,840
 raw_directual.crontask_userevent,15,@dateCreated,@dateCreated,1162,1162
 raw_directual.crontask_userevent,16,@dateChanged,@dateChanged,1162,1162
+raw_directual.crontask_workplace,1,id,id,16466,16466
+raw_directual.crontask_workplace,2,dateStart,dateStart,16466,16466
+raw_directual.crontask_workplace,3,dateEnd,dateEnd,16466,16465
+raw_directual.crontask_workplace,4,objectsCount,objectsCount,16466,16465
+raw_directual.crontask_workplace,5,objectsUpdated,objectsUpdated,16466,3568
+raw_directual.crontask_workplace,6,requestResult,requestResult,16466,16465
+raw_directual.crontask_workplace,7,prevUpdate,prevUpdate,16466,16466
+raw_directual.crontask_workplace,8,objectsCreated,objectsCreated,16466,691
+raw_directual.crontask_workplace,9,objectsUpdatedLinks,objectsUpdatedLinks,16466,198
+raw_directual.crontask_workplace,10,objectsCreatedLinks,objectsCreatedLinks,16466,691
+raw_directual.crontask_workplace,11,started,started,16466,16466
+raw_directual.crontask_workplace,12,json,json,16466,16280
+raw_directual.crontask_workplace,13,currentObjectJson,currentObjectJson,16466,3869
+raw_directual.crontask_workplace,14,@dateCreated,@dateCreated,16466,16466
+raw_directual.crontask_workplace,15,@dateChanged,@dateChanged,16466,16466
+raw_directual.crontaskmessage,1,id,id,8141,8141
+raw_directual.crontaskmessage,2,dateStart,dateStart,8141,8141
+raw_directual.crontaskmessage,3,dateEnd,dateEnd,8141,8031
+raw_directual.crontaskmessage,4,objectsCount,objectsCount,8141,8031
+raw_directual.crontaskmessage,5,objectsUpdated,objectsUpdated,8141,3228
+raw_directual.crontaskmessage,6,requestResult,requestResult,8141,0
+raw_directual.crontaskmessage,7,prevUpdate,prevUpdate,8141,8141
+raw_directual.crontaskmessage,8,objectsCreated,objectsCreated,8141,1129
+raw_directual.crontaskmessage,9,objectsUpdatedLinks,objectsUpdatedLinks,8141,3228
+raw_directual.crontaskmessage,10,objectsCreatedLinks,objectsCreatedLinks,8141,1129
+raw_directual.crontaskmessage,11,started,started,8141,8106
+raw_directual.crontaskmessage,12,cursor,cursor,8141,8106
+raw_directual.crontaskmessage,13,json,json,8141,7843
+raw_directual.crontaskmessage,14,currentObjectJson,currentObjectJson,8141,3314
+raw_directual.crontaskmessage,15,@dateCreated,@dateCreated,8141,8141
+raw_directual.crontaskmessage,16,@dateChanged,@dateChanged,8141,8141
+raw_directual.event,1,id,id,1382,1382
+raw_directual.event,2,accreditation,accreditation,1382,111
+raw_directual.event,3,address,address,1382,119
+raw_directual.event,4,archive,archive,1382,1382
+raw_directual.event,5,associations,associations,1382,1
+raw_directual.event,6,chat,chat,1382,1382
+raw_directual.event,7,city,city,1382,119
+raw_directual.event,8,comment,comment,1382,1
+raw_directual.event,9,count_to,count_to,1382,1382
+raw_directual.event,10,counter,counter,1382,0
+raw_directual.event,11,creator,creator,1382,94
+raw_directual.event,12,current_to,current_to,1382,0
+raw_directual.event,13,desc,desc,1382,159
+raw_directual.event,14,disable_reg,disable_reg,1382,1382
+raw_directual.event,15,draft,draft,1382,1382
+raw_directual.event,16,duration,duration,1382,614
+raw_directual.event,17,end_date,end_date,1382,1271
+raw_directual.event,18,event_open,event_open,1382,1382
+raw_directual.event,19,format,format,1382,1324
+raw_directual.event,20,logo,logo,1382,2
+raw_directual.event,21,main_specialties,main_specialties,1382,1292
+raw_directual.event,22,manager,manager,1382,1216
+raw_directual.event,23,members,members,1382,0
+raw_directual.event,24,messages,messages,1382,0
+raw_directual.event,25,nmo_codes,nmo_codes,1382,2
+raw_directual.event,26,nmo_links,nmo_links,1382,75
+raw_directual.event,27,nmo_points,nmo_points,1382,160
+raw_directual.event,28,nmo_type,nmo_type,1382,875
+raw_directual.event,29,offline_format_types,offline_format_types,1382,1300
+raw_directual.event,30,other_specialties,other_specialties,1382,63
+raw_directual.event,31,partners,partners,1382,635
+raw_directual.event,32,place_image,place_image,1382,1239
+raw_directual.event,33,price,price,1382,7
+raw_directual.event,34,price_format,price_format,1382,1323
+raw_directual.event,35,private_name,private_name,1382,0
+raw_directual.event,36,program_blocks,program_blocks,1382,0
+raw_directual.event,37,program_file,program_file,1382,186
+raw_directual.event,38,project,project,1382,1307
+raw_directual.event,39,qr,qr,1382,0
+raw_directual.event,40,rated,rated,1382,1382
+raw_directual.event,41,rating_events,rating_events,1382,57
+raw_directual.event,42,rating_partner,rating_partner,1382,0
+raw_directual.event,43,report_photos,report_photos,1382,9
+raw_directual.event,44,report_videos,report_videos,1382,924
+raw_directual.event,45,speakers,speakers,1382,682
+raw_directual.event,46,start_date,start_date,1382,1287
+raw_directual.event,47,time_blocks,time_blocks,1382,33
+raw_directual.event,48,title,title,1382,1287
+raw_directual.event,49,to_answers_counter,to_answers_counter,1382,0
+raw_directual.event,50,to_done,to_done,1382,0
+raw_directual.event,51,to_queued,to_queued,1382,0
+raw_directual.event,52,user_get_nmo,user_get_nmo,1382,0
+raw_directual.event,53,bubble_id,bubble_id,1382,0
+raw_directual.event,54,delete,delete,1382,0
+raw_directual.event,55,eventColor,eventColor,1382,1382
+raw_directual.event,56,eventSpecialties,eventSpecialties,1382,1292
+raw_directual.event,57,nmoDescription,nmoDescription,1382,122
+raw_directual.event,58,streamWidgets,streamWidgets,1382,210
+raw_directual.event,59,template,template,1382,136
+raw_directual.event,60,timingsCollectedFinished,timingsCollectedFinished,1382,1353
+raw_directual.event,61,timingsCountFinished,timingsCountFinished,1382,1366
+raw_directual.event,62,visible_in_rg,visible_in_rg,1382,1382
+raw_directual.event,63,@dateCreated,@dateCreated,1382,1382
+raw_directual.event,64,@dateChanged,@dateChanged,1382,1382
 raw_directual.event_people,1,id,id,1780,1780
 raw_directual.event_people,2,event,event,1780,1628
 raw_directual.event_people,3,project,project,1780,148
@@ -572,6 +1567,13 @@ raw_directual.event_people,9,bubble_id,bubble_id,1780,0
 raw_directual.event_people,10,delete,delete,1780,0
 raw_directual.event_people,11,@dateCreated,@dateCreated,1780,1780
 raw_directual.event_people,12,@dateChanged,@dateChanged,1780,1780
+raw_directual.eventspecialties,1,id,id,2888,2888
+raw_directual.eventspecialties,2,event,event,2888,0
+raw_directual.eventspecialties,3,itemNumber,itemNumber,2888,2888
+raw_directual.eventspecialties,4,Main,Main,2888,2604
+raw_directual.eventspecialties,5,Speciality,Speciality,2888,2888
+raw_directual.eventspecialties,6,@dateCreated,@dateCreated,2888,2888
+raw_directual.eventspecialties,7,@dateChanged,@dateChanged,2888,2888
 raw_directual.exchange_datawebhookdata,1,id,id,81005,81005
 raw_directual.exchange_datawebhookdata,2,body,body,81005,81005
 raw_directual.exchange_datawebhookdata,3,headers,headers,81005,81005
@@ -605,6 +1607,40 @@ raw_directual.feedback_formwebhookdata,3,headers,headers,2,2
 raw_directual.feedback_formwebhookdata,4,urlData,urlData,2,2
 raw_directual.feedback_formwebhookdata,5,@dateCreated,@dateCreated,2,2
 raw_directual.feedback_formwebhookdata,6,@dateChanged,@dateChanged,2,2
+raw_directual.fileupload,1,folderRaw,folderRaw,10,0
+raw_directual.fileupload,2,network,network,10,0
+raw_directual.fileupload,3,dirtyFile,dirtyFile,10,0
+raw_directual.fileupload,4,uniqFileName,uniqFileName,10,10
+raw_directual.fileupload,5,uuid,uuid,10,10
+raw_directual.fileupload,6,dateCreated,dateCreated,10,10
+raw_directual.fileupload,7,extension,extension,10,10
+raw_directual.fileupload,8,originalFileName,originalFileName,10,10
+raw_directual.fileupload,9,finalFileName,finalFileName,10,10
+raw_directual.fileupload,10,folder,folder,10,10
+raw_directual.fileupload,11,source,source,10,10
+raw_directual.fileupload,12,uploaded,uploaded,10,10
+raw_directual.fileupload,13,urlLink,urlLink,10,10
+raw_directual.fileupload,14,size,size,10,10
+raw_directual.fileupload,15,id,id,10,10
+raw_directual.fileupload,16,@dateCreated,@dateCreated,10,10
+raw_directual.fileupload,17,@dateChanged,@dateChanged,10,10
+raw_directual.globalvariables,1,id,id,42,42
+raw_directual.globalvariables,2,value,value,42,42
+raw_directual.globalvariables,3,@dateCreated,@dateCreated,42,42
+raw_directual.globalvariables,4,@dateChanged,@dateChanged,42,42
+raw_directual.importinformation,1,id,id,129,129
+raw_directual.importinformation,2,name,name,129,129
+raw_directual.importinformation,3,countInserted,countInserted,129,129
+raw_directual.importinformation,4,countUpdated,countUpdated,129,129
+raw_directual.importinformation,5,countNotified,countNotified,129,129
+raw_directual.importinformation,6,countRaw,countRaw,129,129
+raw_directual.importinformation,7,countProcessed,countProcessed,129,129
+raw_directual.importinformation,8,statusCode,statusCode,129,129
+raw_directual.importinformation,9,statusDesc,statusDesc,129,4
+raw_directual.importinformation,10,dateCreated,dateCreated,129,129
+raw_directual.importinformation,11,errorMsg,errorMsg,129,4
+raw_directual.importinformation,12,@dateCreated,@dateCreated,129,129
+raw_directual.importinformation,13,@dateChanged,@dateChanged,129,129
 raw_directual.logs_translation,1,id,id,15858,15858
 raw_directual.logs_translation,2,user_id,user_id,15858,15848
 raw_directual.logs_translation,3,event_id,event_id,15858,15845
@@ -617,6 +1653,12 @@ raw_directual.logs_translation,9,test2,test2,15858,0
 raw_directual.logs_translation,10,test3,test3,15858,0
 raw_directual.logs_translation,11,@dateCreated,@dateCreated,15858,15858
 raw_directual.logs_translation,12,@dateChanged,@dateChanged,15858,15858
+raw_directual.logswebhookdata,1,id,id,1,1
+raw_directual.logswebhookdata,2,body,body,1,0
+raw_directual.logswebhookdata,3,headers,headers,1,1
+raw_directual.logswebhookdata,4,urlData,urlData,1,1
+raw_directual.logswebhookdata,5,@dateCreated,@dateCreated,1,1
+raw_directual.logswebhookdata,6,@dateChanged,@dateChanged,1,1
 raw_directual.loose_users,1,@dateChanged,@dateChanged,28766,0
 raw_directual.loose_users,2,@dateCreated,@dateCreated,28766,0
 raw_directual.loose_users,3,@who,@who,28766,0
@@ -630,6 +1672,13 @@ raw_directual.loose_users,10,lastName,lastName,28766,28766
 raw_directual.loose_users,11,secondName,secondName,28766,27931
 raw_directual.loose_users,12,@dateCreated_2,@dateCreated,28766,28766
 raw_directual.loose_users,13,@dateChanged_2,@dateChanged,28766,28766
+raw_directual.mail_templates,1,id,id,10,10
+raw_directual.mail_templates,2,subject,subject,10,10
+raw_directual.mail_templates,3,body,body,10,10
+raw_directual.mail_templates,4,delete,delete,10,0
+raw_directual.mail_templates,5,name,name,10,10
+raw_directual.mail_templates,6,@dateCreated,@dateCreated,10,10
+raw_directual.mail_templates,7,@dateChanged,@dateChanged,10,10
 raw_directual.maillog,1,id,id,647,647
 raw_directual.maillog,2,networkID,networkID,647,647
 raw_directual.maillog,3,autopilotID,autopilotID,647,647
@@ -681,12 +1730,102 @@ raw_directual.notetopartner,5,bubble_id,bubble_id,113,0
 raw_directual.notetopartner,6,delete,delete,113,0
 raw_directual.notetopartner,7,@dateCreated,@dateCreated,113,113
 raw_directual.notetopartner,8,@dateChanged,@dateChanged,113,113
+raw_directual.partner,1,id,id,71,71
+raw_directual.partner,2,delete,delete,71,0
+raw_directual.partner,3,comment,comment,71,0
+raw_directual.partner,4,cycles,cycles,71,0
+raw_directual.partner,5,description,description,71,12
+raw_directual.partner,6,employee,employee,71,0
+raw_directual.partner,7,events,events,71,43
+raw_directual.partner,8,logo,logo,71,71
+raw_directual.partner,9,manager,manager,71,0
+raw_directual.partner,10,request_event,request_event,71,0
+raw_directual.partner,11,request_team,request_team,71,0
+raw_directual.partner,12,role,role,71,0
+raw_directual.partner,13,status,status,71,71
+raw_directual.partner,14,team,team,71,0
+raw_directual.partner,15,title,title,71,71
+raw_directual.partner,16,trade_name,trade_name,71,71
+raw_directual.partner,17,website,website,71,71
+raw_directual.partner,18,@dateCreated,@dateCreated,71,71
+raw_directual.partner,19,@dateChanged,@dateChanged,71,71
+raw_directual.partners_projects,1,id,id,1061,1061
+raw_directual.partners_projects,2,delete,delete,1061,0
+raw_directual.partners_projects,3,current_limit,current_limit,1061,0
+raw_directual.partners_projects,4,event,event,1061,1039
+raw_directual.partners_projects,5,invited_users,invited_users,1061,0
+raw_directual.partners_projects,6,limit,limit,1061,0
+raw_directual.partners_projects,7,managers,managers,1061,0
+raw_directual.partners_projects,8,partner,partner,1061,1061
+raw_directual.partners_projects,9,project,project,1061,18
+raw_directual.partners_projects,10,rating,rating,1061,1043
+raw_directual.partners_projects,11,type,type,1061,1055
+raw_directual.partners_projects,12,file,file,1061,0
+raw_directual.partners_projects,13,@dateCreated,@dateCreated,1061,1061
+raw_directual.partners_projects,14,@dateChanged,@dateChanged,1061,1061
+raw_directual.partnertype,1,id,id,9,9
+raw_directual.partnertype,2,title,title,9,9
+raw_directual.partnertype,3,itemNumber,itemNumber,9,7
+raw_directual.partnertype,4,titpePlural,titpePlural,9,7
+raw_directual.partnertype,5,bubble_id,bubble_id,9,1
+raw_directual.partnertype,6,@dateCreated,@dateCreated,9,9
+raw_directual.partnertype,7,@dateChanged,@dateChanged,9,9
+raw_directual.polloption,1,id,id,2070,2070
+raw_directual.polloption,2,bubble_id,bubble_id,2070,0
+raw_directual.polloption,3,delete,delete,2070,0
+raw_directual.polloption,4,correct,correct,2070,2067
+raw_directual.polloption,5,count,count,2070,1612
+raw_directual.polloption,6,title,title,2070,2059
+raw_directual.polloption,7,hideCorrect,hideCorrect,2070,1997
+raw_directual.polloption,8,@dateCreated,@dateCreated,2070,2070
+raw_directual.polloption,9,@dateChanged,@dateChanged,2070,2070
 raw_directual.position,1,id,id,25,25
 raw_directual.position,2,bubble_id,bubble_id,25,0
 raw_directual.position,3,title,title,25,24
 raw_directual.position,4,delete,delete,25,0
 raw_directual.position,5,@dateCreated,@dateCreated,25,25
 raw_directual.position,6,@dateChanged,@dateChanged,25,25
+raw_directual.program,1,id,id,409,409
+raw_directual.program,2,bubble_id,bubble_id,409,0
+raw_directual.program,3,comment,comment,409,0
+raw_directual.program,4,description,description,409,0
+raw_directual.program,5,end,end,409,106
+raw_directual.program,6,partners,partners,409,7
+raw_directual.program,7,speakers,speakers,409,106
+raw_directual.program,8,start,start,409,405
+raw_directual.program,9,theme,theme,409,405
+raw_directual.program,10,delete,delete,409,0
+raw_directual.program,11,@dateCreated,@dateCreated,409,409
+raw_directual.program,12,@dateChanged,@dateChanged,409,409
+raw_directual.project,1,id,id,205,205
+raw_directual.project,2,bubble_id,bubble_id,205,0
+raw_directual.project,3,delete,delete,205,0
+raw_directual.project,4,archive,archive,205,205
+raw_directual.project,5,city,city,205,0
+raw_directual.project,6,city_cover,city_cover,205,0
+raw_directual.project,7,counter,counter,205,0
+raw_directual.project,8,cover,cover,205,13
+raw_directual.project,9,desc,desc,205,30
+raw_directual.project,10,disable_reg,disable_reg,205,205
+raw_directual.project,11,draft,draft,205,205
+raw_directual.project,12,events,events,205,177
+raw_directual.project,13,format,format,205,181
+raw_directual.project,14,invite_desc,invite_desc,205,0
+raw_directual.project,15,logo,logo,205,13
+raw_directual.project,16,manager,manager,205,154
+raw_directual.project,17,members,members,205,147
+raw_directual.project,18,partners,partners,205,14
+raw_directual.project,19,payment_type,payment_type,205,0
+raw_directual.project,20,price,price,205,0
+raw_directual.project,21,private_name,private_name,205,99
+raw_directual.project,22,short_desc,short_desc,205,20
+raw_directual.project,23,speakers,speakers,205,106
+raw_directual.project,24,specialties,specialties,205,29
+raw_directual.project,25,title,title,205,181
+raw_directual.project,26,accreditation_status,accreditation_status,205,181
+raw_directual.project,27,eventsCounter,eventsCounter,205,179
+raw_directual.project,28,@dateCreated,@dateCreated,205,205
+raw_directual.project,29,@dateChanged,@dateChanged,205,205
 raw_directual.questions_to_lector,1,id,id,1865,1865
 raw_directual.questions_to_lector,2,event,event,1865,1839
 raw_directual.questions_to_lector,3,event_id,event_id,1865,0
@@ -696,6 +1835,20 @@ raw_directual.questions_to_lector,6,author,author,1865,1727
 raw_directual.questions_to_lector,7,dateCreated,dateCreated,1865,1865
 raw_directual.questions_to_lector,8,@dateCreated,@dateCreated,1865,1865
 raw_directual.questions_to_lector,9,@dateChanged,@dateChanged,1865,1865
+raw_directual.rating_from_manager,1,id,id,1216,1216
+raw_directual.rating_from_manager,2,bubble_id,bubble_id,1216,0
+raw_directual.rating_from_manager,3,delete,delete,1216,0
+raw_directual.rating_from_manager,4,comment,comment,1216,4
+raw_directual.rating_from_manager,5,deadlines,deadlines,1216,6
+raw_directual.rating_from_manager,6,event,event,1216,1151
+raw_directual.rating_from_manager,7,partner,partner,1216,1213
+raw_directual.rating_from_manager,8,partner_project,partner_project,1216,1150
+raw_directual.rating_from_manager,9,price,price,1216,6
+raw_directual.rating_from_manager,10,quality,quality,1216,6
+raw_directual.rating_from_manager,11,rating_manager,rating_manager,1216,0
+raw_directual.rating_from_manager,12,type,type,1216,1216
+raw_directual.rating_from_manager,13,@dateCreated,@dateCreated,1216,1216
+raw_directual.rating_from_manager,14,@dateChanged,@dateChanged,1216,1216
 raw_directual.rating_from_user,1,id,id,68,68
 raw_directual.rating_from_user,2,delete,delete,68,0
 raw_directual.rating_from_user,3,comment,comment,68,68
@@ -722,6 +1875,14 @@ raw_directual.refcode,3,owner,owner,5950,202
 raw_directual.refcode,4,referals,referals,5950,0
 raw_directual.refcode,5,@dateCreated,@dateCreated,5950,5950
 raw_directual.refcode,6,@dateChanged,@dateChanged,5950,5950
+raw_directual.resetpasswordrequest,1,id,id,1,1
+raw_directual.resetpasswordrequest,2,login,login,1,1
+raw_directual.resetpasswordrequest,3,@dateCreated,@dateCreated,1,1
+raw_directual.resetpasswordrequest,4,@dateChanged,@dateChanged,1,1
+raw_directual.response,1,id,id,1,1
+raw_directual.response,2,response,response,1,1
+raw_directual.response,3,@dateCreated,@dateCreated,1,1
+raw_directual.response,4,@dateChanged,@dateChanged,1,1
 raw_directual.role,1,id,id,9,9
 raw_directual.role,2,order,order,9,9
 raw_directual.role,3,affiliation,affiliation,9,7
@@ -790,6 +1951,16 @@ raw_directual.statusemailwebhookdata,3,headers,headers,265,265
 raw_directual.statusemailwebhookdata,4,urlData,urlData,265,265
 raw_directual.statusemailwebhookdata,5,@dateCreated,@dateCreated,265,265
 raw_directual.statusemailwebhookdata,6,@dateChanged,@dateChanged,265,265
+raw_directual.stream,1,id,id,37,37
+raw_directual.stream,2,bubble_id,bubble_id,37,0
+raw_directual.stream,3,delete,delete,37,0
+raw_directual.stream,4,isActive,isActive,37,36
+raw_directual.stream,5,date_start,date_start,37,6
+raw_directual.stream,6,event,event,37,33
+raw_directual.stream,7,second_video_link,second_video_link,37,25
+raw_directual.stream,8,youtube_link,youtube_link,37,6
+raw_directual.stream,9,@dateCreated,@dateCreated,37,37
+raw_directual.stream,10,@dateChanged,@dateChanged,37,37
 raw_directual.stream_widget_answer,1,@dateChanged,@dateChanged,14792,0
 raw_directual.stream_widget_answer,2,@dateCreated,@dateCreated,14792,0
 raw_directual.stream_widget_answer,3,@who,@who,14792,0
@@ -804,6 +1975,25 @@ raw_directual.stream_widget_answer,11,delete,delete,14792,0
 raw_directual.stream_widget_answer,12,visible,visible,14792,14367
 raw_directual.stream_widget_answer,13,@dateCreated_2,@dateCreated,14792,14792
 raw_directual.stream_widget_answer,14,@dateChanged_2,@dateChanged,14792,14792
+raw_directual.streamwidget,1,id,id,580,580
+raw_directual.streamwidget,2,bubble_id,bubble_id,580,0
+raw_directual.streamwidget,3,delete,delete,580,0
+raw_directual.streamwidget,4,button_text,button_text,580,150
+raw_directual.streamwidget,5,description,description,580,152
+raw_directual.streamwidget,6,duration,duration,580,580
+raw_directual.streamwidget,7,end_date,end_date,580,580
+raw_directual.streamwidget,8,end_sch_id,end_sch_id,580,0
+raw_directual.streamwidget,9,event,event,580,580
+raw_directual.streamwidget,10,pollOptions,pollOptions,580,429
+raw_directual.streamwidget,11,start_date,start_date,580,580
+raw_directual.streamwidget,12,start_sch_id,start_sch_id,580,0
+raw_directual.streamwidget,13,status,status,580,580
+raw_directual.streamwidget,14,title,title,580,580
+raw_directual.streamwidget,15,type,type,580,580
+raw_directual.streamwidget,16,maxNumberOfAnswers,maxNumberOfAnswers,580,0
+raw_directual.streamwidget,17,streamWidgetAnswers,streamWidgetAnswers,580,530
+raw_directual.streamwidget,18,@dateCreated,@dateCreated,580,580
+raw_directual.streamwidget,19,@dateChanged,@dateChanged,580,580
 raw_directual.support_question,1,id,id,111,111
 raw_directual.support_question,2,bubble_id,bubble_id,111,0
 raw_directual.support_question,3,delete,delete,111,0
@@ -819,6 +2009,13 @@ raw_directual.support_question,12,answer,answer,111,0
 raw_directual.support_question,13,user,user,111,54
 raw_directual.support_question,14,@dateCreated,@dateCreated,111,111
 raw_directual.support_question,15,@dateChanged,@dateChanged,111,111
+raw_directual.systemmessage,1,id,id,11481,11481
+raw_directual.systemmessage,2,userID,userID,11481,11481
+raw_directual.systemmessage,3,type,type,11481,11481
+raw_directual.systemmessage,4,msg,msg,11481,11481
+raw_directual.systemmessage,5,isError,isError,11481,11481
+raw_directual.systemmessage,6,@dateCreated,@dateCreated,11481,11481
+raw_directual.systemmessage,7,@dateChanged,@dateChanged,11481,11481
 raw_directual.tchat,1,id,id,18,18
 raw_directual.tchat,2,lastMessageKey,lastMessageKey,18,18
 raw_directual.tchat,3,chatId,chatId,18,18
@@ -838,6 +2035,33 @@ raw_directual.techemailusersfrombubble,1,id,id,34915,34915
 raw_directual.techemailusersfrombubble,2,bubble_id,bubble_id,34915,34915
 raw_directual.techemailusersfrombubble,3,@dateCreated,@dateCreated,34915,34915
 raw_directual.techemailusersfrombubble,4,@dateChanged,@dateChanged,34915,34915
+raw_directual.telegram_ds_fk_bot_webhookdata,1,id,id,440,440
+raw_directual.telegram_ds_fk_bot_webhookdata,2,body,body,440,440
+raw_directual.telegram_ds_fk_bot_webhookdata,3,headers,headers,440,440
+raw_directual.telegram_ds_fk_bot_webhookdata,4,urlData,urlData,440,440
+raw_directual.telegram_ds_fk_bot_webhookdata,5,@dateCreated,@dateCreated,440,440
+raw_directual.telegram_ds_fk_bot_webhookdata,6,@dateChanged,@dateChanged,440,440
+raw_directual.template,1,id,id,2,2
+raw_directual.template,2,body,body,2,2
+raw_directual.template,3,creator,creator,2,2
+raw_directual.template,4,dateCreated,dateCreated,2,2
+raw_directual.template,5,directual_templateId,directual_templateId,2,2
+raw_directual.template,6,subject,subject,2,2
+raw_directual.template,7,title,title,2,2
+raw_directual.template,8,delete,delete,2,0
+raw_directual.template,9,@dateCreated,@dateCreated,2,2
+raw_directual.template,10,@dateChanged,@dateChanged,2,2
+raw_directual.test,1,id,id,278,278
+raw_directual.test,2,text,text,278,278
+raw_directual.test,3,@dateCreated,@dateCreated,278,278
+raw_directual.test,4,@dateChanged,@dateChanged,278,278
+raw_directual.time_blocks,1,id,id,52,52
+raw_directual.time_blocks,2,bubble_id,bubble_id,52,0
+raw_directual.time_blocks,3,date,date,52,52
+raw_directual.time_blocks,4,blocks,blocks,52,52
+raw_directual.time_blocks,5,delete,delete,52,0
+raw_directual.time_blocks,6,@dateCreated,@dateCreated,52,52
+raw_directual.time_blocks,7,@dateChanged,@dateChanged,52,52
 raw_directual.tmessagein,1,id,id,386,386
 raw_directual.tmessagein,2,userId,userId,386,386
 raw_directual.tmessagein,3,chatKey,chatKey,386,386
@@ -859,6 +2083,17 @@ raw_directual.tmessagein,18,file_name,file_name,386,4
 raw_directual.tmessagein,19,file_type,file_type,386,4
 raw_directual.tmessagein,20,@dateCreated,@dateCreated,386,386
 raw_directual.tmessagein,21,@dateChanged,@dateChanged,386,386
+raw_directual.tmessageout,1,id,id,473,473
+raw_directual.tmessageout,2,chatKey,chatKey,473,473
+raw_directual.tmessageout,3,keyboardId,keyboardId,473,0
+raw_directual.tmessageout,4,botName,botName,473,0
+raw_directual.tmessageout,5,date,date,473,473
+raw_directual.tmessageout,6,text,text,473,473
+raw_directual.tmessageout,7,layoutText,layoutText,473,0
+raw_directual.tmessageout,8,botId,botId,473,473
+raw_directual.tmessageout,9,key,key,473,473
+raw_directual.tmessageout,10,@dateCreated,@dateCreated,473,473
+raw_directual.tmessageout,11,@dateChanged,@dateChanged,473,473
 raw_directual.tuser,1,id,id,24,24
 raw_directual.tuser,2,lastChatKey,lastChatKey,24,24
 raw_directual.tuser,3,lastMessageKey,lastMessageKey,24,24
@@ -962,6 +2197,13 @@ raw_directual.webuser,77,temp,temp,10303,0
 raw_directual.webuser,78,delete,delete,10303,1
 raw_directual.webuser,79,@dateCreated_2,@dateCreated,10303,10303
 raw_directual.webuser,80,@dateChanged_2,@dateChanged,10303,10303
+raw_directual.webusersession,1,sessionId,sessionId,642,642
+raw_directual.webusersession,2,webUserId,webUserId,642,642
+raw_directual.webusersession,3,dateCreated,dateCreated,642,642
+raw_directual.webusersession,4,dateLastRequest,dateLastRequest,642,0
+raw_directual.webusersession,5,isExpired,isExpired,642,0
+raw_directual.webusersession,6,@dateCreated,@dateCreated,642,642
+raw_directual.webusersession,7,@dateChanged,@dateChanged,642,642
 raw_directual.work_place,1,id,id,4762,4762
 raw_directual.work_place,2,bubble_id,bubble_id,4762,0
 raw_directual.work_place,3,title,title,4762,4651

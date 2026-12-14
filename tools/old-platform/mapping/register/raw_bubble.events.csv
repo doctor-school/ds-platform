@@ -20,7 +20,7 @@ end_date,map,events.duration_min,fallback for an empty duration: (end_date - sta
 event_open,park,,,closed (invite-only) flag on 7 events; future closed-events feature
 eventColor,park,,,constant on every row (Bubble card colour); no information
 eventOrders,park,,,links to Bubble orders on 4 events; orders are decided in the orders domain (doctors buy nothing)
-eventProgramFiless,park,,,ids of Bubble programme-file objects not in the 2026-11 export; their home is event_programme_files (ADR-0016 design §2.18) once exported (#4421); the programme PDF itself is program_file
+eventProgramFiless,model-change,event_programme_files.event_id,"list of raw_bubble.eventprogramfiles ids (237 of 237 resolve, 236 events) → one event_programme_files row each; the same link as eventprogramfiles.event","ADR-0016 design §2.18, §2.21; owner 2026-12-08 (#4544 comment 7502402219)"
 eventRequests,park,,,0 non-empty rows: never filled
 eventSpecialties,park,,,id-list mirror of main_specialties + other_specialties (titles); the titles are carried
 eventType,park,,,brand-line option on 566 events; the club line is a project fact; no DS reader
@@ -42,12 +42,12 @@ nmoDescription,park,,,НМО configuration (codes; points; accreditation) is 007
 offline_format_types,map,events.kind_id,lookup event_kinds by title (6 Bubble options); a title missing from the dictionary is added to it; empty -> the webinar kind,
 other_specialties,model-change,event_specialties.specialty_id,"appended after main_specialties through the same value_crosswalk rows (domain specialty), is_primary = false, position continues the list order; deduplicated",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
 participantsLimit,park,,,seat limit on 4 events; legacy broadcasts take no registrations and seats_left is a live-sales counter
-partners,model-change,event_organisations.organisation_id,"ids of the Bubble event-partner link object, not partner ids (0 resolve to partners; the object is not in the 2026-11 export): resolves only where partners.events holds the same id (#4458; 406 links of 42 partners) → one event_organisations row per organisation in list order, role = investor (the migration 0055 precedent for absorbed links); partnership_level_id and the rest wait on that object's export (#4421); an event holds no free-text partner",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+partners,model-change,event_organisations.organisation_id,"list of raw_bubble.partners_projects ids (991 of 991 resolve, 645 events) → that row's partner (the organisation) and type (the partnership level), one event_organisations row per entry in list order, the first is_primary; role = investor (the migration 0055 precedent for absorbed links); no event names a partner twice; an event holds no free-text partner",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
 place_image,model-change,event_recordings.poster_file_id,"Bubble CDN file copied to object storage: one files row (kind cover / poster, source_url = the CDN URL, sha-256 checksum); poster of the event's recording row; an event without a recording keeps it in raw","ADR-0016 design §2.21, §5 (event_recordings); owner 2026-12-08 (#4544 comment 7502402219)"
 price,park,,,price on 4 events; doctors buy nothing; the orders domain decides payments
 price_format,park,,,price option (all but 9 events carry the no-price option); doctors buy nothing; closed events are covered by event_open
 program_blocks,park,,,0 non-empty rows: never filled
-program_file,model-change,event_programme_files.file_id,"Bubble CDN file copied to object storage: one files row (kind programme file, source_url = the CDN URL, sha-256 checksum); the event_programme_files row links it; position 1","ADR-0016 design §2.18, §2.21; owner 2026-12-08 (#4544 comment 7502402219)"
+program_file,model-change,event_programme_files.file_id,"older single-file form of eventProgramFiless (all 183 filled events also have a list): a URL already in raw_bubble.eventprogramfiles (177) → no second row; another URL (6) → a further event_programme_files row after the listed files, its Bubble CDN file copied to object storage: one files row (kind programme file, source_url = the CDN URL, sha-256 checksum)","ADR-0016 design §2.18, §2.21; owner 2026-12-08 (#4544 comment 7502402219)"
 project,map,event_directions.direction_id,the old project / series title → a direction through a one-time value map (high-confidence only; an unmatched title adds no link and stays raw); no school text is written — events.school (text NOT NULL) is retired by the events schema change before the event import (ADR-0016 design §5); the event_projects link comes from raw_bubble.projects.events (ids) because titles repeat,ADR-0016 design §5: the events.school text moves to the direction reference (§2.8)
 published?,park,,,0 non-empty rows: never filled
 qr,park,,,0 non-empty rows: never filled
@@ -64,7 +64,7 @@ streamDateStart,park,,,planned stream window used by the Bubble presence count; 
 streamWidgets,park,,,room widgets (polls; presence checks) of the broadcast; owner 2026-12-08 (#4544 comment 7508248109): kept in raw until the live-interaction decision (#4577)
 suppliers,park,,,0 non-empty rows: never filled
 template,park,,,Bubble admin template flag; no DS reader
-time_blocks,park,,,"programme time blocks on 31 events (Bubble time_blocks type, objects not in the 2026-11 export); their home is the programme model programme_days / programme_sections / programme_talks (ADR-0016 design §2.18) once exported (#4421)"
+time_blocks,model-change,programme_days.event_id,"list of raw_bubble.time_blocks ids (42 of 42 resolve, 31 events) → one programme_days row each, position = list order; sections and talks hang below through time_blocks.blocks and blocks.programs",ADR-0016 design §2.18 (programme model)
 timingsCollectedFinished,park,,,Bubble presence-aggregation job flag; no product meaning
 timingsCountFinished,park,,,Bubble presence-aggregation job flag; no product meaning
 title,map,events.title,text as is,

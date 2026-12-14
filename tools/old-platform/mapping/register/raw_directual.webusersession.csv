@@ -1,0 +1,8 @@
+raw_column,decision,target,rule,reason
+sessionId,park,,,"Directual sign-in sessions (642 rows of 8 accounts); stays raw only (brief, communications and logs row)"
+webUserId,park,,,"Directual sign-in sessions (642 rows of 8 accounts); stays raw only (brief, communications and logs row)"
+dateCreated,park,,,"Directual sign-in sessions (642 rows of 8 accounts); stays raw only (brief, communications and logs row)"
+dateLastRequest,park,,,0 non-empty rows: never filled; kept in raw
+isExpired,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,"Directual sign-in sessions (642 rows of 8 accounts); stays raw only (brief, communications and logs row)"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

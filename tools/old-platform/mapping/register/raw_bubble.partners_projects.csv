@@ -1,0 +1,22 @@
+raw_column,decision,target,rule,reason
+current_limit,park,,,0 on every filled row (832): an unused limit of the old sponsor cabinet; no information
+event,model-change,event_organisations.event_id,"the event whose events.partners lists this row (981 rows on 645 events; 10 rows are listed by two events and give one link to each) → migration_crosswalk (Bubble events → events.id); the 6 rows naming an event whose list does not name them are links removed from the event and stay raw, as do the 17 rows with neither event nor project",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+file,park,,,0 non-empty rows: never filled; kept in raw
+invited_users,park,,,0 non-empty rows: never filled; kept in raw
+limit,park,,,0 non-empty rows: never filled; kept in raw
+managers,park,,,0 non-empty rows: never filled; kept in raw
+number contract,park,,,0 non-empty rows: never filled; kept in raw
+number score,park,,,0 non-empty rows: never filled; kept in raw
+paid,park,,,0 non-empty rows: never filled; kept in raw
+partner,model-change,event_organisations.organisation_id,"partner title → the one raw_bubble.partners row with that title (1021 of 1021, titles unique) → migration_crosswalk (Bubble partners → organisations.id); role = investor; the same lookup fills project_organisations.organisation_id on the 14 rows listed by projects.partners; this column is the source of truth, not partners.events (stale on 195 of 420 entries)",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+product,park,,,0 non-empty rows: never filled; kept in raw
+project,map,project_organisations.project_id,the project whose projects.partners lists this row (14 rows on 13 projects; this title agrees on 14 of 14) → migration_crosswalk (Bubble projects → projects.id); 3 rows naming a project that does not list them are removed links and stay raw,
+PromoCodes,park,,,"promo-code ids on 9 rows; the partner's personal link / promo code is 021 US-12, not shipped; kept in raw until it ships"
+rating,park,,,id of the staff rating of this partnership (1004 of 1004 resolve to rating_from_managers); decided there
+sum,park,,,0 on every row: no sponsor amount was ever entered; DS has no order or payment table and contracts stay off-platform (ADR-0016 design §2.3)
+type,model-change,event_organisations.partnership_level_id,"title → partnership_levels through raw_bubble.partnertypes: strategic, general, event partner, single-broadcast partner (967 of the 981 event-listed rows, 3 of the 14 project-listed rows); the project-partner label (12 event rows, 8 project rows) and one partner-specific label (1 link) are not in the level list → level empty, the old label kept in note; the not-confirmed label (2 rows, 1 listed) → no link, the row stays raw; on project rows the level goes to project_organisations.partnership_level_id",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+Creation Date,model-change,event_organisations.created_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows); on project rows project_organisations.created_at,ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+Modified Date,model-change,event_organisations.updated_at,Bubble export date text -> timestamptz; the export renders the exporter's zone (+07 on the 2026-11 export; checked against the Directual ISO copies of the same rows); on project rows project_organisations.updated_at,ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,map,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity partners_projects, target_table event_organisations (project_organisations on the 14 project rows), target_id = the new uuid; of a row listed by two events the link to its own event column is the one recorded; the id is what events.partners and projects.partners list",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

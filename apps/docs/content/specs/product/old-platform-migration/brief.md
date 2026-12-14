@@ -33,17 +33,17 @@ lang: en
 
 Counts and gaps: [`legacy-recon.md`](./legacy-recon.md) §1 and the inventory on #4421.
 
-| Source                      | What it holds                                                                                                                                   | State (2026-12-01)                                                   |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Bubble `dctrschl`, Live     | 81 types, 63 non-empty, about 260k rows — people, broadcasts, registrations, НМО codes, speakers, partners, projects, chat, polls, orders, logs | 26 types exported; the other non-empty types are ordered under #4421 |
-| Directual `doctorschoolnew` | 127 structures, 104 non-empty, about 1.17M rows — mirror of Bubble plus mail, presence aggregation, Telegram and cron sync logs                 | 39 structures exported; the rest under #4421                         |
-| Supabase                    | `views_logs`: 60-second presence pings, 2024-02-06 … 2025-12-30                                                                                 | the owner's dump of 2026-01-06 is the entire database                |
-| GetCourse school            | OrthoBioSchool lessons, its users, progress, consents for part of the base, orders                                                              | not inventoried yet (#4421)                                          |
-| `congress-ph.ru`            | the previous operator's congress registrations (REQ-86, REQ-105)                                                                                | no export located yet (#4421)                                        |
-| Files                       | photos, QR files, programme PDFs, logos on the Bubble CDN                                                                                       | not downloaded yet (#4421)                                           |
-| Services                    | mail senders, Telegram bot, payment cabinet, analytics, landing pages, older hosts                                                              | per service under #4421                                              |
-| «База общая папка» archive  | 972 files of 2026-12-08: unstructured spreadsheets and documents, the contact bases of agencies, partners and mailings among them               | being classified, then landed raw                                    |
-| GetCourse export            | the school's lessons, users and progress, a structured export                                                                                   | expected                                                             |
+| Source                      | What it holds                                                                                                                                   | State (2026-12-01)                                                       |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Bubble `dctrschl`, Live     | 81 types, 63 non-empty, about 260k rows — people, broadcasts, registrations, НМО codes, speakers, partners, projects, chat, polls, orders, logs | all 63 non-empty types exported and landed raw (2026-12-14, #4725)       |
+| Directual `doctorschoolnew` | 127 structures, 104 non-empty, about 1.17M rows — mirror of Bubble plus mail, presence aggregation, Telegram and cron sync logs                 | all 104 non-empty structures exported and landed raw (2026-12-14, #4725) |
+| Supabase                    | `views_logs`: 60-second presence pings, 2024-02-06 … 2025-12-30                                                                                 | the owner's dump of 2026-01-06 is the entire database                    |
+| GetCourse school            | OrthoBioSchool lessons, its users, progress, consents for part of the base, orders                                                              | not inventoried yet (#4421)                                              |
+| `congress-ph.ru`            | the previous operator's congress registrations (REQ-86, REQ-105)                                                                                | no export located yet (#4421)                                            |
+| Files                       | photos, QR files, programme PDFs, logos on the Bubble CDN                                                                                       | not downloaded yet (#4421)                                               |
+| Services                    | mail senders, Telegram bot, payment cabinet, analytics, landing pages, older hosts                                                              | per service under #4421                                                  |
+| «База общая папка» archive  | 972 files of 2026-12-08: unstructured spreadsheets and documents, the contact bases of agencies, partners and mailings among them               | being classified, then landed raw                                        |
+| GetCourse export            | the school's lessons, users and progress, a structured export                                                                                   | expected                                                                 |
 
 ## Pipeline
 

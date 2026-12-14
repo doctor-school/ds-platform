@@ -1,0 +1,8 @@
+raw_column,decision,target,rule,reason
+id,park,,,"audit log of the Directual builder (11481 rows by platform operators, no WebUser among them): endpoints, objects, structures; technical log"
+userID,park,,,"audit log of the Directual builder (11481 rows by platform operators, no WebUser among them): endpoints, objects, structures; technical log"
+type,park,,,"audit log of the Directual builder (11481 rows by platform operators, no WebUser among them): endpoints, objects, structures; technical log"
+msg,park,,,"audit log of the Directual builder (11481 rows by platform operators, no WebUser among them): endpoints, objects, structures; technical log"
+isError,park,,,"audit log of the Directual builder (11481 rows by platform operators, no WebUser among them): endpoints, objects, structures; technical log"
+@dateCreated,park,,,"audit log of the Directual builder (11481 rows by platform operators, no WebUser among them): endpoints, objects, structures; technical log"
+@dateChanged,park,,,technical change time of the Directual row; no product reader

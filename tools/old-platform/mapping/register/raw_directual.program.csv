@@ -1,0 +1,13 @@
+raw_column,decision,target,rule,reason
+id,map,migration_crosswalk.source_id,"mirrored rows: Bubble wins; Directual-only rows: 9 of 86 sit in the 1 section named by raw_directual.block.programs, on an event carried from raw_directual.event: source_system Directual, source_entity program, target_table programme_talks; 2 sit in 2 sections whose Bubble list no longer has them → removed talks, raw; the other 75 reach no event → raw",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+comment,park,,,0 non-empty rows: never filled; kept in raw
+description,park,,,0 non-empty rows: never filled; kept in raw
+end,model-change,programme_talks.ends_at,"mirrored rows: Bubble wins; Directual-only rows: those 9 talks, as start; empty → null",ADR-0016 design §2.18 (programme model)
+partners,model-change,programme_talks.organisation_id,mirrored rows: Bubble wins; Directual-only rows: those 9 talks: partner id = Bubble partners.unique id → migration_crosswalk (Bubble partners → organisations.id),ADR-0016 design §2.18 (programme model)
+speakers,model-change,programme_talks.speakers,"mirrored rows: Bubble wins; Directual-only rows: those 9 talks, by the rule of raw_bubble.programms.speakers (account e-mails); on 10 mirrored rows it fills a talk whose Bubble speakers and userSpeakers are both empty",ADR-0016 design §2.18 (programme model)
+start,model-change,programme_talks.starts_at,"mirrored rows: Bubble wins; Directual-only rows: those 9 talks: ISO (UTC) → Moscow time of day, joined to the section's day (the date is a placeholder)",ADR-0016 design §2.18 (programme model)
+theme,model-change,programme_talks.topic,"mirrored rows: Bubble wins; Directual-only rows: those 9 talks, trim",ADR-0016 design §2.18 (programme model)
+delete,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,sync time; ADR-0016 design §2.18 keeps no authoring time of a talk
+@dateChanged,park,,,technical change time of the Directual row; no product reader

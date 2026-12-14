@@ -1,0 +1,11 @@
+raw_column,decision,target,rule,reason
+id,map,migration_crosswalk.source_id,"only the Directual-only rows that give a recording (8 of 28, see youtube_link and second_video_link): source_system Directual, source_entity stream, target_table event_recordings; the 9 mirrored rows: Bubble wins",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+delete,park,,,0 non-empty rows: never filled; kept in raw
+isActive,park,,,switch of the old player; player source of the old broadcast room; legacy broadcasts have no room or stream window (014 §3.1)
+date_start,park,,,start of the old player on 6 rows; the event's start is event.start_date
+event,map,event_recordings.event_id,for those 8 rows: the event id = Bubble events.unique id → migration_crosswalk (24 of 28 Directual-only rows resolve to a Bubble event),
+second_video_link,map,event_recordings.embed_ref,"only on an event with no recording in events.report_videos: one event_recordings row, kind raw, status draft - never public until an editor has checked that it plays (Directual-only rows: 7 events with a cdnvideo player → provider cdnvideo + the player id); an event with a recording keeps the link in raw; 1 event has a kinescope link that stays raw, because that provider is written only by a lesson handoff; facecast is not a DS provider, its 4 links stay raw",
+youtube_link,map,event_recordings.embed_ref,"only on an event with no recording in events.report_videos: one event_recordings row, kind raw, status draft - never public until an editor has checked that it plays (Directual-only rows: 1 event; 11-char id → provider youtube, a rutube URL → provider rutube + its video id); an event with a recording keeps the link in raw",
+@dateCreated,park,,,sync time of the player row; no product reader
+@dateChanged,park,,,technical change time of the Directual row; no product reader

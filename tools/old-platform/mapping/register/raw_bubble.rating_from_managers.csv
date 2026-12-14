@@ -1,0 +1,18 @@
+raw_column,decision,target,rule,reason
+comment,park,,,"staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"
+deadlines,park,,,"staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"
+event,park,,,"staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"
+partner,park,,,"staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"
+partner_project,park,,,"the rated partnership (1004 filled, each named back by partners_projects.rating); staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"
+price,park,,,"staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"
+product,park,,,0 non-empty rows: never filled; kept in raw
+quality,park,,,"staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"
+rating_manager,park,,,0 non-empty rows: never filled; kept in raw
+suppler,park,,,0 non-empty rows: never filled; kept in raw
+suppler_event,park,,,0 non-empty rows: never filled; kept in raw
+type,park,,,"staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"
+Creation Date,park,,,"staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,park,,,"staff assessment of a partner after a partnership (6 of 1134 rows are scored); internal, no DS reader, and ADR-0016 defines no partner assessment; kept in raw"

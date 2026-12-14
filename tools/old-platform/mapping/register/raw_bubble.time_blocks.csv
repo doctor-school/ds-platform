@@ -1,0 +1,8 @@
+raw_column,decision,target,rule,reason
+blocks,model-change,programme_sections.day_id,"list of raw_bubble.blocks ids (48 of 48 resolve, 42 days) → each block becomes a section of this day",ADR-0016 design §2.18 (programme model)
+date,model-change,programme_days.date,"export text (+07) → Moscow date (midnight on all 42 rows), as is; the 6 rows that lie 13 to 365 days before their event's start go to the reconciliation report for the editor",ADR-0016 design §2.18 (programme model)
+Creation Date,park,,,authoring time of the programme day; ADR-0016 design §2.18 keeps none
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,Bubble account that created the row; DS keeps no authorship of migrated rows
+unique id,map,migration_crosswalk.source_id,"as is; source_system Bubble, source_entity time_blocks, target_table programme_days, target_id = the new uuid; events.time_blocks lists these ids (42 of 42 resolve, 31 events, none unlisted)",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

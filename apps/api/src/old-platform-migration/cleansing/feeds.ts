@@ -101,6 +101,18 @@ export const CLEANSING_FEED_EXCLUSIONS: readonly CleansingFeedExclusion[] = [
       "holds raw_directual.speciality ids, not titles; the titles are fed through raw_directual.speciality.title",
   },
   {
+    domain: "specialty",
+    column: "raw_directual.event.main_specialties",
+    reason:
+      "holds raw_directual.speciality ids, not titles; the titles are fed through raw_directual.speciality.title",
+  },
+  {
+    domain: "specialty",
+    column: "raw_directual.event.other_specialties",
+    reason:
+      "holds raw_directual.speciality ids, not titles; the titles are fed through raw_directual.speciality.title",
+  },
+  {
     domain: "position",
     column: "raw_directual.webuser.positions",
     reason:

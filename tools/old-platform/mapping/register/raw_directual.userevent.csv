@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
 id,map,migration_crosswalk.source_id,"the 1500 Directual-only rows: as is; source_system Directual, source_entity userevent, target_table registrations, target_id = the new uuid; mirrored rows: equals Bubble user_events.unique id of the same row, whose crosswalk row carries it",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
 end_date,park,,,mirror of raw_bubble.user_events.end_date (same row id; Bubble is the system of record and wins)
-event,map,registrations.event_id,fallback for Directual-only rows: through migration_crosswalk (Bubble events.unique id -> events.id),
+event,map,registrations.event_id,"fallback for Directual-only rows and for mirrored rows whose Bubble event is empty: through migration_crosswalk (Bubble events.unique id, else raw_directual.event.id -> events.id); 368 rows (2 of them Directual-only) resolve through 43 events of raw_directual.event that Bubble deleted, 8 of which repeat a Bubble event and share its DS row",
 offlinePresence,model-change,participation_outcomes.attended,fallback for Directual-only rows: boolean text; the rule of raw_bubble.user_events.offlinePresence,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
 postponed,park,,,mirror of raw_bubble.user_events.postponed (same row id; Bubble is the system of record and wins)
 start_date,park,,,mirror of raw_bubble.user_events.start_date (same row id; Bubble is the system of record and wins)

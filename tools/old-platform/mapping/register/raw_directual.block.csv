@@ -1,0 +1,11 @@
+raw_column,decision,target,rule,reason
+id,park,,,"61 of 75 rows mirror raw_bubble.blocks.unique id: the section and its one crosswalk row are created there, the 2 sections of the days carried from Directual included; the other 14 are Directual-only and reach no event (13 on a day of no event, 1 on no day) → raw; read only as the key of programs"
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+date,park,,,"every block of a carried section is a raw_bubble.blocks row with the same id (the 2 sections of the days carried from Directual included), so Bubble gives this value; the 14 Directual-only blocks reach no event → raw"
+moderators,park,,,"every block of a carried section is a raw_bubble.blocks row with the same id (the 2 sections of the days carried from Directual included), so Bubble gives this value; the 14 Directual-only blocks reach no event → raw; empty on those 2 sections in both sources"
+programs,model-change,programme_talks.section_id,"read only for the 1 block on a carried day whose Bubble list is empty: 9 raw_directual.program ids (9 of 9 resolve, in no other block) → talks of the section created from the raw_bubble.blocks row with the same id; position = list order; the other section of the 2 has no talks in either source; all other mirrored rows: Bubble wins",ADR-0016 design §2.18 (programme model)
+title,park,,,"every block of a carried section is a raw_bubble.blocks row with the same id (the 2 sections of the days carried from Directual included), so Bubble gives this value; the 14 Directual-only blocks reach no event → raw"
+delete,park,,,0 non-empty rows: never filled; kept in raw
+itemNumber,park,,,"every block of a carried section is a raw_bubble.blocks row with the same id (the 2 sections of the days carried from Directual included), so Bubble gives this value; the 14 Directual-only blocks reach no event → raw"
+@dateCreated,park,,,sync time; ADR-0016 design §2.18 keeps no authoring time of a programme section
+@dateChanged,park,,,technical change time of the Directual row; no product reader

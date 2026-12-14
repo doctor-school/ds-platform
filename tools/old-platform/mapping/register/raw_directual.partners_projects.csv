@@ -1,0 +1,15 @@
+raw_column,decision,target,rule,reason
+id,map,migration_crosswalk.source_id,"the 43 links of the events carried from raw_directual.event: as is; source_system Directual, source_entity partners_projects, target_table event_organisations; mirrored rows: equals Bubble partners_projects.unique id on 920 of 1061, Bubble wins",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+delete,park,,,0 non-empty rows: never filled; kept in raw
+current_limit,park,,,0 non-empty rows: never filled; kept in raw
+event,model-change,event_organisations.event_id,"only the 43 links listed by the partners of the events carried from raw_directual.event (Bubble lost them with the event); the other Directual-only rows stay raw: 81 name a Bubble event that no longer lists them, the rest belong to an event that repeats a Bubble event (its own partners win) or is not carried",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+invited_users,park,,,0 non-empty rows: never filled; kept in raw
+limit,park,,,0 non-empty rows: never filled; kept in raw
+managers,park,,,0 non-empty rows: never filled; kept in raw
+partner,model-change,event_organisations.organisation_id,for those 43 links: partner id = Bubble partners.unique id → migration_crosswalk (Bubble partners → organisations.id) (141 of 141 Directual-only rows resolve); role = investor; mirrored rows: Bubble wins,ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+project,park,,,"mirror of raw_bubble.partners_projects.project (17 rows); the 1 Directual-only row belongs to a project carried from raw_directual.project, whose partners column carries it"
+rating,park,,,id of the staff rating of this partnership; decided in raw_directual.rating_from_manager
+type,model-change,event_organisations.partnership_level_id,"for those 43 links: partnertype id → partnership_levels by the raw_bubble.partners_projects.type rule; mirrored rows: the same type on all 914 filled rows, Bubble wins",ADR-0016 design §2.17; owner 2026-12-08 (#4544 comment 7505310381)
+file,park,,,0 non-empty rows: never filled; kept in raw
+@dateCreated,park,,,sync time of the mirrored row; the carried links take the creation time inside their id (epoch milliseconds before the x)
+@dateChanged,park,,,technical change time of the Directual row; no product reader

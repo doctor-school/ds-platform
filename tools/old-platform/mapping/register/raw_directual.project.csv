@@ -1,0 +1,30 @@
+raw_column,decision,target,rule,reason
+id,map,migration_crosswalk.source_id,"171 rows mirror Bubble projects.unique id: Bubble wins. 34 rows Bubble no longer has: 24 without a title (empty drafts) → raw; 10 with a title, none of them repeated in Bubble → new projects, slug 'legacy-' + the old id, status draft (an editor publishes); source_system Directual, source_entity project, target_table projects",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
+bubble_id,park,,,0 non-empty rows: never filled; kept in raw
+delete,park,,,0 non-empty rows: never filled; kept in raw
+archive,map,projects.stage,"the 10 carried Directual-only projects (see id): by the rule of raw_bubble.projects.archive (archive flag → completed, otherwise running); no flag is set on them, so running; mirrored rows: Bubble wins",
+city,park,,,0 non-empty rows: never filled; kept in raw
+city_cover,park,,,0 non-empty rows: never filled; kept in raw
+counter,park,,,0 non-empty rows: never filled; kept in raw
+cover,park,,,mirror of raw_bubble.projects.cover (the same 13 files); no Directual-only project has one
+desc,map,projects.description,the 10 carried Directual-only projects (see id): text as is (2 filled); null when empty; mirrored rows: Bubble wins,
+disable_reg,park,,,registration switch; projects take no registrations in DS (events do)
+draft,park,,,draft flag; set on the 24 empty Directual-only drafts that stay raw (see id)
+events,map,event_projects.event_id,"the 10 carried Directual-only projects (see id): 8 of them list 10 events: 7 Bubble events and 3 carried from raw_directual.event → migration_crosswalk; on mirrored projects the extra ids are events Bubble deleted, linked by raw_directual.event.project when the event is carried",
+format,park,,,derived from its events; DS keeps the format on events
+invite_desc,park,,,0 non-empty rows: never filled; kept in raw
+logo,park,,,project logo; DS projects carry a cover only; future project-branding feature
+manager,park,,,staff member responsible for the project (fills 96 mirrored rows Bubble has empty); DS has no project-manager role; future ownership feature
+members,park,,,invite list of closed projects (fills 102 mirrored rows Bubble has empty); future closed-events feature
+partners,map,project_organisations.organisation_id,the 10 carried Directual-only projects (see id): 1 id of raw_directual.partners_projects (resolves) → its partner → migration_crosswalk (Bubble partners → organisations.id); mirrored rows: Bubble wins,
+payment_type,park,,,0 non-empty rows: never filled; kept in raw
+price,park,,,0 non-empty rows: never filled; kept in raw
+private_name,park,,,internal admin name; DS projects have one public title
+short_desc,map,projects.description,the 10 carried Directual-only projects (see id): fallback when desc is empty; mirrored rows: Bubble wins,
+speakers,map,project_experts.expert_id,"list of raw_directual.event_people ids: on 79 mirrored projects whose Bubble list is empty (80 of 80 ids resolve) and on 3 of the 10 carried projects (5 ids) → the same rows raw_directual.event_people.project carries, one project_experts row each; where Bubble has a list, Bubble wins",
+specialties,park,,,"specialties of the project; DS keeps specialties on events (event_specialties, ADR-0016 design §2.17) and projects have none"
+title,map,projects.title,the 10 carried Directual-only projects (see id): text as is; mirrored rows: Bubble wins,
+accreditation_status,park,,,НМО configuration (codes; points; accreditation) is deferred by the owner (#4500); stays raw until that feature
+eventsCounter,park,,,derived count of events; recomputed from event_projects
+@dateCreated,map,projects.created_at,"the 10 carried Directual-only projects (see id): the creation time inside the id (epoch milliseconds before the x), because this column is the sync time; mirrored rows: Bubble wins",
+@dateChanged,park,,,technical change time of the Directual row; no product reader

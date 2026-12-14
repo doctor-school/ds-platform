@@ -1,0 +1,12 @@
+raw_column,decision,target,rule,reason
+title,park,,,"2024-09 patient-case rooms (2 cases, 4 rooms); DS has no patient-case feature; kept in raw with raw_bubble.patientcasesroomguests"
+active,park,,,"2024-09 patient-case rooms (2 cases, 4 rooms); DS has no patient-case feature; kept in raw with raw_bubble.patientcasesroomguests"
+day,park,,,"2024-09 patient-case rooms (2 cases, 4 rooms); DS has no patient-case feature; kept in raw with raw_bubble.patientcasesroomguests"
+event,park,,,"the event of the case (2 of 2 resolve to Bubble events); 2024-09 patient-case rooms (2 cases, 4 rooms); DS has no patient-case feature; kept in raw with raw_bubble.patientcasesroomguests"
+patientCasesRooms,park,,,"2024-09 patient-case rooms (2 cases, 4 rooms); DS has no patient-case feature; kept in raw with raw_bubble.patientcasesroomguests"
+status,park,,,0 non-empty rows: never filled; kept in raw
+Creation Date,park,,,"2024-09 patient-case rooms (2 cases, 4 rooms); DS has no patient-case feature; kept in raw with raw_bubble.patientcasesroomguests"
+Modified Date,park,,,technical change time of the row; no product reader; kept in raw
+Slug,park,,,0 non-empty rows: never filled; kept in raw
+Creator,park,,,0 non-empty rows: never filled; kept in raw
+unique id,park,,,"2024-09 patient-case rooms (2 cases, 4 rooms); DS has no patient-case feature; kept in raw with raw_bubble.patientcasesroomguests"

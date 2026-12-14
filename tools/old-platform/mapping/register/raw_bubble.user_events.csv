@@ -1,7 +1,7 @@
 raw_column,decision,target,rule,reason
 emailUser,map,registrations.user_id,fallback when user is empty: person lookup by e-mail through migration_crosswalk (the person's old-platform record -> users.id; people domain #4455),
 end_date,park,,,"last watch instant of the Bubble presence aggregate (15426 rows); the old outcome is the old status and minutes (participation_outcomes, ADR-0016 design §2.19); kept raw for reconciliation"
-event,map,registrations.event_id,through migration_crosswalk (Bubble events.unique id -> events.id); a row whose event is empty stays raw,
+event,map,registrations.event_id,through migration_crosswalk (Bubble events.unique id -> events.id); on 789 rows the event is empty: 366 of them are named by raw_directual.userevent.event and resolve to 43 events Bubble deleted (raw_directual.event.id); the rest stay raw,
 fill,park,,,Bubble form-completion flag (9849 rows); no DS meaning
 offlinePresence,model-change,participation_outcomes.attended,offline events only: yes → attended = true; no / empty → the статус verdict stands; basis = migrated; never recomputed or topped up; no 025 points accrue for old events,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
 order,park,,,link to a Bubble order on 6 rows; orders are decided in the orders domain (doctors buy nothing)

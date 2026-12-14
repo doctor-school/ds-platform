@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { COMMON_GIVEN_MIN_RECORDS } from "../../src/old-platform-migration/cleansing/name-order.js";
+import { COMMON_GIVEN_MIN_PEOPLE } from "../../src/old-platform-migration/cleansing/name-order.js";
 import { OldPlatformPeople } from "../../src/old-platform-migration/people/people.service.js";
 import { RAW_PEOPLE_TABLES } from "../../src/old-platform-migration/people/raw-people.js";
 import { PeopleRefusal } from "../../src/old-platform-migration/people/source-records.js";
@@ -31,7 +31,7 @@ const bubble = (id: string, over: Record<string, string>) => ({
 const RAW: Readonly<Partial<Record<keyof typeof RAW_PEOPLE_TABLES, Rows>>> = {
   bubbleUsers: [
     // Enough «Анна» given names to make the swapped pair below evident.
-    ...Array.from({ length: COMMON_GIVEN_MIN_RECORDS }, (_, i) =>
+    ...Array.from({ length: COMMON_GIVEN_MIN_PEOPLE }, (_, i) =>
       bubble(`crowd-${i}`, {
         email: mail(`crowd${i}`),
         lastName: `Тестов${i}`,

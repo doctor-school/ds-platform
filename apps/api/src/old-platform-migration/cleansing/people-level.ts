@@ -479,6 +479,38 @@ function phoneHolders(
 }
 
 /**
+ * Source records → the person behind each, by record id: the same tie as the
+ * holders of a phone (`phoneHolders`), for a rule that counts people before the
+ * matching. A record tied to no other is its own person.
+ */
+export function personByExactKey(
+  records: readonly Pick<
+    PersonCandidate,
+    "id" | "oldIds" | "emails" | "birthDate" | "source" | "modifiedAt"
+  >[],
+): Map<string, string> {
+  const rows = records.map((r) =>
+    toRow(
+      {
+        ...r,
+        // Only the exact keys pair the rows here.
+        phones: [],
+        name: null,
+        settlementId: null,
+        specialtyIds: [],
+        hasIdpSubject: false,
+        verifiedEmails: [],
+        verifiedPhones: [],
+        confirmed: [],
+      },
+      new Set(),
+    ),
+  );
+  const holders = phoneHolders(blockedPairs(rows), () => false);
+  return new Map(rows.map((r) => [r.c.id, (holders.get(r) ?? r).c.id]));
+}
+
+/**
  * A phone is shared when more than `SHARED_PHONE_MAX_HOLDERS` holders have it,
  * or when two or more holders do and its rows carry ≥ 2 different surnames —
  * rows that all carry one full name, surname and given name swapped or not,

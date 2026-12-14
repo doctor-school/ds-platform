@@ -34,7 +34,7 @@ Matching keys are the old ids, the primary e-mail, the primary phone, names, the
 
 **The primary e-mail** is the person's own main address. Where a source lists addresses (the intake payload, a `response` entry) it is the one marked main, or the only one; for a `loose_users` row an e-mail-shaped `fail_mail` comes after those. An address another base knows gets no preference: it may belong to a third person. Several candidates and no main → no primary; all of them stay contacts, and the case is counted in `unparsed.main-email`.
 
-**`name-order`.** Surname and given name are exchanged only when the surname is a common given name of this very input (`COMMON_GIVEN_MIN_RECORDS`, `COMMON_GIVEN_MIN_RATIO`) and the given name stands as one in at most `RARE_GIVEN_MAX_RECORDS` records, this one included; otherwise the record stays as written.
+**`name-order`.** Surname and given name are exchanged only when the surname is a common given name of this very input (`COMMON_GIVEN_MIN_PEOPLE`, `COMMON_GIVEN_MIN_RATIO`) and the given name stands as one in at most `RARE_GIVEN_MAX_PEOPLE` people, this one included; otherwise the record stays as written. The counts are people, not records: records tied by the same old id or the same primary e-mail are one person (`personByExactKey`, the tie the shared-phone count uses).
 
 **Live accounts.** An active `users` row no crosswalk row points to, or any active one with an e-mail or phone verified at the IdP. Only the verified contacts are passed as verified, so nothing joins a live account by another route. A row an earlier run created is no candidate: its source records stand for it and the person resolves to it. Undone merges and pairs rejected in `merge_candidates` hold for the source records of both accounts.
 

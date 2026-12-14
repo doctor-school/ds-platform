@@ -1,5 +1,8 @@
 import { nameEvidence, nameOrder } from "../cleansing/name-order.js";
-import type { MigrationSourceSystem } from "../cleansing/people-level.js";
+import {
+  personByExactKey,
+  type MigrationSourceSystem,
+} from "../cleansing/people-level.js";
 import {
   splitList,
   type ListDictionary,
@@ -544,7 +547,19 @@ export function buildSourceRecords(
   if (bad !== undefined)
     throw new PeopleRefusal(`an empty or repeated source id in ${bad.entity}`);
 
-  const evidence = nameEvidence(records.map((r) => r.name));
+  const personOf = personByExactKey(
+    records.map((r) => ({
+      id: r.id,
+      oldIds: r.oldIds,
+      emails: [r.email],
+      birthDate: r.birthDate,
+      source: r.system,
+      modifiedAt: r.modifiedAt,
+    })),
+  );
+  const evidence = nameEvidence(
+    records.map((r) => ({ person: personOf.get(r.id)!, name: r.name })),
+  );
   return {
     records: records.map((r) => {
       if (r.name === null) return r;

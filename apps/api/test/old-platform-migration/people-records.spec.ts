@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  COMMON_GIVEN_MIN_RECORDS,
+  COMMON_GIVEN_MIN_PEOPLE,
   nameEvidence,
   nameOrder,
 } from "../../src/old-platform-migration/cleansing/name-order.js";
@@ -27,20 +27,23 @@ const name = (surname: string, given: string, patronymic = ""): FullName => ({
   given,
   patronymic,
 });
+/** Every name is another person's. */
+const evidenceOf = (names: readonly FullName[]) =>
+  nameEvidence(names.map((n, i) => ({ person: `p${i}`, name: n })));
 const times = <T>(n: number, v: (i: number) => T) =>
   Array.from({ length: n }, (_, i) => v(i));
 const byId = (records: readonly SourceRecord[], id: string) =>
   records.find((r) => r.id === id);
 
 describe("#4490 value rule name-order", () => {
-  const common = times(COMMON_GIVEN_MIN_RECORDS, (i) =>
+  const common = times(COMMON_GIVEN_MIN_PEOPLE, (i) =>
     name(`Тестов${i}`, "Алёна"),
   );
 
   it("#4490: a surname that is a common given name beside a rare given name is turned round; the patronymic stays; ё and case do not matter", () => {
     const t = nameOrder(
       name("АЛЕНА", "Пробникова", "Тестовна"),
-      nameEvidence(common),
+      evidenceOf(common),
     );
     expect(t).toMatchObject({
       rule: "name-order",
@@ -48,10 +51,10 @@ describe("#4490 value rule name-order", () => {
     });
   });
 
-  it("#4490: a given-name token that stands as a given name in at most two records is rare; 19 times is contrary evidence and the record stays as written", () => {
+  it("#4490: a given-name token that stands as a given name in at most two people is rare; 19 times is contrary evidence and the record stays as written", () => {
     const swapped = name("Алёна", "Пробникова");
     const seen = (n: number) =>
-      nameEvidence([
+      evidenceOf([
         ...times(25, (i) => name(`Тестов${i}`, "Алёна")),
         ...times(n, () => swapped),
       ]);
@@ -61,7 +64,7 @@ describe("#4490 value rule name-order", () => {
     );
     expect(nameOrder(swapped, seen(3)).result).toBe(swapped);
     const correct = name("Давид", "Снежана");
-    const review = nameEvidence([
+    const review = evidenceOf([
       ...times(25, (i) => name(`Тестов${i}`, "Давид")),
       ...times(18, (i) => name(`Пробова${i}`, "Снежана")),
       correct,
@@ -69,21 +72,21 @@ describe("#4490 value rule name-order", () => {
     expect(nameOrder(correct, review).result).toBe(correct);
   });
 
-  it("#4490: weak evidence leaves the name as written — too few records, a token as often a surname, two common given names, an empty part", () => {
+  it("#4490: weak evidence leaves the name as written — too few people, a token as often a surname, two common given names, an empty part", () => {
     const swapped = name("Алёна", "Пробникова");
-    expect(nameOrder(swapped, nameEvidence(common.slice(1))).result).toBe(
+    expect(nameOrder(swapped, evidenceOf(common.slice(1))).result).toBe(
       swapped,
     );
     const alsoSurname = [...common, ...times(5, () => name("Алёна", "Тест"))];
-    expect(nameOrder(swapped, nameEvidence(alsoSurname)).result).toBe(swapped);
+    expect(nameOrder(swapped, evidenceOf(alsoSurname)).result).toBe(swapped);
     const two = [
       ...common,
-      ...times(COMMON_GIVEN_MIN_RECORDS, (i) => name(`Пробов${i}`, "Лука")),
+      ...times(COMMON_GIVEN_MIN_PEOPLE, (i) => name(`Пробов${i}`, "Лука")),
     ];
     const tie = name("Алёна", "Лука");
-    expect(nameOrder(tie, nameEvidence(two)).result).toBe(tie);
+    expect(nameOrder(tie, evidenceOf(two)).result).toBe(tie);
     const single = name("Алёна", "");
-    expect(nameOrder(single, nameEvidence(common)).result).toBe(single);
+    expect(nameOrder(single, evidenceOf(common)).result).toBe(single);
   });
 });
 
@@ -549,11 +552,84 @@ describe("#4490 source records", () => {
     }
   });
 
+  it("#4490: name-order counts people, not records — one person swapped in three bases is turned round in all three, one swapped in one base and right in another ends right in both, in any input order", () => {
+    const crowd = times(COMMON_GIVEN_MIN_PEOPLE, (i) => ({
+      "unique id": `c${i}`,
+      lastName: `Тестов${i}`,
+      firstName: "Анна",
+    }));
+    const raw = rawPeople({
+      bubbleUsers: [
+        ...crowd,
+        { "unique id": "s", lastName: "Анна", firstName: "Пробникова" },
+        { "unique id": "r", lastName: "Анна", firstName: "Тестова" },
+      ],
+      webUsers: [
+        {
+          id: "s",
+          bubble_id: "s",
+          email: "s@x.example",
+          lastName: "Анна",
+          firstName: "Пробникова",
+        },
+        { id: "r", bubble_id: "r", lastName: "Тестова", firstName: "Анна" },
+      ],
+      // Tied by the e-mail of the WebUser row only.
+      allUsers: [
+        { id: "s", email: "S@x.example", surname: "Анна", name: "Пробникова" },
+      ],
+    });
+    const { records, tally } = buildSourceRecords(raw, links());
+    for (const id of [
+      "bubble:users:s",
+      "directual:webuser:s",
+      "intake-2024:all_users:s",
+    ])
+      expect(byId(records, id)!.name).toEqual(name("Пробникова", "Анна"));
+    for (const id of ["bubble:users:r", "directual:webuser:r"])
+      expect(byId(records, id)!.name).toEqual(name("Тестова", "Анна"));
+    expect(tally.corrections.get("name-order")).toBe(4);
+    const reversed = buildSourceRecords(
+      {
+        ...raw,
+        bubbleUsers: [...raw.bubbleUsers].reverse(),
+        webUsers: [...raw.webUsers].reverse(),
+      },
+      links(),
+    );
+    expect(reversed.records).toEqual(records);
+  });
+
+  it("#4490: one person in many records does not make a given name common, and untied records of three people make a token a given name", () => {
+    const tied = times(COMMON_GIVEN_MIN_PEOPLE, (i) => ({
+      id: `t${i}`,
+      email: "one@x.example",
+      surname: "Тестова",
+      name: "Анна",
+    }));
+    const swapped = { id: "s", surname: "Анна", name: "Пробникова" };
+    const one = buildSourceRecords(
+      rawPeople({ allUsers: [...tied, swapped] }),
+      links(),
+    );
+    expect(one.tally.corrections.get("name-order")).toBeUndefined();
+    const three = buildSourceRecords(
+      rawPeople({
+        allUsers: [
+          ...tied.map((r, i) => ({ ...r, email: `p${i}@x.example` })),
+          ...["s1", "s2", "s3"].map((id) => ({ ...swapped, id })),
+        ],
+      }),
+      links(),
+    );
+    expect(three.tally.corrections.get("name-order")).toBeUndefined();
+  });
+
   it("#4490: name-order runs over the whole input and is counted", () => {
     const { records, tally } = buildSourceRecords(
       rawPeople({
         bubbleUsers: [
-          ...times(COMMON_GIVEN_MIN_RECORDS, (i) => ({
+          ...times(COMMON_GIVEN_MIN_PEOPLE, (i) => ({
             "unique id": `c${i}`,
             lastName: `Тестов${i}`,
             firstName: "Анна",

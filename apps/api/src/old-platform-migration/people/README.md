@@ -57,11 +57,14 @@ Every field takes its winner by `survive` (§2.20). The name is chosen as one un
 
 ```sh
 # a box, one-off api container against its database:
-sudo docker compose run --rm --no-deps api \
+sudo docker compose run --rm --no-deps \
+  -e NODE_OPTIONS=--max-old-space-size=1200 api \
   node dist/old-platform-migration/people/people.main.js --dry-run
 # a workstation against the dev stand (synthetic raw only):
 pnpm --filter @ds/api old-platform:people -- [--raw-prefix <prefix>] --dry-run
 ```
+
+The heap cap is required for a full-size run. Measured on a synthetic input of that size (122,241 records + 90,000 accounts, the pure steps without the database reads): about 36 s, peak memory about 1.2 GB; a 1.0 GB heap is too small, and without a cap the process grew to about 2.0 GB.
 
 Run `old-platform:cleanse` first: without its `value_crosswalk` rows every settlement is text only and every specialty unmatched. Exit 0 with one JSON line on stdout; 1 with a reason on stderr (a refusal names tables, columns and counts; any other failure prints the error class only).
 

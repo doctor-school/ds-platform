@@ -135,6 +135,51 @@ describe("#4490 change set of an account", () => {
     ]);
   });
 
+  // A patronymic-like word in the given-name field, as three people of the old base typed it.
+  const ODD_NAMES = [
+    name("Анна", "Абрамович", "Ивановна"),
+    name("Иванов", "Петрович", "Иван"),
+    name("Мамедов", "Али Вагиф оглы", "Вагиф"),
+  ];
+  const partsOf = (c: ReturnType<typeof of>) => [
+    c.profile.surname,
+    c.profile.firstName,
+    c.profile.patronymic,
+    c.nameConflict,
+  ];
+
+  it.each(ODD_NAMES)(
+    "#4490: «$surname / $given / $patronymic» does not conflict with the display name made of it",
+    (n) => {
+      const who = person(record(B, "b3", { name: n }));
+      const all = [n.surname, n.given, n.patronymic, false];
+      for (const displayName of [
+        `${n.surname} ${n.given}`,
+        `${n.given} ${n.surname}`,
+      ])
+        expect(partsOf(of({ displayName }, who))).toEqual(all);
+    },
+  );
+
+  it("#4490: a patronymic-like surname of a live account is matched as the surname first; a patronymic among the other words still tells another person", () => {
+    const who = person(
+      record(B, "b4", { name: name("Абрамович", "Анна", "Ивановна") }),
+    );
+    const all = ["Абрамович", "Анна", "Ивановна", false];
+    const conflict = [undefined, undefined, undefined, true];
+    expect(partsOf(of({ displayName: "Анна Абрамович" }, who))).toEqual(all);
+    expect(
+      partsOf(of({ displayName: "Абрамович Анна Ивановна" }, who)),
+    ).toEqual(all);
+    for (const displayName of [
+      "Абрамович Анна Петровна",
+      "Анна Петровна Абрамович",
+      "Анна Иванова",
+      "Вера Абрамович",
+    ])
+      expect(partsOf(of({ displayName }, who))).toEqual(conflict);
+  });
+
   it("#4490: the settlement is one unit — the link is added later only beside the same text", () => {
     expect(of({ settlementSourceText: "Тестоград" }).profile).toMatchObject({
       settlementId: "set-1",
@@ -177,10 +222,10 @@ describe("#4490 change set of an account", () => {
     ]);
   });
 
-  it("#4490: old_platform_people keeps its row, only an empty date is filled; a retired account gets nothing", () => {
+  it("#4490: old_platform_people keeps its row, only an empty date is filled; a closed account (deactivated or retired) gets nothing", () => {
     expect(of({ moved: { registeredAt: null } }).moved).toBe("date");
     expect(of({ moved: { registeredAt: on("2020-01-01") } }).moved).toBeNull();
-    expect(isEmpty(of({ retired: true }))).toBe(true);
+    expect(isEmpty(of({ closed: true }))).toBe(true);
   });
 
   it("#4490: a traced record is updated only by a later source date and never re-pointed", () => {

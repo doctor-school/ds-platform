@@ -30,6 +30,7 @@ const report = (run: Partial<PeopleReport["run"]> = {}) =>
   ({
     run: {
       persons: { failed: 0, remaining: 0 },
+      closedUnfinished: 0,
       failures: {},
       stopped: null,
       ...run,
@@ -92,6 +93,13 @@ describe("#4490 old-platform:people CLI", () => {
       expect(t.out).toEqual([`${JSON.stringify(report(run))}\n`]);
       expect(t.err.join("")).toContain("run it again");
     }
+  });
+
+  it("#4490: an unfinished account that is closed makes the exit non-zero with no failure", async () => {
+    const t = io(async () => report({ closedUnfinished: 2 }));
+    expect(await runPeopleCli([], t.io)).toBe(1);
+    expect(t.err.join("")).toContain("2 unfinished accounts are deactivated");
+    expect(t.err.join("")).not.toContain("failed");
   });
 
   it("#4490: a refusal prints its reason; any other failure prints the error class only", async () => {

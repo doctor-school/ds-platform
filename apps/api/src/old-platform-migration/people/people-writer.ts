@@ -6,8 +6,8 @@ import {
   withRequestAuditContext,
   type AuditedTransaction,
 } from "../../audit/audit-context.tx.js";
-import type { AuthService } from "../../auth/auth.service.js";
 import { IdpUnavailableError } from "../../auth/idp/idp.types.js";
+import type { PasswordlessAccounts } from "../../auth/passwordless-accounts.js";
 import {
   changesOf,
   isEmpty,
@@ -17,8 +17,15 @@ import {
 import type { PersonPlan } from "./people-plan.js";
 import { accountStates, isUnclaimed, writeChanges } from "./people-state.js";
 
-/** How many failures of the IdP or the database in a row stop the run. */
+/** How many failures in a row of an unreachable IdP or database stop the run. */
 export const UNAVAILABLE_FAILURES_TO_STOP = 5;
+/**
+ * How many failures of any other one class in a row stop it: a role grant
+ * refused to everyone, a missing setting. Higher than the one above: persons
+ * the IdP refuses for their own data fail again in every run, at its front once
+ * the others are done, and a few of them must not stop it.
+ */
+export const REPEATED_FAILURES_TO_STOP = 25;
 
 /** One person whose account needs a write. */
 export interface PersonTask {
@@ -35,7 +42,8 @@ export interface PersonTask {
 
 export interface PersonResult {
   readonly userId: string;
-  readonly outcome: "created" | "updated" | "unchanged";
+  /** `closed` — the account was deactivated or retired after the plan; nothing is written. */
+  readonly outcome: "created" | "updated" | "unchanged" | "closed";
   readonly changes: ChangeSet;
   /** The create call met the IdP user an interrupted run left without a `users` row or with a bare one. */
   readonly foundAtIdp: boolean;
@@ -50,8 +58,8 @@ export class AccountClaimed extends Error {}
 export class PeopleWriter {
   constructor(
     private readonly db: DrizzleHandle["db"],
-    private readonly auth: Pick<
-      AuthService,
+    private readonly accounts: Pick<
+      PasswordlessAccounts,
       "createPasswordlessAccount" | "completePasswordlessAccount"
     >,
     private readonly traces: ReadonlyMap<string, Trace>,
@@ -68,7 +76,7 @@ export class PeopleWriter {
 
   private async create(person: PersonPlan): Promise<PersonResult> {
     let changes!: ChangeSet;
-    const account = await this.auth.createPasswordlessAccount(
+    const account = await this.accounts.createPasswordlessAccount(
       {
         email: person.email!,
         ...(person.name?.surname ? { surname: person.name.surname } : {}),
@@ -76,16 +84,18 @@ export class PeopleWriter {
         consent: [],
       },
       async (tx, userId, alreadyExisted) => {
+        const state = await locked(tx, userId);
         // A found user nobody claimed is what an earlier run left at the IdP.
         // Any other came after the plan: the matcher never judged it, and its
         // e-mail may be unverified.
         if (alreadyExisted && !(await isUnclaimed(tx, userId)))
           throw new AccountClaimed();
-        changes = await this.change(tx, person, userId, true);
+        changes = changesOf(person, state, this.traces, !alreadyExisted);
+        await writeChanges(tx, userId, person, changes, true);
       },
     );
     const found = account.alreadyExisted;
-    if (found) await this.auth.completePasswordlessAccount(account.sub, []);
+    if (found) await this.accounts.completePasswordlessAccount(account.sub, []);
     return {
       userId: account.userId,
       outcome: found ? "updated" : "created",
@@ -100,13 +110,34 @@ export class PeopleWriter {
     userId: string,
     unfinished: PersonTask["unfinished"],
   ): Promise<PersonResult> {
-    const changes = await withRequestAuditContext(this.db, async (tx) => {
-      if (unfinished === "unclaimed" && !(await isUnclaimed(tx, userId)))
-        throw new AccountClaimed();
-      return this.change(tx, person, userId, unfinished === "unclaimed");
-    });
+    const { changes, closed } = await withRequestAuditContext(
+      this.db,
+      async (tx) => {
+        const state = await locked(tx, userId);
+        const changes = changesOf(person, state, this.traces);
+        if (state.closed) return { changes, closed: true };
+        if (unfinished === "unclaimed" && !(await isUnclaimed(tx, userId)))
+          throw new AccountClaimed();
+        await writeChanges(
+          tx,
+          userId,
+          person,
+          changes,
+          unfinished === "unclaimed",
+        );
+        return { changes, closed: false };
+      },
+    );
+    if (closed)
+      return {
+        userId,
+        outcome: "closed",
+        changes,
+        foundAtIdp: false,
+        finished: false,
+      };
     if (unfinished !== null)
-      await this.auth.completePasswordlessAccount(this.subOf(userId), []);
+      await this.accounts.completePasswordlessAccount(this.subOf(userId), []);
     return {
       userId,
       outcome:
@@ -116,22 +147,14 @@ export class PeopleWriter {
       finished: unfinished !== null,
     };
   }
-
-  /** The set is computed again over the locked row: the bulk read may be minutes old. */
-  private async change(
-    tx: AuditedTransaction,
-    person: PersonPlan,
-    userId: string,
-    made: boolean,
-  ): Promise<ChangeSet> {
-    const state = (await accountStates(tx, [userId], { lock: true })).get(
-      userId,
-    )!;
-    const changes = changesOf(person, state, this.traces);
-    await writeChanges(tx, userId, person, changes, made);
-    return changes;
-  }
 }
+
+/**
+ * The account as it stands, its `users` row locked until the transaction ends:
+ * the bulk read may be minutes old, so the set is computed again over this.
+ */
+const locked = async (tx: AuditedTransaction, userId: string) =>
+  (await accountStates(tx, [userId], { lock: true })).get(userId)!;
 
 // ── failures ──────────────────────────────────────────────────────────────────
 

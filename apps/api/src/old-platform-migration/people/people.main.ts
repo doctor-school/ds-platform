@@ -5,8 +5,8 @@ import { OldPlatformPeople } from "./people.service.js";
 
 /**
  * #4490 — the operator entry of the old-platform people import (`./README.md`).
- * Boots an HTTP-less Nest application context and drives `OldPlatformPeople`
- * once over the raw layer. The entry lives under `src/` so it compiles into
+ * Boots an HTTP-less Nest application context of `OldPlatformPeopleModule`
+ * alone and drives `OldPlatformPeople` once over the raw layer. The entry lives under `src/` so it compiles into
  * the api image's `dist/`; it exports nothing and no module imports it.
  *
  *   # on a box, a one-off api container against its database:
@@ -18,14 +18,12 @@ import { OldPlatformPeople } from "./people.service.js";
  * Stdout is one JSON line, `PeopleReport` — counts and rule ids only.
  */
 async function open() {
-  // The periodic reconcile sweep belongs to the API process. Here it would
-  // enumerate the IdP beside the import, and its error line can echo a value.
-  process.env["RECONCILE_SWEEP_INTERVAL_MS"] = "0";
   const { NestFactory } = await import("@nestjs/core");
-  const { AppModule } = await import("../../app.module.js");
-  const app = await NestFactory.createApplicationContext(AppModule, {
-    logger: ["warn", "error"],
-  });
+  const { OldPlatformPeopleModule } = await import("./people.module.js");
+  const app = await NestFactory.createApplicationContext(
+    OldPlatformPeopleModule,
+    { logger: ["warn", "error"] },
+  );
   return { people: app.get(OldPlatformPeople), close: () => app.close() };
 }
 

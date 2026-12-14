@@ -14,28 +14,29 @@ durable `audit_ledger` writer).
 
 ## What's here
 
-| Concern                                             | File                          | EARS                                 |
-| --------------------------------------------------- | ----------------------------- | ------------------------------------ |
-| Registration + verify routes                        | `auth.controller.ts`          | 1, 2, 3, 4, 19                       |
-| Login + session-read routes                         | `auth.controller.ts`          | 5, 8                                 |
-| Passwordless OTP-login routes                       | `auth.controller.ts`          | 6, 7, 8, 14, 44                      |
-| Refresh + logout routes                             | `auth.controller.ts`          | 9, 10                                |
-| Password-reset routes                               | `auth.controller.ts`          | 11, 12, 53                           |
-| Cascade + login + OTP + reset orchestration         | `auth.service.ts`             | 1–7, 11, 12, 14, 16, 20, 35, 53      |
-| SMS toll-fraud budget                               | `sms-budget/`                 | 14                                   |
-| Unconfirmed-phone SMS request counter               | `sms-unconfirmed-counter.ts`  | 56                                   |
-| Phone confirmation from `/account` (`/v1/me/phone`) | `phone/`                      | 47–52, 57, 58                        |
-| Rate limiter (per-user/IP/ASN)                      | `rate-limit/`                 | 13                                   |
-| Timing equalization                                 | `timing/`                     | 16                                   |
-| Login captcha-after-N policy                        | `login-challenge/`            | 17                                   |
-| Congress sign-in hand-off store (Redis, hashed)     | `login-handoff/`              | 44 (minted by 044 EARS-39)           |
-| Durable audit_ledger writer                         | `session/auth-audit.*`        | 9, 10, 12, 15, 18                    |
-| `doctor_guest` mirror row                           | `user-mirror.service.ts`      | 3, 4, 19, 26                         |
-| Reconciliation sweep                                | `reconcile.service.ts`        | 19                                   |
-| Read-path mirror self-heal                          | `mirror-self-heal.service.ts` | 26                                   |
-| IdP port + adapters                                 | `idp/`                        | (design §2)                          |
-| BFF session establish/refresh/logout/revoke-all     | `session/`                    | 5, 8, 9, 10, 12                      |
-| Admin session tier (011)                            | `admin-session/`              | 011: 1, 2, 3, 5, 6, 7, 9, 10, 11, 13 |
+| Concern                                               | File                          | EARS                                 |
+| ----------------------------------------------------- | ----------------------------- | ------------------------------------ |
+| Registration + verify routes                          | `auth.controller.ts`          | 1, 2, 3, 4, 19                       |
+| Login + session-read routes                           | `auth.controller.ts`          | 5, 8                                 |
+| Passwordless OTP-login routes                         | `auth.controller.ts`          | 6, 7, 8, 14, 44                      |
+| Refresh + logout routes                               | `auth.controller.ts`          | 9, 10                                |
+| Password-reset routes                                 | `auth.controller.ts`          | 11, 12, 53                           |
+| Cascade + login + OTP + reset orchestration           | `auth.service.ts`             | 1–7, 11, 12, 14, 16, 20, 35, 53      |
+| Passwordless account create (Congress, people import) | `passwordless-accounts.ts`    | 044: 4, 6                            |
+| SMS toll-fraud budget                                 | `sms-budget/`                 | 14                                   |
+| Unconfirmed-phone SMS request counter                 | `sms-unconfirmed-counter.ts`  | 56                                   |
+| Phone confirmation from `/account` (`/v1/me/phone`)   | `phone/`                      | 47–52, 57, 58                        |
+| Rate limiter (per-user/IP/ASN)                        | `rate-limit/`                 | 13                                   |
+| Timing equalization                                   | `timing/`                     | 16                                   |
+| Login captcha-after-N policy                          | `login-challenge/`            | 17                                   |
+| Congress sign-in hand-off store (Redis, hashed)       | `login-handoff/`              | 44 (minted by 044 EARS-39)           |
+| Durable audit_ledger writer                           | `session/auth-audit.*`        | 9, 10, 12, 15, 18                    |
+| `doctor_guest` mirror row                             | `user-mirror.service.ts`      | 3, 4, 19, 26                         |
+| Reconciliation sweep                                  | `reconcile.service.ts`        | 19                                   |
+| Read-path mirror self-heal                            | `mirror-self-heal.service.ts` | 26                                   |
+| IdP port + adapters                                   | `idp/`                        | (design §2)                          |
+| BFF session establish/refresh/logout/revoke-all       | `session/`                    | 5, 8, 9, 10, 12                      |
+| Admin session tier (011)                              | `admin-session/`              | 011: 1, 2, 3, 5, 6, 7, 9, 10, 11, 13 |
 
 ## Phone confirmation (`phone/`, EARS-47…52, 57, 58 — #2449)
 
@@ -314,7 +315,7 @@ ADR-0001 §8, AGPL §13). `apps/api` signs no token and hashes no password. Each
 OTP-login `loginWith…` returns a **checked `IdpSession`** — the same shape
 `passwordLogin` yields — so every login variant trades it for tokens via the one
 `SessionService.establish` step (design §6 convergence). The binding is chosen
-once in `idp/idp.module.ts`:
+once in `idp/idp.factory.ts`:
 
 - **`ZitadelIdpClient`** (`idp/zitadel.idp.ts`) — real User v2 API adapter, bound
   when `IDP_ISSUER` + `IDP_SERVICE_TOKEN` are set. The live-proven Zitadel wire

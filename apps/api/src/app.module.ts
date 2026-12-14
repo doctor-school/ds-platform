@@ -29,7 +29,6 @@ import { StaffAccessModule } from "./staff-access/staff-access.module.js";
 import { LearningModule } from "./learning/learning.module.js";
 import { ApplicationsModule } from "./applications/applications.module.js";
 import { OldPlatformCleansingModule } from "./old-platform-migration/cleansing/cleansing.module.js";
-import { OldPlatformPeopleModule } from "./old-platform-migration/people/people.module.js";
 import { PointsModule } from "./points/points.module.js";
 import { AddressesModule } from "./addresses/addresses.module.js";
 @Module({
@@ -109,7 +108,6 @@ import { AddressesModule } from "./addresses/addresses.module.js";
     LearningModule,
     ApplicationsModule,
     OldPlatformCleansingModule,
-    OldPlatformPeopleModule,
     // ADR-0016 §2.15 — the region/settlement reference book's type-ahead read.
     AddressesModule,
     HealthModule,

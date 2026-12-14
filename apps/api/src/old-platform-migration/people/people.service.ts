@@ -3,7 +3,7 @@ import type { DrizzleHandle } from "@ds/db";
 import { sql } from "drizzle-orm";
 import type pg from "pg";
 
-import { AuthService } from "../../auth/auth.service.js";
+import { PasswordlessAccounts } from "../../auth/passwordless-accounts.js";
 import { DRIZZLE_DB, DRIZZLE_POOL } from "../../database/database.tokens.js";
 import { queuePersonPairs } from "../cleansing/merge-candidates.js";
 import type { PeopleRule } from "../cleansing/people-level.js";
@@ -42,7 +42,9 @@ import {
 import {
   failureClass,
   isUnavailable,
+  AccountClaimed,
   PeopleWriter,
+  REPEATED_FAILURES_TO_STOP,
   UNAVAILABLE_FAILURES_TO_STOP,
   type PersonTask,
 } from "./people-writer.js";
@@ -94,6 +96,10 @@ interface Work {
   }[];
   /** Persons whose account already holds everything. */
   readonly unchanged: number;
+  /** Persons whose account is deactivated or retired. */
+  readonly closed: number;
+  /** Of those accounts, the ones an interrupted run left unfinished. */
+  readonly closedUnfinished: number;
   readonly unchangedConflicts: number;
   readonly unchangedElsewhere: readonly (readonly [string, string])[];
 }
@@ -112,9 +118,9 @@ export class OldPlatformPeople {
   constructor(
     @Inject(DRIZZLE_POOL) private readonly pool: pg.Pool,
     @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
-    @Inject(AuthService)
-    private readonly auth: Pick<
-      AuthService,
+    @Inject(PasswordlessAccounts)
+    private readonly passwordless: Pick<
+      PasswordlessAccounts,
       "createPasswordlessAccount" | "completePasswordlessAccount"
     >,
   ) {}
@@ -167,7 +173,8 @@ export class OldPlatformPeople {
     const work = await this.work(plan, ds);
     const run = await this.write(options, plan, ds, work, interrupted);
     const p = run.persons;
-    const placed = p.created + p.updated + p.unchanged + p.failed + p.remaining;
+    const placed =
+      p.created + p.updated + p.unchanged + p.closed + p.failed + p.remaining;
     if (placed !== report.persons.create + report.persons.existing)
       run.failures["report-mismatch"] = 1;
     return { ...report, run };
@@ -205,6 +212,8 @@ export class OldPlatformPeople {
     const items: { task: PersonTask; changes: ChangeSet }[] = [];
     const unchangedElsewhere: [string, string][] = [];
     let unchanged = 0;
+    let closed = 0;
+    let closedUnfinished = 0;
     let unchangedConflicts = 0;
     for (const person of plan.persons) {
       if (person.target.kind === "skip") continue;
@@ -222,6 +231,11 @@ export class OldPlatformPeople {
       }
       const { userId } = person.target;
       const state = states.get(userId)!;
+      if (state.closed) {
+        closed++;
+        if (made.delete(userId)) closedUnfinished++;
+        continue;
+      }
       const changes = changesOf(person, state, ds.traces);
       states.set(userId, applied(state, person, changes));
       // The first person of the account finishes it.
@@ -239,7 +253,14 @@ export class OldPlatformPeople {
       for (const other of changes.tracedElsewhere)
         unchangedElsewhere.push([userId, other]);
     }
-    return { items, unchanged, unchangedConflicts, unchangedElsewhere };
+    return {
+      items,
+      unchanged,
+      closed,
+      closedUnfinished,
+      unchangedConflicts,
+      unchangedElsewhere,
+    };
   }
 
   private async write(
@@ -254,6 +275,7 @@ export class OldPlatformPeople {
       created: 0,
       updated: 0,
       unchanged: work.unchanged,
+      closed: work.closed,
       failed: 0,
       remaining: work.items.length - items.length,
     };
@@ -266,6 +288,7 @@ export class OldPlatformPeople {
     let nameConflicts = work.unchangedConflicts;
     let foundAtIdp = 0;
     let finished = 0;
+    let closedUnfinished = work.closedUnfinished;
     let stopped: string | null = null;
 
     const done = (person: PersonPlan, userId: string, changes: ChangeSet) => {
@@ -288,16 +311,23 @@ export class OldPlatformPeople {
         );
       }
     else {
-      const writer = new PeopleWriter(this.db, this.auth, ds.traces, (id) =>
-        ds.subs.get(id)!,
+      const writer = new PeopleWriter(
+        this.db,
+        this.passwordless,
+        ds.traces,
+        (id) => ds.subs.get(id)!,
       );
-      let unavailable = 0;
+      // The failures in a row of one class. A claimed account says nothing
+      // about the next person: it neither counts nor ends a row.
+      let row = { name: "", length: 0 };
       let seen = 0;
       const one = async (task: PersonTask) => {
         try {
           const r = await writer.write(task);
-          unavailable = 0;
+          row = { name: "", length: 0 };
           persons[r.outcome]++;
+          if (r.outcome === "closed" && task.unfinished !== null)
+            closedUnfinished++;
           if (r.foundAtIdp) foundAtIdp++;
           if (r.finished) finished++;
           done(task.person, r.userId, r.changes);
@@ -305,9 +335,19 @@ export class OldPlatformPeople {
           persons.failed++;
           const name = failureClass(err);
           failures.set(name, (failures.get(name) ?? 0) + 1);
-          unavailable = isUnavailable(err) ? unavailable + 1 : 0;
-          if (unavailable >= UNAVAILABLE_FAILURES_TO_STOP)
-            stopped ??= "unavailable";
+          if (!(err instanceof AccountClaimed)) {
+            const down = isUnavailable(err);
+            const reason = down ? "unavailable" : `repeated:${name}`;
+            row = {
+              name: reason,
+              length: row.name === reason ? row.length + 1 : 1,
+            };
+            if (
+              row.length >=
+              (down ? UNAVAILABLE_FAILURES_TO_STOP : REPEATED_FAILURES_TO_STOP)
+            )
+              stopped ??= reason;
+          }
         }
         seen++;
         if (seen % PROGRESS_EVERY === 0 || seen === items.length)
@@ -376,6 +416,7 @@ export class OldPlatformPeople {
       persons,
       foundAtIdp,
       finished,
+      closedUnfinished,
       writes,
       nameConflicts,
       recordsTracedElsewhere: elsewhere.length,
@@ -483,11 +524,14 @@ export class OldPlatformPeople {
               phone_verified AS "phoneVerified",
               display_name AS "displayName",
               birth_date::text AS "birthDate",
-              (record_status = 'active' AND deactivated_at IS NULL) AS active,
-              ${UNCLAIMED_SQL} AS unclaimed
-         FROM users u
+              (record_status = 'active' AND deactivated_at IS NULL) AS active
+         FROM users
         ORDER BY id`,
     );
+    const unclaimed = await client.query<{ id: string }>(
+      `SELECT u.id FROM users u WHERE ${UNCLAIMED_SQL}`,
+    );
+    const isUnclaimed = new Set(unclaimed.rows.map((r) => r.id));
     // The crosswalk keeps the row a record became; an active merge leads from
     // it to the account that stands now (`PeopleMerge.resolvePerson`).
     const merges = await client.query<{ merged: string; survivor: string }>(
@@ -540,7 +584,10 @@ export class OldPlatformPeople {
       ]),
     );
     return {
-      accounts: accounts.rows,
+      accounts: accounts.rows.map((a) => ({
+        ...a,
+        unclaimed: isUnclaimed.has(a.id),
+      })),
       subs: new Map(accounts.rows.map((a) => [a.id, a.sub])),
       traces,
       crosswalk: new Map([...traces].map(([id, t]) => [id, t.userId])),

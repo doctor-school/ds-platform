@@ -1,4 +1,8 @@
-import { comparisonKey, emailKey, fullName } from "../cleansing/value-rules.js";
+import {
+  comparisonKey,
+  emailKey,
+  patronymicIn,
+} from "../cleansing/value-rules.js";
 import type { PersonPlan } from "./people-plan.js";
 import type { PersonGender, SocialLinks } from "./source-fields.js";
 import type { SourceRecord } from "./source-records.js";
@@ -23,8 +27,8 @@ export interface AccountState {
   readonly settlementId: string | null;
   readonly settlementSourceText: string | null;
   readonly socialLinks: SocialLinks | null;
-  /** `record_status = 'retired'`: nothing is written to it. */
-  readonly retired: boolean;
+  /** Deactivated at the IdP or retired: nothing is written to it. */
+  readonly closed: boolean;
   readonly contacts: readonly ContactRow[];
   /** Every `doctor_specialties` row, retired ones included. */
   readonly specialties: readonly SpecialtyRow[];
@@ -60,7 +64,7 @@ export const newAccount = (id: string, email: string): AccountState => ({
   settlementId: null,
   settlementSourceText: null,
   socialLinks: null,
-  retired: false,
+  closed: false,
   contacts: [],
   specialties: [],
   moved: null,
@@ -117,7 +121,8 @@ type Name = NonNullable<PersonPlan["name"]>;
 /**
  * Does the display name hold this surname and given name, in either order? A
  * plan that knows only one of the two agrees only with a display name of that
- * one; a patronymic in the display name that differs is another person's.
+ * one. Among the words left, a patronymic that differs is another person's; a
+ * surname or a given name can itself look like a patronymic, so only those.
  */
 function displayAgrees(display: string, name: Name): boolean {
   const left = words(display);
@@ -128,7 +133,7 @@ function displayAgrees(display: string, name: Name): boolean {
   }
   if ((name.surname === "" || name.given === "") && left.length > 0)
     return false;
-  const patronymic = fullName(display).result?.patronymic ?? "";
+  const patronymic = patronymicIn(left.join(" "));
   return (
     patronymic === "" ||
     name.patronymic === "" ||
@@ -181,9 +186,11 @@ export function changesOf(
   p: PersonPlan,
   a: AccountState,
   traces: ReadonlyMap<string, Trace>,
+  /** The account was made by this very call: its display name is the plan's own. */
+  fresh = false,
 ): ChangeSet {
-  if (a.retired) return NOTHING;
-  const name = nameChange(p.name, a);
+  if (a.closed) return NOTHING;
+  const name = nameChange(p.name, fresh ? { ...a, displayName: null } : a);
   const profile: ProfileChange = { ...name.change, ...settlementChange(p, a) };
   if (a.birthDate === null && p.birthDate !== null)
     profile.birthDate = p.birthDate;

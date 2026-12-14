@@ -9,6 +9,7 @@ import { MailerModule } from "../mailer/mailer.module.js";
 import { SessionModule } from "./session/session.module.js";
 import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
+import { PasswordlessAccounts } from "./passwordless-accounts.js";
 import { ReconcileService } from "./reconcile.service.js";
 import { PhoneController } from "./phone/phone.controller.js";
 import { PhoneConfirmationService } from "./phone/phone-confirmation.service.js";
@@ -54,6 +55,8 @@ import {
   controllers: [AuthController, PhoneController],
   providers: [
     AuthService,
+    // 044 EARS-4: the congress sign-up creates its accounts through it.
+    PasswordlessAccounts,
     // UserMirrorService moved to SessionModule (EARS-26, #709): the session
     // auth hook is now its earliest consumer (read-path self-heal), and this
     // module resolves the exported single instance via its SessionModule import.
@@ -120,6 +123,6 @@ import {
   // the consent commit here rather than re-implementing any of them. Exporting
   // the service is what makes that reuse possible; without it the only way to
   // stand a storefront door up would be a second registration path.
-  exports: [AuthService, LOGIN_HANDOFF_STORE],
+  exports: [AuthService, PasswordlessAccounts, LOGIN_HANDOFF_STORE],
 })
 export class AuthModule {}

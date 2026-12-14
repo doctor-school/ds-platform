@@ -95,6 +95,8 @@ export interface PeopleRunReport {
     readonly created: number;
     readonly updated: number;
     readonly unchanged: number;
+    /** The account is deactivated or retired: nothing is written to it. */
+    readonly closed: number;
     readonly failed: number;
     /** Persons that need a write and were not reached: `--limit`, or the run stopped. */
     readonly remaining: number;
@@ -103,6 +105,8 @@ export interface PeopleRunReport {
   readonly foundAtIdp: number;
   /** Of `updated`: accounts an interrupted run left without their grant and `Registered` row. */
   readonly finished: number;
+  /** Of `closed`: accounts an interrupted run left unfinished; a run after the reactivation completes them. */
+  readonly closedUnfinished: number;
   readonly writes: Readonly<WriteCounts>;
   /** Persons whose account holds another name; no name part is written. */
   readonly nameConflicts: number;

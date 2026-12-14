@@ -59,7 +59,7 @@ Every field takes its winner by `survive` (§2.20). The name is chosen as one un
 
 ## What is written
 
-A person with the target `create` gets an account through `AuthService.createPasswordlessAccount` with no consent: an IdP user with no credential (no mail is sent), an unverified `doctor_guest`, its role grant and one `Registered` row. Everything else goes in the same account transaction. When the IdP already has the address, the account is finished only if it is «unclaimed» ([Interruption](#interruption)); any other one appeared after the plan, nothing is written to it, the person counts as failed (`AccountClaimed`), and the next run plans it anew. An `existing` account is written by its id; the IdP is called only to finish an interrupted create.
+A person with the target `create` gets an account through `PasswordlessAccounts.createPasswordlessAccount` with no consent: an IdP user with no credential (no mail is sent), an unverified `doctor_guest`, its role grant and one `Registered` row. Everything else goes in the same account transaction. When the IdP already has the address, the account is finished only if it is «unclaimed» ([Interruption](#interruption)); any other one appeared after the plan, nothing is written to it, the person counts as failed (`AccountClaimed`), and the next run plans it anew. An `existing` account is written by its id; the IdP is called only to finish an interrupted create.
 
 | Table                 | Rule                                                                                                                                                                                                                                                                                                                                       |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -70,7 +70,9 @@ A person with the target `create` gets an account through `AuthService.createPas
 | `migration_crosswalk` | One row per source record; a later source date updates both dates. A record traced to another account is never re-pointed: it is counted and the two accounts become a pair.                                                                                                                                                               |
 | `merge_candidates`    | After the accounts, only by a run that leaves no person: every held pair whose two sides are two active accounts, once. Nothing is merged.                                                                                                                                                                                                 |
 
-Never written: `users.phone`, `email`, the verification flags, `role`, the display name of an account the import did not make, consent rows. A retired account and a skipped person get nothing.
+Never written: `users.phone`, `email`, the verification flags, `role`, the display name of an account the import did not make, consent rows. A skipped person gets nothing.
+
+**A closed account** — `deactivated_at` set, or retired — gets nothing at all, whether the run meets it in the plan or finds it closed at the write. Its persons are `run.persons.closed`. If an interrupted run left it unfinished, it is also counted in `run.closedUnfinished` and the exit is 1: the run after its reactivation completes it.
 
 ## Interruption
 
@@ -79,16 +81,15 @@ A run stopped at any point is finished by the next one: the account ends with on
 - **Unfinished** (`UNFINISHED_SQL`) — the import made the account and its rows but did not reach the `Registered` row. The crosswalk rows of an account the import made carry `first_run_at = users.created_at`; those of an account it only filled carry the time of the run.
 
   ```sql
-  u.record_status = 'active' AND u.deactivated_at IS NULL
-  AND EXISTS (SELECT 1 FROM migration_crosswalk x
-               WHERE x.target_table = 'users' AND x.target_id = u.id
-                 AND x.first_run_at = u.created_at)
+  EXISTS (SELECT 1 FROM migration_crosswalk x
+           WHERE x.target_table = 'users' AND x.target_id = u.id
+             AND x.first_run_at = u.created_at)
   AND NOT EXISTS (SELECT 1 FROM audit_ledger l
                    WHERE l.subject_id = u.zitadel_sub
                      AND l.event_type = 'auth.register')
   ```
 
-- **Unclaimed** (`UNCLAIMED_SQL`) — the run stopped between the IdP create and its own transaction, and the IdP webhook or the reconcile sweep wrote the bare `users` row. The person whose main address it holds resolves to it. Where no `users` row was written, the create call reports the address as known, and the account is checked by the same condition.
+- **Unclaimed** (`UNCLAIMED_SQL`) — the run stopped between the IdP create and its own transaction, and the IdP webhook or the reconcile sweep wrote the bare `users` row. The person whose main address it holds resolves to it. Where no `users` row was written, the create call reports the address as known, and the account is checked by the same condition. Before a write the condition is asked again, after the `users` row is locked: a registration under way has then either committed its consent row or waits for the import.
 
   ```sql
   u.record_status = 'active' AND u.deactivated_at IS NULL
@@ -102,9 +103,12 @@ A run stopped at any point is finished by the next one: the account ends with on
                      AND l.event_type NOT LIKE 'auth.reconcile.%')
   ```
 
-**The limit.** A live account the import only filled is never «unfinished», whatever its ledger holds. «Unclaimed» rests on every registration leaving a consent row or an `auth.register` row and every sign-in a ledger row. An account put into the database by hand (seeded by SQL, unverified, with none of those rows) looks the same; if it holds the main address of a person, the import takes it for its own and gives it the `doctor_guest` grant and a `Registered` row.
+**The limit.** A live account the import only filled is never «unfinished», whatever its ledger holds. «Unclaimed» rests on every committed registration leaving a consent row or an `auth.register` row and every sign-in a ledger row. Two other accounts look the same; if one holds the main address of a person, the import takes it for its own, fills it and gives it the `doctor_guest` grant and a `Registered` row:
 
-One failing person is counted by its error class and the run goes on. `UNAVAILABLE_FAILURES_TO_STOP` failures in a row of an unreachable IdP or database stop it. A person with a `blocked` record refuses the run before any write.
+- an account put into the database by hand (seeded by SQL, unverified, with none of those rows);
+- the bare row of a registration that was killed, or is still running, between its IdP create and its transaction. Its IdP user holds a password somebody chose. This is safe: both sides hold the same address, the account stays unverified, and the first code entered from that mailbox replaces any password set before it (003 EARS-41), so only the owner of the mailbox reaches the data.
+
+One failing person is counted by its error class and the run goes on. `UNAVAILABLE_FAILURES_TO_STOP` (5) failures in a row of an unreachable IdP or database stop it, and so do `REPEATED_FAILURES_TO_STOP` (25) of any other one class, such as a role grant refused to everyone. `AccountClaimed` neither counts nor ends a row. The second number is higher because persons refused for their own data fail again in every run and, once the others are done, stand next to each other. A person with a `blocked` record refuses the run before any write.
 
 ## Run
 
@@ -126,9 +130,11 @@ pnpm --filter @ds/api old-platform:people -- [--raw-prefix <prefix>] --dry-run
 
 One run at a time: a second one is refused (a Postgres advisory lock). Progress goes to stderr, counts only.
 
+The process boots `OldPlatformPeopleModule` alone — the database, the IdP client without a mailer, the audit ledger. The scheduled jobs, the mail worker and the session hooks of the API are not in it.
+
 The heap cap is required for a full-size run. Measured on a synthetic input of that size (122,241 records + 90,000 accounts, the pure steps without the database reads): about 36 s, peak memory about 1.2 GB; a 1.0 GB heap is too small, and without a cap the process grew to about 2.0 GB.
 
-Run `old-platform:cleanse` first: without its `value_crosswalk` rows every settlement is text only and every specialty unmatched. Exit 0 with one JSON line on stdout. Exit 1 with the same line when a person failed or the run stopped — run it again. Exit 1 with a reason on stderr only when nothing was written (a refusal names tables, columns and counts; any other failure prints the error class only).
+Run `old-platform:cleanse` first: without its `value_crosswalk` rows every settlement is text only and every specialty unmatched. Exit 0 with one JSON line on stdout. Exit 1 with the same line when a person failed, the run stopped or an unfinished account is closed — run it again. Exit 1 with a reason on stderr only when nothing was written (a refusal names tables, columns and counts; any other failure prints the error class only).
 
 ## Report (`PeopleReport`)
 
@@ -149,12 +155,13 @@ Counts, rule ids and field names only.
 | `settlements`, `contacts`, `specialties`, `consentSources` | over the persons created or existing; `specialties.unmatched` counts distinct titles per person                                                                                |
 | `corrections.<rule>` / `unparsed.<field>`                  | over every source record: values a rule changed / filled cells that gave no value (`*-id`: an id cell that names no row; `main-email`: several addresses and none marked main) |
 | `blockedRows`, `supplierCardsUnresolved`                   | `WebUser` rows with `isBlocked`; supplier cards that lead to no Bubble user                                                                                                    |
-| `run.persons`                                              | `created` + `updated` + `unchanged` + `failed` + `remaining` = `persons.create` + `persons.existing`                                                                           |
+| `run.persons`                                              | `created` + `updated` + `unchanged` + `closed` + `failed` + `remaining` = `persons.create` + `persons.existing`; `closed`: the account is deactivated or retired               |
 | `run.finished` / `run.foundAtIdp`                          | accounts completed after an interrupted run; of them, those whose IdP user was met by the create call (a dry run counts these as `created`)                                    |
+| `run.closedUnfinished`                                     | accounts an interrupted run left unfinished that are closed now                                                                                                                |
 | `run.writes.<kind>`                                        | values and rows written, per kind                                                                                                                                              |
 | `run.nameConflicts`                                        | persons whose account holds another name                                                                                                                                       |
 | `run.recordsTracedElsewhere`                               | source records traced to another account than their person's                                                                                                                   |
 | `run.pairs`                                                | `queued` now, `registered` before, `sameAccount`, `withoutAccount` (a side skipped, failed or retired), `repeated`; `postponed` when persons remain                            |
-| `run.failures.<class>`, `run.stopped`                      | failed persons per error class; why the run ended early, else `null`                                                                                                           |
+| `run.failures.<class>`, `run.stopped`                      | failed persons per error class; why the run ended early (`unavailable`, `repeated:<class>`, `lock-lost`, `pairs`), else `null`                                                 |
 
 The same input gives the same plan and report whatever the row order.

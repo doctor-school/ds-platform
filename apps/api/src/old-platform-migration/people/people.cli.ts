@@ -56,8 +56,8 @@ export interface PeopleCliIo {
 /**
  * #4490 — the operator entry's logic: parse, open the application context,
  * run once. Exit 0 with one JSON report line on stdout; 1 with the same line
- * and a reason on stderr when a person failed or the run stopped; 1 with a
- * reason only when the run ended before it wrote anything. A refusal prints
+ * and a reason on stderr when a person failed, the run stopped or an
+ * unfinished account is closed; 1 with a reason only when the run ended before it wrote anything. A refusal prints
  * its message (table, column and entity names, counts); any other failure
  * prints the error class only — a driver message can echo a value.
  */
@@ -79,12 +79,17 @@ export async function runPeopleCli(
       progress: (line) => io.stderr(`${TAG} ${line}\n`),
     });
     io.stdout(`${JSON.stringify(report)}\n`);
-    const { persons, failures, stopped } = report.run;
-    if (stopped === null && Object.keys(failures).length === 0) return 0;
-    io.stderr(
-      `${TAG} ${stopped === null ? "INCOMPLETE" : `STOPPED (${stopped})`} — ${persons.failed} persons failed, ${persons.remaining} remain; run it again\n`,
-    );
-    return 1;
+    const { persons, failures, stopped, closedUnfinished } = report.run;
+    const failed = stopped !== null || Object.keys(failures).length > 0;
+    if (failed)
+      io.stderr(
+        `${TAG} ${stopped === null ? "INCOMPLETE" : `STOPPED (${stopped})`} — ${persons.failed} persons failed, ${persons.remaining} remain; run it again\n`,
+      );
+    if (closedUnfinished > 0)
+      io.stderr(
+        `${TAG} INCOMPLETE — ${closedUnfinished} unfinished accounts are deactivated or retired; run it again when they are active\n`,
+      );
+    return failed || closedUnfinished > 0 ? 1 : 0;
   } catch (err) {
     if (err instanceof PeopleRefusal)
       io.stderr(`${TAG} REFUSED — ${err.message}; nothing written\n`);

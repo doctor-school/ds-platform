@@ -21,11 +21,15 @@ export const BULK_STATEMENT_TIMEOUT = "120s";
 
 /**
  * SQL over `users u` — «unclaimed»: nobody registered or signed in to this
- * account. Every registration writes a consent row or an `auth.register`
- * ledger row and every sign-in a ledger row, so an unverified account with
- * neither is the bare mirror of an IdP user. This import leaves one when it is
- * killed after the IdP create: the IdP webhook, the reconcile sweep or the
- * next run writes the `users` row.
+ * account. Every registration that committed its transaction left a consent row
+ * or an `auth.register` ledger row and every sign-in a ledger row, so an
+ * unverified account with neither is the bare mirror of an IdP user. This
+ * import leaves one when it is killed after the IdP create: the IdP webhook,
+ * the reconcile sweep or the next run writes the `users` row. What else looks
+ * the same: `./README.md`, «The limit».
+ *
+ * Both conditions belong in a WHERE clause: there each NOT EXISTS is one anti
+ * join. As a selected column it is a scan of the whole ledger per account.
  */
 export const UNCLAIMED_SQL = `(
   u.record_status = 'active' AND u.deactivated_at IS NULL
@@ -43,25 +47,31 @@ export const UNCLAIMED_SQL = `(
  * reach its `Registered` row. The import stamps the crosswalk rows it writes
  * with the account itself with `first_run_at = users.created_at`
  * ({@link writeChanges}); a row traced to an account that was there before
- * carries a later time, so an account the import only filled is never one.
+ * carries a later time, so an account the import only filled is never one. A
+ * closed account can be unfinished too: it is counted, not completed.
  */
 export const UNFINISHED_SQL = `(
-  u.record_status = 'active' AND u.deactivated_at IS NULL
-  AND EXISTS (SELECT 1 FROM migration_crosswalk x
+  EXISTS (SELECT 1 FROM migration_crosswalk x
                WHERE x.target_table = 'users' AND x.target_id = u.id
                  AND x.first_run_at = u.created_at)
   AND NOT EXISTS (SELECT 1 FROM audit_ledger l
                    WHERE l.subject_id = u.zitadel_sub
                      AND l.event_type = 'auth.register'))`;
 
+/**
+ * A registration writes the `users` row first and its consent row later, in one
+ * transaction. The caller therefore holds the row's lock
+ * ({@link accountStates}, `lock`) before it asks: this statement then sees
+ * everything that registration committed.
+ */
 export async function isUnclaimed(
   tx: AuditedTransaction,
   userId: string,
 ): Promise<boolean> {
-  const { rows } = await tx.execute<{ unclaimed: boolean }>(
-    sql`SELECT ${sql.raw(UNCLAIMED_SQL)} AS unclaimed FROM users u WHERE u.id = ${userId}`,
+  const { rows } = await tx.execute(
+    sql`SELECT 1 FROM users u WHERE u.id = ${userId} AND ${sql.raw(UNCLAIMED_SQL)}`,
   );
-  return rows[0]?.unclaimed ?? false;
+  return rows.length > 0;
 }
 
 /** The accounts as stored, by id. `lock` holds each `users` row until the transaction ends. */
@@ -88,6 +98,7 @@ export async function accountStates(
       settlementSourceText: users.settlementSourceText,
       socialLinks: users.socialLinks,
       recordStatus: users.recordStatus,
+      deactivatedAt: users.deactivatedAt,
     })
     .from(users)
     .where(among(users.id));
@@ -120,11 +131,11 @@ export async function accountStates(
   const specialtiesOf = byUser(specialties);
   const movedOf = new Map(moved.map((m) => [m.userId, m]));
   return new Map(
-    rows.map(({ recordStatus, ...row }) => [
+    rows.map(({ recordStatus, deactivatedAt, ...row }) => [
       row.id,
       {
         ...row,
-        retired: recordStatus === "retired",
+        closed: recordStatus === "retired" || deactivatedAt !== null,
         contacts: contactsOf.get(row.id) ?? [],
         specialties: specialtiesOf.get(row.id) ?? [],
         moved: movedOf.get(row.id) ?? null,

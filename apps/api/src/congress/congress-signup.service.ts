@@ -23,7 +23,7 @@ import {
   type CongressSignUpWindowRefusal,
   type EventLifecycleState,
 } from "@ds/schemas";
-import { AuthService } from "../auth/auth.service.js";
+import { PasswordlessAccounts } from "../auth/passwordless-accounts.js";
 import { MAILER, type Mailer } from "../mailer/mailer.types.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import {
@@ -40,9 +40,9 @@ import {
 
 type Db = DrizzleHandle["db"];
 
-/** The audited transaction {@link AuthService.createPasswordlessAccount} opens. */
+/** The audited transaction {@link PasswordlessAccounts.createPasswordlessAccount} opens. */
 type AccountTransaction = Parameters<
-  Parameters<AuthService["createPasswordlessAccount"]>[1]
+  Parameters<PasswordlessAccounts["createPasswordlessAccount"]>[1]
 >[0];
 
 /**
@@ -147,7 +147,7 @@ const WINDOW_REFUSAL_MESSAGES = {
  *
  * Everything the accepted path writes (the `users` mirror where there is one to
  * write, the registration and its consent row) happens in ONE transaction,
- * opened by {@link AuthService.createPasswordlessAccount} and continued in the
+ * opened by {@link PasswordlessAccounts.createPasswordlessAccount} and continued in the
  * callback this service passes it.
  *
  * That callback is ONE body for both account paths, not two branches: an address
@@ -171,7 +171,8 @@ export class CongressSignUpService {
     @Inject(MAILER) private readonly mailer: Mailer,
     // Explicit, like every other parameter: the route-scan gate and the
     // api-client codegen boot under `tsx`, which emits no `design:paramtypes`.
-    @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(PasswordlessAccounts)
+    private readonly accounts: PasswordlessAccounts,
   ) {}
 
   /**
@@ -223,7 +224,7 @@ export class CongressSignUpService {
     //
     // Nothing the participant may observe on the wire branches on the path
     // either (EARS-7) — the response is one success state for both.
-    const account = await this.auth.createPasswordlessAccount(
+    const account = await this.accounts.createPasswordlessAccount(
       {
         email: request.email,
         surname: request.surname,

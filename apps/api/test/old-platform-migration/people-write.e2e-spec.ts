@@ -19,21 +19,25 @@ import {
 } from "vitest";
 
 import { AppModule } from "../../src/app.module.js";
-import { AuthService } from "../../src/auth/auth.service.js";
 import { FAKE_VALID_CODE, FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import {
   IDP_CLIENT,
   IdpInvalidArgumentError,
   IdpUnavailableError,
 } from "../../src/auth/idp/idp.types.js";
+import { PasswordlessAccounts } from "../../src/auth/passwordless-accounts.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { runPeopleCli } from "../../src/old-platform-migration/people/people.cli.js";
+import { OldPlatformPeopleModule } from "../../src/old-platform-migration/people/people.module.js";
 import {
   OldPlatformPeople,
   PEOPLE_LOCK,
 } from "../../src/old-platform-migration/people/people.service.js";
 import type { PeopleReport } from "../../src/old-platform-migration/people/people-report.js";
-import { UNAVAILABLE_FAILURES_TO_STOP } from "../../src/old-platform-migration/people/people-writer.js";
+import {
+  REPEATED_FAILURES_TO_STOP,
+  UNAVAILABLE_FAILURES_TO_STOP,
+} from "../../src/old-platform-migration/people/people-writer.js";
 import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
@@ -58,6 +62,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     let app: NestFastifyApplication;
     let pool: pg.Pool;
     let people: OldPlatformPeople;
+    /** The import's own instance, not the API's. */
+    let accounts: PasswordlessAccounts;
     const idp = new FakeIdpClient();
     const ids = {
       region: randomUUID(),
@@ -168,7 +174,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     beforeAll(async () => {
       const moduleRef = await withSignInHost(
-        Test.createTestingModule({ imports: [AppModule] })
+        Test.createTestingModule({
+          imports: [AppModule, OldPlatformPeopleModule],
+        })
           .overrideProvider(IDP_CLIENT)
           .useValue(idp)
           .overrideProvider(RATE_LIMIT_THRESHOLDS)
@@ -182,6 +190,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app.getHttpAdapter().getInstance().ready();
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
       people = app.get(OldPlatformPeople);
+      accounts = app
+        .select(OldPlatformPeopleModule)
+        .get(PasswordlessAccounts, { strict: true });
       await pool.query(
         `INSERT INTO regions (id, fias_id, title) VALUES ($1, $1, 'Тест')`,
         [ids.region],
@@ -477,6 +488,51 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       noWrites(await run());
     });
 
+    it("#4490: a given name that reads as a patronymic is kept on the create path; the dry run told the same counts", async () => {
+      const odd = [
+        ["odd1", "Анна", "Абрамович", "Ивановна"],
+        ["odd2", "Иванов", "Петрович", "Иван"],
+        ["odd3", "Мамедов", "Али Вагиф оглы", "Вагиф"],
+      ] as const;
+      await addUser("live", {
+        email_verified: true,
+        display_name: "Анна Абрамович",
+      });
+      await addUser("other", {
+        email_verified: true,
+        display_name: "Пробова Анна Львовна",
+      });
+      const named = (
+        id: string,
+        lastName: string,
+        firstName: string,
+        middleName: string,
+      ) => bubble(id, { lastName, firstName, middleName });
+      await load({
+        bubbleUsers: [
+          full(),
+          ...odd.map((o) => named(...o)),
+          named("live", "Абрамович", "Анна", "Ивановна"),
+          named("other", "Пробова", "Анна", "Ильинична"),
+        ],
+      });
+      const dry = await run({ dryRun: true });
+      const report = await run();
+      expect({ ...report, dryRun: true }).toEqual(dry);
+      expect(report.run).toMatchObject({
+        persons: { created: 4, updated: 2, failed: 0 },
+        nameConflicts: 1,
+      });
+      const names = async (who: string) => {
+        const u = await userOf(who);
+        return [u["surname"], u["first_name"], u["patronymic"]];
+      };
+      for (const [who, ...parts] of odd)
+        expect(await names(who)).toEqual(parts);
+      expect(await names("live")).toEqual(["Абрамович", "Анна", "Ивановна"]);
+      expect(await names("other")).toEqual([null, null, null]);
+    });
+
     // ── interruption ──────────────────────────────────────────────────────────
 
     /** The account of `full` after an interrupted run and the next one. */
@@ -531,9 +587,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("#4490: thrown inside the account transaction — no row stays, and the next run completes the account", async () => {
       await load({ bubbleUsers: [full()] });
-      const auth = app.get(AuthService);
-      const create = auth.createPasswordlessAccount.bind(auth);
-      vi.spyOn(auth, "createPasswordlessAccount").mockImplementationOnce(
+      const create = accounts.createPasswordlessAccount.bind(accounts);
+      vi.spyOn(accounts, "createPasswordlessAccount").mockImplementationOnce(
         (input, write) =>
           create(input, async (...args) => {
             await write(...args);
@@ -553,8 +608,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await run()).run.persons).toMatchObject({ failed: 1 });
       expect(await userOf("full")).toBeDefined();
       expect(idp.grantedRoles(await subOf("full"))).toEqual([]);
-      const auth = app.get(AuthService);
-      vi.spyOn(auth, "completePasswordlessAccount").mockImplementationOnce(
+      vi.spyOn(accounts, "completePasswordlessAccount").mockImplementationOnce(
         async (sub) => {
           await idp.grantProjectRole(sub, "doctor_guest");
           throw new Error("killed");
@@ -563,6 +617,139 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await run()).run.persons).toMatchObject({ failed: 1 });
       await completed(await run());
     });
+
+    it.each([{ deactivated: "before the run" }, { deactivated: "during it" }])(
+      "#4490: an unfinished account deactivated $deactivated gets nothing, is counted and fails the exit; a run after the reactivation completes it",
+      async ({ deactivated }) => {
+        await load({ bubbleUsers: [full()] });
+        vi.spyOn(idp, "grantProjectRole").mockRejectedValueOnce(
+          new Error("killed"),
+        );
+        expect((await run()).run.persons).toMatchObject({ failed: 1 });
+        const { id } = await userOf("full");
+        const deactivate = () =>
+          pool.query(`UPDATE users SET deactivated_at = now() WHERE id = $1`, [
+            id,
+          ]);
+        if (deactivated === "before the run") await deactivate();
+        // The record changed since: an active account would get the new date.
+        await load({
+          bubbleUsers: [{ ...full(), "Modified Date": "Apr 1, 2024 3:47 pm" }],
+        });
+        const before = (await contents())["migration_crosswalk"];
+        const grant = vi.spyOn(idp, "grantProjectRole");
+        grant.mockClear();
+        const stdout: string[] = [];
+        const stderr: string[] = [];
+        const code = await runPeopleCli([`--raw-prefix=${PREFIX}`], {
+          open: async () => ({
+            people: {
+              run: async (o) => {
+                if (deactivated === "during it") {
+                  // After the plan and the bulk read, before the first write.
+                  const inner = people as unknown as {
+                    write: (...a: unknown[]) => Promise<unknown>;
+                  };
+                  const write = inner.write.bind(people);
+                  vi.spyOn(inner, "write").mockImplementationOnce(
+                    async (...a) => {
+                      await deactivate();
+                      return write(...a);
+                    },
+                  );
+                }
+                return people.run(o);
+              },
+            },
+            close: async () => undefined,
+          }),
+          stdout: (s) => void stdout.push(s),
+          stderr: (s) => void stderr.push(s),
+        });
+        expect(code).toBe(1);
+        expect(stderr.join("")).toContain("1 unfinished accounts");
+        const report = JSON.parse(stdout.join("")) as PeopleReport;
+        expect(report.run).toMatchObject({
+          persons: { created: 0, updated: 0, unchanged: 0, closed: 1 },
+          finished: 0,
+          closedUnfinished: 1,
+          failures: {},
+          stopped: null,
+        });
+        expect(Object.values(report.run.writes).every((n) => n === 0)).toBe(
+          true,
+        );
+        expect((await contents())["migration_crosswalk"]).toEqual(before);
+        expect(grant).not.toHaveBeenCalled();
+
+        await pool.query(
+          `UPDATE users SET deactivated_at = NULL WHERE id = $1`,
+          [id],
+        );
+        await completed(await run());
+      },
+    );
+
+    it.each([{ path: "create" }, { path: "fill" }])(
+      "#4490: a registration that commits while the import waits for the account keeps it ($path path)",
+      async ({ path }) => {
+        await load({ bubbleUsers: [full()] });
+        const create = idp.createUser.bind(idp);
+        const bare = async () => {
+          await create({ email: mail("full"), credential: "none" });
+          return addUser("full", { zitadel_sub: await subOf("full") });
+        };
+        const registration = await pool.connect();
+        try {
+          // The registration's own order: the `users` row, then the consent row.
+          const open = async (id: string) => {
+            await registration.query("BEGIN");
+            await registration.query(
+              `UPDATE users SET updated_at = now() WHERE id = $1`,
+              [id],
+            );
+          };
+          let id = "";
+          if (path === "fill") {
+            id = await bare();
+            await open(id);
+          } else
+            vi.spyOn(idp, "createUser").mockImplementationOnce(
+              async (input) => {
+                id = await bare();
+                await open(id);
+                return create(input);
+              },
+            );
+          const running = run();
+          await vi.waitFor(
+            async () => {
+              const { rows } = await pool.query(
+                `SELECT 1 FROM pg_stat_activity
+                  WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+              );
+              expect(rows).toHaveLength(1);
+            },
+            { timeout: 20_000, interval: 50 },
+          );
+          await registration.query(
+            `INSERT INTO consent_records (user_id, purpose, version) VALUES ($1, 'tos', '1')`,
+            [id],
+          );
+          await registration.query("COMMIT");
+          expect((await running).run).toMatchObject({
+            persons: { created: 0, updated: 0, failed: 1 },
+            failures: { AccountClaimed: 1 },
+          });
+        } finally {
+          await registration.query("ROLLBACK");
+          registration.release();
+        }
+        expect(await userOf("full")).toMatchObject({ surname: null });
+        expect(idp.grantedRoles(await subOf("full"))).toEqual([]);
+        expect(await ledger(await subOf("full"))).toEqual([]);
+      },
+    );
 
     // ── live accounts ─────────────────────────────────────────────────────────
 
@@ -839,6 +1026,31 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await run()).run.persons).toMatchObject({
         created: n,
         failed: 0,
+      });
+    });
+
+    it("#4490: a role grant refused to everyone stops the run after a bounded number of accounts; the next run completes them", async () => {
+      const n = REPEATED_FAILURES_TO_STOP + 3;
+      await load({
+        bubbleUsers: Array.from({ length: n }, (_, i) => bubble(`p${i}`)),
+      });
+      const refused = vi
+        .spyOn(idp, "grantProjectRole")
+        .mockRejectedValue(
+          new Error("zitadel grant project role failed: HTTP 403"),
+        );
+      expect((await run({ concurrency: 1 })).run).toMatchObject({
+        persons: {
+          created: 0,
+          failed: REPEATED_FAILURES_TO_STOP,
+          remaining: 3,
+        },
+        stopped: "repeated:Error",
+      });
+      refused.mockRestore();
+      expect((await run()).run).toMatchObject({
+        persons: { created: 3, updated: REPEATED_FAILURES_TO_STOP, failed: 0 },
+        finished: REPEATED_FAILURES_TO_STOP,
       });
     });
 

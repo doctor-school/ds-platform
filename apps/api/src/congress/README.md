@@ -21,7 +21,7 @@ Spec: `apps/docs/content/specs/features/044-congress-signup/`.
 
 ## What this module deliberately does NOT own
 
-- **Account creation.** `AuthService.createPasswordlessAccount` (003) does it,
+- **Account creation.** `PasswordlessAccounts.createPasswordlessAccount` (003) does it,
   including the IdP call, the `users` mirror, the role grant and the ledger row —
   and, when the address is already known, the resolution of the existing mirror
   row (never a profile write). This module supplies the ONE callback that both

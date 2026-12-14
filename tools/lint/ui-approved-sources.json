@@ -823,6 +823,57 @@
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/4030#issuecomment-7155996396"
       ]
+    },
+    "admin-save-refusal-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/admin/app/direction-adjacency/[id]/page.tsx",
+        "apps/admin/app/direction-adjacency/create/page.tsx",
+        "apps/admin/app/direction-specialties/create/page.tsx",
+        "apps/admin/app/directions/[id]/page.tsx",
+        "apps/admin/app/directions/create/page.tsx",
+        "apps/admin/app/event-kinds/[id]/page.tsx",
+        "apps/admin/app/event-kinds/create/page.tsx",
+        "apps/admin/app/events/[id]/page.tsx",
+        "apps/admin/app/events/create/page.tsx",
+        "apps/admin/app/experts/[id]/page.tsx",
+        "apps/admin/app/experts/create/page.tsx",
+        "apps/admin/app/learning/schools/new/page.tsx",
+        "apps/admin/app/materials/[id]/page.tsx",
+        "apps/admin/app/materials/create/page.tsx",
+        "apps/admin/app/materials/sources/create/page.tsx",
+        "apps/admin/app/organisation-roles/[id]/page.tsx",
+        "apps/admin/app/organisation-roles/create/page.tsx",
+        "apps/admin/app/organisations/[id]/page.tsx",
+        "apps/admin/app/organisations/create/page.tsx",
+        "apps/admin/app/project-output-kinds/[id]/page.tsx",
+        "apps/admin/app/project-output-kinds/create/page.tsx",
+        "apps/admin/app/projects/[id]/page.tsx",
+        "apps/admin/app/projects/create/page.tsx",
+        "apps/admin/components/congress-intake-settings-form.tsx",
+        "apps/admin/components/desk-registration-form.tsx",
+        "apps/admin/components/direction-adjacency-form.tsx",
+        "apps/admin/components/event-experts-panel.tsx",
+        "apps/admin/components/event-form.tsx",
+        "apps/admin/components/event-kind-form.tsx",
+        "apps/admin/components/expert-form.tsx",
+        "apps/admin/components/feed-source-form.tsx",
+        "apps/admin/components/feed-source-row-actions.tsx",
+        "apps/admin/components/material-form.tsx",
+        "apps/admin/components/organisation-form.tsx",
+        "apps/admin/components/organisation-role-form.tsx",
+        "apps/admin/components/project-form.tsx",
+        "apps/admin/components/project-organisation-dialog.tsx",
+        "apps/admin/components/project-output-kind-form.tsx",
+        "apps/admin/components/project-results-panel.tsx",
+        "apps/admin/components/save-refusal.tsx",
+        "apps/admin/components/staff-access-grant-form.tsx",
+        "apps/admin/components/stream-config-form.tsx"
+      ],
+      "states": ["save-refused"],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/4718#issuecomment-7689922550"
+      ]
     }
   }
 }

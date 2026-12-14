@@ -437,13 +437,14 @@ describe("#4604 people: groups and the survivor", () => {
   it("#4604 people: an auto pair that would put a queued-only relation into one group stays queued (group-conflict)", () => {
     const FULL = { ...NAME, patronymic: "Тестович" };
     const PHONE = "+79000004604";
-    // p1–p2 on a phone shared by three rows (queued); p1–p3 and p3–p2 exact
+    // p1–p2 on a phone of three people (queued); p1–p3 and p3–p2 exact
     // e-mails would join them transitively.
     const m = matchPeople([
       cand("p1", { name: FULL, phones: [PHONE], emails: ["a@example.test"] }),
       cand("p2", { name: FULL, phones: [PHONE], emails: ["b@example.test"] }),
       cand("p3", { emails: ["a@example.test", "b@example.test"] }),
       cand("p4", { name: FULL, phones: [PHONE] }),
+      cand("p5", { name: FULL, phones: [PHONE] }),
     ]);
     expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
       decision: "queued",
@@ -1060,5 +1061,209 @@ describe("#4604 people: a rejected register pair is never queued again and never
       m.groups.every((g) => !g.merges.some((x) => x.mergedId === "p1")),
     ).toBe(true);
     expect(m.groups.some((g) => g.survivorId === "p1")).toBe(false);
+  });
+});
+
+describe("#4490 people: a shared phone counts people, not source records", () => {
+  const PHONE = "+79000004490";
+  const phone = { phones: [PHONE], name: NAME };
+  const bubble = cand("b1", { ...phone, oldIds: ["bubble:users:1"] });
+  const web = cand("d1", {
+    ...phone,
+    oldIds: ["bubble:users:1"],
+    emails: ["doc@example.test"],
+    source: "directual",
+  });
+  const allUsers = cand("i1", {
+    ...phone,
+    emails: ["Doc@example.test"],
+    source: "intake-2024",
+  });
+  const loose = cand("l1", { ...phone, source: "intake-2024" });
+  const grouped = (m: ReturnType<typeof matchPeople>) =>
+    m.groups.map((g) =>
+      [g.survivorId, ...g.merges.map((x) => x.mergedId)].sort(),
+    );
+  const heldAs = (m: ReturnType<typeof matchPeople>, a: string, b: string) =>
+    pairOf(m.pairs, a, b)?.held;
+
+  it("#4490 people: one person in three bases plus a loose row with the same phone and name → one group, in any input order", () => {
+    const rows = [bubble, web, allUsers, loose];
+    const m = matchPeople(rows);
+    expect(grouped(m)).toEqual([["b1", "d1", "i1", "l1"]]);
+    expect(m.pairs.filter((p) => p.decision === "queued")).toEqual([]);
+    for (const order of [
+      [...rows].reverse(),
+      [loose, bubble, allUsers, web],
+      [allUsers, loose, web, bubble],
+    ])
+      expect(matchPeople(order)).toEqual(m);
+  });
+
+  it("#4490 people: three different people on one phone stay held", () => {
+    const m = matchPeople([
+      bubble,
+      web,
+      cand("x1", { ...phone, emails: ["x@example.test"] }),
+      cand("y1", { ...phone, emails: ["y@example.test"] }),
+    ]);
+    expect(grouped(m)).toEqual([["b1", "d1"]]);
+    expect(heldAs(m, "x1", "y1")).toBe("shared-phone");
+    expect(heldAs(m, "b1", "x1")).toBe("shared-phone");
+  });
+
+  it("#4490 people: two people of two surnames on one phone stay held, however many records the first one has", () => {
+    const m = matchPeople([
+      bubble,
+      { ...web, name: { ...NAME, surname: "Иначев" } },
+      loose,
+    ]);
+    expect(grouped(m)).toEqual([["b1", "d1"]]);
+    expect(heldAs(m, "b1", "l1")).toBe("shared-phone");
+  });
+
+  it("#4490 people: one person whose own records carry two surnames is not two people on the phone", () => {
+    const m = matchPeople([
+      bubble,
+      { ...web, name: { ...NAME, surname: "Иначев" } },
+      { ...allUsers, name: NAME },
+    ]);
+    expect(grouped(m)).toEqual([["b1", "d1", "i1"]]);
+  });
+
+  it("#4490 people: records of one e-mail held apart by different birth dates — directly or over a bridge row — are separate holders", () => {
+    const e = { ...phone, emails: ["doc@example.test"] };
+    const first = cand("p1", { ...e, birthDate: "1970-01-05" });
+    const second = cand("p2", { ...e, birthDate: "1980-01-05" });
+    const bridge = cand("p3", { emails: ["doc@example.test"] });
+    for (const rows of [
+      [first, second, loose],
+      [first, second, bridge, loose],
+    ]) {
+      const m = matchPeople(rows);
+      expect(heldAs(m, "l1", "p1")).toBe("shared-phone");
+      expect(heldAs(m, "l1", "p2")).toBe("shared-phone");
+    }
+  });
+
+  it("#4490 people: records a reviewer rejected, or whose merge was undone, are separate holders", () => {
+    const rows = [bubble, web, loose];
+    expect(grouped(matchPeople(rows))).toEqual([["b1", "d1", "l1"]]);
+    const rejected = matchPeople(rows, {
+      rejectedPairs: [{ a: "d1", b: "b1" }],
+    });
+    const undone = matchPeople(rows, {
+      undoneMerges: [
+        {
+          survivorId: "b1",
+          mergedId: "d1",
+          rule: "same-old-id",
+          confidence: 1,
+        },
+      ],
+    });
+    for (const m of [rejected, undone]) {
+      expect(m.groups).toEqual([]);
+      expect(heldAs(m, "b1", "l1")).toBe("shared-phone");
+      expect(heldAs(m, "d1", "l1")).toBe("shared-phone");
+    }
+  });
+
+  it("#4490 people: a live account keeps the record count — its verified phone on three records joins nobody", () => {
+    const live = cand("a1", {
+      ...phone,
+      hasIdpSubject: true,
+      verifiedPhones: [PHONE],
+    });
+    const m = matchPeople([live, bubble, web]);
+    expect(heldAs(m, "a1", "b1")).toBe("shared-phone");
+    expect(heldAs(m, "a1", "d1")).toBe("shared-phone");
+    expect(grouped(m)).toEqual([["b1", "d1"]]);
+  });
+
+  it("#4490 people: a live account is one holder with a record only on an e-mail verified on it", () => {
+    const account = (verified: boolean) =>
+      cand("a1", {
+        ...phone,
+        emails: ["doc@example.test"],
+        hasIdpSubject: true,
+        verifiedEmails: verified ? ["doc@example.test"] : [],
+      });
+    // Not verified: the account, the record and the loose row are three holders.
+    const open = matchPeople([account(false), allUsers, loose]);
+    expect(heldAs(open, "i1", "l1")).toBe("shared-phone");
+    expect(heldAs(open, "a1", "i1")).toBe("unverified-identifier");
+    // Verified: the record joins the account, the loose row still does not.
+    const joined = matchPeople([account(true), allUsers, loose]);
+    expect(grouped(joined)).toEqual([["a1", "i1"]]);
+    expect(heldAs(joined, "a1", "l1")).toBe("shared-phone");
+  });
+});
+
+describe("#4490 people: the per-row pair index changes no result", () => {
+  it("#4490 people: on a dense mixed input every merged row carries the pair a full scan of the auto pairs finds", () => {
+    // A fixed linear congruential sequence: the same input on every run.
+    let seed = 4490;
+    const roll = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const rows = Array.from({ length: 400 }, (_, i) => {
+      const live = roll(8) === 0;
+      const emails = roll(3) === 0 ? [] : [`m${roll(150)}@example.test`];
+      const phones = roll(2) === 0 ? [] : [`+7900123${4000 + roll(150)}`];
+      return cand(`r${String(i).padStart(3, "0")}`, {
+        oldIds: roll(3) === 0 ? [`bubble:users:${roll(80)}`] : [],
+        emails,
+        phones,
+        name: { ...NAME, surname: `Квазитестов${roll(60)}` },
+        birthDate: roll(4) === 0 ? `19${70 + roll(3)}-01-05` : null,
+        hasIdpSubject: live,
+        verifiedEmails: live && roll(2) === 0 ? emails : [],
+        verifiedPhones: live && roll(2) === 0 ? phones : [],
+      });
+    });
+    const m = matchPeople(rows);
+    const liveIds = new Set(
+      rows.filter((r) => r.hasIdpSubject).map((r) => r.id),
+    );
+    const rules: readonly PeopleRule[] = [
+      "same-old-id",
+      "same-email",
+      "phone-surname",
+      "full-name-birth-date",
+      "full-name-settlement-specialty",
+    ];
+    const auto = m.pairs.filter((p) => p.decision === "auto");
+    for (const g of m.groups) {
+      const inside = new Set([
+        g.survivorId,
+        ...g.merges.map((x) => x.mergedId),
+      ]);
+      for (const merge of g.merges) {
+        const strongest = auto
+          .filter(
+            (p) =>
+              inside.has(p.a) &&
+              inside.has(p.b) &&
+              (p.a === merge.mergedId || p.b === merge.mergedId) &&
+              (!liveIds.has(g.survivorId) ||
+                p.a === g.survivorId ||
+                p.b === g.survivorId),
+          )
+          .sort(
+            (p, q) =>
+              q.confidence - p.confidence ||
+              rules.indexOf(p.rule) - rules.indexOf(q.rule),
+          )[0]!;
+        expect(merge).toEqual({
+          mergedId: merge.mergedId,
+          rule: strongest.rule,
+          confidence: strongest.confidence,
+        });
+      }
+    }
+    // The input does exercise both kinds of group.
+    const ofLive = m.groups.filter((g) => liveIds.has(g.survivorId));
+    expect(ofLive.length).toBeGreaterThan(5);
+    expect(m.groups.length - ofLive.length).toBeGreaterThan(20);
+    expect(m.groups.some((g) => g.merges.length > 2)).toBe(true);
   });
 });

@@ -77,5 +77,5 @@ user_events,park,,,"empty in the export (0 filled rows) — nothing to carry, ke
 qrFile,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
 temp,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
 delete,park,,,source-deleted: a row marked deleted on the old platform creates no account and fills nothing; the person import counts it as skipped with this reason; other source records of the same person are carried as usual; not an erasure — ADR-0009 erasure is a separate request; kept in raw
-@dateCreated_2,map,old_platform_people.old_registered_at,timestamptz; the earliest of the person's Bubble and WebUser rows,
+@dateCreated_2,map,old_platform_people.old_registered_at,"timestamptz; the earliest date over all the person's records, merged ones included (Bubble, WebUser, the 2024 intake)",
 @dateChanged_2,map,migration_crosswalk.source_modified_at,"timestamptz, on the person's WebUser crosswalk row; a re-run compares against it",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)

@@ -19,6 +19,7 @@ import { ExpertForm } from "@/components/expert-form";
 import { EventExpertsPanel } from "@/components/event-experts-panel";
 import { ProjectExpertsPanel } from "@/components/project-experts-panel";
 import { PublishAction } from "@/components/publish-action";
+import { SaveRefusal } from "@/components/save-refusal";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { expertsUrl, type UpdateExpertVars } from "@/providers/data-provider";
 
@@ -89,13 +90,12 @@ export default function ExpertDetailPage() {
             </div>
 
             {errorKey ? (
-              <Alert
-                variant="danger"
+              <SaveRefusal
                 className="mb-4"
                 data-testid="update-error"
               >
                 {t(errorKey)}
-              </Alert>
+              </SaveRefusal>
             ) : saved ? (
               <Alert
                 variant="success"

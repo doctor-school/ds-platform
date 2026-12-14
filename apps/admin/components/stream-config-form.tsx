@@ -20,6 +20,7 @@ import {
   TYPED_STREAM_PROVIDERS,
 } from "@ds/schemas";
 import { TokenSelect } from "@/components/fields";
+import { SaveRefusal } from "@/components/save-refusal";
 import {
   FORM_SAVED_RESET_OPTIONS,
   FORM_SYNC_RESET_OPTIONS,
@@ -107,9 +108,9 @@ export function StreamConfigForm({
         onSubmit={form.handleSubmit(submit)}
       >
         {error ? (
-          <Alert variant="danger" data-testid="stream-error">
+          <SaveRefusal data-testid="stream-error">
             {error}
-          </Alert>
+          </SaveRefusal>
         ) : null}
         {ok ? (
           <Alert variant="success" data-testid="stream-ok">

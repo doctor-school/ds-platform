@@ -30,6 +30,7 @@ import {
   type ProjectResults,
   type ReplaceProjectResultsRequestInput,
 } from "@ds/schemas";
+import { SaveRefusal } from "@/components/save-refusal";
 import {
   ProjectResultRowFormSchema,
   type ProjectResultRowFormFields,
@@ -271,9 +272,9 @@ function ResultsEditor({
         </div>
 
         {errorKey ? (
-          <Alert variant="danger" data-testid="results-error">
+          <SaveRefusal data-testid="results-error">
             {t(errorKey)}
-          </Alert>
+          </SaveRefusal>
         ) : saved ? (
           <Alert variant="success" data-testid="results-saved">
             {t("projects.results.saved")}

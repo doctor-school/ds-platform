@@ -45,6 +45,7 @@ import {
 } from "@/lib/form-schemas";
 import { materialPreviewContent } from "@/lib/material-preview";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { useRelationshipCombobox } from "@/lib/use-relationship-combobox";
 
 /**
@@ -245,26 +246,31 @@ export function MaterialForm({
   const bodyLabel = "material-body-label";
   const bodyError = "material-body-error";
 
+  const submit = useRevealingSubmit(
+    form,
+    (fields) => {
+      const column = fields.kind === "column";
+      onSubmit({
+        kind: fields.kind,
+        title: fields.title.trim(),
+        authorLine: column ? "" : fields.authorLine.trim(),
+        expertId: column ? fields.expertId || null : null,
+        partnerOrganisationId: fields.partnerOrganisationId || null,
+        body,
+        cover,
+        removeCover,
+      });
+    },
+    { blocked: Boolean(coverError) },
+  );
+
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-6"
         data-testid="material-form"
         noValidate
-        onSubmit={form.handleSubmit((fields) => {
-          if (coverError) return;
-          const column = fields.kind === "column";
-          onSubmit({
-            kind: fields.kind,
-            title: fields.title.trim(),
-            authorLine: column ? "" : fields.authorLine.trim(),
-            expertId: column ? fields.expertId || null : null,
-            partnerOrganisationId: fields.partnerOrganisationId || null,
-            body,
-            cover,
-            removeCover,
-          });
-        })}
+        onSubmit={submit}
       >
         <FormSection legend={t("materials.sections.main")}>
           <FormField
@@ -501,7 +507,10 @@ export function MaterialForm({
               }}
             />
             {coverError ? (
-              <FormError data-testid="material-cover-error">
+              <FormError
+                data-submit-problem=""
+                data-testid="material-cover-error"
+              >
                 {coverError}
               </FormError>
             ) : null}

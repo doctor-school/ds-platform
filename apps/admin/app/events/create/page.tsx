@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { Authenticated, useCreate, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import NextLink from "next/link";
-import { Alert, Link } from "@ds/design-system";
+import { Link } from "@ds/design-system";
 import type { CreateEventProjectRequest, EventAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { EventForm } from "@/components/event-form";
+import { SaveRefusal } from "@/components/save-refusal";
 import { eventCreateVars } from "@/lib/event-create-vars";
 import { useAdminAccess } from "@/lib/use-admin-access";
 import {
@@ -53,13 +54,12 @@ export default function CreateEventPage() {
           {t("events.createTitle")}
         </h1>
         {error ? (
-          <Alert variant="danger" className="mb-4" data-testid="create-error">
+          <SaveRefusal className="mb-4" data-testid="create-error">
             {error}
-          </Alert>
+          </SaveRefusal>
         ) : null}
         {unlinked ? (
-          <Alert
-            variant="danger"
+          <SaveRefusal
             className="mb-4"
             data-testid="project-link-error"
           >
@@ -69,7 +69,7 @@ export default function CreateEventPage() {
                 {t("events.errors.openCreated")}
               </NextLink>
             </Link>
-          </Alert>
+          </SaveRefusal>
         ) : null}
         <EventForm
           submitLabel={t("common.save")}

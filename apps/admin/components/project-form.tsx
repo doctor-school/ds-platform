@@ -39,6 +39,7 @@ import {
 } from "@ds/schemas";
 import { ProjectFormSchema, type ProjectFormFields } from "@/lib/form-schemas";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { useAcademyPublicUrl } from "@/components/academy-origin-provider";
 
 /**
@@ -143,27 +144,32 @@ export function ProjectForm({
     }
   }, [refused, form, t]);
 
+  const submit = useRevealingSubmit(
+    form,
+    (fields) => {
+      onSubmit({
+        title: fields.title,
+        description: fields.description.trim() || null,
+        defaultAudience: fields.defaultAudience as EventAudience,
+        stage: fields.stage,
+        // Only «Скоро» carries a note; the server stores it empty otherwise.
+        stageNote: fields.stage === "soon" ? fields.stageNote.trim() : null,
+        soughtExpert: fields.soughtExpert.trim() || null,
+        showOnHome: fields.showOnHome,
+        cover,
+        removeCover,
+      });
+    },
+    { blocked: Boolean(coverError) },
+  );
+
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-5"
         data-testid="project-form"
         noValidate
-        onSubmit={form.handleSubmit((fields) => {
-          if (coverError) return;
-          onSubmit({
-            title: fields.title,
-            description: fields.description.trim() || null,
-            defaultAudience: fields.defaultAudience as EventAudience,
-            stage: fields.stage,
-            // Only «Скоро» carries a note; the server stores it empty otherwise.
-            stageNote: fields.stage === "soon" ? fields.stageNote.trim() : null,
-            soughtExpert: fields.soughtExpert.trim() || null,
-            showOnHome: fields.showOnHome,
-            cover,
-            removeCover,
-          });
-        })}
+        onSubmit={submit}
       >
         {/* 030 EARS-17 — a project migrated from 012 keeps its former kind only
             as this read-only hint; no form offers a project kind any more. */}
@@ -320,7 +326,7 @@ export function ProjectForm({
             }}
           />
           {coverError ? (
-            <FormError data-testid="project-cover-error">
+            <FormError data-submit-problem="" data-testid="project-cover-error">
               {coverError}
             </FormError>
           ) : null}

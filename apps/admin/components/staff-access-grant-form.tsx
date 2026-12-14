@@ -53,6 +53,7 @@ import {
 import { adminCsrfToken } from "@/lib/admin-auth";
 import { useServerCombobox } from "@/lib/use-server-combobox";
 import type { SlotProps } from "@/components/combobox-slot-props";
+import { SaveRefusalLine } from "@/components/save-refusal";
 
 /** The form lives in the panel body, its actions in the footer: one id joins them. */
 const FORM_ID = "staff-access-grant-form";
@@ -398,12 +399,12 @@ export function StaffAccessGrantForm({
                   </FormError>
                 ) : null}
                 {refusal ? (
-                  <FormError
+                  <SaveRefusalLine
                     data-testid="staff-access-grant-error"
                     data-refusal={refusal.kind}
                   >
                     {refusalText(refusal)}
-                  </FormError>
+                  </SaveRefusalLine>
                 ) : null}
               </form>
             </Form>

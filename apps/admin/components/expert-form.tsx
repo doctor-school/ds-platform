@@ -37,6 +37,7 @@ import {
 } from "@ds/schemas";
 import { ExpertFormSchema, type ExpertFormFields } from "@/lib/form-schemas";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { useAcademyPublicUrl } from "@/components/academy-origin-provider";
 import { useServerCombobox } from "@/lib/use-server-combobox";
 import {
@@ -136,16 +137,21 @@ export function ExpertForm({
   const showInitials =
     !photo && (removePhoto || !detail?.photoUrl) && Boolean(detail?.initials);
 
+  const submit = useRevealingSubmit(
+    form,
+    (fields) => {
+      onSubmit({ ...fields, photo, removePhoto });
+    },
+    { blocked: Boolean(photoError) },
+  );
+
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-6"
         data-testid="expert-form"
         noValidate
-        onSubmit={form.handleSubmit((fields) => {
-          if (photoError) return;
-          onSubmit({ ...fields, photo, removePhoto });
-        })}
+        onSubmit={submit}
       >
         <FormSection
           legend={t("experts.sections.identity")}
@@ -434,7 +440,10 @@ export function ExpertForm({
               </div>
             </div>
             {photoError ? (
-              <FormError data-testid="expert-photo-error">
+              <FormError
+                data-submit-problem=""
+                data-testid="expert-photo-error"
+              >
                 {photoError}
               </FormError>
             ) : null}

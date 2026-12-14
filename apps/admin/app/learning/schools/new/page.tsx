@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Authenticated } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Button, Input, Label } from "@ds/design-system";
+import { Button, Input, Label } from "@ds/design-system";
 import { FormActions, FormFieldGroup } from "@ds/design-system/blocks";
 import { FormError } from "@ds/design-system/form";
 import type { LearningSchoolAdmin } from "@ds/schemas";
@@ -12,6 +12,7 @@ import { FIELD_LABEL } from "@ds/learning/admin";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { LearningRelationPicker } from "@/components/learning-relation-picker";
+import { SaveRefusal } from "@/components/save-refusal";
 import { createLearningSchool } from "@/lib/learning-admin-transport";
 import {
   isSchoolExpertTaken,
@@ -106,14 +107,14 @@ export default function NewLearningSchoolPage() {
             </p>
           </header>
           {refused ? (
-            <Alert variant="danger" data-testid="write-refusal">
+            <SaveRefusal attempt={refused} data-testid="write-refusal">
               <p className="font-bold">{t("learning.schools.refused")}</p>
               <ul className="mt-1 list-disc pl-5">
                 {refused.map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
-            </Alert>
+            </SaveRefusal>
           ) : null}
           <form className="flex flex-col gap-4" onSubmit={submit}>
             <div className="flex flex-col gap-1.5">

@@ -13,6 +13,7 @@ import {
   type MaterialFieldRefusals,
 } from "@/components/material-form";
 import { MaterialLifecycleActions } from "@/components/material-lifecycle-actions";
+import { SaveRefusal } from "@/components/save-refusal";
 import { formatMaterialDate } from "@/lib/material-dates";
 import { materialRefusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { UpdateMaterialVars } from "@/providers/data-provider";
@@ -111,13 +112,12 @@ export default function MaterialDetailPage() {
             </div>
 
             {errorKey ? (
-              <Alert
-                variant="danger"
+              <SaveRefusal
                 className="mb-4"
                 data-testid="update-error"
               >
                 {t(errorKey)}
-              </Alert>
+              </SaveRefusal>
             ) : saved ? (
               <Alert
                 variant="success"

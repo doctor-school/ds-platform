@@ -27,6 +27,7 @@ import {
   type DirectionAdjacencyFormFields,
 } from "@/lib/form-schemas";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { useDirectionAdjacencyKindOptions } from "@/lib/direction-relation-options";
 import type { DirectionSpecialtyOption } from "@/components/direction-specialty-form";
 
@@ -103,22 +104,24 @@ export function DirectionAdjacencyForm({
     defaultValues: defaults(detail),
   });
 
+  const submit = useRevealingSubmit(form, (fields) =>
+    onSubmit({
+      directionId: fields.directionId,
+      adjacentDirectionId: fields.adjacentDirectionId,
+      // Reached only after the resolver accepted the field, and the resolver is
+      // the SSOT enum — so the `""` placeholder can never get this far. No
+      // trim: an enum member is not typed text.
+      kind: fields.kind as DirectionAdjacencyKind,
+    }),
+  );
+
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-6 border-2 border-hairline bg-card p-6"
         data-testid="direction-adjacency-form"
         noValidate
-        onSubmit={form.handleSubmit((fields) =>
-          onSubmit({
-            directionId: fields.directionId,
-            adjacentDirectionId: fields.adjacentDirectionId,
-            // Reached only after the resolver accepted the field, and the
-            // resolver is the SSOT enum — so the `""` placeholder can never get
-            // this far. No trim: an enum member is not typed text.
-            kind: fields.kind as DirectionAdjacencyKind,
-          }),
-        )}
+        onSubmit={submit}
       >
         <FormSection
           legend={t("directionAdjacency.sections.endpoints")}

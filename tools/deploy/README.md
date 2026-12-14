@@ -628,10 +628,10 @@ runs it walks:
 - otherwise → `gh workflow run deploy-prod.yml --ref main -f mode=release -f
 sha=<candidate> -f owner_quote="$POLICY_QUOTE"` (POLICY_QUOTE cites spec §10.12).
 
-The dispatched run checks the switch again (#4740): a run keeps the `vars` of its
-creation, so a stage run older than «стоп релизы» still reads `on`. The first step of
-the `deploy-prod.yml` pre-flight refuses a `POLICY_QUOTE` release unless `AUTO_DEPLOY`
-is `on` — nothing touched, no hold, no rollback.
+The dispatched run checks the switch again (#4740): a stage run created before «стоп
+релизы» can still read `on`. The first step of the `deploy-prod.yml` pre-flight
+refuses a `POLICY_QUOTE` release unless `AUTO_DEPLOY` is `on` — nothing touched, no
+hold, no rollback. Which unfinished run the lead cancels: skill `run-prod-deploy` §4a.
 
 A hold posts one notice («автодеплой: …», `auto-deploy.mjs notice`) and exits green;
 nothing retries. Unreadable GitHub facts, an unreadable `stage-suite` on a newer

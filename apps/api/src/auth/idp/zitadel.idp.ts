@@ -2226,10 +2226,19 @@ export class ZitadelIdpClient implements IdpClient {
    * the reasons for the org header and for staying on management-v1:
    * {@link getProjectRoles}. With a `limit` it reads page after page (`offset`),
    * so a role held by more people than one page is read whole (047 EARS-2 lists
-   * every holder). This search accepts no sort order, so a pass over the pages
-   * may repeat some grants and skip others: passes are merged by grant id until
-   * the reported total is reached, and a list still short of it throws (#4447).
-   * Every fault throws {@link IdpUnavailableError}.
+   * every holder). Every fault throws {@link IdpUnavailableError}.
+   *
+   * This search accepts no sort order, so a pass over the pages may repeat some
+   * grants and skip others. Passes are merged by grant id until they hold as many
+   * grants as the first page reported (fewer if the total has dropped since), and
+   * a list still short of that throws (#4447). A grant created after the read
+   * began is a bonus, never required: it can land behind the cursor of every
+   * pass. What the count cannot show: a deletion that moves an older grant across
+   * a page edge unread, while a new or a since-deleted grant fills its place.
+   * The sweep then grants a role its holder already has, which Zitadel answers
+   * with a 409 that {@link grantProjectRole} reads as done. A list of one page
+   * (the staff roles behind the staff list, the last-superadmin check and the
+   * application notices) is one statement with its own total and has no edge.
    */
   private async searchProjectGrants(
     queries: Record<string, unknown>[],
@@ -2250,6 +2259,7 @@ export class ZitadelIdpClient implements IdpClient {
     }
     const byId = new Map<string, ZitadelUserGrant>();
     let total: number | undefined;
+    let required: number | undefined;
     for (let pass = 1; pass <= USER_GRANT_SEARCH_PASSES; pass += 1) {
       let offset = 0;
       for (let request = 1; ; request += 1) {
@@ -2263,6 +2273,7 @@ export class ZitadelIdpClient implements IdpClient {
           queries,
         });
         total = page.total ?? total;
+        if (total !== undefined) required = Math.min(required ?? total, total);
         for (const grant of page.grants) {
           if (!grant.id) {
             throw new IdpUnavailableError(
@@ -2279,12 +2290,12 @@ export class ZitadelIdpClient implements IdpClient {
           break;
         }
       }
-      if (total === undefined || byId.size >= total) {
+      if (required === undefined || byId.size >= required) {
         return this.ownProjectGrants([...byId.values()]);
       }
     }
     throw new IdpUnavailableError(
-      `zitadel user-grant search incomplete: ${byId.size} of ${total} grants (#4447)`,
+      `zitadel user-grant search incomplete: ${byId.size} of ${required} grants (#4447)`,
     );
   }
 
@@ -2961,8 +2972,9 @@ export class ZitadelIdpClient implements IdpClient {
    * - **Stable under change.** Ascending by user id, the unique order Zitadel
    *   applies when no `sortingColumn` is named (its creation-date column has
    *   ties), so a user created meanwhile lands at the end. Each page starts on
-   *   the last row of the previous one; a page holding nobody already seen means
-   *   deletions moved the rows, and the reader steps back rather than skip.
+   *   the last ten rows of the previous one, which absorbs a few deletions per
+   *   page; a page holding nobody already seen means more of them moved the rows,
+   *   and the reader steps back rather than skip.
    * - **Throws on failure.** A non-2xx (an outage, an auth blip) THROWS rather
    *   than returning `[]` — an enumeration failure must never read as "Zitadel
    *   has zero users", which would otherwise wipe the whole mirror. The sweep is
@@ -2971,12 +2983,13 @@ export class ZitadelIdpClient implements IdpClient {
    */
   async listUsers(): Promise<IdpUser[]> {
     const PAGE_LIMIT = 100;
+    const PAGE_OVERLAP = 10;
     const bySub = new Map<string, IdpUser>();
     let total: number | undefined;
     let offset = 0;
 
     for (let request = 1; ; request += 1) {
-      if (request > pageBudget(total, PAGE_LIMIT - 1)) {
+      if (request > pageBudget(total, PAGE_LIMIT - PAGE_OVERLAP)) {
         throw new Error(
           `zitadel listUsers incomplete: stopped after ${request - 1} pages with ${bySub.size} of ${total ?? "an unreported number of"} users (#4447)`,
         );
@@ -3027,7 +3040,7 @@ export class ZitadelIdpClient implements IdpClient {
       }
       const end = offset + rows.length;
       if (total === undefined ? rows.length < PAGE_LIMIT : end >= total) break;
-      offset = Math.max(0, end - 1);
+      offset = Math.max(0, end - PAGE_OVERLAP);
     }
 
     if (total !== undefined && bySub.size < total) {

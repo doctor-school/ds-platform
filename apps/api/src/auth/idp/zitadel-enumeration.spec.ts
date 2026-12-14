@@ -41,6 +41,8 @@ function directory(opts: {
   grantTotal?: number | null;
   /** Runs after each answered user page: the directory changes under the reader. */
   afterUserPage?: (request: number, users: string[]) => void;
+  /** The same for an answered grant page. */
+  afterGrantPage?: (request: number, grants: string[]) => void;
 }) {
   const users = opts.users ?? [];
   const grants = opts.grants ?? [];
@@ -85,7 +87,7 @@ function directory(opts: {
       const rows = opts.grantPage
         ? opts.grantPage(grantRequests, offset, limit)
         : grants.slice(offset, offset + limit);
-      return answer({
+      const json = {
         details:
           opts.grantTotal === null
             ? {}
@@ -96,7 +98,9 @@ function directory(opts: {
           projectId: "proj-1",
           roleKeys: ["doctor_guest"],
         })),
-      });
+      };
+      opts.afterGrantPage?.(grantRequests, grants);
+      return answer(json);
     }
     writes.push(url);
     return answer({});
@@ -134,7 +138,7 @@ describe("ZitadelIdpClient.listUsers returns the whole directory or throws (003 
     const listed = await idp.listUsers();
     expect(listed).toHaveLength(all.length);
     expect(new Set(listed.map((u) => u.sub)).size).toBe(all.length);
-    expect(requests().users).toBeLessThan(1_050);
+    expect(requests().users).toBeLessThan(1_150);
   });
 
   it("EARS-19: without a reported total, reads to the short page", async () => {
@@ -196,9 +200,21 @@ describe("ZitadelIdpClient.listUsers returns the whole directory or throws (003 
     const listed = new Set((await idp.listUsers()).map((u) => u.sub));
     expect(stay.filter((sub) => !listed.has(sub))).toEqual([]);
   });
+
+  it("EARS-19: a deletion on every page does not exhaust the page budget", async () => {
+    const all = subs(2_000);
+    const { idp } = directory({
+      users: [...all],
+      afterUserPage: (_request, users) => {
+        users.shift();
+      },
+    });
+    const listed = (await idp.listUsers()).map((u) => u.sub);
+    expect(listed).toEqual(all);
+  });
 });
 
-describe("ZitadelIdpClient.listProjectGrantsWithRoles returns every holder or throws (#4447)", () => {
+describe("ZitadelIdpClient.listProjectGrantsWithRoles throws on a list short of its total (#4447)", () => {
   const list = (idp: ZitadelIdpClient) =>
     idp.listProjectGrantsWithRoles(["doctor_guest"]);
 
@@ -214,6 +230,39 @@ describe("ZitadelIdpClient.listProjectGrantsWithRoles returns every holder or th
           : grants.slice(offset, offset + limit),
     });
     await expect(list(idp)).resolves.toHaveLength(1_500);
+  });
+
+  it("EARS-19: grants created behind the cursor in every pass are not required", async () => {
+    const atStart = subs(2_500);
+    let created = 0;
+    const { idp } = directory({
+      grants: [...atStart],
+      afterGrantPage: (_request, grants) => {
+        grants.unshift(subOf(1_000_000 + (created += 1)));
+      },
+    });
+    const listed = new Set((await list(idp)).map((holder) => holder.sub));
+    expect(atStart.filter((sub) => !listed.has(sub))).toEqual([]);
+  });
+
+  it("EARS-19: a grant deleted before its page is read is not required", async () => {
+    const { idp } = directory({
+      grants: subs(1_500),
+      afterGrantPage: (request, grants) => {
+        if (request === 1) grants.pop();
+      },
+    });
+    await expect(list(idp)).resolves.toHaveLength(1_499);
+  });
+
+  it("EARS-19: a grant every pass skips throws, whatever was created meanwhile", async () => {
+    const grants = subs(1_500);
+    const { idp } = directory({
+      grants,
+      grantPage: (_request, offset, limit) =>
+        grants.slice(offset, offset + limit).filter((sub) => sub !== subOf(7)),
+    });
+    await expect(list(idp)).rejects.toThrow(/incomplete/);
   });
 
   it("EARS-19: fewer grants than the reported total throws", async () => {

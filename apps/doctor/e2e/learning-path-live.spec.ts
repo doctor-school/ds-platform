@@ -456,10 +456,13 @@ test.describe("024 — the doctor's course path and step screens", () => {
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     }
     await shoot(page, "step-rating-failed-390");
-    await page.setViewportSize(DESKTOP);
     await context.unroute("**/v1/me/learning/lessons/*/rating");
     await page.reload();
+    await expect(star(1)).toBeEnabled();
     await expectRated(5);
+    await axeClean(page);
+    await shoot(page, "step-rating-390");
+    await page.setViewportSize(DESKTOP);
 
     // The path: lesson 1 done, lesson 2 is «Вы здесь».
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);

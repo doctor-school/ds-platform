@@ -224,16 +224,21 @@ export function releaseRunEvent(jobs) {
   return null;
 }
 
+/** When a run's last attempt started: a re-run keeps its `created_at`. */
+const startedAt = (run) => String(run.run_started_at ?? run.created_at);
+
 /**
  * (b) The deploy-prod run that still holds the trigger, with why, or null. Walks the
- * completed runs newest first: any rollback run (automatic or manual, any outcome)
+ * completed runs, the last started first: any rollback run (automatic or manual, any outcome)
  * and any release run `releaseRunEvent` names hold until a release NOT dispatched by
  * the trigger (no ` auto` mark) succeeded after it with no event of its own — the
  * operator's release of the fix or revert. The state is GitHub's own run record;
  * nothing is stored here. A release run's jobs are read only as the walk reaches it.
+ * Accepted, fail-closed: a refused re-run of a cleared failure holds again.
  *
  * @param {{deployRuns: Array<{id: number, status: string, conclusion: string|null,
- *   display_title?: string, html_url?: string, created_at?: string}>,
+ *   display_title?: string, html_url?: string, created_at?: string,
+ *   run_started_at?: string}>,
  *   readJobs: (id: number) => Promise<Array<object>>}} args
  * @returns {Promise<{run: object, why: string}|null>}
  */
@@ -242,8 +247,7 @@ export async function deployHold({ deployRuns, readJobs }) {
     .filter((r) => r.status === "completed")
     .sort(
       (a, b) =>
-        String(b.created_at).localeCompare(String(a.created_at)) ||
-        Number(b.id) - Number(a.id),
+        startedAt(b).localeCompare(startedAt(a)) || Number(b.id) - Number(a.id),
     );
   for (const r of runs) {
     const t = parseDeployRunTitle(r.display_title);
@@ -389,10 +393,7 @@ export async function decideAutoDeploy({
   // that SHA: without this every later wake-up would re-dispatch a refused release.
   // A re-run keeps its created_at, so the end of the waking run (its updated_at) is
   // compared with the start of the release's last attempt.
-  const tried = ownReleases
-    .map((r) => String(r.run_started_at ?? r.created_at))
-    .sort()
-    .at(-1);
+  const tried = ownReleases.map(startedAt).sort().at(-1);
   if (tried !== undefined && !(concerns && wake.at > tried)) {
     return none(
       `релиз ${short} уже запускался (${tried}) — повтор только после нового прогона CI или стейджа этого коммита, либо вручную`,

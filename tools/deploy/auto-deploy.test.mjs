@@ -446,6 +446,38 @@ describe("decideAutoDeploy — (b) a release that went wrong, or any rollback, h
     assert.equal(d.action, "dispatch");
   });
 
+  it("a run re-run after the operator's success counts at its last start, not at its creation", async () => {
+    const rerun = (r) => ({ ...r, run_started_at: "2026-12-10T12:00:00Z" });
+    const released = [run(3, "release", { sha: OLD }), JOBS.green];
+    const started = (r) => ({ ...r, run_started_at: r.created_at });
+    const rollback = run(2, "rollback", { sha: LIVE });
+    const failed = run(2, "release", { auto: true, conclusion: "failure" });
+    const attempts = (...kinds) =>
+      kinds.flatMap((kind, i) =>
+        JOBS[kind].map((j) => ({ ...j, run_attempt: i + 1 })),
+      );
+    await holds("rollback re-run", released, [rerun(rollback), []]);
+    await holds("release re-run, failed after its swap", released, [
+      rerun(failed),
+      attempts("preflightFailed", "notify"),
+    ]);
+    // Accepted, fail-closed: a refused re-run revives a failure already cleared.
+    await holds("refused re-run of a cleared failure", released, [
+      rerun(failed),
+      attempts("notify", "preflightFailed"),
+    ]);
+    // With no re-run the operator's later success clears both.
+    for (const [r, jobs] of [
+      [rollback, []],
+      [failed, JOBS.notify],
+    ]) {
+      const d = await decide(
+        history([started(released[0]), released[1]], [started(r), jobs]),
+      );
+      assert.equal(d.action, "dispatch");
+    }
+  });
+
   it("a manual release does not clear it when it failed, or when its own auto-rollback ran", async () => {
     for (const [conclusion, jobs] of [
       ["failure", JOBS.preSwap],

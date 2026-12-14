@@ -233,35 +233,70 @@ export function idList(cell: string): string[] {
   return cell.split(/[\s,;"'[\]{}]+/).filter((v) => v !== "");
 }
 
-/** The contacts of a parsed JSON value: `{ value, is_main }` objects or plain strings; the main entry first. */
-export function contactValues(parsed: unknown): string[] {
-  const main: string[] = [];
-  const rest: string[] = [];
-  for (const e of Array.isArray(parsed) ? parsed : [parsed]) {
-    if (typeof e === "string" || typeof e === "number") rest.push(String(e));
-    else if (typeof e === "object" && e !== null) {
-      const { value, is_main } = e as { value?: unknown; is_main?: unknown };
-      if (typeof value === "string" || typeof value === "number")
-        (is_main === true ? main : rest).push(String(value));
-    }
-  }
-  return [...main, ...rest].map((s) => s.trim()).filter((s) => s !== "");
+export interface ListedContact {
+  readonly value: string;
+  /** The source marks the entry as the person's main one. */
+  readonly main: boolean;
 }
 
+const unmarked = (values: readonly string[]): ListedContact[] =>
+  values
+    .map((s) => ({ value: s.trim(), main: false }))
+    .filter((c) => c.value !== "");
+
+/** The contacts of a parsed JSON value: `{ value, is_main }` objects or plain strings; the main entry first. */
+export function listedContacts(parsed: unknown): ListedContact[] {
+  const main: ListedContact[] = [];
+  const rest: ListedContact[] = [];
+  for (const e of Array.isArray(parsed) ? parsed : [parsed]) {
+    if (typeof e === "string" || typeof e === "number")
+      rest.push(...unmarked([String(e)]));
+    else if (typeof e === "object" && e !== null) {
+      const { value, is_main } = e as { value?: unknown; is_main?: unknown };
+      if (typeof value !== "string" && typeof value !== "number") continue;
+      const [c] = unmarked([String(value)]);
+      if (c === undefined) continue;
+      if (is_main === true) main.push({ ...c, main: true });
+      else rest.push(c);
+    }
+  }
+  return [...main, ...rest];
+}
+
+export const contactValues = (parsed: unknown): string[] =>
+  listedContacts(parsed).map((c) => c.value);
+
 /**
- * A contact list cell: `{}`, a JSON list (`contactValues`) or a
+ * A contact list cell: `{}`, a JSON list (`listedContacts`) or a
  * comma-separated text.
  */
-export function contactList(cell: string): string[] {
+export function contactEntries(cell: string): ListedContact[] {
   const v = cell.trim();
-  if (!/^[[{"]/.test(v))
-    return v
-      .split(/[,;\n]/)
-      .map((s) => s.trim())
-      .filter((s) => s !== "");
+  if (!/^[[{"]/.test(v)) return unmarked(v.split(/[,;\n]/));
   try {
-    return contactValues(JSON.parse(v));
+    return listedContacts(JSON.parse(v));
   } catch {
-    return contactValues(v.split(/[,;\n]/));
+    return unmarked(v.split(/[,;\n]/));
   }
+}
+
+export const contactList = (cell: string): string[] =>
+  contactEntries(cell).map((c) => c.value);
+
+/**
+ * The person's own main address among the listed ones: the one marked main,
+ * or the only one when none is. `several` — more than one could be it, so
+ * none is taken; `value` may still be no address, for `emailCell` to count.
+ */
+export function mainEmail(listed: readonly ListedContact[]): {
+  readonly value: string;
+  readonly several: boolean;
+} {
+  const marked = listed.filter((c) => c.main);
+  const pool = marked.length > 0 ? marked : listed;
+  const valid = new Set(
+    pool.map((c) => email(c.value).result).filter((v) => v !== ""),
+  );
+  if (valid.size > 1) return { value: "", several: true };
+  return { value: [...valid][0] ?? pool[0]?.value ?? "", several: false };
 }

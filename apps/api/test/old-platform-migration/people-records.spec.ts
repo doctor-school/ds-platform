@@ -6,6 +6,7 @@ import {
   nameOrder,
 } from "../../src/old-platform-migration/cleansing/name-order.js";
 import type { FullName } from "../../src/old-platform-migration/cleansing/value-rules.js";
+import { planPeople } from "../../src/old-platform-migration/people/people-plan.js";
 import { responseEntries } from "../../src/old-platform-migration/people/response-entries.js";
 import {
   birthDateCell,
@@ -45,6 +46,27 @@ describe("#4490 value rule name-order", () => {
       rule: "name-order",
       result: name("Пробникова", "АЛЕНА", "Тестовна"),
     });
+  });
+
+  it("#4490: a given-name token that stands as a given name in at most two records is rare; 19 times is contrary evidence and the record stays as written", () => {
+    const swapped = name("Алёна", "Пробникова");
+    const seen = (n: number) =>
+      nameEvidence([
+        ...times(25, (i) => name(`Тестов${i}`, "Алёна")),
+        ...times(n, () => swapped),
+      ]);
+    // The ratio of 5 holds at 3 swapped records: 25 ≥ 5 × 3.
+    expect(nameOrder(swapped, seen(2)).result).toEqual(
+      name("Пробникова", "Алёна"),
+    );
+    expect(nameOrder(swapped, seen(3)).result).toBe(swapped);
+    const correct = name("Давид", "Снежана");
+    const review = nameEvidence([
+      ...times(25, (i) => name(`Тестов${i}`, "Давид")),
+      ...times(18, (i) => name(`Пробова${i}`, "Снежана")),
+      correct,
+    ]);
+    expect(nameOrder(correct, review).result).toBe(correct);
   });
 
   it("#4490: weak evidence leaves the name as written — too few records, a token as often a surname, two common given names, an empty part", () => {
@@ -150,7 +172,7 @@ describe("#4490 source cells", () => {
     )!;
     expect(a).toMatchObject({
       name: { surname: "Пробников", patronymic: "Ильич" },
-      emails: ["p@x.example"],
+      emails: [{ value: "p@x.example", main: false }],
       phones: ["89160000102"],
     });
     expect(b).toMatchObject({
@@ -222,6 +244,7 @@ describe("#4490 source records", () => {
   it("#4490: a WebUser row resolves its id cells, carries the Bubble id as a key and its dates from the `_2` columns", () => {
     const { records } = buildSourceRecords(
       rawPeople({
+        bubbleUsers: [{ "unique id": "b1" }],
         webUsers: [
           {
             id: "w1",
@@ -245,7 +268,8 @@ describe("#4490 source records", () => {
       }),
       links({ Тестоград: "set-1" }, { Тестология: "sp-1", Пробология: "sp-2" }),
     );
-    expect(records[0]).toMatchObject({
+    expect(byId(records, "directual:webuser:w1")).toMatchObject({
+      blocked: false,
       oldIds: ["directual:webuser:w1", "bubble:users:b1"],
       settlement: { text: "Тестоград", id: "set-1" },
       specialtyIds: ["sp-1", "sp-2"],
@@ -255,6 +279,33 @@ describe("#4490 source records", () => {
       modifiedAt: new Date("2024-05-29T11:30:21Z"),
       deleted: true,
     });
+  });
+
+  it("#4490: a WebUser bubble_id is a key only when that Bubble row exists — two rows holding «null» share no key and are counted; isBlocked is kept on the record", () => {
+    const { records, tally, blockedRows } = buildSourceRecords(
+      rawPeople({
+        bubbleUsers: [{ "unique id": "b1" }],
+        webUsers: [
+          { id: "w1", bubble_id: "null" },
+          { id: "w2", bubble_id: "null", isBlocked: "true" },
+          { id: "w3", bubble_id: " b1 " },
+          { id: "w4", bubble_id: "" },
+        ],
+      }),
+      links(),
+    );
+    expect(
+      records
+        .filter((r) => r.entity === "directual:webuser")
+        .map((r) => [r.oldIds, r.blocked]),
+    ).toEqual([
+      [["directual:webuser:w1"], false],
+      [["directual:webuser:w2"], true],
+      [["directual:webuser:w3", "bubble:users:b1"], false],
+      [["directual:webuser:w4"], false],
+    ]);
+    expect(tally.unparsed.get("bubble-id")).toBe(2);
+    expect(blockedRows).toBe(1);
   });
 
   it("#4490: an all_users row carries its unique_id as a Bubble key only when that Bubble row exists", () => {
@@ -313,8 +364,8 @@ describe("#4490 source records", () => {
       links(),
     );
     expect(byId(records, "intake-2024:loose_users:l1")).toMatchObject({
-      email: "known@x.example",
-      extraEmails: ["new@x.example"],
+      email: "new@x.example",
+      extraEmails: ["known@x.example"],
       phone: "+79160000102",
     });
     expect(byId(records, "intake-2024:loose_users:l2")).toMatchObject({
@@ -333,6 +384,145 @@ describe("#4490 source records", () => {
       "no-email": 1,
     });
     expect(rowsRead["intake-2024:exchange_datawebhookdata"]).toBe(7);
+  });
+
+  it("#4490: the primary e-mail is the person's own main address — marked main, else the only one, else fail_mail; several with no main give none, are kept as contacts and counted", () => {
+    const list = (...v: [string, boolean?][]) =>
+      JSON.stringify(v.map(([value, is_main]) => ({ value, is_main })));
+    const loose: [string, string, string][] = [
+      ["l1", "", list(["office@x.example"], ["own1@x.example", true])],
+      ["l2", "", list(["ONLY@x.example"], ["only@x.example"], ["broken"])],
+      ["l3", "f3@x.example", list(["a@x.example"], ["b@x.example"])],
+      ["l4", "", list(["a@x.example"], ["b@x.example"])],
+      ["l5", "f5@x.example", list(["own5@x.example", true])],
+      ["l6", "", list(["a@x.example", true], ["b@x.example", true])],
+      ["l7", "", list(["broken", true], ["b@x.example"])],
+    ];
+    const { records, tally } = buildSourceRecords(
+      rawPeople({
+        bubbleUsers: [
+          {
+            "unique id": "p",
+            email: "p@x.example",
+            add_emails: "office@x.example",
+          },
+        ],
+        allUsers: [
+          {
+            id: "a1",
+            email: "own@x.example",
+            add_emails: list(["office@x.example", true]),
+          },
+          { id: "a2", add_emails: list(["office@x.example", true]) },
+        ],
+        looseUsers: loose.map(([id, fail_mail]) => ({
+          id,
+          ids: id,
+          fail_mail,
+        })),
+        exchange: [
+          ...loose.map(([id, , emails]) => ({
+            id: `x-${id}`,
+            ids: id,
+            emails,
+          })),
+          {
+            id: "e1",
+            ids: "1",
+            emails: list(["e1@x.example"], ["e1-own@x.example", true]),
+          },
+          {
+            id: "e2",
+            ids: "2",
+            emails: list(["e2@x.example"], ["e2-b@x.example"]),
+          },
+        ],
+        response: [
+          {
+            id: "r1",
+            response: JSON.stringify([
+              { fullName: "Пробов Лев c@x.example d@x.example" },
+              { fullName: "Пробов Лев c@x.example", email: "d@x.example" },
+            ]),
+          },
+        ],
+      }),
+      links(),
+    );
+    expect(
+      Object.fromEntries(
+        records
+          .filter((r) => r.system === "intake-2024")
+          .map((r) => [
+            r.sourceId,
+            [r.email, r.invalidEmail, ...r.extraEmails],
+          ]),
+      ),
+    ).toEqual({
+      a1: ["own@x.example", false, "office@x.example"],
+      a2: ["", false, "office@x.example"],
+      l1: ["own1@x.example", false, "office@x.example"],
+      l2: ["only@x.example", false],
+      l3: ["f3@x.example", false, "a@x.example", "b@x.example"],
+      l4: ["", false, "a@x.example", "b@x.example"],
+      l5: ["own5@x.example", false, "f5@x.example"],
+      l6: ["", false, "a@x.example", "b@x.example"],
+      l7: ["", true, "b@x.example"],
+      e1: ["e1-own@x.example", false, "e1@x.example"],
+      e2: ["", false, "e2@x.example", "e2-b@x.example"],
+      "r1#1": ["", false, "c@x.example", "d@x.example"],
+      "r1#2": ["d@x.example", false, "c@x.example"],
+    });
+    // l4, l6, e2, r1#1 — l3 has an address of its own in fail_mail.
+    expect(tally.unparsed.get("main-email")).toBe(4);
+  });
+
+  it("#4490: two people whose payloads both list a third person's address are not merged", () => {
+    const payload = (own: string) =>
+      JSON.stringify([
+        { value: own, is_main: true },
+        { value: "office@x.example" },
+      ]);
+    const { records } = buildSourceRecords(
+      rawPeople({
+        bubbleUsers: [
+          {
+            "unique id": "p",
+            email: "p@x.example",
+            add_emails: "office@x.example",
+          },
+        ],
+        looseUsers: [
+          {
+            id: "l1",
+            ids: "1",
+            fail_mail: "89160000102",
+            lastName: "Пробов",
+            firstName: "Лев",
+          },
+          {
+            id: "l2",
+            ids: "2",
+            fail_mail: "89160000203",
+            lastName: "Тестова",
+            firstName: "Анна",
+          },
+        ],
+        exchange: [
+          { id: "x1", ids: "1", emails: payload("own1@x.example") },
+          { id: "x2", ids: "2", emails: payload("own2@x.example") },
+        ],
+      }),
+      links(),
+    );
+    const plan = planPeople({ records, accounts: [], crosswalk: new Map() });
+    expect(
+      plan.persons.map((p) => [p.records.length, p.target.kind, p.email]),
+    ).toEqual([
+      [1, "create", "p@x.example"],
+      [1, "create", "own1@x.example"],
+      [1, "create", "own2@x.example"],
+    ]);
   });
 
   it("#4490: response entries are records by position; a cell that is no list, a repeated and an empty source id are refused without a value", () => {

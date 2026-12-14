@@ -4,7 +4,9 @@ import {
 } from "../cleansing/people-level.js";
 import type { OldPlatformConsentSource } from "./consent-source.js";
 import {
+  NAME_PARTS,
   SKIP_REASONS,
+  type NamePart,
   type PeoplePlan,
   type PersonPlan,
   type SkipReason,
@@ -42,12 +44,22 @@ export interface PeopleReport {
     readonly skipped: Readonly<Record<SkipReason, number>>;
     /** `email-held` persons with another primary e-mail nobody owns. */
     readonly heldWithFreeEmail: number;
+    /** `phone-only` persons with a valid additional e-mail; the skip stands. */
+    readonly phoneOnlyWithExtraEmail: number;
     readonly severalTargets: number;
     readonly sharedTargets: number;
+    /** Persons created or existing with a blocked record. */
+    readonly blocked: number;
   };
   readonly liveAccounts: number;
   readonly match: PeopleMatchCounts;
   /** Of the persons created or existing, as everything below. */
+  readonly nameParts: {
+    /** Empty parts of the winning name filled from an agreeing record. */
+    readonly filled: Readonly<Record<NamePart, number>>;
+    /** Parts left empty although a disagreeing record holds one. */
+    readonly leftEmpty: Readonly<Record<NamePart, number>>;
+  };
   readonly settlements: {
     readonly linked: number;
     readonly textOnly: number;
@@ -85,11 +97,33 @@ function assertIdentity(entity: PersonEntity, e: EntityReport): void {
     );
 }
 
+/** Every record id stands in exactly one person, and no person holds another id. */
+function assertPlacedOnce(source: SourceRecords, plan: PeoplePlan): void {
+  const placed = new Map<string, number>();
+  for (const p of plan.persons)
+    for (const r of p.records) placed.set(r.id, (placed.get(r.id) ?? 0) + 1);
+  const wrong = new Map<PersonEntity, number>();
+  const count = (e: PersonEntity) => wrong.set(e, (wrong.get(e) ?? 0) + 1);
+  for (const r of source.records) {
+    if (placed.get(r.id) !== 1) count(r.entity);
+    placed.delete(r.id);
+  }
+  for (const p of plan.persons)
+    for (const r of p.records) if (placed.has(r.id)) count(r.entity);
+  if (wrong.size > 0)
+    throw new PeopleRefusal(
+      [...wrong]
+        .map(([e, n]) => `${e}: ${n} record ids not placed exactly once`)
+        .join("; "),
+    );
+}
+
 export function peopleReport(
   source: SourceRecords,
   plan: PeoplePlan,
   dryRun: boolean,
 ): PeopleReport {
+  assertPlacedOnce(source, plan);
   const entities = {} as Record<PersonEntity, EntityReport>;
   const counts = new Map(
     PERSON_ENTITIES.map((e) => [e, { create: 0, existing: 0, skip: 0 }]),
@@ -118,6 +152,13 @@ export function peopleReport(
   const carried = plan.persons.filter((p) => p.target.kind !== "skip");
   const sum = (pick: (p: PersonPlan) => number) =>
     carried.reduce((n, p) => n + pick(p), 0);
+  const parts = (pick: (p: PersonPlan) => readonly NamePart[]) =>
+    Object.fromEntries(
+      NAME_PARTS.map((part) => [
+        part,
+        sum((p) => (pick(p).includes(part) ? 1 : 0)),
+      ]),
+    ) as Record<NamePart, number>;
   const contacts = (kind: "email" | "phone") => ({
     primary: sum(
       (p) => p.contacts.filter((c) => c.kind === kind && c.isPrimary).length,
@@ -141,11 +182,22 @@ export function peopleReport(
         ]),
       ) as Record<SkipReason, number>,
       heldWithFreeEmail: plan.heldWithFreeEmail,
+      phoneOnlyWithExtraEmail: of(
+        (p) =>
+          p.target.kind === "skip" &&
+          p.target.reason === "phone-only" &&
+          p.records.some((r) => r.extraEmails.length > 0),
+      ),
       severalTargets: plan.severalTargets,
       sharedTargets: plan.sharedTargets,
+      blocked: sum((p) => (p.blocked ? 1 : 0)),
     },
     liveAccounts: plan.liveAccounts,
     match: matchCounts(plan.candidates, plan.match),
+    nameParts: {
+      filled: parts((p) => p.nameFilled),
+      leftEmpty: parts((p) => p.nameLeftEmpty),
+    },
     settlements: {
       linked: sum((p) => ((p.settlement?.id ?? null) !== null ? 1 : 0)),
       textOnly: sum((p) => (p.settlement?.id === null ? 1 : 0)),

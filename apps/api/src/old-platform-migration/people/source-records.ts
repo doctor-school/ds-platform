@@ -14,15 +14,18 @@ import {
 import { responseEntries } from "./response-entries.js";
 import {
   birthDateCell,
+  contactEntries,
   contactList,
   emailCell,
   genderCell,
   idList,
+  mainEmail,
   nameCells,
   phoneCell,
   socialCells,
   systemDate,
   Tally,
+  type ListedContact,
   type PersonGender,
   type SocialLinks,
 } from "./source-fields.js";
@@ -98,7 +101,7 @@ export interface SourceRecord {
   readonly entity: PersonEntity;
   readonly sourceId: string;
   readonly oldIds: readonly string[];
-  /** The primary e-mail, '' when there is none. */
+  /** The person's own main e-mail — the sign-in address and a matching key; '' when there is none. */
   readonly email: string;
   /** The primary e-mail cell is filled and is no address. */
   readonly invalidEmail: boolean;
@@ -119,6 +122,8 @@ export interface SourceRecord {
   readonly modifiedAt: Date | null;
   /** The source marks the row deleted. */
   readonly deleted: boolean;
+  /** The old platform's staff blocked the person (`WebUser.isBlocked`). */
+  readonly blocked: boolean;
   /** A `response` entry that carries a test marker. */
   readonly test: boolean;
 }
@@ -172,6 +177,7 @@ interface PersonCells {
   readonly created: string;
   readonly modified: string;
   readonly deleted?: boolean;
+  readonly blocked?: boolean;
   readonly test?: boolean;
 }
 
@@ -229,6 +235,7 @@ function toRecord(
     createdAt: systemDate(dates, c.created, tally),
     modifiedAt: systemDate(dates, c.modified, tally),
     deleted: c.deleted ?? false,
+    blocked: c.blocked ?? false,
     test: c.test ?? false,
   };
 }
@@ -334,12 +341,15 @@ export function buildSourceRecords(
   let blockedRows = 0;
   rowsRead["directual:webuser"] = raw.webUsers.length;
   for (const r of raw.webUsers) {
-    if (isTrue(cell(r, "isBlocked"))) blockedRows++;
+    const blocked = isTrue(cell(r, "isBlocked"));
+    if (blocked) blockedRows++;
     const bubbleId = cell(r, "bubble_id").trim();
+    const mirrors = bubbleIds.has(bubbleId);
+    if (bubbleId !== "" && !mirrors) tally.unparsedField("bubble-id");
     push({
       entity: "directual:webuser",
       sourceId: cell(r, "id"),
-      oldIds: bubbleId === "" ? [] : [recordId("bubble:users", bubbleId)],
+      oldIds: mirrors ? [recordId("bubble:users", bubbleId)] : [],
       email: cell(r, "email"),
       phone: cell(r, "phone"),
       extraEmails: behind(
@@ -368,6 +378,7 @@ export function buildSourceRecords(
       created: cell(r, "@dateCreated_2"),
       modified: cell(r, "@dateChanged_2"),
       deleted: isTrue(cell(r, "delete")),
+      blocked,
     });
   }
 
@@ -409,7 +420,8 @@ export function buildSourceRecords(
       modified: cell(r, "@dateChanged"),
     });
 
-  // Every address of the bases above: a payload naming one is that person's.
+  // Every address of the bases above: an unlinked payload naming one is no
+  // person of its own. It is never a key of the payload's person.
   const known = new Set<string>();
   for (const r of records)
     for (const v of [r.email, ...r.extraEmails]) if (v !== "") known.add(v);
@@ -417,15 +429,15 @@ export function buildSourceRecords(
   const looseIds = new Set(
     raw.looseUsers.map((r) => cell(r, "ids").trim()).filter((v) => v !== ""),
   );
-  const payloadEmails = new Map<string, string[]>();
+  const payloadEmails = new Map<string, ListedContact[]>();
   const own: RawRow[] = [];
   payloadRows["linked-to-all-users"] = raw.exchangeLinked;
   for (const r of [...raw.exchange].sort((a, b) =>
     byCodeUnit(cell(a, "id"), cell(b, "id")),
   )) {
     const ids = cell(r, "ids").trim();
-    const emails = contactList(cell(r, "emails"));
-    const valid = validEmails(emails);
+    const emails = contactEntries(cell(r, "emails"));
+    const valid = validEmails(emails.map((c) => c.value));
     if (looseIds.has(ids)) {
       payloadRows["loose-users-payload"]++;
       const list = payloadEmails.get(ids) ?? [];
@@ -436,25 +448,34 @@ export function buildSourceRecords(
     else own.push(r);
   }
 
+  /** The main address of a list; several candidates give none and are counted. */
+  const mainOf = (listed: readonly ListedContact[]) => {
+    const m = mainEmail(listed);
+    if (m.several) tally.unparsedField("main-email");
+    return m.value;
+  };
+
   // `loose_users` has no e-mail column: an address stands in `fail_mail` or in
   // the payload of the same `ids`; `fail_mail` mostly holds the phone.
   rowsRead["intake-2024:loose_users"] = raw.looseUsers.length;
   for (const r of raw.looseUsers) {
     const fail = cell(r, "fail_mail").trim();
     const failIsEmail = fail.includes("@");
-    const emails = [
-      ...(failIsEmail ? [fail] : []),
-      ...(payloadEmails.get(cell(r, "ids").trim()) ?? []),
-    ];
-    const valid = validEmails(emails);
-    const primary = valid.find((v) => known.has(v)) ?? valid[0];
+    const payload = payloadEmails.get(cell(r, "ids").trim()) ?? [];
+    const failMail = failIsEmail ? (validEmails([fail])[0] ?? "") : "";
+    // The payload's own main address, else the one of `fail_mail`.
+    const inPayload = emailRule(mainEmail(payload).value).result !== "";
+    const email =
+      failMail !== "" && !inPayload
+        ? failMail
+        : mainOf(payload) || (failIsEmail ? fail : "");
     const phone = cell(r, "phone");
     const usable = phoneCell(phone, new Tally(), "phone") !== "";
     push({
       entity: "intake-2024:loose_users",
       sourceId: cell(r, "id"),
-      email: primary ?? emails[0] ?? "",
-      extraEmails: valid,
+      email,
+      extraEmails: validEmails([failMail, ...payload.map((c) => c.value)]),
       phone: usable || failIsEmail || fail === "" ? phone : fail,
       name: {
         surname: cell(r, "lastName"),
@@ -469,13 +490,13 @@ export function buildSourceRecords(
   rowsRead["intake-2024:exchange_datawebhookdata"] =
     raw.exchange.length + raw.exchangeLinked;
   for (const r of own) {
-    const emails = contactList(cell(r, "emails"));
+    const emails = contactEntries(cell(r, "emails"));
     const phones = contactList(cell(r, "phones"));
     push({
       entity: "intake-2024:exchange_datawebhookdata",
       sourceId: cell(r, "id"),
-      email: validEmails(emails)[0] ?? "",
-      extraEmails: emails,
+      email: mainOf(emails),
+      extraEmails: emails.map((c) => c.value),
       phone: phones[0] ?? "",
       extraPhones: phones.slice(1),
       name: {
@@ -502,8 +523,8 @@ export function buildSourceRecords(
       push({
         entity: "intake-2024:response",
         sourceId: `${cell(r, "id")}#${i + 1}`,
-        email: e.emails[0] ?? "",
-        extraEmails: e.emails.slice(1),
+        email: mainOf(e.emails),
+        extraEmails: e.emails.map((c) => c.value),
         phone: e.phones[0] ?? "",
         extraPhones: e.phones.slice(1),
         name: e.name,

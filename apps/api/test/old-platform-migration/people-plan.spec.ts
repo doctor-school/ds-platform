@@ -271,6 +271,82 @@ describe("#4490 person plan — skip reasons", () => {
   });
 });
 
+describe("#4490 person plan — the empty parts of the winning name", () => {
+  // The first name is the newest record's, so it wins; the rest rank in order.
+  const named = (...names: ReturnType<typeof person>[]) =>
+    plan(
+      names.map((name, i) =>
+        record(B, `b${i}`, {
+          oldIds: ["bubble:users:same"],
+          email: "a@x.example",
+          name,
+          modifiedAt: on(`2024-01-${20 - i}`),
+        }),
+      ),
+    ).persons[0]!;
+
+  it("#4490 §2.20: a patronymic comes from the next record with the same surname and given name, ё and case aside", () => {
+    expect(
+      named(
+        person("Пробова", "Алёна"),
+        person("Тестова", "Алёна", "Петровна"),
+        person("ПРОБОВА", "Алена", "Ильинична"),
+        person("Пробова", "Алёна", "Львовна"),
+      ),
+    ).toMatchObject({
+      name: person("Пробова", "Алёна", "Ильинична"),
+      nameFilled: ["patronymic"],
+      nameLeftEmpty: [],
+    });
+  });
+
+  it("#4490 §2.20: a missing surname or given name comes from a record whose other name part agrees, then the patronymic follows the filled name", () => {
+    expect(
+      named(person("", "Анна"), person("Пробова", "Анна", "Ильинична")),
+    ).toMatchObject({
+      name: person("Пробова", "Анна", "Ильинична"),
+      nameFilled: ["surname", "patronymic"],
+    });
+    expect(
+      named(person("Пробова", ""), person("Пробова", "Анна")),
+    ).toMatchObject({ name: person("Пробова", "Анна"), nameFilled: ["given"] });
+    // The patronymics differ: another name.
+    expect(
+      named(
+        person("", "Анна", "Львовна"),
+        person("Пробова", "Анна", "Ильинична"),
+      ),
+    ).toMatchObject({
+      name: person("", "Анна", "Львовна"),
+      nameLeftEmpty: ["surname"],
+    });
+  });
+
+  it("#4490 §2.20: parts of disagreeing names are never combined; a part left empty beside such a value is counted", () => {
+    expect(
+      named(
+        person("Пробова-Тестова", "Анна"),
+        person("Пробова", "Анна", "Ильинична"),
+      ),
+    ).toMatchObject({
+      name: person("Пробова-Тестова", "Анна"),
+      nameFilled: [],
+      nameLeftEmpty: ["patronymic"],
+    });
+    expect(
+      named(person("", "Анна"), person("Пробова", "", "Ильинична")),
+    ).toMatchObject({
+      name: person("", "Анна"),
+      nameFilled: [],
+      nameLeftEmpty: ["surname", "patronymic"],
+    });
+    expect(named(person("Пробова"), person("Тестова"))).toMatchObject({
+      nameFilled: [],
+      nameLeftEmpty: [],
+    });
+  });
+});
+
 describe("#4490 person plan — values", () => {
   const b = record(B, "b1", {
     email: "old@x.example",
@@ -396,6 +472,65 @@ describe("#4490 people report", () => {
     });
     expect(r.specialties).toEqual({ primary: 1, additional: 1, unmatched: 1 });
     expect(r.consentSources).toEqual({ "form-checkbox": 1, "no-evidence": 1 });
+  });
+
+  it("#4490: the report counts the filled and the left-empty name parts, the phone-only persons with a further valid e-mail and the blocked persons", () => {
+    const rows = [
+      record(B, "b1", {
+        email: "a@x.example",
+        name: person("Пробова"),
+        modifiedAt: on("2024-02-01"),
+      }),
+      record(W, "w1", {
+        oldIds: ["bubble:users:b1"],
+        name: person("Пробова", "Анна", "Ильинична"),
+        blocked: true,
+      }),
+      record(B, "b2", {
+        email: "b@x.example",
+        name: person("Тестова"),
+        modifiedAt: on("2024-02-01"),
+      }),
+      record(W, "w2", {
+        oldIds: ["bubble:users:b2"],
+        name: person("Другая", "Анна", "Львовна"),
+      }),
+      record(A, "a1", {
+        phone: "+79160304050",
+        extraEmails: ["free@x.example"],
+      }),
+      record(A, "a2", { phone: "+79160304051" }),
+      record(A, "a3", { extraEmails: ["more@x.example"] }),
+    ];
+    const p = plan(rows);
+    expect(p.persons.map((x) => x.blocked)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    const r = peopleReport(source(rows), p, true);
+    expect(r.nameParts).toEqual({
+      filled: { surname: 0, given: 0, patronymic: 1 },
+      leftEmpty: { surname: 0, given: 0, patronymic: 1 },
+    });
+    expect(r.persons.skipped["phone-only"]).toBe(2);
+    expect(r.persons.phoneOnlyWithExtraEmail).toBe(1);
+    expect(r.persons.blocked).toBe(1);
+  });
+
+  it("#4490: every record id is placed exactly once — one lost and another placed twice keeps the totals and still fails the run", () => {
+    const good = plan(records);
+    const [b1, a1, a2] = good.persons;
+    expect(a1!.records[0]!.sourceId).toBe("a1");
+    for (const persons of [
+      [b1!, a1!, a1!],
+      [b1!, a1!, { ...a2!, records: [record(A, "stranger")] }],
+    ])
+      expect(() =>
+        peopleReport(source(records), { ...good, persons }, true),
+      ).toThrow(/^intake-2024:all_users: 2 record ids/);
   });
 
   it("#4490: a row that is neither fails the run", () => {

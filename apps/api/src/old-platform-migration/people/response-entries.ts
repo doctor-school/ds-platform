@@ -1,5 +1,9 @@
 import { fullName, type FullName } from "../cleansing/value-rules.js";
-import { contactValues } from "./source-fields.js";
+import {
+  contactValues,
+  listedContacts,
+  type ListedContact,
+} from "./source-fields.js";
 
 /**
  * #4490 — `raw_directual.response`: one stored payload whose cell is a JSON
@@ -8,7 +12,8 @@ import { contactValues } from "./source-fields.js";
  */
 export interface ResponseEntry {
   readonly name: FullName;
-  readonly emails: readonly string[];
+  /** Main: marked so, or the only address of the e-mail field. */
+  readonly emails: readonly ListedContact[];
   readonly phones: readonly string[];
   readonly gender: string;
   readonly city: string;
@@ -53,13 +58,18 @@ function parseEntry(entry: Readonly<Record<string, unknown>>): ResponseEntry {
   if (name.surname === "" && name.given === "")
     name = fullName(first(KEYS.full)).result ?? name;
   else if (name.given === "") name = { ...name, given: first(["name"]) };
+  const field = KEYS.email.flatMap((n) => listedContacts(fields.get(n)));
+  const listed = new Set(field.map((c) => c.value));
+  const inText = new Set(
+    texts
+      .flatMap((t) => t.match(EMAIL_IN_TEXT) ?? [])
+      .filter((v) => !listed.has(v)),
+  );
   return {
     name,
     emails: [
-      ...new Set([
-        ...values(KEYS.email),
-        ...texts.flatMap((t) => t.match(EMAIL_IN_TEXT) ?? []),
-      ]),
+      ...(listed.size === 1 ? [{ value: [...listed][0]!, main: true }] : field),
+      ...[...inText].map((value) => ({ value, main: false })),
     ],
     phones: values(KEYS.phone),
     gender: first(KEYS.gender),

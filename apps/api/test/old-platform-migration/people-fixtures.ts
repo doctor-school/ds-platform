@@ -62,6 +62,7 @@ export function record(
     createdAt: null,
     modifiedAt: null,
     deleted: false,
+    blocked: false,
     test: false,
     ...over,
     oldIds: [id, ...(over.oldIds ?? [])],

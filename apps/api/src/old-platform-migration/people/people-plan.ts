@@ -10,6 +10,7 @@ import {
   type UndoneMerge,
 } from "../cleansing/people-level.js";
 import {
+  comparisonKey,
   emailKey,
   fullName,
   phone as phoneRule,
@@ -77,6 +78,9 @@ export type PlanTarget =
   | { readonly kind: "existing"; readonly userId: string }
   | { readonly kind: "skip"; readonly reason: SkipReason };
 
+export const NAME_PARTS = ["surname", "given", "patronymic"] as const;
+export type NamePart = (typeof NAME_PARTS)[number];
+
 export interface PlannedContact {
   readonly kind: "email" | "phone";
   readonly value: string;
@@ -93,6 +97,10 @@ export interface PersonPlan {
   /** The account's e-mail: the winning one, or the existing account's own; null without one. */
   readonly email: string | null;
   readonly name: FullName | null;
+  /** The parts of `name` taken from an agreeing record, not from the winning one. */
+  readonly nameFilled: readonly NamePart[];
+  /** The parts of `name` left empty although a disagreeing record holds one. */
+  readonly nameLeftEmpty: readonly NamePart[];
   readonly birthDate: string | null;
   readonly gender: PersonGender | null;
   readonly settlement: SettlementUnit | null;
@@ -103,6 +111,8 @@ export interface PersonPlan {
   readonly contacts: readonly PlannedContact[];
   readonly consentSource: OldPlatformConsentSource;
   readonly registeredAt: Date | null;
+  /** A record of the person is blocked: `users.deactivated_at` (the mapping register). */
+  readonly blocked: boolean;
   /** The person's source records, best source first. */
   readonly records: readonly SourceRecord[];
 }
@@ -196,6 +206,37 @@ export function liveAccounts(
 
 // ── the winning values ────────────────────────────────────────────────────────
 
+/**
+ * The winning name with its empty parts filled from the other names of the
+ * person, in rank order. Only a name that agrees gives a part: for a
+ * patronymic the same surname and given name, for a surname or a given name
+ * the same other one, and no filled part that differs. Parts of disagreeing
+ * names are never combined.
+ */
+function fillName(winner: FullName, others: readonly FullName[]) {
+  const key = (v: string) => comparisonKey(v).value;
+  const name = { ...winner };
+  const filled: NamePart[] = [];
+  const leftEmpty: NamePart[] = [];
+  for (const part of NAME_PARTS) {
+    if (name[part] !== "") continue;
+    const needed = (["surname", "given"] as const).filter((p) => p !== part);
+    const holders = others.filter((o) => o[part] !== "");
+    const giver = holders.find(
+      (o) =>
+        needed.every((p) => name[p] !== "" && o[p] !== "") &&
+        NAME_PARTS.every(
+          (p) => name[p] === "" || o[p] === "" || key(name[p]) === key(o[p]),
+        ),
+    );
+    if (giver !== undefined) {
+      name[part] = giver[part];
+      filled.push(part);
+    } else if (holders.length > 0) leftEmpty.push(part);
+  }
+  return { name, filled, leftEmpty };
+}
+
 function winners(records: readonly SourceRecord[]) {
   const of = <T>(
     pick: (r: SourceRecord) => T | null | undefined,
@@ -236,10 +277,17 @@ function winners(records: readonly SourceRecord[]) {
       isEmpty: (v) => v.length === 0,
     },
   );
+  const name =
+    base.name.winner === null
+      ? { name: null, filled: [], leftEmpty: [] }
+      : fillName(
+          base.name.winner.value,
+          base.name.losers.map((l) => l.value),
+        );
   return {
     emails: base.email,
     phones: base.phone,
-    name: base.name.winner?.value ?? null,
+    name,
     birthDate: base.birthDate.winner?.value ?? null,
     gender:
       survive<PersonGender>(
@@ -390,7 +438,9 @@ export function planPeople(input: PlanInput): PeoplePlan {
     persons.push({
       target,
       email,
-      name: w.name,
+      name: w.name.name,
+      nameFilled: w.name.filled,
+      nameLeftEmpty: w.name.leftEmpty,
       birthDate: w.birthDate,
       gender: w.gender,
       settlement: w.settlement,
@@ -402,6 +452,7 @@ export function planPeople(input: PlanInput): PeoplePlan {
       contacts: contactsOf(records, email, w.phones.winner?.value),
       consentSource: personConsentSource(records),
       registeredAt: registered === Infinity ? null : new Date(registered),
+      blocked: records.some((r) => r.blocked),
       records,
     });
   };

@@ -5,7 +5,7 @@ import { comparisonKey, type FullName, type RuleTrace } from "./value-rules.js";
  * were typed into each other's field is turned round. The evidence is the
  * input itself — how often each name token stands as a given name and as a
  * surname over every source record — so there is no name list in the code and
- * the result is a function of the input. Weak evidence or a tie leaves the
+ * the result is a function of the input. Weak or contrary evidence leaves the
  * record as written.
  */
 
@@ -13,6 +13,8 @@ import { comparisonKey, type FullName, type RuleTrace } from "./value-rules.js";
 export const COMMON_GIVEN_MIN_RECORDS = 20;
 /** … and it is a given name at least this many times more often than a surname. */
 export const COMMON_GIVEN_MIN_RATIO = 5;
+/** The other token is no given name when at most this many records, this one included, carry it as one. */
+export const RARE_GIVEN_MAX_RECORDS = 2;
 
 interface TokenCount {
   given: number;
@@ -52,7 +54,7 @@ function isCommonGiven(evidence: NameEvidence, token: string): boolean {
   );
 }
 
-/** Surname ↔ given name when the surname field holds a common given name and the given-name field does not. */
+/** Surname ↔ given name when the surname field holds a common given name and the given-name field a token hardly ever seen as one. */
 export function nameOrder(
   name: FullName,
   evidence: NameEvidence,
@@ -62,7 +64,7 @@ export function nameOrder(
     name.surname !== "" &&
     name.given !== "" &&
     isCommonGiven(evidence, name.surname) &&
-    !isCommonGiven(evidence, name.given);
+    (evidence.get(key(name.given))?.given ?? 0) <= RARE_GIVEN_MAX_RECORDS;
   return {
     rule: "name-order",
     source,

@@ -101,7 +101,7 @@ test.describe("#351 axe-core a11y scan of the showcase (backend-free)", () => {
 
 /**
  * 018 EARS-2 — every state of the doctor content card (normal, started with its
- * progress, completed, gate, «скоро», partner) on /blocks, scanned on its own so a
+ * progress, completed, gate, «скоро», partner, featured) on /blocks, scanned on its own so a
  * state that drops out of the specimen fails here rather than passing silently.
  */
 test.describe("018 EARS-2: doctor content card states pass axe", () => {
@@ -113,7 +113,7 @@ test.describe("018 EARS-2: doctor content card states pass axe", () => {
       await page.goto("/blocks");
       await expect(
         page.locator(`${SPECIMEN} [data-feed-card="content"]`),
-      ).toHaveCount(6);
+      ).toHaveCount(7);
       await scan(page, "/blocks", theme, SPECIMEN);
     });
   }

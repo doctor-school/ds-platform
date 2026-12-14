@@ -70,17 +70,26 @@ describe("048 EARS-17: the doctor storefront carries nothing of the materials fe
         /@ds\/design-system\/(material-article|rich-text-content)/.test(source)
       )
         offenders.push(`${relative(DOCTOR, path)}: material block`);
+      // A contract name counts where the contract lives (`@ds/schemas`); a
+      // design-system name counts when it is a material block. The
+      // design-system `FeedCard` shares a name with the contract's `FeedCard`
+      // type but is also the doctor content card every 018 doctor-content
+      // block composes (018 EARS-2), so the name alone is no material import.
       for (const match of source.matchAll(
-        /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["']@ds\/(?:schemas|design-system(?:\/blocks)?)["']/g,
+        /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["']@ds\/(schemas|design-system(?:\/blocks)?)["']/g,
       )) {
+        const fromSchemas = match[2] === "schemas";
         for (const raw of match[1]!.split(",")) {
           const name = raw
             .trim()
             .replace(/^type\s+/, "")
             .split(/\s+as\s+/)[0]!;
           if (
-            names.has(name) ||
-            ["MaterialArticle", "RichTextContent"].includes(name)
+            fromSchemas
+              ? names.has(name)
+              : ["MaterialArticle", "RichTextContent", "FeedRail"].includes(
+                  name,
+                )
           )
             offenders.push(`${relative(DOCTOR, path)}: ${name}`);
         }

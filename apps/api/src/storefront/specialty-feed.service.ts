@@ -1,8 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { LearningDoctorService } from "@ds/learning/server";
 import {
   type AdjacentArea,
   type AdjacentAreas,
+  doctorCoursePath,
+  doctorSchoolPath,
   FEED_EVENTS_LIMIT,
+  FEED_SCHOOL_COURSES_LIMIT,
+  type FeedSchools,
   type FeedEvents,
   parseDoctorEventsFeedQuery,
   type SpecialtyFeed,
@@ -20,7 +25,7 @@ import { TargetingRepository } from "./targeting.repository.js";
 import { TargetingService } from "./targeting.service.js";
 
 /**
- * 018 EARS-1 / EARS-4 (#1496, #1499) — the specialty feed (018-design §1, §7).
+ * 018 EARS-1 / EARS-4 / EARS-5 (#1496, #1499, #1500) — the specialty feed (018-design §1, §7).
  *
  * ## The envelope is a constant over the connected types (LD-1)
  *
@@ -56,6 +61,8 @@ export class SpecialtyFeedService {
     private readonly targeting: TargetingService,
     @Inject(TargetingRepository)
     private readonly targetingRows: TargetingRepository,
+    @Inject(LearningDoctorService)
+    private readonly learning: LearningDoctorService,
   ) {}
 
   async envelope(input: {
@@ -163,6 +170,77 @@ export class SpecialtyFeedService {
       .sort((a, b) => b.weight - a.weight)
       .map((entry) => entry.area);
     return { items };
+  }
+
+  /**
+   * 018 EARS-5 (#1500) — the schools and courses. A school reaches a feed only
+   * through its direction: the chosen specialty's OWN directions (017's
+   * {@link TargetingService.resolve}, the managed `direction_specialties` rows)
+   * — adjacent directions are the adjacent-areas block's (F-018-3), so no
+   * school of an adjacent direction is presented as the doctor's own. Each
+   * school comes from {@link LearningDoctorService.schoolsOfDirections}, which
+   * shares 023's school-read core: publication, the `open`/`soon` status,
+   * counts and the signed-in doctor's course states are 023's rules, not
+   * re-derived here, and every school of the feed is read in one batch (a
+   * fixed number of queries, whatever the number of schools).
+   *
+   * Every open school becomes an item, in read order. The FIRST is followed by
+   * at most {@link FEED_SCHOOL_COURSES_LIMIT} of its published courses in
+   * school order, a course counted in its published lessons (023 D13); a later
+   * school carries no course item — its card hands depth on to its school
+   * screen (LD-3). A `soon` school is «Готовится» in `preparing` (LD-4). The
+   * project of a school or course never reaches this read.
+   */
+  async schools(input: {
+    specialty: string;
+    personId: string | null;
+  }): Promise<FeedSchools> {
+    const { directions } = await this.inBook(() =>
+      this.targeting.resolve(input.specialty),
+    );
+    const reads = await this.learning.schoolsOfDirections(
+      directions.map((direction) => direction.id),
+      input.personId,
+    );
+    const feed: FeedSchools = { items: [], preparing: [] };
+    for (const { school, courses } of reads) {
+      if (school.status === "soon") {
+        feed.preparing.push({
+          slug: school.slug,
+          title: school.title,
+          soonNote: school.soonNote,
+          href: doctorSchoolPath(school.slug),
+        });
+        continue;
+      }
+      const first = feed.items.length === 0;
+      feed.items.push({
+        kind: "school",
+        slug: school.slug,
+        title: school.title,
+        description: school.description,
+        courseCount: school.courseCount,
+        lessonCount: school.lessonCount,
+        href: doctorSchoolPath(school.slug),
+      });
+      const depth = first ? courses.slice(0, FEED_SCHOOL_COURSES_LIMIT) : [];
+      for (const course of depth)
+        feed.items.push({
+          kind: "course",
+          slug: course.slug,
+          title: course.title,
+          description: course.description,
+          school: { slug: school.slug, title: school.title },
+          lessonCount: course.lessonCount,
+          academicHours: course.academicHours,
+          document: course.document,
+          partner: course.partner,
+          state: course.state,
+          nextLessonNumber: course.nextLessonNumber,
+          href: doctorCoursePath(course.slug),
+        });
+    }
+    return feed;
   }
 
   private resolve(reference: string): Promise<SpecialtyRef> {

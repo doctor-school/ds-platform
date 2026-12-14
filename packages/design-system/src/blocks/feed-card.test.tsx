@@ -245,6 +245,43 @@ describe("FeedCard — doctor content card (variant Б)", () => {
     expect(classes).not.toContain("border-2");
     expect(classes).not.toContain("shadow-lg");
   });
+
+  it("018 EARS-5: a featured card takes the canvas `large` size from the layout breakpoint — 200px metric column, 24px title, 26/30px padding — and the phone card stays the normal size", () => {
+    const metricColumn = (c: HTMLElement) =>
+      c.querySelector('[data-feed-card="content"]')?.firstElementChild
+        ?.className ?? "";
+    const bodyColumn = (c: HTMLElement) =>
+      c.querySelector('[data-feed-card="content"]')?.children[1]?.className ??
+      "";
+    const title = (c: HTMLElement) =>
+      c.querySelector("[data-feed-card-title]")?.className ?? "";
+
+    const normal = render(<FeedCard card={content()} />).container;
+    expect(metricColumn(normal).split(/\s+/)).toEqual(
+      expect.arrayContaining(["layout:w-36", "layout:px-4", "layout:py-5"]),
+    );
+    expect(bodyColumn(normal).split(/\s+/)).toEqual(
+      expect.arrayContaining(["layout:px-6", "layout:py-5"]),
+    );
+    expect(title(normal)).not.toMatch(/text-title-lg/);
+
+    const featured = render(
+      <FeedCard card={content({ featured: true })} />,
+    ).container;
+    const col = metricColumn(featured).split(/\s+/);
+    expect(col).toEqual(
+      expect.arrayContaining(["layout:w-50", "layout:px-5.5", "layout:py-6.5"]),
+    );
+    expect(col).not.toContain("layout:w-36");
+    expect(bodyColumn(featured).split(/\s+/)).toEqual(
+      expect.arrayContaining(["layout:px-7.5", "layout:py-6.5"]),
+    );
+    const titleClasses = title(featured).split(/\s+/);
+    expect(titleClasses).toContain("layout:text-title-lg");
+    // Phone (canvas `m`): the same 18px-scale title and padding as the normal card.
+    expect(titleClasses).toContain("text-lg");
+    expect(bodyColumn(featured).split(/\s+/)).toContain("p-4");
+  });
 });
 
 /**

@@ -1,7 +1,7 @@
 import type { LearningSchoolRead } from "@ds/schemas";
 import { Button, Skeleton } from "@ds/design-system";
 
-import { CourseCards, courseCard } from "./school-cards";
+import { CourseCards, schoolCourseCard } from "./school-cards";
 import { SchoolCourseList } from "./school-course-list";
 import { SchoolInterest } from "./school-interest";
 import {
@@ -99,7 +99,7 @@ export function SchoolScreen({ config, read }: SchoolScreenProps) {
               />
             ) : (
               <CourseCards
-                cards={courses.map((c) => courseCard(config, school.title, c))}
+                cards={courses.map((c) => schoolCourseCard(config, school.title, c))}
               />
             )}
             {!signedIn ? (

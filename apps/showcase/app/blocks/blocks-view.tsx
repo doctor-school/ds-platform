@@ -4974,7 +4974,7 @@ const FEED_CARD_PROPS: PropRow[] = [
     type: "FeedCard (@ds/schemas)",
     required: true,
     description:
-      "One feed card; the variant follows card.kind (news | column | post | video) and, for a post, card.source.platform (telegram | vk); the partner mark follows card.partner. A doctor content card (kind content, FeedContentCardData) takes state null | started (+ progress {value, label}) | done | gate | soon and an optional caller counter (hidden on soon).",
+      "One feed card; the variant follows card.kind (news | column | post | video) and, for a post, card.source.platform (telegram | vk); the partner mark follows card.partner. A doctor content card (kind content, FeedContentCardData) takes state null | started (+ progress {value, label}) | done | gate | soon, an optional caller counter (hidden on soon) and featured (the canvas large size from the layout breakpoint: 200px metric column, 24px title).",
   },
   {
     name: "now",
@@ -5090,6 +5090,21 @@ const FEED_CONTENT_CASES: Array<[string, FeedContentCardData]> = [
     }),
   ],
   ["content · partner", feedContentSample({ partner: { name: "Партнёр А" } })],
+  [
+    "content · featured",
+    feedContentSample({
+      featured: true,
+      kicker: "Школа",
+      scope: null,
+      title: "Школа ортобиологии — путь в новую специальность",
+      description:
+        "Цикл уроков и живых разборов: от биологии тканей до протоколов применения.",
+      metric: { value: "12", label: "уроков в программе" },
+      facts: [],
+      counter: null,
+      cta: "Открыть школу →",
+    }),
+  ],
 ];
 
 function FeedCardSection() {

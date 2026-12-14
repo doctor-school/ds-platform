@@ -136,7 +136,9 @@ export async function loadCourseTrees(
             .map((l) => ({
               id: l.id,
               title: l.title,
-              steps: ownSteps.filter((s) => s.lessonId === l.id).map(toStepModel),
+              steps: ownSteps
+                .filter((s) => s.lessonId === l.id)
+                .map(toStepModel),
             })),
         }))
         .filter((m) => !doctorView || m.lessons.length > 0),
@@ -310,7 +312,11 @@ export async function loadFactRecords(
     )
     // EARS-37 — in recorded order, so the first `branch-chosen` read is the first chosen.
     .orderBy(asc(learningFacts.recordedAt), asc(learningFacts.id));
-  for (const id of personIds) out.set(id, courses.map(() => []));
+  for (const id of personIds)
+    out.set(
+      id,
+      courses.map(() => []),
+    );
   for (const r of rows) {
     const i =
       (r.stepId !== null ? owner.get(r.stepId) : undefined) ??
@@ -598,17 +604,50 @@ export async function schoolBySlug(
   return row;
 }
 
+/**
+ * 018 EARS-5 — the published schools of the given directions, in title order
+ * (a school reaches a specialty feed only through its direction).
+ */
+export async function publishedSchoolsOfDirections(
+  db: Handle,
+  directionIds: readonly string[],
+): Promise<LearningSchoolRow[]> {
+  if (directionIds.length === 0) return [];
+  return db
+    .select()
+    .from(learningSchools)
+    .where(
+      and(
+        inArray(learningSchools.directionId, [...directionIds]),
+        eq(learningSchools.state, "published"),
+      ),
+    )
+    .orderBy(asc(learningSchools.title), asc(learningSchools.id));
+}
+
 /** 023 EARS-3 — the school's published courses in school order. */
-export async function publishedCoursesOfSchool(
+export function publishedCoursesOfSchool(
   db: Handle,
   schoolId: string,
 ): Promise<LearningCourseRow[]> {
+  return publishedCoursesOfSchools(db, [schoolId]);
+}
+
+/**
+ * 023 EARS-3 — the published courses of several schools in one read, each
+ * school's in school order (018 EARS-5 reads every school of a feed at once).
+ */
+export async function publishedCoursesOfSchools(
+  db: Handle,
+  schoolIds: readonly string[],
+): Promise<LearningCourseRow[]> {
+  if (schoolIds.length === 0) return [];
   return db
     .select()
     .from(learningCourses)
     .where(
       and(
-        eq(learningCourses.schoolId, schoolId),
+        inArray(learningCourses.schoolId, [...schoolIds]),
         eq(learningCourses.state, "published"),
       ),
     )

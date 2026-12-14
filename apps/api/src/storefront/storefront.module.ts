@@ -8,6 +8,7 @@ import {
 import { AuthModule } from "../auth/auth.module.js";
 import { isRouteScan } from "../authz/route-scan.js";
 import { EventsModule } from "../events/events.module.js";
+import { LearningModule } from "../learning/learning.module.js";
 import { RecordingsModule } from "../recordings/recordings.module.js";
 import { RegistrationModule } from "../registration/registration.module.js";
 import { RoomModule } from "../room/room.module.js";
@@ -82,6 +83,8 @@ import { TargetingService } from "./targeting.service.js";
     RoomModule,
     RegistrationModule,
     RecordingsModule,
+    // 018 EARS-5 — the schools block reads 023's school read.
+    LearningModule,
   ],
   controllers: [
     DoctorRegisterPublicController,

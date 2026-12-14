@@ -1,6 +1,6 @@
 ---
 title: "Feature 018 — The specialty feed (PRD)"
-description: "Product requirements for the doctor's return screen on `doctor.school`: one targeted mixed feed for a chosen specialty — schools and courses (the course as a series), the nearest events including offline meet-ups, lessons shared with the mobile app, a «Зачем это мне» value block, explicitly labelled adjacent areas, the specialty-filtered scale statistics, the consent-gated specialty leaderboard and communities. Also the screen where the doctor content card's anatomy is decided for every later screen. Wave 1, `blocked_by` 017; source of the 018 EARS triplet (ADR-0014)."
+description: "Product requirements for the doctor's return screen on `doctor.school`: one targeted mixed feed for a chosen specialty — schools and courses (each course counted in lessons), the nearest events including offline meet-ups, lessons shared with the mobile app, a «Зачем это мне» value block, explicitly labelled adjacent areas, the specialty-filtered scale statistics, the consent-gated specialty leaderboard and communities. Also the screen where the doctor content card's anatomy is decided for every later screen. Wave 1, `blocked_by` 017; source of the 018 EARS triplet (ADR-0014)."
 slug: two-site-ia-018-specialty-feed-product
 epic: ../../product/two-site-ia/brief.md
 status: In dev
@@ -18,7 +18,7 @@ lang: en
 
 017 gets a doctor to say what they do. 018 is what they get for saying it — and it is **the screen they come back to**. Every subsequent visit to `doctor.school` lands here, so this screen has to do in one view what a whole site normally does: show that there is something to learn, something to attend, and someone to grow with, without drowning a reader whose attention is measured in minutes between patients.
 
-The feed is **one mixed stream for one specialty**, assembled from things that are already distinct products: **schools and courses** (a course is presented as a **series** — «9 серий» — because the single-series format is the platform's key novelty, REQ-16, and a school is the doctor's end product, not an Academy project, REQ-50); **the nearest events**, where an offline colleagues' meet-up is a **format of event and a value of its own**, not a sub-kind of webinar (REQ-15); and **lessons**, the same lessons the mobile application serves, on one shared points account (REQ-53) — stated on the storefront as «продолжите на телефоне», never as a separate section.
+The feed is **one mixed stream for one specialty**, assembled from things that are already distinct products: **schools and courses** (a course is counted in its **lessons** — «9 уроков», never «9 серий»: REQ-16 describes the video format, not on-screen text, 023 D13 — and a school is the doctor's end product, not an Academy project, REQ-50); **the nearest events**, where an offline colleagues' meet-up is a **format of event and a value of its own**, not a sub-kind of webinar (REQ-15); and **lessons**, the same lessons the mobile application serves, on one shared points account (REQ-53) — stated on the storefront as «продолжите на телефоне», never as a separate section.
 
 Three blocks make the offer legible rather than merely present. **«Зачем это мне»** says the value exchange in the doctor's own terms — a new specialty, an international placement, mentorship, a document at the end of a course (REQ-12, REQ-13) — and nothing else: the interface makes no statement about money or who pays. **Смежные области** names the adjacent specialties explicitly (REQ-1) — adjacency is a managed reference table (OWD-11), so adjacent content is **labelled as adjacent** and never quietly mixed in as the doctor's own. The **specialty-filtered scale line** (REQ-116) and the **specialty leaderboard** (REQ-117, consent-gated by REQ-34) put the doctor among peers — «видишь себя в будущем» — and **Сообщества** points at the associations, standards and consensuses of the direction.
 
@@ -30,7 +30,7 @@ The storefront rule holds throughout: **no Academy noise** — no projects, no p
 
 - **US-1** — As a **doctor who has chosen a specialty**, I see in one screen everything the platform has for me — what to learn, what to attend, who to grow with — instead of a catalog I have to search.
 - **US-2** — As a **returning doctor**, this is the screen I land on, and I can tell at a glance what is new since last time.
-- **US-3** — As a **doctor**, I see schools and courses for my specialty, and I understand a course is a **series** with a number of episodes rather than an academic module plan.
+- **US-3** — As a **doctor**, I see schools and courses for my specialty, and I see how many lessons a course has rather than an academic module plan.
 - **US-4** — As a **doctor**, I see the nearest events for my specialty, including **offline meet-ups with colleagues** presented as a real format and not as a lesser kind of webinar, and I can go to the full events feed for my specialty.
 - **US-5** — As a **doctor**, I see how many colleagues have already signed up for an event, so I can judge whether it is worth my evening.
 - **US-6** — As a **doctor**, I see lessons here and know that **the same lessons are in the mobile app on one shared points account** — the site and the app are one product, not two catalogs.
@@ -75,7 +75,7 @@ The storefront rule holds throughout: **no Academy noise** — no projects, no p
 
 - The feed is **targeted by the doctor's chosen specialty** and by **adjacency read from the managed reference table** (ADR-0016 §5, OWD-11); adjacent content is **explicitly labelled as adjacent** and never presented as the doctor's own specialty.
 - The feed is **publicly readable** — a guest sees every block; gated content renders an honest gate state on the card rather than disappearing, and no gated content is served to a guest.
-- **Schools and courses** are shown as the doctor's end products; a course carries its **series** framing with the episode count. The word «проект» never appears in the doctor's interface, and the Academy's backstage is not shown.
+- **Schools and courses** are shown as the doctor's end products; a course carries its lesson count. The word «проект» never appears in the doctor's interface, and the Academy's backstage is not shown.
 - The **nearest events** block uses the shared event card, shows the **sign-up counter at all times**, presents an **offline meet-up as a format of event** (not a new card), and links to the full events feed for the specialty (REQ-2, REQ-38).
 - The **lessons** block presents the lesson of the day through the doctor content card and states that the **same lessons exist in the mobile application on one shared points account** — as a line in this block, never as a separate section of the site.
 - **«Зачем это мне»** states the exchange **from the doctor's side** — attention and time in exchange for learning and career — in four items. The interface **makes no statement about money or who pays**.

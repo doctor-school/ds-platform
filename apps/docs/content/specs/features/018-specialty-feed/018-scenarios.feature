@@ -8,9 +8,9 @@
 # The feed is additive by content type (LD-1). The Background seeds only the
 # release-1 types. A scenario tagged @deferred-block:<type> asserts a block or unit
 # whose type is not connected yet, seeds it in its own Given, and runs once the
-# delivery named in «Feed composition by content type» connects it: schools (023),
-# lessons (024), leaderboard (022 consent), communities (027), content-card (with
-# its first consumer).
+# delivery named in «Feed composition by content type» connects it: the schools
+# counter of the statistics line (#1498), lessons (024), leaderboard (022 consent),
+# communities (027), content-card (with its first consumer).
 
 @host:doctor
 Feature: A doctor returns to one screen that shows what to attend, what to learn and who to grow with
@@ -27,14 +27,14 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     When the doctor opens the specialty feed
     Then the header, navigation and footer are rendered by feature 017's shell layout
     And the breadcrumbs and the specialty heading carrying «сменить специальность» are shown
-    And the blocks appear in the order: события, «Зачем это мне», смежные области
-    And the feed response lists exactly those three blocks
+    And the blocks appear in the order: события, школы и курсы, «Зачем это мне», смежные области
+    And the feed response lists exactly those four blocks
     And «сменить специальность» re-opens feature 017's catalog
 
   @EARS-1 @failure
   Scenario: A content type that is not connected has no block at all
     When a visitor opens the feed
-    Then the feed response carries no entry for schools, lessons, leaderboard or communities
+    Then the feed response carries no entry for lessons, leaderboard or communities
     And the page renders no heading, placeholder, «Готовится» or «скоро» stand-in and no empty shell for any of them
 
   @EARS-1 @happy @deferred-block:schools @deferred-block:lessons @deferred-block:leaderboard @deferred-block:communities
@@ -141,16 +141,16 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And no separate card kind is introduced for it
     And НМО appears only as an attribute of an event, never as a heading or a filter of the screen
 
-  @EARS-5 @happy @deferred-block:schools
-  Scenario: A course is presented as a series and a preparing school stays visible
+  @EARS-5 @happy @rule @proof:app-e2e
+  Scenario: A course is counted in lessons and a preparing school stays visible
     Given the schools content type is connected
-    And a course of 9 episodes and a school in preparation for the specialty
+    And a course of 9 published lessons and a school in preparation for the specialty
     When a visitor opens the feed
-    Then the course card states «9 серий»
+    Then the course card states «9 уроков» and no «серий»
     And the preparing school renders as «Готовится» inside the schools block
     And the schools block is not dropped from the feed
 
-  @EARS-5 @failure
+  @EARS-5 @failure @rule @proof:app-e2e
   Scenario: Academy vocabulary and commerce never reach the feed
     When a visitor opens the feed in any state
     Then the rendered page contains no occurrence of «проект»
@@ -227,7 +227,7 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
   Scenario: A guest reads the release-1 feed in full
     Given a visitor with no account
     When the visitor opens the feed
-    Then the events, «Зачем это мне» and adjacent-areas blocks render in full
+    Then the events, «Школы и курсы», «Зачем это мне» and adjacent-areas blocks render in full
     And no block response carries a gate marker
     And no card or block renders «нужна регистрация» or any other account prompt
 
@@ -260,16 +260,22 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
       | Ближайшие события | загрузка  | its skeleton                          |
       | Ближайшие события | пусто     | the general platform events statement |
 
-    @deferred-block:schools
-    Examples:
-      | block         | dataState | render                                     |
-      | Школы и курсы | пусто     | «По вашей специальности пока нет школ»     |
-      | Школы и курсы | частично  | the «Готовится» card with the block intact |
-
     @deferred-block:communities
     Examples:
       | block      | dataState | render             |
       | Сообщества | обычно    | the community list |
+
+  @EARS-12 @happy @rule @proof:app-e2e
+  Scenario Outline: The schools block renders exactly one honest state
+    Given the block "Школы и курсы" is in data state "<dataState>"
+    When a visitor opens the feed
+    Then the block renders "<render>"
+    And no empty labelled box and no unresolving spinner is shown
+
+    Examples:
+      | dataState | render                                                                                          |
+      | пусто     | «По вашей специальности пока нет школ» with «Смежные области ↓» and «Общие события платформы →» |
+      | частично  | the «Готовится» card naming the schools in preparation, with the block intact                   |
 
   @EARS-12 @failure
   Scenario: A failing block is contained and retries only itself

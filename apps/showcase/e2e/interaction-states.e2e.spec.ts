@@ -301,6 +301,27 @@ test.describe("018 EARS-2: doctor content card states", () => {
     });
     expect(ratio).toBeCloseTo(0.4, 1);
   });
+
+  test("018 EARS-5: a featured card renders the canvas large size — a 200px metric column and a 24px title — beside a normal 144px column", async ({
+    page,
+  }) => {
+    const geometry = (title: RegExp) =>
+      card(page, title)
+        .first()
+        .evaluate((el) => ({
+          column: (el.firstElementChild as HTMLElement).getBoundingClientRect()
+            .width,
+          title: getComputedStyle(
+            el.querySelector("[data-feed-card-title]") as HTMLElement,
+          ).fontSize,
+        }));
+    const featured = await geometry(/Открыть школу →/);
+    expect(featured.column).toBe(200);
+    expect(featured.title).toBe("24px");
+    const normal = await geometry(/Открыть урок →/);
+    expect(normal.column).toBe(144);
+    expect(normal.title).toBe("20px");
+  });
 });
 
 test("014 EARS-10: EventList is rendered as a controlled, fetch-free showcase block", async ({

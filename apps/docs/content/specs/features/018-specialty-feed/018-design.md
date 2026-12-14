@@ -36,7 +36,7 @@ flowchart TD
   B5 -. "adjacent specialty" .-> FA["the adjacent specialty's own feed"]
 ```
 
-The statistics line sits between the heading and block 1. Blocks 1–7 are the full order; the page renders only the blocks whose content type is connected (LD-1, requirements «Feed composition by content type») — release 1 renders the statistics line with colleagues only and blocks 1, 4 and 5 — and a newly connected type takes its numbered position with no other block moving. The order above is the F-018-1 constant of **LD-1**: it is a server-side value, identical for every viewer holding the same specialty, and there is no ranking input, no weighting and no per-viewer ordering anywhere in the read path.
+The statistics line sits between the heading and block 1. Blocks 1–7 are the full order; the page renders only the blocks whose content type is connected (LD-1, requirements «Feed composition by content type») — release 1 renders the statistics line with colleagues only and blocks 1, 2, 4 and 5 (the schools counter of the line is [#1498](https://github.com/doctor-school/ds-platform/issues/1498)) — and a newly connected type takes its numbered position with no other block moving. The order above is the F-018-1 constant of **LD-1**: it is a server-side value, identical for every viewer holding the same specialty, and there is no ranking input, no weighting and no per-viewer ordering anywhere in the read path.
 
 ## 2. The doctor content card unit
 
@@ -58,13 +58,13 @@ stateDiagram-v2
 
 `Started`, `Completed` and `Gate` are viewer-dependent and therefore resolved on the server from the session plus the points/progress ledger (ADR-0016 §6); `Soon` is content-dependent and resolved from the publication state (**LD-4**). Hover and focus are pure presentation states of the primitive.
 
-| Consumer               | Uses the card for                        | Owns                    |
-| ---------------------- | ---------------------------------------- | ----------------------- |
-| 018 · schools block    | schools, courses (with `seriesEpisodes`) | this spec               |
-| 018 · lessons block    | lesson of the day                        | this spec               |
-| 023 · school screen    | modules / courses inside the school      | feature 023             |
-| 024 · learning module  | lessons inside the module                | feature 024             |
-| home page · selections | mixed selections                         | feature 017's home page |
+| Consumer               | Uses the card for                     | Owns                    |
+| ---------------------- | ------------------------------------- | ----------------------- |
+| 018 · schools block    | schools, courses (with `lessonCount`) | this spec               |
+| 018 · lessons block    | lesson of the day                     | this spec               |
+| 023 · school screen    | modules / courses inside the school   | feature 023             |
+| 024 · learning module  | lessons inside the module             | feature 024             |
+| home page · selections | mixed selections                      | feature 017's home page |
 
 Events use Feature 004's shared **`WebinarCard`** (`packages/design-system/src/primitives/webinar-card.tsx`, composition source `unit-event-card.dc.html`), not the doctor content card — Feature 019 widens that existing event unit, and an offline meet-up is a `format` of the same card (EARS-4), never a new card kind.
 
@@ -103,16 +103,16 @@ The «Зачем это мне» block is editorial copy carried by the feed env
 
 ### `dataState` × block matrix
 
-| Block             | `обычно`                             | загрузка | пусто по специальности                             | частично пусто                | ошибка блока                               |
-| ----------------- | ------------------------------------ | -------- | -------------------------------------------------- | ----------------------------- | ------------------------------------------ |
-| Statistics line   | three specialty-scoped counters      | skeleton | line renders with the counters it has              | missing counter omitted       | line omitted, feed unaffected              |
-| Ближайшие события | event cards + counter                | skeleton | «Общие события платформы →»                        | fewer cards, block stays      | «Не удалось загрузить события» + Повторить |
-| Школы и курсы     | cards, course as «N серий»           | skeleton | «По вашей специальности пока нет школ» + Смежные ↓ | «Готовится» card, block stays | reason + retry                             |
-| Уроки             | lesson of the day + «Все N уроков →» | skeleton | honest empty statement                             | block stays                   | reason + retry                             |
-| Зачем это мне     | four value items                     | n/a      | unchanged (editorial)                              | unchanged                     | n/a                                        |
-| Смежные области   | adjacent specialties                 | skeleton | «нет смежных областей» statement                   | fewer entries                 | reason + retry                             |
-| Топ специальности | consented rows                       | skeleton | no consented doctors yet — stated                  | fewer rows                    | reason + retry                             |
-| Сообщества        | communities + link out               | skeleton | honest empty statement                             | fewer entries                 | reason + retry                             |
+| Block             | `обычно`                                                                                                                                                                 | загрузка | пусто по специальности                                                           | частично пусто                | ошибка блока                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | -------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------ |
+| Statistics line   | three specialty-scoped counters                                                                                                                                          | skeleton | line renders with the counters it has                                            | missing counter omitted       | line omitted, feed unaffected              |
+| Ближайшие события | event cards + counter                                                                                                                                                    | skeleton | «Общие события платформы →»                                                      | fewer cards, block stays      | «Не удалось загрузить события» + Повторить |
+| Школы и курсы     | every open school in read order, the first featured and followed by its first `FEED_SCHOOL_COURSES_LIMIT` course (LD-3), then every «скоро» school; course as «N уроков» | skeleton | «По вашей специальности пока нет школ» + Смежные ↓ + «Общие события платформы →» | «Готовится» card, block stays | reason + retry                             |
+| Уроки             | lesson of the day + «Все N уроков →»                                                                                                                                     | skeleton | honest empty statement                                                           | block stays                   | reason + retry                             |
+| Зачем это мне     | four value items                                                                                                                                                         | n/a      | unchanged (editorial)                                                            | unchanged                     | n/a                                        |
+| Смежные области   | adjacent specialties                                                                                                                                                     | skeleton | «нет смежных областей» statement                                                 | fewer entries                 | reason + retry                             |
+| Топ специальности | consented rows                                                                                                                                                           | skeleton | no consented doctors yet — stated                                                | fewer rows                    | reason + retry                             |
+| Сообщества        | communities + link out                                                                                                                                                   | skeleton | honest empty statement                                                           | fewer entries                 | reason + retry                             |
 
 A whole feed with nothing at all (EARS-12) renders the plain statement plus the adjacent areas and the general platform events — never a blank page.
 
@@ -149,8 +149,8 @@ erDiagram
   DIRECTIONS ||--o{ SPECIALTY_DIRECTION : "managed link (017)"
   DIRECTIONS ||--o{ DIRECTION_ADJACENCY : "weighted self-relation"
   DIRECTIONS ||--o{ SCHOOLS : "school belongs to a direction"
-  SCHOOLS ||--o{ COURSES : "course = series"
-  COURSES ||--o{ LESSONS : "episode"
+  SCHOOLS ||--o{ COURSES : "school offers"
+  COURSES ||--o{ LESSONS : "lesson"
   DIRECTIONS ||--o{ EVENTS : "event targets a direction"
   DIRECTIONS ||--o{ COMMUNITIES : "community of a direction"
   DOCTORS ||--o{ LEADERBOARD_CONSENT : "separate public-display consent"
@@ -165,16 +165,16 @@ Every targeted block filters on `TargetingSet.directions`; the adjacent-areas bl
 
 ## 7. Read contracts
 
-| Read                                              | Auth   | Shape                  | Notes                                                                                            |
-| ------------------------------------------------- | ------ | ---------------------- | ------------------------------------------------------------------------------------------------ |
-| `GET /v1/storefront/feed/{specialty}`             | public | `SpecialtyFeed`        | envelope, fixed order (LD-1)                                                                     |
-| `GET /v1/storefront/feed/{specialty}/events`      | public | `FeedEvents`           | `signUpCount` (`null` when «Скрыть число записавшихся» is on, 019 EARS-19), `format`, `nmo` attr |
-| `GET /v1/storefront/feed/{specialty}/schools`     | public | `FeedSchools`          | `seriesEpisodes`, `preparing[]` (LD-4)                                                           |
-| `GET /v1/storefront/feed/{specialty}/lessons`     | public | `FeedLessons`          | `sharedWithMobileApp: true`                                                                      |
-| `GET /v1/storefront/feed/{specialty}/adjacent`    | public | `AdjacentAreas`        | from the managed relation only                                                                   |
-| `GET /v1/storefront/feed/{specialty}/leaderboard` | public | `SpecialtyLeaderboard` | consented rows only                                                                              |
-| `GET /v1/storefront/feed/{specialty}/communities` | public | `SpecialtyCommunities` | read-only (LD-5)                                                                                 |
-| `GET /v1/storefront/statistics?specialty=`        | public | `SpecialtyStatistics`  | `computedAt`, omit-on-missing                                                                    |
+| Read                                              | Auth   | Shape                  | Notes                                                                                                                                                                                                                                          |
+| ------------------------------------------------- | ------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/storefront/feed/{specialty}`             | public | `SpecialtyFeed`        | envelope, fixed order (LD-1)                                                                                                                                                                                                                   |
+| `GET /v1/storefront/feed/{specialty}/events`      | public | `FeedEvents`           | `signUpCount` (`null` when «Скрыть число записавшихся» is on, 019 EARS-19), `format`, `nmo` attr                                                                                                                                               |
+| `GET /v1/storefront/feed/{specialty}/schools`     | public | `FeedSchools`          | every open school, only the first followed by `FEED_SCHOOL_COURSES_LIMIT` of its courses (LD-3 depth); course `lessonCount` (023 D13: counted in lessons, never «N серий»), course `partner` (023 EARS-22, the 024 mark), `preparing[]` (LD-4) |
+| `GET /v1/storefront/feed/{specialty}/lessons`     | public | `FeedLessons`          | `sharedWithMobileApp: true`                                                                                                                                                                                                                    |
+| `GET /v1/storefront/feed/{specialty}/adjacent`    | public | `AdjacentAreas`        | from the managed relation only                                                                                                                                                                                                                 |
+| `GET /v1/storefront/feed/{specialty}/leaderboard` | public | `SpecialtyLeaderboard` | consented rows only                                                                                                                                                                                                                            |
+| `GET /v1/storefront/feed/{specialty}/communities` | public | `SpecialtyCommunities` | read-only (LD-5)                                                                                                                                                                                                                               |
+| `GET /v1/storefront/statistics?specialty=`        | public | `SpecialtyStatistics`  | `computedAt`, omit-on-missing                                                                                                                                                                                                                  |
 
 All reads are `access: public` per ADR-0001; the session only changes card `state` and `viewer`. Errors are RFC 7807 Problem Details (ADR-0002) rendered as the block's Russian-language error with a retry.
 

@@ -397,7 +397,6 @@
 017 | The storefront design gate runs before implementation and the owner confirms the render
 017 | «Другое» gets the general selection and is told so
 018 | A counter with no source is omitted rather than zeroed
-018 | A course is presented as a series and a preparing school stays visible
 018 | A doctor without consent is told calmly instead of losing the block
 018 | A failing block is contained and retries only itself
 018 | A feed route defining its own header is a defect
@@ -405,7 +404,6 @@
 018 | A guest reads the whole feed and sees honest gates
 018 | A screen-local re-implementation of the card is a defect
 018 | A specialty with nothing at all never renders as a blank page
-018 | Academy vocabulary and commerce never reach the feed
 018 | Adjacency is never derived from name similarity
 018 | Adjacent areas are their own labelled block resolved from the managed table
 018 | An unavailable counter leaves its neighbours in place

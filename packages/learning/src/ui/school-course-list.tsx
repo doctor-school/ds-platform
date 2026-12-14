@@ -7,7 +7,7 @@ import { FeedCard } from "@ds/design-system/blocks";
 
 import { coursePathHref, type LearningHostConfig } from "./host-config";
 import { SCHOOL_UI_COPY as C } from "./learning-ui-copy";
-import { CourseCards, courseCard } from "./school-cards";
+import { CourseCards, schoolCourseCard } from "./school-cards";
 
 // 023 EARS-5 — a school with more than six published courses (canvas
 // `doctor-school.dc.html` «много курсов»): the doctor's started and done
@@ -50,7 +50,7 @@ export function SchoolCourseList({
             {C.list.mine}
           </h3>
           <CourseCards
-            cards={mine.map((c) => courseCard(config, schoolTitle, c))}
+            cards={mine.map((c) => schoolCourseCard(config, schoolTitle, c))}
           />
         </div>
       ) : null}

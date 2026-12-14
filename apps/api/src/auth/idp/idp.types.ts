@@ -596,8 +596,8 @@ export interface IdpClient {
   /**
    * EARS-19 (#4757): read ONE user as the IdP holds it now, for the reconcile
    * sweep, which decides a mirror write or a soft-delete by the answer. Unlike
-   * {@link getUser}, `null` means only that the user does not exist there; every
-   * other failure throws, so it can never be read as a deleted user.
+   * {@link getUser}, `null` means only that the IdP itself says the user does not
+   * exist; every other failure throws, so it can never be read as a deleted user.
    */
   getUserOrThrow(sub: string): Promise<IdpUser | null>;
   /**

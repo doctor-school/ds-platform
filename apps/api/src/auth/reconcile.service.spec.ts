@@ -499,6 +499,56 @@ describe("ReconcileService.sweep — accounts that change while it runs (#4658, 
     },
   );
 
+  it.each<{
+    column: string;
+    row: Partial<Row>;
+    idp: Partial<IdpUser>;
+    write: (w: ReturnType<typeof world>) => unknown;
+    kept: Partial<Row>;
+  }>([
+    {
+      column: "email",
+      row: { email: "old@ds.test" },
+      idp: { email: "listed@ds.test" },
+      write: (w) =>
+        w.mirror.upsert({ zitadelSub: "d1", email: "newest@ds.test" }),
+      kept: { email: "newest@ds.test" },
+    },
+    {
+      column: "email_verified",
+      row: {},
+      idp: { email: "d1@ds.test", phone: PHONE, phoneVerified: true },
+      write: (w) => w.confirmEmail("d1"),
+      kept: { emailVerified: true, phone: null },
+    },
+    {
+      column: "phone",
+      row: { email: "old@ds.test", phone: PHONE, phoneVerified: true },
+      idp: { email: "new@ds.test", phone: PHONE, phoneVerified: true },
+      write: (w) => w.confirmPhone("d1", "+79990000007"),
+      kept: { phone: "+79990000007", phoneVerified: true },
+    },
+    {
+      column: "phone_verified",
+      row: { email: null, phone: PHONE, deactivatedAt: DEACTIVATED },
+      idp: { phone: PHONE },
+      write: (w) => w.confirmPhone("d1", PHONE),
+      kept: { phone: PHONE, phoneVerified: true },
+    },
+  ])(
+    "EARS-19: a write that changes only $column after the re-read is kept",
+    async ({ row, idp, write, kept }) => {
+      const w = world({
+        users: [{ sub: "d1", ...idp }],
+        rows: [rowOf("d1", row)],
+      });
+      onStep(w, "afterRead", () => write(w));
+      await w.sweep();
+      expect(w.row("d1")).toMatchObject(kept);
+      expect(w.events).toEqual([]);
+    },
+  );
+
   it("EARS-19: a row created between the re-read and the write is not overwritten", async () => {
     const w = world({ users: [{ sub: "d1", email: "d1@ds.test" }] });
     onStep(w, "afterRead", async () => {
@@ -544,13 +594,66 @@ describe("ReconcileService.sweep — accounts that change while it runs (#4658, 
     expect(w.row("hidden")?.deactivatedAt).toBeNull();
   });
 
-  it("EARS-19: a failed re-read deactivates nobody and fails the pass", async () => {
+  it("EARS-19: a failed re-read leaves that user alone, the others are done, and the pass reports it", async () => {
     const w = world({
-      users: [{ sub: "other", email: "other@ds.test" }],
-      rows: [rowOf("other"), rowOf("ghost")],
+      users: [
+        { sub: "first", email: "first@ds.test" },
+        { sub: "refused", email: "refused-new@ds.test" },
+        { sub: "later", email: "later-new@ds.test" },
+      ],
+      rows: [
+        rowOf("refused"),
+        rowOf("later"),
+        rowOf("refused-ghost"),
+        rowOf("ghost"),
+      ],
+      holders: [],
     });
-    w.meanwhile.beforeRead = () => Promise.reject(new Error("idp down"));
-    await expect(w.sweep()).rejects.toThrow("idp down");
+    w.meanwhile.beforeRead = (sub) => {
+      if (sub.startsWith("refused")) throw new Error("HTTP 403");
+    };
+    const failure = await w.sweep().then(
+      () => undefined,
+      (err: Error) => err.message,
+    );
+    expect(failure).toMatch(/^2 user\(s\).*HTTP 403/);
+    expect(failure).not.toContain("refused");
+    expect(w.row("refused")).toEqual(rowOf("refused"));
+    expect(w.row("refused-ghost")?.deactivatedAt).toBeNull();
+    expect(w.granted).toEqual(["first", "later"]);
+    expect(w.row("later")?.email).toBe("later-new@ds.test");
+    expect(w.row("ghost")?.deactivatedAt).toBeInstanceOf(Date);
+  });
+
+  const many = Array.from({ length: 9 }, (_, i) => ({
+    sub: `n${i + 1}`,
+    email: `n${i + 1}@ds.test`,
+  }));
+
+  it("EARS-19: five failed re-reads in a row stop the pass at once", async () => {
+    const w = world({ users: many, rows: [rowOf("ghost")] });
+    w.meanwhile.beforeRead = () => {
+      throw new Error("idp down");
+    };
+    await expect(w.sweep()).rejects.toThrow(/stopped.*idp down/);
+    expect(w.reads).toHaveLength(5);
     expect(w.row("ghost")?.deactivatedAt).toBeNull();
+  });
+
+  it("EARS-19: an answered re-read starts the count of failed ones again", async () => {
+    const w = world({ users: many });
+    w.meanwhile.beforeRead = (sub) => {
+      if (sub !== "n5") throw new Error("HTTP 500");
+    };
+    await expect(w.sweep()).rejects.toThrow(/^8 user\(s\)/);
+    expect(w.reads).toHaveLength(9);
+    expect(w.row("n5")).toBeDefined();
+  });
+
+  it("EARS-19: a failed grant still ends the pass", async () => {
+    const w = world({ users: many, holders: [] });
+    w.idp.grantProjectRole = () => Promise.reject(new Error("grant refused"));
+    await expect(w.sweep()).rejects.toThrow("grant refused");
+    expect(w.reads).toEqual(["n1"]);
   });
 });

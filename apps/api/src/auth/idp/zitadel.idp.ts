@@ -3100,11 +3100,8 @@ export class ZitadelIdpClient implements IdpClient {
       this.url(`/v2/users/${encodeURIComponent(sub)}`),
       { method: "GET", headers: this.headers() },
     );
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      throw new Error(`zitadel user read failed: HTTP ${res.status}`);
-    }
-    const { user } = (await res.json()) as {
+    const body = (await res.json().catch(() => null)) as {
+      code?: number;
       user?: {
         userId?: string;
         state?: string;
@@ -3113,7 +3110,14 @@ export class ZitadelIdpClient implements IdpClient {
           phone?: { phone?: string; isVerified?: boolean };
         };
       };
-    };
+    } | null;
+    // Only Zitadel's own "not found" (gRPC code 5) says the user does not exist;
+    // a 404 from anything in between says nothing about the user.
+    if (res.status === 404 && body?.code === 5) return null;
+    if (!res.ok) {
+      throw new Error(`zitadel user read failed: HTTP ${res.status}`);
+    }
+    const user = body?.user;
     if (user?.userId !== sub || !user.state) {
       throw new Error("zitadel user read returned no such user or no state");
     }

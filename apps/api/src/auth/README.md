@@ -623,8 +623,10 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
   directory takes minutes, and people confirm, register and leave meanwhile. The
   pass reads the mirror rows (`listIdentities()`) after the list and re-reads at
   the IdP only the users on whom the two disagree, through
-  `IdpClient.getUserOrThrow(sub)` (`GET /v2/users/{id}`): `null` means the user
-  does not exist, every other failure throws and fails the pass. The write goes
+  `IdpClient.getUserOrThrow(sub)` (`GET /v2/users/{id}`): `null` means Zitadel's
+  own "not found" (`404` with gRPC code 5), every other failure throws. A user
+  whose re-read fails is left as is; the pass goes on and then rejects with the
+  count of users left, and five failures in a row stop it at once. The write goes
   through `UserMirrorService.upsertIfUnchanged`, which applies only while the
   row's identity columns still hold the values the pass read; a row written
   meanwhile is left to the next pass, without a divergence event. `updated_at`
@@ -651,8 +653,7 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
 
 - **Soft-delete / deactivation (#753)** — a user Zitadel reports **inactive**
   (`state != USER_STATE_ACTIVE`), or one **absent** from the fully-paginated
-  `listUsers()` enumeration (hard-deleted at the IdP, confirmed by a `404` on the
-  re-read), has its still-active mirror row soft-deleted
+  `listUsers()` enumeration (hard-deleted at the IdP, confirmed by the re-read), has its still-active mirror row soft-deleted
   (`users.deactivated_at = now()`, `UserMirrorService.softDelete`)
   and is **not** re-granted `doctor_guest`. A user that reappears active is
   **reactivated** (its `deactivated_at` cleared) on the next upsert. Rows are

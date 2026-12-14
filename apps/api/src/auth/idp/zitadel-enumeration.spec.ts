@@ -282,7 +282,7 @@ describe("ZitadelIdpClient.getUserOrThrow reads one user or says why not (003 EA
     });
   });
 
-  it("EARS-19: 404 is a user who does not exist", async () => {
+  it("EARS-19: Zitadel's own 404 (code 5) is a user who does not exist", async () => {
     const { idp } = reading(404, body({ code: 5 }));
     await expect(idp.getUserOrThrow("u1")).resolves.toBeNull();
   });
@@ -290,6 +290,8 @@ describe("ZitadelIdpClient.getUserOrThrow reads one user or says why not (003 EA
   it.each([
     ["a refused read", 403, body({})],
     ["an outage", 503, body({})],
+    ["a 404 without Zitadel's code", 404, body({ message: "Not Found" })],
+    ["a 404 that is not JSON", 404, () => Promise.reject(new SyntaxError("<"))],
     ["no user", 200, body({})],
     ["another user", 200, body({ user: { userId: "u2", state: "x" } })],
     ["no state", 200, body({ user: { userId: "u1" } })],

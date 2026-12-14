@@ -12,6 +12,9 @@ import {
 } from "./user-mirror.service.js";
 import { AUTH_AUDIT, type AuthAuditLog } from "./session/auth-audit.types.js";
 
+/** This many failed re-reads in a row mean the IdP is unreachable, not a user. */
+const MAX_CONSECUTIVE_FAILED_READS = 5;
+
 /**
  * Reconciliation sweep (EARS-19). The Zitadel Action webhook is the primary,
  * authoritative sync trigger; this sweep is the eventual-consistency backstop
@@ -27,7 +30,9 @@ import { AUTH_AUDIT, type AuthAuditLog } from "./session/auth-audit.types.js";
  *   minutes, and people confirm, register and leave meanwhile. A user whom the
  *   list shows out of step with the mirror is read again at the IdP, and only
  *   that answer decides the write; everybody else gets no write and no IdP call
- *   (#3330). A failed re-read fails the pass: it never reads as a deleted user.
+ *   (#3330). A user whose re-read fails is left as is, never read as deleted:
+ *   the pass goes on with the others and then rejects with the count of users
+ *   left. Five failed re-reads in a row stop it at once.
  * - **Upsert + grant** every active Zitadel human user, ensuring the
  *   `doctor_guest` grant (identifier-less machine/service accounts are skipped —
  *   they are not `doctor_guest` candidates and the `users_email_or_phone` CHECK
@@ -74,7 +79,8 @@ export class ReconcileService {
   /**
    * Reconcile the mirror against Zitadel. Returns how many active human users
    * the pass covered, written or already in step, and how many mirror rows it
-   * soft-deleted (inactive at Zitadel or gone from it).
+   * soft-deleted (inactive at Zitadel or gone from it). Rejects when a user could
+   * not be read again at the IdP, after the others are done.
    */
   async sweep(): Promise<{ reconciled: number; deactivated: number }> {
     // #4658: the absence candidates are the rows active BEFORE the enumeration
@@ -99,10 +105,28 @@ export class ReconcileService {
 
     let reconciled = 0;
     let deactivated = 0;
+    let failedReads = 0;
+    let failedInARow = 0;
+    let lastFailure = "";
 
     /** Bring one mirror row in step with the user as the IdP holds it now. */
     const reconcileOne = async (sub: string): Promise<void> => {
-      const user = await this.idp.getUserOrThrow(sub);
+      let user: IdpUser | null;
+      try {
+        user = await this.idp.getUserOrThrow(sub);
+      } catch (err) {
+        failedReads += 1;
+        failedInARow += 1;
+        lastFailure = err instanceof Error ? err.message : String(err);
+        if (failedInARow === MAX_CONSECUTIVE_FAILED_READS) {
+          throw new Error(
+            `stopped after ${failedInARow} failed user reads in a row at the IdP, ${failedReads} in all; last: ${lastFailure}`,
+            { cause: err },
+          );
+        }
+        return;
+      }
+      failedInARow = 0;
       if (!user?.active) {
         // Deactivated or hard-deleted in Zitadel (#753): never re-authorized.
         if (await this.mirror.softDelete(sub)) deactivated += 1;
@@ -163,6 +187,11 @@ export class ReconcileService {
       }
     }
 
+    if (failedReads > 0) {
+      throw new Error(
+        `${failedReads} user(s) left as they were, their read at the IdP failed; the others are done (reconciled ${reconciled}, deactivated ${deactivated}); last: ${lastFailure}`,
+      );
+    }
     return { reconciled, deactivated };
   }
 }

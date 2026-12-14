@@ -104,8 +104,9 @@ compares each **human** identity with its mirror row and `doctor_guest` grant. A
 user out of step is read again at the IdP and then written or soft-deleted by
 that answer; a user already in step gets no write (#4757, #3330). It returns
 `reconciled` — the active human identities the pass covered, written or already
-in step — and `deactivated`, the rows it soft-deleted. A failed re-read fails the
-pass; the next one continues.
+in step — and `deactivated`, the rows it soft-deleted. A user whose
+re-read fails is left as is: the pass finishes the others and then fails with the
+count of users left. Five failed re-reads in a row stop it at once.
 
 > **Machine/service accounts are skipped.** `listUsers()` enumerates _every_
 > Zitadel user, including machine/service accounts (e.g. the BFF's own service
@@ -146,14 +147,14 @@ HTTP endpoint — the wave-1 admin session rides the shared 003 session without
 mandatory `platform_admin` MFA (ADR-0004 staged model; hardening #718), so an
 HTTP reconcile-trigger would open an under-authorized mirror-write surface
 mirroring the webhook. The script boots an HTTP-less Nest application
-context, runs one `sweep()`, prints `{ "reconciled": N }`, and exits non-zero on
-failure:
+context, runs one `sweep()`, prints `{ "reconciled": N, "deactivated": M }`, and exits
+non-zero on failure:
 
 ```bash
 # Inject the dev-stand env (no dotenv autoload) and run one sweep.
 set -a; source ~/.ds-platform/.env.local; set +a
 RECONCILE_SWEEP_INTERVAL_MS=0 pnpm --filter @ds/api reconcile:sweep
-# → {"reconciled":99}
+# → {"reconciled":99,"deactivated":0}
 ```
 
 Setting `RECONCILE_SWEEP_INTERVAL_MS=0` for the one-shot run avoids registering a
@@ -164,11 +165,11 @@ idempotent.
 
 ### Reconciliation depth (current scope)
 
-003 ships **webhook upsert + a simple sweep** (003-design §11). The sweep upserts
-and re-grants; it does **not** yet do conflict resolution or soft-delete handling
-(a user deleted in Zitadel is not removed from the mirror by the sweep). That
-deeper eventual-consistency reconciliation is explicitly deferred (003-design
-§11) and is out of scope for #119.
+The sweep closes every divergence between Zitadel and the mirror (003-design §11):
+it adds missing rows and grants, takes identity values that differ from Zitadel,
+soft-deletes (`users.deactivated_at`) the row of a user who is inactive or deleted
+there, and clears that mark when the user is active again. It never hard-deletes a
+row.
 
 ## Audit trail (EARS-18)
 
@@ -191,6 +192,7 @@ wire ids (`auth.<class>.<event>`, reconciled in
 | `auth.mfa.enrolled`                          | a first TOTP factor is registered **and** confirmed (011)       |
 | `auth.mfa.used`                              | a login's TOTP challenge is satisfied (011)                     |
 | `auth.mfa.failure`                           | a TOTP verify is refused (011; `stage` = enrollment\|challenge) |
+| `auth.reconcile.divergence`                  | the reconcile sweep changes an identity field of a mirror row   |
 | `auth.lockout.triggered`                     | an account is soft-locked — see the two `reason`s below         |
 
 **Admin-tier rows carry `tier: "admin"` in `metadata`.** The admin tier and the
@@ -208,26 +210,25 @@ login is an `auth.login.failure` row with `reason: "throttled"`.
   no per-subject TOTP-attempt lock to read back. Exactly one row per lock (the
   attempt that crosses the threshold), never one per attempt while locked.
 
-**The webhook and the reconciliation sweep do not currently emit an audit row.**
-Their effect is the idempotent mirror upsert + grant, observable in the `users`
-table and the structured application logs (the scheduler logs each sweep's
-`reconciled` count; the CLI prints it). This reflects the **real current state** —
-EARS-18's taxonomy is scoped to the credential/session lifecycle, not the mirror
-projection. If a future requirement adds a reconcile audit event (e.g.
-`auth.account.reconciled`), it threads through the same `AuthAuditLog` port; until
-then, do not assume a ledger row exists for a sweep.
+**The reconciliation sweep writes `auth.reconcile.divergence`** when it changes an
+identity field of an existing mirror row; `metadata.fields` names the changed
+columns, never their values. New rows, grants, soft-deletes and reactivations
+write no `auth.*` row, and neither does the webhook: their effect is in the
+`users` table, and the scheduler logs each sweep's `reconciled` and `deactivated`
+counts (the CLI prints them).
 
 ## Failure modes
 
-| Symptom                                   | Check / action                                                                                                                                                                                               |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Webhook returns `401`                     | Confirm `IDP_WEBHOOK_SECRET` is set on the BFF **and** matches the Zitadel Action target header. Unset ⇒ fail-closed by design.                                                                              |
-| New Zitadel users not appearing in mirror | Webhook delivery failing — run a [manual sweep](#manual-trigger) to recover, then fix the Action/secret.                                                                                                     |
-| Manual sweep fails on a DB CHECK error    | A user with neither email nor phone reached the upsert. Expected machine accounts are skipped (#119); if a _human_ row fails, inspect the `users_email_or_phone` constraint and the offending `zitadel_sub`. |
-| Sweep "skipped this tick" warnings        | A sweep is outlasting the interval — raise `RECONCILE_SWEEP_INTERVAL_MS` or investigate `listUsers()` latency.                                                                                               |
-| Sweep fails with `… incomplete`           | Zitadel answered fewer users or grants than its own total; nothing was written. The next tick retries — if it repeats, compare the counts in the message with Zitadel.                                       |
-| Periodic sweep not running                | Confirm `RECONCILE_SWEEP_INTERVAL_MS` is not `0`; check the BFF boot logs for "reconcile sweep scheduled".                                                                                                   |
-| Admin cannot get into the admin panel     | See [Admin locked out](#admin-locked-out-of-the-admin-panel) below — a refused TOTP code and a soft-lock look identical to the operator by design.                                                           |
+| Symptom                                                                     | Check / action                                                                                                                                                                                               |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Webhook returns `401`                                                       | Confirm `IDP_WEBHOOK_SECRET` is set on the BFF **and** matches the Zitadel Action target header. Unset ⇒ fail-closed by design.                                                                              |
+| New Zitadel users not appearing in mirror                                   | Webhook delivery failing — run a [manual sweep](#manual-trigger) to recover, then fix the Action/secret.                                                                                                     |
+| Manual sweep fails on a DB CHECK error                                      | A user with neither email nor phone reached the upsert. Expected machine accounts are skipped (#119); if a _human_ row fails, inspect the `users_email_or_phone` constraint and the offending `zitadel_sub`. |
+| Sweep "skipped this tick" warnings                                          | A sweep is outlasting the interval — raise `RECONCILE_SWEEP_INTERVAL_MS` or investigate `listUsers()` latency.                                                                                               |
+| Sweep fails with `… incomplete`                                             | Zitadel answered fewer users or grants than its own total; nothing was written. The next tick retries — if it repeats, compare the counts in the message with Zitadel.                                       |
+| Sweep fails with `… failed user reads …` or `… user(s) left as they were …` | Zitadel refused or did not answer reads by id; the message gives the count and the last cause. Those users are untouched and tried again next tick. Check Zitadel and the service token.                     |
+| Periodic sweep not running                                                  | Confirm `RECONCILE_SWEEP_INTERVAL_MS` is not `0`; check the BFF boot logs for "reconcile sweep scheduled".                                                                                                   |
+| Admin cannot get into the admin panel                                       | See [Admin locked out](#admin-locked-out-of-the-admin-panel) below — a refused TOTP code and a soft-lock look identical to the operator by design.                                                           |
 
 Dev-stand pre-flight and recovery (the stand is power-cycled, not 24/7):
 `.claude/rules/dev-stand.md`.

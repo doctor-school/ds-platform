@@ -4,7 +4,15 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type pg from "pg";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
@@ -586,10 +594,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await settle();
       expect(idp.smsPasswordResetSends()).toContain(phone);
       expect(resetMailsTo(a.email)).toBe(0);
-      // EARS-57: one reset row with channel sms for the code actually sent.
-      expect(await resetRows(phone)).toEqual([
-        expect.objectContaining({ channel: "sms" }),
-      ]);
+      // EARS-57: one reset row with channel sms for the code actually sent. The
+      // detached reset task writes it after the send, so wait for the row itself.
+      await vi.waitFor(
+        async () =>
+          expect(await resetRows(phone)).toEqual([
+            expect.objectContaining({ channel: "sms" }),
+          ]),
+        { timeout: 5_000, interval: 50 },
+      );
 
       const done = await hostResetComplete(
         app,

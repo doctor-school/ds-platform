@@ -1,23 +1,26 @@
 import { eq, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import type { DrizzleHandle } from "./client.js";
 import type {
   Direction,
-  DrizzleHandle,
   Event,
   EventKind,
   Organisation,
   Project,
-} from "@ds/db";
+} from "./schema/index.js";
 import {
   directions,
   eventKinds,
   events,
   organisations,
   projects,
-} from "@ds/db";
+} from "./schema/index.js";
 
-// 012 EARS-13 (#4664) — how a link write, or an event write that changes the
-// event's kind, takes its parent rows, so that it can never slip past a concurrent lifecycle-impact confirmation (012-design §3.1).
+// 012 EARS-13 (#4664) — how a link write, an event write that changes the
+// event's kind, or a school create takes its parent rows, so that it can never
+// slip past a concurrent lifecycle-impact confirmation (012-design §3.1).
+// Here because the writers live on both sides of the package boundary:
+// apps/api (taxonomy, events) and packages/learning (schools).
 //
 // The confirmation runs SERIALIZABLE, the link writes READ COMMITTED, and
 // PostgreSQL's conflict detection needs BOTH sides serializable. A row lock on
@@ -32,8 +35,9 @@ import {
 // snapshot abort (40001 → 412 `LIFECYCLE_IMPACT_STALE`):
 //   - link first → the confirmation is refused as stale;
 //   - retire first → the claim waits, returns the row as the retire left it,
-//     and the caller decides: the event, specialty and adjacency links and a
-//     write that gives an event the kind refuse a retired parent; the
+//     and the caller decides: the event, specialty and adjacency links, a
+//     write that gives an event the kind and a school create refuse a retired
+//     parent; the
 //     organisation and expert links and the links of an event copy are still
 //     written to it.
 // `version` does not move, so no ETag goes stale, and the 010 capture trigger

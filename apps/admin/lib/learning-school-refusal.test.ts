@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { LEARNING_SCHOOL_EXPERT_TAKEN } from "@ds/schemas";
+import {
+  LEARNING_SCHOOL_DIRECTION_RETIRED,
+  LEARNING_SCHOOL_EXPERT_TAKEN,
+} from "@ds/schemas";
 import { newSchoolFieldErrorKeys } from "./learning-school-refusal";
 
 /**
@@ -17,6 +20,17 @@ describe("new school refusals", () => {
         ],
       }),
     ).toEqual({ leadExpertId: "learning.schools.expertTaken" });
+  });
+
+  it("EARS-26: a retired direction is the direction field's error", () => {
+    expect(
+      newSchoolFieldErrorKeys({
+        errorCode: "VALIDATION_FAILED",
+        fieldErrors: [
+          { path: "directionId", message: LEARNING_SCHOOL_DIRECTION_RETIRED },
+        ],
+      }),
+    ).toEqual({ directionId: "learning.schools.directionRetired" });
   });
 
   it("EARS-26: other refusals name no field line", () => {

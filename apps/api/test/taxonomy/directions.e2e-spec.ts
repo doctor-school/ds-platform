@@ -5,7 +5,10 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
-import { DIRECTION_ADJACENCY_KINDS } from "@ds/schemas";
+import {
+  DIRECTION_ADJACENCY_KINDS,
+  LEARNING_SCHOOL_DIRECTION_RETIRED,
+} from "@ds/schemas";
 import multipart from "@fastify/multipart";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
@@ -946,6 +949,139 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           eventId,
         ]);
         await deleteEventFixture(pool, eventId);
+      }
+    });
+
+    it("012 EARS-13: when a published direction with schools is retired, the preview shall list the published school only, any school change after it shall be 412 LIFECYCLE_IMPACT_STALE, and a school create after the retire shall be refused", async () => {
+      const target = await created(
+        await createJson({ payload: validPayload() }),
+      );
+      const suffix = randomUUID();
+      const experts: string[] = [];
+      for (const n of [1, 2, 3]) {
+        const { rows } = await pool.query<{ id: string }>(
+          `INSERT INTO experts (slug, family_name, given_name, professional_role, credentials, affiliation, bio)
+           VALUES ($1, 'Петрова', 'А. А.', 'Кардиолог', 'д.м.н.', 'НМИЦ', 'Биография') RETURNING id`,
+          [`x-4749-${n}-${suffix}`],
+        );
+        experts.push(rows[0]!.id);
+      }
+      const { rows: projects } = await pool.query<{ id: string }>(
+        `INSERT INTO projects (slug, stage, default_audience, title, description)
+         VALUES ($1, 'running', 'doctors', 'Проект 4749', 'Описание') RETURNING id`,
+        [`p-4749-${suffix}`],
+      );
+      const projectId = projects[0]!.id;
+      const school = async (n: number, state: "draft" | "published") => {
+        const { rows } = await pool.query<{ id: string }>(
+          `INSERT INTO learning_schools (direction_id, lead_expert_id, project_id, slug, title, state)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [
+            target.id,
+            experts[n - 1],
+            projectId,
+            `s-4749-${n}-${suffix}`,
+            `Школа ${n}`,
+            state,
+          ],
+        );
+        return rows[0]!.id;
+      };
+      const createSchool = (n: number) =>
+        app.inject({
+          method: "POST",
+          url: "/v1/admin/learning/schools",
+          headers: {
+            ...device,
+            ...adminHeaders(adminSid),
+            "content-type": "application/json",
+            "idempotency-key": key(),
+          },
+          payload: {
+            directionId: target.id,
+            leadExpertId: experts[n - 1],
+            projectId,
+            slug: `s-4749-${n}-${suffix}`,
+            title: `Школа ${n}`,
+          },
+        });
+      const expectStale = async (preview: Preview) => {
+        const res = await confirm(target.id, "retire", {
+          version: preview.version,
+          token: preview.impactToken,
+        });
+        expect(res.statusCode, res.payload).toBe(412);
+        expect(JSON.parse(res.payload)).toMatchObject({
+          errorCode: "LIFECYCLE_IMPACT_STALE",
+        });
+      };
+
+      try {
+        const publishedId = await school(1, "published");
+        const draftId = await school(2, "draft");
+
+        // A draft direction is on no public page, whatever school it has.
+        expect((await previewed(target.id, "retire")).affected).toEqual([]);
+
+        expect((await publish(target.id, 1)).statusCode).toBe(200);
+        const first = await previewed(target.id, "retire");
+        expect(first.affected).toEqual([
+          {
+            kind: "school",
+            id: publishedId,
+            title: "Школа 1",
+            slug: `s-4749-1-${suffix}`,
+            status: "published",
+          },
+        ]);
+
+        // The unlisted draft is fingerprinted: by its version, by its state.
+        await pool.query(
+          "UPDATE learning_schools SET version = version + 1 WHERE id = $1",
+          [draftId],
+        );
+        await expectStale(first);
+        const second = await previewed(target.id, "retire");
+        await pool.query(
+          "UPDATE learning_schools SET state = 'published' WHERE id = $1",
+          [draftId],
+        );
+        await expectStale(second);
+
+        // A school created after the preview.
+        const third = await previewed(target.id, "retire");
+        const between = await createSchool(3);
+        expect(between.statusCode, between.payload).toBe(201);
+        await expectStale(third);
+
+        await pool.query(
+          "DELETE FROM learning_schools WHERE lead_expert_id = $1",
+          [experts[2]],
+        );
+        expect((await move(target.id, "retire")).statusCode).toBe(200);
+        const refused = await createSchool(3);
+        expect(refused.statusCode, refused.payload).toBe(400);
+        expect(JSON.parse(refused.payload)).toMatchObject({
+          errorCode: "VALIDATION_FAILED",
+          errors: [
+            { path: "directionId", message: LEARNING_SCHOOL_DIRECTION_RETIRED },
+          ],
+        });
+        const { rows } = await pool.query(
+          "SELECT id FROM learning_schools WHERE lead_expert_id = $1",
+          [experts[2]],
+        );
+        expect(rows).toHaveLength(0);
+
+        // A restore returns a draft, so it lists no school either.
+        expect((await previewed(target.id, "restore")).affected).toEqual([]);
+      } finally {
+        await pool.query(
+          "DELETE FROM learning_schools WHERE direction_id = $1",
+          [target.id],
+        );
+        await pool.query("DELETE FROM projects WHERE id = $1", [projectId]);
+        await pool.query("DELETE FROM experts WHERE id = ANY($1)", [experts]);
       }
     });
 

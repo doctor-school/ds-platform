@@ -5,6 +5,13 @@ export * from "./seed/index.js";
 export * from "./audit.js";
 export { withAuditContext } from "./audit-context.js";
 export { expertPubliclyVisible } from "./public-visibility.js";
+export {
+  claimDirections,
+  claimEventKinds,
+  claimEvents,
+  claimOrganisations,
+  claimProjects,
+} from "./link-parent-claim.js";
 export type {
   AuditContext,
   AuditSource,
@@ -19,7 +26,4 @@ export {
   insertEventGrant,
   deleteEventGrant,
 } from "./event-grants.js";
-export type {
-  EventGrantBinding,
-  StaffEventBinding,
-} from "./event-grants.js";
+export type { EventGrantBinding, StaffEventBinding } from "./event-grants.js";

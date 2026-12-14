@@ -24,12 +24,12 @@ import { directionsUrl } from "@/providers/data-provider";
  *   preview: §3.1's gate exists to make an operator SEE what disappears, and a
  *   confirmation dialog listing an empty consequence would be ceremony.
  * - **Retire and restore go through the impact dialog.** Retiring a direction
- *   withdraws every event link, specialty link and adjacency edge hanging off it,
- *   and those rows are on screens the operator is not currently looking at. The signed
+ *   withdraws every event link, specialty link and adjacency edge hanging off it
+ *   and takes its title off the pages of its schools, and those rows are on screens the operator is not currently looking at. The signed
  *   preview token is what makes the confirmation provably about the set displayed.
  *   A draft is on no public page, so its dialog does not say it leaves them; a
- *   published direction with an empty list names the link kinds the preview reads
- *   (events, specialties, adjacent directions) instead of «nothing changes» (#4738).
+ *   published direction with an empty list names the kinds the preview reads
+ *   (events, specialties, adjacent directions, schools) instead of «nothing changes» (#4738).
  *
  * NO DELETE WORDING ANYWHERE (§3.1 + EARS-14). A direction is «снято с
  * публикации», never «удалено»: the row, its id and its slug are retained, so an

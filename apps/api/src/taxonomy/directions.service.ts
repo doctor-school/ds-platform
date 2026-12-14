@@ -429,12 +429,14 @@ export function assertLifecycleTransitionApplies(
 
 /**
  * What the operator is SHOWN (§3.1): the joins that resolve today and therefore
- * stop resolving because of this transition. Only a published direction is on
+ * stop resolving because of this transition, and the published schools whose
+ * pages name the direction. Only a published direction is on
  * the public surface, so retiring a draft takes nothing off it, and a restore
  * returns a `draft`, which adds nothing: both list no row. A retired join is not
  * listed — it is already withdrawn, so naming it would overstate the change —
  * but it IS covered by the fingerprint below, so a join restored between preview
- * and confirmation still invalidates the envelope.
+ * and confirmation still invalidates the envelope. A draft school is treated the
+ * same way: fingerprinted, not listed.
  */
 function affectedRows(
   direction: Direction,
@@ -442,23 +444,20 @@ function affectedRows(
   incident: readonly DirectionIncidentRelation[],
 ): LifecycleImpactRow[] {
   if (transition !== "retire" || direction.status !== "published") return [];
-  return incident
-    .filter(
-      (relation) =>
-        relation.status === "active" &&
-        (!relation.event || isPublicEvent(relation.event)),
-    )
-    .map((relation) => ({
-      kind: relation.kind,
-      id: relation.id,
-      title: relation.title,
-      // A join has no address of its own — the dialog renders «не задан».
-      slug: null,
-      status: relation.status,
-    }));
+  return incident.flatMap((relation): LifecycleImpactRow[] => {
+    const { kind, id, title } = relation;
+    if (relation.kind === "school") {
+      const { slug, status } = relation;
+      return status === "published" ? [{ kind, id, title, slug, status }] : [];
+    }
+    if (relation.status !== "active") return [];
+    if (relation.event && !isPublicEvent(relation.event)) return [];
+    // A join has no address of its own — the dialog renders «не задан».
+    return [{ kind, id, title, slug: null, status: relation.status }];
+  });
 }
 
-/** The canonical fingerprint input — EVERY incident join, retired ones included. */
+/** The canonical fingerprint input — EVERY incident row, retired and draft ones included. */
 function fingerprintTuples(
   incident: readonly DirectionIncidentRelation[],
 ): LifecycleImpactTuple[] {

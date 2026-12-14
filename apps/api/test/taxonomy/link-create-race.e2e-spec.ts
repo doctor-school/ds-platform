@@ -8,6 +8,7 @@ import { VersioningType } from "@nestjs/common";
 import multipart from "@fastify/multipart";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
+import { LEARNING_SCHOOL_DIRECTION_RETIRED } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
@@ -427,7 +428,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "DELETE FROM direction_adjacency WHERE direction_id = ANY($1) OR adjacent_direction_id = ANY($1)",
         [directions],
       );
-      for (const table of ["direction_specialties", "event_directions"]) {
+      for (const table of [
+        "direction_specialties",
+        "event_directions",
+        "learning_schools",
+      ]) {
         await pool.query(`DELETE FROM ${table} WHERE direction_id = ANY($1)`, [
           directions,
         ]);
@@ -466,6 +471,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       joinTable: string;
       /** The create is refused when the parent is already retired. */
       refusesRetired: boolean;
+      /** How that refusal reads; a link's 409 when absent. */
+      refusal?: { status: number; body: object };
       arrange(): Promise<{ parent: Parent; create: () => Promise<Response> }>;
     }
 
@@ -509,6 +516,42 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
               post("/v1/admin/direction-specialties", {
                 directionId,
                 specialtyMinzdravId,
+              }),
+          };
+        },
+      },
+      {
+        // Not a join: the school row itself carries the direction (#4749).
+        link: "school→direction",
+        joinTable: "learning_schools",
+        refusesRetired: true,
+        refusal: {
+          status: 400,
+          body: {
+            errorCode: "VALIDATION_FAILED",
+            errors: [
+              {
+                path: "directionId",
+                message: LEARNING_SCHOOL_DIRECTION_RETIRED,
+              },
+            ],
+          },
+        },
+        arrange: async () => {
+          const [directionId, leadExpertId, projectId] = [
+            await direction(),
+            await expert(),
+            await project(),
+          ];
+          return {
+            parent: { table: "directions", id: directionId },
+            create: () =>
+              post("/v1/admin/learning/schools", {
+                directionId,
+                leadExpertId,
+                projectId,
+                slug: `s-4749-${randomUUID()}`,
+                title: "Школа 4749",
               }),
           };
         },
@@ -628,10 +671,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     }
 
-    for (const { link, joinTable, arrange } of CASES.filter(
+    for (const { link, joinTable, refusal, arrange } of CASES.filter(
       (c) => c.refusesRetired,
     )) {
-      it(`012 EARS-13: when a link create waits behind the parent's retire, the create shall be refused with 409 and leave no link — ${link}`, async () => {
+      it(`012 EARS-13: when a link create waits behind the parent's retire, the create shall be refused and leave no link — ${link}`, async () => {
         const { parent, create } = await arrange();
         const preview = await previewed(parent.table, parent.id);
 
@@ -642,10 +685,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         );
 
         expect(retired.statusCode, retired.payload).toBe(200);
-        expect(created.statusCode, created.payload).toBe(409);
-        expect(JSON.parse(created.payload)).toMatchObject({
-          errorCode: "RELATIONSHIP_CONFLICT",
-        });
+        expect(created.statusCode, created.payload).toBe(
+          refusal?.status ?? 409,
+        );
+        expect(JSON.parse(created.payload)).toMatchObject(
+          refusal?.body ?? { errorCode: "RELATIONSHIP_CONFLICT" },
+        );
         expect(await statusOf(parent)).toBe("retired");
         const column =
           parent.table === "projects" ? "project_id" : "direction_id";

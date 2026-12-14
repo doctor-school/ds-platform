@@ -1,22 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { consentSource } from "./consent-source.js";
-import type { JoinedPerson } from "./join.js";
+import { consentSource, type ConsentMember } from "./consent-source.js";
 
 /**
  * 043 EARS-7 — the consent source of a person, from the Bubble `Creation
  * Date` of the person's rows. Every value is synthetic (made-up ids, no
  * address or name).
  */
-const bubble = (creationDate: string): JoinedPerson["bubbleRow"] => ({
+const bubble = (creationDate: string): ConsentMember["bubbleRow"] => ({
   "unique id": "b-synthetic",
   "Creation Date": creationDate,
 });
 
 const member = (
-  bubbleRow: JoinedPerson["bubbleRow"],
+  bubbleRow: ConsentMember["bubbleRow"],
   webUserCreated?: string,
-): Pick<JoinedPerson, "bubbleRow" | "webUserRows"> => ({
+): ConsentMember & { webUserRows: readonly Record<string, string>[] } => ({
   bubbleRow,
   webUserRows:
     webUserCreated === undefined

@@ -676,6 +676,15 @@ export function matchPeople(
     accepted.push(p);
   }
 
+  /** The accepted pairs per row, in union order — the groups read only their own rows' pairs. */
+  const acceptedOf = new Map<string, PersonPair[]>();
+  for (const p of accepted)
+    for (const id of [p.a, p.b]) {
+      const list = acceptedOf.get(id);
+      if (list === undefined) acceptedOf.set(id, [p]);
+      else list.push(p);
+    }
+
   const groups: PersonGroup[] = [];
   /**
    * One group; each merged row carries its strongest accepted pair inside the
@@ -688,10 +697,10 @@ export function matchPeople(
     const merges = ordered
       .slice(1)
       .map((m) => {
-        const via = accepted
+        const via = acceptedOf
+          .get(m.id)!
           .filter(
             (p) =>
-              touches(p, m.id) &&
               inside.has(p.a) &&
               inside.has(p.b) &&
               (!survivor.hasIdpSubject || touches(p, survivor.id)),
@@ -712,9 +721,7 @@ export function matchPeople(
     const survivor = c.map((id) => byId.get(id)!).sort(survivorOrder)[0]!;
     const live = survivor.id;
     const direct = new Set(
-      accepted
-        .filter((p) => touches(p, live))
-        .map((p) => (p.a === live ? p.b : p.a)),
+      acceptedOf.get(live)!.map((p) => (p.a === live ? p.b : p.a)),
     );
     const held = new Set(c.filter((id) => id !== live && !direct.has(id)));
     if (!survivor.hasIdpSubject || held.size === 0) {

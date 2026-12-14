@@ -1,0 +1,77 @@
+import { comparisonKey, type FullName, type RuleTrace } from "./value-rules.js";
+
+/**
+ * #4490 — the value rule `name-order`: a record whose surname and given name
+ * were typed into each other's field is turned round. The evidence is the
+ * input itself — how often each name token stands as a given name and as a
+ * surname over every source record — so there is no name list in the code and
+ * the result is a function of the input. Weak evidence or a tie leaves the
+ * record as written.
+ */
+
+/** A token is a common given name when at least this many records carry it as the given name … */
+export const COMMON_GIVEN_MIN_RECORDS = 20;
+/** … and it is a given name at least this many times more often than a surname. */
+export const COMMON_GIVEN_MIN_RATIO = 5;
+
+interface TokenCount {
+  given: number;
+  surname: number;
+}
+
+export type NameEvidence = ReadonlyMap<string, Readonly<TokenCount>>;
+
+const key = (token: string) => comparisonKey(token).value;
+
+/** Every name of the input (one per source record) → the token counts. */
+export function nameEvidence(
+  names: Iterable<FullName | null>,
+): Map<string, TokenCount> {
+  const counts = new Map<string, TokenCount>();
+  const add = (token: string, as: keyof TokenCount) => {
+    const k = key(token);
+    if (k === "") return;
+    const c = counts.get(k) ?? { given: 0, surname: 0 };
+    counts.set(k, c);
+    c[as]++;
+  };
+  for (const n of names) {
+    if (n === null) continue;
+    add(n.surname, "surname");
+    add(n.given, "given");
+  }
+  return counts;
+}
+
+function isCommonGiven(evidence: NameEvidence, token: string): boolean {
+  const c = evidence.get(key(token));
+  return (
+    c !== undefined &&
+    c.given >= COMMON_GIVEN_MIN_RECORDS &&
+    c.given >= COMMON_GIVEN_MIN_RATIO * c.surname
+  );
+}
+
+/** Surname ↔ given name when the surname field holds a common given name and the given-name field does not. */
+export function nameOrder(
+  name: FullName,
+  evidence: NameEvidence,
+): RuleTrace<FullName> {
+  const source = [name.surname, name.given, name.patronymic].join(" | ");
+  const turn =
+    name.surname !== "" &&
+    name.given !== "" &&
+    isCommonGiven(evidence, name.surname) &&
+    !isCommonGiven(evidence, name.given);
+  return {
+    rule: "name-order",
+    source,
+    result: turn
+      ? {
+          surname: name.given,
+          given: name.surname,
+          patronymic: name.patronymic,
+        }
+      : name,
+  };
+}

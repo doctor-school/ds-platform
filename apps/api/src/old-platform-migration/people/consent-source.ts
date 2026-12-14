@@ -1,5 +1,4 @@
-import type { JoinedPerson } from "./join.js";
-import { parseBubbleDate } from "../old-platform-migration/cleansing/source-dates.js";
+import { parseBubbleDate } from "../cleansing/source-dates.js";
 
 /** 043 EARS-7 — the values of the `old_platform_consent_source` enum. */
 export type OldPlatformConsentSource = "form-checkbox" | "no-evidence";
@@ -10,6 +9,14 @@ export type OldPlatformConsentSource = "form-checkbox" | "no-evidence";
  */
 const BULK_FROM = Date.UTC(2023, 7, 12, 21, 0, 0);
 const BULK_TO = Date.UTC(2023, 7, 14, 21, 0, 0);
+
+/** A person's Bubble row, or null for a row of another base. */
+export interface ConsentMember {
+  readonly bubbleRow: Readonly<Record<string, string>> | null;
+}
+
+const inBulkWindow = (dates: readonly number[]) =>
+  dates.length > 0 && dates.every((t) => t >= BULK_FROM && t < BULK_TO);
 
 /**
  * 043 EARS-7 (043-design §5) — the consent source of one imported person.
@@ -25,13 +32,34 @@ const BULK_TO = Date.UTC(2023, 7, 14, 21, 0, 0);
  * with no parsed date neither makes nor breaks the bulk source.
  */
 export function consentSource(
-  members: readonly Pick<JoinedPerson, "bubbleRow">[],
+  members: readonly ConsentMember[],
 ): OldPlatformConsentSource {
   const dates = members.flatMap((m) => {
     const d = parseBubbleDate(m.bubbleRow?.["Creation Date"] ?? "");
     return d === null ? [] : [d.getTime()];
   });
-  return dates.length > 0 && dates.every((t) => t >= BULK_FROM && t < BULK_TO)
-    ? "no-evidence"
-    : "form-checkbox";
+  return inBulkWindow(dates) ? "no-evidence" : "form-checkbox";
+}
+
+/** One source record of a person, as the consent rule reads it. */
+export interface ConsentRecord {
+  readonly system: string;
+  readonly createdAt: Date | null;
+}
+
+/**
+ * The consent source of a person made from source records (#4490): the Bubble
+ * rule above, and — ADR-0016 design §2.1 `old_platform_people` — `no-evidence`
+ * for a person the 2024 intake alone brought in.
+ */
+export function personConsentSource(
+  records: readonly ConsentRecord[],
+): OldPlatformConsentSource {
+  if (records.every((r) => r.system === "intake-2024")) return "no-evidence";
+  const bubble = records.flatMap((r) =>
+    r.system === "bubble" && r.createdAt !== null
+      ? [r.createdAt.getTime()]
+      : [],
+  );
+  return inBulkWindow(bubble) ? "no-evidence" : "form-checkbox";
 }

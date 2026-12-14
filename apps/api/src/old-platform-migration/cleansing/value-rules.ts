@@ -23,6 +23,7 @@ export type ValueRuleId =
   | "email"
   | "phone-e164"
   | "full-name"
+  | "name-order"
   | "source-date";
 
 export interface RuleTrace<T = string> {

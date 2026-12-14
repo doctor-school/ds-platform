@@ -50,8 +50,10 @@ on:
 permissions:
   contents: read
 
+# A PR push cancels its predecessor; every `main` commit has a group of its own (#4761,
+# the reason is in ci.yml).
 concurrency:
-  group: postgres-artifact-${{ github.ref }}
+  group: postgres-artifact-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

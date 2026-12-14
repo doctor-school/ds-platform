@@ -61,11 +61,15 @@ gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_
   `--release-gate-exempt`, `--allow-live-broadcast`, `--skip-rehearsal` and `--ref` exist only on
   `pnpm deploy:prod` (break-glass); the rollback runs here in rollback mode
   (below), and `pnpm deploy:prod --rollback` stays its break-glass twin. The CI check drops the
-  check-runs of `deploy-prod.yml` itself (an earlier failed attempt on the same
-  SHA is not CI), of the changesets `release.yml`, of `registry-retention.yml`
-  (#3684) and of the scheduled `recovery-custody.yml` (#3662; a read of the prod
-  boxes, not of the SHA) by workflow path; every other repo workflow (`ci.yml`, `stage.yml`,
-  `runtime-images.yml`) keeps gating.
+  check-runs of the workflows in `NON_CI_WORKFLOW_PATHS` (`ci-gate.mjs`) by workflow
+  path: they test nothing about the SHA — `deploy-prod.yml` (an earlier failed attempt),
+  the changesets `release.yml`, `registry-retention.yml` (#3684), the box reads
+  `recovery-custody.yml` (#3662) and `prod-observe.yml`, the box operation
+  `data-secret.yml`, the announcements `release-digest.yml` and
+  `release-public-post.yml`, and `auto-deploy.yml` (#4761). Every other repo workflow
+  (`ci.yml`, `stage.yml`, `runtime-images.yml`) keeps gating. A gating run that has not
+  ended, or was cancelled before any job started, has no check-run: it counts by its own
+  state, as pending or red (#4761).
 - **The registry still serves the target's images (#3654).** Every pre-flight
   (release, rollback, redeploy) ends with `registry-images`: each digest of
   `images-<sha>.json` must be what the registry serves under `<image>:<sha>`, one
@@ -611,9 +615,10 @@ the repository variable `AUTO_DEPLOY` is `on` — the kill switch, set by the le
 релизы». A release waits for the commit's CI, its stage suite and the release before
 it, in any order, so the end of each wakes the workflow (#4761):
 
-- `workflow_run` of every workflow `ci-gate.mjs` counts as CI that runs on `main` by
-  itself, and of `Stage main`, green or red. A new gating workflow on `main` must join
-  the list: `tools/ci/auto-deploy-workflow.test.mjs` fails until it does;
+- `workflow_run` of every workflow `ci-gate.mjs` counts as CI, `Stage main` included:
+  pushed, scheduled, dispatched on `main` or re-run, whatever its conclusion. A new
+  workflow that can attach to a `main` commit joins this list or `NON_CI_WORKFLOW_PATHS`:
+  `tools/ci/auto-deploy-workflow.test.mjs` fails until it does;
 - `workflow_dispatch` from `wake-auto-deploy`, the last job of every
   `deploy-prod.yml` release run, refused and failed ones included (GitHub starts no
   `workflow_run` for a run `GITHUB_TOKEN` dispatched). A rollback or a redeploy wakes
@@ -628,7 +633,7 @@ pre-flight) and then, once CI has settled, the `deploy-prod.yml` runs, with the 
 - no candidate, already live, or its own release under way → nothing; not ahead of
   production → hold;
 - CI pending or not reported (re-read for 90 s) → nothing, its end decides again; CI
-  red → hold naming the red checks; unreadable → hold;
+  red → hold naming the red checks, a cancelled run as cancelled; unreadable → hold;
 - **(a)** a rollback or a redeploy queued / pending / waiting / in progress → hold: a
   dispatch would replace a pending one in the concurrency group, and its end wakes
   nothing. Another release under way → nothing, its end decides again;
@@ -640,6 +645,8 @@ pre-flight) and then, once CI has settled, the `deploy-prod.yml` runs, with the 
   `run-name` sets when `owner_quote` is `POLICY_QUOTE`) succeeded with no
   `auto-rollback` of its own — the lead merges the fix or revert and releases it by
   hand, naming the fix PR. Pre-swap failures, pre-flight refusals and redeploys pass;
+- the trigger's own release of the candidate has just failed after its pre-flight and
+  before its swap → hold, announced once: nothing else reports it;
 - a release run of the candidate already exists → nothing, unless a CI or stage run of
   that SHA woke the trigger and ended after it: a refused release is never retried by
   an unrelated event;

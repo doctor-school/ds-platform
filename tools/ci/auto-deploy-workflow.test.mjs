@@ -36,17 +36,77 @@ const ended = (over) => ({
 });
 
 describe("auto-deploy.yml", () => {
-  it("wakes on the end of every workflow that gates a main commit by itself, and of Stage main", () => {
-    const gating = readdirSync(WORKFLOWS)
-      .filter((f) => /\.ya?ml$/.test(f))
-      .filter((f) => !NON_CI_WORKFLOW_PATHS.includes(`.github/workflows/${f}`))
-      .map(load)
-      .filter(({ on }) => on.push?.branches?.includes("main") || on.schedule)
-      .map((w) => w.name);
-    assert.deepEqual(
-      [...wf.on.workflow_run.workflows].sort(),
-      [...gating, load("stage.yml").name].sort(),
+  /** Every workflow file by name, with its path. */
+  const all = readdirSync(WORKFLOWS)
+    .filter((f) => /\.ya?ml$/.test(f))
+    .map((f) => ({ ...load(f), path: `.github/workflows/${f}` }));
+  const wakes = (w) => wf.on.workflow_run.workflows.includes(w.name);
+
+  it("every workflow whose run can attach to a main commit either wakes the trigger or is not CI", () => {
+    // A pull_request run attaches to the PR's own head, a called workflow to its
+    // caller's run; any other event, a new one included, can attach to a main commit.
+    const onMain = all.filter((w) =>
+      Object.keys(w.on).some(
+        (event) => !["pull_request", "workflow_call"].includes(event),
+      ),
     );
+    assert.ok(onMain.length > 10);
+    for (const w of onMain)
+      assert.notEqual(
+        wakes(w),
+        NON_CI_WORKFLOW_PATHS.includes(w.path),
+        `${w.path}: the trigger must list it, or ci-gate.mjs must ignore it`,
+      );
+    // Neither list names a workflow that is gone.
+    assert.equal(
+      onMain.length,
+      wf.on.workflow_run.workflows.length + NON_CI_WORKFLOW_PATHS.length,
+    );
+  });
+
+  it("a push to main never cancels or displaces another commit's gating run; a PR push cancels its predecessor", () => {
+    const expr = (text, github) =>
+      String(text ?? "").replace(/\$\{\{(.+?)\}\}/g, (_, e) =>
+        new Function("github", "format", `return ${e}`)(github, (f, ...args) =>
+          f.replace(/\{(\d)\}/g, (_m, i) => args[i]),
+        ),
+      );
+    const gating = all.filter(
+      (w) => wakes(w) && w.on.push?.branches?.includes("main"),
+    );
+    assert.ok(gating.length >= 5);
+    for (const w of gating) {
+      const c = w.concurrency;
+      const push = (sha) => ({
+        event_name: "push",
+        ref: "refs/heads/main",
+        workflow: w.name,
+        sha,
+        event: {},
+      });
+      const a = push("a".repeat(40));
+      assert.equal(expr(c["cancel-in-progress"], a), "false", w.path);
+      assert.ok(
+        expr(c.queue, a) === "max" ||
+          expr(c.group, a) !== expr(c.group, push("b".repeat(40))),
+        `${w.path}: one pending slot for every main commit`,
+      );
+      const pr = (sha, number = 7) => ({
+        event_name: "pull_request",
+        ref: `refs/pull/${number}/merge`,
+        workflow: w.name,
+        sha,
+        run_id: 1,
+        event: { action: "synchronize", pull_request: { number } },
+      });
+      if (!w.on.pull_request) continue;
+      assert.equal(expr(c["cancel-in-progress"], pr("c")), "true", w.path);
+      assert.equal(expr(c.group, pr("c")), expr(c.group, pr("d")), w.path);
+      assert.notEqual(expr(c.group, pr("c")), expr(c.group, pr("c", 8)));
+    }
+  });
+
+  it("has two triggers: the end of those runs on main, and a dispatch", () => {
     assert.deepEqual(wf.on.workflow_run.types, ["completed"]);
     assert.deepEqual(wf.on.workflow_run.branches, ["main"]);
     assert.deepEqual(Object.keys(wf.on).sort(), [
@@ -71,6 +131,7 @@ describe("auto-deploy.yml", () => {
       ended({ conclusion: "cancelled" }),
       ended({ event: "workflow_run" }),
       ended({ event: "schedule" }),
+      ended({ event: "workflow_dispatch" }),
       { event: "workflow_dispatch" },
     ])
       assert.equal(decides(facts), true, JSON.stringify(facts));
@@ -80,7 +141,8 @@ describe("auto-deploy.yml", () => {
     for (const facts of [
       ended({ conclusion: "skipped" }),
       ended({ event: "pull_request" }),
-      ended({ event: "workflow_dispatch" }),
+      // A PR slot's stage run is dispatched on the PR's branch.
+      ended({ event: "workflow_dispatch", head_branch: "fix/1-x" }),
       ended({ head_branch: "fix/1-x" }),
       { event: "workflow_dispatch", ref: "refs/heads/fix/1-x" },
       { ...ended(), on: "off" },

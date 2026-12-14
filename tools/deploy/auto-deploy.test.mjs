@@ -484,6 +484,24 @@ describe("decideAutoDeploy — the candidate's CI (#4761)", () => {
     }
   });
 
+  it("a cancelled run is named as cancelled, not as a code failure, and its re-run releases", async () => {
+    const red = (...names) => ({ state: "red", red: names, pending: [] });
+    const d = await decide({
+      readCi: async () => red("CI=cancelled", "core=cancelled"),
+    });
+    assert.deepEqual([d.action, d.notify], ["hold", true]);
+    assert.match(d.text, /отменён/);
+    assert.match(d.text, /не ошибка кода/);
+    assert.match(d.text, /перезапустите/);
+    assert.doesNotMatch(d.text, /красный/);
+    // A failure cancels its siblings: that board is red.
+    const mixed = await decide({
+      readCi: async () => red("core=failure", "api-e2e=cancelled"),
+    });
+    assert.match(mixed.text, /красный/);
+    assert.equal((await decide()).action, "dispatch");
+  });
+
   it("red CI is announced even while another release runs — its end will not repeat it", async () => {
     const d = await decide({
       readCi: async () => CI.red,
@@ -755,14 +773,34 @@ describe("the lane, event by event (#4761)", () => {
     assert.deepEqual([l.s.dispatched, l.s.notices], [[SHA], 0]);
   });
 
-  it("A refused or failed before its swap: its end never dispatches A again", async () => {
-    for (const kind of ["preflightFailed", "driverNeverStarted", "preSwap"]) {
+  it("A refused: its end never dispatches A again, and its own notice is the pre-flight's", async () => {
+    const l = lane();
+    l.s.ci[SHA] = "green";
+    await l.stage(SHA);
+    assert.equal((await l.end("preflightFailed")).action, "none");
+    assert.deepEqual([l.s.dispatched, l.s.notices], [[SHA], 0]);
+  });
+
+  it("A failed after its pre-flight and before its swap: its end announces it once and never dispatches A again", async () => {
+    for (const kind of ["driverNeverStarted", "preSwap"]) {
       const l = lane();
       l.s.ci[SHA] = "green";
       await l.stage(SHA);
-      assert.equal((await l.end(kind)).action, "none", kind);
-      assert.deepEqual([l.s.dispatched, l.s.notices], [[SHA], 0], kind);
+      const d = await l.end(kind);
+      assert.deepEqual([d.action, d.notify], ["hold", true], kind);
+      assert.match(d.text, /до замены/);
+      assert.match(d.text, /example\.test\/run/);
+      await l.ci(OLD, "green");
+      assert.deepEqual([l.s.dispatched, l.s.notices], [[SHA], 1], kind);
     }
+  });
+
+  it("an operator's release that failed before its swap is not announced by the trigger", async () => {
+    const d = await decide({
+      ...history([run(2, "release", { conclusion: "failure" }), JOBS.preSwap]),
+      wake: released(2),
+    });
+    assert.deepEqual([d.action, d.notify], ["none", false]);
   });
 
   it("B turns green while A runs, A never reaches its swap: A's end dispatches B once, and B's own refusal nothing", async () => {

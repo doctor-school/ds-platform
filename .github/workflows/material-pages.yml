@@ -20,8 +20,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A PR push cancels its predecessor; every `main` commit has a group of its own (#4761,
+# the reason is in ci.yml).
 concurrency:
-  group: material-pages-${{ github.ref }}
+  group: material-pages-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

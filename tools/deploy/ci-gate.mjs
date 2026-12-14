@@ -67,8 +67,35 @@ export const RECOVERY_CUSTODY_WORKFLOW_PATH =
 export const AUTO_DEPLOY_WORKFLOW_PATH = ".github/workflows/auto-deploy.yml";
 
 /**
+ * Prod reads (#4761). An operator's dispatched read of the prod boxes, not a test of
+ * the SHA: its run attaches to whatever `main` head is current, so its red says nothing
+ * about that SHA, and its end would not tell the trigger that CI ended.
+ */
+export const PROD_OBSERVE_WORKFLOW_PATH = ".github/workflows/prod-observe.yml";
+
+/**
+ * Box secrets (#4761). An operator's dispatched change of a prod box's env, attached to
+ * the current `main` head: its red is the operation's, not the SHA's. A release does not
+ * need this gate to keep off a running one — the boxes refuse it themselves (the
+ * `ds-release` lease, the data box's live-unit check).
+ */
+export const DATA_SECRET_WORKFLOW_PATH = ".github/workflows/data-secret.yml";
+
+/**
+ * The release's announcements (#4761): the Mattermost digest and the public post. They
+ * tell about a release already made; a red or running one says nothing about the SHA it
+ * attaches to.
+ */
+export const RELEASE_DIGEST_WORKFLOW_PATH =
+  ".github/workflows/release-digest.yml";
+export const RELEASE_PUBLIC_POST_WORKFLOW_PATH =
+  ".github/workflows/release-public-post.yml";
+
+/**
  * Repo workflows whose check-runs are not CI for the prod pre-flight — the set
- * both callers (`prod.mjs`, `release-runner.mjs`) pass as `ignoreWorkflowPaths`.
+ * every caller (`prod.mjs`, `release-runner.mjs`, `auto-deploy.mjs`) passes as
+ * `ignoreWorkflowPaths`. A workflow that can attach to a `main` commit is either here or
+ * wakes `auto-deploy.yml` when it ends (pinned by tools/ci/auto-deploy-workflow.test.mjs).
  */
 export const NON_CI_WORKFLOW_PATHS = Object.freeze([
   DEPLOY_PROD_WORKFLOW_PATH,
@@ -76,6 +103,10 @@ export const NON_CI_WORKFLOW_PATHS = Object.freeze([
   REGISTRY_RETENTION_WORKFLOW_PATH,
   RECOVERY_CUSTODY_WORKFLOW_PATH,
   AUTO_DEPLOY_WORKFLOW_PATH,
+  PROD_OBSERVE_WORKFLOW_PATH,
+  DATA_SECRET_WORKFLOW_PATH,
+  RELEASE_DIGEST_WORKFLOW_PATH,
+  RELEASE_PUBLIC_POST_WORKFLOW_PATH,
 ]);
 
 /** Conclusions the deploy gate accepts as "not red". Unchanged from the
@@ -148,11 +179,54 @@ export function filterCheckRunsToRepoWorkflows(
 }
 
 /**
+ * What the check-runs alone do not show (#4761): a run that waits in its concurrency
+ * group, or was cancelled there, has no check-run at all, and between two jobs every
+ * listed check-run is complete. Without this a SHA whose CI never ran reads green.
+ * A `workflow_run` run is left out: it attaches to the `main` head whichever commit it
+ * tests (`stage.yml`), so its own state is no fact about this SHA.
+ *
+ * @returns {{pending: string[], red: string[]}} workflow names; red as `name=conclusion`.
+ */
+function runsWithoutVerdict(checkRuns, workflowRuns, { ignoreWorkflowPaths }) {
+  const ignored = new Set(ignoreWorkflowPaths);
+  const reported = new Set(
+    (checkRuns || []).map((r) => r?.check_suite?.id ?? r?.check_suite_id),
+  );
+  const byPath = new Map();
+  for (const wr of workflowRuns || []) {
+    const path = String(wr?.path ?? "");
+    if (
+      !path.startsWith(REPO_WORKFLOW_PREFIX) ||
+      ignored.has(path) ||
+      wr.event === "workflow_run" ||
+      !wr.status
+    )
+      continue;
+    byPath.set(path, [...(byPath.get(path) ?? []), wr]);
+  }
+  const pending = [];
+  const red = [];
+  for (const runs of byPath.values()) {
+    const open = runs.find((r) => r.status !== "completed");
+    if (open) {
+      pending.push(open.name);
+      continue;
+    }
+    if (runs.some((r) => reported.has(r.check_suite_id))) continue;
+    const last = runs.reduce((a, b) => (b.id > a.id ? b : a));
+    if (!GOOD_CONCLUSIONS.has(last.conclusion))
+      red.push(`${last.name}=${last.conclusion}`);
+  }
+  return { pending, red };
+}
+
+/**
  * The deploy pre-flight verdict for one SHA.
  *
  * Groups the surviving rows by check name, takes the LATEST run per name (a
  * passing re-run wins over an older failure) and requires every latest run to
- * be `completed` with a good conclusion.
+ * be `completed` with a good conclusion; a workflow run that has not ended, or ended
+ * without one check-run, counts by its own state.
  *
  * @returns {{state: "empty"|"red"|"pending"|"green", red: string[],
  *   pending: string[], dropped: string[], count: number}}
@@ -172,8 +246,9 @@ export function classifyDeployCheckRuns(checkRuns, workflowRuns, options) {
     if (!prev || ts >= prev._ts) latest.set(key, { ...r, _ts: ts });
   }
 
-  const red = [];
-  const pending = [];
+  const { red, pending } = runsWithoutVerdict(checkRuns, workflowRuns, {
+    ignoreWorkflowPaths: options?.ignoreWorkflowPaths ?? [],
+  });
   for (const r of latest.values()) {
     if (r.status !== "completed") pending.push(r.name);
     else if (!GOOD_CONCLUSIONS.has(r.conclusion))
@@ -182,9 +257,9 @@ export function classifyDeployCheckRuns(checkRuns, workflowRuns, options) {
 
   const count = latest.size;
   let state;
-  if (count === 0) state = "empty";
-  else if (pending.length) state = "pending";
+  if (pending.length) state = "pending";
   else if (red.length) state = "red";
+  else if (count === 0) state = "empty";
   else state = "green";
 
   return { state, red, pending, dropped, count };
@@ -242,7 +317,7 @@ export function fetchDeployCiBoard({ sha, repo, run = ghCapture }) {
         "--paginate",
         `repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`,
         "-q",
-        ".workflow_runs[] | {name,path,check_suite_id}",
+        ".workflow_runs[] | {id,name,path,event,status,conclusion,check_suite_id}",
       ]),
     );
   } catch (e) {

@@ -298,8 +298,13 @@ export async function decideAutoDeploy({
     );
   }
   if (ci.state !== "green") {
+    const red = ci.red ?? [];
+    if (red.length > 0 && red.every((c) => c.endsWith("=cancelled")))
+      return hold(
+        `CI коммита ${short} отменён, это не ошибка кода: ${red.join(", ")} — перезапустите прогон; зелёный перезапуск выпустит релиз сам`,
+      );
     return hold(
-      `CI коммита ${short} красный: ${ci.red?.join(", ") || ci.state} — почините или перезапустите; зелёный перезапуск выпустит релиз сам`,
+      `CI коммита ${short} красный: ${red.join(", ") || ci.state} — почините или перезапустите; зелёный перезапуск выпустит релиз сам`,
     );
   }
 
@@ -320,6 +325,18 @@ export async function decideAutoDeploy({
     return holdLane(
       `автодеплой стоит: ${held.why} ${held.run.html_url ?? ""} — в main может быть сломанный коммит. Смержите фикс или ревёрт и выпустите релиз вручную (owner_quote называет PR фикса) — после него автодеплой продолжится сам`,
     );
+  }
+  // Nobody watches the trigger's own release: when it got past its pre-flight and failed
+  // before its swap, no other notice tells. `deployHold` has just found production
+  // untouched; a refusal has its own notice (`refusal-notice`).
+  const ended = ownReleases.find((r) => r.id === wake.deployRunId);
+  if (ended && parseDeployRunTitle(ended.display_title).auto) {
+    const deploy = (await readJobs(ended.id)).find((j) => j.name === "deploy");
+    if (deploy && !SETTLED.has(deploy.conclusion))
+      return hold(
+        `релиз ${short} упал до замены контейнеров, прод не тронут: ${ended.html_url ?? ""} — сам он не повторится: выпустите вручную, иначе уйдёт со следующим зелёным main`,
+        true,
+      );
   }
   // A SHA with a release run behind it is released again only on new evidence about
   // that SHA: without this every later wake-up would re-dispatch a refused release.

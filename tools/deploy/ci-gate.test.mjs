@@ -14,6 +14,10 @@ import {
   REGISTRY_RETENTION_WORKFLOW_PATH,
   RECOVERY_CUSTODY_WORKFLOW_PATH,
   AUTO_DEPLOY_WORKFLOW_PATH,
+  PROD_OBSERVE_WORKFLOW_PATH,
+  DATA_SECRET_WORKFLOW_PATH,
+  RELEASE_DIGEST_WORKFLOW_PATH,
+  RELEASE_PUBLIC_POST_WORKFLOW_PATH,
   NON_CI_WORKFLOW_PATHS,
   fetchDeployCiBoard,
 } from "./ci-gate.mjs";
@@ -409,7 +413,109 @@ test("3662: a red scheduled recovery-custody.yml check-run does not refuse the g
   );
 });
 
-test("3662: the non-CI workflow set is exactly deploy-prod.yml + release.yml + registry-retention.yml + recovery-custody.yml + auto-deploy.yml", () => {
+test("4761: a red or running prod read, box-secret operation or release announcement does not gate the release", () => {
+  for (const [path, file] of [
+    [PROD_OBSERVE_WORKFLOW_PATH, "prod-observe.yml"],
+    [DATA_SECRET_WORKFLOW_PATH, "data-secret.yml"],
+    [RELEASE_DIGEST_WORKFLOW_PATH, "release-digest.yml"],
+    [RELEASE_PUBLIC_POST_WORKFLOW_PATH, "release-public-post.yml"],
+  ]) {
+    assert.equal(path, `.github/workflows/${file}`);
+    for (const over of [
+      { status: "in_progress", conclusion: null },
+      { status: "completed", conclusion: "failure" },
+    ]) {
+      const v = classifyDeployCheckRuns(
+        [...REPO_ROWS, run("op", 5, over)],
+        [...WORKFLOW_RUNS, { name: file, path, check_suite_id: 5, ...over }],
+        { ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS },
+      );
+      assert.equal(v.state, "green", `${file} ${JSON.stringify(over)}`);
+    }
+  }
+});
+
+// Live shape of main 35bd72d8f (2026-12-14): its CI run was cancelled while it waited
+// in the concurrency group, so it has no check-run at all and the rest of the board is
+// green. dded5eb24: the re-run of such a run waits, with no check-run either.
+{
+  const ci = (over) => ({
+    id: 10,
+    name: "CI",
+    path: ".github/workflows/ci.yml",
+    event: "push",
+    check_suite_id: 900,
+    ...over,
+  });
+  const images = {
+    id: 9,
+    name: "Runtime images",
+    path: ".github/workflows/runtime-images.yml",
+    event: "push",
+    status: "completed",
+    conclusion: "success",
+    check_suite_id: 901,
+  };
+  const rows = [run("images", 901)];
+  const verdict = (checks, ...runs) => {
+    const v = classifyDeployCheckRuns(checks, [images, ...runs], {
+      ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS,
+    });
+    return [v.state, ...v.red, ...v.pending];
+  };
+  const cancelled = { status: "completed", conclusion: "cancelled" };
+
+  test("4761: a gating run cancelled before any job started is red, not absent", () => {
+    assert.deepEqual(verdict(rows, ci(cancelled)), ["red", "CI=cancelled"]);
+  });
+
+  test("4761: a gating run that has not ended is pending, whatever its check-runs say", () => {
+    for (const status of ["pending", "queued", "in_progress"]) {
+      const r = ci({ status, conclusion: null });
+      assert.deepEqual(verdict(rows, r), ["pending", "CI"], status);
+      // Between two jobs every listed check-run is complete.
+      assert.deepEqual(verdict([...rows, run("changes", 900)], r), [
+        "pending",
+        "CI",
+      ]);
+    }
+  });
+
+  test("4761: a later run of the same workflow on the SHA answers for the cancelled one", () => {
+    assert.deepEqual(
+      verdict(
+        [...rows, run("core", 902)],
+        ci(cancelled),
+        ci({
+          id: 11,
+          event: "workflow_dispatch",
+          check_suite_id: 902,
+          status: "completed",
+          conclusion: "success",
+        }),
+      ),
+      ["green"],
+    );
+  });
+
+  test("4761: a displaced stage run of another SHA, attached to this main head, is no verdict on it", () => {
+    for (const over of [cancelled, { status: "pending", conclusion: null }])
+      assert.deepEqual(
+        verdict(
+          rows,
+          ci({
+            name: "Stage main x",
+            path: ".github/workflows/stage.yml",
+            event: "workflow_run",
+            ...over,
+          }),
+        ),
+        ["green"],
+      );
+  });
+}
+
+test("3662: the non-CI workflow set is exactly the release, its announcements, bookkeeping, box reads and operations", () => {
   assert.deepEqual(
     [...NON_CI_WORKFLOW_PATHS].sort(),
     [
@@ -418,6 +524,10 @@ test("3662: the non-CI workflow set is exactly deploy-prod.yml + release.yml + r
       REGISTRY_RETENTION_WORKFLOW_PATH,
       RECOVERY_CUSTODY_WORKFLOW_PATH,
       AUTO_DEPLOY_WORKFLOW_PATH,
+      PROD_OBSERVE_WORKFLOW_PATH,
+      DATA_SECRET_WORKFLOW_PATH,
+      RELEASE_DIGEST_WORKFLOW_PATH,
+      RELEASE_PUBLIC_POST_WORKFLOW_PATH,
     ].sort(),
   );
   assert.equal(Object.isFrozen(NON_CI_WORKFLOW_PATHS), true);
@@ -447,6 +557,11 @@ test("3158: fetchDeployCiBoard reads both boards through the injected gh and par
   assert.match(
     calls[1],
     /^gh api --paginate repos\/o\/r\/actions\/runs\?head_sha=a{40}/,
+  );
+  // What tells a run that never started from one that passed.
+  assert.match(
+    calls[1],
+    /\{id,name,path,event,status,conclusion,check_suite_id\}/,
   );
 });
 

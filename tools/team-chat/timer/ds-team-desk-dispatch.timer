@@ -1,0 +1,9 @@
+[Unit]
+Description=Hourly start of the ds-team-desk desk workflow (team chat collection)
+
+[Timer]
+OnCalendar=*-*-* *:17:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

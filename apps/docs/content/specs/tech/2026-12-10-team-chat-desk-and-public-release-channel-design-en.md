@@ -48,6 +48,7 @@ Owner decisions in the same exchange:
 | Code: collector, import, reply/react, done-reply, public composer, screenshot tool | `tools/team-chat/`, `tools/public-notes/` in this repo                      | lead                           | no (code only)         |
 | Inbox: message log and request records                                             | private repo `doctor-school/ds-team-desk` (Issues)                          | lead (created under the org)   | **yes**                |
 | Desk job: collection + done-replies, hourly                                        | `ds-team-desk` Actions, checks out this repo's `main` to run the code       | lead                           | yes (private logs)     |
+| Hourly start of the desk job                                                       | systemd timer on the stage box `ds-stage-1`, `tools/team-chat/timer/`       | lead                           | no                     |
 | Public post at release                                                             | a `public-post` job of this repo's `deploy-prod.yml` (§5.4)                 | lead                           | no (public notes only) |
 | Public note + its screenshots                                                      | the PR body `## Public note (RU)` + `.github/ui-evidence/<PR>/public-*.png` | PR author; checked by Mode (a) | no (golden data)       |
 | Team log of releases                                                               | Mattermost «DS Платформа: Релизы» (BBM infra), `release-digest.yml`         | unchanged                      | no                     |
@@ -59,6 +60,8 @@ The bot token lives in three places:
 - the owner's workstation `~/.ds-platform/.env.local`, for live session pulls and replies.
 
 Rotation updates all three; `tools/team-chat/README.md` carries the procedure.
+
+The hourly start has its own credential, a fine-grained GitHub token limited to `ds-team-desk` with the Actions permission only. It lives in a root-only file on the stage box. It can start or stop the desk job and read its logs (counts and ids only); it cannot read the inbox.
 
 ## 4. Chat desk
 
@@ -107,7 +110,10 @@ Updates from other chats and channel posts are dropped and counted. An edit whos
 
 It runs in two places:
 
-- **Durability:** the `ds-team-desk` desk workflow. It runs on `cron: '17 * * * *'` (hourly, 23 h inside the retention window) plus `workflow_dispatch`, as **one** job that checks out `doctor-school/ds-platform@main` and runs collection and then the done-reply step (§4.7). With `timeout=0` the run does not wait on Telegram; a measured comparable job takes about 41 s, so each run bills one minute. That is about 720 billed minutes a month, inside the 2,000 free private-repo minutes of the org's Free plan, where `ds-team-desk` is the only private repository. A second job would double the bill, so the two steps share one job.
+- **Durability:** the `ds-team-desk` desk workflow. It runs as **one** job that checks out `doctor-school/ds-platform@main` and runs collection and then the done-reply step (§4.7). With `timeout=0` the run does not wait on Telegram; a measured comparable job takes about 41 s, so each run bills one minute. A second job would double the bill, so the two steps share one job. Two triggers start it:
+  - **The timer, hourly.** GitHub starts scheduled workflows late or not at all: an hourly `schedule:` was started 4 times in three days, with gaps up to about 16 hours, too close to the 24-hour retention. So `ds-team-desk-dispatch.timer` on the always-on stage box starts the workflow at minute 17 of every hour through the `workflow_dispatch` API, and once after the box was down. The box holds no chat content and no bot token. The service runs unprivileged, retries transient failures and fails with the HTTP status otherwise.
+  - **The fallback, `schedule: '47 */3 * * *'`.** It covers a dead box or an expired token as far as GitHub's scheduler allows. `pnpm bootstrap` reports the fault itself (§4.8).
+  - **Minutes.** The timer gives at most 24 × 31 = 744 runs a month and the fallback 8 × 31 = 248, together 992 billed minutes of the 2,000 free private-repo minutes of the org's Free plan, where `ds-team-desk` is the only private repository. Even at two billed minutes a run the sum (1,984) stays inside.
 - **Live:** `pnpm team-chat:pull` from the main tree of a lead session, with the token from `.env.local`. A session that watches the chat runs it under a self-paced `/loop`, so a new message reaches the lead within minutes, not within the hour.
 
 Attachments are not copied. The log keeps the `file_id`, and `pnpm team-chat:file <file_id> <out-dir>` downloads one on demand into the scratchpad for the lead to look at. A `file_id` stays valid for the bot.
@@ -182,7 +188,7 @@ When the owner leaves a lead session to watch the chat, the session runs `/loop`
 3. sending what the lead decides alone;
 4. bringing requests that need the owner into the chat, with the analysis.
 
-Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat`. That section reads `ds-team-desk` in one bounded GraphQL call and gives the counts of untriaged messages (comments of open logs without the session account's `eyes`), requests in `proposal` and requests in `awaiting-release`; it prints nothing when the repo is unreachable.
+Without a live session nothing is lost: the hourly job collects, and the next session's `pnpm bootstrap` prints `## Team chat`. That section reads `ds-team-desk` in one bounded GraphQL call and gives the counts of untriaged messages (comments of open logs without the session account's `eyes`), requests in `proposal` and requests in `awaiting-release`; it prints nothing when the repo is unreachable. A second bounded call reads the last successful desk run; when it is older than 3 hours the section carries a warning naming the timer, so a dead timer or an expired token is noticed at the next session start.
 
 ## 5. Public release channel
 
@@ -277,6 +283,8 @@ Lines 1–3 and 4–5 are independent of each other.
 - **Plane** (`doctor-school`, self-hosted, private, with an intake queue) — the collector still needs compute, and Plane's intake turns an accepted item into a Plane work item. A code-level outcome would then also become a GitHub Issue, against «code-level → GitHub Issues, never both». A private GitHub repo keeps the inbox in the lead's existing `gh` tooling.
 - **Reusing the production API's Telegram poller** (`telegram-update-poller.service.ts`, 048) — it is product code for the feed, inside the production API, and it consumes the feed bot's updates. Team chat content would enter the product database and the production egress from RF (#4173 shows that egress is lossy), for an internal tool.
 - **A long-running bot process on a box** — the RF network refuses webhooks, and a polling daemon would add an always-on component and the same RF egress. Hourly Actions polling plus live session pulls meet the 24-hour retention with a wide margin.
+- **Collection itself on the stage box** — it would put the bot token and chat content on a box shared by every PR slot. The timer there only starts the workflow (§4.3).
+- **GitHub's `schedule:` alone** — it does not start hourly (§4.3).
 - **Messages pushed straight into a Claude Code session** — a session ends (restart, memory reaper, night) and its messages would be lost; the session reads the durable inbox instead.
 - **Periodic digest** — rejected by the owner (§1).
 - **Channel linked to the team chat as its discussion group** — opens the internal chat to the public (§5.5).

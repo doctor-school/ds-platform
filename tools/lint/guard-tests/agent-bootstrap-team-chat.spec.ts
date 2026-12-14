@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   TEAM_CHAT_COMMENTS_PER_LOG,
   TEAM_CHAT_LOGS_LIMIT,
+  parseDeskLastSuccess,
   parseTeamChatCounts,
   renderTeamChatSection,
   teamChatQuery,
@@ -80,27 +81,81 @@ describe("agent-bootstrap ## Team chat (#4677)", () => {
 
   it("renders the three counts and the skill", () => {
     expect(
-      renderTeamChatSection({
-        untriaged: 3,
-        partial: false,
-        proposal: 2,
-        awaitingRelease: 1,
-      }),
+      renderTeamChatSection(
+        {
+          untriaged: 3,
+          partial: false,
+          proposal: 2,
+          awaitingRelease: 1,
+        },
+        new Date(),
+      ),
     ).toEqual([
       "## Team chat",
       "- untriaged messages: 3 · proposal (owner): 2 · awaiting-release: 1 — `triage-team-chat` skill",
     ]);
     expect(
-      renderTeamChatSection({
-        untriaged: 0,
-        partial: true,
-        proposal: 0,
-        awaitingRelease: 0,
-      })[1],
+      renderTeamChatSection(
+        {
+          untriaged: 0,
+          partial: true,
+          proposal: 0,
+          awaitingRelease: 0,
+        },
+        new Date(),
+      )[1],
     ).toContain("untriaged messages: ≥0");
   });
 
   it("prints nothing at all when the desk could not be read", () => {
-    expect(renderTeamChatSection(null)).toEqual([]);
+    expect(renderTeamChatSection(null, "unknown")).toEqual([]);
+  });
+
+  describe("the last successful desk run (#4726)", () => {
+    const counts = {
+      untriaged: 0,
+      partial: false,
+      proposal: 0,
+      awaitingRelease: 0,
+    };
+    const now = new Date("2026-12-14T12:00:00Z");
+    const render = (last: Date | "none" | "unknown") =>
+      renderTeamChatSection(counts, last, now);
+
+    it("reads the newest successful run, none, or unknown", () => {
+      expect(
+        parseDeskLastSuccess({
+          workflow_runs: [{ run_started_at: "2026-12-14T11:17:05Z" }],
+        }),
+      ).toEqual(new Date("2026-12-14T11:17:05Z"));
+      expect(parseDeskLastSuccess({ workflow_runs: [] })).toBe("none");
+      expect(parseDeskLastSuccess({ message: "x" })).toBe("unknown");
+      expect(
+        parseDeskLastSuccess({ workflow_runs: [{ run_started_at: "x" }] }),
+      ).toBe("unknown");
+      expect(parseDeskLastSuccess(null)).toBe("unknown");
+    });
+
+    it("stays quiet up to 3 hours", () => {
+      expect(render(new Date("2026-12-14T09:00:00Z"))).toHaveLength(2);
+    });
+
+    it("warns past 3 hours, naming the timer, with nothing untriaged", () => {
+      const lines = render(new Date("2026-12-14T08:59:00Z"));
+      expect(lines).toHaveLength(3);
+      expect(lines[1]).toContain("untriaged messages: 0");
+      expect(lines[2]).toMatch(/^- ⚠ .*3 h ago/u);
+      expect(lines[2]).toContain("ds-team-desk-dispatch.timer");
+      expect(render(new Date("2026-12-13T12:00:00Z"))[2]).toContain("24 h ago");
+    });
+
+    it("warns when there is no successful run or the runs are unreadable", () => {
+      expect(render("none")[2]).toContain("no successful desk run");
+      expect(render("unknown")[2]).toContain("could not be read");
+    });
+
+    it("prints nothing when the desk could not be read", () => {
+      expect(renderTeamChatSection(null, "unknown", now)).toEqual([]);
+    });
   });
 });

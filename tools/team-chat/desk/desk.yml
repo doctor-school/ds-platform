@@ -4,15 +4,18 @@
 # one-liner: tools/team-chat/README.md). It does not run in ds-platform.
 #
 # Design: apps/docs/content/specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md
-# §4.3. Hourly, well inside Telegram's 24 h retention of unconfirmed updates,
-# plus a manual run. ONE job (a second would double the billed minutes): check
-# out ds-platform@main, collect the team chat into the day logs, then the
-# done-reply step. Logs print counts and ids only.
+# §4.3. ds-team-desk-dispatch.timer on the stage box (tools/team-chat/timer/)
+# starts it hourly through workflow_dispatch: GitHub starts a `schedule:` hours
+# late or not at all, and Telegram keeps unconfirmed updates for 24 h. The
+# schedule below is the fallback; the two bill at most 992 of the 2,000 free
+# minutes a month. ONE job (a second would double the billed minutes): check out
+# ds-platform@main, collect the team chat into the day logs, then the done-reply
+# step. Logs print counts and ids only.
 name: desk
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "47 */3 * * *"
   workflow_dispatch:
 
 permissions:

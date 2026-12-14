@@ -2,7 +2,7 @@
 // tools/team-chat/collect.mjs — collects the team chat into the private desk
 // (design `specs/tech/2026-12-10-team-chat-desk-and-public-release-channel-design-en.md`
 // §4.3). In order:
-//   1. `getUpdates` — `timeout=0` from the hourly desk cron (drains what is
+//   1. `getUpdates` — `timeout=0` from the hourly desk job (drains what is
 //      pending), a long poll of up to 25 s from a live session (`--long-poll`);
 //   2. each new `message` / `edited_message` of TEAM_CHAT_ID becomes one comment
 //      on the `log: YYYY-MM-DD` Issue of its UTC day in DESK_REPO (created when

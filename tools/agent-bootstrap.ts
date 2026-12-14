@@ -35,7 +35,8 @@
  *
  * `## Team chat` (#4677): the private desk's counts (team-chat design §4.8) —
  * untriaged log messages, requests in `proposal`, requests in
- * `awaiting-release` — from one bounded GraphQL call. Unlike every other
+ * `awaiting-release` — from one bounded GraphQL call, plus a warning when the
+ * last successful desk run is older than 3 h (#4726). Unlike every other
  * source, an unreachable desk prints NOTHING (no section, no warning): most
  * sessions have no access to the private repo, and its absence is not a fault.
  *
@@ -872,13 +873,48 @@ export function parseTeamChatCounts(answer: unknown): TeamChatCounts | null {
   };
 }
 
+/** A desk run is due hourly; past this age collection is stale (§4.3, #4726). */
+export const DESK_STALE_MS = 3 * 3_600_000;
+
+/** When the newest successful desk run started; `none` = there is none. */
+export type DeskLastSuccess = Date | "none" | "unknown";
+
+/** From the REST answer of the desk workflow's runs with `status=success`. */
+export function parseDeskLastSuccess(answer: unknown): DeskLastSuccess {
+  const runs = (
+    answer as { workflow_runs?: { run_started_at?: string }[] } | null
+  )?.workflow_runs;
+  if (!Array.isArray(runs)) return "unknown";
+  if (runs.length === 0) return "none";
+  const started = new Date(runs[0]?.run_started_at ?? "");
+  return Number.isNaN(started.getTime()) ? "unknown" : started;
+}
+
+function deskStaleLine(last: DeskLastSuccess, now: Date): string | null {
+  if (last === "unknown")
+    return "- ⚠ the last desk run could not be read — collection may be stale";
+  let what = "no successful desk run";
+  if (last !== "none") {
+    const age = now.getTime() - last.getTime();
+    if (age <= DESK_STALE_MS) return null;
+    what = `last successful desk run ${Math.floor(age / 3_600_000)} h ago`;
+  }
+  return `- ⚠ ${what} — check \`ds-team-desk-dispatch.timer\` on ds-stage-1 and its token (\`tools/team-chat/README.md\` → «The hourly timer»)`;
+}
+
 /** `null` (desk unreachable) renders no lines at all, by design §4.8. */
-export function renderTeamChatSection(counts: TeamChatCounts | null): string[] {
+export function renderTeamChatSection(
+  counts: TeamChatCounts | null,
+  lastSuccess: DeskLastSuccess,
+  now: Date = new Date(),
+): string[] {
   if (counts === null) return [];
+  const stale = deskStaleLine(lastSuccess, now);
   const untriaged = `${counts.partial ? "≥" : ""}${counts.untriaged}`;
   return [
     "## Team chat",
     `- untriaged messages: ${untriaged} · proposal (owner): ${counts.proposal} · awaiting-release: ${counts.awaitingRelease} — \`triage-team-chat\` skill`,
+    ...(stale === null ? [] : [stale]),
   ];
 }
 
@@ -905,6 +941,23 @@ async function probeTeamChat(): Promise<TeamChatCounts | null> {
   } catch {
     // Deliberately silent (no `note`): no access is the normal case.
     return null;
+  }
+}
+
+/** Read beside the counts, under the same deadline; never throws. */
+async function probeDeskLastSuccess(): Promise<DeskLastSuccess> {
+  try {
+    const { stdout } = await execa(
+      "gh",
+      [
+        "api",
+        `repos/${teamChatDeskRepo()}/actions/workflows/desk.yml/runs?status=success&per_page=1`,
+      ],
+      { cwd: REPO_ROOT, timeout: TEAM_CHAT_TIMEOUT_MS },
+    );
+    return parseDeskLastSuccess(JSON.parse(stdout));
+  } catch {
+    return "unknown"; // silent unless the desk itself answered (§4.8)
   }
 }
 
@@ -1331,6 +1384,7 @@ async function main(): Promise<void> {
     stageSuite,
     trackQueues,
     teamChat,
+    deskLastSuccess,
   ] = await Promise.all([
     gitState(),
     ghIssues(["--assignee", "@me", "--label", "agent-working"]),
@@ -1371,6 +1425,7 @@ async function main(): Promise<void> {
     ),
     // The private team-chat desk's counts (#4677). Never throws; null = absent.
     probeTeamChat(),
+    probeDeskLastSuccess(),
   ]);
   for (const w of trackQueues.warnings) warnings.push(w);
   // The slot probe collects its own degrade reasons (unreachable box, a failing
@@ -1610,7 +1665,7 @@ async function main(): Promise<void> {
   if (holdsWarn) warnings.push(holdsWarn);
   out.push("");
 
-  const teamChatLines = renderTeamChatSection(teamChat);
+  const teamChatLines = renderTeamChatSection(teamChat, deskLastSuccess);
   if (teamChatLines.length > 0) out.push(...teamChatLines, "");
 
   out.push("## Stage slots");

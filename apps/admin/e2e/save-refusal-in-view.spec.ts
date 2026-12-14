@@ -116,3 +116,37 @@ test("#4718 a refused expert save puts its reason in view and in focus", async (
     });
   }
 });
+
+/**
+ * A picker that gives react-hook-form nothing to focus: on the direction
+ * adjacency form the two selects are filled and only «Вид связи» is empty.
+ */
+test("#4718 a save refused over an empty picker alone puts the picker in view and in focus", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await signInAsAdmin(page);
+  const run = Date.now().toString(36);
+  const direction = (title: string) =>
+    adminWrite(page, {
+      path: "/v1/admin/directions",
+      payload: { title: `${title} ${run}` },
+    });
+  const from = await direction("Смежность А");
+  const to = await direction("Смежность Б");
+
+  for (const viewport of WIDTHS) {
+    await test.step(`${viewport.width}px`, async () => {
+      await page.setViewportSize(viewport);
+      await page.goto("/direction-adjacency/create");
+      await page
+        .getByTestId("direction-adjacency-direction")
+        .selectOption(from.id);
+      await page
+        .getByTestId("direction-adjacency-adjacent")
+        .selectOption(to.id);
+      await page.getByTestId("submit-direction-adjacency").click();
+      await expectInViewAndFocused(page.locator("#kind"));
+    });
+  }
+});

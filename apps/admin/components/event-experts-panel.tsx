@@ -55,6 +55,7 @@ import {
 } from "@/lib/form-schemas";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { eventExpertsUrl } from "@/providers/data-provider";
 import { RelationshipEndpointPicker } from "@/components/relationship-endpoint-picker";
 import { useRelationshipCombobox } from "@/lib/use-relationship-combobox";
@@ -555,6 +556,8 @@ function LinkDialog({
     );
   }
 
+  const onFormSubmit = useRevealingSubmit(form, submit);
+
   const triggerLabel = row
     ? t("eventExperts.edit")
     : t(`eventExperts.add.${mode}`);
@@ -589,7 +592,7 @@ function LinkDialog({
             className="flex flex-col gap-4"
             data-testid={`${testId}-form`}
             noValidate
-            onSubmit={form.handleSubmit(submit)}
+            onSubmit={onFormSubmit}
           >
             {row ? (
               // The endpoints are not patchable, so on an edit the expert is a

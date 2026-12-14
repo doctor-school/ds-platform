@@ -23,6 +23,7 @@ import {
   type EventKindFormFields,
 } from "@/lib/form-schemas";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 
 /**
  * The event-kind authoring form (012 EARS-25, #2509) — the Directions form
@@ -72,21 +73,23 @@ export function EventKindForm({
     defaultValues: defaults(detail),
   });
 
+  const submit = useRevealingSubmit(form, (fields) => {
+    // Kept in the closed list's order, whatever order the boxes were ticked.
+    onSubmit({
+      title: fields.title,
+      allowedFormats: EVENT_PARTICIPATION_FORMATS.filter((format) =>
+        fields.allowedFormats.includes(format),
+      ),
+    });
+  });
+
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-6 border-2 border-hairline bg-card p-6"
         data-testid="event-kind-form"
         noValidate
-        onSubmit={form.handleSubmit((fields) => {
-          // Kept in the closed list's order, whatever order the boxes were ticked.
-          onSubmit({
-            title: fields.title,
-            allowedFormats: EVENT_PARTICIPATION_FORMATS.filter((format) =>
-              fields.allowedFormats.includes(format),
-            ),
-          });
-        })}
+        onSubmit={submit}
       >
         <FormSection
           legend={t("eventKinds.sections.main")}

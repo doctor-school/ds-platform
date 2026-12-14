@@ -67,8 +67,11 @@ gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_
   `recovery-custody.yml` (#3662) and `prod-observe.yml`, the box operation
   `data-secret.yml`, the announcements `release-digest.yml` and
   `release-public-post.yml`, and `auto-deploy.yml` (#4761). Every other repo workflow
-  (`ci.yml`, `stage.yml`, `runtime-images.yml`) keeps gating. A gating run that has not
-  ended, or was cancelled before any job started, has no check-run: it counts by its own
+  (`ci.yml`, `runtime-images.yml`) keeps gating. Check-runs of a run started by
+  `workflow_run` are dropped too, by that event: `stage.yml` attaches them to the `main`
+  head of its moment, not to the commit it tested, so they can be another commit's red.
+  The stage proof is the `stage-suite` status on the tested SHA, a check of its own
+  (#4761). A gating run that has not ended, or was cancelled before any job started, has no check-run: it counts by its own
   state, as pending or red (#4761).
 - **The registry still serves the target's images (#3654).** Every pre-flight
   (release, rollback, redeploy) ends with `registry-images`: each digest of
@@ -311,7 +314,8 @@ Pipeline, fail-closed, stops at the first red step and prints a rollback pointer
    CI** for that SHA (latest check-run per name via
    `gh api …/commits/<sha>/check-runs`, restricted to suites of repo-owned
    `.github/workflows/*` runs — GitHub-injected `dynamic/*` workflows such as
-   Dependabot Updates are dropped by workflow `path`, never by name; unknown
+   Dependabot Updates are dropped by workflow `path`, never by name, and
+   `workflow_run` runs by their event (they attach to another commit, #4761); unknown
    provenance still blocks — see `ci-gate.mjs`, #2077) · **no live broadcast**
    (`live-broadcast-check.mjs`, fail-closed — #1000, spec §10.4 item 7; the
    `--rollback` path skips this hold) · **release gate** (`release-gate.mjs`,
@@ -615,9 +619,9 @@ the repository variable `AUTO_DEPLOY` is `on` — the kill switch, set by the le
 релизы». A release waits for the commit's CI, its stage suite and the release before
 it, in any order, so the end of each wakes the workflow (#4761):
 
-- `workflow_run` of every workflow `ci-gate.mjs` counts as CI, `Stage main` included:
-  pushed, scheduled, dispatched on `main` or re-run, whatever its conclusion. A new
-  workflow that can attach to a `main` commit joins this list or `NON_CI_WORKFLOW_PATHS`:
+- `workflow_run` of every workflow `ci-gate.mjs` counts as CI, and of `Stage main`, which
+  writes the `stage-suite` status: pushed, scheduled, dispatched on `main` or re-run,
+  whatever its conclusion. A new workflow that can attach to a `main` commit joins this list or `NON_CI_WORKFLOW_PATHS`:
   `tools/ci/auto-deploy-workflow.test.mjs` fails until it does;
 - `workflow_dispatch` from `wake-auto-deploy`, the last job of every
   `deploy-prod.yml` release run, refused and failed ones included (GitHub starts no
@@ -640,13 +644,16 @@ pre-flight) and then, once CI has settled, the `deploy-prod.yml` runs, with the 
 - **(b)** newest run first: any rollback run (automatic or manual, any outcome), a
   release run whose `auto-rollback` job ran with any outcome but the pre-swap
   «none» (decide green, dispatch and notice skipped), or a release run whose driver
-  started with no recorded outcome → hold, until a later release not dispatched by
-  the trigger (no ` auto` in its title `Deploy prod release [auto] <sha>`, which
+  started, or may have, with no recorded outcome → hold, until a later release not
+  dispatched by the trigger (no ` auto` in its title `Deploy prod release [auto] <sha>`, which
   `run-name` sets when `owner_quote` is `POLICY_QUOTE`) succeeded with no
   `auto-rollback` of its own — the lead merges the fix or revert and releases it by
-  hand, naming the fix PR. Pre-swap failures, pre-flight refusals and redeploys pass;
-- the trigger's own release of the candidate has just failed after its pre-flight and
-  before its swap → hold, announced once: nothing else reports it;
+  hand, naming the fix PR. Pre-swap failures, pre-flight refusals and redeploys pass, and
+  so does a release cancelled before its driver started, when its `deploy` job proves it:
+  skipped, never given a runner, or its driver step skipped. Unread steps, or a re-run
+  (only the last attempt's jobs are read), prove nothing and hold;
+- the trigger's own release of the candidate has just failed, or was cancelled, after its
+  pre-flight and before its swap → hold, announced once: nothing else reports it;
 - a release run of the candidate already exists → nothing, unless a CI or stage run of
   that SHA woke the trigger and ended after it: a refused release is never retried by
   an unrelated event;

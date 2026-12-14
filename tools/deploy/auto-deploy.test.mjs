@@ -120,6 +120,20 @@ const JOBS = {
     job("bake", "skipped"),
     SKIPPED_ROLLBACK,
   ],
+  // Live shape of run 49301700498: cancelled before any job got a runner.
+  cancelledBeforeStart: [
+    { ...job("preflight", "cancelled"), runner_id: 0, run_attempt: 1 },
+    { ...job("deploy", "cancelled"), runner_id: null, run_attempt: 1 },
+    job("bake", "cancelled"),
+    job("public-post", "skipped"),
+    job("digest", "skipped"),
+    job("auto-rollback", "cancelled"),
+  ],
+  cancelledBeforeDriver: [
+    { ...deployJob("cancelled", "skipped"), runner_id: 7, run_attempt: 1 },
+    job("bake", "cancelled"),
+    job("auto-rollback", "cancelled"),
+  ],
 };
 
 /** Runs (any order) with their jobs; the reader counts its reads. */
@@ -340,7 +354,13 @@ describe("decideAutoDeploy — (b) a release that went wrong, or any rollback, h
   });
 
   it("a pre-swap failure left production untouched and does not hold", async () => {
-    for (const kind of ["preSwap", "preflightFailed", "driverNeverStarted"]) {
+    for (const kind of [
+      "preSwap",
+      "preflightFailed",
+      "driverNeverStarted",
+      "cancelledBeforeStart",
+      "cancelledBeforeDriver",
+    ]) {
       const d = await decide(
         history(
           [
@@ -782,7 +802,11 @@ describe("the lane, event by event (#4761)", () => {
   });
 
   it("A failed after its pre-flight and before its swap: its end announces it once and never dispatches A again", async () => {
-    for (const kind of ["driverNeverStarted", "preSwap"]) {
+    for (const kind of [
+      "driverNeverStarted",
+      "preSwap",
+      "cancelledBeforeDriver",
+    ]) {
       const l = lane();
       l.s.ci[SHA] = "green";
       await l.stage(SHA);
@@ -959,8 +983,38 @@ describe("releaseRunEvent and parseDeployRunTitle", () => {
       "preflightFailed",
       "preSwap",
       "driverNeverStarted",
+      "cancelledBeforeStart",
+      "cancelledBeforeDriver",
     ])
       assert.equal(releaseRunEvent(JOBS[kind]), null, kind);
+  });
+
+  it("a cancelled release is an event unless its jobs prove the driver never started", () => {
+    const bare = { ...job("deploy", "cancelled"), run_attempt: 1 };
+    for (const [why, deploy] of [
+      ["the driver ran", deployJob("cancelled")],
+      ["cancelled in the driver step", deployJob("cancelled", "cancelled")],
+      ["the driver step has no conclusion", deployJob("cancelled", null)],
+      ["it had a runner, its steps are unread", { ...bare, runner_id: 7 }],
+      ["whether it had a runner is unread", bare],
+      [
+        "its steps do not name the driver",
+        job("deploy", "cancelled", [["Set up job", "success"]]),
+      ],
+      [
+        "a re-run: the first attempt is unread",
+        { ...bare, runner_id: null, run_attempt: 2 },
+      ],
+    ])
+      for (const ar of [job("auto-rollback", "cancelled"), SKIPPED_ROLLBACK])
+        assert.ok(
+          releaseRunEvent([deploy, job("bake", "cancelled"), ar]),
+          `${why}, auto-rollback ${ar.conclusion}`,
+        );
+    assert.ok(
+      releaseRunEvent([job("auto-rollback", "cancelled")]),
+      "no deploy job listed",
+    );
   });
 
   it("every other auto-rollback record, and an unobserved driver, is an event", () => {
@@ -1013,8 +1067,11 @@ describe("readAutoDeployFacts", () => {
         pathArg.startsWith("repos/o/r/actions/workflows/deploy-prod.yml/runs")
       )
         return JSON.stringify(run(7, "release", { sha: LIVE }));
-      if (pathArg.startsWith("repos/o/r/actions/runs/7/jobs"))
+      if (pathArg.startsWith("repos/o/r/actions/runs/7/jobs")) {
+        // What tells a job that never started from one whose steps are unread.
+        assert.match(args.at(-1), /\brunner_id, run_attempt\b/);
         return JOBS.green.map((j) => JSON.stringify(j)).join("\n");
+      }
       throw new Error(`unexpected gh ${pathArg}`);
     };
     const f = await readAutoDeployFacts("o/r", { spawn });

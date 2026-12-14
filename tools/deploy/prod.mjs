@@ -1944,7 +1944,8 @@ function assertNoLiveBroadcast() {
 // So: fetch the commit's check-runs AND the SHA's workflow runs, drop the
 // suites whose workflow `path` is positively NOT under `.github/workflows/`
 // (structural provenance — never a name allow-list, per the merge-gate TOTAL
-// rule #1253), then group by check name, take the LATEST run per name and
+// rule #1253) or whose run a `workflow_run` started (it attaches to another commit,
+// #4761), then group by check name, take the LATEST run per name and
 // require every latest run completed successfully. Fail-closed throughout:
 // unknown provenance still blocks, and an API failure dies rather than falling
 // back to the unfiltered board. `tools/gh/merge-gate.mjs` is deliberately NOT

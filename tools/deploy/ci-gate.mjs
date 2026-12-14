@@ -20,7 +20,13 @@
 //
 // Fail-closed everywhere: a suite whose provenance cannot be established (no
 // matching workflow run) is KEPT and still blocks; only a positively-identified
-// non-`.github/workflows/` path drops a suite.
+// non-`.github/workflows/` path, ignored path or `workflow_run` event drops a suite.
+//
+// WHY the event (#4761). A `workflow_run` run (`stage.yml`) attaches its check-runs to
+// the `main` head of its moment, not to the commit it tests: its red is another commit's
+// and no re-run on this SHA could clear it. The stage proof of a SHA is the `stage-suite`
+// commit status `stage.yml` writes on the tested commit; every caller requires it apart
+// from this verdict (a break-glass hotfix: the PC stage check).
 
 import { spawnSync } from "node:child_process";
 
@@ -38,7 +44,7 @@ export const DEPLOY_PROD_WORKFLOW_PATH = ".github/workflows/deploy-prod.yml";
  * Packages» PR on every push to main; a red run there is a changesets / PR-bot
  * fault and says nothing about whether the SHA is fit for prod, so it is dropped
  * by workflow PATH as well. `runtime-images.yml` (builds the images the release
- * ships) and `stage.yml` are deliberately NOT here: they keep gating.
+ * ships) is deliberately NOT here: it keeps gating.
  */
 export const RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml";
 
@@ -113,10 +119,22 @@ export const NON_CI_WORKFLOW_PATHS = Object.freeze([
  *  pre-#2077 inline logic — deliberately neither tightened nor loosened. */
 const GOOD_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
 
+/** Whether a workflow run is CI of the commit it is attached to (see the header). */
+function isCiRun(wr, ignored) {
+  const path = String(wr?.path ?? "");
+  return (
+    path.startsWith(REPO_WORKFLOW_PREFIX) &&
+    !ignored.has(path) &&
+    wr.event !== "workflow_run"
+  );
+}
+
 /**
- * Partition check-suite ids by workflow provenance.
+ * Partition check-suite ids by workflow provenance: a run of a repo workflow that is
+ * not ignored and was not started by `workflow_run` keeps its suite.
  *
- * @param {Array<{check_suite_id?: number|string, path?: string}>} workflowRuns
+ * @param {Array<{check_suite_id?: number|string, path?: string,
+ *   event?: string}>} workflowRuns
  * @param {{ignoreWorkflowPaths?: string[]}} [options] repo workflow paths whose
  *   suites are dropped as well (exact path match).
  * @returns {{keep: Set<string>, dropped: Map<string, string>}} `dropped` maps a
@@ -133,7 +151,7 @@ export function repoWorkflowSuiteFilter(
     const suiteId = wr?.check_suite_id;
     if (suiteId === undefined || suiteId === null) continue;
     const path = typeof wr.path === "string" ? wr.path : "";
-    if (path.startsWith(REPO_WORKFLOW_PREFIX) && !ignored.has(path)) {
+    if (isCiRun(wr, ignored)) {
       keep.add(suiteId);
       dropped.delete(suiteId);
     } else if (!keep.has(suiteId)) {
@@ -144,7 +162,7 @@ export function repoWorkflowSuiteFilter(
 }
 
 /**
- * Drop check-runs belonging to a positively-identified non-repo workflow suite.
+ * Drop check-runs of a suite positively identified as no CI of this commit.
  *
  * @param {Array<object>} checkRuns rows of `commits/<sha>/check-runs`
  * @param {Array<object>} workflowRuns rows of `actions/runs?head_sha=<sha>`
@@ -182,8 +200,6 @@ export function filterCheckRunsToRepoWorkflows(
  * What the check-runs alone do not show (#4761): a run that waits in its concurrency
  * group, or was cancelled there, has no check-run at all, and between two jobs every
  * listed check-run is complete. Without this a SHA whose CI never ran reads green.
- * A `workflow_run` run is left out: it attaches to the `main` head whichever commit it
- * tests (`stage.yml`), so its own state is no fact about this SHA.
  *
  * @returns {{pending: string[], red: string[]}} workflow names; red as `name=conclusion`.
  */
@@ -194,15 +210,8 @@ function runsWithoutVerdict(checkRuns, workflowRuns, { ignoreWorkflowPaths }) {
   );
   const byPath = new Map();
   for (const wr of workflowRuns || []) {
-    const path = String(wr?.path ?? "");
-    if (
-      !path.startsWith(REPO_WORKFLOW_PREFIX) ||
-      ignored.has(path) ||
-      wr.event === "workflow_run" ||
-      !wr.status
-    )
-      continue;
-    byPath.set(path, [...(byPath.get(path) ?? []), wr]);
+    if (!isCiRun(wr, ignored) || !wr.status) continue;
+    byPath.set(wr.path, [...(byPath.get(wr.path) ?? []), wr]);
   }
   const pending = [];
   const red = [];

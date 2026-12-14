@@ -347,16 +347,37 @@ test("3684: a red registry-retention.yml check-run no longer refuses the gate, s
   );
 });
 
-test("3684: with the non-CI paths ignored, a red stage.yml check-run still refuses", () => {
-  const rows = [
-    ...REPO_ROWS,
-    run("stage-deploy", SUITE_STAGE, { conclusion: "failure" }),
-  ];
-  const v = classifyDeployCheckRuns(rows, [...WORKFLOW_RUNS, STAGE_RUN], {
-    ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS,
-  });
-  assert.equal(v.state, "red");
-  assert.deepEqual(v.red, ["stage-deploy=failure"]);
+// Live shape of main dbb6f0e82: run 47108931795 tested a274c5165 and failed, but a
+// `workflow_run` run attaches to the `main` head of its moment. The SHA's own stage run
+// 47111289757 passed, attached to the later head 24e940f36.
+test("4761: a stage run attached to this SHA is no verdict on it, red or running — it tested another commit", () => {
+  for (const over of [
+    { status: "completed", conclusion: "failure" },
+    { status: "in_progress", conclusion: null },
+  ]) {
+    const v = classifyDeployCheckRuns(
+      [
+        ...REPO_ROWS,
+        run("converge", SUITE_STAGE, over),
+        run("suite", SUITE_STAGE, { conclusion: "skipped" }),
+      ],
+      [...WORKFLOW_RUNS, { ...STAGE_RUN, ...over }],
+      { ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS },
+    );
+    assert.deepEqual([v.state, v.red, v.pending], ["green", [], []]);
+    assert.ok(v.dropped.includes("converge (.github/workflows/stage.yml)"));
+  }
+});
+
+test("4761: the event decides, not the path — a stage.yml run of any other event still counts", () => {
+  for (const event of ["workflow_dispatch", undefined]) {
+    const v = classifyDeployCheckRuns(
+      [...REPO_ROWS, run("converge", SUITE_STAGE, { conclusion: "failure" })],
+      [...WORKFLOW_RUNS, { ...STAGE_RUN, event }],
+      { ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS },
+    );
+    assert.deepEqual([v.state, v.red], ["red", ["converge=failure"]]);
+  }
 });
 
 test("4761: the trigger's own run on the main head, running or red, never gates the release it dispatches", () => {

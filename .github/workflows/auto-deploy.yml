@@ -6,10 +6,10 @@ name: Auto deploy
 #
 # A release waits for three things that end in any order: the commit's CI, its stage
 # suite and the release before it. The end of each one starts this workflow:
-#   workflow_run      — every workflow the pre-flight counts as CI (ci-gate.mjs),
-#                       `Stage main` included: pushed, scheduled, dispatched on `main` or
-#                       re-run, whatever its conclusion. The workflow test derives the
-#                       list from the workflow files.
+#   workflow_run      — every workflow the pre-flight counts as CI (ci-gate.mjs), and
+#                       `Stage main`, which writes `stage-suite`: pushed, scheduled,
+#                       dispatched on `main` or re-run, whatever its conclusion. The
+#                       workflow test derives the list from the workflow files.
 #   workflow_dispatch — the last job of every `deploy-prod.yml` release run (its
 #                       `wake-auto-deploy`; GitHub starts no `workflow_run` for a run
 #                       GITHUB_TOKEN dispatched), refused and failed ones included; a

@@ -64,6 +64,16 @@ describe("auto-deploy.yml", () => {
     );
   });
 
+  it("only stage.yml is started by workflow_run and not ignored: the CI verdict drops such runs, and its proof is the stage-suite status", () => {
+    const dropped = all.filter(
+      (w) => w.on.workflow_run && !NON_CI_WORKFLOW_PATHS.includes(w.path),
+    );
+    assert.deepEqual(
+      dropped.map((w) => w.path),
+      [".github/workflows/stage.yml"],
+    );
+  });
+
   it("a push to main never cancels or displaces another commit's gating run; a PR push cancels its predecessor", () => {
     const expr = (text, github) =>
       String(text ?? "").replace(/\$\{\{(.+?)\}\}/g, (_, e) =>

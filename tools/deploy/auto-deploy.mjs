@@ -136,16 +136,35 @@ export function settleWakingRun(run, jobs) {
 }
 
 /**
+ * Whether a release run's `deploy` job proves that the driver never started, so
+ * production is untouched: the job was skipped, its driver step was skipped, or it ended
+ * before it got a runner (a run cancelled in the queue or in the pre-flight, as skill
+ * run-prod-deploy §4a orders on «стоп релизы»). Anything unread is no proof; neither is a
+ * re-run, because GitHub lists the jobs of the last attempt only.
+ */
+function driverNeverStarted(deploy) {
+  if (deploy.conclusion === "skipped") return true;
+  if (deploy.run_attempt > 1) return false;
+  const steps = deploy.steps ?? [];
+  return steps.length === 0
+    ? deploy.runner_id === null || deploy.runner_id === 0
+    : steps.find((s) => s.name === DRIVER_STEP)?.conclusion === "skipped";
+}
+
+/**
  * Why a completed release run holds the trigger, from its jobs; null when it left
- * production either on its release or untouched. The `auto-rollback` job ran = the
+ * production either on its release or untouched. A driver that never started
+ * (`driverNeverStarted`) = untouched, whatever the later jobs say: a run cancelled that
+ * early lists `auto-rollback` as cancelled. Otherwise: the `auto-rollback` job ran = the
  * release failed after its swap, its outcome is unknown or its bake was not green —
  * whatever the job decided or however it ended — except the decision `none` (decide
  * green, no dispatch, no notice), which it reaches only for a pre-swap failure. A
- * release driver that started with no auto-rollback record (the run was cancelled
- * or a step broke before its terminal verdict) holds too: nothing proves production
- * untouched.
+ * release driver that started, or may have, with no auto-rollback record (the run was
+ * cancelled or a step broke before its terminal verdict) holds too: nothing proves
+ * production untouched.
  *
- * @param {Array<{name: string, conclusion: string|null,
+ * @param {Array<{name: string, conclusion: string|null, runner_id?: number|null,
+ *   run_attempt?: number,
  *   steps?: Array<{name: string, conclusion: string|null}>}>} jobs
  * @returns {string|null}
  */
@@ -153,6 +172,8 @@ export function releaseRunEvent(jobs) {
   const job = (name) => jobs.find((j) => j.name === name);
   const step = (j, name) =>
     j?.steps?.find((s) => s.name === name)?.conclusion ?? null;
+  const deploy = job("deploy");
+  if (deploy && driverNeverStarted(deploy)) return null;
   const ar = job("auto-rollback");
   if (ar && ar.conclusion !== "skipped") {
     const decide = step(ar, DECIDE_STEP);
@@ -166,13 +187,8 @@ export function releaseRunEvent(jobs) {
       return `автооткат запущен (dispatch: ${dispatch ?? "нет"})`;
     return "автооткат не запущен, владелец уведомлён";
   }
-  const deploy = job("deploy");
-  if (deploy && !SETTLED.has(deploy.conclusion)) {
-    const driver = step(deploy, DRIVER_STEP);
-    if (driver !== null && driver !== "skipped")
-      return `драйвер релиза запущен, исход не записан (deploy: ${deploy.conclusion ?? "нет"})`;
-    return null;
-  }
+  if (deploy && !SETTLED.has(deploy.conclusion))
+    return `драйвер релиза запущен или мог быть запущен, исход не записан (deploy: ${deploy.conclusion ?? "нет"})`;
   const bake = job("bake");
   if (deploy && bake && !SETTLED.has(bake.conclusion))
     return `проверка /v1/health не завершена (bake: ${bake.conclusion ?? "нет"})`;
@@ -334,7 +350,7 @@ export async function decideAutoDeploy({
     const deploy = (await readJobs(ended.id)).find((j) => j.name === "deploy");
     if (deploy && !SETTLED.has(deploy.conclusion))
       return hold(
-        `релиз ${short} упал до замены контейнеров, прод не тронут: ${ended.html_url ?? ""} — сам он не повторится: выпустите вручную, иначе уйдёт со следующим зелёным main`,
+        `релиз ${short} не дошёл до замены контейнеров, прод не тронут: ${ended.html_url ?? ""} — сам он не повторится: выпустите вручную, иначе уйдёт со следующим зелёным main`,
         true,
       );
   }
@@ -419,7 +435,7 @@ export async function readAutoDeployFacts(
         "api",
         `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
         "--jq",
-        ".jobs[] | {name, status, conclusion, steps: [(.steps // [])[] | {name, conclusion}]}",
+        ".jobs[] | {name, status, conclusion, runner_id, run_attempt, steps: [(.steps // [])[] | {name, conclusion}]}",
       ])
     ).map((l) => JSON.parse(l));
   const productionSha = await latestProductionSha(repo, gh);

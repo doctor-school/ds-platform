@@ -260,6 +260,7 @@ export default function ProjectDetailPage() {
                     key={`lifecycle-${lifecycleEpoch}`}
                     id={detail.id}
                     status={detail.status}
+                    resultCount={detail.resultCount}
                     version={detail.version}
                     onTransition={() => void query.refetch()}
                     onOutcome={() => setPublishEpoch((n) => n + 1)}

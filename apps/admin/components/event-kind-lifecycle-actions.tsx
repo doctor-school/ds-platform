@@ -14,8 +14,10 @@ import { eventKindsUrl } from "@/providers/data-provider";
  * Directions bar one-to-one («Как «Направления»»). Only the transitions valid
  * from the current state are offered. Publish is a plain command (it withdraws
  * nothing); retire and restore go through the signed lifecycle-impact preview,
- * which lists the publicly visible events carrying the kind. A retired kind
- * leaves the selectors and the public kind list; its events keep the reference.
+ * which lists the publicly visible events carrying the kind. A retired kind is no
+ * longer offered in the event form; its events keep the reference and it stays a
+ * storefront filter value while they are listed (012 EARS-28, Amendment —
+ * 2026-10-13). A draft kind is offered nowhere, so its dialog says neither.
  * No delete wording: a kind is «снят с публикации», never «удалён».
  */
 export function EventKindLifecycleActions({
@@ -42,7 +44,10 @@ export function EventKindLifecycleActions({
   }
 
   return (
-    <div className="mb-6 flex flex-col gap-3" data-testid="event-kind-lifecycle">
+    <div
+      className="mb-6 flex flex-col gap-3"
+      data-testid="event-kind-lifecycle"
+    >
       {errorKey ? (
         <Alert variant="danger" data-testid="transition-error">
           {t(errorKey)}
@@ -80,7 +85,10 @@ export function EventKindLifecycleActions({
                   onError: (error) => {
                     setNoticeKey(null);
                     setErrorKey(
-                      taxonomyErrorKey(error, "eventKinds.errors.publishFailed"),
+                      taxonomyErrorKey(
+                        error,
+                        "eventKinds.errors.publishFailed",
+                      ),
                     );
                   },
                 },
@@ -110,6 +118,7 @@ export function EventKindLifecycleActions({
           <LifecycleImpactDialog
             transition="retire"
             namespace="eventKinds"
+            copyVariant={status === "draft" ? "retireDraft" : undefined}
             impactUrl={eventKindsUrl.impact(id, "retire")}
             confirmUrl={eventKindsUrl.transition(id, "retire")}
             version={version}

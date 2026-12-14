@@ -52,6 +52,7 @@ export interface SeedProject {
     role: keyof typeof ORG_ROLE;
     note?: string | null;
     nameVisible?: boolean;
+    status?: "published" | "draft";
   }[];
   position?: number;
 }
@@ -134,11 +135,14 @@ export async function seedProject(
       const { rows: orgRows } = await c.query<{ id: string }>(
         `INSERT INTO organisations
            (slug, title, status, first_published_at, public_name_visible, public_logo_visible)
-         VALUES ($1, $2, 'published', now(), $3, false) RETURNING id`,
+         VALUES ($1, $2, $4::taxonomy_status,
+                 CASE WHEN $4::text = 'published' THEN now() END, $3, false)
+         RETURNING id`,
         [
           `e2e-${ledger.run}-org-${ledger.organisations.length}`,
           `${org.name} ${ledger.run}`,
           org.nameVisible ?? true,
+          org.status ?? "published",
         ],
       );
       const orgId = orgRows[0]!.id;

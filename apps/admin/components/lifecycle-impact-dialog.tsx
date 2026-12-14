@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import { useCustom, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import {
@@ -10,6 +10,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -36,6 +37,10 @@ import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
  * confirm — the displayed list is no longer what would happen. Re-sending with a
  * fresh token would apply a change nobody was shown, so the dialog stays open,
  * says so, and re-reads the preview for the operator to answer again.
+ *
+ * THE HEADING AND THE ACTIONS STAY IN VIEW (#4705). A project can list dozens of
+ * links, so only the block between the header and the footer scrolls; a short
+ * preview never reaches the height limit and renders at its natural size.
  */
 export function LifecycleImpactDialog({
   transition,
@@ -49,6 +54,8 @@ export function LifecycleImpactDialog({
   testId,
   namespace,
   copyVariant,
+  emptyCopyVariant,
+  publicNotice,
   onConfirmed,
   onError,
 }: {
@@ -75,10 +82,24 @@ export function LifecycleImpactDialog({
    * dialog must not say the record disappears from public pages.
    */
   copyVariant?: string | undefined;
+  /**
+   * The `confirm.affectedNone<variant>` line to read when the preview lists no
+   * row. The default line says nothing changes publicly; a record whose own body
+   * says it leaves the public pages must not close on that sentence.
+   */
+  emptyCopyVariant?: string | undefined;
+  /**
+   * A consequence the affected rows cannot express, shown above them. It mounts
+   * with the open dialog and again on a stale re-read, so it always reads its own
+   * facts fresh. It keeps its place whatever the preview answers, so the actions
+   * do not move; only a preview that failed to load drops it.
+   */
+  publicNotice?: ReactNode;
   onConfirmed: (toastKey: string) => void;
   onError: (error: unknown, fallbackKey: string) => void;
 }) {
   const t = useTranslations();
+  const affectedTitleId = useId();
   const [open, setOpen] = useState(false);
   const [staleKey, setStaleKey] = useState<string | null>(null);
 
@@ -97,6 +118,8 @@ export function LifecycleImpactDialog({
   // presence check against it is always true and `impact.affected` blows up on
   // the very first render (the dialog body is built eagerly, closed or not).
   const impact = query.data?.data;
+  const listsRows =
+    !query.isFetching && impact !== undefined && impact.affected.length > 0;
 
   return (
     <Dialog
@@ -117,7 +140,7 @@ export function LifecycleImpactDialog({
           {triggerLabel}
         </Button>
       </DialogTrigger>
-      <DialogContent data-testid={`${testId}-dialog`}>
+      <DialogContent className="flex flex-col" data-testid={`${testId}-dialog`}>
         <DialogHeader>
           <DialogTitle>
             {t(`${namespace}.confirm.${copyVariant ?? transition}Title`)}
@@ -127,73 +150,110 @@ export function LifecycleImpactDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {staleKey ? (
-          <Alert variant="danger" data-testid={`${testId}-stale`}>
-            {t(staleKey)}
-          </Alert>
-        ) : null}
+        <div
+          // Keyboard users scroll the list by focusing it; the minimum keeps a
+          // row in view on a very low window, where the whole dialog scrolls.
+          className={
+            listsRows
+              ? "flex min-h-16 flex-col gap-4 overflow-y-auto focus-visible:shadow-focus focus-visible:outline-none"
+              : "flex min-h-0 flex-col gap-4 overflow-y-auto"
+          }
+          data-testid={`${testId}-body`}
+          {...(listsRows
+            ? {
+                tabIndex: 0,
+                role: "region",
+                "aria-labelledby": affectedTitleId,
+              }
+            : {})}
+        >
+          {staleKey ? (
+            <Alert variant="danger" data-testid={`${testId}-stale`}>
+              {t(staleKey)}
+            </Alert>
+          ) : null}
 
-        {query.isFetching ? (
-          <p className="text-sm text-muted-foreground" data-testid={`${testId}-loading`}>
-            {t("common.loading")}
-          </p>
-        ) : !impact ? (
-          <Alert variant="danger" data-testid={`${testId}-impact-error`}>
-            {t(`${namespace}.errors.impactLoadFailed`)}
-          </Alert>
-        ) : (
-          <div className="flex flex-col gap-3" data-testid={`${testId}-impact`}>
-            {impact.affected.length === 0 ? (
-              // A transition with no visible consequence is a real answer, not an
-              // empty state to hide: the operator is told that nothing else on the
-              // public surface changes, so they confirm knowing the blast radius.
-              <p
-                className="text-sm text-muted-foreground"
-                data-testid={`${testId}-affected-empty`}
-              >
-                {t(`${namespace}.confirm.affectedNone`)}
-              </p>
-            ) : (
-              <>
-                <p className="text-sm text-foreground">
-                  {t(`${namespace}.confirm.affectedTitle`, {
-                    count: impact.affected.length,
-                  })}
+          {publicNotice && (query.isFetching || impact) ? (
+            <Fragment key={staleKey ?? "opened"}>{publicNotice}</Fragment>
+          ) : null}
+
+          {query.isFetching ? (
+            <p
+              className="text-sm text-muted-foreground"
+              data-testid={`${testId}-loading`}
+            >
+              {t("common.loading")}
+            </p>
+          ) : !impact ? (
+            <Alert variant="danger" data-testid={`${testId}-impact-error`}>
+              {t(`${namespace}.errors.impactLoadFailed`)}
+            </Alert>
+          ) : (
+            <div
+              className="flex flex-col gap-3"
+              data-testid={`${testId}-impact`}
+            >
+              {impact.affected.length === 0 ? (
+                // A transition with no visible consequence is a real answer, not an
+                // empty state to hide: the operator is told that nothing else on the
+                // public surface changes, so they confirm knowing the blast radius.
+                <p
+                  className="text-sm text-muted-foreground"
+                  data-testid={`${testId}-affected-empty`}
+                >
+                  {t(
+                    `${namespace}.confirm.affectedNone${emptyCopyVariant ?? ""}`,
+                  )}
                 </p>
-                <ul className="flex flex-col gap-2" data-testid={`${testId}-affected`}>
-                  {impact.affected.map((row) => (
-                    <li
-                      key={`${row.kind}:${row.id}`}
-                      className="flex flex-wrap items-center gap-2 border-2 border-border p-2"
-                      data-testid={`${testId}-affected-row`}
-                    >
-                      {/* The operator reads the section noun, never the wire kind. */}
-                      <Badge variant="label">
-                        {t(lifecycleImpactKindKey(row.kind))}
-                      </Badge>
-                      <span className="text-sm font-bold text-foreground">
-                        {row.title}
-                      </span>
-                      {/* A join row has no address of its own, and its title
-                          already names both endpoints — no address slot. */}
-                      {row.slug ? (
-                        <span className="text-sm text-muted-foreground">
-                          {row.slug}
+              ) : (
+                <>
+                  <p id={affectedTitleId} className="text-sm text-foreground">
+                    {t(`${namespace}.confirm.affectedTitle`, {
+                      count: impact.affected.length,
+                    })}
+                  </p>
+                  <ul
+                    className="flex flex-col gap-2"
+                    data-testid={`${testId}-affected`}
+                  >
+                    {impact.affected.map((row) => (
+                      <li
+                        key={`${row.kind}:${row.id}`}
+                        className="flex flex-wrap items-center gap-2 border-2 border-border p-2"
+                        data-testid={`${testId}-affected-row`}
+                      >
+                        {/* The operator reads the section noun, never the wire kind. */}
+                        <Badge variant="label">
+                          {t(lifecycleImpactKindKey(row.kind))}
+                        </Badge>
+                        <span className="text-sm font-bold text-foreground">
+                          {row.title}
                         </span>
-                      ) : null}
-                      <Badge variant="label">
-                        {t(`${namespace}.rowStatuses.${row.status}`)}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        )}
+                        {/* A join row has no address of its own, and its title
+                          already names both endpoints — no address slot. */}
+                        {row.slug ? (
+                          <span className="text-sm text-muted-foreground">
+                            {row.slug}
+                          </span>
+                        ) : null}
+                        <Badge variant="label">
+                          {t(`${namespace}.rowStatuses.${row.status}`)}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
+        </div>
 
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+        <DialogFooter className="flex-row justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setOpen(false)}
+          >
             {t("common.cancel")}
           </Button>
           <Button
@@ -239,7 +299,7 @@ export function LifecycleImpactDialog({
           >
             {t(`${namespace}.action.${transition}`)}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

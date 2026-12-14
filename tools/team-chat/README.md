@@ -20,6 +20,7 @@ Collects the team's Telegram chat into a private inbox, so the lead triages what
 | `clients.mjs`       | Telegram and GitHub clients (injectable `fetch`), retry with capped backoff, configuration, the git-working-tree check.                                                                                                                                                                                                                                                                                                 |
 | `fakes.mjs`         | In-process Telegram and desk doubles for the tests.                                                                                                                                                                                                                                                                                                                                                                     |
 | `desk/desk.yml`     | Source of the `ds-team-desk` desk workflow (hourly collection, then done replies). It runs in ds-team-desk, not here.                                                                                                                                                                                                                                                                                                   |
+| `timer/`            | The systemd timer, service and dispatch script that start the desk workflow hourly from the stage box, and their installer `install.mjs` — see «The hourly timer».                                                                                                                                                                                                                                                      |
 
 The tools use Node built-ins only, so the desk workflow runs them from a bare checkout without `pnpm install`.
 
@@ -32,12 +33,13 @@ pnpm team-chat:file <file_id> <scratchpad-dir>        # fetch one attachment nam
 pnpm team-chat:import --export <folder>/result.json   # once: the history before the bot joined
 pnpm team-chat:reply --request <N> --to <message_id> --text-file <f> [--photo <png|jpg> …] [--dry-run]
 pnpm team-chat:react --to <message_id> --emoji 👀    # 👀 taken · 👌 done and live
-node tools/team-chat/collect.mjs                      # what the desk cron runs: timeout=0, drain only
-node tools/team-chat/done-reply.mjs                   # the desk cron's second step (needs the git history)
+pnpm team-chat:timer [--token-file <f>]               # install or refresh the hourly timer on the stage box
+node tools/team-chat/collect.mjs                      # what the desk job runs: timeout=0, drain only
+node tools/team-chat/done-reply.mjs                   # the desk job's second step (needs the git history)
 node --test tools/team-chat/*.test.mjs                # tests (also part of pnpm test:tools)
 ```
 
-Run `team-chat:pull` from the main tree of a lead session. A session that watches the chat runs it under a self-paced `/loop`. The triage procedure is the project skill [`triage-team-chat`](../../apps/docs/content/skills/triage-team-chat/SKILL.md); `pnpm bootstrap` prints `## Team chat` (untriaged messages of open logs, requests in `proposal`, in `awaiting-release`) when the desk is readable, and nothing otherwise.
+Run `team-chat:pull` from the main tree of a lead session. A session that watches the chat runs it under a self-paced `/loop`. The triage procedure is the project skill [`triage-team-chat`](../../apps/docs/content/skills/triage-team-chat/SKILL.md); `pnpm bootstrap` prints `## Team chat` (untriaged messages of open logs, requests in `proposal`, in `awaiting-release`) when the desk is readable, and nothing otherwise. When the last successful desk run is older than 3 hours, or there is none, the section adds a warning naming the timer. «the last desk run could not be read» means the desk answered but its run list did not (a timeout, or a `gh` account without access to Actions there): check with `gh run list -R doctor-school/ds-team-desk`.
 
 ## Sending: `telegram-send.mjs`
 
@@ -99,6 +101,25 @@ sha=$(gh api repos/doctor-school/ds-team-desk/contents/.github/workflows/desk.ym
 
 Re-run it whenever `desk/desk.yml` changes on `main`. The workflow itself always runs the collector and the done reply from ds-platform `main`.
 
+## The hourly timer
+
+`ds-team-desk-dispatch.timer` on the stage box `ds-stage-1` starts the desk workflow at minute 17 of every hour through the `workflow_dispatch` API; the workflow's own `schedule:` is only the fallback (design §4.3). The box holds no bot token and no chat content.
+
+**Token.** A fine-grained GitHub token: resource owner `doctor-school`, only the repository `ds-team-desk`, repository permission Actions «Read and write» (Metadata «Read-only» comes with it), nothing else. Save the value as the only line of `~/.ds-platform/team-desk-dispatch.token` on the workstation. On the box it lives in `/etc/ds-platform/team-desk-dispatch.token` (root, 0600) and reaches the service as a systemd credential.
+
+```sh
+pnpm team-chat:timer --token-file ~/.ds-platform/team-desk-dispatch.token   # first install, and every token rotation
+pnpm team-chat:timer                                                        # refresh the script and units after a change here
+```
+
+The command is repeatable and ends by starting the service once: exit 0 means GitHub accepted one start. Delete the workstation file afterwards. The token expires on the date chosen at creation; the sign is `refused (HTTP 401)` in the journal and the warning in `pnpm bootstrap`.
+
+```sh
+ssh ds-stage-1 'systemctl list-timers ds-team-desk-dispatch.timer; sudo journalctl -u ds-team-desk-dispatch -n 20 --no-pager'
+```
+
+To remove it, run `sudo systemctl disable --now ds-team-desk-dispatch.timer` on the box and delete the token file and the token itself on GitHub. A rebuilt box has neither the timer nor the token: install again with a new token (`infra/deploy/compose/stg-infra/README.md` → «Prerequisites» step 6).
+
 ## Token rotation
 
 The bot token lives in three places (§3). Rotation updates all three:
@@ -112,6 +133,7 @@ Then run `pnpm team-chat:whoami` (workstation) and the desk workflow by hand (`g
 
 ## When the collector fails
 
+- **No desk run for over 3 hours** (the `pnpm bootstrap` warning): read the timer's journal (above). `HTTP 401` — the token expired or was revoked: create a new one and install it. `HTTP 403` / `404` — its repository or permission is wrong. No entries — the box or the timer is down. If the journal shows accepted starts, the workflow itself fails: `gh run list -R doctor-school/ds-team-desk`.
 - **Exit 3, «the chat was upgraded to a supergroup»:** the group's id changed. Set `TEAM_CHAT_ID` to the id the message names in the desk secrets and in `.env.local`, then run again. Nothing after the upgrade was written or confirmed.
 - **A conflict (409):** another consumer polled at the same time; the collector retries with backoff and its writes are idempotent. A persisting 409 «webhook is active» means a webhook was set on the bot — remove it (`deleteWebhook`).
 - **A failed write:** the update stays unconfirmed and the next run writes it; Telegram keeps it for 24 hours.

@@ -4,7 +4,7 @@ Node scripts that an operator runs **from a worktree on their own machine**, nev
 The operator ships a committed tree over SSH, and the box **pulls the images
 `runtime-images.yml` recorded for that commit, by digest** — it never builds a product
 image (#2981). The one run on the box itself is the stage `main` converge of the release
-driver, which runs this same `slot.mjs` with `--local` (below); there is no timer, and the
+driver, which runs this same `slot.mjs` with `--local` (below); no timer runs the stand, and the
 box's only Node runtime is the pinned one `infra/deploy/bin/install-node.sh` installs.
 
 | script           | what it owns                                                                                                            | Issue        |
@@ -1060,7 +1060,7 @@ asserts the two copies of the regexp agree and that nothing generated is importe
 
 `pnpm stage:slot gc` reclaims Docker disk on the box: slot images no live slot runs, the
 registry digest records no kept `ds-*` tag shares, and — below the 10 GB free-space floor —
-every unused slot tag past the newest four per repo plus the 24h dangling-image prune. The box runs no unit of ours, so there is nothing nightly about it: an
+every unused slot tag past the newest four per repo plus the 24h dangling-image prune. No unit on the box runs it, so there is nothing nightly about it: an
 operator runs it. The floor itself does not wait for an operator: every `up`/`sync` holds it
 before anything is shipped or pulled, and refuses to pull when reclaiming cannot restore it.
 

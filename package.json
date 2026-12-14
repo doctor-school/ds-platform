@@ -151,6 +151,7 @@
     "team-chat:import": "node tools/team-chat/import.mjs",
     "team-chat:reply": "node tools/team-chat/reply.mjs",
     "team-chat:react": "node tools/team-chat/react.mjs",
+    "team-chat:timer": "node tools/team-chat/timer/install.mjs",
     "worktree:teardown": "node tools/dev/worktree-teardown.mjs",
     "land:freshness": "node tools/gh/land-freshness.mjs",
     "pr:land": "node tools/gh/pr-land.mjs",

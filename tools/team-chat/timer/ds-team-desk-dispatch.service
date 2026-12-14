@@ -1,0 +1,16 @@
+[Unit]
+Description=Start the ds-team-desk desk workflow (team chat collection)
+Documentation=https://github.com/doctor-school/ds-platform/blob/main/tools/team-chat/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=github-token:/etc/ds-platform/team-desk-dispatch.token
+ExecStart=/usr/local/bin/ds-team-desk-dispatch
+TimeoutStartSec=5min
+LimitCORE=0
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=

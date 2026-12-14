@@ -17,15 +17,15 @@ Everything here is Phase B: nothing in this file runs on a developer machine.
 
 ## What is deliberately absent
 
-| Absent                    | Why                                                                                                                                      |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| pgbackrest / WAL archive  | The box holds no unique state. `terraform apply` recreates it; `stg-infra` and `ds_golden` rebuild from the repo (spec §9 «Box down»).   |
-| Centrifugo                | It is part of the `api-prod` service set and runs inside every slot (spec §3).                                                           |
-| Unleash                   | A second stateful admin service is a §2 non-goal; staging reads flags from env, as production does today.                                |
-| Any production credential | `stage.env` carries sinks, the stand's own captcha keys and secrets generated on this box — see AC4 below. One bounded exception, below. |
+| Absent                    | Why                                                                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| pgbackrest / WAL archive  | The box holds no unique state. `terraform apply` recreates it; `stg-infra` and `ds_golden` rebuild from the repo (spec §9 «Box down»).    |
+| Centrifugo                | It is part of the `api-prod` service set and runs inside every slot (spec §3).                                                            |
+| Unleash                   | A second stateful admin service is a §2 non-goal; staging reads flags from env, as production does today.                                 |
+| Any production credential | `stage.env` carries sinks, the stand's own captcha keys and secrets generated on this box — see AC4 below. Two bounded exceptions, below. |
 
-**Bounded exception — the shared mon push credential (#3778).** The box carries one
-credential that is not its own: BBM's shared mon push credential (`MON_PUSH_USER` /
+**Bounded exception 1 — the shared mon push credential (#3778).** A credential that is
+not the box's own: BBM's shared mon push credential (`MON_PUSH_USER` /
 `MON_PUSH_PASSWORD`, the same one the prod hosts use; step 5). It is write-only to
 mon's Prometheus remote_write and Loki push, not a DS application or data credential,
 and reads nothing. It lives only in `~deploy/alloy.env` (`0600`) and in the
@@ -38,6 +38,20 @@ series pushed under any `instance` label. For example, it could keep
 `HostTelemetryStale-api-prod`. It cannot read data. Removal path: a stage-only push
 credential from BBM, with mon binding `instance` to it (#3778; a separate user alone
 does not stop label forging).
+
+**Bounded exception 2 — the team chat desk's dispatch token (#4726).** The box runs one
+host timer of ours, `ds-team-desk-dispatch.timer`: every hour its unprivileged oneshot
+service starts the desk workflow of the private repository `doctor-school/ds-team-desk`
+(step 6). It uses one fine-grained GitHub token limited to that repository with the
+Actions write permission only. The token lives only in
+`/etc/ds-platform/team-desk-dispatch.token` (`0600 root:root`); systemd hands the service
+its copy for the length of a run. No container mounts the file or gets the value, so slot
+code cannot read it; root on the box, and so anyone who controls the Docker daemon, can.
+It is not a `*.env` file, so the AC4 Half A grep does not cover it; AC4 carries a line of
+its own. What a compromise exposes: starting, cancelling or disabling the desk workflow
+(with collection stopped past 24 hours, Telegram drops the messages) and reading its logs,
+which hold counts and ids only. It cannot read the chat inbox or touch this repository.
+Removal: `tools/team-chat/README.md` → «The hourly timer».
 
 ## Prerequisites (owner, once)
 
@@ -96,6 +110,18 @@ does not stop label forging).
    present in Grafana Explore, and `HostTelemetryStale-ds-stage-1` is Normal. The mon
    push allowlist already holds this box's egress IP (`200.169.178.154`, bbm #189); a
    rebuild that changes the IP needs that allowlist updated in bbm too (push gets `403`).
+
+6. The team chat desk's hourly timer (bounded exception 2 above). Like Alloy it is a
+   provisioning step on the running box, not cloud-init, and a box rebuild loses both the
+   units and the token. Repeat it from a checkout of `main` on the operator's machine, or
+   `pnpm bootstrap` warns that the last desk run is stale:
+
+   ```bash
+   pnpm team-chat:timer --token-file ~/.ds-platform/team-desk-dispatch.token
+   ```
+
+   The token file is deleted after an install, so a rebuild needs a new token; revoke the
+   old one. How to create it: `tools/team-chat/README.md` → «The hourly timer».
 
 ## Bring-up order
 
@@ -544,7 +570,9 @@ of `origin/main`) or `pr-<N>` (a preview of one open PR). Its compose project is
 `infra/deploy/compose/slot/compose.yml`, one file for every slot, driven only by
 `tools/staging/slot.mjs` — which runs on the **operator's machine**, out of a worktree,
 and reaches the box over SSH. The box carries no workspace checkout, no Node of ours and
-no script of ours: it runs containers, and that is all (spec §3 «Host runtime», §8 step 4).
+no script of the stand: it runs containers, and that is all (spec §3 «Host runtime», §8
+step 4). The one host unit of ours, the desk timer, is not part of the stand (bounded
+exception 2 above).
 
 ```bash
 pnpm stage:slot up   main    --ref <sha>   # first bring-up / converge
@@ -711,7 +739,7 @@ below the floor refuses with the free space in its message rather than pull onto
 would fill — a full disk takes the shared `postgres` down (`postmaster.pid: No space left
 on device`), and every slot's sign-in with it. Above the floor nothing extra runs, so the
 BuildKit cache survives. `pnpm stage:slot gc` is the **operator subcommand** (not a timer:
-the box runs no unit of ours) that additionally removes slot-tagged images whose slot is not
+no unit on the box runs it) that additionally removes slot-tagged images whose slot is not
 live and holds the same floor; still below it after reclaiming, `gc` warns and exits 0. A
 full-disk prune runs for tens of minutes: it prints a line whenever free space moves, under
 a 15-minute no-output budget, so a working reclaim never reads as `STALLED` while one that
@@ -732,8 +760,9 @@ keys) and the box's Docker daemon. What can put code inside that reach: only a c
 operator names with `--ref`, shipped from a worktree they control — a fork PR reaches the
 box only if an operator deliberately converges it. What is out of reach: production
 Postgres and Redis (no route — separate VPC) and every repository secret — nothing of
-this stand runs in GitHub Actions, so none is ever needed. The box holds **no GitHub credential at all**: with the
-registry gone there is nothing for it to authenticate to, so `STAGE_GH_READ_TOKEN` is no
+this stand runs in GitHub Actions, so none is ever needed. The box holds **no GitHub credential of
+this repository**: with the registry gone the stand has nothing to authenticate to (the desk
+timer's token reaches only `ds-team-desk`, bounded exception 2 above), so `STAGE_GH_READ_TOKEN` is no
 longer a variable of this stand — an owner who minted one should revoke it and delete the
 line from `/etc/ds-platform/stage.env`.
 
@@ -800,7 +829,8 @@ ls /opt | grep -i runner ; echo "exit=$?"    # expected: no output, exit=1
 systemctl list-units --all --no-legend | grep -i runner ; echo "exit=$?"   # same
 # expected: nothing named like a CI agent, on disk or in systemd — slots are converged
 # by an OPERATOR from their own machine over SSH (`pnpm stage:slot`), and CI never
-# executes here. The box runs no unit and no Node of ours at all:
+# executes here. The box runs no unit of the stand (the desk timer, step 6, is the one
+# host unit of ours) and no Node of ours:
 #   command -v node ; command -v pnpm            # expected: both empty
 #   systemctl list-units --all --no-legend | grep -i ds-slot ; echo "exit=$?"  # exit=1
 ```
@@ -852,6 +882,11 @@ sudo sed -n 's/^SMARTCAPTCHA_SERVER_KEY=ysc2_\([^[:space:]]\{20\}\).*/stage capt
 # by value. The value is read from stdin, so it never reaches argv or the output.
 sed -n 's/^MON_PUSH_PASSWORD=//p' ~/alloy.env | sed -e "s/^[\"']//" -e "s/[\"']$//" | sudo grep -rlIF -f /dev/stdin /etc /home /srv /root 2>/dev/null | sort
 # expected exactly: /etc/alloy/config.alloy and /home/deploy/alloy.env
+
+# EXCEPTION (bounded, #4726) — the desk dispatch token is ONLY in its own file. By value,
+# through stdin, as above.
+sudo cat /etc/ds-platform/team-desk-dispatch.token | sudo grep -rlIF -f /dev/stdin /etc /home /srv /root 2>/dev/null | sort
+# expected exactly: /etc/ds-platform/team-desk-dispatch.token
 ```
 
 **AC5 — the Zitadel converge is idempotent** (it will be re-run by every preview that

@@ -146,6 +146,8 @@ for (const width of [1280, 390]) {
           exact: true,
         }),
       ).toBeVisible();
+      await card.scrollIntoViewIfNeeded();
+      await shoot("feed-card-with-document");
       await page.goto("/courses/ortobiologiya-osnovy");
       await expect(
         page.getByRole("heading", { level: 1, name: /^Ортобиология/ }),
@@ -154,6 +156,7 @@ for (const width of [1280, 390]) {
         "Сертификат выдаётся за весь курс",
       );
       await expect(page.locator("#node-document")).toBeVisible();
+      await shoot("course-page-with-document");
 
       await control(request, { schoolsCase: "no-document" });
       await openFeed(page, FEED, theme);

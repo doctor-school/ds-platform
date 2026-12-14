@@ -328,6 +328,14 @@ test("023 EARS-26 / EARS-27 / EARS-28 — a staff member builds a school, its co
   await page.getByRole("button", { name: "Сохранить", exact: true }).click();
   await expect(page.getByTestId("write-saved")).toContainText("Сохранено.");
   await expect(page.getByLabel("Академических часов")).toHaveValue("36");
+
+  // EARS-1: «Без документа» is a document choice, saved and read back.
+  await expect(page.getByLabel("Сертификат", { exact: true })).toBeChecked();
+  await page.getByText("Без документа", { exact: true }).click();
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect(page.getByTestId("write-saved")).toContainText("Сохранено.");
+  await page.reload();
+  await expect(page.getByLabel("Без документа")).toBeChecked();
   await shots(page, "course-saved");
 
   // Reject: a course without a published lesson is not published.

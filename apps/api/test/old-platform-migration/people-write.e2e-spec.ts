@@ -416,6 +416,67 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       noWrites(await run());
     });
 
+    it("#4490: 043 EARS-7 — a later run never changes a recorded consent source; the old registration date is filled only while empty", async () => {
+      await load({ bubbleUsers: [full()] });
+      await run();
+      const { id } = await userOf("full");
+      const moved = async () =>
+        (
+          await pool.query(
+            `SELECT consent_source, old_registered_at FROM old_platform_people WHERE user_id = $1`,
+            [id],
+          )
+        ).rows;
+      const bulk = {
+        "Creation Date": "Aug 13, 2023 3:47 pm",
+        "Modified Date": "Mar 28, 2024 3:47 pm",
+      };
+      await load({ bubbleUsers: [{ ...full(), ...bulk }] });
+      const before = await moved();
+      const report = await run();
+      // The input alone now gives the other source.
+      expect(report.consentSources).toMatchObject({ "no-evidence": 1 });
+      noWrites(report);
+      expect(await moved()).toEqual(before);
+
+      await pool.query(
+        `UPDATE old_platform_people SET old_registered_at = NULL WHERE user_id = $1`,
+        [id],
+      );
+      expect((await run()).run.writes).toMatchObject({ oldRegisteredAt: 1 });
+      expect(await moved()).toEqual([
+        {
+          consent_source: "form-checkbox",
+          old_registered_at: new Date("2023-08-13T15:47:00.000Z"),
+        },
+      ]);
+    });
+
+    it("#4490: a settlement link that becomes known later is added beside the stored text", async () => {
+      const city = `Новоград ${tag}`;
+      await load({ bubbleUsers: [{ ...full(), city }] });
+      await run();
+      expect(await userOf("full")).toMatchObject({
+        settlement_id: null,
+        settlement_source_text: city,
+      });
+      await pool.query(
+        `INSERT INTO value_crosswalk
+           (domain, source_value, normalised_key, target_id, method, confidence, review_status)
+         VALUES ('settlement', $1, $1, $2, 'exact', 1, 'confirmed')`,
+        [city, ids.settlement],
+      );
+      expect((await run()).run).toMatchObject({
+        persons: { updated: 1 },
+        writes: { settlementLink: 1, settlementText: 0 },
+      });
+      expect(await userOf("full")).toMatchObject({
+        settlement_id: ids.settlement,
+        settlement_source_text: city,
+      });
+      noWrites(await run());
+    });
+
     // ── interruption ──────────────────────────────────────────────────────────
 
     /** The account of `full` after an interrupted run and the next one. */

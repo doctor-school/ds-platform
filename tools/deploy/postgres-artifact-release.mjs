@@ -431,8 +431,16 @@ async function main() {
 }
 
 if (isMain(import.meta.url)) {
-  main().catch((error) => {
+  main().catch(async (error) => {
     console.error(`::error::postgres-artifact: ${error.message}`);
+    // The notice of a refused automatic release (#4761): the refusal line only.
+    if (process.env.GITHUB_OUTPUT) {
+      const { oneLine } = await import("./auto-rollback.mjs");
+      appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        `refusal=${oneLine(error.message, 300)}\n`,
+      );
+    }
     process.exit(1);
   });
 }

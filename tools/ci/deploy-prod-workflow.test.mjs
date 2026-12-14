@@ -21,8 +21,11 @@ import {
   NOTICE_STEP,
   POLICY_QUOTE,
   ROLLBACK_DISPATCH_STEP,
+  WAKE_JOB,
   parseDeployRunTitle,
+  releaseRunEvent,
 } from "../deploy/auto-deploy.mjs";
+import { NON_CI_WORKFLOW_PATHS } from "../deploy/ci-gate.mjs";
 
 /**
  * `.github/workflows/deploy-prod.yml` (#3158) — the release workflow's static
@@ -230,12 +233,13 @@ describe("deploy-prod.yml", () => {
         );
       }
     }
-    // The run title only compares the quote with POLICY_QUOTE (pinned below) — the
-    // quote's text never reaches the title; every other use is an env: hand-off.
+    // The run title and `refusal-notice`'s condition only compare the quote with
+    // POLICY_QUOTE (pinned below); every other use is an env: hand-off.
     const quoteUses =
       raw
         .split("\n")
         .filter((l) => !l.startsWith("run-name:"))
+        .filter((l) => l.trim() !== `inputs.owner_quote == '${POLICY_QUOTE}'`)
         .join("\n")
         .match(/inputs\.owner_quote/g) ?? [];
     const envUses = [...Object.values(wf.jobs)].flatMap((job) =>
@@ -1176,11 +1180,17 @@ describe("4740: the trigger's release is refused unless AUTO_DEPLOY is on", () =
   });
 
   it("the refusal skips every later job, the automatic rollback included", () => {
-    // `auto-rollback` is the one job that outlives a failed pre-flight (always()).
-    for (const [name, job] of Object.entries(wf.jobs)) {
-      if (/always\(\)|failure\(\)|cancelled\(\)/.test(job.if ?? ""))
-        assert.equal(name, "auto-rollback");
-    }
+    // The jobs that can outlive a failed pre-flight; the other two are pinned in #4761.
+    const outlive = Object.entries(wf.jobs)
+      .filter(([, job]) =>
+        /always\(\)|failure\(\)|cancelled\(\)/.test(job.if ?? ""),
+      )
+      .map(([name]) => name);
+    assert.deepEqual(outlive.sort(), [
+      "auto-rollback",
+      "refusal-notice",
+      "wake-auto-deploy",
+    ]);
     // Its condition, evaluated with the facts of a refused pre-flight: the deploy and
     // bake jobs skipped, their outputs empty.
     const runs = new Function(
@@ -1197,6 +1207,144 @@ describe("4740: the trigger's release is refused unless AUTO_DEPLOY is on", () =
       evaluate({ result: "failure", outputs: { terminal: "failed" } }),
       true,
     );
+  });
+});
+
+describe("4761: the refusal notice and the trigger's wake-up", () => {
+  /** A job's `if:` evaluated on given facts. */
+  const runs = (job, { inputs = {}, vars = {}, needs, cancelled = false }) =>
+    new Function(
+      "inputs",
+      "vars",
+      "needs",
+      "cancelled",
+      "always",
+      `return ${job.if.replace(/needs\.([a-z]+-[a-z-]+)/g, 'needs["$1"]')}`,
+    )(
+      inputs,
+      vars,
+      needs,
+      () => cancelled,
+      () => true,
+    );
+
+  describe("refusal-notice", () => {
+    const job = wf.jobs["refusal-notice"];
+    const AUTO = {
+      inputs: { mode: "release", owner_quote: POLICY_QUOTE },
+      vars: { AUTO_DEPLOY: "on" },
+      needs: { preflight: { result: "failure" } },
+    };
+
+    it("runs for the trigger's own release refused by any pre-flight step", () => {
+      assert.equal(job.needs, "preflight");
+      assert.equal(runs(job, AUTO), true);
+      // A pre-flight time-out ends the job as cancelled, not the workflow.
+      assert.equal(
+        runs(job, { ...AUTO, needs: { preflight: { result: "cancelled" } } }),
+        true,
+      );
+    });
+
+    it("stays silent for a pass, a manual release, another mode, AUTO_DEPLOY off and a cancelled run", () => {
+      for (const over of [
+        { needs: { preflight: { result: "success" } } },
+        { inputs: { mode: "release", owner_quote: "го в прод" } },
+        { inputs: { mode: "rollback", owner_quote: "" } },
+        { vars: { AUTO_DEPLOY: "off" } },
+        { vars: {} },
+        { cancelled: true },
+      ])
+        assert.equal(
+          runs(job, { ...AUTO, ...over }),
+          false,
+          JSON.stringify(over),
+        );
+    });
+
+    it("reports the one-line refusal only, with read permissions", () => {
+      assert.deepEqual(job.permissions, {
+        actions: "read",
+        contents: "read",
+        "pull-requests": "read",
+      });
+      const step = job.steps.at(-1);
+      assert.equal(step.env.REFUSAL, "${{ needs.preflight.outputs.refusal }}");
+      assert.equal(
+        wf.jobs.preflight.outputs.refusal,
+        "${{ steps.preflight.outputs.refusal || steps.postgres-artifact.outputs.refusal }}",
+      );
+      assert.equal(
+        step.run,
+        'node tools/deploy/auto-deploy.mjs refusal-notice --sha "$SHA"',
+      );
+    });
+  });
+
+  describe("wake-auto-deploy", () => {
+    const job = wf.jobs[WAKE_JOB];
+    it("runs at the end of every release run — refused, failed, rolled back and cancelled ones too", () => {
+      assert.deepEqual(
+        [...job.needs].sort(),
+        Object.keys(wf.jobs)
+          .filter((n) => n !== WAKE_JOB)
+          .sort(),
+      );
+      // No outcome is read: `always()` and the mode are the whole condition.
+      assert.equal(job.if, "always() && inputs.mode == 'release'");
+      for (const cancelled of [false, true])
+        assert.equal(
+          runs(job, { inputs: { mode: "release" }, cancelled }),
+          true,
+        );
+    });
+
+    it("never runs after a rollback or a redeploy", () => {
+      for (const mode of ["rollback", "redeploy"])
+        assert.equal(runs(job, { inputs: { mode } }), false, mode);
+    });
+
+    it("its job changes nothing in how a release run is read", () => {
+      const jobs = (deploy, steps) => [
+        { name: "deploy", conclusion: deploy, steps },
+        { name: "bake", conclusion: "skipped", steps: [] },
+        { name: "auto-rollback", conclusion: "skipped", steps: [] },
+      ];
+      const driver = [{ name: DRIVER_STEP, conclusion: "success" }];
+      for (const [before, held] of [
+        [jobs("skipped", []), false],
+        [jobs("failure", driver), true],
+      ])
+        for (const conclusion of [null, "success", "failure"]) {
+          const after = [...before, { name: WAKE_JOB, conclusion, steps: [] }];
+          assert.equal(releaseRunEvent(after), releaseRunEvent(before));
+          assert.equal(releaseRunEvent(after) !== null, held);
+        }
+      // The CI gate counts no deploy-prod run, so none of its jobs.
+      assert.ok(
+        NON_CI_WORKFLOW_PATHS.includes(".github/workflows/deploy-prod.yml"),
+      );
+    });
+
+    it("dispatches auto-deploy.yml on main with this run's id, and never reddens the run", () => {
+      assert.deepEqual(job.permissions, {
+        actions: "write",
+        contents: "read",
+        "pull-requests": "read",
+      });
+      const { run } = job.steps[0];
+      assert.match(
+        run,
+        /gh workflow run auto-deploy\.yml -f deploy-run="\$GITHUB_RUN_ID"/,
+      );
+      const r = spawnSync(
+        "bash",
+        ["-e", "-c", `gh() { return 1; }; sleep() { :; }; ${run}`],
+        { encoding: "utf8", timeout: 30_000 },
+      );
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /^::warning::/m);
+    });
   });
 });
 
@@ -1291,14 +1439,15 @@ describe("4650: the automatic rollback after a release", () => {
     ]) {
       assert.ok(job.if.includes(cond), cond);
     }
-    // Only this job may dispatch a workflow, and only this one.
+    // Only this job may dispatch this workflow; `wake-auto-deploy` (#4761) only wakes
+    // the trigger.
     assert.deepEqual(job.permissions, {
       actions: "write",
       contents: "read",
       "pull-requests": "read",
     });
     for (const [name, other] of Object.entries(wf.jobs)) {
-      if (name === "auto-rollback") continue;
+      if (name === "auto-rollback" || name === WAKE_JOB) continue;
       assert.notEqual(other.permissions?.actions, "write", name);
       assert.equal(stepRuns(other).includes("gh workflow run"), false, name);
     }

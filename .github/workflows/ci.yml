@@ -16,8 +16,11 @@ on:
         type: boolean
         default: false
 
+# A PR push cancels its predecessor. Every `main` commit has a group of its own (#4761):
+# one group keeps a single pending run, so frequent merges cancelled the runs of the
+# commits between them, and a commit without its CI is never released.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

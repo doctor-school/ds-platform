@@ -103,6 +103,7 @@ import {
   probeReleaseGate,
 } from "./release-gate.mjs";
 import { POLICY_QUOTE } from "./auto-deploy.mjs";
+import { oneLine } from "./auto-rollback.mjs";
 import { postToMattermost } from "./release-notes.mjs";
 import {
   migrationChanges,
@@ -1075,6 +1076,11 @@ export async function runRedeployRecord({
   return { ...res, recorded: "new" };
 }
 
+/** `refusal=<gate>: <reason>` for $GITHUB_OUTPUT: the refusal alone, one bounded line. */
+export function refusalOutput({ failed, reason }) {
+  return `refusal=${oneLine(`${failed}: ${reason}`, 300)}\n`;
+}
+
 async function readStdin() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
@@ -1189,6 +1195,8 @@ async function main() {
       console.error(
         `::error::pre-flight refused (${res.failed}): ${res.reason}`,
       );
+      // The notice of a refused automatic release (#4761): the refusal line only.
+      writeOutput(refusalOutput(res));
       process.exit(1);
     }
     writeOutput(`images-run-id=${res.imagesRunId}\n`);

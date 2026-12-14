@@ -92,9 +92,11 @@ The inbox is a private GitHub repository: it is private, the lead already works 
   The key `tg:<chat_id>:<message_id>@<edit_date>` identifies an edit, so a corrected text is never mistaken for the original. The lead marks a comment triaged with the `eyes` reaction; this mark is the triage cursor. The lead closes a day log once every comment in it is triaged and its day is before yesterday (UTC). A comment lands in the log of the day its message or edit was sent, and Telegram keeps an update for at most 24 hours, so a closed log receives nothing more. The untriaged count therefore reads open logs only (§4.8). `log: history` closes the same way once its one-pass triage is done.
 - **Request** — one Issue per thing a colleague actually asked, `request: <the need in our words>`. It quotes the log comments it groups and carries exactly one state label:
   - `triage` → `answered` (closed);
-  - `triage` → `proposal` (awaiting the owner) → `declined` (closed, with the reason given in the chat);
-  - `proposal` → `accepted` → `in-work` (body line `ds-platform: #N`) → `awaiting-release` (body section `## Done reply` filled) → closed by the done-reply step (§4.7).
+  - `triage` → `proposal` (awaiting the owner) → `declined` (closed once the reason is given in the chat);
+  - `proposal` → `accepted` (body line `ds-platform: #N`) → `in-work` → `awaiting-release` (body section `## Done reply` filled) → closed by the done-reply step (§4.7).
   - `triage` → `in-work` for a defect, which the lead fixes without the owner (§4.5), then on as above.
+
+  A reply that waits for the owner's command (§4.5) is kept in the body section `## Draft reply`. Labels follow the work, not the reply; a request with a draft stays open and does not reach `awaiting-release`.
 
 A request is the unit the owner discusses. A ds-platform Issue opened from it is written in product words. It never quotes a colleague and never names a person; it links back only as `Source: team chat request (private desk)` with the private Issue number.
 

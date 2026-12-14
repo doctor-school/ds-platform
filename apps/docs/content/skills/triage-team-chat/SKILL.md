@@ -22,7 +22,8 @@ mode: inline
 - **No command in this session — the chat is not touched:** no pull, triage, reply or reaction. The counts in `pnpm bootstrap`, a handoff's "next step" and a command given in an earlier session are not commands.
 - Unclear wording means the read-only «проверь чат».
 - A direct command works at once, whatever else is planned or unfinished.
-- The done reply (design §4.7) and the forward of the channel post (design §5.5) are jobs and need no command. Nor does writing `## Done reply` on a request whose PR merged: the job sends it.
+- The done reply (design §4.7) and the forward of the channel post (design §5.5) are jobs and need no command.
+- Two desk records need no command either, because they send nothing: the owner's decision on a wish, with its reply as `## Draft reply`, and the `## Done reply` of a merged PR.
 
 ## Data rules (design §6) — before anything else
 
@@ -37,22 +38,21 @@ mode: inline
 - **Day log** `log: YYYY-MM-DD` (label `log`): one comment per chat message or edit, header line `tg:<chat>:<message>[@<edit>] · …`. The `eyes` reaction of the lead's account on a comment marks it triaged.
 - **Request** `request: <the need in our words>`: one Issue per thing a colleague actually asked; its body quotes (links) the log comments it groups. Exactly one state label at a time.
 
-| Move                           | When                                                     | Label / state change                                                                |
-| ------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| open                           | a new ask found in the log                               | create with `triage`                                                                |
-| `triage` → `answered`          | reply sent: question, or already done/queued             | `--remove-label triage --add-label answered`, close (completed)                     |
-| `triage` → `proposal`          | a wish: needs the owner                                  | `--remove-label triage --add-label proposal`                                        |
-| `proposal` → `declined`        | the owner said no; reply sent with the reason            | swap label, close (not planned)                                                     |
-| `proposal` → `accepted`        | the owner said yes; reply sent saying what happens       | swap label; open the ds-platform Issue in its track                                 |
-| `accepted` → `in-work`         | the ds-platform Issue is being built                     | swap label; body line `ds-platform: #N`                                             |
-| `in-work` → `awaiting-release` | its PR merged and the lead wrote the done reply          | swap label; body section `## Done reply` (text + `.github/ui-evidence/<PR>/` paths) |
-| closed                         | the desk job sent the done reply once live (design §4.7) | closed by the job — never by hand                                                   |
+| Move                           | When                                                        | Label / state change                                                                |
+| ------------------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| open                           | a new ask found in the log                                  | create with `triage`                                                                |
+| `triage` → `answered`          | reply sent: question, or already done/queued                | `--remove-label triage --add-label answered`, close (completed)                     |
+| `triage` → `proposal`          | a wish: needs the owner                                     | `--remove-label triage --add-label proposal`                                        |
+| `triage` → `in-work`           | a defect: a `do-hotfix-pr` Issue opened                     | swap label; body line `ds-platform: #N`                                             |
+| `proposal` → `declined`        | the owner said no                                           | swap label; close (not planned) once the reply with the reason is sent              |
+| `proposal` → `accepted`        | the owner said yes                                          | swap label; open the ds-platform Issue in its track; body line `ds-platform: #N`    |
+| `accepted` → `in-work`         | the ds-platform Issue is being built                        | swap label                                                                          |
+| `in-work` → `awaiting-release` | its PR merged, the lead wrote the done reply, no draft left | swap label; body section `## Done reply` (text + `.github/ui-evidence/<PR>/` paths) |
+| closed                         | the desk job sent the done reply once live (design §4.7)    | closed by the job — never by hand                                                   |
 
 **`## Done reply`** (what the desk job sends once the change is live, design §4.7): the reply text in the colleague's words, «ты», plain text; a line that is only a `.github/ui-evidence/<PR>/<file>.png|jpg` path (a list item or in backticks is fine) is a screenshot of that PR, read at its merge commit. The job replies in the thread of the request's first `sent:reply`, else of the first `tg:<chat>:<id>` key quoted in the body, so a request the lead never answered quotes the log header of the original ask. It checks every merged PR that closes the `ds-platform: #N` Issue; the request waits until all of them are live.
 
-A defect takes the same path as an accepted wish without the owner step: `triage` → `in-work` (a `do-hotfix-pr` Issue, «взяли, чиним» sent) → `awaiting-release`.
-
-**`## Draft reply`** (a reply that waits for a sending command): the last section of the request body, with a line `to: <message_id>`, the text, and for each screenshot its `public-shot` command, because scratchpad files do not outlive the session. A label that follows a reply moves only once the reply is sent, so an unsent one stays findable: an answerable request stays in `triage`, a wish the owner has decided stays in `proposal` with the decision written in its body. After sending, remove the section (the `sent:reply` comment keeps the text), then move the label to the state the work has reached. If the request's PR merges while the draft still waits, the done reply replaces it: remove the section, write `## Done reply` and move the label to `awaiting-release`.
+**`## Draft reply`** (replies that wait for a sending command): the last section of the request body, one entry per reply: `to: <message_id>`, the text, and the `public-shot` command of each screenshot, because scratchpad files do not outlive the session. Labels follow the work, not the reply; a request with a draft stays open. Before `awaiting-release`, where the job closes the request, clear the section: the done reply replaces a draft about the same work («взяли, чиним»); a draft about anything else moves to its own `triage` request.
 
 All label edits run against the desk: `gh issue edit <N> -R doctor-school/ds-team-desk …`.
 
@@ -61,8 +61,8 @@ All label edits run against the desk: `gh issue edit <N> -R doctor-school/ds-tea
 The steps are the same for every command; only the sending in step 4 differs.
 
 1. **Pull.** `pnpm team-chat:pull` (from the main tree). Read the open `log` Issues; work on the comments without your `eyes`.
-2. **Group.** For each new message decide which request it belongs to: an existing open request (add the comment link to its body and correct its `## Draft reply`, if any) or a new one. Several messages about one need are one request; one message with two needs is two.
-3. **Classify** by kind; the action's replies and reactions go through step 4:
+2. **Group.** For each new message decide which request it belongs to: an existing open request (add the comment link to its body and correct its draft, if any) or a new one. A follow-up to an `awaiting-release` request is always a new one. Several messages about one need are one request; one message with two needs is two.
+3. **Classify and act** by kind, whatever the command; only replies and reactions go through step 4:
 
    | Kind                                                  | Lead's action                                                                                                                            | Who decides |
    | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
@@ -73,8 +73,10 @@ The steps are the same for every command; only the sending in step 4 differs.
    | Not a request                                         | Mark triaged, no reply                                                                                                                   | lead        |
 
 4. **Send or draft.**
-   - «проверь чат»: send nothing. Save each reply as `## Draft reply` and leave the label; a defect's Issue opens when its reply is sent. A wish still moves to `proposal` and goes to the owner.
-   - «разбери чат», «дежурь в чате»: answer every open request in `triage`, not only those with new messages, and every `proposal` that has a `## Draft reply`: `gh issue list -R doctor-school/ds-team-desk --label <triage|proposal> --limit 200 --json number,title,body`. Check an old draft against the thread and the product as they are now before sending. If a `sent:reply` comment already carries the text, do not send again, only finish the label move.
+   - «проверь чат»: send nothing; save each reply as `## Draft reply`.
+   - «разбери чат», «дежурь в чате»: answer every open request that is in `triage` or has a `## Draft reply`, whatever its label, not only those with new messages:
+     `gh issue list -R doctor-school/ds-team-desk --state open --limit 1000 --json number,title,labels,body --jq '.[] | select(any(.labels[]; .name == "triage") or (.body | contains("## Draft reply")))'`
+     Check an old draft against the thread and the product as they are now; save a correction in the section before sending. After sending, remove the entry (the `sent:reply` comment keeps the text); if a `sent:reply` already carries the answer, do not send again, only remove the entry and finish the label move. A wish gets no answer before the owner's decision.
 5. **Mark triaged.** Put `eyes` on every log comment you handled, request or not, whether its reply was sent or drafted; this private mark is not a chat reaction: `gh api -X POST repos/doctor-school/ds-team-desk/issues/comments/<comment id>/reactions -f content=eyes`.
 6. **Close finished day logs.** A day log whose day is before yesterday (UTC) and whose every comment carries your `eyes` is closed: `gh issue close <N> -R doctor-school/ds-team-desk`. Nothing more can arrive in it (Telegram keeps an update 24 hours), and the bootstrap count reads open logs only. `log: history` closes the same way after its one-pass triage.
 
@@ -89,7 +91,7 @@ Brought to the owner with full context and one recommendation, never a bare list
 - the options actually considered, with their UX and cost;
 - one recommendation.
 
-The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`. Either way the colleague gets a reply in the thread saying what will happen and why; under «проверь чат» the owner's decision is written in the body, an accepted wish's ds-platform Issue opens at once, and the reply waits as `## Draft reply`.
+The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`, at once and in any session. Either way the colleague gets a reply in the thread saying what will happen and why. With no sending command, or once its pass has ended, that reply is saved as `## Draft reply` for the next one.
 
 ## Replies and reactions (design §4.6)
 

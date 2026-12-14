@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { users, type DrizzleHandle, type User } from "@ds/db";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
@@ -14,6 +14,15 @@ export interface MirrorUpsert {
   emailVerified?: boolean | undefined;
   phoneVerified?: boolean | undefined;
 }
+
+/**
+ * The columns of a mirror row a sync compares and writes: the Zitadel-owned
+ * identity fields, and whether the row is soft-deleted.
+ */
+export type MirrorIdentity = Pick<
+  User,
+  "email" | "phone" | "emailVerified" | "phoneVerified" | "deactivatedAt"
+>;
 
 /**
  * 003 EARS-58: the phone columns a mirror upsert writes. A phone is an account
@@ -65,7 +74,7 @@ export function isPhoneUniqueViolation(err: unknown): boolean {
  * divergence). Returns the canonical column names (not the values — PII-minimal).
  */
 function divergedIdentityFields(
-  existing: User,
+  existing: MirrorIdentity,
   input: MirrorUpsert,
   phone: PhoneColumns | undefined,
 ): string[] {
@@ -102,7 +111,7 @@ type PhoneColumns = { phone: string | null; phoneVerified: boolean };
  * skip). `undefined` leaves the columns untouched.
  */
 function retainedPhoneColumns(
-  existing: User | undefined,
+  existing: MirrorIdentity | undefined,
   email: string | null,
   phone: PhoneColumns | undefined,
 ): PhoneColumns | undefined | "skip" {
@@ -110,6 +119,34 @@ function retainedPhoneColumns(
   if (!existing) return "skip";
   if (phone === undefined) return undefined;
   return { phone: existing.phone, phoneVerified: false };
+}
+
+/**
+ * What mirroring `input` onto `existing` takes: the phone columns to write and
+ * the identity fields that change. `undefined` when there is nothing to write:
+ * an active row already in step (#3330), or no row and no identifier for one.
+ */
+function plannedWrite(
+  existing: MirrorIdentity | undefined,
+  input: MirrorUpsert,
+  wanted: PhoneColumns | undefined = mirrorPhoneFields(input),
+): { phone: PhoneColumns | undefined; changed: string[] } | undefined {
+  // The row's email after this write — the identifier the CHECK falls back on.
+  const email = input.email ?? existing?.email ?? null;
+  const phone = retainedPhoneColumns(existing, email, wanted);
+  if (phone === "skip") return undefined;
+  if (!existing) return { phone, changed: [] };
+  const changed = divergedIdentityFields(existing, input, phone);
+  if (changed.length === 0 && existing.deactivatedAt === null) return undefined;
+  return { phone, changed };
+}
+
+/** Whether mirroring `input` (an active IdP user) onto `existing` needs a write. */
+export function needsMirrorWrite(
+  existing: MirrorIdentity | undefined,
+  input: MirrorUpsert,
+): boolean {
+  return plannedWrite(existing, input) !== undefined;
 }
 
 /**
@@ -136,14 +173,13 @@ export class UserMirrorService {
    * `phone_verified`) are overwritten **Zitadel-wins** (the phone only as
    * {@link mirrorPhoneFields} projects it, 003 EARS-58); `role` (the local authz
    * projection), `id`, and `created_at` are **mirror-owned** and preserved.
-   * `deactivated_at` is cleared to null on every upsert — the caller only
-   * upserts a user Zitadel currently reports **active**, so an upsert is the
-   * reactivation of any prior soft-delete (symmetric with {@link softDelete}).
+   * `deactivated_at` is cleared to null — the caller only upserts a user Zitadel
+   * currently reports **active**, so an upsert is the reactivation of any prior
+   * soft-delete (symmetric with {@link softDelete}). An active row already in
+   * step is not written at all (#3330).
    *
    * Returns the identity fields that actually **diverged** (changed on an
-   * existing row): the caller (the reconcile sweep) audits a non-empty result
-   * as `auth.reconcile.divergence`. A brand-new row and a no-op pass both return
-   * `[]` — no divergence event.
+   * existing row). A brand-new row and a no-op pass both return `[]`.
    */
   async upsert(
     input: MirrorUpsert,
@@ -155,7 +191,29 @@ export class UserMirrorService {
       .from(users)
       .where(eq(users.zitadelSub, input.zitadelSub))
       .limit(1);
+    return this.sync(input, existing, false);
+  }
 
+  /**
+   * The reconcile sweep's {@link upsert} (#4757): `seen` is the row as the sweep
+   * read it BEFORE it read `input` at the IdP, `undefined` when there was none.
+   * The write applies only while the identity columns still hold those values. A
+   * row written meanwhile (a confirmation, a registration) is newer than
+   * `input`: it stays, nothing is reported as changed, and the next pass compares
+   * again. The sweep audits a non-empty result as `auth.reconcile.divergence`.
+   */
+  async upsertIfUnchanged(
+    input: MirrorUpsert,
+    seen: MirrorIdentity | undefined,
+  ): Promise<{ changedIdentityFields: string[] }> {
+    return this.sync(input, seen, true);
+  }
+
+  private async sync(
+    input: MirrorUpsert,
+    existing: MirrorIdentity | undefined,
+    onlyIfUnchanged: boolean,
+  ): Promise<{ changedIdentityFields: string[] }> {
     // `role` is intentionally NOT in the conflict `set`: a new row is granted
     // `doctor_guest` (via `values` below), but an existing row's role is
     // preserved on update so a reconcile/webhook pass never downgrades a staff
@@ -172,9 +230,16 @@ export class UserMirrorService {
     if (input.emailVerified !== undefined)
       set["emailVerified"] = input.emailVerified;
     const phone = mirrorPhoneFields(input);
-
-    // The row's email after this write — the identifier the CHECK falls back on.
-    const email = input.email ?? existing?.email ?? null;
+    const target =
+      existing && onlyIfUnchanged
+        ? and(
+            eq(users.zitadelSub, input.zitadelSub),
+            sql`${users.email} is not distinct from ${existing.email}`,
+            sql`${users.phone} is not distinct from ${existing.phone}`,
+            eq(users.emailVerified, existing.emailVerified),
+            eq(users.phoneVerified, existing.phoneVerified),
+          )
+        : eq(users.zitadelSub, input.zitadelSub);
 
     // 010 EARS-3/5 — attribute the mirror upsert to the request context when
     // present (an authenticated self-heal); a background reconcile/webhook pass
@@ -188,34 +253,38 @@ export class UserMirrorService {
     const write = async (
       wanted: PhoneColumns | undefined,
     ): Promise<{ changedIdentityFields: string[] }> => {
-      const p = retainedPhoneColumns(existing, email, wanted);
-      if (p === "skip") return { changedIdentityFields: [] };
+      const plan = plannedWrite(existing, input, wanted);
+      if (!plan) return { changedIdentityFields: [] };
+      const p = plan.phone;
       const values = p
         ? { ...set, phone: p.phone, phoneVerified: p.phoneVerified }
         : set;
-      await withRequestAuditContext(this.db, (tx) =>
-        existing
-          ? tx
-              .update(users)
-              .set(values)
-              .where(eq(users.zitadelSub, input.zitadelSub))
-          : tx
-              .insert(users)
-              .values({
-                zitadelSub: input.zitadelSub,
-                email: input.email,
-                phone: p?.phone ?? null,
-                emailVerified: input.emailVerified ?? false,
-                phoneVerified: p?.phoneVerified ?? false,
-                role: "doctor_guest",
+      const written = await withRequestAuditContext(this.db, (tx) => {
+        if (existing) {
+          return tx
+            .update(users)
+            .set(values)
+            .where(target)
+            .returning({ id: users.id });
+        }
+        const insert = tx.insert(users).values({
+          zitadelSub: input.zitadelSub,
+          email: input.email,
+          phone: p?.phone ?? null,
+          emailVerified: input.emailVerified ?? false,
+          phoneVerified: p?.phoneVerified ?? false,
+          role: "doctor_guest",
+        });
+        return (
+          onlyIfUnchanged
+            ? insert.onConflictDoNothing({ target: users.zitadelSub })
+            : insert.onConflictDoUpdate({
+                target: users.zitadelSub,
+                set: values,
               })
-              .onConflictDoUpdate({ target: users.zitadelSub, set: values }),
-      );
-      return {
-        changedIdentityFields: existing
-          ? divergedIdentityFields(existing, input, p)
-          : [],
-      };
+        ).returning({ id: users.id });
+      });
+      return { changedIdentityFields: written.length > 0 ? plan.changed : [] };
     };
     try {
       return await write(phone);
@@ -265,6 +334,21 @@ export class UserMirrorService {
       .from(users)
       .where(isNull(users.deactivatedAt));
     return rows.map((r) => r.sub);
+  }
+
+  /** Every mirror row's {@link MirrorIdentity} by `zitadel_sub`, in one read. */
+  async listIdentities(): Promise<Map<string, MirrorIdentity>> {
+    const rows = await this.db
+      .select({
+        sub: users.zitadelSub,
+        email: users.email,
+        phone: users.phone,
+        emailVerified: users.emailVerified,
+        phoneVerified: users.phoneVerified,
+        deactivatedAt: users.deactivatedAt,
+      })
+      .from(users);
+    return new Map(rows.map(({ sub, ...identity }) => [sub, identity]));
   }
 
   /**

@@ -3092,6 +3092,44 @@ export class ZitadelIdpClient implements IdpClient {
       return null;
     }
   }
+
+  async getUserOrThrow(sub: string): Promise<IdpUser | null> {
+    // #4757: the read by id, not the search {@link getUser} uses — a search
+    // answers from a list that can lag behind a confirmation just made.
+    const res = await this.fetchImpl(
+      this.url(`/v2/users/${encodeURIComponent(sub)}`),
+      { method: "GET", headers: this.headers() },
+    );
+    const body = (await res.json().catch(() => null)) as {
+      code?: number;
+      user?: {
+        userId?: string;
+        state?: string;
+        human?: {
+          email?: { email?: string; isVerified?: boolean };
+          phone?: { phone?: string; isVerified?: boolean };
+        };
+      };
+    } | null;
+    // Only Zitadel's own "not found" (gRPC code 5) says the user does not exist;
+    // a 404 from anything in between says nothing about the user.
+    if (res.status === 404 && body?.code === 5) return null;
+    if (!res.ok) {
+      throw new Error(`zitadel user read failed: HTTP ${res.status}`);
+    }
+    const user = body?.user;
+    if (user?.userId !== sub || !user.state) {
+      throw new Error("zitadel user read returned no such user or no state");
+    }
+    return {
+      sub,
+      email: user.human?.email?.email,
+      phone: user.human?.phone?.phone,
+      emailVerified: user.human?.email?.isVerified ?? false,
+      phoneVerified: user.human?.phone?.isVerified ?? false,
+      active: user.state === "USER_STATE_ACTIVE",
+    };
+  }
 }
 
 /**

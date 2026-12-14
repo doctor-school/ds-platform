@@ -594,6 +594,13 @@ export interface IdpClient {
    */
   getUser(sub: string): Promise<IdpUser | null>;
   /**
+   * EARS-19 (#4757): read ONE user as the IdP holds it now, for the reconcile
+   * sweep, which decides a mirror write or a soft-delete by the answer. Unlike
+   * {@link getUser}, `null` means only that the IdP itself says the user does not
+   * exist; every other failure throws, so it can never be read as a deleted user.
+   */
+  getUserOrThrow(sub: string): Promise<IdpUser | null>;
+  /**
    * EARS-6: trigger a Zitadel `otp_email` **login** code for `identifier`.
    * Resolves identically whether or not the identifier exists — a code is sent
    * only if it does, but the result never reveals which (enumeration-safe,

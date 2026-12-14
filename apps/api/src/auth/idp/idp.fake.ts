@@ -1196,6 +1196,10 @@ export class FakeIdpClient implements IdpClient {
     });
   }
 
+  getUserOrThrow(sub: string): Promise<IdpUser | null> {
+    return this.getUser(sub);
+  }
+
   /**
    * Seed a user directly, bypassing the registration cascade — models a Zitadel
    * user whose create webhook was never delivered, so the reconciliation sweep

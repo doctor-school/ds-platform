@@ -4,7 +4,15 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type pg from "pg";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
@@ -15,6 +23,7 @@ import {
 } from "../setup/rate-limit.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { ReconcileService } from "../../src/auth/reconcile.service.js";
+import { UserMirrorService } from "../../src/auth/user-mirror.service.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 
 /**
@@ -58,6 +67,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Reconcile depth (e2e)", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     for (const sub of subs.splice(0)) {
       fake.removeUser(sub); // reset fake state so later sweeps ignore it
       await deleteUserFixture(pool, "zitadel_sub", sub);
@@ -151,6 +161,91 @@ describe.skipIf(!process.env.DATABASE_URL)("Reconcile depth (e2e)", () => {
     // An unchanged re-sweep emits no further divergence row.
     await reconcile.sweep();
     expect(await divergenceCount(sub)).toBe(1);
+  });
+
+  async function row(sub: string) {
+    const { rows } = await pool.query(
+      "SELECT email, phone, phone_verified, deactivated_at, updated_at FROM users WHERE zitadel_sub = $1",
+      [sub],
+    );
+    return rows[0] as Record<string, unknown>;
+  }
+
+  it("EARS-19 (#3330): a user already in step is not written — updated_at stays, the IdP is not asked again", async () => {
+    const sub = `depth-same-${runId}`;
+    subs.push(sub);
+    fake.seedUser({ sub, email: `${sub}@ds.test` });
+    await reconcile.sweep();
+    const before = await row(sub);
+
+    const read = vi.spyOn(fake, "getUserOrThrow");
+    await reconcile.sweep();
+    await app
+      .get(UserMirrorService)
+      .upsert({ zitadelSub: sub, email: `${sub.toUpperCase()}@ds.test` });
+
+    expect(await row(sub)).toEqual(before);
+    expect(read.mock.calls.flat()).not.toContain(sub);
+  });
+
+  it("EARS-19 (#4757): a phone confirmed between the re-read and the write stays; the next pass takes the rest", async () => {
+    const sub = `depth-confirm-${runId}`;
+    const phone = `+999${String(runId).slice(-8)}`;
+    subs.push(sub);
+    fake.seedUser({ sub, email: `old-${sub}@ds.test` });
+    await reconcile.sweep();
+
+    fake.setIdentity(sub, { email: `new-${sub}@ds.test` });
+    const read = fake.getUserOrThrow.bind(fake);
+    vi.spyOn(fake, "getUserOrThrow").mockImplementation(async (s) => {
+      const answer = await read(s);
+      if (s === sub && !answer?.phoneVerified) {
+        fake.setIdentity(sub, { phone, phoneVerified: true });
+        await pool.query(
+          "UPDATE users SET phone = $2, phone_verified = true WHERE zitadel_sub = $1",
+          [sub, phone],
+        );
+      }
+      return answer;
+    });
+    await reconcile.sweep();
+    expect(await row(sub)).toMatchObject({
+      email: `old-${sub}@ds.test`,
+      phone,
+      phone_verified: true,
+    });
+    expect(await divergenceCount(sub)).toBe(0);
+
+    await reconcile.sweep();
+    expect(await row(sub)).toMatchObject({
+      email: `new-${sub}@ds.test`,
+      phone,
+      phone_verified: true,
+    });
+    expect(await divergenceCount(sub)).toBe(1);
+  });
+
+  it("EARS-19 (#4757): a row created between the re-read and the write is not overwritten", async () => {
+    const sub = `depth-created-${runId}`;
+    subs.push(sub);
+    fake.seedUser({ sub, email: `${sub}@ds.test` });
+    const read = fake.getUserOrThrow.bind(fake);
+    vi.spyOn(fake, "getUserOrThrow").mockImplementation(async (s) => {
+      const answer = await read(s);
+      if (s === sub) {
+        await pool.query(
+          "INSERT INTO users (zitadel_sub, email, email_verified) VALUES ($1, $2, true)",
+          [sub, `${sub}@ds.test`],
+        );
+      }
+      return answer;
+    });
+    await reconcile.sweep();
+    const { rows } = await pool.query(
+      "SELECT email_verified FROM users WHERE zitadel_sub = $1",
+      [sub],
+    );
+    expect(rows).toEqual([{ email_verified: true }]);
   });
 
   async function divergenceCount(sub: string): Promise<number> {

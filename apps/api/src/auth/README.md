@@ -619,8 +619,23 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
   shared stage IdP (74k users, one sweep per slot api) that kept Zitadel
   saturated, and the sweeps never finished inside the interval.
 
+- **The list names candidates, a fresh read decides (#4757)** — reading a large
+  directory takes minutes, and people confirm, register and leave meanwhile. The
+  pass reads the mirror rows (`listIdentities()`) after the list and re-reads at
+  the IdP only the users on whom the two disagree, through
+  `IdpClient.getUserOrThrow(sub)` (`GET /v2/users/{id}`): `null` means Zitadel's
+  own "not found" (`404` with gRPC code 5), every other failure throws. A user
+  whose re-read fails is left as is; the pass goes on and then rejects with the
+  count of users left, and five failures in a row stop it at once. The write goes
+  through `UserMirrorService.upsertIfUnchanged`, which applies only while the
+  row's identity columns still hold the values the pass read; a row written
+  meanwhile is left to the next pass, without a divergence event. `updated_at`
+  is not the token: confirming a phone does not move it. A user already in step
+  gets no write and no IdP call, and the plain `upsert` of the webhook and the
+  self-heal does not write such a row either (#3330).
+
 - **Conflict-resolution policy (#753, design §11)** — Zitadel is the identity SoT
-  (ADR-0001), so `UserMirrorService.upsert` resolves a mirror-vs-Zitadel
+  (ADR-0001), so the mirror upsert resolves a mirror-vs-Zitadel
   divergence **Zitadel-wins** on the identity fields and **mirror-owns** the
   local projection:
 
@@ -638,8 +653,8 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
 
 - **Soft-delete / deactivation (#753)** — a user Zitadel reports **inactive**
   (`state != USER_STATE_ACTIVE`), or one **absent** from the fully-paginated
-  `listUsers()` enumeration (hard-deleted at the IdP), has its still-active mirror
-  row soft-deleted (`users.deactivated_at = now()`, `UserMirrorService.softDelete`)
+  `listUsers()` enumeration (hard-deleted at the IdP, confirmed by the re-read), has its still-active mirror row soft-deleted
+  (`users.deactivated_at = now()`, `UserMirrorService.softDelete`)
   and is **not** re-granted `doctor_guest`. A user that reappears active is
   **reactivated** (its `deactivated_at` cleared) on the next upsert. Rows are
   **never hard-deleted** — the `audit_ledger` / `consent_records` / `registrations`

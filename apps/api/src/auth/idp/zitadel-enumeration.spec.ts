@@ -102,6 +102,13 @@ function directory(opts: {
       opts.afterGrantPage?.(grantRequests, grants);
       return answer(json);
     }
+    if (init.method === "GET") {
+      return Promise.resolve({
+        ok: false,
+        status: 404,
+        json: () => Promise.resolve({ code: 5 }),
+      });
+    }
     writes.push(url);
     return answer({});
   };
@@ -116,7 +123,7 @@ function mirrorOf(active: string[]) {
   const softDeleted: string[] = [];
   let upserts = 0;
   const mirror = {
-    upsert: () => {
+    upsertIfUnchanged: () => {
       upserts += 1;
       return Promise.resolve({ changedIdentityFields: [] });
     },
@@ -125,6 +132,21 @@ function mirrorOf(active: string[]) {
       return Promise.resolve(true);
     },
     listActiveSubs: () => Promise.resolve(active),
+    listIdentities: () =>
+      Promise.resolve(
+        new Map(
+          active.map((sub) => [
+            sub,
+            {
+              email: `${sub}@ds.test`,
+              phone: null,
+              emailVerified: true,
+              phoneVerified: false,
+              deactivatedAt: null,
+            },
+          ]),
+        ),
+      ),
   } as unknown as UserMirrorService;
   return { mirror, softDeleted, upserts: () => upserts };
 }
@@ -212,6 +234,76 @@ describe("ZitadelIdpClient.listUsers returns the whole directory or throws (003 
     const listed = (await idp.listUsers()).map((u) => u.sub);
     expect(listed).toEqual(all);
   });
+});
+
+describe("ZitadelIdpClient.getUserOrThrow reads one user or says why not (003 EARS-19, #4757)", () => {
+  const reading = (status: number, json: () => Promise<unknown>) => {
+    const calls: string[] = [];
+    const fetchImpl: FetchLike = (url, init) => {
+      calls.push(`${init.method} ${url}`);
+      return Promise.resolve({ ok: status < 300, status, json });
+    };
+    return { idp: new ZitadelIdpClient({ ...CONFIG, fetchImpl }), calls };
+  };
+  const body = (json: unknown) => () => Promise.resolve(json);
+
+  it("EARS-19: reads the user by id", async () => {
+    const { idp, calls } = reading(
+      200,
+      body({
+        user: {
+          userId: "u 1",
+          state: "USER_STATE_ACTIVE",
+          human: {
+            email: { email: "u1@ds.test", isVerified: true },
+            phone: { phone: "+79990000001" },
+          },
+        },
+      }),
+    );
+    await expect(idp.getUserOrThrow("u 1")).resolves.toEqual({
+      sub: "u 1",
+      email: "u1@ds.test",
+      phone: "+79990000001",
+      emailVerified: true,
+      phoneVerified: false,
+      active: true,
+    });
+    expect(calls).toEqual([`GET ${CONFIG.baseUrl}/v2/users/u%201`]);
+  });
+
+  it("EARS-19: any state but active is inactive", async () => {
+    const { idp } = reading(
+      200,
+      body({ user: { userId: "u1", state: "USER_STATE_LOCKED" } }),
+    );
+    await expect(idp.getUserOrThrow("u1")).resolves.toMatchObject({
+      active: false,
+    });
+  });
+
+  it("EARS-19: Zitadel's own 404 (code 5) is a user who does not exist", async () => {
+    const { idp } = reading(404, body({ code: 5 }));
+    await expect(idp.getUserOrThrow("u1")).resolves.toBeNull();
+  });
+
+  it.each([
+    ["a refused read", 403, body({})],
+    ["an outage", 503, body({})],
+    ["a 404 without Zitadel's code", 404, body({ message: "Not Found" })],
+    ["a 404 that is not JSON", 404, () => Promise.reject(new SyntaxError("<"))],
+    ["no user", 200, body({})],
+    ["another user", 200, body({ user: { userId: "u2", state: "x" } })],
+    ["no state", 200, body({ user: { userId: "u1" } })],
+    ["no JSON", 200, () => Promise.reject(new SyntaxError("not JSON"))],
+  ])(
+    "EARS-19: %s throws, never reads as deleted",
+    async (_case, status, json) => {
+      await expect(
+        reading(status, json).idp.getUserOrThrow("u1"),
+      ).rejects.toThrow();
+    },
+  );
 });
 
 describe("ZitadelIdpClient.listProjectGrantsWithRoles throws on a list short of its total (#4447)", () => {

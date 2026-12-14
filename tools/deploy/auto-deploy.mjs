@@ -88,6 +88,14 @@ export function parseDeployRunTitle(title) {
 
 const SETTLED = new Set(["success", "skipped"]);
 
+const attemptOf = (job) => job.run_attempt ?? 1;
+
+/** The jobs of a run's last attempt: GitHub lists every job anew in each attempt. */
+function lastAttempt(jobs) {
+  const last = Math.max(...jobs.map(attemptOf));
+  return jobs.filter((j) => attemptOf(j) === last);
+}
+
 /**
  * What woke the trigger, from the event payload. `sha` is the commit a CI or stage run
  * tested — a `Stage main` run's own head_sha is the default branch head, so the tested
@@ -118,11 +126,12 @@ export function wakeOf(payload) {
  * it is over, and blocks no dispatch. Any other shape stays as GitHub lists it.
  */
 export function settleWakingRun(run, jobs) {
-  const others = jobs.filter((j) => j.name !== WAKE_JOB);
+  const current = lastAttempt(jobs);
+  const others = current.filter((j) => j.name !== WAKE_JOB);
   if (
     run.status === "completed" ||
     others.length === 0 ||
-    others.length === jobs.length ||
+    others.length === current.length ||
     others.some((j) => j.status !== "completed")
   )
     return run;
@@ -136,15 +145,13 @@ export function settleWakingRun(run, jobs) {
 }
 
 /**
- * Whether a release run's `deploy` job proves that the driver never started, so
- * production is untouched: the job was skipped, its driver step was skipped, or it ended
+ * Whether an attempt's `deploy` job proves that it never started the driver, so it left
+ * production untouched: the job was skipped, its driver step was skipped, or it ended
  * before it got a runner (a run cancelled in the queue or in the pre-flight, as skill
- * run-prod-deploy §4a orders on «стоп релизы»). Anything unread is no proof; neither is a
- * re-run, because GitHub lists the jobs of the last attempt only.
+ * run-prod-deploy §4a orders on «стоп релизы»). Anything unread is no proof.
  */
 function driverNeverStarted(deploy) {
   if (deploy.conclusion === "skipped") return true;
-  if (deploy.run_attempt > 1) return false;
   const steps = deploy.steps ?? [];
   return steps.length === 0
     ? deploy.runner_id === null || deploy.runner_id === 0
@@ -152,7 +159,7 @@ function driverNeverStarted(deploy) {
 }
 
 /**
- * Why a completed release run holds the trigger, from its jobs; null when it left
+ * Why one attempt of a release run holds the trigger, from its jobs; null when it left
  * production either on its release or untouched. A driver that never started
  * (`driverNeverStarted`) = untouched, whatever the later jobs say: a run cancelled that
  * early lists `auto-rollback` as cancelled. Otherwise: the `auto-rollback` job ran = the
@@ -163,12 +170,9 @@ function driverNeverStarted(deploy) {
  * cancelled or a step broke before its terminal verdict) holds too: nothing proves
  * production untouched.
  *
- * @param {Array<{name: string, conclusion: string|null, runner_id?: number|null,
- *   run_attempt?: number,
- *   steps?: Array<{name: string, conclusion: string|null}>}>} jobs
  * @returns {string|null}
  */
-export function releaseRunEvent(jobs) {
+function attemptEvent(jobs) {
   const job = (name) => jobs.find((j) => j.name === name);
   const step = (j, name) =>
     j?.steps?.find((s) => s.name === name)?.conclusion ?? null;
@@ -192,6 +196,31 @@ export function releaseRunEvent(jobs) {
   const bake = job("bake");
   if (deploy && bake && !SETTLED.has(bake.conclusion))
     return `проверка /v1/health не завершена (bake: ${bake.conclusion ?? "нет"})`;
+  return null;
+}
+
+/**
+ * Why a completed release run holds the trigger, from the jobs of ALL its attempts; null
+ * when it left production either on its release or untouched. Newest attempt first: one
+ * that left production untouched proves nothing about the attempts before it, so the walk
+ * ends only at an event (`attemptEvent`) or at an attempt that deployed and baked green.
+ *
+ * @param {Array<{name: string, conclusion: string|null, runner_id?: number|null,
+ *   run_attempt?: number,
+ *   steps?: Array<{name: string, conclusion: string|null}>}>} jobs
+ * @returns {string|null}
+ */
+export function releaseRunEvent(jobs) {
+  let rest = jobs;
+  while (rest.length > 0) {
+    const attempt = lastAttempt(rest);
+    const why = attemptEvent(attempt);
+    if (why) return why;
+    const passed = (name) =>
+      attempt.some((j) => j.name === name && j.conclusion === "success");
+    if (passed("deploy") && passed("bake")) return null;
+    rest = rest.filter((j) => !attempt.includes(j));
+  }
   return null;
 }
 
@@ -347,7 +376,9 @@ export async function decideAutoDeploy({
   // untouched; a refusal has its own notice (`refusal-notice`).
   const ended = ownReleases.find((r) => r.id === wake.deployRunId);
   if (ended && parseDeployRunTitle(ended.display_title).auto) {
-    const deploy = (await readJobs(ended.id)).find((j) => j.name === "deploy");
+    const deploy = lastAttempt(await readJobs(ended.id)).find(
+      (j) => j.name === "deploy",
+    );
     if (deploy && !SETTLED.has(deploy.conclusion))
       return hold(
         `релиз ${short} не дошёл до замены контейнеров, прод не тронут: ${ended.html_url ?? ""} — сам он не повторится: выпустите вручную, иначе уйдёт со следующим зелёным main`,
@@ -433,7 +464,8 @@ export async function readAutoDeployFacts(
     (
       await gh([
         "api",
-        `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
+        "--paginate",
+        `repos/${repo}/actions/runs/${id}/jobs?filter=all&per_page=100`,
         "--jq",
         ".jobs[] | {name, status, conclusion, runner_id, run_attempt, steps: [(.steps // [])[] | {name, conclusion}]}",
       ])

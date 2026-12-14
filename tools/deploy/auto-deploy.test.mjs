@@ -1001,10 +1001,6 @@ describe("releaseRunEvent and parseDeployRunTitle", () => {
         "its steps do not name the driver",
         job("deploy", "cancelled", [["Set up job", "success"]]),
       ],
-      [
-        "a re-run: the first attempt is unread",
-        { ...bare, runner_id: null, run_attempt: 2 },
-      ],
     ])
       for (const ar of [job("auto-rollback", "cancelled"), SKIPPED_ROLLBACK])
         assert.ok(
@@ -1030,6 +1026,62 @@ describe("releaseRunEvent and parseDeployRunTitle", () => {
       assert.ok(releaseRunEvent(JOBS[kind]), kind);
   });
 
+  it("a re-run is judged by every attempt: one that never reached the driver proves nothing about an earlier one", () => {
+    const attempts = (...kinds) =>
+      kinds.flatMap((kind, i) =>
+        JOBS[kind].map((j) => ({ ...j, run_attempt: i + 1 })),
+      );
+    const untouched = [
+      "preflightFailed",
+      "driverNeverStarted",
+      "cancelledBeforeStart",
+      "cancelledBeforeDriver",
+      "preSwap",
+    ];
+    for (const last of untouched) {
+      for (const first of ["unobserved", "notify", "rolledBack"]) {
+        const jobs = attempts(first, last);
+        assert.ok(releaseRunEvent(jobs), `${first}, then ${last}`);
+        assert.ok(releaseRunEvent(jobs.reverse()), "in any order");
+        assert.ok(releaseRunEvent(attempts(first, last, last)));
+      }
+      for (const first of [...untouched, "green"])
+        assert.equal(releaseRunEvent(attempts(first, last)), null);
+      // A re-run that released the SHA answers for what went wrong before it.
+      assert.equal(releaseRunEvent(attempts("notify", "green")), null);
+    }
+    assert.ok(releaseRunEvent(attempts("green", "notify")));
+    // `already-succeeded`: the SHA was not baked again, the red bake stands.
+    const unbaked = [deployJob("success"), job("bake", "skipped")].map((j) => ({
+      ...j,
+      run_attempt: 2,
+    }));
+    assert.ok(releaseRunEvent([...attempts("bakeRedNotify"), ...unbaked]));
+    assert.equal(releaseRunEvent([...attempts("green"), ...unbaked]), null);
+  });
+
+  it("the waking run and its notice are read from the last attempt", async () => {
+    const jobs = [
+      { ...job("deploy", "failure"), status: "completed", run_attempt: 1 },
+      { ...job("deploy", "success"), status: "completed", run_attempt: 2 },
+      { ...job(WAKE_JOB, null), status: "in_progress", run_attempt: 2 },
+    ];
+    const r = settleWakingRun(open(run(2, "release")), jobs);
+    assert.deepEqual([r.status, r.conclusion], ["completed", "success"]);
+    const refused = [
+      ...JOBS.preSwap.map((j) => ({ ...j, run_attempt: 1 })),
+      ...JOBS.preflightFailed.map((j) => ({ ...j, run_attempt: 2 })),
+    ];
+    const d = await decide({
+      ...history([
+        run(2, "release", { auto: true, conclusion: "failure" }),
+        refused,
+      ]),
+      wake: released(2),
+    });
+    assert.deepEqual([d.action, d.notify], ["none", false]);
+  });
+
   it("reads the mode, the trigger's mark and the target SHA from the run title", () => {
     assert.deepEqual(parseDeployRunTitle(`Deploy prod release auto ${SHA}`), {
       mode: "release",
@@ -1050,7 +1102,7 @@ describe("readAutoDeployFacts", () => {
   it("reads the lane candidate, the deploy-prod runs and a run's jobs through gh", async () => {
     const spawn = async (cmd, args) => {
       assert.equal(cmd, "gh");
-      const pathArg = args[1];
+      const pathArg = args.find((a) => a.startsWith("repos/"));
       if (pathArg.startsWith("repos/o/r/deployments?"))
         return JSON.stringify({ id: 9, sha: LIVE });
       if (pathArg.startsWith("repos/o/r/deployments/9/statuses"))
@@ -1070,6 +1122,9 @@ describe("readAutoDeployFacts", () => {
       if (pathArg.startsWith("repos/o/r/actions/runs/7/jobs")) {
         // What tells a job that never started from one whose steps are unread.
         assert.match(args.at(-1), /\brunner_id, run_attempt\b/);
+        // A re-run: the earlier attempts too, however many pages.
+        assert.ok(args.includes("--paginate"));
+        assert.match(args.join(" "), /[?&]filter=all\b/);
         return JOBS.green.map((j) => JSON.stringify(j)).join("\n");
       }
       throw new Error(`unexpected gh ${pathArg}`);

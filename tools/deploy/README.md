@@ -650,8 +650,10 @@ pre-flight) and then, once CI has settled, the `deploy-prod.yml` runs, with the 
   `auto-rollback` of its own — the lead merges the fix or revert and releases it by
   hand, naming the fix PR. Pre-swap failures, pre-flight refusals and redeploys pass, and
   so does a release cancelled before its driver started, when its `deploy` job proves it:
-  skipped, never given a runner, or its driver step skipped. Unread steps, or a re-run
-  (only the last attempt's jobs are read), prove nothing and hold;
+  skipped, never given a runner, or its driver step skipped. Unread steps prove
+  nothing and hold. A re-run is judged by all its attempts, newest first: one that left
+  production untouched says nothing about those before it, and only an attempt that
+  deployed and baked green ends the walk;
 - the trigger's own release of the candidate has just failed, or was cancelled, after its
   pre-flight and before its swap → hold, announced once: nothing else reports it;
 - a release run of the candidate already exists → nothing, unless a CI or stage run of

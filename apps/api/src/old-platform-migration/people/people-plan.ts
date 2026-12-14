@@ -50,6 +50,13 @@ export interface AccountRow {
   readonly birthDate: string | null;
   /** `record_status = 'active'` and not deactivated at the IdP. */
   readonly active: boolean;
+  /**
+   * The mirror of an IdP user nobody registered or signed in to (the
+   * `unclaimed` condition of `./people-state.ts`): what is left when a run
+   * stopped between the IdP create and its own transaction and the IdP
+   * webhook or the reconcile sweep wrote the `users` row.
+   */
+  readonly unclaimed?: boolean;
 }
 
 export interface PlanInput {
@@ -210,12 +217,18 @@ export function liveAccounts(
  * The winning name with its empty parts filled from the other names of the
  * person, in rank order. Only a name that agrees gives a part: for a
  * patronymic the same surname and given name, for a surname or a given name
- * the same other one, and no filled part that differs. Parts of disagreeing
- * names are never combined.
+ * the same other one, and no filled part that differs. A name that differs
+ * only by the order of surname and given name agrees too, and gives its
+ * patronymic only. Parts of disagreeing names are never combined.
  */
 function fillName(winner: FullName, others: readonly FullName[]) {
   const key = (v: string) => comparisonKey(v).value;
   const name = { ...winner };
+  const swapped = (o: FullName) =>
+    name.surname !== "" &&
+    name.given !== "" &&
+    key(o.surname) === key(name.given) &&
+    key(o.given) === key(name.surname);
   const filled: NamePart[] = [];
   const leftEmpty: NamePart[] = [];
   for (const part of NAME_PARTS) {
@@ -224,10 +237,11 @@ function fillName(winner: FullName, others: readonly FullName[]) {
     const holders = others.filter((o) => o[part] !== "");
     const giver = holders.find(
       (o) =>
-        needed.every((p) => name[p] !== "" && o[p] !== "") &&
-        NAME_PARTS.every(
-          (p) => name[p] === "" || o[p] === "" || key(name[p]) === key(o[p]),
-        ),
+        (part === "patronymic" && swapped(o)) ||
+        (needed.every((p) => name[p] !== "" && o[p] !== "") &&
+          NAME_PARTS.every(
+            (p) => name[p] === "" || o[p] === "" || key(name[p]) === key(o[p]),
+          )),
     );
     if (giver !== undefined) {
       name[part] = giver[part];
@@ -355,9 +369,21 @@ interface Group {
 
 export function planPeople(input: PlanInput): PeoplePlan {
   const { crosswalk } = input;
-  const live = liveAccounts(input.accounts, crosswalk);
   // A row the source marks deleted takes part in nothing.
   const taking = input.records.filter((r) => !r.deleted);
+  // An unclaimed account that holds a person's main address is that person's
+  // unfinished account, not a live one: the person resolves to it.
+  const mainEmails = new Set(taking.map((r) => r.email));
+  const migrated = new Set(crosswalk.values());
+  const unclaimed = new Map<string, string>();
+  for (const a of input.accounts)
+    if (a.unclaimed === true && a.active && !migrated.has(a.id))
+      for (const e of present(a.email))
+        if (mainEmails.has(emailKey(e))) unclaimed.set(emailKey(e), a.id);
+  const unfinished = new Set(unclaimed.values());
+  const live = liveAccounts(input.accounts, crosswalk).filter(
+    (a) => !unfinished.has(a.id),
+  );
   const byId = new Map(taking.map((r) => [r.id, r]));
 
   // The register and the merge log speak of `users` rows: a row's pair holds
@@ -479,6 +505,12 @@ export function planPeople(input: PlanInput): PeoplePlan {
       )
         return skip("test-record");
       if (email === null) return skip(reasonWithoutEmail(g.records));
+      const own = unclaimed.get(email);
+      if (own !== undefined) {
+        unclaimed.delete(email);
+        resolvedTo.set(own, 1);
+        return { kind: "existing", userId: own };
+      }
       if (owned.has(email)) {
         heldGroups.push(g);
         return skip("email-held");

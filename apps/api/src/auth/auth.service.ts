@@ -1059,10 +1059,27 @@ export class AuthService {
       throw err;
     }
 
+    await this.completePasswordlessAccount(created.sub, input.consent);
+
+    return { sub: created.sub, userId, alreadyExisted: false };
+  }
+
+  /**
+   * The last two steps of a passwordless create, after the mirror transaction:
+   * the project-role grant and the one `Registered` ledger row. Separate
+   * because a process killed between the two commits leaves an account without
+   * them, and the old-platform import (#4490) completes such an account on its
+   * next run. The grant is idempotent; the ledger row is not, so the caller
+   * completes only an account that has no `auth.register` row.
+   */
+  async completePasswordlessAccount(
+    sub: string,
+    consent: PasswordlessAccountInput["consent"],
+  ): Promise<void> {
     // #157, as `register`: the OIDC project-roles claim is the authz authority,
-    // and the `users.role` mirror above is only its projection. Awaited and not
+    // and the `users.role` mirror is only its projection. Awaited and not
     // swallowed — without the grant the account is 403 on every protected route.
-    await this.idp.grantProjectRole(created.sub, DOCTOR_GUEST_ROLE);
+    await this.idp.grantProjectRole(sub, DOCTOR_GUEST_ROLE);
 
     // One terminal ledger row for the created account, reusing 003's `Registered`
     // event rather than minting a 044-specific type: what happened IS a
@@ -1071,15 +1088,13 @@ export class AuthService {
     // captured ride in the metadata, the same way `register` carries its own.
     await this.audit.record({
       type: "Registered",
-      sub: created.sub,
+      sub,
       channel: "email",
-      consent: input.consent.map((c) => ({
+      consent: consent.map((c) => ({
         purpose: c.purpose,
         version: c.version,
       })),
     });
-
-    return { sub: created.sub, userId, alreadyExisted: false };
   }
 
   /**

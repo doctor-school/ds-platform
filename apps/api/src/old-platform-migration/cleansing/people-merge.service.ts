@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type pg from "pg";
 
 import { DRIZZLE_POOL } from "../../database/database.tokens.js";
+import { queuePersonPairs } from "./merge-candidates.js";
 import {
   matchCounts,
   matchPeople,
@@ -381,21 +382,10 @@ export class PeopleMerge {
         }
       }
     const queued = match.pairs.filter((p) => p.decision === "queued");
-    const registered = await this.pool.query(
-      `INSERT INTO merge_candidates
-         (entity, left_id, right_id, rule, confidence, hold_reason, first_seen_run)
-       SELECT 'person', q.a, q.b, q.rule, q.confidence, q.held, $6
-         FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::numeric[], $5::text[])
-           AS q(a, b, rule, confidence, held)
-       ON CONFLICT (entity, left_id, right_id) DO NOTHING`,
-      [
-        queued.map((p) => p.a),
-        queued.map((p) => p.b),
-        queued.map((p) => p.rule),
-        queued.map((p) => p.confidence.toFixed(3)),
-        queued.map((p) => p.held!),
-        options.run,
-      ],
+    const registered = await queuePersonPairs(
+      this.pool,
+      queued.map((p) => ({ ...p, held: p.held! })),
+      options.run,
     );
     const { rows } = await this.pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM merge_log
@@ -406,7 +396,7 @@ export class PeopleMerge {
         ...matchCounts(candidates.length, match),
         merges: { written, unchanged, refused, undone: rows[0]!.n },
         register: {
-          written: registered.rowCount ?? 0,
+          written: registered,
           rejected: rejectedPairs.length,
         },
       },

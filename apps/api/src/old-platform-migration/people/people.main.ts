@@ -11,13 +11,16 @@ import { OldPlatformPeople } from "./people.service.js";
  *
  *   # on a box, a one-off api container against its database:
  *   sudo docker compose run --rm --no-deps api \
- *     node dist/old-platform-migration/people/people.main.js --dry-run
+ *     node dist/old-platform-migration/people/people.main.js [--dry-run]
  *   # on a workstation, against the dev stand (synthetic raw only):
- *   pnpm --filter @ds/api old-platform:people -- [--raw-prefix <p>] --dry-run
+ *   pnpm --filter @ds/api old-platform:people -- [--raw-prefix <p>] [--dry-run]
  *
  * Stdout is one JSON line, `PeopleReport` — counts and rule ids only.
  */
 async function open() {
+  // The periodic reconcile sweep belongs to the API process. Here it would
+  // enumerate the IdP beside the import, and its error line can echo a value.
+  process.env["RECONCILE_SWEEP_INTERVAL_MS"] = "0";
   const { NestFactory } = await import("@nestjs/core");
   const { AppModule } = await import("../../app.module.js");
   const app = await NestFactory.createApplicationContext(AppModule, {
@@ -43,7 +46,7 @@ void runPeopleCli(process.argv.slice(2), {
     process.exitCode = code;
   },
   () => {
-    process.stderr.write("[old-platform:people] FAILED; nothing written\n");
+    process.stderr.write("[old-platform:people] FAILED\n");
     process.exitCode = 1;
   },
 );

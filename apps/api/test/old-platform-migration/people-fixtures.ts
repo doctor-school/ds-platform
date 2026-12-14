@@ -1,5 +1,8 @@
+import type pg from "pg";
+
 import { listDictionary } from "../../src/old-platform-migration/cleansing/reference-level.js";
 import type { AccountRow } from "../../src/old-platform-migration/people/people-plan.js";
+import { RAW_PEOPLE_TABLES } from "../../src/old-platform-migration/people/raw-people.js";
 import type {
   RawPeople,
   ReferenceLinks,
@@ -83,3 +86,39 @@ export const account = (
   active: true,
   ...over,
 });
+
+/** Rows of the raw people tables; a table left out is empty, a cell left out is null. */
+export type RawLayer = Readonly<
+  Partial<
+    Record<keyof typeof RAW_PEOPLE_TABLES, readonly Record<string, string>[]>
+  >
+>;
+
+export async function dropRawLayer(pool: pg.Pool, prefix: string) {
+  for (const s of ["bubble", "directual"])
+    await pool.query(`DROP SCHEMA IF EXISTS "${prefix}${s}" CASCADE`);
+}
+
+/** The raw people tables under `<prefix>bubble` / `<prefix>directual`, made anew. */
+export async function loadRawLayer(
+  pool: pg.Pool,
+  prefix: string,
+  raw: RawLayer,
+  reverse = false,
+) {
+  await dropRawLayer(pool, prefix);
+  for (const s of ["bubble", "directual"])
+    await pool.query(`CREATE SCHEMA "${prefix}${s}"`);
+  for (const [key, t] of Object.entries(RAW_PEOPLE_TABLES)) {
+    const name = `"${prefix}${t.schema}"."${t.table}"`;
+    await pool.query(
+      `CREATE TABLE ${name} (${t.columns.map((c) => `"${c}" text`).join(", ")})`,
+    );
+    const rows = [...(raw[key as keyof RawLayer] ?? [])];
+    for (const row of reverse ? rows.reverse() : rows)
+      await pool.query(
+        `INSERT INTO ${name} VALUES (${t.columns.map((_, i) => `$${i + 1}`).join(", ")})`,
+        t.columns.map((c) => row[c] ?? null),
+      );
+  }
+}

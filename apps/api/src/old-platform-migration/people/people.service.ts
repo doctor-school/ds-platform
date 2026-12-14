@@ -1,52 +1,419 @@
 import { Inject, Injectable } from "@nestjs/common";
+import type { DrizzleHandle } from "@ds/db";
+import { sql } from "drizzle-orm";
 import type pg from "pg";
 
-import { DRIZZLE_POOL } from "../../database/database.tokens.js";
+import { AuthService } from "../../auth/auth.service.js";
+import { DRIZZLE_DB, DRIZZLE_POOL } from "../../database/database.tokens.js";
+import { queuePersonPairs } from "../cleansing/merge-candidates.js";
 import type { PeopleRule } from "../cleansing/people-level.js";
 import { listDictionary } from "../cleansing/reference-level.js";
+import {
+  addWrites,
+  applied,
+  changesOf,
+  isEmpty,
+  newAccount,
+  noWrites,
+  writesOf,
+  type ChangeSet,
+  type Trace,
+} from "./people-changes.js";
+import { accountPairs } from "./people-pairs.js";
 import {
   planPeople,
   type AccountRow,
   type PeoplePlan,
+  type PersonPlan,
   type PlanInput,
 } from "./people-plan.js";
-import { peopleReport, type PeopleReport } from "./people-report.js";
+import {
+  peopleReport,
+  sorted,
+  type PeopleReport,
+  type PeopleRunReport,
+} from "./people-report.js";
+import {
+  accountStates,
+  BULK_STATEMENT_TIMEOUT,
+  UNCLAIMED_SQL,
+  UNFINISHED_SQL,
+} from "./people-state.js";
+import {
+  failureClass,
+  isUnavailable,
+  PeopleWriter,
+  UNAVAILABLE_FAILURES_TO_STOP,
+  type PersonTask,
+} from "./people-writer.js";
 import { readRawPeople } from "./raw-people.js";
 import {
   buildSourceRecords,
   byCodeUnit,
+  PeopleRefusal,
   type RawPeople,
   type ReferenceLinks,
   type SourceRecords,
 } from "./source-records.js";
 
-export interface PeopleRunOptions {
+export interface PeoplePlanOptions {
   /** Raw schema prefix: `raw_` reads `raw_bubble` / `raw_directual`. */
   readonly rawPrefix: string;
 }
 
+export interface PeopleRunOptions extends PeoplePlanOptions {
+  /** Report the changes; write nothing. */
+  readonly dryRun: boolean;
+  /** Write only the first n persons that need a write. */
+  readonly limit?: number;
+  readonly concurrency?: number;
+  /** Counts only, every `PROGRESS_EVERY` persons. */
+  readonly progress?: (line: string) => void;
+}
+
+/** Persons written at once, so the IdP is never flooded. */
+export const DEFAULT_CONCURRENCY = 4;
+export const MAX_CONCURRENCY = 16;
+export const PROGRESS_EVERY = 500;
+/** One run at a time, whoever starts it: a session advisory lock on this name. */
+export const PEOPLE_LOCK = "old-platform:people";
+/** `merge_candidates.first_seen_run`. */
+const RUN = "old-platform:people";
+
+/** The accounts as the run finds them, beside what the planner reads. */
+interface DsState extends Omit<PlanInput, "records"> {
+  readonly traces: ReadonlyMap<string, Trace>;
+  readonly subs: ReadonlyMap<string, string>;
+}
+
+/** The persons with an account to make or fill, and what each one needs. */
+interface Work {
+  readonly items: readonly {
+    readonly task: PersonTask;
+    readonly changes: ChangeSet;
+  }[];
+  /** Persons whose account already holds everything. */
+  readonly unchanged: number;
+  readonly unchangedConflicts: number;
+  readonly unchangedElsewhere: readonly (readonly [string, string])[];
+}
+
 /**
- * #4490 — the people import's planning run: reads the raw people, the value
- * crosswalk and the accounts already in DS in one READ ONLY snapshot, groups
- * the source records into persons and reports the plan. It writes nothing;
- * the writes are PR B2 of the Issue.
+ * #4490 — the people import. It reads the raw people, the value crosswalk and
+ * the accounts already in DS in one READ ONLY snapshot, groups the source
+ * records into persons, computes what each account lacks and writes exactly
+ * that, one account per transaction. The same input a second time writes
+ * nothing; a run stopped at any point is finished by the next one.
  */
 @Injectable()
 export class OldPlatformPeople {
-  // Explicit @Inject token — the API boots under `tsx`, which emits no
+  // Explicit @Inject tokens — the API boots under `tsx`, which emits no
   // `design:paramtypes`.
-  constructor(@Inject(DRIZZLE_POOL) private readonly pool: pg.Pool) {}
+  constructor(
+    @Inject(DRIZZLE_POOL) private readonly pool: pg.Pool,
+    @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
+    @Inject(AuthService)
+    private readonly auth: Pick<
+      AuthService,
+      "createPasswordlessAccount" | "completePasswordlessAccount"
+    >,
+  ) {}
 
-  async dryRun(options: PeopleRunOptions): Promise<PeopleReport> {
-    const { source, plan } = await this.plan(options);
-    return peopleReport(source, plan, true);
+  /**
+   * A throw means nothing was written. Once writing starts every failure is
+   * counted in the report instead: `run.failures`, `run.stopped`.
+   */
+  async run(options: PeopleRunOptions): Promise<PeopleReport> {
+    if (options.dryRun) return this.execute(options, () => null);
+    const lock = await this.pool.connect();
+    let lost: string | null = null;
+    // Without a listener a dropped idle connection ends the process.
+    const onError = () => (lost = "lock-lost");
+    lock.on("error", onError);
+    try {
+      const { rows } = await lock.query<{ taken: boolean }>(
+        `SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS taken`,
+        [PEOPLE_LOCK],
+      );
+      if (!rows[0]!.taken)
+        throw new PeopleRefusal("another people import is running");
+      return await this.execute(options, () => lost);
+    } finally {
+      await lock
+        .query(`SELECT pg_advisory_unlock_all()`)
+        .catch(() => (lost = "lock-lost"));
+      lock.off("error", onError);
+      lock.release(lost !== null);
+    }
   }
 
   async plan(
-    options: PeopleRunOptions,
-  ): Promise<{ source: SourceRecords; plan: PeoplePlan }> {
+    options: PeoplePlanOptions,
+  ): Promise<{ source: SourceRecords; plan: PeoplePlan; ds: DsState }> {
     const { source, ds } = await this.read(options.rawPrefix);
-    return { source, plan: planPeople({ ...ds, records: source.records }) };
+    return { source, plan: planPeople({ ...ds, records: source.records }), ds };
+  }
+
+  private async execute(
+    options: PeopleRunOptions,
+    interrupted: () => string | null,
+  ): Promise<PeopleReport> {
+    const { source, plan, ds } = await this.plan(options);
+    const report = peopleReport(source, plan, options.dryRun);
+    if (!options.dryRun && report.persons.blocked > 0)
+      throw new PeopleRefusal(
+        `${report.persons.blocked} persons with a blocked record: the import has no rule for them`,
+      );
+    const work = await this.work(plan, ds);
+    const run = await this.write(options, plan, ds, work, interrupted);
+    const p = run.persons;
+    const placed = p.created + p.updated + p.unchanged + p.failed + p.remaining;
+    if (placed !== report.persons.create + report.persons.existing)
+      run.failures["report-mismatch"] = 1;
+    return { ...report, run };
+  }
+
+  /** The change set of every person with a target, over the accounts as they stand. */
+  private async work(plan: PeoplePlan, ds: DsState): Promise<Work> {
+    const ids = [
+      ...new Set(
+        plan.persons.flatMap((p) =>
+          p.target.kind === "existing" ? [p.target.userId] : [],
+        ),
+      ),
+    ];
+    const { states, made } = await this.db.transaction(
+      async (tx) => {
+        await tx.execute(
+          sql.raw(`SET LOCAL statement_timeout = '${BULK_STATEMENT_TIMEOUT}'`),
+        );
+        const { rows } = await tx.execute<{ id: string }>(
+          sql`SELECT u.id FROM users u
+               WHERE u.id = ANY(${sql.param(ids)}::uuid[])
+                 AND ${sql.raw(UNFINISHED_SQL)}`,
+        );
+        return {
+          states: await accountStates(tx, ids),
+          made: new Set(rows.map((r) => r.id)),
+        };
+      },
+      { accessMode: "read only", isolationLevel: "repeatable read" },
+    );
+    const unclaimed = new Set(
+      ds.accounts.filter((a) => a.unclaimed === true).map((a) => a.id),
+    );
+    const items: { task: PersonTask; changes: ChangeSet }[] = [];
+    const unchangedElsewhere: [string, string][] = [];
+    let unchanged = 0;
+    let unchangedConflicts = 0;
+    for (const person of plan.persons) {
+      if (person.target.kind === "skip") continue;
+      if (person.target.kind === "create") {
+        const changes = changesOf(
+          person,
+          newAccount("", person.email!),
+          ds.traces,
+        );
+        items.push({
+          task: { person, userId: null, unfinished: null },
+          changes,
+        });
+        continue;
+      }
+      const { userId } = person.target;
+      const state = states.get(userId)!;
+      const changes = changesOf(person, state, ds.traces);
+      states.set(userId, applied(state, person, changes));
+      // The first person of the account finishes it.
+      const unfinished = unclaimed.delete(userId)
+        ? "unclaimed"
+        : made.delete(userId)
+          ? "made"
+          : null;
+      if (unfinished !== null || !isEmpty(changes)) {
+        items.push({ task: { person, userId, unfinished }, changes });
+        continue;
+      }
+      unchanged++;
+      if (changes.nameConflict) unchangedConflicts++;
+      for (const other of changes.tracedElsewhere)
+        unchangedElsewhere.push([userId, other]);
+    }
+    return { items, unchanged, unchangedConflicts, unchangedElsewhere };
+  }
+
+  private async write(
+    options: PeopleRunOptions,
+    plan: PeoplePlan,
+    ds: DsState,
+    work: Work,
+    interrupted: () => string | null,
+  ) {
+    const items = work.items.slice(0, options.limit ?? work.items.length);
+    const persons = {
+      created: 0,
+      updated: 0,
+      unchanged: work.unchanged,
+      failed: 0,
+      remaining: work.items.length - items.length,
+    };
+    const writes = noWrites();
+    const failures = new Map<string, number>();
+    const accountOf = new Map<PersonPlan, string>();
+    const elsewhere: (readonly [string, string])[] = [
+      ...work.unchangedElsewhere,
+    ];
+    let nameConflicts = work.unchangedConflicts;
+    let foundAtIdp = 0;
+    let finished = 0;
+    let stopped: string | null = null;
+
+    const done = (person: PersonPlan, userId: string, changes: ChangeSet) => {
+      accountOf.set(person, userId);
+      addWrites(writes, writesOf(changes));
+      if (changes.nameConflict) nameConflicts++;
+      for (const other of changes.tracedElsewhere)
+        elsewhere.push([userId, other]);
+    };
+
+    if (options.dryRun)
+      for (const { task, changes } of items) {
+        persons[task.userId === null ? "created" : "updated"]++;
+        if (task.unfinished !== null) finished++;
+        // No id yet: the person's first record stands for the account.
+        done(
+          task.person,
+          task.userId ?? `new:${task.person.records[0]!.id}`,
+          changes,
+        );
+      }
+    else {
+      const writer = new PeopleWriter(this.db, this.auth, ds.traces, (id) =>
+        ds.subs.get(id)!,
+      );
+      let unavailable = 0;
+      let seen = 0;
+      const one = async (task: PersonTask) => {
+        try {
+          const r = await writer.write(task);
+          unavailable = 0;
+          persons[r.outcome]++;
+          if (r.foundAtIdp) foundAtIdp++;
+          if (r.finished) finished++;
+          done(task.person, r.userId, r.changes);
+        } catch (err) {
+          persons.failed++;
+          const name = failureClass(err);
+          failures.set(name, (failures.get(name) ?? 0) + 1);
+          unavailable = isUnavailable(err) ? unavailable + 1 : 0;
+          if (unavailable >= UNAVAILABLE_FAILURES_TO_STOP)
+            stopped ??= "unavailable";
+        }
+        seen++;
+        if (seen % PROGRESS_EVERY === 0 || seen === items.length)
+          options.progress?.(
+            `${seen}/${items.length} persons, ${persons.failed} failed`,
+          );
+      };
+      // Persons of one account go one after another, in plan order.
+      const units = new Map<string, PersonTask[]>();
+      for (const { task } of items) {
+        const key = task.userId ?? `new:${task.person.records[0]!.id}`;
+        units.set(key, [...(units.get(key) ?? []), task]);
+      }
+      const queue = [...units.values()];
+      let next = 0;
+      const worker = async () => {
+        while (next < queue.length)
+          for (const task of queue[next++]!) {
+            stopped ??= interrupted();
+            if (stopped === null) await one(task);
+            else persons.remaining++;
+          }
+      };
+      await Promise.all(
+        Array.from(
+          { length: options.concurrency ?? DEFAULT_CONCURRENCY },
+          worker,
+        ),
+      );
+    }
+
+    const postponed = persons.remaining > 0;
+    const retired = new Set(
+      ds.accounts.filter((a) => !a.active).map((a) => a.id),
+    );
+    const pairs = {
+      queued: 0,
+      registered: 0,
+      sameAccount: 0,
+      withoutAccount: 0,
+      repeated: 0,
+      postponed,
+    };
+    if (!postponed)
+      try {
+        const found = accountPairs(
+          plan.match.pairs.filter((p) => p.decision === "queued"),
+          elsewhere,
+          accountFinder(plan, accountOf),
+          (id) => retired.has(id),
+        );
+        pairs.sameAccount = found.sameAccount;
+        pairs.withoutAccount = found.withoutAccount;
+        pairs.repeated = found.repeated;
+        pairs.queued = options.dryRun
+          ? await this.notRegistered(found.pairs)
+          : await this.queue(found.pairs);
+        pairs.registered = found.pairs.length - pairs.queued;
+      } catch (err) {
+        if (options.dryRun) throw err;
+        const name = `pairs:${failureClass(err)}`;
+        failures.set(name, 1);
+        stopped ??= "pairs";
+      }
+    return {
+      persons,
+      foundAtIdp,
+      finished,
+      writes,
+      nameConflicts,
+      recordsTracedElsewhere: elsewhere.length,
+      pairs,
+      failures: sorted(failures),
+      stopped,
+    } satisfies PeopleRunReport;
+  }
+
+  private async queue(
+    pairs: Parameters<typeof queuePersonPairs>[1],
+  ): Promise<number> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `SET LOCAL statement_timeout = '${BULK_STATEMENT_TIMEOUT}'`,
+      );
+      const written = await queuePersonPairs(client, pairs, RUN);
+      await client.query("COMMIT");
+      return written;
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async notRegistered(
+    pairs: readonly { readonly a: string; readonly b: string }[],
+  ): Promise<number> {
+    const { rows } = await this.pool.query<{ pair: string }>(
+      `SELECT left_id || ' ' || right_id AS pair
+         FROM merge_candidates WHERE entity = 'person'`,
+    );
+    const held = new Set(rows.map((r) => r.pair));
+    return pairs.filter((p) => !held.has(`${p.a} ${p.b}`)).length;
   }
 
   /**
@@ -57,6 +424,9 @@ export class OldPlatformPeople {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      await client.query(
+        `SET LOCAL statement_timeout = '${BULK_STATEMENT_TIMEOUT}'`,
+      );
       const raw = await readRawPeople(client, prefix);
       const links = await this.links(client, raw);
       const ds = await this.dsState(client);
@@ -106,17 +476,16 @@ export class OldPlatformPeople {
     };
   }
 
-  private async dsState(
-    client: pg.ClientBase,
-  ): Promise<Omit<PlanInput, "records">> {
-    const accounts = await client.query<AccountRow>(
-      `SELECT id, email::text AS email, phone,
+  private async dsState(client: pg.ClientBase): Promise<DsState> {
+    const accounts = await client.query<AccountRow & { sub: string }>(
+      `SELECT id, zitadel_sub AS sub, email::text AS email, phone,
               email_verified AS "emailVerified",
               phone_verified AS "phoneVerified",
               display_name AS "displayName",
               birth_date::text AS "birthDate",
-              (record_status = 'active' AND deactivated_at IS NULL) AS active
-         FROM users
+              (record_status = 'active' AND deactivated_at IS NULL) AS active,
+              ${UNCLAIMED_SQL} AS unclaimed
+         FROM users u
         ORDER BY id`,
     );
     // The crosswalk keeps the row a record became; an active merge leads from
@@ -136,9 +505,13 @@ export class OldPlatformPeople {
       }
       return id;
     };
-    const crosswalk = await client.query<{ record: string; user: string }>(
+    const crosswalk = await client.query<{
+      record: string;
+      user: string;
+      modifiedAt: Date | null;
+    }>(
       `SELECT source_system::text || ':' || source_entity || ':' || source_id AS record,
-              target_id AS "user"
+              target_id AS "user", source_modified_at AS "modifiedAt"
          FROM migration_crosswalk
         WHERE target_table = 'users'`,
     );
@@ -160,13 +533,36 @@ export class OldPlatformPeople {
         WHERE entity = 'person' AND status = 'rejected'
         ORDER BY id`,
     );
+    const traces = new Map(
+      crosswalk.rows.map((r) => [
+        r.record,
+        { userId: standing(r.user), modifiedAt: r.modifiedAt },
+      ]),
+    );
     return {
       accounts: accounts.rows,
-      crosswalk: new Map(
-        crosswalk.rows.map((r) => [r.record, standing(r.user)]),
-      ),
+      subs: new Map(accounts.rows.map((a) => [a.id, a.sub])),
+      traces,
+      crosswalk: new Map([...traces].map(([id, t]) => [id, t.userId])),
       undoneMerges: undone.rows,
       rejectedPairs: rejected.rows,
     };
   }
+}
+
+const LIVE = "ds:users:";
+
+/** A candidate of the matcher → its account after the run; a skipped or failed person has none. */
+function accountFinder(
+  plan: PeoplePlan,
+  written: ReadonlyMap<PersonPlan, string>,
+): (id: string) => string | undefined {
+  const of = new Map<string, string>();
+  for (const p of plan.persons) {
+    const userId =
+      written.get(p) ??
+      (p.target.kind === "existing" ? p.target.userId : undefined);
+    if (userId !== undefined) for (const r of p.records) of.set(r.id, userId);
+  }
+  return (id) => (id.startsWith(LIVE) ? id.slice(LIVE.length) : of.get(id));
 }

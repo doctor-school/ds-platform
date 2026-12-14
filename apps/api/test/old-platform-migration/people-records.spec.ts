@@ -4,6 +4,7 @@ import {
   COMMON_GIVEN_MIN_PEOPLE,
   nameEvidence,
   nameOrder,
+  SURNAME_MIN_RATIO,
 } from "../../src/old-platform-migration/cleansing/name-order.js";
 import type { FullName } from "../../src/old-platform-migration/cleansing/value-rules.js";
 import { planPeople } from "../../src/old-platform-migration/people/people-plan.js";
@@ -70,6 +71,25 @@ describe("#4490 value rule name-order", () => {
       correct,
     ]);
     expect(nameOrder(correct, review).result).toBe(correct);
+  });
+
+  it("#4490: a given-name token that stands as a surname at least 5 times more often is a surname, however many people typed the same swapped pair", () => {
+    const swapped = name("Алёна", "Пробникова", "Тестовна");
+    const seen = (asSurname: number) =>
+      evidenceOf([
+        ...times(25, (i) => name(`Тестов${i}`, "Алёна")),
+        ...times(asSurname, (i) => name("Пробникова", `Имя${i}`)),
+        ...times(3, () => swapped),
+      ]);
+    expect(nameOrder(swapped, seen(SURNAME_MIN_RATIO * 3)).result).toEqual(
+      name("Пробникова", "Алёна", "Тестовна"),
+    );
+    expect(nameOrder(swapped, seen(SURNAME_MIN_RATIO * 3 - 1)).result).toBe(
+      swapped,
+    );
+    // The other token must still be a common given name.
+    const rare = name("Редкое", "Пробникова");
+    expect(nameOrder(rare, seen(40)).result).toBe(rare);
   });
 
   it("#4490: weak evidence leaves the name as written — too few people, a token as often a surname, two common given names, an empty part", () => {
@@ -623,6 +643,59 @@ describe("#4490 source records", () => {
       links(),
     );
     expect(three.tally.corrections.get("name-order")).toBeUndefined();
+  });
+
+  it("#4490: a payload whose main address is somebody's ADDITIONAL address is a person of its own; naming a primary address of another base it is none", () => {
+    const { records, payloadRows } = buildSourceRecords(
+      rawPeople({
+        allUsers: [
+          {
+            id: "a1",
+            email: "holder@x.example",
+            add_emails: "own@x.example",
+            name: "Анна",
+          },
+        ],
+        exchange: [
+          {
+            id: "x1",
+            ids: "1",
+            emails: '[{"value":"own@x.example","is_main":true}]',
+            first_name: "Анна",
+            family_name: "Пробникова",
+          },
+          { id: "x2", ids: "2", emails: '[{"value":"holder@x.example"}]' },
+        ],
+      }),
+      links(),
+    );
+    expect(payloadRows["known-email"]).toBe(1);
+    expect(
+      byId(records, "intake-2024:exchange_datawebhookdata:x1")?.email,
+    ).toBe("own@x.example");
+    const plan = planPeople({ records, accounts: [], crosswalk: new Map() });
+    expect(plan.persons.map((p) => p.target.kind)).toEqual([
+      "create",
+      "create",
+    ]);
+  });
+
+  it("#4490: a row the source marks deleted gives no name evidence and ties no records", () => {
+    const { tally } = buildSourceRecords(
+      rawPeople({
+        webUsers: times(COMMON_GIVEN_MIN_PEOPLE, (i) => ({
+          id: `w${i}`,
+          lastName: `Тестов${i}`,
+          firstName: "Анна",
+          delete: "true",
+        })),
+        bubbleUsers: [
+          { "unique id": "swapped", lastName: "Анна", firstName: "Пробникова" },
+        ],
+      }),
+      links(),
+    );
+    expect(tally.corrections.get("name-order")).toBeUndefined();
   });
 
   it("#4490: name-order runs over the whole input and is counted", () => {

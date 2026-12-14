@@ -156,6 +156,26 @@ describe("#4490 person plan — grouping and targets", () => {
     expect(signedIn.severalTargets).toBe(0);
   });
 
+  it("#4490: an unclaimed account that holds a person's main address is that person's unfinished account, once; one that holds nobody's stays live", () => {
+    const p = plan(
+      [
+        record(B, "b1", { email: "a@x.example", birthDate: "1970-01-05" }),
+        record(A, "a1", { email: "a@x.example", birthDate: "1980-01-05" }),
+      ],
+      {
+        accounts: [
+          account("u1", { email: "A@x.example", unclaimed: true }),
+          account("u2", { email: "other@x.example", unclaimed: true }),
+        ],
+      },
+    );
+    expect(p.liveAccounts).toBe(1);
+    expect(p.persons.map((x) => x.target)).toEqual([
+      { kind: "existing", userId: "u1" },
+      { kind: "skip", reason: "email-held" },
+    ]);
+  });
+
   it("#4490: a pair rejected in the register or undone in the merge log is not joined again by its source records", () => {
     const records = [
       record(B, "b1", { email: "a@x.example" }),
@@ -345,6 +365,25 @@ describe("#4490 person plan — the empty parts of the winning name", () => {
       nameLeftEmpty: [],
     });
   });
+
+  it("#4490 §2.20: a name that differs only by the order of surname and given name gives its patronymic and nothing else", () => {
+    expect(
+      named(
+        person("Пробова", "Алёна"),
+        person("АЛЕНА", "Пробова", "Ильинична"),
+      ),
+    ).toMatchObject({
+      name: person("Пробова", "Алёна", "Ильинична"),
+      nameFilled: ["patronymic"],
+    });
+    expect(
+      named(person("", "Алёна"), person("Алёна", "Пробова", "Ильинична")),
+    ).toMatchObject({
+      name: person("", "Алёна"),
+      nameFilled: [],
+      nameLeftEmpty: ["surname", "patronymic"],
+    });
+  });
 });
 
 describe("#4490 person plan — values", () => {
@@ -518,6 +557,17 @@ describe("#4490 people report", () => {
     expect(r.persons.skipped["phone-only"]).toBe(2);
     expect(r.persons.phoneOnlyWithExtraEmail).toBe(1);
     expect(r.persons.blocked).toBe(1);
+  });
+
+  it("#4490: the report counts the no-identifier persons that hold several addresses with none marked main", () => {
+    const rows = [
+      record(A, "a1", { extraEmails: ["a@x.example", "b@x.example"] }),
+      record(A, "a2", { extraEmails: ["c@x.example"] }),
+      record(A, "a3"),
+    ];
+    const r = peopleReport(source(rows), plan(rows), true);
+    expect(r.persons.skipped["no-identifier"]).toBe(3);
+    expect(r.persons.noIdentifierSeveralEmails).toBe(1);
   });
 
   it("#4490: every record id is placed exactly once — one lost and another placed twice keeps the totals and still fails the run", () => {

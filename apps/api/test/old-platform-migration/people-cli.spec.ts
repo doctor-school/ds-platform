@@ -4,15 +4,16 @@ import {
   parsePeopleArgs,
   runPeopleCli,
 } from "../../src/old-platform-migration/people/people.cli.js";
+import type { PeopleRunOptions } from "../../src/old-platform-migration/people/people.service.js";
 import type { PeopleReport } from "../../src/old-platform-migration/people/people-report.js";
 import { PeopleRefusal } from "../../src/old-platform-migration/people/source-records.js";
 
 /** #4490 — the `old-platform:people` operator entry. */
-function io(dryRun: () => Promise<PeopleReport>) {
+function io(run: (o: PeopleRunOptions) => Promise<PeopleReport>) {
   const out: string[] = [];
   const err: string[] = [];
   const close = vi.fn(async () => undefined);
-  const open = vi.fn(async () => ({ people: { dryRun }, close }));
+  const open = vi.fn(async () => ({ people: { run }, close }));
   return {
     out,
     err,
@@ -25,33 +26,72 @@ function io(dryRun: () => Promise<PeopleReport>) {
     },
   };
 }
-const report = { dryRun: true } as unknown as PeopleReport;
+const report = (run: Partial<PeopleReport["run"]> = {}) =>
+  ({
+    run: {
+      persons: { failed: 0, remaining: 0 },
+      failures: {},
+      stopped: null,
+      ...run,
+    },
+  }) as unknown as PeopleReport;
 
 describe("#4490 old-platform:people CLI", () => {
-  it("#4490: the raw prefix defaults to raw_, the pnpm `--` separator is ignored, a bad prefix or unknown flag is a usage error", () => {
+  it("#4490: the options and their defaults; the pnpm `--` separator is ignored; a bad value, a repeated or an unknown flag is a usage error", () => {
     expect(parsePeopleArgs([])).toEqual({ rawPrefix: "raw_", dryRun: false });
-    expect(parsePeopleArgs(["--", "--raw-prefix", "t_", "--dry-run"])).toEqual({
-      rawPrefix: "t_",
-      dryRun: true,
-    });
-    expect(() => parsePeopleArgs(["--raw-prefix", 'a"; drop'])).toThrow(
-      /usage/,
-    );
-    expect(() => parsePeopleArgs(["--apply"])).toThrow(/usage/);
+    expect(
+      parsePeopleArgs([
+        "--",
+        "--raw-prefix",
+        "t_",
+        "--limit=50",
+        "--concurrency",
+        "16",
+        "--dry-run",
+      ]),
+    ).toEqual({ rawPrefix: "t_", limit: 50, concurrency: 16, dryRun: true });
+    for (const bad of [
+      ["--raw-prefix", 'a"; drop'],
+      ["--apply"],
+      ["--limit"],
+      ["--limit", "0"],
+      ["--limit", "--dry-run"],
+      ["--limit=1", "--limit=2"],
+      ["--concurrency", "17"],
+      ["--concurrency", "1.5"],
+    ])
+      expect(() => parsePeopleArgs(bad)).toThrow(/usage/);
   });
 
-  it("#4490: without --dry-run the command refuses with the reason before anything is opened", async () => {
-    const t = io(async () => report);
-    expect(await runPeopleCli([], t.io)).toBe(1);
-    expect(t.err.join("")).toContain("writes land with #4490 PR B2");
+  it("#4490: a usage error opens nothing", async () => {
+    const t = io(async () => report());
+    expect(await runPeopleCli(["--apply"], t.io)).toBe(1);
     expect(t.open).not.toHaveBeenCalled();
   });
 
-  it("#4490: a dry run prints one JSON line, closes the context and exits 0", async () => {
-    const t = io(async () => report);
-    expect(await runPeopleCli(["--dry-run"], t.io)).toBe(0);
-    expect(t.out).toEqual([`${JSON.stringify(report)}\n`]);
+  it("#4490: a run prints one JSON line on stdout and its progress on stderr, closes the context and exits 0", async () => {
+    const t = io(async (o) => {
+      o.progress?.("500/900 persons, 0 failed");
+      return report();
+    });
+    expect(await runPeopleCli([], t.io)).toBe(0);
+    expect(t.out).toEqual([`${JSON.stringify(report())}\n`]);
+    expect(t.err).toEqual([
+      "[old-platform:people] 500/900 persons, 0 failed\n",
+    ]);
     expect(t.close).toHaveBeenCalledOnce();
+  });
+
+  it("#4490: a failed person or a stopped run still prints the report and exits 1", async () => {
+    for (const run of [
+      { failures: { BadRequestException: 1 } },
+      { stopped: "unavailable" },
+    ]) {
+      const t = io(async () => report(run));
+      expect(await runPeopleCli([], t.io)).toBe(1);
+      expect(t.out).toEqual([`${JSON.stringify(report(run))}\n`]);
+      expect(t.err.join("")).toContain("run it again");
+    }
   });
 
   it("#4490: a refusal prints its reason; any other failure prints the error class only", async () => {

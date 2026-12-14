@@ -16,6 +16,8 @@ export const COMMON_GIVEN_MIN_PEOPLE = 20;
 export const COMMON_GIVEN_MIN_RATIO = 5;
 /** The other token is no given name when at most this many people, this one included, carry it as one. */
 export const RARE_GIVEN_MAX_PEOPLE = 2;
+/** … or when it stands as a surname at least this many times more often than as a given name. */
+export const SURNAME_MIN_RATIO = 5;
 
 interface TokenCount {
   given: number;
@@ -62,7 +64,15 @@ function isCommonGiven(evidence: NameEvidence, token: string): boolean {
   );
 }
 
-/** Surname ↔ given name when the surname field holds a common given name and the given-name field a token hardly ever seen as one. */
+/** A token that is no given name: hardly anybody carries it as one, or it stands as a surname far more often. */
+function isNoGiven(evidence: NameEvidence, token: string): boolean {
+  const c = evidence.get(key(token)) ?? { given: 0, surname: 0 };
+  return (
+    c.given <= RARE_GIVEN_MAX_PEOPLE || c.surname >= SURNAME_MIN_RATIO * c.given
+  );
+}
+
+/** Surname ↔ given name when the surname field holds a common given name and the given-name field a token that is none. */
 export function nameOrder(
   name: FullName,
   evidence: NameEvidence,
@@ -72,7 +82,7 @@ export function nameOrder(
     name.surname !== "" &&
     name.given !== "" &&
     isCommonGiven(evidence, name.surname) &&
-    (evidence.get(key(name.given))?.given ?? 0) <= RARE_GIVEN_MAX_PEOPLE;
+    isNoGiven(evidence, name.given);
   return {
     rule: "name-order",
     source,

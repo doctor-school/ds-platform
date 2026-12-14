@@ -677,8 +677,16 @@ export class LearningAdminService {
     try {
       return await this.deps.transaction(async (tx) => {
         const issues = [];
-        // 012-design §3.1 — claimed, not read: a retire being confirmed at the
-        // same time either sees this school or is seen here.
+        // Lock order (012-design §3.1): the expert, then the direction. The
+        // insert locks the expert anyway, through its foreign key, but only once
+        // this transaction already holds the direction.
+        const [expert] = await tx
+          .select({ id: experts.id })
+          .from(experts)
+          .where(eq(experts.id, input.leadExpertId))
+          .for("key share");
+        // Claimed, not read: a retire being confirmed at the same time either
+        // sees this school or is seen here.
         const [direction] = await claimDirections(tx, [input.directionId]);
         if (!direction)
           issues.push({ path: "directionId", message: "unknown direction" });
@@ -687,10 +695,6 @@ export class LearningAdminService {
             path: "directionId",
             message: LEARNING_SCHOOL_DIRECTION_RETIRED,
           });
-        const [expert] = await tx
-          .select({ id: experts.id })
-          .from(experts)
-          .where(eq(experts.id, input.leadExpertId));
         if (!expert)
           issues.push({ path: "leadExpertId", message: "unknown expert" });
         await this.assertProject(tx, input.projectId, issues);

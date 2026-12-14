@@ -37,9 +37,8 @@ import {
 //   - retire first → the claim waits, returns the row as the retire left it,
 //     and the caller decides: the event, specialty and adjacency links, a
 //     write that gives an event the kind and a school create refuse a retired
-//     parent; the
-//     organisation and expert links and the links of an event copy are still
-//     written to it.
+//     parent; the organisation and expert links and the links of an event copy
+//     are still written to it.
 // `version` does not move, so no ETag goes stale, and the 010 capture trigger
 // records changes, not touches, so the audit trail stays silent.
 //

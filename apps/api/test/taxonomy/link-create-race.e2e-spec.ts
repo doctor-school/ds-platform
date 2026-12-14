@@ -313,6 +313,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "PATCH",
       );
 
+    const createSchool = (refs: {
+      directionId: string;
+      leadExpertId: string;
+      projectId: string;
+    }) =>
+      post("/v1/admin/learning/schools", {
+        ...refs,
+        slug: `s-4749-${randomUUID()}`,
+        title: "Школа 4749",
+      });
+
     // ── Lock-driven ordering ───────────────────────────────────────────────
 
     /** Wait until `n` commands are blocked on a lock, or `early` finished. */
@@ -546,13 +557,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           return {
             parent: { table: "directions", id: directionId },
             create: () =>
-              post("/v1/admin/learning/schools", {
-                directionId,
-                leadExpertId,
-                projectId,
-                slug: `s-4749-${randomUUID()}`,
-                title: "Школа 4749",
-              }),
+              createSchool({ directionId, leadExpertId, projectId }),
           };
         },
       },
@@ -1027,6 +1032,26 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         copyEvent(copied),
       );
       expect(responses.map((r) => r.statusCode)).toEqual([200, 200, 201]);
+    });
+
+    it("012 EARS-13: when a school create, an event↔expert write and an event↔direction create overlap, all three shall finish — the school takes its expert before its direction", async () => {
+      const [eventId, expertId, directionId, projectId] = [
+        await event(),
+        await expert(),
+        await direction(),
+        await project(),
+      ];
+      const linkId = await speaker(eventId, expertId);
+      // Both event writes queue on the event, the second one holding the expert,
+      // and the school create queues on that expert. Holding the direction there
+      // would close the circle: the first event write needs the direction next.
+      const responses = await ordered(
+        `SELECT 1 FROM events WHERE id = '${eventId}' FOR UPDATE`,
+        () => post("/v1/admin/event-directions", { eventId, directionId }),
+        () => patchSpeaker(linkId, { role: "Модератор" }),
+        () => createSchool({ directionId, leadExpertId: expertId, projectId }),
+      );
+      expect(responses.map((r) => r.statusCode)).toEqual([201, 200, 201]);
     });
 
     // ── #4737: expert publication and event↔expert writes ──────────────────

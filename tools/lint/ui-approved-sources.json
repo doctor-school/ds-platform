@@ -230,6 +230,7 @@
     "feature-012-lifecycle-impact-dialog-v1": {
       "evidenceProfiles": ["responsive-web"],
       "surfacePaths": [
+        "apps/admin/app/learning/schools/new/page.tsx",
         "apps/admin/app/projects/[id]/page.tsx",
         "apps/admin/components/lifecycle-impact-dialog.tsx",
         "apps/admin/components/direction-lifecycle-actions.tsx",
@@ -238,6 +239,7 @@
         "apps/admin/components/event-directions-panel.tsx",
         "apps/admin/components/event-projects-panel.tsx",
         "apps/admin/components/project-partners-panel.tsx",
+        "apps/admin/components/publish-action.tsx",
         "apps/admin/messages/ru.json"
       ],
       "states": [

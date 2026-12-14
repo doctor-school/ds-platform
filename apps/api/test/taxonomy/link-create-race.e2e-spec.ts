@@ -36,9 +36,12 @@ import { EventsRepository } from "../../src/events/events.repository.js";
 //     write at its INSERT/UPDATE, after everything it does to its parents; the
 //     confirmation is then started and has to wait for it. It took its snapshot
 //     before the link committed, so it must answer 412, not confirm a preview
-//     that no longer holds;
+//     that no longer holds (an event write is stopped the same way, at `events`);
 //   - «retire first»: a lock on the parent row queues the confirmation, then the
 //     link write behind it. The retire commits and the create is refused.
+//
+// The deadlock cases (#4734, #4737) queue their commands behind one lock in the
+// order that closes a circle when either side takes its rows out of order.
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
   "012 EARS-13 link writes racing a lifecycle-impact confirmation (e2e)",
   () => {

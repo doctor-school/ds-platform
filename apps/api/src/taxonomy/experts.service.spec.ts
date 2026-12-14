@@ -17,13 +17,13 @@ import { TaxonomyError } from "./taxonomy.errors.js";
 // 012 EARS-5 (#1287) — the unit half of the expert publish lock order.
 //
 // Same shape as the project one, over the expert's own affected set: the command
-// discovers the ACTIVE event slots optimistically, locks those events ascending,
-// locks the expert, and re-runs the discovery under the locks. The mismatch leg
-// is unreachable from e2e — both reads run inside one transaction already
-// holding the locks — so the seam under test is the service against a scripted
-// repository. A link added, retired or re-positioned since step 1 means the
-// publish was decided against a projection the operator never saw, and the
-// contract for that is a 412 with no domain write.
+// discovers the ACTIVE event slots optimistically, locks the expert, locks those
+// events ascending, and re-runs the discovery under the locks. The seam under
+// test is the service against a scripted repository; the same race over real
+// locks is in `test/taxonomy/link-create-race.e2e-spec.ts`. A link added, retired
+// or re-positioned since step 1 means the publish was decided against a
+// projection the operator never saw, and the contract for that is a 412 with no
+// domain write.
 
 const EXPERT_ID = "30000000-0000-4000-8000-000000000001";
 const EVENT_ID = "40000000-0000-4000-8000-000000000001";

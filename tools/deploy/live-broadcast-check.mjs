@@ -23,8 +23,7 @@
 // (tools/lint/guard-tests/live-broadcast-check.spec.ts); the fetch lives only
 // in the CLI entry, guarded by the same entry-point idiom as release-notes.mjs.
 
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { isMain } from "./lib/is-main.mjs";
 
 /** The prod public upcoming-broadcasts listing (same prod-URL precedent as
  *  tools/deploy/smoke-prod.mjs). Read-only, unauthenticated, cacheable. */
@@ -99,8 +98,7 @@ async function probeListing(url, timeoutMs = 10000) {
   }
 }
 
-const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const result = await probeListing(PUBLIC_EVENTS_URL);
   const { line, exitCode } = formatVerdict(evaluateBroadcastProbe(result));
   console.log(line);

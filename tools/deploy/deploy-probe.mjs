@@ -41,9 +41,8 @@
  * injectable seams so tests never touch the network.
  */
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { isMain } from "./lib/is-main.mjs";
 import { PROD_HEALTH_URL } from "./prod.mjs";
 
 const API_PROD = process.env.DS_API_PROD_SSH || "ds-api-prod";
@@ -175,15 +174,8 @@ async function main() {
   process.exit(0);
 }
 
-// Run main only when invoked directly, so the pure functions can be imported in
-// tests. `pathToFileURL` yields canonical `file:///C:/…` on Windows too.
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";
-const selfPath = resolve(fileURLToPath(import.meta.url));
-if (
-  invokedPath &&
-  invokedPath === selfPath &&
-  import.meta.url === pathToFileURL(invokedPath).href
-) {
+// Run main only when invoked directly, so the pure functions can be imported in tests.
+if (isMain(import.meta.url)) {
   main().catch((err) => {
     process.stderr.write(`[deploy:probe] ${err.stack || err.message}\n`);
     process.exit(1);

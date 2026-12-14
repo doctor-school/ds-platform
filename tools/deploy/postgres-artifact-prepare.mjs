@@ -2,8 +2,7 @@
 // Build and exercise isolated immutable PostgreSQL artifacts, never start a cluster.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, writeFileSync, openSync, closeSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { isMain } from "./lib/is-main.mjs";
 import {
   DATA_PATH,
   SOURCE_LABEL,
@@ -240,10 +239,7 @@ async function main() {
   );
 }
 
-if (
-  process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-)
+if (isMain(import.meta.url))
   main().catch((error) => {
     console.error(error.message);
     process.exitCode = 1;

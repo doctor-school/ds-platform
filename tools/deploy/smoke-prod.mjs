@@ -65,9 +65,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import https from "node:https";
-import { resolve as resolvePath } from "node:path";
 import tls from "node:tls";
-import { fileURLToPath } from "node:url";
+
+import { isMain } from "./lib/is-main.mjs";
 
 const PROBE_TIMEOUT_MS = 15000;
 // Minimum cert lifetime we tolerate. Caddy auto-renews ~30d out, so anything
@@ -743,10 +743,8 @@ async function main() {
 }
 
 // Import-safe (the cold-page checkers above are unit-tested): only run the
-// probes when executed directly, mirroring tools/dev/port-pair.mjs.
-const INVOKED = process.argv[1] ? resolvePath(process.argv[1]) : "";
-const SELF = resolvePath(fileURLToPath(import.meta.url));
-if (INVOKED === SELF) {
+// probes when executed directly.
+if (isMain(import.meta.url)) {
   main().catch((err) => {
     console.error(`smoke-prod: unexpected error — ${err.stack || err.message}`);
     process.exit(3);

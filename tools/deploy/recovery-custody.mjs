@@ -8,8 +8,9 @@
 //       → the status lines only; exit 1 unless every box answered its success word
 
 import { appendFileSync, readFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
+import { isMain } from "./lib/is-main.mjs";
 import {
   custodianGate,
   MIN_RECIPIENTS,
@@ -94,9 +95,6 @@ export function main(
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (isMain(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }

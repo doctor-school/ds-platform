@@ -10,16 +10,10 @@
 // guard. The guard alone decides what is accepted: this module only finds the evidence.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  appendFileSync,
-  closeSync,
-  openSync,
-  readSync,
-  realpathSync,
-} from "node:fs";
+import { appendFileSync, closeSync, openSync, readSync } from "node:fs";
 import { posix } from "node:path";
-import { fileURLToPath } from "node:url";
 
+import { isMain } from "./lib/is-main.mjs";
 import { readPostgresTarget } from "./postgres-guard.mjs";
 
 export const POSTGRES_ARTIFACT_WORKFLOW =
@@ -436,8 +430,7 @@ async function main() {
   );
 }
 
-const invoked = process.argv[1] ? realpathSync(process.argv[1]) : "";
-if (invoked && invoked === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(`::error::postgres-artifact: ${error.message}`);
     process.exit(1);

@@ -33,8 +33,8 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
+import { isMain } from "./lib/is-main.mjs";
 import {
   answerOf,
   caseLines,
@@ -277,10 +277,7 @@ function main(argv) {
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (isMain(import.meta.url)) {
   const failed = (e) => {
     const usage = e instanceof ReadError && /^usage:/.test(e.message);
     console.error(`prod-read: ${e.message}`);

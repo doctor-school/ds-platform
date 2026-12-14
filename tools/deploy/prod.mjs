@@ -82,13 +82,12 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { cutDeployRelease } from "../release/cut-release.mjs";
 import {
@@ -98,6 +97,7 @@ import {
   fetchDeployCiBoard,
 } from "./ci-gate.mjs";
 import { recordDeployment as recordDeploymentRecord } from "./deployment-record.mjs";
+import { isMain } from "./lib/is-main.mjs";
 import * as runtimeConfig from "./lib/runtime-config.mjs";
 import {
   REF_FLAG,
@@ -3216,27 +3216,9 @@ async function main() {
   }
 }
 
-// Run main only when invoked directly (same guard as tools/gh/dispatch-probe.mjs),
-// so the pure watchdog/ssh-args helpers can be imported in unit tests without
-// firing the deploy pipeline. `pathToFileURL` yields canonical `file:///C:/…` on
-// Windows too. #4721: node resolves the main module's import.meta.url through
-// symlinks but leaves argv[1] as given, and the box-side rollback runs this file
-// through the INSTALLED_TREE_DIR symlink — so argv[1] is compared by its real path,
-// or main() is skipped and the run exits 0 having done nothing.
-const invokedPath = process.argv[1] ? realPathOrSelf(resolve(process.argv[1])) : "";
-const selfPath = resolve(fileURLToPath(import.meta.url));
-function realPathOrSelf(path) {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-}
-if (
-  invokedPath &&
-  invokedPath === selfPath &&
-  import.meta.url === pathToFileURL(invokedPath).href
-) {
+// Run main only when invoked directly, so the pure watchdog/ssh-args helpers can be
+// imported in unit tests without firing the deploy pipeline.
+if (isMain(import.meta.url)) {
   main().catch((err) => {
     const { message, authored } = uncaughtFailure(err);
     die(message, { authored });

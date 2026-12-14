@@ -4,7 +4,9 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+
+import { isMain } from "./lib/is-main.mjs";
 
 export function namespace(run) {
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(run ?? ""))
@@ -762,10 +764,7 @@ exec psql -X -v ON_ERROR_STOP=1 -h "$1" -U source_admin -d postgres -f /scratch/
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error.message);
     process.exitCode = 1;

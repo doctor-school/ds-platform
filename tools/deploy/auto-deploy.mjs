@@ -18,8 +18,7 @@
  * pre-flight hold; a hold here does not retry — the next `stage-suite` success
  * decides again.
  */
-import { appendFileSync, realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { appendFileSync } from "node:fs";
 
 import { oneLine } from "./auto-rollback.mjs";
 import {
@@ -29,6 +28,7 @@ import {
   mainHistoryFromApi,
   stageSuiteState,
 } from "./lib/github-release-facts.mjs";
+import { isMain } from "./lib/is-main.mjs";
 import { STAGE_SUITE_WALK_DEPTH } from "./lib/registry-retention.mjs";
 import { laneCandidate, openRuns } from "./lib/release-lane.mjs";
 import { postToMattermost } from "./release-notes.mjs";
@@ -334,17 +334,7 @@ async function main() {
   });
 }
 
-const invoked = (() => {
-  try {
-    return (
-      realpathSync(process.argv[1] ?? "") ===
-      realpathSync(fileURLToPath(import.meta.url))
-    );
-  } catch {
-    return false;
-  }
-})();
-if (invoked) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(`::error::auto-deploy: ${e?.message ?? e}`);
     process.exit(1);

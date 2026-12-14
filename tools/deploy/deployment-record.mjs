@@ -25,10 +25,9 @@
 //     of release-notes.mjs — a record hiccup must never turn a good deploy red.
 
 import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import { envFooter } from "../ci/post-product-note.mjs";
+import { isMain } from "./lib/is-main.mjs";
 import { composeDigest } from "./release-notes.mjs";
 
 const SHORT = 12;
@@ -491,8 +490,7 @@ export async function recordDeployment({
 // Run only as the entry point — keep the pure seam importable without any gh I/O,
 // the same guard release-notes.mjs uses. Invoked directly (no args wired yet), it
 // is a no-op that documents the seam; `prod.mjs` imports and calls the seams.
-const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   process.stdout.write(
     "[deployment-record] this module exposes buildDeploymentPayload / " +
       "createDeploymentRecord / recordDeployment as importable seams; it is " +

@@ -43,14 +43,13 @@
 //   - otherwise                                    → post the aggregated digest.
 
 import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import {
   envFooter,
   extractNote,
   noteIsReal,
 } from "../ci/post-product-note.mjs";
+import { isMain } from "./lib/is-main.mjs";
 
 const SHORT = 12;
 
@@ -364,8 +363,7 @@ export async function postToMattermost({ webhook, text, fetchImpl = fetch }) {
 }
 
 // Run only as the entry point — keep the pure seams importable without POSTing.
-const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     process.stderr.write(`[release-notes] ${e.stack ?? String(e)}\n`);
     process.exit(1);

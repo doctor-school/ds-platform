@@ -10,7 +10,6 @@
 // Environment: GITHUB_REPOSITORY (owner/name) optional — defaults to `gh repo view`.
 
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 
 import {
   execSpawn,
@@ -19,6 +18,7 @@ import {
   mainHistoryFromApi,
   stageSuiteState,
 } from "./lib/github-release-facts.mjs";
+import { isMain } from "./lib/is-main.mjs";
 import { STAGE_SUITE_WALK_DEPTH } from "./lib/registry-retention.mjs";
 import { laneCandidate, openRuns, renderLane } from "./lib/release-lane.mjs";
 
@@ -78,7 +78,7 @@ export async function readLane(repo, { spawn = execSpawn } = {}) {
   });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMain(import.meta.url)) {
   readLane(repository())
     .then((text) => console.log(text))
     .catch((error) => {

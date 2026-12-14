@@ -74,7 +74,7 @@
 // hatch: the break-glass flags stay on `pnpm deploy:prod`.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, realpathSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { cutDeployRelease } from "../release/cut-release.mjs";
@@ -89,6 +89,7 @@ import {
   deploymentEverSucceeded,
   recordDeployment,
 } from "./deployment-record.mjs";
+import { isMain } from "./lib/is-main.mjs";
 import { registryClient, unservedImages } from "./lib/registry-client.mjs";
 import {
   PROD_MANIFEST_POLICY,
@@ -1209,8 +1210,7 @@ async function main() {
   if (verdict.exitCode !== 0) process.exit(verdict.exitCode);
 }
 
-const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(
       `::error::release-runner: ${e instanceof Error ? e.message : e}`,

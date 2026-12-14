@@ -27,10 +27,10 @@
  * notifies (no loop).
  */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, realpathSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 
+import { isMain } from "./lib/is-main.mjs";
 import { PROD_HEALTH_URL } from "./lib/remote.mjs";
 import {
   classifyMigration,
@@ -499,17 +499,7 @@ async function main() {
   });
 }
 
-const invoked = (() => {
-  try {
-    return (
-      realpathSync(process.argv[1] ?? "") ===
-      realpathSync(fileURLToPath(import.meta.url))
-    );
-  } catch {
-    return false;
-  }
-})();
-if (invoked) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(`::error::auto-rollback: ${e?.message ?? e}`);
     process.exit(1);

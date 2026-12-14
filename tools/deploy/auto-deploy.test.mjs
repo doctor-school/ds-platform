@@ -576,6 +576,53 @@ describe("decideAutoDeploy — no loop, one notice (#4761)", () => {
     assert.equal((await decide({ ...h, wake: closed() })).action, "dispatch");
   });
 
+  it("a red gating workflow re-run to green after the refused release wakes the trigger and releases again (2026-12-14, 9395b4aa0)", async () => {
+    // GitHub's own facts: the re-run keeps the created_at of its first attempt, which
+    // is older than the refused release.
+    const wake = wakeOf({
+      workflow: { path: ".github/workflows/public-feed-entry.yml" },
+      workflow_run: {
+        head_sha: SHA,
+        event: "push",
+        conclusion: "success",
+        run_attempt: 2,
+        created_at: "2026-12-14T11:34:25Z",
+        run_started_at: "2026-12-14T12:46:27Z",
+        updated_at: "2026-12-14T12:49:04Z",
+      },
+    });
+    const refused = {
+      ...run(2, "release", { auto: true, conclusion: "failure" }),
+      created_at: "2026-12-14T12:44:00Z",
+      run_started_at: "2026-12-14T12:44:00Z",
+    };
+    const d = await decide({
+      ...history(
+        [refused, JOBS.preflightFailed],
+        [run(1, "release", { sha: LIVE }), JOBS.green],
+      ),
+      wake,
+    });
+    assert.equal(d.action, "dispatch");
+  });
+
+  it("a re-run of the release itself counts from its last attempt, not from its creation", async () => {
+    const rerun = {
+      ...run(2, "release", { auto: true, conclusion: "failure" }),
+      created_at: "2026-12-14T11:00:00Z",
+      run_started_at: "2026-12-14T12:00:00Z",
+    };
+    const h = history([rerun, JOBS.preflightFailed]);
+    for (const [at, action] of [
+      ["2026-12-14T11:30:00Z", "none"],
+      ["2026-12-14T12:30:00Z", "dispatch"],
+    ])
+      assert.equal(
+        (await decide({ ...h, wake: closed(SHA, at) })).action,
+        action,
+      );
+  });
+
   it("a release that succeeded but is not yet read as live is never dispatched again by its own end", async () => {
     const d = await decide({
       ...history([run(2, "release", { auto: true }), JOBS.green]),

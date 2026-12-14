@@ -323,8 +323,10 @@ export async function decideAutoDeploy({
   }
   // A SHA with a release run behind it is released again only on new evidence about
   // that SHA: without this every later wake-up would re-dispatch a refused release.
+  // A re-run keeps its created_at, so the end of the waking run (its updated_at) is
+  // compared with the start of the release's last attempt.
   const tried = ownReleases
-    .map((r) => String(r.created_at))
+    .map((r) => String(r.run_started_at ?? r.created_at))
     .sort()
     .at(-1);
   if (tried !== undefined && !(concerns && wake.at > tried)) {
@@ -350,7 +352,7 @@ async function readDeployRuns(repo, gh) {
       "api",
       `repos/${repo}/actions/workflows/deploy-prod.yml/runs?per_page=100`,
       "--jq",
-      ".workflow_runs[] | {id, status, conclusion, display_title, html_url, created_at}",
+      ".workflow_runs[] | {id, status, conclusion, display_title, html_url, created_at, run_started_at}",
     ])
   ).map((l) => JSON.parse(l));
 }

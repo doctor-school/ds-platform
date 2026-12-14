@@ -112,6 +112,11 @@ identities mirrored.
 > and is skipped — it is not counted in `reconciled` (#119, surfaced live the
 > first time the sweep ran against real Zitadel).
 
+The enumeration is whole or the sweep fails before any write: it reads as many
+pages as Zitadel's reported total needs, with no population ceiling, and throws
+when it ends short of that total (#4447). A partial list would soft-delete every
+mirror row outside it.
+
 ### Schedule
 
 The periodic sweep runs on a timer registered by `ReconcileScheduler` via
@@ -217,6 +222,7 @@ then, do not assume a ledger row exists for a sweep.
 | New Zitadel users not appearing in mirror | Webhook delivery failing — run a [manual sweep](#manual-trigger) to recover, then fix the Action/secret.                                                                                                     |
 | Manual sweep fails on a DB CHECK error    | A user with neither email nor phone reached the upsert. Expected machine accounts are skipped (#119); if a _human_ row fails, inspect the `users_email_or_phone` constraint and the offending `zitadel_sub`. |
 | Sweep "skipped this tick" warnings        | A sweep is outlasting the interval — raise `RECONCILE_SWEEP_INTERVAL_MS` or investigate `listUsers()` latency.                                                                                               |
+| Sweep fails with `… incomplete`           | Zitadel answered fewer users or grants than its own total; nothing was written. The next tick retries — if it repeats, compare the counts in the message with Zitadel.                                       |
 | Periodic sweep not running                | Confirm `RECONCILE_SWEEP_INTERVAL_MS` is not `0`; check the BFF boot logs for "reconcile sweep scheduled".                                                                                                   |
 | Admin cannot get into the admin panel     | See [Admin locked out](#admin-locked-out-of-the-admin-panel) below — a refused TOTP code and a soft-lock look identical to the operator by design.                                                           |
 

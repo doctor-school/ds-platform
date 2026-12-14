@@ -2224,10 +2224,12 @@ export class ZitadelIdpClient implements IdpClient {
    * (`POST /management/v1/users/grants/_search`, org-scoped by
    * `x-zitadel-orgid`), filtered to this deployment's project. Wire shape and
    * the reasons for the org header and for staying on management-v1:
-   * {@link getProjectRoles}. With a `limit` it reads page after page (`offset`)
-   * until a page comes back short, so a role held by more people than one page
-   * is read whole (047 EARS-2 lists every holder). Every fault throws
-   * {@link IdpUnavailableError}.
+   * {@link getProjectRoles}. With a `limit` it reads page after page (`offset`),
+   * so a role held by more people than one page is read whole (047 EARS-2 lists
+   * every holder). This search accepts no sort order, so a pass over the pages
+   * may repeat some grants and skip others: passes are merged by grant id until
+   * the reported total is reached, and a list still short of it throws (#4447).
+   * Every fault throws {@link IdpUnavailableError}.
    */
   private async searchProjectGrants(
     queries: Record<string, unknown>[],
@@ -2243,19 +2245,47 @@ export class ZitadelIdpClient implements IdpClient {
     const orgId = await this.resolveOrgId();
     if (limit === undefined) {
       return this.ownProjectGrants(
-        await this.searchUserGrantsPage(orgId, { queries }),
+        (await this.searchUserGrantsPage(orgId, { queries })).grants,
       );
     }
-    const grants: ZitadelUserGrant[] = [];
-    for (let offset = 0; ; offset += limit) {
-      const page = await this.searchUserGrantsPage(orgId, {
-        query: { offset, limit },
-        queries,
-      });
-      grants.push(...page);
-      if (page.length < limit) break;
+    const byId = new Map<string, ZitadelUserGrant>();
+    let total: number | undefined;
+    for (let pass = 1; pass <= USER_GRANT_SEARCH_PASSES; pass += 1) {
+      let offset = 0;
+      for (let request = 1; ; request += 1) {
+        if (request > pageBudget(total, limit)) {
+          throw new IdpUnavailableError(
+            `zitadel user-grant search incomplete: stopped after ${request - 1} pages (#4447)`,
+          );
+        }
+        const page = await this.searchUserGrantsPage(orgId, {
+          query: { offset, limit },
+          queries,
+        });
+        total = page.total ?? total;
+        for (const grant of page.grants) {
+          if (!grant.id) {
+            throw new IdpUnavailableError(
+              "zitadel user-grant search returned a grant without an id",
+            );
+          }
+          byId.set(grant.id, grant);
+        }
+        offset += page.grants.length;
+        if (
+          page.grants.length === 0 ||
+          (total === undefined ? page.grants.length < limit : offset >= total)
+        ) {
+          break;
+        }
+      }
+      if (total === undefined || byId.size >= total) {
+        return this.ownProjectGrants([...byId.values()]);
+      }
     }
-    return this.ownProjectGrants(grants);
+    throw new IdpUnavailableError(
+      `zitadel user-grant search incomplete: ${byId.size} of ${total} grants (#4447)`,
+    );
   }
 
   private ownProjectGrants(grants: ZitadelUserGrant[]): ZitadelUserGrant[] {
@@ -2266,7 +2296,7 @@ export class ZitadelIdpClient implements IdpClient {
   private async searchUserGrantsPage(
     orgId: string,
     body: Record<string, unknown>,
-  ): Promise<ZitadelUserGrant[]> {
+  ): Promise<{ grants: ZitadelUserGrant[]; total: number | undefined }> {
     let res: Awaited<ReturnType<FetchLike>>;
     try {
       res = await this.fetchImpl(
@@ -2287,8 +2317,11 @@ export class ZitadelIdpClient implements IdpClient {
         `zitadel user-grant read failed: HTTP ${res.status}`,
       );
     }
-    const data = (await res.json()) as { result?: ZitadelUserGrant[] };
-    return data.result ?? [];
+    const data = (await res.json()) as {
+      details?: SearchDetails;
+      result?: ZitadelUserGrant[];
+    };
+    return { grants: data.result ?? [], total: reportedTotal(data.details) };
   }
 
   /**
@@ -2921,11 +2954,15 @@ export class ZitadelIdpClient implements IdpClient {
    * the sweep soft-deletes a mirror row whose sub is **absent** from this set, so
    * completeness and trustworthiness are load-bearing:
    *
-   * - **Paginated in full.** The User v2 search is capped at 100 rows/page, so a
-   *   single unpaged call would silently truncate a >100-user directory and the
-   *   absent-detection pass would soft-delete every mirror row past page 1. This
-   *   loops `offset`/`limit` until the whole `totalResult` set is collected (a
-   *   hard page cap guards against a runaway loop).
+   * - **Whole or an error (#4447).** It pages until the reported `totalResult`
+   *   is covered, and throws when the page budget ({@link pageBudget}) runs out
+   *   first or when fewer distinct users than that total were seen. A partial
+   *   list is never returned: the sweep would soft-delete everyone outside it.
+   * - **Stable under change.** Ascending by user id, the unique order Zitadel
+   *   applies when no `sortingColumn` is named (its creation-date column has
+   *   ties), so a user created meanwhile lands at the end. Each page starts on
+   *   the last row of the previous one; a page holding nobody already seen means
+   *   deletions moved the rows, and the reader steps back rather than skip.
    * - **Throws on failure.** A non-2xx (an outage, an auth blip) THROWS rather
    *   than returning `[]` — an enumeration failure must never read as "Zitadel
    *   has zero users", which would otherwise wipe the whole mirror. The sweep is
@@ -2934,15 +2971,21 @@ export class ZitadelIdpClient implements IdpClient {
    */
   async listUsers(): Promise<IdpUser[]> {
     const PAGE_LIMIT = 100;
-    const MAX_PAGES = 1000; // hard stop: 100k users — a runaway-loop guard
-    const out: IdpUser[] = [];
+    const bySub = new Map<string, IdpUser>();
+    let total: number | undefined;
+    let offset = 0;
 
-    for (let page = 0; page < MAX_PAGES; page += 1) {
+    for (let request = 1; ; request += 1) {
+      if (request > pageBudget(total, PAGE_LIMIT - 1)) {
+        throw new Error(
+          `zitadel listUsers incomplete: stopped after ${request - 1} pages with ${bySub.size} of ${total ?? "an unreported number of"} users (#4447)`,
+        );
+      }
       const res = await this.fetchImpl(this.url("/v2/users"), {
         method: "POST",
         headers: this.headers(),
         body: JSON.stringify({
-          query: { offset: String(page * PAGE_LIMIT), limit: PAGE_LIMIT },
+          query: { offset: String(offset), limit: PAGE_LIMIT, asc: true },
         }),
       });
       if (!res.ok) {
@@ -2951,7 +2994,7 @@ export class ZitadelIdpClient implements IdpClient {
         );
       }
       const data = (await res.json()) as {
-        details?: { totalResult?: string | number };
+        details?: SearchDetails;
         result?: Array<{
           userId?: string;
           state?: string;
@@ -2962,9 +3005,17 @@ export class ZitadelIdpClient implements IdpClient {
         }>;
       };
       const rows = data.result ?? [];
+      total = reportedTotal(data.details) ?? total;
+      if (offset > 0 && !rows.some((u) => bySub.has(u.userId ?? ""))) {
+        offset = Math.max(0, offset - PAGE_LIMIT);
+        continue;
+      }
       for (const u of rows) {
-        out.push({
-          sub: u.userId ?? "",
+        if (!u.userId) {
+          throw new Error("zitadel listUsers returned a user without an id");
+        }
+        bySub.set(u.userId, {
+          sub: u.userId,
           email: u.human?.email?.email,
           phone: u.human?.phone?.phone,
           emailVerified: u.human?.email?.isVerified ?? false,
@@ -2974,13 +3025,17 @@ export class ZitadelIdpClient implements IdpClient {
           active: u.state == null ? true : u.state === "USER_STATE_ACTIVE",
         });
       }
-      // Stop when this page is short (last page) or the running total covers the
-      // reported `totalResult`. An empty page also terminates.
-      const total = Number(data.details?.totalResult ?? 0);
-      if (rows.length < PAGE_LIMIT || (total > 0 && out.length >= total)) break;
+      const end = offset + rows.length;
+      if (total === undefined ? rows.length < PAGE_LIMIT : end >= total) break;
+      offset = Math.max(0, end - 1);
     }
 
-    return out;
+    if (total !== undefined && bySub.size < total) {
+      throw new Error(
+        `zitadel listUsers incomplete: ${bySub.size} of ${total} users (#4447)`,
+      );
+    }
+    return [...bySub.values()];
   }
 
   async getUser(sub: string, signal?: AbortSignal): Promise<IdpUser | null> {
@@ -3038,6 +3093,37 @@ export class ZitadelIdpClient implements IdpClient {
 
 /** The page size of a paged user-grant search ({@link ZitadelIdpClient.searchProjectGrants} reads every page). */
 const USER_GRANT_SEARCH_LIMIT = 1000;
+
+/** How many passes a paged user-grant search takes to reach its total. */
+const USER_GRANT_SEARCH_PASSES = 3;
+
+/** The page budget of an enumeration whose response reports no total. */
+const PAGES_WITHOUT_TOTAL = 1000;
+
+/** The `details` block of a Zitadel search response (an uint64 arrives as a string). */
+interface SearchDetails {
+  totalResult?: string | number;
+}
+
+/**
+ * The population a search reports, or `undefined` when it reports none: Zitadel
+ * counts per returned row, so a page past the end carries no count.
+ */
+function reportedTotal(details: SearchDetails | undefined): number | undefined {
+  const total = Number(details?.totalResult);
+  return Number.isSafeInteger(total) && total > 0 ? total : undefined;
+}
+
+/**
+ * #4447: how many pages an enumeration may read before it counts as a runaway.
+ * It follows the population (twice the pages the latest reported total needs,
+ * for rows that move while it is read), so no directory size is out of reach.
+ */
+function pageBudget(total: number | undefined, rowsPerPage: number): number {
+  return total === undefined
+    ? PAGES_WITHOUT_TOTAL
+    : 2 * Math.ceil(total / rowsPerPage) + 10;
+}
 
 /** One management-v1 user grant as the grant search returns it (#1194, 047). */
 interface ZitadelUserGrant {

@@ -13,12 +13,13 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { readBrowserSession, type LearningCompanionRead, type LearningStepRead } from "@ds/schemas";
+import type { LearningCompanionRead, LearningStepRead } from "@ds/schemas";
 import { Alert, Button, cn, interactiveBase } from "@ds/design-system";
 import { PAUSE_SETTLE_MS, type RecordingPlayerControl } from "@ds/event-page/recording-player";
 
 import { VIDEO_END_WINDOW_SEC } from "../catalog/video-end-window";
 import { createLearningClient } from "../client/index";
+import { onReaderGone, readerGone, type ReaderGone } from "./fact-report";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C, clockText } from "./learning-ui-copy";
 import { usePositionReporter } from "./position-reporter";
@@ -30,7 +31,11 @@ import { FactTrouble, type FactTroubleKind } from "./step-facts";
 // on it (`show`), and the companion bar and the podcast's own step are two
 // views of the one playback.
 
-type Track = LearningCompanionRead;
+/** A podcast with the `reader` of the step read that named it (EARS-10). */
+type Track = LearningCompanionRead & { reader: string };
+
+/** One person's podcast: its sound, its view and its kept progress are nobody else's. */
+const keyOf = (t: Track) => `${t.reader}:${t.stepId}`;
 
 interface View {
   playing: boolean;
@@ -49,11 +54,16 @@ interface Player {
 }
 
 interface Controls {
-  /** The podcasts of the step on screen; one no longer named stops. */
-  show: (tracks: readonly Track[], onChanged: (changed: readonly unknown[]) => void) => void;
-  /** A step screen with a podcast opened: who listens is read again. `onSwitched` reads the screen for another person. */
-  opened: (onSwitched: () => Promise<void>) => void;
-  player: (stepId: string) => Player | undefined;
+  /**
+   * The podcasts of the step on screen; one no longer named, or read for
+   * another person, stops. `onSwitched` reads the screen for another person.
+   */
+  show: (
+    tracks: readonly Track[],
+    onChanged: (changed: readonly unknown[]) => void,
+    onSwitched: () => Promise<void>,
+  ) => void;
+  player: (key: string) => Player | undefined;
   pauseAll: () => void;
   /** A mounted video's pause, called when a podcast starts; returns its removal. */
   video: (pause: () => void) => () => void;
@@ -73,25 +83,11 @@ const ViewsContext = createContext<{ views: Readonly<Record<string, View>>; fore
 });
 
 /**
- * The last accepted progress per podcast of this page session: the browser's
- * «Назад» restores a cached read older than it. It is `keptFor`'s alone, the
- * person the browser's own session read named last, and is applied only after
- * such a read named them again. Both stay in this module's memory: never in
- * storage, a log, the markup or a request.
+ * The last accepted progress of this page session by {@link keyOf}: the
+ * browser's «Назад» restores a cached read older than it. A step read for
+ * another person has another key, so it never finds it.
  */
 const kept = new Map<string, { positionSec: number; percent: number }>();
-let keptFor: string | null = null;
-
-/** The person signed in, `guest`, or null when the read gave no answer. */
-async function whoListens(): Promise<{ person: string } | "guest" | null> {
-  try {
-    const { status, claims } = await readBrowserSession((url, init) => fetch(url, init));
-    if (status === 401) return "guest";
-    return claims?.sub ? { person: claims.sub } : null;
-  } catch {
-    return null;
-  }
-}
 
 /** A podcast listened to its end starts over. */
 const placeOf = (t: Track, at: number) => (at >= t.durationSec - VIDEO_END_WINDOW_SEC ? 0 : at);
@@ -105,6 +101,17 @@ const startOf = (t: Track): View => ({
   trouble: null,
 });
 
+/** The read's progress or the kept one, whichever is further: the server's never goes back. */
+const resumeOf = (t: Track): View => {
+  const held = kept.get(keyOf(t));
+  if (!held) return startOf(t);
+  return startOf({
+    ...t,
+    positionSec: Math.max(t.positionSec, held.positionSec),
+    listenedPercent: Math.max(t.listenedPercent, held.percent),
+  });
+};
+
 export function LessonPodcastProvider({ children }: { children: ReactNode }) {
   const [tracks, setTracks] = useState<readonly Track[]>([]);
   const [views, setViews] = useState<Readonly<Record<string, View>>>({});
@@ -112,127 +119,92 @@ export function LessonPodcastProvider({ children }: { children: ReactNode }) {
   const videos = useRef(new Set<() => void>());
   const changedRef = useRef<(changed: readonly unknown[]) => void>(() => undefined);
 
-  // EARS-16 — one person's progress never reaches another. `person` is who the
-  // last read named; a podcast is `owned` once a read named its listener.
-  const [person, setPerson] = useState<string | null>(null);
-  const personRef = useRef<string | null>(null);
-  const [checking, setChecking] = useState(false);
-  const checkingRef = useRef(false);
   const [foreign, setForeign] = useState<Foreign>(null);
   const shown = useRef<readonly Track[]>([]);
-  const owned = useRef(new Set<string>());
-  // A podcast stayed on the page through a failed read: nobody knows whose it is.
-  const doubtful = useRef(false);
   const switchedRef = useRef<() => Promise<void>>(() => Promise.resolve());
-  const checkNo = useRef(0);
+  // A screen shown since makes the outcome of an earlier re-read nobody's.
+  const showNo = useRef(0);
 
   const place = useCallback((next: readonly Track[]) => {
     shown.current = next;
     setTracks(next);
-    const ids = new Set(next.map((t) => t.stepId));
-    owned.current.forEach((id) => {
-      if (!ids.has(id)) owned.current.delete(id);
-    });
-    if (checkingRef.current) return;
-    if (personRef.current !== null) owned.current = ids;
-    if (next.every((t) => owned.current.has(t.stepId))) doubtful.current = false;
   }, []);
 
-  const check = useCallback(async () => {
-    const no = ++checkNo.current;
-    checkingRef.current = true;
-    setChecking(true);
-    const who = await whoListens();
-    if (no !== checkNo.current) return;
-    const now = who !== null && who !== "guest" ? who.person : null;
-    const other = who === "guest" || (now !== null && (doubtful.current || (keptFor !== null && keptFor !== now)));
-    if (who === "guest" || (now !== null && keptFor !== now)) kept.clear();
-    if (now !== null) keptFor = now;
-    personRef.current = now;
-    setPerson(now);
-    if (other) {
-      // The sound of the previous person stops with its element, no report sent.
-      setForeign(who === "guest" ? "reload" : "pending");
+  // EARS-16 — the server refused the person these podcasts were read for: the
+  // sound stops with its element, and what was kept or waited for a resend
+  // goes with it. A refused podcast reads the screen for the new person; a
+  // refused card, answer or video leaves that to its own reload.
+  const onGone = useCallback(
+    (why: ReaderGone, reader: string | undefined, stepId: string) => {
+      kept.clear();
+      const theirs = shown.current.filter((t) => t.reader === reader);
+      if (theirs.length === 0) return;
       place([]);
-    }
-    checkingRef.current = false;
-    setChecking(false);
-    if (now === null && shown.current.length > 0) doubtful.current = true;
-    place(shown.current);
-    if (other && now !== null)
+      if (why === "signed-out" || !theirs.some((t) => t.stepId === stepId)) {
+        setForeign("reload");
+        return;
+      }
+      setForeign("pending");
+      const no = showNo.current;
       switchedRef.current().catch(() => {
-        if (no === checkNo.current) setForeign("reload");
+        if (no === showNo.current) setForeign("reload");
       });
-  }, [place]);
-
-  useEffect(() => {
-    // The shell's own re-check of a returned-to tab (003 EARS-73) shares this read.
-    const onReturn = () => {
-      if (document.visibilityState === "visible" && shown.current.length > 0) void check();
-    };
-    document.addEventListener("visibilitychange", onReturn);
-    return () => {
-      document.removeEventListener("visibilitychange", onReturn);
-      checkNo.current += 1;
-    };
-  }, [check]);
+    },
+    [place],
+  );
+  useEffect(() => onReaderGone(onGone), [onGone]);
 
   const controls = useMemo<Controls>(
     () => ({
-      show: (next, onChanged) => {
+      show: (next, onChanged, onSwitched) => {
+        showNo.current += 1;
         changedRef.current = onChanged;
-        setForeign(null);
-        // A podcast already on the page keeps its element and its address.
-        place(next.map((t) => shown.current.find((c) => c.stepId === t.stepId) ?? t));
-      },
-      opened: (onSwitched) => {
         switchedRef.current = onSwitched;
-        void check();
+        setForeign(null);
+        // The same person's podcast already on the page keeps its element and its address.
+        place(next.map((t) => shown.current.find((c) => keyOf(c) === keyOf(t)) ?? t));
       },
-      player: (stepId) => players.current.get(stepId),
+      player: (key) => players.current.get(key),
       pauseAll: () => players.current.forEach((p) => p.pause()),
       video: (pause) => {
         videos.current.add(pause);
         return () => void videos.current.delete(pause);
       },
     }),
-    [check, place],
+    [place],
   );
-  const onChanged =useCallback((changed: readonly unknown[]) => changedRef.current(changed), []);
-  const register = useCallback((stepId: string, player: Player | null) => {
-    if (player) players.current.set(stepId, player);
-    else players.current.delete(stepId);
+  const onChanged = useCallback((changed: readonly unknown[]) => changedRef.current(changed), []);
+  const register = useCallback((key: string, player: Player | null) => {
+    if (player) players.current.set(key, player);
+    else players.current.delete(key);
   }, []);
-  const onView = useCallback((stepId: string, view: View | null) => {
+  const onView = useCallback((key: string, view: View | null) => {
     setViews((cur) => {
-      const { [stepId]: _gone, ...rest } = cur;
-      return view ? { ...rest, [stepId]: view } : rest;
+      const { [key]: _gone, ...rest } = cur;
+      return view ? { ...rest, [key]: view } : rest;
     });
   }, []);
   // EARS-16 — never two sounds.
-  const onStart = useCallback((stepId: string) => {
-    players.current.forEach((p, id) => {
-      if (id !== stepId) p.pause();
+  const onStart = useCallback((key: string) => {
+    players.current.forEach((p, other) => {
+      if (other !== key) p.pause();
     });
     videos.current.forEach((pause) => pause());
   }, []);
 
-  const isChecking = useCallback(() => checkingRef.current, []);
   const shownViews = useMemo(() => ({ views, foreign }), [views, foreign]);
   return (
     <ControlsContext.Provider value={controls}>
       <ViewsContext.Provider value={shownViews}>{children}</ViewsContext.Provider>
       {tracks.map((t) => (
         <PodcastAudio
-          key={t.stepId}
+          key={keyOf(t)}
           track={t}
-          person={checking ? null : person}
-          checking={checking}
-          isChecking={isChecking}
           register={register}
           onView={onView}
           onStart={onStart}
           onChanged={onChanged}
+          onGone={onGone}
         />
       ))}
     </ControlsContext.Provider>
@@ -242,28 +214,23 @@ export function LessonPodcastProvider({ children }: { children: ReactNode }) {
 /** One podcast's audio element with its reporter (EARS-10) and its address renewal. */
 function PodcastAudio({
   track,
-  person,
-  checking,
-  isChecking,
   register,
   onView,
   onStart,
   onChanged,
+  onGone,
 }: {
   track: Track;
-  /** Who listens, null until a read names them. */
-  person: string | null;
-  /** Who listens is being read: no report goes out until it is known. */
-  checking: boolean;
-  isChecking: () => boolean;
-  register: (stepId: string, player: Player | null) => void;
-  onView: (stepId: string, view: View | null) => void;
-  onStart: (stepId: string) => void;
+  register: (key: string, player: Player | null) => void;
+  onView: (key: string, view: View | null) => void;
+  onStart: (key: string) => void;
   onChanged: (changed: readonly unknown[]) => void;
+  onGone: (why: ReaderGone, reader: string, stepId: string) => void;
 }) {
-  const { stepId, mediaUrl, durationSec } = track;
+  const { stepId, reader, mediaUrl, durationSec } = track;
+  const key = keyOf(track);
   const el = useRef<HTMLAudioElement | null>(null);
-  const [view, setView] = useState(() => startOf(track));
+  const [view, setView] = useState(() => resumeOf(track));
   // The clock ticks several times a second; the screen changes once.
   const patch = useCallback(
     (p: Partial<View>) =>
@@ -281,42 +248,22 @@ function PodcastAudio({
   const renewed = useRef(false);
   const renewing = useRef(false);
 
-  const owner = useRef<string | null>(null);
-
-  const { onClock, onMedia, retryNow, release } = usePositionReporter({
+  const { onClock, onMedia, retryNow } = usePositionReporter({
     stepId,
+    reader,
     durationSec,
     startSec: view.positionSec,
     onChanged,
     onProgress: (p) => {
-      // An answer may come after another person took the page over.
-      if (owner.current !== null && owner.current === keptFor)
-        kept.set(stepId, { positionSec: p.positionSec, percent: p.watchedPercent });
+      kept.set(key, { positionSec: p.positionSec, percent: p.watchedPercent });
       setView((cur) => ({ ...cur, percent: Math.max(cur.percent, p.watchedPercent) }));
     },
     onTrouble: (trouble) => patch({ trouble }),
-    isHeld: isChecking,
   });
-
-  const startSec = useRef(view.positionSec);
-  useEffect(() => {
-    if (person === null || owner.current !== null) return;
-    owner.current = person;
-    const held = kept.get(stepId);
-    if (!held) return;
-    setView((cur) => ({ ...cur, percent: Math.max(cur.percent, held.percent) }));
-    // A podcast already started or moved keeps its place.
-    if (restore.current === null || at.current !== startSec.current) return;
-    at.current = restore.current = placeOf(track, held.positionSec);
-    patch({ positionSec: at.current });
-  }, [person, patch, stepId, track]);
-  useEffect(() => {
-    if (!checking) release();
-  }, [checking, release]);
 
   const start = useCallback(() => {
     wants.current = true;
-    onStart(stepId);
+    onStart(key);
     patch({ playing: true, failed: false });
     // A refusal of the browser to play; a media failure comes as `error`.
     el.current?.play().catch((e: unknown) => {
@@ -324,12 +271,13 @@ function PodcastAudio({
       wants.current = false;
       patch({ playing: false });
     });
-  }, [onStart, patch, stepId]);
+  }, [onStart, patch, key]);
 
   /**
    * EARS-22 — a signed address lives for minutes: a media error reads the
    * podcast's step again and goes on from the same place. Once per address that
-   * played nothing: then the failure is shown.
+   * played nothing: then the failure is shown. An address read for another
+   * person, or refused after a sign-out, is never played.
    */
   const renew = useCallback(async () => {
     if (renewing.current) return;
@@ -347,19 +295,24 @@ function PodcastAudio({
     }
     renewed.current = true;
     try {
-      const { body } = await createLearningClient().step(stepId);
+      const read = await createLearningClient().step(stepId);
       const audio = el.current;
       if (!audio) return;
+      if (read.reader !== reader) return onGone("changed", reader, stepId);
+      const { body } = read;
       if (body.type !== "podcast") return fail();
       audio.src = body.mediaUrl;
       audio.load();
       if (wants.current) start();
-    } catch {
-      if (el.current) fail();
+    } catch (e) {
+      if (!el.current) return;
+      const why = readerGone(e);
+      if (why) onGone(why, reader, stepId);
+      else fail();
     } finally {
       renewing.current = false;
     }
-  }, [patch, start, stepId]);
+  }, [patch, start, stepId, reader, onGone]);
 
   useEffect(() => {
     const audio = el.current;
@@ -380,7 +333,7 @@ function PodcastAudio({
       el.current?.pause();
       patch({ playing: false });
     };
-    register(stepId, {
+    register(key, {
       toggle: () => {
         if (wants.current) return pause();
         if (!failed) return start();
@@ -397,11 +350,11 @@ function PodcastAudio({
       },
       resend: retryNow,
     });
-    return () => register(stepId, null);
-  }, [register, stepId, start, renew, retryNow, patch, failed]);
+    return () => register(key, null);
+  }, [register, key, start, renew, retryNow, patch, failed]);
 
-  useEffect(() => onView(stepId, view), [onView, stepId, view]);
-  useEffect(() => () => onView(stepId, null), [onView, stepId]);
+  useEffect(() => onView(key, view), [onView, key, view]);
+  useEffect(() => () => onView(key, null), [onView, key]);
 
   return (
     // No controls of its own and no captions track: the two views hold the
@@ -454,10 +407,11 @@ const tracksOf = (step: LearningStepRead | null): Track[] => {
             durationSec: step.body.durationSec,
             positionSec: step.body.positionSec,
             listenedPercent: step.body.listenedPercent,
+            reader: step.reader,
           },
         ]
       : [];
-  return step.companion ? [...own, step.companion] : own;
+  return step.companion ? [...own, { ...step.companion, reader: step.reader }] : own;
 };
 
 /** The step screen names its podcasts: the same ones play on, the others stop. */
@@ -467,11 +421,10 @@ export function useShownPodcasts(
   onSwitched: () => Promise<void>,
 ) {
   const controls = useContext(ControlsContext);
-  const any = tracksOf(step).length > 0;
-  useEffect(() => controls?.show(tracksOf(step), onChanged), [controls, step, onChanged]);
-  useEffect(() => {
-    if (any) controls?.opened(onSwitched);
-  }, [controls, any, onSwitched]);
+  useEffect(
+    () => controls?.show(tracksOf(step), onChanged, onSwitched),
+    [controls, step, onChanged, onSwitched],
+  );
 }
 
 /** How long a video's clock stands still before its next move is a new start. */
@@ -524,25 +477,25 @@ function usePodcast(track: Track) {
   const controls = useContext(ControlsContext);
   const { views, foreign } = useContext(ViewsContext);
   if (!controls) throw new Error("a podcast needs the host's LessonPodcastProvider above its step pages (024 EARS-16)");
-  const { stepId } = track;
+  const key = keyOf(track);
   const playRef = useRef<HTMLButtonElement | null>(null);
   return {
     playRef,
     view:
-      views[stepId] ??
+      views[key] ??
       (foreign
         ? { ...startOf(track), positionSec: 0, percent: 0, trouble: foreign === "reload" ? foreign : null }
         : startOf(track)),
-    toggle: () => controls.player(stepId)?.toggle(),
-    seek: (sec: number) => controls.player(stepId)?.seek(sec),
+    toggle: () => controls.player(key)?.toggle(),
+    seek: (sec: number) => controls.player(key)?.seek(sec),
     // The two ways out of an error go with it: the focus moves to «Слушать».
     retry: () => {
       playRef.current?.focus();
-      controls.player(stepId)?.toggle();
+      controls.player(key)?.toggle();
     },
     resend: () => {
       playRef.current?.focus();
-      controls.player(stepId)?.resend();
+      controls.player(key)?.resend();
     },
   };
 }
@@ -595,8 +548,8 @@ function PodcastTrouble({ view, retry, resend }: { view: View; retry: () => void
 }
 
 /** The bar over the lesson's other steps (`doctor-lesson.dc.html` «подкаст-спутник»). */
-export function CompanionBar({ companion }: { companion: LearningCompanionRead }) {
-  const { playRef, view, toggle, retry, resend } = usePodcast(companion);
+export function CompanionBar({ companion, reader }: { companion: LearningCompanionRead; reader: string }) {
+  const { playRef, view, toggle, retry, resend } = usePodcast({ ...companion, reader });
   return (
     <div className="mb-6 flex flex-col gap-3">
       <section

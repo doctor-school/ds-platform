@@ -5,6 +5,7 @@ import type { LearningStepRead } from "@ds/schemas";
 import { Button } from "@ds/design-system";
 
 import { createLearningClient } from "../client/index";
+import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
 import { REPORT_RETRY_FIRST_MS, REPORT_RETRY_MAX_MS } from "./position-reporter";
 import { FactTrouble, isTransient, useStepFacts } from "./step-facts";
@@ -28,6 +29,7 @@ export function CardsBody({
   body: CardsBodyRead;
   onChanged: (changed: readonly unknown[]) => void;
 }) {
+  const hydrated = useHydrated();
   const { cards } = body;
   // The first card not yet viewed; a step viewed through opens for re-reading.
   const [at, setAt] = useState(() => Math.max(0, cards.findIndex((c) => !c.viewed)));
@@ -138,14 +140,20 @@ export function CardsBody({
         }}
       />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" size="sm" disabled={index === 0} onClick={() => show(index - 1)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!hydrated || index === 0}
+          onClick={() => show(index - 1)}
+        >
           {C.cardPrev}
         </Button>
         <Button
           type="button"
           variant="outline"
           size="sm"
-          disabled={index === cards.length - 1}
+          disabled={!hydrated || index === cards.length - 1}
           onClick={() => show(index + 1)}
         >
           {C.cardNext}

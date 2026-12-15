@@ -16,7 +16,7 @@ export const readerGone = (e: unknown): ReaderGone | null => {
   return e.status === 401 ? "signed-out" : null;
 };
 
-type Listener = (why: ReaderGone, stepId: string) => void;
+type Listener = (why: ReaderGone, reader: string | undefined, stepId: string) => void;
 const listeners = new Set<Listener>();
 
 /** The lesson's podcast outlives a step screen, so it hears of every refusal. */
@@ -34,7 +34,7 @@ export async function reportFact(
     return await createLearningClient().recordFact(reader === undefined ? fact : { ...fact, reader });
   } catch (e) {
     const why = readerGone(e);
-    if (why) listeners.forEach((listener) => listener(why, fact.stepId));
+    if (why) listeners.forEach((listener) => listener(why, reader, fact.stepId));
     throw e;
   }
 }

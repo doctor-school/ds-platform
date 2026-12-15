@@ -25,6 +25,19 @@ const NEXT = { name: "Следующая карточка" };
 const PREV = { name: "Предыдущая карточка" };
 type Fact = { kind: string; eventId: string; data: { cardId: string } };
 
+it("024 EARS-16: the server render ships the card buttons disabled, so a press before hydration waits for its handler", async () => {
+  const { renderToString } = await import("react-dom/server");
+  const s = contentStep(cardsBody(3, 1));
+  const html = renderToString(
+    <StepScreen courseSlug="kardio" config={CONFIG} lesson={s.lesson} stepId={s.id} step={s.step} />,
+  );
+  const buttons = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("button")];
+  for (const { name } of [NEXT, PREV]) expect(buttons.find((b) => b.textContent === name)!.disabled).toBe(true);
+  stubFacts({ now: null });
+  open(s);
+  for (const b of [NEXT, PREV]) expect(screen.getByRole("button", b)).toBeEnabled();
+});
+
 function open(s: ReturnType<typeof contentStep>) {
   return render(<StepScreen courseSlug="kardio" config={CONFIG} lesson={s.lesson} stepId={s.id} step={s.step} />);
 }

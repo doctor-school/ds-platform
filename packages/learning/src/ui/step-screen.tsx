@@ -283,7 +283,7 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
               <StatusReasonAlert text={statusReasonText(l.statusReason, lesson.steps)} />
             </div>
           ) : null}
-          {step?.companion ? <CompanionBar companion={step.companion} /> : null}
+          {step?.companion ? <CompanionBar companion={step.companion} reader={step.reader} /> : null}
           {!lesson.signedIn ? (
             <GuestGate href={registerHref(config, back)} lesson={lesson} />
           ) : current && entryLock ? (

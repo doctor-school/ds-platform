@@ -6,7 +6,7 @@ import type { LearningCompanionRead, LearningStepRead } from "@ds/schemas";
 import { LessonPodcastProvider } from "./lesson-podcast";
 import { StepScreen } from "./step-screen";
 import { FACTS, type BodyOf, cardsBody, contentStep, freshId, stepPath, stubFacts } from "./__tests__/content-steps";
-import { CONFIG, bodiesOf, videoStep } from "./__tests__/fixtures";
+import { CONFIG, bodiesOf, readerChanged, videoStep } from "./__tests__/fixtures";
 
 // 024 EARS-16 — the podcast step and the companion bar of
 // `design-source/doctor-lesson.dc.html`: one playback above the lesson's steps.
@@ -65,7 +65,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type Fact = { kind: string; eventId: string; stepId: string; data: { positionSec: number } };
+type Fact = { kind: string; eventId: string; stepId: string; reader?: string; data: { positionSec: number } };
 const PLAY = { name: "Слушать подкаст" };
 const PAUSE = { name: "Поставить подкаст на паузу" };
 
@@ -192,151 +192,126 @@ describe("podcast step (024 EARS-16)", () => {
     expect(seek).toHaveAttribute("aria-valuetext", "02:01 из 12:00");
   });
 
-  describe("one person's progress never reaches another", () => {
-    const SESSION = "GET /v1/auth/session";
-    const signedIn = (sub: string) => ({ sub, roles: ["doctor_guest"], mfa: false });
+  describe("one person's progress never reaches another (EARS-10)", () => {
     const settled = () => act(() => new Promise<void>((done) => setTimeout(done, 0)));
-    const returnToTab = async () => {
-      fireEvent(document, new Event("visibilitychange"));
-      await settled();
-    };
+    const RELOAD = { name: "Обновить страницу" };
 
     /** Person A listened to 04:23 of a step whose page was read at 00:10. */
-    async function listened() {
+    async function listened(refusal: () => unknown = readerChanged) {
       const s = contentStep(podcastBody({ positionSec: 10, listenedPercent: 1 }));
+      const server = { gone: false };
       const reads: Record<string, unknown> = {
-        [SESSION]: signedIn("person-a"),
-        // What the server answers the person of a later read.
-        [stepPath(s.id)]: { ...s.step, body: podcastBody({ positionSec: 60, listenedPercent: 8 }) },
+        // What the server answers the next person.
+        [stepPath(s.id)]: { ...s.step, reader: "reader-b", body: podcastBody({ positionSec: 60, listenedPercent: 8 }) },
         [`GET /v1/learning/lessons/${s.lesson.lesson.id}`]: s.lesson,
       };
-      const fetchFn = stubFacts({ now: null }, reads, progress(37));
+      const fetchFn = stubFacts({ now: null }, reads, (f) => (server.gone ? refusal() : progress(37)(f)));
       const view = render(tree(s));
-      await settled();
       fireEvent.click(screen.getByRole("button", PLAY));
       ready();
       tick(263);
       await screen.findByText("Прослушано 37 %");
-      return { s, reads, fetchFn, view, facts: () => bodiesOf(fetchFn, FACTS) as Fact[] };
+      return { s, server, reads, fetchFn, view, facts: () => bodiesOf(fetchFn, FACTS) as Fact[] };
     }
 
-    it("024 EARS-16: the same person coming back by «Назад» finds the accepted progress, once the session read names them", async () => {
-      const { s, reads, view, fetchFn } = await listened();
+    it("024 EARS-16: the same person coming back by «Назад» finds the accepted progress at once, and the browser asks nobody who listens", async () => {
+      const { s, view, fetchFn, facts } = await listened();
       view.unmount();
-      let answer: (claims: unknown) => void = () => undefined;
-      reads[SESSION] = () => new Promise((done) => (answer = done));
       render(tree(s));
-      await settled();
-      expect(screen.getByText("Прослушано 1 %")).toBeInTheDocument();
-      expect(screen.getByText("00:10")).toBeInTheDocument();
-      answer(signedIn("person-a"));
-      await settled();
       expect(screen.getByText("Прослушано 37 %")).toBeInTheDocument();
       expect(screen.getByText("04:23")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", PLAY));
       ready();
       expect(audio().currentTime).toBe(263);
-
-      // The person is in no markup, storage or request.
-      expect(document.documentElement.outerHTML).not.toContain("person-a");
-      expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain("person-a");
-      expect(JSON.stringify(fetchFn.mock.calls)).not.toContain("person-a");
-    });
-
-    it("024 EARS-16: a failed session read leaves the place the step's read gave", async () => {
-      const { s, reads, view } = await listened();
-      view.unmount();
-      for (const failed of [new Response("{}", { status: 503 }), () => Promise.reject(new TypeError("Failed to fetch"))]) {
-        reads[SESSION] = failed;
-        const again = render(tree(s));
-        await settled();
-        expect(screen.getByText("Прослушано 1 %")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", PLAY));
-        ready();
-        expect(audio().currentTime).toBe(10);
-        again.unmount();
-      }
-    });
-
-    it("024 EARS-16: another person in the same tab takes nothing over, and the step is read for them", async () => {
-      const { s, reads, view } = await listened();
-      view.unmount();
-      reads[SESSION] = signedIn("person-b");
-      const other = render(tree(s));
-      await settled();
-      expect(await screen.findByText("Прослушано 8 %")).toBeInTheDocument();
-      expect(screen.getByText("01:00")).toBeInTheDocument();
-      other.unmount();
-
-      // Nothing was kept for the first person either.
-      reads[SESSION] = signedIn("person-a");
-      render(tree(s));
-      await settled();
-      expect(screen.queryByText("Прослушано 37 %")).toBeNull();
-    });
-
-    it("024 EARS-16: a switch in another tab stops the sound on the return to this one, and no position goes out after it", async () => {
-      const { reads, facts } = await listened();
-      const element = audio();
-      const before = facts().length;
-      let answer: (claims: unknown) => void = () => undefined;
-      reads[SESSION] = () => new Promise((done) => (answer = done));
-      await returnToTab();
-      // Due while nobody knows who listens: held back.
       tick(280);
-      expect(facts()).toHaveLength(before);
-      answer(signedIn("person-b"));
       await settled();
+      expect(facts().map((f) => f.reader)).toEqual(["reader-a", "reader-a"]);
+      expect(fetchFn.mock.calls.filter(([url]) => String(url).includes("/v1/auth/session"))).toHaveLength(0);
+    });
+
+    it("024 EARS-16: a step read for another person shows and starts from that read alone", async () => {
+      const { s, view } = await listened();
+      const theirs = { ...s, step: { ...s.step, reader: "reader-b", body: podcastBody({ positionSec: 60, listenedPercent: 8 }) } };
+      view.unmount();
+      render(tree(theirs));
+      expect(screen.getByText("Прослушано 8 %")).toBeInTheDocument();
+      expect(screen.getByText("01:00")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", PLAY));
+      ready();
+      expect(audio().currentTime).toBe(60);
+    });
+
+    it("024 EARS-16: a refused report stops the sound, shows the new person's own progress, and nothing more goes out or is kept", async () => {
+      const { s, server, view, facts } = await listened();
+      const element = audio();
+      server.gone = true;
+      tick(280);
       expect(await screen.findByText("Прослушано 8 %")).toBeInTheDocument();
       expect(element.isConnected).toBe(false);
       expect(audio()).not.toBe(element);
       expect(screen.getByRole("button", PLAY)).toBeInTheDocument();
-      expect(facts()).toHaveLength(before);
+      expect(screen.queryByRole("button", RELOAD)).toBeNull();
+      expect(facts()).toHaveLength(2);
+      view.unmount();
+      render(tree(s));
+      expect(screen.getByText("Прослушано 1 %")).toBeInTheDocument();
+      expect(facts()).toHaveLength(2);
     });
 
-    it("024 EARS-16: the same person returning to the tab listens on, and a report held meanwhile goes out", async () => {
-      const { reads, facts, fetchFn } = await listened();
-      const element = audio();
-      let answer: (claims: unknown) => void = () => undefined;
-      reads[SESSION] = () => new Promise((done) => (answer = done));
-      await returnToTab();
+    it("024 EARS-16: while the new person's read fails, the progress is 0 % and the reload is offered", async () => {
+      const { s, server, reads } = await listened();
+      reads[stepPath(s.id)] = () => new Response("{}", { status: 503 });
+      server.gone = true;
       tick(280);
-      answer(signedIn("person-a"));
-      await settled();
-      expect(audio()).toBe(element);
-      expect(screen.getByRole("button", PAUSE)).toBeInTheDocument();
-      expect(facts().at(-1)!.data.positionSec).toBe(280);
-      expect(fetchFn.mock.calls.filter(([url]) => url === "/v1/auth/session")).toHaveLength(2);
+      expect(await screen.findByRole("button", RELOAD)).toBeInTheDocument();
+      expect(screen.getByText("Прослушано 0 %")).toBeInTheDocument();
+      expect(document.querySelector("audio")).toBeNull();
     });
 
-    it("024 EARS-16: a sign-out stops the sound, shows no progress and offers a reload", async () => {
-      const { reads, facts } = await listened();
-      const before = facts().length;
-      reads[SESSION] = () => new Response("{}", { status: 401 });
-      await returnToTab();
+    it("024 EARS-16: a report refused after a sign-out stops the sound and offers the reload", async () => {
+      const { server, facts } = await listened(() => new Response("{}", { status: 401 }));
+      server.gone = true;
+      tick(280);
+      expect(await screen.findByRole("button", RELOAD)).toBeInTheDocument();
       expect(document.querySelector("audio")).toBeNull();
       expect(screen.getByText("Прослушано 0 %")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Обновить страницу" })).toBeInTheDocument();
-      expect(facts()).toHaveLength(before);
+      expect(facts()).toHaveLength(2);
     });
 
-    it("024 EARS-16: a podcast played while nobody could be named is read anew once somebody is", async () => {
-      const s = contentStep(podcastBody({ positionSec: 10, listenedPercent: 1 }));
-      const reads: Record<string, unknown> = {
-        [SESSION]: new Response("{}", { status: 503 }),
-        [stepPath(s.id)]: { ...s.step, body: podcastBody({ positionSec: 60, listenedPercent: 8 }) },
-        [`GET /v1/learning/lessons/${s.lesson.lesson.id}`]: s.lesson,
-      };
-      stubFacts({ now: null }, reads, progress(37));
-      render(tree(s));
-      await settled();
+    it("024 EARS-16: a refused card of the step stops the companion too", async () => {
+      stubFacts({ now: null }, {}, readerChanged);
+      const podId = freshId();
+      render(tree(contentStep(cardsBody(2), { companion: companionOf(podId, { positionSec: 60, listenedPercent: 8 }) })));
       fireEvent.click(screen.getByRole("button", PLAY));
-      ready();
-      tick(263);
-      await screen.findByText("Прослушано 37 %");
-      reads[SESSION] = signedIn("person-c");
-      await returnToTab();
+      await waitFor(() => expect(document.querySelector("audio")).toBeNull());
+      expect(screen.getByRole("img", { name: "Прослушано 0\u00a0%" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", RELOAD).length).toBeGreaterThan(0);
+    });
+
+    it("024 EARS-16: an address renewed for another person does not play on", async () => {
+      const { facts } = await listened();
+      const element = audio();
+      vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+      fireEvent(element, new Event("error"));
       expect(await screen.findByText("Прослушано 8 %")).toBeInTheDocument();
+      expect(element.isConnected).toBe(false);
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+      expect(facts()).toHaveLength(1);
+    });
+
+    it("024 EARS-16: a server failure is not another person: the sound and the kept progress stay", async () => {
+      const { server } = await listened(() => new Response("{}", { status: 503 }));
+      const element = audio();
+      server.gone = true;
+      tick(280);
+      expect(await screen.findByRole("button", { name: "Отправить ещё раз" })).toBeInTheDocument();
+      expect(audio()).toBe(element);
+      expect(screen.getByRole("button", PAUSE)).toBeInTheDocument();
+      expect(screen.getByText("Прослушано 37 %")).toBeInTheDocument();
+      server.gone = false;
+      fireEvent.click(screen.getByRole("button", { name: "Отправить ещё раз" }));
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      expect(audio()).toBe(element);
     });
   });
 

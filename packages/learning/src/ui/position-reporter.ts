@@ -74,7 +74,7 @@ export function usePositionReporter({
   onTrouble,
   silent = false,
   onReaderChanged,
-}:PositionReporterInput): {
+}: PositionReporterInput): {
   onClock: (sec: number) => void;
   onMedia: (m: ProviderMedia) => void;
   /** Send the newest position now instead of waiting for the backoff. */

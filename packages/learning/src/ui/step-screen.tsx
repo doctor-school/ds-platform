@@ -36,6 +36,7 @@ import {
 } from "./learning-ui-copy";
 import { StatusReasonAlert } from "./node-summary";
 import { CardsBody } from "./cards-step";
+import { CaseBody } from "./case-step";
 import { useHydrated } from "./hydrated";
 import { LessonRating, useLessonRating } from "./lesson-rating";
 import { MaterialFeedback } from "./material-feedback";
@@ -499,6 +500,8 @@ function StepBody({
       );
     case "microlearning":
       return <CardsBody stepId={step.step.id} body={step.body} onChanged={onChanged} />;
+    case "clinical-case":
+      return <CaseBody stepId={step.step.id} body={step.body} onChanged={onChanged} />;
     case "test":
       return (
         <TestBody

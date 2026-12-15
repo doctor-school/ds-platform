@@ -17,7 +17,9 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *    step, and the path shows the three steps done;
  *  - reject (lesson 2, the volume): a lost card report and a lost case answer
  *    say so and go through on the retry; an expired audio address is renewed
- *    unseen, one that cannot be renewed is an error with a way out.
+ *    unseen, one that cannot be renewed is an error with a way out;
+ *  - reject (two tabs): the account is switched in another tab, and the old
+ *    tab's report is refused, its sound stops and the new doctor has 0 %.
  * Desktop 1280 px and phone 390 px with no horizontal scroll, axe clean, no
  * CSP or console error.
  *
@@ -37,7 +39,7 @@ requireLiveStandEnv(["E2E_DOCTOR_URL", "MAILPIT_URL", "IDP_ISSUER", "E2E_LEARNIN
 // the host's audio output is changing, and the doctor did not ask for that.
 test.use({ actionTimeout: 20_000, launchOptions: { args: ["--disable-audio-output"] } });
 
-const DOCTOR_URL =(process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
+const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
 const SLUG = process.env.E2E_LEARNING_CONTENT_COURSE_SLUG ?? "";
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
 const DARK = process.env.E2E_THEME === "dark";
@@ -93,10 +95,16 @@ interface Drive {
   errors: string[];
 }
 
-/** A fresh doctor signed in, on the course path. */
-async function open(browser: Browser, who: string): Promise<Drive> {
+/** A fresh doctor's account. */
+async function account(browser: Browser, who: string) {
   const doctor = { email: `e2e-4013-${who}-${RUN}@ds.test`, password: `Doc-${Date.now()}-aA1!` };
   await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
+  return doctor;
+}
+
+/** A fresh doctor signed in, on the course path. */
+async function open(browser: Browser, who: string): Promise<Drive> {
+  const doctor = await account(browser, who);
   const context = await browser.newContext({
     locale: "ru-RU",
     viewport: DESKTOP,
@@ -129,7 +137,8 @@ const clockOf = (audio: JSHandle<HTMLAudioElement>) => audio.evaluate((a) => a.c
 /** The one audio element of the page is `audio`, and its clock moves on. */
 async function playsOn(page: Page, audio: JSHandle<HTMLAudioElement>, after: number) {
   expect(await page.locator("audio").count()).toBe(1);
-  expect(await audio.evaluate((a) => a === document.querySelector("audio") && !a.paused)).toBe(true);
+  expect(await audio.evaluate((a) => a === document.querySelector("audio"))).toBe(true);
+  await expect.poll(() => audio.evaluate((a) => a.paused)).toBe(false);
   await expect.poll(() => clockOf(audio)).toBeGreaterThan(after);
   return clockOf(audio);
 }
@@ -350,6 +359,43 @@ test.describe("024 — cards, a clinical case and a companion podcast", () => {
     await playsOn(page, await audioOf(page), 0.2);
 
     // The browser itself logs the requests this test broke; nothing else is logged.
+    expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+    await context.close();
+  });
+
+  test("024 EARS-10, EARS-16: after the account is switched in another tab the old tab's podcast report is refused, its sound stops and the new doctor's share is 0 %", async ({ browser }) => {
+    test.setTimeout(300_000);
+    const { context, page, errors } = await open(browser, "first");
+    const second = await account(browser, "second");
+    await page.getByRole("link", { name: "Начать курс" }).click();
+    const share = page.getByRole("img", { name: /^Прослушано/ });
+    const stored = factStored(page, "position");
+    await play(page).click();
+    const audio = await audioOf(page);
+    await playsOn(page, audio, 0.5);
+    await stored;
+    await expect(share).not.toHaveAttribute("aria-label", /^Прослушано 0\s%$/);
+    // Paused over the switch: a report sent between the two sessions is a 401, not this refusal.
+    await pause(page).click();
+
+    const other = await context.newPage();
+    await other.goto(`${DOCTOR_URL}/account`);
+    await other.getByRole("button", { name: "Выйти из аккаунта" }).click();
+    await expect(other).toHaveURL(`${DOCTOR_URL}/`);
+    await signInPageThroughHost(other, DOCTOR_URL, second);
+
+    const refused = page.waitForResponse((r) => FACTS.test(r.url()) && r.status() === 409);
+    await play(page).click();
+    await playsOn(page, audio, await clockOf(audio));
+    expect(await (await refused).json()).toMatchObject({ errorCode: "LEARNING_READER_CHANGED" });
+    await expect.poll(() => audio.evaluate((a) => a.paused && !a.isConnected)).toBe(true);
+    await expect(share).toHaveAttribute("aria-label", /^Прослушано 0\s%$/);
+    await expect(play(page)).toBeVisible();
+
+    // The same from the server: nothing of the first doctor's was stored for the second.
+    await page.reload();
+    await expect(share).toHaveAttribute("aria-label", /^Прослушано 0\s%$/);
+    await expect(page.getByText("00:00 / 01:00", { exact: true })).toBeVisible();
     expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
     await context.close();
   });

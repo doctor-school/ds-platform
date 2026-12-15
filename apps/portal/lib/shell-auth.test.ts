@@ -36,6 +36,8 @@ const GUEST = {
   status: "guest",
   loginHref: "/login",
   label: catalog.shell.login,
+  // 024 EARS-27 — the Academy mounts no learning page.
+  learningRoots: {},
 } as const;
 
 function json(status: number, body: unknown): Response {

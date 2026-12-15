@@ -113,9 +113,9 @@ async function setConsent(page: Page, testId: string) {
 
 /**
  * Open a storefront page and press the shell's «Войти»; the entry hands the
- * browser to the sign-in host's credential form. Off an event page the shell
- * carries no return path (only an event page is a land-only target, 003
- * EARS-61 / 020), so `returnTo` is what the entry is expected to carry.
+ * browser to the sign-in host's credential form. Off an event or a learning
+ * page the shell carries no return path (017 EARS-1), so `returnTo` is what the
+ * entry is expected to carry.
  */
 async function pressSignInFrom(
   page: Page,
@@ -571,3 +571,47 @@ for (const id of STOREFRONTS) {
     });
   });
 }
+
+/**
+ * 017 EARS-1 (#4801) — the header «Войти / Регистрация» on the doctor
+ * storefront's learning pages. Golden rows: a published course with a step, and
+ * the «скоро» school, the one whose interest capture shows whether the sign-in
+ * recorded anything (023 EARS-7).
+ */
+const COURSE = `/courses/${golden.learning.course.slug}`;
+const STEP = `${COURSE}/steps/${golden.learning.steps.firstVideo.id}`;
+const SOON_SCHOOL = "/schools/golden-school-heart-failure";
+
+test.describe("017 EARS-1 (doctor): the header «Войти / Регистрация» on a learning page", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, locale: "ru-RU" });
+  test.beforeEach(({ context }) => prepareCaptcha(context, base("doctor")));
+
+  test("017 EARS-1: sign-in from a course step, the course path and a school ends back on that page, signed in, and joins no school list", async ({
+    page,
+    browser,
+  }) => {
+    const account = await registeredAccount(browser, "doctor");
+    for (const path of [STEP, COURSE, SOON_SCHOOL]) {
+      await page.context().clearCookies();
+      await pressSignInFrom(page, "doctor", path, path);
+      expect((await submitPassword(page, account)).status()).toBe(200);
+      await expectBackSignedIn(page, "doctor", path, account);
+    }
+    // The browser stands on the school: signed in, not on its list.
+    await expect(page.getByTestId("school-interest-capture")).toBeVisible();
+    await expect(page.getByTestId("school-interest-listed")).toHaveCount(0);
+  });
+
+  test("017 EARS-1: the same link continued through «Создать аккаунт» ends back on the course step, signed in", async ({
+    page,
+  }) => {
+    const account = ownedAccount("doctor");
+    await pressSignInFrom(page, "doctor", STEP, STEP);
+    await page.getByRole("link", { name: "Создать аккаунт" }).click();
+    await page.waitForURL(
+      (url) => url.pathname === "/register" && isSignInHostForm(url),
+    );
+    await registerOnHostForm(page, "doctor", account);
+    await expectBackSignedIn(page, "doctor", STEP, account);
+  });
+});

@@ -1403,6 +1403,14 @@
         [
           "ADR-0015 §4 (doctor): storefront → sign-in host → storefront",
           "ADR-0015 §4 (doctor): a wrong password shows the generic error on the host form"
+        ],
+        [
+          "017 EARS-1 (doctor): the header «Войти / Регистрация» on a learning page",
+          "017 EARS-1: sign-in from a course step, the course path and a school ends back on that page, signed in, and joins no school list"
+        ],
+        [
+          "017 EARS-1 (doctor): the header «Войти / Регистрация» on a learning page",
+          "017 EARS-1: the same link continued through «Создать аккаунт» ends back on the course step, signed in"
         ]
       ]
     },

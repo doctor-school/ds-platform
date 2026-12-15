@@ -1,5 +1,6 @@
 import type { MyProfile } from "@ds/schemas";
 import type { ShellAuthState } from "@ds/storefront-shell";
+import { learningReturnRoots } from "@ds/auth-flow/host-config";
 import {
   forwardedHeaders,
   forwardedSessionFrom,
@@ -8,6 +9,7 @@ import {
 } from "@ds/auth-flow/server";
 
 import { initialsFromDisplayName } from "@ds/room/display-name";
+import { ACADEMY_AUTH_FLOW } from "@/lib/auth-flow.host-config";
 import { LOGIN_HREF, MY_EVENTS_HREF, PROFILE_HREF } from "@/lib/shell-config";
 
 /**
@@ -56,6 +58,7 @@ export async function resolveAcademyShellAuth(
   const guest: ShellAuthState = {
     status: "guest",
     loginHref: LOGIN_HREF,
+    learningRoots: learningReturnRoots(ACADEMY_AUTH_FLOW),
     label: labels.login,
   };
 

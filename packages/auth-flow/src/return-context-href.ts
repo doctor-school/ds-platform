@@ -1,11 +1,13 @@
-import { parseLandOnlyReturnTarget, parseReturnTarget } from "@ds/schemas";
+import {
+  parseLandOnlyReturnTarget,
+  parseLearningReturnTarget,
+  parseReturnPathFamily,
+  parseReturnTarget,
+} from "@ds/schemas";
 import { parseRoomReturnTarget } from "@ds/room/room-return";
 
 import type { AuthFlowHostConfig } from "./host-config";
-import {
-  parseAccountReturnTarget,
-  parseCoursesReturnTarget,
-} from "./return-target";
+import { parseAccountReturnTarget } from "./return-target";
 
 /**
  * The CARRY vocabulary of an auth hop (rule S3 / #2258), in a module with no
@@ -53,9 +55,8 @@ export function resolveCoursesReturnTarget(
   // — the Academy application page is one more page landing of the same kind:
   // no эфир card, nothing registers, the page's own gate re-runs on arrival.
   return (
-    parseCoursesReturnTarget(returnTo, host.routes.courses) ??
-    parseCoursesReturnTarget(returnTo, host.routes.schools) ??
-    parseCoursesReturnTarget(returnTo, host.routes.apply)
+    parseLearningReturnTarget(returnTo, host.routes) ??
+    parseReturnPathFamily(returnTo, host.routes.apply)
   );
 }
 

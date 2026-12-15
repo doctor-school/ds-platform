@@ -474,7 +474,7 @@ describe("storefront entry", () => {
     }
   });
 
-  it("024 EARS-22: a doctor /register or /login from the learning guest gate stores the course or step as the return path and registers nothing; the Academy stores none", async () => {
+  it("024 EARS-22: a doctor /register or /login from a learning page stores the course, step or school as the return path and registers nothing; the Academy stores none", async () => {
     const entered = async (host: StorefrontOidcHost, path: string) => {
       const api = fakeApi();
       await storefrontEntry(get(path), host, path.startsWith("/login") ? "login" : "register", {
@@ -486,6 +486,7 @@ describe("storefront entry", () => {
     for (const target of [
       "/courses/osnovy-prp",
       "/courses/osnovy-prp/steps/0b6a4c1e-4f6f-4b8e-9d1a-2f0c3e5d7a90",
+      "/schools/orto",
     ]) {
       for (const door of ["/register", "/login"]) {
         const body = await entered(DOCTOR, `${door}?returnTo=${encodeURIComponent(target)}`);

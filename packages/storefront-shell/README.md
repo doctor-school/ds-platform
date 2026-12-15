@@ -62,7 +62,7 @@ const SHELL: StorefrontShellConfig = {
 ### The auth cluster is DATA, not markup
 
 `auth: ShellAuthState` is a plain serializable value — `{ status: "loading" }`,
-`{ status: "guest"; loginHref; label }` or
+`{ status: "guest"; loginHref; label; learningRoots? }` or
 `{ status: "doctor"; profileHref; label; initials?; links? }`. The package renders it
 itself (`ShellAuthCluster`), so the chip's geometry, surface and press chain come
 from the ONE design-system definition
@@ -84,9 +84,15 @@ On an event page the guest link carries that page as a LAND-ONLY return (#2487,
 (`?mode=online|offline`, 020 LD-4; any other value or param is dropped, #3308),
 plus the fixed `?intent=land` marker. After sign-in the visitor
 is back on the page and is NOT registered; registration stays the page's own
-button, whose bare-page return still means «register me». Home, feeds, the room
-and the auth doors are no event page and keep the bare route, so the door lands
-on the surface default. Hosts supply only the base route.
+button, whose bare-page return still means «register me».
+
+On a learning page — a course path, a step, a school — the link carries the bare
+path (#4801, 017 amendment 2026-12-15) when it is under the host's
+`learningRoots` (`@ds/schemas` `parseLearningReturnTarget`, the rule the auth
+doors apply). No query rides along, so the school's `?capture=interest` never
+does. Home, feeds, the room and the auth doors keep the bare route, so the door
+lands on the surface default. Hosts supply the base route and `learningRoots`; a
+host that mounts no learning page (the Academy) passes none.
 
 The `doctor` branch picks its shape from `initials`: present → the initials
 avatar chip (the Academy), absent → the labelled text chip (the Doctor

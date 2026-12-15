@@ -29,7 +29,8 @@ export const BULK_STATEMENT_TIMEOUT = "120s";
  * the same: `./README.md`, «The limit».
  *
  * Both conditions belong in a WHERE clause: there each NOT EXISTS is one anti
- * join. As a selected column it is a scan of the whole ledger per account.
+ * join. As a selected column it is a subquery per account: an index
+ * lookup in the ledger (#4775), no longer a scan of the whole of it.
  */
 export const UNCLAIMED_SQL = `(
   u.record_status = 'active' AND u.deactivated_at IS NULL

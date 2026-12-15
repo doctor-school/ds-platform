@@ -66,12 +66,14 @@ export const auditLedger = pgTable(
     }),
     unique("audit_ledger_event_id_unique").on(table.eventId, table.createdAt),
     // Read indexes (#4775, 010-design §7): the product reads that search the
-    // ledger by something other than its keys. Each is partial, so a row-change
-    // entry of any other table costs nothing here; Postgres uses a partial
-    // index only when the query repeats its predicate as literal SQL.
+    // ledger by something other than its keys. Each is partial; Postgres uses a
+    // partial index only when the query repeats its predicate as literal SQL.
     //
     // The auth events of a person: role marks, and the `auth.%` checks of the
     // old-platform people import. `text_pattern_ops` serves the LIKE prefix.
+    // An attributed `data.*` row is indexed here too — the capture trigger
+    // writes the actor into `subject_id` — and only an actor-less row skips it.
+    // The two indexes below hold the row changes of their one table.
     index("audit_ledger_subject_event_idx")
       .on(
         table.subjectId,
@@ -83,7 +85,7 @@ export const auditLedger = pgTable(
     index("audit_ledger_congress_submission_idx")
       .on(sql`(${table.metadata}->'pk'->>'id')`, table.createdAt)
       .where(sql`${table.metadata}->>'table' = 'congress_submissions'`),
-    // The attendance history of one registration (044 EARS-34).
+    // The attendance history of one registration (044 EARS-36).
     index("audit_ledger_registration_attendance_idx")
       .on(sql`(${table.metadata}->'pk'->>'registration_id')`, table.createdAt)
       .where(sql`${table.metadata}->>'table' = 'registration_attendance'`),

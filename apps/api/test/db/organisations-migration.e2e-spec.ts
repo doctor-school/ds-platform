@@ -70,7 +70,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `ALTER TABLE "organisations" DROP CONSTRAINT "organisations_description_bounds"`,
       );
       await c.query(
-        `ALTER TABLE "organisations" DROP COLUMN "description", DROP COLUMN "public_name_visible", DROP COLUMN "public_logo_visible"`,
+        `ALTER TABLE "organisations" DROP COLUMN "description", DROP COLUMN "public_name_visible", DROP COLUMN "public_logo_visible", DROP COLUMN "med_organisation_id"`,
       );
       await c.query(`ALTER TABLE "organisations" RENAME TO "partners"`);
       for (const name of ORG_CONSTRAINTS) {

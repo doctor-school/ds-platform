@@ -25,3 +25,4 @@ export * from "./applications.js";
 export * from "./old-platform-people.js";
 export * from "./migration-provenance.js";
 export * from "./addresses.js";
+export * from "./med-organisations.js";

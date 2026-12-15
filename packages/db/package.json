@@ -24,6 +24,10 @@
     "./seed/gar": {
       "types": "./dist/seed/gar/index.d.ts",
       "default": "./dist/seed/gar/index.js"
+    },
+    "./seed/frmo": {
+      "types": "./dist/seed/frmo/index.d.ts",
+      "default": "./dist/seed/frmo/index.js"
     }
   },
   "main": "./dist/index.js",
@@ -38,6 +42,7 @@
     "test": "vitest run",
     "seed:golden": "tsx src/seed/golden/run.ts",
     "gar:load": "tsx src/seed/gar/run.ts",
+    "frmo:load": "tsx src/seed/frmo/run.ts",
     "clean": "rm -rf dist .tsbuildinfo"
   },
   "dependencies": {

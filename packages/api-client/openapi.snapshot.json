@@ -21019,6 +21019,18 @@
         "tags": ["PublicMaterials"]
       }
     },
+    "/v1/public/med-organisations/search": {
+      "get": {
+        "operationId": "MedOrganisationsPublicController_search",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["MedOrganisationsPublic"]
+      }
+    },
     "/v1/public/organisations/count": {
       "get": {
         "operationId": "OrganisationCountPublicController_count",

@@ -31,6 +31,7 @@ import { ApplicationsModule } from "./applications/applications.module.js";
 import { OldPlatformCleansingModule } from "./old-platform-migration/cleansing/cleansing.module.js";
 import { PointsModule } from "./points/points.module.js";
 import { AddressesModule } from "./addresses/addresses.module.js";
+import { MedOrganisationsModule } from "./med-organisations/med-organisations.module.js";
 @Module({
   imports: [
     // 010 EARS-3/EARS-5 — global audit-context interceptor: attributes every
@@ -110,6 +111,8 @@ import { AddressesModule } from "./addresses/addresses.module.js";
     OldPlatformCleansingModule,
     // ADR-0016 §2.15 — the region/settlement reference book's type-ahead read.
     AddressesModule,
+    // ADR-0016 §2.16 — the medical organisation reference book's type-ahead read.
+    MedOrganisationsModule,
     HealthModule,
     ReadinessModule,
   ],

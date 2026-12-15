@@ -143,8 +143,13 @@ export const AUDIT_CAPTURE_ALLOWLIST: readonly {
       "GAR reference book with NO actor write path (ADR-0016 design §2.15) — the only writer is the operator GAR loader (`pnpm gar:load`), whose whole-country run touches ~10^5 rows: every change has the same WHO (the load) and the same WHY (the published GAR archive), the load prints its own inserted / updated / retired report, and a retired row is stamped, never deleted; no storefront or admin surface can mutate it (the API declares only a GET search). The specialties_minzdrav argument (010-design §5)",
   },
   {
+    table: "med_organisations",
+    rationale:
+      "FRMO reference book with NO actor write path (ADR-0016 design §2.16) — the only writer is the operator FRMO loader (`pnpm frmo:load`), whose first run writes ~10^5 rows: every change has the same WHO (the load) and the same WHY (the Ministry of Health's published FRMO register), the load prints its own inserted / updated / retired report, and a retired row is stamped, never deleted; no storefront or admin surface can mutate it (the API declares only a GET search). The specialties_minzdrav argument (010-design §5)",
+  },
+  {
     table: "migration_crosswalk",
     rationale:
-      "provenance crosswalk of the old-platform migration (ADR-0016 design §2.20) — written only by a migration run and never re-pointed (a merge is recorded in the audited `merge_log`); each row is itself the WHO/WHAT/WHEN record of one carried source record (source key, target row, first and last run time), so auditing would duplicate it 1:1 and grow the ledger with every imported row (010-design §5)",
+      "provenance crosswalk of the old-platform migration (ADR-0016 design §2.20) — the writer is always a migration run, so the ledger rows it would add carry no actor; it is never re-pointed (a merge is recorded in the audited `merge_log`), and each row is itself the record of one carried source record (source key, target row, first and last run time), so auditing would duplicate it 1:1 and grow the ledger with every imported row. Accepted loss: a manual SQL correction of a row leaves no trace (010-design §5)",
   },
 ];

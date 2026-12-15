@@ -85,12 +85,21 @@ describe.skipIf(!process.env.DATABASE_URL)(
   "010 universal edit audit — generic capture trigger (e2e)",
   () => {
     let pool: pg.Pool;
+    const medOrganisationIds: string[] = [];
 
     beforeAll(() => {
       pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
     });
 
     afterAll(async () => {
+      // An open organisation left in the book makes the FRMO loader refuse its file.
+      await pool.query(
+        "DELETE FROM doctor_workplaces WHERE med_organisation_id = ANY($1)",
+        [medOrganisationIds],
+      );
+      await pool.query("DELETE FROM med_organisations WHERE id = ANY($1)", [
+        medOrganisationIds,
+      ]);
       await pool.end();
     });
 
@@ -557,6 +566,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         [`audit-e2e-${randomUUID()}`],
       );
       const organisationId = organisations[0]!.id;
+      medOrganisationIds.push(organisationId);
       const { rows } = await pool.query<{ id: string }>(
         `INSERT INTO doctor_workplaces
            (doctor_id, med_organisation_id, match_status, source_text, position, source)

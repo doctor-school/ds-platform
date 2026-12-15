@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { doctorNav, doctorNavigationModel } from "@/lib/navigation-model";
-import { doctorShellAuthState } from "@/lib/auth-flow-routes";
+import { DOCTOR_AUTH_ROUTES, doctorShellAuthState } from "@/lib/auth-flow-routes";
 import { doctorShellConfig } from "@/lib/shell-config";
 
 /** The production Academy — the value `readSiblingOrigin` resolves on prod. */
@@ -83,5 +83,14 @@ describe("017 EARS-12 / LD-4: the one crossing to the sibling storefront", () =>
       "https://academy-pr-7.stage.doctor.school/",
     );
     expect(JSON.stringify(slot)).not.toContain("https://academy.doctor.school");
+  });
+});
+
+describe("017 EARS-1 (#4801): the guest control knows this host's learning pages", () => {
+  it("hands the chrome the same roots the auth doors accept as a return", () => {
+    expect(guest.learningRoots).toEqual({
+      courses: DOCTOR_AUTH_ROUTES.courses,
+      schools: DOCTOR_AUTH_ROUTES.schools,
+    });
   });
 });

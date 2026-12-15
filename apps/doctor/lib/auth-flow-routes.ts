@@ -1,3 +1,4 @@
+import { learningReturnRoots } from "@ds/auth-flow/host-config";
 import type { ServerAuth } from "@ds/auth-flow/server";
 import type { ShellAuthState } from "@ds/storefront-shell";
 
@@ -48,6 +49,7 @@ export function doctorShellAuthState(auth: ServerAuth): ShellAuthState {
     : {
         status: "guest",
         loginHref: doctorNav.login.href,
+        learningRoots: learningReturnRoots(DOCTOR_AUTH_FLOW),
         label: GUEST_LABEL,
       };
 }

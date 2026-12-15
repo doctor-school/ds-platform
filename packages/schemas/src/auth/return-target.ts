@@ -204,3 +204,46 @@ export function parseSameOriginReturnTarget(returnTo: unknown): string | null {
 export function isSafeSameOriginReturnTarget(returnTo: unknown): boolean {
   return parseSameOriginReturnTarget(returnTo) !== null;
 }
+
+/**
+ * A host-declared path FAMILY: `root` itself or any page below it, or `null`.
+ *
+ * The value returned is the same-origin guard's reconstruction, and the boundary
+ * is a SEGMENT boundary: `/courses-evil` shares the characters of `/courses` and
+ * not the segment. A bare root with a query is refused. A host that declares no
+ * root admits nothing.
+ */
+export function parseReturnPathFamily(
+  returnTo: unknown,
+  root: string | undefined,
+): string | null {
+  if (!root) return null;
+  const safe = parseSameOriginReturnTarget(returnTo);
+  if (safe === null) return null;
+  return safe === root || safe.startsWith(`${root}/`) ? safe : null;
+}
+
+/** The roots of the learning pages one host mounts - host data, absent where it mounts none. */
+export interface LearningReturnRoots {
+  /** The course path and its steps (024 EARS-22). */
+  readonly courses?: string | undefined;
+  /** The school screen (023 EARS-8). */
+  readonly schools?: string | undefined;
+}
+
+/**
+ * 024 EARS-22 / 023 EARS-8 - the LEARNING family of return targets, or `null`.
+ *
+ * Read by both ends of the hand-off: the shell header, which mints the carried
+ * value (017 EARS-1), and the auth doors, which accept it. It lives here because
+ * `@ds/storefront-shell` may not import `@ds/auth-flow`.
+ */
+export function parseLearningReturnTarget(
+  returnTo: unknown,
+  roots: LearningReturnRoots,
+): string | null {
+  return (
+    parseReturnPathFamily(returnTo, roots.courses) ??
+    parseReturnPathFamily(returnTo, roots.schools)
+  );
+}

@@ -1,5 +1,5 @@
 import type { BotProtectionMessages } from "@ds/design-system/blocks";
-import type { ConsentTier, OtpChannel } from "@ds/schemas";
+import type { ConsentTier, LearningReturnRoots, OtpChannel } from "@ds/schemas";
 
 /**
  * The DATA a host states about itself so the ONE auth flow can serve it
@@ -771,3 +771,15 @@ export const AUTH_FLOW_PRODUCT_DIFFERENCE_FIELDS: readonly AuthFlowProductDiffer
       clauses: ["021 EARS-4", "021 EARS-5", "021 EARS-6", "003 EARS-20"],
     },
   ];
+
+/**
+ * 017 EARS-1 (#4801) - the learning roots a host hands its shell header, read off
+ * the same route table the doors accept a return against, so the link and the
+ * door cannot disagree.
+ */
+export function learningReturnRoots(
+  host: Pick<AuthFlowHostConfig, "routes">,
+): LearningReturnRoots {
+  const { courses, schools } = host.routes;
+  return { courses, schools };
+}

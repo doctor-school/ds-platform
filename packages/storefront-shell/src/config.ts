@@ -1,3 +1,5 @@
+import type { LearningReturnRoots } from "@ds/schemas";
+
 /**
  * The values-only host configuration of the shared storefront chrome (#2180,
  * epic #2020 / ADR-0013 A1).
@@ -37,8 +39,11 @@ export type ShellAuthState =
   | {
       status: "guest";
       /** The host's sign-in route — the BASE link; on an event page the
-       *  package appends that page as `returnTo` (#2487). */
+       *  package appends that page as `returnTo` (#2487), on a learning page
+       *  under {@link learningRoots} likewise (#4801). */
       loginHref: string;
+      /** The learning pages this host mounts; absent or empty carries none. */
+      learningRoots?: LearningReturnRoots;
       label: string;
     }
   | {

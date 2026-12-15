@@ -71,7 +71,6 @@ export { isTopLevelNavigation } from "./top-level-navigation";
  */
 export {
   parseAccountReturnTarget,
-  parseCoursesReturnTarget,
 } from "../return-target";
 export {
   RETURN_CONTEXT_PARAM,

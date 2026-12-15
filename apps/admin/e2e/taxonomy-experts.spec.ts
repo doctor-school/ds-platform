@@ -340,13 +340,15 @@ test.describe("012 EARS-19/20 — Expert authoring", () => {
     await page.getByTestId("experts-publish").click();
     await page.getByTestId("publish-blocker-professionalRole-open").click();
     const position = page.getByTestId("expert-professional-role");
-    const either =
-      "Для публикации заполните должность или регалии — хотя бы одно из двух.";
+    const eitherError = page.getByRole("alert").filter({
+      hasText:
+        "Для публикации заполните должность или регалии — хотя бы одно из двух.",
+    });
     await expect(position).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByText(either, { exact: true })).toBeVisible();
+    await expect(eitherError).toBeVisible();
     // The regalia answer the same gap, so typing them clears the mark.
     await page.getByTestId("expert-credentials").fill("К. м. н.");
-    await expect(page.getByText(either, { exact: true })).toHaveCount(0);
+    await expect(eitherError).toHaveCount(0);
     await page.getByTestId("expert-credentials").fill("");
 
     // ── The position alone is enough to publish ──────────────────────────────
@@ -376,7 +378,7 @@ test.describe("012 EARS-19/20 — Expert authoring", () => {
     await page.getByTestId("submit-expert").click();
     await expect(page.getByTestId("update-error")).toBeFocused();
     await expect(position).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByText(either, { exact: true })).toBeVisible();
+    await expect(eitherError).toBeVisible();
     await page.reload();
     await expect(position).toHaveValue("Кардиолог");
     // The SAME record: publishing does not re-create the card or move its address.

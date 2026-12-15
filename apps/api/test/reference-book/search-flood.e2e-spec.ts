@@ -98,7 +98,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
         lock.release();
       }
 
-      for (const res of settled) {
+      // The released searches push into `settled` too: only the 16 refusals count.
+      for (const res of settled.slice(0, 16)) {
         expect(res.statusCode).toBe(429);
         expect(res.json()).toMatchObject({
           message: "too many requests, please try again later",

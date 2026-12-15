@@ -59,6 +59,51 @@ describe("033 — the partnership kind's admin view", () => {
 });
 
 /**
+ * 033 EARS-30 — the `clinical_case` kind (#4816): what the doctor typed, the
+ * specialty resolved to its name; its applicant is the account, not a contact.
+ */
+describe("033 — the clinical-case kind's admin view", () => {
+  const view = adminViewOf("clinical_case");
+  const payload = {
+    surname: "Иванова",
+    firstName: "Мария",
+    email: "maria@ds.test",
+    contactPhone: "+7 900 123-45-67",
+    caseText: "Стойкая боль после эндопротезирования",
+  };
+
+  it("EARS-30: the detail lists the typed contacts, the specialty and the case", () => {
+    expect(
+      view!.fields({ ...payload, specialtyCode: "ort" } as never, {
+        specialtyName: "Ортопедия",
+      }),
+    ).toEqual([
+      { key: "surname", label: "Фамилия в заявке", value: "Иванова" },
+      { key: "firstName", label: "Имя в заявке", value: "Мария" },
+      { key: "email", label: "Почта в заявке", value: "maria@ds.test" },
+      {
+        key: "contactPhone",
+        label: "Телефон в заявке",
+        value: "+7 900 123-45-67",
+      },
+      { key: "specialty", label: "Специальность", value: "Ортопедия" },
+      {
+        key: "caseText",
+        label: "Коротко о случае",
+        value: "Стойкая боль после эндопротезирования",
+      },
+    ]);
+    expect(
+      view!
+        .fields({ ...payload, specialtyOther: "Нутрициология" } as never, {
+          specialtyName: null,
+        })
+        .find((f) => f.key === "specialty")?.value,
+    ).toContain("Нутрициология");
+  });
+});
+
+/**
  * 034 EARS-10 — the `investor` kind (#4236) reads in the admin «Заявки» like
  * every kind: the «Инвесторам» form's fields with its labels, the optional ones
  * only when sent, and the full name as the list's applicant.

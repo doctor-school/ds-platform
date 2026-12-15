@@ -285,7 +285,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ------------------------------------------------------------ EARS-26
 
-    it("EARS-26: when a new email submits the form, system shall create one passwordless account, one clinical_case application and one consent of the server's current version, and the hand-off shall start its sign-in", async () => {
+    it("EARS-26, EARS-29: when a new email submits the form, system shall create one passwordless account, one clinical_case application and one consent of the server's current version, and the hand-off shall start its sign-in", async () => {
       const email = uniqueEmail("case-new");
       const { id, handoff } = await accepted(
         body(email, { surname: " иванова ", firstName: "мАРИЯ" }),
@@ -410,6 +410,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         { caseText: "с".repeat(2001) },
       ])
         await refused(400, over);
+      // What the landing reads: the fields of a malformed body, by path.
+      const malformed = await refused(400, { contactPhone: "12" });
+      expect(malformed.json()).toMatchObject({
+        statusCode: 400,
+        errors: [{ path: ["contactPhone"] }],
+      });
       for (const specialtyCode of ["no-such-specialty"])
         expect(codes(await refused(400, { specialtyCode }))).toEqual([
           {

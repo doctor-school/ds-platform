@@ -22,7 +22,6 @@ const ITEMS = [
     "Лучшие участники школ едут на клинические базы.",
   ],
   ["Наставничество у эксперта", "Разбор ваших случаев с автором школы."],
-  ["Документ по итогам курса", "Сертификат — за полное прохождение курса."],
 ] as const;
 
 /** LD-9 / R:113 — wording that names or implies a financier of the learning. */
@@ -47,7 +46,7 @@ async function openFeed(page: Page, theme: "light" | "dark") {
   );
 }
 
-test("EARS-7: the value block renders its four items and ends on them", async ({
+test("EARS-7: the value block renders its three items and ends on them", async ({
   page,
 }) => {
   await openFeed(page, "light");
@@ -58,7 +57,7 @@ test("EARS-7: the value block renders its four items and ends on them", async ({
   await expect(block).toContainText("Ценность");
 
   const items = block.getByTestId("specialty-feed-value-item");
-  await expect(items).toHaveCount(4);
+  await expect(items).toHaveCount(3);
   for (const [index, [title, body]] of ITEMS.entries()) {
     await expect(
       items.nth(index).getByRole("heading", { level: 3, name: title }),
@@ -68,7 +67,40 @@ test("EARS-7: the value block renders its four items and ends on them", async ({
 
   // The block ends on the item list: no closing strip is built (LD-9).
   const text = (await block.innerText()).trim();
-  expect(text.endsWith(ITEMS[3]![1])).toBe(true);
+  expect(text.endsWith(ITEMS[2]![1])).toBe(true);
+  // #4778: a specialty's courses may lead to no document, so the block
+  // promises none.
+  expect(text).not.toMatch(/сертификат|документ/i);
+});
+
+test("EARS-7: the three items fill the row in equal columns on desktop and stack on a phone", async ({
+  page,
+}) => {
+  const boxes = () =>
+    page.getByTestId("specialty-feed-value-items").evaluate((list) => {
+      const row = list.getBoundingClientRect();
+      return {
+        row: row.width,
+        items: [...list.children].map((item) => {
+          const box = item.getBoundingClientRect();
+          return { top: box.top, left: box.left, width: box.width };
+        }),
+      };
+    });
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openFeed(page, "light");
+  const desktop = await boxes();
+  expect(new Set(desktop.items.map((item) => item.top)).size).toBe(1);
+  // Equal thirds of the row, give or take its borders and gaps.
+  for (const item of desktop.items) {
+    expect(Math.abs(item.width - desktop.row / 3)).toBeLessThan(6);
+  }
+
+  await page.setViewportSize({ width: 390, height: 900 });
+  const phone = await boxes();
+  expect(new Set(phone.items.map((item) => item.left)).size).toBe(1);
+  expect(new Set(phone.items.map((item) => item.top)).size).toBe(3);
 });
 
 test("EARS-7: the value block sits after the events and the schools, before the adjacent areas (F-018-1)", async ({
@@ -90,7 +122,7 @@ for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await openFeed(page, theme);
       await expect(page.getByTestId("specialty-feed-value-item")).toHaveCount(
-        4,
+        3,
       );
       // The feature's own text (poster band + every block): no payer wording.
       // A partner course of the schools block carries the 024 partner mark

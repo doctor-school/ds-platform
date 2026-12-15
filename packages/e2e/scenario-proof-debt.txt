@@ -424,7 +424,6 @@
 018 | The schools and lessons counters join once their types are connected
 018 | The statistics line is scoped to the chosen specialty
 018 | Two doctors of the same specialty see the same order
-018 | «Зачем это мне» states the exchange in four items and nothing else
 019 | A gated payload is never delivered to an anonymous reader and hidden
 019 | A lesson is not an event of this feed
 019 | A parallel Doctor capability fails the reuse gate

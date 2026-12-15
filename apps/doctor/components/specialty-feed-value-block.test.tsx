@@ -15,12 +15,11 @@ const BLOCK: FeedValueBlock = {
     { title: "Первый пункт", body: "Тело первого." },
     { title: "Второй пункт", body: "Тело второго." },
     { title: "Третий пункт", body: "Тело третьего." },
-    { title: "Четвёртый пункт", body: "Тело четвёртого." },
   ],
 };
 
 describe("018 EARS-7: the value block renders the envelope's copy", () => {
-  it("EARS-7: eyebrow and heading, then the four items in envelope order — and nothing after them", () => {
+  it("EARS-7: eyebrow and heading, then the three items in envelope order — and nothing after them", () => {
     const html = renderToStaticMarkup(
       <SpecialtyFeedValueBlock block={BLOCK} />,
     );

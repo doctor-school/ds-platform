@@ -14014,8 +14014,8 @@
                         "required": ["title", "body"],
                         "type": "object"
                       },
-                      "maxItems": 4,
-                      "minItems": 4,
+                      "maxItems": 3,
+                      "minItems": 3,
                       "type": "array"
                     },
                     "kind": {

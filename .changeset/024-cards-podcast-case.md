@@ -7,6 +7,7 @@
 "@ds/design-system": minor
 "@ds/event-page": minor
 "@ds/room": minor
+"@ds/storefront-shell": patch
 "@ds/doctor": minor
 "@ds/admin": minor
 ---
@@ -15,6 +16,6 @@
 
 Server. `POST` / `PATCH /v1/admin/learning/steps` take the three payloads and `companion` (only a podcast, at most one per lesson); the ids of cards, stages and options are the server's. `PUT` / `DELETE /v1/admin/learning/steps/{id}/cards/{cardId}/image` store and release a card's illustration, and `PUT …/steps/{id}/media` takes a podcast's audio: each upload has its own size limit, is refused before its body is read when the step cannot take it, and names the file as the refused field. The doctor's facts gain `card-viewed`, `case-answered` (the first answer stands) and `case-end` (refused while a question has no answer), a podcast reports `position` as a video does, and every step read of a lesson with an unlocked companion carries `companion`. Publishing a lesson again keeps what a doctor had finished when a card or a question was added. The golden seed holds the course `golden-course-content-steps`.
 
-The doctor reads a card at a time, walks a case a stage at a time and past a question only once the answer is stored, and starts the lesson's podcast from any of its steps: it plays on from step to step and stops when the doctor leaves the lesson. A video that starts pauses it; a podcast that starts pauses a Kinescope or Rutube video. `RecordingPlayer` gains `controlRef` with `pause()`, `@ds/room` `providerPauseCommand`, `@ds/design-system` the `icon-lg` size of `Button`.
+The doctor reads a card at a time, walks a case a stage at a time and past a question only once the answer is stored, and starts the lesson's podcast from any of its steps: it plays on from step to step and stops when the doctor leaves the lesson. It also stops when another person has signed in or the session ended, and the progress of the previous person is shown to no one else (`readBrowserSession` in `@ds/schemas`, shared with the shell's return re-check). A video that starts pauses it; a podcast that starts pauses a Kinescope or Rutube video. `RecordingPlayer` gains `controlRef` with `pause()`, `@ds/room` `providerPauseCommand`, `@ds/design-system` the `icon-lg` size of `Button`.
 
 Staff compose the three types on the admin lesson screen: they order cards and stages, upload an illustration or the audio with its progress shown, and take the podcast's length from the file. A refused save keeps what was typed, and a save over another window's change warns first.

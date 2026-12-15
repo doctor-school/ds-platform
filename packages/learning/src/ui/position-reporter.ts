@@ -47,6 +47,8 @@ export interface PositionReporterInput {
   onTrouble?: (trouble: "retry" | "reload" | null) => void;
   /** EARS-42 — the admin preview: the player runs, no position is reported. */
   silent?: boolean;
+  /** EARS-16 — true while nobody knows who listens: a due report waits for `release`. */
+  isHeld?: () => boolean;
 }
 
 /**
@@ -67,12 +69,18 @@ export function usePositionReporter({
   onEnd,
   onTrouble,
   silent = false,
+  isHeld,
 }: PositionReporterInput): {
   onClock: (sec: number) => void;
   onMedia: (m: ProviderMedia) => void;
   /** Send the newest position now instead of waiting for the backoff. */
   retryNow: () => void;
+  /** Send the newest position if a report was held (`isHeld`). */
+  release: () => void;
 } {
+  const owed = useRef(false);
+  const heldRef = useRef(isHeld);
+  heldRef.current = isHeld;
   // The player position last attempted. The cadence is measured on the
   // player's own clock, never on the server's clamped answer: after a forward
   // seek that answer stays below the clock, and measuring from it would send on
@@ -133,6 +141,8 @@ export function usePositionReporter({
         if (silent) return;
         if (retry.current) clearTimeout(retry.current);
         retry.current = null;
+        owed.current = heldRef.current?.() ?? false;
+        if (owed.current) return;
         sent.current = positionSec;
         sending.current = true;
         const at =
@@ -223,5 +233,9 @@ export function usePositionReporter({
     if (!sending.current) report(latest.current);
   }, [report]);
 
-  return { onClock, onMedia, retryNow };
+  const release = useCallback(() => {
+    if (owed.current && !sending.current) report(latest.current);
+  }, [report]);
+
+  return { onClock, onMedia, retryNow, release };
 }

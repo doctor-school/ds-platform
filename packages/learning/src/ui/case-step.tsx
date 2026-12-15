@@ -65,7 +65,7 @@ export function CaseBody({
   const [ended, setEnded] = useState(body.ended);
   const panel = useRef<HTMLDivElement | null>(null);
   const id = useId();
-  const { send, retry, trouble } = useStepFacts(stepId, onChanged);
+  const { send, retry, trouble, lost } =useStepFacts(stepId, onChanged);
 
   // EARS-10 — the first answer stands, so the server's answer is the one shown.
   useEffect(() => {
@@ -156,7 +156,7 @@ export function CaseBody({
       {stored ? <Alert variant="info">{last ? C.caseStoredLast : C.caseStored}</Alert> : null}
       <FactTrouble
         kind={trouble}
-        text={stage.question && !stored ? C.caseAnswerLost : C.caseEndLost}
+        text={lost === "case-end" ? C.caseEndLost : C.caseAnswerLost}
         onRetry={() => {
           panel.current?.focus();
           retry();

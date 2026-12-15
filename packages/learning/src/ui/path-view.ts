@@ -4,6 +4,7 @@ import type {
   LearningNodeState,
 } from "@ds/schemas";
 
+import { walkedSteps } from "../catalog/step-order";
 import {
   LEARNING_UI_COPY as C,
   STEP_TYPE_LABEL,
@@ -334,7 +335,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
     current,
     startStepId:
       phase === "not-started"
-        ? (path.current?.stepId ?? path.modules[0]?.lessons[0]?.steps[0]?.id ?? null)
+        ? (path.current?.stepId ?? walkedSteps(path.modules[0]?.lessons[0]?.steps ?? [])[0]?.id ?? null)
         : null,
     empty: lessonCount === 0,
   };

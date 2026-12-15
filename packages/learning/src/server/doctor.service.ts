@@ -85,6 +85,7 @@ import {
   type LearningRandom,
   type StoredQuestion,
 } from "../catalog/question-formats.js";
+import { nextWalkedStep, walkedSteps } from "../catalog/step-order.js";
 import {
   evaluateCourse,
   type LearningCourseEvaluator,
@@ -742,7 +743,7 @@ export class LearningDoctorService {
         }),
         // 023 EARS-21 — the first step the path shows, so a lesson link opens the step route.
         // EARS-16 — the companion opens only when the lesson shows no other step.
-        firstStepId: (steps.find((s) => !s.companion) ?? steps[0])?.id ?? null,
+        firstStepId: walkedSteps(steps)[0]?.id ?? null,
       },
       signedIn: personId !== null,
       steps: steps.map((s) => ({
@@ -768,12 +769,12 @@ export class LearningDoctorService {
     const state = this.stateOf(e, stepId);
     if (state.status === "locked") throw locked();
     const entry = e.evaluator.index.steps.get(stepId)!;
-    const order = [...e.evaluator.index.steps.values()].map((s) => s.step);
     // EARS-16 — the companion plays beside the steps, so «next» passes over it.
     const nextId =
-      order
-        .slice(order.findIndex((s) => s.id === stepId) + 1)
-        .find((s) => !s.companion)?.id ?? null;
+      nextWalkedStep(
+        [...e.evaluator.index.lessons.values()].map((l) => l.lesson.steps),
+        stepId,
+      )?.id ?? null;
     const nextOpen =
       nextId !== null && this.stateOf(e, nextId).status !== "locked"
         ? nextId
@@ -1214,7 +1215,19 @@ export class LearningDoctorService {
       const before = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(before, fact.stepId).status === "locked") throw locked();
       const stepModel = before.evaluator.index.steps.get(fact.stepId)!.step;
-      assertStepFact(fact, stepModel, before.evaluator.facts);
+      // EARS-10 — a stored fact sent again is a duplicate even when staff have
+      // since taken its card or stage out; the insert below answers it so.
+      const [stored] = await tx
+        .select({ id: learningFacts.id })
+        .from(learningFacts)
+        .where(
+          and(
+            eq(learningFacts.personId, personId),
+            eq(learningFacts.eventId, fact.eventId),
+          ),
+        )
+        .limit(1);
+      if (!stored) assertStepFact(fact, stepModel, before.evaluator.facts);
       const seriesAt = series ? seriesPartOf(stepModel, partId!) : null;
       if (series) {
         if (!seriesAt) throw partInvalid("the part is not of this step");

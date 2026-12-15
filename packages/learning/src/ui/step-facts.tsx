@@ -46,6 +46,8 @@ export function useStepFacts(stepId: string, onChanged: (changed: readonly unkno
   const stored = useRef(new Set<string>());
   const alive = useRef(true);
   const [trouble, setTrouble] = useState<FactTroubleKind>(null);
+  // Which report is lost: the screen may have moved on from the one that made it.
+  const [lost, setLost] = useState<StepFact["kind"] | null>(null);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -56,6 +58,7 @@ export function useStepFacts(stepId: string, onChanged: (changed: readonly unkno
   const settle = useCallback(() => {
     const left = [...entries.current.values()];
     setTrouble(left.some((e) => e.state === "refused") ? "reload" : left.some((e) => e.failed) ? "retry" : null);
+    setLost(left.find((e) => e.failed)?.fact.kind ?? null);
   }, []);
 
   const post = useCallback(
@@ -106,7 +109,7 @@ export function useStepFacts(stepId: string, onChanged: (changed: readonly unkno
     for (const [k, e] of entries.current) if (e.state === "failed") post(k, e);
   }, [post]);
 
-  return { send, retry, trouble };
+  return { send, retry, trouble, lost };
 }
 
 /** The visible state of a lost report and its way out. */

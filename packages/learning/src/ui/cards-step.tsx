@@ -6,7 +6,8 @@ import { Button } from "@ds/design-system";
 
 import { createLearningClient } from "../client/index";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
-import { FactTrouble, useStepFacts } from "./step-facts";
+import { REPORT_RETRY_FIRST_MS, REPORT_RETRY_MAX_MS } from "./position-reporter";
+import { FactTrouble, isTransient, useStepFacts } from "./step-facts";
 
 // 024 EARS-16 — the `microlearning` step per `design-source/doctor-lesson.dc.html`
 // «шаг · микрообучение»: one card at a time, a shown card is a `card-viewed` fact.
@@ -46,16 +47,46 @@ export function CardsBody({
   };
 
   // EARS-22 — the signed URLs outlive no long reading: a failed illustration
-  // takes fresh ones, once until an image loads again.
-  const renewImages = () => {
-    if (reread.current) return;
-    reread.current = true;
+  // takes fresh ones, once until an image loads again. A read that did not get
+  // through goes again after a growing pause; a refused one only with the next
+  // failed illustration.
+  const alive = useRef(true);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const backoff = useRef(REPORT_RETRY_FIRST_MS);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      reread.current = false;
+    };
+  }, []);
+  const readImages = () => {
     void createLearningClient()
       .step(stepId)
       .then((s) => {
-        if (s.body.type === "microlearning") setImages(imagesOf(s.body));
+        backoff.current = REPORT_RETRY_FIRST_MS;
+        if (alive.current && s.body.type === "microlearning") setImages(imagesOf(s.body));
       })
-      .catch(() => undefined);
+      .catch((e: unknown) => {
+        if (!alive.current) return;
+        if (!isTransient(e)) {
+          reread.current = false;
+          return;
+        }
+        const wait = backoff.current;
+        backoff.current = Math.min(wait * 2, REPORT_RETRY_MAX_MS);
+        timer.current = setTimeout(() => {
+          timer.current = null;
+          readImages();
+        }, wait);
+      });
+  };
+  const renewImages = () => {
+    if (reread.current) return;
+    reread.current = true;
+    readImages();
   };
 
   const image = images.get(cardId) ?? null;
@@ -86,7 +117,8 @@ export function CardsBody({
               src={image.url}
               alt={image.alt}
               onLoad={() => {
-                reread.current = false;
+                // Another card's picture may load while a read is still due.
+                if (timer.current === null) reread.current = false;
               }}
               onError={renewImages}
               className="block aspect-video w-full object-contain"

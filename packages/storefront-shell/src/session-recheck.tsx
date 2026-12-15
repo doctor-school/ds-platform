@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { AUTH_SESSION_PATH, declaredGuestBounce } from "@ds/schemas";
+import { declaredGuestBounce, readBrowserSession } from "@ds/schemas";
 
 /**
  * 003 EARS-73 — a returned-to signed-in tab re-checks its session (design
@@ -10,7 +10,8 @@ import { AUTH_SESSION_PATH, declaredGuestBounce } from "@ds/schemas";
  * storefront header's `ShellAuthCluster` and the room's `HeaderUserCluster` —
  * so a guest render never listens and never reads.
  *
- * The read is `AUTH_SESSION_PATH` (`@ds/schemas`), the endpoint
+ * The read is `readBrowserSession` (`@ds/schemas`), shared with the page's
+ * other callers while it is in flight; its `AUTH_SESSION_PATH` is the endpoint
  * `resolveServerAuth` (`@ds/auth-flow/server`) reads on the server; from the
  * browser it is relative, through each storefront's same-origin `/v1/*` proxy,
  * so the `__Host-` session cookie travels and no token reaches script. (The
@@ -41,12 +42,10 @@ export function SessionRecheck() {
       if (inFlight) return;
       inFlight = true;
       try {
-        const res = await fetch(AUTH_SESSION_PATH, {
-          credentials: "include",
-          cache: "no-store",
-          headers: { accept: "application/json" },
-        });
-        if (res.status !== 401) return;
+        const { status } = await readBrowserSession((url, init) =>
+          fetch(url, init),
+        );
+        if (status !== 401) return;
         // Only a same-origin bounce is followed; anything else re-renders in place.
         const bounce = declaredGuestBounce(document, {
           origin: window.location.origin,

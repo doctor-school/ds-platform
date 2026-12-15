@@ -82,7 +82,8 @@ export function stubFacts(
     }
     const read = reads[key];
     if (read === undefined) return new Response("{}", { status: 404 });
-    return new Response(JSON.stringify(typeof read === "function" ? (read as () => unknown)() : read), { status: 200 });
+    const answer = typeof read === "function" ? await (read as () => unknown)() : read;
+    return answer instanceof Response ? answer : new Response(JSON.stringify(answer), { status: 200 });
   });
   vi.stubGlobal("fetch", fn);
   return fn;

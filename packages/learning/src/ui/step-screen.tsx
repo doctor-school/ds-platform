@@ -14,6 +14,7 @@ import { Alert, Badge, Button, Link, cn } from "@ds/design-system";
 import { FEED_CARD_COPY, PointsPlate, type PointsPlateBalances } from "@ds/design-system/blocks";
 import { RecordingPlayer } from "@ds/event-page/recording-player";
 
+import { nextWalkedStep } from "../catalog/step-order";
 import {
   LearningClientError,
   createLearningClient,
@@ -105,6 +106,13 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
   const [bodyHoldsNext, setBodyHoldsNext] = useState(false);
   const lessonId = initial.lesson.lesson.id;
   const hasPlate = initial.points != null;
+  const rereadPoints = useCallback(() => {
+    if (!hasPlate) return;
+    void createLearningClient()
+      .myPoints()
+      .then((a) => setPoints(pointsPlateBalances(a)))
+      .catch(() => undefined);
+  }, [hasPlate]);
   const onChanged = useCallback<OnChanged>(
     (changed) => {
       if (changed.length === 0) return;
@@ -115,35 +123,39 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
           setStep(s);
         })
         .catch(() => undefined);
-      if (hasPlate)
-        void client
-          .myPoints()
-          .then((a) => setPoints(pointsPlateBalances(a)))
-          .catch(() => undefined);
+      rereadPoints();
     },
-    [lessonId, stepId, hasPlate],
+    [lessonId, stepId, rereadPoints],
   );
   // EARS-16 — the browser's «Назад» restores the router's cached read, older
   // than the cards and answers stored since: such a step is read again and its
   // body opens anew from that read, so a stored answer never looks missing.
   const [rereads, setRereads] = useState(0);
+  const reread = useCallback(
+    async (wanted: () => boolean = () => true) => {
+      const client = createLearningClient();
+      const [freshLesson, freshStep] = await Promise.all([client.lesson(lessonId), client.step(stepId)]);
+      if (!wanted()) return;
+      setLesson(freshLesson);
+      setStep(freshStep);
+      setRereads((n) => n + 1);
+    },
+    [lessonId, stepId],
+  );
   useEffect(() => {
     if (!tookFacts(stepId)) return;
     let on = true;
-    const client = createLearningClient();
-    void Promise.all([client.lesson(lessonId), client.step(stepId)])
-      .then(([freshLesson, freshStep]) => {
-        if (!on) return;
-        setLesson(freshLesson);
-        setStep(freshStep);
-        setRereads((n) => n + 1);
-      })
-      .catch(() => undefined);
+    void reread(() => on).catch(() => undefined);
     return () => {
       on = false;
     };
-  }, [lessonId, stepId]);
-  useShownPodcasts(step, onChanged);
+  }, [stepId, reread]);
+  // Another person has signed in since this screen was read: it is read for them.
+  const onSwitched = useCallback(() => {
+    rereadPoints();
+    return reread();
+  }, [reread, rereadPoints]);
+  useShownPodcasts(step, onChanged, onSwitched);
   const l = lesson.lesson;
   const current = lesson.steps.find((s) => s.id === stepId) ?? null;
   const index = lesson.steps.findIndex((s) => s.id === stepId);
@@ -733,8 +745,7 @@ function TestBody({
 
   const entry = body.kind === "entry";
   // EARS-18 — the step after the entry test, which its result leads to.
-  const at = steps.findIndex((s) => s.id === stepId);
-  const next = at >= 0 ? (steps[at + 1] ?? null) : null;
+  const next = nextWalkedStep([steps], stepId);
   const last = body.lastResult;
 
   if (entry && (result || (!attempt && last))) {
@@ -757,7 +768,7 @@ function TestBody({
           // «через N минут» is exact only right after the submission.
           pauseMin: r && r.nextAt ? body.pauseMin : 0,
         })}
-        next={next ? { href: stepHref(config, courseSlug, next.id), label: E.toNext(at + 2, next.type) } : null}
+        next={next ? { href: stepHref(config, courseSlug, next.id), label: E.toNext(steps.indexOf(next) + 1, next.type) } : null}
         // A counting entry test not passed is taken again, its attempts allowing.
         retry={
           !passed && body.counts ? (

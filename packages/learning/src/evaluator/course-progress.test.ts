@@ -61,6 +61,25 @@ describe("023 course progress on a school card", () => {
     ).toBe("not-started");
   });
 
+  it("023 EARS-3: an untouched course whose first lesson begins with the companion podcast is not-started", () => {
+    const [first, ...rest] = course.modules[0]!.lessons;
+    const withCompanion: LearningCourseModel = {
+      ...course,
+      modules: [
+        {
+          ...course.modules[0]!,
+          lessons: [
+            { ...first!, steps: [{ ...step("s0"), type: "podcast", companion: true }, ...first!.steps] },
+            ...rest,
+          ],
+        },
+      ],
+    };
+    const untouched = evaluation({ course: "current", s0: "open", s1: "current", s2: "locked" }, "s1");
+    expect(courseProgress(withCompanion, untouched)).toBe("not-started");
+    expect(nextLessonNumber(withCompanion, untouched)).toBeNull();
+  });
+
   it("023 EARS-3: any done step makes the course started", () => {
     expect(
       courseProgress(

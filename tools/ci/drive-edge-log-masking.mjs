@@ -217,17 +217,20 @@ async function drive({ name, host }) {
   try {
     const lines = (text) =>
       log.split("\n").filter((line) => line.includes(`"msg":"${text}"`));
+    // A reset Caddy notices first as a cancelled request is logged as «reading:
+    // context canceled», with no address; only a line naming the connection counts.
+    const resets = () => lines(RESET).filter((line) => line.includes("->"));
     await until("Caddy serves", async () => {
       if (edge.exitCode !== null) throw new Error("Caddy exited");
       return log.includes('"msg":"serving initial configuration"');
     });
     for (const client of CLIENTS) {
-      // The first handshakes may come before the internal certificate is there.
-      const before = lines(RESET).length;
+      // Repeated: the first handshakes may come before the internal certificate.
+      const before = resets().length;
       await until(`the reset line, ${client.client}`, async () => {
         await resetDownload(client, ports.https, host).catch(() => {});
         await sleep(300);
-        return lines(RESET).length > before;
+        return resets().length > before;
       });
       await askChallenge(client, ports.http, host);
     }
@@ -237,7 +240,7 @@ async function drive({ name, host }) {
 
     const found = leaks(log, ports.https);
     // What an investigation needs is still there.
-    for (const { error } of lines(RESET).map((line) => JSON.parse(line)))
+    for (const { error } of resets().map((line) => JSON.parse(line)))
       if (!/->redacted: \S+/.test(error))
         found.push(`not «->redacted: <kind of error>»: ${error}`);
     for (const { masked } of CLIENTS)
@@ -253,8 +256,7 @@ async function drive({ name, host }) {
       )
         found.push(`no challenge line with the path and network ${masked}`);
     console.log(`== ${name}`);
-    for (const line of [...lines(RESET), ...lines(CHALLENGE)])
-      console.log(line);
+    for (const line of [...resets(), ...lines(CHALLENGE)]) console.log(line);
     return found;
   } catch (error) {
     console.error(log);

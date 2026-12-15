@@ -21,7 +21,11 @@
  * explicit `.ts` extension native type stripping needs.
  */
 
-import { isUiSourcePath, isVendoredCanvasPath } from "./ui-surface.ts";
+import {
+  isNonRenderSourcePath,
+  isUiSourcePath,
+  isVendoredCanvasPath,
+} from "./ui-surface.ts";
 
 export type ChangeTier = "ship" | "show" | "ask";
 
@@ -359,6 +363,34 @@ export function isNonRuntimePath(path: string): boolean {
   );
 }
 
+/** Files of a storefront app that are not its runtime: docs, manifests, build. */
+const APP_NON_RUNTIME_RE =
+  /\.md$|(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|Dockerfile|\.env[^/]*|\.gitkeep)$/;
+/** The admin half of a shared package (`packages/learning/src/admin/`). */
+const PACKAGE_ADMIN_RE = /^packages\/[^/]+\/src\/admin\//;
+/** Texts a user receives or reads outside UI source: e-mails and their layout,
+ * the SMS code text (written to the IdP by `provision.sh`), legal documents. */
+const USER_TEXT_RES: readonly RegExp[] = [
+  /^apps\/api\/src\/mailer\/[^/]*(?:-emails?|email-layout)\.ts$/,
+  /^infra\/dev-stand\/idp\/provision\.sh$/,
+  /^packages\/legal-content\/documents\/.+\.md$/,
+];
+
+/**
+ * #4802: a runtime file a storefront user can see or receive — the apps
+ * `doctor` / `portal` / `login`, shared-package UI and copy, e-mail and SMS
+ * texts. The `product-note` guard asks such a PR for a public note or a reason.
+ */
+export function isStorefrontVisiblePath(path: string): boolean {
+  if (isNonRuntimePath(path) || isNonRenderSourcePath(path)) return false;
+  if (USER_TEXT_RES.some((re) => re.test(path))) return true;
+  if (/^apps\/(?:doctor|portal|login)\//.test(path))
+    return !APP_NON_RUNTIME_RE.test(path);
+  if (!path.startsWith("packages/") || PACKAGE_ADMIN_RE.test(path))
+    return false;
+  return isUiSourcePath(path) || isCopyModule(path);
+}
+
 /**
  * #2699: paths whose behaviour depends on the live environment (identity,
  * mail, schema, infrastructure, captcha), so a lead certification for them
@@ -559,6 +591,12 @@ export function classifyChangeTier(
   };
 }
 
+/** A written reason: not empty, not `none` / `n/a` / `tbd`, not a placeholder. */
+export function isRealReason(reason: string | undefined): boolean {
+  const text = (reason ?? "").trim();
+  return text !== "" && !/^(?:n\/a|none|tbd|todo|<.*>)$/i.test(text);
+}
+
 /** `Change-tier: ship|show|ask — <reason>`; anything else ⇒ `ask`. */
 export function parseDeclaredTier(body: string): ChangeTier {
   const lines = [...(body ?? "").matchAll(/^[ \t]*Change-tier:[ \t]*(.*)$/gim)];
@@ -569,8 +607,7 @@ export function parseDeclaredTier(body: string): ChangeTier {
   if (!match) return "ask";
   const tier = match[1].toLowerCase() as ChangeTier;
   if (tier === "ask") return "ask";
-  const reason = (match[2] ?? "").trim();
-  if (!reason || /^(?:n\/a|none|tbd|todo|<.*>)$/i.test(reason)) return "ask";
+  if (!isRealReason(match[2])) return "ask";
   return tier;
 }
 

@@ -357,6 +357,31 @@ test("kill switch off: composes in dry run, sends nothing, writes the would-be p
   }
 });
 
+test("the summary lists every released PR without a public note and its reason (#4802)", async () => {
+  const reasoned = makePr(43, "none — внутренняя перестройка");
+  const bare = makePr(44, "none");
+  const absent = makePr(45, "none");
+  absent.pr = { ...absent.pr, body: "## Summary\n\nPrivate detail." };
+  const good = makePr(46, noteFor("Академия", "g", "Видно."));
+  for (const prs of [
+    [reasoned, bare, absent],
+    [reasoned, bare, absent, good],
+  ])
+    for (const enabled of ["true", "false"]) {
+      const r = runner(prs, { env: { PUBLIC_POSTS_ENABLED: enabled } });
+      const res = await r.run;
+      assert.deepEqual(res.held, []);
+      assert.deepEqual(r.notices, []);
+      const md = r.summaries.join("\n");
+      assert.match(md, /#### Without a public note/);
+      assert.match(md, /- #43 — внутренняя перестройка/);
+      assert.match(md, /- #44 — `none` without a reason/);
+      assert.match(md, /- #45 — no `## Public note \(RU\)` section/);
+      assert.doesNotMatch(md, /- #46 —/);
+      assert.doesNotMatch(md, /Private detail/);
+    }
+});
+
 test("--dry-run with the switch on also sends nothing", async () => {
   const r = runner([makePr(42, noteFor("Академия", "d", "Пробный прогон."))], {
     dryRun: true,

@@ -195,7 +195,7 @@ Without a live session nothing is lost: the hourly job collects, and the next se
 
 ### 5.1 The public note
 
-Every PR template gains `## Public note (RU)` next to `## Product note (RU)`. It holds either `none` or:
+Every PR template gains `## Public note (RU)` next to `## Product note (RU)`. It holds `none`, `none — <reason>`, or:
 
 ```
 Сайт: Академия | Витрина врача | оба
@@ -203,7 +203,9 @@ Every PR template gains `## Public note (RU)` next to `## Product note (RU)`. It
 public-shot: public-<slug>-after.png  [public-<slug>-before.png]
 ```
 
-The PR author writes the section when the PR is opened. The `product-note` guard family gains a structural check: the section is `none` or has the three-part shape, and every named shot exists under `.github/ui-evidence/<PR>/`. An absent section reads as `none`, so PRs opened before the template carried it stay green. The shape is one `public-<slug>-after.png` and at most one `public-<slug>-before.png`.
+The PR author writes the section when the PR is opened. The `product-note` guard family gains a structural check: the section is `none`, `none — <reason>` or has the three-part shape, and every named shot exists under `.github/ui-evidence/<PR>/`. An absent section reads as `none`. The shape is one `public-<slug>-after.png` and at most one `public-<slug>-before.png`.
+
+A PR that changes what a storefront user sees or receives has to decide whether users are told. It writes the full note or `none — <why users will not notice this or need not be told>`; the guard refuses an absent section, a bare `none` and an empty reason there. The files that count are the runtime of `apps/doctor`, `apps/portal` and `apps/login`, the UI and copy of the shared packages without their admin parts, and the e-mail, SMS and legal texts (`isStorefrontVisiblePath` in `tools/lint/lib/change-tier.ts`). Any other PR keeps `none` or no section. `none — <reason>` is no note for the merge gate and the composer.
 
 ### 5.2 The gate: no public note ships unchecked
 
@@ -220,6 +222,8 @@ The `request-mode-a-review` skill gains the check list behind `public-note: PASS
 - Nothing that is not yet visible to every user of the named site (flags, staged rollouts).
 - The standing copy rules: address the user; no «бесплатно» or money framing.
 - The shots show golden data only and highlight what the text names.
+
+On a storefront change without a note, the reviewer checks the `none — <reason>` against the diff and the Product note: a user-visible improvement marked `none` is a finding.
 
 ### 5.3 Annotated screenshots
 
@@ -242,6 +246,8 @@ The composer collects every released PR whose public note is not `none`. It hold
 - Items grouped by site («Академия», «Витрина врача»; «оба» under both), one line or short paragraph each.
 - Photos: the `-after` shots, and the before/after pairs as adjacent items. One photo → `sendPhoto`. 2–10 photos → `sendMediaGroup`, with the text as the first item's caption when it fits 1024 characters; otherwise the text goes as `sendMessage` and the photos follow. More than 10 → several groups, a leftover single photo by `sendPhoto`. Nothing is dropped silently.
 - Text over Telegram's 4096 characters: the post continues in the next message at an item boundary, each message with the photos of the items it first lists; a continuation reopens its site heading. A note that cannot fit one message even alone is held back.
+
+The job summary also lists every released PR without a note and the reason its body gives.
 
 At most one post per release. Releases with only `none` notes post nothing, so the cadence follows user-visible changes, not deploys. A rollback or an env-change redeploy posts nothing. Held-back items go to the team Mattermost as a notice naming the PR and the reason. The lead posts them with `workflow_dispatch -f sha= -f prs=` once fixed.
 

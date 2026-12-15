@@ -24,6 +24,8 @@ import {
 
 const HEADING_RE = /^#{1,6}\s*public\s+note\b[^\n]*$/im;
 const NONE_RE = /^none[.!]?$/i;
+/** `none — <reason>` (#4802): still no note; the reason may run over lines. */
+const NONE_REASON_RE = /^none[ \t]*[-–—]\s*([\s\S]*)$/i;
 const SITE_RE = /^Сайт:\s*(Академия|Витрина врача|оба)$/;
 const SHOT_LINE_RE = /^public-shot:\s*(.*)$/i;
 const SHOT_NAME_RE = /^public-[a-z0-9]+(?:-[a-z0-9]+)*-(after|before)\.png$/;
@@ -76,7 +78,8 @@ function sentenceCount(text) {
 
 /**
  * Parse the section (§5.1). `absent` — no heading, treated as `none` (PRs opened
- * before the template carried the section); `none`; `note` — the three-part
+ * before the template carried the section); `none` (with the `reason` text of
+ * `none — <reason>`, when there is one); `note` — the three-part
  * shape; `invalid` with the reason otherwise.
  */
 export function parsePublicNote(body) {
@@ -88,6 +91,13 @@ export function parsePublicNote(body) {
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+  const none = NONE_REASON_RE.exec(section.trim());
+  if (none) {
+    if (lines.some((l) => SITE_RE.test(l) || SHOT_LINE_RE.test(l)))
+      return invalid("write either `none — <reason>` or the note, not both");
+    const reason = none[1].replace(/\s+/g, " ").trim();
+    return reason ? { kind: "none", reason } : { kind: "none" };
+  }
   if (lines.length === 0)
     return invalid("the section is empty — write `none` or the note");
   const site = SITE_RE.exec(lines[0]);

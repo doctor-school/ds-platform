@@ -1635,7 +1635,8 @@ jobs:
       # product-note: a user-facing PR (kind label `feature`/`bug`) must carry a real
       # `Product note (RU)` section in its body — the source of truth the merge-time
       # Mattermost delivery renders (Issue #654). `none`/absent is allowed only on an
-      # internal-only PR (chore/CI/refactor/deps). PR-event-gated (reads labels+body via
+      # internal-only PR (chore/CI/refactor/deps). A change storefront users see or
+      # receive also owes a `Public note (RU)` or `none — <reason>` (#4802). PR-event-gated (reads labels+body via
       # `gh pr view`; exits 0 outside a PR; also run by `pnpm pr:preflight`). WARN v1 per
       # the ADR-0007 §2.6 new-guard posture — promote to BLOCK once stable.
       #

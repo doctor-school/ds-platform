@@ -279,9 +279,10 @@ export function breakGlassViaGh({ deploymentId, ghJson }) {
 
 /**
  * Every released PR whose public note is not `none`, checked one by one: a PR
- * failing any step is held back with its reason and the rest go on.
+ * failing any step is held back with its reason and the rest go on. The PRs with
+ * no note are listed with what their body says about it (#4802).
  *
- * @returns {{ items: {pr, site, text, photos}[], held: {pr, reason}[] }}
+ * @returns {{ items: {pr, site, text, photos}[], held: {pr, reason}[], without: {pr, reason}[] }}
  */
 export function collectItems({
   prNumbers,
@@ -293,6 +294,7 @@ export function collectItems({
 }) {
   const items = [];
   const held = [];
+  const without = [];
   for (const n of prNumbers) {
     try {
       const pr = fetchPr(n);
@@ -300,7 +302,16 @@ export function collectItems({
       if (!pr) continue;
       const body = pr.body ?? "";
       const parsed = parsePublicNote(body);
-      if (parsed.kind === "absent" || parsed.kind === "none") continue;
+      if (parsed.kind === "absent" || parsed.kind === "none") {
+        without.push({
+          pr: n,
+          reason:
+            parsed.kind === "absent"
+              ? "no `## Public note (RU)` section"
+              : (parsed.reason ?? "`none` without a reason"),
+        });
+        continue;
+      }
       const mergeSha = pr.mergeCommit?.oid;
       if (pr.state !== "MERGED" || !mergeSha) {
         held.push({ pr: n, reason: "the PR is not merged" });
@@ -349,12 +360,12 @@ export function collectItems({
       held.push({ pr: n, reason: err?.message ?? String(err) });
     }
   }
-  return { items, held };
+  return { items, held, without };
 }
 
 // --- the run -------------------------------------------------------------------
 
-function summaryMarkdown({ sha, mode, messages, items, held, plan }) {
+function summaryMarkdown({ sha, mode, messages, items, held, without, plan }) {
   const out = [`### Public release post — \`${sha.slice(0, 12)}\``, "", mode];
   if (messages.length) {
     out.push("", `Calls: ${describePlan(plan).join(", ")}`);
@@ -371,6 +382,12 @@ function summaryMarkdown({ sha, mode, messages, items, held, plan }) {
       "",
       "#### Held back",
       ...held.map((h) => `- #${h.pr} — ${h.reason}`),
+    );
+  if (without.length)
+    out.push(
+      "",
+      "#### Without a public note",
+      ...without.map((w) => `- #${w.pr} — ${w.reason}`),
     );
   return `${out.join("\n")}\n`;
 }
@@ -415,7 +432,7 @@ export async function runReleasePost({
         log(`#${n} is not in the release ${sha.slice(0, 12)} — ignored.`);
       prNumbers = all.filter((n) => prs.includes(n));
     }
-    const { items, held } = collectItems({ prNumbers, ...deps });
+    const { items, held, without } = collectItems({ prNumbers, ...deps });
     const { messages, tooLong } = composeMessages(items);
     result.held = [...held, ...tooLong].sort((a, b) => a.pr - b.pr);
     const posted = items.filter((it) => !tooLong.some((t) => t.pr === it.pr));
@@ -440,6 +457,7 @@ export async function runReleasePost({
           messages,
           items: posted,
           held: result.held,
+          without,
           plan,
         }),
       );
@@ -466,6 +484,7 @@ export async function runReleasePost({
           messages,
           items: posted,
           held: result.held,
+          without,
           plan,
         }),
       );
@@ -511,6 +530,7 @@ export async function runReleasePost({
         messages,
         items: posted,
         held: result.held,
+        without,
         plan,
       }),
     );

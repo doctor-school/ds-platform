@@ -24,8 +24,13 @@ none
 ## Public note (RU)
 
 <!--
-What the site's users read in the public release channel. Keep `none` unless the
-users of a site will see the change. Otherwise exactly three parts:
+What the site's users read in the public release channel. Keep `none` when the PR
+changes nothing a storefront user sees or receives (`apps/doctor`, `apps/portal`,
+`apps/login`, shared package UI and copy, e-mail and SMS texts). When it does, the
+`product-note` guard refuses a bare `none`: write the note, or
+`none — <why users will not notice this or need not be told>`.
+
+The note is exactly three parts:
 
 Сайт: Академия | Витрина врача | оба
 1–3 short sentences to the user, «вы»: what changed for you and where to find it.

@@ -22,8 +22,10 @@
  *     (`none` is the sanctioned value there)
  *
  * Before that, on every PR: the `## Public note (RU)` section (#4679) is absent
- * (= `none`), `none`, or the three-part shape with every named shot in the PR —
- * else FAIL (`checkPublicNote`).
+ * (= `none`), `none`, `none — <reason>`, or the three-part shape with every named
+ * shot in the PR — else FAIL (`checkPublicNote`). A PR that changes a file a
+ * storefront user sees or receives (`isStorefrontVisiblePath`, #4802) owes the
+ * full note or `none — <reason>`: absent, a bare `none` or an empty reason FAILs.
  *
  * `none` is allowed only on an internal-only PR — a `feature`/`bug` PR must carry
  * the note a reader would actually notice (mirrors the session report's
@@ -50,6 +52,7 @@ import { extractNote, noteIsReal } from "../ci/post-product-note.mjs";
 // guard rather than a sibling: it reads the same PR body through the same seam,
 // so it needs no new CI step, guard-policy row or preflight entry.
 import { parsePublicNote, shotPath } from "../ci/public-note.mjs";
+import { isRealReason, isStorefrontVisiblePath } from "./lib/change-tier";
 import { ghViewJson } from "./lib/gh";
 
 const TAG = "[product-note]";
@@ -69,7 +72,7 @@ interface GhPR {
   labels?: GhLabel[];
 }
 interface GhPRFiles {
-  files?: { path: string; changeType?: string }[];
+  files?: { path: string; previousPath?: string; changeType?: string }[];
 }
 
 function fail(msg: string): never {
@@ -98,17 +101,18 @@ function isUserFacing(labels: GhLabel[]): boolean {
 
 /**
  * `## Public note (RU)` (§5.1): absent passes as `none` (PRs opened before the
- * template carried the section); present, it is `none` or the three-part shape,
+ * template carried the section); present, it is `none`, `none — <reason>` or the
+ * three-part shape,
  * and every named shot is added or modified by this PR under
  * `.github/ui-evidence/<PR>/` — that directory is written only by its own PR,
- * so the PR's file list at its head is where the shot exists.
+ * so the PR's file list at its head is where the shot exists. Without a note, a
+ * storefront change needs the reason (#4802); a removed or moved file counts.
  */
 async function checkPublicNote(pr: GhPR): Promise<void> {
   const parsed = parsePublicNote(pr.body ?? "");
-  if (parsed.kind === "absent" || parsed.kind === "none") {
-    info(
-      `PR #${pr.number}: Public note ${parsed.kind === "none" ? "`none`" : "absent (= none)"}`,
-    );
+  const noNote = parsed.kind === "absent" || parsed.kind === "none";
+  if (noNote && isRealReason(parsed.reason)) {
+    info(`PR #${pr.number}: Public note \`none\` — ${parsed.reason}`);
     return;
   }
   if (parsed.kind === "invalid")
@@ -116,8 +120,27 @@ async function checkPublicNote(pr: GhPR): Promise<void> {
   const res = await ghViewJson<GhPRFiles>("pr", pr.number, "files");
   if (!res.ok)
     fail(
-      `could not list PR #${pr.number} files for the public-note shots: ${res.error}`,
+      `could not list PR #${pr.number} files for the public-note check: ${res.error}`,
     );
+  if (noNote) {
+    const visible = [
+      ...new Set(
+        (res.data.files ?? [])
+          .flatMap((f) => [f.path, f.previousPath ?? ""])
+          .filter(isStorefrontVisiblePath),
+      ),
+    ];
+    if (visible.length)
+      fail(
+        `PR #${pr.number} changes what storefront users see or receive (${visible.slice(0, 3).join(", ")}${visible.length > 3 ? ` and ${visible.length - 3} more` : ""}): ` +
+          "in `## Public note (RU)` write the full note for them (`Сайт:`, 1–3 sentences, `public-shot:`) or " +
+          "`none — <why users will not notice this or need not be told>`.",
+      );
+    info(
+      `PR #${pr.number}: Public note ${parsed.kind === "none" ? "`none`" : "absent (= none)"}`,
+    );
+    return;
+  }
   const present = new Set(
     (res.data.files ?? [])
       .filter((f) => f.changeType !== "DELETED")

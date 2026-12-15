@@ -20,6 +20,7 @@ import {
   isNonRuntimePath,
   isTestPath,
   normalizeTierFiles,
+  isStorefrontVisiblePath,
   parseDeclaredTier,
   requiresStageCheck,
   resolveTier,
@@ -883,5 +884,51 @@ describe("#2819: CI runner scripts under e2e/ are not test paths", () => {
       expect(result.minimum, path).toBe("ship");
       expect(result.testOnly, path).toBe(true);
     }
+  });
+});
+
+describe("isStorefrontVisiblePath (#4802)", () => {
+  it.each([
+    "apps/doctor/app/page.tsx",
+    "apps/doctor/proxy.ts",
+    "apps/portal/lib/events.ts",
+    "apps/portal/messages/ru.json",
+    "apps/login/public/brand/logo.svg",
+    "packages/event-page/src/ui/kinescope-iframe-api.ts",
+    "packages/room/src/room-shell.tsx",
+    "packages/applications/src/copy.ts",
+    "packages/design-system/tokens/semantic.json",
+    "packages/legal-content/documents/privacy-policy.md",
+    "apps/api/src/mailer/email-layout.ts",
+    "infra/dev-stand/idp/provision.sh",
+    ...API_COPY_ALLOWLIST.filter((path) => path.startsWith("apps/api/src/")),
+  ])("visible: %s", (path) => {
+    expect(isStorefrontVisiblePath(path)).toBe(true);
+  });
+
+  it.each([
+    "apps/admin/app/page.tsx",
+    "apps/mobile/app/index.tsx",
+    "apps/api/src/events/events.service.ts",
+    "apps/api/src/mailer/smtp-transport.ts",
+    "apps/api/src/mailer/notice-emails.spec.ts",
+    "apps/api/test/support/notification-subjects.ts",
+    "packages/learning/src/admin/admin-copy.ts",
+    "packages/learning/src/admin/course-composition.tsx",
+    "packages/learning/src/server/doctor.service.ts",
+    "packages/schemas/src/learning/doctor.ts",
+    "apps/doctor/e2e/run-ci-tiers.mjs",
+    "apps/doctor/components/a.test.tsx",
+    "apps/doctor/vitest.setup.ts",
+    "apps/doctor/vitest.config.ts",
+    "apps/doctor/package.json",
+    "apps/doctor/tsconfig.json",
+    "apps/doctor/Dockerfile",
+    "apps/doctor/.env.example",
+    "apps/doctor/README.md",
+    "design-source/a.dc.html",
+    "apps/docs/content/product/a.md",
+  ])("not visible: %s", (path) => {
+    expect(isStorefrontVisiblePath(path)).toBe(false);
   });
 });

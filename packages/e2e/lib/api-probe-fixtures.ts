@@ -229,7 +229,7 @@ export async function startApiProbe(
     SENTRY_ENVIRONMENT: "test",
     DATABASE_URL: databaseUrl(missingVector),
     PORT: String(port),
-    RECONCILE_SWEEP_INTERVAL_MS: "0",
+    ACCOUNT_SYNC_INTERVAL_MS: "0",
     AUDIT_IDENTIFIER_PEPPER: `probe-${randomUUID()}`,
     LIFECYCLE_IMPACT_TOKEN_SECRET: `probe-${randomUUID()}`,
     S3_ENDPOINT: endpoint,

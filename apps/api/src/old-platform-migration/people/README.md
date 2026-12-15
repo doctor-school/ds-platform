@@ -89,7 +89,7 @@ A run stopped at any point is finished by the next one: the account ends with on
                      AND l.event_type = 'auth.register')
   ```
 
-- **Unclaimed** (`UNCLAIMED_SQL`) — the run stopped between the IdP create and its own transaction, and the IdP webhook or the reconcile sweep wrote the bare `users` row. The person whose main address it holds resolves to it. Where no `users` row was written, the create call reports the address as known, and the account is checked by the same condition. Before a write the condition is asked again, after the `users` row is locked: a registration under way has then either committed its consent row or waits for the import.
+- **Unclaimed** (`UNCLAIMED_SQL`) — the run stopped between the IdP create and its own transaction, and the account sync (003 EARS-19) wrote the bare `users` row. The person whose main address it holds resolves to it. Where no `users` row was written, the create call reports the address as known, and the account is checked by the same condition. Before a write the condition is asked again, after the `users` row is locked: a registration under way has then either committed its consent row or waits for the import.
 
   ```sql
   u.record_status = 'active' AND u.deactivated_at IS NULL

@@ -67,7 +67,6 @@ function buildService(idp: IdpClient): AuthService {
   return new AuthService(
     idp,
     explodingDb as never,
-    undefined,
     { record: () => Promise.resolve() } as never,
     new InMemoryRegisterNoticeThrottle("test-pepper"),
     SyntheticSuppression.disabled(),
@@ -165,7 +164,6 @@ describe("FakeIdpClient.createUser — no-email parity with real Zitadel (#202)"
     const service = new AuthService(
       idp,
       stubDb as never,
-      undefined,
       audit,
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       SyntheticSuppression.disabled(),
@@ -259,7 +257,6 @@ function buildRegisterService(opts: {
   return new AuthService(
     opts.idp as unknown as IdpClient,
     makeStubDb() as never,
-    undefined,
     opts.audit,
     opts.throttle,
     SyntheticSuppression.disabled(),
@@ -438,7 +435,6 @@ describe("AuthService.resetCompleteStep — auto-login (#221, EARS-12)", () => {
     const service = new AuthService(
       idp,
       explodingDb as never, // the reset path touches no DB
-      undefined,
       audit,
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       SyntheticSuppression.disabled(),
@@ -600,7 +596,6 @@ describe("AuthService.resendEmailVerification — enumeration-safe (#319, EARS-2
     return new AuthService(
       idp as unknown as IdpClient,
       explodingDb as never, // the resend path touches no DB
-      undefined,
       audit,
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       SyntheticSuppression.disabled(),
@@ -719,7 +714,6 @@ describe("AuthService.requestLoginOtp — SMS synthetic-send suppression (003 EA
     return new AuthService(
       idp as unknown as IdpClient,
       explodingDb as never, // the otp-request path touches no DB
-      undefined,
       okAudit,
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       synthetic,
@@ -794,7 +788,6 @@ describe("AuthService — reason-coded auth-failure observability (#1112)", () =
     return new AuthService(
       idp,
       explodingDb as never, // verify/reset touch no DB directly
-      undefined,
       audit,
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       SyntheticSuppression.disabled(),
@@ -895,7 +888,6 @@ describe("AuthService code submission — six-digit codes (#1109, #2636, EARS-3/
     return new AuthService(
       idp,
       explodingDb as never, // the verify path touches no DB directly
-      undefined,
       new InMemoryAuthAuditLog(),
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       SyntheticSuppression.disabled(),
@@ -976,7 +968,6 @@ describe("AuthService.requestLoginOtp — email unverified out-of-band recovery 
     return new AuthService(
       idp as unknown as IdpClient,
       explodingDb as never, // the email otp-request path touches no DB
-      undefined,
       audit,
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       SyntheticSuppression.disabled(),
@@ -1194,7 +1185,6 @@ describe("AuthService.resetCompleteStep — proof-of-mailbox email verify (003 E
     const service = new AuthService(
       idp,
       explodingDb as never, // the reset path touches no DB directly
-      undefined,
       audit,
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       SyntheticSuppression.disabled(),
@@ -1397,7 +1387,6 @@ describe("AuthService — one email-code submission (003 EARS-41/23)", () => {
     const service = new AuthService(
       idp as unknown as IdpClient,
       db as never,
-      undefined,
       audit,
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       SyntheticSuppression.disabled(),
@@ -1660,7 +1649,6 @@ describe("AuthService.requestPasswordReset — reset code by SMS (003 EARS-53/56
     const service = new AuthService(
       idp as unknown as IdpClient,
       makeStubDb() as never,
-      undefined,
       audit,
       new InMemoryRegisterNoticeThrottle("test-pepper"),
       SyntheticSuppression.disabled(),

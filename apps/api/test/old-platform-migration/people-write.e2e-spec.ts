@@ -666,7 +666,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await completed(report);
     });
 
-    it("#4490: killed after the IdP create and the IdP webhook wrote the users row — the next run completes that account", async () => {
+    it("#4490: killed after the IdP create and the account sync wrote the users row — the next run completes that account", async () => {
       await load({ bubbleUsers: [full()] });
       await idp.createUser({ email: mail("full"), credential: "none" });
       await addUser("full", { zitadel_sub: await subOf("full") });

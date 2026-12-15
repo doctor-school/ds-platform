@@ -162,13 +162,17 @@ users:
 
 Backend `users` — **mirror** на основе IdP user-events. **Этот хэндшейк — критическая точка дизайна, ему нужна explicit consistency strategy:**
 
-### 3.2. IdP → backend user sync (outbox + reconcile)
+### 3.2. IdP → backend user sync (журнал изменений + суточная полная сверка)
 
-- **Primary channel — webhook** (IdP → backend `POST /internal/idp/events`). События: `user.created`, `user.updated`, `user.deleted`, `user.group_changed`. Передача — HMAC-signed payload.
-- **Idempotency** — webhook-receiver хранит `processed_events` table с `(event_id, processed_at)`; дубликаты no-op.
-- **Outbox в IdP** — у Zitadel нет встроенного outbox; компенсируем через retry на стороне webhook-receiver: 5xx ответ = Zitadel повторяет с exponential backoff (Zitadel actions).
-- **Reconciliation cron** — раз в час backend опрашивает Zitadel admin API (выборка пользователей с фильтром `?last_modified__gte=`), сверяет с `users` mirror, чинит drift. Любой drift событие пишется в `audit_events` как `idp_sync_drift_detected`.
-- **На потерю webhook** — reconciliation cron закрывает gap в течение ≤1 часа. Это acceptable trade-off для медплатформы (≠ финтех, где требуется <1 минута).
+- **Основной канал — журнал событий Zitadel.** Раз в минуту backend спрашивает у admin API (`POST /admin/v1/events/_search`), какие пользователи созданы, изменены, заблокированы, деактивированы или удалены после его закладки, и приводит в соответствие только их. Запрос исходит от backend с его сервисным токеном; сам Zitadel ничего не вызывает.
+- **Закладка** — момент времени; хранится в Redis, вне процесса, вместе со временем последней завершённой полной сверки. Она сдвигается только после попытки обработать каждого пользователя окна и никогда не сдвигается назад. Ошибка чтения в Zitadel или сбой на нескольких пользователях подряд оставляют её на месте; ошибка записи одного пользователя попадает в лог, и его повторяют следующие проходы и суточная сверка. После простоя проход продолжается с неё, поэтому изменение за время простоя приходит с опозданием, но не теряется.
+- **Границы** — проход начинается за 2 минуты до закладки, потому что поиск пользователей может отставать от журнала, и останавливается за 10 секунд до текущего момента, чтобы регистрация успела записать свою строку первой. Окно не длиннее 5 минут: цена широкого окна зависит от истории журнала, а не от числа возвращённых строк.
+- **Идемпотентность** — событие только называет пользователя. Backend заново читает его в Zitadel и пишет по этому ответу, поэтому повторное чтение события ничего не меняет.
+- **Суточная полная сверка** — раз в сутки, после 03:00 по Москве, backend сравнивает весь каталог с `users` mirror и чинит drift. Это проверка корректности под журналом изменений, и от журнала она не зависит.
+- **Аудит** — перезапись identity-поля любым из двух проходов записывается как `auth.reconcile.divergence`, только с именами полей.
+- **Задержка** — изменение в Zitadel доходит до mirror примерно за минуту, самое большее за две.
+
+Webhook (Zitadel Actions) не используется. В v4.17.3 Zitadel не повторяет неудавшееся исполнение события и отбрасывает событие старше 5 минут, поэтому гарантией он быть не может, а рядом с ежеминутным чтением журнала лишь добавил бы публичную поверхность записи со своим секретом.
 
 ### 3.3. UX-приоритеты identifier'а
 
@@ -504,7 +508,7 @@ Flow:
 | Apple Developer Program registration для РФ-юрлица             | Блокирует v3 mobile SIWA                        | Параллельный legal-track                                                          |
 | SMS-провайдер РФ rate-limited / отказ                          | Phone-OTP login недоступен                      | Failover 2 SMS-провайдера (digest §2) + global circuit-breaker (§5.5)             |
 | Реальное число врачей в Directual оказывается 65k+             | Migration logistics больше                      | Phase 0 discovery даёт точный count                                               |
-| Webhook IdP → backend missed → audit-actor mismatch            | Compliance-инцидент                             | Reconciliation cron §3.2 + audit `idp_sync_drift_detected`                        |
+| Пропущено изменение IdP → backend → audit-actor mismatch       | Compliance-инцидент                             | Закладка и суточная полная сверка §3.2 + audit `auth.reconcile.divergence`        |
 | SMS toll-fraud attack (зараженный IP × массовые номера)        | Бюджетные потери до десятков тысяч ₽/час        | Multi-layer rate limit + global budget circuit-breaker (§5.5)                     |
 | Pre-auth account takeover через OAuth email-claim              | CVSS 9.0+, hijacking 10k+ аккаунтов             | §6.2 guards (verified-verified требование), audit `account_link_attempt_rejected` |
 | MFA bootstrap для legacy admin застрял (7 дней без enrollment) | Поломка cutover для критических операторов      | §8.5 manual unlock flow через support / Tech Lead                                 |
@@ -552,6 +556,6 @@ Flow:
 
 ### 11.1. Что разблокировано
 
-- **DSO-26 (backend core)** — теперь знает: RBAC layering hybrid; backend владеет policy engine + object-level + domain audit log; backend mirror users-table с outbox/reconcile (§3.2); auth integration через JWT fast-path + introspection для high-stakes (§7.2); список обязательных audit-событий (§7.3); security baseline (§5.5) реализуется в API gateway + backend; deferred gaps (§10.3) — consent management, right-to-erasure, HIBP, pen-test gates.
+- **DSO-26 (backend core)** — теперь знает: RBAC layering hybrid; backend владеет policy engine + object-level + domain audit log; backend mirror users-table с журналом изменений и суточной полной сверкой (§3.2); auth integration через JWT fast-path + introspection для high-stakes (§7.2); список обязательных audit-событий (§7.3); security baseline (§5.5) реализуется в API gateway + backend; deferred gaps (§10.3) — consent management, right-to-erasure, HIBP, pen-test gates.
 - **DSO-28 (frontend)** — теперь знает: все auth-формы — наши, headless паттерн (§4.1); social — IdP-managed sources с PKCE; auth subdomain `auth.doctor.school`; cookie security profile (`__Host-` + SameSite=Lax + HttpOnly).
 - **DSO-29 (mobile)** — теперь знает: phone-OTP primary + biometric unlock + secure token storage; refresh 14d с device-id binding; OAuth flow через ASWebAuthenticationSession/Custom Tabs с PKCE; DPoP — на v2.

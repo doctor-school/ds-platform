@@ -16,9 +16,12 @@ import { PhoneConfirmationService } from "./phone/phone-confirmation.service.js"
 import { DrizzlePhoneMirror, PHONE_MIRROR } from "./phone/phone-mirror.js";
 import { ReconcileScheduler } from "./reconcile.scheduler.js";
 import {
-  AUTH_WEBHOOK_SECRET,
-  RECONCILE_SWEEP_INTERVAL_MS,
-} from "./auth.tokens.js";
+  InMemoryReconcileStateStore,
+  RECONCILE_STATE_STORE,
+  RedisReconcileStateStore,
+  type ReconcileStateStore,
+} from "./reconcile-state.store.js";
+import { ACCOUNT_SYNC_INTERVAL_MS } from "./auth.tokens.js";
 import { SmsBudgetService } from "./sms-budget/sms-budget.service.js";
 import {
   InMemoryLoginHandoffStore,
@@ -44,7 +47,7 @@ import {
  * provided by the `@Global` {@link IdpModule}; {@link SessionModule} provides the
  * session store + establishment + the request-subject auth hook; bot-protection
  * and authz guards are already global (their modules), so this module wires the
- * auth services and the webhook-secret config value.
+ * auth services.
  */
 @Module({
   // `ScheduleModule.forRoot()` provides the SchedulerRegistry the
@@ -67,12 +70,23 @@ import {
     { provide: PHONE_MIRROR, useClass: DrizzlePhoneMirror },
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     {
-      provide: AUTH_WEBHOOK_SECRET,
-      useFactory: (): string | undefined => loadEnv().IDP_WEBHOOK_SECRET,
+      provide: ACCOUNT_SYNC_INTERVAL_MS,
+      useFactory: (): number => loadEnv().ACCOUNT_SYNC_INTERVAL_MS,
     },
     {
-      provide: RECONCILE_SWEEP_INTERVAL_MS,
-      useFactory: (): number => loadEnv().RECONCILE_SWEEP_INTERVAL_MS,
+      provide: RECONCILE_STATE_STORE,
+      useFactory: (): ReconcileStateStore => {
+        const env = loadEnv();
+        if (env.REDIS_URL) {
+          const redis = new Redis(env.REDIS_URL, { lazyConnect: true });
+          const logger = new Logger("ReconcileStateStore");
+          redis.on("error", (e: Error) =>
+            logger.error(`redis connection error: ${e.message}`),
+          );
+          return new RedisReconcileStateStore(redis);
+        }
+        return new InMemoryReconcileStateStore();
+      },
     },
     // EARS-14 SMS toll-fraud budget. Thresholds are the EARS-14 defaults, each
     // ceiling env-overridable for a one-IP test stand (#3047, `SMS_BUDGET_*`);

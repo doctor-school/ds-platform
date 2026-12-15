@@ -162,7 +162,7 @@ export default defineConfig({
                 (database!.includes("?") ? "&" : "?") +
                 `application_name=feed-entry-${task}-api`,
               PORT: new URL(api!).port,
-              RECONCILE_SWEEP_INTERVAL_MS: "0",
+              ACCOUNT_SYNC_INTERVAL_MS: "0",
               AUDIT_IDENTIFIER_PEPPER: randomUUID(),
               LIFECYCLE_IMPACT_TOKEN_SECRET: randomUUID(),
               BOT_PROTECTION_ENABLED: "false",

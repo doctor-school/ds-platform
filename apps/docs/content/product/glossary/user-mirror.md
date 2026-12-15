@@ -26,11 +26,10 @@ login-capable human without an email, so every row carries an email.
 Synchronisation:
 
 - On registration the BFF performs an **inline upsert** so the mirror exists
-  immediately, then a **Zitadel Action webhook** (`user.created` / updated) is
-  the authoritative sync trigger that reconciles the row (003-requirements
-  EARS-19).
-- A periodic **reconciliation sweep** closes any divergence from a missed
-  webhook (eventual consistency).
+  immediately. After that the **change pass** reads Zitadel's event log every
+  minute and brings each user named there in step (003-requirements EARS-19).
+- A **daily full sweep** compares the whole directory with the mirror and closes
+  any divergence left (eventual consistency).
 - The `role` column is a **downstream projection only** — it must never be read
   for authorisation; the identity provider's granted-roles claim is the
   authority (003-design §4).

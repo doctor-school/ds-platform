@@ -421,7 +421,7 @@ export async function startMaterialPages() {
         NODE_ENV: "development",
         SENTRY_ENVIRONMENT: "test",
         DATABASE_URL: database,
-        RECONCILE_SWEEP_INTERVAL_MS: "0",
+        ACCOUNT_SYNC_INTERVAL_MS: "0",
         AUDIT_IDENTIFIER_PEPPER: randomUUID(),
         LIFECYCLE_IMPACT_TOKEN_SECRET: randomUUID(),
       },

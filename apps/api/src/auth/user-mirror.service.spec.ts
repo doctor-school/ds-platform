@@ -4,7 +4,7 @@ import {
   mirrorPhoneFields,
 } from "./user-mirror.service.js";
 
-// 003 EARS-58 (#2449): the mirror upsert (webhook, reconcile sweep, self-heal)
+// 003 EARS-58 (#2449): the mirror upsert (change pass, full sweep, self-heal)
 // holds a phone only while the IdP holds it verified, and clears both columns
 // whenever the IdP phone is absent or unverified.
 describe("003 EARS-58 mirror phone projection", () => {

@@ -27,7 +27,6 @@ it("EARS-35: verifies a proven reset before an OIDC exchange that refuses an unv
   const service = new AuthService(
     idp,
     unused as never,
-    undefined,
     audit,
     new InMemoryRegisterNoticeThrottle("test-pepper"),
     SyntheticSuppression.disabled(),

@@ -36,7 +36,6 @@
         "IDP_ORG_ID",
         "IDP_REDIRECT_URI",
         "IDP_SCOPES",
-        "IDP_WEBHOOK_SECRET",
         "IDP_VERIFY_EMAIL_CODE_TTL_S",
         "IDP_ACADEMY_CLIENT_ID",
         "IDP_DOCTOR_CLIENT_ID",

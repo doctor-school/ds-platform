@@ -126,7 +126,7 @@ For an authenticated, state-changing request the auth guards run in this order:
 
 1. **Edge rate-limit / WAF** — per-user/IP/ASN limits (ADR-0001 §7); may live on the WAF or the gateway (engineering-readiness §5.bis). Orthogonal to authz.
 2. **Bot protection** (Yandex SmartCaptcha) — on register / reset / post-failure login only (003-design §10.1, EARS-17).
-3. **CSRF double-submit** (§7.5) — only for cookie-borne, state-changing requests; skipped for token-auth (mobile) and HMAC webhooks.
+3. **CSRF double-submit** (§7.5) — only for cookie-borne, state-changing requests; skipped for token-auth (mobile) and signed server-to-server requests.
 4. **Authentication** — JWT fast-path via JWKS cache for ≥99% of requests; IdP `/introspect` for the <1% high-stakes set (ADR-0001 design §7.2). Populates the session subject.
 5. **`AuthzGuard`** (`endpoint-authorization-matrix-design §4`) — fail-closed on missing `@Authz`; checks `required_roles`; delegates an object-level `auth_check: policy` (`object_attrs` present) to `IPolicyEngine`, while a resource-scoped `policy` row's domain rule is evaluated in-service by the classified handler (matrix-design §3).
 6. **`StepUpGuard`** (§7.2) — only on routes flagged `@Authz({ step_up: true })`; verifies the fresh-MFA claim (§7.1).
@@ -214,7 +214,7 @@ Resolves ADR-0004 design (CSRF): "double-submit pattern (cookie + header) on all
 - **Relationship to `SameSite=Lax`:** `SameSite=Lax` already blocks the cross-site form-POST vector; double-submit is **defense-in-depth** on top of it. It is explicitly **not** a defense against same-origin XSS — consistent with ADR-0001 §6, which rejects shared cross-zone cookies for exactly that reason. The `__Host-` + per-app-cookie isolation is the primary control; CSRF double-submit is the second layer.
 - **Exemptions:**
   - **Mobile native** (RN+Expo) uses token-based auth against the API, not cookies (ADR-0004 §3.2) — no ambient cookie credential, so CSRF middleware does not apply.
-  - **HMAC-verified webhook receivers** (e.g. `POST /internal/idp/events`, ADR-0001 §3.2) authenticate by request signature, not the session cookie — CSRF middleware is skipped for them; their integrity is the HMAC, not a double-submit token.
+  - **Server-to-server receivers** (e.g. `POST /v1/auth/back-channel-logout`, 003 EARS-65) authenticate by a signature in the request, not the session cookie — CSRF middleware is skipped for them; their integrity is the signature, not a double-submit token.
 
 ---
 

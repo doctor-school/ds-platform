@@ -7,7 +7,7 @@ import { ReconcileService } from "./reconcile.service.js";
  *
  * It is a **standalone-Nest CLI**, not an HTTP endpoint: v1 has no admin-auth
  * surface (`platform_admin` MFA is still a §7 seam), so an HTTP reconcile-trigger
- * would open an under-authorized mirror-write surface paralleling the webhook.
+ * would open an under-authorized mirror-write surface.
  * A script keeps the on-demand sweep ops-only and fail-safe — it boots a Nest
  * application context (no HTTP listener), resolves the SAME `ReconcileService`
  * the periodic scheduler uses, runs one `sweep()`, prints `{ reconciled: N }`,
@@ -35,7 +35,10 @@ export async function runReconcileSweep(
  * count. The entry script ({@link file://./../../scripts/reconcile-sweep.ts})
  * calls this; it is also importable for an ops harness.
  */
-export async function bootstrapAndSweep(): Promise<{ reconciled: number; deactivated: number }> {
+export async function bootstrapAndSweep(): Promise<{
+  reconciled: number;
+  deactivated: number;
+}> {
   const logger = new Logger("ReconcileCli");
   // Lazy imports so the unit test of `runReconcileSweep` never boots Nest.
   const { NestFactory } = await import("@nestjs/core");

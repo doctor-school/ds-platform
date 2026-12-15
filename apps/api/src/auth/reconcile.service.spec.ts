@@ -1,9 +1,11 @@
-import { getTableColumns, type SQL } from "drizzle-orm";
+import { Logger } from "@nestjs/common";
+import { DrizzleQueryError, getTableColumns, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { users, type User } from "@ds/db";
-import type { IdpClient, IdpUser } from "./idp/idp.types.js";
+import type { IdpClient, IdpUser, IdpUserChange } from "./idp/idp.types.js";
 import { DrizzlePhoneMirror } from "./phone/phone-mirror.js";
+import { InMemoryReconcileStateStore } from "./reconcile-state.store.js";
 import { ReconcileService } from "./reconcile.service.js";
 import type {
   AuthAuditEvent,
@@ -12,9 +14,8 @@ import type {
 import { UserMirrorService } from "./user-mirror.service.js";
 
 /**
- * #119 + #753 + #4757: `ReconcileService.sweep()` is the EARS-19 eventual-
- * consistency backstop, at full reconciliation depth (design §11). The sweep
- * runs here over the real `UserMirrorService` and an in-memory `users` table,
+ * #119 + #753 + #4757: `ReconcileService` keeps the mirror in step with the
+ * IdP, at full reconciliation depth (design §11). Both passes run here over the real `UserMirrorService` and an in-memory `users` table,
  * against a directory double that other writers can change at each step of the
  * pass. The same writes against Postgres: `test/auth/reconcile-depth.e2e-spec.ts`.
  */
@@ -55,6 +56,8 @@ function usersTable(seed: Row[]) {
   const matching = (where?: SQL): Row[] => {
     if (!where) return [...rows];
     const { sql, params } = dialect.sqlToQuery(where);
+    if (/^"users"\."zitadel_sub" in \([^)]*\)$/.test(sql))
+      return rows.filter((row) => params.includes(row.zitadelSub));
     const terms = [
       ...sql.matchAll(
         /"users"\."(\w+)" (?:(is null)|(?:=|is not distinct from) \$(\d+))/g,
@@ -70,6 +73,13 @@ function usersTable(seed: Row[]) {
       }),
     );
   };
+  const assertEmailFree = (email: unknown, owner: string) => {
+    if (email && rows.some((r) => r.zitadelSub !== owner && r.email === email))
+      throw Object.assign(new Error("duplicate key"), {
+        code: "23505",
+        constraint: "users_email_unique",
+      });
+  };
   const assertPhoneFree = (phone: unknown, owner: string) => {
     if (phone && rows.some((r) => r.zitadelSub !== owner && r.phone === phone))
       throw Object.assign(new Error("duplicate key"), {
@@ -83,6 +93,7 @@ function usersTable(seed: Row[]) {
     });
   const write = (hit: Row[], values: Partial<Row>) => {
     for (const row of hit) {
+      assertEmailFree(values.email, row.zitadelSub);
       assertPhoneFree(values.phone, row.zitadelSub);
       Object.assign(row, values);
     }
@@ -98,6 +109,7 @@ function usersTable(seed: Row[]) {
       values: (values: Partial<Row> & { zitadelSub: string }) => {
         const existing = rows.filter((r) => r.zitadelSub === values.zitadelSub);
         const create = () => {
+          assertEmailFree(values.email, values.zitadelSub);
           assertPhoneFree(values.phone, values.zitadelSub);
           const row = rowOf(values.zitadelSub, {
             ...values,
@@ -177,6 +189,10 @@ function world(opts: {
   const events: AuthAuditEvent[] = [];
   const meanwhile: Meanwhile = {};
   let holderReads = 0;
+  const changes: { sub: string; at: number; removed?: boolean }[] = [];
+  const windows: [number, number][] = [];
+  const unlisted = new Set<string>();
+  const state = new InMemoryReconcileStateStore();
   const idp = {
     listUsers: async () => {
       const list = [...directory.values()].map((u) => ({ ...u }));
@@ -202,6 +218,26 @@ function world(opts: {
       granted.push(sub);
       return Promise.resolve();
     },
+    listUserChanges: (since: Date, until: Date): Promise<IdpUserChange[]> => {
+      windows.push([since.getTime(), until.getTime()]);
+      const named = changes.filter(
+        (c) => c.at >= since.getTime() && c.at < until.getTime(),
+      );
+      return Promise.resolve(
+        [...new Set(named.map((c) => c.sub))].map((sub) => ({
+          sub,
+          removed: named.some((c) => c.sub === sub && c.removed === true),
+        })),
+      );
+    },
+    listUsersBySub: (subs: readonly string[]) =>
+      Promise.resolve(
+        [...directory.values()].filter(
+          (u) => subs.includes(u.sub) && !unlisted.has(u.sub),
+        ),
+      ),
+    getProjectRoles: (sub: string) =>
+      Promise.resolve(holders.includes(sub) ? ["doctor_guest"] : []),
   };
   const audit = {
     record: (e: AuthAuditEvent) => {
@@ -213,9 +249,18 @@ function world(opts: {
     idp as unknown as IdpClient,
     mirror,
     audit,
+    state,
   );
   return {
     idp,
+    service,
+    state,
+    /** What the IdP's change log holds. */
+    changes,
+    /** The change-log windows asked for. */
+    windows,
+    /** Users the IdP has, but its user search does not show yet. */
+    unlisted,
     mirror,
     meanwhile,
     granted,
@@ -650,10 +695,309 @@ describe("ReconcileService.sweep — accounts that change while it runs (#4658, 
     expect(w.row("n5")).toBeDefined();
   });
 
-  it("EARS-19: a failed grant still ends the pass", async () => {
+  it("EARS-19: a user whose write fails for good does not hold up the sweep", async () => {
+    const w = world({ users: many, holders: [] });
+    const grant = w.idp.grantProjectRole;
+    w.idp.grantProjectRole = (sub) =>
+      sub === "n1" ? Promise.reject(new Error("grant refused")) : grant(sub);
+    expect(await w.sweep()).toEqual({ reconciled: 8, deactivated: 0 });
+    expect(w.row("n9")).toBeDefined();
+    expect((await w.state.read()).sweptAt).toBeDefined();
+  });
+
+  it("EARS-19: five failed writes in a row stop the sweep, answered reads or not", async () => {
     const w = world({ users: many, holders: [] });
     w.idp.grantProjectRole = () => Promise.reject(new Error("grant refused"));
-    await expect(w.sweep()).rejects.toThrow("grant refused");
-    expect(w.reads).toEqual(["n1"]);
+    await expect(w.sweep()).rejects.toThrow(/stopped.*grant refused/);
+    expect(w.reads).toEqual(["n1", "n2", "n3", "n4", "n5"]);
+    expect((await w.state.read()).sweptAt).toBeUndefined();
+  });
+});
+
+describe("ReconcileService.followChanges (#4777)", () => {
+  const NOW = Date.parse("2026-12-15T12:00:00Z");
+  const MINUTE = 60_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("003 EARS-19: brings the users the change log names in step, with no full sweep", async () => {
+    const w = world({
+      users: [
+        { sub: "new", email: "new@ds.test", emailVerified: true },
+        { sub: "edited", email: "after@ds.test" },
+        { sub: "off", email: "off@ds.test", active: false },
+        { sub: "back", email: "back@ds.test" },
+        { sub: "same", email: "same@ds.test" },
+        { sub: "untouched", email: "differs@ds.test" },
+      ],
+      holders: ["edited", "back", "same"],
+      rows: [
+        rowOf("edited", { email: "before@ds.test" }),
+        rowOf("off"),
+        rowOf("gone"),
+        rowOf("back", { deactivatedAt: DEACTIVATED }),
+        rowOf("same"),
+        rowOf("untouched"),
+      ],
+    });
+    w.idp.listUsers = () => Promise.reject(new Error("no full enumeration"));
+    await w.state.advance({ bookmark: NOW - MINUTE });
+    for (const sub of ["new", "edited", "off", "back", "same"])
+      w.changes.push({ sub, at: NOW - 30_000 });
+    w.changes.push({ sub: "gone", at: NOW - 30_000, removed: true });
+
+    expect(await w.service.followChanges()).toEqual({
+      reconciled: 3,
+      deactivated: 2,
+    });
+    expect(w.row("new")).toMatchObject({ emailVerified: true });
+    expect(w.row("edited")?.email).toBe("after@ds.test");
+    expect(w.row("off")?.deactivatedAt).toBeInstanceOf(Date);
+    expect(w.row("gone")?.deactivatedAt).toBeInstanceOf(Date);
+    expect(w.row("back")?.deactivatedAt).toBeNull();
+    expect(w.row("same")?.updatedAt).toBe(SEEDED_AT);
+    expect(w.row("untouched")?.email).toBe("untouched@ds.test");
+    expect(w.granted).toEqual(["new"]);
+    expect(w.holderReads()).toBe(0);
+    expect(w.reads).not.toContain("same");
+  });
+
+  it("003 EARS-19: a user the IdP does not show yet stays active; only a deletion in the log deactivates", async () => {
+    const w = world({
+      users: [{ sub: "searchless", email: "late@ds.test" }],
+      rows: [rowOf("searchless"), rowOf("fresh"), rowOf("deleted")],
+    });
+    w.unlisted.add("searchless");
+    await w.state.advance({ bookmark: NOW - MINUTE });
+    w.changes.push(
+      { sub: "searchless", at: NOW - 30_000 },
+      { sub: "fresh", at: NOW - 30_000 },
+      { sub: "deleted", at: NOW - 30_000 },
+      { sub: "deleted", at: NOW - 20_000, removed: true },
+    );
+    expect((await w.service.followChanges()).deactivated).toBe(1);
+    expect(w.row("searchless")).toMatchObject({
+      email: "late@ds.test",
+      deactivatedAt: null,
+    });
+    expect(w.row("fresh")?.deactivatedAt).toBeNull();
+    expect(w.row("deleted")?.deactivatedAt).toBeInstanceOf(Date);
+    // The pass succeeded: the account not shown yet did not hold the bookmark.
+    expect((await w.state.read()).bookmark).toBeGreaterThan(NOW - MINUTE);
+  });
+
+  it("003 EARS-19: after an outage it reads from behind the bookmark in windows of at most five minutes, without a gap", async () => {
+    const w = world({ users: [{ sub: "a", email: "a@ds.test" }] });
+    const bookmark = NOW - 60 * MINUTE;
+    await w.state.advance({ bookmark });
+    w.changes.push({ sub: "a", at: bookmark + 15 * MINUTE });
+    await w.service.followChanges();
+    expect(w.row("a")).toBeDefined();
+    expect(w.windows[0]![0]).toBeLessThan(bookmark);
+    w.windows.forEach(([since, until], i) => {
+      expect(until - since).toBeLessThanOrEqual(5 * MINUTE);
+      if (i > 0) expect(since).toBe(w.windows[i - 1]![1]);
+    });
+    expect((await w.state.read()).bookmark).toBe(w.windows.at(-1)![1]);
+  });
+
+  it("003 EARS-19: the newest seconds wait for the next pass, so a registration writes its own row first", async () => {
+    const w = world({ users: [{ sub: "a", email: "a@ds.test" }] });
+    await w.state.advance({ bookmark: NOW - MINUTE });
+    w.changes.push({ sub: "a", at: NOW - 1_000 });
+    await w.service.followChanges();
+    expect(w.row("a")).toBeUndefined();
+    vi.setSystemTime(NOW + MINUTE);
+    await w.service.followChanges();
+    expect(w.row("a")).toBeDefined();
+  });
+
+  it("003 EARS-19: a failed read keeps the bookmark at the last finished window", async () => {
+    const w = world({ users: [{ sub: "a", email: "a@ds.test" }] });
+    const bookmark = NOW - 20 * MINUTE;
+    await w.state.advance({ bookmark });
+    w.changes.push({ sub: "a", at: NOW - 10 * MINUTE });
+    const read = w.idp.getUserOrThrow;
+    w.idp.getUserOrThrow = () => Promise.reject(new Error("HTTP 503"));
+    await expect(w.service.followChanges()).rejects.toThrow("HTTP 503");
+    const stopped = (await w.state.read()).bookmark!;
+    expect(stopped).toBeGreaterThan(bookmark);
+    expect(stopped).toBeLessThanOrEqual(NOW - 10 * MINUTE);
+
+    w.idp.getUserOrThrow = read;
+    await w.service.followChanges();
+    expect(w.row("a")).toBeDefined();
+
+    w.idp.listUserChanges = () => Promise.reject(new Error("HTTP 500"));
+    const before = await w.state.read();
+    await expect(w.service.followChanges()).rejects.toThrow("HTTP 500");
+    expect(await w.state.read()).toEqual(before);
+  });
+
+  it("003 EARS-19: an email another mirror row holds leaves that user alone and holds up nobody", async () => {
+    const w = world({
+      users: [
+        { sub: "second", email: "held@ds.test" },
+        { sub: "next", email: "next@ds.test" },
+      ],
+      rows: [rowOf("held")],
+    });
+    await w.state.advance({ bookmark: NOW - MINUTE });
+    w.changes.push(
+      { sub: "second", at: NOW - 30_000 },
+      { sub: "next", at: NOW - 30_000 },
+    );
+    await w.service.followChanges();
+    expect(w.row("second")).toBeUndefined();
+    expect(w.row("next")).toBeDefined();
+    expect((await w.state.read()).bookmark).toBeGreaterThan(NOW - MINUTE);
+  });
+
+  /** `count` new users, all named by the log; the writes of some fail. */
+  const failingWrites = async (
+    step: "grant" | "mirror write",
+    fails: (sub: string) => boolean,
+    count: number,
+  ) => {
+    const users = Array.from({ length: count }, (_, i) => ({
+      sub: `n${i + 1}`,
+      email: `n${i + 1}@ds.test`,
+      phone: PHONE.slice(0, -1) + i,
+      phoneVerified: true,
+    }));
+    const w = world({ users, holders: [] });
+    if (step === "grant") {
+      const grant = w.idp.grantProjectRole;
+      w.idp.grantProjectRole = (sub) =>
+        fails(sub)
+          ? Promise.reject(new Error("grant failed: HTTP 400"))
+          : grant(sub);
+    } else {
+      const write = w.mirror.upsertIfUnchanged.bind(w.mirror);
+      w.mirror.upsertIfUnchanged = (input, seen) =>
+        fails(input.zitadelSub)
+          ? Promise.reject(
+              new DrizzleQueryError(
+                "insert into users",
+                [input.email, input.phone],
+                Object.assign(new Error("check"), { code: "23514" }),
+              ),
+            )
+          : write(input, seen);
+    }
+    await w.state.advance({ bookmark: NOW - MINUTE });
+    for (const { sub } of users) w.changes.push({ sub, at: NOW - 30_000 });
+    const lines: string[] = [];
+    const log = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation((line: unknown) => void lines.push(String(line)));
+    const outcome = await w.service.followChanges().then(
+      () => "done",
+      (err: Error) => err.message,
+    );
+    log.mockRestore();
+    return { w, lines, outcome };
+  };
+
+  it.each([
+    { step: "grant", cause: "HTTP 400" },
+    { step: "mirror write", cause: "23514" },
+  ] as const)(
+    "003 EARS-19: a user whose $step fails for good is logged by its sub and holds up nobody",
+    async ({ step, cause }) => {
+      const { w, lines, outcome } = await failingWrites(
+        step,
+        (sub) => sub === "n1",
+        2,
+      );
+      expect(outcome).toBe("done");
+      expect(w.row("n2")).toBeDefined();
+      expect(w.granted).toEqual(["n2"]);
+      expect((await w.state.read()).bookmark).toBeGreaterThan(NOW - MINUTE);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain("n1");
+      expect(lines[0]).toContain(cause);
+      expect(lines[0]).not.toMatch(/@|\+?7999/);
+
+      // The next pass reads the same change again and tries that user again.
+      w.reads.length = 0;
+      vi.setSystemTime(NOW + MINUTE);
+      const log = vi
+        .spyOn(Logger.prototype, "error")
+        .mockImplementation(() => undefined);
+      await w.service.followChanges();
+      log.mockRestore();
+      expect(w.reads).toContain("n1");
+    },
+  );
+
+  it.each(["grant", "mirror write"] as const)(
+    "003 EARS-19: five users in a row whose %s fails stop the pass and keep the bookmark",
+    async (step) => {
+      const { w, outcome } = await failingWrites(step, () => true, 7);
+      expect(outcome).toMatch(/^stopped after 5 users in a row/);
+      expect(outcome).not.toMatch(/@|\+?7999/);
+      expect(w.reads).toHaveLength(5);
+      expect((await w.state.read()).bookmark).toBe(NOW - MINUTE);
+    },
+  );
+
+  it("003 EARS-19: without a bookmark there is nothing to follow", async () => {
+    const w = world({ users: [{ sub: "a", email: "a@ds.test" }] });
+    await w.service.followChanges();
+    expect(w.windows).toEqual([]);
+    expect(await w.state.read()).toEqual({});
+  });
+});
+
+describe("ReconcileService.isSweepDue (#4777)", () => {
+  const at = (iso: string) => Date.parse(iso);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: at("2026-12-15T02:59:00+03:00") });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("003 EARS-19: due without a bookmark or a finished sweep, then once after each 03:00 Moscow time", async () => {
+    const w = world({ users: [{ sub: "a", email: "a@ds.test" }] });
+    expect(await w.service.isSweepDue()).toBe(true);
+    await w.state.advance({ bookmark: Date.now() });
+    expect(await w.service.isSweepDue()).toBe(true);
+    await w.sweep();
+    expect(await w.service.isSweepDue()).toBe(false);
+    vi.setSystemTime(at("2026-12-15T03:00:00+03:00"));
+    expect(await w.service.isSweepDue()).toBe(true);
+    await w.sweep();
+    vi.setSystemTime(at("2026-12-16T02:59:00+03:00"));
+    expect(await w.service.isSweepDue()).toBe(false);
+  });
+
+  it("003 EARS-19: a first sweep sets the bookmark to its own start, before it reads anything", async () => {
+    const w = world({ users: [{ sub: "a", email: "a@ds.test" }] });
+    const startedAt = Date.now();
+    w.meanwhile.afterList = async () => {
+      expect(await w.state.read()).toEqual({ bookmark: startedAt });
+      vi.advanceTimersByTime(60_000);
+    };
+    await w.sweep();
+    expect(await w.state.read()).toEqual({
+      bookmark: startedAt,
+      sweptAt: startedAt + 60_000,
+    });
+  });
+
+  it("003 EARS-19: a sweep that left a user unread is not recorded as finished", async () => {
+    const w = world({ users: [{ sub: "a", email: "a@ds.test" }] });
+    w.idp.getUserOrThrow = () => Promise.reject(new Error("HTTP 503"));
+    await expect(w.sweep()).rejects.toThrow("HTTP 503");
+    expect((await w.state.read()).sweptAt).toBeUndefined();
+    expect(await w.service.isSweepDue()).toBe(true);
   });
 });

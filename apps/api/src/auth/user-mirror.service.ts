@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { users, type DrizzleHandle, type User } from "@ds/db";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
@@ -29,7 +29,7 @@ export type MirrorIdentity = Pick<
  * phone only while the IdP holds it verified, so an unverified or absent IdP
  * phone clears both columns rather than leaving a stale confirmed number.
  * `undefined` when the source carries no phone field at all (a partial
- * webhook payload): the columns are then left as they are.
+ * payload): the columns are then left as they are.
  */
 export function mirrorPhoneFields(
   input: MirrorUpsert,
@@ -153,7 +153,7 @@ export function needsMirrorWrite(
  * Owns the backend `doctor_guest` mirror row (design §5). Zitadel owns the
  * credential; this service owns the domain projection keyed by `zitadel_sub`.
  *
- * Used by the webhook and the reconciliation sweep (EARS-19) for idempotent
+ * Used by the account sync (EARS-19) for idempotent
  * upserts, and by verification (EARS-3/4) to flip the verified flags. The
  * registration cascade (EARS-1/2) inserts its row inside its own transaction
  * (AuthService) because it must be atomic with consent capture (EARS-20).
@@ -165,7 +165,7 @@ export class UserMirrorService {
   /**
    * Idempotently upsert a mirror row by `zitadel_sub`, always ensuring the
    * `doctor_guest` grant. Verified flags are only written when the source
-   * provides them, so a reconcile/webhook pass never clobbers a true flag with
+   * provides them, so a reconcile pass never clobbers a true flag with
    * a default false.
    *
    * **Conflict-resolution policy (#753, design §11).** Zitadel is the identity
@@ -195,12 +195,12 @@ export class UserMirrorService {
   }
 
   /**
-   * The reconcile sweep's {@link upsert} (#4757): `seen` is the row as the sweep
+   * The account sync's {@link upsert} (#4757): `seen` is the row as the pass
    * read it BEFORE it read `input` at the IdP, `undefined` when there was none.
    * The write applies only while the identity columns still hold those values. A
    * row written meanwhile (a confirmation, a registration) is newer than
    * `input`: it stays, nothing is reported as changed, and the next pass compares
-   * again. The sweep audits a non-empty result as `auth.reconcile.divergence`.
+   * again. The pass audits a non-empty result as `auth.reconcile.divergence`.
    */
   async upsertIfUnchanged(
     input: MirrorUpsert,
@@ -216,7 +216,7 @@ export class UserMirrorService {
   ): Promise<{ changedIdentityFields: string[] }> {
     // `role` is intentionally NOT in the conflict `set`: a new row is granted
     // `doctor_guest` (via `values` below), but an existing row's role is
-    // preserved on update so a reconcile/webhook pass never downgrades a staff
+    // preserved on update so a reconcile pass never downgrades a staff
     // row back to `doctor_guest`. The staff marker is owned by the session
     // path (`setRole`, #2456), which reads the project-roles claim.
     const set: Record<string, unknown> = {
@@ -242,7 +242,7 @@ export class UserMirrorService {
         : eq(users.zitadelSub, input.zitadelSub);
 
     // 010 EARS-3/5 — attribute the mirror upsert to the request context when
-    // present (an authenticated self-heal); a background reconcile/webhook pass
+    // present (an authenticated self-heal); a background reconcile pass
     // carries none and honestly degrades to db-direct (EARS-4).
     //
     // An existing row is UPDATEd in place: a partial payload (no email) must
@@ -292,7 +292,7 @@ export class UserMirrorService {
       // 003 EARS-48/51: a verified IdP phone another account already holds
       // confirmed (a confirmation-race loser whose IdP clean-up did not land)
       // is not this account's confirmed phone — clear it, never throw, so one
-      // conflicting number cannot stall the webhook or the sweep.
+      // conflicting number cannot stall the sync.
       if (!phone?.phone || !isPhoneUniqueViolation(err)) throw err;
       return await write({ phone: null, phoneVerified: false });
     }
@@ -336,8 +336,13 @@ export class UserMirrorService {
     return rows.map((r) => r.sub);
   }
 
-  /** Every mirror row's {@link MirrorIdentity} by `zitadel_sub`, in one read. */
-  async listIdentities(): Promise<Map<string, MirrorIdentity>> {
+  /**
+   * The mirror rows' {@link MirrorIdentity} by `zitadel_sub`, in one read: of
+   * `subs`, or of everybody.
+   */
+  async listIdentities(
+    subs?: readonly string[],
+  ): Promise<Map<string, MirrorIdentity>> {
     const rows = await this.db
       .select({
         sub: users.zitadelSub,
@@ -347,7 +352,8 @@ export class UserMirrorService {
         phoneVerified: users.phoneVerified,
         deactivatedAt: users.deactivatedAt,
       })
-      .from(users);
+      .from(users)
+      .where(subs && inArray(users.zitadelSub, [...subs]));
     return new Map(rows.map(({ sub, ...identity }) => [sub, identity]));
   }
 

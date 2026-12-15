@@ -1,112 +1,75 @@
 ---
-title: "Auth operations runbook (Zitadel webhook + reconciliation sweep)"
-description: "Operating the BFF↔Zitadel identity-sync surfaces: the Action webhook and its shared-secret auth + rotation, the periodic reconciliation sweep and its manual trigger, fail-closed behaviour, and the EARS-18 audit trail."
+title: "Auth operations runbook (account sync with Zitadel)"
+description: "Operating the sync of the users mirror with Zitadel: the change pass over Zitadel's event log, the daily full sweep and its manual trigger, the bookmark in Redis, failure modes, and the EARS-18 audit trail."
 lang: en
 ---
 
 # Auth operations runbook
 
-How to operate the two BFF surfaces that keep the domain user mirror
-(`users` table, `doctor_guest` grant — 003-design §5) consistent with Zitadel:
-the **Action webhook** (the primary, authoritative sync trigger) and the
-**reconciliation sweep** (the eventual-consistency backstop). This is the first
-runbook in `operations/`; it closes the #119 decision-debt surfaced during 003
-F1 (#85).
+How to operate the account sync that keeps the domain user mirror (`users`
+table, `doctor_guest` grant — 003-design §5) consistent with Zitadel: the
+**change pass** every minute and the **full sweep** once a day.
 
 Canon: [003 user-authentication design](../specs/features/003-user-authentication/003-design.md)
-§5 (mirror), §7 (seams), §11 (webhook-auth decision + the #119 hardening list);
-ADR-0001 (auth architecture); the
-[engineering-readiness spec](../specs/tech/2026-05-12-engineering-readiness-design-en.md)
-(Vault, Caddy, the trusted-zone topology).
+§5 (mirror), §11 (the mechanism and its limits); ADR-0001 design §3.2 (the
+decision).
 
 Roles referenced are **roles, not names** (AGENTS.md §7): the **Tech Lead** (the
 single CODEOWNERS owner) owns the IdP/infra config in Phase 0.
 
-## The two sync surfaces
+## The two passes
 
-| Surface              | Trigger                          | Role                                                   | EARS |
-| -------------------- | -------------------------------- | ------------------------------------------------------ | ---- |
-| Action webhook       | Zitadel `user.created`/`updated` | **Primary, authoritative** — mirror exists immediately | 19   |
-| Reconciliation sweep | Periodic timer + manual trigger  | **Backstop** — closes a webhook-miss divergence        | 19   |
+| Pass        | Runs                                              | Role                                                        | EARS |
+| ----------- | ------------------------------------------------- | ----------------------------------------------------------- | ---- |
+| Change pass | Every minute                                      | **Primary** — follows Zitadel's event log from its bookmark | 19   |
+| Full sweep  | Once a day after 03:00 Moscow, or by hand (below) | **Correctness check** — compares the whole directory        | 19   |
 
-Both converge on the same idempotent upsert: a row keyed by `zitadel_sub` plus an
-idempotent `doctor_guest` project-role grant (#157). The webhook is real-time and
-authoritative; the sweep is the safety net for a missed or failed webhook
-delivery. Neither path is a credential authority — Zitadel owns the credential,
-the BFF owns only the downstream projection (003-design §2).
+The API makes every request itself, with its service token (`IDP_SERVICE_TOKEN`);
+Zitadel calls nothing, so there is no endpoint and no secret to configure.
+Neither pass is a credential authority — Zitadel owns the credential, the BFF
+owns only the downstream projection (003-design §2).
 
-## Webhook authentication
+Both only pick users out of step with their mirror row or `doctor_guest` grant.
+Such a user is read again at Zitadel and then written or soft-deleted by that
+answer; a user already in step gets no write (#4757, #3330).
 
-The webhook endpoint is `POST /v1/auth/zitadel/webhook` — an externally-reachable
-endpoint that upserts the mirror. It authenticates Zitadel with a **shared
-secret** (003-design §11, decided — mTLS rejected for v1):
+- **A failed re-read** leaves that user as is: the pass finishes the others and
+  then fails with the count of users left.
+- **A failed write** (mirror row, audit row or grant) is logged with the user's
+  Zitadel id. The pass goes on and counts as finished; the passes of the next two
+  minutes and the daily sweep try that user again.
+  One thing is not repeated: an `auth.reconcile.divergence` row whose own write
+  failed, because the mirror row is in step by then.
+- **Five users in a row** failing either way mean that Zitadel or the database is
+  down: the pass stops at once and fails.
 
-- Zitadel's Action presents the secret in the **`x-zitadel-webhook-secret`**
-  header (a configurable static header on the Action target — the documented
-  Zitadel Actions v2 mechanism).
-- The BFF checks it against the **`IDP_WEBHOOK_SECRET`** environment value.
-- The comparison is **constant-time** (`crypto.timingSafeEqual`, #119) — a naive
-  string compare leaks timing proportional to the matching prefix, a side-channel
-  that recovers the secret byte-by-byte. The compare returns `false` (never
-  throws) on a length mismatch, so the secret length is not an oracle either.
+### What a change pass reads
 
-### Fail-closed behaviour
+| Bound    | Value             | Why                                                                                                  |
+| -------- | ----------------- | ---------------------------------------------------------------------------------------------------- |
+| End      | 10 seconds ago    | A registration commits its own row, display name included, before the pass could insert a bare one   |
+| Start    | bookmark − 2 min  | Zitadel's user search can trail its event log; those changes are read again, which costs no writes   |
+| One read | at most 5 minutes | The cost of a wide window follows the history of the log: an hour takes seconds, a day takes minutes |
 
-The webhook **fails closed**: an **unset** `IDP_WEBHOOK_SECRET`, a **missing**
-header, or a **mismatch** all return `401` and write nothing. An unauthenticated
-mirror-write surface is never opened by default — if the secret is not
-configured, the webhook rejects every call rather than accepting all of them. The
-sweep (below) is the recovery path while the webhook is unconfigured or failing.
+So a change made in Zitadel normally reaches the mirror within about a minute,
+and at most two. The bookmark moves after each finished window and never back. A
+failed pass leaves it, and the next tick reads the same changes again. After the
+API was down, the pass catches up from the bookmark by itself.
 
-### Secret rotation (Vault-backed — target procedure)
+### The bookmark
 
-> **Deferred dependency (#119 (a)).** Vault is **not yet deployed** in Phase 0
-> (engineering-readiness spec). Until it is, `IDP_WEBHOOK_SECRET` is a
-> per-environment value injected via the deployment's env/secret mechanism, and
-> rotation is the manual two-step below performed by the **Tech Lead**. The
-> Vault-backed automation is the target state, tracked as a named deferral (see
-> [Open deferrals](#open-deferrals)).
+Redis (`REDIS_URL`) holds one sorted set, `ds:auth-reconcile`, with two members
+scored in epoch milliseconds: `bookmark` and `sweptAt` (the end of the last
+finished full sweep). Read it with `ZRANGE ds:auth-reconcile 0 -1 WITHSCORES`.
+Without `REDIS_URL` (dev stand, CI) it lives in memory, and every start begins
+with a full sweep. A lost bookmark needs no repair: the next tick runs a full
+sweep, which sets a new one.
 
-Rotation must be **zero-downtime** because the webhook authenticates every
-`user.created`/`updated` delivery. The webhook compares against a single secret,
-so rotate by **briefly tolerating both** at the edge, or accept a short window
-where the sweep is the sync path:
+## Full sweep
 
-1. Generate a new high-entropy secret in the platform secret store (Vault, target
-   path e.g. `secret/ds-platform/<env>/idp-webhook-secret`).
-2. Update the **Zitadel Action target header** to the new secret (Zitadel console
-   → Actions) **and** the BFF's `IDP_WEBHOOK_SECRET`, then restart/redeploy the
-   BFF so it reloads the value. The reconciliation sweep covers any webhook
-   delivery that lands mid-rotation against the stale secret (it would 401, and
-   the sweep then reconciles the missed user on its next pass).
-3. Confirm post-rotation: trigger a test `user.update` in Zitadel and confirm a
-   `200` from the webhook (or run a [manual sweep](#manual-trigger) and confirm
-   the user count).
-
-When Vault is live, steps 1–2 collapse into a Vault rotation + a templated env
-refresh; the manual console edit of the Action header remains until Zitadel can
-read the header from Vault directly.
-
-### Trusted-zone binding (#119 (c) — deferred)
-
-003-design §11 (c) calls for binding the Action to the trusted LAN/zone target so
-the webhook is not internet-reachable. The BFF terminates TLS behind the platform
-reverse proxy (Caddy, engineering-readiness spec); the network-level binding of
-the live Action is provisioned with the real prod Zitadel instance and is a named
-deferral below — there is no live prod Zitadel in Phase 0. On the dev-stand the
-Action header is set to `IDP_WEBHOOK_SECRET` and the stand is a trusted LAN
-endpoint (`.claude/rules/dev-stand.md` — LAN is a trusted zone).
-
-## Reconciliation sweep
-
-`ReconcileService.sweep()` enumerates every Zitadel user (`idp.listUsers()`) and
-compares each **human** identity with its mirror row and `doctor_guest` grant. A
-user out of step is read again at the IdP and then written or soft-deleted by
-that answer; a user already in step gets no write (#4757, #3330). It returns
-`reconciled` — the active human identities the pass covered, written or already
-in step — and `deactivated`, the rows it soft-deleted. A user whose
-re-read fails is left as is: the pass finishes the others and then fails with the
-count of users left. Five failed re-reads in a row stop it at once.
+`ReconcileService.sweep()` enumerates every Zitadel user, 1000 per page, and
+returns `reconciled` — the active human identities the pass covered, written or
+already in step — and `deactivated`, the rows it soft-deleted.
 
 > **Machine/service accounts are skipped.** `listUsers()` enumerates _every_
 > Zitadel user, including machine/service accounts (e.g. the BFF's own service
@@ -123,49 +86,45 @@ mirror row outside it.
 
 ### Schedule
 
-The periodic sweep runs on a timer registered by `ReconcileScheduler` via
-`@nestjs/schedule`. The interval is **config-driven**, never hardcoded:
+`ReconcileScheduler` ticks at a **config-driven** period:
 
-| Env var                       | Default           | Meaning                                                            |
-| ----------------------------- | ----------------- | ------------------------------------------------------------------ |
-| `RECONCILE_SWEEP_INTERVAL_MS` | `900000` (15 min) | Period between sweeps, in ms. `0` **disables** the periodic sweep. |
+| Env var                    | Default         | Meaning                                                                                                                        |
+| -------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `ACCOUNT_SYNC_INTERVAL_MS` | `60000` (1 min) | Period of the **tick**, in ms: each tick runs the change pass and checks whether the full sweep is due. `0` **disables** both. |
 
-The default is deliberately **conservative** (15 minutes): the sweep is a
-webhook-miss backstop, not a real-time mirror, and `idp.listUsers()` is a full
-enumeration that can be heavy on a large instance. Set a longer interval on a
-large directory; set `0` where only the webhook + manual trigger should drive
-sync (e.g. an environment driven by an external scheduler). The scheduler
-**guards against overlap** — a tick that fires while a previous sweep is still
-running is skipped, so a slow enumeration never stacks concurrent sweeps — and is
-**fail-soft**: a thrown sweep is logged and the next tick retries; the backstop
-never crashes the process.
+The variable is not the period of the full sweep. Leave it unset: no deployment
+template sets it, and the stage environment does not either.
+
+The full sweep is due when none has finished since the most recent **03:00
+Europe/Moscow**, or when there is no bookmark. This is decided from the time kept
+in Redis, so a restart or a release neither skips nor repeats it. A failed sweep
+stays due and is tried again after 30 minutes. The change pass keeps running while
+the sweep runs; each has its own overlap guard, so neither stacks on itself. Both
+are **fail-soft**: a failure is logged and never crashes the process.
 
 ### Manual trigger
 
-Ops can run a sweep on demand. It is a **standalone-Nest CLI script**, not an
+Ops can run a full sweep on demand. It is a **standalone-Nest CLI script**, not an
 HTTP endpoint — the wave-1 admin session rides the shared 003 session without
 mandatory `platform_admin` MFA (ADR-0004 staged model; hardening #718), so an
-HTTP reconcile-trigger would open an under-authorized mirror-write surface
-mirroring the webhook. The script boots an HTTP-less Nest application
-context, runs one `sweep()`, prints `{ "reconciled": N, "deactivated": M }`, and exits
-non-zero on failure:
+HTTP reconcile-trigger would open an under-authorized mirror-write surface. The
+script boots an HTTP-less Nest application context, runs one `sweep()`, records
+its finish like the daily one, prints `{ "reconciled": N, "deactivated": M }`, and
+exits non-zero on failure:
 
 ```bash
 # Inject the dev-stand env (no dotenv autoload) and run one sweep.
 set -a; source ~/.ds-platform/.env.local; set +a
-RECONCILE_SWEEP_INTERVAL_MS=0 pnpm --filter @ds/api reconcile:sweep
+pnpm --filter @ds/api reconcile:sweep
 # → {"reconciled":99,"deactivated":0}
 ```
 
-Setting `RECONCILE_SWEEP_INTERVAL_MS=0` for the one-shot run avoids registering a
-stray periodic timer in the short-lived CLI context. Use the manual trigger to:
-recover after a webhook outage, after rotating the webhook secret, or to confirm
-mirror consistency. It is safe to run repeatedly — every upsert and grant is
-idempotent.
+It is safe to run repeatedly — every upsert and grant is idempotent. The script is
+not shipped in the deployed api image.
 
 ### Reconciliation depth (current scope)
 
-The sweep closes every divergence between Zitadel and the mirror (003-design §11):
+The account sync closes every divergence between Zitadel and the mirror (003-design §11):
 it adds missing rows and grants, takes identity values that differ from Zitadel,
 soft-deletes (`users.deactivated_at`) the row of a user who is inactive or deleted
 there, and clears that mark when the user is active again. It never hard-deletes a
@@ -192,7 +151,7 @@ wire ids (`auth.<class>.<event>`, reconciled in
 | `auth.mfa.enrolled`                          | a first TOTP factor is registered **and** confirmed (011)       |
 | `auth.mfa.used`                              | a login's TOTP challenge is satisfied (011)                     |
 | `auth.mfa.failure`                           | a TOTP verify is refused (011; `stage` = enrollment\|challenge) |
-| `auth.reconcile.divergence`                  | the reconcile sweep changes an identity field of a mirror row   |
+| `auth.reconcile.divergence`                  | the account sync changes an identity field of a mirror row      |
 | `auth.lockout.triggered`                     | an account is soft-locked — see the two `reason`s below         |
 
 **Admin-tier rows carry `tier: "admin"` in `metadata`.** The admin tier and the
@@ -210,28 +169,59 @@ login is an `auth.login.failure` row with `reason: "throttled"`.
   no per-subject TOTP-attempt lock to read back. Exactly one row per lock (the
   attempt that crosses the threshold), never one per attempt while locked.
 
-**The reconciliation sweep writes `auth.reconcile.divergence`** when it changes an
-identity field of an existing mirror row; `metadata.fields` names the changed
-columns, never their values. New rows, grants, soft-deletes and reactivations
-write no `auth.*` row, and neither does the webhook: their effect is in the
-`users` table, and the scheduler logs each sweep's `reconciled` and `deactivated`
-counts (the CLI prints them).
+**Both passes write `auth.reconcile.divergence`** when they change an identity
+field of an existing mirror row; `metadata.fields` names the changed columns,
+never their values. New rows, grants, soft-deletes and reactivations write no
+`auth.*` row: their effect is in the `users` table, and the scheduler logs the
+`reconciled` and `deactivated` counts of each full sweep and of each change pass
+that changed something (the CLI prints them).
+
+**A failed pass logs no email or phone.** Of a database error the line carries
+only its name, code (SQLSTATE) and constraint, because the message itself holds
+the statement's parameters; look the rest up in the Postgres log. A failed read
+at Zitadel keeps its message.
 
 ## Failure modes
 
-| Symptom                                                                     | Check / action                                                                                                                                                                                               |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Webhook returns `401`                                                       | Confirm `IDP_WEBHOOK_SECRET` is set on the BFF **and** matches the Zitadel Action target header. Unset ⇒ fail-closed by design.                                                                              |
-| New Zitadel users not appearing in mirror                                   | Webhook delivery failing — run a [manual sweep](#manual-trigger) to recover, then fix the Action/secret.                                                                                                     |
-| Manual sweep fails on a DB CHECK error                                      | A user with neither email nor phone reached the upsert. Expected machine accounts are skipped (#119); if a _human_ row fails, inspect the `users_email_or_phone` constraint and the offending `zitadel_sub`. |
-| Sweep "skipped this tick" warnings                                          | A sweep is outlasting the interval — raise `RECONCILE_SWEEP_INTERVAL_MS` or investigate `listUsers()` latency.                                                                                               |
-| Sweep fails with `… incomplete`                                             | Zitadel answered fewer users or grants than its own total; nothing was written. The next tick retries — if it repeats, compare the counts in the message with Zitadel.                                       |
-| Sweep fails with `… failed user reads …` or `… user(s) left as they were …` | Zitadel refused or did not answer reads by id; the message gives the count and the last cause. Those users are untouched and tried again next tick. Check Zitadel and the service token.                     |
-| Periodic sweep not running                                                  | Confirm `RECONCILE_SWEEP_INTERVAL_MS` is not `0`; check the BFF boot logs for "reconcile sweep scheduled".                                                                                                   |
-| Admin cannot get into the admin panel                                       | See [Admin locked out](#admin-locked-out-of-the-admin-panel) below — a refused TOTP code and a soft-lock look identical to the operator by design.                                                           |
+| Symptom                                                       | Check / action                                                                                                                                                                                                                      |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zitadel changes do not reach the mirror                       | Look for "change pass failed" in the API log, and compare the `bookmark` score in [Redis](#the-bookmark) with the clock: it should trail by a minute or so.                                                                         |
+| Manual sweep fails on a DB CHECK error                        | A user with neither email nor phone reached the upsert. Expected machine accounts are skipped (#119); if a _human_ row fails, inspect the `users_email_or_phone` constraint and the offending `zitadel_sub`.                        |
+| "change pass still running — skipping this tick"              | Normal while a pass catches up after downtime or a bulk import. If it repeats for long, check how fast Zitadel answers.                                                                                                             |
+| Sweep fails with `… incomplete`                               | Zitadel answered fewer users or grants than its own total; nothing was written. The sweep is tried again in 30 minutes — if it repeats, compare the counts in the message with Zitadel.                                             |
+| A pass fails with `… user(s) left as they were …`             | Zitadel refused or did not answer reads by id; the message gives the count and the last cause. Those users are untouched; the change pass reads them again next tick, the sweep in 30 minutes. Check Zitadel and the service token. |
+| A pass fails with `stopped after 5 users in a row failed …`   | The last cause follows, with `read at the IdP` or `write`. Check Zitadel and the service token, or Postgres. The bookmark has not moved; the change pass tries again next tick, the sweep in 30 minutes.                            |
+| "user `<sub>` not brought in step: …"                         | A write for this one user failed; the line gives the cause. The others are done. The change pass repeats it for about two minutes, then only the daily sweep tries again. Fix the cause and wait for the sweep.                     |
+| "user `<sub>` left as is: another mirror row holds its email" | `users.email` is unique, and another row has this address. See [Email held by another mirror row](#email-held-by-another-mirror-row).                                                                                               |
+| Account sync not running                                      | Confirm `ACCOUNT_SYNC_INTERVAL_MS` is not `0`; check the API boot log for "account sync scheduled".                                                                                                                                 |
+| Admin cannot get into the admin panel                         | See [Admin locked out](#admin-locked-out-of-the-admin-panel) below — a refused TOTP code and a soft-lock look identical to the operator by design.                                                                                  |
 
 Dev-stand pre-flight and recovery (the stand is power-cycled, not 24/7):
 `.claude/rules/dev-stand.md`.
+
+### Email held by another mirror row
+
+The user named in the warning has no mirror row, or one with its old values.
+Without a row, the API answers 401 to this person's requests that need it, even
+after a valid sign-in. Find the holder by the address Zitadel shows for the user
+(`prod:sql` refuses an address, so on production this needs database access):
+
+```sql
+SELECT id, zitadel_sub, deactivated_at FROM users WHERE email = '<address>';
+```
+
+- **The holder's account still exists in Zitadel** — two accounts share one
+  address. Decide which one stays and correct the address of the other there. The
+  change pass takes the corrected account; the one named in the warning follows
+  at the next full sweep, or earlier if it changes too. The row of a deactivated
+  account does not take a new address while the account is inactive.
+- **The holder's account is gone from Zitadel** — it was removed there and
+  created again, so the person has one account under a new id. The old row is
+  soft-deleted and keeps the address, because the sync never deletes a row or
+  clears its email, and no change in Zitadel reaches that row any more. **There
+  is no supported way to resolve this yet**: no command or screen releases the
+  address or attaches the old row, with its registrations and consents, to the
+  new account. Escalate to the Tech Lead.
 
 ### Admin locked out of the admin panel
 
@@ -305,18 +295,3 @@ live sign-in-host record that sign-in is silent (EARS-63). Admin sessions
 If step 2 fails, that is a release incident: roll back through `deploy-prod.yml`
 rollback mode (`tools/deploy/README.md` → Rollback mode) and follow
 [prod incident response](./prod-incident-response.md).
-
-## Open deferrals
-
-Tracked so no surface stands in silently for missing live infra (AGENTS.md §6
-"no untracked seam"):
-
-- **(a) Vault-backed secret rotation** — Vault is not deployed in Phase 0; the
-  rotation procedure above is the documented target, performed manually until
-  Vault lands (engineering-readiness spec).
-- **(c) Live-Action provisioning + trusted-zone binding** — there is no live prod
-  Zitadel in Phase 0; provisioning the real Action (header + network binding)
-  against a live instance is deferred to the prod IdP bring-up. On the dev-stand
-  the Action header is wired to `IDP_WEBHOOK_SECRET`.
-- **Deeper reconciliation** — conflict resolution + soft-delete handling beyond
-  the simple upsert sweep (003-design §11).

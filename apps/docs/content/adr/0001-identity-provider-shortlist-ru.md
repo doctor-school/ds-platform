@@ -276,7 +276,7 @@ Cross-zone constraints: все профили отдают `Strict-Transport-Sec
 
 ### Отрицательные
 
-- Дублирование users-таблицы (IdP + backend mirror через webhook + reconciliation cron). Требуется обработка eventual-consistency (spec §3.2).
+- Дублирование users-таблицы (IdP + backend mirror по журналу событий Zitadel + суточная полная сверка). Требуется обработка eventual-consistency (spec §3.2).
 - Two-tier validation: backend должен правильно классифицировать high-stakes endpoints; ошибка классификации → security gap или performance hit.
 - Hard cutover Directual (см. §9): pre-cutover PD export требует encrypted-at-rest staging + restricted access; sunset Directual после 50% migration или 120 дней.
 - MFA SMS для `moderator`/`support` в v1 — известный downgrade против NIST SP 800-63B; mitigation планируется в v2.

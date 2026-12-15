@@ -18,6 +18,7 @@ import {
   type IdpSession,
   type IdpTokens,
   type IdpUser,
+  type IdpUserChange,
   type PasswordLoginResult,
   type RevalidateAdminAuthorityInput,
   type SmsResetOutcome,
@@ -107,7 +108,7 @@ export class FakeIdpClient implements IdpClient {
    * `urn:zitadel:iam:org:project:roles` only for granted roles. This replaces the
    * old hardcoded `roles:["doctor_guest"]`, which masked the missing real grant:
    * with this Map the default e2e/unit matrix only sees `doctor_guest` once one
-   * of the three write paths (register / webhook / sweep) has actually granted it.
+   * of the three write paths (register / account sync / self-heal) has actually granted it.
    */
   private readonly grants = new Map<string, Set<string>>();
   /**
@@ -1200,10 +1201,37 @@ export class FakeIdpClient implements IdpClient {
     return this.getUser(sub);
   }
 
+  async listUsersBySub(subs: readonly string[]): Promise<IdpUser[]> {
+    return (await this.listUsers()).filter((user) => subs.includes(user.sub));
+  }
+
+  /**
+   * The change log (EARS-19) of the directory controls below: changes made at
+   * the IdP by somebody else. The BFF's own flows write their mirror row
+   * themselves and are not logged.
+   */
+  private readonly changes: (IdpUserChange & { at: number })[] = [];
+
+  private logChange(sub: string, removed = false): void {
+    this.changes.push({ sub, removed, at: Date.now() });
+  }
+
+  listUserChanges(since: Date, until: Date): Promise<IdpUserChange[]> {
+    const bySub = new Map<string, IdpUserChange>();
+    for (const { sub, removed, at } of this.changes) {
+      if (at < since.getTime() || at >= until.getTime()) continue;
+      bySub.set(sub, {
+        sub,
+        removed: removed || (bySub.get(sub)?.removed ?? false),
+      });
+    }
+    return Promise.resolve([...bySub.values()]);
+  }
+
   /**
    * Seed a user directly, bypassing the registration cascade — models a Zitadel
-   * user whose create webhook was never delivered, so the reconciliation sweep
-   * (EARS-19) has a divergence to close. `active` defaults true; pass
+   * user the mirror does not hold yet, so the account sync (EARS-19) has a
+   * divergence to close. `active` defaults true; pass
    * `active: false` to seed a present-but-deactivated user (#753).
    */
   seedUser(input: {
@@ -1223,6 +1251,7 @@ export class FakeIdpClient implements IdpClient {
     this.bySub.set(record.sub, record);
     if (record.email) this.byEmail.set(record.email, record);
     if (record.phone) this.byPhone.set(record.phone, record);
+    this.logChange(record.sub);
   }
 
   /**
@@ -1235,6 +1264,7 @@ export class FakeIdpClient implements IdpClient {
     const record = this.bySub.get(sub);
     if (!record) throw new Error(`setActive: unknown sub ${sub}`);
     record.active = active;
+    this.logChange(sub);
   }
 
   /**
@@ -1248,6 +1278,7 @@ export class FakeIdpClient implements IdpClient {
     this.bySub.delete(sub);
     if (record.email) this.byEmail.delete(record.email);
     if (record.phone) this.byPhone.delete(record.phone);
+    this.logChange(sub, true);
   }
 
   /** #753 test/seed helper: update a user's identity fields, modelling a Zitadel-side edit the sweep must reconcile onto the mirror (Zitadel-wins). */
@@ -1276,5 +1307,6 @@ export class FakeIdpClient implements IdpClient {
       record.emailVerified = fields.emailVerified;
     if (fields.phoneVerified !== undefined)
       record.phoneVerified = fields.phoneVerified;
+    this.logChange(sub);
   }
 }

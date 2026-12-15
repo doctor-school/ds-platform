@@ -2010,7 +2010,7 @@ jobs:
       S3_SECRET_KEY: s3mock-SK-b40e6a1c5f
       S3_FORCE_PATH_STYLE: "true"
       # This job owns only its fixtures, not a global identity reconciliation.
-      RECONCILE_SWEEP_INTERVAL_MS: "0"
+      ACCOUNT_SYNC_INTERVAL_MS: "0"
       # #2619 — the Academy origin «Публичная ссылка» links to. Job-level so the
       # admin (required at request time; it refuses to render without it) and the
       # Playwright steps that assert that link read ONE value.

@@ -5,7 +5,7 @@ import {
   NotFoundException,
   type NestMiddleware,
 } from "@nestjs/common";
-import { webhookSecretMatches } from "../auth/webhook-secret.js";
+import { secretMatches } from "./secret-match.js";
 
 /** DI token: the configured `INTERNAL_API_TOKEN`, or `null` when unset (every internal route then 404s). */
 export const INTERNAL_API_TOKEN = Symbol("INTERNAL_API_TOKEN");
@@ -19,7 +19,7 @@ export function internalCredentialMatches(
 ): boolean {
   if (!token) return false;
   const presented = authorization ? BEARER.exec(authorization)?.[1] : undefined;
-  return webhookSecretMatches(presented, token);
+  return secretMatches(presented, token);
 }
 
 /**

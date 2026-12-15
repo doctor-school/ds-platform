@@ -161,13 +161,17 @@ users:
 
 Backend `users` — **mirror** based on IdP user-events. **This handshake is a critical design point and requires an explicit consistency strategy:**
 
-### 3.2. IdP → backend user sync (outbox + reconcile)
+### 3.2. IdP → backend user sync (change log + daily full sweep)
 
-- **Primary channel — webhook** (IdP → backend `POST /internal/idp/events`). Events: `user.created`, `user.updated`, `user.deleted`, `user.group_changed`. Delivery — HMAC-signed payload.
-- **Idempotency** — webhook-receiver stores a `processed_events` table with `(event_id, processed_at)`; duplicates are no-ops.
-- **Outbox in IdP** — Zitadel does not support a built-in outbox; compensated via retry on the webhook-receiver side: 5xx response = Zitadel retries with exponential backoff (Zitadel actions).
-- **Reconciliation cron** — once per hour the backend polls the Zitadel admin API (user list with `?last_modified__gte=` filter), compares with the `users` mirror, fixes drift. Any drift event is written to `audit_events` as `idp_sync_drift_detected`.
-- **On webhook loss** — reconciliation cron closes the gap within ≤1 hour. This is an acceptable trade-off for a medical platform (≠ fintech, where <1 minute is required).
+- **Primary channel — Zitadel's event log.** Every minute the backend asks the admin API (`POST /admin/v1/events/_search`) which users were created, changed, locked, deactivated or removed since its bookmark, and brings only those users in step. The read goes out from the backend with its service token; Zitadel calls nothing.
+- **Bookmark** — a point in time, kept in Redis outside the process together with the time of the last finished full sweep. It moves only after every user of the window it covers has been tried, and never back. A failed read at Zitadel, or several users failing in a row, leaves it in place; a single failed write is logged and left to the next passes and the daily sweep. After downtime the pass continues from it, so a change made meanwhile is late, never lost.
+- **Bounds** — a pass starts 2 minutes before the bookmark, because the user search can trail the event log, and stops 10 seconds before now, so that a registration commits its own row first. A window is at most 5 minutes: the cost of a wide one follows the history of the log, not the rows returned.
+- **Idempotency** — an event only names a user. The backend reads that user again at Zitadel and writes by that answer, so reading an event twice changes nothing.
+- **Daily full sweep** — once a day, after 03:00 Europe/Moscow, the backend compares the whole directory with the `users` mirror and fixes drift. It is the correctness check under the change log and does not depend on it.
+- **Audit** — an identity field overwritten by either pass is recorded as `auth.reconcile.divergence`, with field names only.
+- **Delay** — a change made in Zitadel reaches the mirror within about a minute, and at most two.
+
+A webhook (Zitadel Actions) is not used. In v4.17.3 Zitadel does not retry a failed event execution and drops an event older than 5 minutes, so it cannot be the guarantee, and beside a one-minute read of the log it would only add a public write surface with its own secret.
 
 ### 3.3. UX priorities for identifiers
 
@@ -506,7 +510,7 @@ This is a closed flow with audit events `mfa_enrolled` + `lockout_triggered (mfa
 | Apple Developer Program registration for an RF legal entity      | Blocks v3 mobile SIWA                               | Parallel legal track                                                               |
 | RF SMS provider rate-limited / failure                           | Phone-OTP login unavailable                         | Failover 2 SMS providers (digest §2) + global circuit-breaker (§5.5)               |
 | Actual doctor count in Directual turns out to be 65k+            | Migration logistics larger                          | Phase 0 discovery gives exact count                                                |
-| Webhook IdP → backend missed → audit-actor mismatch              | Compliance incident                                 | Reconciliation cron §3.2 + audit `idp_sync_drift_detected`                         |
+| IdP → backend change missed → audit-actor mismatch               | Compliance incident                                 | Bookmark and daily full sweep §3.2 + audit `auth.reconcile.divergence`             |
 | SMS toll-fraud attack (compromised IP × mass numbers)            | Budget losses up to tens of thousands ₽/hour        | Multi-layer rate limit + global budget circuit-breaker (§5.5)                      |
 | Pre-auth account takeover via OAuth email-claim                  | CVSS 9.0+, hijacking 10k+ accounts                  | §6.2 guards (verified-verified requirement), audit `account_link_attempt_rejected` |
 | MFA bootstrap for legacy admin stuck (7 days without enrollment) | Broken cutover for critical operators               | §8.5 manual unlock flow via support / Tech Lead                                    |
@@ -554,6 +558,6 @@ This is a closed flow with audit events `mfa_enrolled` + `lockout_triggered (mfa
 
 ### 11.1. What is unblocked
 
-- **DSO-26 (backend core)** — now knows: RBAC layering hybrid; backend owns policy engine + object-level + domain audit log; backend mirror users-table with outbox/reconcile (§3.2); auth integration via JWT fast-path + introspection for high-stakes (§7.2); list of mandatory audit events (§7.3); security baseline (§5.5) implemented in API gateway + backend; deferred gaps (§10.3) — consent management, right-to-erasure, HIBP, pen-test gates.
+- **DSO-26 (backend core)** — now knows: RBAC layering hybrid; backend owns policy engine + object-level + domain audit log; backend mirror users-table with change log + daily full sweep (§3.2); auth integration via JWT fast-path + introspection for high-stakes (§7.2); list of mandatory audit events (§7.3); security baseline (§5.5) implemented in API gateway + backend; deferred gaps (§10.3) — consent management, right-to-erasure, HIBP, pen-test gates.
 - **DSO-28 (frontend)** — now knows: all auth forms are ours, headless pattern (§4.1); social — IdP-managed sources with PKCE; auth subdomain `auth.doctor.school`; cookie security profile (`__Host-` + SameSite=Lax + HttpOnly).
 - **DSO-29 (mobile)** — now knows: phone-OTP primary + biometric unlock + secure token storage; refresh 14d with device-id binding; OAuth flow via ASWebAuthenticationSession/Custom Tabs with PKCE; DPoP — in v2.

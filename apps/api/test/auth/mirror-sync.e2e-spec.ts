@@ -4,7 +4,15 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type pg from "pg";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
@@ -15,12 +23,14 @@ import {
 } from "../setup/rate-limit.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { ReconcileService } from "../../src/auth/reconcile.service.js";
+import {
+  RECONCILE_STATE_STORE,
+  type ReconcileStateStore,
+} from "../../src/auth/reconcile-state.store.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 
-// Mirror sync (EARS-19): the Zitadel Action webhook upserts a doctor_guest
-// mirror row and the reconciliation sweep closes a webhook-miss divergence. The
-// webhook authenticates with a shared secret and fails closed without it.
-const WEBHOOK_SECRET = "test-webhook-secret";
+// Mirror sync (EARS-19): the change pass follows the IdP's event log, and the
+// full sweep closes whatever divergence is left.
 
 describe.skipIf(!process.env.DATABASE_URL)("Mirror sync (e2e)", () => {
   let app: NestFastifyApplication;
@@ -30,7 +40,6 @@ describe.skipIf(!process.env.DATABASE_URL)("Mirror sync (e2e)", () => {
   const subs: string[] = [];
 
   beforeAll(async () => {
-    process.env.IDP_WEBHOOK_SECRET = WEBHOOK_SECRET;
     fake = new FakeIdpClient();
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -59,47 +68,45 @@ describe.skipIf(!process.env.DATABASE_URL)("Mirror sync (e2e)", () => {
     await app.close();
   });
 
-  it("EARS-19: when Zitadel emits a user webhook, the system shall upsert a doctor_guest mirror row", async () => {
-    const sub = `wh-${runId}-1`;
+  it("003 EARS-19: when Zitadel's event log names a user, the change pass shall follow it into the mirror", async () => {
+    const sub = `log-${runId}`;
     subs.push(sub);
-    const res = await app.inject({
-      method: "POST",
-      url: "/v1/auth/zitadel/webhook",
-      headers: { "x-zitadel-webhook-secret": WEBHOOK_SECRET },
-      payload: { zitadelSub: sub, email: `wh1-${runId}@ds.test` },
+    const state = app.get<ReconcileStateStore>(RECONCILE_STATE_STORE);
+    const reconcile = app.get(ReconcileService);
+    // The newest seconds of the log wait for the next pass, so each pass runs
+    // a minute after the change.
+    const passAMinuteLater = async () => {
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+      try {
+        await reconcile.followChanges();
+      } finally {
+        vi.restoreAllMocks();
+      }
+      const { rows } = await pool.query(
+        "SELECT email, role, deactivated_at FROM users WHERE zitadel_sub = $1",
+        [sub],
+      );
+      return rows[0];
+    };
+    await state.advance({ bookmark: Date.now() });
+    fake.seedUser({ sub, email: `log-${runId}@ds.test` });
+    expect(await passAMinuteLater()).toMatchObject({
+      role: "doctor_guest",
+      deactivated_at: null,
     });
+    expect(fake.grantedRoles(sub)).toContain("doctor_guest");
 
-    expect(res.statusCode).toBe(200);
-    const { rows } = await pool.query(
-      "SELECT role FROM users WHERE zitadel_sub = $1",
-      [sub],
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0].role).toBe("doctor_guest");
+    fake.setIdentity(sub, { email: `log2-${runId}@ds.test` });
+    expect((await passAMinuteLater()).email).toBe(`log2-${runId}@ds.test`);
+
+    fake.removeUser(sub);
+    expect((await passAMinuteLater()).deactivated_at).not.toBeNull();
   });
 
-  it("EARS-19: when the webhook secret is missing or wrong, the system shall reject it and write no mirror row", async () => {
-    const sub = `wh-${runId}-2`;
-    subs.push(sub);
-    const res = await app.inject({
-      method: "POST",
-      url: "/v1/auth/zitadel/webhook",
-      headers: { "x-zitadel-webhook-secret": "wrong" },
-      payload: { zitadelSub: sub, email: `wh2-${runId}@ds.test` },
-    });
-
-    expect(res.statusCode).toBe(401);
-    const { rows } = await pool.query(
-      "SELECT 1 FROM users WHERE zitadel_sub = $1",
-      [sub],
-    );
-    expect(rows).toHaveLength(0);
-  });
-
-  it("EARS-19: when the reconciliation sweep runs, the system shall create the missing mirror row and ensure the doctor_guest grant", async () => {
+  it("003 EARS-19: when the daily full sweep runs, the system shall create the missing mirror row and ensure the doctor_guest grant", async () => {
     const sub = `recon-${runId}`;
     subs.push(sub);
-    // A Zitadel user whose create webhook was never delivered — no mirror row.
+    // A Zitadel user the mirror has never seen.
     fake.seedUser({ sub, email: `recon-${runId}@ds.test` });
 
     const before = await pool.query(

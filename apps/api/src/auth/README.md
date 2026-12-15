@@ -55,7 +55,7 @@ displaced on the mirror) with no SMS and the taken number written nowhere
 `PHONE_CODE_REQUEST_TIMING_FLOOR_MS` (whole ms, read per request, default
 1000 — `phone/phone-timing.ts`). A confirm that loses the `users.phone` UNIQUE
 race drops the number from its IdP user and answers like a wrong code; the
-mirror upsert (webhook / sweep / self-heal) likewise treats a phone UNIQUE
+mirror upsert (change pass / sweep / self-heal) likewise treats a phone UNIQUE
 conflict as «not confirmed» and clears it. The `users_email_or_phone` CHECK
 bounds that clearing: a row without an email keeps its number unconfirmed
 (`phone_verified = false`) rather than lose its only identifier, a new
@@ -289,11 +289,11 @@ keyed by the cookie's `sid`. No token is ever in a response body (EARS-8).
   fingerprint diverges from the bound one. Once the subject resolves, the hook
   also runs the EARS-26 read-path mirror self-heal (below) before the handler.
 - **`MirrorSelfHealService`** (EARS-26, GH #709) — the third mirror-sync layer
-  (webhook primary, sweep backstop, this lazy): an authenticated subject whose
-  `users` mirror row is absent (webhook miss/lag inside a sweep interval, or a
+  (change pass primary, daily sweep backstop, this lazy): an authenticated subject whose
+  `users` mirror row is absent (an account the change pass has not reached yet, or a
   row lost while IdP sessions stay alive) is re-materialized per-sub from
   `IdpClient.getUser(sub)` with the same idempotent upsert + `doctor_guest`
-  re-grant the webhook/sweep use — so the orphaned-session state can never
+  re-grant the account sync uses — so the orphaned-session state can never
   bounce mirror-backed surfaces into the portal's silent `/login` → `/account`
   carousel via the generic 401. Fail-soft: an unknown-at-IdP or identifier-less
   sub heals nothing and the handler keeps its fail-closed 401; a heal fault
@@ -601,17 +601,25 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
 > pipeline in the [engineering-readiness spec](../../../docs/content/specs/tech/2026-05-12-engineering-readiness-design-en.md)
 > (Loki/Promtail); tracked separately from this observability change.
 
-## Reconciliation sweep schedule + depth (built — #119, #753)
+## Account sync: change pass, daily full sweep (#119, #753, #4777)
 
-- **Periodic reconcile schedule** — `ReconcileScheduler` registers a config-driven
-  `@nestjs/schedule` interval that calls `ReconcileService.sweep()` (the EARS-19
-  eventual-consistency backstop). The period is `RECONCILE_SWEEP_INTERVAL_MS`
-  (default 15 min; `0` disables); the scheduler guards against overlapping ticks
-  and is fail-soft. A standalone-Nest CLI (`pnpm --filter @ds/api reconcile:sweep`)
-  is the ops manual trigger — not an HTTP endpoint, since v1 has no admin-auth
-  surface. Operating detail: `apps/docs/content/operations/auth-operations.md`.
+- **Schedule** — `ReconcileScheduler` ticks every `ACCOUNT_SYNC_INTERVAL_MS`
+  (default 1 min; `0` disables). Each tick runs `ReconcileService.followChanges()`
+  and, when none has finished since the last 03:00 Europe/Moscow, `sweep()`. The two
+  run side by side, each with its own overlap guard, and are fail-soft. Only
+  `listenApiServer` starts the tick, so a CLI or a test app never syncs in the
+  background. A standalone-Nest CLI (`pnpm --filter @ds/api reconcile:sweep`)
+  is the ops manual trigger. Bounds, delays and failure modes:
+  `apps/docs/content/operations/auth-operations.md`; mechanism: 003-design §11.
 
-- **Grant backstop, not a per-pass write (#4439)** — each pass reads the project's
+- **State outside the process** — `ReconcileStateStore` holds the bookmark and the
+  time of the last finished sweep: Redis (`ds:auth-reconcile`, `ZADD GT`, so neither
+  moves back) with `REDIS_URL`, in memory without it.
+
+- **Failure lines** go through `describeSyncFailure` (`sync-failure.ts`): a database
+  error's message carries the statement's parameters, an email or a phone among them.
+
+- **Grant backstop, not a per-pass write (#4439)** — each full sweep reads the project's
   `doctor_guest` holders once (`listProjectGrantsWithRoles`, the paged grant
   search) and grants only the enumerated active users missing from that set. A
   failed holder read fails the pass before any write. One `CreateAuthorization`
@@ -620,18 +628,19 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
   saturated, and the sweeps never finished inside the interval.
 
 - **The list names candidates, a fresh read decides (#4757)** — reading a large
-  directory takes minutes, and people confirm, register and leave meanwhile. The
+  directory takes minutes, and people confirm, register and leave meanwhile. Either
   pass reads the mirror rows (`listIdentities()`) after the list and re-reads at
   the IdP only the users on whom the two disagree, through
   `IdpClient.getUserOrThrow(sub)` (`GET /v2/users/{id}`): `null` means Zitadel's
   own "not found" (`404` with gRPC code 5), every other failure throws. A user
   whose re-read fails is left as is; the pass goes on and then rejects with the
-  count of users left, and five failures in a row stop it at once. The write goes
+  count of users left. A failed write is logged with the user's sub and fails
+  nothing; five users in a row failing either way stop the pass. The write goes
   through `UserMirrorService.upsertIfUnchanged`, which applies only while the
   row's identity columns still hold the values the pass read; a row written
   meanwhile is left to the next pass, without a divergence event. `updated_at`
   is not the token: confirming a phone does not move it. A user already in step
-  gets no write and no IdP call, and the plain `upsert` of the webhook and the
+  gets no write and no IdP call, and the plain `upsert` of the
   self-heal does not write such a row either (#3330).
 
 - **Conflict-resolution policy (#753, design §11)** — Zitadel is the identity SoT
@@ -646,7 +655,7 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
   | `id`, `created_at`                                   | **mirror**  | preserved                        |
   | `deactivated_at`                                     | **mirror**  | cleared on upsert (reactivation) |
 
-  When an upsert actually changes an identity field on an existing row, the sweep
+  When an upsert actually changes an identity field on an existing row, the pass
   appends an **`auth.reconcile.divergence`** audit event (`AUTH_AUDIT`) carrying
   only the **changed field names** — never the values (PD-minimal, ADR-0001 §7 /
   ADR-0003 §6). A brand-new row and a no-op pass emit nothing.

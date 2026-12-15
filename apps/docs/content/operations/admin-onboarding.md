@@ -506,9 +506,10 @@ EOF
 
 ### 6. The `users` mirror row — nothing to do
 
-When the Zitadel webhook does not fire for an operator-created user, the
-`users` mirror row is not created at grant time. It is created by the mirror
-self-heal on the person's first authenticated admin request
+The account sync reads Zitadel's event log every minute and creates the `users`
+mirror row of an operator-created user ([auth operations](./auth-operations.md)).
+If the person signs in before that, the mirror self-heal creates it on their
+first authenticated admin request
 (`apps/api/src/auth/admin-session/admin-session-auth.hook.ts` →
 `mirror-self-heal.service.ts`). Authorization rides the `platform_admin` role,
 not the mirror row, so login works either way. Do **not** run `reconcile:sweep`

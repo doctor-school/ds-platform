@@ -20,14 +20,14 @@ import {
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 
 // 003 EARS-26 — read-path mirror self-heal (GH #709). A valid IdP session whose
-// `zitadel_sub` has NO `users` mirror row (webhook miss/lag, or a lost mirror
+// `zitadel_sub` has NO `users` mirror row (the account sync has not reached it, or a lost mirror
 // row while the IdP session stays alive) used to bounce every authenticated
 // mirror-backed surface: the read threw `UnknownSubjectError` → the generic 401
 // (EARS-16) → the portal's silent `/login` → `/account` carousel (#697 keeps
 // authenticated sessions off auth surfaces). The mirror is a MIRROR of the IdP
 // (design §5): when the session subject resolves but the row is absent, the
 // auth layer lazily re-materializes it with the same idempotent
-// `UserMirrorService.upsert` the webhook/sweep use, then the request proceeds
+// `UserMirrorService.upsert` the account sync uses, then the request proceeds
 // as normal. EARS-16 for genuinely unauthenticated callers is UNCHANGED.
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
   "003 EARS-26 mirror self-heal on authenticated read (e2e)",
@@ -118,7 +118,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(before.statusCode).toBe(200);
 
       // Orphan the session: the mirror row vanishes while the IdP session (and
-      // its cookie) stays alive — the webhook-miss / lost-row production state.
+      // its cookie) stays alive — the not-yet-synced / lost-row production state.
       await deleteUserFixture(pool, "zitadel_sub", sub);
 
       // The authed read self-heals the mirror and proceeds — this was the 401

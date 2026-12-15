@@ -6,7 +6,6 @@ import {
   Injectable,
   Logger,
   ServiceUnavailableException,
-  UnauthorizedException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { eq } from "drizzle-orm";
@@ -22,8 +21,6 @@ import type {
   VerifyRegistration,
   VerifyRequest,
   VerifyResendResponse,
-  ZitadelWebhook,
-  ZitadelWebhookResponse,
 } from "@ds/schemas";
 import { VERIFY_CODE_PATTERN } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
@@ -38,8 +35,6 @@ import {
   type IdpClient,
   type IdpSession,
 } from "./idp/idp.types.js";
-import { AUTH_WEBHOOK_SECRET } from "./auth.tokens.js";
-import { webhookSecretMatches } from "./webhook-secret.js";
 import { UserMirrorService } from "./user-mirror.service.js";
 import { SmsBudgetService } from "./sms-budget/sms-budget.service.js";
 import { SmsUnconfirmedCounter } from "./sms-unconfirmed-counter.js";
@@ -154,8 +149,7 @@ export function issuedCode(code: string): string | null {
 
 /**
  * BFF auth orchestration for F1 (#85): registration cascade (EARS-1/2), the
- * consent gate (EARS-20), verification (EARS-3/4), and webhook mirror sync
- * (EARS-19). Every credential operation is delegated to the {@link IdpClient}
+ * consent gate (EARS-20) and verification (EARS-3/4). Every credential operation is delegated to the {@link IdpClient}
  * port — this service never hashes a password, generates a code, or verifies
  * one itself (Constraints; design §2).
  */
@@ -171,8 +165,6 @@ export class AuthService {
   constructor(
     @Inject(IDP_CLIENT) private readonly idp: IdpClient,
     @Inject(DRIZZLE_DB) private readonly db: Db,
-    @Inject(AUTH_WEBHOOK_SECRET)
-    private readonly webhookSecret: string | undefined,
     @Inject(AUTH_AUDIT) private readonly audit: AuthAuditLog,
     // 003 EARS-23: the per-address throttle of the re-registration code mail.
     // An `@Inject`-token param, so it precedes the type-inferred class deps
@@ -781,8 +773,9 @@ export class AuthService {
         // IdP reported a new user, our mirror disagrees). The onConflict target
         // is zitadel_sub, so an email/phone collision is not absorbed and would
         // surface as a 500 — a distinguishable signal. Map it to the same
-        // generic failure so the response stays enumeration-safe (EARS-16); the
-        // reconciliation sweep (EARS-19) is the path that heals the divergence.
+        // generic failure so the response stays enumeration-safe (EARS-16). An
+        // email collision stays until an operator resolves it: the account sync
+        // (EARS-19) leaves that user as is.
         if (isUniqueViolation(err)) {
           throw new BadRequestException(GENERIC_FAILURE);
         }
@@ -794,9 +787,9 @@ export class AuthService {
       // guard reads (ADR-0001; the `users.role` mirror written above is a
       // downstream projection, NOT the authz authority). Without this grant a
       // registered+verified user gets 403 on every protected route (empty roles
-      // claim). Awaited and NOT swallowed: in the live portal flow nothing else
-      // heals it (the Action webhook is #119, the sweep unscheduled), so the grant
-      // must be reliable here. A grant failure is infra, not existence-correlated,
+      // claim). Awaited and NOT swallowed: the account sync
+      // (EARS-19) heals it only a minute or more later, so the grant must be
+      // reliable here. A grant failure is infra, not existence-correlated,
       // so letting it surface preserves enumeration-safety (EARS-16) — the success
       // path still returns the identical always-`pending_verification` response.
       await this.idp.grantProjectRole(created.sub, DOCTOR_GUEST_ROLE);
@@ -962,32 +955,5 @@ export class AuthService {
       }
     });
     return { status: "resend_requested" };
-  }
-
-  /**
-   * EARS-19: upsert the mirror row from a Zitadel Action webhook payload after
-   * authenticating the caller with the shared secret. Fails closed — an unset
-   * secret rejects every call (the mirror-write surface is never open by
-   * default); a present secret must match exactly. The match is a **constant-time**
-   * compare (`webhookSecretMatches` → `crypto.timingSafeEqual`, #119 (b),
-   * design §11): a plain `!==` leaked timing proportional to the matching prefix,
-   * a side-channel that recovers the secret byte-by-byte.
-   */
-  async syncFromWebhook(
-    providedSecret: string | undefined,
-    payload: ZitadelWebhook,
-  ): Promise<ZitadelWebhookResponse> {
-    if (!webhookSecretMatches(providedSecret, this.webhookSecret)) {
-      throw new UnauthorizedException("invalid webhook secret");
-    }
-    await this.mirror.upsert(payload);
-    // #157: idempotently (re)grant the `doctor_guest` project role on every
-    // webhook — the authoritative sync trigger (EARS-19) backstops the register
-    // grant, so a user whose register-time grant failed (or who Zitadel created
-    // out-of-band) is authorized once the webhook lands. Idempotent: an
-    // already-granted role is a no-op (the adapter treats ALREADY_EXISTS as
-    // success).
-    await this.idp.grantProjectRole(payload.zitadelSub, DOCTOR_GUEST_ROLE);
-    return { status: "synced" };
   }
 }

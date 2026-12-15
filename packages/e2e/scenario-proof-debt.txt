@@ -68,7 +68,6 @@
 003 | Every session and check cookie is host-only and never shared across hosts
 003 | Invalid real configuration cannot fall through to another sender
 003 | Login OTP uses the existing BFF mailer and shared code-only layout
-003 | Mirror reconciliation closes a webhook-miss divergence
 003 | No eight-cell code step exists on either storefront
 003 | Only a valid back-channel logout token revokes sessions
 003 | Password login challenges only after the backend threshold | #4073

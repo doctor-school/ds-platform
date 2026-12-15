@@ -3,78 +3,61 @@ import {
   Injectable,
   Logger,
   type OnModuleDestroy,
-  type OnModuleInit,
 } from "@nestjs/common";
 import { SchedulerRegistry } from "@nestjs/schedule";
 
 import { ReconcileService } from "./reconcile.service.js";
-import { RECONCILE_SWEEP_INTERVAL_MS } from "./auth.tokens.js";
+import { ACCOUNT_SYNC_INTERVAL_MS } from "./auth.tokens.js";
+import { describeSyncFailure } from "./sync-failure.js";
+
+/** A failed full sweep stays due; it is not started again before this long. */
+const SWEEP_RETRY_MS = 30 * 60_000;
 
 /**
- * #119: the periodic trigger that closes the `@nestjs/schedule` SEAM documented
- * on {@link ReconcileService} (design §11 "Reconciliation depth" / §7). The
- * Zitadel Action webhook is the primary, authoritative sync trigger; this sweep
- * is the eventual-consistency backstop that closes a webhook-miss divergence.
+ * The tick of the account sync (003 EARS-19): follow Zitadel's changes, and run
+ * the daily full sweep when it is due. The two run side by side, each with its
+ * own overlap guard, and neither failure reaches the process.
  *
- * The interval is **config-driven** (`RECONCILE_SWEEP_INTERVAL_MS`, env-bound in
- * `auth.module.ts`), never a hardcoded constant — a `@Interval(<literal>)`
- * decorator could not read config, so the interval is registered dynamically via
- * {@link SchedulerRegistry.addInterval}. `idp.listUsers()` is a full enumeration,
- * so the default is conservative (15 min); `0` disables the periodic sweep (the
- * manual ops trigger / an external scheduler still calls the same `sweep()`).
- *
- * Overlap guard: if a sweep outlasts the interval, the next tick is skipped
- * rather than re-entered — a slow `listUsers()` never stacks concurrent sweeps.
- * A thrown sweep is swallowed and logged: a best-effort backstop must never
- * crash the process or wedge the scheduler.
- *
- * Constructor ordering: `@Inject(...)` params precede the type-inferred deps
- * (the tsx/esbuild `design:paramtypes` hazard the endpoint-authz gate trips on —
- * see `auth.service.ts`). `@Inject(ReconcileService)` is explicit so the
- * type-inferred `SchedulerRegistry` can follow the injected interval value.
+ * Only the HTTP server entry starts it (`listenApiServer`): a one-off command
+ * boots the same graph and must not sync in the background.
  */
 @Injectable()
-export class ReconcileScheduler implements OnModuleInit, OnModuleDestroy {
+export class ReconcileScheduler implements OnModuleDestroy {
   /** Name the dynamic interval is registered under in the SchedulerRegistry. */
-  static readonly INTERVAL_NAME = "auth-reconcile-sweep";
+  static readonly INTERVAL_NAME = "auth-reconcile";
 
   private readonly logger = new Logger(ReconcileScheduler.name);
-  /** Overlap guard — true while a sweep is in flight. */
-  private running = false;
+  private following = false;
+  private sweeping = false;
+  private noSweepBefore = 0;
 
   constructor(
     @Inject(ReconcileService) private readonly reconcile: ReconcileService,
-    @Inject(RECONCILE_SWEEP_INTERVAL_MS) private readonly intervalMs: number,
-    // Explicit `@Inject(SchedulerRegistry)`: under tsx/esbuild the emitted
-    // `design:paramtypes` for a type-inferred parameter is unreliable, so the
-    // registry token is named rather than relying on type inference — the same
-    // boot-safety concern the endpoint-authz gate documents (auth.service.ts).
+    @Inject(ACCOUNT_SYNC_INTERVAL_MS) private readonly intervalMs: number,
+    // Named, not inferred: tsx/esbuild mis-emits `design:paramtypes` for an
+    // inferred parameter after an `@Inject` one (module README).
     @Inject(SchedulerRegistry) private readonly registry: SchedulerRegistry,
   ) {}
 
-  onModuleInit(): void {
+  start(): void {
     if (this.intervalMs <= 0) {
       this.logger.log(
-        "reconcile sweep disabled (RECONCILE_SWEEP_INTERVAL_MS<=0); webhook + manual trigger remain the sync paths",
+        "account sync disabled (ACCOUNT_SYNC_INTERVAL_MS=0); the manual sweep remains",
       );
       return;
     }
-    // Defensive: never double-register (a re-init or a stray prior timer).
     this.clearInterval();
     const handle = setInterval(() => {
       void this.runOnce();
     }, this.intervalMs);
     this.registry.addInterval(ReconcileScheduler.INTERVAL_NAME, handle);
-    this.logger.log(
-      `reconcile sweep scheduled every ${this.intervalMs}ms (EARS-19 backstop)`,
-    );
+    this.logger.log(`account sync scheduled every ${this.intervalMs}ms`);
   }
 
   onModuleDestroy(): void {
     this.clearInterval();
   }
 
-  /** Remove the registered interval if present (idempotent). */
   private clearInterval(): void {
     if (
       this.registry.getIntervals().includes(ReconcileScheduler.INTERVAL_NAME)
@@ -83,31 +66,51 @@ export class ReconcileScheduler implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * One sweep tick. Idempotent under overlap (a tick while a sweep is in flight
-   * is skipped) and fail-soft (a thrown sweep is logged, never rethrown).
-   */
+  /** One tick; resolves when what it started is over, and never rejects. */
   async runOnce(): Promise<void> {
-    if (this.running) {
-      this.logger.warn(
-        "reconcile sweep still running from a previous tick — skipping this tick",
-      );
+    await Promise.all([this.followChanges(), this.sweepIfDue()]);
+  }
+
+  private async followChanges(): Promise<void> {
+    if (this.following) {
+      this.logger.warn("change pass still running — skipping this tick");
       return;
     }
-    this.running = true;
+    this.following = true;
     try {
-      const { reconciled, deactivated } = await this.reconcile.sweep();
-      this.logger.log(
-        `reconcile sweep complete — reconciled ${reconciled}, deactivated ${deactivated}`,
-      );
+      const { reconciled, deactivated } = await this.reconcile.followChanges();
+      if (reconciled + deactivated > 0) {
+        this.logger.log(
+          `change pass complete — reconciled ${reconciled}, deactivated ${deactivated}`,
+        );
+      }
     } catch (err) {
       this.logger.error(
-        `reconcile sweep failed (backstop, will retry next tick): ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        `change pass failed, the next tick reads the same changes again: ${describeSyncFailure(err)}`,
       );
     } finally {
-      this.running = false;
+      this.following = false;
+    }
+  }
+
+  private async sweepIfDue(): Promise<void> {
+    if (this.sweeping || Date.now() < this.noSweepBefore) return;
+    this.sweeping = true;
+    try {
+      if (!(await this.reconcile.isSweepDue())) return;
+      const startedAt = Date.now();
+      this.logger.log("full sweep started");
+      const { reconciled, deactivated } = await this.reconcile.sweep();
+      this.logger.log(
+        `full sweep complete in ${Math.round((Date.now() - startedAt) / 1000)}s — reconciled ${reconciled}, deactivated ${deactivated}`,
+      );
+    } catch (err) {
+      this.noSweepBefore = Date.now() + SWEEP_RETRY_MS;
+      this.logger.error(
+        `full sweep failed, still due, next try in ${SWEEP_RETRY_MS / 60_000} min: ${describeSyncFailure(err)}`,
+      );
+    } finally {
+      this.sweeping = false;
     }
   }
 }

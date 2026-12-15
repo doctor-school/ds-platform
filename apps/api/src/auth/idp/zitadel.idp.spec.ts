@@ -1828,7 +1828,7 @@ describe("ZitadelIdpClient passwordless OTP login wire shape (#153)", () => {
  * `urn:zitadel:iam:org:project:roles` claim is asserted only for granted roles,
  * so without this assignment a registered user's token carries empty roles and
  * the `doctor_guest`-requiring guard 403s. The assignment must be idempotent (the
- * webhook + reconcile sweep re-grant): an ALREADY_EXISTS / 409 is SUCCESS; any
+ * account sync and the self-heal re-grant): an ALREADY_EXISTS / 409 is SUCCESS; any
  * other non-2xx is a real failure and throws. Absent `projectId` fails closed.
  *
  * #203 wire deltas (proven live, v4.15 dev-stand):

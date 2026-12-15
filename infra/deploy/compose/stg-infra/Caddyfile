@@ -88,6 +88,11 @@
 			request>uri regexp "\?.*$" "?redacted"
 			request>headers delete
 			resp_headers delete
+			error regexp "->\S*[^\s:]" "->redacted"
+			uri regexp "\?.*$" "?redacted"
+			remote_addr ip_mask 24 48
+			remote ip_mask 24 48
+			user_agent delete
 			user_id delete
 			remote_ip ip_mask 24 48
 		}

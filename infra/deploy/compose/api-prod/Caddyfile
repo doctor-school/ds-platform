@@ -20,7 +20,12 @@
 # where a request whose Host matches no site block lands — a scanner on the bare
 # IP over :80 or :443 — because a server logs only its named hosts to their own
 # loggers; the same filter there keeps such a request logged, masked, as evidence.
-# It also masks the request a runtime error entry carries. Defined before the
+# It also masks the request a runtime error entry carries. Two kinds of runtime
+# entry carry the client outside `request` (#4787), so the format has rules for them:
+# the `error` text of a connection the client cut off (`edge:443->client:port: ...`;
+# the part after `->` is replaced, the kind of error stays) and the entries on ACME
+# HTTP challenges, whose `uri`, `remote_addr`, `remote` and `user_agent` are top-level.
+# tools/ci/drive-edge-log-masking.mjs drives both in CI. Defined before the
 # global options block so the global `log default` can import it (Caddy expands
 # snippets while parsing, so the options block is still the first site-less block).
 (masked_log_format) {
@@ -32,6 +37,11 @@
 			request>uri regexp "\?.*$" "?redacted"
 			request>headers delete
 			resp_headers delete
+			error regexp "->\S*[^\s:]" "->redacted"
+			uri regexp "\?.*$" "?redacted"
+			remote_addr ip_mask 24 48
+			remote ip_mask 24 48
+			user_agent delete
 		}
 	}
 }

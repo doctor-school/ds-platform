@@ -287,6 +287,44 @@ test("#4779: the stage edge logs every staging host, masked as prod's access log
       site.body.some((l) => l.trim() === "import access_log"),
       `${site.address} imports access_log`,
     );
-  // No third log bypasses the format.
-  assert.equal(uncommented(STAGE).filter((l) => /^\s*log\b/.test(l)).length, 2);
+  // No third log bypasses the format, and no `log_append` adds a field to it.
+  for (const text of [PROD, STAGE]) {
+    const directives = uncommented(text).map((l) => l.trim().split(/\s+/)[0]);
+    assert.equal(directives.filter((d) => d === "log").length, 2);
+    assert.ok(!directives.includes("log_append"), "no log_append");
+  }
+});
+
+// #4787: two default-log entries carry the client outside the `request` object: the
+// `error` text of a download the client cut off, and the top-level fields of an ACME
+// challenge request. tools/ci/drive-edge-log-masking.mjs drives both on a real Caddy.
+test("#4787: the format masks the client address in error texts and ACME challenge entries", () => {
+  for (const text of [PROD, STAGE]) {
+    const fields = siteBlocks(text)
+      .find((b) => b.address === "(masked_log_format)")
+      .body.map((l) => l.trim());
+    for (const rule of [
+      String.raw`uri regexp "\?.*$" "?redacted"`,
+      "remote_addr ip_mask 24 48",
+      "remote ip_mask 24 48",
+      "user_agent delete",
+    ])
+      assert.ok(fields.includes(rule), rule);
+
+    const error = fields
+      .map((l) => /^error regexp "(.+)" "(.+)"$/.exec(l))
+      .find(Boolean);
+    assert.ok(error, "the error text is filtered");
+    const masked = (value) =>
+      value.replace(new RegExp(error[1], "g"), error[2]);
+    for (const client of ["203.0.113.7:50000", "[2001:db8::7]:50000"])
+      assert.equal(
+        masked(
+          `writing: write tcp 192.0.2.1:443->${client}: write: broken pipe`,
+        ),
+        "writing: write tcp 192.0.2.1:443->redacted: write: broken pipe",
+      );
+    const refused = "dial tcp 192.0.2.9:3000: connect: connection refused";
+    assert.equal(masked(refused), refused, "an upstream error stays readable");
+  }
 });

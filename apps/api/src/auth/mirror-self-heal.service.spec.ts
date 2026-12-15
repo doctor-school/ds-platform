@@ -1,3 +1,5 @@
+import { Logger } from "@nestjs/common";
+import { DrizzleQueryError } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { MirrorSelfHealService } from "./mirror-self-heal.service.js";
 import { type IdpClient, type IdpUser } from "./idp/idp.types.js";
@@ -141,6 +143,46 @@ describe("003 EARS-26 MirrorSelfHealService — #709 read-path self-heal", () =>
     const svc = new MirrorSelfHealService(idp, mirror);
 
     await expect(svc.ensureMirrored("orphan-2")).resolves.toBeUndefined();
+  });
+
+  it("003 EARS-26: the log line of a failed heal holds no email or phone", async () => {
+    const error = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => undefined);
+    const email = "ivan.petrov@example.ru";
+    const phone = "+79161234567";
+    const { idp } = fakeIdp({
+      sub: "orphan-3",
+      email,
+      phone,
+      emailVerified: true,
+      phoneVerified: true,
+    });
+    const mirror = {
+      findRoleBySub: vi.fn(() => Promise.resolve(undefined)),
+      upsert: vi.fn(() =>
+        Promise.reject(
+          new DrizzleQueryError(
+            'insert into "users" values ($1, $2)',
+            [email, phone],
+            Object.assign(new Error(`Key (email)=(${email}) exists`), {
+              code: "23505",
+              constraint: "users_email_unique",
+            }),
+          ),
+        ),
+      ),
+    } as unknown as UserMirrorService;
+
+    await new MirrorSelfHealService(idp, mirror).ensureMirrored("orphan-3");
+
+    const logged = error.mock.calls.flat().map(String);
+    error.mockRestore();
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain("orphan-3");
+    expect(logged[0]).toContain("23505 users_email_unique");
+    expect(logged[0]).not.toContain(email);
+    expect(logged[0]).not.toContain(phone);
   });
 
   describe("EARS-26: staff marker (#2456) — users.role mirrors the session's project-roles claim", () => {

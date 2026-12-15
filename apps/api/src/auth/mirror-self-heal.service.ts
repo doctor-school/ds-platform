@@ -4,6 +4,7 @@ import {
   IDP_CLIENT,
   type IdpClient,
 } from "./idp/idp.types.js";
+import { describeSyncFailure } from "./sync-failure.js";
 import { UserMirrorService } from "./user-mirror.service.js";
 import { mirrorRoleFromClaims, PARTICIPANT_ROLE } from "./staff-role.js";
 
@@ -87,7 +88,7 @@ export class MirrorSelfHealService {
       // Fail-soft: the request proceeds; mirror-backed handlers keep their
       // fail-closed 401 (EARS-16 semantics unchanged).
       this.logger.error(
-        `mirror self-heal failed for sub=${sub}: ${err instanceof Error ? err.message : String(err)}`,
+        `mirror self-heal failed for sub=${sub}: ${describeSyncFailure(err)}`,
       );
     }
   }

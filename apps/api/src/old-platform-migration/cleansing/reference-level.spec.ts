@@ -1,3 +1,4 @@
+import { normalizeSettlementQuery } from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -109,6 +110,74 @@ describe("#4604 cleansing — reference level", () => {
     expect(hinted.key).toBe("кировск");
     expect(hinted.regionHint).toBe("мурманская обл.");
     expect(domainKey("settlement", "нет").key).toBe("");
+  });
+
+  it("#4789 settlement key: abbreviations are read before and after the type word; a village type is never expanded into a city", () => {
+    for (const [source, key] of [
+      ["С.-Петербург", "санкт-петербург"],
+      ["С.Петербург", "санкт-петербург"],
+      ["г. С.-Петербург", "санкт-петербург"],
+      ["Петербург", "санкт-петербург"],
+      ["г. Петербург", "санкт-петербург"],
+      ["Н Новгород", "нижний новгород"],
+      ["г. Н.Новгород", "нижний новгород"],
+      ["В.Новгород", "великий новгород"],
+      ["В. Новгород", "великий новгород"],
+      ["г. В Новгород", "великий новгород"],
+    ] as const)
+      expect(domainKey("settlement", source), source).toMatchObject({
+        key,
+        notCity: false,
+      });
+    expect(domainKey("settlement", "дер. Петербург")).toMatchObject({
+      key: "петербург",
+      notCity: true,
+    });
+  });
+
+  it("#4789 settlement key: spaces around a hyphen or a dash are dropped; a hyphenated title keeps its key", () => {
+    for (const source of [
+      "Санкт-Петербург",
+      "Санкт - Петербург",
+      "Санкт- Петербург",
+      "Санкт -Петербург",
+      "Санкт – Петербург",
+      "г. Санкт – Петербург",
+      "С. - Петербург",
+    ])
+      expect(domainKey("settlement", source).key, source).toBe(
+        "санкт-петербург",
+      );
+    for (const title of ["Ростов-на-Дону", "Орехово-Зуево"])
+      expect(domainKey("settlement", title).key).toBe(
+        normalizeSettlementQuery(title),
+      );
+  });
+
+  it("#4789 settlement key: a trailing parenthesis is the region hint, like the text after a comma", () => {
+    for (const [source, key, regionHint] of [
+      [
+        "Нижний Новгород (Нижегородская обл.)",
+        "нижний новгород",
+        "нижегородская обл.",
+      ],
+      [
+        "г. Кировск (Мурманская обл., Россия)",
+        "кировск",
+        "мурманская обл., россия",
+      ],
+      [
+        "Кировск (Мурманская обл.), Россия",
+        "кировск",
+        "мурманская обл. россия",
+      ],
+      ["Кировск, Мурманская обл.", "кировск", "мурманская обл."],
+      ["Кировск ()", "кировск", ""],
+    ] as const)
+      expect(domainKey("settlement", source), source).toMatchObject({
+        key,
+        regionHint,
+      });
   });
 
   it("#4604 specialty key: the «врач» prefix and case dropped, ё folded", () => {
@@ -283,6 +352,10 @@ describe("#4604 cleansing — reference level", () => {
         targetId: "d2",
         outcome: "only-city",
       });
+      expect(decide("Донецк (Ростовская обл.)", donetsk)).toMatchObject({
+        targetId: "d2",
+        outcome: "only-city",
+      });
       expect(decide("Донецк, Тверская обл.", donetsk)).toEqual(ambiguous);
       expect(decide("Москва, Кировская обл.", moscow)).toMatchObject({
         targetId: "v2",
@@ -292,6 +365,7 @@ describe("#4604 cleansing — reference level", () => {
 
     it("#4789: a region hint no namesake is in contradicts the book — queued, never the city", () => {
       expect(decide("Москва, Омская обл.", moscow)).toEqual(ambiguous);
+      expect(decide("Москва (Омская обл.)", moscow)).toEqual(ambiguous);
     });
 
     it("#4789: a source that spells another settlement type is never the city", () => {
@@ -303,6 +377,7 @@ describe("#4604 cleansing — reference level", () => {
         "посёлок Москва",
         "Москва, дер.",
         "Москва, с.",
+        "Москва (дер.)",
       ])
         expect(decide(source, moscow), source).toEqual(ambiguous);
     });

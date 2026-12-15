@@ -153,7 +153,7 @@ export function splitList(
 export interface DomainKey {
   /** The `normalised_key`; empty when the value is service junk. */
   readonly key: string;
-  /** Settlement only: the folded text after the first comma (a region), else empty. */
+  /** Settlement only: the folded text after the first comma and in a trailing parenthesis (a region), else empty. */
   readonly regionHint: string;
   /** Settlement only: the source spells a type that is not a city («с.», «пгт», …). */
   readonly notCity: boolean;
@@ -166,17 +166,14 @@ const SETTLEMENT_TYPE =
   /^(?:(?:город|гор|пгт|пос|поселок|рп|р\.п|село|деревня|дер|станица|ст-ца|хутор|аул)(?:\.\s*|\s+)|(?:г|п|с|д|х)(?:\.\s*|\s+))/;
 const SETTLEMENT_TYPE_TRAILING = /\s+(?:г|город)\.?$/;
 const CITY_TYPE = /^(?:г|гор|город)[.\s]/;
-/** A settlement type other than a city, as a word of the text after the comma. */
+/** A settlement type other than a city, as a word of the region hint. */
 const NOT_CITY_WORDS = new Set([
   ...["пгт", "пос", "поселок", "рп", "село", "деревня", "дер"],
   ...["станица", "хутор", "аул", "п", "с", "д", "х"],
 ]);
 
-/** Does the source (folded title, folded text after the comma) name a type that is not a city? */
-function spellsNotCity(title: string, hint: string): boolean {
-  if (SETTLEMENT_TYPE.test(title) && !CITY_TYPE.test(title)) return true;
-  return (hint.match(/\p{L}+/gu) ?? []).some((w) => NOT_CITY_WORDS.has(w));
-}
+const namesNotCity = (hint: string) =>
+  (hint.match(/\p{L}+/gu) ?? []).some((w) => NOT_CITY_WORDS.has(w));
 
 const SETTLEMENT_ABBREVIATIONS: Readonly<Record<string, string>> = {
   спб: "санкт-петербург",
@@ -185,19 +182,59 @@ const SETTLEMENT_ABBREVIATIONS: Readonly<Record<string, string>> = {
   "с-петербург": "санкт-петербург",
   "с.петербург": "санкт-петербург",
   "санкт петербург": "санкт-петербург",
+  петербург: "санкт-петербург",
   питер: "санкт-петербург",
   мск: "москва",
   "н.новгород": "нижний новгород",
   "н. новгород": "нижний новгород",
+  "н новгород": "нижний новгород",
+  "в.новгород": "великий новгород",
+  "в. новгород": "великий новгород",
+  "в новгород": "великий новгород",
   екб: "екатеринбург",
 };
 
-function settlementForms(value: string): RuleTrace {
-  let v = value
-    .replace(SETTLEMENT_TYPE, "")
-    .replace(SETTLEMENT_TYPE_TRAILING, "");
-  v = SETTLEMENT_ABBREVIATIONS[v] ?? v;
-  return { rule: "settlement-forms", source: value, result: v };
+/**
+ * A settlement title → its name without the type word, and whether that type is
+ * not a city. Spaces around a hyphen go first. An abbreviation is read before
+ * the type word is stripped («с.-петербург» starts with no «село») and after it
+ * («г. спб»), but not behind a type that is not a city.
+ */
+function settlementForms(value: string): {
+  readonly trace: RuleTrace;
+  readonly notCity: boolean;
+} {
+  const title = value.replace(/(?<=\S)\s*-\s*(?=\S)/g, "-");
+  let result = SETTLEMENT_ABBREVIATIONS[title];
+  let notCity = false;
+  if (result === undefined) {
+    notCity = SETTLEMENT_TYPE.test(title) && !CITY_TYPE.test(title);
+    const name = title
+      .replace(SETTLEMENT_TYPE, "")
+      .replace(SETTLEMENT_TYPE_TRAILING, "");
+    result = notCity ? name : (SETTLEMENT_ABBREVIATIONS[name] ?? name);
+  }
+  return {
+    trace: { rule: "settlement-forms", source: value, result },
+    notCity,
+  };
+}
+
+/** A trailing parenthesis of a text: what stands before it, and its content. */
+function trailingParenthesis(text: string): [before: string, inside: string] {
+  const m = /^([^(]*[^(\s])\s*\(([^()]*)\)$/.exec(text.trim());
+  return m === null ? [text.trim(), ""] : [m[1]!, m[2]!.trim()];
+}
+
+/** A settlement source → its title and the region hint: the text after the first comma and a trailing parenthesis. */
+function splitRegionHint(display: string): { title: string; hint: string } {
+  const [text, last] = trailingParenthesis(display);
+  const comma = text.indexOf(",");
+  const [title, inner] = trailingParenthesis(
+    comma < 0 ? text : text.slice(0, comma),
+  );
+  const rest = comma < 0 ? "" : text.slice(comma + 1).trim();
+  return { title, hint: [inner, rest, last].filter(Boolean).join(" ") };
 }
 
 /** The shipped settlement-search fold (`@ds/schemas`), the one `settlements.search_title` is built with. */
@@ -309,7 +346,7 @@ const DOMAIN_FORMS: Readonly<
 /**
  * The `normalised_key` of a source string in a domain: the value rules
  * (`cleanseText`), the comparison fold (case, ё), then the domain's typical
- * forms — settlement types, «г.», abbreviations (settlement); the «врач»
+ * forms — settlement types, «г.», abbreviations, spaces around a hyphen (settlement); the «врач»
  * prefix (specialty); legal-form words, quotes, «№», punctuation
  * (medical organisation, association); punctuation (position). A settlement
  * key is finally folded by the settlement-search normalisation, so it
@@ -323,19 +360,17 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
     return { key: "", regionHint: "", notCity: false, display, traces };
 
   if (domain === "settlement") {
-    const comma = display.indexOf(",");
-    const title = comma < 0 ? display : display.slice(0, comma);
-    const hint = comma < 0 ? "" : display.slice(comma + 1).trim();
-    const folded = comparisonKey(title.trim());
+    const { title, hint } = splitRegionHint(display);
+    const folded = comparisonKey(title);
     traces.push(...folded.traces);
     const forms = settlementForms(folded.value);
-    const fold = settlementSearchFold(forms.result);
-    traces.push(forms, fold);
+    const fold = settlementSearchFold(forms.trace.result);
+    traces.push(forms.trace, fold);
     const regionHint = comparisonKey(hint).value;
     return {
       key: fold.result,
       regionHint,
-      notCity: spellsNotCity(folded.value, regionHint),
+      notCity: forms.notCity || namesNotCity(regionHint),
       display,
       traces,
     };

@@ -17,7 +17,7 @@ prior_decisions:
   - "ADR-0014 §2 — every EARS clause carries `realizes:`"
   - "ADR-0006 §4 — triplet layout, flat EARS numbering"
   - "050 EARS-1…EARS-19, EARS-21 — the list module: bar, facets, chips, count, paging, URL state, states, read contract"
-  - "029 EARS-4, EARS-12…EARS-16 — the expert count, the home experts block, the shared expert card, the public experts list"
+  - "029 EARS-12…EARS-16 — the home experts block, the shared expert card, the public experts list"
   - "012 LD-12, EARS-8, EARS-12, EARS-29 and «Amendment — 2026-12-15» — audiences, public speakers, public reads, and the exception for the expert page"
   - "004 EARS-21 — a cancelled event keeps its date slot until its start"
   - "030 EARS-8 — the outputs line of a public project"
@@ -69,7 +69,7 @@ The owner decisions and ADRs are listed in the frontmatter. The lead decisions o
 
 **Events** — none.
 
-**Read models** — `PublicExpert` (012), one by address; `ExpertBroadcasts`: the live, the upcoming and the past broadcasts of one expert with the audience of each; the expert's projects with the role (012) and the outputs; the experts list (029 EARS-16) and the count of published experts (029 EARS-4).
+**Read models** — `PublicExpert` (012), one by address; `ExpertBroadcasts`: the live, the upcoming and the past broadcasts of one expert with the audience of each; the expert's projects with the role (012) and the outputs; the experts list in the contract of 050 EARS-19, whose `listTotal` is the number of all published experts.
 
 **Policies** — «what is unknown is not drawn»; «a failed part says so and never looks empty»; «a name is a link only where its page opens»; «a hidden person cannot be told apart from one who never existed».
 
@@ -92,7 +92,7 @@ The owner decisions and ADRs are listed in the frontmatter. The lead decisions o
 
 **The catalogue**
 
-- **EARS-11** _(realizes: US-1, US-2, US-3, US-6)_ — WHEN a visitor, signed in or not, opens `/experts`, THE SYSTEM SHALL show the page header with the number of all published experts, which a search or a filter does not change, and the cards of the published experts in the order of the home block (029 EARS-16), nobody being left out for an empty field; a card SHALL show the photo or the initials, the name, and those of role, credentials, affiliation and first project that are known, and SHALL open the expert's page as a whole.
+- **EARS-11** _(realizes: US-1, US-2, US-3, US-6)_ — WHEN a visitor, signed in or not, opens `/experts`, THE SYSTEM SHALL show the page header with the number of all published experts (`listTotal`, 050 EARS-19), which a search or a filter does not change, and the cards of the published experts in the order of the home block (029 EARS-16), nobody being left out for an empty field; a card SHALL show the photo or the initials, the name, and those of role, credentials, affiliation and first project that are known, and SHALL open the expert's page as a whole.
 - **EARS-12** _(realizes: US-3, US-4, US-5, US-17)_ — WHEN the catalogue is shown, THE SYSTEM SHALL serve it from the list module (050 EARS-1…EARS-19) with these settings: search «Имя» over the surname, first name and patronymic; one facet «Проект» with its own search and several values, offering the public projects that have at least one published expert; 24 experts first and 24 more at a time.
 - **EARS-13** _(realizes: US-17)_ — WHILE one or several projects are picked, THE SYSTEM SHALL name on each card a picked project in which the expert takes part, and the expert's first project otherwise.
 - **EARS-14** _(realizes: US-14, US-5)_ — WHEN the catalogue is shown, THE SYSTEM SHALL show after the list the invitation «Здесь может быть ваше имя» with «Присоединиться», which leads to `/apply` (033); it SHALL stay when nobody matches and when the list could not be loaded, and SHALL not be drawn while the first load lasts. WHEN there is no published expert, the page SHALL say that the community is only gathering and offer «Присоединиться» instead of the list and the invitation.

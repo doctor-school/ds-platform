@@ -528,7 +528,10 @@ export function PodcastBody({ step }: { step: LearningStepRead }) {
           />
           <div className="flex flex-wrap justify-between gap-x-3 text-xs font-bold tabular-nums text-muted-foreground">
             <span>{clockText(at)}</span>
-            <span id={shareId}>{C.listened(view.percent)}</span>
+            {/* The phone has no room for three: the two times keep the bar's ends. */}
+            <span id={shareId} className="order-last w-full md:order-none md:w-auto">
+              {C.listened(view.percent)}
+            </span>
             <span>{clockText(track.durationSec)}</span>
           </div>
         </div>

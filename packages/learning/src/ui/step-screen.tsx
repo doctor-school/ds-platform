@@ -221,16 +221,17 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                         <StepIcon kind={s.type} size={22} />
                       </span>
                     ) : (
-                      <Link
-                        variant="wrapper"
-                        className="flex-none"
-                        href={stepHref(config, courseSlug, s.id)}
-                        aria-label={label}
-                        aria-current={here ? "step" : undefined}
-                      >
-                        <span data-step-box className={cn(box, "[a:hover>&]:shadow-btn")}>
-                          <StepIcon kind={s.type} size={22} />
-                        </span>
+                      // The host's router navigation, as «Дальше»: a page load would stop the podcast (EARS-16).
+                      <Link asChild variant="wrapper" className="flex-none">
+                        <NextLink
+                          href={stepHref(config, courseSlug, s.id)}
+                          aria-label={label}
+                          aria-current={here ? "step" : undefined}
+                        >
+                          <span data-step-box className={cn(box, "[a:hover>&]:shadow-btn")}>
+                            <StepIcon kind={s.type} size={22} />
+                          </span>
+                        </NextLink>
                       </Link>
                     )}
                     <StripLine kind={into(i + 1)} />

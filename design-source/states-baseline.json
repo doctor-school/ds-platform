@@ -10,11 +10,11 @@
       "offToken": 11
     },
     "academy-expert.dc.html": {
-      "untagged": 12,
-      "offToken": 11
+      "untagged": 11,
+      "offToken": 9
     },
     "academy-experts.dc.html": {
-      "untagged": 3,
+      "untagged": 2,
       "offToken": 4
     },
     "academy-home.dc.html": {
@@ -127,7 +127,7 @@
     },
     "unit-expert-card.dc.html": {
       "untagged": 1,
-      "offToken": 2
+      "offToken": 1
     },
     "unit-project-card.dc.html": {
       "untagged": 0,

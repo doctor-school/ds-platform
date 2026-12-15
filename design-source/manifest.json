@@ -15,15 +15,15 @@
       "remotePath": "project/academy-docs.dc.html"
     },
     "academy-expert.dc.html": {
-      "sha256": "ade2667a01d6f0b7e4e5442ba4517ccee0b73976b36c839dd99e3283587c07e3",
-      "pulledSha256": "7f3761b028623b389b9937e7cc7df4c63dde0ba4e190f2e53d06e3ac0757acea",
-      "pulledAt": "2026-12-02T11:07:33.410Z",
+      "sha256": "80dd855b823492bc1422942cc4f1d5c46d6eedd600e974033a5055d6cd4653d7",
+      "pulledSha256": "b361eb60f1e3d2cd89bf10b322d73499fc960eb4e3d2b89c5fea35b2bc5e992a",
+      "pulledAt": "2026-12-15T13:13:56.718Z",
       "remotePath": "project/academy-expert.dc.html"
     },
     "academy-experts.dc.html": {
-      "sha256": "4fe07b439549639866efb5716c01dbf33625960a7d01b5e190d06d944218d327",
-      "pulledSha256": "2748d43d434e9f0bd17afb6f5c3f060da82ed2686ff31cc31e69dd234365e74b",
-      "pulledAt": "2026-12-02T11:07:33.585Z",
+      "sha256": "1ff6a72a1f9475b707523a99f694da4e6896e200274f21ea2e668af23c6781a5",
+      "pulledSha256": "5cdf0f558dea97e4fdbd13bdc2f78ad7a028b47a035dc8dbc07992429e255b61",
+      "pulledAt": "2026-12-15T13:13:56.485Z",
       "remotePath": "project/academy-experts.dc.html"
     },
     "academy-home.dc.html": {
@@ -297,9 +297,9 @@
       "remotePath": "project/unit-event-card-cancel.js"
     },
     "unit-event-card.dc.html": {
-      "sha256": "bc929db53a22a9f28a77b9c817e10eb81fe61fc875b9068213e73001f3750743",
-      "pulledSha256": "b8e74845c3a00cf4e5c537754f83d4f4b02470fc10ad4f16b78c7583fe2d5c11",
-      "pulledAt": "2026-12-02T11:07:40.441Z",
+      "sha256": "dd11d95ee5175bb4cb672cbd2789db513a97c1ca307302cf0be9113c1dca12ed",
+      "pulledSha256": "17ec6b1e97f71b381c1c0c2da56b3573a5dc2c2ab490a91a2cc7064807cb45ea",
+      "pulledAt": "2026-12-15T13:13:57.161Z",
       "remotePath": "project/unit-event-card.dc.html"
     },
     "unit-events-filter.dc.html": {
@@ -309,11 +309,10 @@
       "remotePath": "project/unit-events-filter.dc.html"
     },
     "unit-expert-card.dc.html": {
-      "sha256": "ed8aedbc0b6f92e3c6b9716ba5dfa2301b4dcf954d07d376ad7102db29207564",
-      "pulledSha256": "92e350d476708442e46dbcc2b5de791c3eb5c3530f9071e2a57b373491a9e66a",
-      "pulledAt": "2026-12-03T04:57:44.322Z",
-      "remotePath": "project/unit-expert-card.dc.html",
-      "note": "029 experts block Stage A (#1799 comment 7367816067); settled on board v1796273858-feca"
+      "sha256": "ca222e78fdbcd7df952071e2ff3ea2f8a6d16b7caf2589b36fa690d0b6cf3c53",
+      "pulledSha256": "532e67fea0800ecb0e5c60207b7dad19b63dcbe0d32eab8b99dc019abea1a369",
+      "pulledAt": "2026-12-15T13:13:56.979Z",
+      "remotePath": "project/unit-expert-card.dc.html"
     },
     "unit-feed-card.dc.html": {
       "sha256": "d9203dab8c2997f5aa3aaf141d2533034e077f113df4bbcdb8a37f2255894412",

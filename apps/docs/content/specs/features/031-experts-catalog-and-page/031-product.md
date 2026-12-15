@@ -14,7 +14,7 @@ lang: en
 
 > Epic: [Doctor.School relaunch — two-site IA — product brief](../../product/two-site-ia/brief.md) · Scope of record: the owner decision of 2026-12-15 in [#1801](https://github.com/doctor-school/ds-platform/issues/1801) · [Functional map](../../product/two-site-ia/functional-map-ru.md) §B row 031 and §E (016 → 031) · Domain decision: ADR-0016 §3, §4 · Prior art: [PRD 016](../016-experts-catalog/016-product.md) (never built).
 >
-> Marks: _(lead decision)_ is a decision of the technical lead, 2026-12-15; _agent-proposed — UNCONFIRMED_ goes beyond the scope table the owner approved and is settled at the latest at the EARS spec. Everything else follows the owner decision or a rule that already works on the platform.
+> Marks: _(lead decision)_ is a decision of the technical lead, 2026-12-15. Everything else follows the owner decision or a rule that already works on the platform.
 
 ## Feature summary
 
@@ -78,11 +78,11 @@ The expert cards on the Academy home and the speakers on event pages start leadi
 3. The catalog shows those who match, in the same order, and says how many were found.
 4. If nobody matches, the page names what was searched for, says that no such expert was found, and offers to clear the search. Clearing returns the full catalog.
 5. People with the same name are all shown as separate cards. Their photo, role and affiliation tell them apart, and each has their own page and address. When neither card has anything filled in, the operator has to complete them; the site does not invent a difference. _(lead decision)_
-6. After opening an expert and going back, the visitor returns to the same search result, and a link to the result can be sent to someone. _(agent-proposed — UNCONFIRMED)_
+6. After opening an expert and going back, the visitor returns to the same search result, and a link to the result can be sent to someone. _(lead decision)_
 
 **Read an expert's page (US-7…US-11)**
 
-1. The visitor opens the page from a card, a speaker's name or a direct link. From the page they can go to the whole catalog. _(way to the catalog: agent-proposed — UNCONFIRMED)_
+1. The visitor opens the page from a card, a speaker's name or a direct link. From the page they can go to the whole catalog. _(way to the catalog: lead decision)_
 2. First comes the person: the name, and whatever is known of photo, role, credentials, affiliation and biography.
 3. Then come their broadcasts. Upcoming ones stand before past ones; the nearest upcoming and the most recent past come first. _(lead decision)_ If the list is long, the visitor can open the rest.
 4. Each broadcast leads to its event page. A past one leads to the recording: whoever is not signed in is invited to sign in there, as now, and returns to the same recording. If a broadcast has no recording yet, the list does not promise one and the event page says what to expect.
@@ -164,7 +164,7 @@ Not part of this version either:
 
 ## Open questions
 
-_None for the owner now._ The scope is approved, and the composition and look of both pages go to the owner as mockups. The mark _agent-proposed — UNCONFIRMED_ stands on two small additions, both recommended: returning to the same search result with a link that can be shared, and the way from an expert's page to the catalog.
+_None for the owner now._ The scope is approved, and the composition and look of both pages go to the owner as mockups.
 
 ## Approved mockup
 

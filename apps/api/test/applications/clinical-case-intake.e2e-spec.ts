@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
+import * as Sentry from "@sentry/node";
 import { Test, type TestingModule } from "@nestjs/testing";
 import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type pg from "pg";
 import {
   AdminApplicationDetailSchema,
@@ -55,6 +57,11 @@ import { signIn, withSignInHost } from "../setup/storefront-harness.js";
  * Runs against the dev-stand Postgres + the fake IdP; skips when DATABASE_URL
  * or IDP_ISSUER is absent so the shared CI unit job stays green.
  */
+
+vi.mock("@sentry/node", async (original) => ({
+  ...(await original<typeof Sentry>()),
+  captureException: vi.fn(),
+}));
 
 class StubBotProtection implements BotProtection {
   static readonly GOOD = "good-captcha";
@@ -460,6 +467,74 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await settled(rows[0]!.id);
       expect(receiptsTo(email)).toHaveLength(1);
     });
+
+    it("EARS-26: text Postgres cannot store is a 400 that leaves no account", async () => {
+      for (const over of [
+        { surname: "Ива\0нова" },
+        { firstName: "Ма\0рия" },
+        { contactPhone: "+7 900\0 123-45-67" },
+        { specialtyCode: "no\0such" },
+        { specialtyCode: undefined, specialtyOther: "Нутри\0циология" },
+        { caseText: `${CASE}\0.` },
+        { caseText: `${CASE}\ud800` },
+      ]) {
+        const email = uniqueEmail("case-nul");
+        const res = await submit(body(email, over));
+        expect(res.statusCode, JSON.stringify(over)).toBe(400);
+        expect(await account(email)).toEqual([]);
+      }
+    });
+
+    it.each([
+      ["applications", "NEW.payload->>'email'"],
+      ["users", "NEW.email"],
+    ])(
+      "EARS-30: when Postgres fails on the %s row, neither the log nor the captured error carries a value of the form",
+      async (table, typedEmail) => {
+        const email = uniqueEmail("case-db-failure");
+        const name = `case_failure_${table}`;
+        await pool.query(`
+          CREATE OR REPLACE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            IF ${typedEmail} = '${email}' THEN
+              RAISE EXCEPTION 'forced on %', NEW USING DETAIL = NEW::text, ERRCODE = '23514', CONSTRAINT = 'forced_check';
+            END IF;
+            RETURN NEW;
+          END $$;
+          CREATE OR REPLACE TRIGGER ${name} BEFORE INSERT ON ${table}
+            FOR EACH ROW EXECUTE FUNCTION ${name}();`);
+        const captured = vi.mocked(Sentry.captureException);
+        captured.mockClear();
+        const written: string[] = [];
+        const spies = [process.stdout, process.stderr].map((stream) =>
+          vi.spyOn(stream, "write").mockImplementation((chunk) => {
+            written.push(String(chunk));
+            return true;
+          }),
+        );
+        let res;
+        try {
+          res = await submit(body(email));
+        } finally {
+          spies.forEach((spy) => spy.mockRestore());
+          await pool.query(
+            `DROP TRIGGER ${name} ON ${table}; DROP FUNCTION ${name}();`,
+          );
+        }
+        expect(res.statusCode).toBe(500);
+        expect(captured).toHaveBeenCalledTimes(1);
+        const error = inspect(captured.mock.calls[0]![0], {
+          depth: Infinity,
+          showHidden: true,
+        });
+        const log = written.join("");
+        for (const seen of [error, log]) {
+          expect(seen).toContain("code=23514 constraint=forced_check");
+          for (const typed of [CASE, "Иванова", "Мария", PHONE, email])
+            expect(seen).not.toContain(typed);
+        }
+      },
+    );
 
     // ------------------------------------------------------------ EARS-27, 28
 

@@ -11,6 +11,7 @@ import {
   AdminAuthorityException,
   adminAuthorityProblem,
 } from "../auth/admin-session/admin-authority.problem.js";
+import { databaseFailure } from "../database/database-failure.js";
 import { IdempotencyService } from "./idempotency.service.js";
 import {
   PROBLEM_TYPE_BASE,
@@ -20,49 +21,16 @@ import {
 } from "./taxonomy.errors.js";
 
 /**
- * What the log may say about a failure. A database failure carries the request's
- * data: drizzle puts every bound parameter in its message, Postgres the input
- * value in its message and the row in `detail`. Such a failure is logged as the
- * error class, the SQLSTATE (or the driver's own code), the names of the
- * constraint, table and column, and the stack frames only; any other error keeps
- * its message and stack.
+ * What the log may say about a failure: a database failure without the
+ * request's data ({@link databaseFailure}); any other error keeps its message
+ * and stack.
  */
 function loggableFailure(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
-  let query = false;
-  let code: string | undefined;
-  let constraint: string | undefined;
-  let table: string | undefined;
-  let column: string | undefined;
-  for (let node: unknown = error, depth = 0; node && depth < 5; depth += 1) {
-    const candidate = node as {
-      query?: unknown;
-      code?: unknown;
-      severity?: unknown;
-      constraint?: unknown;
-      table?: unknown;
-      column?: unknown;
-      cause?: unknown;
-    };
-    // By shape, not by class: the workspace packages may load their own drizzle.
-    if (
-      typeof candidate.query === "string" ||
-      typeof candidate.severity === "string"
-    )
-      query = true;
-    if (typeof candidate.code === "string") code ??= candidate.code;
-    if (typeof candidate.constraint === "string")
-      constraint ??= candidate.constraint;
-    if (typeof candidate.table === "string") table ??= candidate.table;
-    if (typeof candidate.column === "string") column ??= candidate.column;
-    node = candidate.cause;
-  }
-  const stack = error.stack ?? `${error.name}: ${error.message}`;
-  if (!query) return stack;
-  // The stack opens with the message, so the frames are what follows it.
-  const at = stack.indexOf(error.message);
-  const frames = at < 0 ? "" : stack.slice(at + error.message.length);
-  return `${error.constructor.name} code=${code ?? "none"} constraint=${constraint ?? "none"} table=${table ?? "none"} column=${column ?? "none"}${frames}`;
+  const failure = databaseFailure(error);
+  if (!failure) return error.stack ?? `${error.name}: ${error.message}`;
+  const { errorClass, code, constraint, table, column, frames } = failure;
+  return `${errorClass} code=${code} constraint=${constraint} table=${table} column=${column}${frames}`;
 }
 
 /**

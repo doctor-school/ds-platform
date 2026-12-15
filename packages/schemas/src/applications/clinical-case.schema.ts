@@ -19,6 +19,15 @@ export const CLINICAL_CASE_PHONE_MAX = 32;
 export const CLINICAL_CASE_SPECIALTY_OTHER_MAX = 120;
 export const CLINICAL_CASE_TEXT_MAX = 2000;
 
+/**
+ * Text Postgres can store: no NUL character and no lone surrogate. `jsonb`
+ * refuses both, and the query that fails on them would fail with the form's
+ * values in its parameters.
+ */
+const storable = (text: string) =>
+  !text.includes("\0") && !/\p{Surrogate}/u.test(text);
+const storableForm = { message: "must not carry a NUL or a lone surrogate" };
+
 /** A name, bounded as typed and again once normalised (the 044 EARS-33 rule). */
 const nameField = () =>
   z
@@ -26,6 +35,7 @@ const nameField = () =>
     .trim()
     .min(1)
     .max(CLINICAL_CASE_NAME_MAX)
+    .refine(storable, storableForm)
     .transform(normaliseNameAnswer)
     .pipe(z.string().min(1).max(CLINICAL_CASE_NAME_MAX));
 
@@ -39,20 +49,32 @@ const clinicalCaseShape = {
     .trim()
     .min(1)
     .max(CLINICAL_CASE_PHONE_MAX)
+    .refine(storable, storableForm)
     .refine((typed) => E164.test(normaliseContactPhone(typed)), {
       message: "contactPhone must normalise to an E.164 phone number",
     }),
   /** FK-by-value to `specialties_minzdrav.code`; checked by the api. */
-  specialtyCode: z.string().min(1).max(128).optional(),
+  specialtyCode: z
+    .string()
+    .min(1)
+    .max(128)
+    .refine(storable, storableForm)
+    .optional(),
   /** The «Другое» text. */
   specialtyOther: z
     .string()
     .trim()
     .min(1)
     .max(CLINICAL_CASE_SPECIALTY_OTHER_MAX)
+    .refine(storable, storableForm)
     .optional(),
   /** «Коротко о случае» — health-adjacent free text: never logged or mailed. */
-  caseText: z.string().trim().min(1).max(CLINICAL_CASE_TEXT_MAX),
+  caseText: z
+    .string()
+    .trim()
+    .min(1)
+    .max(CLINICAL_CASE_TEXT_MAX)
+    .refine(storable, storableForm),
 };
 
 const exactlyOneSpecialty = (p: {

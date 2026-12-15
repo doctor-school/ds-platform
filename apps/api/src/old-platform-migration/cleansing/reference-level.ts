@@ -157,6 +157,10 @@ export interface DomainKey {
   readonly regionHint: string;
   /** Settlement only: the source spells a type that is not a city («с.», «пгт», …). */
   readonly notCity: boolean;
+  /** Settlement only: the source spells a city («г.», «город»). */
+  readonly city: boolean;
+  /** Settlement only: the source names a district; the book holds none. */
+  readonly district: boolean;
   /** The cleansed display value (value rules, no folding). */
   readonly display: string;
   readonly traces: readonly RuleTrace[];
@@ -165,6 +169,7 @@ export interface DomainKey {
 const SETTLEMENT_TYPE =
   /^(?:(?:город|гор|пгт|пос|поселок|рп|р\.п|село|деревня|дер|станица|ст-ца|хутор|аул)(?:\.\s*|\s+)|(?:г|п|с|д|х)(?:\.\s*|\s+))/;
 const SETTLEMENT_TYPE_TRAILING = /\s+(?:г|город)\.?$/;
+const CITY_TYPE_ALONE = /^(?:г|гор|город)\.?$/;
 const CITY_TYPE = /^(?:г|гор|город)[.\s]/;
 /** A settlement type other than a city, as a word of the region hint. */
 const NOT_CITY_WORDS = new Set([
@@ -196,13 +201,14 @@ const SETTLEMENT_ABBREVIATIONS: Readonly<Record<string, string>> = {
 
 /**
  * A settlement title → its name without the type word, and whether that type is
- * not a city. Spaces around a hyphen go first. An abbreviation is read before
+ * a city or not one. Spaces around a hyphen go first. An abbreviation is read before
  * the type word is stripped («с.-петербург» starts with no «село») and after it
  * («г. спб»), but not behind a type that is not a city.
  */
 function settlementForms(value: string): {
   readonly trace: RuleTrace;
   readonly notCity: boolean;
+  readonly city: boolean;
 } {
   const title = value.replace(/(?<=\S)\s*-\s*(?=\S)/g, "-");
   let result = SETTLEMENT_ABBREVIATIONS[title];
@@ -217,6 +223,9 @@ function settlementForms(value: string): {
   return {
     trace: { rule: "settlement-forms", source: value, result },
     notCity,
+    city:
+      !notCity &&
+      (CITY_TYPE.test(title) || SETTLEMENT_TYPE_TRAILING.test(title)),
   };
 }
 
@@ -237,40 +246,50 @@ function splitRegionHint(display: string): { title: string; hint: string[] } {
   return { title, hint: [inner, ...rest.split(","), ...last.split(",")] };
 }
 
-/** What an address says below the region: a street with all after it, a house, a number, a district. */
+/** What an address says below the region: a street with all after it, a house, a number. */
 const ADDRESS_PARTS = [
   /(?<![\p{L}-])(?:ул|улица|пр|пр-т|пр-кт|проспект|пер|переулок|пл|площадь|наб|набережная|шоссе|б-р|бульвар|мкр|микрорайон)(?![\p{L}-])\.?\s*\p{L}.*$/u,
   /(?<![\p{L}-])(?:д|дом|к|корп|корпус|стр|строение|кв|квартира|оф|офис)\.?\s*\d[\p{L}\d/-]*/gu,
   /\d[\p{L}\d/-]*/gu,
   /[\p{L}-]+\s+федеральный\s+округ(?!\p{L})/gu,
+];
+const DISTRICTS = [
   /[\p{L}-]+\s+(?:район|р-н)(?![\p{L}-])/gu,
   /(?<![\p{L}-])(?:район|р-н)\.?\s+[\p{L}-]+/gu,
 ];
 
 /**
  * The parts of a hint → what they say of the region and of the settlement's
- * type. An address below the region and the settlement's own name, repeated,
- * say nothing of the region.
+ * type, and whether they name a district. An address below the region and the
+ * settlement's own name, repeated, say nothing of the region.
  */
 function readHint(
   parts: readonly string[],
   key: string,
-): { readonly regionHint: string; readonly notCity: boolean } {
+): Pick<DomainKey, "regionHint" | "notCity" | "city" | "district"> {
+  const without = (text: string, what: readonly RegExp[]) =>
+    what.reduce((t, w) => t.replace(w, " "), text).trim();
   const region: string[] = [];
   let notCity = false;
+  let city = false;
+  let district = false;
   for (const part of parts) {
-    const text = ADDRESS_PARTS.reduce(
-      (t, address) => t.replace(address, " "),
-      comparisonKey(part).value,
-    ).trim();
+    const place = without(comparisonKey(part).value, ADDRESS_PARTS);
+    const text = without(place, DISTRICTS);
+    district ||= text !== place;
+    if (CITY_TYPE_ALONE.test(text)) {
+      city = true;
+      continue;
+    }
     if (hyphenWords(text).length === 0) continue;
     const forms = settlementForms(text);
     const name = forms.trace.result;
     notCity ||=
       forms.notCity || hyphenWords(name).some((w) => NOT_CITY_WORDS.has(w));
     if (normalizeSettlementQuery(name) !== key) region.push(name);
+    else city ||= forms.city;
   }
-  return { regionHint: region.join(", "), notCity };
+  return { regionHint: region.join(", "), notCity, city, district };
 }
 
 /** The shipped settlement-search fold (`@ds/schemas`), the one `settlements.search_title` is built with. */
@@ -379,6 +398,13 @@ const DOMAIN_FORMS: Readonly<
   position: positionForms,
 };
 
+const NO_HINT = {
+  regionHint: "",
+  notCity: false,
+  city: false,
+  district: false,
+} as const;
+
 /**
  * The `normalised_key` of a source string in a domain: the value rules
  * (`cleanseText`), the comparison fold (case, ё), then the domain's typical
@@ -392,8 +418,7 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
   const cleansed = cleanseText(source);
   const traces: RuleTrace[] = [...cleansed.traces];
   const display = cleansed.value;
-  if (display === "")
-    return { key: "", regionHint: "", notCity: false, display, traces };
+  if (display === "") return { key: "", ...NO_HINT, display, traces };
 
   if (domain === "settlement") {
     const { title, hint } = splitRegionHint(display);
@@ -405,8 +430,9 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
     const read = readHint(hint, fold.result);
     return {
       key: fold.result,
-      regionHint: read.regionHint,
+      ...read,
       notCity: forms.notCity || read.notCity,
+      city: forms.city || read.city,
       display,
       traces,
     };
@@ -418,8 +444,7 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
   traces.push(forms);
   return {
     key: forms.result.replace(/\s+/g, " ").trim(),
-    regionHint: "",
-    notCity: false,
+    ...NO_HINT,
     display,
     traces,
   };
@@ -556,56 +581,88 @@ const meansRegionWord = (hint: string, region: string) =>
     : region.startsWith(hint.slice(0, Math.max(6, hint.length - 2)));
 
 /**
+ * Keys never applied without a region that confirms the match. The book holds
+ * the places of Russia as they are now, so it cannot know that the city usually
+ * meant is abroad («Минск»), is now called otherwise («Свердловск»), has become
+ * part of another city («Климовск») or is one of two («Новгород»).
+ */
+const KNOWN_CITY_OUTSIDE_BOOK: ReadonlySet<string> = new Set([
+  ...["минск", "ташкент", "самарканд", "алма-ата", "алматы", "караганда"],
+  ...["актау", "темиртау", "степногорск"],
+  ...["новгород", "климовск", "свердловск"],
+]);
+
+/**
  * Settlement namesakes narrowed by the region hint: every significant word of
  * the hint must mean a word of the candidate's region title. A hint that
  * narrows to none — the book has no such settlement in that region, or a word
- * is not understood — leaves them all and is `contradicted`.
+ * is not understood — leaves them all and is `contradicted`; one that narrows
+ * to some has `confirmed` them.
  */
 export function pickByRegion<T extends ReferenceCandidate>(
   candidates: readonly T[],
   regionHint: string,
-): { readonly candidates: readonly T[]; readonly contradicted: boolean } {
+): {
+  readonly candidates: readonly T[];
+  readonly contradicted: boolean;
+  readonly confirmed: boolean;
+} {
   const hint = hyphenWords(regionHint)
     .filter((w) => !GENERIC_REGION_WORDS.has(w))
     .map((w) => REGION_ALIASES[w] ?? w);
-  if (hint.length === 0) return { candidates, contradicted: false };
+  if (hint.length === 0)
+    return { candidates, contradicted: false, confirmed: false };
   const picked = candidates.filter((c) => {
     const region = hyphenWords(normalizeSettlementQuery(c.regionTitle ?? ""));
     return hint.every((h) => region.some((r) => meansRegionWord(h, r)));
   });
   return picked.length === 0
-    ? { candidates, contradicted: true }
-    : { candidates: picked, contradicted: false };
+    ? { candidates, contradicted: true, confirmed: false }
+    : { candidates: picked, contradicted: false, confirmed: true };
 }
 
 /**
- * A settlement: a hint that contradicts every row of the key, or a source that
- * spells another type while the only row left is a city, is queued with no
- * target (`contradicted`), one row or several. Else namesakes are narrowed by
- * the region hint; if several are left and exactly one of them is a city, that
- * city is meant — auto-applied below a single match (`only-city`), but not when
- * the source spells another type. Everything else is {@link decideReference}.
+ * A settlement: the rows of the key narrowed by the region hint, then queued
+ * with no target, one row or several, when the source contradicts them
+ * (`contradicted`: the region, another type while the only row is a city, a
+ * city while no row is one) or its name is of {@link KNOWN_CITY_OUTSIDE_BOOK}
+ * and no region confirms it (`ambiguous`). If several are left and exactly one
+ * of them is a city, that city is meant — auto-applied below a single match
+ * (`only-city`), but not when the source spells another type or names a
+ * district, which the book cannot confirm. Everything else is
+ * {@link decideReference}.
  */
 export function decideSettlement(
   sourceValue: string,
-  source: Pick<DomainKey, "regionHint" | "notCity">,
+  source: Pick<
+    DomainKey,
+    "key" | "regionHint" | "notCity" | "city" | "district"
+  >,
   keyMatches: readonly ReferenceCandidate[],
   similar: SimilarCandidate | null,
   threshold: number,
 ): Decision {
   if (keyMatches.length === 0)
     return decideReference(sourceValue, keyMatches, similar, threshold);
-  const { candidates, contradicted } = pickByRegion(
+  const { candidates, contradicted, confirmed } = pickByRegion(
     keyMatches,
     source.regionHint,
   );
   const cities = candidates.filter((c) => c.kind === "г");
   if (
     contradicted ||
-    (source.notCity && candidates.length === 1 && cities.length === 1)
+    (source.notCity && candidates.length === 1 && cities.length === 1) ||
+    (source.city && cities.length === 0)
   )
     return queued("contradicted");
-  if (candidates.length > 1 && cities.length === 1 && !source.notCity)
+  if (KNOWN_CITY_OUTSIDE_BOOK.has(source.key) && !confirmed)
+    return queued("ambiguous");
+  if (
+    candidates.length > 1 &&
+    cities.length === 1 &&
+    !source.notCity &&
+    !source.district
+  )
     return {
       targetId: cities[0]!.id,
       targetValue: null,

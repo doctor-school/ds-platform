@@ -546,6 +546,38 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
+    it("#4789: a link whose crosswalk row is queued or rejected now is cleared beside its text; applied again, it returns", async () => {
+      const city = `Очередьград ${tag}`;
+      await load({ bubbleUsers: [{ ...full(), city }] });
+      const row = (status: string) =>
+        pool.query(
+          `INSERT INTO value_crosswalk
+             (domain, source_value, normalised_key, target_id, method, confidence, review_status)
+           VALUES ('settlement', $1, $1, $2, 'exact', 1, $3)
+           ON CONFLICT (domain, source_value) DO UPDATE SET review_status = $3`,
+          [city, ids.settlement, status],
+        );
+      const stored = async () => {
+        const u = await userOf("full");
+        return [u.settlement_id, u.settlement_source_text];
+      };
+      for (const status of ["queued", "rejected"]) {
+        await row("auto-applied");
+        await run();
+        expect(await stored()).toEqual([ids.settlement, city]);
+        await row(status);
+        const cleared = {
+          persons: { updated: 1 },
+          writes: { settlementUnlinked: 1, settlementLink: 0 },
+          settlementLinksUnsupported: 0,
+        };
+        expect((await run({ dryRun: true })).run).toMatchObject(cleared);
+        expect((await run()).run).toMatchObject(cleared);
+        expect(await stored()).toEqual([null, city]);
+        noWrites(await run());
+      }
+    });
+
     it("#4490: a given name that reads as a patronymic is kept on the create path; the dry run told the same counts", async () => {
       const odd = [
         ["odd1", "Анна", "Абрамович", "Ивановна"],

@@ -432,17 +432,17 @@ describe("#4604 cleansing — reference level", () => {
     });
 
     it("#4789: a single match is queued too when the region or the type contradicts it", () => {
-      const village = [place("m1", "Минск", "д", "Тестовая область")];
+      const village = [place("m1", "Малиново", "д", "Тестовая область")];
       const city = [place("r1", "Рощино", "г", "Тестовая область")];
       for (const [source, book] of [
-        ["Минск, Беларусь", village],
-        ["Минск (Беларусь)", village],
+        ["Малиново, Беларусь", village],
+        ["Малиново (Беларусь)", village],
         ["Рощино (дер.)", city],
         ["Рощино, дер.", city],
         ["с. Рощино", city],
       ] as const)
         expect(decide(source, [...book]), source).toEqual(contradicted);
-      for (const source of ["д. Минск", "Минск (дер.)"])
+      for (const source of ["д. Малиново", "Малиново (дер.)"])
         expect(decide(source, village), source).toMatchObject({
           targetId: "m1",
           outcome: "normalised-key",
@@ -463,7 +463,6 @@ describe("#4604 cleansing — reference level", () => {
         "г. Кировск",
         "ул. Садовая, д. 5",
         "600000",
-        "Сосновский район",
       ])
         for (const source of [`Кировск, ${hint}`, `Кировск (${hint})`]) {
           expect(decide(source, single), source).toMatchObject({
@@ -475,6 +474,81 @@ describe("#4604 cleansing — reference level", () => {
             outcome: "only-city",
           });
         }
+    });
+
+    it("#4789: a source that spells a city is queued when no match is a city", () => {
+      const village = place("t1", "Тестово", "д", "Тестовая область");
+      const city = place("t2", "Тестово", "г", "Пробная область");
+      for (const source of [
+        "г. Тестово",
+        "г Тестово",
+        "город Тестово",
+        "Тестово г",
+        "Тестово г.",
+        "Тестово город",
+        "Тестово (г)",
+        "Тестово, г. Тестово",
+      ]) {
+        expect(decide(source, [village]), source).toEqual(contradicted);
+        expect(
+          decide(source, [village, { ...village, id: "t3" }]),
+          source,
+        ).toEqual(contradicted);
+        expect(decide(source, [village, city]), source).toMatchObject({
+          targetId: "t2",
+        });
+        expect(decide(source, [city]), source).toMatchObject({
+          targetId: "t2",
+        });
+      }
+      expect(decide("г. Тестово, Тестовая обл.", [village, city])).toEqual(
+        contradicted,
+      );
+      expect(decide("Тестово, г. Пробный", [village])).toEqual(contradicted);
+      expect(decide("Тестово", [village])).toMatchObject({ targetId: "t1" });
+    });
+
+    it("#4789: a name whose known city is outside the book is applied only when the region confirms it", () => {
+      const region = "Тестовая область";
+      for (const name of [
+        ...["Минск", "Ташкент", "Алма-Ата", "Алматы", "Караганда"],
+        ...["Самарканд", "Актау", "Темиртау", "Степногорск"],
+        ...["Новгород", "Климовск", "Свердловск"],
+      ]) {
+        const village = place("n1", name, "д", region);
+        const city = place("n2", name, "г", region);
+        for (const source of [name, `${name}, Россия`, `${name}, ${name}`]) {
+          expect(decide(source, [village]), source).toEqual(ambiguous);
+          expect(decide(source, [city]), source).toEqual(ambiguous);
+          expect(decide(source, [village, city]), source).toEqual(ambiguous);
+        }
+        expect(decide(`${name}, Тестовая обл.`, [city]), name).toMatchObject({
+          targetId: "n2",
+        });
+      }
+      expect(
+        decide("Нижний Новгород", [
+          place("n3", "Нижний Новгород", "г", region),
+        ]),
+      ).toMatchObject({ targetId: "n3" });
+    });
+
+    it("#4789: a district the book cannot confirm blocks the only city, not a lone match", () => {
+      const city = place("a1", "Михайловка", "г", "Тестовая область");
+      const village = place("a2", "Михайловка", "с", "Пробная область");
+      for (const source of [
+        "Михайловка, Кугарчинский район",
+        "Михайловка (Кугарчинский р-н)",
+        "Михайловка, р-н Кугарчинский",
+      ]) {
+        expect(decide(source, [city, village]), source).toEqual(ambiguous);
+        expect(decide(source, [village]), source).toMatchObject({
+          targetId: "a2",
+        });
+      }
+      expect(
+        decide("Михайловка, Кугарчинский район, Пробная обл.", [city, village]),
+      ).toMatchObject({ targetId: "a2" });
     });
 
     it("#4789: with no row for the key the hint changes nothing: the similar title is queued", () => {

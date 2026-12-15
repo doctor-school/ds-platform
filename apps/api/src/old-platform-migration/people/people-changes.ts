@@ -78,7 +78,8 @@ export interface ProfileChange {
   patronymic?: string;
   birthDate?: string;
   gender?: PersonGender;
-  settlementId?: string;
+  /** `null` clears the link. */
+  settlementId?: string | null;
   settlementSourceText?: string;
   socialLinks?: SocialLinks;
 }
@@ -87,7 +88,7 @@ export interface ChangeSet {
   readonly profile: ProfileChange;
   /** `profile.settlementId` replaces a link the account holds. */
   readonly settlementRelinked: boolean;
-  /** The held link stands beside the plan's text, for which the plan has no link now; it stays. */
+  /** The held link stands beside the plan's text, of which the crosswalk knows nothing; it stays. */
   readonly settlementUnsupported: boolean;
   readonly contacts: readonly ContactRow[];
   readonly specialties: readonly SpecialtyRow[];
@@ -178,15 +179,19 @@ function nameChange(
 /**
  * The text and the link are one unit: the text marks the link the import made
  * from it, and whoever chooses a settlement later clears the text. So beside the
- * very text of the plan a missing or a different link is set from the crosswalk
- * as it stands now; a link beside another text, or none, is not the import's and
- * stays. A plan without a link never clears one.
+ * very text of the plan the link follows the crosswalk as it stands now: a
+ * missing or a different one is set, and one whose crosswalk row is no longer
+ * applied is cleared, the text kept. A text the crosswalk does not hold clears
+ * nothing, and a link beside another text, or none, is not the import's and
+ * stays.
  */
 function settlementChange(p: PersonPlan, a: AccountState): ProfileChange {
   if (p.settlement === null) return {};
-  const { text, id } = p.settlement;
+  const { text, id, unapplied } = p.settlement;
   if (a.settlementSourceText === text)
-    return id === null || id === a.settlementId ? {} : { settlementId: id };
+    return id === a.settlementId || (id === null && !unapplied)
+      ? {}
+      : { settlementId: id };
   if (filled(a.settlementSourceText) || a.settlementId !== null) return {};
   return {
     settlementSourceText: text,
@@ -267,10 +272,11 @@ export function changesOf(
   return {
     profile,
     settlementRelinked:
-      profile.settlementId !== undefined && a.settlementId !== null,
+      typeof profile.settlementId === "string" && a.settlementId !== null,
     settlementUnsupported:
       p.settlement !== null &&
       p.settlement.id === null &&
+      !p.settlement.unapplied &&
       a.settlementId !== null &&
       a.settlementSourceText === p.settlement.text,
     contacts,
@@ -315,6 +321,7 @@ export const WRITE_KINDS = [
   "settlementText",
   "settlementLink",
   "settlementRelinked",
+  "settlementUnlinked",
   "socialLinks",
   "contactEmail",
   "contactPhone",
@@ -344,8 +351,12 @@ export function writesOf(c: ChangeSet): WriteCounts {
     birthDate: has(c.profile.birthDate),
     gender: has(c.profile.gender),
     settlementText: has(c.profile.settlementSourceText),
-    settlementLink: c.settlementRelinked ? 0 : has(c.profile.settlementId),
+    settlementLink:
+      c.settlementRelinked || c.profile.settlementId === null
+        ? 0
+        : has(c.profile.settlementId),
     settlementRelinked: c.settlementRelinked ? 1 : 0,
+    settlementUnlinked: c.profile.settlementId === null ? 1 : 0,
     socialLinks: has(c.profile.socialLinks),
     contactEmail: contacts("email"),
     contactPhone: contacts("phone"),

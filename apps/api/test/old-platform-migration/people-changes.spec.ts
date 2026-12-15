@@ -63,6 +63,7 @@ describe("#4490 change set of an account", () => {
       settlementText: 1,
       settlementLink: 1,
       settlementRelinked: 0,
+      settlementUnlinked: 0,
       socialLinks: 1,
       contactEmail: 1,
       contactPhone: 2,
@@ -258,6 +259,34 @@ describe("#4490 change set of an account", () => {
       of({ ...held, closed: true }, plan(null)),
     ])
       expect(other.settlementUnsupported).toBe(false);
+  });
+
+  it("#4789: a link whose text the crosswalk holds as no longer applied is cleared, the text stays; a second set is empty", () => {
+    const withdrawn = person(
+      record(B, "b6", {
+        settlement: { text: "Тестоград", id: null, unapplied: true },
+      }),
+    );
+    const held = { settlementSourceText: "Тестоград", settlementId: "set-2" };
+    const c = of(held, withdrawn);
+    expect(c.profile.settlementId).toBeNull();
+    expect(c.profile).not.toHaveProperty("settlementSourceText");
+    expect(c.settlementUnsupported).toBe(false);
+    expect(writesOf(c)).toMatchObject({
+      settlementText: 0,
+      settlementLink: 0,
+      settlementRelinked: 0,
+      settlementUnlinked: 1,
+    });
+    expect(isEmpty(c)).toBe(false);
+    for (const other of [
+      of(applied({ ...empty, ...held }, withdrawn, c), withdrawn),
+      of({ ...held, settlementSourceText: "Другой" }, withdrawn),
+      of({ ...held, settlementSourceText: null }, withdrawn),
+    ]) {
+      expect(other.profile).not.toHaveProperty("settlementId");
+      expect(writesOf(other)).toMatchObject({ settlementUnlinked: 0 });
+    }
   });
 
   it("#4490: no second primary phone; the account's own e-mail is no contact, the planned one of an account with another e-mail is", () => {

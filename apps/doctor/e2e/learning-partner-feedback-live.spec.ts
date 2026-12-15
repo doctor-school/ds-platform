@@ -16,9 +16,11 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *  - finds «Партнёрский материал · <partner>» on that download only;
  *  - opens the feedback form in place, reads who reads the feedback, cancels it;
  *  - reject: a blank text and one over 2000 characters cannot be sent, a send
- *    that fails keeps the text and says so;
- *  - accept: the feedback is sent and the thanks replaces the form.
- * Then a staff member finds it first in the lesson's feedback on its admin
+ *    whose answer is lost keeps the text and says so;
+ *  - accept: the retry stores nothing twice and the thanks replaces the form;
+ *  - reject: past ten feedbacks a day the form says to come back tomorrow and
+ *    keeps the text.
+ * Then a staff member finds it once in the lesson's feedback on its admin
  * screen, under the step's title and without the doctor.
  * Desktop 1280 px and phone 390 px with no horizontal scroll, axe clean.
  *
@@ -119,7 +121,7 @@ const YOUTUBE_FIXTURE = `<!doctype html><html><body style="margin:0;background:#
 </script></body></html>`;
 
 test.describe("024 — the feedback on a partner's material", () => {
-  test("024 EARS-16, EARS-23, EARS-28: a partner's download is marked; the doctor's feedback on it is refused blank or too long, survives a failed send, is sent, and the staff read it on the lesson's admin screen without the doctor", async ({ browser }) => {
+  test("024 EARS-16, EARS-23, EARS-28: a partner's download is marked; the doctor's feedback on it is refused blank or too long, survives a lost answer, is stored once, stops at the daily limit, and the staff read it on the lesson's admin screen without the doctor", async ({ browser }) => {
     test.setTimeout(360_000);
     const doctor = { email: `e2e-4013-${RUN}@ds.test`, password: `Doc-${Date.now()}-aA1!` };
     await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
@@ -187,7 +189,7 @@ test.describe("024 — the feedback on a partner's material", () => {
     await link.click();
     await expect(field).toHaveValue("");
 
-    // Reject: blank, over the limit, and a send that fails.
+    // Reject: blank, over the limit, and a send that is stored but whose answer is lost.
     await field.fill("   ");
     await expect(send).toBeDisabled();
     await field.fill("я".repeat(2001));
@@ -198,14 +200,19 @@ test.describe("024 — the feedback on a partner's material", () => {
     await field.fill(`  ${text}  `);
     await expect(send).toBeEnabled();
     const endpoint = /\/v1\/me\/learning\/steps\/[^/]+\/feedback$/;
-    await context.route(endpoint, (route) => route.abort());
+    let lost = 0;
+    await context.route(endpoint, async (route) => {
+      lost = (await route.fetch()).status();
+      await route.abort();
+    });
     await send.click();
     await expect(page.getByText("Отзыв не отправился. Текст сохранён — попробуйте ещё раз.", { exact: true })).toBeVisible();
+    expect(lost).toBe(201);
     await expect(field).toHaveValue(`  ${text}  `);
     await expect(field).toBeFocused();
     await state(page, "feedback-error");
 
-    // Accept: the feedback is stored and the thanks replaces the form.
+    // Accept: the retry answers the stored feedback and the thanks replaces the form.
     await context.unroute(endpoint);
     const stored = page.waitForResponse((r) => r.request().method() === "POST" && endpoint.test(r.url()));
     await send.click();
@@ -222,9 +229,43 @@ test.describe("024 — the feedback on a partner's material", () => {
       const res = await fetch(`/v1/me/learning/steps/${id}`, { credentials: "include" });
       return (await res.json()) as { lessonId: string; step: { title: string } };
     }, stepId);
+
+    // Reject: nine more make the ten of a day; the eleventh is refused and kept in the form.
+    const more = Array.from({ length: 9 }, (_, i) => `Ещё отзыв ${i + 1}. ${RUN}`);
+    const statuses = await page.evaluate(
+      async ({ id, texts }) => {
+        const out: number[] = [];
+        for (const body of texts) {
+          const res = await fetch(`/v1/me/learning/steps/${id}/feedback`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+            body: JSON.stringify({ text: body }),
+          });
+          out.push(res.status);
+        }
+        return out;
+      },
+      { id: stepId, texts: more },
+    );
+    // Nine, not eight: the retried send took one place, not two.
+    expect(statuses).toEqual(more.map(() => 201));
+    await page.reload();
+    await link.click();
+    const eleventh = `Одиннадцатый отзыв. ${RUN}`;
+    await field.fill(eleventh);
+    const refused = page.waitForResponse((r) => r.request().method() === "POST" && endpoint.test(r.url()));
+    await send.click();
+    expect((await refused).status()).toBe(429);
+    await expect(
+      page.getByText("Вы уже отправили много отзывов об этом материале. Попробуйте завтра.", { exact: true }),
+    ).toBeVisible();
+    await expect(field).toHaveValue(eleventh);
+    await expect(field).toBeFocused();
+    await state(page, "feedback-limit");
     await context.close();
 
-    // EARS-28 — the staff find it first in the lesson's feedback, without the doctor.
+    // EARS-28 — the staff find it once in the lesson's feedback, newest first, without the doctor.
     const staff = await browser.newContext({
       baseURL: ADMIN_ORIGIN,
       viewport: DESKTOP,
@@ -238,9 +279,12 @@ test.describe("024 — the feedback on a partner's material", () => {
     });
     await admin.goto(`/learning/lessons/${lessonId}`);
     const feedback = admin.getByTestId("lesson-feedback");
-    const first = feedback.getByTestId("lesson-feedback-item").first();
-    await expect(first.getByTestId("lesson-feedback-text")).toHaveText(text);
-    await expect(first).toContainText(step.title);
+    const items = feedback.getByTestId("lesson-feedback-item");
+    await expect(items.first().getByTestId("lesson-feedback-text")).toHaveText(more.at(-1)!);
+    const item = items.filter({ hasText: text });
+    await expect(item).toHaveCount(1);
+    await expect(item).toContainText(step.title);
+    await expect(feedback).not.toContainText(eleventh);
     await expect(feedback).not.toContainText(doctor.email);
     await staff.close();
   });

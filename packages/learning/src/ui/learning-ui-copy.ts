@@ -485,6 +485,7 @@ export const LEARNING_UI_COPY = {
   feedbackCancel: "Отмена",
   feedbackTooLong: (max: number, over: number) => `Отзыв длиннее ${max} символов. Сократите его на ${over}.`,
   feedbackFailed: "Отзыв не отправился. Текст сохранён — попробуйте ещё раз.",
+  feedbackLimit: "Вы уже отправили много отзывов об этом материале. Попробуйте завтра.",
   feedbackSent: "Спасибо, отзыв отправлен. Его прочитают сотрудники Doctor.School.",
   retryTest: "Повторить тест",
   unavailableTest: "Новая попытка сейчас недоступна.",

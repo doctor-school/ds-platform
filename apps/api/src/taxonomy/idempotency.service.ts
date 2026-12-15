@@ -179,18 +179,27 @@ export class IdempotencyService {
    * - 409 `IDEMPOTENCY_REQUEST_IN_PROGRESS` — an identical request still holds a
    *   live lease. A retry is welcome after it finishes; guessing would
    *   double-apply.
+   *
+   * With `exec` = the command's own transaction the reservation lives and dies
+   * with it: a refusal or a failure rolls the key back too, so the same request
+   * may be sent again under it at once, and an identical concurrent request waits
+   * for the commit and gets the replay. Only for a command whose refusals are
+   * not replayed and that touches nothing outside its transaction.
    */
-  async begin(params: {
-    key: string;
-    scope: string;
-    actorId: string | null;
-    method: string;
-    route: string;
-    fingerprint: string;
-  }): Promise<IdempotencyOutcome> {
+  async begin(
+    params: {
+      key: string;
+      scope: string;
+      actorId: string | null;
+      method: string;
+      route: string;
+      fingerprint: string;
+    },
+    exec: Tx | Db = this.db,
+  ): Promise<IdempotencyOutcome> {
     const leaseOwner = randomUUID();
     const now = new Date();
-    const inserted = await this.db
+    const inserted = await exec
       .insert(idempotencyKeys)
       .values({
         key: params.key,
@@ -224,7 +233,7 @@ export class IdempotencyService {
       };
     }
 
-    const [existing] = await this.db
+    const [existing] = await exec
       .select()
       .from(idempotencyKeys)
       .where(eq(idempotencyKeys.key, params.key));
@@ -284,7 +293,7 @@ export class IdempotencyService {
       );
     }
     const nextEpoch = existing.leaseEpoch + 1;
-    const takenOver = await this.db
+    const takenOver = await exec
       .update(idempotencyKeys)
       .set({
         leaseEpoch: nextEpoch,

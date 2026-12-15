@@ -121,7 +121,8 @@ export type LearningServerErrorCode =
   | "EVENT_ID_RESERVED"
   | "LEARNING_SERIES_PART_INVALID"
   | "LEARNING_SERIES_OPTION_REMOVAL_REFUSED"
-  | "LEARNING_FEEDBACK_NOT_TAKEN";
+  | "LEARNING_FEEDBACK_NOT_TAKEN"
+  | "LEARNING_FEEDBACK_LIMIT_REACHED";
 
 /** Event ids the server writes itself (an attempt's fact); a client may never use the prefix. */
 export const SERVER_EVENT_PREFIX = "learning:";

@@ -904,32 +904,44 @@ test("024 EARS-28 / EARS-23 — a staff member marks a download as a partner's, 
     version: courseVersion,
   });
 
-  // One doctor sends one more than a page through the real doctor endpoint.
-  const context = await browser.newContext({ baseURL: ADMIN_ORIGIN });
-  const doctorPage = await context.newPage();
-  await doctorPage.goto("/login");
-  const doctor = await signInDoctorOnAdminOrigin(doctorPage, "feedback-doctor");
+  // Doctors send one more than a page through the real doctor endpoint, each up
+  // to the ten a day a doctor may send on a step.
+  const PER_DOCTOR = 10;
+  const doctors: string[] = [];
   const texts = [
     FIRST,
     ...Array.from({ length: PER_PAGE - 1 }, (_, i) => `Отзыв номер ${i + 2}.`),
     LAST,
   ];
-  for (const text of texts) {
-    const status = await doctorPage.evaluate(
-      async ({ id, body }) => {
-        const res = await fetch(`/v1/me/learning/steps/${id}/feedback`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text: body }),
-        });
-        return res.status;
-      },
-      { id: stepId, body: text },
+  for (let sent = 0; sent < texts.length; sent += PER_DOCTOR) {
+    const context = await browser.newContext({ baseURL: ADMIN_ORIGIN });
+    const doctorPage = await context.newPage();
+    await doctorPage.goto("/login");
+    const { email } = await signInDoctorOnAdminOrigin(
+      doctorPage,
+      `feedback-doctor-${sent}`,
     );
-    expect(status).toBe(201);
+    doctors.push(email);
+    for (const text of texts.slice(sent, sent + PER_DOCTOR)) {
+      const status = await doctorPage.evaluate(
+        async ({ id, body }) => {
+          const res = await fetch(`/v1/me/learning/steps/${id}/feedback`, {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "content-type": "application/json",
+              "idempotency-key": crypto.randomUUID(),
+            },
+            body: JSON.stringify({ text: body }),
+          });
+          return res.status;
+        },
+        { id: stepId, body: text },
+      );
+      expect(status).toBe(201);
+    }
+    await context.close();
   }
-  await context.close();
 
   // Newest first, a page at a time, the text as written, the doctor absent.
   await page.reload();
@@ -946,9 +958,11 @@ test("024 EARS-28 / EARS-23 — a staff member marks a download as a partner's, 
   await feedback.getByRole("button", { name: "Страница 2" }).click();
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText(FIRST);
-  await expect(feedback).not.toContainText(doctor.email);
   const body = await staffFeedback(page, lesson.id);
-  expect(body).not.toContain(doctor.email);
+  for (const email of doctors) {
+    await expect(feedback).not.toContainText(email);
+    expect(body).not.toContain(email);
+  }
   expect(Object.keys((JSON.parse(body) as { data: object[] }).data[0]!)).toEqual(
     ["id", "stepTitle", "text", "at"],
   );

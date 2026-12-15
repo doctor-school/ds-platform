@@ -65,10 +65,15 @@ export interface LearningClient {
     lessonId: string,
     body: RateLearningLessonRequest,
   ): Promise<LearningLessonRating>;
-  /** EARS-23 — feedback on a partner's step (`LEARNING_FEEDBACK_NOT_TAKEN` on any other). */
+  /**
+   * EARS-23 — feedback on a partner's step (`LEARNING_FEEDBACK_NOT_TAKEN` on any
+   * other, `LEARNING_FEEDBACK_LIMIT_REACHED` past the daily limit). A retry of
+   * the same send passes the same `idempotencyKey` (a UUID) and stores nothing new.
+   */
   sendFeedback(
     stepId: string,
     body: SendLearningFeedbackRequest,
+    idempotencyKey: string,
   ): Promise<LearningFeedbackReceipt>;
   /** 025 EARS-2 — the caller's own points account, for the plate (EARS-14). */
   myPoints(): Promise<PointsAccount>;
@@ -84,6 +89,7 @@ export function createLearningClient(
     method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     body?: unknown,
+    headers: Record<string, string> = {},
   ): Promise<T> {
     const res = await doFetch(`${base}${path}`, {
       method,
@@ -91,6 +97,7 @@ export function createLearningClient(
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
         ...options.headers,
+        ...headers,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       credentials: "include",
@@ -130,8 +137,10 @@ export function createLearningClient(
       call("POST", `/v1/me/learning/attempts/${seg(attemptId)}/submit`, body),
     rateLesson: (lessonId, body) =>
       call("PUT", `/v1/me/learning/lessons/${seg(lessonId)}/rating`, body),
-    sendFeedback: (stepId, body) =>
-      call("POST", `/v1/me/learning/steps/${seg(stepId)}/feedback`, body),
+    sendFeedback: (stepId, body, idempotencyKey) =>
+      call("POST", `/v1/me/learning/steps/${seg(stepId)}/feedback`, body, {
+        "idempotency-key": idempotencyKey,
+      }),
     myPoints: () => call("GET", "/v1/me/points"),
   };
 }

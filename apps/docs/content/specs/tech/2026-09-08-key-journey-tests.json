@@ -2382,7 +2382,7 @@
       "titles": [
         [
           "024 — the feedback on a partner's material",
-          "024 EARS-16, EARS-23, EARS-28: a partner's download is marked; the doctor's feedback on it is refused blank or too long, survives a failed send, is sent, and the staff read it on the lesson's admin screen without the doctor"
+          "024 EARS-16, EARS-23, EARS-28: a partner's download is marked; the doctor's feedback on it is refused blank or too long, survives a lost answer, is stored once, stops at the daily limit, and the staff read it on the lesson's admin screen without the doctor"
         ]
       ]
     },

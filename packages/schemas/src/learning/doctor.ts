@@ -460,7 +460,10 @@ export type LearningLessonRating = z.infer<typeof LearningLessonRatingSchema>;
 /** The longest feedback a doctor may send on a partner's step. */
 export const LEARNING_FEEDBACK_TEXT_MAX = 2000;
 
-/** `POST /v1/me/learning/steps/{stepId}/feedback` — a partner's step only; each send is a new one. */
+/** The most feedback one doctor may send on one step within 24 hours. */
+export const LEARNING_FEEDBACK_DAILY_MAX = 10;
+
+/** `POST /v1/me/learning/steps/{stepId}/feedback` — a partner's step only; each send under its own `Idempotency-Key` is a new one. */
 export const SendLearningFeedbackRequestSchema = z.strictObject({
   text: z
     .string()

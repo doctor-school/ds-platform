@@ -4,13 +4,14 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { LEARNING_FEEDBACK_TEXT_MAX } from "@ds/schemas";
 import { Alert, Button, Label, Link, Textarea } from "@ds/design-system";
 
-import { createLearningClient } from "../client/index";
+import { createLearningClient, LearningClientError } from "../client/index";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
 
 // 024 EARS-23 — «отзыв о материале партнёра» of
 // `design-source/doctor-lesson.dc.html`: the link opens the form in place, a
-// failed send keeps the text, a stored one is replaced by the thanks.
+// failed send keeps the text, a stored one is replaced by the thanks. The canvas
+// does not draw the refusal past the daily limit: it takes the failure's alert.
 
 export function MaterialFeedback({ stepId }: { stepId: string }) {
   const hydrated = useHydrated();
@@ -19,7 +20,9 @@ export function MaterialFeedback({ stepId }: { stepId: string }) {
   const [phase, setPhase] = useState<"link" | "form" | "sent">("link");
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // One key per text: a retry after a lost answer is the same send to the API.
+  const keys = useRef(new Map<string, string>());
 
   const link = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -40,17 +43,26 @@ export function MaterialFeedback({ stepId }: { stepId: string }) {
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (!sendable || sending) return;
-    setFailed(false);
+    setFailed(null);
     setSending(true);
+    const sent = text.trim();
+    const key = keys.current.get(sent) ?? crypto.randomUUID();
+    keys.current.set(sent, key);
     createLearningClient()
-      .sendFeedback(stepId, { text: text.trim() })
+      .sendFeedback(stepId, { text: sent }, key)
       .then(() => setPhase("sent"))
-      .catch(() => setFailed(true))
+      .catch((error: unknown) =>
+        setFailed(
+          error instanceof LearningClientError && error.code === "LEARNING_FEEDBACK_LIMIT_REACHED"
+            ? C.feedbackLimit
+            : C.feedbackFailed,
+        ),
+      )
       .finally(() => setSending(false));
   };
   const cancel = () => {
     setText("");
-    setFailed(false);
+    setFailed(null);
     setPhase("link");
   };
 
@@ -77,7 +89,7 @@ export function MaterialFeedback({ stepId }: { stepId: string }) {
       <Label htmlFor={id}>
         <span className="text-base font-extrabold leading-snug">{C.feedbackLabel}</span>
       </Label>
-      {failed ? <Alert variant="danger">{C.feedbackFailed}</Alert> : null}
+      {failed ? <Alert variant="danger">{failed}</Alert> : null}
       <Textarea
         ref={field}
         id={id}

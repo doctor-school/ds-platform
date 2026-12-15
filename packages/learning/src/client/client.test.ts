@@ -65,6 +65,7 @@ function clientAnswering(status: number, body: unknown) {
       return {
         url,
         method: init.method,
+        key: new Headers(init.headers).get("idempotency-key"),
         body: JSON.parse(init.body as string) as unknown,
       };
     },
@@ -72,6 +73,7 @@ function clientAnswering(status: number, body: unknown) {
 }
 
 /** The problem body the API's `LearningProblemFilter` sends (024-design §7). */
+const KEY = "5f0f6f0e-7f0a-4f5e-9d0e-2f6b1c3d4e5f";
 const problem = (status: number, errorCode: string, path?: string) => ({
   type: `https://errors.doctor.school/${errorCode.toLowerCase().replace(/_/g, "-")}`,
   title: errorCode,
@@ -91,19 +93,21 @@ describe("the lesson rating and the step feedback", () => {
     expect(request()).toEqual({
       url: `http://api/v1/me/learning/lessons/${LESSON}/rating`,
       method: "PUT",
+      key: null,
       body: { stars: 4 },
     });
   });
 
-  it("024 EARS-23: sends feedback with POST /v1/me/learning/steps/{id}/feedback", async () => {
+  it("024 EARS-23: sends feedback with POST /v1/me/learning/steps/{id}/feedback under its Idempotency-Key", async () => {
     const answer = { id: LESSON, stepId: STEP, at: AT };
     const { client, request } = clientAnswering(201, answer);
-    expect(await client.sendFeedback(STEP, { text: "Полезно" })).toEqual(
+    expect(await client.sendFeedback(STEP, { text: "Полезно" }, KEY)).toEqual(
       answer,
     );
     expect(request()).toEqual({
       url: `http://api/v1/me/learning/steps/${STEP}/feedback`,
       method: "POST",
+      key: KEY,
       body: { text: "Полезно" },
     });
   });
@@ -112,7 +116,7 @@ describe("the lesson rating and the step feedback", () => {
     const body = problem(422, "LEARNING_FEEDBACK_NOT_TAKEN", "stepId");
     const { client } = clientAnswering(422, body);
     const refused = await client
-      .sendFeedback(STEP, { text: "Отзыв" })
+      .sendFeedback(STEP, { text: "Отзыв" }, KEY)
       .catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(LearningClientError);
     expect(refused).toMatchObject({

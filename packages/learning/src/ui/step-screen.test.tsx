@@ -1060,6 +1060,45 @@ describe("024 EARS-23: the feedback on a partner's material", () => {
     expect(bodiesOf(fetch, SEND)).toEqual([{ text: "Не хватило критериев." }]);
   });
 
+  it("024 EARS-23: a retry of the same text goes under the same Idempotency-Key, another text under its own", async () => {
+    const lost = vi.fn((_url: string, _init?: RequestInit) => Promise.reject(new TypeError("network")));
+    vi.stubGlobal("fetch", lost);
+    const keys = () => lost.mock.calls.map(([, init]) => new Headers(init?.headers).get("idempotency-key"));
+    const fail = async (text: string, n: number) => {
+      type(text);
+      fireEvent.click(send());
+      await waitFor(() => expect(lost).toHaveBeenCalledTimes(n));
+      expect(await screen.findByRole("alert")).toHaveTextContent(FAILED);
+    };
+    openForm();
+    await fail("Не хватило критериев.", 1);
+    await fail(" Не хватило критериев. ", 2);
+    await fail("Не хватило примеров.", 3);
+    await fail("Не хватило критериев.", 4);
+    const [first, retry, other, back] = keys();
+    expect(first).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(retry).toBe(first);
+    expect(other).not.toBe(first);
+    expect(back).toBe(first);
+  });
+
+  it("024 EARS-23: past the daily limit the form says to come back tomorrow and keeps the text", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ errorCode: "LEARNING_FEEDBACK_LIMIT_REACHED" }, { status: 429 })),
+    );
+    openForm();
+    type("Ещё один отзыв.");
+    fireEvent.click(send());
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Вы уже отправили много отзывов об этом материале. Попробуйте завтра.",
+    );
+    expect(alert).not.toHaveTextContent(FAILED);
+    expect(field()).toHaveValue("Ещё один отзыв.");
+    expect(field()).toHaveFocus();
+  });
+
   it("024 EARS-23: a text over 2000 characters is kept whole, named as too long and not sent", () => {
     const fetch = stubFetch({ [SEND]: RECEIPT });
     openForm();

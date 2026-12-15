@@ -626,7 +626,6 @@ export const STRUCTURE_COPY = {
   alreadyInState: "Состояние уже изменено — показана текущая версия.",
 } as const;
 
-/** 024 EARS-42 (#4517) — the `interactive-series` editor on the lesson composition screen. */
 /** 024 EARS-23 / EARS-28 — the doctors' feedback on the lesson's partner steps. */
 export const FEEDBACK_COPY = {
   heading: "Отзывы врачей",
@@ -642,6 +641,7 @@ export const FEEDBACK_COPY = {
   page: (n: number) => `Страница ${n}`,
 } as const;
 
+/** 024 EARS-42 (#4517) — the `interactive-series` editor on the lesson composition screen. */
 export const SERIES_ADMIN_COPY = {
   heading: "Серия",
   intro: "Вступление",

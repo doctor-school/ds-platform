@@ -101,12 +101,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       headers: Record<string, string> | undefined,
       stepId: string,
       body: unknown,
+      key: string | null = randomUUID(),
     ) =>
       call<{ id: string; stepId: string; at: string } & Problem>(
         h,
         "POST",
         `/me/learning/steps/${stepId}/feedback`,
-        headers,
+        key === null ? headers : { ...headers, "idempotency-key": key },
         body,
       );
 
@@ -388,6 +389,123 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ]);
       expect(rows.every((r) => r.step_id === c.downloadId)).toBe(true);
       expect(rows[0]!.at.toISOString()).toBe(first.body.at);
+    });
+
+    it("024 EARS-23: a retry under the same Idempotency-Key answers the stored receipt and stores one row, also when the two arrive together", async () => {
+      const d = await doctor(h);
+      const key = randomUUID();
+      const body = { text: "Ответ потерялся" };
+      const first = await send(d.headers, c.downloadId, body, key);
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      const retry = await send(d.headers, c.downloadId, body, key);
+      expect(retry.status).toBe(201);
+      expect(retry.body).toEqual(first.body);
+      expect(await feedbackOf(d.personId)).toHaveLength(1);
+
+      const raced = randomUUID();
+      const both = await Promise.all(
+        [1, 2].map(() => send(d.headers, c.downloadId, body, raced)),
+      );
+      expect(both.map((r) => r.status)).toEqual([201, 201]);
+      expect(both[0]!.body.id).toBe(both[1]!.body.id);
+      expect(await feedbackOf(d.personId)).toHaveLength(2);
+    });
+
+    it("024 EARS-23: a feedback without a valid Idempotency-Key, or under a key used for another text, step or doctor, is refused and nothing is stored", async () => {
+      const d = await doctor(h);
+      const body = { text: "Отзыв" };
+      const keyless = await send(d.headers, c.downloadId, body, null);
+      expect(keyless.status).toBe(428);
+      expect(keyless.body.errorCode).toBe("IDEMPOTENCY_KEY_REQUIRED");
+      const bad = await send(d.headers, c.downloadId, body, "not-a-key");
+      expect(bad.status).toBe(400);
+      expect(bad.body.errorCode).toBe("IDEMPOTENCY_KEY_INVALID");
+      expect(await feedbackOf(d.personId)).toEqual([]);
+
+      const key = randomUUID();
+      expect((await send(d.headers, c.downloadId, body, key)).status).toBe(201);
+      const other = await doctor(h);
+      for (const reused of [
+        await send(d.headers, c.downloadId, { text: "Другой" }, key),
+        await send(d.headers, c.videoId, body, key),
+        await send(other.headers, c.downloadId, body, key),
+      ]) {
+        expect(reused.status).toBe(409);
+        expect(reused.body.errorCode).toBe("IDEMPOTENCY_KEY_REUSED");
+      }
+      expect(await feedbackOf(d.personId)).toHaveLength(1);
+      expect(await feedbackOf(other.personId)).toEqual([]);
+    });
+
+    it("024 EARS-23: a refused send does not spend its key: the same send is stored once the refusal is gone", async () => {
+      const own = await buildCourse(h, { publish: false });
+      await setRules(h, "course", own.courseId, {
+        order: "free",
+        unlock: { kind: "immediate" },
+      });
+      await publish(h, own);
+      const d = await doctor(h);
+      const key = randomUUID();
+      const body = { text: "Отзыв" };
+      expect((await send(d.headers, own.downloadId, body, key)).status).toBe(
+        422,
+      );
+      await h.pool.query(
+        "UPDATE learning_steps SET partner_organisation_id = $1 WHERE id = $2",
+        [partnerId, own.downloadId],
+      );
+      expect((await send(d.headers, own.downloadId, body, key)).status).toBe(
+        201,
+      );
+      expect(await feedbackOf(d.personId)).toHaveLength(1);
+    });
+
+    it("024 EARS-23: the eleventh feedback of a doctor on a step within 24 hours is 429 LEARNING_FEEDBACK_LIMIT_REACHED and not stored; another step, another doctor and a later day are free", async () => {
+      const own = await buildCourse(h, { publish: false, lessons: 2 });
+      await setRules(h, "course", own.courseId, {
+        order: "free",
+        unlock: { kind: "immediate" },
+      });
+      const second = own.lessons[1]!.downloadId;
+      await setPartner(own.downloadId, partnerId);
+      await setPartner(second, partnerId);
+      await publish(h, own);
+      const d = await doctor(h);
+      for (let i = 1; i <= 8; i += 1)
+        expect(
+          (await send(d.headers, own.downloadId, { text: `Отзыв ${i}` }))
+            .status,
+        ).toBe(201);
+      // Sends that arrive together do not slip past the limit.
+      const key = randomUUID();
+      const rush = await Promise.all(
+        [key, randomUUID(), randomUUID(), randomUUID()].map((k) =>
+          send(d.headers, own.downloadId, { text: "Разом" }, k),
+        ),
+      );
+      expect(rush.map((r) => r.status).sort()).toEqual([201, 201, 429, 429]);
+      expect(await feedbackOf(d.personId)).toHaveLength(10);
+
+      const over = await send(d.headers, own.downloadId, { text: "Лишний" });
+      expect(over.status).toBe(429);
+      expect(over.body.errorCode).toBe("LEARNING_FEEDBACK_LIMIT_REACHED");
+      expect(JSON.stringify(over.body)).not.toContain("Лишний");
+      expect(await feedbackOf(d.personId)).toHaveLength(10);
+
+      expect((await send(d.headers, second, { text: "Другой" })).status).toBe(
+        201,
+      );
+      const other = await doctor(h);
+      expect(
+        (await send(other.headers, own.downloadId, { text: "Другой" })).status,
+      ).toBe(201);
+      await h.pool.query(
+        "UPDATE learning_feedback SET at = now() - interval '25 hours' WHERE id = (SELECT id FROM learning_feedback WHERE person_id = $1 AND step_id = $2 ORDER BY at, id LIMIT 1)",
+        [d.personId, own.downloadId],
+      );
+      expect(
+        (await send(d.headers, own.downloadId, { text: "Назавтра" })).status,
+      ).toBe(201);
     });
 
     it("024 EARS-23: an empty, blank or over-long feedback is refused 400 naming `text`, without echoing it, and nothing is stored", async () => {

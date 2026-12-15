@@ -573,6 +573,29 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(known.res.headers["cache-control"]).toBe("no-store");
     });
 
+    it("EARS-26, EARS-27: a new account leaves one auth.register row, an existing account leaves none", async () => {
+      const registrations = async (email: string) => {
+        const [owner] = await account(email);
+        const { rows } = await pool.query(
+          `SELECT id FROM audit_ledger
+            WHERE event_type = 'auth.register' AND subject_id = $1`,
+          [owner!.zitadel_sub],
+        );
+        return rows;
+      };
+
+      const fresh = uniqueEmail("case-ledger-new");
+      await accepted(body(fresh));
+      expect(await registrations(fresh)).toHaveLength(1);
+
+      const known = uniqueEmail("case-ledger-known");
+      await register(known);
+      const before = await registrations(known);
+      expect(before).toHaveLength(1);
+      await accepted(body(known));
+      expect(await registrations(known)).toEqual(before);
+    });
+
     it("EARS-26: the route carries its own bot action and its own per-address ceiling", async () => {
       expect(
         Reflect.getMetadata(

@@ -105,6 +105,15 @@ export const HIGH_STAKES_AUDIT_COVERAGE: Record<string, AuditEmissionCoverage> =
       coveredBy:
         "congress/sign-up.e2e: EARS-1 when a new email submits inside the window, system shall accept it and create account, registration and consent in one cascade (the row is emitted by the delegated 003 command site)",
     },
+    // 033 EARS-26/27 (#4816) — the clinical-case intake, the other public door
+    // that creates accounts. Same accounting as the congress intake above: a new
+    // account's one `Registered` row comes from the delegated 003 command site,
+    // an application attached to an existing account appends none.
+    "POST /v1/public/applications/clinical-case": {
+      emits: ["Registered"],
+      coveredBy:
+        "applications/clinical-case-intake.e2e: EARS-26, EARS-27 a new account leaves one auth.register row, an existing account leaves none",
+    },
     // 044 EARS-35 (#2382) — the registrar's desk entry. It runs the SAME
     // congress intake use-case as the public route above, so its accounting is
     // the same: a new account's one `Registered` row is appended by the

@@ -85,7 +85,7 @@ export const ASSOCIATIONS: readonly AssociationEntry[] = [
     aliases: ["РАЭ"],
   },
   {
-    slug: "assotsiatsiya-sportivnyh-travmatologov-artroskopicheskih-hirurgov",
+    slug: "assotsiatsiya-sportivnyh-travmatologov-artroskopicheskih-i-ortopedicheskih",
     title:
       "Ассоциация спортивных травматологов, артроскопических и ортопедических хирургов, реабилитологов",
     aliases: ["АСТАОР"],
@@ -179,7 +179,7 @@ export const ASSOCIATIONS: readonly AssociationEntry[] = [
   {
     slug: "rossiyskaya-assotsiatsiya-hirurgov-vertebrologov",
     title: "Российская ассоциация хирургов-вертебрологов",
-    aliases: ["RASS", "ассоциация хирургов-вертебрологов"],
+    aliases: ["RASS"],
   },
   {
     slug: "natsionalnaya-meditsinskaya-palata",
@@ -265,7 +265,6 @@ export const ASSOCIATIONS: readonly AssociationEntry[] = [
  * other entries of its free input. The cleansing step drops them.
  */
 export const NOT_ASSOCIATIONS: readonly string[] = [
-  "Ao",
   "ГБУЗ ГБ№8",
   "ГБУЗ ПК ГКБ им СН Гринберга",
   "Гкб6",

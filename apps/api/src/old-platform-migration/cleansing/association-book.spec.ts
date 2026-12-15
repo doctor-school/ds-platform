@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ASSOCIATIONS, NOT_ASSOCIATIONS } from "@ds/db/seed/associations";
+import { slugifyTaxonomyTitle } from "@ds/schemas";
 
 import {
   associationsByKey,
@@ -40,6 +41,13 @@ describe("#4608 the association list and its match (ADR-0016 design §2.3, §2.2
       }
   });
 
+  it("every slug is the one the admin derives from the title, or that one cut at a word", () => {
+    for (const { slug, title } of ASSOCIATIONS)
+      expect(`${slugifyTaxonomyTitle(title)}-`, title).toMatch(
+        new RegExp(`^${slug}-`),
+      );
+  });
+
   it("every title and alias of the list links to its own organisation", () => {
     for (const { slug, title, aliases } of ASSOCIATIONS)
       for (const name of [title, ...aliases])
@@ -68,6 +76,8 @@ describe("#4608 the association list and its match (ADR-0016 design §2.3, §2.2
       "Ассоциация травматологов-ортопедов РК",
       "Ассоциация по остеопорозу",
       "Ассоциация колопроктологов",
+      "Ассоциация хирургов-вертебрологов",
+      "Ao",
       "Травматологов",
       "АТОП",
       "РОП",
@@ -123,6 +133,22 @@ describe("#4608 the association list and its match (ADR-0016 design §2.3, §2.2
     expect(
       decide("Ассоциация травматологов-ортопедов России", [...LOADED, twin]),
     ).toMatchObject({ targetId: ATOR });
+  });
+
+  it("the aliases of a title two organisations share are ambiguous too", () => {
+    const title = "РОО «Ассоциация травматологов-ортопедов России»";
+    const twin = { id: "twin", slug: "ator-2", title };
+    const other = { id: "other", slug: "ator-3", title };
+    for (const book of [
+      [...LOADED, twin],
+      [twin, other],
+    ])
+      for (const v of ["Ассоциация травматологов-ортопедов России", "АТОР"])
+        expect(decide(v, book), v).toMatchObject({
+          targetId: null,
+          reviewStatus: "queued",
+          outcome: "ambiguous",
+        });
   });
 
   it("a clinic, a number or one letter is service junk; a real association is not", () => {

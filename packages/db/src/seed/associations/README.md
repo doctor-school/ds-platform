@@ -11,7 +11,8 @@ list, assembled by hand from the old platform's association titles:
 | `NOT_ASSOCIATIONS` | old titles that name no association (clinics, offices); the cleansing step drops them                 |
 
 An old spelling that could mean several associations is **not** an alias: «Ассоциация травматологов-ортопедов»
-without «России», «Ассоциация колопроктологов». It stays in the review queue.
+without «России», «Ассоциация колопроктологов», «Ассоциация хирургов-вертебрологов». It stays in the review queue,
+and so does «Ao», which may mean the AO Foundation.
 
 ## Load it
 
@@ -28,11 +29,13 @@ in any case:
 
 - none → an organisation in the status `draft` with the kind «professional association». Publishing it is the
   editorial team's act; a draft is on no public page;
-- one exists → only the kind is added if it is absent. The title, the status and every other field stay as they
-  are, also for a retired organisation.
+- one exists → only the kind is added if it is absent, and then `version` and `updated_at` are raised: an admin
+  form opened before the run gets its conflict instead of dropping the kind. The title, the status and every other
+  field stay as they are, also for a retired organisation.
 
-A second run writes nothing. It adds an entry again only if an editor changed both its slug and its title, and
-the kind again if an editor took it off: such an entry is removed from the list in a reviewed change.
+A second run writes nothing, with two exceptions: it adds an entry again if an editor changed both its slug and
+its title, and it restores the kind if an editor took it off. To take an association out, retire the organisation:
+the match leaves a retired one out, and the run does not bring it back.
 
 It prints one JSON line: `entries`, `organisations.inserted`, `organisations.existing`, `kindsAdded`. It refuses,
 and changes nothing, when no active organisation role has the slug `professional-association`.

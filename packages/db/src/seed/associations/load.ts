@@ -7,9 +7,14 @@ import { ASSOCIATIONS, type AssociationEntry } from "./associations.data.js";
 // ADR-0016 design §2.3 (#4608) — the loader of the starting association list.
 //
 // It only adds: a missing organisation as a `draft` (publishing is the editorial
-// team's act), and the kind «professional association» where it is absent. It
-// changes no field of a row that exists, so what an editor changed stays, and a
-// second run writes nothing. One transaction.
+// team's act), and the kind «professional association» where it is absent. An
+// existing organisation that gets the kind also gets a new `version` and
+// `updated_at`, so an admin form opened before the run ends in a conflict instead
+// of dropping the kind; its other fields stay as the editor left them.
+//
+// A second run writes nothing, with two exceptions: it RESTORES the kind an editor
+// removed, and adds again an entry whose slug and title were both changed. To take
+// an association out, retire the organisation. One transaction.
 
 // The loader runs against any Drizzle Postgres handle; the schema generic is
 // irrelevant because every statement is raw SQL.
@@ -22,7 +27,7 @@ export interface AssociationLoadReport {
   organisations: {
     /** Missing, inserted as drafts. */
     inserted: number;
-    /** Found by slug or title, left as they are. */
+    /** Found by slug or title; at most the kind is added. */
     existing: number;
   };
   /** Organisations that did not have the kind, the inserted ones included. */
@@ -67,7 +72,8 @@ export async function loadAssociations(
     const organisations = { inserted: 0, existing: 0 };
     let kindsAdded = 0;
     for (const entry of entries) {
-      let id = await existingOrganisation(tx, entry);
+      const found = await existingOrganisation(tx, entry);
+      let id = found;
       if (id === undefined) {
         const { rows } = await tx.execute<{ id: string }>(sql`
           INSERT INTO organisations (slug, title, status)
@@ -80,7 +86,14 @@ export async function loadAssociations(
         INSERT INTO organisation_role_assignments (organisation_id, role_id)
         VALUES (${id}, ${kindId}) ON CONFLICT DO NOTHING
       `);
-      kindsAdded += rowCount ?? 0;
+      if (!rowCount) continue;
+      kindsAdded++;
+      // The version of an organisation moves with its roles, as in the admin.
+      if (found !== undefined)
+        await tx.execute(sql`
+          UPDATE organisations SET version = version + 1, updated_at = now()
+           WHERE id = ${id}
+        `);
     }
     return { entries: entries.length, organisations, kindsAdded };
   });

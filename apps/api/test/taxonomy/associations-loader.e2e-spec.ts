@@ -39,10 +39,10 @@ describe.skipIf(!process.env.DATABASE_URL)("association loader (e2e)", () => {
     handle = createDrizzle(process.env.DATABASE_URL!, { max: 2 });
     await handle.pool.query(
       `INSERT INTO organisations
-         (slug, title, description, status, first_published_at, deleted_at, version)
-       VALUES ($1, 'Переименована редактором', 'Описание', 'published', now(), NULL, 7),
-              ($2, $3, NULL, 'draft', NULL, NULL, 2),
-              ($4, $5, NULL, 'retired', NULL, now(), 3)`,
+         (slug, title, description, status, first_published_at, deleted_at, version, updated_at)
+       VALUES ($1, 'Переименована редактором', 'Описание', 'published', now(), NULL, 7, '2026-01-01'),
+              ($2, $3, NULL, 'draft', NULL, NULL, 2, '2026-01-01'),
+              ($4, $5, NULL, 'retired', NULL, now(), 3, '2026-01-01')`,
       [
         bySlug.slug,
         `edited-${run}`,
@@ -71,7 +71,7 @@ describe.skipIf(!process.env.DATABASE_URL)("association loader (e2e)", () => {
     await handle.pool.end();
   });
 
-  it("#4608 inserts a missing association as a draft, adds only the kind to an existing one, and writes nothing the second time", async () => {
+  it("#4608 inserts a missing association as a draft, adds the kind to an existing one and raises its version, and writes nothing the second time", async () => {
     const before = await stored();
     expect(await loadAssociations(handle.db, LIST)).toEqual({
       entries: 4,
@@ -88,10 +88,16 @@ describe.skipIf(!process.env.DATABASE_URL)("association loader (e2e)", () => {
       version: 1,
       kinds: [kind],
     });
-    // Every other field is the editor's.
-    expect(after.filter((o) => o["slug"] !== fresh.slug)).toEqual(
+    // The version moves with the kind, so a form opened before the run gets its
+    // conflict. Every other field is the editor's.
+    const existing = after.filter((o) => o["slug"] !== fresh.slug);
+    for (const o of existing)
+      expect(o["updated_at"]).not.toEqual(before[0]!["updated_at"]);
+    expect(existing).toEqual(
       before.map((o) => ({
         ...o,
+        version: Number(o["version"]) + 1,
+        updated_at: expect.any(Date),
         kinds: o["slug"] === bySlug.slug ? ["investor", kind].sort() : [kind],
       })),
     );
@@ -105,18 +111,30 @@ describe.skipIf(!process.env.DATABASE_URL)("association loader (e2e)", () => {
   });
 
   it("#4608 refuses and changes nothing when the kind is not active", async () => {
-    await handle.db
-      .transaction(async (tx) => {
+    const rollback = new Error("rollback");
+    const missing = entry("missing");
+    let outcome: unknown;
+    let left: unknown;
+    await expect(
+      handle.db.transaction(async (tx) => {
         await tx.execute(
           `UPDATE organisation_roles SET status = 'retired', deleted_at = now()
             WHERE slug = 'professional-association'`,
         );
-        await expect(loadAssociations(tx, LIST)).rejects.toThrow(
-          "professional-association",
+        outcome = await loadAssociations(tx, [missing]).catch(
+          (e: unknown) => e,
         );
-        tx.rollback();
-      })
-      .catch(() => undefined);
+        left = (
+          await tx.execute(
+            `SELECT slug FROM organisations WHERE slug = '${missing.slug}'`,
+          )
+        ).rows;
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    expect(outcome).toBeInstanceOf(Error);
+    expect((outcome as Error).message).toContain("professional-association");
+    expect(left).toEqual([]);
   });
 
   it("#4608 the database accepts the whole committed list", async () => {

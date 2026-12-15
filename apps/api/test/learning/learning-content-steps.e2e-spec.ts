@@ -1003,6 +1003,79 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
     });
 
+    it("024 EARS-10: a replay of a stored card or answer fact is a duplicate after staff took that card or stage out; a new fact on it is refused", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const cards = ok(
+        await create<Cards>(c.lessonId, "microlearning", newCards(2)),
+        201,
+      );
+      const kase = ok(
+        await create<Case>(c.lessonId, "clinical-case", newCase()),
+        201,
+      );
+      ok(await setRules(h, "course", c.courseId, { order: "free" }));
+      await goLive(c, cards.id, kase.id);
+      const d = await doctor(h);
+      const { cardId } = cards.payload.cards[0]!;
+      const stage = kase.payload.stages[0]!;
+      const sent = [
+        {
+          eventId: eventId(),
+          source: "web",
+          stepId: cards.id,
+          kind: "card-viewed",
+          data: { cardId },
+        },
+        {
+          eventId: eventId(),
+          source: "web",
+          stepId: kase.id,
+          kind: "case-answered",
+          data: {
+            stageId: stage.stageId,
+            optionId: stage.question!.options[0]!.optionId,
+          },
+        },
+      ];
+      const post = (body: unknown) =>
+        call<FactReply & Problem>(
+          h,
+          "POST",
+          "/me/learning/facts",
+          d.headers,
+          body,
+        );
+      for (const f of sent) expect(ok(await post(f)).outcome).toBe("recorded");
+
+      ok(await lessonCommand(c, "unpublish"));
+      const cardsNow = await adminStep<Cards>(c, cards.id);
+      ok(
+        await patch(cardsNow, {
+          payload: { cards: cardInput(cardsNow).slice(1) },
+        }),
+      );
+      const kaseNow = await adminStep<Case>(c, kase.id);
+      ok(
+        await patch(kaseNow, {
+          payload: { stages: caseInput(kaseNow).slice(1) },
+        }),
+      );
+      ok(await lessonCommand(c, "publish"));
+
+      for (const f of sent)
+        expect(ok(await post(f))).toEqual({
+          outcome: "duplicate",
+          changed: [],
+          progress: null,
+        });
+      const [card, answer] = sent.map((f) => ({ ...f, eventId: eventId() }));
+      refused(await post(card), "data.cardId");
+      refused(await post(answer), "data.stageId");
+      const kinds = await factKinds(d.personId);
+      expect(kinds.filter((k) => k === "card-viewed")).toHaveLength(1);
+      expect(kinds.filter((k) => k === "case-answered")).toHaveLength(1);
+    });
+
     // ── The companion (EARS-11, EARS-16) ───────────────────────────────────
 
     it("024 EARS-16/28: only a podcast is marked as the companion and a lesson has one — a second mark is a field error until the first is taken off", async () => {
@@ -1104,6 +1177,36 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       // A lesson without a companion says so.
       const plain = await buildCourse(h);
       expect((await read(d, plain.videoId)).companion).toBeNull();
+    });
+
+    it("024 EARS-16: «the next step» passes over a companion and stops at one that is all its lesson has", async () => {
+      const c = await buildCourse(h, { publish: false, lessons: 3 });
+      ok(
+        await setRules(h, "course", c.courseId, {
+          order: "free",
+          unlock: { kind: "immediate" },
+          "test.exitRequired": false,
+        }),
+      );
+      const [l1, l2, l3] = c.lessons;
+      const beside = await podcast(l1!.lessonId, { companion: true });
+      const alone = await podcast(l2!.lessonId, { companion: true });
+      for (const id of [l2!.videoId, l2!.downloadId, l2!.testId]) {
+        const step = await admin(h, "GET", `/lessons/${l2!.lessonId}`);
+        const version = (
+          step.body as unknown as { steps: StepAdmin[] }
+        ).steps.find((s) => s.id === id)!.version;
+        const gone = await admin(h, "DELETE", `/steps/${id}`, {
+          ifMatch: `W/"${version}"`,
+        });
+        expect(gone.status, JSON.stringify(gone.body)).toBeLessThan(300);
+      }
+      await publish(h, c);
+      const d = await doctor(h);
+      expect((await read(d, l1!.videoId)).nextStepId).toBe(l1!.downloadId);
+      expect((await read(d, l1!.testId)).nextStepId).toBe(alone.id);
+      expect((await read(d, beside.id)).nextStepId).toBe(alone.id);
+      expect((await read(d, alone.id)).nextStepId).toBe(l3!.videoId);
     });
 
     it("024 EARS-16/18: WHILE a required entry test is not submitted, the companion is locked and the entry test's own read carries none", async () => {

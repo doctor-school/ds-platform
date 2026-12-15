@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { REPORT_RETRY_FIRST_MS, REPORT_RETRY_MAX_MS } from "./position-reporter";
 import { tookFacts } from "./step-facts";
 import { StepScreen } from "./step-screen";
 import { FACTS, cardsBody, contentStep, stepPath, stubFacts } from "./__tests__/content-steps";
@@ -159,5 +160,53 @@ describe("card step (024 EARS-16)", () => {
     await waitFor(() =>
       expect(screen.getByRole("img", { name: "Схема связок колена" })).toHaveAttribute("src", "https://media.test/card.webp?sig=2"),
     );
+  });
+
+  it("024 EARS-16: illustrations come back after a failed read of them, with a growing pause between the reads", async () => {
+    const body = cardsBody(1);
+    const s = contentStep(body);
+    const fresh = { ...body, cards: [{ ...body.cards[0]!, image: { url: "https://media.test/card.webp?sig=2", alt: "Схема связок колена" } }] };
+    let up = false;
+    const fetchFn = stubFacts({ now: null }, {
+      [stepPath(s.id)]: () => {
+        if (!up) throw new TypeError("Failed to fetch");
+        return { ...s.step, body: fresh };
+      },
+    });
+    const reads = () => fetchFn.mock.calls.filter(([url]) => stepPath(s.id).endsWith(` ${url}`)).length;
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const image = () => screen.getByRole("img", { name: "Схема связок колена" });
+    vi.useFakeTimers();
+    try {
+      const { unmount } = open(s);
+      fireEvent.error(image());
+      // A second error while a read is due asks for nothing more.
+      await pass(REPORT_RETRY_FIRST_MS - 1);
+      fireEvent.error(image());
+      expect(reads()).toBe(1);
+      await pass(1);
+      expect(reads()).toBe(2);
+      await pass(REPORT_RETRY_FIRST_MS);
+      expect(reads()).toBe(2);
+      up = true;
+      await pass(REPORT_RETRY_FIRST_MS);
+      expect(reads()).toBe(3);
+      expect(image()).toHaveAttribute("src", "https://media.test/card.webp?sig=2");
+      // A fresh address that fails too is not read again by itself.
+      fireEvent.error(image());
+      await pass(REPORT_RETRY_MAX_MS * 2);
+      expect(reads()).toBe(3);
+
+      fireEvent.load(image());
+      up = false;
+      fireEvent.error(image());
+      await pass(0);
+      expect(reads()).toBe(4);
+      unmount();
+      await pass(REPORT_RETRY_MAX_MS * 2);
+      expect(reads()).toBe(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

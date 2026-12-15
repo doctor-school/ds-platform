@@ -86,6 +86,20 @@ describe("clinical case step (024 EARS-16)", () => {
     expect(second!.data).toEqual(first!.data);
   });
 
+  it("024 EARS-16: a lost answer is still named as one on the screens before it", async () => {
+    stubFacts({ now: 503 });
+    open(contentStep(caseBody(1)));
+    fireEvent.click(button("Следующий экран"));
+    fireEvent.click(button("Первый вариант"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ответ не отправился");
+    for (const screenNo of [2, 1]) {
+      fireEvent.click(button("Предыдущий экран"));
+      expect(screen.getByRole("group", { name: `Экран ${screenNo} из 4` })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("Ответ не отправился");
+      expect(screen.getByRole("alert")).not.toHaveTextContent("завершить случай");
+    }
+  });
+
   it("024 EARS-16: a lost end of the case is shown and resent", async () => {
     const down: { now: number | null } = { now: 0 };
     stubFacts(down);

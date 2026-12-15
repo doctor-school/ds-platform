@@ -88,9 +88,17 @@ const companionOf = (stepId: string, over: Partial<LearningCompanionRead> = {}):
 });
 
 /** The host's tree: the provider of the route layout over one step page at a time. */
-const tree = (s: ReturnType<typeof contentStep> | null) => (
+const tree = (s: ReturnType<typeof contentStep>, person: string | null = "person") => (
   <LessonPodcastProvider>
-    {s ? <StepScreen key={s.id} courseSlug="kardio" config={CONFIG} lesson={s.lesson} stepId={s.id} step={s.step} /> : null}
+    <StepScreen
+      key={s.id}
+      courseSlug="kardio"
+      config={CONFIG}
+      lesson={s.lesson}
+      stepId={s.id}
+      step={s.step}
+      person={person}
+    />
   </LessonPodcastProvider>
 );
 const audio = () => document.querySelector("audio")!;
@@ -159,11 +167,60 @@ describe("podcast step (024 EARS-16)", () => {
     expect(seek).toHaveAttribute("aria-valuetext", "00:00 из 12:00");
     fireEvent.click(screen.getByRole("button", PLAY));
     ready();
+    fireEvent.pointerDown(seek);
     fireEvent.change(seek, { target: { value: "300" } });
     expect(audio().currentTime).toBe(0);
     fireEvent.pointerUp(seek);
     expect(audio().currentTime).toBe(300);
     expect(seek).toHaveAttribute("aria-valuetext", "05:00 из 12:00");
+
+    fireEvent.keyDown(seek, { key: "ArrowRight" });
+    fireEvent.change(seek, { target: { value: "301" } });
+    expect(audio().currentTime).toBe(300);
+    fireEvent.keyUp(seek, { key: "ArrowRight" });
+    expect(audio().currentTime).toBe(301);
+  });
+
+  it("024 EARS-16: a place set with no pointer or key, as a screen reader does, moves the sound at once", () => {
+    stubFacts({ now: null }, {}, progress(1));
+    render(tree(contentStep(podcastBody())));
+    const seek = screen.getByRole("slider", { name: "Место в подкасте" });
+    fireEvent.click(screen.getByRole("button", PLAY));
+    ready();
+    fireEvent.change(seek, { target: { value: "120" } });
+    expect(audio().currentTime).toBe(120);
+    tick(121);
+    expect(seek).toHaveAttribute("aria-valuetext", "02:01 из 12:00");
+  });
+
+  it("024 EARS-16: the browser's «Назад» keeps the accepted progress for the same person and gives none of it to the next one", async () => {
+    stubFacts({ now: null }, {}, progress(37));
+    const s = contentStep(podcastBody({ positionSec: 10, listenedPercent: 1 }));
+    const first = render(tree(s, "person-a"));
+    fireEvent.click(screen.getByRole("button", PLAY));
+    ready();
+    tick(263);
+    await screen.findByText("Прослушано 37 %");
+    first.unmount();
+
+    const back = render(tree(s, "person-a"));
+    expect(screen.getByText("Прослушано 37 %")).toBeInTheDocument();
+    expect(screen.getByText("04:23")).toBeInTheDocument();
+    const element = audio();
+
+    // Another person signed in from another tab: the step's page is read for them.
+    back.rerender(tree(s, "person-b"));
+    expect(screen.getByText("Прослушано 1 %")).toBeInTheDocument();
+    expect(screen.getByText("00:10")).toBeInTheDocument();
+    expect(audio()).not.toBe(element);
+    fireEvent.click(screen.getByRole("button", PLAY));
+    ready();
+    expect(audio().currentTime).toBe(10);
+    back.unmount();
+
+    // A person the page could not name takes the read as it is.
+    render(tree(s, null));
+    expect(screen.getByText("Прослушано 1 %")).toBeInTheDocument();
   });
 
   it("024 EARS-16: a podcast listened to its end starts over", () => {

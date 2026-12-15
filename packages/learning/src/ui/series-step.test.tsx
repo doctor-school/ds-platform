@@ -115,6 +115,17 @@ const tick = (time: number) =>
     );
   });
 
+/**
+ * Pick a branch. The server's answer lands inside `act`, so the branch's player
+ * already listens when the test ticks its clock. Waiting for the branch's label
+ * alone let the tick through before the listener (#4779).
+ */
+const pickBranch = (button: HTMLElement) =>
+  act(async () => {
+    fireEvent.click(button);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
 type Fact = { kind: string; stepId: string; data: { partId?: string; positionSec?: number } };
 
 describe("024 EARS-39…41 — the interactive series on the step screen", () => {
@@ -157,10 +168,8 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     expect(within(choice).getByText("ГТ")).toBeTruthy();
     // a long registry name wraps inside the option card instead of running past it
     expect(within(choice).getByText("Гаев Тимур Георгиевич").className).toContain("break-words");
-    fireEvent.click(within(choice).getByRole("button", { name: "Выбрать мнение: Гаев Тимур Георгиевич, регенеративный подход" }));
-    await waitFor(() =>
-      expect(within(screen.getByRole("region", { name: "Видео серии" })).getByText("Мнение 2 из 2")).toBeTruthy(),
-    );
+    await pickBranch(within(choice).getByRole("button", { name: "Выбрать мнение: Гаев Тимур Георгиевич, регенеративный подход" }));
+    expect(within(screen.getByRole("region", { name: "Видео серии" })).getByText("Мнение 2 из 2")).toBeTruthy();
     await waitFor(() => expect(bodiesOf(fetch, FACTS).length).toBeGreaterThanOrEqual(3));
     tick(15);
     await waitFor(() => expect(bodiesOf(fetch, FACTS)).toHaveLength(4));
@@ -290,8 +299,8 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     tick(130);
     const choice = await screen.findByRole("group", { name: "Кто прав?" });
     expect(within(choice).getAllByText("Просмотрено")).toHaveLength(1);
-    fireEvent.click(within(choice).getByRole("button", { name: /^Выбрать мнение: Кривов/ }));
-    await waitFor(() => expect(screen.getByText("Мнение 1 из 3")).toBeTruthy());
+    await pickBranch(within(choice).getByRole("button", { name: /^Выбрать мнение: Кривов/ }));
+    expect(screen.getByText("Мнение 1 из 3")).toBeTruthy();
     tick(360);
     expect(await screen.findByText("Шаг засчитан")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Посмотреть другое мнение" })).toBeNull();

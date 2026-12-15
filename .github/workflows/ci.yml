@@ -110,7 +110,7 @@ env:
 #                          UNCONDITIONAL — they are exactly the checks that DO
 #                          apply to a docs diff (markdown-links — offline over
 #                          the tree, online over the changed `*.md` —, spec-link,
-#                          EARS/glossary/product-note, …)
+#                          EARS/glossary, …)
 #
 # `code` is TRUE unless EVERY changed file is docs-class (`*.md` anywhere,
 # `apps/docs/content/**`, `design-source/**`). Fail-open by construction: a
@@ -1324,8 +1324,8 @@ jobs:
   # itself and falls back to SKIP, which is the behavior its posture assumes.
   guards-warn:
     runs-on: ubuntu-latest
-    # Union of the member jobs' permission blocks: `tdd-signal` and `product-note`
-    # are tools/lint/lib/gh.ts consumers, so the batch carries the
+    # Union of the member jobs' permission blocks: `tdd-signal` is a
+    # tools/lint/lib/gh.ts consumer, so the batch carries the
     # canonical Issue-#10 pattern (`contents: read` + `pull-requests: read`) and each step
     # carries `GH_TOKEN`/`PR_NUMBER` — enforced by the `workflow-auth` guard below.
     permissions:
@@ -1632,25 +1632,6 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: pnpm exec tsx tools/lint/tdd-signal-lint.ts
 
-      # product-note: a user-facing PR (kind label `feature`/`bug`) must carry a real
-      # `Product note (RU)` section in its body — the source of truth the merge-time
-      # Mattermost delivery renders (Issue #654). `none`/absent is allowed only on an
-      # internal-only PR (chore/CI/refactor/deps). A change storefront users see or
-      # receive also owes a `Public note (RU)` or `none — <reason>` (#4802). PR-event-gated (reads labels+body via
-      # `gh pr view`; exits 0 outside a PR; also run by `pnpm pr:preflight`). WARN v1 per
-      # the ADR-0007 §2.6 new-guard posture — promote to BLOCK once stable.
-      #
-      # `gh pr view` wiring — see the tdd-signal note (Issue #10 root cause 1): the batch
-      # job carries `permissions: { contents: read, pull-requests: read }` and this step
-      # carries `GH_TOKEN`/`PR_NUMBER` (enforced by the workflow-auth guard below).
-      - name: WARN · product-note
-        id: warn_product_note
-        continue-on-error: ${{ steps.guard_policy.outputs.product-note == 'WARN' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: pnpm lint:product-note
-
       # workflow-auth: enforces the "Issue-#10 auth pattern" on the workflow files
       # THEMSELVES — every job that runs `gh` or a PR-event-gated guard (a
       # `tools/lint/lib/gh.ts` consumer) MUST carry `permissions: { contents: read,
@@ -1748,7 +1729,6 @@ jobs:
             ears-tests=${{ steps.warn_ears_tests.outcome }}
             ears-naming=${{ steps.warn_ears_naming.outcome }}
             tdd-signal=${{ steps.warn_tdd_signal.outcome }}
-            product-note=${{ steps.warn_product_note.outcome }}
             workflow-auth=${{ steps.warn_workflow_auth.outcome }}
             action-pin=${{ steps.warn_action_pin.outcome }}
             retained-data=${{ steps.warn_retained_data.outcome }}

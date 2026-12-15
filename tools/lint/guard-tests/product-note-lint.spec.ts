@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
+import { guardSeverity } from "../guard-policy.mjs";
 import { caseDir, ghDir, runGuard } from "./run-guard";
 
 /**
@@ -243,5 +244,25 @@ describe("product-note-lint: a storefront change says why it has no public note 
   ])("green: %s PR with a bare `none` or no section", (_name, files) => {
     expect(run("none", files).code).toBe(0);
     expect(run(null, files).code).toBe(0);
+  });
+});
+
+describe("product-note wiring (#4802)", () => {
+  const workflow = (name: string) =>
+    readFileSync(
+      new URL(`../../../.github/workflows/${name}`, import.meta.url),
+      "utf8",
+    );
+
+  it("is one BLOCK step of the workflow a body edit re-runs, reading the event's body", () => {
+    expect(guardSeverity("product-note")).toBe("BLOCK");
+    const steps = workflow("pr-body-guards.yml").split("- name: ");
+    const own = steps.filter((s) => /run: pnpm lint:product-note\s/.test(s));
+    expect(own).toHaveLength(1);
+    expect(own[0]).toMatch(/^product-note \(BLOCK\)/);
+    expect(own[0]).toContain("if: always()");
+    expect(own[0]).toContain("PR_BODY:");
+    expect(own[0]).not.toContain("continue-on-error");
+    expect(workflow("ci.yml")).not.toMatch(/run: pnpm lint:product-note\s/);
   });
 });

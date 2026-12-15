@@ -31,9 +31,8 @@
  * the note a reader would actually notice (mirrors the session report's
  * «Для пользователя» paragraph — skill `report-task-outcome`).
  *
- * Severity: WARN in Phase 0 (ADR-0007 §2.6 posture — new AI/process guards land as
- * WARN, promote to BLOCK once stable). Its `guards-warn` batch step is
- * `continue-on-error`.
+ * Severity: BLOCK (#4802; ADR-0007 §2.6). It runs as a step of the `pr-body-guards`
+ * batch, so a body edit re-runs it.
  *
  * Non-PR runs → exit 0 with a skip note. PR-event-gated (needs `gh pr view`), so it
  * also runs under `pnpm pr:preflight <N>`. Failures: stderr, exit 1. Success:

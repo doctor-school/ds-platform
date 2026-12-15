@@ -283,7 +283,8 @@ describe("podcast step (024 EARS-16)", () => {
       const podId = freshId();
       render(tree(contentStep(cardsBody(2), { companion: companionOf(podId, { positionSec: 60, listenedPercent: 8 }) })));
       fireEvent.click(screen.getByRole("button", PLAY));
-      await waitFor(() => expect(document.querySelector("audio")).toBeNull());
+      await waitFor(() => expect(screen.getByRole("region", { name: "Подкаст к уроку" })).toHaveTextContent("00:00 / 12:00"));
+      expect(document.querySelector("audio")).toBeNull();
       expect(screen.getByRole("img", { name: "Прослушано 0\u00a0%" })).toBeInTheDocument();
       expect(screen.getAllByRole("button", RELOAD).length).toBeGreaterThan(0);
     });

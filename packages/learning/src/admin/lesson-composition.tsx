@@ -86,7 +86,8 @@ export interface LessonCompositionScreenProps {
 }
 
 type Refusal =
-  { kind: "publish"; items: string[] } | { kind: "write"; lines: string[] };
+  | { kind: "publish"; items: string[] }
+  | { kind: "write"; title: string; lines: string[] };
 
 /** The format of each question a written test payload carries (none = `choice`). */
 function formatsOf(
@@ -226,9 +227,12 @@ export function LessonCompositionScreen({
       failed?: string;
       /** A content form keeps its draft over the reloaded version and says so itself. */
       stale?: string;
+      /** What an earlier write of the same press has already saved. */
+      refused?: string;
     },
   ): Promise<boolean> {
     if (!lesson) return false;
+    const title = target?.refused ?? C.writeRefused;
     setBusy(true);
     setRefusal(null);
     setContentErrors(null);
@@ -243,10 +247,10 @@ export function LessonCompositionScreen({
       const items = publishRefusalItems(error, lesson.steps);
       if (items) setRefusal({ kind: "publish", items });
       else if (isPublishedRefusal(error)) {
-        setRefusal({ kind: "write", lines: [C.publishedReadOnly] });
+        setRefusal({ kind: "write", title, lines: [C.publishedReadOnly] });
         await load();
       } else if (isStale(error)) {
-        setRefusal({ kind: "write", lines: [target?.stale ?? C.stale] });
+        setRefusal({ kind: "write", title, lines: [target?.stale ?? C.stale] });
         await load();
       } else {
         const formatAt = formatsOf(target?.payload);
@@ -270,6 +274,7 @@ export function LessonCompositionScreen({
           await refreshCourseSteps();
         setRefusal({
           kind: "write",
+          title,
           lines: lines.length > 0 ? lines : [target?.failed ?? C.failed],
         });
       }
@@ -284,6 +289,7 @@ export function LessonCompositionScreen({
     file: File,
     version: number,
     base: number,
+    refused?: string,
   ): Promise<boolean> {
     setAudioUpload({ stepId, percent: 0 });
     const uploaded = await write(
@@ -301,6 +307,7 @@ export function LessonCompositionScreen({
         form: "podcast",
         failed: CC.podcastUploadFailed,
         stale: CC.staleStep,
+        ...(refused ? { refused } : {}),
       },
     );
     setAudioUpload(null);
@@ -329,7 +336,14 @@ export function LessonCompositionScreen({
       );
       if (!saved) return false;
     }
-    return file ? uploadAudio(step.id, file, version, base) : true;
+    if (!file) return true;
+    return uploadAudio(
+      step.id,
+      file,
+      version,
+      base,
+      changes ? CC.savedWithoutFile : undefined,
+    );
   }
 
   /** A created step stays created: a failed upload leaves its file picked in the step's row. */
@@ -351,8 +365,14 @@ export function LessonCompositionScreen({
     );
     if (added && created && audio) {
       const { id, version } = created;
-      if (!(await uploadAudio(id, audio, version, version)))
-        setKeptAudio({ stepId: id, file: audio });
+      const sent = await uploadAudio(
+        id,
+        audio,
+        version,
+        version,
+        CC.addedWithoutFile,
+      );
+      if (!sent) setKeptAudio({ stepId: id, file: audio });
     }
     return added;
   }
@@ -444,7 +464,7 @@ export function LessonCompositionScreen({
       ) : null}
       {refusal?.kind === "write" ? (
         <Alert variant="danger" data-testid="write-refusal">
-          <p className="font-bold">{C.writeRefused}</p>
+          <p className="font-bold">{refusal.title}</p>
           <ul className="mt-1 list-disc pl-5">
             {refusal.lines.map((line) => (
               <li key={line}>{line}</li>

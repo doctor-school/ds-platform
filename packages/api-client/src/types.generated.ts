@@ -6744,6 +6744,7 @@ export interface components {
             partner: {
                 name: string | null;
             } | null;
+            reader: string;
             step: {
                 cardCount?: number;
                 /** @constant */

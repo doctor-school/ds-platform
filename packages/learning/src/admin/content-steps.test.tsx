@@ -753,9 +753,9 @@ describe("024 EARS-28: the podcast form", () => {
     );
     server.lesson = lesson({ steps: [created] });
     click("Добавить шаг");
-    expect(await screen.findByTestId("write-refusal")).toHaveTextContent(
-      "Шаг сохранён, но файл не загрузился",
-    );
+    const said = await screen.findByTestId("write-refusal");
+    expect(said).toHaveTextContent("Шаг добавлен, но файл не принят:");
+    expect(said).toHaveTextContent("Файл не загрузился");
     const row = within(screen.getByTestId("step-row-1"));
     // The refusal shows first, the kept file right after it.
     expect(
@@ -766,6 +766,51 @@ describe("024 EARS-28: the podcast form", () => {
     expect(t.createStep).toHaveBeenCalledTimes(1);
     expect(t.updateStep).not.toHaveBeenCalled();
     await waitFor(() => expect(row.queryByText(/Выбран файл/)).toBeNull());
+  });
+
+  it("024 EARS-28: a refused file says what was saved without it and what the file needs", async () => {
+    const created = podcastStep({ version: 3 });
+    const { server } = await mount(
+      { steps: [] },
+      {
+        createStep: vi.fn(async () => created),
+        updateStep: vi.fn(async () => podcastStep({ version: 4 })),
+        setStepMedia: vi.fn(async () => {
+          throw refusal("VALIDATION_FAILED", [
+            { path: "file", message: "not an audio file" },
+          ]);
+        }),
+      },
+    );
+    newStep("podcast");
+    pick("Аудиофайл", mp3());
+    await waitFor(() =>
+      expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(125),
+    );
+    server.lesson = lesson({ steps: [created] });
+    click("Добавить шаг");
+    const said = await screen.findByTestId("write-refusal");
+    const need = "Аудиофайл: нужен файл MP3 или M4A до 100 МБ";
+    expect(said).toHaveTextContent(`Шаг добавлен, но файл не принят:${need}`);
+    const row = within(screen.getByTestId("step-row-1"));
+    expect(
+      await row.findByText(/Выбран файл: beseda\.mp3/),
+    ).toBeInTheDocument();
+
+    // The file alone: nothing else was saved.
+    click("Сохранить подкаст");
+    await waitFor(() =>
+      expect(screen.getByTestId("write-refusal")).toHaveTextContent(
+        `Изменение не сохранено:${need}`,
+      ),
+    );
+    fireEvent.click(row.getByLabelText("Подкаст к уроку"));
+    click("Сохранить подкаст");
+    await waitFor(() =>
+      expect(screen.getByTestId("write-refusal")).toHaveTextContent(
+        `Шаг сохранён, но файл не принят:${need}`,
+      ),
+    );
   });
 
   it("024 EARS-28: the changed fields go first and the upload asserts the version they made", async () => {

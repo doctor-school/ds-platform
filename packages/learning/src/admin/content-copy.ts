@@ -112,7 +112,9 @@ export const CONTENT_COPY = {
   uploading: "Файл загружается",
   uploaded: (pct: number) => `${pct}\u00a0%`,
   podcastUploadFailed:
-    "Шаг сохранён, но файл не загрузился. Он остался выбранным в шаге — загрузите его ещё раз.",
+    "Файл не загрузился. Он остался выбранным в шаге — загрузите его ещё раз.",
+  addedWithoutFile: "Шаг добавлен, но файл не принят:",
+  savedWithoutFile: "Шаг сохранён, но файл не принят:",
 } as const;
 
 const IMAGE_NEED = `нужна картинка PNG, JPEG или WebP до ${mb(QUESTION_IMAGE.maxBytes)} МБ`;

@@ -12110,6 +12110,9 @@
               }
             ]
           },
+          "reader": {
+            "type": "string"
+          },
           "step": {
             "additionalProperties": false,
             "properties": {
@@ -12354,6 +12357,7 @@
         "required": [
           "courseSlug",
           "lessonId",
+          "reader",
           "step",
           "lessonCompletionSentence",
           "body",

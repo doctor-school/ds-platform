@@ -37,6 +37,7 @@ import {
 import { StatusReasonAlert } from "./node-summary";
 import { useHydrated } from "./hydrated";
 import { LessonRating, useLessonRating } from "./lesson-rating";
+import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
 import { SeriesBody } from "./series-step";
 import { StepIcon } from "./step-icon";
@@ -452,7 +453,13 @@ function StepBody({
     case "video":
       return <VideoBody step={step} body={step.body} onChanged={onChanged} />;
     case "download":
-      return <DownloadBody step={step} body={step.body} onChanged={onChanged} />;
+      return (
+        <>
+          <DownloadBody step={step} body={step.body} onChanged={onChanged} />
+          {/* EARS-23 — the partner's material takes feedback, a partner without a shown name included. */}
+          {step.partner ? <MaterialFeedback key={step.step.id} stepId={step.step.id} /> : null}
+        </>
+      );
     case "interactive-series":
       return (
         <SeriesBody

@@ -385,7 +385,20 @@ export const LIVE_TIERS = Object.freeze([
           ...IDP_MAIL,
           "E2E_LEARNING_COURSE_SLUG",
           "E2E_LEARNING_SCHOOL_SLUG",
+        ],
+      },
+      {
+        // 024 EARS-16/23/28 (#4013): a fresh doctor's feedback on a partner's
+        // material, then the stage agent admin reads it on the admin host (D17).
+        file: "e2e/learning-partner-feedback-live.spec.ts",
+        requires: [
+          URL_DOCTOR,
+          "E2E_ADMIN_URL",
+          ...IDP_MAIL,
           "E2E_LEARNING_PARTNER_COURSE_SLUG",
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
         ],
       },
       {

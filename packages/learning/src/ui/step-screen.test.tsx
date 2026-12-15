@@ -968,3 +968,110 @@ describe("024 EARS-23: the lesson rating after the passed test", () => {
     expect(screen.queryByText("Не получилось. Попробуйте ещё раз.")).toBeNull();
   });
 });
+
+// 024 EARS-23 (#4013) — «отзыв о материале партнёра» of `doctor-lesson.dc.html`.
+describe("024 EARS-23: the feedback on a partner's material", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const SEND = `POST /v1/me/learning/steps/${ID.s3}/feedback`;
+  const RECEIPT = { id: ID.q1, stepId: ID.s3, at: "2026-12-15T09:00:00.000Z" };
+  const THANKS = "Спасибо, отзыв отправлен. Его прочитают сотрудники Doctor.School.";
+  const FAILED = "Отзыв не отправился. Текст сохранён — попробуйте ещё раз.";
+  const link = () => screen.queryByRole("button", { name: "Оставить отзыв о материале" });
+  const field = () => screen.getByRole("textbox", { name: "Ваш отзыв о материале" });
+  const send = () => screen.getByRole("button", { name: "Отправить отзыв" });
+  const type = (value: string) => fireEvent.change(field(), { target: { value } });
+  const openForm = (partner: LearningStepRead["partner"] = { name: "Ортомед" }) => {
+    renderStep(downloadStep(partner));
+    fireEvent.click(link()!);
+  };
+
+  it("024 EARS-23: a step without a partner offers no feedback", () => {
+    renderStep(downloadStep(null));
+    expect(screen.getByRole("link", { name: "Скачать" })).toBeInTheDocument();
+    expect(link()).toBeNull();
+  });
+
+  it("024 EARS-23: the link opens the form in place with the field focused and says who reads the feedback", () => {
+    openForm();
+    expect(link()).toBeNull();
+    expect(field()).toHaveFocus();
+    expect(field()).toHaveAccessibleDescription(
+      /^Отзыв читают сотрудники Doctor\.School\. Партнёр получает только обезличенную сводку — без вашего имени и текста\.\s*$/,
+    );
+  });
+
+  it("024 EARS-23: a partner the registry does not name takes feedback too", () => {
+    openForm({ name: null });
+    expect(field()).toBeInTheDocument();
+  });
+
+  it("024 EARS-23: an empty or blank text is not sent", () => {
+    const fetch = stubFetch({ [SEND]: RECEIPT });
+    openForm();
+    expect(send()).toBeDisabled();
+    type("  \n ");
+    expect(send()).toBeDisabled();
+    fireEvent.submit(field().closest("form")!);
+    expect(bodiesOf(fetch, SEND)).toEqual([]);
+  });
+
+  it("024 EARS-23: «Отмена» closes and clears the form and returns the focus to the link", () => {
+    openForm();
+    type("Черновик");
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(link()).toHaveFocus();
+    fireEvent.click(link()!);
+    expect(field()).toHaveValue("");
+  });
+
+  it("024 EARS-23: the feedback is sent once, trimmed, and the thanks replaces the form and takes the focus", async () => {
+    const fetch = stubFetch({ [SEND]: RECEIPT });
+    openForm();
+    type("  Схема пригодилась. ");
+    fireEvent.click(send());
+    // A second send while the first is on its way is not sent.
+    fireEvent.submit(field().closest("form")!);
+    const thanks = await screen.findByRole("status");
+    expect(thanks).toHaveTextContent(THANKS);
+    expect(thanks).toHaveFocus();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(link()).toBeNull();
+    expect(bodiesOf(fetch, SEND)).toEqual([{ text: "Схема пригодилась." }]);
+  });
+
+  it("024 EARS-23: a refused or failed send keeps the text and says so; the next send clears the error", async () => {
+    // No route: the stub answers 404, as the API does for an unpublished step.
+    stubFetch({});
+    openForm();
+    type("Не хватило критериев.");
+    fireEvent.click(send());
+    expect(await screen.findByRole("alert")).toHaveTextContent(FAILED);
+    expect(field()).toHaveValue("Не хватило критериев.");
+    expect(field()).toHaveFocus();
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("network"))));
+    fireEvent.click(send());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent(FAILED);
+    const fetch = stubFetch({ [SEND]: RECEIPT });
+    fireEvent.click(send());
+    expect(await screen.findByRole("status")).toHaveTextContent(THANKS);
+    expect(bodiesOf(fetch, SEND)).toEqual([{ text: "Не хватило критериев." }]);
+  });
+
+  it("024 EARS-23: a text over 2000 characters is kept whole, named as too long and not sent", () => {
+    const fetch = stubFetch({ [SEND]: RECEIPT });
+    openForm();
+    type("я".repeat(2000));
+    expect(send()).toBeEnabled();
+    expect(screen.queryByText(/Отзыв длиннее/)).toBeNull();
+    type("я".repeat(2003));
+    expect(screen.getByText("Отзыв длиннее 2000 символов. Сократите его на 3.")).toBeInTheDocument();
+    expect(field()).toHaveValue("я".repeat(2003));
+    expect(field()).toBeInvalid();
+    expect(send()).toBeDisabled();
+    fireEvent.submit(field().closest("form")!);
+    expect(bodiesOf(fetch, SEND)).toEqual([]);
+  });
+});

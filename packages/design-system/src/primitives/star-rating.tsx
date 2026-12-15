@@ -17,6 +17,12 @@ const STARS = [1, 2, 3, 4, 5] as const;
  *
  * The `Button` variants do not fit: every bordered one adds its offset cast and
  * pins svgs to 16 px, and the canvas star has neither.
+ *
+ * Whitelist search (2026-12-15): shadcn/ui, Intent UI and JollyUI ship no
+ * rating. Kibo UI's `Rating` does not fit: with nothing picked every star has
+ * `tabIndex` -1, so the keyboard cannot reach it; an arrow key commits each
+ * value it passes, which here is a save per press; its stars carry no
+ * accessible name, and its only idle state disables them and drops the focus.
  */
 export interface StarRatingProps {
   /** The picked star; null while nothing is picked. */

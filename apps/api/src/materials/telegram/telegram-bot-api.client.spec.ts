@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import {
   TelegramBotApiClient,
@@ -267,6 +269,7 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
   function stalling(
     stalls: (attempt: number) => boolean,
     answer: () => Response,
+    timeoutMs = 1000,
   ) {
     const lines: Record<string, unknown>[] = [];
     let attempts = 0;
@@ -284,7 +287,7 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
         });
       },
       logger: { log: (l) => lines.push(l), warn: (l) => lines.push(l) },
-      timeoutMs: 1000,
+      timeoutMs,
       readAttemptTimeoutMs: 20,
     });
     return { client, lines, attempts: () => attempts };
@@ -305,6 +308,64 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
     ]);
   });
 
+  it("048 EARS-31: when a read loses seven attempts on transport and the eighth answers, the system shall return the result", async () => {
+    const h = stalling(
+      (n) => n <= 7,
+      () => ok({ id: -1001, type: "channel", username: "bbmacademy" }),
+    );
+    expect((await h.client.getChat("@bbmacademy")).id).toBe(-1001);
+    expect(h.lines.map((l) => l.outcome)).toEqual([
+      ...Array.from({ length: 7 }, () => "timeout"),
+      "ok",
+    ]);
+  });
+
+  it("048 EARS-29: when the file download loses an attempt on transport, the system shall download it on a later one, giving up after three", async () => {
+    const recovering = stalling(
+      (n) => n <= 2,
+      () => new Response(new Uint8Array(8), { status: 200 }),
+      20,
+    );
+    expect(
+      (await recovering.client.downloadFile("photos/file_1.jpg")).length,
+    ).toBe(8);
+    expect(recovering.lines.map((l) => [l.method, l.outcome])).toEqual([
+      ["downloadFile", "timeout"],
+      ["downloadFile", "timeout"],
+      ["downloadFile", "ok"],
+    ]);
+
+    const lost = stalling(
+      () => true,
+      () => ok(true),
+      20,
+    );
+    await expect(
+      lost.client.downloadFile("photos/file_1.jpg"),
+    ).rejects.toMatchObject({ outcome: "timeout" });
+    expect(lost.attempts()).toBe(3);
+  });
+
+  it("048 EARS-29: a file download answered with an HTTP error or a body over the limit is not retried", async () => {
+    const missing = stalling(
+      () => false,
+      () => new Response(null, { status: 404 }),
+    );
+    await expect(
+      missing.client.downloadFile("photos/file_1.jpg"),
+    ).rejects.toMatchObject({ outcome: "http_error", httpStatus: 404 });
+    expect(missing.attempts()).toBe(1);
+
+    const large = stalling(
+      () => false,
+      () => new Response(new Uint8Array(32), { status: 200 }),
+    );
+    await expect(
+      large.client.downloadFile("photos/file_1.jpg", 16),
+    ).rejects.toMatchObject({ outcome: "too_large" });
+    expect(large.attempts()).toBe(1);
+  });
+
   it("048 EARS-31: when every attempt of a read stalls, the system shall give up after a bounded number of attempts and report the timeout", async () => {
     const h = stalling(
       () => true,
@@ -318,7 +379,7 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
     ]) {
       const before = h.attempts();
       await expect(read()).rejects.toMatchObject({ outcome: "timeout" });
-      expect(h.attempts() - before).toBe(4);
+      expect(h.attempts() - before).toBe(8);
     }
   });
 
@@ -354,5 +415,65 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
       ),
     ).rejects.toMatchObject({ outcome: "timeout" });
     expect(h.attempts()).toBe(1);
+  });
+});
+
+// Real `fetch` against a local server: what a refused redirect looks like is
+// the runtime's own behaviour, so a stubbed fetch would prove nothing.
+describe("048 Telegram Bot API client — redirects (#4082)", () => {
+  it("048 EARS-36: when a channel-#10 call is answered with a redirect, the system shall refuse it without following or retrying it, and log it without the token", async () => {
+    const hits: string[] = [];
+    const server = createServer((req, res) => {
+      hits.push(req.url ?? "");
+      res.writeHead(302, { location: `/elsewhere/bot${TOKEN}` });
+      res.end();
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+    const lines: Record<string, unknown>[] = [];
+    const client = new TelegramBotApiClient(TOKEN, {
+      fetchImpl: (url, init) =>
+        fetch(
+          url.replace("https://api.telegram.org", `http://127.0.0.1:${port}`),
+          init,
+        ),
+      logger: { log: (l) => lines.push(l), warn: (l) => lines.push(l) },
+    });
+    try {
+      for (const [method, run] of [
+        ["getMe", () => client.getMe()],
+        ["downloadFile", () => client.downloadFile("photos/file_1.jpg")],
+        [
+          "getUpdates",
+          () =>
+            client.getUpdates({
+              offset: 0,
+              limit: 100,
+              timeout: 0,
+              allowed_updates: ["channel_post"],
+            }),
+        ],
+      ] as const) {
+        hits.length = 0;
+        lines.length = 0;
+        const error = await run().then(
+          () => null,
+          (e: unknown) => e,
+        );
+        expect(error).toMatchObject({ method, outcome: "redirect_refused" });
+        expect(hits).toHaveLength(1);
+        expect(hits[0]).not.toContain("elsewhere");
+        expect(lines).toEqual([
+          expect.objectContaining({ method, outcome: "redirect_refused" }),
+        ]);
+        expect(
+          `${String(error)} ${JSON.stringify(error)} ${(error as Error).stack ?? ""} ${JSON.stringify(lines)}`,
+        ).not.toContain(TOKEN);
+      }
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

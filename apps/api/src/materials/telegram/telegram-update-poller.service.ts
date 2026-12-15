@@ -1,3 +1,4 @@
+import { Socket } from "node:net";
 import { Inject, Injectable, Logger, type OnModuleDestroy } from "@nestjs/common";
 import pg from "pg";
 import { DRIZZLE_POOL } from "../../database/database.tokens.js";
@@ -49,7 +50,22 @@ export const TELEGRAM_POLL_HTTP_TIMEOUT_MS = (TELEGRAM_POLL_TIMEOUT_S + 15) * 10
 export const TELEGRAM_POLL_LIMIT = 100;
 /** How long a process that does not hold the poller lock waits to retry it. */
 export const TELEGRAM_POLL_LOCK_RETRY_MS = 30_000;
+/**
+ * How long past the server-side `statement_timeout` a lock query may stay
+ * unanswered: a live server cancels it first, so only a dead link gets here.
+ */
+const LOCK_QUERY_GRACE_MS = 5_000;
+/** How long closing the lock connection may take before its socket is cut. */
+const LOCK_CLOSE_TIMEOUT_MS = 2_000;
+/** TCP keep-alive of the lock connection: the idle time before a probe. */
+const LOCK_KEEPALIVE_IDLE_S = 30;
 const LOCK_KEY = "telegram-update-poller";
+
+/** The dedicated lock connection and the socket under it. */
+interface LockConnection {
+  client: pg.Client;
+  socket: Socket;
+}
 
 /** EARS-24 — the wait after the n-th failure in a row: 1 s doubling to 60 s. */
 export function telegramPollBackoffMs(failures: number): number {
@@ -69,7 +85,7 @@ export type TelegramPollOutcome =
 @Injectable()
 export class TelegramUpdatePoller implements OnModuleDestroy {
   private readonly logger = new Logger("TelegramUpdatePoller");
-  private lockClient: pg.Client | null = null;
+  private lock: LockConnection | null = null;
   private botId: number | null = null;
   private abort = new AbortController();
   private loop: Promise<void> | null = null;
@@ -205,53 +221,91 @@ export class TelegramUpdatePoller implements OnModuleDestroy {
    * Take the single-poller lock on a dedicated connection outside the
    * request pool, or confirm the one held is still alive (a lost connection
    * loses the lock with it). Only the lock holder keeps a connection open.
+   * A query on it is bounded on our side too: over a link that died without a
+   * reset no answer and no error would ever come (#4168).
    */
   private async holdLock(): Promise<boolean> {
-    if (this.lockClient) {
+    if (this.lock) {
       try {
-        await this.lockClient.query("select 1");
+        await this.lock.client.query("select 1");
         return true;
-      } catch {
-        await this.lockClient.end().catch(() => undefined);
-        this.lockClient = null;
-        this.botId = null;
+      } catch (error) {
+        this.noteLockLost(error);
+        await this.releaseLock();
       }
     }
     const { connectionString, connectionTimeoutMillis, statement_timeout } =
       this.pool.options;
+    const socket = new Socket();
     const client = new pg.Client({
       connectionString,
       connectionTimeoutMillis,
       statement_timeout,
+      query_timeout: (statement_timeout || 0) + LOCK_QUERY_GRACE_MS,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: LOCK_KEEPALIVE_IDLE_S * 1000,
+      stream: () => socket,
     });
+    const lock: LockConnection = { client, socket };
     client.on("error", () => {
       // The connection dropped; the next `holdLock` notices and re-takes it.
     });
     try {
       await client.connect();
+      // The server holds a lost session's lock until it notices the dead link
+      // itself — by default after two hours — so this session probes sooner.
       const { rows } = await client.query<{ locked: boolean }>(
-        "select pg_try_advisory_lock(hashtextextended($1, 0)) as locked",
-        [LOCK_KEY],
+        `select pg_try_advisory_lock(hashtextextended($1, 0)) as locked,
+                set_config('tcp_keepalives_idle', $2, false),
+                set_config('tcp_keepalives_interval', '10', false),
+                set_config('tcp_keepalives_count', '3', false)`,
+        [LOCK_KEY, String(LOCK_KEEPALIVE_IDLE_S)],
       );
       if (rows[0]?.locked !== true) {
-        await client.end();
+        await this.close(lock);
         return false;
       }
     } catch (error) {
-      await client.end().catch(() => undefined);
+      await this.close(lock);
       throw error;
     }
-    this.lockClient = client;
+    this.lock = lock;
     return true;
   }
 
   private async releaseLock(): Promise<void> {
-    const client = this.lockClient;
-    if (!client) return;
-    this.lockClient = null;
+    const lock = this.lock;
+    if (!lock) return;
+    this.lock = null;
     this.botId = null;
     // Closing the session releases the lock with it.
+    await this.close(lock);
+  }
+
+  /**
+   * Close a lock connection. `end()` waits for the peer to close the socket,
+   * which a dead link never does, so past the bound the socket is cut.
+   */
+  private async close({ client, socket }: LockConnection): Promise<void> {
+    const cut = setTimeout(() => socket.destroy(), LOCK_CLOSE_TIMEOUT_MS);
     await client.end().catch(() => undefined);
+    clearTimeout(cut);
+  }
+
+  /** One line per lost lock connection — never the error's own message. */
+  private noteLockLost(error: unknown): void {
+    const code = (error as { code?: unknown } | null)?.code;
+    this.logger.warn(
+      JSON.stringify({
+        event: "telegram_poller_lock_lost",
+        reason:
+          error instanceof Error && error.message === "Query read timeout"
+            ? "timeout"
+            : "query_failed",
+        error: error instanceof Error ? error.name : "unknown",
+        ...(typeof code === "string" ? { code } : {}),
+      }),
+    );
   }
 
   private sleep(ms: number): Promise<void> {

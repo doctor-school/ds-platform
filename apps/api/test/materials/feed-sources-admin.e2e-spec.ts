@@ -16,7 +16,10 @@ import { AppModule } from "../../src/app.module.js";
 import { FakeTelegramBotApi } from "../../src/materials/telegram/telegram-bot-api.fake.js";
 import { TELEGRAM_BOT_API } from "../../src/materials/telegram/telegram-bot-api.types.js";
 import { TELEGRAM_CONFIG } from "../../src/materials/telegram/telegram-config.js";
-import { SOURCE_CHECK_REASONS } from "../../src/materials/telegram/telegram-source-check.service.js";
+import {
+  SOURCE_CHECK_REASONS,
+  addressChangedReason,
+} from "../../src/materials/telegram/telegram-source-check.service.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
@@ -823,6 +826,49 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         statusReason: SOURCE_CHECK_REASONS.unreachable,
         version: 4,
       });
+    });
+
+    /** Two real channels: the mistyped address names the first one. */
+    async function mistypedSource() {
+      const [typo, right] = [username(), username()];
+      const typoId = -1_000_000_000_000 - Math.floor(Math.random() * 1e9);
+      const rightId = typoId - 1;
+      knownChannel(typo, typoId);
+      knownChannel(right, rightId);
+      const s = await add(typo);
+      expect(await boundId(s.id)).toBe(String(typoId));
+      return { s, typo, typoId, right, rightId };
+    }
+
+    it("048 EARS-21: when the address of a Telegram source without entries changes, the system shall clear its bound channel, so the at-once check binds the channel of the new address", async () => {
+      const { s, right, rightId } = await mistypedSource();
+      const res = await edit(s, right);
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(json(res)).toMatchObject({
+        address: right,
+        status: "ok",
+        statusReason: null,
+        entryCount: 0,
+      });
+      expect(await boundId(s.id)).toBe(String(rightId));
+    });
+
+    it("048 EARS-21: when the address of a Telegram source with entries changes, a hidden one included, the system shall keep its bound channel and the check shall name that channel's address", async () => {
+      const { s, typo, typoId, right } = await mistypedSource();
+      const entryId = await entry(s, 1301);
+      await pool.query(
+        "UPDATE feed_entries SET hidden_at = now() WHERE id = $1",
+        [entryId],
+      );
+      const res = await edit(s, right);
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(json(res)).toMatchObject({
+        address: right,
+        status: "failing",
+        statusReason: addressChangedReason(typo),
+        entryCount: 1,
+      });
+      expect(await boundId(s.id)).toBe(String(typoId));
     });
 
     it("048 EARS-23: when a source is added, edited, switched off and on, each write shall leave its 010 audit row under the acting administrator, and the at-once check its own", async () => {

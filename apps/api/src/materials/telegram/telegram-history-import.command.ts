@@ -31,6 +31,9 @@ import { TelegramPreviewService } from "./telegram-preview.service.js";
 
 export const SOURCE_DELETED_REASON = "the source was deleted during the import";
 
+export const SOURCE_REBOUND_REASON =
+  "the source's channel changed during the import";
+
 export const UNBOUND_SOURCE_REASON =
   "the source has no bound Telegram id; run the source check (EARS-31)";
 
@@ -125,6 +128,10 @@ export class TelegramHistoryImport {
       const entryId = await this.sources.transaction(async (tx) => {
         const locked = await this.sources.lockById(tx, source.id);
         if (!locked) throw new Error(SOURCE_DELETED_REASON);
+        // An address edit unbinds a source without entries (EARS-21).
+        if (locked.telegramChatId !== source.telegramChatId) {
+          throw new Error(SOURCE_REBOUND_REASON);
+        }
         const held = await this.entries.telegramEntryByMessage(
           tx,
           source.id,

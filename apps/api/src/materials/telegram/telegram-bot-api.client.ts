@@ -33,24 +33,31 @@ import {
 // token rides in the URL path, so no URL is ever logged or thrown: a failure
 // surfaces as a `TelegramBotApiError` carrying the method, status and outcome
 // only, and a transport error's own message (which may quote the URL) is
-// dropped. Audit: one structured line per call — method, HTTP status,
+// dropped. A redirect is refused, so egress stays on `api.telegram.org`. Audit: one structured line per call — method, HTTP status,
 // duration, outcome (EARS-36). Kill switch: no token → no call.
 
 const API_ORIGIN = "https://api.telegram.org";
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-// #4472 — from the RF hosting about one in four NEW connections to
+// #4472, #4173 — from the RF hosting a large share of NEW connections to
 // api.telegram.org never completes its TCP handshake (the flow is dead: SYN
-// retransmits on it never recover), while an established connection never
-// stalls and a fresh socket usually gets through. A healthy short call answers
-// in ~150 ms on a new connection, so an idempotent read gets a short budget per
-// attempt and a bounded number of fresh attempts (the aborted socket is
-// dropped, the next attempt opens its own). Each attempt is logged as its own
-// call; after the last one the failure stands. Worst case per read:
-// READ_ATTEMPTS × READ_ATTEMPT_TIMEOUT_MS = 12 s. The long poll and the file
-// download keep their single attempt.
-const READ_ATTEMPT_TIMEOUT_MS = 3_000;
-const READ_ATTEMPTS = 4;
+// retransmits on it never recover; about 43 % of short calls were lost on
+// production), while a fresh socket usually gets through. A healthy short call
+// answers in ~150 ms on a new connection, so an idempotent read gets a short
+// budget per attempt and many fresh attempts (the aborted socket is dropped,
+// the next attempt opens its own). Each attempt is logged as its own call;
+// after the last one the failure stands. Worst case per read:
+// READ_ATTEMPTS × READ_ATTEMPT_TIMEOUT_MS = 12 s. The file download keeps its
+// full timeout per attempt, up to DOWNLOAD_ATTEMPTS. The long poll keeps its
+// single attempt: the poller's own loop repeats it.
+const READ_ATTEMPT_TIMEOUT_MS = 1_500;
+const READ_ATTEMPTS = 8;
+const DOWNLOAD_ATTEMPTS = 3;
+/**
+ * The pause after an attempt that failed fast (a reset). It is taken out of
+ * that attempt's unused budget, so it never extends the worst case.
+ */
+const RETRY_PAUSE_MS = 250;
 const IDEMPOTENT_READS: ReadonlySet<string> = new Set([
   "getMe",
   "getChat",
@@ -66,6 +73,7 @@ export type FetchLike = (
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
+    redirect?: "error";
   },
 ) => Promise<Response>;
 
@@ -160,6 +168,16 @@ export class TelegramBotApiClient implements TelegramBotApi {
     maxBytes: number = TELEGRAM_FILE_MAX_BYTES,
   ): Promise<Buffer> {
     const path = FilePathSchema.parse(filePath);
+    return this.retryTransport(DOWNLOAD_ATTEMPTS, this.timeoutMs, () =>
+      this.downloadAttempt(path, maxBytes),
+    );
+  }
+
+  /** One download, logged as one call (EARS-36). */
+  private async downloadAttempt(
+    path: string,
+    maxBytes: number,
+  ): Promise<Buffer> {
     const token = this.requireToken();
     const method = "downloadFile";
     const started = Date.now();
@@ -169,6 +187,7 @@ export class TelegramBotApiClient implements TelegramBotApi {
         `${API_ORIGIN}/file/bot${token}/${path}`,
         {
           method: "GET",
+          redirect: "error",
           signal: AbortSignal.timeout(this.timeoutMs),
         },
       );
@@ -204,17 +223,37 @@ export class TelegramBotApiClient implements TelegramBotApi {
     if (!IDEMPOTENT_READS.has(method) || options.timeoutMs !== undefined) {
       return this.attempt(method, params, resultSchema, options);
     }
-    for (let attempt = 1; ; attempt += 1) {
+    return this.retryTransport(READ_ATTEMPTS, this.readAttemptTimeoutMs, () =>
+      this.attempt(method, params, resultSchema, {
+        ...options,
+        timeoutMs: this.readAttemptTimeoutMs,
+      }),
+    );
+  }
+
+  /**
+   * Run `attempt` until it answers, at most `attempts` times of `budgetMs`
+   * each. Only a transport failure is repeated; an answer — an error, an
+   * over-limit body or a refused redirect — stands.
+   */
+  private async retryTransport<T>(
+    attempts: number,
+    budgetMs: number,
+    attempt: () => Promise<T>,
+  ): Promise<T> {
+    for (let n = 1; ; n += 1) {
+      const started = Date.now();
       try {
-        return await this.attempt(method, params, resultSchema, {
-          ...options,
-          timeoutMs: this.readAttemptTimeoutMs,
-        });
+        return await attempt();
       } catch (error) {
         const transient =
           error instanceof TelegramBotApiError &&
           (error.outcome === "timeout" || error.outcome === "network_error");
-        if (!transient || attempt >= READ_ATTEMPTS) throw error;
+        if (!transient || n >= attempts) throw error;
+        const unused = budgetMs - (Date.now() - started);
+        const pause = Math.min(RETRY_PAUSE_MS, unused);
+        if (pause > 0)
+          await new Promise((resolve) => setTimeout(resolve, pause));
       }
     }
   }
@@ -234,6 +273,7 @@ export class TelegramBotApiClient implements TelegramBotApi {
     try {
       const res = await this.fetchImpl(`${API_ORIGIN}/bot${token}/${method}`, {
         method: "POST",
+        redirect: "error",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(params),
         signal: options.signal
@@ -332,10 +372,18 @@ export class TelegramBotApiClient implements TelegramBotApi {
   }
 }
 
-function transportOutcome(error: unknown): "timeout" | "network_error" {
-  return error instanceof Error &&
-    (error.name === "TimeoutError" || error.name === "AbortError")
-    ? "timeout"
+function transportOutcome(
+  error: unknown,
+): "timeout" | "network_error" | "redirect_refused" {
+  if (!(error instanceof Error)) return "network_error";
+  if (error.name === "TimeoutError" || error.name === "AbortError") {
+    return "timeout";
+  }
+  // `redirect: "error"` rejects like any network failure; only the cause
+  // Node's fetch attaches tells the two apart.
+  return error.cause instanceof Error &&
+    error.cause.message === "unexpected redirect"
+    ? "redirect_refused"
     : "network_error";
 }
 

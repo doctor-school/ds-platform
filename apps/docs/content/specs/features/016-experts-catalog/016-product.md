@@ -12,6 +12,8 @@ lang: en
 
 > **EN (this)** · **RU:** [`016-product-ru.md`](./016-product-ru.md)
 
+> **Superseded by [PRD 031](../031-experts-catalog-and-page/031-product.md)** — the experts catalog and the expert page are re-specified there for the Academy's audience; this PRD was never built and stays as prior art.
+
 > Epic: [Academy public surface — product brief](../../product/academy-public/brief.md) · **Last on the critical path** (012 → 013 → 014 → 015 → 016). 016 consumes the event-list unit with its filter capability **ready-made from 014** and the project pages **from 015** — it adds no listing mechanics of its own.
 
 ## Feature summary

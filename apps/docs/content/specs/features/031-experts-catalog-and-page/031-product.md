@@ -1,0 +1,171 @@
+---
+title: "Feature 031 — Experts: the catalog and the expert page (PRD, first version)"
+description: "Product requirements for the first version of feature 031: the public «Эксперты» catalog on academy.doctor.school with search by name and the «Присоединиться» invitation, and a page for every published expert with who they are, their broadcasts with the way to the recordings, and their projects with the role in each. Links from the Academy home and from event pages lead to it. Only what is known about a person is shown; nothing is shown empty. Re-specifies PRD 016 for the Academy's audience of experts and partners. Feature 031 of the two-site IA epic; source of the 031 EARS triplet (ADR-0014)."
+slug: two-site-ia-031-experts-catalog-product
+epic: ../../product/two-site-ia/brief.md
+status: Draft
+surface: user-facing
+storefronts: academy-only
+storefronts_reason: "This PRD covers only the Academy half: the catalog and the expert page on academy.doctor.school. ADR-0016 design §4 puts the public expert card on both storefronts; the doctor-storefront half is tracked in #3614 and will read the same expert records and the same shared card."
+lang: en
+---
+
+> **EN (this)** · **RU:** [`031-product-ru.md`](./031-product-ru.md)
+
+> Epic: [Doctor.School relaunch — two-site IA — product brief](../../product/two-site-ia/brief.md) · Scope of record: the owner decision of 2026-12-15 in [#1801](https://github.com/doctor-school/ds-platform/issues/1801) · [Functional map](../../product/two-site-ia/functional-map-ru.md) §B row 031 and §E (016 → 031) · Domain decision: ADR-0016 §3, §4 · Prior art: [PRD 016](../016-experts-catalog/016-product.md) (never built).
+>
+> Marks: _(lead decision)_ is a decision of the technical lead, 2026-12-15; _agent-proposed — UNCONFIRMED_ goes beyond the scope table the owner approved and is settled at the latest at the EARS spec. Everything else follows the owner decision or a rule that already works on the platform.
+
+## Feature summary
+
+The Academy is made by people, yet today they can only be seen in passing: a few cards on the home page and a name on an event page. Neither leads anywhere. A visitor who liked a speaker cannot find their other broadcasts; a partner cannot see who they would be working with; an expert thinking of joining cannot see whom they would be joining.
+
+Feature 031 adds two public places on `academy.doctor.school`:
+
+- **the «Эксперты» catalog** — everyone whose card is published, with search by name and the «Присоединиться» invitation;
+- **the expert page** — who the person is, their broadcasts with the way to the recordings, and their projects with the role in each.
+
+The expert cards on the Academy home and the speakers on event pages start leading to the expert page.
+
+**Whom it is for.** The Academy's visitors are experts and partners, not doctors looking for training. The experts themselves are not all doctors either: among them are people from pharma marketing, a facilitator and a medical lawyer. No text on these pages calls the whole community «врачи» or assumes the reader is a doctor.
+
+**What there is to show.** On 2026-12-15 there are 13 published experts: 8 have a photo, 8 an affiliation, 11 credentials, and 2 have no professional role. Nine have one to four past broadcasts each; nobody has an upcoming broadcast or a public project. So the usual page today is a person with a few past broadcasts, and some pages are only a name and a few lines. The feature must look finished on exactly this data, and keep working when there are a few hundred experts with projects and upcoming broadcasts.
+
+## User stories
+
+**Catalog**
+
+- **US-1** — As an **expert or partner visiting the Academy**, I open «Эксперты» from the site navigation and see the people who make the Academy, so I can judge whom I would be working with.
+- **US-2** — As a **visitor**, each card tells me who the person is, as far as it is known, and opens their page.
+- **US-3** — As a **visitor**, I can reach every expert even when there are hundreds of them, and I always understand whether I am looking at everyone or at a part.
+- **US-4** — As a **visitor looking for a particular person**, I type any part of their name and find them, without remembering the full name.
+- **US-5** — As a **visitor whose search found nobody**, I am told so plainly and return to the full catalog in one action.
+- **US-6** — As a **visitor who sees two people with the same name**, I can tell them apart and open the right one.
+
+**Expert page**
+
+- **US-7** — As a **visitor**, I open an expert's page and understand who this person is: photo, name, role, credentials, affiliation and a short biography.
+- **US-8** — As a **visitor**, I see the expert's past broadcasts and go from any of them to its page, where the recording is, so one good talk leads me to the others.
+- **US-9** — As a **visitor**, when the expert has an upcoming broadcast, I see it first and go to its page, where I can register.
+- **US-10** — As a **visitor**, when the expert takes part in projects, I see them with the person's role in each and go to the project.
+- **US-11** — As a **visitor**, I never meet an empty heading, a dash or a «скоро» promise: what is unknown or absent is simply not there, and the page still looks complete.
+
+**Ways in and out**
+
+- **US-12** — As a **visitor of the Academy home**, I open an expert from their card in «Кто стоит за Doctor.School», and I can go from the block to the whole catalog.
+- **US-13** — As a **visitor of an event page on the Academy**, I open a speaker's page from their name.
+- **US-14** — As an **expert who is not with the Academy yet**, I see in the catalog an invitation to join, and «Присоединиться» takes me to the application page.
+
+**Operator and access**
+
+- **US-15** — As an **operator**, I describe an expert once, and the catalog, their page and the links to it follow: publishing makes the person visible, retiring removes them everywhere. I do not assemble pages by hand.
+- **US-16** — As a **visitor on a phone, or one who uses a keyboard or a screen reader**, I can do all of the above just as well.
+
+## Flows
+
+**Look through the catalog (US-1, US-2, US-3)**
+
+1. Any visitor, signed in or not, opens «Эксперты» from the Academy navigation or footer, or from the home page.
+2. They see the cards of the published experts. A card shows the photo, or initials when there is none, the name, and those of role, credentials, affiliation and first project that are known. The whole card opens the expert's page.
+3. The order is the same as on the home page: those published earliest come first. _(lead decision: two places with one order never contradict each other, and nobody is ranked by achievements)_
+4. With today's 13 people everyone is on the page at once. When there are too many for one view, the catalog shows the first part and offers to show more until everyone is shown. _(lead decision)_
+5. The catalog states how many experts there are. The number is counted from the published cards at the moment of viewing. While only a part is shown, the page makes that clear.
+
+**Find a person (US-4, US-5, US-6)**
+
+1. The visitor types a part of a surname, first name or patronymic. The search covers the whole catalog, not only the cards already on the screen.
+2. Capital letters, extra spaces and the order of the words do not matter, and «ё» and «е» are the same letter: «семенов» finds «Семёнов», «Анна Петрова» and «Петрова Анна» give the same result. _(word order and spaces: lead decision)_
+3. The catalog shows those who match, in the same order, and says how many were found.
+4. If nobody matches, the page names what was searched for, says that no such expert was found, and offers to clear the search. Clearing returns the full catalog.
+5. People with the same name are all shown as separate cards. Their photo, role and affiliation tell them apart, and each has their own page and address. When neither card has anything filled in, the operator has to complete them; the site does not invent a difference. _(lead decision)_
+6. After opening an expert and going back, the visitor returns to the same search result, and a link to the result can be sent to someone. _(agent-proposed — UNCONFIRMED)_
+
+**Read an expert's page (US-7…US-11)**
+
+1. The visitor opens the page from a card, a speaker's name or a direct link. From the page they can go to the whole catalog. _(way to the catalog: agent-proposed — UNCONFIRMED)_
+2. First comes the person: the name, and whatever is known of photo, role, credentials, affiliation and biography.
+3. Then come their broadcasts. Upcoming ones stand before past ones; the nearest upcoming and the most recent past come first. _(lead decision)_ If the list is long, the visitor can open the rest.
+4. Each broadcast leads to its event page. A past one leads to the recording: whoever is not signed in is invited to sign in there, as now, and returns to the same recording. If a broadcast has no recording yet, the list does not promise one and the event page says what to expect.
+5. Then come the public projects the expert takes part in, each with their role — the project's curator or a member — and a way to the project page. Today nobody has one, so the section is not on any page; it appears by itself with the first project.
+
+**Come from other pages (US-12, US-13)**
+
+1. On the home page every card in «Кто стоит за Doctor.School» opens the expert's page. When more experts are published than the block shows, the block also has a link to the whole catalog.
+2. On an Academy event page the speaker's name opens their page.
+3. The same event page on doctor.school gets no link: that storefront has no expert page yet (#3614).
+
+**Join (US-14)**
+
+1. The invitation stands in the catalog next to the people it invites the reader to join, with the same meaning as on the home page. «Присоединиться» leads to the application page `/apply` (033).
+2. It stays available when a search finds nobody. _(lead decision)_
+
+**Publish and retire (US-15)**
+
+1. The operator publishes an expert's card. The person appears in the catalog, the page opens, and their speaker and home-page entries lead to it.
+2. The operator retires the card, for example when the person asks not to be shown. The person disappears from the catalog, the search, the count and the home page; the page address answers as any page that does not exist and reveals nothing about the person.
+3. A restored expert comes back as a draft and becomes visible only after being published again, at the same address.
+
+**What the visitor sees in special situations**
+
+| Situation                                                         | What the visitor sees                                                                                                                              |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Only the name is known                                            | Initials in place of the photo and the name; no empty lines, no placeholder text                                                                   |
+| No professional role                                              | The card and the page without the role line                                                                                                        |
+| No broadcasts at all                                              | No broadcasts section and no message about their absence                                                                                           |
+| Only past broadcasts (most experts now)                           | Only the past ones; no empty «upcoming» section                                                                                                    |
+| Only upcoming broadcasts                                          | Only the upcoming ones                                                                                                                             |
+| No public projects (everyone now)                                 | No projects section on the page, no project line on the card                                                                                       |
+| A project is retired                                              | It disappears from the pages of its experts                                                                                                        |
+| An expert is a draft or retired                                   | Not in the catalog; the page is not served; not named among the speakers of events either, as the platform already works (012)                     |
+| An expert's name is shown somewhere, but there is no page to open | Plain text, never a link that leads nowhere                                                                                                        |
+| No published experts at all                                       | The catalog says that the community is only gathering and invites the reader to join, as the home page does; there is no search over an empty list |
+| The catalog did not load                                          | A plain message that it failed and a way to try again; never «экспертов нет»                                                                       |
+| A part of the expert page did not load                            | The rest of the page works, and the failed part says so and can be retried; a failure never looks like «эфиров нет»                                |
+
+## Product acceptance criteria
+
+- The catalog and the expert pages are open to everyone without an account, and the catalog is reachable from the Academy navigation and footer.
+- The catalog contains exactly the published experts. An expert without broadcasts, projects, a photo or a role is not left out.
+- Every expert in the catalog can be reached by looking through it and by searching for any part of their name; the search ignores case and the difference between «ё» and «е».
+- A search with no result explains itself and is cleared in one action.
+- Every number on these pages is counted from the platform's data when the page is viewed. There are no typed-in numbers, ratings or achievement counters.
+- The expert page shows the known facts about the person, their broadcasts and their public projects with the role, and shows no section, label or line that has no content.
+- From any past broadcast that has a recording, the visitor reaches the recording through the event page; from an upcoming one, the registration.
+- A retired or draft expert is in no list, count or search result, and their address does not reveal that such a person exists.
+- The home page cards, the link from the home page to the catalog and the speaker names on Academy event pages work from the day the pages open; no link leads to a page that is not there.
+- «Присоединиться» leads to the application page 033.
+- Texts address the reader as «вы», do not call all experts doctors, and contain no wording about price or payment.
+- Both pages work on a phone and from the keyboard, and pass the platform's accessibility check.
+- A person is shown by the same shared card in the catalog and on the home page, and the expert's broadcasts by the platform's shared event list; 031 makes no second copy of either.
+
+## Out of scope
+
+Deferred by the owner decision of 2026-12-15:
+
+- **The project filter** in the catalog — while there are no projects to filter by (REQ-138).
+- **Division of experts into groups** — medicine and education, marketing, societies and clinics (REQ-73).
+- **«Сколько намайнил»**, turnover and other earnings figures (REQ-127, the figures of REQ-77).
+- **The citation index** (REQ-132) and **the growth path** (REQ-131).
+- **«Это я»** — connecting an account with an expert card (REQ-98, 106): [#1828](https://github.com/doctor-school/ds-platform/issues/1828).
+- **doctor.school** — where the expert card appears there, and the place of «Это я» under ADR-0016 §4: [#3614](https://github.com/doctor-school/ds-platform/issues/3614).
+
+Not part of this version either:
+
+- **New roles in a project** — speaker, lesson author, scientific consultant (REQ-128). The page shows the two roles the platform records today, curator and member. The wider list follows with the project team. _(lead decision)_
+- **The project team and the link from a project's curator to their page** — the later slice of [030](../030-projects-catalog-and-page/030-product.md), which waits for these pages.
+- **Lessons, publications and podcasts of an expert** (the rest of REQ-127) — the table the owner approved names broadcasts and projects.
+- **The experts leaderboard** (REQ-117) — later, and only with the person's consent.
+- **Editing one's own page** — the operator keeps the cards in the admin (012).
+- **The application form and what happens to an application** — 033.
+
+## What changes against PRD 016
+
+016 was written for doctors choosing whom to learn from. 031 keeps its idea — people are the way into the Academy — and replaces the rest: the audience is experts and partners; the project filter is deferred; a section with no content is absent instead of showing an empty tab; «Стать экспертом» becomes «Присоединиться» and leads to the application page; the speaker names written as free text that 016 relied on no longer exist on the platform (012).
+
+## Open questions
+
+_None for the owner now._ The scope is approved, and the composition and look of both pages go to the owner as mockups. The mark _agent-proposed — UNCONFIRMED_ stands on two small additions, both recommended: returning to the same search result with a link that can be shared, and the way from an expert's page to the catalog.
+
+## Approved mockup
+
+_Empty — Stage A pending; new mockups will be drawn._ The earlier canvases `design-source/academy-experts.dc.html` and `design-source/academy-expert.dc.html` are not an approval for this feature: they address doctors, show made-up numbers and people, and include parts the owner deferred.

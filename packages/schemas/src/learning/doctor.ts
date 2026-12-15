@@ -111,6 +111,10 @@ export const LearningPathStepSchema = z.strictObject({
   test: LearningPathTestFactsSchema.nullable(),
   /** A download step's file facts; null for any other type (or with no file uploaded). */
   file: LearningPathFileFactsSchema.nullable(),
+  /** EARS-13 — a microlearning step's kicker fact («6 карточек»); absent on any other type. */
+  cardCount: z.number().int().min(1).optional(),
+  /** EARS-16 — true on the podcast marked as its lesson's companion; absent on any other step. */
+  companion: z.literal(true).optional(),
   state: LearningNodeStateSchema,
 });
 export type LearningPathStep = z.infer<typeof LearningPathStepSchema>;
@@ -428,8 +432,64 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
     /** EARS-38 — whether a chosen branch is watched to `viewed.video.percent`. */
     done: z.boolean(),
   }),
+  z.strictObject({
+    type: z.literal("microlearning"),
+    /** In the author's order; the step is viewed once every card is (EARS-2). */
+    cards: z.array(
+      z.strictObject({
+        cardId: z.uuid(),
+        title: z.string(),
+        text: z.string(),
+        /** A short-lived signed URL of the illustration with its alt text; null without one. */
+        image: z.strictObject({ url: z.string(), alt: z.string() }).nullable(),
+        viewed: z.boolean(),
+      }),
+    ),
+  }),
+  z.strictObject({
+    type: z.literal("podcast"),
+    /** A short-lived signed URL of the 012 media object (EARS-22: signed-in reads only). */
+    mediaUrl: z.string(),
+    /** The length the podcast is listened to (EARS-10). */
+    durationSec: z.number().int(),
+    /** The accepted position playback resumes from, capped at `durationSec`. */
+    positionSec: z.number().int().min(0),
+    listenedPercent: z.number().int().min(0).max(100),
+  }),
+  z.strictObject({
+    type: z.literal("clinical-case"),
+    stages: z.array(
+      z.strictObject({
+        stageId: z.uuid(),
+        text: z.string(),
+        question: z
+          .strictObject({
+            prompt: z.string(),
+            options: z.array(
+              z.strictObject({ optionId: z.uuid(), label: z.string() }),
+            ),
+            /** The doctor's stored answer, the first one given; null = none yet. */
+            answerOptionId: z.uuid().nullable(),
+          })
+          .nullable(),
+      }),
+    ),
+    /** Whether the doctor has reached the end of the case. */
+    ended: z.boolean(),
+  }),
 ]);
 export type LearningStepBody = z.infer<typeof LearningStepBodySchema>;
+
+/** EARS-16 — the lesson's companion podcast, playable beside the lesson's other steps. */
+export const LearningCompanionReadSchema = z.strictObject({
+  stepId: z.uuid(),
+  title: z.string(),
+  mediaUrl: z.string(),
+  durationSec: z.number().int(),
+  positionSec: z.number().int().min(0),
+  listenedPercent: z.number().int().min(0).max(100),
+});
+export type LearningCompanionRead = z.infer<typeof LearningCompanionReadSchema>;
 
 /** `GET /v1/me/learning/steps/{stepId}` — an openable step only. */
 export const LearningStepReadSchema = z.strictObject({
@@ -440,6 +500,8 @@ export const LearningStepReadSchema = z.strictObject({
   body: LearningStepBodySchema,
   /** EARS-16 — the partner whose material the step is; null on a step without one. */
   partner: LearningStepPartnerSchema.nullable(),
+  /** EARS-16 — null without one, WHILE it is locked (a gating entry test) and on the podcast's own step. */
+  companion: LearningCompanionReadSchema.nullable(),
   /** EARS-23 — the doctor's current rating of the lesson, one to five; null = not rated. */
   lessonRating: LearningStarsSchema.nullable(),
   /** The next step WHEN the order allows it (it is not locked), else null. */
@@ -540,6 +602,24 @@ export const RecordLearningFactRequestSchema = z.discriminatedUnion("kind", [
     kind: z.literal("branch-chosen"),
     data: z.strictObject({ partId: z.uuid() }),
   }),
+  /** EARS-10 — a microlearning card was on screen. */
+  z.strictObject({
+    ...factBase,
+    kind: z.literal("card-viewed"),
+    data: z.strictObject({ cardId: z.uuid() }),
+  }),
+  /** EARS-10 — the doctor answered a case stage's question; the first answer stands. */
+  z.strictObject({
+    ...factBase,
+    kind: z.literal("case-answered"),
+    data: z.strictObject({ stageId: z.uuid(), optionId: z.uuid() }),
+  }),
+  /** EARS-10 — the doctor reached the case's end; refused WHILE a question has no answer. */
+  z.strictObject({
+    ...factBase,
+    kind: z.literal("case-end"),
+    data: z.strictObject({}).default({}),
+  }),
 ]);
 export type RecordLearningFactRequest = z.input<
   typeof RecordLearningFactRequestSchema
@@ -555,8 +635,9 @@ export const RecordLearningFactResponseSchema = z.strictObject({
   outcome: z.enum(["recorded", "duplicate"]),
   changed: z.array(LearningStatusChangeSchema),
   /**
-   * A video step's progress as the server holds it after this fact — the
-   * clamped position and the watched share the condition reads (EARS-10);
+   * A video or podcast step's progress as the server holds it after this fact —
+   * the clamped position and the watched (listened) share the condition reads
+   * (EARS-10);
    * null for a step that records no position.
    */
   progress: z

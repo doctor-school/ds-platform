@@ -54,7 +54,7 @@ for (const width of [390, 1440]) {
  * 018 EARS-7 (#1502) — «Зачем это мне» against the canvas section
  * «d-feed · зачем это мне». The section has no controls, so the slot check
  * holds the chrome (none on either side); its built structure — eyebrow,
- * heading, the four items in order — is read as text on both sides. The
+ * heading, the three items in order — is read as text on both sides. The
  * closing strip differs ON PURPOSE: the canvas carries one below the items,
  * LD-9 builds none, so the built section ends on the item grid.
  */
@@ -116,7 +116,7 @@ for (const width of [390, 1440]) {
       expect(built.eyebrow).toBe(canvas.eyebrow);
       expect(built.heading).toBe(canvas.heading);
       expect(built.items).toEqual(canvas.items);
-      expect(built.items).toHaveLength(4);
+      expect(built.items).toHaveLength(3);
       // The disclosed mismatch: the canvas closes the section on a two-sentence
       // strip; the built section has nothing after the item grid.
       expect(canvas.strip).toHaveLength(2);

@@ -84,8 +84,8 @@ export const FeedReadBlockSchema = z
   .strict();
 export type FeedReadBlock = z.infer<typeof FeedReadBlockSchema>;
 
-/** 018 EARS-7 — the four things the doctor gets (018-requirements scope). */
-export const FEED_VALUE_ITEM_COUNT = 4;
+/** 018 EARS-7 — the three things the doctor gets (018-requirements scope). */
+export const FEED_VALUE_ITEM_COUNT = 3;
 
 export const FeedValueItemSchema = z
   .object({ title: z.string().min(1), body: z.string().min(1) })
@@ -93,7 +93,7 @@ export const FeedValueItemSchema = z
 export type FeedValueItem = z.infer<typeof FeedValueItemSchema>;
 
 /**
- * 018 EARS-7 — «Зачем это мне» (018-design `ValueBlock`): the four items and
+ * 018 EARS-7 — «Зачем это мне» (018-design `ValueBlock`): the three items and
  * nothing else. Strict on purpose: LD-9 allows no payer, marking or
  * attribution beside the items, so a key carrying one is refused here rather
  * than filtered by the page.

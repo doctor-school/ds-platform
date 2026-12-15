@@ -124,7 +124,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(feed.specialty.code).toBe(otherCode);
     });
 
-    it("018 EARS-7: the envelope carries «Зачем это мне» after the events block — its four items and nothing else, with no read of its own", async () => {
+    it("018 EARS-7: the envelope carries «Зачем это мне» after the events block — its three items and nothing else, with no read of its own", async () => {
       const response = await read(code);
       const feed = SpecialtyFeedSchema.parse(response.json());
       const value = feed.blocks.find((block) => block.kind === "value");
@@ -142,10 +142,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
           {
             title: "Наставничество у эксперта",
             body: "Разбор ваших случаев с автором школы.",
-          },
-          {
-            title: "Документ по итогам курса",
-            body: "Сертификат — за полное прохождение курса.",
           },
         ],
       });

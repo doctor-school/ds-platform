@@ -21,13 +21,12 @@ const value: FeedValueBlock = {
     { title: "Первая", body: "Тело первой." },
     { title: "Вторая", body: "Тело второй." },
     { title: "Третья", body: "Тело третьей." },
-    { title: "Четвёртая", body: "Тело четвёртой." },
   ],
 };
 
 describe("018 EARS-7: the «Зачем это мне» value block of the feed envelope", () => {
-  it("EARS-7: the value block is editorial copy carried by the envelope — four items, no read", () => {
-    expect(FEED_VALUE_ITEM_COUNT).toBe(4);
+  it("EARS-7: the value block is editorial copy carried by the envelope — three items, no read", () => {
+    expect(FEED_VALUE_ITEM_COUNT).toBe(3);
     const parsed = FeedBlockSchema.parse(value);
     expect(parsed).toEqual(value);
     expect(FeedBlockSchema.safeParse({ ...value, read: "/v1/x" }).success).toBe(
@@ -35,17 +34,17 @@ describe("018 EARS-7: the «Зачем это мне» value block of the feed e
     );
   });
 
-  it("EARS-7: the block carries exactly four items — three or five are refused", () => {
+  it("EARS-7: the block carries exactly three items — two or four are refused", () => {
     expect(
       FeedValueBlockSchema.safeParse({
         ...value,
-        items: value.items.slice(0, 3),
+        items: value.items.slice(0, 2),
       }).success,
     ).toBe(false);
     expect(
       FeedValueBlockSchema.safeParse({
         ...value,
-        items: [...value.items, { title: "Пятая", body: "Тело пятой." }],
+        items: [...value.items, { title: "Четвёртая", body: "Тело четвёртой." }],
       }).success,
     ).toBe(false);
   });

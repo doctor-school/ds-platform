@@ -7,7 +7,7 @@ const COPY = {
 } as const;
 
 /**
- * 018 EARS-7 (#1502) — «Зачем это мне». The four items are the envelope's
+ * 018 EARS-7 (#1502) — «Зачем это мне». The three items are the envelope's
  * editorial copy (018-design §1: no read, no error state), so the block
  * renders exactly what it is given and ends on them.
  *
@@ -34,7 +34,7 @@ export function SpecialtyFeedValueBlock({ block }: { block: FeedValueBlock }) {
           {COPY.heading}
         </h2>
         <ul
-          className="grid grid-cols-1 gap-0.5 border-2 border-hairline bg-hairline layout:grid-cols-4 layout:border-border layout:bg-border layout:shadow-lg"
+          className="grid grid-cols-1 gap-0.5 border-2 border-hairline bg-hairline layout:grid-cols-3 layout:border-border layout:bg-border layout:shadow-lg"
           data-testid="specialty-feed-value-items"
         >
           {block.items.map((item) => (

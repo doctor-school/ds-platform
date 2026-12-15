@@ -168,11 +168,11 @@ Feature: A doctor returns to one screen that shows what to attend, what to learn
     And that line carries no store link and no QR code
     And no separate mobile-application section exists on the page
 
-  @EARS-7 @happy
-  Scenario: «Зачем это мне» states the exchange in four items and nothing else
+  @EARS-7 @happy @rule @proof:api @proof:app-e2e
+  Scenario: «Зачем это мне» states the exchange in three items and nothing else
     When a visitor opens the feed
-    Then the value block states a new specialty, an international placement, mentorship with an expert and a document at the end of a course
-    And the block ends on those four items with no closing line
+    Then the value block states a new specialty, an international placement and mentorship with an expert
+    And the block ends on those three items with no closing line
     And no marking, badge or attribution is rendered in the block
 
   @EARS-7 @failure

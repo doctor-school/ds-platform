@@ -11,6 +11,7 @@ import {
   newLedger,
   portal,
   removeSeed,
+  seedColumn,
   seedExpert,
   seedProject,
   seedSpeakerEvent,
@@ -422,6 +423,7 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     });
     await linkExpertToProject(expert.id, project.id, "member");
     const event = await seedSpeakerEvent(ledger, expert.id, "Разбор случая");
+    const column = await seedColumn(ledger, expert.id, "Колонка о суставах");
     const publicPage = `${portal()}/webinars/${event.slug}`;
 
     const visitor = await page.context().newPage();
@@ -442,8 +444,9 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     await expect(dialog).toContainText("Снять эксперта с публикации?");
     await expect(dialog.getByText(/удал/i)).toHaveCount(0);
     const rows = page.getByTestId("expert-retire-affected-row");
-    // The person, the event page and the project with the role.
-    await expect(rows).toHaveCount(3);
+    // The person, the event page, the project with the role and the column.
+    await expect(rows).toHaveCount(4);
+    await expect(rows.filter({ hasText: column.title })).toHaveCount(1);
     await expect(rows.filter({ hasText: event.title })).toHaveCount(1);
     await expect(rows.filter({ hasText: project.title })).toContainText(
       "участник",
@@ -458,7 +461,7 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     // ── Reject 2: another tab edits the card under an open preview ─────────
     await page.getByTestId("tab-publish").click();
     await page.getByTestId("expert-retire").click();
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(4);
     const otherTab = await page.context().newPage();
     await otherTab.goto(detailUrl);
     await otherTab
@@ -474,7 +477,7 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
       "a stale preview must be SHOWN, not retried",
     ).toContainText("список затронутых записей обновлён");
     await expect(dialog).toBeVisible();
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(4);
     await expect(page.getByTestId("expert-status")).toHaveText("Опубликован");
     await evidenceShot(page, "retire-stale", { fullPage: false });
 
@@ -513,6 +516,7 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     );
     await expect(page.getByTestId("expert-status")).toHaveText("Черновик");
     expect(page.url()).toBe(detailUrl);
+    await evidenceShot(page, "publish-tab-restored");
 
     // ── One notice at a time: a publish replaces the restore notice ────────
     await page.getByTestId("experts-publish").click();

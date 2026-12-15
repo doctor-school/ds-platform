@@ -301,6 +301,31 @@ export async function seedSpeakerEvent(
   }
 }
 
+/** A published column of the expert; {@link removeSeed} removes it with them. */
+export async function seedColumn(
+  ledger: SeedLedger,
+  expertId: string,
+  name: string,
+): Promise<SeededProject> {
+  const c = client();
+  await c.connect();
+  try {
+    const slug = `e2e-${ledger.run}-column`;
+    const title = `${name} ${ledger.run}`;
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO materials
+         (slug, kind, title, expert_id, status, first_published_at, body)
+       VALUES ($1, 'column', $2, $3, 'published', now(),
+               '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Текст колонки."}]}]}')
+       RETURNING id`,
+      [slug, title, expertId],
+    );
+    return { id: rows[0]!.id, slug, title };
+  } finally {
+    await c.end();
+  }
+}
+
 export async function removeSeed(ledger: SeedLedger): Promise<void> {
   const c = client();
   await c.connect();
@@ -333,6 +358,9 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
     );
     await c.query("DELETE FROM organisations WHERE id = ANY($1)", [
       ledger.organisations,
+    ]);
+    await c.query("DELETE FROM materials WHERE expert_id = ANY($1)", [
+      ledger.experts,
     ]);
     await c.query("DELETE FROM experts WHERE id = ANY($1)", [ledger.experts]);
   } finally {

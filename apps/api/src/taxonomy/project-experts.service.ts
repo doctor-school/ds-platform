@@ -296,6 +296,15 @@ export class ProjectExpertsService {
       const [expert] = await this.repo.lockExperts(tx, [expertId]);
       if (!expert) throw new TaxonomyError("RESOURCE_NOT_FOUND");
       assertLinkable(expert);
+      // §3.2: a create that waited behind the expert's retire rejects the
+      // retired endpoint, as a column write does (048 EARS-1).
+      if (expert.status === "retired") {
+        throw new TaxonomyError(
+          "VALIDATION_FAILED",
+          "the expert was retired; restore it before listing it on a project",
+          [{ path: "expertId", message: "the expert is retired" }],
+        );
+      }
       const [project] = await this.repo.lockProjects(tx, [projectId]);
       if (!project) throw new TaxonomyError("RESOURCE_NOT_FOUND");
       const relations = await this.repo.lockRelationsOfProject(tx, projectId);

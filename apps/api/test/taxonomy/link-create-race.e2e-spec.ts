@@ -684,7 +684,14 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       {
         link: "project↔expert (retiring the expert)",
         joinTable: "project_experts",
-        refusesRetired: false,
+        refusesRetired: true,
+        refusal: {
+          status: 400,
+          body: {
+            errorCode: "VALIDATION_FAILED",
+            errors: [expect.objectContaining({ path: "expertId" })],
+          },
+        },
         arrange: async () => {
           const [projectId, expertId] = [await project(), await expert()];
           return {

@@ -69,6 +69,8 @@ export interface SeedLedger {
   projects: string[];
   organisations: string[];
   experts: string[];
+  /** 012 EARS-13 — the events {@link seedSpeakerEvent} wrote. */
+  events: string[];
   /**
    * 030 EARS-22 — projects outside the run whose «Показывать на главной» a
    * scenario cleared; {@link removeSeed} sets the mark back on them.
@@ -82,6 +84,7 @@ export function newLedger(tag: string): SeedLedger {
     projects: [],
     organisations: [],
     experts: [],
+    events: [],
     homeMarksCleared: [],
   };
 }
@@ -198,6 +201,106 @@ export async function seatCurator(
   }
 }
 
+export interface SeededExpert {
+  id: string;
+  name: string;
+}
+
+/**
+ * 012 EARS-13/14 — a published expert of the run, or one whose content the
+ * editors removed (`contentRemoved`: retired, with the personal fields cleared).
+ */
+export async function seedExpert(
+  ledger: SeedLedger,
+  familyName: string,
+  { contentRemoved = false }: { contentRemoved?: boolean } = {},
+): Promise<SeededExpert> {
+  const c = client();
+  await c.connect();
+  try {
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO experts
+         (slug, family_name, given_name, credentials, professional_role,
+          affiliation, bio, status, first_published_at)
+       VALUES ($1, $2, $3, 'к.м.н.', 'Ревматолог', 'Клиника суставов',
+               'Ведёт приём и обучает ординаторов.', 'published', now())
+       RETURNING id`,
+      [
+        `e2e-${ledger.run}-expert-${ledger.experts.length}`,
+        familyName,
+        ledger.run,
+      ],
+    );
+    const id = rows[0]!.id;
+    ledger.experts.push(id);
+    if (contentRemoved) {
+      await c.query(
+        `UPDATE experts
+            SET status = 'retired', deleted_at = now(), content_removed_at = now(),
+                family_name = NULL, given_name = NULL, credentials = NULL,
+                professional_role = NULL, affiliation = NULL, bio = NULL
+          WHERE id = $1`,
+        [id],
+      );
+    }
+    return { id, name: `${familyName} ${ledger.run}` };
+  } finally {
+    await c.end();
+  }
+}
+
+/** Puts the expert on the project in the given 012 role. */
+export async function linkExpertToProject(
+  expertId: string,
+  projectId: string,
+  role: "curator" | "member",
+): Promise<void> {
+  const c = client();
+  await c.connect();
+  try {
+    await c.query(
+      "INSERT INTO project_experts (project_id, expert_id, role) VALUES ($1, $2, $3)",
+      [projectId, expertId, role],
+    );
+  } finally {
+    await c.end();
+  }
+}
+
+/** An upcoming published event of the run with the expert as its speaker. */
+export async function seedSpeakerEvent(
+  ledger: SeedLedger,
+  expertId: string,
+  name: string,
+): Promise<SeededProject> {
+  const c = client();
+  await c.connect();
+  try {
+    const slug = `e2e-${ledger.run}-event-${ledger.events.length}`;
+    const title = `${name} ${ledger.run}`;
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO events
+         (slug, title, school, starts_at, duration_min, state, kind_id, audience)
+       VALUES ($1, $2, 'Ревматология', now() + interval '7 days', 60, 'published',
+               (SELECT id FROM event_kinds
+                 WHERE status = 'published' AND 'online' = ANY(allowed_formats)
+                 ORDER BY id LIMIT 1),
+               'experts')
+       RETURNING id`,
+      [slug, title],
+    );
+    const id = rows[0]!.id;
+    ledger.events.push(id);
+    await c.query(
+      "INSERT INTO event_experts (event_id, expert_id, position) VALUES ($1, $2, 0)",
+      [id, expertId],
+    );
+    return { id, slug, title };
+  } finally {
+    await c.end();
+  }
+}
+
 export async function removeSeed(ledger: SeedLedger): Promise<void> {
   const c = client();
   await c.connect();
@@ -220,6 +323,10 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
       ledger.projects,
     ]);
     await c.query("DELETE FROM projects WHERE id = ANY($1)", [ledger.projects]);
+    await c.query("DELETE FROM event_experts WHERE event_id = ANY($1)", [
+      ledger.events,
+    ]);
+    await c.query("DELETE FROM events WHERE id = ANY($1)", [ledger.events]);
     await c.query(
       "DELETE FROM organisation_role_assignments WHERE organisation_id = ANY($1)",
       [ledger.organisations],

@@ -40,8 +40,8 @@ import {
 //     and the caller decides: the event, specialty and adjacency links, a
 //     write that gives an event the kind and a school create refuse a retired
 //     parent; the organisation and expert links and the links of an event copy
-//     are still written to it. A column refuses a retired expert, and a project
-//     publish refuses a curator who is not published.
+//     are still written to it. A column and a project link refuse a retired
+//     expert, and a project publish refuses a curator who is not published.
 // `version` does not move, so no ETag goes stale, and the 010 capture trigger
 // records changes, not touches, so the audit trail stays silent.
 //

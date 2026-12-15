@@ -227,7 +227,7 @@
             "type": "string"
           },
           "kind": {
-            "enum": ["author", "partnership", "investor"],
+            "enum": ["author", "partnership", "investor", "clinical_case"],
             "type": "string"
           },
           "kindLabel": {
@@ -290,7 +290,12 @@
                   "type": "string"
                 },
                 "kind": {
-                  "enum": ["author", "partnership", "investor"],
+                  "enum": [
+                    "author",
+                    "partnership",
+                    "investor",
+                    "clinical_case"
+                  ],
                   "type": "string"
                 },
                 "outcome": {
@@ -456,7 +461,12 @@
                   "type": "string"
                 },
                 "kind": {
-                  "enum": ["author", "partnership", "investor"],
+                  "enum": [
+                    "author",
+                    "partnership",
+                    "investor",
+                    "clinical_case"
+                  ],
                   "type": "string"
                 },
                 "kindLabel": {
@@ -520,7 +530,12 @@
                   "type": "string"
                 },
                 "kind": {
-                  "enum": ["author", "partnership", "investor"],
+                  "enum": [
+                    "author",
+                    "partnership",
+                    "investor",
+                    "clinical_case"
+                  ],
                   "type": "string"
                 },
                 "label": {
@@ -791,6 +806,78 @@
           }
         },
         "required": ["reason"],
+        "type": "object"
+      },
+      "ClinicalCaseIntakeDto": {
+        "additionalProperties": false,
+        "properties": {
+          "captchaToken": {
+            "type": "string"
+          },
+          "caseText": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "contactPhone": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "maxLength": 254,
+            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "type": "string"
+          },
+          "firstName": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "personalDataConsent": {
+            "const": true,
+            "type": "boolean"
+          },
+          "specialtyCode": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "specialtyOther": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "surname": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "surname",
+          "firstName",
+          "email",
+          "contactPhone",
+          "caseText",
+          "personalDataConsent"
+        ],
+        "type": "object"
+      },
+      "ClinicalCaseIntakeResultDto": {
+        "additionalProperties": false,
+        "properties": {
+          "handoff": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "const": "accepted",
+            "type": "string"
+          }
+        },
+        "required": ["status", "handoff"],
         "type": "object"
       },
       "ConfigureStreamRequestDto": {
@@ -20705,6 +20792,65 @@
           }
         },
         "tags": ["SpecialtyChoiceMe"]
+      }
+    },
+    "/v1/public/applications/clinical-case": {
+      "post": {
+        "operationId": "ApplicationsPublicController_submitClinicalCase",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClinicalCaseIntakeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicalCaseIntakeResultDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRefusalDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRefusalDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRefusalDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["ApplicationsPublic"]
       }
     },
     "/v1/public/applications/investor": {

@@ -18,7 +18,7 @@ import { users } from "./users.js";
  * 033 — the shared application queue (033-design «Data model»).
  *
  * One row per submitted request of any kind (`author`, `partnership`, 034's
- * `investor`). The row is
+ * `investor`, `clinical_case`). The row is
  * the record of truth AND the intake's idempotent result: the key lives here,
  * unique per kind, so a replay is one lookup inside the intake transaction.
  *
@@ -72,7 +72,7 @@ export const applications = pgTable(
   (t) => [
     check(
       "applications_kind_check",
-      sql`${t.kind} IN ('author', 'partnership', 'investor')`,
+      sql`${t.kind} IN ('author', 'partnership', 'investor', 'clinical_case')`,
     ),
     check(
       "applications_status_check",
@@ -87,10 +87,10 @@ export const applications = pgTable(
       "applications_closed_check",
       sql`(${t.status} = 'closed') = (${t.outcome} IS NOT NULL) AND (${t.status} = 'closed') = (${t.closedAt} IS NOT NULL)`,
     ),
-    // The author kind carries its account and its consent until erasure.
+    // The account kinds carry their account and their consent until erasure.
     check(
       "applications_author_check",
-      sql`${t.kind} <> 'author' OR ${t.pdErasedAt} IS NOT NULL OR (${t.applicantUserId} IS NOT NULL AND ${t.consentRecordId} IS NOT NULL)`,
+      sql`${t.kind} NOT IN ('author', 'clinical_case') OR ${t.pdErasedAt} IS NOT NULL OR (${t.applicantUserId} IS NOT NULL AND ${t.consentRecordId} IS NOT NULL)`,
     ),
     // The tombstone form only with pd_erased_at, and an erased row holds no PD.
     check(

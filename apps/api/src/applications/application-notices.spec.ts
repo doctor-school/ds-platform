@@ -11,6 +11,13 @@ describe("033 application notices — resolvers", () => {
         contact: null,
       }),
     ).toBe("expert@ds.test");
+    // 033 EARS-30 — the account's live address, never the one typed in the form.
+    expect(
+      receiptRecipient(APPLICATION_KIND_TABLE.clinical_case.receiptTo, {
+        accountEmail: "doctor@ds.test",
+        contact: null,
+      }),
+    ).toBe("doctor@ds.test");
     expect(
       receiptRecipient(APPLICATION_KIND_TABLE.partnership.receiptTo, {
         accountEmail: null,

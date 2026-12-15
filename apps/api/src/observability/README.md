@@ -27,6 +27,7 @@ never a doctor's identifier, phone, or email. This is unit-asserted in
 
 - `initSentry(env?)` — idempotent init guard; returns whether the SDK was enabled.
 - `SentryExceptionFilter` — the global reporting filter.
+- `SubmittedDataFilter` (`submitted-data.filter.ts`) — the same filter for a route that takes personal data, bound with `@UseFilters` on the handler: the log and GlitchTip get the error class, its code, the constraint and the stack frames, never the message, the `cause` or other properties.
 - `runBootstrap(boot, { exit, flush, log, capture, flushTimeoutMs? })` — the boot-failure exit; asserted in `run-bootstrap.spec.ts`.
 - `ObservabilityModule` — binds the filter as `APP_FILTER`; imported by `AppModule`.
 

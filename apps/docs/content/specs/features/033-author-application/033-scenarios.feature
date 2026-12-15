@@ -172,3 +172,38 @@ Feature: 033 — Author application: the «Подать заявку» page and 
   Scenario: The doctor storefront has no application page
     When a visitor opens "/apply" on doctor.school
     Then the doctor storefront not-found page is shown
+
+  @EARS-26 @EARS-27 @rule @proof:api
+  Scenario: One form on the landing creates the account and files the application
+    Given the email "maria@example.test" has no account
+    When a doctor sends the clinical-case form with that email, the consent ticked and a case text
+    Then "maria@example.test" has one account without a password
+    And one application of kind "clinical_case" and one consent of the current version belong to it
+    And the answer carries a sign-in reference
+
+  @EARS-26 @rule @proof:api
+  Scenario: A refused clinical-case form leaves nothing behind
+    When a doctor sends the clinical-case form without the consent, without a bot proof, with an unknown specialty or with a case longer than 2000 characters
+    Then the form is refused
+    And no account and no application are stored
+
+  @EARS-27 @EARS-28 @rule @proof:api
+  Scenario: A known email gets the same answer and keeps its profile
+    Given the expert "anna@example.test" has an account
+    When the clinical-case form is sent with "anna@example.test" and another name and phone
+    Then the application belongs to the account of "anna@example.test"
+    And that account is unchanged
+    And the answer does not differ from the answer for a new email
+
+  @EARS-29 @rule @proof:api
+  Scenario: The consent version comes from the server
+    When a doctor sends the clinical-case form with the consent ticked
+    Then the stored consent has the purpose "author-application-personal-data" and the current document version
+    And a form that names a version of its own is refused
+
+  @EARS-30 @rule @proof:api
+  Scenario: The clinical case is in the queue and nowhere else
+    Given a doctor has sent a clinical case
+    When a platform administrator filters «Заявки» by «Клинический случай» and opens it
+    Then the detail shows the case, the typed contacts and the account
+    And no email, change-audit row, log line or captured error contains the case text

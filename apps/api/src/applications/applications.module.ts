@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 
+import { AuthModule } from "../auth/auth.module.js";
 import { MailerModule } from "../mailer/mailer.module.js";
 import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
 import { ApplicationNotices } from "./application-notices.js";
@@ -7,6 +8,7 @@ import { ApplicationsAdminController } from "./applications.admin.controller.js"
 import { ApplicationAdminProblemFilter } from "./applications.admin.errors.js";
 import { ApplicationsAdminService } from "./applications.admin.service.js";
 import { ApplicationsMeController } from "./applications.me.controller.js";
+import { ApplicationsClinicalCaseService } from "./applications.clinical-case.service.js";
 import { ApplicationsInvestorService } from "./applications.investor.service.js";
 import { ApplicationsPublicController } from "./applications.public.controller.js";
 import { ApplicationsPurge } from "./applications.purge.js";
@@ -25,7 +27,9 @@ import {
 @Module({
   // TaxonomyModule: the 012 admin idempotency service and problem filter (#4030).
   // MailerModule: the 033 EARS-11/12 after-commit sends (#4029).
-  imports: [TaxonomyModule, MailerModule],
+  // AuthModule: the passwordless account and the sign-in hand-off of the
+  // clinical-case intake (EARS-26).
+  imports: [TaxonomyModule, MailerModule, AuthModule],
   controllers: [
     ApplicationsMeController,
     ApplicationsPublicController,
@@ -37,6 +41,7 @@ import {
     ApplicationNotices,
     ApplicationsService,
     ApplicationsInvestorService,
+    ApplicationsClinicalCaseService,
     PartnershipRecordsImport,
     ApplicationsPurge,
     {

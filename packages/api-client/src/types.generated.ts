@@ -3220,6 +3220,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/applications/clinical-case": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ApplicationsPublicController_submitClinicalCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/applications/investor": {
         parameters: {
             query?: never;
@@ -4185,7 +4201,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "author" | "partnership" | "investor";
+            kind: "author" | "partnership" | "investor" | "clinical_case";
             kindLabel: string;
             notes: {
                 /** Format: uuid */
@@ -4202,7 +4218,7 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 /** @enum {string} */
-                kind: "author" | "partnership" | "investor";
+                kind: "author" | "partnership" | "investor" | "clinical_case";
                 outcome: ("accepted" | "declined" | "expired") | null;
                 /** @enum {string} */
                 status: "new" | "in_review" | "closed";
@@ -4231,7 +4247,7 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 /** @enum {string} */
-                kind: "author" | "partnership" | "investor";
+                kind: "author" | "partnership" | "investor" | "clinical_case";
                 kindLabel: string;
                 outcome: ("accepted" | "declined" | "expired") | null;
                 /** @enum {string} */
@@ -4244,7 +4260,7 @@ export interface components {
             kinds: {
                 filterLabel: string;
                 /** @enum {string} */
-                kind: "author" | "partnership" | "investor";
+                kind: "author" | "partnership" | "investor" | "clinical_case";
                 label: string;
             }[];
             nextCursor: string | null;
@@ -4319,6 +4335,24 @@ export interface components {
             publicText?: string;
             /** @enum {string} */
             reason: "moved" | "partner" | "speaker" | "other";
+        };
+        ClinicalCaseIntakeDto: {
+            captchaToken?: string;
+            caseText: string;
+            contactPhone: string;
+            /** Format: email */
+            email: string;
+            firstName: string;
+            /** @constant */
+            personalDataConsent: true;
+            specialtyCode?: string;
+            specialtyOther?: string;
+            surname: string;
+        };
+        ClinicalCaseIntakeResultDto: {
+            handoff: string;
+            /** @constant */
+            status: "accepted";
         };
         ConfigureStreamRequestDto: {
             embedRef: string;
@@ -12289,6 +12323,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ApplicationsPublicController_submitClinicalCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicalCaseIntakeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalCaseIntakeResultDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRefusalDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRefusalDto"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRefusalDto"];
+                };
             };
         };
     };

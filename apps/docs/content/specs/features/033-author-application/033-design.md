@@ -29,6 +29,30 @@ This amendment overrides the partnership-intake parts of the 2026-11-27 amendmen
 - The stage observation of #4121 is removed: the slot fixture `portal-partnership-unavailable`, the stage-edge host `academy-partnership-unavailable-<slot>`, the deploy `observe academy-partnership` verb and `packages/e2e/lib/stage-partnership-observation.ts`.
 - Kept: the `partnership` row of the kinds table (`applications.kinds.ts`), its payload and contact schemas, the admin view and the «Партнёрство» filter, and the EARS-19 import `import-partnership-records.ts`. They serve the stored rows; the import never ran on production, because the store held no record when it was read on 2026-12-10 ([#4262](https://github.com/doctor-school/ds-platform/issues/4262)), and stays per the `DEBT.md` line on EARS-19.
 
+## Production amendment — the clinical-case intake (2026-12-15, #4816)
+
+This amendment adds the kind `clinical_case` to «Request kinds», one row to «Endpoints» and the typed contacts to «Retention». The running-production baseline of all three is kept below ([requirements amendment](./033-requirements-en.md), EARS-26…EARS-30).
+
+### The clinical-case intake
+
+`POST /v1/public/applications/clinical-case` is `POST /v1/congress/sign-up` (044) with an application in place of the event registration. It reuses that route's parts and adds none: `PasswordlessAccounts` for the account, the 003 EARS-44 hand-off store, `@BotProtected`, `@RateLimited`, `@TimingEqualized`.
+
+1. The bot-protection proof of the action `clinical-case`, the rate-limit scope `applications:clinical-case` (60 per 15 minutes per client address) and the timing floor of the congress route. Both routes hide the same work, an IdP create, so one setting calibrates both.
+2. Every refusal that needs no account runs before the IdP is called: the body, the key, a replay, the consent document, the specialty. A refused form leaves no account.
+3. `PasswordlessAccounts` creates or finds the account. In its transaction the intake takes a per-key advisory lock, re-reads the key and inserts the consent and the application.
+4. Two simultaneous sends of one new form race for the account row. The loser finds the winner's application under the key and answers as accepted.
+5. After the commit: both notices, then a fresh hand-off reference. If the reference store is down the visitor retries, and the retry is a replay.
+
+**Payload.** `{ surname, firstName, email, contactPhone, specialtyCode | specialtyOther, caseText }`. The typed contacts are payload, not `contact`: `contact` is the column of a kind without an account, and this kind has one. The admin detail therefore shows both what was typed and the live account. The names are normalised as in 044 EARS-33; the subject line is the typed surname and name, never a piece of the case. `applications_author_check` covers the kind: until erasure the row has its account and its consent.
+
+**Failures.** A drizzle error carries the bound parameters, a Postgres error the row and an ioredis error the command with its arguments, and the global filter logs and reports what it is given. The route therefore runs under its own filter (`apps/api/src/observability/submitted-data.filter.ts`): the answer is the same, and the log and the error tracker get the error class, its code, the constraint name and the stack frames, whichever step failed. The schema refuses a NUL character and a lone surrogate, which `jsonb` cannot store.
+
+**Sign-in.** The landing's button opens `/login?method=code&handoff=<ref>&returnTo=<path>` on the Academy host. 003 EARS-44 serves the reference on both storefronts.
+
+**Client address.** The landing posts through its own origin's nginx, so the browser needs no CORS. The window of step 1 keys on `request.ip`. It separates visitors only when the production edge passes the forwarded address on: Caddy names the landing's nginx in `trusted_proxies`, and `TRUSTED_PROXIES` names it for the api. Until then all visitors of the landing share one window (#4830).
+
+**Captcha key.** The allowed domains of the SmartCaptcha key include `case.doctor.school`. Without it the widget gives the form no token, and every submission is a 403.
+
 ## Placement
 
 - `packages/db/src/schema/applications.ts` — `applications`, `application_notes`; forward migration in `apps/api/drizzle/`.

@@ -25,7 +25,7 @@ export interface CommittedApplication {
   id: string;
   kind: ApplicationKind;
   submittedAt: Date;
-  /** The applicant account (`author`); `null` for a no-account kind. */
+  /** The applicant account (`author`, `clinical_case`); `null` for a no-account kind. */
   applicantUserId: string | null;
   /** The no-account kinds' stored contact; `null` for an account kind. */
   contact: unknown;

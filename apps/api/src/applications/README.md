@@ -4,20 +4,21 @@ Backend core of the application queue (`033-design.md` «Capability owner»): th
 tables `applications` / `application_notes` (`packages/db/src/schema/applications.ts`),
 the contract in `packages/schemas/src/applications/`, and this module.
 
-| File                                           | What it owns                                                                                                      |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `applications.kinds.ts`                        | `APPLICATION_KIND_TABLE` — per kind: payload/contact schema, subject line, intake, consent purpose, `receiptTo`   |
-| `applications-consent.ts`                      | the current consent version tag, stamped from the `@ds/legal-content` document (edition + sha256)                 |
-| `applications.service.ts`                      | the author intake and read; `eraseApplication` (EARS-20); `eraseApplicationsOfAccount` (EARS-24); the purge steps |
-| `applications.purge.ts`                        | the daily retention pass: expiry (EARS-23), then erasure one year after closing (EARS-20)                         |
-| `applications.me.controller.ts`                | `POST /v1/me/applications/author` (EARS-6, EARS-7); `GET /v1/me/applications?kind=author` (EARS-10)               |
-| `applications.public.controller.ts`            | `POST /v1/public/applications/investor` (034 EARS-6)                                                              |
-| `applications.investor.service.ts`             | the investor intake (034): replay lookup, current consent tag, one row with its contact, both notices             |
-| `import-partnership-records.ts` (+ `.main.ts`) | the one-off import of the interim form's stored records (EARS-19)                                                 |
-| `applications.admin.controller.ts`             | the admin «Заявки» routes `/v1/admin/applications*` (EARS-13…EARS-17, EARS-20)                                    |
-| `applications.admin.service.ts`                | the admin list, detail, status move, notes and erasure on request                                                 |
-| `applications.admin-view.ts`                   | `APPLICATION_ADMIN_VIEWS` — per kind: the detail's labelled fields and the no-account contact                     |
-| `applications.admin.errors.ts`                 | `409 APPLICATION_TRANSITION_NOT_ALLOWED` / `409 ALREADY_ERASED` and the scoped problem filter                     |
+| File                                           | What it owns                                                                                                               |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `applications.kinds.ts`                        | `APPLICATION_KIND_TABLE` — per kind: payload/contact schema, subject line, intake, consent purpose, `receiptTo`            |
+| `applications-consent.ts`                      | the current consent version tag, stamped from the `@ds/legal-content` document (edition + sha256)                          |
+| `applications.service.ts`                      | the author intake and read; `eraseApplication` (EARS-20); `eraseApplicationsOfAccount` (EARS-24); the purge steps          |
+| `applications.purge.ts`                        | the daily retention pass: expiry (EARS-23), then erasure one year after closing (EARS-20)                                  |
+| `applications.me.controller.ts`                | `POST /v1/me/applications/author` (EARS-6, EARS-7); `GET /v1/me/applications?kind=author` (EARS-10)                        |
+| `applications.public.controller.ts`            | `POST /v1/public/applications/investor` (034 EARS-6), `…/clinical-case` (EARS-26)                                          |
+| `applications.investor.service.ts`             | the investor intake (034): replay lookup, current consent tag, one row with its contact, both notices                      |
+| `applications.clinical-case.service.ts`        | the clinical-case intake (EARS-26…EARS-30): the account through `PasswordlessAccounts`, consent and row in its transaction |
+| `import-partnership-records.ts` (+ `.main.ts`) | the one-off import of the interim form's stored records (EARS-19)                                                          |
+| `applications.admin.controller.ts`             | the admin «Заявки» routes `/v1/admin/applications*` (EARS-13…EARS-17, EARS-20)                                             |
+| `applications.admin.service.ts`                | the admin list, detail, status move, notes and erasure on request                                                          |
+| `applications.admin-view.ts`                   | `APPLICATION_ADMIN_VIEWS` — per kind: the detail's labelled fields and the no-account contact                              |
+| `applications.admin.errors.ts`                 | `409 APPLICATION_TRANSITION_NOT_ALLOWED` / `409 ALREADY_ERASED` and the scoped problem filter                              |
 
 ## Intake
 
@@ -53,6 +54,21 @@ that contact and payload, the organisation as the subject line, consent purpose
 `investor-request-personal-data` with the current tag and no `consent_records`
 row; both notices follow the commit, the receipt to `contact.email`. The answer
 and the replay's is `201 { id }`.
+
+`POST /v1/public/applications/clinical-case` — the one-step form of the expert
+landing (EARS-26…EARS-30): it files the application and creates, or finds, the
+account behind it. `@BotProtected("clinical-case")`, its own rate-limit scope
+(`applications:clinical-case`, 60 per 15 minutes per address), the timing floor
+of the congress sign-up, the same key rules. Body: `surname`, `firstName`,
+`email`, `contactPhone`, one of `specialtyCode` / `specialtyOther`, `caseText`
+(1–2000), `personalDataConsent: true`. Answer, the same for a new account, an
+existing one and a replay: `200 { status: "accepted", handoff }`, `handoff`
+being the 003 EARS-44 sign-in reference. Refusals that need no account run
+before the IdP create, so a refused form leaves no account. The typed contacts
+stay in `payload` and never change the account; `contact` is null. The route
+runs under `SubmittedDataFilter` (`src/observability`): whatever step fails, the
+log and the error tracker get the error class, its code and the stack frames,
+never its message or arguments.
 
 ## Import of the interim records (EARS-19)
 
@@ -159,7 +175,7 @@ intake's answer. It sends, once each through the mailer chain's failover:
   `skipped` when nobody holds the role;
 - the **receipt** «Заявка получена» (`applicationReceiptMessage`, the owner's
   Stage-A copy on #4029) to the kind's `receiptTo` recipient — the account
-  email for `author`, the contact's `email` for `investor` (`contact-email`).
+  email for `author` and `clinical_case`, the contact's `email` for `investor` (`contact-email`).
   Outcome `receipt_notice`: `sent`, `failed`, or `not_applicable` for a kind
   without a receipt (`partnership`).
 
@@ -177,4 +193,5 @@ Notifications (EARS-11, EARS-12) — #4029 (above); admin queue API (EARS-13…1
 EARS-20 action; above) and its «Заявки» screens — #4030; the «Подать заявку»
 page and `GET /v1/me/applications` — #4031; the home form re-pointed at the
 partnership intake and the file store retired — #4032 (its portal slice); the
-partnership intake retired — #4325; the browser journeys — #4034.
+partnership intake retired — #4325; the browser journeys — #4034; the
+clinical-case intake — #4816.

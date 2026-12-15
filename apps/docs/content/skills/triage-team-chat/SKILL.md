@@ -13,11 +13,11 @@ mode: inline
 
 **When:** the owner gave one of three commands in the current session. The command decides what the session may send:
 
-| Command         | What the session does                                                                              | What it may send to the chat                                                              |
-| --------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| «проверь чат»   | One pass of the Procedure; the owner gets a summary, a proposal on each wish and the draft replies | Nothing, reactions included                                                               |
-| «разбери чат»   | One pass of the Procedure, the replies still unsent from earlier sessions included                 | Replies and 👀 on what the lead decides alone; on a wish, only after the owner's decision |
-| «дежурь в чате» | The same as «разбери чат», repeated while the session is open (Live session)                       | The same as «разбери чат»                                                                 |
+| Command         | What the session does                                                                              | What it may send to the chat                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| «проверь чат»   | One pass of the Procedure; the owner gets a summary, a proposal on each wish and the draft replies | Nothing, reactions included                                                                                      |
+| «разбери чат»   | One pass of the Procedure, the replies still unsent from earlier sessions included                 | Replies and 👀 on what the lead decides alone; on a wish, before the owner's decision only a clarifying question |
+| «дежурь в чате» | The same as «разбери чат», repeated while the session is open (Live session)                       | The same as «разбери чат»                                                                                        |
 
 - **No command in this session — the chat is not touched:** no pull, triage, reply or reaction. The counts in `pnpm bootstrap`, a handoff's "next step" and a command given in an earlier session are not commands.
 - Unclear wording means the read-only «проверь чат».
@@ -38,17 +38,17 @@ mode: inline
 - **Day log** `log: YYYY-MM-DD` (label `log`): one comment per chat message or edit, header line `tg:<chat>:<message>[@<edit>] · …`. The `eyes` reaction of the lead's account on a comment marks it triaged.
 - **Request** `request: <the need in our words>`: one Issue per thing a colleague actually asked; its body quotes (links) the log comments it groups. Exactly one state label at a time.
 
-| Move                           | When                                                        | Label / state change                                                                |
-| ------------------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| open                           | a new ask found in the log                                  | create with `triage`                                                                |
-| `triage` → `answered`          | reply sent: question, or already done/queued                | `--remove-label triage --add-label answered`, close (completed)                     |
-| `triage` → `proposal`          | a wish: needs the owner                                     | `--remove-label triage --add-label proposal`                                        |
-| `triage` → `in-work`           | a defect: a `do-hotfix-pr` Issue opened                     | swap label; body line `ds-platform: #N`                                             |
-| `proposal` → `declined`        | the owner said no                                           | swap label; close (not planned) once the reply with the reason is sent              |
-| `proposal` → `accepted`        | the owner said yes                                          | swap label; open the ds-platform Issue in its track; body line `ds-platform: #N`    |
-| `accepted` → `in-work`         | the ds-platform Issue is being built                        | swap label                                                                          |
-| `in-work` → `awaiting-release` | its PR merged, the lead wrote the done reply, no draft left | swap label; body section `## Done reply` (text + `.github/ui-evidence/<PR>/` paths) |
-| closed                         | the desk job sent the done reply once live (design §4.7)    | closed by the job — never by hand                                                   |
+| Move                           | When                                                        | Label / state change                                                                                      |
+| ------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| open                           | a new ask found in the log                                  | create with `triage`                                                                                      |
+| `triage` → `answered`          | reply sent: question, or already done/queued                | `--remove-label triage --add-label answered`, close (completed)                                           |
+| `triage` → `proposal`          | a wish: needs the owner                                     | `--remove-label triage --add-label proposal`                                                              |
+| `triage` → `in-work`           | a proven defect: a `do-hotfix-pr` Issue opened              | swap label; body line `ds-platform: #N`                                                                   |
+| `proposal` → `declined`        | the owner said no                                           | swap label; close (not planned) once the reply with the reason is sent                                    |
+| `proposal` → `accepted`        | the owner said yes                                          | swap label; open the ds-platform Issue in its track or take the existing one; body line `ds-platform: #N` |
+| `accepted` → `in-work`         | the ds-platform Issue is being built                        | swap label                                                                                                |
+| `in-work` → `awaiting-release` | its PR merged, the lead wrote the done reply, no draft left | swap label; body section `## Done reply` (text + `.github/ui-evidence/<PR>/` paths)                       |
+| closed                         | the desk job sent the done reply once live (design §4.7)    | closed by the job — never by hand                                                                         |
 
 **`## Done reply`** (what the desk job sends once the change is live, design §4.7): the reply text in the colleague's words, «ты», plain text; a line that is only a `.github/ui-evidence/<PR>/<file>.png|jpg` path (a list item or in backticks is fine) is a screenshot of that PR, read at its merge commit. The job replies in the thread of the request's first `sent:reply`, else of the first `tg:<chat>:<id>` key quoted in the body, so a request the lead never answered quotes the log header of the original ask. It checks every merged PR that closes the `ds-platform: #N` Issue; the request waits until all of them are live.
 
@@ -64,32 +64,29 @@ The steps are the same for every command; only the sending in step 4 differs.
 2. **Group.** For each new message decide which request it belongs to: an existing open request (add the comment link to its body and correct its draft, if any) or a new one. A follow-up to an `awaiting-release` request is always a new one. Several messages about one need are one request; one message with two needs is two.
 3. **Classify and act** by kind, whatever the command; only replies and reactions go through step 4:
 
-   | Kind                                                  | Lead's action                                                                                                                            | Who decides |
-   | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-   | Question («как сделать…», «где…»)                     | Answer in the thread: steps in plain words, screenshots from a stand or stage slot with golden data, never production, no internal names | lead        |
-   | Defect (the platform departs from approved behaviour) | `team-chat:react --emoji 👀` + reply «взяли, чиним»; a `do-hotfix-pr` Issue in product words; done reply once live                       | lead        |
-   | Wish (new or changed behaviour)                       | Product analysis (below), then one reasoned proposal to the owner                                                                        | owner       |
-   | Already done / already queued                         | Answer with how it works or where it stands                                                                                              | lead        |
-   | Not a request                                         | Mark triaged, no reply                                                                                                                   | lead        |
+   | Kind                                                                                 | Lead's action                                                                                                                            | Who decides |
+   | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+   | Question («как сделать…», «где…»)                                                    | Answer in the thread: steps in plain words, screenshots from a stand or stage slot with golden data, never production, no internal names | lead        |
+   | Defect (breaks a cited clause of approved behaviour)                                 | `team-chat:react --emoji 👀` + reply «взяли, чиним»; a `do-hotfix-pr` Issue in product words; done reply once live                       | lead        |
+   | Wish (any other request to change how the product behaves, even one worded as a bug) | Label `proposal`; product analysis (below), then one reasoned proposal to the owner                                                      | owner       |
+   | Already done / already queued                                                        | Answer with how it works or where it stands                                                                                              | lead        |
+   | Not a request                                                                        | Mark triaged, no reply                                                                                                                   | lead        |
+
+   What proves a defect: `analyze-product-request` → Rules. Write the clause into the request before the 👀 and the reply.
+
+   Already queued = accepted by the owner: a track-queue item, an approved spec or a recorded owner decision; an open Issue alone is not a promise.
 
 4. **Send or draft.**
    - «проверь чат»: send nothing; save each reply as `## Draft reply`.
    - «разбери чат», «дежурь в чате»: answer every open request that is in `triage` or has a `## Draft reply`, whatever its label, not only those with new messages:
      `gh issue list -R doctor-school/ds-team-desk --state open --limit 1000 --json number,title,labels,body --jq '.[] | select(any(.labels[]; .name == "triage") or (.body | contains("## Draft reply")))'`
-     Check an old draft against the thread and the product as they are now; save a correction in the section before sending. After sending, remove the entry (the `sent:reply` comment keeps the text); if a `sent:reply` already carries the answer, do not send again, only remove the entry and finish the label move. A wish gets no answer before the owner's decision.
+     Check an old draft against the thread and the product as they are now; save a correction in the section before sending. After sending, remove the entry (the `sent:reply` comment keeps the text); if a `sent:reply` already carries the answer, do not send again, only remove the entry and finish the label move. Before the owner's decision a wish gets only a clarifying question, never an answer.
 5. **Mark triaged.** Put `eyes` on every log comment you handled, request or not, whether its reply was sent or drafted; this private mark is not a chat reaction: `gh api -X POST repos/doctor-school/ds-team-desk/issues/comments/<comment id>/reactions -f content=eyes`.
 6. **Close finished day logs.** A day log whose day is before yesterday (UTC) and whose every comment carries your `eyes` is closed: `gh issue close <N> -R doctor-school/ds-team-desk`. Nothing more can arrive in it (Telegram keeps an update 24 hours), and the bootstrap count reads open logs only. `log: history` closes the same way after its one-pass triage.
 
 ## Product analysis of a wish
 
-Brought to the owner with full context and one recommendation, never a bare list of options. It states:
-
-- what was literally asked;
-- the job behind it: what the colleague is trying to get done, and for whom (doctor, expert, partner, editor);
-- what already exists in the product, in specs or in the track queues;
-- what it would contradict: the data model is canon and old-platform habits adapt to it; one-way doors; product decisions on record;
-- the options actually considered, with their UX and cost;
-- one recommendation.
+Run [`analyze-product-request`](../analyze-product-request/SKILL.md) on each wish. Its record is the `## Analysis` section of the desk request, after the quoted log comments and before `## Draft reply`.
 
 The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`, at once and in any session. Either way the colleague gets a reply in the thread saying what will happen and why. With no sending command, or once its pass has ended, that reply is saved as `## Draft reply` for the next one.
 

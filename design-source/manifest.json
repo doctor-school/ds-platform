@@ -178,9 +178,9 @@
       "remotePath": "project/doctor-docs.dc.html"
     },
     "doctor-feed.dc.html": {
-      "sha256": "6901f7d01f3a962dca35f58d525d79413cc971173f8685fba7f4f0610fb928dd",
-      "pulledSha256": "c3d419c76e446fb4d0334aeb19bb6b06ca9b6fe8949d9365d6fbbe81929578ad",
-      "pulledAt": "2026-12-02T11:07:36.980Z",
+      "sha256": "e510874b72fd657b18c31727a8ff1d3e06465e050c1c9bd87f3e55037535c831",
+      "pulledSha256": "b09983b2a5668106f629378821b1279ff3d2aa0f83b2b06d4768063fe90cddec",
+      "pulledAt": "2026-12-15T02:07:30.941Z",
       "remotePath": "project/doctor-feed.dc.html"
     },
     "doctor-home.dc.html": {

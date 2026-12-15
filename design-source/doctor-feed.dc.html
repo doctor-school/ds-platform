@@ -213,7 +213,6 @@
             <div style="background:{{ surface }};padding:clamp(18px,3vw,26px)"><div style="font-size:16px;font-weight:800;letter-spacing:-.01em;color:{{ ink }}">Новая специальность</div><div style="margin-top:8px;font-size:12.5px;line-height:1.6;color:{{ inkMuted }}">Школа ведёт в новый трек — например, ортобиологию.</div></div>
             <div style="background:{{ surface }};padding:clamp(18px,3vw,26px)"><div style="font-size:16px;font-weight:800;letter-spacing:-.01em;color:{{ ink }}">Международная стажировка</div><div style="margin-top:8px;font-size:12.5px;line-height:1.6;color:{{ inkMuted }}">Лучшие участники школ едут на клинические базы.</div></div>
             <div style="background:{{ surface }};padding:clamp(18px,3vw,26px)"><div style="font-size:16px;font-weight:800;letter-spacing:-.01em;color:{{ ink }}">Наставничество у эксперта</div><div style="margin-top:8px;font-size:12.5px;line-height:1.6;color:{{ inkMuted }}">Разбор ваших случаев с автором школы.</div></div>
-            <div style="background:{{ surface }};padding:clamp(18px,3vw,26px)"><div style="font-size:16px;font-weight:800;letter-spacing:-.01em;color:{{ ink }}">Документ по итогам курса</div><div style="margin-top:8px;font-size:12.5px;line-height:1.6;color:{{ inkMuted }}">Сертификат — за полное прохождение курса.</div></div>
           </div>
           <div style="margin-top:2px;background:{{ tint }};padding:16px 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
             <span style="font-size:13.5px;font-weight:800;color:{{ tintFg }}">Всё бесплатно: обучение оплачивают партнёры платформы.</span>
@@ -436,7 +435,7 @@ class Component extends DCLogic {
       evGap: m ? '18px' : '28px',
       blockGap: m ? '18px' : '28px',
       valueBorder: m ? hairline : border,
-      valueCols: m ? '1fr' : 'repeat(4,1fr)',
+      valueCols: m ? '1fr' : 'repeat(3,1fr)',
       commCols: m ? '1fr' : 'minmax(0,1fr) 280px',
       commDivider: m ? '0' : '2px solid ' + border,
       cardBorder: m ? '2px solid ' + hairline : '2px solid ' + border,

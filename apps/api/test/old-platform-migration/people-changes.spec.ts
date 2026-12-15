@@ -231,6 +231,35 @@ describe("#4490 change set of an account", () => {
     }
   });
 
+  it("#4789: a person's choice clears the source text: neither a first link nor a corrected one is written over it", () => {
+    const chosen = { settlementSourceText: null, settlementId: "set-own" };
+    for (const id of ["set-1", "set-2", null]) {
+      const c = of(
+        chosen,
+        person(record(B, "b4", { settlement: { text: "Тестоград", id } })),
+      );
+      expect(c.profile).not.toHaveProperty("settlementId");
+      expect(c.profile).not.toHaveProperty("settlementSourceText");
+    }
+  });
+
+  it("#4789: a stored link beside the plan's text is reported when the plan has no link for it, and stays", () => {
+    const plan = (id: string | null) =>
+      person(record(B, "b5", { settlement: { text: "Тестоград", id } }));
+    const held = { settlementSourceText: "Тестоград", settlementId: "set-2" };
+    const c = of(held, plan(null));
+    expect(c.settlementUnsupported).toBe(true);
+    expect(c.profile).not.toHaveProperty("settlementId");
+    for (const other of [
+      of(held, plan("set-1")),
+      of({ ...held, settlementId: null }, plan(null)),
+      of({ ...held, settlementSourceText: "Другой" }, plan(null)),
+      of({ ...held, settlementSourceText: null }, plan(null)),
+      of({ ...held, closed: true }, plan(null)),
+    ])
+      expect(other.settlementUnsupported).toBe(false);
+  });
+
   it("#4490: no second primary phone; the account's own e-mail is no contact, the planned one of an account with another e-mail is", () => {
     const c = of({
       email: "Extra@x.example",

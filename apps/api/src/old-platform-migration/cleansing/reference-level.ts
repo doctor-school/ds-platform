@@ -153,7 +153,7 @@ export function splitList(
 export interface DomainKey {
   /** The `normalised_key`; empty when the value is service junk. */
   readonly key: string;
-  /** Settlement only: the folded text after the first comma and in a trailing parenthesis (a region), else empty. */
+  /** Settlement only: what the folded text after the first comma and in a trailing parenthesis says of the region, else empty. */
   readonly regionHint: string;
   /** Settlement only: the source spells a type that is not a city («с.», «пгт», …). */
   readonly notCity: boolean;
@@ -169,11 +169,11 @@ const CITY_TYPE = /^(?:г|гор|город)[.\s]/;
 /** A settlement type other than a city, as a word of the region hint. */
 const NOT_CITY_WORDS = new Set([
   ...["пгт", "пос", "поселок", "рп", "село", "деревня", "дер"],
-  ...["станица", "хутор", "аул", "п", "с", "д", "х"],
+  ...["станица", "ст-ца", "хутор", "аул", "п", "с", "д", "х"],
 ]);
 
-const namesNotCity = (hint: string) =>
-  (hint.match(/\p{L}+/gu) ?? []).some((w) => NOT_CITY_WORDS.has(w));
+/** The words of a folded text; a hyphenated word is one. */
+const hyphenWords = (text: string) => text.match(/\p{L}+(?:-\p{L}+)*/gu) ?? [];
 
 const SETTLEMENT_ABBREVIATIONS: Readonly<Record<string, string>> = {
   спб: "санкт-петербург",
@@ -226,15 +226,51 @@ function trailingParenthesis(text: string): [before: string, inside: string] {
   return m === null ? [text.trim(), ""] : [m[1]!, m[2]!.trim()];
 }
 
-/** A settlement source → its title and the region hint: the text after the first comma and a trailing parenthesis. */
-function splitRegionHint(display: string): { title: string; hint: string } {
+/** A settlement source → its title and the parts of its hint: the text after the first comma and a trailing parenthesis. */
+function splitRegionHint(display: string): { title: string; hint: string[] } {
   const [text, last] = trailingParenthesis(display);
   const comma = text.indexOf(",");
   const [title, inner] = trailingParenthesis(
     comma < 0 ? text : text.slice(0, comma),
   );
-  const rest = comma < 0 ? "" : text.slice(comma + 1).trim();
-  return { title, hint: [inner, rest, last].filter(Boolean).join(" ") };
+  const rest = comma < 0 ? "" : text.slice(comma + 1);
+  return { title, hint: [inner, ...rest.split(","), ...last.split(",")] };
+}
+
+/** What an address says below the region: a street with all after it, a house, a number, a district. */
+const ADDRESS_PARTS = [
+  /(?<![\p{L}-])(?:ул|улица|пр|пр-т|пр-кт|проспект|пер|переулок|пл|площадь|наб|набережная|шоссе|б-р|бульвар|мкр|микрорайон)(?![\p{L}-])\.?\s*\p{L}.*$/u,
+  /(?<![\p{L}-])(?:д|дом|к|корп|корпус|стр|строение|кв|квартира|оф|офис)\.?\s*\d[\p{L}\d/-]*/gu,
+  /\d[\p{L}\d/-]*/gu,
+  /[\p{L}-]+\s+федеральный\s+округ(?!\p{L})/gu,
+  /[\p{L}-]+\s+(?:район|р-н)(?![\p{L}-])/gu,
+  /(?<![\p{L}-])(?:район|р-н)\.?\s+[\p{L}-]+/gu,
+];
+
+/**
+ * The parts of a hint → what they say of the region and of the settlement's
+ * type. An address below the region and the settlement's own name, repeated,
+ * say nothing of the region.
+ */
+function readHint(
+  parts: readonly string[],
+  key: string,
+): { readonly regionHint: string; readonly notCity: boolean } {
+  const region: string[] = [];
+  let notCity = false;
+  for (const part of parts) {
+    const text = ADDRESS_PARTS.reduce(
+      (t, address) => t.replace(address, " "),
+      comparisonKey(part).value,
+    ).trim();
+    if (hyphenWords(text).length === 0) continue;
+    const forms = settlementForms(text);
+    const name = forms.trace.result;
+    notCity ||=
+      forms.notCity || hyphenWords(name).some((w) => NOT_CITY_WORDS.has(w));
+    if (normalizeSettlementQuery(name) !== key) region.push(name);
+  }
+  return { regionHint: region.join(", "), notCity };
 }
 
 /** The shipped settlement-search fold (`@ds/schemas`), the one `settlements.search_title` is built with. */
@@ -346,11 +382,11 @@ const DOMAIN_FORMS: Readonly<
 /**
  * The `normalised_key` of a source string in a domain: the value rules
  * (`cleanseText`), the comparison fold (case, ё), then the domain's typical
- * forms — settlement types, «г.», abbreviations, spaces around a hyphen (settlement); the «врач»
- * prefix (specialty); legal-form words, quotes, «№», punctuation
- * (medical organisation, association); punctuation (position). A settlement
- * key is finally folded by the settlement-search normalisation, so it
- * compares equal to `settlements.search_title`.
+ * forms — settlement types, «г.», abbreviations, spaces around a hyphen
+ * (settlement); the «врач» prefix (specialty); legal-form words, quotes, «№»,
+ * punctuation (medical organisation, association); punctuation (position). A
+ * settlement key is finally folded by the settlement-search normalisation, so
+ * it compares equal to `settlements.search_title`.
  */
 export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
   const cleansed = cleanseText(source);
@@ -366,11 +402,11 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
     const forms = settlementForms(folded.value);
     const fold = settlementSearchFold(forms.trace.result);
     traces.push(forms.trace, fold);
-    const regionHint = comparisonKey(hint).value;
+    const read = readHint(hint, fold.result);
     return {
       key: fold.result,
-      regionHint,
-      notCity: forms.notCity || namesNotCity(regionHint),
+      regionHint: read.regionHint,
+      notCity: forms.notCity || read.notCity,
       display,
       traces,
     };
@@ -413,6 +449,7 @@ export type MatchOutcome =
   | "only-city"
   | "similarity"
   | "ambiguous"
+  | "contradicted"
   | "unmatched"
   | "normalised-value"
   | "no-reference-book";
@@ -500,38 +537,41 @@ export function decideNoReferenceBook(
   };
 }
 
+/** Words of a hint that tell no region from another; the country is one. */
 const GENERIC_REGION_WORDS = new Set([
-  "область",
-  "обл",
-  "край",
-  "республика",
-  "респ",
-  "автономный",
-  "автономная",
-  "округ",
-  "ао",
-  "район",
-  "город",
-  "г",
+  ...["область", "обл", "край", "республика", "респ"],
+  ...["автономный", "автономная", "округ", "ао", "город", "г"],
+  ...["россия", "рф", "российская", "федерация"],
 ]);
+const REGION_ALIASES: Readonly<Record<string, string>> = { мо: "московская" };
+
+/**
+ * Is the region's word meant by the hint's? From the start of the word, less an
+ * ending («Мурманской» — «Мурманская»), by six letters at least; a shorter word
+ * must be the whole one («Саха» is not «Сахалинская», «Алтай» not «Алтайский»).
+ */
+const meansRegionWord = (hint: string, region: string) =>
+  hint.length < 6
+    ? region === hint
+    : region.startsWith(hint.slice(0, Math.max(6, hint.length - 2)));
 
 /**
  * Settlement namesakes narrowed by the region hint: every significant word of
- * the hint (its stem, so «Мурманской» finds «Мурманская») must occur in the
- * candidate's region title. A hint that narrows to none leaves them all and is
- * `contradicted`: the book has no such settlement in that region.
+ * the hint must mean a word of the candidate's region title. A hint that
+ * narrows to none — the book has no such settlement in that region, or a word
+ * is not understood — leaves them all and is `contradicted`.
  */
 export function pickByRegion<T extends ReferenceCandidate>(
   candidates: readonly T[],
   regionHint: string,
 ): { readonly candidates: readonly T[]; readonly contradicted: boolean } {
-  const stems = (regionHint.match(/\p{L}+/gu) ?? [])
+  const hint = hyphenWords(regionHint)
     .filter((w) => !GENERIC_REGION_WORDS.has(w))
-    .map((w) => w.slice(0, Math.max(4, w.length - 3)));
-  if (stems.length === 0) return { candidates, contradicted: false };
+    .map((w) => REGION_ALIASES[w] ?? w);
+  if (hint.length === 0) return { candidates, contradicted: false };
   const picked = candidates.filter((c) => {
-    const region = normalizeSettlementQuery(c.regionTitle ?? "");
-    return stems.every((s) => region.includes(s));
+    const region = hyphenWords(normalizeSettlementQuery(c.regionTitle ?? ""));
+    return hint.every((h) => region.some((r) => meansRegionWord(h, r)));
   });
   return picked.length === 0
     ? { candidates, contradicted: true }
@@ -539,11 +579,12 @@ export function pickByRegion<T extends ReferenceCandidate>(
 }
 
 /**
- * A settlement: namesakes are narrowed by the region hint; if several are left
- * and exactly one of them is a city, that city is meant — auto-applied below a
- * single match (`only-city`). Not when the hint contradicts the book, and not
- * when the source spells another settlement type. Everything else is
- * {@link decideReference}.
+ * A settlement: a hint that contradicts every row of the key, or a source that
+ * spells another type while the only row left is a city, is queued with no
+ * target (`contradicted`), one row or several. Else namesakes are narrowed by
+ * the region hint; if several are left and exactly one of them is a city, that
+ * city is meant — auto-applied below a single match (`only-city`), but not when
+ * the source spells another type. Everything else is {@link decideReference}.
  */
 export function decideSettlement(
   sourceValue: string,
@@ -552,22 +593,27 @@ export function decideSettlement(
   similar: SimilarCandidate | null,
   threshold: number,
 ): Decision {
+  if (keyMatches.length === 0)
+    return decideReference(sourceValue, keyMatches, similar, threshold);
   const { candidates, contradicted } = pickByRegion(
     keyMatches,
     source.regionHint,
   );
-  if (candidates.length > 1 && !contradicted && !source.notCity) {
-    const [city, ...more] = candidates.filter((c) => c.kind === "г");
-    if (city !== undefined && more.length === 0)
-      return {
-        targetId: city.id,
-        targetValue: null,
-        method: "normalised-key",
-        confidence: ONLY_CITY_CONFIDENCE,
-        reviewStatus: "auto-applied",
-        outcome: "only-city",
-      };
-  }
+  const cities = candidates.filter((c) => c.kind === "г");
+  if (
+    contradicted ||
+    (source.notCity && candidates.length === 1 && cities.length === 1)
+  )
+    return queued("contradicted");
+  if (candidates.length > 1 && cities.length === 1 && !source.notCity)
+    return {
+      targetId: cities[0]!.id,
+      targetValue: null,
+      method: "normalised-key",
+      confidence: ONLY_CITY_CONFIDENCE,
+      reviewStatus: "auto-applied",
+      outcome: "only-city",
+    };
   return decideReference(sourceValue, candidates, similar, threshold);
 }
 

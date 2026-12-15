@@ -87,6 +87,8 @@ export interface ChangeSet {
   readonly profile: ProfileChange;
   /** `profile.settlementId` replaces a link the account holds. */
   readonly settlementRelinked: boolean;
+  /** The held link stands beside the plan's text, for which the plan has no link now; it stays. */
+  readonly settlementUnsupported: boolean;
   readonly contacts: readonly ContactRow[];
   readonly specialties: readonly SpecialtyRow[];
   /** `old_platform_people`: a new row, or only its empty date. */
@@ -103,6 +105,7 @@ export interface ChangeSet {
 const NOTHING: ChangeSet = {
   profile: {},
   settlementRelinked: false,
+  settlementUnsupported: false,
   contacts: [],
   specialties: [],
   moved: null,
@@ -173,10 +176,11 @@ function nameChange(
 }
 
 /**
- * The text and the link are one unit. Beside the very text of the plan the link
- * is derived from that text, so a missing or a different one is set from the
- * crosswalk as it stands now; a link beside another text, or none, is not the
- * import's and stays. A plan without a link never clears one.
+ * The text and the link are one unit: the text marks the link the import made
+ * from it, and whoever chooses a settlement later clears the text. So beside the
+ * very text of the plan a missing or a different link is set from the crosswalk
+ * as it stands now; a link beside another text, or none, is not the import's and
+ * stays. A plan without a link never clears one.
  */
 function settlementChange(p: PersonPlan, a: AccountState): ProfileChange {
   if (p.settlement === null) return {};
@@ -264,6 +268,11 @@ export function changesOf(
     profile,
     settlementRelinked:
       profile.settlementId !== undefined && a.settlementId !== null,
+    settlementUnsupported:
+      p.settlement !== null &&
+      p.settlement.id === null &&
+      a.settlementId !== null &&
+      a.settlementSourceText === p.settlement.text,
     contacts,
     specialties,
     moved:

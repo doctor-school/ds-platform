@@ -104,6 +104,8 @@ interface Work {
   /** Of those accounts, the ones an interrupted run left unfinished. */
   readonly closedUnfinished: number;
   readonly unchangedConflicts: number;
+  /** Accounts whose stored settlement link the crosswalk no longer gives. */
+  readonly settlementLinksUnsupported: number;
   readonly unchangedElsewhere: readonly (readonly [string, string])[];
 }
 
@@ -224,6 +226,7 @@ export class OldPlatformPeople {
     let closed = 0;
     let closedUnfinished = 0;
     let unchangedConflicts = 0;
+    const unsupported = new Set<string>();
     for (const person of plan.persons) {
       if (person.target.kind === "skip") continue;
       if (person.target.kind === "create") {
@@ -246,6 +249,7 @@ export class OldPlatformPeople {
         continue;
       }
       const changes = changesOf(person, state, ds.traces);
+      if (changes.settlementUnsupported) unsupported.add(userId);
       states.set(userId, applied(state, person, changes));
       // The first person of the account finishes it.
       const unfinished = unclaimed.delete(userId)
@@ -268,6 +272,7 @@ export class OldPlatformPeople {
       closed,
       closedUnfinished,
       unchangedConflicts,
+      settlementLinksUnsupported: unsupported.size,
       unchangedElsewhere,
     };
   }
@@ -430,6 +435,7 @@ export class OldPlatformPeople {
       closedUnfinished,
       writes,
       nameConflicts,
+      settlementLinksUnsupported: work.settlementLinksUnsupported,
       recordsTracedElsewhere: elsewhere.length,
       pairs,
       failures: sorted(failures),

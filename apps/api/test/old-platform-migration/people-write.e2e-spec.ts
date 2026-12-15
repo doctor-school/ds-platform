@@ -525,6 +525,27 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
     });
 
+    it("#4789: a stored link whose text has lost its match is counted once per account and stays", async () => {
+      await load({ bubbleUsers: [full()] });
+      await run();
+      const id = (await userOf("full")).id;
+      const lost = `Утраченск ${tag}`;
+      await pool.query(
+        `UPDATE users SET settlement_source_text = $2 WHERE id = $1`,
+        [id, lost],
+      );
+      await load({ bubbleUsers: [{ ...full(), city: lost }] });
+      const counted = { settlementLinksUnsupported: 1 };
+      expect((await run({ dryRun: true })).run).toMatchObject(counted);
+      const report = await run();
+      expect(report.run).toMatchObject(counted);
+      noWrites(report);
+      expect(await userOf("full")).toMatchObject({
+        settlement_id: ids.settlement,
+        settlement_source_text: lost,
+      });
+    });
+
     it("#4490: a given name that reads as a patronymic is kept on the create path; the dry run told the same counts", async () => {
       const odd = [
         ["odd1", "Анна", "Абрамович", "Ивановна"],

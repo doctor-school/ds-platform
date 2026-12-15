@@ -45,8 +45,8 @@ import { StringDecoder } from "node:string_decoder";
 //
 // Two levels land in DS (§2.15): the region (level 1) and the settlement —
 // levels 5 and 6, plus the cities (`TYPENAME` `г.`) GAR holds elsewhere: the
-// federal ones at level 1, as subjects, and those of level 2. Only the current, active version of an object is
-// read (`ISACTUAL="1"` and `ISACTIVE="1"`).
+// federal ones at level 1, as subjects, and those of level 2. Only the current,
+// active version of an object is read (`ISACTUAL="1"` and `ISACTIVE="1"`).
 //
 // A full region file runs to hundreds of megabytes, so it is streamed and
 // scanned record by record; nothing beyond the kept rows is held in memory.

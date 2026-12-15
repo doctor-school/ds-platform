@@ -93,6 +93,7 @@ const OUTCOMES: readonly MatchOutcome[] = [
   "normalised-value",
   "similarity",
   "ambiguous",
+  "contradicted",
   "unmatched",
   "no-reference-book",
 ];

@@ -1052,19 +1052,61 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           "idempotency-key": key(),
           "if-match": 'W/"1"',
         },
-        payload: { bio: null },
+        payload: { professionalRole: null, credentials: null },
       });
       expect(res.statusCode).toBe(409);
       const detail = problem(res);
       expect(detail.errorCode).toBe("PUBLISH_REQUIREMENTS_NOT_MET");
-      expect(detail.errors?.map((e) => e.path)).toContain("bio");
-      const { rows } = await pool.query<{ bio: string; version: number }>(
-        "SELECT bio, version FROM experts WHERE id = $1",
-        [body.id],
-      );
+      expect(detail.errors?.map((e) => e.path)).toEqual(["professionalRole"]);
+      const { rows } = await pool.query<{
+        professional_role: string;
+        version: number;
+      }>("SELECT professional_role, version FROM experts WHERE id = $1", [
+        body.id,
+      ]);
       expect(rows[0]).toMatchObject({
-        bio: "Практикующий кардиолог, автор клинических рекомендаций.",
+        professional_role: "Кардиолог",
         version: 1,
+      });
+    });
+
+    it("012 EARS-5: when a published expert has no affiliation and no bio, the system shall accept a new photo", async () => {
+      const body = await created(
+        await createJson({
+          payload: validPayload({
+            credentials: null,
+            affiliation: null,
+            bio: null,
+          }),
+        }),
+      );
+      expect((await publishExpert(body.id, 1)).statusCode).toBe(200);
+      const mp = multipartBody({ payload: JSON.stringify({}) }, [
+        {
+          field: "photo",
+          filename: "a.png",
+          contentType: "image/png",
+          body: await stillPng(48, 36),
+        },
+      ]);
+      const res = await app.inject({
+        method: "PATCH",
+        url: `/v1/admin/experts/${body.id}`,
+        headers: {
+          ...device,
+          ...adminHeaders(adminSid),
+          "content-type": mp.contentType,
+          "idempotency-key": key(),
+          "if-match": 'W/"2"',
+        },
+        payload: mp.body,
+      });
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.payload)).toMatchObject({
+        status: "published",
+        affiliation: null,
+        bio: null,
+        photoUrl: expect.any(String) as string,
       });
     });
 
@@ -1422,7 +1464,22 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await auditRowCount(body.id)).toBeGreaterThan(auditBefore);
     });
 
-    it("012 EARS-5.4: when an incomplete expert is published, the system shall name EVERY missing field in one field-addressed refusal", async () => {
+    it.each([
+      ["professional role", { credentials: null }],
+      ["credentials", { professionalRole: null }],
+    ])(
+      "012 EARS-5.4: when a draft expert has a name and only %s, the system shall publish it",
+      async (_only, empty) => {
+        const body = await created(
+          await createJson({
+            payload: validPayload({ affiliation: null, bio: null, ...empty }),
+          }),
+        );
+        expect((await publishExpert(body.id, 1)).statusCode).toBe(200);
+      },
+    );
+
+    it("012 EARS-5.4: when an incomplete expert is published, the system shall name exactly the missing role-or-credentials in one field-addressed refusal", async () => {
       const body = await created(
         await createJson({
           payload: validPayload({
@@ -1437,14 +1494,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(res.statusCode).toBe(409);
       const detail = problem(res);
       expect(detail.errorCode).toBe("PUBLISH_REQUIREMENTS_NOT_MET");
-      // All four at once, not one per round trip: an operator fixing a form
-      // should not have to discover the requirements by repeated refusal.
-      expect(detail.errors?.map((e) => e.path).sort()).toEqual([
-        "affiliation",
-        "bio",
-        "credentials",
-        "professionalRole",
-      ]);
+      // One gap, one entry: either of the two fields closes it, and the empty
+      // affiliation and bio are optional, so the refusal does not name them.
+      expect(detail.errors?.map((e) => e.path)).toEqual(["professionalRole"]);
       expect(await expertRow(body.id)).toMatchObject({
         status: "draft",
         version: 1,

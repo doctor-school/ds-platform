@@ -34,6 +34,7 @@ function link(
     expertSlug: `slug-${linkId}`,
     expertName: name,
     expertCredentials: "д.м.н.",
+    expertProfessionalRole: "Кардиолог",
     photoRef: null,
   };
 }
@@ -117,6 +118,35 @@ describe("012 EARS-8 — the LD-2 total order (unit; #1290/#1607)", () => {
       photoUrl: "https://cdn.test/media/experts/photo.webp",
     });
     expect(bare).toMatchObject({ source: "expert", photoUrl: null });
+  });
+
+  it("EARS-8: the credentials line carries the credentials, else the professional role, else an empty string", async () => {
+    const row = (
+      position: number,
+      expertCredentials: string | null,
+      expertProfessionalRole: string | null,
+    ) => ({
+      ...link(
+        `aaaaaaaa-0000-4000-8000-00000000000${position}`,
+        position,
+        "Эксперт",
+      ),
+      expertCredentials,
+      expertProfessionalRole,
+    });
+    const svc = service({
+      links: [
+        row(0, "д.м.н.", "Кардиолог"),
+        row(1, null, "Кардиолог"),
+        row(2, null, null),
+      ],
+    });
+
+    expect((await svc.resolve(EVENT)).map((s) => s.credentials)).toEqual([
+      "д.м.н.",
+      "Кардиолог",
+      "",
+    ]);
   });
 
   it("EARS-8: every requested event id is present in a batched resolve, empty ones included", async () => {

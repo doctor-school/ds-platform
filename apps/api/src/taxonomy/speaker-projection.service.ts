@@ -125,9 +125,11 @@ export class SpeakerProjectionService {
       expertId: link.expertId,
       expertSlug: link.expertSlug,
       name: link.expertName,
-      // Optional on the expert record; the public item is a string DTO, so an
-      // absent credential is an empty string, never a null or a missing key.
-      credentials: link.expertCredentials ?? "",
+      // The one line that says who the speaker is: the credentials, and without
+      // them the professional role — a published expert has at least one of the
+      // two (EARS-5). The public item is a string DTO, so a row with neither
+      // gives an empty string, never a null or a missing key.
+      credentials: link.expertCredentials ?? link.expertProfessionalRole ?? "",
       photoUrl: link.photoRef ? await this.storage.urlFor(link.photoRef) : null,
       role: link.role,
     };

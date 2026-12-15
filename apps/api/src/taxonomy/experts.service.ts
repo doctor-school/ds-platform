@@ -637,35 +637,41 @@ export class ExpertsService {
 }
 
 /**
- * Which publish-required fields the patch would leave empty. §2.2's authoring
- * matrix makes every descriptive expert field publish-required — the §5.2
- * `PublicExpert` DTO declares only `photoUrl` nullable, so a published expert
- * missing a role, credentials, an affiliation or a bio would render an
- * incomplete public projection. The photo stays optional by design: its absence
- * is answered by deterministic initials, not by an empty box.
+ * What a published expert would still lack after the patch (EARS-5, the §2.2
+ * publish matrix): a family name, a given name, and at least one of the
+ * professional role and the credentials. Affiliation, bio and photo are
+ * optional. The either-or requirement is ONE gap, so it is one blocker, at
+ * `professionalRole` — the first of the two fields on the form. Publish and
+ * the PATCH of a published expert share this rule.
  *
- * Publication itself is #1287; this function is the "a PATCH may not make a
- * PUBLISHED projection incomplete" half of the same contract (EARS-5).
+ * An empty value is always null here: the request schemas trim and refuse a
+ * blank string, and the column CHECKs do the same.
  */
 function publishRequirementBlockers(
   current: Expert,
   patch: UpdateExpertRequest = {},
 ): { path: string; message: string }[] {
-  const required = [
-    ["familyName", "a published expert requires a family name"],
-    ["givenName", "a published expert requires a given name"],
-    ["professionalRole", "a published expert requires a professional role"],
-    ["credentials", "a published expert requires credentials"],
-    ["affiliation", "a published expert requires an affiliation"],
-    ["bio", "a published expert requires a bio"],
-  ] as const;
+  const filled = (
+    field: "familyName" | "givenName" | "professionalRole" | "credentials",
+  ) => (patch[field] === undefined ? current[field] : patch[field]) != null;
   const blockers: { path: string; message: string }[] = [];
-  for (const [field, message] of required) {
-    const patched = patch[field];
-    const value = patched !== undefined ? patched : current[field];
-    if (value === null || value === undefined) {
-      blockers.push({ path: field, message });
-    }
+  if (!filled("familyName")) {
+    blockers.push({
+      path: "familyName",
+      message: "a published expert requires a family name",
+    });
+  }
+  if (!filled("givenName")) {
+    blockers.push({
+      path: "givenName",
+      message: "a published expert requires a given name",
+    });
+  }
+  if (!filled("professionalRole") && !filled("credentials")) {
+    blockers.push({
+      path: "professionalRole",
+      message: "a published expert requires a professional role or credentials",
+    });
   }
   return blockers;
 }

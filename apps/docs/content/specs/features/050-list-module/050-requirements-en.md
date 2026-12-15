@@ -3,7 +3,7 @@ title: "050 — One list module for both sites: search, facets and paging by set
 description: "Requirements for the shared list module of the Academy and the doctor storefront: one bar with search, facets, removable chips, result count and «Показать ещё», one URL-only state, one read contract, and the same empty, no-match, error and busy states on every public list. A page supplies settings only. Covers the move of experts, projects, school courses, events and «Мои события» onto the module, and names the lists that stay outside it."
 slug: 050-list-module
 status: Draft
-issues: []
+issues: [4821, 4824, 4825, 4822, 4823]
 surface: user-facing
 storefronts: both
 tracker: https://github.com/doctor-school/ds-platform/issues/4810

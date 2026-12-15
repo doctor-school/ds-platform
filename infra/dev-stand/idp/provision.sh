@@ -1053,10 +1053,21 @@ fi
 #       instance, and for one already including `ru` in its allowed set (which this
 #       script guarantees on every prior run, since (b) locks to `[ru]`). It does NOT
 #       hold for an instance pre-restricted out-of-band to a `ru`-less set (e.g.
-#       `[en]`): there (a) would be rejected and, running under `set -e`, would wedge
-#       this step. provision.sh never creates that state itself, so it is not a real
-#       failure path here — but the ordering is NOT a "converges from any state"
-#       guarantee, only a "fresh/unrestricted-or-already-includes-ru" one.
+#       `[en]`): there (a) is rejected and the run fails. provision.sh never creates
+#       that state itself — the ordering converges from a fresh/unrestricted instance
+#       or one that already allows `ru`, not from any state.
+#
+# A change here either takes effect or fails the run: with the languages left
+# unlocked, users get built-in texts in other languages (003 EARS-53).
+#   - A refused (a) is FATAL.
+#   - Right after (a), Zitadel can still check (b) against the old default and
+#     refuse it with COMMAND-L0m2u. (b) is retried on exactly that refusal, once a
+#     second. The match is on the id, because Zitadel localizes the message, and
+#     not on gRPC code 9 (api_idempotent), which would take the refusal for a
+#     converged state. Any other error is FATAL at once.
+#   - The accepted lock is then re-read until the read model serves exactly
+#     `[ru]`. Retries and re-reads share one 30 s bound; running out is FATAL.
+#
 # Override the locale via IDP_NOTIFICATION_LANGUAGE. Lever (b) is ON by default
 # (unset → locked to [ru]); a truthy IDP_RESTRICT_LANGUAGES (1/true/yes/on, case-
 # insensitive) keeps it on, any other value (e.g. 0/false) skips lever (b) for a
@@ -1087,18 +1098,49 @@ else
   if [[ "$CURRENT_DEFAULT_LANG" == "$NOTIF_LANG" ]]; then
     echo "instance default language already ${NOTIF_LANG}" >&2
   else
-    api PUT "/admin/v1/languages/default/${NOTIF_LANG}" '{}' >/dev/null \
-      && echo "set instance default language ${CURRENT_DEFAULT_LANG:-<unset>} -> ${NOTIF_LANG}" >&2
+    api PUT "/admin/v1/languages/default/${NOTIF_LANG}" '{}' >/dev/null || {
+      echo "FATAL: Zitadel refused to change the instance default language ${CURRENT_DEFAULT_LANG:-<unset>} -> ${NOTIF_LANG} (see the API error above)" >&2
+      exit 1
+    }
+    echo "set instance default language ${CURRENT_DEFAULT_LANG:-<unset>} -> ${NOTIF_LANG}" >&2
   fi
   # (b) allowed-languages restriction (the deterministic lock)
   if [[ "$RESTRICT_LANGS" == "1" ]]; then
     CURRENT_ALLOWED="$(api GET /admin/v1/restrictions | jq -rc '.allowedLanguages // [] | sort')"
-    if [[ "$CURRENT_ALLOWED" == "$(jq -nc --arg l "$NOTIF_LANG" '[$l]')" ]]; then
+    TARGET_ALLOWED="$(jq -nc --arg l "$NOTIF_LANG" '[$l]')"
+    if [[ "$CURRENT_ALLOWED" == "$TARGET_ALLOWED" ]]; then
       echo "allowed languages already locked to [${NOTIF_LANG}]" >&2
     else
-      api PUT /admin/v1/restrictions \
-        "$(jq -nc --arg l "$NOTIF_LANG" '{allowedLanguages:{list:[$l]}}')" >/dev/null \
-        && echo "locked allowed languages -> [${NOTIF_LANG}] (notifications deterministic)" >&2
+      LOCK_BODY="$(jq -nc --arg l "$NOTIF_LANG" '{allowedLanguages:{list:[$l]}}')"
+      LOCK_STARTED=$SECONDS
+      LOCK_DEADLINE=$((LOCK_STARTED + 30))
+      until LOCK_ERROR="$(api PUT /admin/v1/restrictions "$LOCK_BODY" 2>&1 >/dev/null)"; do
+        if [[ "$LOCK_ERROR" != *COMMAND-L0m2u* ]]; then
+          echo "FATAL: locking the allowed languages to [${NOTIF_LANG}] failed: ${LOCK_ERROR}" >&2
+          exit 1
+        fi
+        if (( SECONDS >= LOCK_DEADLINE )); then
+          echo "FATAL: Zitadel still refuses to lock the allowed languages to [${NOTIF_LANG}] after 30s — the new default language has not taken effect (COMMAND-L0m2u)" >&2
+          exit 1
+        fi
+        sleep 1
+      done
+      while :; do
+        CURRENT_ALLOWED="$(api GET /admin/v1/restrictions | jq -rc '.allowedLanguages // [] | sort')" || {
+          echo "FATAL: could not read the allowed languages back after locking them to [${NOTIF_LANG}]" >&2
+          exit 1
+        }
+        [[ "$CURRENT_ALLOWED" == "$TARGET_ALLOWED" ]] && break
+        if (( SECONDS >= LOCK_DEADLINE )); then
+          echo "FATAL: allowed languages read back as ${CURRENT_ALLOWED:-<empty>} instead of ${TARGET_ALLOWED} 30s after the lock step started" >&2
+          exit 1
+        fi
+        sleep 1
+      done
+      if (( SECONDS > LOCK_STARTED )); then
+        echo "waited $((SECONDS - LOCK_STARTED))s for the allowed-languages lock to take effect" >&2
+      fi
+      echo "locked allowed languages -> [${NOTIF_LANG}] (notifications deterministic, read-back ok)" >&2
     fi
   else
     echo "IDP_RESTRICT_LANGUAGES=0 — leaving allowed languages unrestricted (default-only)" >&2

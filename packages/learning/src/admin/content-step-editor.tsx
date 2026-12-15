@@ -39,7 +39,9 @@ import {
 // 024 EARS-28 — a saved card, case or podcast step on the lesson composition
 // screen: its size, its form and its preview. A form holds a draft only while
 // it differs from the step: a save drops the draft, a refusal, a failed save or
-// another write of the same step (a card's image, a newer version) leaves it.
+// another write of the same step (a card's image, a newer version) leaves it. A
+// draft keeps the version it was started from, so a version another window made
+// since is named in the form before a save replaces it.
 
 const CONTENT_TYPES: readonly LearningElementType[] = [
   "microlearning",
@@ -58,8 +60,13 @@ export interface ContentStepPort {
   /** The same of one card's image. */
   cardErrors: (cardId: string) => ContentErrors;
   onShift: () => void;
-  /** Every write resolves `true` once it is saved. */
-  onSave: (body: UpdateLearningStepRequest) => Promise<boolean>;
+  /** The version this screen's own writes have made of `version`, itself when none. */
+  ownVersionAfter: (version: number) => number;
+  /**
+   * Every write resolves `true` once it is saved. A draft's save names the
+   * version the draft was started from (`base`).
+   */
+  onSave: (body: UpdateLearningStepRequest, base: number) => Promise<boolean>;
   onCardImage: (
     cardId: string,
     no: number,
@@ -68,6 +75,7 @@ export interface ContentStepPort {
   onPodcast: (
     changes: UpdateLearningStepRequest | null,
     file: File | null,
+    base: number,
   ) => Promise<boolean>;
   /** The share of this step's audio file sent so far; null = no upload runs. */
   uploadPercent: number | null;
@@ -94,12 +102,43 @@ const SizeLine = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
+/** A form's unsaved content with the step version it was started from; null = none. */
+interface Held<T> {
+  value: T;
+  base: number;
+}
+
+function useStepDraft<T>(
+  { step, ownVersionAfter }: ContentStepPort,
+  stored: T,
+) {
+  const [held, setHeld] = useState<Held<T> | null>(null);
+  return {
+    held,
+    /** Another window made a newer version than the draft was started from. */
+    stale: held !== null && step.version > ownVersionAfter(held.base),
+    change: (next: (now: T) => T) =>
+      setHeld((now) =>
+        now
+          ? { ...now, value: next(now.value) }
+          : { value: next(stored), base: step.version },
+      ),
+    drop: () => setHeld(null),
+    /** A save stored `sent`; what was typed since it was sent stays. */
+    saved: (sent: T, rest: (now: T) => T = (now) => now) =>
+      setHeld((now) =>
+        !now || now.value === sent ? null : { ...now, value: rest(now.value) },
+      ),
+  };
+}
+
 function EditorForm({
   stepId,
   saveLabel,
   busy,
   blocked = false,
   dirty,
+  stale,
   onRevert,
   onSubmit,
   children,
@@ -109,6 +148,8 @@ function EditorForm({
   busy: boolean;
   blocked?: boolean;
   dirty: boolean;
+  /** The draft's save would replace another window's change. */
+  stale: boolean;
   onRevert: () => void;
   onSubmit: () => void;
   children: ReactNode;
@@ -123,6 +164,11 @@ function EditorForm({
       }}
     >
       {children}
+      {stale ? (
+        <Alert variant="warn" data-testid="draft-stale">
+          {CC.staleDraft}
+        </Alert>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={busy || blocked || !dirty}>
           {saveLabel}
@@ -191,18 +237,11 @@ type Body<T extends LearningStepRead["body"]["type"]> = Extract<
   { type: T }
 >;
 
-function CardsEditor({
-  step,
-  busy,
-  editable,
-  errors,
-  cardErrors,
-  onShift,
-  onSave,
-  onCardImage,
-}: ContentStepPort) {
-  const [draft, setDraft] = useState<CardDraft[] | null>(null);
+function CardsEditor(port: ContentStepPort) {
+  const { step, busy, editable, errors, onShift, onSave } = port;
+  const { cardErrors, onCardImage } = port;
   const stored = useMemo(() => cardsDraftOf(step), [step]);
+  const draft = useStepDraft<CardDraft[]>(port, stored);
   const cards = cardsOf(step);
   const body: Body<"microlearning"> = {
     type: "microlearning",
@@ -210,9 +249,10 @@ function CardsEditor({
     cards: cards.map((c) => ({ ...c, image: null, viewed: true })),
   };
   const save = async () => {
-    const sent = draft;
-    if (sent && (await onSave({ payload: cardsPayloadOf(sent, step) })))
-      setDraft((now) => (now === sent ? null : now));
+    const sent = draft.held;
+    if (!sent) return;
+    const payload = cardsPayloadOf(sent.value, step);
+    if (await onSave({ payload }, sent.base)) draft.saved(sent.value);
   };
   return (
     <div className="flex flex-col gap-4">
@@ -222,18 +262,19 @@ function CardsEditor({
           stepId={step.id}
           saveLabel={CC.saveCards}
           busy={busy}
-          dirty={draft !== null}
+          dirty={draft.held !== null}
+          stale={draft.stale}
           onRevert={() => {
             onShift();
-            setDraft(null);
+            draft.drop();
           }}
           onSubmit={() => void save()}
         >
           <CardsFields
             idPrefix={`step-${step.id}`}
-            draft={draft ?? stored}
+            draft={draft.held?.value ?? stored}
             errors={errors}
-            onChange={setDraft}
+            onChange={(next) => draft.change(() => next)}
             onShift={onShift}
             extra={({ cardId }, no) => {
               const card = cards.find((c) => c.cardId === cardId);
@@ -275,16 +316,10 @@ function CardsEditor({
   );
 }
 
-function CaseEditor({
-  step,
-  busy,
-  editable,
-  errors,
-  onShift,
-  onSave,
-}: ContentStepPort) {
-  const [draft, setDraft] = useState<StageDraft[] | null>(null);
+function CaseEditor(port: ContentStepPort) {
+  const { step, busy, editable, errors, onShift, onSave } = port;
   const stored = useMemo(() => caseDraftOf(step), [step]);
+  const draft = useStepDraft<StageDraft[]>(port, stored);
   const body = useMemo<Body<"clinical-case">>(
     () => ({
       type: "clinical-case",
@@ -297,9 +332,10 @@ function CaseEditor({
     [step],
   );
   const save = async () => {
-    const sent = draft;
-    if (sent && (await onSave({ payload: casePayloadOf(sent, step) })))
-      setDraft((now) => (now === sent ? null : now));
+    const sent = draft.held;
+    if (!sent) return;
+    const payload = casePayloadOf(sent.value, step);
+    if (await onSave({ payload }, sent.base)) draft.saved(sent.value);
   };
   return (
     <div className="flex flex-col gap-4">
@@ -309,18 +345,19 @@ function CaseEditor({
           stepId={step.id}
           saveLabel={CC.saveCase}
           busy={busy}
-          dirty={draft !== null}
+          dirty={draft.held !== null}
+          stale={draft.stale}
           onRevert={() => {
             onShift();
-            setDraft(null);
+            draft.drop();
           }}
           onSubmit={() => void save()}
         >
           <CaseFields
             idPrefix={`step-${step.id}`}
-            draft={draft ?? stored}
+            draft={draft.held?.value ?? stored}
             errors={errors}
-            onChange={setDraft}
+            onChange={(next) => draft.change(() => next)}
             onShift={onShift}
           />
         </EditorForm>
@@ -340,26 +377,18 @@ function CaseEditor({
   );
 }
 
-function PodcastEditor({
-  step,
-  busy,
-  editable,
-  errors,
-  onShift,
-  onPodcast,
-  uploadPercent,
-  keptFile,
-}: ContentStepPort) {
-  const [draft, setDraft] = useState<PodcastDraft | null>(null);
+function PodcastEditor(port: ContentStepPort) {
+  const { step, busy, editable, errors, onShift } = port;
+  const { onPodcast, uploadPercent, keptFile } = port;
   const stored = useMemo(() => podcastDraftOf(step), [step]);
+  const draft = useStepDraft<PodcastDraft>(port, stored);
   useEffect(() => {
-    if (keptFile)
-      setDraft((now) => ({ ...(now ?? stored), file: keptFile }));
+    if (keptFile) draft.change((now) => ({ ...now, file: keptFile }));
     // Only a newly kept file is taken: a later save of the step does not bring it back.
   }, [keptFile]);
   const save = async () => {
-    const sent = draft;
-    if (!sent) return;
+    if (!draft.held) return;
+    const { value: sent, base } = draft.held;
     const changes: UpdateLearningStepRequest = {
       ...(sent.lengthSec === stored.lengthSec
         ? {}
@@ -371,13 +400,13 @@ function PodcastEditor({
     const saved = await onPodcast(
       Object.keys(changes).length > 0 ? changes : null,
       sent.file,
+      base,
     );
     if (saved)
-      setDraft((now) =>
-        now === sent || !now
-          ? null
-          : { ...now, file: now.file === sent.file ? null : now.file },
-      );
+      draft.saved(sent, (now) => ({
+        ...now,
+        file: now.file === sent.file ? null : now.file,
+      }));
   };
   return (
     <div className="flex flex-col gap-4">
@@ -398,21 +427,20 @@ function PodcastEditor({
           stepId={step.id}
           saveLabel={CC.savePodcast}
           busy={busy}
-          blocked={audioTooLarge(draft?.file ?? null)}
-          dirty={draft !== null}
+          blocked={audioTooLarge(draft.held?.value.file ?? null)}
+          dirty={draft.held !== null}
+          stale={draft.stale}
           onRevert={() => {
             onShift();
-            setDraft(null);
+            draft.drop();
           }}
           onSubmit={() => void save()}
         >
           <PodcastFields
             idPrefix={`step-${step.id}`}
-            draft={draft ?? stored}
+            draft={draft.held?.value ?? stored}
             errors={errors}
-            onChange={(patch) =>
-              setDraft((now) => ({ ...(now ?? stored), ...patch }))
-            }
+            onChange={(patch) => draft.change((now) => ({ ...now, ...patch }))}
           />
         </EditorForm>
       ) : null}

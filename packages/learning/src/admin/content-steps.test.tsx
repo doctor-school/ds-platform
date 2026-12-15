@@ -126,6 +126,115 @@ const newStep = (kind: string) => {
   type("Длительность шага, мин", "5");
 };
 
+const STALE_DRAFT =
+  "ваша правка осталась в форме. Если сохраните её, она заменит изменение из другого окна.";
+
+describe("024 EARS-28: a draft over a version made in another window", () => {
+  const other = () => step({ id: AID.s2, position: 2 });
+  /** Another window saves `newer`; this one reads it through a write of another step. */
+  async function readsNewer(
+    { server }: Awaited<ReturnType<typeof mount>>,
+    newer: LearningStepAdmin,
+  ) {
+    server.lesson = lesson({ steps: [newer] });
+    click("Удалить шаг 2");
+    await waitFor(() =>
+      expect(screen.queryByTestId("step-row-2")).toBeNull(),
+    );
+  }
+
+  it("024 EARS-28: the cards draft stays and says at once what its save replaces", async () => {
+    const mounted = await mount({ steps: [cardsStep(), other()] });
+    type("Карточка 1: заголовок", "Моя правка");
+    expect(screen.queryByTestId("draft-stale")).toBeNull();
+    const newer = cardsStep({ version: 2 });
+    (newer.payload["cards"] as { title: string }[])[0]!.title = "Чужая правка";
+    await readsNewer(mounted, newer);
+    expect(screen.getByTestId("draft-stale")).toHaveTextContent(STALE_DRAFT);
+    const field = screen.getByLabelText("Карточка 1: заголовок");
+    expect(field).toHaveValue("Моя правка");
+    expect(mounted.t.updateStep).not.toHaveBeenCalled();
+    click("Вернуть сохранённое");
+    expect(field).toHaveValue("Чужая правка");
+    expect(screen.queryByTestId("draft-stale")).toBeNull();
+    // A draft started over the newer version replaces nothing unseen.
+    type("Карточка 1: заголовок", "Ещё правка");
+    expect(screen.queryByTestId("draft-stale")).toBeNull();
+  });
+
+  it("024 EARS-28: the case draft stays and says at once what its save replaces; the save after it goes through", async () => {
+    const mounted = await mount({ steps: [caseStep(), other()] });
+    type("Этап 1: текст", "Моя правка");
+    await readsNewer(mounted, caseStep({ version: 2 }));
+    expect(screen.getByTestId("draft-stale")).toHaveTextContent(STALE_DRAFT);
+    expect(screen.getByLabelText("Этап 1: текст")).toHaveValue("Моя правка");
+    mounted.server.lesson = lesson({ steps: [caseStep({ version: 3 })] });
+    click("Сохранить случай");
+    await waitFor(() =>
+      expect(screen.queryByTestId("draft-stale")).toBeNull(),
+    );
+    expect(vi.mocked(mounted.t.updateStep).mock.calls[0]![2]).toBe(2);
+  });
+
+  it("024 EARS-28: the podcast draft stays and says at once what its save replaces", async () => {
+    const mounted = await mount({ steps: [podcastStep(), other()] });
+    type("Длина записи, секунд", "500");
+    await readsNewer(
+      mounted,
+      podcastStep({ version: 2, payload: { durationSec: 700 } }),
+    );
+    expect(screen.getByTestId("draft-stale")).toHaveTextContent(STALE_DRAFT);
+    expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(500);
+  });
+
+  it("024 EARS-28: this screen's own write of the step raises no warning, another window's after it does", async () => {
+    const { server } = await mount(
+      { steps: [cardsStep()] },
+      {
+        removeCardImage: vi
+          .fn()
+          .mockResolvedValueOnce(cardsStep({ version: 2 }))
+          .mockResolvedValueOnce(cardsStep({ version: 3 })),
+      },
+    );
+    type("Карточка 1: заголовок", "Моя правка");
+    server.lesson = lesson({ steps: [cardsStep({ version: 2 })] });
+    const remove = () =>
+      screen.getByRole("button", { name: "Убрать картинку карточки 2" });
+    fireEvent.click(remove());
+    await waitFor(() => expect(remove()).toBeEnabled());
+    expect(screen.queryByTestId("draft-stale")).toBeNull();
+    // The second write made version 3; the read after it finds version 4.
+    server.lesson = lesson({ steps: [cardsStep({ version: 4 })] });
+    fireEvent.click(remove());
+    expect(await screen.findByTestId("draft-stale")).toBeInTheDocument();
+    expect(screen.getByLabelText("Карточка 1: заголовок")).toHaveValue(
+      "Моя правка",
+    );
+  });
+
+  it("024 EARS-28: the podcast's fields saved without its file raise no warning over the kept file", async () => {
+    const { server } = await mount(
+      { steps: [podcastStep()] },
+      {
+        updateStep: vi.fn(async () => podcastStep({ version: 2 })),
+        setStepMedia: vi.fn().mockRejectedValue(new TypeError("network")),
+      },
+    );
+    pick("Аудиофайл", mp3());
+    await waitFor(() =>
+      expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(125),
+    );
+    server.lesson = lesson({
+      steps: [podcastStep({ version: 2, payload: { durationSec: 125 } })],
+    });
+    click("Сохранить подкаст");
+    await screen.findByTestId("write-refusal");
+    expect(screen.getByText(/Выбран файл: beseda\.mp3/)).toBeInTheDocument();
+    expect(screen.queryByTestId("draft-stale")).toBeNull();
+  });
+});
+
 describe("024 EARS-28: the cards form", () => {
   it("024 EARS-28: creates a step with its ordered cards", async () => {
     const { t } = await mount({ steps: [] });
@@ -238,9 +347,12 @@ describe("024 EARS-28: the cards form", () => {
     type("Карточка 1: заголовок", "Моя правка");
     server.lesson = lesson({ steps: [cardsStep({ version: 2 })] });
     click("Сохранить карточки");
-    // What the second save does is said before it.
     expect(await screen.findByTestId("write-refusal")).toHaveTextContent(
-      "ваша правка осталась в форме. Если сохраните её ещё раз, она заменит изменение из другого окна.",
+      "Этот шаг изменили в другом окне, поэтому ваше изменение не сохранено.",
+    );
+    // What the second save does is said before it.
+    expect(await screen.findByTestId("draft-stale")).toHaveTextContent(
+      STALE_DRAFT,
     );
     expect(screen.getByLabelText("Карточка 1: заголовок")).toHaveValue(
       "Моя правка",

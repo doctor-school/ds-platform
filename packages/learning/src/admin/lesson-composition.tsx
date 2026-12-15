@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Badge,
@@ -138,6 +138,29 @@ export function LessonCompositionScreen({
     stepId: string;
     file: File;
   } | null>(null);
+  // EARS-28 — the version each own write of a content step made of the versions
+  // before it, by `<step>:<version>`: a draft started from one of those is not
+  // behind another window's change.
+  const ownVersions = useRef(new Map<string, number>());
+  const ownWrite = async (
+    stepId: string,
+    from: readonly number[],
+    run: Promise<LearningStepAdmin>,
+  ): Promise<number> => {
+    const { version } = await run;
+    for (const v of from) ownVersions.current.set(`${stepId}:${v}`, version);
+    return version;
+  };
+  const ownVersionAfter = (stepId: string) => (version: number) => {
+    let last = version;
+    for (
+      let next = ownVersions.current.get(`${stepId}:${last}`);
+      next !== undefined && next > last;
+      next = ownVersions.current.get(`${stepId}:${last}`)
+    )
+      last = next;
+    return last;
+  };
   const contentErrorsFor = (key: string): ContentErrors =>
     contentErrors?.key === key ? contentErrors.errors : {};
   const clearContentErrors = (key: string) => () =>
@@ -201,7 +224,7 @@ export function LessonCompositionScreen({
       payload?: unknown;
       form?: ContentForm;
       failed?: string;
-      /** A content form keeps its draft over the reloaded version: what a second save does. */
+      /** A content form keeps its draft over the reloaded version and says so itself. */
       stale?: string;
     },
   ): Promise<boolean> {
@@ -260,19 +283,24 @@ export function LessonCompositionScreen({
     stepId: string,
     file: File,
     version: number,
+    base: number,
   ): Promise<boolean> {
     setAudioUpload({ stepId, percent: 0 });
     const uploaded = await write(
       () =>
-        transport.setStepMedia(stepId, file, version, (percent) =>
-          setAudioUpload({ stepId, percent }),
+        ownWrite(
+          stepId,
+          [base, version],
+          transport.setStepMedia(stepId, file, version, (percent) =>
+            setAudioUpload({ stepId, percent }),
+          ),
         ),
       false,
       {
         key: stepId,
         form: "podcast",
         failed: CC.podcastUploadFailed,
-        stale: CC.staleDraft,
+        stale: CC.staleStep,
       },
     );
     setAudioUpload(null);
@@ -284,19 +312,24 @@ export function LessonCompositionScreen({
     step: LearningStepAdmin,
     changes: UpdateLearningStepRequest | null,
     file: File | null,
+    base: number,
   ): Promise<boolean> {
     let { version } = step;
     if (changes) {
       const saved = await write(
         async () => {
-          ({ version } = await transport.updateStep(step.id, changes, version));
+          version = await ownWrite(
+            step.id,
+            [base, version],
+            transport.updateStep(step.id, changes, version),
+          );
         },
         false,
-        { key: step.id, form: "podcast", stale: CC.staleDraft },
+        { key: step.id, form: "podcast", stale: CC.staleStep },
       );
       if (!saved) return false;
     }
-    return file ? uploadAudio(step.id, file, version) : true;
+    return file ? uploadAudio(step.id, file, version, base) : true;
   }
 
   /** A created step stays created: a failed upload leaves its file picked in the step's row. */
@@ -318,7 +351,7 @@ export function LessonCompositionScreen({
     );
     if (added && created && audio) {
       const { id, version } = created;
-      if (!(await uploadAudio(id, audio, version)))
+      if (!(await uploadAudio(id, audio, version, version)))
         setKeptAudio({ stepId: id, file: audio });
     }
     return added;
@@ -482,36 +515,47 @@ export function LessonCompositionScreen({
                 cardErrors: (cardId) =>
                   contentErrorsFor(`${step.id}/${cardId}`),
                 onShift: clearContentErrors(step.id),
-                onSave: (body) =>
+                ownVersionAfter: ownVersionAfter(step.id),
+                onSave: (body, base) =>
                   write(
-                    () => transport.updateStep(step.id, body, step.version),
+                    () =>
+                      ownWrite(
+                        step.id,
+                        [base, step.version],
+                        transport.updateStep(step.id, body, step.version),
+                      ),
                     false,
-                    { key: step.id, stale: CC.staleDraft },
+                    { key: step.id, stale: CC.staleStep },
                   ),
                 onCardImage: (cardId, no, image) =>
                   write(
                     () =>
-                      image
-                        ? transport.setCardImage(
-                            step.id,
-                            cardId,
-                            image.file,
-                            image.alt,
-                            step.version,
-                          )
-                        : transport.removeCardImage(
-                            step.id,
-                            cardId,
-                            step.version,
-                          ),
+                      ownWrite(
+                        step.id,
+                        [step.version],
+                        image
+                          ? transport.setCardImage(
+                              step.id,
+                              cardId,
+                              image.file,
+                              image.alt,
+                              step.version,
+                            )
+                          : transport.removeCardImage(
+                              step.id,
+                              cardId,
+                              step.version,
+                            ),
+                      ),
                     false,
                     {
                       key: `${step.id}/${cardId}`,
                       form: { cardNo: no },
-                      stale: CC.staleDraft,
+                      stale: CC.staleStep,
                     },
                   ),
-                onPodcast: (changes, file) => savePodcast(step, changes, file),
+                onPodcast: (changes, file, base) =>
+                  savePodcast(step, changes, file, base),
                 uploadPercent:
                   audioUpload?.stepId === step.id ? audioUpload.percent : null,
                 keptFile: keptAudio?.stepId === step.id ? keptAudio.file : null,

@@ -288,8 +288,5 @@ test("#4779: the stage edge logs every staging host, masked as prod's access log
       `${site.address} imports access_log`,
     );
   // No third log bypasses the format.
-  assert.equal(
-    uncommented(STAGE).filter((l) => /^\s*log\b/.test(l)).length,
-    2,
-  );
+  assert.equal(uncommented(STAGE).filter((l) => /^\s*log\b/.test(l)).length, 2);
 });

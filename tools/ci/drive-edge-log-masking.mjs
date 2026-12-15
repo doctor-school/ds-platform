@@ -101,7 +101,11 @@ function caddy(edge, dir, env) {
 function resetDownload({ edge, client }, port, host) {
   return new Promise((done, fail) => {
     const raw = net.connect({ host: edge, port, localAddress: client });
-    raw.on("error", fail);
+    const stalled = setTimeout(() => {
+      raw.destroy();
+      fail(new Error(`the download from ${client} stalled for 10 s`));
+    }, 10_000);
+    raw.on("error", fail).once("close", () => clearTimeout(stalled));
     const secure = tls.connect(
       { socket: raw, servername: host, rejectUnauthorized: false },
       () =>
@@ -228,7 +232,9 @@ async function drive({ name, host }) {
       // Repeated: the first handshakes may come before the internal certificate.
       const before = resets().length;
       await until(`the reset line, ${client.client}`, async () => {
-        await resetDownload(client, ports.https, host).catch(() => {});
+        await resetDownload(client, ports.https, host).catch((error) =>
+          console.error(`retrying: ${error.message}`),
+        );
         await sleep(300);
         return resets().length > before;
       });

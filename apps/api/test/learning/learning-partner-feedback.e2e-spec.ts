@@ -460,7 +460,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await feedbackOf(d.personId)).toHaveLength(1);
     });
 
-    it("024 EARS-23: the eleventh feedback of a doctor on a step within 24 hours is 429 LEARNING_FEEDBACK_LIMIT_REACHED and not stored; another step, another doctor and a later day are free", async () => {
+    it("024 EARS-23: the eleventh feedback of a doctor on a step within 24 hours is 429 LEARNING_FEEDBACK_LIMIT_REACHED and not stored; a replay of a stored send, another step, another doctor and a later day are free", async () => {
       const own = await buildCourse(h, { publish: false, lessons: 2 });
       await setRules(h, "course", own.courseId, {
         order: "free",
@@ -477,11 +477,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             .status,
         ).toBe(201);
       // Sends that arrive together do not slip past the limit.
-      const key = randomUUID();
+      const keys = Array.from({ length: 4 }, () => randomUUID());
       const rush = await Promise.all(
-        [key, randomUUID(), randomUUID(), randomUUID()].map((k) =>
-          send(d.headers, own.downloadId, { text: "Разом" }, k),
-        ),
+        keys.map((k) => send(d.headers, own.downloadId, { text: "Разом" }, k)),
       );
       expect(rush.map((r) => r.status).sort()).toEqual([201, 201, 429, 429]);
       expect(await feedbackOf(d.personId)).toHaveLength(10);
@@ -490,6 +488,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(over.status).toBe(429);
       expect(over.body.errorCode).toBe("LEARNING_FEEDBACK_LIMIT_REACHED");
       expect(JSON.stringify(over.body)).not.toContain("Лишний");
+
+      // A stored send repeated at the limit still answers its own receipt.
+      const stored = rush.findIndex((r) => r.status === 201);
+      const replay = await send(
+        d.headers,
+        own.downloadId,
+        { text: "Разом" },
+        keys[stored],
+      );
+      expect(replay.status).toBe(201);
+      expect(replay.body).toEqual(rush[stored]!.body);
       expect(await feedbackOf(d.personId)).toHaveLength(10);
 
       expect((await send(d.headers, second, { text: "Другой" })).status).toBe(

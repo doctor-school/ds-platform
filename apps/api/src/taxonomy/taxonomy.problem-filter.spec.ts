@@ -96,6 +96,26 @@ describe("TaxonomyProblemFilter — the log of an unclassified failure", () => {
     expect(log).toContain("23514");
   });
 
+  it("024 EARS-23: a failure without a constraint names its table and column, never a value", async () => {
+    const driver = Object.assign(
+      new Error('null value in column "step_id" violates not-null constraint'),
+      {
+        severity: "ERROR",
+        code: "23502",
+        table: "learning_feedback",
+        column: "step_id",
+        detail: `Failing row contains (${PERSON}, null, ${TEXT}).`,
+      },
+    );
+    const { log } = await run(
+      new DrizzleQueryError("insert", [PERSON, null, TEXT], driver),
+    );
+    expectNoRequestData(log);
+    expect(log).toContain(
+      "code=23502 constraint=none table=learning_feedback column=step_id",
+    );
+  });
+
   it("024 EARS-23: a lost connection keeps its driver code", async () => {
     const { log } = await run(
       new DrizzleQueryError(

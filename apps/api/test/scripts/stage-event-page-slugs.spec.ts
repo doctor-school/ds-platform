@@ -9,6 +9,7 @@ interface LiveTiersModule {
   readonly GOLDEN_SLUGS: Readonly<Record<string, string>>;
   readonly GOLDEN_MATERIAL_SLUG: string;
   readonly GOLDEN_LEARNING_COURSE_SLUG: string;
+  readonly GOLDEN_LEARNING_PARTNER_COURSE_SLUG: string;
   readonly GOLDEN_LEARNING_SCHOOL_SLUG: string;
   readonly GOLDEN_LEARNING_VOLUME_SCHOOL_SLUGS: readonly string[];
   readonly GOLDEN_LEARNING_SOON_SCHOOL_SLUG: string;
@@ -29,6 +30,7 @@ const {
   GOLDEN_SLUGS,
   GOLDEN_MATERIAL_SLUG,
   GOLDEN_LEARNING_COURSE_SLUG,
+  GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
   GOLDEN_LEARNING_SCHOOL_SLUG,
   GOLDEN_LEARNING_VOLUME_SCHOOL_SLUGS,
   GOLDEN_LEARNING_SOON_SCHOOL_SLUG,
@@ -189,9 +191,12 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
   // The seeded env names whose value addresses a material (048 EARS-11), not an
   // event; every other seeded name addresses an event.
   const MATERIAL_ENV = new Set(["E2E_MATERIAL_SLUG"]);
-  // The seeded env names whose value addresses a learning course (024 EARS-14),
-  // not an event.
-  const LEARNING_ENV = new Set(["E2E_LEARNING_COURSE_SLUG"]);
+  // The seeded env names whose value addresses a learning course (024 EARS-14,
+  // and EARS-16 for the one with a partner's download), not an event.
+  const LEARNING_ENV = new Set([
+    "E2E_LEARNING_COURSE_SLUG",
+    "E2E_LEARNING_PARTNER_COURSE_SLUG",
+  ]);
   // …and the one whose value addresses a learning school (023 EARS-4).
   const SCHOOL_ENV = new Set(["E2E_LEARNING_SCHOOL_SLUG"]);
   // …and the one whose value lists the schools at volume (023 EARS-5).
@@ -314,7 +319,52 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
     );
     expect(refs).toEqual([
       `live/doctor/learning E2E_LEARNING_COURSE_SLUG=${GOLDEN_LEARNING_COURSE_SLUG}`,
+      `live/doctor/learning E2E_LEARNING_PARTNER_COURSE_SLUG=${GOLDEN_LEARNING_PARTNER_COURSE_SLUG}`,
     ]);
+  });
+
+  it("024 EARS-16: the seeded partner course is published and its lesson 2 is a video, then a named partner's download", () => {
+    for (const now of [
+      new Date("2026-10-22T09:00:00Z"),
+      new Date("2026-10-23T16:45:00Z"),
+    ]) {
+      const ds = buildGoldenDataset(now, subjects);
+      const byPosition = (a: { position: number }, b: { position: number }) =>
+        a.position - b.position;
+      const course = ds.learningCourses.find(
+        (c) => c.slug === GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
+      );
+      expect(course?.state).toBe("published");
+      const lessons = ds.learningModules
+        .filter((m) => m.courseId === course!.id)
+        .sort(byPosition)
+        .flatMap((m) =>
+          ds.learningLessons
+            .filter((l) => l.moduleId === m.id && l.state === "published")
+            .sort(byPosition),
+        );
+      const stepsOf = (lesson: (typeof lessons)[number] | undefined) =>
+        ds.learningSteps
+          .filter((s) => s.lessonId === lesson?.id && !s.removedAt)
+          .sort(byPosition);
+      // The journey passes lesson 1 first and finds no partner mark there.
+      expect(
+        stepsOf(lessons[0]).filter((s) => s.partnerOrganisationId),
+      ).toEqual([]);
+      const [video, download] = stepsOf(lessons[1]);
+      expect(video).toMatchObject({ type: "video" });
+      expect(video!.partnerOrganisationId ?? null).toBeNull();
+      expect(download?.type).toBe("download");
+      const partner = ds.partners.find(
+        (p) => p.id === download!.partnerOrganisationId,
+      );
+      expect(partner?.status).toBe("published");
+      // Shown by default (032 EARS-1): the journey reads the name in the mark.
+      expect(partner!.publicNameVisible ?? true).toBe(true);
+    }
+    expect(Object.values(slugs)).not.toContain(
+      GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
+    );
   });
 
   it("023 EARS-4: every seeded learning-school reference is the published golden school of the golden course", () => {

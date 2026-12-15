@@ -114,7 +114,7 @@ export interface PeopleRunReport {
   readonly settlementLinksUnsupported: number;
   /** Workplaces with no link because the organisation lies in another region than the doctor's settlement. */
   readonly workplaceLinksRefused: number;
-  /** Accounts whose workplaces are not written: the crosswalk does not hold one of the positions (cleansing not run). */
+  /** Accounts whose workplaces are not written: the crosswalk does not hold one of the positions (cleansing not run) or holds it as `queued`. */
   readonly workplacesHeld: number;
   /** Source records traced to another account than their person's; not re-pointed. */
   readonly recordsTracedElsewhere: number;

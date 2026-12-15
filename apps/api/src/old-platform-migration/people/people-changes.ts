@@ -142,7 +142,7 @@ export interface ChangeSet {
   readonly workplaceLinks: readonly WorkplaceLink[];
   /** Workplaces, new and stored, whose organisation lies in another region than the doctor's settlement. */
   readonly workplaceLinksRefused: number;
-  /** The list waits: the crosswalk does not hold one of its positions. */
+  /** The list waits: the crosswalk does not hold one of its positions, or holds it as `queued`. */
   readonly workplacesHeld: boolean;
   /** `old_platform_people`: a new row, or only its empty date. */
   readonly moved: "insert" | "date" | null;

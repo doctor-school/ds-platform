@@ -783,6 +783,53 @@ describe("#4607 workplaces of a source record", () => {
     ).toHaveLength(2);
   });
 
+  it("#4607: a row that adds nothing is dropped — a workplace that also stands with a position, a position another row holds; the first workplace stays first", () => {
+    const alpha = { text: "Клиника Альфа", position: "Врач" };
+    expect(bubble("Клиника Альфа, Клиника Альфа", "врач")).toEqual([alpha]);
+    expect(bubble("Клиника Альфа", "врач, Врач")).toEqual([alpha]);
+    // The position-only row comes first.
+    expect(bubble("Нет, Клиника Альфа", "врач, врач")).toEqual([alpha]);
+    // The row with the position takes the place of the one without.
+    expect(
+      bubble("Клиника Альфа, Клиника Бета, Клиника Альфа", "Нет, Нет, врач"),
+    ).toEqual([alpha, { text: "Клиника Бета", position: null }]);
+    // Two workplaces with one position, and one workplace with two, all stay.
+    expect(bubble("Клиника Альфа, Клиника Бета", "врач, врач")).toEqual([
+      alpha,
+      { text: "Клиника Бета", position: "Врач" },
+    ]);
+    expect(
+      bubble(
+        "Клиника Альфа, Клиника Альфа, Клиника Альфа",
+        "врач, Нет, Заведующий",
+      ),
+    ).toEqual([alpha, { text: "Клиника Альфа", position: "Заведующий" }]);
+    // An undecided position is one: it still holds the list back.
+    expect(bubble("Клиника Альфа, Клиника Альфа", "Нет, Тестолог")).toEqual([
+      { text: "Клиника Альфа", position: null, undecided: true },
+    ]);
+  });
+
+  it("#4607: an empty item of a positions cell keeps its place, in Bubble and in all_users; a comma inside a known title is no item", () => {
+    const expected = [
+      { text: "Клиника Альфа", position: null },
+      { text: "Клиника Бета", position: "Главный врач, хирург" },
+    ];
+    const cells = {
+      work_places: "Клиника Альфа, Клиника Бета",
+      positions: ", Главный врач, хирург",
+    };
+    expect(bubble(cells.work_places, cells.positions)).toEqual(expected);
+    const { records } = buildSourceRecords(
+      rawPeople({ allUsers: [{ id: "a1", ...cells }] }),
+      known,
+    );
+    expect(records[0]!.workplaces).toEqual(expected);
+    expect(bubble("Клиника Альфа", "врач, ,")).toEqual([
+      { text: "Клиника Альфа", position: "Врач" },
+    ]);
+  });
+
   it("#4607: a real position the crosswalk does not hold is marked undecided", () => {
     expect(bubble("Клиника Альфа", "Тестолог")).toEqual([
       { text: "Клиника Альфа", position: null, undecided: true },

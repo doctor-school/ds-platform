@@ -172,11 +172,14 @@ const ABBREVIATION_MAX_LETTERS = 6;
 const MOSCOW_DEPARTMENT = "дзм";
 
 /**
- * Abbreviations known to fit several federal universities each: Smolensk,
- * Saratov, Northern and Siberian; Altai and Astrakhan. The legal form does not
- * tell them apart.
+ * Abbreviations of the medical universities and of the academies they were
+ * before: each fits the universities of several cities («СГМУ»: Smolensk,
+ * Saratov, Northern, Siberian). The legal form does not tell them apart.
  */
-const SHARED_ABBREVIATIONS: ReadonlySet<string> = new Set(["сгму", "агму"]);
+const SHARED_ABBREVIATIONS: ReadonlySet<string> = new Set([
+  ...["агму", "вгму", "кгму", "огму", "сгму", "тгму"],
+  ...["вгма", "игма", "кгма", "огма", "сгма", "тгма"],
+]);
 
 /** After these, initials skipped, a short word is a name: «им. С.С. Юдина», «г. Уфа». */
 const NAME_FOLLOWS: ReadonlySet<string> = new Set([

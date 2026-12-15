@@ -664,10 +664,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
       it("#4607 §2.1: the list is written once — linked, with its string alone, and a position with no workplace; the dry run told the same counts; the second run writes nothing", async () => {
         const beta = `Клиника Бета ${tag}`;
+        const lecturer = `доцент ${tag}`;
+        await decide("position", lecturer, { value: `Доцент ${tag}` });
         const user = {
           ...full(),
           work_places: `${alpha}, Нет, ${beta}`,
-          positions: `${doctor}, ${doctor}`,
+          positions: `${doctor}, ${lecturer}`,
         };
         await load({ bubbleUsers: [user] });
         const dry = await run({ dryRun: true });
@@ -702,7 +704,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             is_primary: true,
           },
           { ...row, source_text: beta, position: null },
-          { ...row, source_text: null, position: `Врач ${tag}` },
+          { ...row, source_text: null, position: `Доцент ${tag}` },
         ]);
         const before = await contents();
         noWrites(await run());
@@ -781,6 +783,43 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect((await stored())[0]).toMatchObject({
           med_organisation_id: orgs.near,
         });
+      });
+
+      it("#4607 §2.20: a retired organisation gives no link — a new row is unlinked, a link the import made is cleared", async () => {
+        const retire = (id: string, at: string | null) =>
+          pool.query(
+            `UPDATE med_organisations SET retired_at = $2 WHERE id = $1`,
+            [id, at],
+          );
+        await load({ bubbleUsers: [{ ...full(), work_places: alpha }] });
+        try {
+          await retire(orgs.near, "2026-12-01");
+          expect((await run()).run).toMatchObject({
+            writes: { workplaceAdded: 1, workplaceAddedLinked: 0 },
+          });
+          expect(await stored()).toMatchObject([
+            { source_text: alpha, med_organisation_id: null },
+          ]);
+          noWrites(await run());
+
+          await retire(orgs.near, null);
+          expect((await run()).run.writes.workplaceLink).toBe(1);
+          await retire(orgs.near, "2026-12-01");
+          expect((await run()).run).toMatchObject({
+            writes: { workplaceUnlinked: 1 },
+            workplaceLinksRefused: 0,
+          });
+          expect(await stored()).toMatchObject([
+            {
+              source_text: alpha,
+              med_organisation_id: null,
+              match_status: "unmatched",
+            },
+          ]);
+          noWrites(await run());
+        } finally {
+          await retire(orgs.near, null);
+        }
       });
 
       it("#4607: a position the crosswalk does not hold keeps the person's workplaces back, every run counts it, and the run after the cleansing step writes the whole list", async () => {

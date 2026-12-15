@@ -6,6 +6,7 @@ import {
 import {
   domainKey,
   splitList,
+  splitListPlaces,
   type ListDictionary,
 } from "../cleansing/reference-level.js";
 import {
@@ -114,7 +115,7 @@ export interface WorkplacePair {
   readonly text: string | null;
   /** The normalised position title. */
   readonly position: string | null;
-  /** The source names a position the crosswalk does not hold (cleansing not run). */
+  /** The source names a position the crosswalk does not hold (cleansing not run) or holds as `queued`. */
   readonly undecided?: true;
 }
 
@@ -215,13 +216,24 @@ interface PersonCells {
  * placeholder does not move the others. What the cleansing step drops as junk
  * (an empty key) is empty here. One workplace written twice with the same
  * position is one pair: the first spelling stays.
+ *
+ * Then a pair that adds nothing is dropped: a workplace with no position where
+ * the same workplace stands with one, and a position with no workplace where
+ * another pair holds it. The first pair of a workplace that has a position
+ * takes the place of the dropped one, so the first workplace stays first.
  */
 function workplacePairs(
   workPlaces: readonly string[],
   positions: readonly string[],
   links: ReferenceLinks,
 ): WorkplacePair[] {
-  const pairs = new Map<string, WorkplacePair>();
+  interface Keyed {
+    readonly place: string;
+    /** '' when the pair has no position. */
+    readonly held: string;
+    readonly pair: WorkplacePair;
+  }
+  const pairs = new Map<string, Keyed>();
   for (let i = 0; i < Math.max(workPlaces.length, positions.length); i++) {
     const text = workPlaces[i] ?? "";
     const title = positions[i] ?? "";
@@ -231,15 +243,34 @@ function workplacePairs(
     const position = (named ? known : null) ?? null;
     const undecided = named && known === undefined;
     if (place === "" && position === null && !undecided) continue;
-    const key = JSON.stringify([place, undecided ? title : null, position]);
+    const held =
+      undecided || position !== null
+        ? JSON.stringify([undecided ? title : null, position])
+        : "";
+    const key = JSON.stringify([place, held]);
     if (!pairs.has(key))
       pairs.set(key, {
-        text: place === "" ? null : text,
-        position,
-        ...(undecided ? { undecided: true } : {}),
+        place,
+        held,
+        pair: {
+          text: place === "" ? null : text,
+          position,
+          ...(undecided ? { undecided: true } : {}),
+        },
       });
   }
-  return [...pairs.values()];
+  const all = [...pairs.values()];
+  const kept = new Set<WorkplacePair>();
+  for (const { place, held, pair } of all) {
+    if (place === "" && all.some((o) => o.place !== "" && o.held === held))
+      continue;
+    const fuller =
+      held === ""
+        ? all.find((o) => o.place === place && o.held !== "")
+        : undefined;
+    kept.add(fuller?.pair ?? pair);
+  }
+  return [...kept];
 }
 
 function toRecord(
@@ -374,7 +405,9 @@ export function buildSourceRecords(
   const titles = (v: string) => splitList(v, links.specialtyTitles).items;
   const workPlaces = (v: string) =>
     splitList(v, links.medOrganisationTitles).items;
-  const positions = (v: string) => splitList(v, links.positionTitles).items;
+  // An empty item keeps its place: the next position belongs to the next workplace.
+  const positions = (v: string) =>
+    splitListPlaces(v, links.positionTitles).items;
 
   const suppliers = supplierContacts(raw);
   const bubbleIds = new Set(raw.bubbleUsers.map((r) => cell(r, "unique id")));

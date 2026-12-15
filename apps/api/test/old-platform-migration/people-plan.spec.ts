@@ -526,6 +526,22 @@ describe("#4607 person plan — workplaces", () => {
     ]);
   });
 
+  it("#4607 §2.20: another record's position held at two workplaces and alone is added once", () => {
+    expect(
+      of(
+        record(B, "b1", {
+          ...old,
+          workplaces: [
+            at(null, "Врач"),
+            at("Альфа", "Врач"),
+            at("Бета", "Врач"),
+          ],
+        }),
+        record(W, "w1", { ...newer, workplaces: [at("Гамма")] }),
+      ),
+    ).toEqual([at("Гамма"), at(null, "Врач")]);
+  });
+
   it("#4607 §2.20: with no workplace anywhere the winning record's positions stand alone", () => {
     expect(
       of(

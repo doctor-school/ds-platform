@@ -578,7 +578,10 @@ export class OldPlatformPeople {
     };
   }
 
-  /** The organisation of every workplace title, and the regions the region rule compares. */
+  /**
+   * The organisation of every workplace title, and the regions the region rule
+   * compares. A retired organisation is none: the title reads as not applied.
+   */
   private async places(client: pg.ClientBase): Promise<Omit<Known, "traces">> {
     const organisations = await client.query<{
       title: string;
@@ -590,6 +593,7 @@ export class OldPlatformPeople {
          LEFT JOIN med_organisations o
            ON o.id = v.target_id
           AND v.review_status IN ('auto-applied', 'confirmed')
+          AND o.retired_at IS NULL
          LEFT JOIN settlements s ON s.id = o.settlement_id
         WHERE v.domain = 'med-organisation'`,
     );

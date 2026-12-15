@@ -110,7 +110,7 @@ export function listDictionary(titles: Iterable<string>): ListDictionary {
 const NO_DICTIONARY = listDictionary([]);
 
 export interface ListItems {
-  /** The cell's items in cell order, trimmed, empties dropped. */
+  /** The cell's items in cell order, trimmed; `splitList` drops the empty ones. */
   readonly items: string[];
   /** Items a known comma-bearing title kept whole. */
   readonly dictionaryItems: number;
@@ -124,6 +124,15 @@ export interface ListItems {
  * quotes.
  */
 export function splitList(
+  cell: string,
+  dictionary: ListDictionary = NO_DICTIONARY,
+): ListItems {
+  const { items, dictionaryItems } = splitListPlaces(cell, dictionary);
+  return { items: items.filter((item) => item !== ""), dictionaryItems };
+}
+
+/** {@link splitList} with every empty item kept as '', for a list whose places matter. */
+export function splitListPlaces(
   cell: string,
   dictionary: ListDictionary = NO_DICTIONARY,
 ): ListItems {
@@ -146,8 +155,7 @@ export function splitList(
   const items: string[] = [];
   for (let i = 0; i < parts.length;) {
     const end = claimed.get(i) ?? i + 1;
-    const item = parts.slice(i, end).join(",").trim();
-    if (item !== "") items.push(item);
+    items.push(parts.slice(i, end).join(",").trim());
     i = end;
   }
   return { items, dictionaryItems: claimed.size };

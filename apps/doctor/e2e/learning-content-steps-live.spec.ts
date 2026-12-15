@@ -33,7 +33,9 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
 
 requireLiveStandEnv(["E2E_DOCTOR_URL", "MAILPIT_URL", "IDP_ISSUER", "E2E_LEARNING_CONTENT_COURSE_SLUG"]);
 
-test.use({ actionTimeout: 20_000 });
+// The sound goes to no device: Chromium pauses a media element by itself while
+// the host's audio output is changing, and the doctor did not ask for that.
+test.use({ actionTimeout: 20_000, launchOptions: { args: ["--disable-audio-output"] } });
 
 const DOCTOR_URL =(process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
 const SLUG = process.env.E2E_LEARNING_CONTENT_COURSE_SLUG ?? "";
@@ -107,7 +109,7 @@ async function open(browser: Browser, who: string): Promise<Drive> {
   const page = await context.newPage();
   await signInPageThroughHost(page, DOCTOR_URL, doctor);
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(`page: ${e.message}`));
+  page.on("pageerror", (e) => errors.push(`page: ${e.stack ?? e.message}`));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(`console: ${m.text()} ${m.location().url}`);
   });

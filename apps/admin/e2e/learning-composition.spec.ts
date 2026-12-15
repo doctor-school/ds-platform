@@ -977,11 +977,23 @@ function silentMp3(seconds: number): Buffer {
   );
 }
 
-test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case and a companion podcast, each refused on its field before it is saved, and a doctor reads them in the published lesson", async ({
+test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case and a companion podcast, each refused on its field before it is saved, a save over another window's change only after its warning, and a doctor reads them in the published lesson", async ({
   page,
   browser,
 }) => {
+  test.setTimeout(300_000);
   const run = `c${RUN}`;
+  const captured = async (name: string) => {
+    await page.setViewportSize(NARROW);
+    await expectNoPageSideScroll(page);
+    await page.setViewportSize(WIDE);
+    await evidenceShot(page, `steps-admin-${name}`, {
+      widths: [
+        ["1280", 1280],
+        ["390", 390],
+      ],
+    });
+  };
   await page.setViewportSize(WIDE);
   await signInAsAdmin(page);
   await page.goto("/learning");
@@ -1004,6 +1016,12 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
     await form.getByLabel("Длительность шага, мин").fill("5");
   };
 
+  // The design system's checkbox is drawn over its input: staff press the label.
+  const mark = async (label: string, checked: boolean) => {
+    await form.getByText(label, { exact: true }).click();
+    await expect(form.getByLabel(label)).toBeChecked({ checked });
+  };
+
   // Cards. Reject: a text over the limit names the card and keeps the form.
   await start("microlearning", "Зубцы ЭКГ");
   await form.getByLabel("Карточка 1: заголовок").fill("Зубец P");
@@ -1020,7 +1038,7 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
   await expect(form.getByLabel("Карточка 2: заголовок")).toHaveValue(
     "Комплекс QRS",
   );
-  await shots(page, "steps-cards-refused");
+  await captured("cards-refused");
   // Accept: reordered and saved.
   await form.getByLabel("Карточка 1: текст").fill("Возбуждение предсердий.");
   await form.getByRole("button", { name: "Поднять карточку 2" }).click();
@@ -1064,7 +1082,13 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
     "Зубец P, правка",
   );
   await expect(picture).toContainText("Картинка: Схема комплекса QRS");
-  // Taken off, then put back: the illustration is optional.
+  // Replaced, then taken off and put back: the illustration is optional.
+  await pickPicture("image/png", "qrs-2.png");
+  await alt.fill("Комплекс QRS крупно");
+  await picture
+    .getByRole("button", { name: "Заменить картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Картинка: Комплекс QRS крупно");
   await picture
     .getByRole("button", { name: "Убрать картинку карточки 1" })
     .click();
@@ -1077,13 +1101,54 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
   await expect(picture).toContainText("Картинка: Схема комплекса QRS");
   await cards.getByRole("button", { name: "Предпросмотр" }).click();
   await expect(cards.getByText("Карточка 1 из 2")).toBeVisible();
-  await shots(page, "steps-cards");
+  await captured("cards");
   await cards.getByRole("button", { name: "Скрыть предпросмотр" }).click();
+
+  // Two windows. A save over a version this one has not read is refused, the
+  // draft stays and its form says what the next save replaces.
+  const other = await page.context().newPage();
+  await other.goto(`/learning/lessons/${lesson.id}`);
+  const otherCards = other.getByTestId("step-row-1");
+  const saveIn = async (row: typeof cards, text: string) => {
+    await row.getByLabel("Карточка 2: текст").fill(text);
+    await row.getByRole("button", { name: "Сохранить карточки" }).click();
+  };
+  const stale = cards.getByTestId("draft-stale");
+  const unsaved = cards.getByText("Есть несохранённые изменения.");
+  await saveIn(otherCards, "Текст другого окна.");
+  await expect(
+    otherCards.getByText("Есть несохранённые изменения."),
+  ).toHaveCount(0);
+  await saveIn(cards, "Текст этого окна.");
+  await expect(refusal).toContainText("Этот шаг изменили в другом окне");
+  await expect(stale).toContainText("она заменит изменение из другого окна");
+  await expect(cards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Текст этого окна.",
+  );
+  await captured("cards-stale");
+  await other.reload();
+  await expect(otherCards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Текст другого окна.",
+  );
+  await cards.getByRole("button", { name: "Сохранить карточки" }).click();
+  await expect(unsaved).toHaveCount(0);
+  await expect(stale).toHaveCount(0);
+  await other.reload();
+  await expect(otherCards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Текст этого окна.",
+  );
+  // The newer version read with another step's write: said at once, no save tried.
+  await cards.getByLabel("Карточка 2: текст").fill("Черновик этого окна.");
+  await saveIn(otherCards, "Возбуждение предсердий, вторая правка.");
+  await expect(
+    otherCards.getByText("Есть несохранённые изменения."),
+  ).toHaveCount(0);
+  await expect(stale).toHaveCount(0);
 
   // The case. Reject: an option of spaces; accept: the question and its review.
   await start("clinical-case", "Боль в груди");
   await form.getByLabel("Этап 1: текст").fill("Мужчина, 58 лет, боль в груди.");
-  await form.getByLabel("Этап 1: задать врачу вопрос").check();
+  await mark("Этап 1: задать врачу вопрос", true);
   await expect(
     form.getByText("разбор ответа напишите в тексте следующего этапа"),
   ).toBeVisible();
@@ -1098,16 +1163,26 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
     "aria-invalid",
     "true",
   );
-  await shots(page, "steps-case-refused");
+  await captured("case-refused");
   await form.getByLabel("Этап 1, вариант 2").fill("Отправлю домой");
   await add.click();
   const clinical = page.getByTestId("step-row-2");
   await expect(clinical.getByTestId("step-size")).toHaveText("2 этапа");
+  await expect(stale).toContainText("она заменит изменение из другого окна");
+  await expect(cards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Черновик этого окна.",
+  );
+  await cards.getByRole("button", { name: "Вернуть сохранённое" }).click();
+  await expect(cards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Возбуждение предсердий, вторая правка.",
+  );
+  await expect(stale).toHaveCount(0);
+  await other.close();
   await clinical.getByRole("button", { name: "Предпросмотр" }).click();
   await expect(clinical.getByText("Экран 1 из 2")).toBeVisible();
   await clinical.getByRole("button", { name: "Сниму ЭКГ" }).click();
   await clinical.getByRole("button", { name: "Следующий экран" }).click();
-  await shots(page, "steps-case");
+  await captured("case");
 
   // The podcast. Reject: a file that only calls itself MP3 — the step is
   // created, its file refused on the field; accept: a real one, its length read.
@@ -1119,13 +1194,13 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
   });
   await expect(form.getByText("Не удалось прочитать длину")).toBeVisible();
   await form.getByLabel("Длина записи, секунд").fill("60");
-  await form.getByLabel("Подкаст к уроку").check();
+  await mark("Подкаст к уроку", true);
   await add.click();
   const podcast = page.getByTestId("step-row-3");
   await expect(refusal).toContainText("Аудиофайл: нужен файл MP3 или M4A");
   await expect(podcast).toContainText("Файл не загружен.");
   await expect(podcast.getByTestId("step-companion")).toBeVisible();
-  await shots(page, "steps-podcast-refused");
+  await captured("podcast-refused");
   await podcast.getByLabel("Аудиофайл").setInputFiles({
     name: "beseda.mp3",
     mimeType: "audio/mpeg",
@@ -1134,20 +1209,29 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
   await expect(podcast.getByLabel("Длина записи, секунд")).toHaveValue(
     /^(9|10)$/u,
   );
+  // The upload is held for a moment, so its progress is there to be seen.
+  await page.route(/\/steps\/[^/]+\/media$/u, async (route) => {
+    await new Promise((done) => setTimeout(done, 1_500));
+    await route.continue();
+  });
   await podcast.getByRole("button", { name: "Сохранить подкаст" }).click();
+  await expect(podcast.getByRole("progressbar")).toBeVisible();
   await expect(podcast).toContainText("Файл загружен: audio/mpeg");
+  await expect(podcast.getByRole("progressbar")).toHaveCount(0);
   await expect(podcast.getByTestId("step-size")).toHaveText(/Запись: (9|10) с/u);
+  await expect(podcast.getByTestId("draft-stale")).toHaveCount(0);
+  await captured("podcast");
 
   // Reject: a second companion, on the mark; accept: the same form without it.
   await start("podcast", "Второй подкаст");
   await form.getByLabel("Длина записи, секунд").fill("30");
-  await form.getByLabel("Подкаст к уроку").check();
+  await mark("Подкаст к уроку", true);
   await add.click();
   await expect(
     form.getByText("В уроке уже есть такой подкаст"),
   ).toBeVisible();
   await expect(page.getByTestId("step-row-4")).toHaveCount(0);
-  await form.getByLabel("Подкаст к уроку").uncheck();
+  await mark("Подкаст к уроку", false);
   await add.click();
   const second = page.getByTestId("step-row-4");
   await expect(second).toContainText("Второй подкаст");
@@ -1187,7 +1271,7 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
     page.getByRole("button", { name: /Сохранить (карточки|случай|подкаст)/u }),
   ).toHaveCount(0);
   await expect(cards.getByTestId("step-size")).toHaveText("2 карточки");
-  await shots(page, "steps-published");
+  await captured("published");
 
   // The open preset, so the doctor reads every step without doing the one before.
   const openPreset = await page.evaluate(async () => {

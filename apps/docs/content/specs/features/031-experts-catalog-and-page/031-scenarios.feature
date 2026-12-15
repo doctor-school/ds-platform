@@ -86,6 +86,13 @@ Feature: 031 — Experts: the catalogue and the expert page
     When a guest opens the expert page
     Then only the past broadcast is shown
 
+  @rule @EARS-4
+  Scenario: Nothing is said about a recording that is not there
+    Given an expert with two past broadcasts, only one of which has a recording
+    When a guest opens the expert page
+    Then the card of the one with a recording shows «Запись» and its length
+    And the other card has no recording line, no «Без записи» and no button to watch
+
   @rule @EARS-5
   Scenario: A broadcast for doctors is opened on the doctors' site
     Given an expert with an upcoming broadcast for doctors and an upcoming Academy broadcast
@@ -108,6 +115,23 @@ Feature: 031 — Experts: the catalogue and the expert page
     When a guest opens the expert page
     Then the two public projects are shown, one with «Куратор» and one with «Участник» and its outputs
     And each of them links to its project page
+
+  @rule @EARS-7
+  Scenario: One project has a plain heading
+    Given an expert who takes part in exactly one public project
+    When a guest opens the expert page
+    Then the section is headed «Участие в проектах», without «роль в каждом своя»
+
+  @rule @EARS-9
+  Scenario Outline: The closing block names projects only when there are some
+    Given the catalogue is open and <projects>
+    When a guest opens an expert page
+    Then the closing block reads "<text>" and offers «Все эксперты»
+
+    Examples:
+      | projects                                        | text                                            |
+      | no public project has a published expert        | Другие эксперты Академии и их эфиры.            |
+      | one public project has a published expert       | Другие эксперты Академии, их эфиры и проекты.   |
 
   @rule @EARS-8
   Scenario: A failed section is not an empty one

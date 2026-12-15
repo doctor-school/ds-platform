@@ -58,7 +58,7 @@ lang: en
 - The pages may reach production only after an operator can retire and restore an expert (#1295, #1296, #1977): every merge to `main` ships by itself.
 - The catalogue and the home show a person by the one shared expert card, and broadcasts by the one shared event card; 031 makes no second copy.
 - Texts address the reader as «вы», do not call all experts doctors, and say nothing about price or payment.
-- The canvases win on look and copy.
+- The canvases win on look and copy, except in three places, where the lead decisions of 2026-12-15 on #1801 override the canvas or the shared card: a past broadcast without a recording has no recording line (EARS-4), the projects heading with one project (EARS-7), and the text of the closing block (EARS-9).
 
 ## Prior decisions
 
@@ -76,19 +76,19 @@ The owner decisions are listed in the frontmatter. The spec builds on ADR-0013 �
 
 ## EARS requirements
 
-> Flat numbering per ADR-0006 §4. «Broadcast» below means an event; «public» means published and neither retired nor removed.
+> Flat numbering per ADR-0006 §4. «Broadcast» below means an event; «public» means published and neither retired nor removed; a project is public only when it also declares at least one result (030 EARS-8).
 
 **The expert page**
 
 - **EARS-1** _(realizes: US-7, US-15)_ — WHEN a visitor, signed in or not, opens `/experts/{slug}` of a published expert, THE SYSTEM SHALL serve the page; for an unknown, draft, retired or removed expert both the page and its public reads SHALL answer exactly as for an address that never existed — the site's ordinary 404 page with status `404`, and `404` from the reads — with nothing about the person in it.
 - **EARS-2** _(realizes: US-7, US-11)_ — WHEN the expert page is shown, THE SYSTEM SHALL present the person in the page header: the photo, or the initials when there is none, the name, and those of professional role, credentials, affiliation and biography that are filled in; an absent one SHALL leave no line, label or placeholder, and a role and credentials equal word for word SHALL be shown once, here and on the expert card.
-- **EARS-3** _(realizes: US-8, US-9)_ — WHEN an expert's broadcasts are read, THE SYSTEM SHALL return every public broadcast in which the person is a speaker or a moderator, once each, for both audiences and with the audience of each, in three groups: those on air now, by their state; the upcoming ones, the nearest first, an upcoming broadcast cancelled after publication keeping its place until its start time; and the past ones, the most recent first, with the number of all of them. A draft, retired or removed broadcast SHALL be in none of the groups, and a cancelled one never among the past.
-- **EARS-4** _(realizes: US-8, US-9, US-11)_ — WHEN the expert has at least one such broadcast, THE SYSTEM SHALL show the section «Эфиры» with the groups «Сейчас», «Предстоящие» and «Прошедшие» in this order, each only when it has a broadcast, as shared event cards that mark a broadcast for doctors «Для врачей», a running one as on air and a cancelled one «Отменено» without an offer to register; no text SHALL say whether the person spoke or moderated, and a past broadcast without a recording SHALL not promise one; without any broadcast the section SHALL not be drawn.
+- **EARS-3** _(realizes: US-8, US-9)_ — WHEN an expert's broadcasts are read, THE SYSTEM SHALL return every public broadcast in which the person is a speaker or a moderator, once each, for both audiences and with the audience of each, in three groups: those on air now, by their state; the upcoming ones, the nearest first, an upcoming broadcast cancelled after publication keeping its place until its start time; and the past ones, the most recent first, with the number of all of them. A draft, retired or removed broadcast SHALL be in none of the groups, and a cancelled one never among the past. A broadcast that was published, never went on air and is more than 6 hours past its start SHALL be in no group until its state changes, as in the lists of both sites (004 EARS-7).
+- **EARS-4** _(realizes: US-8, US-9, US-11)_ — WHEN the expert has at least one such broadcast, THE SYSTEM SHALL show the section «Эфиры» with the groups «Сейчас», «Предстоящие» and «Прошедшие» in this order, each only when it has a broadcast, as shared event cards that mark a broadcast for doctors «Для врачей», a running one as on air and a cancelled one «Отменено» without an offer to register; no text SHALL say whether the person spoke or moderated, and a past broadcast without a recording to play SHALL carry neither a recording line nor a button — «Без записи» of the other lists is not written here; without any broadcast the section SHALL not be drawn.
 - **EARS-5** _(realizes: US-8, US-9)_ — WHEN a visitor opens a broadcast from the expert page, THE SYSTEM SHALL lead to its event page on the site of its audience: on doctor.school for one marked «Для врачей», on the Academy for any other.
 - **EARS-6** _(realizes: US-8)_ — WHEN the expert has more than 5 past broadcasts, THE SYSTEM SHALL page them by 050 EARS-21, 5 first and 10 more at a time, with the note «Показаны 5 из 12» beside the button; the length in the URL SHALL cover the past broadcasts only, and the running and upcoming ones SHALL always be shown in full.
-- **EARS-7** _(realizes: US-10, US-11)_ — WHEN the expert takes part in at least one public project, THE SYSTEM SHALL show the projects section after the broadcasts: each project once, with its title, the person's role «Куратор» or «Участник», the line of its outputs when it has any, and a link to the project page; without such a project the section SHALL not be drawn.
+- **EARS-7** _(realizes: US-10, US-11)_ — WHEN the expert takes part in at least one public project, THE SYSTEM SHALL show the projects section after the broadcasts, headed «Участие в проектах — роль в каждом своя», or only «Участие в проектах» when there is one project: each project once, with its title, the person's role «Куратор» or «Участник», the line of its outputs when it has any, and a link to the project page; without such a project the section SHALL not be drawn.
 - **EARS-8** _(realizes: US-11)_ — WHEN the broadcasts or the projects cannot be read, THE SYSTEM SHALL keep the rest of the page working and show in place of that section what could not be loaded and «Повторить», which reads that section again; the page SHALL not say or imply that there are none.
-- **EARS-9** _(realizes: US-1, US-7)_ — WHEN the catalogue is open to visitors, THE SYSTEM SHALL lead from the expert page to it by the breadcrumb «Эксперты» above the name and by «Все эксперты» in the closing block; until then neither SHALL be drawn.
+- **EARS-9** _(realizes: US-1, US-7)_ — WHEN the catalogue is open to visitors, THE SYSTEM SHALL lead from the expert page to it by the breadcrumb «Эксперты» above the name and by «Все эксперты» in the closing block; until then neither the breadcrumb nor the closing block as a whole SHALL be drawn. The block SHALL read «Другие эксперты Академии и их эфиры.», and «Другие эксперты Академии, их эфиры и проекты.» once at least one public project has a published expert.
 - **EARS-10** _(realizes: US-7, US-11, US-15)_ — WHEN the expert page or the catalogue is served, THE SYSTEM SHALL give it its own title, description, canonical address and Open Graph data, and the expert page also structured data of a person, all composed of filled-in fields only and without the photo; a page that answers `404` SHALL carry none of the person's data.
 
 **The catalogue**
@@ -132,9 +132,9 @@ The owner decisions are listed in the frontmatter. The spec builds on ADR-0013 �
 
 ## Dependencies and sequencing
 
-| Slice                | EARS                                                                                                       | Blocked by                               |
-| -------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| S1 — the expert page | EARS-1…EARS-8, EARS-16; for the expert page EARS-10, EARS-18…EARS-20; the cards of EARS-15                 | #1295, #1296 (expert part), #1977, #4821 |
-| S2 — the catalogue   | EARS-9, EARS-11…EARS-14, EARS-17; for the catalogue EARS-10, EARS-18…EARS-20; «Все N экспертов» of EARS-15 | S1, #4821, #4815                         |
+| Slice                | EARS                                                                                                       | Blocked by                                      |
+| -------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| S1 — the expert page | EARS-1…EARS-8, EARS-16; for the expert page EARS-10, EARS-18…EARS-20; the cards of EARS-15                 | #1295, #1296 (expert part), #1977, #4821, #4815 |
+| S2 — the catalogue   | EARS-9, EARS-11…EARS-14, EARS-17; for the catalogue EARS-10, EARS-18…EARS-20; «Все N экспертов» of EARS-15 | S1, #4821                                       |
 
 What each slice touches: [`031-design.md`](./031-design.md) «Slices».

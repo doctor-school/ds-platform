@@ -473,5 +473,28 @@ describe.skipIf(!process.env.DATABASE_URL)(
       ).rejects.toThrow("the source was deleted during the import");
       expect(await entriesOf(src)).toEqual([]);
     });
+
+    it("048 EARS-30: when an address edit unbinds the source while the import runs, the system shall stop the run and write nothing of the former channel", async () => {
+      const src = await source();
+      const file = await exportOf(src.bare, [
+        message(960, { text: "Архив 960" }),
+      ]);
+      const repo = app.get(FeedSourcesRepository);
+      const find = repo.findTelegramByAddress.bind(repo);
+      vi.spyOn(repo, "findTelegramByAddress").mockImplementation(
+        async (address) => {
+          const found = await find(address);
+          await pool.query(
+            "UPDATE feed_sources SET telegram_chat_id = NULL WHERE id = $1",
+            [src.id],
+          );
+          return found;
+        },
+      );
+      await expect(
+        importer.run({ source: src.address, exportPath: file }),
+      ).rejects.toThrow("the source's channel changed during the import");
+      expect(await entriesOf(src)).toEqual([]);
+    });
   },
 );

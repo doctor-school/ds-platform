@@ -102,6 +102,8 @@ export type TelegramCallOutcome =
   /** The caller's own signal cut the call short (the poller stopping). */
   | "aborted"
   | "network_error"
+  /** Answered with a redirect, which is never followed (EARS-36). */
+  | "redirect_refused"
   | "invalid_response"
   | "too_large";
 

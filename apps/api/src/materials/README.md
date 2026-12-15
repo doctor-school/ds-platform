@@ -34,7 +34,7 @@ history import (EARS-46).
   the checked status, and a failed or unreachable check never fails the
   write. The check binds the channel id; a source still unbound (Telegram was
   unreachable) is bound by the first polled update whose `chat.username`
-  equals its address.
+  equals its address. An address edit unbinds a source that has no entries.
 - `feed_entry_messages` (slice 2, #3994) — the dedup key of Telegram
   entries: every message id that went into an entry (one per post, each part
   of an album), keyed `(feed_source_id, message_id)`.
@@ -43,7 +43,8 @@ history import (EARS-46).
     (ADR-0011 §2.2 channel #10): `getUpdates`, `deleteWebhook`, `getMe`,
     `getChat`, `getChatMember`, `getFile` and the file download, Zod-checked
     parameters and responses, the token never in a logged or thrown string,
-    one log line per call (method, HTTP status, duration, outcome).
+    one log line per call (method, HTTP status, duration, outcome); a redirect
+    is refused, never followed.
     `telegram-bot-api.fake.ts` is its test double (`TELEGRAM_BOT_API`).
   - `telegram-config.ts` — `TELEGRAM_BOT_TOKEN`; `null` (connector off)
     while it is unset.
@@ -54,7 +55,8 @@ history import (EARS-46).
     context never does) that long-polls `getUpdates` (`channel_post`,
     `edited_channel_post`; 50 s wait, 65 s HTTP timeout); only the process
     holding a session-level Postgres advisory lock polls, and the lock lives
-    on its own `pg.Client`, outside the request pool. Before its first poll, and on a 409, it calls `deleteWebhook`
+    on its own `pg.Client`, outside the request pool,
+    its queries and its close bounded in time. Before its first poll, and on a 409, it calls `deleteWebhook`
     (pending updates kept). Each update runs `TelegramFeedSource.receive`, then
     the offset in `telegram_update_cursor` (one row per bot id) moves past it,
     then a pending preview gets one copy attempt; a processing failure stops

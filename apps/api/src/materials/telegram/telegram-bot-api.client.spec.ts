@@ -1,3 +1,5 @@
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import {
   TelegramBotApiClient,
@@ -257,16 +259,17 @@ describe("048 Telegram Bot API client", () => {
   });
 });
 
-// #4472 — from the RF hosting about one in four NEW connections to
-// api.telegram.org never completes its TCP handshake, while an established one
-// never stalls; a fresh socket usually gets through. A read therefore gets a
-// short per-attempt budget and a bounded number of fresh attempts, each logged
-// as its own call; once they are used up the failure stands.
+// #4472 — from the RF hosting many NEW connections to api.telegram.org never
+// complete their TCP handshake; a fresh socket usually gets through. A read
+// therefore gets a short per-attempt budget and a bounded number of fresh
+// attempts, each logged as its own call; once they are used up the failure
+// stands.
 describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4472)", () => {
   /** A fetch whose n-th call stalls (settles only on abort) when `stalls(n)`. */
   function stalling(
     stalls: (attempt: number) => boolean,
     answer: () => Response,
+    timeoutMs = 1000,
   ) {
     const lines: Record<string, unknown>[] = [];
     let attempts = 0;
@@ -284,7 +287,7 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
         });
       },
       logger: { log: (l) => lines.push(l), warn: (l) => lines.push(l) },
-      timeoutMs: 1000,
+      timeoutMs,
       readAttemptTimeoutMs: 20,
     });
     return { client, lines, attempts: () => attempts };
@@ -305,6 +308,64 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
     ]);
   });
 
+  it("048 EARS-31: when a read loses seven attempts on transport and the eighth answers, the system shall return the result", async () => {
+    const h = stalling(
+      (n) => n <= 7,
+      () => ok({ id: -1001, type: "channel", username: "bbmacademy" }),
+    );
+    expect((await h.client.getChat("@bbmacademy")).id).toBe(-1001);
+    expect(h.lines.map((l) => l.outcome)).toEqual([
+      ...Array.from({ length: 7 }, () => "timeout"),
+      "ok",
+    ]);
+  });
+
+  it("048 EARS-29: when the file download loses an attempt on transport, the system shall download it on a later one, giving up after three", async () => {
+    const recovering = stalling(
+      (n) => n <= 2,
+      () => new Response(new Uint8Array(8), { status: 200 }),
+      20,
+    );
+    expect(
+      (await recovering.client.downloadFile("photos/file_1.jpg")).length,
+    ).toBe(8);
+    expect(recovering.lines.map((l) => [l.method, l.outcome])).toEqual([
+      ["downloadFile", "timeout"],
+      ["downloadFile", "timeout"],
+      ["downloadFile", "ok"],
+    ]);
+
+    const lost = stalling(
+      () => true,
+      () => ok(true),
+      20,
+    );
+    await expect(
+      lost.client.downloadFile("photos/file_1.jpg"),
+    ).rejects.toMatchObject({ outcome: "timeout" });
+    expect(lost.attempts()).toBe(3);
+  });
+
+  it("048 EARS-29: a file download answered with an HTTP error or a body over the limit is not retried", async () => {
+    const missing = stalling(
+      () => false,
+      () => new Response(null, { status: 404 }),
+    );
+    await expect(
+      missing.client.downloadFile("photos/file_1.jpg"),
+    ).rejects.toMatchObject({ outcome: "http_error", httpStatus: 404 });
+    expect(missing.attempts()).toBe(1);
+
+    const large = stalling(
+      () => false,
+      () => new Response(new Uint8Array(32), { status: 200 }),
+    );
+    await expect(
+      large.client.downloadFile("photos/file_1.jpg", 16),
+    ).rejects.toMatchObject({ outcome: "too_large" });
+    expect(large.attempts()).toBe(1);
+  });
+
   it("048 EARS-31: when every attempt of a read stalls, the system shall give up after a bounded number of attempts and report the timeout", async () => {
     const h = stalling(
       () => true,
@@ -318,7 +379,7 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
     ]) {
       const before = h.attempts();
       await expect(read()).rejects.toMatchObject({ outcome: "timeout" });
-      expect(h.attempts() - before).toBe(4);
+      expect(h.attempts() - before).toBe(8);
     }
   });
 
@@ -355,4 +416,171 @@ describe("048 Telegram Bot API client — fresh attempts of idempotent reads (#4
     ).rejects.toMatchObject({ outcome: "timeout" });
     expect(h.attempts()).toBe(1);
   });
+});
+
+// Real `fetch` against a local server: what a refused redirect looks like is
+// the runtime's own behaviour, so a stubbed fetch would prove nothing.
+describe("048 Telegram Bot API client — redirects (#4082)", () => {
+  it("048 EARS-36: when a channel-#10 call is answered with a redirect, the system shall refuse it without following or retrying it, and log it without the token", async () => {
+    const hits: string[] = [];
+    const server = createServer((req, res) => {
+      hits.push(req.url ?? "");
+      res.writeHead(302, { location: `/elsewhere/bot${TOKEN}` });
+      res.end();
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+    const lines: Record<string, unknown>[] = [];
+    const client = new TelegramBotApiClient(TOKEN, {
+      fetchImpl: (url, init) =>
+        fetch(
+          url.replace("https://api.telegram.org", `http://127.0.0.1:${port}`),
+          init,
+        ),
+      logger: { log: (l) => lines.push(l), warn: (l) => lines.push(l) },
+    });
+    try {
+      for (const [method, run] of [
+        ["getMe", () => client.getMe()],
+        ["downloadFile", () => client.downloadFile("photos/file_1.jpg")],
+        [
+          "getUpdates",
+          () =>
+            client.getUpdates({
+              offset: 0,
+              limit: 100,
+              timeout: 0,
+              allowed_updates: ["channel_post"],
+            }),
+        ],
+      ] as const) {
+        hits.length = 0;
+        lines.length = 0;
+        const error = await run().then(
+          () => null,
+          (e: unknown) => e,
+        );
+        expect(error).toMatchObject({ method, outcome: "redirect_refused" });
+        expect(hits).toHaveLength(1);
+        expect(hits[0]).not.toContain("elsewhere");
+        expect(lines).toEqual([
+          expect.objectContaining({ method, outcome: "redirect_refused" }),
+        ]);
+        expect(
+          `${String(error)} ${JSON.stringify(error)} ${(error as Error).stack ?? ""} ${JSON.stringify(lines)}`,
+        ).not.toContain(TOKEN);
+      }
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});
+
+// Real `fetch` against a local server: how a body that stalls or resets after
+// its headers fails is the runtime's own behaviour.
+describe("048 Telegram Bot API client — a body lost after its headers (#4173)", () => {
+  const chat = JSON.stringify({
+    ok: true,
+    result: { id: -1001, type: "channel", username: "bbmacademy" },
+  });
+
+  /** Run `use` against a server whose n-th answer `respond` writes. */
+  async function serving(
+    respond: (res: ServerResponse, attempt: number) => void,
+    use: (
+      client: TelegramBotApiClient,
+      lines: Record<string, unknown>[],
+    ) => Promise<void>,
+  ) {
+    let attempts = 0;
+    const server = createServer((_req, res) => respond(res, ++attempts));
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+    const lines: Record<string, unknown>[] = [];
+    const client = new TelegramBotApiClient(TOKEN, {
+      fetchImpl: (url, init) =>
+        fetch(
+          url.replace("https://api.telegram.org", `http://127.0.0.1:${port}`),
+          init,
+        ),
+      logger: { log: (l) => lines.push(l), warn: (l) => lines.push(l) },
+      readAttemptTimeoutMs: 500,
+    });
+    try {
+      await use(client, lines);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  /** The headers and half of the body arrive; `then` decides what follows. */
+  function half(res: ServerResponse, then: () => void = () => undefined) {
+    res.writeHead(200, { "content-length": String(chat.length) });
+    res.write(chat.slice(0, 20), then);
+  }
+
+  it.each([
+    ["stalls", "timeout", (res: ServerResponse) => half(res)],
+    [
+      "resets",
+      "network_error",
+      (res: ServerResponse) => half(res, () => res.destroy()),
+    ],
+  ] as const)(
+    "048 EARS-31: when a read's body %s after its headers, the system shall log a %s and retry it on a fresh attempt",
+    async (_how, outcome, lose) => {
+      await serving(
+        (res, attempt) => (attempt === 1 ? lose(res) : res.end(chat)),
+        async (client, lines) => {
+          expect((await client.getChat("@bbmacademy")).id).toBe(-1001);
+          expect(lines.map((l) => l.outcome)).toEqual([outcome, "ok"]);
+        },
+      );
+    },
+  );
+
+  it("048 EARS-24: when the poller stops while a body is being read, the system shall report the call as aborted", async () => {
+    const stop = new AbortController();
+    await serving(
+      (res) => half(res, () => setTimeout(() => stop.abort(), 50)),
+      async (client, lines) => {
+        await expect(
+          client.getUpdates(
+            {
+              offset: 0,
+              limit: 100,
+              timeout: 0,
+              allowed_updates: ["channel_post"],
+            },
+            { timeoutMs: 5_000, signal: stop.signal },
+          ),
+        ).rejects.toMatchObject({ outcome: "aborted" });
+        expect(lines).toHaveLength(1);
+      },
+    );
+  });
+
+  it.each([
+    [200, "invalid_response"],
+    [502, "http_error"],
+  ])(
+    "048 EARS-31: when a read answers %i with a whole body that is not JSON, the system shall report %s without retrying it",
+    async (status, outcome) => {
+      await serving(
+        (res) => res.writeHead(status).end("<html>"),
+        async (client, lines) => {
+          await expect(client.getChat("@bbmacademy")).rejects.toMatchObject({
+            outcome,
+            httpStatus: status,
+          });
+          expect(lines).toHaveLength(1);
+        },
+      );
+    },
+  );
 });

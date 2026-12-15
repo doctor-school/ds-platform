@@ -63,6 +63,7 @@ function unreachable(error: unknown): boolean {
   return (
     error.outcome === "timeout" ||
     error.outcome === "network_error" ||
+    error.outcome === "redirect_refused" ||
     error.outcome === "invalid_response" ||
     (error.outcome === "http_error" &&
       (error.httpStatus === null || error.httpStatus >= 500))

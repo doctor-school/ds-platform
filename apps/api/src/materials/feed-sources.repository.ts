@@ -421,6 +421,7 @@ export class FeedSourcesRepository {
         | "status"
         | "statusReason"
         | "checkedAt"
+        | "telegramChatId"
         | "vkGroupId"
         | "vkLastEventAt"
       >

@@ -148,7 +148,9 @@ export class FeedSourcesService {
    * rule. A changed address returns the source to «Не проверен» (the last
    * check judged the old address); a Telegram source's entries get their
    * `href` rewritten in the same transaction, a VK source's keep theirs
-   * (built from the community id) and the source is unbound.
+   * (built from the community id) and the source is unbound. A Telegram source
+   * is unbound only while it has no entries — a mistyped address corrected —
+   * so a source with posts never silently changes its channel.
    */
   async update(input: UpdateFeedSourceInput): Promise<FeedSourceCommandResult> {
     const result = await this.fenced(input.lease, async () => {
@@ -179,6 +181,11 @@ export class FeedSourcesService {
         if (changed) {
           await this.assertAddressFree(tx, platform, address, current.id);
         }
+        // Under the row lock: a polled post cannot be written in between.
+        const unbindsTelegram =
+          changed &&
+          platform === "telegram" &&
+          (await this.repo.entryCount(tx, current.id)) === 0;
         const moved = await this.repo.updateVersioned(
           tx,
           current.id,
@@ -192,6 +199,7 @@ export class FeedSourcesService {
                 ...(platform === "vk"
                   ? { vkGroupId: null, vkLastEventAt: null }
                   : {}),
+                ...(unbindsTelegram ? { telegramChatId: null } : {}),
               }
             : {},
         );

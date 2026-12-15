@@ -167,8 +167,8 @@ test("ADR-0015 §4 req 4: neither edge sets or rewrites a cookie Domain for app 
   }
 });
 
-// #4331: the prod access log is the masking proof (the stage edge keeps no
-// access log), so its `(masked_log_format)` snippet is locked by reading it: no
+// #4331: the prod `(masked_log_format)` snippet is locked by reading it (the stage
+// edge's copy is held equal to it by the #4779 test below): no
 // header of either direction is logged — an allow-nothing filter, so a new
 // credential-bearing header can never leak by default — the client address is
 // cut to its network, and the query string never reaches Loki.
@@ -247,4 +247,46 @@ test("#4331: the default log masks unmapped-host requests with the vhosts' forma
     ["log {", "output stdout", "import masked_log_format", "}"],
     "every vhost log uses the same format",
   );
+});
+
+// #4779: the stage edge logs every staging host in prod's masked format. The two
+// Caddyfiles are separate single-file mounts, so the snippets are copies; stage adds
+// exactly two rules, for fields only its edge fills (the basic-auth user, and the
+// client address on on-demand TLS entries).
+test("#4779: the stage edge logs every staging host, masked as prod's access log is", () => {
+  const rules = (text, address) => {
+    const block = siteBlocks(text).find((b) => b.address === address);
+    assert.ok(block, `the ${address || "global options"} block exists`);
+    return block.body.map((l) => l.trim()).filter(Boolean);
+  };
+  const stageOnly = ["user_id delete", "remote_ip ip_mask 24 48"];
+  const stageFormat = rules(STAGE, "(masked_log_format)");
+  assert.deepEqual(
+    stageFormat.filter((l) => !stageOnly.includes(l)),
+    rules(PROD, "(masked_log_format)"),
+    "every prod masking rule holds on stage",
+  );
+  for (const rule of stageOnly) assert.ok(stageFormat.includes(rule), rule);
+  assert.deepEqual(rules(STAGE, "(access_log)"), rules(PROD, "(access_log)"));
+
+  const global = rules(STAGE, "");
+  const at = global.indexOf("log default {");
+  assert.ok(at >= 0, "the global options configure the default log");
+  assert.equal(global[at + 1], "import masked_log_format");
+
+  // `siteBlocks` cuts an address at its first brace, so the variable is filled in.
+  const sites = siteBlocks(
+    STAGE.replaceAll("{$STAGE_BASE_DOMAIN}", "stage.test"),
+  ).filter((b) => b.address.endsWith("stage.test"));
+  assert.ok(
+    sites.some((b) => b.address === "*.stage.test"),
+    "the wildcard site was read",
+  );
+  for (const site of sites)
+    assert.ok(
+      site.body.some((l) => l.trim() === "import access_log"),
+      `${site.address} imports access_log`,
+    );
+  // No third log bypasses the format.
+  assert.equal(uncommented(STAGE).filter((l) => /^\s*log\b/.test(l)).length, 2);
 });

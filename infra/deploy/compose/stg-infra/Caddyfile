@@ -68,6 +68,32 @@
 #
 # HOSTNAMES come from `{$STAGE_BASE_DOMAIN}` (/etc/ds-platform/stage.env, passed in
 # by compose.yml → caddy.environment).
+
+# #4779: the access log, masked — production's `(masked_log_format)` and
+# `(access_log)` (infra/deploy/compose/api-prod/Caddyfile, where the rules are
+# explained), one JSON line per request with host, path, status and duration. Stage
+# query strings carry OIDC codes, e-mails and presigned S3 signatures, so only the
+# path is kept. Caddy's default log, where runtime errors with their request land,
+# uses the same format. The two files are separate single-file mounts, so the snippets
+# are copied; tools/deploy/edge-cookies-internal-api.test.mjs keeps the copies equal.
+# Two rules are stage's own, for what only this edge does: `user_id` is the basic-auth
+# gate's user name, and the top-level `remote_ip` is the client address on the
+# on-demand TLS entries of the default log.
+(masked_log_format) {
+	format filter {
+		wrap json
+		fields {
+			request>remote_ip ip_mask 24 48
+			request>client_ip ip_mask 24 48
+			request>uri regexp "\?.*$" "?redacted"
+			request>headers delete
+			resp_headers delete
+			user_id delete
+			remote_ip ip_mask 24 48
+		}
+	}
+}
+
 {
 	# ACME contact for expiry notices — same as production.
 	email a@preencipium.com
@@ -81,6 +107,19 @@
 	# slot host plus the shared IdP, S3 and Mailpit hosts, 404 for everything else.
 	on_demand_tls {
 		ask http://127.0.0.1:2020/ask
+	}
+
+	# Runtime logs and requests of unmapped hosts: stderr, as before, masked.
+	log default {
+		import masked_log_format
+	}
+}
+
+# The access log of every staging host: stdout, in the masking format above.
+(access_log) {
+	log {
+		output stdout
+		import masked_log_format
 	}
 }
 
@@ -191,6 +230,7 @@ http://127.0.0.1:2020 {
 		on_demand
 	}
 	import staging_guard
+	import access_log
 
 	# Shared IdP — Zitadel core + Login V2 under one origin, production shape
 	# (infra/deploy/compose/api-prod/Caddyfile → id.doctor.school). Not behind basic

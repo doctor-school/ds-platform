@@ -84,7 +84,7 @@ Confirmed: <facts the recommendation rests on> · Assumed: <what is not confirme
 
 **After the decision:**
 
-- Accepted: one Issue by `run-task-lifecycle` step 1, carrying the full context of the analysis in product words (no chat content), so the implementer does not repeat the research. If it joins planned work or an Issue already exists, add the analysis to that Issue instead of opening a new one. If it is a feature, it goes to `do-product-discovery`. The owner's track queue decides when.
+- Accepted: one `track:requests` Issue by `run-task-lifecycle` step 1, carrying the full context of the analysis in product words (no chat content), so the implementer does not repeat the research. If it joins planned work or an Issue already exists, add the analysis to that Issue, which keeps its own track, instead of opening a new one. If it is a feature, it goes to `do-product-discovery`. The owner sets its place in the track queue.
 - Declined: the person gets the reason and what is planned instead.
 
 ## Related skills

@@ -38,17 +38,17 @@ mode: inline
 - **Day log** `log: YYYY-MM-DD` (label `log`): one comment per chat message or edit, header line `tg:<chat>:<message>[@<edit>] · …`. The `eyes` reaction of the lead's account on a comment marks it triaged.
 - **Request** `request: <the need in our words>`: one Issue per thing a colleague actually asked; its body quotes (links) the log comments it groups. Exactly one state label at a time.
 
-| Move                           | When                                                        | Label / state change                                                                                      |
-| ------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| open                           | a new ask found in the log                                  | create with `triage`                                                                                      |
-| `triage` → `answered`          | reply sent: question, or already done/queued                | `--remove-label triage --add-label answered`, close (completed)                                           |
-| `triage` → `proposal`          | a wish: needs the owner                                     | `--remove-label triage --add-label proposal`                                                              |
-| `triage` → `in-work`           | a proven defect: a `do-hotfix-pr` Issue opened              | swap label; body line `ds-platform: #N`                                                                   |
-| `proposal` → `declined`        | the owner said no                                           | swap label; close (not planned) once the reply with the reason is sent                                    |
-| `proposal` → `accepted`        | the owner said yes                                          | swap label; open the ds-platform Issue in its track or take the existing one; body line `ds-platform: #N` |
-| `accepted` → `in-work`         | the ds-platform Issue is being built                        | swap label                                                                                                |
-| `in-work` → `awaiting-release` | its PR merged, the lead wrote the done reply, no draft left | swap label; body section `## Done reply` (text + `.github/ui-evidence/<PR>/` paths)                       |
-| closed                         | the desk job sent the done reply once live (design §4.7)    | closed by the job — never by hand                                                                         |
+| Move                           | When                                                        | Label / state change                                                                                        |
+| ------------------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| open                           | a new ask found in the log                                  | create with `triage`                                                                                        |
+| `triage` → `answered`          | reply sent: question, or already done/queued                | `--remove-label triage --add-label answered`, close (completed)                                             |
+| `triage` → `proposal`          | a wish: needs the owner                                     | `--remove-label triage --add-label proposal`                                                                |
+| `triage` → `in-work`           | a proven defect: a `do-hotfix-pr` Issue opened              | swap label; body line `ds-platform: #N`                                                                     |
+| `proposal` → `declined`        | the owner said no                                           | swap label; close (not planned) once the reply with the reason is sent                                      |
+| `proposal` → `accepted`        | the owner said yes                                          | swap label; open a `track:requests` ds-platform Issue or take the existing one; body line `ds-platform: #N` |
+| `accepted` → `in-work`         | the ds-platform Issue is being built                        | swap label                                                                                                  |
+| `in-work` → `awaiting-release` | its PR merged, the lead wrote the done reply, no draft left | swap label; body section `## Done reply` (text + `.github/ui-evidence/<PR>/` paths)                         |
+| closed                         | the desk job sent the done reply once live (design §4.7)    | closed by the job — never by hand                                                                           |
 
 **`## Done reply`** (what the desk job sends once the change is live, design §4.7): the reply text in the colleague's words, «ты», plain text; a line that is only a `.github/ui-evidence/<PR>/<file>.png|jpg` path (a list item or in backticks is fine) is a screenshot of that PR, read at its merge commit. The job replies in the thread of the request's first `sent:reply`, else of the first `tg:<chat>:<id>` key quoted in the body, so a request the lead never answered quotes the log header of the original ask. It checks every merged PR that closes the `ds-platform: #N` Issue; the request waits until all of them are live.
 
@@ -88,7 +88,7 @@ The steps are the same for every command; only the sending in step 4 differs.
 
 Run [`analyze-product-request`](../analyze-product-request/SKILL.md) on each wish. Its record is the `## Analysis` section of the desk request, after the quoted log comments and before `## Draft reply`.
 
-The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`, at once and in any session. Either way the colleague gets a reply in the thread saying what will happen and why. With no sending command, or once its pass has ended, that reply is saved as `## Draft reply` for the next one.
+The owner's answer moves the request to `accepted` (a `track:requests` ds-platform Issue, or the planned one that covers it, which keeps its own track; the owner sets its place in the queue) or to `declined`, at once and in any session. Either way the colleague gets a reply in the thread saying what will happen and why. With no sending command, or once its pass has ended, that reply is saved as `## Draft reply` for the next one.
 
 ## Replies and reactions (design §4.6)
 

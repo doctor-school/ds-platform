@@ -49,9 +49,9 @@ export const ROADMAP_LABEL = "roadmap";
 export const RELEASE_GATE_TITLE_PREFIX = "gate:";
 
 /**
- * The standing fallback milestone for `track:platform` ops/process Issues
- * (#1137). A product-track Issue never homes here (#3375) — it lands on a
- * milestone of its own track.
+ * The standing fallback milestone (#1137) for the FALLBACK_TRACKS. A
+ * product-track Issue never homes here (#3375) — it lands on a milestone of
+ * its own track.
  */
 export const FALLBACK_MILESTONE = "Platform ops & hardening";
 
@@ -61,20 +61,31 @@ export const FALLBACK_MILESTONE = "Platform ops & hardening";
  * `track:doctor` = the doctor showcase site `apps/doctor`; `track:platform` =
  * shared packages, backend, infra, process, or work serving both sites;
  * `track:migration` = moving the old Doctor.School platform's doctors onto DS
- * Platform, a track that closes with the move itself (#4289).
+ * Platform, a track that closes with the move itself (#4289);
+ * `track:requests` = a request from a colleague, partner or user that the owner
+ * has accepted, wherever on the platform it lands (#4809).
  */
-export const TRACK_LABELS = ["track:academy", "track:doctor", "track:platform", "track:migration"];
+export const TRACK_LABELS = [
+  "track:academy",
+  "track:doctor",
+  "track:platform",
+  "track:migration",
+  "track:requests",
+];
 
 /**
  * Track label ↔ the Russian milestone-name prefix of that track's releases.
- * `track:platform` has no track release prefix — it homes on the fallback
- * milestone — so it is deliberately absent.
+ * `track:platform` and `track:requests` have no releases of their own — they
+ * home on the fallback milestone — so they are deliberately absent.
  */
 export const TRACK_MILESTONE_PREFIXES = Object.freeze({
   "track:academy": "Академия",
   "track:doctor": "Витрина",
   "track:migration": "Переезд",
 });
+
+/** The tracks with no releases of their own, which may use FALLBACK_MILESTONE. */
+export const FALLBACK_TRACKS = TRACK_LABELS.filter((t) => !(t in TRACK_MILESTONE_PREFIXES));
 
 /**
  * Track label ↔ the Cyrillic release letter of that track (#3375):
@@ -346,7 +357,7 @@ export function roadmapFindingsFor(row) {
     });
 
   // (d) A track label must not name the OTHER product track than its release
-  //     milestone. `track:platform` is deliberately exempt: spec §7.1's
+  //     milestone. The FALLBACK_TRACKS are deliberately exempt: spec §7.1's
   //     Platform-task row and `.claude/rules/repo-conventions.md` (Issue
   //     conventions) both say platform work takes the milestone of the release
   //     it `blocked_by`-blocks, so `track:platform` on «Академия R1 …» is the

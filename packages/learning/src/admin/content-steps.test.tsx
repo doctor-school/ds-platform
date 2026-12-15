@@ -685,7 +685,10 @@ describe("024 EARS-28: the podcast form", () => {
       "Шаг сохранён, но файл не загрузился",
     );
     const row = within(screen.getByTestId("step-row-1"));
-    expect(row.getByText(/Выбран файл: beseda\.mp3/)).toBeInTheDocument();
+    // The refusal shows first, the kept file right after it.
+    expect(
+      await row.findByText(/Выбран файл: beseda\.mp3/),
+    ).toBeInTheDocument();
     click("Сохранить подкаст");
     await waitFor(() => expect(setStepMedia).toHaveBeenCalledTimes(2));
     expect(t.createStep).toHaveBeenCalledTimes(1);

@@ -69,6 +69,10 @@
       "status": "FULL",
       "gap": null
     },
+    "D17": {
+      "status": "FULL",
+      "gap": null
+    },
     "A1": {
       "status": "FULL",
       "gap": null
@@ -2367,6 +2371,18 @@
         [
           "024 V-27 — lesson video on Kinescope on the stage main slot",
           "024 EARS-4, 44…47, 49…52: staff upload a video into a step, the handoff reaches «Готово» and the lesson publishes; a doctor plays it under strict DRM to «Просмотрено 100 %»; the same video with another video's token does not play"
+        ]
+      ]
+    },
+    {
+      "rows": ["D17"],
+      "leg": "live/doctor/learning",
+      "file": "learning-partner-feedback-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 — the feedback on a partner's material",
+          "024 EARS-16, EARS-23, EARS-28: a partner's download is marked; the doctor's feedback on it is refused blank or too long, survives a lost answer, is stored once, stops at the daily limit, and the staff read it on the lesson's admin screen without the doctor"
         ]
       ]
     },

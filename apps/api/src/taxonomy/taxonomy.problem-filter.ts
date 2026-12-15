@@ -20,6 +20,52 @@ import {
 } from "./taxonomy.errors.js";
 
 /**
+ * What the log may say about a failure. A database failure carries the request's
+ * data: drizzle puts every bound parameter in its message, Postgres the input
+ * value in its message and the row in `detail`. Such a failure is logged as the
+ * error class, the SQLSTATE (or the driver's own code), the names of the
+ * constraint, table and column, and the stack frames only; any other error keeps
+ * its message and stack.
+ */
+function loggableFailure(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  let query = false;
+  let code: string | undefined;
+  let constraint: string | undefined;
+  let table: string | undefined;
+  let column: string | undefined;
+  for (let node: unknown = error, depth = 0; node && depth < 5; depth += 1) {
+    const candidate = node as {
+      query?: unknown;
+      code?: unknown;
+      severity?: unknown;
+      constraint?: unknown;
+      table?: unknown;
+      column?: unknown;
+      cause?: unknown;
+    };
+    // By shape, not by class: the workspace packages may load their own drizzle.
+    if (
+      typeof candidate.query === "string" ||
+      typeof candidate.severity === "string"
+    )
+      query = true;
+    if (typeof candidate.code === "string") code ??= candidate.code;
+    if (typeof candidate.constraint === "string")
+      constraint ??= candidate.constraint;
+    if (typeof candidate.table === "string") table ??= candidate.table;
+    if (typeof candidate.column === "string") column ??= candidate.column;
+    node = candidate.cause;
+  }
+  const stack = error.stack ?? `${error.name}: ${error.message}`;
+  if (!query) return stack;
+  // The stack opens with the message, so the frames are what follows it.
+  const at = stack.indexOf(error.message);
+  const frames = at < 0 ? "" : stack.slice(at + error.message.length);
+  return `${error.constructor.name} code=${code ?? "none"} constraint=${constraint ?? "none"} table=${table ?? "none"} column=${column ?? "none"}${frames}`;
+}
+
+/**
  * Scoped exception filter for the 012 controllers (EARS-16). Deliberately NOT
  * global: 007's admin surface has its own established response shape, and
  * silently reshaping it from a 012 slice would be an unrequested behaviour change
@@ -40,7 +86,8 @@ import {
  * A non-`TaxonomyError` escapee is mapped by status: the 011 guard's own 401/403
  * become `ADMIN_SESSION_REQUIRED` / `PLATFORM_ADMIN_REQUIRED`, and anything
  * unclassified is logged and returned as an opaque 500 problem — never a stack
- * trace or an ORM message on the wire.
+ * trace or an ORM message on the wire. The log of a database failure holds no
+ * request data either ({@link loggableFailure}).
  */
 @Catch()
 export class TaxonomyProblemFilter implements ExceptionFilter {
@@ -75,7 +122,7 @@ export class TaxonomyProblemFilter implements ExceptionFilter {
         } catch (err) {
           this.logger.error(
             `could not fence-store the ${exception.errorCode} outcome of idempotency record ${exception.replayLease.key}; it stays takeover-eligible`,
-            err instanceof Error ? err.stack : String(err),
+            loggableFailure(err),
           );
         }
       }
@@ -134,7 +181,7 @@ export class TaxonomyProblemFilter implements ExceptionFilter {
 
     this.logger.error(
       `unclassified taxonomy failure (traceId=${traceId})`,
-      exception instanceof Error ? exception.stack : String(exception),
+      loggableFailure(exception),
     );
     void reply
       .status(500)

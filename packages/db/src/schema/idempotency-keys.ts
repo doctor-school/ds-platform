@@ -50,9 +50,9 @@ export const idempotencyKeys = pgTable(
     key: text("key").primaryKey(),
     scope: text("scope").notNull(),
     /**
-     * The acting admin's subject. Replay is permitted only to the ORIGINAL actor
-     * on the ORIGINAL route; anyone else gets 409 `IDEMPOTENCY_KEY_REUSED`.
-     * Cleared at expiry.
+     * The acting admin's subject, or the doctor's person id on a doctor route.
+     * Replay is permitted only to the ORIGINAL actor on the ORIGINAL route;
+     * anyone else gets 409 `IDEMPOTENCY_KEY_REUSED`. Cleared at expiry.
      */
     actorId: text("actor_id"),
     /** HTTP method of the owning request; cleared at expiry. */

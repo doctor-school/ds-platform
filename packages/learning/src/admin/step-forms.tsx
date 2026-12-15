@@ -31,7 +31,9 @@ import {
 import { LEARNING_QUESTION_FORMAT_CATALOG } from "../catalog/question-formats";
 import { STEP_TYPE_LABEL } from "../ui/learning-ui-copy";
 import { ADMIN_COPY as C, SERIES_ADMIN_COPY as SC } from "./admin-copy";
+import type { PartnerField } from "./partner-field";
 import {
+  FieldError,
   QuestionsEditor,
   draftOfQuestion,
   emptyQuestion,
@@ -130,6 +132,78 @@ export function storedTestKind(step: Pick<LearningStepAdmin, "payload">): Learni
   return stored.success ? stored.data : TEST_KIND.enum.exit;
 }
 
+/** EARS-28 — the host's partner picker with the refusal of the last write on it. */
+function StepPartnerField({
+  id,
+  value,
+  error,
+  partnerField,
+  onChange,
+}: {
+  id: string;
+  value: string | null;
+  error: string | null;
+  partnerField: PartnerField;
+  onChange: (value: string | null) => void;
+}) {
+  const errorId = `${id}-error`;
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      {partnerField({
+        id,
+        value,
+        onChange,
+        ...(error ? { invalid: true, describedBy: errorId } : {}),
+      })}
+      <FieldError id={errorId} text={error ?? undefined} />
+    </div>
+  );
+}
+
+/** EARS-28 — a stored step's partner, for the types the catalog lets carry one. */
+export function StepPartnerForm({
+  step,
+  busy,
+  error,
+  partnerField,
+  onSave,
+}: {
+  step: LearningStepAdmin;
+  busy: boolean;
+  error: string | null;
+  partnerField: PartnerField;
+  onSave: (partnerOrganisationId: string | null) => void;
+}) {
+  const [partner, setPartner] = useState(step.partnerOrganisationId);
+  if (!LEARNING_STEP_INPUTS[step.type].partner) return null;
+  return (
+    <form
+      className="flex flex-col items-start gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(partner);
+      }}
+    >
+      <div className="w-full">
+        <StepPartnerField
+          id={`step-${step.id}-partner`}
+          value={partner}
+          error={error}
+          partnerField={partnerField}
+          onChange={setPartner}
+        />
+      </div>
+      <Button
+        type="submit"
+        variant="outline"
+        disabled={busy || partner === step.partnerOrganisationId}
+      >
+        {C.savePartner}
+      </Button>
+    </form>
+  );
+}
+
 export function AddStepForm({
   lessonId,
   courseSteps,
@@ -138,7 +212,13 @@ export function AddStepForm({
   onQuestionsShift,
   onAdd,
   experts,
+  partnerField,
+  partnerError,
 }: {
+  /** EARS-28 — the host's partner picker; absent, a new step carries no partner. */
+  partnerField: PartnerField | undefined;
+  /** The last refused write's error on the partner, when it named one. */
+  partnerError: string | null;
   /** EARS-42 — the 012 registry an `interactive-series` option's expert is picked from. */
   experts: Pick<LearningAdminTransport, "experts" | "expert">;
   lessonId: string;
@@ -165,6 +245,10 @@ export function AddStepForm({
     TEST_KIND.enum.exit,
   );
   const [series, setSeries] = useState<SeriesDraft>(emptySeriesDraft);
+  const [partner, setPartner] = useState<string | null>(null);
+  const partnerPicker = LEARNING_STEP_INPUTS[type].partner
+    ? partnerField
+    : undefined;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -180,6 +264,7 @@ export function AddStepForm({
         testKind,
         series,
       }),
+      ...(partnerPicker ? { partnerOrganisationId: partner } : {}),
     });
     if (added) {
       setTitle("");
@@ -189,6 +274,7 @@ export function AddStepForm({
       setQuestions([emptyQuestion()]);
       setTestKind(TEST_KIND.enum.exit);
       setSeries(emptySeriesDraft());
+      setPartner(null);
     }
   }
 
@@ -262,6 +348,15 @@ export function AddStepForm({
                 onChange={(e) => setFileName(e.target.value)}
               />
             </div>
+          ) : null}
+          {partnerPicker ? (
+            <StepPartnerField
+              id="new-step-partner"
+              value={partner}
+              error={partnerError}
+              partnerField={partnerPicker}
+              onChange={setPartner}
+            />
           ) : null}
         </FormFieldGroup>
         {type === "test" ? (

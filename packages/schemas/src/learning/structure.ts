@@ -351,8 +351,9 @@ export interface LearningStepMediaRule {
 
 /**
  * EARS-2 / EARS-4 / EARS-28 — what each element type takes besides its
- * payload: an uploaded file (`media`) and/or a 006 provider source
- * (`providerSource`). The `@ds/learning` catalog, the API's upload check, the
+ * payload: an uploaded file (`media`), a 006 provider source
+ * (`providerSource`) and/or a 032 partner organisation (`partner`: the one type
+ * a partner's material may appear in, EARS-16). The `@ds/learning` catalog, the API's upload check, the
  * publish requirements and the admin composition screen all read this one
  * table, so the screen offers exactly the inputs the server requires.
  */
@@ -362,10 +363,11 @@ export const LEARNING_STEP_INPUTS: Readonly<
     {
       readonly media: LearningStepMediaRule | null;
       readonly providerSource: boolean;
+      readonly partner: boolean;
     }
   >
 > = {
-  video: { media: null, providerSource: true },
+  video: { media: null, providerSource: true, partner: false },
   download: {
     media: {
       contentTypes: [
@@ -377,10 +379,11 @@ export const LEARNING_STEP_INPUTS: Readonly<
       maxBytes: LEARNING_STEP_MEDIA_MAX_BYTES,
     },
     providerSource: false,
+    partner: true,
   },
-  test: { media: null, providerSource: false },
+  test: { media: null, providerSource: false, partner: false },
   // EARS-35 — each part has its own source (the part-source endpoint), the step none.
-  "interactive-series": { media: null, providerSource: false },
+  "interactive-series": { media: null, providerSource: false, partner: false },
 };
 
 // ── Requests ────────────────────────────────────────────────────────────────
@@ -566,6 +569,8 @@ export const CreateLearningStepRequestSchema = z.strictObject({
   title,
   durationMin: z.number().int().min(1).max(600),
   payload: z.unknown(),
+  /** EARS-28 — the 032 organisation whose material a `download` step is; refused on any other type. */
+  partnerOrganisationId: z.uuid().nullable().optional(),
 });
 export type CreateLearningStepRequest = z.infer<
   typeof CreateLearningStepRequestSchema
@@ -576,6 +581,8 @@ export const UpdateLearningStepRequestSchema = z
     title: title.optional(),
     durationMin: z.number().int().min(1).max(600).optional(),
     payload: z.unknown().optional(),
+    /** EARS-28 — as on create; `null` removes the partner, absent leaves it. */
+    partnerOrganisationId: z.uuid().nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: "nothing to change" });
 export type UpdateLearningStepRequest = z.infer<
@@ -798,6 +805,8 @@ export const LearningStepAdminSchema = z.strictObject({
   media: LearningStepMediaAdminSchema.nullable(),
   /** The provider source of a `video` step; null = none yet (or another type). */
   source: LearningStepSourceSchema.nullable(),
+  /** EARS-28 — the partner of a `download` step; null = none (or another type). */
+  partnerOrganisationId: z.uuid().nullable(),
   /**
    * EARS-42 — the parts of an `interactive-series` step any doctor holds a
    * fact on (their options cannot be removed, EARS-35); null for any other type.
@@ -843,6 +852,36 @@ export const LearningLessonAdminSchema = z.strictObject({
   version: z.number().int(),
 });
 export type LearningLessonAdmin = z.infer<typeof LearningLessonAdminSchema>;
+
+/** EARS-28 — `GET …/lessons/{id}/feedback`: the page of the doctors' feedback to read. */
+export const LearningFeedbackListQuerySchema = z.strictObject({
+  page: z.coerce.number().int().positive().max(100_000).default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(20),
+});
+export type LearningFeedbackListQuery = z.infer<
+  typeof LearningFeedbackListQuerySchema
+>;
+
+/**
+ * EARS-23, EARS-28 — one feedback on a partner's step as the staff read it:
+ * the step, the text and the instant, never who wrote it.
+ */
+export const LearningFeedbackAdminSchema = z.strictObject({
+  id: z.uuid(),
+  stepTitle: z.string(),
+  text: z.string(),
+  at: z.iso.datetime(),
+});
+export type LearningFeedbackAdmin = z.infer<typeof LearningFeedbackAdminSchema>;
+
+/** EARS-28 — the lesson's feedback, newest first. */
+export const LearningFeedbackListSchema = z.strictObject({
+  data: z.array(LearningFeedbackAdminSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+});
+export type LearningFeedbackList = z.infer<typeof LearningFeedbackListSchema>;
 
 /** The course composition: modules → lessons (no steps) for the admin outline. */
 export const LearningCourseCompositionSchema = LearningCourseAdminSchema.extend(

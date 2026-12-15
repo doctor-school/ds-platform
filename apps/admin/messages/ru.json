@@ -2632,6 +2632,7 @@
       "listFailed": "Не удалось загрузить курсы.",
       "unknownScope": "Такого уровня правил нет."
     },
+    "stepPartner": "Партнёр материала",
     "backToList": "← К курсам",
     "schoolsLink": "Школы",
     "schools": {

@@ -471,6 +471,22 @@ export const LEARNING_UI_COPY = {
     n === null ? "" : `Осталось попыток: ${n}.`,
   nextAttemptAt: (at: string) =>
     `Следующая попытка — ${DATE_TIME.format(new Date(at))}.`,
+  // 024 EARS-23 — the lesson rating (`doctor-lesson.dc.html`).
+  rateLesson: "Как вам урок?",
+  ratingLabel: "Оценка урока",
+  ratingStar: (n: number) => `Оценка ${n} из 5`,
+  // 024 EARS-23 — the feedback on a partner's material (`doctor-lesson.dc.html`).
+  feedbackOpen: "Оставить отзыв о материале",
+  feedbackLabel: "Ваш отзыв о материале",
+  feedbackPlaceholder: "Что пригодилось в практике, чего не хватило",
+  feedbackNote:
+    "Отзыв читают сотрудники Doctor.School. Партнёр получает только обезличенную сводку — без вашего имени и текста.",
+  feedbackSend: "Отправить отзыв",
+  feedbackCancel: "Отмена",
+  feedbackTooLong: (max: number, over: number) => `Отзыв длиннее ${max} символов. Сократите его на ${over}.`,
+  feedbackFailed: "Отзыв не отправился. Текст сохранён — попробуйте ещё раз.",
+  feedbackLimit: "Вы уже отправили много отзывов об этом материале. Попробуйте завтра.",
+  feedbackSent: "Спасибо, отзыв отправлен. Его прочитают сотрудники Doctor.School.",
   retryTest: "Повторить тест",
   unavailableTest: "Новая попытка сейчас недоступна.",
   actionFailed: "Не получилось. Попробуйте ещё раз.",

@@ -23,6 +23,7 @@ export function LearningRelationPicker({
   initialLabel = null,
   invalid = false,
   describedBy,
+  labelledBy,
 }: {
   id: string;
   resource: "directions" | "experts" | "projects" | "organisations" | "events";
@@ -34,6 +35,8 @@ export function LearningRelationPicker({
   invalid?: boolean;
   /** The id of the field error that describes the control, when one shows. */
   describedBy?: string;
+  /** The id of the visible label; without it the placeholder names the control. */
+  labelledBy?: string;
 }) {
   const t = useTranslations();
   const fetchPage = useCallback(
@@ -74,6 +77,7 @@ export function LearningRelationPicker({
       }
       showSearch
       invalid={invalid}
+      {...(labelledBy ? { "aria-labelledby": labelledBy } : {})}
       {...(describedBy ? { "aria-describedby": describedBy } : {})}
     />
   );

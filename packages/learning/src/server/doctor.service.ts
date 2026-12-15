@@ -2,6 +2,8 @@ import {
   experts,
   learningAttempts,
   learningFacts,
+  learningFeedback,
+  learningLessonRatings,
   learningTests,
   type LearningCourseRow,
   type LearningSchoolRow,
@@ -15,6 +17,8 @@ import type {
   LearningAttemptResult,
   LearningAttemptResultQuestion,
   LearningCoursePath,
+  LearningFeedbackReceipt,
+  LearningLessonRating,
   LearningLessonRead,
   LearningStatusReason,
   LearningNodeState,
@@ -24,12 +28,16 @@ import type {
   LearningSchoolInterest,
   LearningSchoolRead,
   LearningStepBody,
+  LearningStepPartner,
   LearningStepRead,
+  RateLearningLessonRequest,
   RecordLearningFactRequest,
   RecordLearningFactResponse,
+  SendLearningFeedbackRequest,
   SubmitLearningAttemptRequest,
 } from "@ds/schemas";
 import {
+  LEARNING_FEEDBACK_DAILY_MAX,
   LearningSeriesPayloadStoredSchema,
   RecordLearningFactRequestSchema,
   expertDisplayName,
@@ -40,6 +48,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -194,6 +203,14 @@ const locked = () =>
     "LEARNING_STEP_LOCKED",
     "this step is not open for you yet",
   );
+
+const FEEDBACK_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** The host hook around one feedback send, inside its transaction (012 idempotency). */
+export type LearningFeedbackOnce = (
+  tx: LearningTx,
+  store: () => Promise<LearningFeedbackReceipt>,
+) => Promise<LearningFeedbackReceipt>;
 
 export class LearningDoctorService {
   constructor(private readonly deps: LearningServerDeps) {}
@@ -698,8 +715,127 @@ export class LearningDoctorService {
         id: owner.lesson.id,
       }),
       body: await this.body(owner.step, e, personId),
+      partner: await this.stepPartner(owner.step),
+      lessonRating: await this.lessonRating(personId, owner.lesson.id),
       nextStepId: nextOpen,
     };
+  }
+
+  /** EARS-16 — a partner's step stays marked WHILE the organisation's name is not public, unnamed. */
+  private async stepPartner(
+    row: LearningStepRow,
+  ): Promise<LearningStepPartner | null> {
+    const id = row.partnerOrganisationId;
+    if (!id) return null;
+    const names = await publicPartnerNames(this.deps.db, [id]);
+    return { name: names.get(id) ?? null };
+  }
+
+  private async lessonRating(
+    personId: string,
+    lessonId: string,
+  ): Promise<number | null> {
+    const [row] = await this.deps.db
+      .select({ stars: learningLessonRatings.stars })
+      .from(learningLessonRatings)
+      .where(
+        and(
+          eq(learningLessonRatings.personId, personId),
+          eq(learningLessonRatings.lessonId, lessonId),
+        ),
+      );
+    return row?.stars ?? null;
+  }
+
+  // ── The lesson rating and the step feedback (EARS-23) ─────────────────────
+
+  /** EARS-23 — one rating per doctor and lesson; a later one replaces it. */
+  async rateLesson(
+    personId: string,
+    lessonId: string,
+    { stars }: RateLearningLessonRequest,
+  ): Promise<LearningLessonRating> {
+    return this.deps.transaction(async (tx) => {
+      const owner = await courseOfLesson(tx, lessonId);
+      if (
+        !owner ||
+        owner.lesson.state !== "published" ||
+        owner.course.state !== "published"
+      )
+        throw notFound("lesson");
+      const e = await this.evaluate(tx, owner.course, personId);
+      const steps = e.evaluator.index.lessons.get(lessonId)?.lesson.steps ?? [];
+      if (steps.every((s) => this.stateOf(e, s.id).status === "locked"))
+        throw locked();
+      const at = this.now();
+      await tx
+        .insert(learningLessonRatings)
+        .values({ personId, lessonId, stars, at })
+        .onConflictDoUpdate({
+          target: [
+            learningLessonRatings.personId,
+            learningLessonRatings.lessonId,
+          ],
+          set: { stars, at },
+        });
+      return { lessonId, stars, at: at.toISOString() };
+    });
+  }
+
+  /**
+   * EARS-23 — feedback on a partner's step; each send is a new row, at most
+   * {@link LEARNING_FEEDBACK_DAILY_MAX} per doctor and step within 24 hours.
+   * `once` lets the host answer a repeated send with its stored receipt.
+   */
+  async sendFeedback(
+    personId: string,
+    stepId: string,
+    { text }: SendLearningFeedbackRequest,
+    once: LearningFeedbackOnce = (_tx, store) => store(),
+  ): Promise<LearningFeedbackReceipt> {
+    return this.deps.transaction((tx) =>
+      once(tx, () => this.storeFeedback(tx, personId, stepId, text)),
+    );
+  }
+
+  private async storeFeedback(
+    tx: LearningTx,
+    personId: string,
+    stepId: string,
+    text: string,
+  ): Promise<LearningFeedbackReceipt> {
+    const owner = await this.publishedStep(tx, stepId);
+    const e = await this.evaluate(tx, owner.course, personId);
+    if (this.stateOf(e, stepId).status === "locked") throw locked();
+    if (!owner.step.partnerOrganisationId)
+      throw new LearningServerError(
+        "LEARNING_FEEDBACK_NOT_TAKEN",
+        "the step takes no feedback",
+        [{ path: "stepId", message: "not a partner's material" }],
+      );
+    // Sends that arrive together are counted one after another.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`learning-feedback:${personId}:${stepId}`}))`,
+    );
+    const at = this.now();
+    const sent = await tx.$count(
+      learningFeedback,
+      and(
+        eq(learningFeedback.personId, personId),
+        eq(learningFeedback.stepId, stepId),
+        gt(learningFeedback.at, new Date(at.getTime() - FEEDBACK_WINDOW_MS)),
+      ),
+    );
+    if (sent >= LEARNING_FEEDBACK_DAILY_MAX)
+      throw new LearningServerError(
+        "LEARNING_FEEDBACK_LIMIT_REACHED",
+        "too much feedback on this step within 24 hours",
+      );
+    const [row] = await tx
+      .insert(learningFeedback)
+      .values({ personId, stepId, text, at })
+      .returning({ id: learningFeedback.id });
+    return { id: row!.id, stepId, at: at.toISOString() };
   }
 
   /** EARS-50 — a fresh viewer token per read for a Kinescope source only. */
@@ -745,7 +881,7 @@ export class LearningDoctorService {
     const questions = await loadQuestions(this.deps.db, row.id);
     const perAttempt = e.evaluator.setting("test.questions", step);
     const usage = await this.attemptUsage(this.deps.db, personId, row.id, e);
-    const [last] = await this.deps.db
+    const submitted = await this.deps.db
       .select({ data: learningFacts.data })
       .from(learningFacts)
       .where(
@@ -755,13 +891,14 @@ export class LearningDoctorService {
           eq(learningFacts.kind, "attempt-submitted"),
         ),
       )
-      .orderBy(desc(learningFacts.recordedAt))
-      .limit(1);
+      .orderBy(desc(learningFacts.recordedAt));
     const threshold = e.evaluator.setting("test.threshold", step);
     const attemptsLimit = e.evaluator.setting("test.attempts", step);
-    const lastScore = last
-      ? Number((last.data as Record<string, unknown>)["score"] ?? 0)
-      : null;
+    const results = submitted.map(({ data }) => {
+      const { score, passed } = data as { score?: number; passed?: boolean };
+      return { score: Number(score ?? 0), passedThen: passed === true };
+    });
+    const lastScore = results[0]?.score ?? null;
     return {
       type: "test",
       testId: row.id,
@@ -776,6 +913,7 @@ export class LearningDoctorService {
         lastScore === null
           ? null
           : { score: lastScore, passed: lastScore >= threshold },
+      everPassed: results.some((r) => r.passedThen || r.score >= threshold),
     };
   }
 
@@ -1341,6 +1479,10 @@ export class LearningDoctorService {
         questionIds.length === 0
           ? 0
           : Math.round((correct / questionIds.length) * 100);
+      const threshold = current.evaluator.setting("test.threshold", {
+        kind: "step",
+        id: attempt.testId,
+      });
       const at = this.now();
       await tx
         .update(learningAttempts)
@@ -1356,6 +1498,8 @@ export class LearningDoctorService {
           data: {
             attemptId,
             score,
+            // EARS-23 — under the pass mark of this moment, which a rule change may move.
+            passed: score >= threshold,
             answers: input.answers.filter((a) =>
               questionIds.includes(a.questionId),
             ),
@@ -1373,10 +1517,6 @@ export class LearningDoctorService {
         at,
       });
       afterCommit = projection.afterCommit;
-      const threshold = e.evaluator.setting("test.threshold", {
-        kind: "step",
-        id: attempt.testId,
-      });
       const usage = await this.attemptUsage(tx, personId, attempt.testId, e);
       // EARS-19 — an entry test that does not count toward the lesson is
       // blind: the doctor sees the score only, so no per-question verdict,

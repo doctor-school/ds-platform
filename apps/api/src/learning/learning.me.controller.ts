@@ -3,6 +3,7 @@ import {
   Delete,
   Get,
   Header,
+  Headers,
   HttpCode,
   Inject,
   Param,
@@ -16,12 +17,17 @@ import { type DrizzleHandle } from "@ds/db";
 import { LearningDoctorService, LearningServerError } from "@ds/learning/server";
 import {
   CANONICAL_UUID_REGEX,
+  IDEMPOTENCY_KEY_HEADER,
   type LearningAttempt,
   type LearningAttemptResult,
+  type LearningFeedbackReceipt,
+  type LearningLessonRating,
   type LearningSchoolInterest,
   type LearningStepRead,
+  RateLearningLessonRequestSchema,
   RecordLearningFactRequestSchema,
   type RecordLearningFactResponse,
+  SendLearningFeedbackRequestSchema,
   SubmitLearningAttemptRequestSchema,
 } from "@ds/schemas";
 import type { z } from "zod";
@@ -32,12 +38,15 @@ import { ApiCreatedResponse, ApiOkResponse } from "@nestjs/swagger";
 import {
   LearningAttemptDto,
   LearningAttemptResultDto,
+  LearningFeedbackReceiptDto,
+  LearningLessonRatingDto,
   LearningSchoolInterestDto,
   LearningStepReadDto,
   RecordLearningFactResponseDto,
 } from "./learning.dto.js";
 import { LearningProblemFilter } from "./learning.errors.js";
 import { callerPersonId } from "./learning.person.js";
+import { IdempotencyService } from "../taxonomy/idempotency.service.js";
 
 // 024 EARS-10, EARS-15, EARS-16, EARS-18, EARS-22 (#4011) — the doctor's own
 // step reads and progress writes, the same for the website and the mobile app
@@ -58,6 +67,8 @@ export class LearningMeController {
     @Inject(LearningDoctorService)
     private readonly learning: LearningDoctorService,
     @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
+    @Inject(IdempotencyService)
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   @Get("steps/:stepId")
@@ -71,6 +82,73 @@ export class LearningMeController {
     const personId = await callerPersonId(this.db, req);
     requireUuid(stepId, "step");
     return this.learning.step(stepId, personId);
+  }
+
+  /** EARS-23 — the doctor's rating of a lesson; a repeat replaces it. */
+  @Put("lessons/:lessonId/rating")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-23"] })
+  @ApiOkResponse({ type: LearningLessonRatingDto })
+  async rate(
+    @Param("lessonId") lessonId: string,
+    @Req() req: FastifyRequest,
+  ): Promise<LearningLessonRating> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(lessonId, "lesson");
+    const body = parse(RateLearningLessonRequestSchema, req.body);
+    return this.learning.rateLesson(personId, lessonId, body);
+  }
+
+  /**
+   * EARS-23 — feedback on a partner's step; the answer never repeats its text.
+   * A retry under the same `Idempotency-Key` (012 §6) answers the stored receipt.
+   */
+  @Post("steps/:stepId/feedback")
+  @HttpCode(201)
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...ME, audit: "low-stakes", tests: ["EARS-23"] })
+  @ApiCreatedResponse({ type: LearningFeedbackReceiptDto })
+  async feedback(
+    @Param("stepId") stepId: string,
+    @Req() req: FastifyRequest,
+    @Headers(IDEMPOTENCY_KEY_HEADER) rawKey: string | undefined,
+  ): Promise<LearningFeedbackReceipt> {
+    const personId = await callerPersonId(this.db, req);
+    requireUuid(stepId, "step");
+    const key = this.idempotency.requireKey(rawKey);
+    const body = parse(SendLearningFeedbackRequestSchema, req.body);
+    return this.learning.sendFeedback(
+      personId,
+      stepId,
+      body,
+      async (tx, store) => {
+        const outcome = await this.idempotency.begin(
+          {
+            key,
+            scope: "learning.me",
+            actorId: personId,
+            method: "POST",
+            route: "/v1/me/learning/steps/:stepId/feedback",
+            fingerprint: this.idempotency.fingerprint({
+              method: "POST",
+              path: `/v1/me/learning/steps/${stepId}/feedback`,
+              payload: body,
+            }),
+          },
+          tx,
+        );
+        // The record of this route holds nothing but the receipt it stored.
+        if (outcome.kind === "replay")
+          return outcome.replay.body as LearningFeedbackReceipt;
+        const receipt = await store();
+        await this.idempotency.complete(tx, outcome.lease, {
+          status: 201,
+          body: receipt,
+        });
+        return receipt;
+      },
+    );
   }
 
   @Post("facts")

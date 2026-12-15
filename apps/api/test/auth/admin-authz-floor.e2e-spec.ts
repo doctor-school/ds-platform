@@ -1343,6 +1343,12 @@ const FLOOR_ROUTES: {
         "/v1/admin/learning/lessons/:id",
         `/v1/admin/learning/lessons/${ABSENT_ID}`,
       ],
+      // 024 EARS-28 (#4013) — the feedback on the lesson's partner materials.
+      [
+        "GET",
+        "/v1/admin/learning/lessons/:id/feedback",
+        `/v1/admin/learning/lessons/${ABSENT_ID}/feedback`,
+      ],
       [
         "POST",
         "/v1/admin/learning/lessons/:id/publish",

@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Inject,
   Logger,
@@ -27,6 +28,7 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   IF_MATCH_HEADER,
   LEARNING_STEP_MEDIA_PART,
+  LearningFeedbackListQuerySchema,
   LearningQuestionImageAltSchema,
   LearningScopeKindSchema,
   PreviewLearningRuleChangeRequestSchema,
@@ -43,6 +45,7 @@ import {
   UpdateLearningModuleRequestSchema,
   UpdateLearningSchoolRequestSchema,
   UpdateLearningStepRequestSchema,
+  type LearningFeedbackList,
   type LearningScopeKind,
 } from "@ds/schemas";
 import {
@@ -80,6 +83,7 @@ import {
   LearningCourseAdminDto,
   LearningCourseCompositionDto,
   LearningCourseListDto,
+  LearningFeedbackListDto,
   LearningLessonAdminDto,
   LearningModuleAdminDto,
   LearningPresetDto,
@@ -626,6 +630,20 @@ export class LearningAdminController {
     const { body, etag } = await adminCommand(() => this.admin.lesson(id));
     void reply.header("etag", etag);
     return body;
+  }
+
+  /** EARS-23, EARS-28 — the doctors' feedback on the lesson, newest first, without who wrote it. */
+  @Get("lessons/:id/feedback")
+  @Header("Cache-Control", "no-store")
+  @Authz({ ...READ, tests: ["EARS-28"] })
+  @ApiOkResponse({ type: LearningFeedbackListDto })
+  lessonFeedback(
+    @Param("id") id: string,
+    @Query() query: Record<string, unknown>,
+  ): Promise<LearningFeedbackList> {
+    requireUuid(id);
+    const page = parse(LearningFeedbackListQuerySchema, query);
+    return adminCommand(() => this.admin.lessonFeedback(id, page));
   }
 
   @Patch("lessons/:id")

@@ -149,6 +149,8 @@ export function videoStep(over: Partial<LearningStepRead> = {}): LearningStepRea
     step: { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, state: { status: "current" }, completionSentence: "Досмотрите видео до конца." },
     lessonCompletionSentence: "Урок пройден, когда пройдены все шаги.",
     body: { type: "video", provider: "rutube", embedRef: "0123456789abcdef0123456789abcdef", durationSec: 120, watchedPercent: 0, positionSec: 0, drmAuthToken: null },
+    partner: null,
+    lessonRating: null,
     nextStepId: ID.s3,
     ...over,
   };

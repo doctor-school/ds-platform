@@ -162,6 +162,16 @@ export type LearningPathAuthor = z.infer<typeof LearningPathAuthorSchema>;
 /** 023 EARS-22 — a course's partner: the 032 organisation's name, only WHILE it is shown publicly. */
 export const LearningCoursePartnerSchema = z.strictObject({ name: z.string() });
 
+/**
+ * 024 EARS-16 — the partner whose material a step is. `name` is the 032
+ * organisation's name WHILE it is shown publicly, else null: the step is still
+ * marked as a partner's («Партнёрский материал»), without the name.
+ */
+export const LearningStepPartnerSchema = z.strictObject({
+  name: z.string().nullable(),
+});
+export type LearningStepPartner = z.infer<typeof LearningStepPartnerSchema>;
+
 /** 023 EARS-1 — the document a course leads to and what it needs. */
 export const LearningCourseDocumentSchema = z.strictObject({
   kind: LearningDocumentKindSchema,
@@ -356,6 +366,9 @@ export type LearningSeriesOptionRead = z.infer<
   typeof LearningSeriesOptionReadSchema
 >;
 
+/** EARS-23 — a lesson's rating: one to five whole stars. */
+export const LearningStarsSchema = z.number().int().min(1).max(5);
+
 export const LearningStepBodySchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("video"),
@@ -397,6 +410,13 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
     lastResult: z
       .strictObject({ score: z.number().int(), passed: z.boolean() })
       .nullable(),
+    /**
+     * EARS-23 — whether the doctor has passed this test at any time, whatever
+     * `lastResult` says: an attempt reached the pass mark of its day or reaches
+     * the current one. Not the step's `done`, which a rule, a kept credit or a
+     * test-out can also give, and which a raised pass mark takes away.
+     */
+    everPassed: z.boolean(),
   }),
   z.strictObject({
     type: z.literal("interactive-series"),
@@ -418,10 +438,61 @@ export const LearningStepReadSchema = z.strictObject({
   step: LearningLessonStepSchema,
   lessonCompletionSentence: z.string(),
   body: LearningStepBodySchema,
+  /** EARS-16 — the partner whose material the step is; null on a step without one. */
+  partner: LearningStepPartnerSchema.nullable(),
+  /** EARS-23 — the doctor's current rating of the lesson, one to five; null = not rated. */
+  lessonRating: LearningStarsSchema.nullable(),
   /** The next step WHEN the order allows it (it is not locked), else null. */
   nextStepId: z.uuid().nullable(),
 });
 export type LearningStepRead = z.infer<typeof LearningStepReadSchema>;
+
+// ── The lesson rating and the step feedback (EARS-23) ───────────────────────
+
+/** `PUT /v1/me/learning/lessons/{lessonId}/rating` — replaces the doctor's earlier rating. */
+export const RateLearningLessonRequestSchema = z.strictObject({
+  stars: LearningStarsSchema,
+});
+export type RateLearningLessonRequest = z.infer<
+  typeof RateLearningLessonRequestSchema
+>;
+
+export const LearningLessonRatingSchema = z.strictObject({
+  lessonId: z.uuid(),
+  stars: LearningStarsSchema,
+  at: z.iso.datetime(),
+});
+export type LearningLessonRating = z.infer<typeof LearningLessonRatingSchema>;
+
+/** The longest feedback a doctor may send on a partner's step. */
+export const LEARNING_FEEDBACK_TEXT_MAX = 2000;
+
+/** The most feedback one doctor may send on one step within 24 hours. */
+export const LEARNING_FEEDBACK_DAILY_MAX = 10;
+
+/** `POST /v1/me/learning/steps/{stepId}/feedback` — a partner's step only; each send under its own `Idempotency-Key` is a new one. */
+export const SendLearningFeedbackRequestSchema = z.strictObject({
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(LEARNING_FEEDBACK_TEXT_MAX)
+    // Postgres text holds no NUL: a field error here, not a failed insert.
+    .refine((v) => !v.includes("\u0000"), { message: "unsupported character" }),
+});
+export type SendLearningFeedbackRequest = z.infer<
+  typeof SendLearningFeedbackRequestSchema
+>;
+
+/** The stored feedback without its text: the receipt the doctor's client needs. */
+export const LearningFeedbackReceiptSchema = z.strictObject({
+  id: z.uuid(),
+  stepId: z.uuid(),
+  at: z.iso.datetime(),
+});
+export type LearningFeedbackReceipt = z.infer<
+  typeof LearningFeedbackReceiptSchema
+>;
 
 // ── Facts intake (EARS-10) ──────────────────────────────────────────────────
 

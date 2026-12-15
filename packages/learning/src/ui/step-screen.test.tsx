@@ -58,6 +58,7 @@ const testStep = (attemptsLeft: number | null = 2): LearningStepRead =>
       pauseMin: 0,
       attemptsLeft,
       lastResult: null,
+      everPassed: false,
     },
     nextStepId: null,
   });
@@ -849,5 +850,370 @@ describe("024 EARS-16 — the step's actions are live only once the page is inte
     renderStep(videoStep());
     expect(screen.getByRole("button", { name: "Смотреть видео" })).toBeEnabled();
     vi.unstubAllGlobals();
+  });
+});
+
+// 024 EARS-16, EARS-23 (#4013) — the partner's mark in the step header and the
+// lesson rating in the passed test's result (`doctor-lesson.dc.html` v18).
+const downloadStep = (partner: LearningStepRead["partner"]): LearningStepRead =>
+  videoStep({
+    step: {
+      id: ID.s3,
+      type: "download",
+      title: "Памятка по ЭКГ",
+      durationMin: 5, test: null, file: { format: "PDF", sizeBytes: 1_258_291 },
+      state: { status: "open" },
+      completionSentence: "Откройте материал.",
+    },
+    body: {
+      type: "download",
+      mediaUrl: "https://media.example/ecg.pdf",
+      fileName: "ecg.pdf",
+      fileSizeBytes: 1_258_291,
+      opened: false,
+    },
+    partner,
+  });
+
+describe("024 EARS-16: the partner's mark on a step", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("024 EARS-16: a partner's download is marked «Партнёрский материал · <partner>» in the step header", () => {
+    renderStep(downloadStep({ name: "Ортомед" }));
+    const mark = screen.getByText("Партнёрский материал · Ортомед");
+    expect(mark.closest("header")).toContainElement(
+      screen.getByRole("heading", { level: 2, name: "Памятка по ЭКГ" }),
+    );
+  });
+
+  it("024 EARS-16: a partner whose name the registry does not show is marked without the name", () => {
+    renderStep(downloadStep({ name: null }));
+    expect(screen.getByText(/Партнёрский материал/).textContent).toBe("Партнёрский материал");
+  });
+
+  it("024 EARS-16: a step without a partner carries no mark", () => {
+    renderStep(downloadStep(null));
+    expect(screen.getByRole("link", { name: "Скачать" })).toBeInTheDocument();
+    expect(screen.queryByText(/Партнёрский материал/)).toBeNull();
+  });
+});
+
+describe("024 EARS-23: the lesson rating after the passed test", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const RATE = `PUT /v1/me/learning/lessons/${ID.l2}/rating`;
+  const star = (n: number) => screen.getByRole("button", { name: `Оценка ${n} из 5` });
+  const pressed = () => [1, 2, 3, 4, 5].filter((n) => star(n).getAttribute("aria-pressed") === "true");
+  const rated = (stars: number) => ({ lessonId: ID.l2, stars, at: "2026-12-01T09:00:00.000Z" });
+  const passedStep = (lessonRating: LearningStepRead["lessonRating"]) => {
+    const step = testStep();
+    return {
+      ...step,
+      lessonRating,
+      body: { ...step.body, lastResult: { score: 100, passed: true }, everPassed: true },
+    } as LearningStepRead;
+  };
+  const ERROR = "Не получилось. Попробуйте ещё раз.";
+  const saved = () =>
+    waitFor(() => expect(screen.getByRole("group", { name: "Оценка урока" })).toHaveAttribute("aria-busy", "false"));
+  /** Answers each send by hand: `sends[i].ok()` / `.lose()`. */
+  const heldRating = () => {
+    const sends: { stars: number; ok: () => void; lose: () => void }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        const { stars } = JSON.parse(String(init.body)) as { stars: number };
+        return new Promise<Response>((resolve, reject) =>
+          sends.push({
+            stars,
+            ok: () => resolve(new Response(JSON.stringify(rated(stars)), { status: 200, headers: { "content-type": "application/json" } })),
+            lose: () => reject(new TypeError("network")),
+          }),
+        );
+      }),
+    );
+    return sends;
+  };
+
+  it("024 EARS-23: the passed result asks «Как вам урок?»; a star is sent once and stays pressed", async () => {
+    const fetch = stubFetch({ [START]: ATTEMPT, [SUBMIT]: result(true, 1), [RATE]: rated(4) });
+    renderStep(testStep(), ID.s4, testLesson());
+    expect(screen.queryByText("Как вам урок?")).toBeNull();
+    await answerAndSubmit();
+    expect(await screen.findByRole("group", { name: "Оценка урока" })).toBeInTheDocument();
+    expect(screen.getByText("Как вам урок?")).toBeInTheDocument();
+    expect(pressed()).toEqual([]);
+    fireEvent.click(star(4));
+    // The same star again while it is being sent is not sent twice.
+    fireEvent.click(star(4));
+    await saved();
+    expect(pressed()).toEqual([4]);
+    expect(bodiesOf(fetch, RATE)).toEqual([{ stars: 4 }]);
+  });
+
+  it("024 EARS-23: a failed test offers no rating", async () => {
+    stubFetch({ [START]: ATTEMPT, [SUBMIT]: result(false, 2) });
+    renderStep(testStep(), ID.s4, testLesson());
+    await answerAndSubmit();
+    await screen.findByText(/Тест не сдан/);
+    expect(screen.queryByText("Как вам урок?")).toBeNull();
+  });
+
+  it("024 EARS-23: a returning doctor who passed sees the stored rating, and a later pick replaces it", async () => {
+    const fetch = stubFetch({ [RATE]: rated(5) });
+    renderStep(passedStep(3), ID.s4, testLesson());
+    expect(pressed()).toEqual([3]);
+    // The stored star again sends nothing.
+    fireEvent.click(star(3));
+    fireEvent.click(star(5));
+    await saved();
+    expect(pressed()).toEqual([5]);
+    expect(bodiesOf(fetch, RATE)).toEqual([{ stars: 5 }]);
+  });
+
+  it("024 EARS-23: a failed retake keeps the rating of a test passed before on a later visit", () => {
+    const step = passedStep(4);
+    renderStep(
+      { ...step, body: { ...step.body, lastResult: { score: 0, passed: false } } } as LearningStepRead,
+      ID.s4,
+      testLesson(),
+    );
+    expect(screen.getByText(/Тест не сдан/)).toBeInTheDocument();
+    expect(screen.getByText("Как вам урок?")).toBeInTheDocument();
+    expect(pressed()).toEqual([4]);
+  });
+
+  it("024 EARS-23: a test failed and never passed offers no rating on a later visit, a step done another way included", () => {
+    const step = testStep();
+    renderStep(
+      {
+        ...step,
+        step: { ...step.step, state: { status: "done" } },
+        body: { ...step.body, lastResult: { score: 0, passed: false } },
+      } as LearningStepRead,
+      ID.s4,
+      testLesson(),
+    );
+    expect(screen.queryByText("Как вам урок?")).toBeNull();
+  });
+
+  it("024 EARS-23: the last pick made while one is being saved is shown at once and sent after it, one send at a time", async () => {
+    const sends = heldRating();
+    renderStep(passedStep(null), ID.s4, testLesson());
+    fireEvent.click(star(1));
+    fireEvent.click(star(3));
+    fireEvent.click(star(5));
+    expect(pressed()).toEqual([5]);
+    expect(sends.map((s) => s.stars)).toEqual([1]);
+    sends[0]!.ok();
+    await waitFor(() => expect(sends.map((s) => s.stars)).toEqual([1, 5]));
+    expect(pressed()).toEqual([5]);
+    sends[1]!.ok();
+    await saved();
+    expect(pressed()).toEqual([5]);
+    expect(sends).toHaveLength(2);
+  });
+
+  it("024 EARS-23: a lost send does not stop the later pick, and its success shows no error", async () => {
+    const sends = heldRating();
+    renderStep(passedStep(3), ID.s4, testLesson());
+    fireEvent.click(star(1));
+    fireEvent.click(star(5));
+    sends[0]!.lose();
+    await waitFor(() => expect(sends.map((s) => s.stars)).toEqual([1, 5]));
+    sends[1]!.ok();
+    await saved();
+    expect(pressed()).toEqual([5]);
+    expect(screen.queryByText(ERROR)).toBeNull();
+  });
+
+  it("024 EARS-23: when the last send is lost the stored rating is back with the error — the one stored by the send before it", async () => {
+    const sends = heldRating();
+    renderStep(passedStep(3), ID.s4, testLesson());
+    fireEvent.click(star(1));
+    fireEvent.click(star(5));
+    sends[0]!.ok();
+    await waitFor(() => expect(sends).toHaveLength(2));
+    sends[1]!.lose();
+    expect(await screen.findByText(ERROR)).toBeInTheDocument();
+    expect(pressed()).toEqual([1]);
+  });
+
+  it("024 EARS-23: a pick back to the stored star after a lost answer is sent: the lost send may have been stored", async () => {
+    const sends = heldRating();
+    renderStep(passedStep(3), ID.s4, testLesson());
+    fireEvent.click(star(1));
+    fireEvent.click(star(3));
+    sends[0]!.lose();
+    await waitFor(() => expect(sends.map((s) => s.stars)).toEqual([1, 3]));
+    sends[1]!.ok();
+    await saved();
+    expect(pressed()).toEqual([3]);
+    expect(screen.queryByText(ERROR)).toBeNull();
+  });
+
+  it("024 EARS-23: a refused or failed send restores the stored rating with an error; the next pick clears it", async () => {
+    // No route: the stub answers 404, as the API does for an unpublished lesson.
+    stubFetch({});
+    renderStep(passedStep(3), ID.s4, testLesson());
+    fireEvent.click(star(1));
+    expect(await screen.findByText("Не получилось. Попробуйте ещё раз.")).toBeInTheDocument();
+    expect(pressed()).toEqual([3]);
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("network"))));
+    fireEvent.click(star(2));
+    expect(screen.queryByText("Не получилось. Попробуйте ещё раз.")).toBeNull();
+    expect(await screen.findByText("Не получилось. Попробуйте ещё раз.")).toBeInTheDocument();
+    expect(pressed()).toEqual([3]);
+    stubFetch({ [RATE]: rated(2) });
+    fireEvent.click(star(2));
+    await saved();
+    expect(pressed()).toEqual([2]);
+    expect(screen.queryByText("Не получилось. Попробуйте ещё раз.")).toBeNull();
+  });
+});
+
+// 024 EARS-23 (#4013) — «отзыв о материале партнёра» of `doctor-lesson.dc.html`.
+describe("024 EARS-23: the feedback on a partner's material", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const SEND = `POST /v1/me/learning/steps/${ID.s3}/feedback`;
+  const RECEIPT = { id: ID.q1, stepId: ID.s3, at: "2026-12-15T09:00:00.000Z" };
+  const THANKS = "Спасибо, отзыв отправлен. Его прочитают сотрудники Doctor.School.";
+  const FAILED = "Отзыв не отправился. Текст сохранён — попробуйте ещё раз.";
+  const link = () => screen.queryByRole("button", { name: "Оставить отзыв о материале" });
+  const field = () => screen.getByRole("textbox", { name: "Ваш отзыв о материале" });
+  const send = () => screen.getByRole("button", { name: "Отправить отзыв" });
+  const type = (value: string) => fireEvent.change(field(), { target: { value } });
+  const openForm = (partner: LearningStepRead["partner"] = { name: "Ортомед" }) => {
+    renderStep(downloadStep(partner));
+    fireEvent.click(link()!);
+  };
+
+  it("024 EARS-23: a step without a partner offers no feedback", () => {
+    renderStep(downloadStep(null));
+    expect(screen.getByRole("link", { name: "Скачать" })).toBeInTheDocument();
+    expect(link()).toBeNull();
+  });
+
+  it("024 EARS-23: the link opens the form in place with the field focused and says who reads the feedback", () => {
+    openForm();
+    expect(link()).toBeNull();
+    expect(field()).toHaveFocus();
+    expect(field()).toHaveAccessibleDescription(
+      /^Отзыв читают сотрудники Doctor\.School\. Партнёр получает только обезличенную сводку — без вашего имени и текста\.\s*$/,
+    );
+  });
+
+  it("024 EARS-23: a partner the registry does not name takes feedback too", () => {
+    openForm({ name: null });
+    expect(field()).toBeInTheDocument();
+  });
+
+  it("024 EARS-23: an empty or blank text is not sent", () => {
+    const fetch = stubFetch({ [SEND]: RECEIPT });
+    openForm();
+    expect(send()).toBeDisabled();
+    type("  \n ");
+    expect(send()).toBeDisabled();
+    fireEvent.submit(field().closest("form")!);
+    expect(bodiesOf(fetch, SEND)).toEqual([]);
+  });
+
+  it("024 EARS-23: «Отмена» closes and clears the form and returns the focus to the link", () => {
+    openForm();
+    type("Черновик");
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(link()).toHaveFocus();
+    fireEvent.click(link()!);
+    expect(field()).toHaveValue("");
+  });
+
+  it("024 EARS-23: the feedback is sent once, trimmed, and the thanks replaces the form and takes the focus", async () => {
+    const fetch = stubFetch({ [SEND]: RECEIPT });
+    openForm();
+    type("  Схема пригодилась. ");
+    fireEvent.click(send());
+    // A second send while the first is on its way is not sent.
+    fireEvent.submit(field().closest("form")!);
+    const thanks = await screen.findByRole("status");
+    expect(thanks).toHaveTextContent(THANKS);
+    await waitFor(() => expect(thanks).toHaveFocus());
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(link()).toBeNull();
+    expect(bodiesOf(fetch, SEND)).toEqual([{ text: "Схема пригодилась." }]);
+  });
+
+  it("024 EARS-23: a refused or failed send keeps the text and says so; the next send clears the error", async () => {
+    // No route: the stub answers 404, as the API does for an unpublished step.
+    stubFetch({});
+    openForm();
+    type("Не хватило критериев.");
+    fireEvent.click(send());
+    expect(await screen.findByRole("alert")).toHaveTextContent(FAILED);
+    expect(field()).toHaveValue("Не хватило критериев.");
+    expect(field()).toHaveFocus();
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("network"))));
+    fireEvent.click(send());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(await screen.findByRole("alert")).toHaveTextContent(FAILED);
+    const fetch = stubFetch({ [SEND]: RECEIPT });
+    fireEvent.click(send());
+    expect(await screen.findByRole("status")).toHaveTextContent(THANKS);
+    expect(bodiesOf(fetch, SEND)).toEqual([{ text: "Не хватило критериев." }]);
+  });
+
+  it("024 EARS-23: a retry of the same text goes under the same Idempotency-Key, another text under its own", async () => {
+    const lost = vi.fn((_url: string, _init?: RequestInit) => Promise.reject(new TypeError("network")));
+    vi.stubGlobal("fetch", lost);
+    const keys = () => lost.mock.calls.map(([, init]) => new Headers(init?.headers).get("idempotency-key"));
+    const fail = async (text: string, n: number) => {
+      type(text);
+      fireEvent.click(send());
+      await waitFor(() => expect(lost).toHaveBeenCalledTimes(n));
+      expect(await screen.findByRole("alert")).toHaveTextContent(FAILED);
+    };
+    openForm();
+    await fail("Не хватило критериев.", 1);
+    await fail(" Не хватило критериев. ", 2);
+    await fail("Не хватило примеров.", 3);
+    await fail("Не хватило критериев.", 4);
+    const [first, retry, other, back] = keys();
+    expect(first).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(retry).toBe(first);
+    expect(other).not.toBe(first);
+    expect(back).toBe(first);
+  });
+
+  it("024 EARS-23: past the daily limit the form says to come back tomorrow and keeps the text", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ errorCode: "LEARNING_FEEDBACK_LIMIT_REACHED" }, { status: 429 })),
+    );
+    openForm();
+    type("Ещё один отзыв.");
+    fireEvent.click(send());
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Вы уже отправили много отзывов об этом материале. Попробуйте завтра.",
+    );
+    expect(alert).not.toHaveTextContent(FAILED);
+    expect(field()).toHaveValue("Ещё один отзыв.");
+    expect(field()).toHaveFocus();
+  });
+
+  it("024 EARS-23: a text over 2000 characters is kept whole, named as too long and not sent", () => {
+    const fetch = stubFetch({ [SEND]: RECEIPT });
+    openForm();
+    type("я".repeat(2000));
+    expect(send()).toBeEnabled();
+    expect(screen.queryByText(/Отзыв длиннее/)).toBeNull();
+    type("я".repeat(2003));
+    expect(screen.getByText("Отзыв длиннее 2000 символов. Сократите его на 3.")).toBeInTheDocument();
+    expect(field()).toHaveValue("я".repeat(2003));
+    expect(field()).toBeInvalid();
+    expect(send()).toBeDisabled();
+    fireEvent.submit(field().closest("form")!);
+    expect(bodiesOf(fetch, SEND)).toEqual([]);
   });
 });

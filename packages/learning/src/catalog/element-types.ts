@@ -34,6 +34,8 @@ export interface LearningElementTypeDef {
    * (`{ provider, embedRef }`, as a 014 recording); EARS-4 requires it on publish.
    */
   providerSource: boolean;
+  /** Whether a step of this type may be a partner's material (EARS-2, EARS-16). */
+  partner: boolean;
   /** The facts `POST /v1/me/learning/facts` accepts on a step of this type. */
   clientFacts: readonly LearningClientFactKind[];
   /** The type's «viewed» definition over the doctor's facts and the resolved settings. */

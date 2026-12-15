@@ -64,6 +64,7 @@ import {
   AlertDialogTrigger,
 } from "@ds/design-system/alert-dialog";
 import { FilterChip } from "@ds/design-system/filter-chip";
+import { StarRating } from "@ds/design-system/star-rating";
 import { Badge } from "@ds/design-system/badge";
 import { Avatar } from "@ds/design-system/avatar";
 import { Checkbox } from "@ds/design-system/checkbox";
@@ -1564,6 +1565,56 @@ function FilterChipSection() {
               </Cell>
               <Cell label="disabled">
                 <FilterChip disabled>Кардиология</FilterChip>
+              </Cell>
+            </div>
+          )}
+        />
+      </SubRow>
+    </PrimitiveSection>
+  );
+}
+
+const STAR_RATING_COPY = {
+  label: "Оценка урока",
+  starLabel: (n: number) => `Оценка ${n} из 5`,
+  onPick: () => undefined,
+};
+
+/** Interactive star rating — a later pick replaces the earlier one. */
+function StarRatingLive() {
+  const [value, setValue] = useState<number | null>(null);
+  return <StarRating {...STAR_RATING_COPY} value={value} onPick={setValue} />;
+}
+
+function StarRatingSection() {
+  return (
+    <PrimitiveSection
+      title="Star rating"
+      exportsLine="StarRating — value 1…5 or null, busy (aria-busy, still answers), disabled (aria-pressed on the picked star)"
+    >
+      <SubRow label="Live sample (press a star)">
+        <StarRatingLive />
+      </SubRow>
+      <SubRow label="States (doctor-lesson.dc.html «Как вам урок?») — light + dark">
+        <ThemePair
+          render={() => (
+            <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
+              <Cell label="rest">
+                <StarRating {...STAR_RATING_COPY} value={null} />
+              </Cell>
+              <Cell label="picked">
+                <StarRating {...STAR_RATING_COPY} value={4} />
+              </Cell>
+              <Cell label="hover">
+                <div data-showcase-force="hover">
+                  <StarRating {...STAR_RATING_COPY} value={null} />
+                </div>
+              </Cell>
+              <Cell label="busy">
+                <StarRating {...STAR_RATING_COPY} value={4} busy />
+              </Cell>
+              <Cell label="disabled">
+                <StarRating {...STAR_RATING_COPY} value={null} disabled />
               </Cell>
             </div>
           )}
@@ -3352,6 +3403,7 @@ export function PrimitivesView() {
       <CheckboxSection />
       <RadioSection />
       <SwitchSection />
+      <StarRatingSection />
       <AlertSection />
       <SkeletonSection />
       <ContactChipSection />

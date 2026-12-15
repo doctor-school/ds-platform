@@ -11,7 +11,7 @@ import type {
   LearningStepRead,
 } from "@ds/schemas";
 import { Alert, Badge, Button, Link, cn } from "@ds/design-system";
-import { PointsPlate, type PointsPlateBalances } from "@ds/design-system/blocks";
+import { FEED_CARD_COPY, PointsPlate, type PointsPlateBalances } from "@ds/design-system/blocks";
 import { RecordingPlayer } from "@ds/event-page/recording-player";
 
 import {
@@ -36,6 +36,8 @@ import {
 } from "./learning-ui-copy";
 import { StatusReasonAlert } from "./node-summary";
 import { useHydrated } from "./hydrated";
+import { LessonRating, useLessonRating } from "./lesson-rating";
+import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
 import { SeriesBody } from "./series-step";
 import { StepIcon } from "./step-icon";
@@ -271,6 +273,12 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                   )}
                 </div>
                 <h2 className="m-0 text-xl font-extrabold leading-tight">{step.step.title}</h2>
+                {/* EARS-16 — the partner's material is marked; unnamed WHILE the registry hides the name. */}
+                {step.partner ? (
+                  <div className="self-start border border-muted-foreground px-2 py-1 text-eyebrow font-extrabold uppercase tracking-micro text-muted-foreground">
+                    {FEED_CARD_COPY.partner(step.partner.name)}
+                  </div>
+                ) : null}
               </header>
               <div className="flex flex-col gap-4 p-6">
                 <StepBody
@@ -445,7 +453,13 @@ function StepBody({
     case "video":
       return <VideoBody step={step} body={step.body} onChanged={onChanged} />;
     case "download":
-      return <DownloadBody step={step} body={step.body} onChanged={onChanged} />;
+      return (
+        <>
+          <DownloadBody step={step} body={step.body} onChanged={onChanged} />
+          {/* EARS-23 — the partner's material takes feedback, a partner without a shown name included. */}
+          {step.partner ? <MaterialFeedback key={step.step.id} stepId={step.step.id} /> : null}
+        </>
+      );
     case "interactive-series":
       return (
         <SeriesBody
@@ -464,6 +478,8 @@ function StepBody({
       return (
         <TestBody
           body={step.body}
+          lessonId={step.lessonId}
+          lessonRating={step.lessonRating}
           durationMin={step.step.durationMin}
           onChanged={onChanged}
           statusReason={statusReason}
@@ -601,6 +617,8 @@ function DownloadBody({
  */
 function TestBody({
   body,
+  lessonId,
+  lessonRating,
   durationMin,
   onChanged,
   statusReason,
@@ -610,6 +628,8 @@ function TestBody({
   courseSlug,
 }: {
   body: Body<"test">;
+  lessonId: string;
+  lessonRating: LearningStepRead["lessonRating"];
   durationMin: number;
   onChanged: OnChanged;
   statusReason: LearningStatusReason | undefined;
@@ -621,6 +641,7 @@ function TestBody({
   const [result, setResult] = useState<{ attempt: LearningAttempt; result: LearningAttemptResult } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const rating = useLessonRating(lessonId, lessonRating);
 
   const start = async () => {
     setBusy(true);
@@ -773,6 +794,7 @@ function TestBody({
           <span className="min-w-0 flex-1 basis-48 text-base font-extrabold">{C.passed(r.score, r.threshold)}</span>
         </div>
         {list}
+        <LessonRating rating={rating} />
       </div>
     ) : (
       <div className="flex flex-col gap-4">
@@ -810,6 +832,8 @@ function TestBody({
             {C.startTest}
           </Button>
         </div>
+        {/* EARS-23 — once the test is passed the rating stays here to see and replace, a later failed attempt included. */}
+        {body.everPassed ? <LessonRating rating={rating} /> : null}
       </div>
     );
   }

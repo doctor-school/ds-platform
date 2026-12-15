@@ -46,6 +46,17 @@ describe("learningAdminTransport", () => {
     expect(headersOf(publish)["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("024 EARS-28: reads one page of a lesson's feedback", async () => {
+    const page = { data: [], total: 200, page: 3, pageSize: 20 };
+    const stub = stubFetch(200, page);
+    await expect(learningAdminTransport.lessonFeedback(ID, 3)).resolves.toEqual(
+      page,
+    );
+    const [url, init] = stub.mock.calls[0]!;
+    expect(url).toBe(`/v1/admin/learning/lessons/${ID}/feedback?page=3`);
+    expect((init?.method ?? "GET").toUpperCase()).toBe("GET");
+  });
+
   it("023 EARS-27: orders a school's courses and a course's modules under the parent's If-Match", async () => {
     const stub = stubFetch();
     await learningAdminTransport.reorderCourses(ID, [ID], 2);

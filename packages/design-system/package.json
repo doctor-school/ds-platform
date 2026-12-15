@@ -33,6 +33,7 @@
     "./checkbox": "./src/primitives/checkbox.tsx",
     "./radio": "./src/primitives/radio.tsx",
     "./switch": "./src/primitives/switch.tsx",
+    "./star-rating": "./src/primitives/star-rating.tsx",
     "./alert": "./src/primitives/alert.tsx",
     "./skeleton": "./src/primitives/skeleton.tsx",
     "./day-band": "./src/primitives/day-band.tsx",

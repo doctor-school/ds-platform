@@ -36,6 +36,7 @@ import {
   RULES_COPY as R,
   STRUCTURE_COPY as S,
 } from "./admin-copy";
+import type { PartnerField } from "./partner-field";
 import { PresetPanel } from "./preset-panel";
 import { isStale, structureRefusalLines } from "./refusals";
 import type { LearningAdminTransport } from "./transport";
@@ -67,11 +68,7 @@ export interface CourseCompositionScreenProps {
    * 023 EARS-22 — the host's picker of a 032 partner organisation (its own
    * server-backed selector); absent, the course's partner is left as it is.
    */
-  partnerField?: (props: {
-    id: string;
-    value: string | null;
-    onChange: (value: string | null) => void;
-  }) => ReactNode;
+  partnerField?: PartnerField;
   /**
    * 023 EARS-1 / EARS-27 — the host's picker of a 020 event for a module's
    * club; absent, the club is shown read-only.

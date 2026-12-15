@@ -2,13 +2,17 @@ import type {
   LearningAttempt,
   LearningAttemptResult,
   LearningCoursePath,
+  LearningFeedbackReceipt,
+  LearningLessonRating,
   LearningLessonRead,
   LearningSchoolInterest,
   LearningSchoolRead,
   LearningStepRead,
   PointsAccount,
+  RateLearningLessonRequest,
   RecordLearningFactRequest,
   RecordLearningFactResponse,
+  SendLearningFeedbackRequest,
   SubmitLearningAttemptRequest,
 } from "@ds/schemas";
 
@@ -18,7 +22,7 @@ import type {
 // cookie to the api. A server caller passes the api origin and the forwarded
 // session headers.
 
-/** A refused or failed learning call: the HTTP status and the problem `code`. */
+/** A refused or failed learning call: the HTTP status and the problem's `errorCode` (024-design §7). */
 export class LearningClientError extends Error {
   constructor(
     readonly status: number,
@@ -56,6 +60,21 @@ export interface LearningClient {
     attemptId: string,
     body: SubmitLearningAttemptRequest,
   ): Promise<LearningAttemptResult>;
+  /** EARS-23 — rate a lesson one to five; a later rating replaces it. */
+  rateLesson(
+    lessonId: string,
+    body: RateLearningLessonRequest,
+  ): Promise<LearningLessonRating>;
+  /**
+   * EARS-23 — feedback on a partner's step (`LEARNING_FEEDBACK_NOT_TAKEN` on any
+   * other, `LEARNING_FEEDBACK_LIMIT_REACHED` past the daily limit). A retry of
+   * the same send passes the same `idempotencyKey` (a UUID) and stores nothing new.
+   */
+  sendFeedback(
+    stepId: string,
+    body: SendLearningFeedbackRequest,
+    idempotencyKey: string,
+  ): Promise<LearningFeedbackReceipt>;
   /** 025 EARS-2 — the caller's own points account, for the plate (EARS-14). */
   myPoints(): Promise<PointsAccount>;
 }
@@ -70,6 +89,7 @@ export function createLearningClient(
     method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     body?: unknown,
+    headers: Record<string, string> = {},
   ): Promise<T> {
     const res = await doFetch(`${base}${path}`, {
       method,
@@ -77,6 +97,7 @@ export function createLearningClient(
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
         ...options.headers,
+        ...headers,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       credentials: "include",
@@ -91,8 +112,8 @@ export function createLearningClient(
     }
     if (!res.ok) {
       const code =
-        parsed && typeof parsed === "object" && "code" in parsed
-          ? String((parsed as { code: unknown }).code)
+        parsed && typeof parsed === "object" && "errorCode" in parsed
+          ? String((parsed as { errorCode: unknown }).errorCode)
           : null;
       throw new LearningClientError(res.status, code, parsed);
     }
@@ -114,6 +135,12 @@ export function createLearningClient(
       call("POST", `/v1/me/learning/tests/${seg(testId)}/attempts`, {}),
     submitAttempt: (attemptId, body) =>
       call("POST", `/v1/me/learning/attempts/${seg(attemptId)}/submit`, body),
+    rateLesson: (lessonId, body) =>
+      call("PUT", `/v1/me/learning/lessons/${seg(lessonId)}/rating`, body),
+    sendFeedback: (stepId, body, idempotencyKey) =>
+      call("POST", `/v1/me/learning/steps/${seg(stepId)}/feedback`, body, {
+        "idempotency-key": idempotencyKey,
+      }),
     myPoints: () => call("GET", "/v1/me/points"),
   };
 }

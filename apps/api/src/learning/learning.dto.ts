@@ -6,7 +6,10 @@ import {
   LearningCourseCompositionSchema,
   LearningCourseListSchema,
   LearningCoursePathSchema,
+  LearningFeedbackListSchema,
+  LearningFeedbackReceiptSchema,
   LearningLessonAdminSchema,
+  LearningLessonRatingSchema,
   LearningLessonReadSchema,
   LearningModuleAdminSchema,
   LearningPresetListSchema,
@@ -45,6 +48,12 @@ export class RecordLearningFactResponseDto extends createZodDto(
 export class LearningSchoolInterestDto extends createZodDto(
   LearningSchoolInterestSchema,
 ) {}
+export class LearningLessonRatingDto extends createZodDto(
+  LearningLessonRatingSchema,
+) {}
+export class LearningFeedbackReceiptDto extends createZodDto(
+  LearningFeedbackReceiptSchema,
+) {}
 export class LearningAttemptDto extends createZodDto(LearningAttemptSchema) {}
 export class LearningAttemptResultDto extends createZodDto(
   LearningAttemptResultSchema,
@@ -74,6 +83,9 @@ export class LearningModuleAdminDto extends createZodDto(
 ) {}
 export class LearningLessonAdminDto extends createZodDto(
   LearningLessonAdminSchema,
+) {}
+export class LearningFeedbackListDto extends createZodDto(
+  LearningFeedbackListSchema,
 ) {}
 export class LearningVideoUploadDto extends createZodDto(
   LearningVideoUploadSchema,

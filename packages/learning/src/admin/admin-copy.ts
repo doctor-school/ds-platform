@@ -311,6 +311,10 @@ export const ADMIN_COPY = {
   imageAlt: (q: number) => `Вопрос ${q}: описание картинки`,
   imageUpload: "Загрузить картинку",
   imageUploadLabel: (q: number) => `Загрузить картинку к вопросу ${q}`,
+  // 024 EARS-28 — the 032 organisation a step's material belongs to.
+  savePartner: "Сохранить партнёра",
+  partnerMaterial: "Партнёрский материал",
+  partnerUnknown: "Такой организации нет в реестре — выберите другую.",
   addStep: "Добавить шаг",
   publish: "Опубликовать урок",
   unpublish: "Снять с публикации",
@@ -527,8 +531,8 @@ const DOCTORS: Partial<Record<Intl.LDMLPluralRule, string>> & { many: string } =
     many: "врачей",
   };
 
-/** A club event's start in Moscow time (the platform's event clock, 020): «3 декабря 2026, 18:00». */
-const CLUB_START = new Intl.DateTimeFormat("ru-RU", {
+/** An instant in Moscow time (the platform's clock, 020): «3 декабря 2026, 18:00». */
+const MOSCOW_DATE_TIME = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow",
   day: "numeric",
   month: "long",
@@ -536,9 +540,9 @@ const CLUB_START = new Intl.DateTimeFormat("ru-RU", {
   hour: "2-digit",
   minute: "2-digit",
 });
-function clubStart(startsAt: string): string {
+function moscowDateTime(iso: string): string {
   const part = Object.fromEntries(
-    CLUB_START.formatToParts(new Date(startsAt)).map((p) => [p.type, p.value]),
+    MOSCOW_DATE_TIME.formatToParts(new Date(iso)).map((p) => [p.type, p.value]),
   );
   return `${part.day} ${part.month} ${part.year}, ${part.hour}:${part.minute}`;
 }
@@ -606,7 +610,7 @@ export const STRUCTURE_COPY = {
   moduleClub: "Клуб модуля",
   moduleClubNone: "Клуб не выбран",
   moduleClubEvent: (title: string, startsAt: string) =>
-    `${title} · ${clubStart(startsAt)} МСК`,
+    `${title} · ${moscowDateTime(startsAt)} МСК`,
   moduleClubRemoved: "Событие клуба удалено — выберите другое",
   pickClub: "Выберите событие",
   saveClub: "Сохранить клуб",
@@ -620,6 +624,21 @@ export const STRUCTURE_COPY = {
   stale:
     "Данные изменили в другом окне — показана текущая версия, повторите изменение.",
   alreadyInState: "Состояние уже изменено — показана текущая версия.",
+} as const;
+
+/** 024 EARS-23 / EARS-28 — the doctors' feedback on the lesson's partner steps. */
+export const FEEDBACK_COPY = {
+  heading: "Отзывы врачей",
+  hint: "Отзывы о партнёрских материалах урока, новые сверху. Имена врачей не показываются.",
+  empty: "Отзывов пока нет",
+  emptyHint: "Врачи оставляют отзывы на шагах с партнёрским материалом.",
+  loadFailed: "Не удалось загрузить отзывы",
+  total: (n: number) => `Всего отзывов: ${n}`,
+  at: (iso: string) => moscowDateTime(iso),
+  pages: "Страницы отзывов",
+  previous: "Назад",
+  next: "Вперёд",
+  page: (n: number) => `Страница ${n}`,
 } as const;
 
 /** 024 EARS-42 (#4517) — the `interactive-series` editor on the lesson composition screen. */

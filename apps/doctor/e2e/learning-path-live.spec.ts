@@ -35,6 +35,14 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * `E2E_LEARNING_COURSE_SLUG` by `tools/staging/live-tiers.mjs`, its school
  * (`golden.learning.school`, 023 #4017) as `E2E_LEARNING_SCHOOL_SLUG`.
  *
+ * 024 EARS-16 / EARS-23 (#4013) — no partner's mark, and the lesson rating:
+ * after the passed test the doctor rates the lesson, finds the rating on a
+ * reload and replaces it, a pick made while another is being saved wins, a
+ * send that fails restores the stored rating, and a failed retake of the test
+ * keeps the rating on the next visit;
+ * the course's own download carries no partner mark and no feedback link (a
+ * partner's download: `learning-partner-feedback-live.spec.ts`).
+ *
  * Harness (production builds; api :3000, doctor :3004 bound to 127.0.0.1,
  * sign-in host :3005, portal :3001):
  *   E2E_DOCTOR_URL=http://localhost:3004 E2E_PORTAL_URL=http://localhost:3001 \
@@ -375,6 +383,9 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await expect(page.getByText("Материал открыт", { exact: true })).toBeVisible();
     await expect(page.getByText(/^Шаг 2 из 3 · Материал для скачивания · PDF · \d+(,\d)? [КМ]Б$/)).toBeVisible();
     await expect(page.getByText(/^PDF · \d+(,\d)? [КМ]Б$/)).toBeVisible();
+    // EARS-16, EARS-23 — no partner on this step: no mark and no feedback.
+    await expect(page.getByText(/Партнёрский материал/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Оставить отзыв о материале" })).toHaveCount(0);
     // The `opened` fact completes the step: «Дальше» to the test appears in place.
     await expect(page.getByRole("link", { name: "Дальше" })).toBeVisible();
     await expect(strip.getByRole("link", { name: /Вы здесь$/ })).toHaveCount(1);
@@ -390,6 +401,8 @@ test.describe("024 — the doctor's course path and step screens", () => {
       await page.getByRole("button", { name: "Ответить" }).click();
     }
     await expect(page.getByText(/Тест не сдан: 0\s% при пороге \d+\s%/)).toBeVisible();
+    // EARS-23 — the rating belongs to the passed lesson.
+    await expect(page.getByRole("group", { name: "Оценка урока" })).toHaveCount(0);
     await axeClean(page);
     await shoot(page, "step-test-failed-1280");
     await page.getByRole("button", { name: "Повторить тест" }).click();
@@ -400,6 +413,94 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await expect(page.getByText(/Тест сдан: 100\s% при пороге \d+\s%/)).toBeVisible();
     await expect(page.getByText("Урок пройден")).toBeVisible();
     await shoot(page, "step-test-passed-1280");
+
+    // EARS-23 — «Как вам урок?»: rate by keyboard, find the rating on a reload, replace it.
+    const star = (n: number) => page.getByRole("button", { name: `Оценка ${n} из 5` });
+    const expectRated = async (stars: number | null) => {
+      for (const n of [1, 2, 3, 4, 5]) {
+        await expect(star(n)).toHaveAttribute("aria-pressed", String(n === stars));
+      }
+      await expect(page.getByRole("group", { name: "Оценка урока" })).toHaveAttribute("aria-busy", "false");
+    };
+    const answered = (status: number) =>
+      page.waitForResponse((r) => r.request().method() === "PUT" && /\/lessons\/[^/]+\/rating$/.test(r.url()) && r.status() === status);
+    await expect(page.getByText("Как вам урок?", { exact: true })).toBeVisible();
+    await expectRated(null);
+    await star(4).focus();
+    let reply = answered(200);
+    await page.keyboard.press("Enter");
+    await reply;
+    await expectRated(4);
+    await expect(star(4)).toBeFocused();
+    await axeClean(page);
+    await shoot(page, "step-rating-1280");
+    await page.reload();
+    await expect(star(1)).toBeEnabled();
+    await expectRated(4);
+    reply = answered(200);
+    await star(5).click();
+    await reply;
+    await expectRated(5);
+    // The last pick wins: a slow save of 1 is followed by the 3 picked meanwhile.
+    const sent: string[] = [];
+    await context.route("**/v1/me/learning/lessons/*/rating", async (route) => {
+      sent.push(route.request().postData() ?? "");
+      await new Promise((done) => setTimeout(done, 700));
+      await route.continue();
+    });
+    await star(1).click();
+    await star(3).click();
+    await expect(star(3)).toHaveAttribute("aria-pressed", "true");
+    await expectRated(3);
+    expect(sent.map((body) => (JSON.parse(body) as { stars: number }).stars)).toEqual([1, 3]);
+    await context.unroute("**/v1/me/learning/lessons/*/rating");
+    await page.reload();
+    await expect(star(1)).toBeEnabled();
+    await expectRated(3);
+    reply = answered(200);
+    await star(5).click();
+    await reply;
+    await expectRated(5);
+    // Reject: the send fails — the stored rating is back, with the error.
+    await context.route("**/v1/me/learning/lessons/*/rating", (route) => route.abort());
+    await star(1).click();
+    await expect(page.getByText("Не получилось. Попробуйте ещё раз.", { exact: true })).toBeVisible();
+    await expectRated(5);
+    await axeClean(page);
+    await shoot(page, "step-rating-failed-1280");
+    await page.setViewportSize(PHONE);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const n of [1, 5]) {
+      const box = (await star(n).boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await shoot(page, "step-rating-failed-390");
+    await context.unroute("**/v1/me/learning/lessons/*/rating");
+    await page.reload();
+    await expect(star(1)).toBeEnabled();
+    await expectRated(5);
+    await axeClean(page);
+    await shoot(page, "step-rating-390");
+    await page.setViewportSize(DESKTOP);
+
+    // EARS-23 — a failed retake: its result has no rating, the next visit has it back.
+    await page.getByRole("button", { name: "Начать тест" }).click();
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole("radiogroup").getByText("Неверно", { exact: true }).click();
+      await page.getByRole("button", { name: "Ответить" }).click();
+    }
+    await expect(page.getByText(/Тест не сдан: 0\s% при пороге \d+\s%/)).toBeVisible();
+    await expect(page.getByRole("group", { name: "Оценка урока" })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Начать тест" })).toBeEnabled();
+    await expect(page.getByText(/Тест не сдан: 0\s% при пороге \d+\s%/)).toBeVisible();
+    await expectRated(5);
+    await axeClean(page);
+    await shoot(page, "step-rating-after-retake-1280");
+    await page.setViewportSize(PHONE);
+    await axeClean(page);
+    await shoot(page, "step-rating-after-retake-390");
+    await page.setViewportSize(DESKTOP);
 
     // The path: lesson 1 done, lesson 2 is «Вы здесь».
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);

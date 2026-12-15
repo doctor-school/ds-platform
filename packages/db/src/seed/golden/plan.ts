@@ -50,6 +50,8 @@ import {
   learningCourses,
   learningAttempts,
   learningFacts,
+  learningFeedback,
+  learningLessonRatings,
   learningLessons,
   learningModules,
   learningNodeStatus,
@@ -227,6 +229,9 @@ export const GOLDEN_SEED_ORDER = Object.freeze([
   "learning_attempts",
   "learning_node_status",
   "learning_school_interests",
+  // 024 EARS-23 (#4013) — after the lessons, the steps and the doctors.
+  "learning_lesson_ratings",
+  "learning_feedback",
   // #4172 — the doctors' 025 accruals: accounts, then each fact's posting keys
   // and journal row, then the postings that reference both.
   "points_accounts",
@@ -588,6 +593,22 @@ export function buildGoldenSeedPlan(
       learningSchoolInterests,
       dataset.learningSchoolInterests,
       ["personId", "schoolId"],
+    ),
+    // 024 EARS-23 (#4013) — a rating belongs to its doctor once written, and a
+    // feedback is never edited: a re-run inserts what is missing.
+    step(
+      "learning_lesson_ratings",
+      learningLessonRatings,
+      dataset.learningLessonRatings,
+      ["personId", "lessonId"],
+      { appendOnly: true },
+    ),
+    step(
+      "learning_feedback",
+      learningFeedback,
+      dataset.learningFeedback,
+      ["id"],
+      { appendOnly: true },
     ),
     // #4172 — the 025 ledger is append-only (triggers refuse UPDATE/DELETE):
     // an account opened before meets its (subject, unit) key and keeps its
@@ -1013,6 +1034,30 @@ export function goldenReferentialIssues(dataset: GoldenDataset): string[] {
     dataset.learningNodeStatus,
     "causeId",
     idSet(dataset.learningFacts),
+  );
+  check(
+    "learning_lesson_ratings",
+    dataset.learningLessonRatings,
+    "lessonId",
+    idSet(dataset.learningLessons),
+  );
+  check(
+    "learning_lesson_ratings",
+    dataset.learningLessonRatings,
+    "personId",
+    idSet(dataset.users),
+  );
+  check(
+    "learning_feedback",
+    dataset.learningFeedback,
+    "stepId",
+    idSet(dataset.learningSteps),
+  );
+  check(
+    "learning_feedback",
+    dataset.learningFeedback,
+    "personId",
+    idSet(dataset.users),
   );
 
   return issues;

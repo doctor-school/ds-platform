@@ -59,7 +59,9 @@ export const FEED_CARD_COPY = {
   kinds: { news: "Новость", column: "Колонка эксперта" },
   /** The news source line (canvas `SRC['академия'].name`). */
   academy: "Академия",
-  partner: (name: string) => `Партнёрский материал · ${name}`,
+  /** Without a name the partner stays marked, unnamed (024 EARS-16). */
+  partner: (name: string | null) =>
+    name === null ? "Партнёрский материал" : `Партнёрский материал · ${name}`,
   /** The doctor content card's done mark (canvas `unit-content-card` «✓ Завершено»). */
   done: "✓ Завершено",
   /** The doctor content card's «скоро» badge (canvas `unit-content-card` «Скоро»). */

@@ -118,6 +118,13 @@ export const GOLDEN_LEARNING_VOLUME_SCHOOL_SLUGS = [
  */
 export const GOLDEN_LEARNING_SOON_SCHOOL_SLUG = "golden-school-heart-failure";
 
+/**
+ * The 12-module golden course (`learning-path-volume.ts`): the download of its
+ * lesson 2 is a partner's (024 EARS-16, #4013, `learning-feedback.ts`).
+ */
+export const GOLDEN_LEARNING_PARTNER_COURSE_SLUG =
+  "golden-course-clinical-cardiology-12";
+
 const URL_DOCTOR = "E2E_DOCTOR_URL";
 const URL_ACADEMY = "E2E_PORTAL_URL";
 const ACCOUNT = ["E2E_DOCTOR_EMAIL", "E2E_DOCTOR_PASSWORD"];
@@ -361,6 +368,8 @@ export const LIVE_TIERS = Object.freeze([
     seededEnv: {
       E2E_LEARNING_COURSE_SLUG: GOLDEN_LEARNING_COURSE_SLUG,
       E2E_LEARNING_SCHOOL_SLUG: GOLDEN_LEARNING_SCHOOL_SLUG,
+      // #4013: the partner-mark journey registers a FRESH doctor too.
+      E2E_LEARNING_PARTNER_COURSE_SLUG: GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
       // #4017: the school-volume journey also registers a FRESH doctor.
       E2E_LEARNING_VOLUME_SCHOOL_SLUGS:
         GOLDEN_LEARNING_VOLUME_SCHOOL_SLUGS.join(","),
@@ -376,6 +385,20 @@ export const LIVE_TIERS = Object.freeze([
           ...IDP_MAIL,
           "E2E_LEARNING_COURSE_SLUG",
           "E2E_LEARNING_SCHOOL_SLUG",
+        ],
+      },
+      {
+        // 024 EARS-16/23/28 (#4013): a fresh doctor's feedback on a partner's
+        // material, then the stage agent admin reads it on the admin host (D17).
+        file: "e2e/learning-partner-feedback-live.spec.ts",
+        requires: [
+          URL_DOCTOR,
+          "E2E_ADMIN_URL",
+          ...IDP_MAIL,
+          "E2E_LEARNING_PARTNER_COURSE_SLUG",
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
         ],
       },
       {

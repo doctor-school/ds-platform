@@ -65,6 +65,7 @@ import {
   GOLDEN_MATERIAL_SLUG,
   GOLDEN_LEARNING_COURSE_SLUG,
   GOLDEN_LEARNING_VOLUME_SCHOOL_SLUGS,
+  GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
   GOLDEN_LEARNING_SOON_SCHOOL_SLUG,
   GOLDEN_SLUGS,
   HERMETIC_CONFIGS,
@@ -2321,6 +2322,16 @@ describe("golden live env (#3191) — derived from the dataset every slot is clo
       (g) => g.file === "e2e/school-volume-live.spec.ts",
     );
     assert.equal(journey.slotReason, undefined);
+  });
+
+  it("hands the doctor learning leg the golden course with a partner's download (#4013)", () => {
+    const paths = repoFile("packages/db/src/seed/golden/learning-path-volume.ts");
+    assert.ok(paths.includes(`slug: "${GOLDEN_LEARNING_PARTNER_COURSE_SLUG}"`));
+    const leg = LIVE_TIERS.find((t) => t.name === "live/doctor/learning");
+    assert.equal(
+      leg.seededEnv.E2E_LEARNING_PARTNER_COURSE_SLUG,
+      GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
+    );
   });
 
   it("hands the doctor learning leg the golden «скоро» school (#4019)", () => {

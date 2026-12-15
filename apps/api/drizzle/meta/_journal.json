@@ -680,6 +680,13 @@
       "when": 1797320724674,
       "tag": "0097_4607_doctor_workplaces",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797341786083,
+      "tag": "0098_4608_memberships",
+      "breakpoints": true
     }
   ]
 }

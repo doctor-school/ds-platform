@@ -1,11 +1,17 @@
 import { normalizeSettlementQuery } from "@ds/schemas";
 
+import { associationForms, associationJunk } from "./association-key.js";
 import {
   isTooGeneric,
   medOrganisationForms,
   medOrganisationJunk,
 } from "./med-organisation-key.js";
-import { cleanseText, comparisonKey, type RuleTrace } from "./value-rules.js";
+import {
+  cleanseText,
+  comparisonKey,
+  words,
+  type RuleTrace,
+} from "./value-rules.js";
 
 /**
  * #4604 ADR-0016 design §2.20 — the reference level of the cleansing step:
@@ -322,32 +328,6 @@ function specialtyForms(value: string): RuleTrace {
   };
 }
 
-const ASSOCIATION_LEGAL_FORMS = new Set([
-  "ано",
-  "роо",
-  "моо",
-  "оо",
-  "ооо",
-  "нп",
-  "нко",
-  "ро",
-]);
-
-function words(value: string): string[] {
-  return value
-    .replace(/№\s*/g, "")
-    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
-    .split(/\s+/)
-    .filter((w) => w !== "" && w !== "-");
-}
-
-function legalForms(rule: string, forms: ReadonlySet<string>) {
-  return (value: string): RuleTrace => {
-    const kept = words(value).filter((w) => !forms.has(w));
-    return { rule, source: value, result: kept.join(" ") };
-  };
-}
-
 function positionForms(value: string): RuleTrace {
   return {
     rule: "position-forms",
@@ -361,7 +341,7 @@ const DOMAIN_FORMS: Readonly<
 > = {
   specialty: specialtyForms,
   "med-organisation": medOrganisationForms,
-  association: legalForms("association-forms", ASSOCIATION_LEGAL_FORMS),
+  association: associationForms,
   position: positionForms,
 };
 
@@ -378,7 +358,8 @@ const NO_HINT = {
  * forms — settlement types, «г.», abbreviations, spaces around a hyphen
  * (settlement); the «врач» prefix (specialty); quotes, «№», punctuation, the
  * legal form kept (medical organisation, whose placeholders are then service
- * junk); legal-form words, punctuation (association); punctuation (position). A
+ * junk); legal-form words, punctuation (association, whose strings that name
+ * none are then service junk); punctuation (position). A
  * settlement key is finally folded by the settlement-search normalisation, so
  * it compares equal to `settlements.search_title`.
  */
@@ -412,6 +393,10 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
   traces.push(forms);
   if (domain === "med-organisation") {
     forms = medOrganisationJunk(forms.result);
+    traces.push(forms);
+  }
+  if (domain === "association") {
+    forms = associationJunk(forms.result);
     traces.push(forms);
   }
   return {
@@ -514,16 +499,8 @@ export function decideReference(
   return queued("unmatched");
 }
 
-/**
- * A domain with no reference book yet. Position (it never gets one): the
- * normalised value is the target, auto-applied. Association (the editorial
- * list): queued with no target until its book lands with its transform.
- */
-export function decideNoReferenceBook(
-  domain: "position" | "association",
-  value: string,
-): Decision {
-  if (domain !== "position") return queued("no-reference-book");
+/** Position, the domain with no reference book: the normalised value is the target, auto-applied. */
+export function decidePosition(value: string): Decision {
   return {
     targetId: null,
     targetValue: value,
@@ -532,6 +509,21 @@ export function decideNoReferenceBook(
     reviewStatus: "auto-applied",
     outcome: "normalised-value",
   };
+}
+
+/**
+ * An association: the one organisation of the book with the key, by its title
+ * or an alias → auto-applied; several → `ambiguous`, none → `unmatched`, both
+ * queued with no target and no similarity candidate. An empty book
+ * (`no-reference-book`) means the starting list is not loaded yet.
+ */
+export function decideAssociation(
+  sourceValue: string,
+  key: string,
+  book: ReadonlyMap<string, readonly ReferenceCandidate[]>,
+): Decision {
+  if (book.size === 0) return queued("no-reference-book");
+  return decideReference(sourceValue, book.get(key) ?? [], null, 1);
 }
 
 /** An FRMO organisation, open or closed. */

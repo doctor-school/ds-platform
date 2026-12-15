@@ -196,6 +196,15 @@ export function comparisonKey(value: string): Cleansed {
   return chain(value, [caseFold, yoFold]);
 }
 
+/** The words of a folded name: «№» and punctuation dropped, a hyphenated word whole. */
+export function words(value: string): string[] {
+  return value
+    .replace(/№\s*/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w !== "" && w !== "-");
+}
+
 export function chain(
   value: string,
   rules: readonly ((v: string) => RuleTrace)[],

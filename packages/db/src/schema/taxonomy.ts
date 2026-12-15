@@ -1446,7 +1446,10 @@ export type NewDirectionAdjacency = typeof directionAdjacency.$inferInsert;
  * 032 EARS-3 — the three roles migration 0054 seeds, under fixed ids so the
  * golden seed and fixtures can name them. Ordinary rows thereafter: an operator
  * may rename or retire any of them. There is no «Работодатель», «Спонсор» or
- * «Рекламодатель» seed role.
+ * «Рекламодатель» seed role. The fourth kind, the professional association
+ * (ADR-0016 design §2.3), is inserted by migration 0098 unless an operator had
+ * already made a row of that slug or title, so code finds it by `slug`, never by
+ * `id`.
  */
 export const SEED_ORGANISATION_ROLES = Object.freeze({
   investor: {
@@ -1463,5 +1466,10 @@ export const SEED_ORGANISATION_ROLES = Object.freeze({
     id: "03200000-0000-4000-8000-000000000003",
     slug: "educational-licensee",
     title: "Образовательный лицензиат",
+  },
+  professionalAssociation: {
+    id: "03200000-0000-4000-8000-000000000004",
+    slug: "professional-association",
+    title: "Профессиональная ассоциация",
   },
 } as const);

@@ -47,6 +47,8 @@ const AUDITED_TABLES = [
   "user_contacts",
   // ADR-0016 §2.1 (#4607) — where a doctor works and as what.
   "doctor_workplaces",
+  // ADR-0016 §2.4 (#4608) — the organisations and associations a person belongs to.
+  "memberships",
   // ADR-0016 §2.20 (#4604) — they hold merge decisions, reviewed value matches
   // and consent evidence; only the crosswalk itself is allowlisted (#4775).
   "merge_log",
@@ -588,6 +590,37 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(diff["match_status"]).toEqual({ new: "matched" });
       expect(JSON.stringify(trail[0])).not.toContain(text);
       expect(JSON.stringify(trail[0])).not.toContain(organisationId);
+    });
+
+    it("010 EARS-7: a memberships write masks the organisation and the source string and nothing else (#4608)", async () => {
+      const { id: userId } = await insertUser();
+      const text = `audit-e2e-${randomUUID()}`;
+      const { rows: organisations } = await pool.query<{ id: string }>(
+        "INSERT INTO organisations (slug, title) VALUES ($1, $1) RETURNING id",
+        [text],
+      );
+      const organisationId = organisations[0]!.id;
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO memberships
+           (person_id, organisation_id, role_in_organisation, source_text, source)
+         VALUES ($1, $2, 'association-member', $3, 'migration') RETURNING id`,
+        [userId, organisationId, text],
+      );
+      const trail = await trailRows("memberships", "insert", "id", rows[0]!.id);
+      expect(trail).toHaveLength(1);
+      const diff = trail[0]!.metadata.diff;
+      expect(diff["organisation_id"]).toEqual({ masked: true });
+      expect(diff["source_text"]).toEqual({ masked: true });
+      expect(diff["person_id"]).toEqual({ new: userId });
+      expect(diff["role_in_organisation"]).toEqual({
+        new: "association-member",
+      });
+      expect(JSON.stringify(trail[0])).not.toContain(text);
+      expect(JSON.stringify(trail[0])).not.toContain(organisationId);
+      await pool.query("DELETE FROM memberships WHERE id = $1", [rows[0]!.id]);
+      await pool.query("DELETE FROM organisations WHERE id = $1", [
+        organisationId,
+      ]);
     });
 
     it("010 EARS-7: a consent_records write masks its subject-identifying column", async () => {

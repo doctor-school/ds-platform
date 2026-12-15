@@ -1,13 +1,19 @@
+import { SEED_ORGANISATION_ROLES } from "@ds/db";
 import { Inject, Injectable } from "@nestjs/common";
 import type pg from "pg";
 
 import { DRIZZLE_POOL } from "../../database/database.tokens.js";
+import {
+  associationsByKey,
+  type AssociationOrganisation,
+} from "./association-book.js";
 import { CLEANSING_FEEDS, feedName, type CleansingFeed } from "./feeds.js";
 import {
   CROSSWALK_DOMAINS,
   SIMILARITY_THRESHOLD,
+  decideAssociation,
   decideMedOrganisation,
-  decideNoReferenceBook,
+  decidePosition,
   decideReference,
   decideSettlement,
   domainKey,
@@ -387,19 +393,30 @@ export class OldPlatformCleansing {
         );
       }
       for (const { source, k } of keyed)
-        out.set(
-          source,
-          decideNoReferenceBook(
-            "position",
-            positionValue(spellings.get(k.key)!),
-          ),
-        );
+        out.set(source, decidePosition(positionValue(spellings.get(k.key)!)));
       return out;
     }
 
-    for (const { source } of keyed)
-      out.set(source, decideNoReferenceBook(domain, source));
+    const book = associationsByKey(await this.associations(client));
+    for (const { source, k } of keyed)
+      out.set(source, decideAssociation(source, k.key, book));
     return out;
+  }
+
+  /** The organisations of the kind «professional association», drafts included, retired ones not. */
+  private async associations(
+    client: Client,
+  ): Promise<AssociationOrganisation[]> {
+    const { rows } = await client.query<AssociationOrganisation>(
+      `SELECT o.id, o.slug, o.title
+         FROM organisations o
+         JOIN organisation_role_assignments a ON a.organisation_id = o.id
+         JOIN organisation_roles r ON r.id = a.role_id
+        WHERE r.slug = $1 AND o.status <> 'retired'
+        ORDER BY o.id`,
+      [SEED_ORGANISATION_ROLES.professionalAssociation.slug],
+    );
+    return rows;
   }
 
   /**

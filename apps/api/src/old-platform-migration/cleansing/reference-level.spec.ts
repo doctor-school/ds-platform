@@ -7,7 +7,7 @@ import {
   ONLY_CITY_CONFIDENCE,
   SIMILARITY_THRESHOLD,
   decideMedOrganisation,
-  decideNoReferenceBook,
+  decidePosition,
   decideReference,
   decideSettlement,
   domainKey,
@@ -656,22 +656,14 @@ describe("#4604 cleansing — reference level", () => {
     });
   });
 
-  it("#4604 domains with no reference book: position → the normalised value, auto-applied; association → queued, empty target", () => {
-    expect(decideNoReferenceBook("position", "Главный врач")).toEqual({
+  it("#4604 position, the domain with no reference book → the normalised value, auto-applied", () => {
+    expect(decidePosition("Главный врач")).toEqual({
       targetId: null,
       targetValue: "Главный врач",
       method: "normalised-key",
       confidence: NORMALISED_KEY_CONFIDENCE,
       reviewStatus: "auto-applied",
       outcome: "normalised-value",
-    });
-    expect(decideNoReferenceBook("association", "x")).toEqual({
-      targetId: null,
-      targetValue: null,
-      method: null,
-      confidence: null,
-      reviewStatus: "queued",
-      outcome: "no-reference-book",
     });
   });
 

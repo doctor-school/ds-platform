@@ -27,3 +27,4 @@ export * from "./migration-provenance.js";
 export * from "./addresses.js";
 export * from "./med-organisations.js";
 export * from "./doctor-workplaces.js";
+export * from "./memberships.js";

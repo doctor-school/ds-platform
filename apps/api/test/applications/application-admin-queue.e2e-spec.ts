@@ -346,6 +346,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           filterLabel: "Партнёрство",
         },
         { kind: "investor", label: "Инвестор", filterLabel: "Инвесторы" },
+        {
+          kind: "clinical_case",
+          label: "Клинический случай",
+          filterLabel: "Клинический случай",
+        },
       ]);
       const ids = page.items.map((i) => i.id);
       expect(ids.indexOf(newer)).toBeLessThan(ids.indexOf(older));

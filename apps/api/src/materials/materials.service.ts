@@ -404,7 +404,7 @@ export class MaterialsService {
 
   /**
    * EARS-1 / EARS-19 — a referenced expert or partner must exist and not be
-   * retired, read FOR SHARE so it cannot be retired under this transaction.
+   * retired, locked so it cannot be retired under this transaction.
    */
   private async assertReferences(
     tx: MaterialsTx,

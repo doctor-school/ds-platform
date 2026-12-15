@@ -5,6 +5,7 @@ import type {
   Direction,
   Event,
   EventKind,
+  Expert,
   Organisation,
   Project,
 } from "./schema/index.js";
@@ -12,12 +13,13 @@ import {
   directions,
   eventKinds,
   events,
+  experts,
   organisations,
   projects,
 } from "./schema/index.js";
 
 // 012 EARS-13 (#4664) — how a link write, an event write that changes the
-// event's kind, or a school create takes its parent rows, so that it can never
+// event's kind, a school create or a column write takes its parent rows, so that it can never
 // slip past a concurrent lifecycle-impact confirmation (012-design §3.1).
 // Here because the writers live on both sides of the package boundary:
 // apps/api (taxonomy, events) and packages/learning (schools).
@@ -68,6 +70,13 @@ async function claim(
 }
 
 /** The claimed rows as of the claim, ascending id; an unknown id has no row. */
+export function claimExperts(
+  tx: Tx,
+  ids: readonly string[],
+): Promise<Expert[]> {
+  return claim(tx, experts, ids) as Promise<Expert[]>;
+}
+
 export function claimEvents(tx: Tx, ids: readonly string[]): Promise<Event[]> {
   return claim(tx, events, ids) as Promise<Event[]>;
 }

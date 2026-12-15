@@ -11,6 +11,7 @@ import {
   claimDirections,
   claimEventKinds,
   claimEvents,
+  claimExperts,
   claimProjects,
   auditLedger,
   eventDirections,
@@ -20,7 +21,6 @@ import {
   eventRecordings,
   eventRoleGrants,
   events,
-  experts,
   registrations,
   streamConfig,
 } from "@ds/db";
@@ -457,9 +457,9 @@ export class EventsRepository {
   ): Promise<EventAggregate> {
     return withRequestAuditContext(this.db, async (tx) => {
       // Lock order (`link-parent-claim.ts`): the experts of the copied links,
-      // then the source a replacement updates below, then the kind. The link
-      // inserts lock the experts anyway, through their foreign key, but only
-      // once this transaction already holds the kind.
+      // then the source a replacement updates below, then the kind. The experts
+      // are claimed because each copied link is a link write: a retire of the
+      // expert being confirmed meanwhile is refused as stale.
       const speakers = await tx
         .select()
         .from(eventExperts)
@@ -471,17 +471,10 @@ export class EventsRepository {
         )
         .orderBy(asc(eventExperts.position));
       if (speakers.length > 0) {
-        await tx
-          .select({ id: experts.id })
-          .from(experts)
-          .where(
-            inArray(
-              experts.id,
-              speakers.map((link) => link.expertId),
-            ),
-          )
-          .orderBy(asc(experts.id))
-          .for("key share");
+        await claimExperts(
+          tx,
+          speakers.map((link) => link.expertId),
+        );
       }
       if (replacement) await claimEvents(tx, [sourceId]);
       assertEventClassification(

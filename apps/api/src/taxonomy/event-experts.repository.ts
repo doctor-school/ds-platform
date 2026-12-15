@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, asc, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { DrizzleHandle, EventExpert } from "@ds/db";
-import { eventExperts, events, experts } from "@ds/db";
+import { claimExperts, eventExperts, events, experts } from "@ds/db";
 import type {
   AdminEventExpertListQuery,
   EventExpertProgramRole,
@@ -67,32 +67,12 @@ export class EventExpertsRepository {
   }
 
   /**
-   * Step 1 of the §2.3 lock order: lock every affected expert row, ASCENDING by
-   * stable id. `ids` is de-duplicated and sorted here rather than by the caller
-   * so no call site can accidentally establish a second order — a PATCH that
-   * re-points nothing still passes exactly one id, and the sort is a no-op.
-   *
-   * The predicate uses `inArray` rather than a hand-written `= ANY(...)`
-   * fragment: inside a `sql` template drizzle binds a JS array as one scalar
-   * parameter per element, so Postgres receives a bare uuid where it expects an
-   * array literal (22P02). `inArray` expands the list itself; `ORDER BY id ASC`
-   * still sorts under the LockRows node, so the ascending lock order holds.
+   * Step 1 of the §2.3 lock order: every affected expert row, ASCENDING by
+   * stable id. Claimed, so a concurrent confirmation of the expert's retire sees
+   * the link write as well as queuing behind it (`link-parent-claim.ts`).
    */
-  async lockExperts(tx: Tx, ids: string[]): Promise<ExpertLifecycle[]> {
-    const ordered = [...new Set(ids)].sort();
-    if (ordered.length === 0) return [];
-    const rows = await tx
-      .select({
-        id: experts.id,
-        status: experts.status,
-        deletedAt: experts.deletedAt,
-        contentRemovedAt: experts.contentRemovedAt,
-      })
-      .from(experts)
-      .where(inArray(experts.id, ordered))
-      .orderBy(asc(experts.id))
-      .for("update");
-    return rows;
+  lockExperts(tx: Tx, ids: string[]): Promise<ExpertLifecycle[]> {
+    return claimExperts(tx, ids);
   }
 
   /**

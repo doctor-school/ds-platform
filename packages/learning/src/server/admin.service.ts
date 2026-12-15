@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   claimDirections,
+  claimExperts,
   events,
   experts,
   learningCourses,
@@ -705,16 +706,10 @@ export class LearningAdminService {
     try {
       return await this.deps.transaction(async (tx) => {
         const issues = [];
-        // Lock order (012-design §3.1): the expert, then the direction. The
-        // insert locks the expert anyway, through its foreign key, but only once
-        // this transaction already holds the direction.
-        const [expert] = await tx
-          .select({ id: experts.id })
-          .from(experts)
-          .where(eq(experts.id, input.leadExpertId))
-          .for("key share");
-        // Claimed, not read: a retire being confirmed at the same time either
-        // sees this school or is seen here.
+        // Lock order (012-design §3.1): the expert, then the direction. Both are
+        // claimed, not read: a retire of either being confirmed at the same time
+        // either sees this school or is seen here.
+        const [expert] = await claimExperts(tx, [input.leadExpertId]);
         const [direction] = await claimDirections(tx, [input.directionId]);
         if (!direction)
           issues.push({ path: "directionId", message: "unknown direction" });

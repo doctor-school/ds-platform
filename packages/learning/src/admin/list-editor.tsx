@@ -127,12 +127,20 @@ export function TextField({
           onChange={(e) => onChange(e.target.value)}
         />
       ) : (
-        <div className="flex flex-col items-start gap-2 sm:flex-row">
-          <Input {...shared} onChange={(e) => onChange(e.target.value)} />
+        // The error is under the field on a phone too, before the button below it.
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
+          <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+            <Input {...shared} onChange={(e) => onChange(e.target.value)} />
+          </div>
+          {error ? (
+            <div className="w-full sm:order-last">
+              <FieldError id={errorId} text={error} />
+            </div>
+          ) : null}
           {beside}
         </div>
       )}
-      <FieldError id={errorId} text={error} />
+      {multiline ? <FieldError id={errorId} text={error} /> : null}
     </div>
   );
 }

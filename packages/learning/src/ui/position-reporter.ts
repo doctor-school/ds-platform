@@ -39,6 +39,12 @@ export interface PositionReporterInput {
   onProgress: (progress: PositionProgress) => void;
   /** Called once when the player reaches the end of the media (the clock or «ended»). */
   onEnd?: () => void;
+  /**
+   * EARS-16 — a refused report for a player that shows it (the podcast):
+   * `retry` while the newest position waits for its resend, `reload` after a
+   * final refusal, null once a report is accepted.
+   */
+  onTrouble?: (trouble: "retry" | "reload" | null) => void;
   /** EARS-42 — the admin preview: the player runs, no position is reported. */
   silent?: boolean;
 }
@@ -59,8 +65,14 @@ export function usePositionReporter({
   onChanged,
   onProgress,
   onEnd,
+  onTrouble,
   silent = false,
-}: PositionReporterInput): { onClock: (sec: number) => void; onMedia: (m: ProviderMedia) => void } {
+}: PositionReporterInput): {
+  onClock: (sec: number) => void;
+  onMedia: (m: ProviderMedia) => void;
+  /** Send the newest position now instead of waiting for the backoff. */
+  retryNow: () => void;
+} {
   // The player position last attempted. The cadence is measured on the
   // player's own clock, never on the server's clamped answer: after a forward
   // seek that answer stays below the clock, and measuring from it would send on
@@ -87,6 +99,8 @@ export function usePositionReporter({
   endRef.current = onEnd;
   const progressRef = useRef(onProgress);
   progressRef.current = onProgress;
+  const troubleRef = useRef(onTrouble);
+  troubleRef.current = onTrouble;
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -139,10 +153,12 @@ export function usePositionReporter({
           // The bar shows what the server accepted after its clamp.
           .then((res) => {
             backoff.current = REPORT_RETRY_FIRST_MS;
+            if (alive.current) troubleRef.current?.(null);
             onChanged(res.changed);
             if (res.progress) progressRef.current(res.progress);
           })
-          // A failed report changes nothing on screen. A network error, a 5xx
+          // A failed report changes nothing on screen but what `onTrouble`
+          // shows. A network error, a 5xx
           // or a 429 retries the newest position after the backoff, so the end
           // still goes out once the API is back with the player stopped; a
           // tick report meanwhile replaces it. Any other refusal (401/403/422…)
@@ -151,6 +167,7 @@ export function usePositionReporter({
             if (!alive.current) return;
             const transient =
               !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
+            troubleRef.current?.(transient ? "retry" : "reload");
             if (!transient) return;
             const wait = backoff.current;
             backoff.current = Math.min(wait * 2, REPORT_RETRY_MAX_MS);
@@ -202,5 +219,9 @@ export function usePositionReporter({
     [endSec, report, due, reachEnd],
   );
 
-  return { onClock, onMedia };
+  const retryNow = useCallback(() => {
+    if (!sending.current) report(latest.current);
+  }, [report]);
+
+  return { onClock, onMedia, retryNow };
 }

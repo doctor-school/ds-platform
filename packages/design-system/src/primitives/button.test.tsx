@@ -347,6 +347,15 @@ describe("Button tone (#2180, canvas ds-shell.dc.html line 36)", () => {
  * size is padding-driven (`py-3` + the `text-sm` line box + a 2px border) and
  * rendered 4px taller than the field beside it (#2901).
  */
+describe("Button icon-lg size (#4013, canvas doctor-lesson.dc.html «шаг · подкаст»)", () => {
+  it("024 EARS-16: is a 3.5rem square whose 24px glyph wins over the base 16px", () => {
+    render(<Button size="icon-lg" aria-label="Play" />);
+    const button = screen.getByRole("button", { name: "Play" });
+    expect(button).toHaveClass("size-14", "[&_svg]:size-6");
+    expect(button).not.toHaveClass("[&_svg]:size-4");
+  });
+});
+
 describe("Button field size (#2901, the field control height)", () => {
   it("shares the field control height and keeps the default horizontal padding for every variant", () => {
     for (const variant of [

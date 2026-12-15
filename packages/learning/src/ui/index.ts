@@ -2,6 +2,7 @@
 export type { LearningHostConfig } from "./host-config";
 export { CoursePath, type CoursePathProps } from "./course-path";
 export { StepScreen, type StepScreenProps } from "./step-screen";
+export { LessonPodcastProvider } from "./lesson-podcast";
 export { CoursePathPage, SchoolPage, StepPage } from "./pages";
 export { SchoolScreen, SchoolScreenSkeleton, type SchoolScreenProps } from "./school-screen";
 export { CourseHeader } from "./course-header";

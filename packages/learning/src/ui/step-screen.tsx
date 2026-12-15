@@ -38,6 +38,7 @@ import { StatusReasonAlert } from "./node-summary";
 import { CardsBody } from "./cards-step";
 import { CaseBody } from "./case-step";
 import { useHydrated } from "./hydrated";
+import { CompanionBar, PodcastBody, useShownPodcasts, useVideoSound } from "./lesson-podcast";
 import { LessonRating, useLessonRating } from "./lesson-rating";
 import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
@@ -142,6 +143,7 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
       on = false;
     };
   }, [lessonId, stepId]);
+  useShownPodcasts(step, onChanged);
   const l = lesson.lesson;
   const current = lesson.steps.find((s) => s.id === stepId) ?? null;
   const index = lesson.steps.findIndex((s) => s.id === stepId);
@@ -267,6 +269,7 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
               <StatusReasonAlert text={statusReasonText(l.statusReason, lesson.steps)} />
             </div>
           ) : null}
+          {step?.companion ? <CompanionBar companion={step.companion} /> : null}
           {!lesson.signedIn ? (
             <GuestGate href={registerHref(config, back)} lesson={lesson} />
           ) : current && entryLock ? (
@@ -498,6 +501,8 @@ function StepBody({
           onHoldsNext={onHoldsNext}
         />
       );
+    case "podcast":
+      return <PodcastBody step={step} />;
     case "microlearning":
       return <CardsBody stepId={step.step.id} body={step.body} onChanged={onChanged} />;
     case "clinical-case":
@@ -514,6 +519,10 @@ function StepBody({
           {...test}
         />
       );
+    default:
+      // A page loaded before a release may read a type it has no body for.
+      step.body satisfies never;
+      return <Alert variant="info">{C.errorStep.title}</Alert>;
   }
 }
 
@@ -546,6 +555,7 @@ function VideoBody({
     onChanged,
     onProgress: (p) => setWatched(p.watchedPercent),
   });
+  const sound = useVideoSound();
 
   return (
     <div className="flex flex-col gap-3">
@@ -558,7 +568,10 @@ function VideoBody({
           unavailableTitle={C.videoUnavailable.title}
           unavailableBody={C.videoUnavailable.body}
           retryLabel={C.videoUnavailable.retry}
-          onClock={onClock}
+          onClock={(sec) => {
+            sound.onClock(sec);
+            onClock(sec);
+          }}
           onMedia={onMedia}
           drmAuthToken={body.drmAuthToken}
           // EARS-16 — the tap that mounted the player is the doctor's intent to
@@ -567,7 +580,14 @@ function VideoBody({
         />
       ) : (
         <div className="relative flex aspect-video items-center justify-center border-2 border-border bg-primary-surface text-primary-surface-foreground">
-          <Button size="lg" disabled={!hydrated} onClick={() => setPlaying(true)}>
+          <Button
+            size="lg"
+            disabled={!hydrated}
+            onClick={() => {
+              sound.claim();
+              setPlaying(true);
+            }}
+          >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M8 5l12 7-12 7z" />
             </svg>

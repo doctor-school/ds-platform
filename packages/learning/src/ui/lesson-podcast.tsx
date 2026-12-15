@@ -1,0 +1,508 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import type { LearningCompanionRead, LearningStepRead } from "@ds/schemas";
+import { Alert, Button, cn, interactiveBase } from "@ds/design-system";
+
+import { VIDEO_END_WINDOW_SEC } from "../catalog/video-end-window";
+import { createLearningClient } from "../client/index";
+import { useHydrated } from "./hydrated";
+import { LEARNING_UI_COPY as C, clockText } from "./learning-ui-copy";
+import { usePositionReporter } from "./position-reporter";
+import { FactTrouble, type FactTroubleKind } from "./step-facts";
+
+// 024 EARS-16 — the lesson's podcast. The audio element lives in the provider a
+// host mounts in the route layout above `steps/[stepId]`, so it plays on while
+// the doctor walks the lesson's steps; the step screen says which podcasts are
+// on it (`show`), and the companion bar and the podcast's own step are two
+// views of the one playback.
+
+type Track = LearningCompanionRead;
+
+interface View {
+  playing: boolean;
+  positionSec: number;
+  percent: number;
+  /** The audio did not load, its address read again included. */
+  failed: boolean;
+  trouble: FactTroubleKind;
+}
+
+interface Player {
+  toggle: () => void;
+  pause: () => void;
+  seek: (sec: number) => void;
+  resend: () => void;
+}
+
+interface Controls {
+  /** The podcasts of the step on screen; one no longer named stops. */
+  show: (tracks: readonly Track[], onChanged: (changed: readonly unknown[]) => void) => void;
+  player: (stepId: string) => Player | undefined;
+  pauseAll: () => void;
+}
+
+const ControlsContext = createContext<Controls | null>(null);
+const ViewsContext = createContext<Readonly<Record<string, View>>>({});
+
+/**
+ * The last accepted progress per podcast of this page session: the browser's
+ * «Назад» restores a cached read older than it.
+ */
+const accepted = new Map<string, { positionSec: number; percent: number }>();
+
+/** The read's progress; a podcast listened to its end starts over. */
+function startOf(t: Track): View {
+  const held = accepted.get(t.stepId);
+  const at = held?.positionSec ?? t.positionSec;
+  return {
+    playing: false,
+    positionSec: at >= t.durationSec - VIDEO_END_WINDOW_SEC ? 0 : at,
+    percent: Math.max(t.listenedPercent, held?.percent ?? 0),
+    failed: false,
+    trouble: null,
+  };
+}
+
+export function LessonPodcastProvider({ children }: { children: ReactNode }) {
+  const [tracks, setTracks] = useState<readonly Track[]>([]);
+  const [views, setViews] = useState<Readonly<Record<string, View>>>({});
+  const players = useRef(new Map<string, Player>());
+  const changedRef = useRef<(changed: readonly unknown[]) => void>(() => undefined);
+
+  const controls = useMemo<Controls>(
+    () => ({
+      show: (next, onChanged) => {
+        changedRef.current = onChanged;
+        // A podcast already on the page keeps its element and its address.
+        setTracks((cur) => next.map((t) => cur.find((c) => c.stepId === t.stepId) ?? t));
+      },
+      player: (stepId) => players.current.get(stepId),
+      pauseAll: () => players.current.forEach((p) => p.pause()),
+    }),
+    [],
+  );
+  const onChanged = useCallback((changed: readonly unknown[]) => changedRef.current(changed), []);
+  const register = useCallback((stepId: string, player: Player | null) => {
+    if (player) players.current.set(stepId, player);
+    else players.current.delete(stepId);
+  }, []);
+  const onView = useCallback((stepId: string, view: View | null) => {
+    setViews((cur) => {
+      const { [stepId]: _gone, ...rest } = cur;
+      return view ? { ...rest, [stepId]: view } : rest;
+    });
+  }, []);
+  // EARS-16 — never two sounds.
+  const onStart = useCallback((stepId: string) => {
+    players.current.forEach((p, id) => {
+      if (id !== stepId) p.pause();
+    });
+  }, []);
+
+  return (
+    <ControlsContext.Provider value={controls}>
+      <ViewsContext.Provider value={views}>{children}</ViewsContext.Provider>
+      {tracks.map((t) => (
+        <PodcastAudio
+          key={t.stepId}
+          track={t}
+          register={register}
+          onView={onView}
+          onStart={onStart}
+          onChanged={onChanged}
+        />
+      ))}
+    </ControlsContext.Provider>
+  );
+}
+
+/** One podcast's audio element with its reporter (EARS-10) and its address renewal. */
+function PodcastAudio({
+  track,
+  register,
+  onView,
+  onStart,
+  onChanged,
+}: {
+  track: Track;
+  register: (stepId: string, player: Player | null) => void;
+  onView: (stepId: string, view: View | null) => void;
+  onStart: (stepId: string) => void;
+  onChanged: (changed: readonly unknown[]) => void;
+}) {
+  const { stepId, mediaUrl, durationSec } = track;
+  const el = useRef<HTMLAudioElement | null>(null);
+  const [view, setView] = useState(() => startOf(track));
+  // The clock ticks several times a second; the screen changes once.
+  const patch = useCallback(
+    (p: Partial<View>) =>
+      setView((cur) =>
+        (Object.keys(p) as (keyof View)[]).every((k) => cur[k] === p[k]) ? cur : { ...cur, ...p },
+      ),
+    [],
+  );
+  // What the doctor asked for, across the reloads of the element.
+  const wants = useRef(false);
+  const at = useRef(view.positionSec);
+  // The place to restore once the (new) media is ready; its clock reads 0 until then.
+  const restore = useRef<number | null>(view.positionSec);
+  // The address was read again and nothing has played since.
+  const renewed = useRef(false);
+  const renewing = useRef(false);
+
+  const { onClock, onMedia, retryNow } = usePositionReporter({
+    stepId,
+    durationSec,
+    startSec: view.positionSec,
+    onChanged,
+    onProgress: (p) => {
+      accepted.set(stepId, { positionSec: p.positionSec, percent: p.watchedPercent });
+      setView((cur) => ({ ...cur, percent: Math.max(cur.percent, p.watchedPercent) }));
+    },
+    onTrouble: (trouble) => patch({ trouble }),
+  });
+
+  const start = useCallback(() => {
+    wants.current = true;
+    onStart(stepId);
+    patch({ playing: true, failed: false });
+    // A refusal of the browser to play; a media failure comes as `error`.
+    el.current?.play().catch((e: unknown) => {
+      if (!(e instanceof DOMException) || e.name !== "NotAllowedError") return;
+      wants.current = false;
+      patch({ playing: false });
+    });
+  }, [onStart, patch, stepId]);
+
+  /**
+   * EARS-22 — a signed address lives for minutes: a media error reads the
+   * podcast's step again and goes on from the same place. Once per address that
+   * played nothing: then the failure is shown.
+   */
+  const renew = useCallback(async () => {
+    if (renewing.current) return;
+    renewing.current = true;
+    restore.current = at.current;
+    const fail = () => {
+      wants.current = false;
+      renewed.current = false;
+      patch({ playing: false, failed: true });
+    };
+    if (renewed.current) {
+      renewing.current = false;
+      fail();
+      return;
+    }
+    renewed.current = true;
+    try {
+      const { body } = await createLearningClient().step(stepId);
+      const audio = el.current;
+      if (!audio) return;
+      if (body.type !== "podcast") return fail();
+      audio.src = body.mediaUrl;
+      audio.load();
+      if (wants.current) start();
+    } catch {
+      if (el.current) fail();
+    } finally {
+      renewing.current = false;
+    }
+  }, [patch, start, stepId]);
+
+  useEffect(() => {
+    const audio = el.current;
+    if (!audio) return;
+    audio.src = mediaUrl;
+    return () => {
+      // An element taken off the page would play on.
+      audio.pause();
+      audio.removeAttribute("src");
+    };
+  }, [mediaUrl]);
+
+  const failed = view.failed;
+  useEffect(() => {
+    const pause = () => {
+      if (!wants.current) return;
+      wants.current = false;
+      el.current?.pause();
+      patch({ playing: false });
+    };
+    register(stepId, {
+      toggle: () => {
+        if (wants.current) return pause();
+        if (!failed) return start();
+        wants.current = true;
+        patch({ playing: true, failed: false });
+        void renew();
+      },
+      pause,
+      seek: (sec) => {
+        at.current = sec;
+        patch({ positionSec: sec });
+        if (restore.current !== null) restore.current = sec;
+        else if (el.current) el.current.currentTime = sec;
+      },
+      resend: retryNow,
+    });
+    return () => register(stepId, null);
+  }, [register, stepId, start, renew, retryNow, patch, failed]);
+
+  useEffect(() => onView(stepId, view), [onView, stepId, view]);
+  useEffect(() => () => onView(stepId, null), [onView, stepId]);
+
+  return (
+    // No controls of its own and no captions track: the two views hold the
+    // controls, and the read carries no transcript.
+    <audio
+      ref={el}
+      preload="none"
+      onLoadedMetadata={(e) => {
+        if (restore.current === null) return;
+        e.currentTarget.currentTime = restore.current;
+        restore.current = null;
+      }}
+      onTimeUpdate={(e) => {
+        if (restore.current !== null) return;
+        const sec = e.currentTarget.currentTime;
+        if (sec > at.current) renewed.current = false;
+        at.current = sec;
+        patch({ positionSec: Math.min(Math.floor(sec), durationSec) });
+        onClock(sec);
+      }}
+      // The headset, the system's player or another app may start and stop it too.
+      onPlay={() => {
+        if (!wants.current) start();
+      }}
+      onPause={() => {
+        if (renewing.current || !wants.current) return;
+        wants.current = false;
+        patch({ playing: false });
+      }}
+      onEnded={(e) => {
+        const length = e.currentTarget.duration;
+        onMedia({ durationSec: Number.isFinite(length) ? length : null, ended: true });
+        wants.current = false;
+        patch({ playing: false });
+      }}
+      onError={() => void renew()}
+    />
+  );
+}
+
+const tracksOf = (step: LearningStepRead | null): Track[] => {
+  if (!step) return [];
+  const own: Track[] =
+    step.body.type === "podcast"
+      ? [
+          {
+            stepId: step.step.id,
+            title: step.step.title,
+            mediaUrl: step.body.mediaUrl,
+            durationSec: step.body.durationSec,
+            positionSec: step.body.positionSec,
+            listenedPercent: step.body.listenedPercent,
+          },
+        ]
+      : [];
+  return step.companion ? [...own, step.companion] : own;
+};
+
+/** The step screen names its podcasts: the same ones play on, the others stop. */
+export function useShownPodcasts(step: LearningStepRead | null, onChanged: (changed: readonly unknown[]) => void) {
+  const controls = useContext(ControlsContext);
+  useEffect(() => controls?.show(tracksOf(step), onChanged), [controls, step, onChanged]);
+}
+
+/** How long a video's clock stands still before its next move is a new start. */
+const VIDEO_STILL_MS = 3_000;
+
+/**
+ * EARS-16 — a starting video takes the sound: `claim` at the tap that mounts
+ * it, `onClock` when the provider's own button sets it going again.
+ */
+export function useVideoSound(): { claim: () => void; onClock: (sec: number) => void } {
+  const controls = useContext(ControlsContext);
+  const last = useRef<{ sec: number; at: number } | null>(null);
+  return useMemo(
+    () => ({
+      claim: () => controls?.pauseAll(),
+      onClock: (sec) => {
+        const was = last.current;
+        if (was?.sec === sec) return;
+        const now = Date.now();
+        if (!was || now - was.at > VIDEO_STILL_MS) controls?.pauseAll();
+        last.current = { sec, at: now };
+      },
+    }),
+    [controls],
+  );
+}
+
+function usePodcast(track: Track) {
+  const controls = useContext(ControlsContext);
+  const views = useContext(ViewsContext);
+  if (!controls) throw new Error("a podcast needs the host's LessonPodcastProvider above its step pages (024 EARS-16)");
+  const { stepId } = track;
+  const playRef = useRef<HTMLButtonElement | null>(null);
+  return {
+    playRef,
+    view: views[stepId] ?? startOf(track),
+    toggle: () => controls.player(stepId)?.toggle(),
+    seek: (sec: number) => controls.player(stepId)?.seek(sec),
+    // The two ways out of an error go with it: the focus moves to «Слушать».
+    retry: () => {
+      playRef.current?.focus();
+      controls.player(stepId)?.toggle();
+    },
+    resend: () => {
+      playRef.current?.focus();
+      controls.player(stepId)?.resend();
+    },
+  };
+}
+
+function PlayButton({
+  playing,
+  onClick,
+  large = false,
+  ref,
+}: {
+  playing: boolean;
+  onClick: () => void;
+  large?: boolean;
+  ref: Ref<HTMLButtonElement>;
+}) {
+  const hydrated = useHydrated();
+  return (
+    <Button
+      ref={ref}
+      type="button"
+      size={large ? "icon-lg" : "icon"}
+      aria-label={playing ? C.podcastPause : C.podcastPlay}
+      disabled={!hydrated}
+      onClick={onClick}
+      className="flex-none"
+    >
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d={playing ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M8 5l12 7-12 7z"} />
+      </svg>
+    </Button>
+  );
+}
+
+function PodcastTrouble({ view, retry, resend }: { view: View; retry: () => void; resend: () => void }) {
+  return (
+    <>
+      {view.failed ? (
+        <Alert variant="danger">
+          <div className="flex flex-col items-start gap-3">
+            <span>{C.podcastFailed}</span>
+            <Button type="button" variant="outline" size="sm" onClick={retry}>
+              {C.podcastRetry}
+            </Button>
+          </div>
+        </Alert>
+      ) : null}
+      <FactTrouble kind={view.trouble} text={C.podcastLost} onRetry={resend} />
+    </>
+  );
+}
+
+/** The bar over the lesson's other steps (`doctor-lesson.dc.html` «подкаст-спутник»). */
+export function CompanionBar({ companion }: { companion: LearningCompanionRead }) {
+  const { playRef, view, toggle, retry, resend } = usePodcast(companion);
+  return (
+    <div className="mb-6 flex flex-col gap-3">
+      <section
+        aria-label={C.podcastLesson}
+        className="flex items-center gap-4 border-2 border-border bg-section px-4 py-3"
+      >
+        <PlayButton ref={playRef} playing={view.playing} onClick={toggle} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-muted-foreground">
+              {C.podcastLesson}
+            </span>
+            <span className="min-w-0 text-sm font-extrabold leading-snug wrap-anywhere">{companion.title}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span role="img" aria-label={C.listened(view.percent)} className="h-2 flex-1 border border-border bg-muted">
+              <span className="block h-full bg-primary-action" style={{ width: `${view.percent}%` }} />
+            </span>
+            <span className="flex-none whitespace-nowrap text-xs font-bold tabular-nums text-muted-foreground">
+              {`${clockText(view.positionSec)} / ${clockText(companion.durationSec)}`}
+            </span>
+          </div>
+        </div>
+      </section>
+      <PodcastTrouble view={view} retry={retry} resend={resend} />
+    </div>
+  );
+}
+
+/**
+ * The seek control: the canvas bar as a native range, so the arrow keys, the
+ * touch drag and the slider role are the browser's. The DS has no slider.
+ */
+const seekBar = cn(interactiveBase, "m-0 h-6 w-full cursor-pointer accent-primary-action");
+
+/** The podcast's own step (`doctor-lesson.dc.html` «шаг · подкаст»). */
+export function PodcastBody({ step }: { step: LearningStepRead }) {
+  const track = tracksOf(step)[0]!;
+  const { playRef, view, toggle, seek, retry, resend } = usePodcast(track);
+  const hydrated = useHydrated();
+  const shareId = useId();
+  // The place under the finger: the sound moves once it is let go.
+  const [drag, setDrag] = useState<number | null>(null);
+  const at = drag ?? view.positionSec;
+  const commit = () => {
+    if (drag === null) return;
+    seek(drag);
+    setDrag(null);
+  };
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-4 border-2 border-border bg-section p-4 md:p-6">
+        <PlayButton ref={playRef} large playing={view.playing} onClick={toggle} />
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <input
+            type="range"
+            min={0}
+            max={track.durationSec}
+            step={1}
+            value={at}
+            disabled={!hydrated}
+            aria-label={C.podcastSeek}
+            aria-valuetext={C.podcastSeekValue(clockText(at), clockText(track.durationSec))}
+            aria-describedby={shareId}
+            onChange={(e) => setDrag(Number(e.target.value))}
+            onPointerUp={commit}
+            onPointerCancel={commit}
+            onKeyUp={commit}
+            onBlur={commit}
+            className={seekBar}
+          />
+          <div className="flex flex-wrap justify-between gap-x-3 text-xs font-bold tabular-nums text-muted-foreground">
+            <span>{clockText(at)}</span>
+            <span id={shareId}>{C.listened(view.percent)}</span>
+            <span>{clockText(track.durationSec)}</span>
+          </div>
+        </div>
+      </div>
+      <PodcastTrouble view={view} retry={retry} resend={resend} />
+    </div>
+  );
+}

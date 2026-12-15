@@ -122,6 +122,9 @@ const buttonVariants = cva(
         sm: "px-4 py-2 text-caption",
         lg: "px-8 py-4",
         icon: "size-11",
+        // The play control of an audio panel (024 EARS-16): the canvas
+        // `doctor-lesson.dc.html` «шаг · подкаст» — a 3.5rem square, a 24px glyph.
+        "icon-lg": "size-14 [&_svg]:size-6",
         // A button in one row with a text field: the field controls (`Input`,
         // `NativeSelect`, `Combobox`) are `h-11`, while `default` is
         // padding-driven and lands 4px taller once its 2px border is added, so

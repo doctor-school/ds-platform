@@ -464,7 +464,7 @@ export const LEARNING_UI_COPY = {
   podcastSeek: "Место в подкасте",
   podcastSeekValue: (at: string, of: string) => `${at} из ${of}`,
   listened: (pct: number) => `Прослушано ${pct}\u00a0%`,
-  podcastLost: "Прослушанное не сохраняется. Подкаст играет дальше, отправим отметку ещё раз сами.",
+  podcastLost: "Отметка о прослушанном не отправилась. Повторим сами — или отправьте её сейчас.",
   podcastFailed: "Подкаст не загрузился. Место, где вы остановились, не потеряно.",
   podcastRetry: "Попробовать ещё раз",
   // Test.

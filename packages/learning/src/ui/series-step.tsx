@@ -10,6 +10,7 @@ import { RecordingPlayer } from "@ds/event-page/recording-player";
 import { LearningClientError, createLearningClient, newLearningEventId } from "../client/index";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C, SERIES_COPY as S, clockText } from "./learning-ui-copy";
+import { useVideoSound } from "./lesson-podcast";
 import {
   REPORT_RETRY_FIRST_MS,
   REPORT_RETRY_MAX_MS,
@@ -634,12 +635,16 @@ function SeriesPlayer({
     onProgress,
     onEnd,
   });
+  // EARS-16 — the player mounts playing: it takes the sound from the lesson's podcast.
+  const sound = useVideoSound();
+  useEffect(() => sound.claim(), [sound]);
   const onClock = useCallback(
     (sec: number) => {
+      sound.onClock(sec);
       onTime(Math.min(Math.floor(sec), part.durationSec));
       reporter.onClock(sec);
     },
-    [onTime, part.durationSec, reporter],
+    [onTime, part.durationSec, reporter, sound],
   );
   return (
     <RecordingPlayer

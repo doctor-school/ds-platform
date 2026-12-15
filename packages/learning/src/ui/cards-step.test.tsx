@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { tookFacts } from "./step-facts";
 import { StepScreen } from "./step-screen";
 import { FACTS, cardsBody, contentStep, stepPath, stubFacts } from "./__tests__/content-steps";
-import { CONFIG, bodiesOf } from "./__tests__/fixtures";
+import { CONFIG, bodiesOf, coursePath } from "./__tests__/fixtures";
+import { buildPathView } from "./path-view";
 
 // 024 EARS-16 — the card step of `design-source/doctor-lesson.dc.html`.
 
@@ -26,6 +27,30 @@ type Fact = { kind: string; eventId: string; data: { cardId: string } };
 function open(s: ReturnType<typeof contentStep>) {
   return render(<StepScreen courseSlug="kardio" config={CONFIG} lesson={s.lesson} stepId={s.id} step={s.step} />);
 }
+
+describe("metas of the three step types (024 EARS-16)", () => {
+  it("024 EARS-16: the kicker and the path name the cards of a card step and the length of the other two", () => {
+    stubFacts({ now: null });
+    const s = contentStep(cardsBody(6, 6));
+    open(s);
+    expect(screen.getByText("Шаг 1 из 2 · Микрообучение · 6 карточек · 8 минут")).toBeInTheDocument();
+
+    const path = coursePath();
+    const lesson = path.modules[0]!.lessons[0]!;
+    const own = { ...lesson.steps[0]!, durationMin: 8 };
+    lesson.steps = [
+      { ...own, type: "microlearning", cardCount: 6 },
+      { ...own, type: "clinical-case" },
+      { ...own, type: "podcast" },
+    ];
+    path.modules = [{ ...path.modules[0]!, lessons: [lesson] }];
+    const kickers = buildPathView(path)
+      .sections.flatMap((s) => s.nodes)
+      .filter((n) => n.kind === "step")
+      .map((n) => n.kicker);
+    expect(kickers).toEqual(["Микрообучение · 6 карточек · 8 минут", "Клинический случай · 8 минут", "Подкаст · 8 минут"]);
+  });
+});
 
 describe("card step (024 EARS-16)", () => {
   it("024 EARS-16: one card at a time, each shown card is reported once, the ends are disabled", async () => {

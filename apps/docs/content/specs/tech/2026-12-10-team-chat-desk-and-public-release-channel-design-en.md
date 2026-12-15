@@ -143,6 +143,8 @@ Canon: project skill `apps/docs/content/skills/triage-team-chat/SKILL.md` (deliv
 | Already done / already queued                                                        | Answer with how it works or where it stands                                                                                                                            | lead        |
 | Not a request                                                                        | Mark triaged, no reply                                                                                                                                                 | lead        |
 
+Already queued = accepted by the owner: a track-queue item, an approved spec or a recorded owner decision; an open Issue alone is not a promise.
+
 The product analysis and the test that separates a defect from a wish: project skill `apps/docs/content/skills/analyze-product-request/SKILL.md`. The analysis is stored in the desk request, never in ds-platform.
 
 The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`. Either way the colleague gets a reply in the thread saying what will happen and why. Replies use «ты», as the team does. The session report to the owner lists every reply the lead sent.

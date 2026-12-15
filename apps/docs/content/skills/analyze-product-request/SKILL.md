@@ -20,8 +20,8 @@ The people who ask are users of the platform. They may not know what is planned,
 ## Rules
 
 - **One request at a time.** Each gets its own analysis, its own recommendation and its own message to the owner.
-- **Defect or product request.** It is a defect only when step 3 cites the approved behaviour it breaks: a spec or EARS clause, an ADR section, an approved design, a recorded owner decision. Then stop after step 3 and take `do-hotfix-pr`, with the clause in the Issue. Without such a clause it is a product request, however it was worded, and all eight steps apply.
-- **Before the owner's decision:** no ds-platform Issue, no code, and no promise to the person who asked.
+- **Defect or product request.** It is a defect only when step 3 cites the approved behaviour it breaks: a spec or EARS clause, an ADR section, an approved design, a recorded owner decision. The clause must be the one in force now; a superseded one proves nothing. Then stop after step 3 and take `do-hotfix-pr`, with the clause in the Issue. Without such a clause it is a product request, however it was worded, and all eight steps apply.
+- **Before the owner's decision:** no ds-platform Issue, no code, and no promise to the person who asked. A clarifying question promises nothing and is allowed; in the chat it goes the way of any reply (`triage-team-chat`).
 - **Past decisions are inputs, not vetoes.** Give each one with its reason and check whether the reason still holds. The data model is canon and old-platform habits adapt to it; if the need really calls for a model change, propose that to the owner as an option.
 - **Cite every finding:** path and section, Issue or PR number, commit, query, or page URL. Mark what is not confirmed as an assumption.
 - **Depth follows the request.** Every step is answered; for a small request a line each is enough.
@@ -84,7 +84,7 @@ Confirmed: <facts the recommendation rests on> · Assumed: <what is not confirme
 
 **After the decision:**
 
-- Accepted: one Issue by `run-task-lifecycle` step 1, carrying the full context of the analysis in product words (no chat content), so the implementer does not repeat the research. If it is a feature, it goes to `do-product-discovery`. The owner's track queue decides when.
+- Accepted: one Issue by `run-task-lifecycle` step 1, carrying the full context of the analysis in product words (no chat content), so the implementer does not repeat the research. If it joins planned work or an Issue already exists, add the analysis to that Issue instead of opening a new one. If it is a feature, it goes to `do-product-discovery`. The owner's track queue decides when.
 - Declined: the person gets the reason and what is planned instead.
 
 ## Related skills

@@ -1,7 +1,7 @@
 "use client";
 
 import NextLink from "next/link";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type {
   LearningAnswerValue,
   LearningAttempt,
@@ -35,11 +35,13 @@ import {
   stepTypeLabel,
 } from "./learning-ui-copy";
 import { StatusReasonAlert } from "./node-summary";
+import { CardsBody } from "./cards-step";
 import { useHydrated } from "./hydrated";
 import { LessonRating, useLessonRating } from "./lesson-rating";
 import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
 import { SeriesBody } from "./series-step";
+import { tookFacts } from "./step-facts";
 import { StepIcon } from "./step-icon";
 import { QuestionView, ResultList, initialAnswer } from "./test-question";
 
@@ -119,6 +121,26 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
     },
     [lessonId, stepId, hasPlate],
   );
+  // EARS-16 — the browser's «Назад» restores the router's cached read, older
+  // than the cards and answers stored since: such a step is read again and its
+  // body opens anew from that read, so a stored answer never looks missing.
+  const [rereads, setRereads] = useState(0);
+  useEffect(() => {
+    if (!tookFacts(stepId)) return;
+    let on = true;
+    const client = createLearningClient();
+    void Promise.all([client.lesson(lessonId), client.step(stepId)])
+      .then(([freshLesson, freshStep]) => {
+        if (!on) return;
+        setLesson(freshLesson);
+        setStep(freshStep);
+        setRereads((n) => n + 1);
+      })
+      .catch(() => undefined);
+    return () => {
+      on = false;
+    };
+  }, [lessonId, stepId]);
   const l = lesson.lesson;
   const current = lesson.steps.find((s) => s.id === stepId) ?? null;
   const index = lesson.steps.findIndex((s) => s.id === stepId);
@@ -282,6 +304,7 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
               </header>
               <div className="flex flex-col gap-4 p-6">
                 <StepBody
+                  key={rereads}
                   step={step}
                   onChanged={onChanged}
                   statusReason={l.statusReason}
@@ -474,6 +497,8 @@ function StepBody({
           onHoldsNext={onHoldsNext}
         />
       );
+    case "microlearning":
+      return <CardsBody stepId={step.step.id} body={step.body} onChanged={onChanged} />;
     case "test":
       return (
         <TestBody

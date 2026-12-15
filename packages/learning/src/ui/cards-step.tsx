@@ -1,0 +1,118 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import type { LearningStepRead } from "@ds/schemas";
+import { Button } from "@ds/design-system";
+
+import { createLearningClient } from "../client/index";
+import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
+import { FactTrouble, useStepFacts } from "./step-facts";
+
+// 024 EARS-16 — the `microlearning` step per `design-source/doctor-lesson.dc.html`
+// «шаг · микрообучение»: one card at a time, a shown card is a `card-viewed` fact.
+
+type CardsBodyRead = Extract<LearningStepRead["body"], { type: "microlearning" }>;
+
+const imagesOf = (body: CardsBodyRead) => new Map(body.cards.map((c) => [c.cardId, c.image]));
+
+export function CardsBody({
+  stepId,
+  body,
+  onChanged,
+}: {
+  stepId: string;
+  body: CardsBodyRead;
+  onChanged: (changed: readonly unknown[]) => void;
+}) {
+  const { cards } = body;
+  // The first card not yet viewed; a step viewed through opens for re-reading.
+  const [at, setAt] = useState(() => Math.max(0, cards.findIndex((c) => !c.viewed)));
+  const [images, setImages] = useState(() => imagesOf(body));
+  const reread = useRef(false);
+  const panel = useRef<HTMLDivElement | null>(null);
+  const heading = useId();
+  const { send, retry, trouble } = useStepFacts(stepId, onChanged);
+
+  const index = Math.min(at, cards.length - 1);
+  const card = cards[index]!;
+  const { cardId, viewed } = card;
+  useEffect(() => {
+    if (!viewed) send(cardId, { kind: "card-viewed", data: { cardId } });
+  }, [cardId, viewed, send]);
+
+  const show = (to: number) => {
+    setAt(to);
+    panel.current?.focus();
+  };
+
+  // EARS-22 — the signed URLs outlive no long reading: a failed illustration
+  // takes fresh ones, once until an image loads again.
+  const renewImages = () => {
+    if (reread.current) return;
+    reread.current = true;
+    void createLearningClient()
+      .step(stepId)
+      .then((s) => {
+        if (s.body.type === "microlearning") setImages(imagesOf(s.body));
+      })
+      .catch(() => undefined);
+  };
+
+  const image = images.get(cardId) ?? null;
+  return (
+    <div className="flex flex-col gap-4">
+      <div
+        ref={panel}
+        role="group"
+        aria-labelledby={`${heading}-no ${heading}-title`}
+        tabIndex={-1}
+        className="flex min-h-56 flex-col justify-center gap-3 border-2 border-border bg-tint p-6 text-tint-foreground outline-none focus-visible:shadow-focus md:p-8"
+      >
+        <div id={`${heading}-no`} className="text-eyebrow font-extrabold uppercase tracking-eyebrow">
+          {C.card(index + 1, cards.length)}
+        </div>
+        <div id={`${heading}-title`} className="text-2xl font-extrabold leading-tight tracking-heading wrap-anywhere">
+          {card.title}
+        </div>
+        {card.text ? (
+          <p className="m-0 max-w-xl whitespace-pre-line text-base leading-prose text-foreground wrap-anywhere">{card.text}</p>
+        ) : null}
+        {image ? (
+          // A plain <img>, not next/image: a short-lived signed media URL, as in `test-question.tsx`.
+          <img
+            key={cardId}
+            src={image.url}
+            alt={image.alt}
+            onLoad={() => {
+              reread.current = false;
+            }}
+            onError={renewImages}
+            className="aspect-video w-full max-w-xl border-2 border-border bg-section object-contain"
+          />
+        ) : null}
+      </div>
+      <FactTrouble
+        kind={trouble}
+        text={C.cardLost}
+        onRetry={() => {
+          panel.current?.focus();
+          retry();
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" size="sm" disabled={index === 0} onClick={() => show(index - 1)}>
+          {C.cardPrev}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={index === cards.length - 1}
+          onClick={() => show(index + 1)}
+        >
+          {C.cardNext}
+        </Button>
+      </div>
+    </div>
+  );
+}

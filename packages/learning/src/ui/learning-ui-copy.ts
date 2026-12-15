@@ -409,7 +409,7 @@ export const LEARNING_UI_COPY = {
   stepKicker: (
     no: number,
     of: number,
-    step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">,
+    step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file" | "cardCount">,
     seriesOptions?: number,
   ) => [`Шаг ${no} из ${of}`, stepTypeLabel(step), ...stepMetaParts(step, seriesOptions)].join(" · "),
   stepLoading: "Шаг загружается",
@@ -437,6 +437,36 @@ export const LEARNING_UI_COPY = {
   /** «PDF · 1,2 МБ» under the file name; the size alone when the read names no format. */
   fileMeta: (format: string | null, bytes: number) =>
     format ? `${format} · ${fileSizeText(bytes)}` : fileSizeText(bytes),
+  // 024 EARS-16 — a report the server did not take.
+  resend: "Отправить ещё раз",
+  reloadPage: "Обновить страницу",
+  factRefused: "Отметка не принята: шаг изменился или вы вышли из профиля. Обновите страницу.",
+  // Cards.
+  card: (i: number, of: number) => `Карточка ${i} из ${of}`,
+  cardPrev: "Предыдущая карточка",
+  cardNext: "Следующая карточка",
+  cardLost: "Не удалось отметить просмотренные карточки. Проверьте связь и отправьте отметку ещё раз.",
+  // Clinical case.
+  caseScreen: (i: number, of: number) => `Экран ${i} из ${of}`,
+  casePrev: "Предыдущий экран",
+  caseNext: "Следующий экран",
+  caseFinish: "Завершить случай",
+  caseAgain: "Читать случай с начала",
+  caseStored: "Ответ сохранён. Разбор ответа — на следующем экране случая.",
+  caseStoredLast: "Ответ сохранён.",
+  caseEnded: "Случай завершён.",
+  caseAnswerLost: "Ответ не отправился. Проверьте связь и отправьте его ещё раз.",
+  caseEndLost: "Не удалось завершить случай. Проверьте связь и отправьте отметку ещё раз.",
+  // Podcast.
+  podcastLesson: "Подкаст к уроку",
+  podcastPlay: "Слушать подкаст",
+  podcastPause: "Поставить подкаст на паузу",
+  podcastSeek: "Место в подкасте",
+  podcastSeekValue: (at: string, of: string) => `${at} из ${of}`,
+  listened: (pct: number) => `Прослушано ${pct}\u00a0%`,
+  podcastLost: "Прослушанное не сохраняется. Подкаст играет дальше, отправим отметку ещё раз сами.",
+  podcastFailed: "Подкаст не загрузился. Место, где вы остановились, не потеряно.",
+  podcastRetry: "Попробовать ещё раз",
   // Test.
   testIntro: (questions: number, threshold: number) => testMetaParts(questions, threshold).join(" · "),
   startTest: "Начать тест",

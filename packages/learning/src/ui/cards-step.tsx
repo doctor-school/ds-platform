@@ -5,6 +5,7 @@ import type { LearningStepRead } from "@ds/schemas";
 import { Button } from "@ds/design-system";
 
 import { createLearningClient } from "../client/index";
+import { readForAnother } from "./fact-report";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
 import { REPORT_RETRY_FIRST_MS, REPORT_RETRY_MAX_MS } from "./position-reporter";
@@ -72,7 +73,8 @@ export function CardsBody({
       .step(stepId)
       .then((s) => {
         backoff.current = REPORT_RETRY_FIRST_MS;
-        if (alive.current && s.body.type === "microlearning") setImages(imagesOf(s.body));
+        if (!alive.current || readForAnother(s, reader)) return;
+        if (s.body.type === "microlearning") setImages(imagesOf(s.body));
       })
       .catch((e: unknown) => {
         if (!alive.current) return;

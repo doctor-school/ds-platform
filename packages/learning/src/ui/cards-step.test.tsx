@@ -125,6 +125,15 @@ describe("card step (024 EARS-16)", () => {
     open(contentStep(cardsBody(2)));
     expect(await screen.findByRole("button", { name: "Обновить страницу" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Отправить ещё раз" })).toBeNull();
+    // The cause is not known, so none is named.
+    expect(screen.getByRole("alert")).toHaveTextContent("Отметка не принята. Обновите страницу.");
+  });
+
+  it("024 EARS-16: a card the staff took out of the step is refused as a changed step", async () => {
+    stubFacts({ now: null }, {}, () => new Response(JSON.stringify({ errorCode: "VALIDATION_FAILED" }), { status: 400 }));
+    open(contentStep(cardsBody(2)));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Отметка не принята: шаг изменился. Обновите страницу.");
+    expect(screen.getByRole("button", { name: "Обновить страницу" })).toBeInTheDocument();
   });
 
   it("024 EARS-16: a status re-read keeps the doctor on the card on screen", async () => {

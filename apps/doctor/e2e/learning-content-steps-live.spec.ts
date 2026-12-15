@@ -18,8 +18,9 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *  - reject (lesson 2, the volume): a lost card report and a lost case answer
  *    say so and go through on the retry; an expired audio address is renewed
  *    unseen, one that cannot be renewed is an error with a way out;
- *  - reject (two tabs): the account is switched in another tab, and the old
- *    tab's report is refused, its sound stops and the new doctor has 0 %.
+ *  - reject (two tabs): the account is switched in another tab while the sound
+ *    plays; the old tab's report is refused, it stops, says why and reads
+ *    nothing by itself, and the new doctor has no card viewed and 0 %.
  * Desktop 1280 px and phone 390 px with no horizontal scroll, axe clean, no
  * CSP or console error.
  *
@@ -363,7 +364,7 @@ test.describe("024 — cards, a clinical case and a companion podcast", () => {
     await context.close();
   });
 
-  test("024 EARS-10, EARS-16: after the account is switched in another tab the old tab's podcast report is refused, its sound stops and the new doctor's share is 0 %", async ({ browser }) => {
+  test("024 EARS-10, EARS-16: after the account is switched in another tab with the sound running the old tab stops, says why and reads nothing by itself, and the new doctor has no card viewed and 0 % of the podcast", async ({ browser }) => {
     test.setTimeout(300_000);
     const { context, page, errors } = await open(browser, "first");
     const second = await account(browser, "second");
@@ -375,25 +376,57 @@ test.describe("024 — cards, a clinical case and a companion podcast", () => {
     await playsOn(page, audio, 0.5);
     await stored;
     await expect(share).not.toHaveAttribute("aria-label", /^Прослушано 0\s%$/);
-    // Paused over the switch: a report sent between the two sessions is a 401, not this refusal.
-    await pause(page).click();
 
+    // The sound plays through the switch: the next report meets the new
+    // person's session (409) or, between the two sessions, none (401).
+    const refused = page.waitForResponse((r) => FACTS.test(r.url()) && !r.ok(), { timeout: 120_000 });
     const other = await context.newPage();
     await other.goto(`${DOCTOR_URL}/account`);
     await other.getByRole("button", { name: "Выйти из аккаунта" }).click();
     await expect(other).toHaveURL(`${DOCTOR_URL}/`);
     await signInPageThroughHost(other, DOCTOR_URL, second);
 
-    const refused = page.waitForResponse((r) => FACTS.test(r.url()) && r.status() === 409);
-    await play(page).click();
-    await playsOn(page, audio, await clockOf(audio));
-    expect(await (await refused).json()).toMatchObject({ errorCode: "LEARNING_READER_CHANGED" });
+    const refusal = await refused;
+    const own: string[] = [];
+    page.on("request", (r) => {
+      if (/\/v1\/(me\/)?learning\//.test(r.url())) own.push(`${r.method()} ${r.url()}`);
+    });
+    expect([401, 409]).toContain(refusal.status());
+    if (refusal.status() === 409)
+      expect(await refusal.json()).toMatchObject({ errorCode: "LEARNING_READER_CHANGED" });
+    const said = page.getByRole("alert").filter({
+      hasText:
+        refusal.status() === 409
+          ? "В этом браузере вошли под другим профилем. Обновите страницу, чтобы продолжить."
+          : "Вы вышли из профиля. Обновите страницу, чтобы войти и продолжить.",
+    });
+    await expect(said).toBeVisible();
+    await expect(button(page, "Обновить страницу")).toHaveCount(1);
     await expect.poll(() => audio.evaluate((a) => a.paused && !a.isConnected)).toBe(true);
     await expect(share).toHaveAttribute("aria-label", /^Прослушано 0\s%$/);
-    await expect(play(page)).toBeVisible();
+    await expect(play(page)).toBeDisabled();
+    // A card turned on the stopped screen is nobody's.
+    await button(page, "Следующая карточка").click();
+    await expect(page.getByText("Карточка 2 из 5", { exact: true })).toBeVisible();
 
-    // The same from the server: nothing of the first doctor's was stored for the second.
-    await page.reload();
+    // The server's word, before the old tab is reloaded: the new doctor has nothing.
+    const stepId = new URL(page.url()).pathname.split("/").at(-1)!;
+    const theirs = await other.evaluate(async (id) => {
+      const res = await fetch(`/v1/me/learning/steps/${id}`);
+      return { status: res.status, read: (await res.json()) as unknown };
+    }, stepId);
+    expect(theirs.status).toBe(200);
+    const read = theirs.read as {
+      body: { cards: { viewed: boolean }[] };
+      companion: { positionSec: number; listenedPercent: number };
+    };
+    expect(read.body.cards.map((c) => c.viewed)).toEqual([false, false, false, false, false]);
+    expect(read.companion).toMatchObject({ positionSec: 0, listenedPercent: 0 });
+    expect(own).toEqual([]);
+
+    // The old tab goes on as the new doctor's only with the reload.
+    await button(page, "Обновить страницу").click();
+    await expect(said).toHaveCount(0);
     await expect(share).toHaveAttribute("aria-label", /^Прослушано 0\s%$/);
     await expect(page.getByText("00:00 / 01:00", { exact: true })).toBeVisible();
     expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);

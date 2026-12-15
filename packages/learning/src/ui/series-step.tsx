@@ -8,7 +8,7 @@ import { Alert, Avatar, Badge, Button, cn, interactiveBase } from "@ds/design-sy
 import { RecordingPlayer } from "@ds/event-page/recording-player";
 
 import { LearningClientError, newLearningEventId } from "../client/index";
-import { readerGone, reportFact } from "./fact-report";
+import { reportFact, useReaderGone } from "./fact-report";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C, SERIES_COPY as S, clockText } from "./learning-ui-copy";
 import { useVideoSound } from "./lesson-podcast";
@@ -18,7 +18,6 @@ import {
   usePositionReporter,
   type PositionProgress,
 } from "./position-reporter";
-import { FactTrouble } from "./step-facts";
 
 // 024 EARS-39…41 (#4517) — the `interactive-series` step per
 // `design-source/doctor-series.dc.html`: the intro (9:16, seekable, no
@@ -170,9 +169,6 @@ export function SeriesBody({
   const pickRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pickBackoff = useRef(REPORT_RETRY_FIRST_MS);
   const [pickFailed, setPickFailed] = useState(false);
-  // EARS-10 — another person has signed in: nothing more is sent, the reload is offered.
-  const [gone, setGone] = useState(false);
-  const onReaderChanged = useCallback(() => setGone(true), []);
   const alive = useRef(true);
   const cancelPick = useCallback(() => {
     if (pickRetry.current) clearTimeout(pickRetry.current);
@@ -181,6 +177,13 @@ export function SeriesBody({
     pickBackoff.current = REPORT_RETRY_FIRST_MS;
     setPickFailed(false);
   }, []);
+  // EARS-10 — another person, or nobody, is signed in: nothing more is sent or
+  // shown as watched. The step screen says so, and the stage would cover it.
+  const gone =
+    useReaderGone(reader, () => {
+      cancelPick();
+      setImmersive(false);
+    }) !== null;
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -232,11 +235,6 @@ export function SeriesBody({
         })
         .catch((e: unknown) => {
           if (!alive.current || pick.current !== current) return;
-          if (readerGone(e) === "changed") {
-            cancelPick();
-            setGone(true);
-            return;
-          }
           setPickFailed(true);
           const transient = !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
           if (!transient) return;
@@ -251,7 +249,7 @@ export function SeriesBody({
           if (alive.current) setBusy(false);
         });
     },
-    [stepId, reader, onChanged, preview, gone, cancelPick],
+    [stepId, reader, onChanged, preview, gone],
   );
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
@@ -280,7 +278,7 @@ export function SeriesBody({
   const muted = im ? "text-neutral-alpha-62" : "text-muted-foreground";
 
   const stateMark = (state: "now" | "done" | "paused" | "none", partId: string) =>
-    state === "done" ? (
+    gone ? null : state === "done" ? (
       <Badge variant="success">{S.state.done}</Badge>
     ) : state === "now" ? (
       <span className={cn("text-sm font-extrabold", im ? "text-white" : "text-primary-action")}>{S.state.now}</span>
@@ -320,7 +318,7 @@ export function SeriesBody({
   );
 
   // ── the closing screen (EARS-39) and its resume form (EARS-40) ──
-  const closingLast = phase.kind === "closing" ? (options.find((o) => o.partId === phase.lastPartId) ?? options[0]!) : null;
+  const closingLast = phase.kind === "closing" && !gone ?(options.find((o) => o.partId === phase.lastPartId) ?? options[0]!) : null;
   const closingResuming =
     closingLast !== null && !watchedEnd(progress, closingLast.partId) && (progress[closingLast.partId]?.positionSec ?? 0) > 0;
   // Canvas parity (`doctor-series.dc.html` `cl.showNext` / `footNext`): the
@@ -439,14 +437,15 @@ export function SeriesBody({
               stepId={stepId}
               reader={reader}
               startSec={phase.kind === "branch" ? phase.startSec : 0}
-              silent={preview || gone}
-              onReaderChanged={onReaderChanged}
+              silent={preview}
               onChanged={onChanged}
               onProgress={onProgress}
               onTime={setClock}
               onEnd={() =>
                 setPhase((cur) =>
-                  cur.kind === "intro"
+                  gone
+                    ? cur
+                    : cur.kind === "intro"
                     ? { kind: "choice", fromIntro: true }
                     : cur.kind === "branch"
                       ? { kind: "closing", lastPartId: cur.partId }
@@ -458,7 +457,7 @@ export function SeriesBody({
             <div aria-hidden="true" className="aspect-9/16 w-full border-2 border-border bg-primary-surface" />
           ) : (
             <div className="flex aspect-9/16 w-full items-center justify-center border-2 border-border bg-primary-surface text-primary-surface-foreground">
-              <Button size="lg" disabled={!hydrated} onClick={() => setPhase({ kind: "intro", started: true })}>
+              <Button size="lg" disabled={!hydrated || gone} onClick={() => setPhase({ kind: "intro", started: true })}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M8 5l12 7-12 7z" />
                 </svg>
@@ -500,7 +499,7 @@ export function SeriesBody({
                 <button
                   key={o.partId}
                   type="button"
-                  disabled={!hydrated || busy}
+                  disabled={!hydrated || busy || gone}
                   aria-label={S.pick(o.expert.name, o.approach)}
                   onClick={() => choose(o.partId)}
                   className={optionButton}
@@ -510,7 +509,7 @@ export function SeriesBody({
                     {o.expert.name ? <span className="break-words text-base font-extrabold leading-snug">{o.expert.name}</span> : null}
                     <span className="text-sm font-semibold text-muted-foreground">{o.approach}</span>
                   </span>
-                  {watchedEnd(progress, o.partId) ? <Badge variant="success">{S.state.done}</Badge> : null}
+                  {!gone && watchedEnd(progress, o.partId) ? <Badge variant="success">{S.state.done}</Badge> : null}
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="square" aria-hidden="true" className="flex-none">
                     <path d="M9 6l6 6-6 6" />
                   </svg>
@@ -519,7 +518,7 @@ export function SeriesBody({
             </div>
           ) : null}
         </div>
-        {playingPart && phase.kind !== "choice" ? (
+        {playingPart && phase.kind !== "choice" && !gone ? (
           <div className={cn("flex items-center gap-3 text-xs font-bold tabular-nums", im ? "px-4 lg:px-0" : undefined)}>
             <span>{clockText(clock)}</span>
             <span role="img" aria-label={S.watched(watchedPct)} className={cn("h-1 flex-1", im ? "bg-neutral-alpha-16" : "bg-muted")}>
@@ -607,11 +606,6 @@ export function SeriesBody({
       ) : null}
       <div className={cn(im ? "flex flex-auto flex-col items-center py-6 lg:px-gutter lg:py-8" : undefined)}>
         {play}
-        {gone ? (
-          <div className={cn(im ? "w-full px-4 pt-4 lg:px-0" : "pt-4")}>
-            <FactTrouble kind="reload" />
-          </div>
-        ) : null}
         {closing ? <div className={cn(im ? "w-full px-4 lg:px-0" : undefined)}>{closing}</div> : null}
       </div>
       {im ? (
@@ -631,7 +625,6 @@ function SeriesPlayer({
   reader,
   startSec,
   silent,
-  onReaderChanged,
   onChanged,
   onProgress,
   onTime,
@@ -643,7 +636,6 @@ function SeriesPlayer({
   reader: string | undefined;
   startSec: number;
   silent: boolean;
-  onReaderChanged: () => void;
   onChanged: (changed: readonly unknown[]) => void;
   onProgress: (p: PositionProgress) => void;
   onTime: (sec: number) => void;
@@ -656,13 +648,13 @@ function SeriesPlayer({
     durationSec: part.durationSec,
     startSec,
     silent,
-    onReaderChanged,
     onChanged,
     onProgress,
     onEnd,
   });
   // EARS-16 — the player mounts playing: it takes the sound from the lesson's podcast.
   const sound = useVideoSound();
+  useReaderGone(reader, sound.pause);
   useEffect(() => sound.claim(), [sound]);
   const onClock = useCallback(
     (sec: number) => {

@@ -5,6 +5,7 @@ import type { LearningStepRead } from "@ds/schemas";
 import { Alert, Button, cn, interactiveBase } from "@ds/design-system";
 
 import { createLearningClient } from "../client/index";
+import { readForAnother } from "./fact-report";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
 import { FactTrouble, useStepFacts } from "./step-facts";
@@ -101,7 +102,7 @@ export function CaseBody({
       void createLearningClient()
         .step(stepId)
         .then((s) => {
-          if (s.body.type !== "clinical-case" || s.reader !== reader) return;
+          if (readForAnother(s, reader) || s.body.type !== "clinical-case") return;
           const held = answersOf(s.body);
           setAnswers((cur) => ({ ...cur, ...held }));
         })

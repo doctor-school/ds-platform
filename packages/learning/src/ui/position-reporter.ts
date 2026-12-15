@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { ProviderMedia } from "@ds/event-page/recording-player";
 
-import { LearningClientError, newLearningEventId } from "../client/index";
+import { newLearningEventId } from "../client/index";
 import { VIDEO_END_WINDOW_SEC } from "../catalog/video-end-window";
-import { readerGone, reportFact } from "./fact-report";
+import { reportFact, useReaderGone } from "./fact-report";
+import { factTrouble, type FactTroubleKind } from "./step-facts";
 
 /**
  * How much provider playback time passes between two position facts (EARS-10);
@@ -44,14 +45,12 @@ export interface PositionReporterInput {
   onEnd?: () => void;
   /**
    * EARS-16 — a refused report for a player that shows it (the podcast):
-   * `retry` while the newest position waits for its resend, `reload` after a
+   * `retry` while the newest position waits for its resend, a reload after a
    * final refusal, null once a report is accepted.
    */
-  onTrouble?: (trouble: "retry" | "reload" | null) => void;
+  onTrouble?: (trouble: FactTroubleKind) => void;
   /** EARS-42 — the admin preview: the player runs, no position is reported. */
   silent?: boolean;
-  /** EARS-10 — another person has signed in: nothing more is reported. */
-  onReaderChanged?: () => void;
 }
 
 /**
@@ -73,16 +72,12 @@ export function usePositionReporter({
   onEnd,
   onTrouble,
   silent = false,
-  onReaderChanged,
 }: PositionReporterInput): {
   onClock: (sec: number) => void;
   onMedia: (m: ProviderMedia) => void;
   /** Send the newest position now instead of waiting for the backoff. */
   retryNow: () => void;
 } {
-  const stopped = useRef(false);
-  const changedRef = useRef(onReaderChanged);
-  changedRef.current = onReaderChanged;
   // The player position last attempted. The cadence is measured on the
   // player's own clock, never on the server's clamped answer: after a forward
   // seek that answer stays below the clock, and measuring from it would send on
@@ -104,6 +99,13 @@ export function usePositionReporter({
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const backoff = useRef(REPORT_RETRY_FIRST_MS);
   const alive = useRef(true);
+  // EARS-10 — another person, or nobody, is signed in: nothing more is reported.
+  const stopped = useRef(false);
+  useReaderGone(reader, () => {
+    stopped.current = true;
+    if (retry.current) clearTimeout(retry.current);
+    retry.current = null;
+  });
   const ended = useRef(false);
   const endRef = useRef(onEnd);
   endRef.current = onEnd;
@@ -170,16 +172,13 @@ export function usePositionReporter({
           // shows. A network error, a 5xx
           // or a 429 retries the newest position after the backoff, so the end
           // still goes out once the API is back with the player stopped; a
-          // tick report meanwhile replaces it. Any other refusal (401/403/422…)
+          // tick report meanwhile replaces it. Any other refusal (403/422…)
           // is final for that position: retrying it cannot change the answer.
           .catch((e: unknown) => {
-            if (readerGone(e) === "changed") stopped.current = true;
-            if (!alive.current) return;
-            if (stopped.current) changedRef.current?.();
-            const transient =
-              !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
-            troubleRef.current?.(transient ? "retry" : "reload");
-            if (!transient) return;
+            if (!alive.current || stopped.current) return;
+            const trouble = factTrouble(e);
+            troubleRef.current?.(trouble);
+            if (trouble !== "retry") return;
             const wait = backoff.current;
             backoff.current = Math.min(wait * 2, REPORT_RETRY_MAX_MS);
             retry.current = setTimeout(() => {

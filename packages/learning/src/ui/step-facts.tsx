@@ -5,7 +5,7 @@ import type { RecordLearningFactRequest } from "@ds/schemas";
 import { Alert, Button } from "@ds/design-system";
 
 import { LearningClientError, newLearningEventId } from "../client/index";
-import { readerGone, reportFact } from "./fact-report";
+import { reportFact, useReaderGone, type ReaderGone } from "./fact-report";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
 
 // 024 EARS-16 / EARS-10 — the facts a card or case step reports: each is kept
@@ -18,7 +18,7 @@ export type StepFact = FactOf<ClientFact>;
 interface Entry {
   fact: StepFact;
   eventId: string;
-  state: "sending" | "failed" | "refused";
+  state: "sending" | "failed" | "step-changed" | "reload";
   /** Failed at least once: the error stays on screen until the retry is through. */
   failed: boolean;
   onStored: (() => void) | undefined;
@@ -26,10 +26,12 @@ interface Entry {
 
 /**
  * What a lost report offers: `retry` after a network error, a 5xx or a 429;
- * `reload` after any other refusal — the step changed or the session ended,
- * and sending the same fact again cannot change the answer.
+ * the reload after any other refusal, as sending the same fact again cannot
+ * change the answer — `step-changed` when the server's code says so, `reload`
+ * when the cause is not known. A refusal for another person, or after a
+ * sign-out, is the whole screen's (`ReaderGoneAlert`).
  */
-export type FactTroubleKind = "retry" | "reload" | null;
+export type FactTroubleKind = "retry" | "step-changed" | "reload" | null;
 
 /**
  * Steps that took a fact in this page session. The browser's «Назад» restores
@@ -42,6 +44,16 @@ export const tookFacts = (stepId: string): boolean => stepsWithFacts.has(stepId)
 export const isTransient = (e: unknown): boolean =>
   !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
 
+/** The screen's facts fit the step it read, so these codes mean that staff have changed it since. */
+const STEP_CHANGED = new Set(["NOT_FOUND", "VALIDATION_FAILED", "LEARNING_STEP_LOCKED", "LEARNING_SERIES_PART_INVALID"]);
+
+export const factTrouble = (e: unknown): NonNullable<FactTroubleKind> =>
+  isTransient(e)
+    ? "retry"
+    : e instanceof LearningClientError && e.code !== null && STEP_CHANGED.has(e.code)
+      ? "step-changed"
+      : "reload";
+
 /** `reader` is the step read's (EARS-10); undefined only in the staff preview, which reports nothing. */
 export function useStepFacts(
   stepId: string,
@@ -49,13 +61,20 @@ export function useStepFacts(
   onChanged: (changed: readonly unknown[]) => void,
 ) {
   const entries = useRef(new Map<string, Entry>());
-  // Another person has signed in: nothing of this screen is sent any more.
   const gone = useRef(false);
   const stored = useRef(new Set<string>());
   const alive = useRef(true);
   const [trouble, setTrouble] = useState<FactTroubleKind>(null);
   // Which report is lost: the screen may have moved on from the one that made it.
   const [lost, setLost] = useState<StepFact["kind"] | null>(null);
+  // EARS-10 — nothing of this screen is sent any more, the facts still waiting
+  // included; the screen says why.
+  useReaderGone(reader, () => {
+    gone.current = true;
+    entries.current.clear();
+    setTrouble(null);
+    setLost(null);
+  });
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -65,7 +84,8 @@ export function useStepFacts(
 
   const settle = useCallback(() => {
     const left = [...entries.current.values()];
-    setTrouble(left.some((e) => e.state === "refused") ? "reload" : left.some((e) => e.failed) ? "retry" : null);
+    const refused = (["step-changed", "reload"] as const).find((kind) => left.some((e) => e.state === kind));
+    setTrouble(refused ?? (left.some((e) => e.failed) ? "retry" : null));
     setLost(left.find((e) => e.failed)?.fact.kind ?? null);
   }, []);
 
@@ -91,11 +111,10 @@ export function useStepFacts(
           settle();
         },
         (e: unknown) => {
+          if (gone.current) return;
+          const kind = factTrouble(e);
           entry.failed = true;
-          entry.state = isTransient(e) ? "failed" : "refused";
-          if (readerGone(e) === "changed") gone.current = true;
-          // The facts still waiting are the previous person's too.
-          if (gone.current) entries.current.forEach((x) => (x.state = "refused"));
+          entry.state = kind === "retry" ? "failed" : kind;
           if (alive.current) settle();
         },
       );
@@ -122,23 +141,35 @@ export function useStepFacts(
   return { send, retry, trouble, lost };
 }
 
-/** The visible state of a lost report and its way out; `text` and `onRetry` belong to `retry`. */
-export function FactTrouble({ kind, text, onRetry }: { kind: FactTroubleKind; text?: string; onRetry?: () => void }) {
-  if (!kind) return null;
+function ActionAlert({ text, action, onAction }: { text: string; action: string; onAction: () => void }) {
   return (
     <Alert variant="danger">
       <div className="flex flex-col items-start gap-3">
-        <span>{kind === "retry" ? text : C.factRefused}</span>
-        {kind === "retry" ? (
-          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-            {C.resend}
-          </Button>
-        ) : (
-          <Button type="button" variant="outline" size="sm" onClick={() => window.location.reload()}>
-            {C.reloadPage}
-          </Button>
-        )}
+        <span>{text}</span>
+        <Button type="button" variant="outline" size="sm" onClick={onAction}>
+          {action}
+        </Button>
       </div>
     </Alert>
   );
+}
+
+const reload = () => window.location.reload();
+
+/** The visible state of a lost report and its way out; `text` and `onRetry` belong to `retry`. */
+export function FactTrouble({ kind, text, onRetry }: { kind: FactTroubleKind; text: string; onRetry: () => void }) {
+  if (!kind) return null;
+  if (kind === "retry") return <ActionAlert text={text} action={C.resend} onAction={onRetry} />;
+  return (
+    <ActionAlert
+      text={kind === "step-changed" ? C.stepChanged : C.factRefused}
+      action={C.reloadPage}
+      onAction={reload}
+    />
+  );
+}
+
+/** EARS-10 — the screen's one word on a report refused for another person or after a sign-out. */
+export function ReaderGoneAlert({ why }: { why: ReaderGone }) {
+  return <ActionAlert text={C.readerGone[why]} action={C.reloadPage} onAction={reload} />;
 }

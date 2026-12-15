@@ -440,7 +440,13 @@ export const LEARNING_UI_COPY = {
   // 024 EARS-16 — a report the server did not take.
   resend: "Отправить ещё раз",
   reloadPage: "Обновить страницу",
-  factRefused: "Отметка не принята: шаг изменился или вы вышли из профиля. Обновите страницу.",
+  factRefused: "Отметка не принята. Обновите страницу.",
+  stepChanged: "Отметка не принята: шаг изменился. Обновите страницу.",
+  // EARS-10 — the screen's person is not the one signed in any more.
+  readerGone: {
+    changed: "В этом браузере вошли под другим профилем. Обновите страницу, чтобы продолжить.",
+    "signed-out": "Вы вышли из профиля. Обновите страницу, чтобы войти и продолжить.",
+  },
   // Cards.
   card: (i: number, of: number) => `Карточка ${i} из ${of}`,
   cardPrev: "Предыдущая карточка",

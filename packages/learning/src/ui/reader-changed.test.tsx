@@ -3,11 +3,12 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StepScreen } from "./step-screen";
-import { FACTS, type BodyOf, cardsBody, caseBody, contentStep, freshId, stubFacts } from "./__tests__/content-steps";
-import { CONFIG, bodiesOf, readerChanged, videoStep } from "./__tests__/fixtures";
+import { FACTS, type BodyOf, cardsBody, caseBody, contentStep, freshId, stepPath, stubFacts } from "./__tests__/content-steps";
+import { CONFIG, REFUSALS, bodiesOf, readerChanged, signedOut, videoStep } from "./__tests__/fixtures";
 
-// 024 EARS-10 — another person signed in since the step was read: the server
-// refuses the report, and the screen sends nothing more and offers the reload.
+// 024 EARS-10 — another person, or nobody, is signed in since the step was
+// read: the server refuses the report, and the screen sends nothing more, reads
+// nothing by itself and says once what happened, with the reload as the way on.
 // The podcast's own answer to it is in `podcast-step.test.tsx`.
 
 vi.mock("next/link", () => ({
@@ -18,16 +19,29 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-const player = vi.hoisted(() => ({ onClock: undefined as ((sec: number) => void) | undefined }));
+const player = vi.hoisted(() => ({
+  onClock: undefined as ((sec: number) => void) | undefined,
+  pause: vi.fn(() => true),
+}));
 vi.mock("@ds/event-page/recording-player", () => ({
   PAUSE_SETTLE_MS: 1_000,
-  RecordingPlayer: ({ onClock }: { onClock?: (sec: number) => void }) => {
+  RecordingPlayer: ({
+    onClock,
+    controlRef,
+  }: {
+    onClock?: (sec: number) => void;
+    controlRef?: { current: { pause: () => boolean } | null };
+  }) => {
     player.onClock = onClock;
+    if (controlRef) controlRef.current = { pause: player.pause };
     return <div>плеер</div>;
   },
 }));
 
-beforeEach(() => void vi.useFakeTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  player.pause.mockClear();
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -42,13 +56,26 @@ const clock = async (sec: number) => {
   act(() => player.onClock!(sec));
   await pass();
 };
+/** The one alert of the screen says `text` and holds the one button. */
+const says = (text: string) => {
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByRole("alert")).toHaveTextContent(text);
+  expect(within(screen.getByRole("alert")).getAllByRole("button")).toHaveLength(1);
+  expect(screen.getByRole("button", RELOAD)).toBeInTheDocument();
+};
 
-function open(s: ReturnType<typeof contentStep>, reply: () => unknown = readerChanged, down: { now: number | null } = { now: null }) {
-  const fetchFn = stubFacts(down, {}, reply);
-  render(
+function open(
+  s: ReturnType<typeof contentStep>,
+  reply: () => unknown = readerChanged,
+  down: { now: number | null } = { now: null },
+  reads: Record<string, unknown> = {},
+) {
+  const fetchFn = stubFacts(down, reads, reply);
+  const view = render(
     <StepScreen courseSlug="kardio" config={CONFIG} lesson={s.lesson} stepId={s.id} step={s.step} />,
   );
-  return () => bodiesOf(fetchFn, FACTS) as Fact[];
+  const facts = () => bodiesOf(fetchFn, FACTS) as Fact[];
+  return Object.assign(facts, { fetchFn, view });
 }
 
 const part = () => ({
@@ -56,8 +83,8 @@ const part = () => ({
   provider: "rutube" as const,
   embedRef: "0123456789abcdef0123456789abcdef",
   durationSec: 120,
-  positionSec: 0,
-  watchedPercent: 0,
+  positionSec: 40,
+  watchedPercent: 35,
   drmAuthToken: null,
 });
 const seriesBody = (): BodyOf<"interactive-series"> => ({
@@ -73,88 +100,157 @@ const seriesBody = (): BodyOf<"interactive-series"> => ({
   firstChosenPartId: null,
   done: false,
 });
+const watchedVideo = () => ({ ...(videoStep().body as BodyOf<"video">), watchedPercent: 35 });
+const pickFirst = () =>
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Кто прав?" })).getByRole("button", { name: /Первый Эксперт/ }),
+  );
 
-describe("another person has signed in (024 EARS-10)", () => {
-  it("024 EARS-10: a video step names its reader with every position and stops reporting once it is refused", async () => {
-    const facts = open(contentStep(videoStep().body));
+describe.each(REFUSALS)("the server refuses a report after %s (024 EARS-10)", (_label, refusal, text) => {
+  it("024 EARS-10: a video names its reader, then stops reporting, pauses and shows the watched share no more", async () => {
+    const facts = open(contentStep(watchedVideo()), refusal);
+    expect(screen.getByRole("img", { name: "Просмотрено 35 %" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Смотреть видео" }));
     await clock(11);
     expect(facts()).toEqual([expect.objectContaining({ kind: "position", reader: "reader-a" })]);
-    expect(screen.getByRole("button", RELOAD)).toBeInTheDocument();
+    says(text);
+    expect(player.pause).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Просмотрено/)).toBeNull();
+    expect(screen.queryByRole("img", { name: /Просмотрено/ })).toBeNull();
     await clock(30);
     await clock(120);
     await pass(LONG);
     expect(facts()).toHaveLength(1);
+    says(text);
   });
 
-  it("024 EARS-10: a series does so too, for its position and for the choice", async () => {
-    const facts = open(contentStep(seriesBody()));
+  it("024 EARS-10: a series does so too, for its position and for the choice, and leaves the whole-screen view", async () => {
+    const facts = open(contentStep(seriesBody()), refusal);
     fireEvent.click(screen.getByRole("button", { name: "Смотреть серию" }));
+    expect(screen.getByRole("img", { name: "Просмотрено 35 %" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "На весь экран" }));
     await clock(11);
     expect(facts()).toEqual([expect.objectContaining({ kind: "position", reader: "reader-a" })]);
-    expect(screen.getByRole("button", RELOAD)).toBeInTheDocument();
+    says(text);
+    expect(player.pause).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("series-immersive")).toBeNull();
+    expect(screen.queryByRole("img", { name: /Просмотрено/ })).toBeNull();
+    expect(screen.queryByText("Просмотрено")).toBeNull();
     await clock(120);
-    fireEvent.click(
-      within(screen.getByRole("group", { name: "Кто прав?" })).getByRole("button", { name: /Первый Эксперт/ }),
-    );
+    expect(screen.queryByRole("group", { name: "Кто прав?" })).toBeNull();
     await pass(LONG);
     expect(facts()).toHaveLength(1);
   });
 
-  it("024 EARS-10: a refused choice of a series offers the reload and is not sent again", async () => {
+  it("024 EARS-10: a refused choice of a series is not sent again", async () => {
     let refuse = false;
     const facts = open(contentStep(seriesBody()), () =>
-      refuse ? readerChanged() : { outcome: "recorded", changed: [], progress: null },
+      refuse ? refusal() : { outcome: "recorded", changed: [], progress: null },
     );
     fireEvent.click(screen.getByRole("button", { name: "Смотреть серию" }));
     await clock(120);
     refuse = true;
-    const pick = () =>
-      fireEvent.click(
-        within(screen.getByRole("group", { name: "Кто прав?" })).getByRole("button", { name: /Первый Эксперт/ }),
-      );
-    pick();
+    pickFirst();
     await pass();
     expect(facts().at(-1)).toMatchObject({ kind: "branch-chosen", reader: "reader-a" });
     const sent = facts().length;
-    expect(screen.getByRole("button", RELOAD)).toBeInTheDocument();
-    pick();
+    says(text);
+    pickFirst();
     await pass(LONG);
     expect(facts()).toHaveLength(sent);
   });
 
-  it("024 EARS-10: a download offers the reload and does not read «Открыт»", async () => {
+  it("024 EARS-10: a download is not called opened and reports nothing more", async () => {
     const facts = open(
       contentStep({ type: "download", mediaUrl: "https://media.test/a.pdf", fileName: "a.pdf", fileSizeBytes: 10, opened: false }),
+      refusal,
     );
     fireEvent.click(screen.getByRole("link", { name: "Скачать" }));
     await pass();
     expect(facts()).toEqual([expect.objectContaining({ kind: "opened", reader: "reader-a" })]);
-    expect(screen.getByRole("button", RELOAD)).toBeInTheDocument();
+    says(text);
+    expect(screen.queryByText("Материал открыт")).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Скачать" }));
+    await pass();
+    expect(facts()).toHaveLength(1);
   });
 
-  it("024 EARS-10: cards drop the reports still waiting for a retry", async () => {
+  it("024 EARS-10: cards drop the reports still waiting for a retry, and nothing is read for the next person", async () => {
     const down: { now: number | null } = { now: 503 };
-    const facts = open(contentStep(cardsBody(3)), readerChanged, down);
+    const facts = open(contentStep(cardsBody(3)), refusal, down);
     await pass();
     expect(screen.getByRole("button", { name: "Отправить ещё раз" })).toBeInTheDocument();
     down.now = null;
     fireEvent.click(screen.getByRole("button", { name: "Следующая карточка" }));
     await pass();
     expect(facts().map((f) => f.reader)).toEqual(["reader-a", "reader-a"]);
-    expect(screen.queryByRole("button", { name: "Отправить ещё раз" })).toBeNull();
-    expect(screen.getByRole("button", RELOAD)).toBeInTheDocument();
+    says(text);
     fireEvent.click(screen.getByRole("button", { name: "Следующая карточка" }));
     await pass(LONG);
     expect(facts()).toHaveLength(2);
+    expect(facts.fetchFn).toHaveBeenCalledTimes(2);
   });
 
-  it("024 EARS-10: a case answer is not called stored and offers the reload", async () => {
-    const facts = open(contentStep(caseBody()));
+  it("024 EARS-10: a case answer is not called stored", async () => {
+    const facts = open(contentStep(caseBody()), refusal);
     fireEvent.click(screen.getByRole("button", { name: "Первый вариант" }));
     await pass();
     expect(facts()).toEqual([expect.objectContaining({ kind: "case-answered", reader: "reader-a" })]);
-    expect(screen.getByRole("button", RELOAD)).toBeInTheDocument();
+    says(text);
     expect(screen.queryByText(/Ответ сохранён/)).toBeNull();
+  });
+});
+
+describe("a step read for another person (024 EARS-10)", () => {
+  const reads = (s: ReturnType<typeof contentStep>) => ({
+    [stepPath(s.id)]: { ...s.step, reader: "reader-b" },
+    [`GET /v1/learning/lessons/${s.lesson.lesson.id}`]: s.lesson,
+  });
+
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const watch = (name: string) => async () => {
+    if (screen.queryByRole("button", { name })) press(name);
+    await clock(11);
+  };
+  it.each([
+    ["video", () => contentStep(watchedVideo()), watch("Смотреть видео"), () => clock(30)],
+    ["series", () => contentStep(seriesBody()), watch("Смотреть серию"), () => clock(30)],
+    ["cards", () => contentStep(cardsBody(3)), () => pass(), async () => press("Следующая карточка")],
+    ["case", () => contentStep(caseBody(0)), async () => press("Первый вариант"), async () => press("Второй вариант")],
+  ] as const)("024 EARS-10: the new person who signs in after a 401 gets no report of the old %s", async (_type, step, act1, act2) => {
+    let reply: () => unknown = signedOut;
+    const facts = open(step(), () => reply());
+    await act1();
+    await pass();
+    expect(facts()).toHaveLength(1);
+    reply = readerChanged;
+    await act2();
+    await pass(LONG);
+    expect(facts()).toHaveLength(1);
+    says(REFUSALS[1][2]);
+  });
+
+  it("024 EARS-10: a status re-read answered for another person is not shown and marks no card for them", async () => {
+    const s = contentStep(cardsBody(2));
+    const facts = open(
+      s,
+      () => ({ outcome: "recorded", changed: [{ itemKind: "step", itemId: s.id, status: "done" }], progress: null }),
+      { now: null },
+      reads(s),
+    );
+    await pass(LONG);
+    says(REFUSALS[0][2]);
+    expect(facts().map((f) => f.reader)).toEqual(["reader-a"]);
+  });
+
+  it("024 EARS-10: nor is the re-read after the browser's «Назад»", async () => {
+    const s = contentStep(cardsBody(2));
+    const first = open(s, () => ({ outcome: "recorded", changed: [], progress: null }));
+    await pass();
+    first.view.unmount();
+    const facts = open(s, () => ({ outcome: "recorded", changed: [], progress: null }), { now: null }, reads(s));
+    await pass(LONG);
+    says(REFUSALS[0][2]);
+    expect(facts().filter((f) => f.reader !== "reader-a")).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@ import type { LearningCompanionRead, LearningStepRead } from "@ds/schemas";
 import { LessonPodcastProvider } from "./lesson-podcast";
 import { StepScreen } from "./step-screen";
 import { FACTS, type BodyOf, cardsBody, contentStep, freshId, stepPath, stubFacts } from "./__tests__/content-steps";
-import { CONFIG, bodiesOf, readerChanged, videoStep } from "./__tests__/fixtures";
+import { CONFIG, REFUSALS, bodiesOf, readerChanged, videoStep } from "./__tests__/fixtures";
 
 // 024 EARS-16 — the podcast step and the companion bar of
 // `design-source/doctor-lesson.dc.html`: one playback above the lesson's steps.
@@ -241,52 +241,85 @@ describe("podcast step (024 EARS-16)", () => {
       expect(audio().currentTime).toBe(60);
     });
 
-    it("024 EARS-16: a refused report stops the sound, shows the new person's own progress, and nothing more goes out or is kept", async () => {
-      const { s, server, view, facts } = await listened();
-      const element = audio();
+    it.each(REFUSALS)("024 EARS-16: a report refused after %s stops the sound and says so; nothing more goes out, is read or is kept", async (_label, refusal, text) => {
+      const { s, server, view, fetchFn, facts } = await listened(refusal);
       server.gone = true;
+      const calls = fetchFn.mock.calls.length;
       tick(280);
-      expect(await screen.findByText("Прослушано 8 %")).toBeInTheDocument();
-      expect(element.isConnected).toBe(false);
-      expect(audio()).not.toBe(element);
-      expect(screen.getByRole("button", PLAY)).toBeInTheDocument();
-      expect(screen.queryByRole("button", RELOAD)).toBeNull();
-      expect(facts()).toHaveLength(2);
+      expect(await screen.findByRole("button", RELOAD)).toBeInTheDocument();
+      await settled();
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(screen.getByRole("alert")).toHaveTextContent(text);
+      expect(document.querySelector("audio")).toBeNull();
+      expect(screen.getByText("Прослушано 0 %")).toBeInTheDocument();
+      expect(screen.getByRole("button", PLAY)).toBeDisabled();
+      expect(screen.getByRole("slider", { name: "Место в подкасте" })).toBeDisabled();
+      // The refused report is the last call: the step is not read for the new person.
+      expect(fetchFn.mock.calls).toHaveLength(calls + 1);
       view.unmount();
       render(tree(s));
       expect(screen.getByText("Прослушано 1 %")).toBeInTheDocument();
       expect(facts()).toHaveLength(2);
     });
 
-    it("024 EARS-16: while the new person's read fails, the progress is 0 % and the reload is offered", async () => {
-      const { s, server, reads } = await listened();
-      reads[stepPath(s.id)] = () => new Response("{}", { status: 503 });
-      server.gone = true;
-      tick(280);
-      expect(await screen.findByRole("button", RELOAD)).toBeInTheDocument();
-      expect(screen.getByText("Прослушано 0 %")).toBeInTheDocument();
-      expect(document.querySelector("audio")).toBeNull();
-    });
-
-    it("024 EARS-16: a report refused after a sign-out stops the sound and offers the reload", async () => {
-      const { server, facts } = await listened(() => new Response("{}", { status: 401 }));
-      server.gone = true;
-      tick(280);
-      expect(await screen.findByRole("button", RELOAD)).toBeInTheDocument();
-      expect(document.querySelector("audio")).toBeNull();
-      expect(screen.getByText("Прослушано 0 %")).toBeInTheDocument();
-      expect(facts()).toHaveLength(2);
-    });
-
-    it("024 EARS-16: a refused card of the step stops the companion too", async () => {
-      stubFacts({ now: null }, {}, readerChanged);
-      const podId = freshId();
-      render(tree(contentStep(cardsBody(2), { companion: companionOf(podId, { positionSec: 60, listenedPercent: 8 }) })));
+    it("024 EARS-16: a refused companion stops the step's own reports too", async () => {
+      let refuse = false;
+      const fetchFn = stubFacts({ now: null }, {}, (f) => (refuse ? readerChanged() : progress(9)(f)));
+      render(tree(contentStep(cardsBody(3), { companion: companionOf(freshId()) })));
       fireEvent.click(screen.getByRole("button", PLAY));
-      await waitFor(() => expect(screen.getByRole("region", { name: "Подкаст к уроку" })).toHaveTextContent("00:00 / 12:00"));
+      ready();
+      await settled();
+      refuse = true;
+      tick(15);
+      await screen.findByRole("button", RELOAD);
+      fireEvent.click(screen.getByRole("button", { name: "Следующая карточка" }));
+      await settled();
+      expect((bodiesOf(fetchFn, FACTS) as Fact[]).map((f) => f.kind)).toEqual(["card-viewed", "position"]);
+    });
+
+    it("024 EARS-16: a refused companion stops a test of the lesson: no attempt starts", async () => {
+      stubFacts({ now: null }, {}, readerChanged);
+      const test: BodyOf<"test"> = {
+        type: "test",
+        testId: freshId(),
+        kind: "exit",
+        questionCount: 1,
+        threshold: 70,
+        counts: true,
+        attempts: 3,
+        pauseMin: 0,
+        attemptsLeft: 3,
+        lastResult: null,
+        everPassed: false,
+      };
+      render(tree(contentStep(test, { companion: companionOf(freshId()) })));
+      expect(screen.getByRole("button", { name: "Начать тест" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", PLAY));
+      ready();
+      tick(15);
+      await screen.findByRole("button", RELOAD);
+      expect(screen.getByRole("button", { name: "Начать тест" })).toBeDisabled();
+    });
+
+    it("024 EARS-16: with the companion and the step both refused, one alert with one button shows", async () => {
+      let refuse = false;
+      const fetchFn = stubFacts({ now: null }, {}, (f) => (refuse ? readerChanged() : progress(9)(f)));
+      const podId = freshId();
+      render(tree(contentStep(cardsBody(3), { companion: companionOf(podId, { positionSec: 60, listenedPercent: 8 }) })));
+      fireEvent.click(screen.getByRole("button", PLAY));
+      ready();
+      await settled();
+      refuse = true;
+      tick(75);
+      fireEvent.click(screen.getByRole("button", { name: "Следующая карточка" }));
+      await screen.findByRole("button", RELOAD);
+      await settled();
+      expect((bodiesOf(fetchFn, FACTS) as Fact[]).map((f) => f.kind)).toEqual(["card-viewed", "position", "card-viewed"]);
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(screen.getByRole("region", { name: "Подкаст к уроку" })).toHaveTextContent("00:00 / 12:00");
       expect(document.querySelector("audio")).toBeNull();
       expect(screen.getByRole("img", { name: "Прослушано 0\u00a0%" })).toBeInTheDocument();
-      expect(screen.getAllByRole("button", RELOAD).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("button", RELOAD)).toHaveLength(1);
     });
 
     it("024 EARS-16: an address renewed for another person does not play on", async () => {
@@ -294,7 +327,8 @@ describe("podcast step (024 EARS-16)", () => {
       const element = audio();
       vi.mocked(HTMLMediaElement.prototype.play).mockClear();
       fireEvent(element, new Event("error"));
-      expect(await screen.findByText("Прослушано 8 %")).toBeInTheDocument();
+      expect(await screen.findByRole("alert")).toHaveTextContent(REFUSALS[0][2]);
+      expect(screen.getByText("Прослушано 0 %")).toBeInTheDocument();
       expect(element.isConnected).toBe(false);
       expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
       expect(facts()).toHaveLength(1);

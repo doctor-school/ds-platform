@@ -19,7 +19,7 @@ import { PAUSE_SETTLE_MS, type RecordingPlayerControl } from "@ds/event-page/rec
 
 import { VIDEO_END_WINDOW_SEC } from "../catalog/video-end-window";
 import { createLearningClient } from "../client/index";
-import { onReaderGone, readerGone, type ReaderGone } from "./fact-report";
+import { announceReaderGone, onReaderGone, readForAnother, readerGone, useReaderGone } from "./fact-report";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C, clockText } from "./learning-ui-copy";
 import { usePositionReporter } from "./position-reporter";
@@ -56,13 +56,9 @@ interface Player {
 interface Controls {
   /**
    * The podcasts of the step on screen; one no longer named, or read for
-   * another person, stops. `onSwitched` reads the screen for another person.
+   * another person, stops.
    */
-  show: (
-    tracks: readonly Track[],
-    onChanged: (changed: readonly unknown[]) => void,
-    onSwitched: () => Promise<void>,
-  ) => void;
+  show: (tracks: readonly Track[], onChanged: (changed: readonly unknown[]) => void) => void;
   player: (key: string) => Player | undefined;
   pauseAll: () => void;
   /** A mounted video's pause, called when a podcast starts; returns its removal. */
@@ -71,16 +67,7 @@ interface Controls {
 
 const ControlsContext = createContext<Controls | null>(null);
 
-/**
- * The screen's read is not the listener's: `pending` while it is read for
- * another person, `reload` after a sign-out or when that read failed.
- */
-type Foreign = "pending" | "reload" | null;
-
-const ViewsContext = createContext<{ views: Readonly<Record<string, View>>; foreign: Foreign }>({
-  views: {},
-  foreign: null,
-});
+const ViewsContext = createContext<Readonly<Record<string, View>>>({});
 
 /**
  * The last accepted progress of this page session by {@link keyOf}: the
@@ -119,11 +106,7 @@ export function LessonPodcastProvider({ children }: { children: ReactNode }) {
   const videos = useRef(new Set<() => void>());
   const changedRef = useRef<(changed: readonly unknown[]) => void>(() => undefined);
 
-  const [foreign, setForeign] = useState<Foreign>(null);
   const shown = useRef<readonly Track[]>([]);
-  const switchedRef = useRef<() => Promise<void>>(() => Promise.resolve());
-  // A screen shown since makes the outcome of an earlier re-read nobody's.
-  const showNo = useRef(0);
 
   const place = useCallback((next: readonly Track[]) => {
     shown.current = next;
@@ -132,35 +115,20 @@ export function LessonPodcastProvider({ children }: { children: ReactNode }) {
 
   // EARS-16 — the server refused the person these podcasts were read for: the
   // sound stops with its element, and what was kept or waited for a resend
-  // goes with it. A refused podcast reads the screen for the new person; a
-  // refused card, answer or video leaves that to its own reload.
-  const onGone = useCallback(
-    (why: ReaderGone, reader: string | undefined, stepId: string) => {
-      kept.clear();
-      const theirs = shown.current.filter((t) => t.reader === reader);
-      if (theirs.length === 0) return;
-      place([]);
-      if (why === "signed-out" || !theirs.some((t) => t.stepId === stepId)) {
-        setForeign("reload");
-        return;
-      }
-      setForeign("pending");
-      const no = showNo.current;
-      switchedRef.current().catch(() => {
-        if (no === showNo.current) setForeign("reload");
-      });
-    },
+  // goes with it. The step screen says why.
+  useEffect(
+    () =>
+      onReaderGone((_why, reader) => {
+        kept.clear();
+        if (shown.current.some((t) => t.reader === reader)) place([]);
+      }),
     [place],
   );
-  useEffect(() => onReaderGone(onGone), [onGone]);
 
   const controls = useMemo<Controls>(
     () => ({
-      show: (next, onChanged, onSwitched) => {
-        showNo.current += 1;
+      show: (next, onChanged) => {
         changedRef.current = onChanged;
-        switchedRef.current = onSwitched;
-        setForeign(null);
         // The same person's podcast already on the page keeps its element and its address.
         place(next.map((t) => shown.current.find((c) => keyOf(c) === keyOf(t)) ?? t));
       },
@@ -192,10 +160,9 @@ export function LessonPodcastProvider({ children }: { children: ReactNode }) {
     videos.current.forEach((pause) => pause());
   }, []);
 
-  const shownViews = useMemo(() => ({ views, foreign }), [views, foreign]);
   return (
     <ControlsContext.Provider value={controls}>
-      <ViewsContext.Provider value={shownViews}>{children}</ViewsContext.Provider>
+      <ViewsContext.Provider value={views}>{children}</ViewsContext.Provider>
       {tracks.map((t) => (
         <PodcastAudio
           key={keyOf(t)}
@@ -204,7 +171,6 @@ export function LessonPodcastProvider({ children }: { children: ReactNode }) {
           onView={onView}
           onStart={onStart}
           onChanged={onChanged}
-          onGone={onGone}
         />
       ))}
     </ControlsContext.Provider>
@@ -218,14 +184,12 @@ function PodcastAudio({
   onView,
   onStart,
   onChanged,
-  onGone,
 }: {
   track: Track;
   register: (key: string, player: Player | null) => void;
   onView: (key: string, view: View | null) => void;
   onStart: (key: string) => void;
   onChanged: (changed: readonly unknown[]) => void;
-  onGone: (why: ReaderGone, reader: string, stepId: string) => void;
 }) {
   const { stepId, reader, mediaUrl, durationSec } = track;
   const key = keyOf(track);
@@ -298,7 +262,7 @@ function PodcastAudio({
       const read = await createLearningClient().step(stepId);
       const audio = el.current;
       if (!audio) return;
-      if (read.reader !== reader) return onGone("changed", reader, stepId);
+      if (readForAnother(read, reader)) return;
       const { body } = read;
       if (body.type !== "podcast") return fail();
       audio.src = body.mediaUrl;
@@ -307,12 +271,12 @@ function PodcastAudio({
     } catch (e) {
       if (!el.current) return;
       const why = readerGone(e);
-      if (why) onGone(why, reader, stepId);
+      if (why) announceReaderGone(why, reader);
       else fail();
     } finally {
       renewing.current = false;
     }
-  }, [patch, start, stepId, reader, onGone]);
+  }, [patch, start, stepId, reader]);
 
   useEffect(() => {
     const audio = el.current;
@@ -418,13 +382,9 @@ const tracksOf = (step: LearningStepRead | null): Track[] => {
 export function useShownPodcasts(
   step: LearningStepRead | null,
   onChanged: (changed: readonly unknown[]) => void,
-  onSwitched: () => Promise<void>,
 ) {
   const controls = useContext(ControlsContext);
-  useEffect(
-    () => controls?.show(tracksOf(step), onChanged, onSwitched),
-    [controls, step, onChanged, onSwitched],
-  );
+  useEffect(() => controls?.show(tracksOf(step), onChanged), [controls, step, onChanged]);
 }
 
 /** How long a video's clock stands still before its next move is a new start. */
@@ -439,21 +399,21 @@ const VIDEO_STILL_MS = 3_000;
 export function useVideoSound(): {
   claim: () => void;
   onClock: (sec: number) => void;
+  /** Pause the video itself, where its provider takes the command. */
+  pause: () => void;
   controlRef: RefObject<RecordingPlayerControl | null>;
 } {
   const controls = useContext(ControlsContext);
   const last = useRef<{ sec: number; at: number } | null>(null);
   const controlRef = useRef<RecordingPlayerControl | null>(null);
   const pausedAt = useRef<number | null>(null);
-  useEffect(
-    () =>
-      controls?.video(() => {
-        if (controlRef.current?.pause()) pausedAt.current = Date.now();
-      }),
-    [controls],
-  );
+  const pause = useCallback(() => {
+    if (controlRef.current?.pause()) pausedAt.current = Date.now();
+  }, []);
+  useEffect(() => controls?.video(pause), [controls, pause]);
   return useMemo(
     () => ({
+      pause,
       claim: () => controls?.pauseAll(),
       onClock: (sec) => {
         const was = last.current;
@@ -469,23 +429,22 @@ export function useVideoSound(): {
       },
       controlRef,
     }),
-    [controls],
+    [controls, pause],
   );
 }
 
 function usePodcast(track: Track) {
   const controls = useContext(ControlsContext);
-  const { views, foreign } = useContext(ViewsContext);
+  const views = useContext(ViewsContext);
+  const gone = useReaderGone(track.reader) !== null;
   if (!controls) throw new Error("a podcast needs the host's LessonPodcastProvider above its step pages (024 EARS-16)");
   const key = keyOf(track);
   const playRef = useRef<HTMLButtonElement | null>(null);
   return {
     playRef,
-    view:
-      views[key] ??
-      (foreign
-        ? { ...startOf(track), positionSec: 0, percent: 0, trouble: foreign === "reload" ? foreign : null }
-        : startOf(track)),
+    /** EARS-10 — another person, or nobody, is signed in: no sound and nobody's progress. */
+    gone,
+    view: gone ? { ...startOf(track), positionSec: 0, percent: 0 } : (views[key] ?? startOf(track)),
     toggle: () => controls.player(key)?.toggle(),
     seek: (sec: number) => controls.player(key)?.seek(sec),
     // The two ways out of an error go with it: the focus moves to «Слушать».
@@ -502,11 +461,13 @@ function usePodcast(track: Track) {
 
 function PlayButton({
   playing,
+  gone,
   onClick,
   large = false,
   ref,
 }: {
   playing: boolean;
+  gone: boolean;
   onClick: () => void;
   large?: boolean;
   ref: Ref<HTMLButtonElement>;
@@ -518,7 +479,7 @@ function PlayButton({
       type="button"
       size={large ? "icon-lg" : "icon"}
       aria-label={playing ? C.podcastPause : C.podcastPlay}
-      disabled={!hydrated}
+      disabled={!hydrated || gone}
       onClick={onClick}
       className="flex-none"
     >
@@ -549,14 +510,14 @@ function PodcastTrouble({ view, retry, resend }: { view: View; retry: () => void
 
 /** The bar over the lesson's other steps (`doctor-lesson.dc.html` «подкаст-спутник»). */
 export function CompanionBar({ companion, reader }: { companion: LearningCompanionRead; reader: string }) {
-  const { playRef, view, toggle, retry, resend } = usePodcast({ ...companion, reader });
+  const { playRef, gone, view, toggle, retry, resend } = usePodcast({ ...companion, reader });
   return (
     <div className="mb-6 flex flex-col gap-3">
       <section
         aria-label={C.podcastLesson}
         className="flex items-center gap-4 border-2 border-border bg-section px-4 py-3"
       >
-        <PlayButton ref={playRef} playing={view.playing} onClick={toggle} />
+        <PlayButton ref={playRef} playing={view.playing} gone={gone} onClick={toggle} />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="text-eyebrow font-extrabold uppercase tracking-eyebrow text-muted-foreground">
@@ -588,7 +549,7 @@ const seekBar = cn(interactiveBase, "m-0 h-6 w-full cursor-pointer accent-primar
 /** The podcast's own step (`doctor-lesson.dc.html` «шаг · подкаст»). */
 export function PodcastBody({ step }: { step: LearningStepRead }) {
   const track = tracksOf(step)[0]!;
-  const { playRef, view, toggle, seek, retry, resend } = usePodcast(track);
+  const { playRef, gone, view, toggle, seek, retry, resend } = usePodcast(track);
   const hydrated = useHydrated();
   const shareId = useId();
   // The place under the finger: the sound moves once it is let go.
@@ -608,7 +569,7 @@ export function PodcastBody({ step }: { step: LearningStepRead }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-4 border-2 border-border bg-section p-4 md:p-6">
-        <PlayButton ref={playRef} large playing={view.playing} onClick={toggle} />
+        <PlayButton ref={playRef} large playing={view.playing} gone={gone} onClick={toggle} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <input
             type="range"
@@ -616,7 +577,7 @@ export function PodcastBody({ step }: { step: LearningStepRead }) {
             max={track.durationSec}
             step={1}
             value={at}
-            disabled={!hydrated}
+            disabled={!hydrated || gone}
             aria-label={C.podcastSeek}
             aria-valuetext={C.podcastSeekValue(clockText(at), clockText(track.durationSec))}
             aria-describedby={shareId}

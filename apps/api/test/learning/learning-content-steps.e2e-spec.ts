@@ -975,11 +975,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         [c.videoId, "position", { positionSec: 10 }],
         [audio.id, "position", { positionSec: 10 }],
         [c.downloadId, "opened", {}],
-        [
-          cards.id,
-          "card-viewed",
-          { cardId: cards.payload.cards[0]!.cardId },
-        ],
+        [cards.id, "card-viewed", { cardId: cards.payload.cards[0]!.cardId }],
         [
           clinical.id,
           "case-answered",
@@ -1004,6 +1000,34 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const kinds = facts.map(([, kind]) => kind).sort();
       expect((await factKinds(a.personId)).sort()).toEqual(kinds);
       expect((await factKinds(b.personId)).sort()).toEqual(kinds);
+    });
+
+    it("024 EARS-10: a stored report sent again under another doctor's session is refused, not called a duplicate, and stores nothing; the same doctor's is a duplicate", async () => {
+      const c = await buildCourse(h);
+      const [a, b] = [await doctor(h), await doctor(h)];
+      const sent = {
+        reader: (await read(a, c.videoId)).reader,
+        eventId: eventId(),
+        source: "web",
+        stepId: c.videoId,
+        kind: "position",
+        data: { positionSec: 10 },
+      };
+      const send = (d: typeof a) =>
+        call<FactReply & Problem>(
+          h,
+          "POST",
+          "/me/learning/facts",
+          d.headers,
+          sent,
+        );
+      expect(ok(await send(a)).outcome).toBe("recorded");
+      const other = await send(b);
+      expect(other.status).toBe(409);
+      expect(other.body.errorCode).toBe("LEARNING_READER_CHANGED");
+      expect(await factKinds(b.personId)).toEqual([]);
+      expect(ok(await send(a)).outcome).toBe("duplicate");
+      expect(await factKinds(a.personId)).toEqual(["position"]);
     });
 
     // ── Kept completion (EARS-31) ──────────────────────────────────────────

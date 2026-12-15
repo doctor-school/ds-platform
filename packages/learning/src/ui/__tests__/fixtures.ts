@@ -162,6 +162,15 @@ export function videoStep(over: Partial<LearningStepRead> = {}): LearningStepRea
 export const readerChanged = () =>
   new Response(JSON.stringify({ errorCode: "LEARNING_READER_CHANGED" }), { status: 409 });
 
+/** EARS-10 — the server's answer to a fact after a sign-out. */
+export const signedOut = () => new Response("{}", { status: 401 });
+
+/** The two refusals with the sentence the screen says about each. */
+export const REFUSALS = [
+  ["another person", readerChanged, "В этом браузере вошли под другим профилем. Обновите страницу, чтобы продолжить."],
+  ["a sign-out", signedOut, "Вы вышли из профиля. Обновите страницу, чтобы войти и продолжить."],
+] as const;
+
 /** A fetch stub answering by `METHOD path`; every call is recorded. */
 export function stubFetch(routes: Record<string, unknown | (() => unknown)>) {
   const fn = vi.fn(async (url: string, init?: RequestInit) => {

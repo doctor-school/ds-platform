@@ -166,6 +166,16 @@ export const BACK_CHANNEL_LOGOUT_RATE_LIMIT_SCOPE = "oidc:back-channel-logout";
 export const BACK_CHANNEL_LOGOUT_PER_IP_15MIN = 1200;
 
 /**
+ * ADR-0016 design §2.15, §2.16 (#4790) — the public type-ahead reads of the
+ * settlement and the medical organisation reference books share one per-IP
+ * bucket. 3000 per 15 minutes: a person types 10–40 requests into one form, and
+ * dozens of people fill it in behind one hospital address. It bounds an
+ * address, not a burst: `SearchSlots` caps how many searches run at once.
+ */
+export const REFERENCE_BOOK_SEARCH_RATE_LIMIT_SCOPE = "reference-book:search";
+export const REFERENCE_BOOK_SEARCH_PER_IP_15MIN = 3000;
+
+/**
  * EARS-13 defaults (ADR-0001 §7): per-user 10/15 min, per-IP 20/15 min (failed
  * verifications, #2684), sending-door per-IP 60/15 min (#2684), per-ASN
  * 100/h. The per-user ceiling was raised 5 → 10 (#222) so a legitimate
@@ -188,6 +198,8 @@ export const DEFAULT_RATE_LIMIT_THRESHOLDS: RateLimitThresholds = {
     [STOREFRONT_SILENT_CHECK_RATE_LIMIT_SCOPE]:
       STOREFRONT_SILENT_CHECK_PER_IP_15MIN,
     [BACK_CHANNEL_LOGOUT_RATE_LIMIT_SCOPE]: BACK_CHANNEL_LOGOUT_PER_IP_15MIN,
+    [REFERENCE_BOOK_SEARCH_RATE_LIMIT_SCOPE]:
+      REFERENCE_BOOK_SEARCH_PER_IP_15MIN,
   },
 };
 

@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { ReferenceBookModule } from "../reference-book/reference-book.module.js";
 import { MedOrganisationsPublicController } from "./med-organisations.public.controller.js";
 import { MedOrganisationsRepository } from "./med-organisations.repository.js";
 
@@ -6,6 +7,7 @@ import { MedOrganisationsRepository } from "./med-organisations.repository.js";
 // (`DatabaseModule` is `@Global`). The book itself is loaded by the FRMO loader
 // (`@ds/db/seed/frmo`).
 @Module({
+  imports: [ReferenceBookModule],
   controllers: [MedOrganisationsPublicController],
   providers: [MedOrganisationsRepository],
 })

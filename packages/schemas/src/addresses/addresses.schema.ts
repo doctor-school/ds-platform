@@ -28,7 +28,14 @@ export const SettlementSearchQuerySchema = z.object({
   q: z
     .string()
     .transform(normalizeSettlementQuery)
-    .pipe(z.string().min(1).max(SETTLEMENT_SEARCH_QUERY_MAX_LENGTH)),
+    .pipe(
+      z
+        .string()
+        .min(1)
+        .max(SETTLEMENT_SEARCH_QUERY_MAX_LENGTH)
+        // Postgres takes no NUL in a text value.
+        .refine((q) => !q.includes("\0")),
+    ),
   limit: z.coerce
     .number()
     .int()

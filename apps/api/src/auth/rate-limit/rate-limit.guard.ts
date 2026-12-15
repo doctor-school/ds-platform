@@ -20,7 +20,7 @@ import {
 } from "./rate-limit.types.js";
 
 /** One generic throttled message — names no threshold, no account (EARS-13/16). */
-const GENERIC_THROTTLED = "too many requests, please try again later";
+export const GENERIC_THROTTLED = "too many requests, please try again later";
 
 /** Header carrying the edge-resolved ASN (lower-cased by Fastify); absent in dev. */
 const ASN_HEADER = "x-asn";

@@ -36,4 +36,10 @@ describe("settlement search query", () => {
       SettlementSearchQuerySchema.parse({ q: "к", limit: "5" }).limit,
     ).toBe(5);
   });
+
+  it("refuses a NUL character, which Postgres takes in no text value", () => {
+    expect(
+      SettlementSearchQuerySchema.safeParse({ q: "каз\0ань" }).success,
+    ).toBe(false);
+  });
 });

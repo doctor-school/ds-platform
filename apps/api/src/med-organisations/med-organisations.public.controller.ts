@@ -5,10 +5,14 @@ import {
   Header,
   Inject,
   Query,
+  UseFilters,
 } from "@nestjs/common";
 import type { MedOrganisationSearchResult } from "@ds/schemas";
 import { MedOrganisationSearchQuerySchema } from "@ds/schemas";
+import { RateLimited } from "../auth/rate-limit/index.js";
+import { REFERENCE_BOOK_SEARCH_RATE_LIMIT_SCOPE } from "../auth/rate-limit/rate-limit.types.js";
 import { Authz, Public } from "../authz/index.js";
+import { SearchQueueFullFilter } from "../reference-book/search-slots.js";
 import { MedOrganisationsRepository } from "./med-organisations.repository.js";
 
 // ADR-0016 design §2.16 (#4605) — the public type-ahead read of the medical
@@ -30,6 +34,8 @@ export class MedOrganisationsPublicController {
    */
   @Get("search")
   @Public()
+  @RateLimited(REFERENCE_BOOK_SEARCH_RATE_LIMIT_SCOPE)
+  @UseFilters(SearchQueueFullFilter)
   @Header("Cache-Control", "public, max-age=300")
   @Authz({
     access: "public",

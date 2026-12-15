@@ -7,6 +7,7 @@ import {
   clearFrmoFixture,
   FRMO_BASE,
   FRMO_HEADER,
+  FRMO_PLACES,
   frmoCsv,
   frmoOid,
   insertExtraSettlements,
@@ -161,6 +162,20 @@ describe.skipIf(!process.env.DATABASE_URL)("FRMO loader (e2e)", () => {
     expect(await row(7)).toMatchObject({ retired: false });
   });
 
+  it("counts a changed parent as an update", async () => {
+    const moved = replace(4, { parentId: frmoOid(1) });
+    expect((await load(moved)).organisations).toEqual({
+      inserted: 0,
+      updated: 1,
+      retired: 0,
+    });
+    expect((await row(4))?.parent).toBe(frmoOid(1));
+    // Once, when its own fields change in the same run.
+    const back = replace(4, { nameShort: "Амбулатория" });
+    expect((await load(back)).organisations.updated).toBe(1);
+    expect((await load(BASE)).organisations.updated).toBe(1);
+  });
+
   it("refuses a defective or partial file and leaves the book as it was", async () => {
     const before = await book();
     const whole = frmoCsv(BASE);
@@ -205,6 +220,25 @@ describe.skipIf(!process.env.DATABASE_URL)("FRMO loader (e2e)", () => {
       ).rejects.toThrow(message);
     }
     expect(await book()).toEqual(before);
+  });
+
+  it("matches a place name only with a settlement its type allows", async () => {
+    const places = FRMO_PLACES.map(([prefixArea, areaName], i) => ({
+      oid: frmoOid(2000 + i),
+      nameFull: `ВЫДУМАННЫЙ ПУНКТ ${i}`,
+      addrRegionId: "50",
+      prefixArea,
+      areaName,
+    }));
+    await load([...BASE, ...places]);
+    const linked = await Promise.all(
+      places.map(async (p, i) => [
+        p.prefixArea,
+        p.areaName,
+        (await row(2000 + i))?.kind,
+      ]),
+    );
+    expect(linked).toEqual(FRMO_PLACES);
   });
 });
 

@@ -15,11 +15,21 @@ export interface FrmoRow {
   areaFiasId: string | null;
   /** Subject-of-the-federation code of the address. */
   regionCode: string | null;
-  /** The address's place name, folded like `settlements.search_title`. */
-  areaKey: string | null;
+  /** The settlement the address names, or null when it names none. */
+  place: FrmoPlace | null;
   /** The parent's `oid`. */
   parentOid: string | null;
   closed: boolean;
+}
+
+/** What a settlement must be to match the address's place name. */
+export interface FrmoPlace {
+  /** The name, folded like `settlements.search_title`. */
+  key: string;
+  /** The only `settlements.kind` values that may match; null — any. */
+  kinds: readonly string[] | null;
+  /** The kind that wins when several settlements have the name; null — none. */
+  preferred: string | null;
 }
 
 /** The columns the loader reads; a file without one of them is refused. */
@@ -51,6 +61,53 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const clean = (value: string): string => value.replace(/\s+/g, " ").trim();
 const orNull = (value: string): string | null => clean(value) || null;
+
+const CITY = "г";
+const TOWNSHIPS = ["пгт", "рп", "гп"];
+
+/** `prefixArea` of a municipal unit that is named after its city or township. */
+const URBAN_UNITS = new Set(["г.о", "г.п", "м.о"]);
+
+/** `prefixArea` of a populated place other than a city. */
+const SETTLEMENT_TYPES = new Set(
+  "пгт рп гп кп дп сп п с д х ст-ца аул аал сл у м м-ко г-к нп починок ст п/ст"
+    .split(" ")
+    .concat("п. ст", "ж/д ст", "ж/д_ст", "п. ж/д ст"),
+);
+
+// «город-курорт Анапа», «ЗАТО город …», «город областного значения …»
+const NAMED_CITY = /^(?:зато )?(?:город(?:-[а-я]+| [а-я]+ого значения)?|г\.?) /;
+// «рабочий поселок (поселок городского типа) …», «пгт …»
+const NAMED_TOWNSHIP =
+  /^(?:(?:рабочий |дачный |курортный )?поселок(?: городского типа)?(?: \(поселок городского типа\))?|пгт\.?|рп\.?) /;
+
+/**
+ * Which settlement an address's place name may mean. A district or a territory
+ * is no settlement, whatever its name; an unknown type counts as one of those,
+ * because an empty link is better than a wrong one.
+ */
+export function frmoPlace(
+  prefixArea: string,
+  areaName: string,
+): FrmoPlace | null {
+  const key = clean(areaName).toLowerCase().replaceAll("ё", "е");
+  const type = clean(prefixArea).toLowerCase().replace(/\.$/, "");
+  if (!key) return null;
+  if (!type) return { key, kinds: null, preferred: CITY };
+  if (type === CITY) return { key, kinds: [CITY], preferred: CITY };
+  if (URBAN_UNITS.has(type)) {
+    const city = key.replace(NAMED_CITY, "");
+    if (city !== key) return { key: city, kinds: [CITY], preferred: CITY };
+    const township = key.replace(NAMED_TOWNSHIP, "");
+    if (township !== key) {
+      return { key: township, kinds: TOWNSHIPS, preferred: null };
+    }
+    return { key, kinds: [CITY, ...TOWNSHIPS], preferred: CITY };
+  }
+  return SETTLEMENT_TYPES.has(type)
+    ? { key, kinds: null, preferred: type }
+    : null;
+}
 
 /** «5» → «д. 5»; a value that already carries its own word stays as it is. */
 function numbered(label: string, value: string): string | null {
@@ -98,7 +155,7 @@ export function toFrmoRow(row: FrmoSource): FrmoRow {
     address: frmoAddress(row),
     areaFiasId: UUID.test(areaFiasId) ? areaFiasId : null,
     regionCode: orNull(row.addrRegionId),
-    areaKey: orNull(row.areaName)?.toLowerCase().replaceAll("ё", "е") ?? null,
+    place: frmoPlace(row.prefixArea, row.areaName),
     parentOid: orNull(row.parentId),
     closed: clean(row.deleteDate) !== "",
   };

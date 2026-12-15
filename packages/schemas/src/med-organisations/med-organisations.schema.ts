@@ -31,7 +31,14 @@ export const MedOrganisationSearchQuerySchema = z.object({
   q: z
     .string()
     .transform(normalizeMedOrganisationQuery)
-    .pipe(z.string().min(1).max(MED_ORGANISATION_SEARCH_QUERY_MAX_LENGTH)),
+    .pipe(
+      z
+        .string()
+        .min(1)
+        .max(MED_ORGANISATION_SEARCH_QUERY_MAX_LENGTH)
+        // Postgres takes no NUL in a text value.
+        .refine((q) => !q.includes("\0")),
+    ),
   limit: z.coerce
     .number()
     .int()

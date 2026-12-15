@@ -69,7 +69,9 @@ async function stageRows(
       address text,
       area_fias_id uuid,
       region_code text,
-      area_key text,
+      place_key text,
+      place_kinds jsonb,
+      place_preferred text,
       parent_oid text,
       closed boolean NOT NULL,
       region_id uuid,
@@ -82,13 +84,16 @@ async function stageRows(
       await tx.execute(sql`
         INSERT INTO frmo_rows
                (oid, title, short_title, ogrn, inn, type, address, area_fias_id,
-                region_code, area_key, parent_oid, closed)
+                region_code, place_key, place_kinds, place_preferred,
+                parent_oid, closed)
         SELECT r.oid, r.title, r."shortTitle", r.ogrn, r.inn, r.type, r.address,
-               r."areaFiasId", r."regionCode", r."areaKey", r."parentOid", r.closed
+               r."areaFiasId", r."regionCode", r.place ->> 'key',
+               nullif(r.place -> 'kinds', 'null'), r.place ->> 'preferred',
+               r."parentOid", r.closed
           FROM jsonb_to_recordset(${JSON.stringify(batch.slice(i, i + CHUNK))}::jsonb)
             AS r(oid text, title text, "shortTitle" text, ogrn text, inn text,
                  type text, address text, "areaFiasId" uuid, "regionCode" text,
-                 "areaKey" text, "parentOid" text, closed boolean)
+                 place jsonb, "parentOid" text, closed boolean)
       `);
     }
   }
@@ -124,22 +129,34 @@ async function resolveSettlements(tx: Db): Promise<void> {
       FROM regions g JOIN settlements s ON s.fias_id = g.fias_id
      WHERE g.id = r.region_id AND r.settlement_id IS NULL
   `);
-  // 3. The only city of that name in the region, or its only settlement.
+  // 3. By name in the region, among the kinds the address allows
+  // (`frmoPlace`): the only one of the preferred kind, or, when there is none
+  // of it, the only one at all.
   await tx.execute(sql`
-    WITH names AS (
-      SELECT region_id, search_title,
-             CASE WHEN count(*) FILTER (WHERE kind = 'г') = 1
-                    THEN (array_agg(id) FILTER (WHERE kind = 'г'))[1]
-                  WHEN count(*) = 1 THEN (array_agg(id))[1]
+    WITH places AS (
+      SELECT DISTINCT region_id, place_key, place_kinds, place_preferred
+        FROM frmo_rows
+       WHERE settlement_id IS NULL AND place_key IS NOT NULL
+         AND region_id IS NOT NULL
+    ), found AS (
+      SELECT p.*,
+             CASE WHEN count(*) FILTER (WHERE s.kind = p.place_preferred) = 1
+                    THEN (array_agg(s.id) FILTER (WHERE s.kind = p.place_preferred))[1]
+                  WHEN count(*) = 1 THEN (array_agg(s.id))[1]
              END AS id
-        FROM settlements
-       WHERE retired_at IS NULL
-       GROUP BY region_id, search_title
+        FROM places p
+        JOIN settlements s
+          ON s.region_id = p.region_id AND s.search_title = p.place_key
+       WHERE s.retired_at IS NULL
+         AND (p.place_kinds IS NULL OR p.place_kinds ? s.kind)
+       GROUP BY p.region_id, p.place_key, p.place_kinds, p.place_preferred
     )
-    UPDATE frmo_rows r SET settlement_id = n.id, settlement_rule = 'name'
-      FROM names n
-     WHERE n.region_id = r.region_id AND n.search_title = r.area_key
-       AND n.id IS NOT NULL AND r.settlement_id IS NULL
+    UPDATE frmo_rows r SET settlement_id = f.id, settlement_rule = 'name'
+      FROM found f
+     WHERE f.region_id = r.region_id AND f.place_key = r.place_key
+       AND f.place_kinds IS NOT DISTINCT FROM r.place_kinds
+       AND f.place_preferred IS NOT DISTINCT FROM r.place_preferred
+       AND f.id IS NOT NULL AND r.settlement_id IS NULL
   `);
 }
 
@@ -222,15 +239,23 @@ export async function loadFrmoRows(
     // A first load fills an empty table: without fresh statistics the joins
     // below are planned for a handful of rows.
     await tx.execute(sql`ANALYZE med_organisations`);
-    // Second pass: a parent may stand after its subdivision in the file.
-    await tx.execute(sql`
+    // Second pass: a parent may stand after its subdivision in the file. A row
+    // this run has already written carries the transaction's `now()` and is
+    // counted above.
+    const { rows: moved } = await tx.execute<{ updated: number }>(sql`
+      WITH linked AS (
       UPDATE med_organisations m SET parent_id = l.parent_id, updated_at = now()
-        FROM (SELECT r.oid, p.id AS parent_id
+        FROM (SELECT r.oid, p.id AS parent_id, o.updated_at = now() AS counted
                 FROM frmo_rows r
+                JOIN med_organisations o ON o.frmo_id = r.oid
                 LEFT JOIN frmo_rows pr ON pr.oid = r.parent_oid
                 LEFT JOIN med_organisations p ON p.frmo_id = pr.oid) l
        WHERE l.oid = m.frmo_id AND m.parent_id IS DISTINCT FROM l.parent_id
+      RETURNING l.counted
+      )
+      SELECT (count(*) FILTER (WHERE NOT counted))::int AS updated FROM linked
     `);
+    changes.updated += moved[0]!.updated;
 
     const { rows } = await tx.execute<Record<string, number>>(sql`
       SELECT count(*)::int AS total,

@@ -46,9 +46,25 @@ The run is one transaction and can be repeated: the same file twice changes noth
 | `settlements`   | open records by the rule that found their settlement, and `unresolved`        |
 | `parents`       | records linked to their parent, and those whose parent the file does not hold |
 
+A settlement is looked up by the address's FIAS code, then as the region that is itself a city, then by name in
+the region. The name counts only together with the address's type (`prefixArea`, rules in `frmoPlace`):
+
+| `prefixArea`                                           | May match                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `г`                                                    | a city                                                                                     |
+| `г.о.`, `г.п.`, `м.о.`                                 | a city, else `пгт` / `рп` / `гп`; «город …» in the name: only a city; «поселок …»: no city |
+| `с`, `д`, `п`, `пгт`, `рп`, `х`, `ст-ца`, …            | that type; if the region has none of it, the only settlement of that name                  |
+| empty                                                  | a city, else the only settlement of that name                                              |
+| `р-н`, `м.р-н`, `с.п.`, `тер`, `мкр`, … or any unknown | nothing                                                                                    |
+
+More than one match leaves the link empty: an empty link is better than a wrong one. A re-run corrects stored links.
+
 ## When it refuses
 
 The book stays as it was if the file is empty, lacks a column the loader reads, is not UTF-8, ends inside a
 quoted field or in the middle of a record, or misses more than 1 % of the book's open organisations. FRMO
 keeps a closed organisation in the file with a `deleteDate`, so many missing at once mean a partial file.
 If FRMO really did drop that many, raise `MAX_ABSENT_SHARE` in `load.ts` in a reviewed change.
+
+A first load has no book to compare with, so a file cut exactly between two records passes: compare
+`rows.total` with the record count FRMO publishes for that version.

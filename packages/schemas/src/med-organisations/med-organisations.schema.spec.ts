@@ -23,6 +23,8 @@ describe("medical organisation search query", () => {
     for (const bad of [
       { q: " «» " },
       { q: "а".repeat(201) },
+      // Postgres takes no NUL in a text value.
+      { q: "а\0б" },
       { q: "а", limit: "51" },
       { q: "а", settlementId: "77" },
       { q: "а", regionId: "" },

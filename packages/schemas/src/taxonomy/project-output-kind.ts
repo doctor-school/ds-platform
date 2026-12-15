@@ -82,7 +82,9 @@ export type ProjectOutputKindAdminListQuery = z.infer<
 >;
 
 /**
- * The field-error path prefix of `409 OUTPUT_KIND_IN_USE`: one entry per holding
+ * The field-error path prefix of a refusal that names the projects behind it:
+ * `409 OUTPUT_KIND_IN_USE` and, for an expert who is their sole curator,
+ * `409 PUBLISHED_PROJECT_REQUIRES_CURATOR` (#1295). For the former: one entry per holding
  * draft or published project, `path` = `projects.<project id>`, `message` = its
  * title — the list the «Виды результатов» screen shows.
  */

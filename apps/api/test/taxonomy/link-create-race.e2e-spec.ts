@@ -27,6 +27,10 @@ import {
   eventClassificationSql,
 } from "../setup/event-classification.js";
 import { EventsRepository } from "../../src/events/events.repository.js";
+import {
+  deleteProjectResults,
+  seedProjectResult,
+} from "../setup/project-results.js";
 
 // 012 EARS-13 (#4664) — a link write racing the confirmation of a retire that
 // the link is incident to. Both sides are the real HTTP commands in their own
@@ -69,7 +73,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     };
 
     type Response = { statusCode: number; payload: string };
-    type Parent = { table: "projects" | "directions"; id: string };
+    type Parent = { table: "projects" | "directions" | "experts"; id: string };
 
     function post(
       url: string,
@@ -324,6 +328,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         title: "Школа 4749",
       });
 
+    const createColumn = (expertId: string) =>
+      post("/v1/admin/materials", {
+        kind: "column",
+        title: "Колонка 1295",
+        expertId,
+      });
+
     // ── Lock-driven ordering ───────────────────────────────────────────────
 
     /** Wait until `n` commands are blocked on a lock, or `early` finished. */
@@ -452,6 +463,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await pool.query("DELETE FROM event_kinds WHERE id = ANY($1)", [
         ids.event_kinds.splice(0),
       ]);
+      await deleteProjectResults(pool, projects);
       await pool.query("DELETE FROM projects WHERE id = ANY($1)", [projects]);
       await pool.query("DELETE FROM directions WHERE id = ANY($1)", [
         directions,
@@ -463,9 +475,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await pool.query("DELETE FROM organisations WHERE id = ANY($1)", [
         organisations,
       ]);
-      await pool.query("DELETE FROM experts WHERE id = ANY($1)", [
-        ids.experts.splice(0),
+      const experts = ids.experts.splice(0);
+      await pool.query("DELETE FROM materials WHERE expert_id = ANY($1)", [
+        experts,
       ]);
+      await pool.query("DELETE FROM experts WHERE id = ANY($1)", [experts]);
       await pool.query("DELETE FROM idempotency_keys WHERE key = ANY($1)", [
         ids.keys.splice(0),
       ]);
@@ -648,6 +662,91 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           };
         },
       })),
+      // ── #1295: the expert, the parent every one of these writes names ─────
+      {
+        link: "event↔expert",
+        joinTable: "event_experts",
+        refusesRetired: false,
+        arrange: async () => {
+          const [eventId, expertId] = [await event(), await expert()];
+          return {
+            parent: { table: "experts", id: expertId },
+            create: () =>
+              post("/v1/admin/event-experts", {
+                eventId,
+                expertId,
+                programRole: "speaker",
+                position: 0,
+              }),
+          };
+        },
+      },
+      {
+        link: "project↔expert (retiring the expert)",
+        joinTable: "project_experts",
+        refusesRetired: false,
+        arrange: async () => {
+          const [projectId, expertId] = [await project(), await expert()];
+          return {
+            parent: { table: "experts", id: expertId },
+            create: () =>
+              post("/v1/admin/project-experts", {
+                projectId,
+                expertId,
+                role: "member",
+              }),
+          };
+        },
+      },
+      {
+        link: "event copy carrying its expert link",
+        joinTable: "event_experts",
+        refusesRetired: false,
+        arrange: async () => {
+          const [sourceId, expertId] = [await event(), await expert()];
+          await speaker(sourceId, expertId);
+          return {
+            parent: { table: "experts", id: expertId },
+            create: copyEvent(sourceId),
+          };
+        },
+      },
+      {
+        link: "school→leading expert",
+        joinTable: "learning_schools",
+        refusesRetired: false,
+        arrange: async () => {
+          const [directionId, leadExpertId, projectId] = [
+            await direction(),
+            await expert(),
+            await project(),
+          ];
+          return {
+            parent: { table: "experts", id: leadExpertId },
+            create: () =>
+              createSchool({ directionId, leadExpertId, projectId }),
+          };
+        },
+      },
+      {
+        link: "column→expert",
+        joinTable: "materials",
+        refusesRetired: true,
+        refusal: {
+          status: 400,
+          body: {
+            errorCode: "VALIDATION_FAILED",
+            errors: [expect.objectContaining({ path: "expertId" })],
+          },
+        },
+        arrange: async () => {
+          const expertId = await expert();
+          return {
+            parent: { table: "experts", id: expertId },
+            create: () => createColumn(expertId),
+          };
+        },
+      },
     ];
 
     for (const { link, joinTable, arrange } of CASES) {
@@ -697,8 +796,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           refusal?.body ?? { errorCode: "RELATIONSHIP_CONFLICT" },
         );
         expect(await statusOf(parent)).toBe("retired");
-        const column =
-          parent.table === "projects" ? "project_id" : "direction_id";
+        const column = {
+          projects: "project_id",
+          directions: "direction_id",
+          experts: "expert_id",
+        }[parent.table];
         const { rows } = await pool.query(
           `SELECT id FROM ${joinTable} WHERE ${column} = $1${
             joinTable === "direction_adjacency"
@@ -710,6 +812,57 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(rows).toHaveLength(0);
       });
     }
+
+    it("012 EARS-13: when a project is being published as its curator's retire is confirmed, the confirmation shall be 412 and the published project keep its curator", async () => {
+      const [projectId, expertId] = [await project(), await expert()];
+      await seedProjectResult(pool, projectId);
+      await pool.query(
+        "INSERT INTO project_experts (project_id, expert_id, role) VALUES ($1, $2, 'curator')",
+        [projectId, expertId],
+      );
+      const preview = await previewed("experts", expertId);
+      // The publish stops at the project row, after it took its curator.
+      const [published, retired] = await ordered(
+        `SELECT 1 FROM projects WHERE id = '${projectId}' FOR UPDATE`,
+        () =>
+          post(
+            `/v1/admin/projects/${projectId}/publish`,
+            {},
+            { "if-match": 'W/"1"' },
+          ),
+        () => confirm("experts", expertId, preview),
+      );
+      expect(published.statusCode, published.payload).toBe(200);
+      expectStale(retired);
+      expect(await statusOf({ table: "experts", id: expertId })).toBe(
+        "published",
+      );
+    });
+
+    it("012 EARS-13: when a project publish waits behind its curator's retire, the publish shall be refused and the project stay a draft", async () => {
+      const [projectId, expertId] = [await project(), await expert()];
+      await seedProjectResult(pool, projectId);
+      await pool.query(
+        "INSERT INTO project_experts (project_id, expert_id, role) VALUES ($1, $2, 'curator')",
+        [projectId, expertId],
+      );
+      const preview = await previewed("experts", expertId);
+      const [retired, published] = await ordered(
+        `SELECT 1 FROM experts WHERE id = '${expertId}' FOR UPDATE`,
+        () => confirm("experts", expertId, preview),
+        () =>
+          post(
+            `/v1/admin/projects/${projectId}/publish`,
+            {},
+            { "if-match": 'W/"1"' },
+          ),
+      );
+      expect(retired.statusCode, retired.payload).toBe(200);
+      expect(published.statusCode, published.payload).toBe(409);
+      expect(await statusOf({ table: "projects", id: projectId })).toBe(
+        "draft",
+      );
+    });
 
     it("012 EARS-13: when a retired direction↔specialty link is being restored as the direction's retire is confirmed, the confirmation shall be 412", async () => {
       const directionId = await direction();

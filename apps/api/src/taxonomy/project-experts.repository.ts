@@ -13,7 +13,13 @@ import {
   sql,
 } from "drizzle-orm";
 import type { DrizzleHandle, Expert, Project, ProjectExpert } from "@ds/db";
-import { claimExperts, claimProjects, experts, projectExperts, projects } from "@ds/db";
+import {
+  claimExperts,
+  claimProjects,
+  experts,
+  projectExperts,
+  projects,
+} from "@ds/db";
 import type { ProjectExpertAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";

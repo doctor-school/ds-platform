@@ -644,8 +644,9 @@ export class ExpertsService {
  * `professionalRole` — the first of the two fields on the form. Publish and
  * the PATCH of a published expert share this rule.
  *
- * An empty value is always null here: the request schemas trim and refuse a
- * blank string, and the column CHECKs do the same.
+ * An empty value is null here: the request schemas trim and refuse a blank
+ * string. The column CHECKs refuse only the zero-length string, so text of
+ * spaces can come from direct SQL alone, and this rule would count it as filled.
  */
 function publishRequirementBlockers(
   current: Expert,

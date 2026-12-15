@@ -346,6 +346,7 @@ test.describe("012 EARS-19/20 — Expert authoring", () => {
     });
     await expect(position).toHaveAttribute("aria-invalid", "true");
     await expect(eitherError).toBeVisible();
+    await expect(position).toBeFocused();
     // The regalia answer the same gap, so typing them clears the mark.
     await page.getByTestId("expert-credentials").fill("К. м. н.");
     await expect(eitherError).toHaveCount(0);

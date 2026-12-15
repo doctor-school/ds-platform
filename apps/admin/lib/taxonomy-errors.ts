@@ -54,10 +54,12 @@ export function refusedFields(error: unknown): string[] {
 }
 
 /**
- * The items a refused project publish names (030 EARS-6): `title`,
- * `description`, `results`, `stageNote` and `curator`, each once, in the
- * server's order — so the publish panel links each one to the tab that fixes
- * it. Any other refusal names none.
+ * The items a refused publish requirement names, each once, in the server's
+ * order — for a project (030 EARS-6) `title`, `description`, `results`,
+ * `stageNote` and `curator`; for an expert (012 EARS-5) `familyName`,
+ * `givenName` and `professionalRole` (the position or the regalia) — so the
+ * publish panel links each one to the tab that fixes it. Any other refusal
+ * names none.
  */
 export function publishBlockers(error: unknown): string[] {
   const refusal = error as TaxonomyHttpError | undefined;

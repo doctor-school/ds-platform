@@ -149,6 +149,32 @@ describe("012 EARS-8 — the LD-2 total order (unit; #1290/#1607)", () => {
     ]);
   });
 
+  it("EARS-8: a caption that already says the professional role leaves the credentials line empty; any other caption does not", async () => {
+    const line = async (
+      role: string | null,
+      expertCredentials: string | null = null,
+    ) => {
+      const svc = service({
+        links: [
+          {
+            ...link("aaaaaaaa-0000-4000-8000-000000000001", 0, "Эксперт"),
+            role,
+            expertCredentials,
+            expertProfessionalRole: "Врач-кардиолог",
+          },
+        ],
+      });
+      return (await svc.resolve(EVENT))[0]?.credentials;
+    };
+
+    expect(await line("Врач-кардиолог")).toBe("");
+    expect(await line("  врач-КАРДИОЛОГ ")).toBe("");
+    expect(await line("Ведущий")).toBe("Врач-кардиолог");
+    expect(await line(null)).toBe("Врач-кардиолог");
+    // Only the fallback is skipped: the expert's own credentials always stand.
+    expect(await line("к.м.н.", "к.м.н.")).toBe("к.м.н.");
+  });
+
   it("EARS-8: every requested event id is present in a batched resolve, empty ones included", async () => {
     const svc = service();
 

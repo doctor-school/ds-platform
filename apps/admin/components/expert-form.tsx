@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import type { z } from "zod";
@@ -37,6 +37,7 @@ import {
 } from "@ds/schemas";
 import { ExpertFormSchema, type ExpertFormFields } from "@/lib/form-schemas";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { reveal } from "@/lib/reveal";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { useAcademyPublicUrl } from "@/components/academy-origin-provider";
 import { useServerCombobox } from "@/lib/use-server-combobox";
@@ -148,6 +149,10 @@ export function ExpertForm({
   const showInitials =
     !photo && (removePhoto || !detail?.photoUrl) && Boolean(detail?.initials);
 
+  // Opened from a refused publish: the link that led here is gone with its tab,
+  // so the marked field takes the focus. A refused save focuses its own banner.
+  const openedRefused = useRef(refused.length > 0);
+
   useEffect(() => {
     for (const field of REFUSABLE_FIELDS) {
       if (refused.includes(field)) {
@@ -155,6 +160,9 @@ export function ExpertForm({
           type: "server",
           message: t(`experts.publish.fieldErrors.${field}`),
         });
+        const control = document.getElementById(field);
+        if (openedRefused.current && control) reveal(control);
+        openedRefused.current = false;
       }
     }
   }, [refused, form, t]);
@@ -289,7 +297,9 @@ export function ExpertForm({
                           : t("experts.fields.userEmpty")
                     }
                     showSearch
-                    disabled={userPicker.isLoading && userPicker.options.length === 0}
+                    disabled={
+                      userPicker.isLoading && userPicker.options.length === 0
+                    }
                     invalid={fieldState.invalid}
                     aria-label={t("experts.fields.user")}
                   />

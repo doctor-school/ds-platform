@@ -402,10 +402,11 @@ export interface EventKindFormFields {
  * credentials, affiliation and bio are OPTIONAL in the form. The API accepts a
  * draft expert with only structured names (`CreateExpertRequestSchema` — every
  * other field is `.nullish()`), and an expert record is routinely started from a
- * business card and completed later. Forcing all five at authoring time would
- * make the form refuse a state the platform itself considers legal. Publication
- * still demands them — the server answers `PUBLISH_REQUIREMENTS_NOT_MET` (#1287)
- * — and the form says so under each box.
+ * business card and completed later. Forcing them at authoring time would make
+ * the form refuse a state the platform itself considers legal. Publication, and
+ * a save of a published expert, need at least one of professional role and
+ * credentials (012 EARS-5): the form says so above these boxes, and the server's
+ * `PUBLISH_REQUIREMENTS_NOT_MET` is marked at its field.
  */
 const expertCreate = CreateExpertRequestSchema.shape;
 

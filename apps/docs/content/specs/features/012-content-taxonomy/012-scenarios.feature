@@ -330,6 +330,13 @@ Feature: Operators maintain one retained taxonomy that every Academy surface can
       When a visitor reads the event speakers
       Then the Expert's credentials line carries the professional role
 
+    @EARS-8 @rule @proof:unit
+    Scenario: The event page does not repeat a position the caption already says
+      Given a published Expert with a professional role and no credentials
+      And the caption of the Expert's link to a published event is the same text in another letter case
+      When a visitor reads the event speakers
+      Then the caption stands above the name and the credentials line is empty
+
     @EARS-1 @EARS-2 @EARS-3 @EARS-4 @EARS-5 @happy
     Scenario Outline: Optional fields and empty relationship collections do not block publication
       Given a complete draft <kind> with <empty_or_optional_state>

@@ -201,6 +201,15 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, doctor_id, is_primary, valid_from, valid_to, source, match_status, status, deleted_at, version, created_at, updated_at) ON public.doctor_workplaces TO agent_ro_owner;
+  CREATE VIEW agent_ro.doctor_workplaces AS
+    SELECT id, doctor_id, is_primary, valid_from, valid_to, source, match_status, status, deleted_at, version, created_at, updated_at
+    FROM public.doctor_workplaces;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.doctor_workplaces is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, event_id, direction_id, status, deleted_at, version, created_at, updated_at) ON public.event_directions TO agent_ro_owner;
   CREATE VIEW agent_ro.event_directions AS
     SELECT id, event_id, direction_id, status, deleted_at, version, created_at, updated_at

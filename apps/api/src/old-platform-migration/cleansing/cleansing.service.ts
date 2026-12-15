@@ -6,6 +6,7 @@ import { CLEANSING_FEEDS, feedName, type CleansingFeed } from "./feeds.js";
 import {
   CROSSWALK_DOMAINS,
   SIMILARITY_THRESHOLD,
+  decideMedOrganisation,
   decideNoReferenceBook,
   decideReference,
   decideSettlement,
@@ -20,6 +21,7 @@ import {
   type DomainKey,
   type ListDictionary,
   type MatchOutcome,
+  type MedOrganisationCandidate,
   type ReferenceCandidate,
   type RowPlan,
   type SimilarCandidate,
@@ -94,6 +96,7 @@ const OUTCOMES: readonly MatchOutcome[] = [
   "similarity",
   "ambiguous",
   "contradicted",
+  "too-generic",
   "unmatched",
   "no-reference-book",
 ];
@@ -360,6 +363,19 @@ export class OldPlatformCleansing {
       return out;
     }
 
+    if (domain === "med-organisation") {
+      const byKey = await this.medOrganisationsByKey(
+        client,
+        new Set(keyed.map(({ k }) => k.key)),
+      );
+      for (const { source, k } of keyed)
+        out.set(
+          source,
+          decideMedOrganisation(source, k.key, byKey.get(k.key) ?? []),
+        );
+      return out;
+    }
+
     if (domain === "position") {
       const spellings = new Map<string, Map<string, number>>();
       for (const { source, k } of keyed) {
@@ -384,6 +400,49 @@ export class OldPlatformCleansing {
     for (const { source } of keyed)
       out.set(source, decideNoReferenceBook(domain, source));
     return out;
+  }
+
+  /**
+   * FRMO organisations, closed ones included, whose short or full name has one of the keys. The
+   * names are keyed here, by the function the sources are keyed with, once per
+   * run; only the rows of a wanted key are kept.
+   */
+  private async medOrganisationsByKey(
+    client: Client,
+    keys: ReadonlySet<string>,
+  ): Promise<Map<string, MedOrganisationCandidate[]>> {
+    const byKey = new Map<string, MedOrganisationCandidate[]>();
+    if (keys.size === 0) return byKey;
+    const { rows } = await client.query<{
+      id: string;
+      title: string;
+      short_title: string | null;
+      inn: string | null;
+      retired: boolean;
+    }>(
+      `SELECT id, title, short_title, inn, retired_at IS NOT NULL AS retired
+         FROM med_organisations ORDER BY id`,
+    );
+    for (const r of rows) {
+      const names =
+        r.short_title === null ? [r.title] : [r.title, r.short_title];
+      const own = new Set(
+        names.map((n) => domainKey("med-organisation", n).key),
+      );
+      for (const key of own) {
+        if (!keys.has(key)) continue;
+        const list = byKey.get(key) ?? [];
+        byKey.set(key, list);
+        list.push({
+          id: r.id,
+          title: r.title,
+          shortTitle: r.short_title,
+          inn: r.inn,
+          retired: r.retired,
+        });
+      }
+    }
+    return byKey;
   }
 
   /** Active GAR settlements whose `search_title` equals a key. */

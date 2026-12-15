@@ -43,6 +43,7 @@ export default defineConfig({
     "../../packages/db/src/schema/migration-provenance.ts",
     "../../packages/db/src/schema/addresses.ts",
     "../../packages/db/src/schema/med-organisations.ts",
+    "../../packages/db/src/schema/doctor-workplaces.ts",
   ],
   out: "../../apps/api/drizzle",
   dialect: "postgresql",

@@ -13,7 +13,7 @@ import {
 /**
  * #4604 ADR-0016 design §2.20 — the cleansing run against real Postgres:
  * synthetic raw tables under a per-process schema prefix, a few synthetic
- * GAR settlements and Minzdrav specialties → `value_crosswalk` rows and the
+ * GAR settlements, FRMO organisations and Minzdrav specialties → `value_crosswalk` rows and the
  * reconciliation report; a second run prints the same numbers and writes
  * nothing; a reviewer's row is never overwritten; raw is never modified.
  * Every value is synthetic (made-up places, organisations and specialties).
@@ -69,6 +69,11 @@ const RAW: Readonly<Record<string, readonly Record<string, string>[]>> = {
   "directual.work_place": [
     { title: "ООО Квазиклиника" },
     { title: "Квазиклиника, филиал 2" },
+    { title: "ООО «Двуклиника»" },
+    { title: "ООО Закрытая квазиклиника" },
+    { title: "ООО Квазитёзка" },
+    { title: "БСМП" },
+    { title: "ИП" },
   ],
   "directual.speciality": [{ title: "Квазилогия" }],
   "directual.position": [{ title: "Главный врач" }],
@@ -101,6 +106,17 @@ describe.skipIf(!process.env.DATABASE_URL)(
       dvuA: randomUUID(),
       dvuB: randomUUID(),
       kvazilogia: randomUUID(),
+    };
+    /** Synthetic FRMO organisations, by role. */
+    const orgs = {
+      clinic: randomUUID(),
+      hospital: randomUUID(),
+      twinA: randomUUID(),
+      twinB: randomUUID(),
+      closed: randomUUID(),
+      namesake: randomUUID(),
+      closedNamesake: randomUUID(),
+      generic: randomUUID(),
     };
 
     async function cleanup(): Promise<void> {
@@ -177,6 +193,32 @@ describe.skipIf(!process.env.DATABASE_URL)(
       );
     });
 
+    beforeAll(async () => {
+      const book: readonly [string, string, string | null, boolean, string?][] =
+        [
+          [
+            orgs.clinic,
+            'ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "КВАЗИКЛИНИКА"',
+            "ООО Квазиклиника",
+            false,
+          ],
+          // No short name: the full one is the key.
+          [orgs.hospital, 'ГБУЗ "ГКБ №1 ИМ.ТЕСТОВА"', null, false],
+          [orgs.twinA, "Двуклиника первая", 'ООО "ДВУКЛИНИКА"', false],
+          [orgs.twinB, 'ООО "Двуклиника"', 'ООО "Двуклиника"', false],
+          [orgs.closed, "ООО Закрытая квазиклиника", null, true],
+          [orgs.namesake, "ООО Квазитёзка", null, false, "7700000001"],
+          [orgs.closedNamesake, "ООО Квазитёзка", null, true, "6600000001"],
+          [orgs.generic, "Квазиградская больница 4607", "БСМП", false],
+        ];
+      for (const [id, title, shortTitle, retired, inn] of book)
+        await pool.query(
+          `INSERT INTO med_organisations (id, frmo_id, title, short_title, retired_at, inn)
+           VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, $6)`,
+          [id, `cleanse-4607-${id}`, title, shortTitle, retired, inn ?? null],
+        );
+    });
+
     beforeEach(async () => {
       await pool.query(
         `DELETE FROM value_crosswalk WHERE source_value = ANY($1::text[])`,
@@ -208,6 +250,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     afterAll(async () => {
       await cleanup();
+      await pool.query(
+        `DELETE FROM med_organisations WHERE id = ANY($1::uuid[])`,
+        [Object.values(orgs)],
+      );
       await pool.query(`DELETE FROM specialties_minzdrav WHERE id = $1`, [
         ids.kvazilogia,
       ]);
@@ -344,7 +390,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ).toBeUndefined();
     });
 
-    it("#4604 §2.20: positions get the normalised value auto-applied; medical organisations and associations are grouped by key and queued with no target", async () => {
+    it("#4604 §2.20: positions get the normalised value auto-applied; associations are grouped by key and queued with no target", async () => {
       await run();
       for (const v of ["главный врач", "Главный  врач", "Главный врач"])
         expect(await crosswalk("position", v)).toEqual({
@@ -359,15 +405,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
         normalised_key: "зав отделением",
         target_value: "Зав. отделением",
       });
-      for (const v of ["ГБУЗ «ГКБ № 1 им. Тестова»", "гкб №1 им Тестова"])
-        expect(await crosswalk("med-organisation", v)).toEqual({
-          normalised_key: "гкб 1 им тестова",
-          target_id: null,
-          target_value: null,
-          method: null,
-          confidence: null,
-          review_status: "queued",
-        });
       expect(
         await crosswalk("association", "РОО «Общество тестологов»"),
       ).toMatchObject({
@@ -377,6 +414,57 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(
         await crosswalk("association", "Общество тестологов"),
       ).toMatchObject({ normalised_key: "общество тестологов" });
+    });
+
+    it("#4607 §2.20: a workplace links to the one open FRMO organisation of its short or full name; every other one is queued with no target", async () => {
+      const report = await run();
+      expect(await crosswalk("med-organisation", "ООО Квазиклиника")).toEqual({
+        normalised_key: "ооо квазиклиника",
+        target_id: orgs.clinic,
+        target_value: null,
+        method: "exact",
+        confidence: 1,
+        review_status: "auto-applied",
+      });
+      expect(
+        await crosswalk("med-organisation", "ГБУЗ «ГКБ № 1 им. Тестова»"),
+      ).toEqual({
+        normalised_key: "гбуз гкб 1 им тестова",
+        target_id: orgs.hospital,
+        target_value: null,
+        method: "normalised-key",
+        confidence: 0.95,
+        review_status: "auto-applied",
+      });
+      for (const v of [
+        "гкб №1 им Тестова",
+        "ООО «Двуклиника»",
+        "ООО Закрытая квазиклиника",
+        "ООО Квазитёзка",
+        "БСМП",
+      ])
+        expect(await crosswalk("med-organisation", v), v).toMatchObject({
+          target_id: null,
+          target_value: null,
+          method: null,
+          confidence: null,
+          review_status: "queued",
+        });
+      expect(await crosswalk("med-organisation", "ИП")).toBeUndefined();
+      expect(report.domains["med-organisation"]).toMatchObject({
+        distinct: 9,
+        autoApplied: 2,
+        queued: 6,
+        outcomes: {
+          exact: 1,
+          "normalised-key": 1,
+          ambiguous: 2,
+          "too-generic": 1,
+          unmatched: 3,
+          "no-reference-book": 0,
+        },
+        dropped: { serviceJunk: 1 },
+      });
     });
 
     it("#4604 §2.20: a second run over the same raw prints the same numbers and writes nothing; raw is never modified", async () => {

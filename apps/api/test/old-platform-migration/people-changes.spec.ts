@@ -9,7 +9,9 @@ import {
   newAccount,
   writesOf,
   type AccountState,
+  type Known,
   type Trace,
+  type WorkplaceRow,
 } from "../../src/old-platform-migration/people/people-changes.js";
 import { accountPairs } from "../../src/old-platform-migration/people/people-pairs.js";
 import { planPeople } from "../../src/old-platform-migration/people/people-plan.js";
@@ -47,7 +49,16 @@ const person = (...records: ReturnType<typeof record>[]) =>
   planPeople({ records, accounts: [], crosswalk: new Map() }).persons[0]!;
 const p = person(full);
 const empty = newAccount("u1", "a@x.example");
-const none = new Map<string, Trace>();
+const knows = (
+  traces: ReadonlyMap<string, Trace> = new Map(),
+  over: Partial<Known> = {},
+): Known => ({
+  traces,
+  medOrganisations: new Map(),
+  settlementRegions: new Map(),
+  ...over,
+});
+const none = knows();
 const of = (a: Partial<AccountState>, who = p) =>
   changesOf(who, { ...empty, ...a }, none);
 
@@ -69,6 +80,13 @@ describe("#4490 change set of an account", () => {
       contactPhone: 2,
       specialtyPrimary: 1,
       specialtyAdditional: 1,
+      workplaceAdded: 0,
+      workplaceAddedLinked: 0,
+      workplaceLink: 0,
+      workplaceRelinked: 0,
+      workplaceUnlinked: 0,
+      workplacePosition: 0,
+      workplacePositionOnly: 0,
       oldPlatformPerson: 1,
       oldRegisteredAt: 0,
       crosswalkAdded: 1,
@@ -77,7 +95,9 @@ describe("#4490 change set of an account", () => {
     const traces = new Map([
       [full.id, { userId: "u1", modifiedAt: full.modifiedAt }],
     ]);
-    expect(isEmpty(changesOf(p, applied(empty, p, c), traces))).toBe(true);
+    expect(isEmpty(changesOf(p, applied(empty, p, c), knows(traces)))).toBe(
+      true,
+    );
   });
 
   it("#4490: a filled field stays — birth date, gender, a social link; another social link is added beside it", () => {
@@ -326,7 +346,7 @@ describe("#4490 change set of an account", () => {
       const c = changesOf(
         p,
         empty,
-        new Map([[full.id, { userId, modifiedAt }]]),
+        knows(new Map([[full.id, { userId, modifiedAt }]])),
       );
       return [c.tracesAdded.length, c.tracesUpdated.length, c.tracedElsewhere];
     };
@@ -335,6 +355,178 @@ describe("#4490 change set of an account", () => {
     expect(traced("u1", on("2023-12-01"))).toEqual([0, 1, []]);
     expect(traced("u1", null)).toEqual([0, 1, []]);
     expect(traced("u2", null)).toEqual([0, 0, ["u2"]]);
+  });
+});
+
+describe("#4607 workplaces of an account", () => {
+  const ALPHA = { id: "org-a", regionId: "reg-1" };
+  const region = new Map([
+    ["set-1", "reg-1"],
+    ["set-2", "reg-2"],
+  ]);
+  const crosswalk = (
+    organisations: Record<
+      string,
+      { id: string; regionId: string | null } | null
+    >,
+  ) =>
+    knows(new Map([[full.id, { userId: "u1", modifiedAt: full.modifiedAt }]]), {
+      medOrganisations: new Map(Object.entries(organisations)),
+      settlementRegions: region,
+    });
+  const works = (
+    workplaces: (typeof full)["workplaces"],
+    over: Partial<typeof full> = {},
+  ) => person({ ...full, workplaces, ...over });
+  const row = (over: Partial<WorkplaceRow> = {}): WorkplaceRow => ({
+    id: "wp-1",
+    medOrganisationId: null,
+    sourceText: "Альфа",
+    source: "migration",
+    active: true,
+    ...over,
+  });
+  const listed = works([
+    { text: null, position: "Доцент" },
+    { text: "Альфа", position: "Врач" },
+    { text: "Бета", position: null },
+  ]);
+
+  it("#4607 §2.1: an account with no row gets the whole list — the first workplace is primary, a row with a position only never is nor is it matched; the second set is empty", () => {
+    const known = crosswalk({ Альфа: ALPHA });
+    const c = changesOf(listed, empty, known);
+    expect(c.workplaces).toEqual([
+      {
+        sourceText: null,
+        position: "Доцент",
+        medOrganisationId: null,
+        isPrimary: false,
+      },
+      {
+        sourceText: "Альфа",
+        position: "Врач",
+        medOrganisationId: "org-a",
+        isPrimary: true,
+      },
+      {
+        sourceText: "Бета",
+        position: null,
+        medOrganisationId: null,
+        isPrimary: false,
+      },
+    ]);
+    expect(writesOf(c)).toMatchObject({
+      workplaceAdded: 3,
+      workplaceAddedLinked: 1,
+      workplacePosition: 1,
+      workplacePositionOnly: 1,
+      workplaceLink: 0,
+    });
+    const after = applied(empty, listed, c);
+    expect(isEmpty(changesOf(listed, after, known))).toBe(true);
+  });
+
+  it("#4607: an account with any row — a doctor's or a retired one — gets no new one", () => {
+    for (const held of [
+      row({ source: "doctor", sourceText: null, medOrganisationId: "org-x" }),
+      row({ active: false }),
+    ]) {
+      const c = changesOf(
+        listed,
+        { ...empty, workplaces: [held] },
+        crosswalk({ Альфа: ALPHA }),
+      );
+      expect(c.workplaces).toEqual([]);
+      expect(c.workplaceLinks).toEqual([]);
+    }
+  });
+
+  it("#4607 §2.20: the link of a stored row follows the crosswalk — added, replaced, cleared; a text the crosswalk does not hold clears nothing", () => {
+    const links = (
+      held: WorkplaceRow,
+      organisations: Parameters<typeof crosswalk>[0],
+    ) => {
+      const c = changesOf(
+        works([]),
+        { ...empty, workplaces: [held] },
+        crosswalk(organisations),
+      );
+      const w = writesOf(c);
+      return [
+        c.workplaceLinks.map((l) => l.medOrganisationId),
+        [w.workplaceLink, w.workplaceRelinked, w.workplaceUnlinked],
+      ];
+    };
+    const linked = row({ medOrganisationId: "org-a" });
+    expect(links(row(), { Альфа: ALPHA })).toEqual([["org-a"], [1, 0, 0]]);
+    expect(links(linked, { Альфа: { id: "org-b", regionId: null } })).toEqual([
+      ["org-b"],
+      [0, 1, 0],
+    ]);
+    expect(links(linked, { Альфа: null })).toEqual([[null], [0, 0, 1]]);
+    for (const [held, organisations] of [
+      [linked, { Альфа: ALPHA }],
+      [linked, {}],
+      [row(), { Альфа: null }],
+      [row({ sourceText: null }), { Альфа: ALPHA }],
+      [row({ source: "doctor" }), { Альфа: ALPHA }],
+      [{ ...linked, source: "doctor" as const }, { Альфа: null }],
+      [{ ...linked, active: false }, { Альфа: null }],
+    ] as const)
+      expect(links(held, organisations)).toEqual([[], [0, 0, 0]]);
+  });
+
+  it("#4607 §2.20: an organisation of another region than the doctor's settlement is refused, new row and stored one; the same region or an unknown one is not", () => {
+    const at = (regionId: string | null, who = listed, a = empty) =>
+      changesOf(who, a, crosswalk({ Альфа: { id: "org-a", regionId } }));
+    const alpha = (c: ReturnType<typeof at>) => [
+      c.workplaces.find((w) => w.sourceText === "Альфа")!.medOrganisationId,
+      c.workplaceLinksRefused,
+    ];
+    // The settlement this very set writes: `set-1` of `reg-1`.
+    expect(alpha(at("reg-1"))).toEqual(["org-a", 0]);
+    expect(alpha(at("reg-2"))).toEqual([null, 1]);
+    expect(alpha(at(null))).toEqual(["org-a", 0]);
+    const homeless = works(listed.workplaces, { settlement: null });
+    expect(alpha(at("reg-2", homeless))).toEqual(["org-a", 0]);
+    // The account's own settlement comes before the planned one.
+    const own = {
+      ...empty,
+      settlementId: "set-2",
+      settlementRegionId: "reg-2",
+    };
+    expect(alpha(at("reg-2", listed, own))).toEqual(["org-a", 0]);
+    expect(alpha(at("reg-1", listed, own))).toEqual([null, 1]);
+
+    const stored = {
+      ...own,
+      workplaces: [row({ medOrganisationId: "org-a" })],
+    };
+    const c = at("reg-1", listed, stored);
+    expect(c.workplaceLinks).toEqual([
+      { row: stored.workplaces[0], medOrganisationId: null },
+    ]);
+    expect(c.workplaceLinksRefused).toBe(1);
+    // Counted the same when nothing is left to change.
+    const again = at("reg-1", listed, applied(stored, listed, c));
+    expect(again.workplaceLinks).toEqual([]);
+    expect(again.workplaceLinksRefused).toBe(1);
+  });
+
+  it("#4607: a position the crosswalk does not hold keeps the whole list back; an account that has a row waits for nothing", () => {
+    const undecided = works([
+      { text: "Альфа", position: "Врач" },
+      { text: "Бета", position: null, undecided: true },
+    ]);
+    const c = changesOf(undecided, empty, crosswalk({ Альфа: ALPHA }));
+    expect(c.workplaces).toEqual([]);
+    expect(c.workplacesHeld).toBe(true);
+    const c2 = changesOf(
+      undecided,
+      { ...empty, workplaces: [row()] },
+      crosswalk({}),
+    );
+    expect(c2.workplacesHeld).toBe(false);
   });
 });
 

@@ -796,6 +796,19 @@ describe("#4604 cleansing — reference level", () => {
       ).toBe("too-generic");
     });
 
+    it("#4607 «СГМУ» and «АГМУ» fit several universities and stay queued beside a federal form, unless something else names the one", () => {
+      for (const source of [
+        "ФГБОУ ВО СГМУ",
+        "ФГБОУ ВО АГМУ",
+        "ФГБОУ ВО «АГМУ» Минздрава России",
+      ])
+        expect(decide(source, { title: source }).outcome, source).toBe(
+          "too-generic",
+        );
+      for (const source of ["ФГБОУ ВО ТГМУ", "ФГБОУ ВО СГМУ им. Т.Т. Юрина"])
+        expect(decide(source, { title: source }).outcome, source).toBe("exact");
+    });
+
     it("#4607 a unique name that says nothing is queued: legal forms, generic words, abbreviations, numbers and regions only", () => {
       for (const source of [
         "БСМП",

@@ -112,6 +112,10 @@ export interface PeopleRunReport {
   readonly nameConflicts: number;
   /** Accounts whose stored settlement link stands beside the plan's text, for which the crosswalk holds no row (cleansing not run); nothing is cleared. */
   readonly settlementLinksUnsupported: number;
+  /** Workplaces with no link because the organisation lies in another region than the doctor's settlement. */
+  readonly workplaceLinksRefused: number;
+  /** Accounts whose workplaces are not written: the crosswalk does not hold one of the positions (cleansing not run). */
+  readonly workplacesHeld: number;
   /** Source records traced to another account than their person's; not re-pointed. */
   readonly recordsTracedElsewhere: number;
   readonly pairs: {

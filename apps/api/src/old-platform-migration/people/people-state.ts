@@ -1,7 +1,9 @@
 import {
   doctorSpecialties,
+  doctorWorkplaces,
   migrationCrosswalk,
   oldPlatformPeople,
+  settlements,
   userContacts,
   users,
   type DrizzleHandle,
@@ -75,7 +77,7 @@ export async function isUnclaimed(
   return rows.length > 0;
 }
 
-/** The accounts as stored, by id. `lock` holds each `users` row until the transaction ends. */
+/** The accounts as stored, by id. `lock` holds each `users` and `doctor_workplaces` row until the transaction ends. */
 export async function accountStates(
   db: Reader,
   ids: readonly string[],
@@ -97,13 +99,17 @@ export async function accountStates(
       gender: users.gender,
       settlementId: users.settlementId,
       settlementSourceText: users.settlementSourceText,
+      settlementRegionId: settlements.regionId,
       socialLinks: users.socialLinks,
       recordStatus: users.recordStatus,
       deactivatedAt: users.deactivatedAt,
     })
     .from(users)
+    .leftJoin(settlements, eq(settlements.id, users.settlementId))
     .where(among(users.id));
-  const rows = await (options.lock === true ? query.for("update") : query);
+  const rows = await (options.lock === true
+    ? query.for("update", { of: users })
+    : query);
   const contacts = await db
     .select({
       userId: userContacts.userId,
@@ -121,6 +127,20 @@ export async function accountStates(
     })
     .from(doctorSpecialties)
     .where(among(doctorSpecialties.doctorId));
+  const held = db
+    .select({
+      userId: doctorWorkplaces.doctorId,
+      id: doctorWorkplaces.id,
+      medOrganisationId: doctorWorkplaces.medOrganisationId,
+      sourceText: doctorWorkplaces.sourceText,
+      source: doctorWorkplaces.source,
+      status: doctorWorkplaces.status,
+    })
+    .from(doctorWorkplaces)
+    .where(among(doctorWorkplaces.doctorId));
+  const workplaces = (
+    await (options.lock === true ? held.for("update") : held)
+  ).map(({ status, ...w }) => ({ ...w, active: status === "active" }));
   const moved = await db
     .select({
       userId: oldPlatformPeople.userId,
@@ -130,6 +150,7 @@ export async function accountStates(
     .where(among(oldPlatformPeople.userId));
   const contactsOf = byUser(contacts);
   const specialtiesOf = byUser(specialties);
+  const workplacesOf = byUser(workplaces);
   const movedOf = new Map(moved.map((m) => [m.userId, m]));
   return new Map(
     rows.map(({ recordStatus, deactivatedAt, ...row }) => [
@@ -139,6 +160,7 @@ export async function accountStates(
         closed: recordStatus === "retired" || deactivatedAt !== null,
         contacts: contactsOf.get(row.id) ?? [],
         specialties: specialtiesOf.get(row.id) ?? [],
+        workplaces: workplacesOf.get(row.id) ?? [],
         moved: movedOf.get(row.id) ?? null,
       },
     ]),
@@ -193,6 +215,31 @@ export async function writeChanges(
     await tx
       .insert(doctorSpecialties)
       .values(c.specialties.map((x) => ({ ...x, doctorId: userId })));
+  const linkTo = (medOrganisationId: string | null) => ({
+    medOrganisationId,
+    matchStatus:
+      medOrganisationId === null
+        ? ("unmatched" as const)
+        : ("matched" as const),
+  });
+  if (c.workplaces.length > 0)
+    await tx.insert(doctorWorkplaces).values(
+      c.workplaces.map(({ medOrganisationId, ...w }) => ({
+        ...w,
+        ...linkTo(medOrganisationId),
+        doctorId: userId,
+        source: "migration" as const,
+      })),
+    );
+  for (const { row, medOrganisationId } of c.workplaceLinks)
+    await tx
+      .update(doctorWorkplaces)
+      .set({
+        ...linkTo(medOrganisationId),
+        version: sql`${doctorWorkplaces.version} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(eq(doctorWorkplaces.id, row.id));
   if (c.moved === "insert")
     await tx.insert(oldPlatformPeople).values({
       userId,

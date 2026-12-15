@@ -11,8 +11,8 @@ import type { SourceRecord } from "./source-records.js";
  * #4490 — what to change in one account: a person's plan + the account as it
  * stands → the change set. Pure: the dry run counts the same sets the run
  * writes, and a set over its own result is empty. Only empty fields are filled,
- * and the import's own settlement link is kept in step with the crosswalk
- * (ADR-0016 design §2.20).
+ * and the import's own links, of a settlement and of a workplace, are kept in
+ * step with the crosswalk (ADR-0016 design §2.20).
  */
 
 /** The account as stored; what the import never writes (e-mail, phone, role, verification) is only read. */
@@ -27,12 +27,16 @@ export interface AccountState {
   readonly gender: PersonGender | null;
   readonly settlementId: string | null;
   readonly settlementSourceText: string | null;
+  /** The region of `settlementId`. */
+  readonly settlementRegionId: string | null;
   readonly socialLinks: SocialLinks | null;
   /** Deactivated at the IdP or retired: nothing is written to it. */
   readonly closed: boolean;
   readonly contacts: readonly ContactRow[];
   /** Every `doctor_specialties` row, retired ones included. */
   readonly specialties: readonly SpecialtyRow[];
+  /** Every `doctor_workplaces` row, retired ones and the doctor's own included. */
+  readonly workplaces: readonly WorkplaceRow[];
   /** The `old_platform_people` row. */
   readonly moved: { readonly registeredAt: Date | null } | null;
 }
@@ -44,6 +48,44 @@ export interface ContactRow {
 export interface SpecialtyRow {
   readonly specialtyId: string;
   readonly role: "primary" | "additional";
+}
+
+/** A stored `doctor_workplaces` row, as far as the import looks at it. */
+export interface WorkplaceRow {
+  /** '' for a row of a set that is not written yet. */
+  readonly id: string;
+  readonly medOrganisationId: string | null;
+  readonly sourceText: string | null;
+  readonly source: "doctor" | "migration";
+  readonly active: boolean;
+}
+/** A `doctor_workplaces` row to add. */
+export interface NewWorkplace {
+  readonly sourceText: string | null;
+  readonly position: string | null;
+  readonly medOrganisationId: string | null;
+  readonly isPrimary: boolean;
+}
+/** A new link of a stored row; `null` clears it. */
+export interface WorkplaceLink {
+  readonly row: WorkplaceRow;
+  readonly medOrganisationId: string | null;
+}
+
+/** What DS knows beside the account itself: the same for every person of a run. */
+export interface Known {
+  /** By source record id. */
+  readonly traces: ReadonlyMap<string, Trace>;
+  /**
+   * The medical organisation of a workplace title and the region it lies in;
+   * `null`: the crosswalk holds the title, but queued or rejected.
+   */
+  readonly medOrganisations: ReadonlyMap<
+    string,
+    { readonly id: string; readonly regionId: string | null } | null
+  >;
+  /** The regions of the settlements the crosswalk links to. */
+  readonly settlementRegions: ReadonlyMap<string, string>;
 }
 
 /** A `migration_crosswalk` row of a source record: the account it stands for now and the source date. */
@@ -64,10 +106,12 @@ export const newAccount = (id: string, email: string): AccountState => ({
   gender: null,
   settlementId: null,
   settlementSourceText: null,
+  settlementRegionId: null,
   socialLinks: null,
   closed: false,
   contacts: [],
   specialties: [],
+  workplaces: [],
   moved: null,
 });
 
@@ -90,8 +134,16 @@ export interface ChangeSet {
   readonly settlementRelinked: boolean;
   /** The held link stands beside the plan's text, of which the crosswalk knows nothing; it stays. */
   readonly settlementUnsupported: boolean;
+  /** The region of the account's settlement after this set. */
+  readonly settlementRegionId: string | null;
   readonly contacts: readonly ContactRow[];
   readonly specialties: readonly SpecialtyRow[];
+  readonly workplaces: readonly NewWorkplace[];
+  readonly workplaceLinks: readonly WorkplaceLink[];
+  /** Workplaces, new and stored, whose organisation lies in another region than the doctor's settlement. */
+  readonly workplaceLinksRefused: number;
+  /** The list waits: the crosswalk does not hold one of its positions. */
+  readonly workplacesHeld: boolean;
   /** `old_platform_people`: a new row, or only its empty date. */
   readonly moved: "insert" | "date" | null;
   readonly tracesAdded: readonly SourceRecord[];
@@ -107,8 +159,13 @@ const NOTHING: ChangeSet = {
   profile: {},
   settlementRelinked: false,
   settlementUnsupported: false,
+  settlementRegionId: null,
   contacts: [],
   specialties: [],
+  workplaces: [],
+  workplaceLinks: [],
+  workplaceLinksRefused: 0,
+  workplacesHeld: false,
   moved: null,
   tracesAdded: [],
   tracesUpdated: [],
@@ -199,10 +256,74 @@ function settlementChange(p: PersonPlan, a: AccountState): ProfileChange {
   };
 }
 
+/**
+ * The workplaces are written once, as a whole list, to an account with no row
+ * at all. So a list with a position the crosswalk does not hold waits for the
+ * cleansing step: half of it would never be completed. The link of a row the
+ * import wrote then follows the crosswalk as the settlement's does, found by the
+ * row's own text. A doctor's row, a retired one and one with no text are never
+ * touched.
+ *
+ * The doctor's region refuses a link to an organisation of another region; with
+ * one of the two unknown nothing is refused.
+ */
+function workplaceChange(
+  p: PersonPlan,
+  a: AccountState,
+  medOrganisations: Known["medOrganisations"],
+  doctorRegion: string | null,
+): Pick<
+  ChangeSet,
+  "workplaces" | "workplaceLinks" | "workplaceLinksRefused" | "workplacesHeld"
+> {
+  let refused = 0;
+  /** `undefined`: the crosswalk does not hold the text. */
+  const linkOf = (text: string | null): string | null | undefined => {
+    const found = text === null ? undefined : medOrganisations.get(text);
+    if (found === undefined || found === null) return found;
+    if (
+      doctorRegion !== null &&
+      found.regionId !== null &&
+      found.regionId !== doctorRegion
+    ) {
+      refused++;
+      return null;
+    }
+    return found.id;
+  };
+  const workplaceLinks = a.workplaces.flatMap((row): WorkplaceLink[] => {
+    if (row.source !== "migration" || !row.active) return [];
+    const medOrganisationId = linkOf(row.sourceText);
+    return medOrganisationId === undefined ||
+      medOrganisationId === row.medOrganisationId
+      ? []
+      : [{ row, medOrganisationId }];
+  });
+  const missing = a.workplaces.length === 0;
+  const workplacesHeld =
+    missing && p.workplaces.some((w) => w.undecided === true);
+  const first = p.workplaces.findIndex((w) => w.text !== null);
+  const workplaces =
+    !missing || workplacesHeld
+      ? []
+      : p.workplaces.map((w, i) => ({
+          sourceText: w.text,
+          position: w.position,
+          medOrganisationId: linkOf(w.text) ?? null,
+          isPrimary: i === first,
+        }));
+  return {
+    workplaces,
+    workplaceLinks,
+    workplaceLinksRefused: refused,
+    workplacesHeld,
+  };
+}
+
 export function changesOf(
   p: PersonPlan,
   a: AccountState,
-  traces: ReadonlyMap<string, Trace>,
+  { traces, medOrganisations, settlementRegions }: Known,
   /** The account was made by this very call: its display name is the plan's own. */
   fresh = false,
 ): ChangeSet {
@@ -256,6 +377,11 @@ export function changesOf(
           ],
   );
 
+  const settlementRegionId =
+    profile.settlementId === undefined
+      ? a.settlementRegionId
+      : (settlementRegions.get(profile.settlementId ?? "") ?? null);
+
   const tracesAdded: SourceRecord[] = [];
   const tracesUpdated: SourceRecord[] = [];
   const tracedElsewhere: string[] = [];
@@ -279,8 +405,10 @@ export function changesOf(
       !p.settlement.unapplied &&
       a.settlementId !== null &&
       a.settlementSourceText === p.settlement.text,
+    settlementRegionId,
     contacts,
     specialties,
+    ...workplaceChange(p, a, medOrganisations, settlementRegionId),
     moved:
       a.moved === null
         ? "insert"
@@ -300,11 +428,30 @@ export function applied(
   p: PersonPlan,
   c: ChangeSet,
 ): AccountState {
+  const links = new Map(c.workplaceLinks.map((l) => [l.row, l]));
   return {
     ...a,
     ...c.profile,
+    settlementRegionId: c.settlementRegionId,
     contacts: [...a.contacts, ...c.contacts],
     specialties: [...a.specialties, ...c.specialties],
+    workplaces: [
+      ...a.workplaces.map((row) => {
+        const link = links.get(row);
+        return link === undefined
+          ? row
+          : { ...row, medOrganisationId: link.medOrganisationId };
+      }),
+      ...c.workplaces.map(
+        ({ sourceText, medOrganisationId }): WorkplaceRow => ({
+          id: "",
+          sourceText,
+          medOrganisationId,
+          source: "migration",
+          active: true,
+        }),
+      ),
+    ],
     moved: c.moved === null ? a.moved : { registeredAt: p.registeredAt },
   };
 }
@@ -327,6 +474,13 @@ export const WRITE_KINDS = [
   "contactPhone",
   "specialtyPrimary",
   "specialtyAdditional",
+  "workplaceAdded",
+  "workplaceAddedLinked",
+  "workplaceLink",
+  "workplaceRelinked",
+  "workplaceUnlinked",
+  "workplacePosition",
+  "workplacePositionOnly",
   "oldPlatformPerson",
   "oldRegisteredAt",
   "crosswalkAdded",
@@ -344,6 +498,10 @@ export function writesOf(c: ChangeSet): WriteCounts {
     c.contacts.filter((x) => x.kind === kind).length;
   const specialties = (role: SpecialtyRow["role"]) =>
     c.specialties.filter((x) => x.role === role).length;
+  const workplaces = (pick: (w: NewWorkplace) => boolean) =>
+    c.workplaces.filter(pick).length;
+  const links = (pick: (l: WorkplaceLink) => boolean) =>
+    c.workplaceLinks.filter(pick).length;
   return {
     surname: has(c.profile.surname),
     firstName: has(c.profile.firstName),
@@ -362,6 +520,17 @@ export function writesOf(c: ChangeSet): WriteCounts {
     contactPhone: contacts("phone"),
     specialtyPrimary: specialties("primary"),
     specialtyAdditional: specialties("additional"),
+    workplaceAdded: c.workplaces.length,
+    workplaceAddedLinked: workplaces((w) => w.medOrganisationId !== null),
+    workplaceLink: links((l) => l.row.medOrganisationId === null),
+    workplaceRelinked: links(
+      (l) => l.row.medOrganisationId !== null && l.medOrganisationId !== null,
+    ),
+    workplaceUnlinked: links((l) => l.medOrganisationId === null),
+    workplacePosition: workplaces(
+      (w) => w.position !== null && w.sourceText !== null,
+    ),
+    workplacePositionOnly: workplaces((w) => w.sourceText === null),
     oldPlatformPerson: c.moved === "insert" ? 1 : 0,
     oldRegisteredAt: c.moved === "date" ? 1 : 0,
     crosswalkAdded: c.tracesAdded.length,

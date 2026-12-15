@@ -355,6 +355,59 @@ describe("014 EARS-7 / 024 EARS-52 — the Kinescope arm of the failure boundary
     expect(kinescope()).toBeNull();
     expect(screen.getByText(COPY.unavailableTitle)).toBeVisible();
   });
+
+  // #4658 — `create` as the IFrame API runs it: an attempt ends after
+  // `attemptTimeout` (15 s by default), the frame is then reloaded ONCE and
+  // starts over, and `create` rejects when `timeout` (30 s by default) is spent.
+  function installSlowKinescope(loadMs: number) {
+    const create = vi.fn(
+      (_id: string, { attemptTimeout = 15_000, timeout = 30_000 }: { attemptTimeout?: number; timeout?: number }) =>
+        new Promise((resolve, reject) => {
+          const player = {
+            Events: { Loaded: "loaded", TimeUpdate: "t", DurationChange: "d", Ended: "e", Error: "x" },
+            on: vi.fn(),
+            seekTo: vi.fn(async () => undefined),
+            destroy: vi.fn(async () => undefined),
+          };
+          const attempt = (startedAt: number, left: number) => {
+            const limit = Math.min(attemptTimeout, timeout - startedAt);
+            if (left === 0 || limit <= 0) return reject(new Error("Embed HTTP status 200."));
+            if (loadMs <= limit) setTimeout(() => resolve(player), loadMs);
+            else setTimeout(() => attempt(startedAt + limit, left - 1), limit);
+          };
+          attempt(0, 2);
+        }),
+    );
+    (window as unknown as { Kinescope: unknown }).Kinescope = { IframePlayer: { create } };
+    return create;
+  }
+
+  it("014 EARS-7.21: a Kinescope player page that needs 20 s to load gets the video — its load is not restarted halfway", async () => {
+    const create = installSlowKinescope(20_000);
+    renderKinescope();
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+
+    await act(() => vi.advanceTimersByTimeAsync(21_000));
+    // Answered: no budget is left running.
+    await act(() => vi.advanceTimersByTimeAsync(KINESCOPE_PLAYER_LOAD_TIMEOUT_MS * 2));
+
+    expect(kinescope()).not.toBeNull();
+    expect(message()).toBeNull();
+  });
+
+  it("014 EARS-7.22: a Kinescope player page that never loads ends in the message within the arm's budget, after one frame reload", async () => {
+    const create = installSlowKinescope(Number.POSITIVE_INFINITY);
+    renderKinescope();
+    await vi.waitFor(() => expect(create).toHaveBeenCalled());
+    const { attemptTimeout, timeout } = create.mock.calls[0]![1];
+    expect(attemptTimeout!).toBeLessThan(timeout!);
+    expect(timeout!).toBe(KINESCOPE_PLAYER_LOAD_TIMEOUT_MS);
+
+    await act(() => vi.advanceTimersByTimeAsync(KINESCOPE_PLAYER_LOAD_TIMEOUT_MS));
+
+    expect(kinescope()).toBeNull();
+    expect(screen.getByText(COPY.unavailableTitle)).toBeVisible();
+  });
 });
 
 describe("024 EARS-52 — the Kinescope branch resumes where a series branch stopped", () => {

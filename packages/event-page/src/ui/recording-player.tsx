@@ -96,12 +96,22 @@ export const RECORDING_PLAYER_LOAD_TIMEOUT_MS = 12_000;
  * chunks, then the player core — and that alone was measured past 12 s on the
  * stage main slot (#4631: the page chunks of a published video still arriving
  * at 10.4–11.0 s after `create`, the player core taking another 1.7–1.9 s on the
- * healthy runs, the API script 1.5 s before `create`). The value is the IFrame
- * API's own handshake budget: one 15 s attempt, then one frame reload within 30 s
- * overall before `create` rejects; a shorter watchdog would tear the frame down
- * while that provider reload is still in flight.
+ * healthy runs, the API script 1.5 s before `create`). It is also the whole
+ * budget `create` is given (its `timeout`), so the API never outlives the
+ * boundary: the first load runs up to {@link KINESCOPE_ATTEMPT_TIMEOUT_MS}, the
+ * rest is left for the API's one frame reload.
  */
-export const KINESCOPE_PLAYER_LOAD_TIMEOUT_MS = 30_000;
+export const KINESCOPE_PLAYER_LOAD_TIMEOUT_MS = 45_000;
+
+/**
+ * How long one load of the Kinescope frame may take before the IFrame API
+ * reloads it (`attemptTimeout`). The reload starts the player page over, so it
+ * helps only a hung connection; the API's default of 15 s also cut off pages
+ * that were still arriving (#4658: handshakes took 1.6–13.8 s on the stage runs
+ * that passed, and a page whose files were in at 12.4 s was reloaded at 15 s,
+ * needed 12.7 s again and lost its last seconds to the 30 s default `timeout`).
+ */
+const KINESCOPE_ATTEMPT_TIMEOUT_MS = 30_000;
 
 export interface RecordingPlayerProps {
   /**
@@ -386,6 +396,8 @@ function KinescopeFrame(props: {
       .then((factory) =>
         factory.create(elementId, {
           url: kinescopeVideoUrl(videoId),
+          timeout: KINESCOPE_PLAYER_LOAD_TIMEOUT_MS,
+          attemptTimeout: KINESCOPE_ATTEMPT_TIMEOUT_MS,
           size: { width: "100%", height: "100%" },
           behavior: { autoPlay: autoplay, playsInline: true },
           ui: { language: "ru" },

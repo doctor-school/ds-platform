@@ -45,6 +45,12 @@ const AUDITED_TABLES = [
   "congress_submission_kind_settings",
   // ADR-0016 §2.1 (#4490) — a person's additional contacts.
   "user_contacts",
+  // ADR-0016 §2.20 (#4604) — they hold merge decisions, reviewed value matches
+  // and consent evidence; only the crosswalk itself is allowlisted (#4775).
+  "merge_log",
+  "merge_candidates",
+  "value_crosswalk",
+  "old_platform_people",
 ] as const;
 
 /** Design §5 allowlist — tables that must NOT carry the capture trigger. */
@@ -55,6 +61,8 @@ const ALLOWLISTED_TABLES = [
   // 012-design §5.1/§6 (#1283) — the second and last taxonomy technical
   // exclusion: object-cleanup coordination, no domain truth.
   "media_cleanup_jobs",
+  // ADR-0016 §2.20 (#4775) — the crosswalk row is itself the import's record.
+  "migration_crosswalk",
 ] as const;
 
 interface LedgerRow {
@@ -171,6 +179,42 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // Allowlisted tables (design §5 rationales) carry NO capture trigger.
       for (const table of ALLOWLISTED_TABLES) {
         expect(attachedSet).not.toContain(table);
+      }
+    });
+
+    it("010 EARS-8: no table of the packages/db capture allowlist carries the trigger, and a migration_crosswalk write leaves no ledger row", async () => {
+      const allowlist = AUDIT_CAPTURE_ALLOWLIST.map((entry) => entry.table);
+      expect(allowlist).toEqual(
+        expect.arrayContaining([...ALLOWLISTED_TABLES]),
+      );
+      const { rows: attached } = await pool.query<{ table_name: string }>(
+        `SELECT c.relname AS table_name
+         FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         JOIN pg_proc p ON p.oid = t.tgfoid
+         WHERE NOT t.tgisinternal AND p.proname = 'audit_row_change'
+           AND c.relname = ANY($1)`,
+        [allowlist],
+      );
+      expect(attached).toEqual([]);
+
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO migration_crosswalk
+           (source_system, source_entity, source_id, target_table, target_id, first_run_at, last_run_at)
+         VALUES ('bubble', 'audit-e2e', $1, 'users', $2, now(), now())
+         RETURNING id`,
+        [randomUUID(), randomUUID()],
+      );
+      const id = rows[0]!.id;
+      await pool.query(
+        `UPDATE migration_crosswalk SET last_run_at = now() + interval '1 day' WHERE id = $1`,
+        [id],
+      );
+      await pool.query(`DELETE FROM migration_crosswalk WHERE id = $1`, [id]);
+      for (const op of ["insert", "update", "delete"] as const) {
+        expect(await trailRows("migration_crosswalk", op, "id", id)).toEqual(
+          [],
+        );
       }
     });
 

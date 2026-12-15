@@ -74,8 +74,9 @@
 # explained), one JSON line per request with host, path, status and duration. Stage
 # query strings carry OIDC codes, e-mails and presigned S3 signatures, so only the
 # path is kept. Caddy's default log, where runtime errors with their request land,
-# uses the same format. The two files are separate single-file mounts, so the snippets
-# are copied; tools/deploy/edge-cookies-internal-api.test.mjs keeps the copies equal.
+# uses the same format, with the same known gap: `msg` is not masked. The two files are
+# separate single-file mounts, so the snippets are copied;
+# tools/deploy/edge-cookies-internal-api.test.mjs keeps the copies equal.
 # Two rules are stage's own, for what only this edge does: `user_id` is the basic-auth
 # gate's user name, and the top-level `remote_ip` is the client address on the
 # on-demand TLS entries of the default log.
@@ -88,6 +89,11 @@
 			request>uri regexp "\?.*$" "?redacted"
 			request>headers delete
 			resp_headers delete
+			error regexp "->\S*[^\s:]" "->redacted"
+			uri regexp "\?.*$" "?redacted"
+			remote_addr ip_mask 24 48
+			remote ip_mask 24 48
+			user_agent delete
 			user_id delete
 			remote_ip ip_mask 24 48
 		}

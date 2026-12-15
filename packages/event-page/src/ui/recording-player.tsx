@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type Ref, type RefObject } from "react";
 import type { StreamProvider } from "@ds/schemas";
 import { Button } from "@ds/design-system/button";
 import { resolveEmbed } from "@ds/room/embed";
@@ -10,6 +10,7 @@ import {
   parseProviderSignal,
   type ProviderMedia,
   providerClockHandshake,
+  providerPauseCommand,
 } from "@ds/room/player-signals";
 import {
   kinescopeVideoUrl,
@@ -170,7 +171,21 @@ export interface RecordingPlayerProps {
    * (`drm.auth.token`). Other providers ignore it.
    */
   drmAuthToken?: string | null;
+  /** 024 EARS-16 (#4013) — the host's hold on the mounted player: `pause` it. */
+  controlRef?: Ref<RecordingPlayerControl>;
 }
+
+export interface RecordingPlayerControl {
+  /**
+   * Pauses the video through the provider's documented command; false when the
+   * provider has none, and then nothing was sent. A player that is still
+   * starting is paused at its first second.
+   */
+  pause: () => boolean;
+}
+
+/** How long a provider may still report its clock after a pause was sent to it. */
+export const PAUSE_SETTLE_MS = 1_000;
 
 export type { ProviderMedia };
 
@@ -188,6 +203,7 @@ export function RecordingPlayer({
   startSec,
   aspect = "video",
   drmAuthToken = null,
+  controlRef,
 }: RecordingPlayerProps) {
   // `attempt` doubles as the iframe `key`: bumping it unmounts the failed frame
   // and mounts a genuinely fresh one, so a retry re-requests the embed instead of
@@ -212,7 +228,15 @@ export function RecordingPlayer({
     return () => clearTimeout(timer);
   }, [watching, failed, attempt, budget]);
 
+  const kinescope = useRef<KinescopePlayer | null>(null);
+  // Whether this frame has played, and a pause asked of it before it did: a
+  // command sent to a player that is still loading is lost.
+  const heard = useRef(false);
+  const hold = useRef<"first-second" | number | null>(null);
+
   const retry = useCallback(() => {
+    heard.current = false;
+    hold.current = null;
     setFailed(false);
     setWatching(true);
     setAttempt((n) => n + 1);
@@ -234,6 +258,47 @@ export function RecordingPlayer({
   mediaRef.current = onMedia;
   const listening = onClock !== undefined;
 
+  const sendPause = useCallback(() => {
+    if (provider === "kinescope") {
+      void kinescope.current?.pause().catch(() => undefined);
+      return true;
+    }
+    const command = provider ? providerPauseCommand(provider) : null;
+    if (!command) return false;
+    frameRef.current?.contentWindow?.postMessage(command.message, command.origin);
+    return true;
+  }, [provider]);
+  useImperativeHandle(
+    controlRef,
+    () => ({
+      pause: () => {
+        const sent = sendPause();
+        if (sent && !heard.current) hold.current = "first-second";
+        return sent;
+      },
+    }),
+    [sendPause],
+  );
+  const hear = useCallback(
+    (sec: number) => {
+      if (hold.current === "first-second") {
+        if (sec <= (startSec ?? 0)) return;
+        sendPause();
+        hold.current = Date.now() + PAUSE_SETTLE_MS;
+        return;
+      }
+      if (hold.current !== null) {
+        if (Date.now() < hold.current) return;
+        hold.current = null;
+      }
+      heard.current = true;
+      clockRef.current?.(sec);
+    },
+    [sendPause, startSec],
+  );
+  const hearRef = useRef(hear);
+  hearRef.current = hear;
+
   useEffect(() => {
     if (!provider) return;
     const onMessage = (event: MessageEvent) => {
@@ -243,7 +308,7 @@ export function RecordingPlayer({
       if (signal && signal.kind !== "error") setWatching(false);
       if (!listening) return;
       const sec = parseProviderClock(provider, event);
-      if (sec !== null) clockRef.current?.(sec);
+      if (sec !== null) hearRef.current(sec);
       const media = parseProviderMedia(provider, event);
       if (media) mediaRef.current?.(media);
     };
@@ -293,8 +358,9 @@ export function RecordingPlayer({
           startSec={startSec ?? 0}
           onAnswered={markAnswered}
           onFailed={markFailed}
-          clockRef={clockRef}
+          clockRef={hearRef}
           mediaRef={mediaRef}
+          playerRef={kinescope}
         />
       </div>
     );
@@ -375,8 +441,10 @@ function KinescopeFrame(props: {
   /** The IFrame API handshake — the player in the frame connected (`create` resolved). */
   onAnswered: () => void;
   onFailed: () => void;
-  clockRef: { readonly current: ((positionSec: number) => void) | undefined };
+  clockRef: { readonly current: (positionSec: number) => void };
   mediaRef: { readonly current: ((media: ProviderMedia) => void) | undefined };
+  /** Holds the connected player while it is mounted, for the host's pause. */
+  playerRef: RefObject<KinescopePlayer | null>;
 }) {
   const elementId = `kinescope-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}-${props.attempt}`;
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -384,7 +452,7 @@ function KinescopeFrame(props: {
   useEffect(() => {
     const wrapper = hostRef.current;
     if (!wrapper) return;
-    const { videoId, title, drmAuthToken, autoplay, startSec, onAnswered, onFailed, clockRef, mediaRef } =
+    const { videoId, title, drmAuthToken, autoplay, startSec, onAnswered, onFailed, clockRef, mediaRef, playerRef } =
       inputs.current;
     const target = document.createElement("div");
     target.id = elementId;
@@ -414,13 +482,14 @@ function KinescopeFrame(props: {
           return;
         }
         player = created;
+        playerRef.current = created;
         onAnswered();
         listenToKinescope(created, {
           onLoaded: () => {
             // EARS-40 — a series branch resumes at its saved second.
             if (startSec > 0) void created.seekTo(Math.floor(startSec));
           },
-          onClock: (sec) => clockRef.current?.(sec),
+          onClock: (sec) => clockRef.current(sec),
           onMedia: (media) => mediaRef.current?.(media),
           onError: onFailed,
         });
@@ -430,6 +499,7 @@ function KinescopeFrame(props: {
       });
     return () => {
       gone = true;
+      if (playerRef.current === player) playerRef.current = null;
       void player?.destroy();
       wrapper.replaceChildren();
     };

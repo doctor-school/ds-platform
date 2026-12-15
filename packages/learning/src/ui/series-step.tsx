@@ -655,6 +655,7 @@ function SeriesPlayer({
       unavailableTitle={C.videoUnavailable.title}
       unavailableBody={C.videoUnavailable.body}
       retryLabel={C.videoUnavailable.retry}
+      controlRef={sound.controlRef}
       onClock={onClock}
       onMedia={reporter.onMedia}
       startSec={startSec}

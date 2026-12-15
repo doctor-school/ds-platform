@@ -36,6 +36,7 @@ export interface KinescopePlayer {
   readonly Events: Record<KinescopeEventName, string>;
   on(type: string, handler: (event: KinescopeEvent) => void): unknown;
   seekTo(time: number): Promise<void>;
+  pause(): Promise<void>;
   destroy(): Promise<void>;
 }
 

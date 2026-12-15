@@ -11,9 +11,11 @@ import {
   useState,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
 import type { LearningCompanionRead, LearningStepRead } from "@ds/schemas";
 import { Alert, Button, cn, interactiveBase } from "@ds/design-system";
+import { PAUSE_SETTLE_MS, type RecordingPlayerControl } from "@ds/event-page/recording-player";
 
 import { VIDEO_END_WINDOW_SEC } from "../catalog/video-end-window";
 import { createLearningClient } from "../client/index";
@@ -51,6 +53,8 @@ interface Controls {
   show: (tracks: readonly Track[], onChanged: (changed: readonly unknown[]) => void) => void;
   player: (stepId: string) => Player | undefined;
   pauseAll: () => void;
+  /** A mounted video's pause, called when a podcast starts; returns its removal. */
+  video: (pause: () => void) => () => void;
 }
 
 const ControlsContext = createContext<Controls | null>(null);
@@ -79,6 +83,7 @@ export function LessonPodcastProvider({ children }: { children: ReactNode }) {
   const [tracks, setTracks] = useState<readonly Track[]>([]);
   const [views, setViews] = useState<Readonly<Record<string, View>>>({});
   const players = useRef(new Map<string, Player>());
+  const videos = useRef(new Set<() => void>());
   const changedRef = useRef<(changed: readonly unknown[]) => void>(() => undefined);
 
   const controls = useMemo<Controls>(
@@ -90,6 +95,10 @@ export function LessonPodcastProvider({ children }: { children: ReactNode }) {
       },
       player: (stepId) => players.current.get(stepId),
       pauseAll: () => players.current.forEach((p) => p.pause()),
+      video: (pause) => {
+        videos.current.add(pause);
+        return () => void videos.current.delete(pause);
+      },
     }),
     [],
   );
@@ -109,6 +118,7 @@ export function LessonPodcastProvider({ children }: { children: ReactNode }) {
     players.current.forEach((p, id) => {
       if (id !== stepId) p.pause();
     });
+    videos.current.forEach((pause) => pause());
   }, []);
 
   return (
@@ -331,11 +341,26 @@ const VIDEO_STILL_MS = 3_000;
 
 /**
  * EARS-16 — a starting video takes the sound: `claim` at the tap that mounts
- * it, `onClock` when the provider's own button sets it going again.
+ * it, `onClock` when the provider's own button sets it going again. A starting
+ * podcast takes it back through `controlRef`, the player's own pause; a
+ * provider with no pause command plays on.
  */
-export function useVideoSound(): { claim: () => void; onClock: (sec: number) => void } {
+export function useVideoSound(): {
+  claim: () => void;
+  onClock: (sec: number) => void;
+  controlRef: RefObject<RecordingPlayerControl | null>;
+} {
   const controls = useContext(ControlsContext);
   const last = useRef<{ sec: number; at: number } | null>(null);
+  const controlRef = useRef<RecordingPlayerControl | null>(null);
+  const pausedAt = useRef<number | null>(null);
+  useEffect(
+    () =>
+      controls?.video(() => {
+        if (controlRef.current?.pause()) pausedAt.current = Date.now();
+      }),
+    [controls],
+  );
   return useMemo(
     () => ({
       claim: () => controls?.pauseAll(),
@@ -343,9 +368,15 @@ export function useVideoSound(): { claim: () => void; onClock: (sec: number) => 
         const was = last.current;
         if (was?.sec === sec) return;
         const now = Date.now();
-        if (!was || now - was.at > VIDEO_STILL_MS) controls?.pauseAll();
+        const paused = pausedAt.current;
+        // A paused video that moves on was started again.
+        if (paused === null ? !was || now - was.at > VIDEO_STILL_MS : now - paused > PAUSE_SETTLE_MS) {
+          pausedAt.current = null;
+          controls?.pauseAll();
+        }
         last.current = { sec, at: now };
       },
+      controlRef,
     }),
     [controls],
   );

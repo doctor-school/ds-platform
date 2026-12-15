@@ -20,10 +20,21 @@ vi.mock("next/link", () => ({
 }));
 
 // The provider player is an iframe; its clock is driven by hand here.
-const player = vi.hoisted(() => ({ onClock: undefined as ((sec: number) => void) | undefined }));
+const player = vi.hoisted(() => ({
+  onClock: undefined as ((sec: number) => void) | undefined,
+  pause: vi.fn(() => false),
+}));
 vi.mock("@ds/event-page/recording-player", () => ({
-  RecordingPlayer: ({ onClock }: { onClock?: (sec: number) => void }) => {
+  PAUSE_SETTLE_MS: 1_000,
+  RecordingPlayer: ({
+    onClock,
+    controlRef,
+  }: {
+    onClock?: (sec: number) => void;
+    controlRef?: { current: { pause: () => boolean } | null };
+  }) => {
     player.onClock = onClock;
+    if (controlRef) controlRef.current = { pause: player.pause };
     return <div>плеер</div>;
   },
 }));
@@ -275,6 +286,31 @@ describe("companion podcast (024 EARS-16)", () => {
     fireEvent.click(second!);
     expect(screen.getAllByRole("button", PAUSE)).toHaveLength(1);
     expect(second).toHaveAccessibleName(PAUSE.name);
+  });
+
+  it("024 EARS-16: a podcast started over a playing video pauses the video; the video started again takes the sound back", () => {
+    stubFacts({ now: null });
+    vi.useFakeTimers();
+    player.pause.mockReturnValue(true);
+    try {
+      const v = videoStep();
+      const s = contentStep(v.body, withCompanion(freshId()));
+      render(tree(s));
+      fireEvent.click(screen.getByRole("button", { name: "Смотреть видео" }));
+      act(() => player.onClock!(1));
+      expect(player.pause).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", PLAY));
+      expect(player.pause).toHaveBeenCalledTimes(1);
+      // The provider's last tick after the command is not a new start.
+      act(() => player.onClock!(1.4));
+      expect(screen.getByRole("button", PAUSE)).toBeInTheDocument();
+      vi.advanceTimersByTime(1_500);
+      act(() => player.onClock!(1.9));
+      expect(screen.getByRole("button", PLAY)).toBeInTheDocument();
+    } finally {
+      player.pause.mockReset().mockReturnValue(false);
+      vi.useRealTimers();
+    }
   });
 
   it("024 EARS-16: a starting video pauses the companion, and so does one that goes on after its own pause", () => {

@@ -568,6 +568,7 @@ function VideoBody({
           unavailableTitle={C.videoUnavailable.title}
           unavailableBody={C.videoUnavailable.body}
           retryLabel={C.videoUnavailable.retry}
+          controlRef={sound.controlRef}
           onClock={(sec) => {
             sound.onClock(sec);
             onClock(sec);

@@ -94,7 +94,7 @@ The inbox is a private GitHub repository: it is private, the lead already works 
   - `triage` → `answered` (closed);
   - `triage` → `proposal` (awaiting the owner) → `declined` (closed once the reason is given in the chat);
   - `proposal` → `accepted` (body line `ds-platform: #N`) → `in-work` → `awaiting-release` (body section `## Done reply` filled) → closed by the done-reply step (§4.7).
-  - `triage` → `in-work` for a defect, which the lead fixes without the owner (§4.5), then on as above.
+  - `triage` → `in-work` for a proven defect, which the lead fixes without the owner (§4.5), then on as above.
 
   A reply that waits for the owner's command (§4.5) is kept in the body section `## Draft reply`. Labels follow the work, not the reply; a request with a draft stays open and does not reach `awaiting-release`.
 
@@ -135,22 +135,15 @@ It writes the history into `log: history`, oldest first. One comment holds one d
 
 Canon: project skill `apps/docs/content/skills/triage-team-chat/SKILL.md` (delivered in this epic). Triage starts only on one of the owner's three commands in the current session; the skill's **When** defines them and what each may send. Where the command allows no sending, the replies below wait as drafts on their requests. Per request:
 
-| Kind                                                  | Lead's action                                                                                                                                                          | Who decides |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| Question («как сделать…», «где…»)                     | Answer in the thread: steps in plain words, screenshots from a stand or stage slot with golden data, never production (no real doctor in a picture), no internal names | lead        |
-| Defect (the platform departs from approved behaviour) | 👀 + «взяли, чиним»; a `do-hotfix-pr` Issue in product words; done-reply once live                                                                                     | lead        |
-| Wish (new or changed behaviour)                       | Product analysis, then one reasoned proposal to the owner                                                                                                              | owner       |
-| Already done / already queued                         | Answer with how it works or where it stands                                                                                                                            | lead        |
-| Not a request                                         | Mark triaged, no reply                                                                                                                                                 | lead        |
+| Kind                                                                                 | Lead's action                                                                                                                                                          | Who decides |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Question («как сделать…», «где…»)                                                    | Answer in the thread: steps in plain words, screenshots from a stand or stage slot with golden data, never production (no real doctor in a picture), no internal names | lead        |
+| Defect (breaks a cited clause of approved behaviour)                                 | 👀 + «взяли, чиним»; a `do-hotfix-pr` Issue in product words; done-reply once live                                                                                     | lead        |
+| Wish (any other request to change how the product behaves, even one worded as a bug) | Product analysis, then one reasoned proposal to the owner                                                                                                              | owner       |
+| Already done / already queued                                                        | Answer with how it works or where it stands                                                                                                                            | lead        |
+| Not a request                                                                        | Mark triaged, no reply                                                                                                                                                 | lead        |
 
-The product analysis of a wish states:
-
-- what was literally asked;
-- the job behind it: what the colleague is trying to get done, and for whom (doctor, expert, partner, editor);
-- what already exists in the product, in specs or in the track queues;
-- what it would contradict: the data model is canon and old-platform habits adapt to it; one-way doors; product decisions on record;
-- the options actually considered, with their UX and cost;
-- one recommendation.
+The product analysis and the test that separates a defect from a wish: project skill `apps/docs/content/skills/analyze-product-request/SKILL.md`. The analysis is stored in the desk request, never in ds-platform.
 
 The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`. Either way the colleague gets a reply in the thread saying what will happen and why. Replies use «ты», as the team does. The session report to the owner lists every reply the lead sent.
 

@@ -43,7 +43,7 @@ mode: inline
 | open                           | a new ask found in the log                                  | create with `triage`                                                                |
 | `triage` → `answered`          | reply sent: question, or already done/queued                | `--remove-label triage --add-label answered`, close (completed)                     |
 | `triage` → `proposal`          | a wish: needs the owner                                     | `--remove-label triage --add-label proposal`                                        |
-| `triage` → `in-work`           | a defect: a `do-hotfix-pr` Issue opened                     | swap label; body line `ds-platform: #N`                                             |
+| `triage` → `in-work`           | a proven defect: a `do-hotfix-pr` Issue opened              | swap label; body line `ds-platform: #N`                                             |
 | `proposal` → `declined`        | the owner said no                                           | swap label; close (not planned) once the reply with the reason is sent              |
 | `proposal` → `accepted`        | the owner said yes                                          | swap label; open the ds-platform Issue in its track; body line `ds-platform: #N`    |
 | `accepted` → `in-work`         | the ds-platform Issue is being built                        | swap label                                                                          |
@@ -64,13 +64,15 @@ The steps are the same for every command; only the sending in step 4 differs.
 2. **Group.** For each new message decide which request it belongs to: an existing open request (add the comment link to its body and correct its draft, if any) or a new one. A follow-up to an `awaiting-release` request is always a new one. Several messages about one need are one request; one message with two needs is two.
 3. **Classify and act** by kind, whatever the command; only replies and reactions go through step 4:
 
-   | Kind                                                  | Lead's action                                                                                                                            | Who decides |
-   | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-   | Question («как сделать…», «где…»)                     | Answer in the thread: steps in plain words, screenshots from a stand or stage slot with golden data, never production, no internal names | lead        |
-   | Defect (the platform departs from approved behaviour) | `team-chat:react --emoji 👀` + reply «взяли, чиним»; a `do-hotfix-pr` Issue in product words; done reply once live                       | lead        |
-   | Wish (new or changed behaviour)                       | Product analysis (below), then one reasoned proposal to the owner                                                                        | owner       |
-   | Already done / already queued                         | Answer with how it works or where it stands                                                                                              | lead        |
-   | Not a request                                         | Mark triaged, no reply                                                                                                                   | lead        |
+   | Kind                                                                                 | Lead's action                                                                                                                            | Who decides |
+   | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+   | Question («как сделать…», «где…»)                                                    | Answer in the thread: steps in plain words, screenshots from a stand or stage slot with golden data, never production, no internal names | lead        |
+   | Defect (breaks a cited clause of approved behaviour)                                 | `team-chat:react --emoji 👀` + reply «взяли, чиним»; a `do-hotfix-pr` Issue in product words; done reply once live                       | lead        |
+   | Wish (any other request to change how the product behaves, even one worded as a bug) | Label `proposal`; product analysis (below), then one reasoned proposal to the owner                                                      | owner       |
+   | Already done / already queued                                                        | Answer with how it works or where it stands                                                                                              | lead        |
+   | Not a request                                                                        | Mark triaged, no reply                                                                                                                   | lead        |
+
+   What proves a defect: `analyze-product-request` → Rules. Write the clause into the request before the 👀 and the reply.
 
 4. **Send or draft.**
    - «проверь чат»: send nothing; save each reply as `## Draft reply`.
@@ -82,14 +84,7 @@ The steps are the same for every command; only the sending in step 4 differs.
 
 ## Product analysis of a wish
 
-Brought to the owner with full context and one recommendation, never a bare list of options. It states:
-
-- what was literally asked;
-- the job behind it: what the colleague is trying to get done, and for whom (doctor, expert, partner, editor);
-- what already exists in the product, in specs or in the track queues;
-- what it would contradict: the data model is canon and old-platform habits adapt to it; one-way doors; product decisions on record;
-- the options actually considered, with their UX and cost;
-- one recommendation.
+Run [`analyze-product-request`](../analyze-product-request/SKILL.md) on each wish. Its record is the `## Analysis` section of the desk request, after the quoted log comments and before `## Draft reply`.
 
 The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`, at once and in any session. Either way the colleague gets a reply in the thread saying what will happen and why. With no sending command, or once its pass has ended, that reply is saved as `## Draft reply` for the next one.
 

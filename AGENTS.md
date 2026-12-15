@@ -47,6 +47,7 @@ Repository changes follow the task-kind procedure below; other requests follow p
 - decision-debt — closing a surfaced silent-decision artifact → `do-decision-debt-followup`
 - engineering-task — CI hardening, scaffold, Phase A bootstrap (DSP-160) → no skill, §3.8
 - product-discovery — new product epic / user-facing feature, no PRD yet → `do-product-discovery`
+- product-request — a colleague, partner or user wants the product changed → `analyze-product-request` before any Issue, code or promise
 - spec-authoring — new feature-spec / ADR / design-spec → `author-feature-spec`
 
 Answers, analysis, exports and authorized standard operations → direct execution, `run-task-lifecycle` Scope gate; no repository change implied. Dependency bump → `engineering-task` + repo-conventions checks. Merged-spec Issues → `open-ears-issues`. New user-facing scope → discovery → spec → implementation (ADR-0014). Otherwise → `engineering-task` (§3.8); state the assumption, ask only if it genuinely does not fit.

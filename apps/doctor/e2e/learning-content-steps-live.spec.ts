@@ -379,6 +379,14 @@ test.describe("024 — cards, a clinical case and a companion podcast", () => {
 
     // The sound plays through the switch: the next report meets the new
     // person's session (409) or, between the two sessions, none (401).
+    const own: string[] = [];
+    let stopped = false;
+    page.on("response", (r) => {
+      if (FACTS.test(r.url()) && !r.ok()) stopped = true;
+    });
+    page.on("request", (r) => {
+      if (stopped && /\/v1\/(me\/)?learning\//.test(r.url())) own.push(`${r.method()} ${r.url()}`);
+    });
     const refused = page.waitForResponse((r) => FACTS.test(r.url()) && !r.ok(), { timeout: 120_000 });
     const other = await context.newPage();
     await other.goto(`${DOCTOR_URL}/account`);
@@ -387,10 +395,6 @@ test.describe("024 — cards, a clinical case and a companion podcast", () => {
     await signInPageThroughHost(other, DOCTOR_URL, second);
 
     const refusal = await refused;
-    const own: string[] = [];
-    page.on("request", (r) => {
-      if (/\/v1\/(me\/)?learning\//.test(r.url())) own.push(`${r.method()} ${r.url()}`);
-    });
     expect([401, 409]).toContain(refusal.status());
     if (refusal.status() === 409)
       expect(await refusal.json()).toMatchObject({ errorCode: "LEARNING_READER_CHANGED" });
@@ -398,7 +402,7 @@ test.describe("024 — cards, a clinical case and a companion podcast", () => {
       hasText:
         refusal.status() === 409
           ? "В этом браузере вошли под другим профилем. Обновите страницу, чтобы продолжить."
-          : "Вы вышли из профиля. Обновите страницу, чтобы войти и продолжить.",
+          : "Сеанс завершён. Обновите страницу, чтобы войти и продолжить.",
     });
     await expect(said).toBeVisible();
     await expect(button(page, "Обновить страницу")).toHaveCount(1);

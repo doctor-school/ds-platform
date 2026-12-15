@@ -445,7 +445,7 @@ export const LEARNING_UI_COPY = {
   // EARS-10 — the screen's person is not the one signed in any more.
   readerGone: {
     changed: "В этом браузере вошли под другим профилем. Обновите страницу, чтобы продолжить.",
-    "signed-out": "Вы вышли из профиля. Обновите страницу, чтобы войти и продолжить.",
+    "signed-out": "Сеанс завершён. Обновите страницу, чтобы войти и продолжить.",
   },
   // Cards.
   card: (i: number, of: number) => `Карточка ${i} из ${of}`,

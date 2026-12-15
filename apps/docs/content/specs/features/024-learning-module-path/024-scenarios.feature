@@ -230,11 +230,15 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
 
   @EARS-16
   Scenario: A microlearning step, a podcast companion and a clinical case count by their own definitions
-    Given lesson 1 also has a microlearning step of 5 cards, a podcast companion and a clinical case
+    Given lesson 1 also has a microlearning step of 5 cards, a podcast companion and a clinical case with a question
     And a doctor is signed in on the doctor storefront
-    When the doctor views every card with «Следующая карточка»
-    And listens to the podcast to 90 %
+    When the doctor starts the podcast on the cards step
+    And views every card with «Следующая карточка»
+    And goes on to the clinical case
+    Then the podcast still plays
+    When the doctor answers the case's question
     And reaches the end of the clinical case
+    And listens to the podcast to 90 %
     Then each of the three steps is done on the path
 
   @EARS-4 @EARS-28 @learning-admin-journeys

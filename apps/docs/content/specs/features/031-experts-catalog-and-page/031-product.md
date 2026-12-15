@@ -12,7 +12,7 @@ lang: en
 
 > **EN (this)** · **RU:** [`031-product-ru.md`](./031-product-ru.md)
 
-> Epic: [Doctor.School relaunch — two-site IA — product brief](../../product/two-site-ia/brief.md) · Scope of record: the owner decision of 2026-12-15 in [#1801](https://github.com/doctor-school/ds-platform/issues/1801) · [Functional map](../../product/two-site-ia/functional-map-ru.md) §B row 031 and §E (016 → 031) · Domain decision: ADR-0016 §3, §4 · Prior art: [PRD 016](../016-experts-catalog/016-product.md) (never built).
+> Epic: [Doctor.School relaunch — two-site IA — product brief](../../product/two-site-ia/brief.md) · Scope of record: the owner decision of 2026-12-15 in [#1801](https://github.com/doctor-school/ds-platform/issues/1801) and the owner decision of the same day on [which broadcasts the page shows](https://github.com/doctor-school/ds-platform/issues/1801#issuecomment-7729478079) · [Functional map](../../product/two-site-ia/functional-map-ru.md) §B row 031 and §E (016 → 031) · Domain decision: ADR-0016 §3, §4 · Prior art: [PRD 016](../016-experts-catalog/016-product.md) (never built).
 >
 > Marks: _(lead decision)_ is a decision of the technical lead, 2026-12-15. Everything else follows the owner decision or a rule that already works on the platform.
 
@@ -29,7 +29,7 @@ The expert cards on the Academy home and the speakers on event pages start leadi
 
 **Whom it is for.** The Academy's visitors are experts and partners, not doctors looking for training. The experts themselves are not all doctors either: among them are people from pharma marketing, a facilitator and a medical lawyer. No text on these pages calls the whole community «врачи» or assumes the reader is a doctor.
 
-**What there is to show.** On 2026-12-15 there are 13 published experts: 8 have a photo, 8 an affiliation, 11 credentials, and 2 have no professional role. Nine have one to four past broadcasts each; nobody has an upcoming broadcast or a public project. So the usual page today is a person with a few past broadcasts, and some pages are only a name and a few lines. The feature must look finished on exactly this data, and keep working when there are a few hundred experts with projects and upcoming broadcasts.
+**What there is to show.** On 2026-12-15 there are 13 published experts: 8 have a photo, 8 an affiliation, 11 credentials, and 2 have no professional role. Twelve have past broadcasts, one to five each: seven only broadcasts for the Academy's audience, three only broadcasts for doctors, two both kinds. One expert has no broadcasts; nobody has an upcoming broadcast or a public project. So the usual page today is a person with a few past broadcasts, and on some pages little is known about the person. The feature must look finished on exactly this data, and keep working when there are a few hundred experts with projects and upcoming broadcasts.
 
 ## User stories
 
@@ -45,8 +45,8 @@ The expert cards on the Academy home and the speakers on event pages start leadi
 **Expert page**
 
 - **US-7** — As a **visitor**, I open an expert's page and understand who this person is: photo, name, role, credentials, affiliation and a short biography.
-- **US-8** — As a **visitor**, I see the expert's past broadcasts and go from any of them to its page, where the recording is, so one good talk leads me to the others.
-- **US-9** — As a **visitor**, when the expert has an upcoming broadcast, I see it first and go to its page, where I can register.
+- **US-8** — As a **visitor**, I see all the past broadcasts the expert took part in, those for the Academy's audience and those for doctors, and go from any of them to its page, where the recording is, so one good broadcast leads me to the others.
+- **US-9** — As a **visitor**, when the expert takes part in an upcoming broadcast, for either audience, I see it first and go to its page, where I can register.
 - **US-10** — As a **visitor**, when the expert takes part in projects, I see them with the person's role in each and go to the project.
 - **US-11** — As a **visitor**, I never meet an empty heading, a dash or a «скоро» promise: what is unknown or absent is simply not there, and the page still looks complete.
 
@@ -86,8 +86,8 @@ The order below — the person, the broadcasts, the projects — is the starting
 
 1. The visitor opens the page from a card, a speaker's name or a direct link. From the page they can go to the whole catalog. _(way to the catalog: lead decision)_
 2. First comes the person: the name, and whatever is known of photo, role, credentials, affiliation and biography.
-3. Then come their broadcasts. Upcoming ones stand before past ones; the nearest upcoming and the most recent past come first. _(lead decision)_ If the list is long, the visitor can open the rest. The section is about broadcasts the person took part in: those where they spoke and those they moderated stand in one list, and no text says the person was the speaker. _(lead decision)_
-4. Each broadcast leads to its event page. A past one leads to the recording: whoever is not signed in is invited to sign in there, as now, and returns to the same recording. If a broadcast has no recording yet, the list does not promise one and the event page says what to expect.
+3. Then come all the broadcasts they took part in, for the Academy's audience and for doctors. Those for doctors are marked «Для врачей». _([owner decision](https://github.com/doctor-school/ds-platform/issues/1801#issuecomment-7729478079))_ Both kinds stand in one list ordered by date. _(lead decision)_ Upcoming ones stand before past ones; the nearest upcoming and the most recent past come first. _(lead decision)_ If the list is long, the visitor can open the rest. The section is about taking part: broadcasts where the person spoke and those they moderated stand in one list, and no text says the person was the speaker. _(lead decision)_
+4. Each broadcast leads to its event page: one marked «Для врачей» opens on doctor.school, any other on the Academy. A past one leads to the recording: whoever is not signed in is invited to sign in there, as now, and returns to the same recording. On doctor.school the visitor meets that site's own event page, where signing in, registration and the recording work as they do there today. If a broadcast has no recording yet, the list does not promise one and the event page says what to expect.
 5. Then come the public projects the expert takes part in, each with their role — the project's curator or a member — and a way to the project page. Today nobody has one, so the section is not on any page; it appears by itself with the first project.
 
 **Come from other pages (US-12, US-13)**
@@ -111,22 +111,22 @@ The order below — the person, the broadcasts, the projects — is the starting
 
 **What the visitor sees in special situations**
 
-| Situation                                                         | What the visitor sees                                                                                                                                                                                                                          |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Only the name is known (a card published earlier)                 | Initials in place of the photo and the name; no empty lines, no placeholder text                                                                                                                                                               |
-| No professional role (a card published earlier)                   | The card and the page without the role line                                                                                                                                                                                                    |
-| No broadcasts at all                                              | No broadcasts section and no message about their absence                                                                                                                                                                                       |
-| Only past broadcasts (most experts now)                           | Only the past ones; no empty «upcoming» section                                                                                                                                                                                                |
-| Only upcoming broadcasts                                          | Only the upcoming ones                                                                                                                                                                                                                         |
-| A broadcast is on air now                                         | It stands first, before the upcoming ones, is marked as running now and leads to its event page _(lead decision)_                                                                                                                              |
-| An upcoming broadcast is cancelled                                | As in the Academy's own list of broadcasts (004): until its start time it keeps its place among the upcoming ones, is marked «Отменено», offers no registration and leads to its event page; it is never among the past ones _(lead decision)_ |
-| No public projects (everyone now)                                 | No projects section on the page, no project line on the card                                                                                                                                                                                   |
-| A project is retired                                              | It disappears from the pages of its experts                                                                                                                                                                                                    |
-| An expert is a draft, retired or removed                          | Not in the catalog; the page is not served; not named among the speakers of events either, as the platform already works (012)                                                                                                                 |
-| An expert's name is shown somewhere, but there is no page to open | Plain text, never a link that leads nowhere                                                                                                                                                                                                    |
-| No published experts at all                                       | The catalog says that the community is only gathering and invites the reader to join, as the home page does; there is no search over an empty list _(lead decision)_                                                                           |
-| The catalog did not load                                          | A plain message that it failed and a way to try again; never «экспертов нет» _(lead decision)_                                                                                                                                                 |
-| A part of the expert page did not load                            | The rest of the page works, and the failed part says so and can be retried; a failure never looks like «эфиров нет» _(lead decision)_                                                                                                          |
+| Situation                                                         | What the visitor sees                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Only the name is known (a card published earlier)                 | Initials in place of the photo and the name; no empty lines, no placeholder text                                                                                                                                                            |
+| No professional role (a card published earlier)                   | The card and the page without the role line                                                                                                                                                                                                 |
+| No broadcasts at all                                              | No broadcasts section and no message about their absence                                                                                                                                                                                    |
+| Only past broadcasts (most experts now)                           | Only the past ones; no empty «upcoming» section                                                                                                                                                                                             |
+| Only upcoming broadcasts                                          | Only the upcoming ones                                                                                                                                                                                                                      |
+| A broadcast is on air now                                         | It stands first, before the upcoming ones, is marked as running now and leads to its event page _(lead decision)_                                                                                                                           |
+| An upcoming broadcast is cancelled                                | As in the broadcast lists of both sites (004): until its start time it keeps its place among the upcoming ones, is marked «Отменено», offers no registration and leads to its event page; it is never among the past ones _(lead decision)_ |
+| No public projects (everyone now)                                 | No projects section on the page, no project line on the card                                                                                                                                                                                |
+| A project is retired                                              | It disappears from the pages of its experts                                                                                                                                                                                                 |
+| An expert is a draft, retired or removed                          | Not in the catalog; the page is not served; not named among the speakers of events either, as the platform already works (012)                                                                                                              |
+| An expert's name is shown somewhere, but there is no page to open | Plain text, never a link that leads nowhere                                                                                                                                                                                                 |
+| No published experts at all                                       | The catalog says that the community is only gathering and invites the reader to join, as the home page does; there is no search over an empty list _(lead decision)_                                                                        |
+| The catalog did not load                                          | A plain message that it failed and a way to try again; never «экспертов нет» _(lead decision)_                                                                                                                                              |
+| A part of the expert page did not load                            | The rest of the page works, and the failed part says so and can be retried; a failure never looks like «эфиров нет» _(lead decision)_                                                                                                       |
 
 ## Product acceptance criteria
 
@@ -136,13 +136,15 @@ The order below — the person, the broadcasts, the projects — is the starting
 - A search with no result explains itself and is cleared in one action.
 - Every number on these pages is counted from the platform's data when the page is viewed. There are no typed-in numbers, ratings or achievement counters.
 - The expert page shows the known facts about the person, their broadcasts and their public projects with the role, and shows no section, label or line that has no content.
+- The expert page lists the broadcasts the person took part in for both audiences. Each one for doctors is marked «Для врачей» and opens on doctor.school; each of the others opens on the Academy.
+- This is an exception to the rule that a broadcast is listed on one site only (012 EARS-29), and it holds for the expert page alone: the lists, counts and calendars of both sites stay as they are.
 - From any past broadcast that has a recording, the visitor reaches the recording through the event page; from an upcoming one, the registration.
 - A draft, retired or removed expert is in no list, count or search result, and their address does not reveal that such a person exists.
 - The home page cards, the link from the home page to the catalog and the speaker names on Academy event pages work from the day the pages open; no link leads to a page that is not there.
 - «Присоединиться» leads to the application page 033.
 - Texts address the reader as «вы», do not call all experts doctors, and contain no wording about price or payment.
 - Both pages work on a phone and from the keyboard, and pass the platform's accessibility check.
-- A person is shown by the same shared card in the catalog and on the home page, and the expert's broadcasts by the platform's shared event list; 031 makes no second copy of either.
+- A person is shown by the same shared card in the catalog and on the home page, and the expert's broadcasts by the platform's shared event list, which serves this page with the broadcasts of both audiences; 031 makes no second copy of either.
 
 ## Out of scope
 

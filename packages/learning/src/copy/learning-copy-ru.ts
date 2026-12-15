@@ -21,7 +21,7 @@ export const LEARNING_COPY_RU = {
     /** EARS-2 — a microlearning step: every card was on screen. */
     cardsViewed: "просмотрены все карточки",
     /** EARS-2 — a clinical case: its end was reached. */
-    caseEnded: "клинический случай пройден до конца",
+    caseEnded: "случай пройден до конца",
     /** EARS-38 — an interactive series: one chosen branch watched to the percent. */
     seriesWatched: (percent: number) =>
       percent >= 100

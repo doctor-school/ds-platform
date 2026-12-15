@@ -62,6 +62,9 @@ export const STEP_TYPE_LABEL: Record<LearningElementType, string> = {
   download: "Материал для скачивания",
   test: "Тест",
   "interactive-series": "Интерактивная серия",
+  microlearning: "Микрообучение",
+  podcast: "Подкаст",
+  "clinical-case": "Клинический случай",
 };
 
 /** EARS-18 — the label of a step's type; a lesson's entry test is «Входной тест» (`doctor-lesson.dc.html` `ENTRY.type`). */
@@ -75,6 +78,9 @@ const NEXT_STEP_WORD: Record<LearningElementType, { to: string; from: string }> 
   download: { to: "материал", from: "материала" },
   test: { to: "тест", from: "теста" },
   "interactive-series": { to: "серия", from: "серии" },
+  microlearning: { to: "микрообучение", from: "микрообучения" },
+  podcast: { to: "подкаст", from: "подкаста" },
+  "clinical-case": { to: "клинический случай", from: "клинического случая" },
 };
 
 /** «Шаги 2–7» / «Шаг 2» — the steps the entry test holds, by their numbers. */
@@ -180,7 +186,7 @@ export const testMetaParts = (questions: number, threshold: number, counts = tru
  * duration stands in only where the read carries no such fact.
  */
 export function stepMetaParts(
-  step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">,
+  step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file" | "cardCount">,
   seriesOptions?: number,
 ): string[] {
   switch (step.type) {
@@ -198,6 +204,16 @@ export function stepMetaParts(
       // `doctor-series.dc.html`: «вступление и два мнения» where the step's
       // options are read; the path read carries no count — its duration then.
       return seriesOptions ? [seriesPartsText(seriesOptions)] : [durationText(step.durationMin)];
+    case "microlearning":
+      return [
+        ...(step.cardCount
+          ? [`${step.cardCount} ${plural(step.cardCount, "карточка", "карточки", "карточек")}`]
+          : []),
+        durationText(step.durationMin),
+      ];
+    case "podcast":
+    case "clinical-case":
+      return [durationText(step.durationMin)];
   }
 }
 
@@ -249,6 +265,9 @@ const STEP_NOUN: Record<LearningElementType, string> = {
   download: "материал",
   test: "тест",
   "interactive-series": "серию",
+  microlearning: "микрообучение",
+  podcast: "подкаст",
+  "clinical-case": "клинический случай",
 };
 
 /**

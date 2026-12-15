@@ -163,7 +163,7 @@ describe("024 EARS-2 — the microlearning, podcast and clinical-case element ty
     const sentence = (stepId: string) => r.evaluator.sentence({ kind: "step", id: stepId });
     expect(sentence(MICRO)).toContain("просмотрены все карточки");
     expect(sentence(PODCAST)).toContain("подкаст прослушан на 90\u00a0%");
-    expect(sentence(CASE)).toContain("клинический случай пройден до конца");
+    expect(sentence(CASE)).toContain("случай пройден до конца");
   });
 });
 

@@ -83,6 +83,7 @@ const seriesStep = (body: SeriesBody = seriesBody()): LearningStepRead => ({
   lessonCompletionSentence: "Урок пройден, когда пройдены все шаги.",
   body,
   partner: null,
+  companion: null,
   lessonRating: null,
   nextStepId: ID.s3,
 });

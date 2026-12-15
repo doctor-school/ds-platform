@@ -76,8 +76,8 @@ export interface LearningQuestionFormatDef {
   image: LearningMediaDef | null;
 }
 
-/** A question image: the raster types a browser renders, at most 5 MB. */
-const QUESTION_IMAGE: LearningMediaDef = {
+/** A question's or a card's image: the raster types a browser renders, at most 5 MB. */
+export const QUESTION_IMAGE: LearningMediaDef = {
   contentTypes: ["image/png", "image/jpeg", "image/webp"],
   maxBytes: 5 * 1024 * 1024,
 };

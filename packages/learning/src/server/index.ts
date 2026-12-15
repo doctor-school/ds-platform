@@ -10,3 +10,4 @@ export * from "./doctor.service.js";
 export * from "./rule-change.js";
 export * from "./school-interest.js";
 export * from "./video.js";
+export { sniffAudioType } from "./file-format.js";

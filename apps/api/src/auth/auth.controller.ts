@@ -23,7 +23,6 @@ import type {
   RegisterResponse,
   SessionClaims,
   VerifyResendResponse,
-  ZitadelWebhookResponse,
 } from "@ds/schemas";
 import { Authz, Public } from "../authz/index.js";
 import { BotProtected } from "../bot-protection/index.js";
@@ -41,9 +40,7 @@ import {
   PasswordResetRequestDto,
   RegisterRequestDto,
   VerifyResendRequestDto,
-  ZitadelWebhookDto,
 } from "./auth.dto.js";
-import { WEBHOOK_SECRET_HEADER } from "./auth.tokens.js";
 import {
   clearSessionCookie,
   parseCookies,
@@ -59,14 +56,11 @@ const GENERIC_LOGIN_FAILURE = "invalid credentials";
  * F1 auth surface (#85). All three routes are `public` in the authz sense (no
  * authenticated subject — design §7.2 / spec §3): they are the unauthenticated
  * entry points that mint identity. Each carries complete `@Authz` metadata (the
- * BLOCK completeness gate) and registration is `@BotProtected` (EARS-17). The
- * webhook authenticates Zitadel out-of-band with a shared secret, verified in
- * the service.
+ * BLOCK completeness gate) and registration is `@BotProtected` (EARS-17).
  *
  * The single type-inferred constructor dependency mirrors ReadinessController:
  * tsx/esbuild (the endpoint-authz lint gate) mis-emits `design:paramtypes` for a
- * type-inferred parameter that precedes an `@Inject` one, so the webhook secret
- * is injected into AuthService, not here.
+ * type-inferred parameter that precedes an `@Inject` one.
  */
 @Controller({ path: "auth", version: "1" })
 export class AuthController {
@@ -375,21 +369,5 @@ export class AuthController {
     // 003 EARS-53: a phone-identifier reset texts the code, so it carries the
     // EARS-14 budget dimensions (IP, edge-supplied ASN) as SMS sign-in does.
     return this.auth.requestPasswordReset(dto.identifier, { ip, asn });
-  }
-
-  @Post("zitadel/webhook")
-  @Public()
-  @HttpCode(200)
-  @Authz({
-    access: "public",
-    check: "none",
-    audit: "low-stakes",
-    tests: ["EARS-19"],
-  })
-  webhook(
-    @Headers(WEBHOOK_SECRET_HEADER) provided: string | undefined,
-    @Body() dto: ZitadelWebhookDto,
-  ): Promise<ZitadelWebhookResponse> {
-    return this.auth.syncFromWebhook(provided, dto);
   }
 }

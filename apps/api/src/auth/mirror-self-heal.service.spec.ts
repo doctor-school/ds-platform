@@ -5,7 +5,7 @@ import type { UserMirrorService } from "./user-mirror.service.js";
 
 /**
  * GH #709: `MirrorSelfHealService.ensureMirrored()` is the EARS-26 read-path
- * third mirror-sync layer (webhook primary, sweep backstop, this lazy). The e2e
+ * third mirror-sync layer (change pass, daily sweep, this lazy). The e2e
  * (`test/auth/mirror-self-heal.e2e-spec.ts`) proves the vertical against a real
  * Postgres; this unit spec pins the edge semantics: present ⇒ untouched IdP,
  * unknown-at-IdP / identifier-less ⇒ no upsert, and any internal fault is

@@ -6,7 +6,6 @@ import {
   PasswordResetRequestSchema,
   RegisterRequestSchema,
   VerifyResendRequestSchema,
-  ZitadelWebhookSchema,
 } from "@ds/schemas";
 
 // nestjs-zod DTOs at the I/O boundary (ADR-0002 §3). The schema is the SSOT in
@@ -24,7 +23,6 @@ export class LoginHandoffOwnershipRequestDto extends createZodDto(
 export class VerifyResendRequestDto extends createZodDto(
   VerifyResendRequestSchema,
 ) {}
-export class ZitadelWebhookDto extends createZodDto(ZitadelWebhookSchema) {}
 export class PasswordResetRequestDto extends createZodDto(
   PasswordResetRequestSchema,
 ) {}

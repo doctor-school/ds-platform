@@ -42,7 +42,7 @@ export function createIdpClient(
         redirectUri: env.IDP_REDIRECT_URI,
         scopes: env.IDP_SCOPES?.split(/\s+/).filter(Boolean),
         // #157: the project owning `doctor_guest`, for the per-user role
-        // grant on register/webhook/reconcile. Absent ⇒ grantProjectRole
+        // grant on register/reconcile. Absent ⇒ grantProjectRole
         // fails closed.
         projectId: env.IDP_PROJECT_ID,
         // #203: the org the resource-API `CreateUser` / `CreateAuthorization`

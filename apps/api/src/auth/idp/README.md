@@ -54,7 +54,7 @@ On v4.15 only the connect/gRPC-transcoded URL is served:
 the clean `/v2/authorizations` REST alias **404s**. Body
 `{ userId, projectId, organizationId, roleKeys: [roleKey] }` (v2 requires
 `organizationId`; v1 inferred it). **409 `ALREADY_EXISTS` = success**
-(idempotent — webhook/reconcile re-grant freely). This grant is the authz
+(idempotent — reconcile and self-heal re-grant freely). This grant is the authz
 source of truth: without it the token's `urn:zitadel:iam:org:project:roles`
 claim is empty and `AuthzGuard` 403s.
 

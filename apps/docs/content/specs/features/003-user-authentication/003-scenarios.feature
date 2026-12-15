@@ -882,10 +882,10 @@ Feature: Net-new web authentication producing a doctor_guest identity
     And one notification email is sent for the tripped window
     And after the window resets the correct password signs in
 
-  @EARS-19 @happy @rule
-  Scenario: Mirror reconciliation closes a webhook-miss divergence
-    Given a Zitadel user whose create webhook was not delivered
-    When the periodic reconciliation sweep runs
+  @EARS-19 @happy @rule @proof:api
+  Scenario: The daily full sweep closes a divergence the change pass missed
+    Given a Zitadel user whose creation the change pass did not bring to the mirror
+    When the daily full sweep runs
     Then the missing doctor_guest UserMirror row is created
     And the role grant is ensured
 

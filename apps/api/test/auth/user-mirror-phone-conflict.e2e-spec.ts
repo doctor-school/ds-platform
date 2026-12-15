@@ -7,7 +7,7 @@ import { deleteUserFixture } from "../setup/fixture-cleanup.js";
 // phone only while the mirror holds it. When the IdP reports a number verified
 // on a user while another account already holds it confirmed (the loser of a
 // confirmation race whose IdP clean-up did not land), the mirror sync — the
-// webhook, the reconcile sweep and the self-heal all share this upsert — treats
+// account sync and the self-heal share this upsert — treats
 // that number as not confirmed for the second user: it clears the phone and
 // never throws, so one conflicting number cannot stall the sweep.
 describe.skipIf(!process.env.DATABASE_URL)(

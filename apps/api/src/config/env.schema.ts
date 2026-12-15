@@ -77,7 +77,7 @@ export const ApiEnvSchema = z.looseObject({
   IDP_SCOPES: z.string().optional(),
   // #157: the Zitadel project that owns the `doctor_guest` role — the `PROJECT_ID`
   // emitted by `infra/dev-stand/idp/provision.sh`. Required to grant the project
-  // role per user on register / webhook / reconcile (the OIDC token's project-roles
+  // role per user on register / reconcile (the OIDC token's project-roles
   // claim, asserted only for granted roles, is the authz source the guard reads;
   // the `users.role` mirror is a downstream projection). Absent ⇒ `grantProjectRole`
   // fails closed, like the other OIDC-config-gated adapter paths.
@@ -91,11 +91,6 @@ export const ApiEnvSchema = z.looseObject({
   // org (`GET /management/v1/orgs/me`) and caches it, so the dev-stand needs no new
   // env; pin it explicitly in any multi-org deployment.
   IDP_ORG_ID: z.string().optional(),
-  // Shared secret authenticating the Zitadel Action webhook (EARS-19). The
-  // webhook fails closed when this is unset — an unauthenticated mirror-write
-  // surface is never opened by default.
-  IDP_WEBHOOK_SECRET: z.string().optional(),
-
   // 003 EARS-60/64/66/67, ADR-0015 §4 req. 7 — the sign-in-host block. The
   // client map lives here and only here: the two storefront OIDC clients
   // `infra/dev-stand/idp/provision.sh` step 3.bis emits (same names), the
@@ -283,22 +278,14 @@ export const ApiEnvSchema = z.looseObject({
       .optional(),
   ),
 
-  // Reconciliation sweep period (EARS-19, design §11 "Reconciliation depth",
-  // #119). The Zitadel Action webhook is the primary, authoritative sync
-  // trigger; this periodic sweep is the eventual-consistency BACKSTOP that
-  // closes a webhook-miss divergence by upserting the mirror + re-asserting the
-  // `doctor_guest` grant for every Zitadel user. `idp.listUsers()` is a full
-  // enumeration, so the default is deliberately conservative (15 min) — a
-  // miss-recovery backstop, not a real-time mirror. Set to `0` to DISABLE the
-  // periodic sweep (e.g. when an external scheduler or only the manual trigger
-  // drives it); the unit a scheduler/manual-trigger calls is the same
-  // `ReconcileService.sweep()`. The interval is read from config here, never a
-  // hardcoded constant in the scheduler.
+  // The period of the account-sync tick (003 EARS-19): each tick follows
+  // Zitadel's changes and checks whether the daily full sweep is due. `0`
+  // disables the background sync; the manual `reconcile:sweep` still works.
   RECONCILE_SWEEP_INTERVAL_MS: z.coerce
     .number()
     .int()
     .nonnegative()
-    .default(900_000),
+    .default(60_000),
 
   // Server-side BFF session store (design §3, ADR-0001 §6: refresh stored
   // server-side in Redis). Bound to the Redis adapter when set; with no

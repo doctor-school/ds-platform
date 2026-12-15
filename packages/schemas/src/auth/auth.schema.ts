@@ -29,7 +29,7 @@ export type BotProtectionErrorResponse = z.infer<
 // 003 — User authentication request/response contracts (API SSOT, ADR-0002 §3,
 // ADR-0006 §6.2). Framework-agnostic; `apps/api` wraps these with `createZodDto`
 // at the I/O boundary. This file covers the F1 surface (#85): registration,
-// verification, and the Zitadel Action webhook (EARS-1,2,3,4,19,20).
+// and verification (EARS-1,2,3,4,20).
 
 /**
  * E.164 phone shape (`+` then 7–15 digits, leading non-zero). The authoritative
@@ -471,29 +471,6 @@ export const PasswordResetCompleteResponseSchema = z.strictObject({
 });
 export type PasswordResetCompleteResponse = z.infer<
   typeof PasswordResetCompleteResponseSchema
->;
-
-/**
- * Zitadel Action webhook payload (EARS-19). Zitadel fires this on user
- * create/update; the BFF upserts the corresponding `doctor_guest` mirror row.
- * Loose by design — Zitadel owns the shape and may add fields; the BFF reads
- * only what it mirrors. Authenticated out-of-band by a shared secret header.
- */
-export const ZitadelWebhookSchema = z.object({
-  zitadelSub: z.string().min(1),
-  email: z.email().optional(),
-  phone: z.string().regex(E164).optional(),
-  emailVerified: z.boolean().optional(),
-  phoneVerified: z.boolean().optional(),
-});
-export type ZitadelWebhook = z.infer<typeof ZitadelWebhookSchema>;
-
-/** Webhook acknowledgement — the mirror state after upsert. */
-export const ZitadelWebhookResponseSchema = z.strictObject({
-  status: z.literal("synced"),
-});
-export type ZitadelWebhookResponse = z.infer<
-  typeof ZitadelWebhookResponseSchema
 >;
 
 /* ------------------------------------------------------------------ *

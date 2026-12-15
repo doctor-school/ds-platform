@@ -270,7 +270,14 @@ export interface IdpProjectGrantHolder extends IdpProjectGrant {
   displayName?: string | undefined;
 }
 
-/** A Zitadel user as seen by the reconciliation sweep (EARS-19). */
+/** One account named by the IdP's change log (EARS-19). */
+export interface IdpUserChange {
+  sub: string;
+  /** Whether one of the changes is its deletion. */
+  removed: boolean;
+}
+
+/** A Zitadel user as seen by the account sync (EARS-19). */
 export interface IdpUser {
   sub: string;
   email?: string | undefined;
@@ -583,6 +590,18 @@ export interface IdpClient {
   /** Enumerate users for the reconciliation sweep (EARS-19). */
   listUsers(): Promise<IdpUser[]>;
   /**
+   * EARS-19: the accounts whose mirrored fields or state changed at the IdP from
+   * `since` (inclusive) up to `until`, each once. The whole window or an error,
+   * never a part of it.
+   */
+  listUserChanges(since: Date, until: Date): Promise<IdpUserChange[]>;
+  /**
+   * EARS-19: the accounts of up to 1000 `subs`, in one search. It can trail a
+   * change just made, so a missing or differing user is a candidate for
+   * {@link getUserOrThrow}, never a fact. Every failure throws.
+   */
+  listUsersBySub(subs: readonly string[]): Promise<IdpUser[]>;
+  /**
    * EARS-26 (#709): fetch ONE user by its Zitadel `sub`, for the read-path
    * mirror self-heal. Unlike {@link listUsers} (the sweep's full enumerator)
    * this is a targeted per-sub read, invoked only in the rare orphaned-session
@@ -594,8 +613,8 @@ export interface IdpClient {
    */
   getUser(sub: string): Promise<IdpUser | null>;
   /**
-   * EARS-19 (#4757): read ONE user as the IdP holds it now, for the reconcile
-   * sweep, which decides a mirror write or a soft-delete by the answer. Unlike
+   * EARS-19 (#4757): read ONE user as the IdP holds it now, for the account
+   * sync, which decides a mirror write or a soft-delete by the answer. Unlike
    * {@link getUser}, `null` means only that the IdP itself says the user does not
    * exist; every other failure throws, so it can never be read as a deleted user.
    */
@@ -769,7 +788,7 @@ export interface IdpClient {
    * `AuthzGuard` (which requires `doctor_guest`) denies with 403.
    *
    * **Idempotent:** granting an already-granted role resolves (never throws) — the
-   * webhook (EARS-19) and the reconcile sweep re-grant on every pass, so the call
+   * account sync (EARS-19) and the mirror self-heal re-grant, so the call
    * must converge, not duplicate or fail. Any *other* failure (transient infra,
    * missing project config) is a real fault and throws, so it surfaces loudly
    * rather than silently leaving a registered user un-authorized.
@@ -998,7 +1017,7 @@ export interface TotpRegistration {
 /**
  * #157: the v1 authenticated-baseline project role (ADR-0001 §1; matches
  * `authz.types.ts` ROLES and the `provision.sh` `SEED_ROLE`). The single literal
- * the three write paths (register / webhook / reconcile sweep) grant, so the
+ * the three write paths (register / account sync / self-heal) grant, so the
  * role key is never scattered as a bare string.
  */
 export const DOCTOR_GUEST_ROLE = "doctor_guest";

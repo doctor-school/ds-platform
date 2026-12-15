@@ -385,7 +385,7 @@ IDP_PROJECT_ID=<from provision.sh>            # the IDP_PROJECT_ID= line the scr
                                               # emits; the project owning the
                                               # doctor_guest + platform_admin roles.
                                               # Required to grant the project role per
-                                              # user on register/webhook/reconcile (#157)
+                                              # user on register/reconcile (#157)
                                               # — the OIDC token's project-roles claim is
                                               # the authz source the guard reads; absent
                                               # it grantProjectRole fails closed and a

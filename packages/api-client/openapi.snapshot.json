@@ -14547,31 +14547,6 @@
         },
         "required": ["identifier"],
         "type": "object"
-      },
-      "ZitadelWebhookDto": {
-        "properties": {
-          "email": {
-            "format": "email",
-            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
-            "type": "string"
-          },
-          "emailVerified": {
-            "type": "boolean"
-          },
-          "phone": {
-            "pattern": "^\\+[1-9]\\d{6,14}$",
-            "type": "string"
-          },
-          "phoneVerified": {
-            "type": "boolean"
-          },
-          "zitadelSub": {
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": ["zitadelSub"],
-        "type": "object"
       }
     },
     "securitySchemes": {
@@ -19456,28 +19431,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/VerifyResendRequestDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["Auth"]
-      }
-    },
-    "/v1/auth/zitadel/webhook": {
-      "post": {
-        "operationId": "AuthController_webhook",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ZitadelWebhookDto"
               }
             }
           },

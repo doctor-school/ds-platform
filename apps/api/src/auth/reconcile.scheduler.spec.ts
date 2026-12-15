@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { Logger } from "@nestjs/common";
+import { DrizzleQueryError } from "drizzle-orm";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SchedulerRegistry } from "@nestjs/schedule";
 import { ReconcileScheduler } from "./reconcile.scheduler.js";
 import type { ReconcileService } from "./reconcile.service.js";
@@ -26,129 +28,139 @@ function fakeRegistry(): SchedulerRegistry {
   } as unknown as SchedulerRegistry;
 }
 
-/**
- * #119: the periodic trigger that closes the `@nestjs/schedule` seam
- * (reconcile.service.ts SEAM / design §11 "Reconciliation depth"). The unit
- * proves the wiring without asserting on wall-clock firing:
- *   - the registered interval period is config-driven (the env value, not a
- *     hardcoded constant);
- *   - the registered callback calls `sweep()`;
- *   - concurrent runs do not overlap (a sweep outlasting the interval is not
- *     re-entered).
- */
+const DONE = { reconciled: 0, deactivated: 0 };
 
-/**
- * A controllable `ReconcileService` fake: each `sweep()` call returns a promise
- * the test resolves by hand (FIFO), so a sweep can be held "in flight" to probe
- * the overlap guard. `calls()` counts invocations.
- */
-function fakeSweep(): {
-  service: ReconcileService;
-  calls: () => number;
-  resolveNext: () => void;
-} {
-  let calls = 0;
-  const resolvers: Array<() => void> = [];
+function setup(over: Partial<ReconcileService> = {}, intervalMs = 60_000) {
   const service = {
-    sweep: vi.fn(() => {
-      calls += 1;
-      return new Promise<{ reconciled: number; deactivated: number }>(
-        (resolve) => {
-          resolvers.push(() => resolve({ reconciled: 0, deactivated: 0 }));
-        },
-      );
-    }),
-  } as unknown as ReconcileService;
-  return {
-    service,
-    calls: () => calls,
-    resolveNext: () => resolvers.shift()?.(),
+    followChanges: vi.fn(() => Promise.resolve(DONE)),
+    isSweepDue: vi.fn(() => Promise.resolve(true)),
+    sweep: vi.fn(() => Promise.resolve(DONE)),
+    ...over,
   };
+  const registry = fakeRegistry();
+  const scheduler = new ReconcileScheduler(
+    service as unknown as ReconcileService,
+    intervalMs,
+    registry,
+  );
+  return { service, registry, scheduler };
 }
 
-describe("ReconcileScheduler — #119 periodic sweep wiring", () => {
-  it("EARS-19: registers an interval whose period is the configured value (config-driven, not hardcoded)", () => {
-    const { service } = fakeSweep();
-    const registry = fakeRegistry();
-    const intervalMs = 123_456;
-    const scheduler = new ReconcileScheduler(service, intervalMs, registry);
-
-    scheduler.onModuleInit();
-
-    // The interval is registered under the scheduler's name with the configured
-    // period. SchedulerRegistry exposes the registered timer; the spy on the
-    // global setInterval would also work, but the registry is the contract.
-    expect(registry.getIntervals()).toContain(ReconcileScheduler.INTERVAL_NAME);
-
-    scheduler.onModuleDestroy();
-    // A second scheduler with a different period registers that period — proving
-    // the value is read from config, not a constant baked into the class.
-    const other = new ReconcileScheduler(service, 999_000, registry);
-    other.onModuleInit();
-    expect(registry.getIntervals()).toContain(ReconcileScheduler.INTERVAL_NAME);
-    other.onModuleDestroy();
-  });
-
-  it("EARS-19: a non-positive interval disables the schedule (no interval registered)", () => {
-    const { service } = fakeSweep();
-    const registry = fakeRegistry();
-    const scheduler = new ReconcileScheduler(service, 0, registry);
-
-    scheduler.onModuleInit();
-
-    expect(registry.getIntervals()).not.toContain(
-      ReconcileScheduler.INTERVAL_NAME,
-    );
-    scheduler.onModuleDestroy();
-  });
-
-  it("EARS-19: the tick calls sweep()", async () => {
-    const { service, calls, resolveNext } = fakeSweep();
-    const registry = fakeRegistry();
-    const scheduler = new ReconcileScheduler(service, 60_000, registry);
-
-    const tick = scheduler.runOnce();
-    resolveNext();
-    await tick;
-
-    expect(service.sweep).toHaveBeenCalledTimes(1);
-    expect(calls()).toBe(1);
-  });
-
-  it("EARS-19: does not overlap: a tick while a sweep is still running is skipped", async () => {
-    const { service, calls, resolveNext } = fakeSweep();
-    const registry = fakeRegistry();
-    const scheduler = new ReconcileScheduler(service, 60_000, registry);
-
-    // First tick starts a sweep that has not resolved yet (held in flight).
-    const first = scheduler.runOnce();
-    // A second tick fires before the first sweep completes — it must be a no-op.
-    const second = scheduler.runOnce();
-    await second; // the overlap-skip returns immediately
-    expect(calls()).toBe(1);
-
-    // Once the in-flight sweep resolves, a later tick runs again.
-    resolveNext();
-    await first;
-    const third = scheduler.runOnce();
-    resolveNext();
-    await third;
-    expect(calls()).toBe(2);
-  });
-
-  it("EARS-19: a thrown sweep is swallowed (a backstop must not crash the scheduler) and the next tick still runs", async () => {
-    let calls = 0;
-    const service = {
-      sweep: vi.fn(() => {
-        calls += 1;
-        return Promise.reject(new Error("listUsers boom"));
+/** A pass held in flight until `release` is called. */
+function held() {
+  let release!: () => void;
+  const pass = vi.fn(
+    () =>
+      new Promise<typeof DONE>((resolve) => {
+        release = () => resolve(DONE);
       }),
-    } as unknown as ReconcileService;
-    const registry = fakeRegistry();
-    const scheduler = new ReconcileScheduler(service, 60_000, registry);
+  );
+  return { pass, release: () => release() };
+}
 
+describe("ReconcileScheduler — the account-sync tick (#119, #4777)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("003 EARS-19: ticks at the configured period once started, until the module is destroyed", async () => {
+    vi.useFakeTimers();
+    const { service, scheduler } = setup({}, 1_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(service.followChanges).not.toHaveBeenCalled();
+    scheduler.start();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(service.followChanges).toHaveBeenCalledTimes(2);
+    scheduler.onModuleDestroy();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(service.followChanges).toHaveBeenCalledTimes(2);
+  });
+
+  it("003 EARS-19: a zero interval disables the background sync", () => {
+    const { registry, scheduler } = setup({}, 0);
+    scheduler.start();
+    expect(registry.getIntervals()).toEqual([]);
+  });
+
+  it("003 EARS-19: sweeps only when the daily sweep is due", async () => {
+    const { service, scheduler } = setup({
+      isSweepDue: vi.fn(() => Promise.resolve(false)),
+    });
+    await scheduler.runOnce();
+    expect(service.followChanges).toHaveBeenCalledTimes(1);
+    expect(service.sweep).not.toHaveBeenCalled();
+  });
+
+  it("003 EARS-19: the change pass keeps running while a full sweep is in flight, and neither overlaps itself", async () => {
+    const sweep = held();
+    const { service, scheduler } = setup({ sweep: sweep.pass });
+    const first = scheduler.runOnce();
+    await new Promise((resolve) => setImmediate(resolve));
+    await scheduler.runOnce();
+    await scheduler.runOnce();
+    expect(service.followChanges).toHaveBeenCalledTimes(3);
+    expect(sweep.pass).toHaveBeenCalledTimes(1);
+    sweep.release();
+    await first;
+
+    const follow = held();
+    const other = setup({ followChanges: follow.pass });
+    const pending = other.scheduler.runOnce();
+    await other.scheduler.runOnce();
+    expect(follow.pass).toHaveBeenCalledTimes(1);
+    follow.release();
+    await pending;
+  });
+
+  it("003 EARS-19: a failed sweep is tried again after a delay, not on every tick", async () => {
+    vi.useFakeTimers();
+    const { service, scheduler } = setup({
+      sweep: vi.fn(() => Promise.reject(new Error("listUsers boom"))),
+    });
+    await scheduler.runOnce();
+    vi.advanceTimersByTime(60_000);
+    await scheduler.runOnce();
+    expect(service.sweep).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(30 * 60_000);
+    await scheduler.runOnce();
+    expect(service.sweep).toHaveBeenCalledTimes(2);
+  });
+
+  it("003 EARS-19: a failed change pass is swallowed and the next tick tries again", async () => {
+    const { service, scheduler } = setup({
+      followChanges: vi.fn(() => Promise.reject(new Error("boom"))),
+    });
     await expect(scheduler.runOnce()).resolves.toBeUndefined();
     await expect(scheduler.runOnce()).resolves.toBeUndefined();
-    expect(calls).toBe(2);
+    expect(service.followChanges).toHaveBeenCalledTimes(2);
+  });
+
+  it("003 EARS-19: the log line of a failed pass holds no email or phone", async () => {
+    const error = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => undefined);
+    const email = "ivan.petrov@example.ru";
+    const phone = "+79161234567";
+    const failed = () =>
+      Promise.reject(
+        new DrizzleQueryError(
+          'insert into "users" values ($1, $2)',
+          [email, phone],
+          Object.assign(new Error(`Key (email)=(${email}) exists`), {
+            code: "23505",
+            constraint: "users_email_unique",
+          }),
+        ),
+      );
+    const { scheduler } = setup({ followChanges: failed, sweep: failed });
+    await scheduler.runOnce();
+    const logged = error.mock.calls.flat().map(String);
+    error.mockRestore();
+    expect(logged).toHaveLength(2);
+    for (const line of logged) {
+      expect(line).toContain("23505 users_email_unique");
+      expect(line).not.toContain(email);
+      expect(line).not.toContain(phone);
+    }
   });
 });

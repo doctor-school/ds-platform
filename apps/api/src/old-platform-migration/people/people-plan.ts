@@ -53,8 +53,8 @@ export interface AccountRow {
   /**
    * The mirror of an IdP user nobody registered or signed in to (the
    * `unclaimed` condition of `./people-state.ts`): what is left when a run
-   * stopped between the IdP create and its own transaction and the IdP
-   * webhook or the reconcile sweep wrote the `users` row.
+   * stopped between the IdP create and its own transaction and the account
+   * sync wrote the `users` row.
    */
   readonly unclaimed?: boolean;
 }

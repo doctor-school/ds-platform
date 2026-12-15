@@ -112,7 +112,7 @@ export class SessionAuthHook implements OnApplicationBootstrap {
       if (subject) {
         req.user = subject;
         // EARS-26 (#709): an authenticated subject whose `users` mirror row is
-        // absent (webhook miss/lag, or a row lost while the IdP session stays
+        // absent (the account sync has not reached it yet, or a row lost while the IdP session stays
         // alive) is lazily re-materialized BEFORE the handler runs, so a
         // mirror-backed read serves instead of feeding the generic-401 →
         // `/login` → `/account` carousel. Awaited: the heal must land before

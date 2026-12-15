@@ -865,7 +865,7 @@ sudo bash -c "grep -nE '^(RESEND_API_KEY|MAILER_FALLBACK_SMTP_USER|MAILER_FALLBA
 # expected: NO output and exit=1 — grep matching nothing IS the pass here.
 
 # HALF B — this box's own values: set, and never still a template placeholder.
-sudo grep -nE '^(POSTGRES_PASSWORD|MINIO_ROOT_PASSWORD|IDP_SECRET_KEY|IDP_BOOTSTRAP_ADMIN_PASSWORD|AUDIT_IDENTIFIER_PEPPER|LIFECYCLE_IMPACT_TOKEN_SECRET|IDP_WEBHOOK_SECRET|CENTRIFUGO_API_KEY|CENTRIFUGO_TOKEN_HMAC_SECRET|STAGE_BASIC_AUTH_HASH|IDP_SERVICE_TOKEN|IDP_CLIENT_ID|IDP_CLIENT_SECRET|IDP_PROJECT_ID)=(CHANGE_ME|$)' /etc/ds-platform/stage.env
+sudo grep -nE '^(POSTGRES_PASSWORD|MINIO_ROOT_PASSWORD|IDP_SECRET_KEY|IDP_BOOTSTRAP_ADMIN_PASSWORD|AUDIT_IDENTIFIER_PEPPER|LIFECYCLE_IMPACT_TOKEN_SECRET|CENTRIFUGO_API_KEY|CENTRIFUGO_TOKEN_HMAC_SECRET|STAGE_BASIC_AUTH_HASH|IDP_SERVICE_TOKEN|IDP_CLIENT_ID|IDP_CLIENT_SECRET|IDP_PROJECT_ID)=(CHANGE_ME|$)' /etc/ds-platform/stage.env
 # expected: NO output — each is set and none is still a `CHANGE_ME_` placeholder. The
 # four IDP_* API-side keys are the #2226 class: empty, they do not fail anything — every
 # slot's api just boots the in-memory FakeIdpClient.

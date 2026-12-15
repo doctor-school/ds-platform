@@ -22,6 +22,7 @@ import {
   type IdpProjectGrant,
   type IdpProjectGrantHolder,
   type IdpUser,
+  type IdpUserChange,
   isPhoneIdentifier,
   normalizeSignInIdentifier,
   type PasswordLoginResult,
@@ -1991,10 +1992,10 @@ export class ZitadelIdpClient implements IdpClient {
    * claim is empty and the `doctor_guest`-requiring `AuthzGuard` 403s.
    *
    * **Idempotent:** Zitadel returns 409 / `ALREADY_EXISTS` ("User grant already
-   * exists") when the assignment is present — treated as SUCCESS so the webhook
-   * (EARS-19) and the reconcile sweep can re-grant on every pass without error.
+   * exists") when the assignment is present — treated as SUCCESS so the account
+   * sync (EARS-19) and the mirror self-heal can re-grant without error.
    * Any OTHER non-2xx is a real failure → throw (a transient fault is loud; the
-   * webhook + sweep are idempotent backstops that re-grant). Absent `projectId`
+   * account sync is the idempotent backstop that re-grants). Absent `projectId`
    * fails closed, consistent with the other OIDC-config-gated paths.
    */
   async grantProjectRole(
@@ -2983,7 +2984,7 @@ export class ZitadelIdpClient implements IdpClient {
    *   transient failure defers the sweep instead of corrupting the mirror.
    */
   async listUsers(): Promise<IdpUser[]> {
-    const PAGE_LIMIT = 100;
+    const PAGE_LIMIT = USER_SEARCH_LIMIT;
     const PAGE_OVERLAP = 10;
     const bySub = new Map<string, IdpUser>();
     let total: number | undefined;
@@ -3009,14 +3010,7 @@ export class ZitadelIdpClient implements IdpClient {
       }
       const data = (await res.json()) as {
         details?: SearchDetails;
-        result?: Array<{
-          userId?: string;
-          state?: string;
-          human?: {
-            email?: { email?: string; isVerified?: boolean };
-            phone?: { phone?: string; isVerified?: boolean };
-          };
-        }>;
+        result?: ZitadelUser[];
       };
       const rows = data.result ?? [];
       total = reportedTotal(data.details) ?? total;
@@ -3025,19 +3019,8 @@ export class ZitadelIdpClient implements IdpClient {
         continue;
       }
       for (const u of rows) {
-        if (!u.userId) {
-          throw new Error("zitadel listUsers returned a user without an id");
-        }
-        bySub.set(u.userId, {
-          sub: u.userId,
-          email: u.human?.email?.email,
-          phone: u.human?.phone?.phone,
-          emailVerified: u.human?.email?.isVerified ?? false,
-          phoneVerified: u.human?.phone?.isVerified ?? false,
-          // #753: default `true` when `state` is absent (backward-safe); only an
-          // explicit non-active state marks the user inactive for the sweep.
-          active: u.state == null ? true : u.state === "USER_STATE_ACTIVE",
-        });
+        const user = foundUser(u);
+        bySub.set(user.sub, user);
       }
       const end = offset + rows.length;
       if (total === undefined ? rows.length < PAGE_LIMIT : end >= total) break;
@@ -3050,6 +3033,78 @@ export class ZitadelIdpClient implements IdpClient {
       );
     }
     return [...bySub.values()];
+  }
+
+  async listUsersBySub(subs: readonly string[]): Promise<IdpUser[]> {
+    const res = await this.fetchImpl(this.url("/v2/users"), {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify({
+        query: { limit: USER_SEARCH_LIMIT },
+        queries: [{ inUserIdsQuery: { userIds: [...subs] } }],
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`zitadel user search failed: HTTP ${res.status}`);
+    }
+    const data = (await res.json()) as { result?: ZitadelUser[] };
+    return (data.result ?? []).map(foundUser);
+  }
+
+  /**
+   * EARS-19: Zitadel's event log (admin `ListEvents`), ascending by time. Both
+   * bounds of `range` are exclusive and an event's own `sequence` counts per
+   * user, so time is the only cursor: each page starts 1 ms before the last event
+   * of the previous one, which reads that moment again rather than skip an event
+   * that shares it. A full page that ends where it started cannot be passed this
+   * way, and throws.
+   */
+  async listUserChanges(since: Date, until: Date): Promise<IdpUserChange[]> {
+    const bySub = new Map<string, IdpUserChange>();
+    let from = since.getTime();
+    for (;;) {
+      const res = await this.fetchImpl(this.url("/admin/v1/events/_search"), {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({
+          asc: true,
+          limit: EVENT_SEARCH_LIMIT,
+          range: {
+            since: new Date(from - 1).toISOString(),
+            until: until.toISOString(),
+          },
+          aggregateTypes: ["user"],
+          eventTypes: [...USER_CHANGE_EVENTS, USER_REMOVED_EVENT],
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`zitadel event search failed: HTTP ${res.status}`);
+      }
+      const { events = [] } = (await res.json()) as { events?: ZitadelEvent[] };
+      let last = from;
+      for (const event of events) {
+        const sub = event.aggregate?.id;
+        const type = event.type?.type;
+        last = Date.parse(event.creationDate ?? "");
+        if (!sub || !type || Number.isNaN(last)) {
+          throw new Error(
+            "zitadel event search returned an event without a user, type or date",
+          );
+        }
+        bySub.set(sub, {
+          sub,
+          removed:
+            type === USER_REMOVED_EVENT || (bySub.get(sub)?.removed ?? false),
+        });
+      }
+      if (events.length < EVENT_SEARCH_LIMIT) return [...bySub.values()];
+      if (last <= from) {
+        throw new Error(
+          `zitadel event search cannot advance: ${events.length} events within a millisecond of ${new Date(from).toISOString()}`,
+        );
+      }
+      from = last;
+    }
   }
 
   async getUser(sub: string, signal?: AbortSignal): Promise<IdpUser | null> {
@@ -3142,6 +3197,69 @@ export class ZitadelIdpClient implements IdpClient {
  * silently found nobody), breaking the enumeration-safe "existing account"
  * branch (003 EARS-16, 044 EARS-7).
  */
+
+/** Zitadel's default maximum page of a user search. */
+const USER_SEARCH_LIMIT = 1000;
+
+/** Zitadel's cap on one event search. */
+const EVENT_SEARCH_LIMIT = 1000;
+
+const USER_REMOVED_EVENT = "user.removed";
+
+/**
+ * The other events that change what the mirror holds: the ones Zitadel's own user
+ * projection reads for email, phone and state (`internal/query/projection/user.go`,
+ * v4.17.3). The filter matches exactly, so a misspelt type is silently never
+ * returned.
+ */
+const USER_CHANGE_EVENTS = [
+  "user.human.added",
+  "user.human.selfregistered",
+  "user.human.initialization.code.added",
+  "user.human.initialization.check.succeeded",
+  "user.human.email.changed",
+  "user.human.email.verified",
+  "user.human.phone.changed",
+  "user.human.phone.verified",
+  "user.human.phone.removed",
+  "user.deactivated",
+  "user.reactivated",
+  "user.locked",
+  "user.unlocked",
+];
+
+/** One event of the admin event search. */
+interface ZitadelEvent {
+  aggregate?: { id?: string };
+  type?: { type?: string };
+  creationDate?: string;
+}
+
+/** One user of a User v2 search. */
+interface ZitadelUser {
+  userId?: string;
+  state?: string;
+  human?: {
+    email?: { email?: string; isVerified?: boolean };
+    phone?: { phone?: string; isVerified?: boolean };
+  };
+}
+
+function foundUser(user: ZitadelUser): IdpUser {
+  if (!user.userId) {
+    throw new Error("zitadel user search returned a user without an id");
+  }
+  return {
+    sub: user.userId,
+    email: user.human?.email?.email,
+    phone: user.human?.phone?.phone,
+    emailVerified: user.human?.email?.isVerified ?? false,
+    phoneVerified: user.human?.phone?.isVerified ?? false,
+    // #753: default `true` when `state` is absent (backward-safe); only an
+    // explicit non-active state marks the user inactive.
+    active: user.state == null ? true : user.state === "USER_STATE_ACTIVE",
+  };
+}
 
 /** The page size of a paged user-grant search ({@link ZitadelIdpClient.searchProjectGrants} reads every page). */
 const USER_GRANT_SEARCH_LIMIT = 1000;

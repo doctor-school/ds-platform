@@ -9,18 +9,18 @@ import { mirrorRoleFromClaims, PARTICIPANT_ROLE } from "./staff-role.js";
 
 /**
  * Read-path mirror self-heal (EARS-26, GH #709) — the third mirror-sync layer
- * (design §5): the Zitadel Action webhook is primary, the reconciliation sweep
- * (EARS-19) is the periodic backstop, and this service lazily re-materializes
+ * (design §5): the change pass is primary, the daily full sweep
+ * (EARS-19) is the correctness check, and this service lazily re-materializes
  * the mirror row for a single sub **at the moment an authenticated request
  * arrives** for it. It closes the orphaned-session window the first two layers
- * leave open (webhook miss/lag with the sweep schedule unwired — #119/#220 — or
+ * leave open (a change the pass has not reached yet, or
  * a mirror row lost while IdP sessions for the sub stay alive), which used to
  * bounce every mirror-backed authenticated surface into the silent
  * `/login` → `/account` carousel via the generic 401 (EARS-16) + the #697
  * auth-surface redirect.
  *
  * Invoked by `SessionAuthHook` after the session subject resolves. Semantics
- * mirror the webhook/sweep exactly: the same idempotent
+ * mirror the account sync exactly: the same idempotent
  * {@link UserMirrorService.upsert} plus the idempotent `doctor_guest` re-grant
  * (#157). Enumeration safety (EARS-16) is untouched — the heal fires only for a
  * subject whose session the IdP already vouched for, never for an
@@ -78,7 +78,7 @@ export class MirrorSelfHealService {
         await this.mirror.setRole(idpUser.sub, target);
       }
       // #157: idempotently ensure the doctor_guest grant, exactly as the
-      // webhook and the sweep do on their passes.
+      // account sync does.
       await this.idp.grantProjectRole(idpUser.sub, DOCTOR_GUEST_ROLE);
       this.logger.warn(
         `mirror self-healed for orphaned session sub=${sub} (EARS-26)`,

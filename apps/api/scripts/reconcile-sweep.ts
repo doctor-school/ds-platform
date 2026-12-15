@@ -2,6 +2,7 @@
 import "reflect-metadata";
 
 import { bootstrapAndSweep } from "../src/auth/reconcile-cli.js";
+import { describeSyncFailure } from "../src/auth/sync-failure.js";
 
 /**
  * #119 ops manual reconcile trigger (design §11). Boots an HTTP-less Nest
@@ -29,9 +30,7 @@ main()
   .then(() => process.exit(0))
   .catch((err: unknown) => {
     process.stderr.write(
-      `[reconcile:sweep] FAILED — ${
-        err instanceof Error ? (err.stack ?? err.message) : String(err)
-      }\n`,
+      `[reconcile:sweep] FAILED — ${describeSyncFailure(err)}\n`,
     );
     process.exit(1);
   });

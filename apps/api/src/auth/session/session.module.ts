@@ -25,10 +25,10 @@ import { SessionAuthHook } from "./session-auth.hook.js";
  *   global `AuthzGuard` reads — and, via {@link MirrorSelfHealService}
  *   (EARS-26, #709), lazily re-materializes a missing `users` mirror row for
  *   that subject before the handler runs (the read-path third sync layer next
- *   to the webhook + sweep). {@link UserMirrorService} is therefore provided
+ *   to the change pass + daily sweep). {@link UserMirrorService} is therefore provided
  *   (and exported) HERE — the auth hook is its earliest consumer in the request
  *   lifecycle — and `AuthModule` (which imports this module) resolves the same
- *   single instance for the register cascade, webhook, and sweep;
+ *   single instance for the register cascade and the account sync;
  * - binds the {@link AUTH_AUDIT} sink to the durable `audit_ledger` writer
  *   (EARS-18, F6 #90) — the app always has a DB handle; the in-memory fake stays
  *   the unit-spec double (constructed directly, not through this token).

@@ -2628,22 +2628,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/zitadel/webhook": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AuthController_webhook"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/congress/sign-up": {
         parameters: {
             query?: never;
@@ -7219,14 +7203,6 @@ export interface components {
             captchaToken?: string;
             identifier: string;
         };
-        ZitadelWebhookDto: {
-            /** Format: email */
-            email?: string;
-            emailVerified?: boolean;
-            phone?: string;
-            phoneVerified?: boolean;
-            zitadelSub: string;
-        };
     };
     responses: never;
     parameters: never;
@@ -11277,27 +11253,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VerifyResendRequestDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AuthController_webhook: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ZitadelWebhookDto"];
             };
         };
         responses: {

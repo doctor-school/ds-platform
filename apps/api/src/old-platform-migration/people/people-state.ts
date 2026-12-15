@@ -24,8 +24,8 @@ export const BULK_STATEMENT_TIMEOUT = "120s";
  * account. Every registration that committed its transaction left a consent row
  * or an `auth.register` ledger row and every sign-in a ledger row, so an
  * unverified account with neither is the bare mirror of an IdP user. This
- * import leaves one when it is killed after the IdP create: the IdP webhook,
- * the reconcile sweep or the next run writes the `users` row. What else looks
+ * import leaves one when it is killed after the IdP create: the account
+ * sync (003 EARS-19) or the next run writes the `users` row. What else looks
  * the same: `./README.md`, «The limit».
  *
  * Both conditions belong in a WHERE clause: there each NOT EXISTS is one anti

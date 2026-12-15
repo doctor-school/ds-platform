@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { InMemoryReconcileStateStore } from "../reconcile-state.store.js";
 import { ReconcileService } from "../reconcile.service.js";
 import type { AuthAuditLog } from "../session/auth-audit.types.js";
 import type { UserMirrorService } from "../user-mirror.service.js";
@@ -153,6 +154,14 @@ function mirrorOf(active: string[]) {
 
 const audit = { record: () => Promise.resolve() } as unknown as AuthAuditLog;
 
+const sweepOf = (idp: ZitadelIdpClient, mirror: UserMirrorService) =>
+  new ReconcileService(
+    idp,
+    mirror,
+    audit,
+    new InMemoryReconcileStateStore(),
+  ).sweep();
+
 describe("ZitadelIdpClient.listUsers returns the whole directory or throws (003 EARS-19, #4447)", () => {
   it("EARS-19: enumerates a directory past 100,000 users in full", async () => {
     const all = subs(100_350);
@@ -160,16 +169,29 @@ describe("ZitadelIdpClient.listUsers returns the whole directory or throws (003 
     const listed = await idp.listUsers();
     expect(listed).toHaveLength(all.length);
     expect(new Set(listed.map((u) => u.sub)).size).toBe(all.length);
-    expect(requests().users).toBeLessThan(1_150);
+    expect(requests().users).toBeLessThan(115);
   });
 
   it("EARS-19: without a reported total, reads to the short page", async () => {
-    const { idp } = directory({ users: subs(250), userTotal: () => null });
-    await expect(idp.listUsers()).resolves.toHaveLength(250);
+    const { idp } = directory({ users: subs(2_500), userTotal: () => null });
+    await expect(idp.listUsers()).resolves.toHaveLength(2_500);
   });
 
   it("EARS-19: without a reported total, a directory past the fixed guard throws", async () => {
-    const { idp } = directory({ users: subs(100_350), userTotal: () => null });
+    const fetchImpl: FetchLike = (_url, init) => {
+      const { query } = JSON.parse(init.body ?? "{}") as SearchBody;
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            result: subs(query.limit).map((_, i) => ({
+              userId: subOf(Number(query.offset) + i),
+            })),
+          }),
+      });
+    };
+    const idp = new ZitadelIdpClient({ ...CONFIG, fetchImpl });
     await expect(idp.listUsers()).rejects.toThrow(/incomplete/);
   });
 
@@ -195,28 +217,28 @@ describe("ZitadelIdpClient.listUsers returns the whole directory or throws (003 
 
   it("EARS-19: users created while it pages are listed, nobody twice", async () => {
     const { idp } = directory({
-      users: subs(300),
+      users: subs(3_000),
       afterUserPage: (request, users) => {
-        if (request <= 3) users.push(subOf(1_000 + request));
+        if (request <= 3) users.push(subOf(10_000 + request));
       },
     });
     const listed = (await idp.listUsers()).map((u) => u.sub);
     expect(new Set(listed).size).toBe(listed.length);
     expect(listed).toEqual(
-      expect.arrayContaining([...subs(300), subOf(1_001), subOf(1_002)]),
+      expect.arrayContaining([...subs(3_000), subOf(10_001), subOf(10_002)]),
     );
   });
 
   it("EARS-19: users deleted while it pages hide nobody who stays", async () => {
-    const stay = subs(450).slice(30);
+    const stay = subs(4_500).slice(30);
     const { idp } = directory({
-      users: subs(450),
+      users: subs(4_500),
       // The deletions move every later user across the page edge; the creations
       // keep the total unchanged, so the count alone would not show it.
       afterUserPage: (request, users) => {
         if (request !== 2) return;
         users.splice(0, 30);
-        users.push(...subs(30).map((_, i) => subOf(1_000 + i)));
+        users.push(...subs(30).map((_, i) => subOf(10_000 + i)));
       },
     });
     const listed = new Set((await idp.listUsers()).map((u) => u.sub));
@@ -224,7 +246,7 @@ describe("ZitadelIdpClient.listUsers returns the whole directory or throws (003 
   });
 
   it("EARS-19: a deletion on every page does not exhaust the page budget", async () => {
-    const all = subs(2_000);
+    const all = subs(20_000);
     const { idp } = directory({
       users: [...all],
       afterUserPage: (_request, users) => {
@@ -376,26 +398,175 @@ describe("ReconcileService.sweep over an enumeration that is not whole (003 EARS
     const all = subs(100_350);
     const { idp } = directory({ users: all, grants: all });
     const { mirror, softDeleted } = mirrorOf([...all, "ghost"]);
-    const result = await new ReconcileService(idp, mirror, audit).sweep();
+    const result = await sweepOf(idp, mirror);
     expect(softDeleted).toEqual(["ghost"]);
     expect(result).toEqual({ reconciled: all.length, deactivated: 1 });
   });
 
+  it("EARS-19: when the total is not reached the sweep fails before any write", async () => {
+    const all = subs(250);
+    const { idp, writes } = directory({
+      users: all,
+      grants: all,
+      userTotal: (n) => n + 1,
+    });
+    const { mirror, softDeleted, upserts } = mirrorOf(all);
+    await expect(sweepOf(idp, mirror)).rejects.toThrow(/incomplete/);
+    expect(softDeleted).toEqual([]);
+    expect(upserts()).toBe(0);
+    expect(writes).toEqual([]);
+  });
+});
+
+describe("ZitadelIdpClient.listUserChanges reads a whole window of the event log (003 EARS-19, #4777)", () => {
+  const T0 = Date.parse("2026-12-15T10:00:00Z");
+  interface LogEvent {
+    sub: string;
+    at: number;
+    type?: string;
+  }
+  interface EventSearch {
+    asc: boolean;
+    limit: number;
+    range: { since: string; until: string };
+    aggregateTypes: string[];
+    eventTypes: string[];
+  }
+  /** Answers as v4.17.3 does: both bounds exclusive, at most 1000 events. */
+  const log = (events: LogEvent[]) => {
+    const asked: { url: string; body: EventSearch }[] = [];
+    const fetchImpl: FetchLike = (url, init) => {
+      const body = JSON.parse(init.body ?? "{}") as EventSearch;
+      asked.push({ url, body });
+      const { since, until } = body.range;
+      const found = events
+        .filter(
+          ({ at, type = "user.human.added" }) =>
+            at > Date.parse(since) &&
+            at < Date.parse(until) &&
+            body.eventTypes.includes(type),
+        )
+        .slice(0, Math.min(body.limit, 1_000));
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            events: found.map(({ sub, at, type = "user.human.added" }) => ({
+              aggregate: { id: sub },
+              type: { type },
+              creationDate: new Date(at).toISOString(),
+            })),
+          }),
+      });
+    };
+    return { asked, idp: new ZitadelIdpClient({ ...CONFIG, fetchImpl }) };
+  };
+  const read = (idp: ZitadelIdpClient) =>
+    idp.listUserChanges(new Date(T0), new Date(T0 + 300_000));
+
+  it("003 EARS-19: names each user once, the window's first moment included, its end not", async () => {
+    const { idp, asked } = log([
+      { sub: "before", at: T0 - 1 },
+      { sub: "first", at: T0 },
+      { sub: "gone", at: T0 + 5 },
+      { sub: "gone", at: T0 + 6, type: "user.removed" },
+      { sub: "gone", at: T0 + 7, type: "user.locked" },
+      { sub: "other", at: T0 + 8, type: "user.token.added" },
+      { sub: "next", at: T0 + 300_000 },
+    ]);
+    expect(await read(idp)).toEqual([
+      { sub: "first", removed: false },
+      { sub: "gone", removed: true },
+    ]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.url).toBe("http://idp.test:9080/admin/v1/events/_search");
+    expect(asked[0]!.body).toMatchObject({
+      asc: true,
+      limit: 1_000,
+      aggregateTypes: ["user"],
+    });
+    expect(asked[0]!.body.eventTypes.length).toBeLessThanOrEqual(30);
+  });
+
+  it("003 EARS-19: a page that ends inside one moment loses none of its events", async () => {
+    // Events 995-1004 share one timestamp: the first page ends in the middle.
+    const events = Array.from({ length: 2_300 }, (_, i) => ({
+      sub: subOf(i),
+      at: T0 + (i >= 995 && i < 1_005 ? 995 : i),
+    }));
+    const { idp, asked } = log(events);
+    const named = (await read(idp)).map((c) => c.sub);
+    expect(named).toEqual(events.map((e) => e.sub));
+    expect(asked).toHaveLength(3);
+  });
+
+  it("003 EARS-19: a full page of one moment throws rather than skip or loop", async () => {
+    const { idp, asked } = log(
+      subs(1_001).map((sub) => ({ sub, at: T0 + 10 })),
+    );
+    await expect(read(idp)).rejects.toThrow(/cannot advance/);
+    expect(asked.length).toBeLessThanOrEqual(2);
+  });
+
   it.each([
-    ["the guard trips", 100_350, () => null],
-    ["the total is not reached", 250, (n: number) => n + 1],
-  ] as const)(
-    "EARS-19: when %s the sweep fails before any write",
-    async (_case, count, userTotal) => {
-      const all = subs(count);
-      const { idp, writes } = directory({ users: all, grants: all, userTotal });
-      const { mirror, softDeleted, upserts } = mirrorOf(all);
-      await expect(
-        new ReconcileService(idp, mirror, audit).sweep(),
-      ).rejects.toThrow(/incomplete/);
-      expect(softDeleted).toEqual([]);
-      expect(upserts()).toBe(0);
-      expect(writes).toEqual([]);
-    },
-  );
+    ["a refusal", false, {}],
+    ["an event without a user", true, { events: [{ creationDate: "x" }] }],
+  ])("003 EARS-19: %s throws", async (_case, ok, json) => {
+    const fetchImpl: FetchLike = () =>
+      Promise.resolve({
+        ok,
+        status: ok ? 200 : 500,
+        json: () => Promise.resolve(json),
+      });
+    await expect(
+      read(new ZitadelIdpClient({ ...CONFIG, fetchImpl })),
+    ).rejects.toThrow(/event search/);
+  });
+});
+
+describe("ZitadelIdpClient.listUsersBySub (003 EARS-19, #4777)", () => {
+  it("003 EARS-19: reads the named users in one search and throws on a refusal", async () => {
+    const bodies: unknown[] = [];
+    const answering =
+      (ok: boolean): FetchLike =>
+      (_url, init) => {
+        bodies.push(JSON.parse(init.body ?? "{}"));
+        return Promise.resolve({
+          ok,
+          status: ok ? 200 : 503,
+          json: () =>
+            Promise.resolve({
+              result: [
+                {
+                  userId: "u1",
+                  state: "USER_STATE_LOCKED",
+                  human: { email: { email: "u1@ds.test", isVerified: true } },
+                },
+              ],
+            }),
+        });
+      };
+    const client = (ok: boolean) =>
+      new ZitadelIdpClient({ ...CONFIG, fetchImpl: answering(ok) });
+    expect(await client(true).listUsersBySub(["u1", "u2"])).toEqual([
+      {
+        sub: "u1",
+        email: "u1@ds.test",
+        phone: undefined,
+        emailVerified: true,
+        phoneVerified: false,
+        active: false,
+      },
+    ]);
+    expect(bodies).toEqual([
+      {
+        query: { limit: 1_000 },
+        queries: [{ inUserIdsQuery: { userIds: ["u1", "u2"] } }],
+      },
+    ]);
+    await expect(client(false).listUsersBySub(["u1"])).rejects.toThrow(
+      "HTTP 503",
+    );
+  });
 });

@@ -276,7 +276,7 @@ The `unavailable` row is load-bearing, not defensive boilerplate. Every provider
 
 ### Negative
 
-- Users table duplication (IdP + backend mirror via webhook + reconciliation cron). Requires eventual-consistency handling (spec §3.2).
+- Users table duplication (IdP + backend mirror that follows Zitadel's event log + a daily full sweep). Requires eventual-consistency handling (spec §3.2).
 - Two-tier validation: backend must correctly classify high-stakes endpoints; misclassification → security gap or performance hit.
 - Hard cutover from Directual (see §9): pre-cutover PD export requires encrypted-at-rest staging + restricted access; Directual sunset after 50% migration or 120 days.
 - MFA SMS for `moderator`/`support` in v1 — a known downgrade against NIST SP 800-63B; mitigation planned for v2.

@@ -18,7 +18,13 @@ import {
 import { readAudioLength } from "./audio-length";
 import { LessonCompositionScreen } from "./lesson-composition";
 import type { LearningAdminTransport } from "./transport";
-import { AID, fakeTransport, lesson, refusal, step } from "./__tests__/fixtures";
+import {
+  AID,
+  fakeTransport,
+  lesson,
+  refusal,
+  step,
+} from "./__tests__/fixtures";
 
 // 024 EARS-28 — staff compose cards, a clinical case and a podcast on the
 // lesson composition screen: what each form writes, every refusal on its field
@@ -138,9 +144,7 @@ describe("024 EARS-28: a draft over a version made in another window", () => {
   ) {
     server.lesson = lesson({ steps: [newer] });
     click("Удалить шаг 2");
-    await waitFor(() =>
-      expect(screen.queryByTestId("step-row-2")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("step-row-2")).toBeNull());
   }
 
   it("024 EARS-28: the cards draft stays and says at once what its save replaces", async () => {
@@ -162,6 +166,53 @@ describe("024 EARS-28: a draft over a version made in another window", () => {
     expect(screen.queryByTestId("draft-stale")).toBeNull();
   });
 
+  it("024 EARS-28: a picked card picture says what it replaces before it is sent, and goes with the revert", async () => {
+    const mounted = await mount({ steps: [cardsStep(), other()] });
+    pick("Карточка 2: картинка (необязательно)", png());
+    type("Карточка 2: описание картинки", "Моя схема");
+    expect(screen.getByText("Есть несохранённые изменения.")).toBeVisible();
+    expect(screen.queryByTestId("draft-stale")).toBeNull();
+    const newer = cardsStep({ version: 2 });
+    (newer.payload["cards"] as { image: unknown }[])[1]!.image = {
+      alt: "Чужая схема",
+    };
+    await readsNewer(mounted, newer);
+    expect(screen.getByTestId("draft-stale")).toHaveTextContent(STALE_DRAFT);
+    const alt = screen.getByLabelText("Карточка 2: описание картинки");
+    expect(alt).toHaveValue("Моя схема");
+    expect(mounted.t.setCardImage).not.toHaveBeenCalled();
+    click("Вернуть сохранённое");
+    expect(alt).toHaveValue("Чужая схема");
+    expect(screen.queryByTestId("draft-stale")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Заменить картинку карточки 2" }),
+    ).toBeDisabled();
+  });
+
+  it("024 EARS-28: saving the cards' text over another window's change leaves the warning on the unsent picture", async () => {
+    const updateStep = vi.fn(async () => cardsStep({ version: 3 }));
+    const setCardImage = vi.fn(async () => cardsStep({ version: 4 }));
+    const mounted = await mount(
+      { steps: [cardsStep(), other()] },
+      { updateStep, setCardImage },
+    );
+    type("Карточка 1: заголовок", "Моя правка");
+    pick("Карточка 2: картинка (необязательно)", png());
+    await readsNewer(mounted, cardsStep({ version: 2 }));
+    mounted.server.lesson = lesson({ steps: [cardsStep({ version: 3 })] });
+    click("Сохранить карточки");
+    await waitFor(() =>
+      expect(screen.getByLabelText("Карточка 1: заголовок")).toHaveValue(
+        "Зубец P",
+      ),
+    );
+    expect(screen.getByTestId("draft-stale")).toHaveTextContent(STALE_DRAFT);
+    mounted.server.lesson = lesson({ steps: [cardsStep({ version: 4 })] });
+    click("Заменить картинку карточки 2");
+    await waitFor(() => expect(screen.queryByTestId("draft-stale")).toBeNull());
+    expect(screen.queryByText("Есть несохранённые изменения.")).toBeNull();
+  });
+
   it("024 EARS-28: the case draft stays and says at once what its save replaces; the save after it goes through", async () => {
     const mounted = await mount({ steps: [caseStep(), other()] });
     type("Этап 1: текст", "Моя правка");
@@ -170,9 +221,7 @@ describe("024 EARS-28: a draft over a version made in another window", () => {
     expect(screen.getByLabelText("Этап 1: текст")).toHaveValue("Моя правка");
     mounted.server.lesson = lesson({ steps: [caseStep({ version: 3 })] });
     click("Сохранить случай");
-    await waitFor(() =>
-      expect(screen.queryByTestId("draft-stale")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("draft-stale")).toBeNull());
     expect(vi.mocked(mounted.t.updateStep).mock.calls[0]![2]).toBe(2);
   });
 
@@ -428,7 +477,9 @@ describe("024 EARS-28: the cards form", () => {
     click("Предпросмотр");
     const preview = within(screen.getByTestId(`content-preview-${AID.s1}`));
     expect(preview.getByText("Карточка 1 из 2")).toBeInTheDocument();
-    fireEvent.click(preview.getByRole("button", { name: "Следующая карточка" }));
+    fireEvent.click(
+      preview.getByRole("button", { name: "Следующая карточка" }),
+    );
     expect(preview.getByText("Комплекс QRS")).toBeInTheDocument();
     expect(fetched).not.toHaveBeenCalled();
   });
@@ -621,6 +672,27 @@ describe("024 EARS-28: the podcast form", () => {
     ).toBeInTheDocument();
   });
 
+  it("024 EARS-28: the form emptied after the step was added says nothing of the sent file's length", async () => {
+    vi.mocked(readAudioLength).mockResolvedValue(null);
+    const created = podcastStep({ version: 1 });
+    await mount(
+      { steps: [] },
+      {
+        createStep: vi.fn(async () => created),
+        setStepMedia: vi.fn(async () => created),
+      },
+    );
+    newStep("podcast");
+    pick("Аудиофайл", mp3());
+    await screen.findByText(/Не удалось прочитать длину/);
+    type("Длина записи, секунд", "120");
+    click("Добавить шаг");
+    await waitFor(() =>
+      expect(screen.getByLabelText("Длина записи, секунд")).toHaveValue(null),
+    );
+    expect(screen.queryByText(/Не удалось прочитать длину/)).toBeNull();
+  });
+
   it("024 EARS-28: a file over the limit is refused on its field before anything is sent", async () => {
     const { t } = await mount({ steps: [] });
     newStep("podcast");
@@ -742,9 +814,9 @@ describe("024 EARS-28: a published lesson", () => {
     expect(screen.getByTestId("step-companion")).toHaveTextContent(
       "Подкаст к уроку",
     );
-    expect(screen.getAllByRole("button", { name: "Предпросмотр" })).toHaveLength(
-      2,
-    );
+    expect(
+      screen.getAllByRole("button", { name: "Предпросмотр" }),
+    ).toHaveLength(2);
     for (const id of [AID.s1, AID.s2, AID.s3])
       expect(screen.queryByTestId(`content-form-${id}`)).toBeNull();
   });

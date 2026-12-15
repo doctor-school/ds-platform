@@ -78,17 +78,20 @@ export function CardsBody({
           <p className="m-0 max-w-xl whitespace-pre-line text-base leading-prose text-foreground wrap-anywhere">{card.text}</p>
         ) : null}
         {image ? (
-          // A plain <img>, not next/image: a short-lived signed media URL, as in `test-question.tsx`.
-          <img
-            key={cardId}
-            src={image.url}
-            alt={image.alt}
-            onLoad={() => {
-              reread.current = false;
-            }}
-            onError={renewImages}
-            className="aspect-video w-full max-w-xl border-2 border-border bg-section object-contain"
-          />
+          // The frame is a wrapper: a border on the picture counts into its ratio and leaves a strip beside it.
+          <div className="w-full max-w-xl border-2 border-border bg-section">
+            {/* A plain <img>, not next/image: a short-lived signed media URL, as in `test-question.tsx`. */}
+            <img
+              key={cardId}
+              src={image.url}
+              alt={image.alt}
+              onLoad={() => {
+                reread.current = false;
+              }}
+              onError={renewImages}
+              className="block aspect-video w-full object-contain"
+            />
+          </div>
         ) : null}
       </div>
       <FactTrouble

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Badge, Button, Input, Label } from "@ds/design-system";
 import {
   LEARNING_CARDS_MAX,
@@ -166,6 +166,12 @@ export function CardsFields({
   );
 }
 
+/** A card's picture not sent yet: the picked file and the typed alt text. */
+export interface PictureDraft {
+  file: File | null;
+  alt: string;
+}
+
 /**
  * EARS-2 — a saved card's optional illustration with its alt text (012 media
  * contract). It sits inside the cards form, so its own buttons do the writes.
@@ -174,22 +180,30 @@ export function CardImageField({
   id,
   no,
   image,
+  draft,
   busy,
   errors,
+  onChange,
   onUpload,
   onRemove,
 }: {
   id: string;
   no: number;
   image: LearningMicrolearningCardAdmin["image"];
+  /** null = nothing unsent. */
+  draft: PictureDraft | null;
   busy: boolean;
   errors: ContentErrors;
-  /** Both resolve `true` once the write is saved. */
-  onUpload: (file: File, alt: string) => Promise<boolean>;
-  onRemove: () => Promise<boolean>;
+  onChange: (next: PictureDraft | null) => void;
+  onUpload: (file: File, alt: string) => void;
+  onRemove: () => void;
 }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [alt, setAlt] = useState(image?.alt ?? "");
+  const storedAlt = image?.alt ?? "";
+  const { file, alt } = draft ?? { file: null, alt: storedAlt };
+  const change = (patch: Partial<PictureDraft>) => {
+    const next = { file, alt, ...patch };
+    onChange(next.file || next.alt !== storedAlt ? next : null);
+  };
   const input = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     if (!file && input.current) input.current.value = "";
@@ -216,7 +230,7 @@ export function CardImageField({
             accept={QUESTION_IMAGE.contentTypes.join(",")}
             aria-invalid={fileError ? true : undefined}
             aria-describedby={fileError ? `${id}-file-error` : undefined}
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            onChange={(e) => change({ file: e.target.files?.[0] ?? null })}
           />
           <FieldError id={`${id}-file-error`} text={fileError} />
         </div>
@@ -228,7 +242,7 @@ export function CardImageField({
             maxLength={500}
             aria-invalid={altError ? true : undefined}
             aria-describedby={altError ? `${id}-alt-error` : undefined}
-            onChange={(e) => setAlt(e.target.value)}
+            onChange={(e) => change({ alt: e.target.value })}
           />
           <FieldError id={`${id}-alt-error`} text={altError} />
         </div>
@@ -243,8 +257,8 @@ export function CardImageField({
             image ? CC.cardImageReplaceLabel(no) : CC.cardImageUploadLabel(no)
           }
           disabled={busy || !file || tooLarge || !alt.trim()}
-          onClick={async () => {
-            if (file && (await onUpload(file, alt))) setFile(null);
+          onClick={() => {
+            if (file) onUpload(file, alt);
           }}
         >
           {image ? CC.cardImageReplace : CC.cardImageUpload}
@@ -256,9 +270,7 @@ export function CardImageField({
             variant="destructive"
             aria-label={CC.cardImageRemoveLabel(no)}
             disabled={busy}
-            onClick={async () => {
-              if (await onRemove()) setAlt("");
-            }}
+            onClick={onRemove}
           >
             {CC.cardImageRemove}
           </Button>

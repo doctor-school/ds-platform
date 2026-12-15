@@ -129,6 +129,29 @@ describe("podcast step (024 EARS-16)", () => {
     expect(audio().currentTime).toBe(263);
   });
 
+  it("024 EARS-16: a pause made by the browser itself shows as one, keeps the place, and the podcast plays on from it", () => {
+    stubFacts({ now: null }, {}, progress(1));
+    render(tree(contentStep(podcastBody())));
+    fireEvent.click(screen.getByRole("button", PLAY));
+    ready();
+    tick(40);
+    const { play, pause } = HTMLMediaElement.prototype;
+    vi.mocked(play).mockClear();
+    vi.mocked(pause).mockClear();
+    // The audio device went away or another app took the sound: no press, no call.
+    fireEvent(audio(), new Event("pause"));
+    expect(screen.getByRole("button", PLAY)).toBeInTheDocument();
+    expect(screen.getByText("00:40")).toBeInTheDocument();
+    expect(pause).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", PLAY));
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(audio().currentTime).toBe(40);
+    expect(screen.getByRole("button", PAUSE)).toBeInTheDocument();
+    tick(41);
+    expect(screen.getByText("00:41")).toBeInTheDocument();
+  });
+
   it("024 EARS-16: the doctor moves to a place of the podcast", () => {
     stubFacts({ now: null }, {}, progress(1));
     render(tree(contentStep(podcastBody())));

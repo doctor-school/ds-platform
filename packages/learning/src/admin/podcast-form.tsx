@@ -56,8 +56,13 @@ export function PodcastFields({
   const input = useRef<HTMLInputElement | null>(null);
   // Only the last picked file's length is taken.
   const picked = useRef<File | null>(null);
+  // A file taken out of the draft (sent, reverted) leaves the form whole: a
+  // length still being read is not its length any more.
   useEffect(() => {
-    if (!draft.file && input.current) input.current.value = "";
+    if (draft.file) return;
+    if (input.current) input.current.value = "";
+    picked.current = null;
+    setUnread(false);
   }, [draft.file]);
   const pick = async (file: File | null) => {
     picked.current = file;

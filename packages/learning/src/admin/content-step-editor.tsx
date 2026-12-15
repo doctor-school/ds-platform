@@ -20,6 +20,7 @@ import {
   cardsOf,
   cardsPayloadOf,
   type CardDraft,
+  type PictureDraft,
 } from "./cards-form";
 import {
   CaseFields,
@@ -117,18 +118,22 @@ function useStepDraft<T>(
     held,
     /** Another window made a newer version than the draft was started from. */
     stale: held !== null && step.version > ownVersionAfter(held.base),
-    change: (next: (now: T) => T) =>
-      setHeld((now) =>
-        now
-          ? { ...now, value: next(now.value) }
-          : { value: next(stored), base: step.version },
-      ),
+    /** `next` answers null once nothing unsaved is left. */
+    change: (next: (now: T) => T | null) =>
+      setHeld((now) => {
+        const value = next(now ? now.value : stored);
+        return value === null
+          ? null
+          : { value, base: now ? now.base : step.version };
+      }),
     drop: () => setHeld(null),
     /** A save stored `sent`; what was typed since it was sent stays. */
     saved: (sent: T, rest: (now: T) => T = (now) => now) =>
       setHeld((now) =>
         !now || now.value === sent ? null : { ...now, value: rest(now.value) },
       ),
+    /** What the draft replaces stays unseen, whatever this screen writes of the step next. */
+    keepStale: () => setHeld((now) => now && { ...now, base: 0 }),
   };
 }
 
@@ -138,6 +143,7 @@ function EditorForm({
   busy,
   blocked = false,
   dirty,
+  pending = dirty,
   stale,
   onRevert,
   onSubmit,
@@ -147,7 +153,10 @@ function EditorForm({
   saveLabel: string;
   busy: boolean;
   blocked?: boolean;
+  /** The form's own save has something to send. */
   dirty: boolean;
+  /** Anything in the form is unsaved, a part with its own save button included. */
+  pending?: boolean;
   /** The draft's save would replace another window's change. */
   stale: boolean;
   onRevert: () => void;
@@ -173,7 +182,7 @@ function EditorForm({
         <Button type="submit" disabled={busy || blocked || !dirty}>
           {saveLabel}
         </Button>
-        {dirty ? (
+        {pending ? (
           <>
             <Button
               type="button"
@@ -237,12 +246,44 @@ type Body<T extends LearningStepRead["body"]["type"]> = Extract<
   { type: T }
 >;
 
+/** The cards' unsent pictures by card id: each goes with its own button, not with the form's save. */
+type Pictures = Readonly<Record<string, PictureDraft>>;
+const NO_PICTURES: Pictures = {};
+
 function CardsEditor(port: ContentStepPort) {
   const { step, busy, editable, errors, onShift, onSave } = port;
   const { cardErrors, onCardImage } = port;
   const stored = useMemo(() => cardsDraftOf(step), [step]);
   const draft = useStepDraft<CardDraft[]>(port, stored);
   const cards = cardsOf(step);
+  const pictures = useStepDraft<Pictures>(port, NO_PICTURES);
+  const unsent = pictures.held?.value ?? NO_PICTURES;
+  // A picture of a card another window removed has no field to be sent from.
+  const picked = cards.some((c) => unsent[c.cardId]);
+  const setPicture = (
+    cardId: string,
+    next: (now: PictureDraft | undefined) => PictureDraft | null,
+  ) =>
+    pictures.change(({ [cardId]: now, ...rest }) => {
+      const picture = next(now);
+      if (picture) return { ...rest, [cardId]: picture };
+      return Object.keys(rest).length > 0 ? rest : null;
+    });
+  const sendPicture = async (
+    cardId: string,
+    no: number,
+    file: File,
+    alt: string,
+  ) => {
+    const sent = unsent[cardId];
+    if (await onCardImage(cardId, no, { file, alt }))
+      // What was picked or typed while it was being sent stays.
+      setPicture(cardId, (now) =>
+        !now || now === sent
+          ? null
+          : { ...now, file: now.file === file ? null : now.file },
+      );
+  };
   const body: Body<"microlearning"> = {
     type: "microlearning",
     // Every card reads as viewed, so the component reports none.
@@ -252,7 +293,10 @@ function CardsEditor(port: ContentStepPort) {
     const sent = draft.held;
     if (!sent) return;
     const payload = cardsPayloadOf(sent.value, step);
-    if (await onSave({ payload }, sent.base)) draft.saved(sent.value);
+    if (!(await onSave({ payload }, sent.base))) return;
+    draft.saved(sent.value);
+    // The save replaced the texts: another window's picture is still to be replaced.
+    if (pictures.stale) pictures.keepStale();
   };
   return (
     <div className="flex flex-col gap-4">
@@ -263,10 +307,12 @@ function CardsEditor(port: ContentStepPort) {
           saveLabel={CC.saveCards}
           busy={busy}
           dirty={draft.held !== null}
-          stale={draft.stale}
+          pending={draft.held !== null || picked}
+          stale={draft.stale || (picked && pictures.stale)}
           onRevert={() => {
             onShift();
             draft.drop();
+            pictures.drop();
           }}
           onSubmit={() => void save()}
         >
@@ -283,12 +329,14 @@ function CardsEditor(port: ContentStepPort) {
                   id={`card-${card.cardId}-image`}
                   no={no}
                   image={card.image}
+                  draft={unsent[card.cardId] ?? null}
                   busy={busy}
                   errors={cardErrors(card.cardId)}
+                  onChange={(next) => setPicture(card.cardId, () => next)}
                   onUpload={(file, alt) =>
-                    onCardImage(card.cardId, no, { file, alt })
+                    void sendPicture(card.cardId, no, file, alt)
                   }
-                  onRemove={() => onCardImage(card.cardId, no, null)}
+                  onRemove={() => void onCardImage(card.cardId, no, null)}
                 />
               ) : (
                 <p className="m-0 text-sm text-muted-foreground">

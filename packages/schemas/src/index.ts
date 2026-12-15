@@ -15,3 +15,4 @@ export * from "./me/index.js";
 export * from "./health/index.js";
 export * from "./readiness/index.js";
 export * from "./addresses/index.js";
+export * from "./med-organisations/index.js";

@@ -17,6 +17,7 @@ import { eventAudience, eventParticipationFormat } from "./event-vocabulary.js";
 // Lazy `references(() => events.id)` only — events.ts imports this file back
 // for `events.kind_id → event_kinds.id`.
 import { events } from "./events.js";
+import { medOrganisations } from "./med-organisations.js";
 import { specialtiesMinzdrav } from "./specialties.js";
 import { users } from "./users.js";
 
@@ -590,6 +591,11 @@ export const organisations = pgTable(
     publicNameVisible: boolean("public_name_visible").notNull().default(true),
     /** 032 EARS-1 — «Показывать логотип публично»; on by default. */
     publicLogoVisible: boolean("public_logo_visible").notNull().default(true),
+    /** The clinical base's FRMO record (ADR-0016 design §2.3, §2.16); empty until matched. */
+    medOrganisationId: uuid("med_organisation_id").references(
+      () => medOrganisations.id,
+      { onDelete: "restrict" },
+    ),
     /** Set once by the first publish transaction; trigger-pinned thereafter. */
     firstPublishedAt: timestamp("first_published_at", { withTimezone: true }),
     status: taxonomyStatus("status").notNull().default("draft"),

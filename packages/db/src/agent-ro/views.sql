@@ -498,6 +498,15 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, settlement_id, parent_id, retired_at, created_at, updated_at) ON public.med_organisations TO agent_ro_owner;
+  CREATE VIEW agent_ro.med_organisations AS
+    SELECT id, settlement_id, parent_id, retired_at, created_at, updated_at
+    FROM public.med_organisations;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.med_organisations is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, status, execution_state, cleanup_kind, entity_kind, entity_id, slot, lease_epoch, lease_expires_at, last_error, attempt_count, deleted_at, completed_at, created_at, updated_at) ON public.media_cleanup_jobs TO agent_ro_owner;
   CREATE VIEW agent_ro.media_cleanup_jobs AS
     SELECT id, status, execution_state, cleanup_kind, entity_kind, entity_id, slot, lease_epoch,
@@ -565,9 +574,9 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, public_name_visible, public_logo_visible, first_published_at, status, deleted_at, version, created_at, updated_at) ON public.organisations TO agent_ro_owner;
+  GRANT SELECT (id, public_name_visible, public_logo_visible, med_organisation_id, first_published_at, status, deleted_at, version, created_at, updated_at) ON public.organisations TO agent_ro_owner;
   CREATE VIEW agent_ro.organisations AS
-    SELECT id, public_name_visible, public_logo_visible, first_published_at, status, deleted_at,
+    SELECT id, public_name_visible, public_logo_visible, med_organisation_id, first_published_at, status, deleted_at,
            version, created_at, updated_at
     FROM public.organisations;
 EXCEPTION WHEN undefined_table OR undefined_column THEN

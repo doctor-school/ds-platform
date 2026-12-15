@@ -3722,6 +3722,8 @@ describe("#4172 golden volume covers the schema", () => {
       "the GAR region book (ADR-0016 §2.15), written only by the GAR loader (`pnpm gar:load`) from the real archive",
     settlements:
       "the GAR settlement book (ADR-0016 §2.15), written only by the GAR loader (`pnpm gar:load`) from the real archive",
+    med_organisations:
+      "the FRMO medical organisation book (ADR-0016 §2.16), written only by the FRMO loader (`pnpm frmo:load`) from the real register",
     learning_presets:
       "reference book inserted by migration 0065; the plan resolves layers against it",
     points_rule_versions:

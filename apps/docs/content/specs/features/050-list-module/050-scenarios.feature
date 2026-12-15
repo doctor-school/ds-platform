@@ -1,4 +1,4 @@
-@feature:050 @track:platform
+@feature:050 @track:platform @host:both
 Feature: 050 — One list module for both sites
   As a visitor of the Academy or of the doctor storefront
   I want every catalogue to be searched, filtered and opened further in the same way

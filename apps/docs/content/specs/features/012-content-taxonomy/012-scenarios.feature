@@ -318,13 +318,13 @@ Feature: Operators maintain one retained taxonomy that every Academy surface can
         | project | description                                           |
         | expert  | the only one of the professional role and credentials |
 
-    @EARS-2 @EARS-5 @happy
+    @EARS-2 @EARS-5 @happy @rule @proof:api
     Scenario: A published Expert without an affiliation or a bio accepts a photo
       Given a published Expert has a name and credentials but no affiliation and no bio
       When the operator saves a new photo with the target If-Match and a new Idempotency-Key
       Then the save succeeds and the Expert stays published
 
-    @EARS-5 @EARS-8 @happy
+    @EARS-5 @EARS-8 @happy @rule @proof:unit
     Scenario: The event page names the position of an Expert without credentials
       Given a published Expert with a professional role and no credentials speaks at a published event
       When a visitor reads the event speakers

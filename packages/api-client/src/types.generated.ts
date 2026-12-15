@@ -6540,6 +6540,7 @@ export interface components {
                 attempts: number | null;
                 attemptsLeft: number | null;
                 counts: boolean;
+                everPassed: boolean;
                 /** @enum {string} */
                 kind: "entry" | "exit";
                 lastResult: {

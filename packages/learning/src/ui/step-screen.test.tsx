@@ -58,6 +58,7 @@ const testStep = (attemptsLeft: number | null = 2): LearningStepRead =>
       pauseMin: 0,
       attemptsLeft,
       lastResult: null,
+      everPassed: false,
     },
     nextStepId: null,
   });
@@ -909,8 +910,29 @@ describe("024 EARS-23: the lesson rating after the passed test", () => {
     return {
       ...step,
       lessonRating,
-      body: { ...step.body, lastResult: { score: 100, passed: true } },
+      body: { ...step.body, lastResult: { score: 100, passed: true }, everPassed: true },
     } as LearningStepRead;
+  };
+  const ERROR = "Не получилось. Попробуйте ещё раз.";
+  const saved = () =>
+    waitFor(() => expect(screen.getByRole("group", { name: "Оценка урока" })).toHaveAttribute("aria-busy", "false"));
+  /** Answers each send by hand: `sends[i].ok()` / `.lose()`. */
+  const heldRating = () => {
+    const sends: { stars: number; ok: () => void; lose: () => void }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        const { stars } = JSON.parse(String(init.body)) as { stars: number };
+        return new Promise<Response>((resolve, reject) =>
+          sends.push({
+            stars,
+            ok: () => resolve(new Response(JSON.stringify(rated(stars)), { status: 200, headers: { "content-type": "application/json" } })),
+            lose: () => reject(new TypeError("network")),
+          }),
+        );
+      }),
+    );
+    return sends;
   };
 
   it("024 EARS-23: the passed result asks «Как вам урок?»; a star is sent once and stays pressed", async () => {
@@ -922,9 +944,9 @@ describe("024 EARS-23: the lesson rating after the passed test", () => {
     expect(screen.getByText("Как вам урок?")).toBeInTheDocument();
     expect(pressed()).toEqual([]);
     fireEvent.click(star(4));
-    // A second pick while the first is being sent is not sent.
-    fireEvent.click(star(2));
-    await waitFor(() => expect(star(4)).not.toHaveAttribute("aria-disabled", "true"));
+    // The same star again while it is being sent is not sent twice.
+    fireEvent.click(star(4));
+    await saved();
     expect(pressed()).toEqual([4]);
     expect(bodiesOf(fetch, RATE)).toEqual([{ stars: 4 }]);
   });
@@ -944,9 +966,90 @@ describe("024 EARS-23: the lesson rating after the passed test", () => {
     // The stored star again sends nothing.
     fireEvent.click(star(3));
     fireEvent.click(star(5));
-    await waitFor(() => expect(star(5)).not.toHaveAttribute("aria-disabled", "true"));
+    await saved();
     expect(pressed()).toEqual([5]);
     expect(bodiesOf(fetch, RATE)).toEqual([{ stars: 5 }]);
+  });
+
+  it("024 EARS-23: a failed retake keeps the rating of a test passed before on a later visit", () => {
+    const step = passedStep(4);
+    renderStep(
+      { ...step, body: { ...step.body, lastResult: { score: 0, passed: false } } } as LearningStepRead,
+      ID.s4,
+      testLesson(),
+    );
+    expect(screen.getByText(/Тест не сдан/)).toBeInTheDocument();
+    expect(screen.getByText("Как вам урок?")).toBeInTheDocument();
+    expect(pressed()).toEqual([4]);
+  });
+
+  it("024 EARS-23: a test failed and never passed offers no rating on a later visit, a step done another way included", () => {
+    const step = testStep();
+    renderStep(
+      {
+        ...step,
+        step: { ...step.step, state: { status: "done" } },
+        body: { ...step.body, lastResult: { score: 0, passed: false } },
+      } as LearningStepRead,
+      ID.s4,
+      testLesson(),
+    );
+    expect(screen.queryByText("Как вам урок?")).toBeNull();
+  });
+
+  it("024 EARS-23: the last pick made while one is being saved is shown at once and sent after it, one send at a time", async () => {
+    const sends = heldRating();
+    renderStep(passedStep(null), ID.s4, testLesson());
+    fireEvent.click(star(1));
+    fireEvent.click(star(3));
+    fireEvent.click(star(5));
+    expect(pressed()).toEqual([5]);
+    expect(sends.map((s) => s.stars)).toEqual([1]);
+    sends[0]!.ok();
+    await waitFor(() => expect(sends.map((s) => s.stars)).toEqual([1, 5]));
+    expect(pressed()).toEqual([5]);
+    sends[1]!.ok();
+    await saved();
+    expect(pressed()).toEqual([5]);
+    expect(sends).toHaveLength(2);
+  });
+
+  it("024 EARS-23: a lost send does not stop the later pick, and its success shows no error", async () => {
+    const sends = heldRating();
+    renderStep(passedStep(3), ID.s4, testLesson());
+    fireEvent.click(star(1));
+    fireEvent.click(star(5));
+    sends[0]!.lose();
+    await waitFor(() => expect(sends.map((s) => s.stars)).toEqual([1, 5]));
+    sends[1]!.ok();
+    await saved();
+    expect(pressed()).toEqual([5]);
+    expect(screen.queryByText(ERROR)).toBeNull();
+  });
+
+  it("024 EARS-23: when the last send is lost the stored rating is back with the error — the one stored by the send before it", async () => {
+    const sends = heldRating();
+    renderStep(passedStep(3), ID.s4, testLesson());
+    fireEvent.click(star(1));
+    fireEvent.click(star(5));
+    sends[0]!.ok();
+    await waitFor(() => expect(sends).toHaveLength(2));
+    sends[1]!.lose();
+    expect(await screen.findByText(ERROR)).toBeInTheDocument();
+    expect(pressed()).toEqual([1]);
+  });
+
+  it("024 EARS-23: a pick back to the stored star after a lost answer is sent: the lost send may have been stored", async () => {
+    const sends = heldRating();
+    renderStep(passedStep(3), ID.s4, testLesson());
+    fireEvent.click(star(1));
+    fireEvent.click(star(3));
+    sends[0]!.lose();
+    await waitFor(() => expect(sends.map((s) => s.stars)).toEqual([1, 3]));
+    sends[1]!.ok();
+    await saved();
+    expect(pressed()).toEqual([3]);
+    expect(screen.queryByText(ERROR)).toBeNull();
   });
 
   it("024 EARS-23: a refused or failed send restores the stored rating with an error; the next pick clears it", async () => {
@@ -963,7 +1066,7 @@ describe("024 EARS-23: the lesson rating after the passed test", () => {
     expect(pressed()).toEqual([3]);
     stubFetch({ [RATE]: rated(2) });
     fireEvent.click(star(2));
-    await waitFor(() => expect(star(2)).not.toHaveAttribute("aria-disabled", "true"));
+    await saved();
     expect(pressed()).toEqual([2]);
     expect(screen.queryByText("Не получилось. Попробуйте ещё раз.")).toBeNull();
   });
@@ -1035,7 +1138,7 @@ describe("024 EARS-23: the feedback on a partner's material", () => {
     fireEvent.submit(field().closest("form")!);
     const thanks = await screen.findByRole("status");
     expect(thanks).toHaveTextContent(THANKS);
-    expect(thanks).toHaveFocus();
+    await waitFor(() => expect(thanks).toHaveFocus());
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(link()).toBeNull();
     expect(bodiesOf(fetch, SEND)).toEqual([{ text: "Схема пригодилась." }]);

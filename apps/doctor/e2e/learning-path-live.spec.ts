@@ -37,7 +37,9 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *
  * 024 EARS-16 / EARS-23 (#4013) — no partner's mark, and the lesson rating:
  * after the passed test the doctor rates the lesson, finds the rating on a
- * reload and replaces it, and a send that fails restores the stored rating;
+ * reload and replaces it, a pick made while another is being saved wins, a
+ * send that fails restores the stored rating, and a failed retake of the test
+ * keeps the rating on the next visit;
  * the course's own download carries no partner mark and no feedback link (a
  * partner's download: `learning-partner-feedback-live.spec.ts`).
  *
@@ -417,8 +419,8 @@ test.describe("024 — the doctor's course path and step screens", () => {
     const expectRated = async (stars: number | null) => {
       for (const n of [1, 2, 3, 4, 5]) {
         await expect(star(n)).toHaveAttribute("aria-pressed", String(n === stars));
-        await expect(star(n)).not.toHaveAttribute("aria-disabled", "true");
       }
+      await expect(page.getByRole("group", { name: "Оценка урока" })).toHaveAttribute("aria-busy", "false");
     };
     const answered = (status: number) =>
       page.waitForResponse((r) => r.request().method() === "PUT" && /\/lessons\/[^/]+\/rating$/.test(r.url()) && r.status() === status);
@@ -435,6 +437,26 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await page.reload();
     await expect(star(1)).toBeEnabled();
     await expectRated(4);
+    reply = answered(200);
+    await star(5).click();
+    await reply;
+    await expectRated(5);
+    // The last pick wins: a slow save of 1 is followed by the 3 picked meanwhile.
+    const sent: string[] = [];
+    await context.route("**/v1/me/learning/lessons/*/rating", async (route) => {
+      sent.push(route.request().postData() ?? "");
+      await new Promise((done) => setTimeout(done, 700));
+      await route.continue();
+    });
+    await star(1).click();
+    await star(3).click();
+    await expect(star(3)).toHaveAttribute("aria-pressed", "true");
+    await expectRated(3);
+    expect(sent.map((body) => (JSON.parse(body) as { stars: number }).stars)).toEqual([1, 3]);
+    await context.unroute("**/v1/me/learning/lessons/*/rating");
+    await page.reload();
+    await expect(star(1)).toBeEnabled();
+    await expectRated(3);
     reply = answered(200);
     await star(5).click();
     await reply;
@@ -459,6 +481,25 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await expectRated(5);
     await axeClean(page);
     await shoot(page, "step-rating-390");
+    await page.setViewportSize(DESKTOP);
+
+    // EARS-23 — a failed retake: its result has no rating, the next visit has it back.
+    await page.getByRole("button", { name: "Начать тест" }).click();
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole("radiogroup").getByText("Неверно", { exact: true }).click();
+      await page.getByRole("button", { name: "Ответить" }).click();
+    }
+    await expect(page.getByText(/Тест не сдан: 0\s% при пороге \d+\s%/)).toBeVisible();
+    await expect(page.getByRole("group", { name: "Оценка урока" })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Начать тест" })).toBeEnabled();
+    await expect(page.getByText(/Тест не сдан: 0\s% при пороге \d+\s%/)).toBeVisible();
+    await expectRated(5);
+    await axeClean(page);
+    await shoot(page, "step-rating-after-retake-1280");
+    await page.setViewportSize(PHONE);
+    await axeClean(page);
+    await shoot(page, "step-rating-after-retake-390");
     await page.setViewportSize(DESKTOP);
 
     // The path: lesson 1 done, lesson 2 is «Вы здесь».

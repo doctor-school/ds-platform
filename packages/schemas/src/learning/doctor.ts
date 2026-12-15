@@ -410,6 +410,13 @@ export const LearningStepBodySchema = z.discriminatedUnion("type", [
     lastResult: z
       .strictObject({ score: z.number().int(), passed: z.boolean() })
       .nullable(),
+    /**
+     * EARS-23 — whether the doctor has passed this test at any time, whatever
+     * `lastResult` says: an attempt reached the pass mark of its day or reaches
+     * the current one. Not the step's `done`, which a rule, a kept credit or a
+     * test-out can also give, and which a raised pass mark takes away.
+     */
+    everPassed: z.boolean(),
   }),
   z.strictObject({
     type: z.literal("interactive-series"),

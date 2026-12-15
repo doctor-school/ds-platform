@@ -33,8 +33,9 @@ export interface StarRatingProps {
   /** Accessible name of star `n`. */
   starLabel: (n: number) => string;
   /**
-   * A pick is being saved: no star answers a press. The stars are
-   * `aria-disabled` and not `disabled`, so the keyboard focus stays on them.
+   * A pick is being saved: the group is `aria-busy`. The stars still answer, by
+   * pointer and keyboard, so a correction is not lost; the caller sends the
+   * latest pick.
    */
   busy?: boolean;
   disabled?: boolean;
@@ -69,11 +70,8 @@ const StarRating = React.forwardRef<HTMLDivElement, StarRatingProps>(
             type="button"
             aria-label={starLabel(n)}
             aria-pressed={value === n}
-            aria-disabled={busy || undefined}
             disabled={disabled}
-            onClick={() => {
-              if (!busy) onPick(n);
-            }}
+            onClick={() => onPick(n)}
             className={cn(
               interactiveBase,
               "inline-flex size-11 flex-none items-center justify-center border-2 border-border",

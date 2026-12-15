@@ -881,7 +881,7 @@ export class LearningDoctorService {
     const questions = await loadQuestions(this.deps.db, row.id);
     const perAttempt = e.evaluator.setting("test.questions", step);
     const usage = await this.attemptUsage(this.deps.db, personId, row.id, e);
-    const [last] = await this.deps.db
+    const submitted = await this.deps.db
       .select({ data: learningFacts.data })
       .from(learningFacts)
       .where(
@@ -891,13 +891,14 @@ export class LearningDoctorService {
           eq(learningFacts.kind, "attempt-submitted"),
         ),
       )
-      .orderBy(desc(learningFacts.recordedAt))
-      .limit(1);
+      .orderBy(desc(learningFacts.recordedAt));
     const threshold = e.evaluator.setting("test.threshold", step);
     const attemptsLimit = e.evaluator.setting("test.attempts", step);
-    const lastScore = last
-      ? Number((last.data as Record<string, unknown>)["score"] ?? 0)
-      : null;
+    const results = submitted.map(({ data }) => {
+      const { score, passed } = data as { score?: number; passed?: boolean };
+      return { score: Number(score ?? 0), passedThen: passed === true };
+    });
+    const lastScore = results[0]?.score ?? null;
     return {
       type: "test",
       testId: row.id,
@@ -912,6 +913,7 @@ export class LearningDoctorService {
         lastScore === null
           ? null
           : { score: lastScore, passed: lastScore >= threshold },
+      everPassed: results.some((r) => r.passedThen || r.score >= threshold),
     };
   }
 
@@ -1477,6 +1479,10 @@ export class LearningDoctorService {
         questionIds.length === 0
           ? 0
           : Math.round((correct / questionIds.length) * 100);
+      const threshold = current.evaluator.setting("test.threshold", {
+        kind: "step",
+        id: attempt.testId,
+      });
       const at = this.now();
       await tx
         .update(learningAttempts)
@@ -1492,6 +1498,8 @@ export class LearningDoctorService {
           data: {
             attemptId,
             score,
+            // EARS-23 — under the pass mark of this moment, which a rule change may move.
+            passed: score >= threshold,
             answers: input.answers.filter((a) =>
               questionIds.includes(a.questionId),
             ),
@@ -1509,10 +1517,6 @@ export class LearningDoctorService {
         at,
       });
       afterCommit = projection.afterCommit;
-      const threshold = e.evaluator.setting("test.threshold", {
-        kind: "step",
-        id: attempt.testId,
-      });
       const usage = await this.attemptUsage(tx, personId, attempt.testId, e);
       // EARS-19 — an entry test that does not count toward the lesson is
       // blind: the doctor sees the score only, so no per-question verdict,

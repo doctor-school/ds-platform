@@ -81,6 +81,7 @@ const entryStep = (
       pauseMin: 30,
       attemptsLeft: 3,
       lastResult: null,
+      everPassed: false,
       ...over,
     },
     nextStepId: null,
@@ -273,7 +274,7 @@ describe("024 EARS-18 — the lesson's entry test", () => {
   });
 
   it("EARS-18: a submitted entry test reopened later shows its last result, not the intro", () => {
-    renderScreen(entryStep({ lastResult: { score: 100, passed: true } }), ID.s1, entryLesson(true));
+    renderScreen(entryStep({ lastResult: { score: 100, passed: true }, everPassed: true }), ID.s1, entryLesson(true));
     expect(screen.getByTestId("entry-test-result")).toHaveTextContent("Ответы приняты");
     expect(screen.queryByTestId("entry-test-intro")).toBeNull();
     expect(

@@ -832,8 +832,8 @@ function TestBody({
             {C.startTest}
           </Button>
         </div>
-        {/* EARS-23 — the passed result on a later visit: the rating stays there to see and replace. */}
-        {body.lastResult?.passed ? <LessonRating rating={rating} /> : null}
+        {/* EARS-23 — once the test is passed the rating stays here to see and replace, a later failed attempt included. */}
+        {body.everPassed ? <LessonRating rating={rating} /> : null}
       </div>
     );
   }

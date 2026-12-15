@@ -45,11 +45,15 @@ describe("StarRating (#4013, canvas doctor-lesson.dc.html «Как вам уро
     expect(onPick.mock.calls).toEqual([[4]]);
   });
 
-  it("024 EARS-23: while a pick is saved no star answers, and none leaves the focus order", () => {
+  it("024 EARS-23: while a pick is saved the group says it is busy and the stars still answer", () => {
     const onPick = view({ value: 4, busy: true });
+    expect(screen.getByRole("group", { name: "Оценка урока" })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
     fireEvent.click(star(2));
-    expect(onPick).not.toHaveBeenCalled();
-    expect(star(2)).toHaveAttribute("aria-disabled", "true");
+    expect(onPick.mock.calls).toEqual([[2]]);
+    expect(star(2)).not.toHaveAttribute("aria-disabled");
     expect(star(2)).not.toBeDisabled();
   });
 

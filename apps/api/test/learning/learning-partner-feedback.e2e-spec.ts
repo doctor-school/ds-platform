@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   admin,
+  answersFor,
   bootHarness,
   buildCourse,
   call,
@@ -24,8 +25,13 @@ interface StepAdmin extends Problem {
   partnerOrganisationId: string | null;
 }
 interface StepRead extends Problem {
+  step: { state: { status: string } };
   partner: { name: string | null } | null;
   lessonRating: number | null;
+  body: {
+    lastResult?: { score: number; passed: boolean } | null;
+    everPassed?: boolean;
+  };
 }
 interface FeedbackPage extends Problem {
   data: { id: string; stepTitle: string; text: string; at: string }[];
@@ -336,6 +342,77 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(
         (await readStep(other.headers, c.videoId)).body.lessonRating,
       ).toBeNull();
+    });
+
+    it("024 EARS-23: the test step read says the doctor passed the test once — through a later failed attempt and a raised pass mark", async () => {
+      const course = await buildCourse(h);
+      const rules = (
+        threshold: number,
+        change?: { earnedProgress: "require-again" },
+      ) =>
+        setRules(
+          h,
+          "course",
+          course.courseId,
+          {
+            order: "free",
+            unlock: { kind: "immediate" },
+            "test.threshold": threshold,
+            "test.attempts": "unlimited",
+            "test.pauseMin": 0,
+          },
+          change,
+        );
+      expect((await rules(50)).status).toBe(200);
+      const d = await doctor(h);
+      /** One attempt with the first `right` answers correct; the step read after it. */
+      const attempt = async (right: number) => {
+        const started = await call<
+          Parameters<typeof answersFor>[1] & { attemptId: string } & Problem
+        >(h, "POST", `/me/learning/tests/${course.testId}/attempts`, d.headers);
+        expect(started.status, JSON.stringify(started.body)).toBe(201);
+        const wrong = answersFor(course, started.body, false);
+        const sent = await call<Problem>(
+          h,
+          "POST",
+          `/me/learning/attempts/${started.body.attemptId}/submit`,
+          d.headers,
+          {
+            answers: answersFor(course, started.body).map((a, i) =>
+              i < right ? a : wrong[i]!,
+            ),
+          },
+        );
+        expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+        return (await readStep(d.headers, course.testId)).body.body;
+      };
+      expect(
+        (await readStep(d.headers, course.testId)).body.body,
+      ).toMatchObject({ lastResult: null, everPassed: false });
+      expect(await attempt(0)).toMatchObject({
+        lastResult: { score: 0, passed: false },
+        everPassed: false,
+      });
+      expect(await attempt(1)).toMatchObject({
+        lastResult: { score: 50, passed: true },
+        everPassed: true,
+      });
+      expect(await attempt(0)).toMatchObject({
+        lastResult: { score: 0, passed: false },
+        everPassed: true,
+      });
+      // The pass mark rises over every score of the doctor and the step reopens.
+      expect(
+        (await rules(80, { earnedProgress: "require-again" })).status,
+      ).toBe(200);
+      const reopened = (await readStep(d.headers, course.testId)).body;
+      expect(reopened.step.state.status).not.toBe("done");
+      expect(reopened.body.everPassed).toBe(true);
+      // Another doctor holds their own.
+      const other = await doctor(h);
+      expect(
+        (await readStep(other.headers, course.testId)).body.body.everPassed,
+      ).toBe(false);
     });
 
     it("024 EARS-23: a rating outside one to five whole stars is refused 400 and nothing is stored", async () => {

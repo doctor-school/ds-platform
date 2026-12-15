@@ -1590,7 +1590,7 @@ function StarRatingSection() {
   return (
     <PrimitiveSection
       title="Star rating"
-      exportsLine="StarRating — value 1…5 or null, busy, disabled (aria-pressed on the picked star)"
+      exportsLine="StarRating — value 1…5 or null, busy (aria-busy, still answers), disabled (aria-pressed on the picked star)"
     >
       <SubRow label="Live sample (press a star)">
         <StarRatingLive />

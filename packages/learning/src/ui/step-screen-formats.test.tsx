@@ -58,7 +58,7 @@ const testStep = (): LearningStepRead =>
       test: { kind: "exit", questionCount: 6, threshold: 80, counts: true }, file: null,
       state: { status: "open" }, completionSentence: "Сдайте тест на 80 % и выше.",
     },
-    body: { type: "test", testId: ID.test, kind: "exit", questionCount: 6, threshold: 80, counts: true, attempts: 3, pauseMin: 0, attemptsLeft: 2, lastResult: null },
+    body: { type: "test", testId: ID.test, kind: "exit", questionCount: 6, threshold: 80, counts: true, attempts: 3, pauseMin: 0, attemptsLeft: 2, lastResult: null, everPassed: false },
     nextStepId: null,
   });
 

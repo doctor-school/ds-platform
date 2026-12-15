@@ -11390,6 +11390,9 @@
                   "counts": {
                     "type": "boolean"
                   },
+                  "everPassed": {
+                    "type": "boolean"
+                  },
                   "kind": {
                     "enum": ["entry", "exit"],
                     "type": "string"
@@ -11451,7 +11454,8 @@
                   "attempts",
                   "pauseMin",
                   "attemptsLeft",
-                  "lastResult"
+                  "lastResult",
+                  "everPassed"
                 ],
                 "type": "object"
               },

@@ -209,7 +209,7 @@ describe("024 EARS-24 — the reason on the lesson", () => {
         state: { status: "open" },
         completionSentence: "Сдайте тест на 80\u00a0% и выше.",
       },
-      body: { type: "test", testId: ID.test, kind: "exit", questionCount: 1, threshold: 80, counts: true, attempts: 3, pauseMin: 0, attemptsLeft: 2, lastResult: null },
+      body: { type: "test", testId: ID.test, kind: "exit", questionCount: 1, threshold: 80, counts: true, attempts: 3, pauseMin: 0, attemptsLeft: 2, lastResult: null, everPassed: false },
       nextStepId: null,
     });
 

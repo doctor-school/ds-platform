@@ -80,8 +80,27 @@ export function publishBlockers(error: unknown): string[] {
 export function outputKindHolders(
   error: unknown,
 ): { id: string; title: string }[] {
+  return namedProjects(error, "OUTPUT_KIND_IN_USE");
+}
+
+/**
+ * The published projects an expert's retire was refused for (012 EARS-13,
+ * `409 PUBLISHED_PROJECT_REQUIRES_CURATOR`): each needs another curator first.
+ * Any other refusal names none.
+ */
+export function curatedProjects(
+  error: unknown,
+): { id: string; title: string }[] {
+  return namedProjects(error, "PUBLISHED_PROJECT_REQUIRES_CURATOR");
+}
+
+/** The projects a `code` refusal lists: `path` = `projects.<id>`, `message` = the title. */
+function namedProjects(
+  error: unknown,
+  code: string,
+): { id: string; title: string }[] {
   const refusal = error as TaxonomyHttpError | undefined;
-  if (refusal?.errorCode !== "OUTPUT_KIND_IN_USE") return [];
+  if (refusal?.errorCode !== code) return [];
   return (refusal.fieldErrors ?? [])
     .filter((e) => e.path.startsWith(OUTPUT_KIND_IN_USE_PATH_PREFIX))
     .map((e) => ({
@@ -222,13 +241,21 @@ export function taxonomyErrorKey(
   // `projects` (012 EARS-13/14 + 030 EARS-7, #4656) is gated like `directions`:
   // retiring a project withdraws its event, expert and organisation links from
   // the public surface, so the operator confirms the set the preview listed.
+  //
+  // `experts` (012 EARS-13/14, #1295/#1296) is gated the same way, and only its
+  // retire answers `PUBLISHED_PROJECT_REQUIRES_CURATOR`: the page lists the
+  // projects under the sentence (`curatedProjects`).
   if (
     ns === "eventProjects" ||
     ns === "directions" ||
     ns === "eventKinds" ||
-    ns === "projects"
+    ns === "projects" ||
+    ns === "experts"
   ) {
     switch (code) {
+      case "PUBLISHED_PROJECT_REQUIRES_CURATOR":
+        if (ns === "experts") return "experts.errors.soleCurator";
+        break;
       case "RELATIONSHIP_CONFLICT":
         if (ns === "eventProjects") return "eventProjects.errors.duplicatePair";
         if (ns === "eventKinds") return "eventKinds.errors.narrowRefused";
@@ -365,7 +392,8 @@ export function taxonomyErrorKey(
   // - `SPEAKER_POSITION_OCCUPIED` — publishing this expert would make an event
   //   link visible on a slot a legacy speaker row still holds. The fix is a
   //   different NUMBER on the event, not a corrected expert field.
-  // - `CONTENT_REMOVED` — an editorially removed expert is never publishable.
+  // - `CONTENT_REMOVED` — an editorially removed expert is never publishable
+  //   and never restorable.
   //
   // `PUBLISH_REQUIREMENTS_NOT_MET` keeps the shared tail mapping: the field-set
   // sentence is already per-kind there, and organisations have no completeness

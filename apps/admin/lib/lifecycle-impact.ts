@@ -24,6 +24,7 @@ const KIND_KEYS: Record<LifecycleImpactRowKind, string> = {
   "direction↔direction": "directionAdjacency",
   "event-kind": "eventKind",
   school: "school",
+  material: "material",
 };
 
 /** `lifecycleImpact.kinds.<key>` — shared by every screen that mounts the dialog. */

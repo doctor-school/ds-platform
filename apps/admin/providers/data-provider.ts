@@ -1266,6 +1266,11 @@ export const projectOutputKindsUrl = {
 
 export const expertsUrl = {
   publish: (id: string) => `${ADMIN_BASE}/experts/${id}/publish`,
+  /** The §3.1 preview. Transition-specific: a token binds exactly one of them. */
+  impact: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/experts/${id}/lifecycle-impact?transition=${transition}`,
+  transition: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/experts/${id}/${transition}`,
   /** 024 EARS-42 — the registry search a series option's expert is picked from: published experts only. */
   published: (q: string) =>
     `${ADMIN_BASE}/experts?status=published&pageSize=20${q ? `&q=${encodeURIComponent(q)}` : ""}`,

@@ -55,7 +55,11 @@ const RAW: Readonly<Record<string, readonly Record<string, string>[]>> = {
   "directual.all_users": [
     { city: "Дубльвиль, Пробная обл.", positions: "Зав. отделением" },
   ],
-  "directual.city": [{ fullName: "Щуквырдск" }, { fullName: "—" }],
+  "directual.city": [
+    { fullName: "Щуквырдск" },
+    { fullName: "—" },
+    { fullName: "Двугород" },
+  ],
   "directual.webuser": [
     {
       city_text: "Квазиградск",
@@ -94,6 +98,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       kvazigradsk: randomUUID(),
       dublA: randomUUID(),
       dublB: randomUUID(),
+      dvuA: randomUUID(),
+      dvuB: randomUUID(),
       kvazilogia: randomUUID(),
     };
 
@@ -147,7 +153,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `INSERT INTO settlements (id, fias_id, title, kind, region_id) VALUES
            ($1, $2, 'Квазиградск', 'г', $3),
            ($4, $5, 'Дубльвиль', 'г', $3),
-           ($6, $7, 'Дубльвиль', 'с', $8)`,
+           ($6, $7, 'Дубльвиль', 'с', $8),
+           ($9, $10, 'Двугород', 'г', $3),
+           ($11, $12, 'Двугород', 'г', $8)`,
         [
           ids.kvazigradsk,
           randomUUID(),
@@ -157,6 +165,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
           ids.dublB,
           randomUUID(),
           ids.regionB,
+          ids.dvuA,
+          randomUUID(),
+          ids.dvuB,
+          randomUUID(),
         ],
       );
       await pool.query(
@@ -200,7 +212,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         ids.kvazilogia,
       ]);
       await pool.query(`DELETE FROM settlements WHERE id = ANY($1::uuid[])`, [
-        [ids.kvazigradsk, ids.dublA, ids.dublB],
+        [ids.kvazigradsk, ids.dublA, ids.dublB, ids.dvuA, ids.dvuB],
       ]);
       await pool.query(`DELETE FROM regions WHERE id = ANY($1::uuid[])`, [
         [ids.regionA, ids.regionB],
@@ -211,7 +223,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const run = (dryRun = false) =>
       cleansing.run({ rawPrefix: PREFIX, dryRun });
 
-    it("#4604 §2.20: settlements and specialties match exact / normalised-key (auto-applied), namesakes stay queued unless the region names one, a similar spelling is queued with its candidate, junk is dropped", async () => {
+    it("#4604 §2.20: settlements and specialties match exact / normalised-key (auto-applied), of namesakes the one in the named region or the only city is taken and the rest stay queued, a similar spelling is queued with its candidate, junk is dropped", async () => {
       const report = await run();
 
       expect(await crosswalk("settlement", "Квазиградск")).toEqual({
@@ -230,6 +242,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
         review_status: "auto-applied",
       });
       expect(await crosswalk("settlement", "Дубльвиль")).toMatchObject({
+        target_id: ids.dublA,
+        method: "normalised-key",
+        confidence: 0.9,
+        review_status: "auto-applied",
+      });
+      expect(await crosswalk("settlement", "Двугород")).toMatchObject({
         target_id: null,
         method: null,
         review_status: "queued",
@@ -274,9 +292,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
 
       expect(report.domains.settlement).toMatchObject({
-        distinct: 8,
-        groups: 4,
-        autoApplied: 3,
+        distinct: 9,
+        groups: 5,
+        autoApplied: 4,
         queued: 3,
         dropped: { serviceJunk: 2 },
         reviewed: { confirmed: 0, rejected: 0 },
@@ -284,6 +302,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(report.domains.settlement.outcomes).toMatchObject({
         exact: 1,
         "normalised-key": 2,
+        "only-city": 1,
         ambiguous: 1,
         similarity: 1,
         unmatched: 1,

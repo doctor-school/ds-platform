@@ -10,7 +10,8 @@ import type { SourceRecord } from "./source-records.js";
 /**
  * #4490 — what to change in one account: a person's plan + the account as it
  * stands → the change set. Pure: the dry run counts the same sets the run
- * writes, and a set over its own result is empty. Only empty fields are filled
+ * writes, and a set over its own result is empty. Only empty fields are filled,
+ * and the import's own settlement link is kept in step with the crosswalk
  * (ADR-0016 design §2.20).
  */
 
@@ -84,6 +85,8 @@ export interface ProfileChange {
 
 export interface ChangeSet {
   readonly profile: ProfileChange;
+  /** `profile.settlementId` replaces a link the account holds. */
+  readonly settlementRelinked: boolean;
   readonly contacts: readonly ContactRow[];
   readonly specialties: readonly SpecialtyRow[];
   /** `old_platform_people`: a new row, or only its empty date. */
@@ -99,6 +102,7 @@ export interface ChangeSet {
 
 const NOTHING: ChangeSet = {
   profile: {},
+  settlementRelinked: false,
   contacts: [],
   specialties: [],
   moved: null,
@@ -168,18 +172,22 @@ function nameChange(
   return { change, conflict: false };
 }
 
-/** The text and the link are one unit: a link is added later only beside the very text it belongs to. */
+/**
+ * The text and the link are one unit. Beside the very text of the plan the link
+ * is derived from that text, so a missing or a different one is set from the
+ * crosswalk as it stands now; a link beside another text, or none, is not the
+ * import's and stays. A plan without a link never clears one.
+ */
 function settlementChange(p: PersonPlan, a: AccountState): ProfileChange {
-  if (p.settlement === null || a.settlementId !== null) return {};
+  if (p.settlement === null) return {};
   const { text, id } = p.settlement;
-  if (!filled(a.settlementSourceText))
-    return {
-      settlementSourceText: text,
-      ...(id === null ? {} : { settlementId: id }),
-    };
-  return a.settlementSourceText === text && id !== null
-    ? { settlementId: id }
-    : {};
+  if (a.settlementSourceText === text)
+    return id === null || id === a.settlementId ? {} : { settlementId: id };
+  if (filled(a.settlementSourceText) || a.settlementId !== null) return {};
+  return {
+    settlementSourceText: text,
+    ...(id === null ? {} : { settlementId: id }),
+  };
 }
 
 export function changesOf(
@@ -254,6 +262,8 @@ export function changesOf(
   }
   return {
     profile,
+    settlementRelinked:
+      profile.settlementId !== undefined && a.settlementId !== null,
     contacts,
     specialties,
     moved:
@@ -295,6 +305,7 @@ export const WRITE_KINDS = [
   "gender",
   "settlementText",
   "settlementLink",
+  "settlementRelinked",
   "socialLinks",
   "contactEmail",
   "contactPhone",
@@ -324,7 +335,8 @@ export function writesOf(c: ChangeSet): WriteCounts {
     birthDate: has(c.profile.birthDate),
     gender: has(c.profile.gender),
     settlementText: has(c.profile.settlementSourceText),
-    settlementLink: has(c.profile.settlementId),
+    settlementLink: c.settlementRelinked ? 0 : has(c.profile.settlementId),
+    settlementRelinked: c.settlementRelinked ? 1 : 0,
     socialLinks: has(c.profile.socialLinks),
     contactEmail: contacts("email"),
     contactPhone: contacts("phone"),

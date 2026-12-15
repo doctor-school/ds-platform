@@ -69,6 +69,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const ids = {
       region: randomUUID(),
       settlement: randomUUID(),
+      village: randomUUID(),
       specialties: [randomUUID(), randomUUID()] as const,
     };
     const CITY = `Тестоград ${ids.settlement}`;
@@ -202,8 +203,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       await pool.query(
         `INSERT INTO settlements (id, fias_id, title, kind, region_id)
-         VALUES ($1, $1, $2, 'г', $3)`,
-        [ids.settlement, CITY, ids.region],
+         VALUES ($1, $1, $2, 'г', $3), ($4, $4, $2, 'д', $3)`,
+        [ids.settlement, CITY, ids.region, ids.village],
       );
       for (const [i, id] of ids.specialties.entries())
         await pool.query(
@@ -263,8 +264,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         `DELETE FROM value_crosswalk WHERE target_id = ANY($1::uuid[])`,
         [[ids.settlement, ...ids.specialties]],
       );
-      await pool.query(`DELETE FROM settlements WHERE id = $1`, [
-        ids.settlement,
+      await pool.query(`DELETE FROM settlements WHERE id = ANY($1::uuid[])`, [
+        [ids.settlement, ids.village],
       ]);
       await pool.query(`DELETE FROM regions WHERE id = $1`, [ids.region]);
       await pool.query(
@@ -489,6 +490,39 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         settlement_source_text: city,
       });
       noWrites(await run());
+    });
+
+    it("#4789: a corrected crosswalk reaches the link the import made from that text; a link beside another text stays", async () => {
+      await load({ bubbleUsers: [full()] });
+      await run();
+      const id = (await userOf("full")).id;
+      const link = async (settlement: string, text: string | null) =>
+        pool.query(
+          `UPDATE users SET settlement_id = $2, settlement_source_text = $3 WHERE id = $1`,
+          [id, settlement, text],
+        );
+
+      await link(ids.village, CITY);
+      const relinked = {
+        persons: { updated: 1 },
+        writes: { settlementRelinked: 1, settlementLink: 0, settlementText: 0 },
+      };
+      expect((await run({ dryRun: true })).run).toMatchObject(relinked);
+      expect((await run()).run).toMatchObject(relinked);
+      expect(await userOf("full")).toMatchObject({
+        settlement_id: ids.settlement,
+        settlement_source_text: CITY,
+      });
+      noWrites(await run());
+
+      for (const text of ["Другой", null]) {
+        await link(ids.village, text);
+        noWrites(await run());
+        expect(await userOf("full")).toMatchObject({
+          settlement_id: ids.village,
+          settlement_source_text: text,
+        });
+      }
     });
 
     it("#4490: a given name that reads as a patronymic is kept on the create path; the dry run told the same counts", async () => {

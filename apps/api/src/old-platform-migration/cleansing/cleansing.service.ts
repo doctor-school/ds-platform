@@ -8,9 +8,9 @@ import {
   SIMILARITY_THRESHOLD,
   decideNoReferenceBook,
   decideReference,
+  decideSettlement,
   domainKey,
   listDictionary,
-  pickByRegion,
   planRow,
   positionValue,
   splitList,
@@ -89,6 +89,7 @@ type Client = pg.PoolClient;
 const OUTCOMES: readonly MatchOutcome[] = [
   "exact",
   "normalised-key",
+  "only-city",
   "normalised-value",
   "similarity",
   "ambiguous",
@@ -336,8 +337,7 @@ export class OldPlatformCleansing {
           [String(threshold)],
         );
       for (const { source, k } of keyed) {
-        let matches = book.byKey.get(k.key) ?? [];
-        if (matches.length > 1) matches = pickByRegion(matches, k.regionHint);
+        const matches = book.byKey.get(k.key) ?? [];
         let candidate: SimilarCandidate | null = null;
         if (matches.length === 0) {
           if (!similar.has(k.key))
@@ -349,7 +349,12 @@ export class OldPlatformCleansing {
             );
           candidate = similar.get(k.key)!;
         }
-        out.set(source, decideReference(source, matches, candidate, threshold));
+        out.set(
+          source,
+          domain === "settlement"
+            ? decideSettlement(source, k, matches, candidate, threshold)
+            : decideReference(source, matches, candidate, threshold),
+        );
       }
       return out;
     }
@@ -386,10 +391,11 @@ export class OldPlatformCleansing {
     const { rows } = await client.query<{
       id: string;
       title: string;
+      kind: string;
       search_title: string;
       region_title: string;
     }>(
-      `SELECT s.id, s.title, s.search_title, r.title AS region_title
+      `SELECT s.id, s.title, s.kind, s.search_title, r.title AS region_title
          FROM settlements s
          JOIN regions r ON r.id = s.region_id
         WHERE s.retired_at IS NULL AND s.search_title = ANY($1::text[])
@@ -399,7 +405,12 @@ export class OldPlatformCleansing {
     for (const r of rows) {
       const list = byKey.get(r.search_title) ?? [];
       byKey.set(r.search_title, list);
-      list.push({ id: r.id, title: r.title, regionTitle: r.region_title });
+      list.push({
+        id: r.id,
+        title: r.title,
+        kind: r.kind,
+        regionTitle: r.region_title,
+      });
     }
     return {
       byKey,

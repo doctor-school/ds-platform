@@ -31,6 +31,8 @@ export type ReviewStatus = "auto-applied" | "queued" | "confirmed" | "rejected";
 export const EXACT_CONFIDENCE = 1;
 /** The normalised keys are equal (and, for a book, one row holds the key). */
 export const NORMALISED_KEY_CONFIDENCE = 0.95;
+/** Settlement only: several rows hold the key and exactly one of them is a city. */
+export const ONLY_CITY_CONFIDENCE = 0.9;
 /**
  * pg_trgm `similarity` floor of a similarity candidate, per domain with a
  * book. A candidate at or above it is queued WITH its target for the
@@ -153,6 +155,8 @@ export interface DomainKey {
   readonly key: string;
   /** Settlement only: the folded text after the first comma (a region), else empty. */
   readonly regionHint: string;
+  /** Settlement only: the source spells a type that is not a city («с.», «пгт», …). */
+  readonly notCity: boolean;
   /** The cleansed display value (value rules, no folding). */
   readonly display: string;
   readonly traces: readonly RuleTrace[];
@@ -161,6 +165,19 @@ export interface DomainKey {
 const SETTLEMENT_TYPE =
   /^(?:(?:город|гор|пгт|пос|поселок|рп|р\.п|село|деревня|дер|станица|ст-ца|хутор|аул)(?:\.\s*|\s+)|(?:г|п|с|д|х)(?:\.\s*|\s+))/;
 const SETTLEMENT_TYPE_TRAILING = /\s+(?:г|город)\.?$/;
+const CITY_TYPE = /^(?:г|гор|город)[.\s]/;
+/** A settlement type other than a city, as a word of the text after the comma. */
+const NOT_CITY_WORDS = new Set([
+  ...["пгт", "пос", "поселок", "рп", "село", "деревня", "дер"],
+  ...["станица", "хутор", "аул", "п", "с", "д", "х"],
+]);
+
+/** Does the source (folded title, folded text after the comma) name a type that is not a city? */
+function spellsNotCity(title: string, hint: string): boolean {
+  if (SETTLEMENT_TYPE.test(title) && !CITY_TYPE.test(title)) return true;
+  return (hint.match(/\p{L}+/gu) ?? []).some((w) => NOT_CITY_WORDS.has(w));
+}
+
 const SETTLEMENT_ABBREVIATIONS: Readonly<Record<string, string>> = {
   спб: "санкт-петербург",
   "с-пб": "санкт-петербург",
@@ -302,7 +319,8 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
   const cleansed = cleanseText(source);
   const traces: RuleTrace[] = [...cleansed.traces];
   const display = cleansed.value;
-  if (display === "") return { key: "", regionHint: "", display, traces };
+  if (display === "")
+    return { key: "", regionHint: "", notCity: false, display, traces };
 
   if (domain === "settlement") {
     const comma = display.indexOf(",");
@@ -313,9 +331,11 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
     const forms = settlementForms(folded.value);
     const fold = settlementSearchFold(forms.result);
     traces.push(forms, fold);
+    const regionHint = comparisonKey(hint).value;
     return {
       key: fold.result,
-      regionHint: comparisonKey(hint).value,
+      regionHint,
+      notCity: spellsNotCity(folded.value, regionHint),
       display,
       traces,
     };
@@ -328,6 +348,7 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
   return {
     key: forms.result.replace(/\s+/g, " ").trim(),
     regionHint: "",
+    notCity: false,
     display,
     traces,
   };
@@ -341,6 +362,8 @@ export interface ReferenceCandidate {
   readonly title: string;
   /** Settlement only: its region's title. */
   readonly regionTitle?: string;
+  /** Settlement only: GAR's short type, `г` for a city. */
+  readonly kind?: string;
 }
 
 export interface SimilarCandidate {
@@ -352,6 +375,7 @@ export interface SimilarCandidate {
 export type MatchOutcome =
   | "exact"
   | "normalised-key"
+  | "only-city"
   | "similarity"
   | "ambiguous"
   | "unmatched"
@@ -459,21 +483,57 @@ const GENERIC_REGION_WORDS = new Set([
 /**
  * Settlement namesakes narrowed by the region hint: every significant word of
  * the hint (its stem, so «Мурманской» finds «Мурманская») must occur in the
- * candidate's region title. A hint that narrows to none leaves them all.
+ * candidate's region title. A hint that narrows to none leaves them all and is
+ * `contradicted`: the book has no such settlement in that region.
  */
 export function pickByRegion<T extends ReferenceCandidate>(
   candidates: readonly T[],
   regionHint: string,
-): T[] {
+): { readonly candidates: readonly T[]; readonly contradicted: boolean } {
   const stems = (regionHint.match(/\p{L}+/gu) ?? [])
     .filter((w) => !GENERIC_REGION_WORDS.has(w))
     .map((w) => w.slice(0, Math.max(4, w.length - 3)));
-  if (stems.length === 0) return [...candidates];
+  if (stems.length === 0) return { candidates, contradicted: false };
   const picked = candidates.filter((c) => {
     const region = normalizeSettlementQuery(c.regionTitle ?? "");
     return stems.every((s) => region.includes(s));
   });
-  return picked.length === 0 ? [...candidates] : picked;
+  return picked.length === 0
+    ? { candidates, contradicted: true }
+    : { candidates: picked, contradicted: false };
+}
+
+/**
+ * A settlement: namesakes are narrowed by the region hint; if several are left
+ * and exactly one of them is a city, that city is meant — auto-applied below a
+ * single match (`only-city`). Not when the hint contradicts the book, and not
+ * when the source spells another settlement type. Everything else is
+ * {@link decideReference}.
+ */
+export function decideSettlement(
+  sourceValue: string,
+  source: Pick<DomainKey, "regionHint" | "notCity">,
+  keyMatches: readonly ReferenceCandidate[],
+  similar: SimilarCandidate | null,
+  threshold: number,
+): Decision {
+  const { candidates, contradicted } = pickByRegion(
+    keyMatches,
+    source.regionHint,
+  );
+  if (candidates.length > 1 && !contradicted && !source.notCity) {
+    const [city, ...more] = candidates.filter((c) => c.kind === "г");
+    if (city !== undefined && more.length === 0)
+      return {
+        targetId: city.id,
+        targetValue: null,
+        method: "normalised-key",
+        confidence: ONLY_CITY_CONFIDENCE,
+        reviewStatus: "auto-applied",
+        outcome: "only-city",
+      };
+  }
+  return decideReference(sourceValue, candidates, similar, threshold);
 }
 
 /**

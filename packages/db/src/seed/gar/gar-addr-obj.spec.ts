@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 
@@ -18,6 +21,28 @@ async function collect<T>(iterable: AsyncIterable<T>): Promise<T[]> {
   const out: T[] = [];
   for await (const item of iterable) out.push(item);
   return out;
+}
+
+/** Runs `use` over an archive root whose one region folder (50) holds `xml`. */
+async function withRegionFile<T>(
+  xml: string,
+  use: (root: string) => Promise<T>,
+): Promise<T> {
+  const root = await mkdtemp(join(tmpdir(), "gar-"));
+  try {
+    await mkdir(join(root, "50"));
+    await writeFile(
+      join(
+        root,
+        "50",
+        "AS_ADDR_OBJ_20261201_7a5e4c73-9f3a-4e65-b12c-2c9d3e4f5a50.XML",
+      ),
+      xml,
+    );
+    return await use(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
 describe("GAR address-object reader", () => {
@@ -169,28 +194,40 @@ describe("GAR address-object reader", () => {
     expect(garShortType("Респ")).toBe("Респ");
   });
 
+  it("#4789: an active level-2 city is a settlement; a level-2 district, «у.» and a retired city are not", async () => {
+    const object = (n: number, name: string, type: string, level: string) =>
+      `<OBJECT OBJECTGUID="3b1c2d4e-5f60-4718-8a9b-0c1d2e3f4a0${n}" NAME="${name}" TYPENAME="${type}" LEVEL="${level}" ISACTUAL="1" ISACTIVE="1" />`;
+    const xml = [
+      "<ADDRESSOBJECTS>",
+      object(1, "Тестовая", "обл.", "1"),
+      object(2, "Тестоград", "г.", "2"),
+      object(3, "Пробоград", "г", "2"),
+      object(4, "Тестовский", "р-н", "2"),
+      object(5, "Пробный", "у.", "2"),
+      object(6, "Бывший", "г.", "2").replace('ISACTIVE="1"', 'ISACTIVE="0"'),
+      object(7, "Окружной", "г.", "3"),
+      "</ADDRESSOBJECTS>",
+    ].join("");
+    const [folder] = await withRegionFile(xml, (root) =>
+      collect(readGarRegions(root)),
+    );
+    expect(folder).toMatchObject({
+      region: { title: "Тестовая область" },
+      settlements: [
+        { title: "Тестоград", kind: "г" },
+        { title: "Пробоград", kind: "г" },
+      ],
+    });
+    expect((folder as GarRegionBatch).settlements).toHaveLength(2);
+  });
+
   it("refuses a region folder without exactly one active subject", async () => {
     const xml =
       '<ADDRESSOBJECTS><OBJECT OBJECTGUID="3b1c2d4e-5f60-4718-8a9b-0c1d2e3f4a02" NAME="Королёв" TYPENAME="г" LEVEL="5" ISACTUAL="1" ISACTIVE="1" /></ADDRESSOBJECTS>';
-    const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
-    const root = await mkdtemp(join(tmpdir(), "gar-"));
-    try {
-      await mkdir(join(root, "50"));
-      await writeFile(
-        join(
-          root,
-          "50",
-          "AS_ADDR_OBJ_20261201_7a5e4c73-9f3a-4e65-b12c-2c9d3e4f5a50.XML",
-        ),
-        xml,
-      );
-      await expect(collect(readGarRegions(root))).rejects.toThrow(
+    await withRegionFile(xml, (root) =>
+      expect(collect(readGarRegions(root))).rejects.toThrow(
         /region folder 50: expected exactly one active level-1 subject, found 0/,
-      );
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+      ),
+    );
   });
 });

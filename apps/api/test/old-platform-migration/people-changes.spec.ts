@@ -62,6 +62,7 @@ describe("#4490 change set of an account", () => {
       gender: 1,
       settlementText: 1,
       settlementLink: 1,
+      settlementRelinked: 0,
       socialLinks: 1,
       contactEmail: 1,
       contactPhone: 2,
@@ -193,6 +194,40 @@ describe("#4490 change set of an account", () => {
     ]) {
       expect(of(a).profile).not.toHaveProperty("settlementId");
       expect(of(a).profile).not.toHaveProperty("settlementSourceText");
+    }
+  });
+
+  it("#4789: a link made from the same text follows the corrected book; counted apart, and a second set is empty", () => {
+    const held = { settlementSourceText: "Тестоград", settlementId: "set-2" };
+    const c = of(held);
+    expect(c.profile.settlementId).toBe("set-1");
+    expect(c.profile).not.toHaveProperty("settlementSourceText");
+    expect(writesOf(c)).toMatchObject({
+      settlementText: 0,
+      settlementLink: 0,
+      settlementRelinked: 1,
+    });
+    const again = of(applied({ ...empty, ...held }, p, c));
+    expect(again.profile).not.toHaveProperty("settlementId");
+    expect(writesOf(again)).toMatchObject({ settlementRelinked: 0 });
+  });
+
+  it("#4789: a link beside another text or none is a later choice and stays; a plan without a link clears nothing", () => {
+    const unlinked = person(
+      record(B, "b3", { settlement: { text: "Тестоград", id: null } }),
+    );
+    for (const c of [
+      of({ settlementSourceText: "Другой", settlementId: "set-2" }),
+      of({ settlementSourceText: null, settlementId: "set-2" }),
+      of({ settlementSourceText: "", settlementId: "set-2" }),
+      of(
+        { settlementSourceText: "Тестоград", settlementId: "set-2" },
+        unlinked,
+      ),
+    ]) {
+      expect(c.profile).not.toHaveProperty("settlementId");
+      expect(c.profile).not.toHaveProperty("settlementSourceText");
+      expect(writesOf(c)).toMatchObject({ settlementRelinked: 0 });
     }
   });
 

@@ -62,7 +62,6 @@ export function PodcastFields({
     if (draft.file) return;
     if (input.current) input.current.value = "";
     picked.current = null;
-    setUnread(false);
   }, [draft.file]);
   const pick = async (file: File | null) => {
     picked.current = file;
@@ -133,7 +132,7 @@ export function PodcastFields({
           role="status"
           className="m-0 text-sm text-muted-foreground"
         >
-          {unread ? CC.podcastLengthUnread : CC.podcastLengthHint}
+          {unread && draft.file ? CC.podcastLengthUnread : CC.podcastLengthHint}
         </p>
         <FieldError id={`${ids.length}-error`} text={lengthError} />
       </div>

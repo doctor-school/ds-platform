@@ -30,10 +30,10 @@ Feature: 050 — One list module for both sites
     Given the experts catalogue is searched for "петрова"
     And the next read of the list fails
     When the visitor reloads the page
-    Then the page says «Не удалось загрузить экспертов» and not that nobody was found
-    And the search field still says "петрова"
+    Then the page shows only «Не удалось загрузить экспертов» and «Повторить», without the bar
+    And the address still carries the search
     When the read works again and the visitor presses «Повторить»
-    Then the experts called "петрова" are shown
+    Then the experts called "петрова" are shown and the search field says "петрова"
 
   @journey @EARS-20 @EARS-17
   Scenario: A visitor on a phone filters the projects
@@ -55,12 +55,20 @@ Feature: 050 — One list module for both sites
     When the doctor reloads the page
     Then the search and its result are the same
 
+  @journey @EARS-23 @EARS-5
+  Scenario: A visitor of the Academy finds an event by its title
+    Given the Academy events page with upcoming events of several projects
+    When a visitor types a word of one event's title in the search of the side panel
+    Then the feed shows only the events with that word in the title
+    When the visitor switches to the month view
+    Then the month shows only the same events, and the search is still in the panel
+
   @journey @EARS-24
-  Scenario: A doctor finds a past event in «Мои события»
-    Given a signed-in doctor with 35 past events
-    When the doctor opens «Записи» in «Мои события»
+  Scenario: A signed-in visitor finds a past event in «Мои события»
+    Given a signed-in visitor of either site with 35 past events
+    When the visitor opens «Записи» in «Мои события»
     Then the 10 most recent are shown, and the tab counts 35
-    When the doctor types a word of the title of the oldest event
+    When the visitor types a word of the title of the oldest event
     Then that event is shown, and the tab still counts 35
 
   @rule @EARS-5

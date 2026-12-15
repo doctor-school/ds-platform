@@ -97,7 +97,7 @@ Fixed filters belong to the page's read, not to the settings: the visitor never 
 | Projects        | title, description        | `stage` — chips; `output` — pick                                          | 12 / 12            | 030 EARS-8        |
 | School courses  | title                     | none                                                                      | 10 / 10            | school order, 023 |
 | Events, doctor  | title, school             | format, kind — chips; specialty — mode-or-list; city — pick; НМО — switch | 10 / 10 (019 LD-2) | 019               |
-| Events, Academy | —                         | project, expert, topic — pick                                             | 10 / 10 (019 LD-2) | 019               |
+| Events, Academy | title                     | project, expert, topic — pick                                             | 10 / 10 (019 LD-2) | 019               |
 | «Мои события»   | title                     | none                                                                      | 10 / 10 per tab    | 014 EARS-9        |
 
 Project facets come from what a public project carries today: its stage and the kinds of its results. «Специальность» of the REQ-138 wireframe is left out, because a project has no link to a specialty. The partner is left out, because an organisation may forbid showing its name (032 EARS-5). Stage «chips» are drawn only for stages at least one public project has.
@@ -150,7 +150,7 @@ Existing reads:
 - **`GET /v1/public/experts`** — the cursor envelope is replaced. Its only consumer in the repository is the Academy home block (`apps/portal/app/academy-home-counts.ts`), which asks for `limit=7` and reads `data`; both stay valid.
 - **`GET /v1/public/projects`** — gains the contract. Two consumers read it without `limit` today and expect the whole catalogue: the home block (`onHome=true`, keeps its filter, takes `limit=3`) and the 029 hero, which counts the `running` projects in it. The hero takes that number from the `running` option of `facets.stage`.
 - **`GET /v1/learning/schools/{slug}`** — unchanged, because the mobile app reads it too (023 EARS-25). The rows get their own read, `GET /v1/learning/schools/{slug}/courses`, without the courses of «Вы учитесь».
-- **Events reads** — `from`, `to` and the other horizon fields stay as their extension of the contract. The mobile app reads the same doctor feed, so `total` and the option names `value` / `label` are added beside the shipped `totalCount`, `slug` / `title`; the module reads the contract's names only.
+- **Events reads** — the Academy reads of the feed and of the month (`GET /v1/public/events` and its month counts) gain `q`, matched against the title. `from`, `to` and the other horizon fields stay as their extension of the contract. The mobile app reads the same doctor feed, so `total` and the option names `value` / `label` are added beside the shipped `totalCount`, `slug` / `title`; the module reads the contract's names only.
 - **Admin reads** are untouched.
 
 ## Text search
@@ -163,7 +163,7 @@ One helper in `apps/api/src/common/`: given the columns and `q`, it returns one 
 
 It replaces the private `ilike` of each public read as that read moves. The admin repositories keep their own `escapeLike`.
 
-No index is added. Five lists hold tens to hundreds of rows, and a condition with a leading `%` reads them all in about a millisecond. From about 5 000 rows in one list, a `pg_trgm` GIN index on the folded expression is added, as `settlements` and `med_organisations` already have.
+No index is added. Five lists hold tens to hundreds of rows, and a condition with a leading `%` reads them all. From about 5 000 rows in one list (an estimate, to be checked against the plan of the real query), a `pg_trgm` GIN index on the folded expression is added, as `settlements` and `med_organisations` already have.
 
 ## States
 
@@ -185,12 +185,12 @@ stateDiagram-v2
 
 **Copy** follows the canvas: «Всего: N», «Найдено: N», «· показаны первые N», «Сбросить всё», «Показать ещё», «Эксперта «…» в каталоге нет», «Никого не нашли», «Не удалось загрузить экспертов», «Повторить». A page replaces a text only through `copy`: the school keeps «Показать ещё 10», events keep «Показать ещё N (осталось M)».
 
-**Difference from the canvas.** In its error state the canvas draws no bar. The module keeps the search field with the typed text (EARS-15), so a failed read does not look like a lost search; the canvas is corrected with the S1 vendoring.
+**Failed read.** As on the canvas, the `top` bar is not drawn: a facet has no options without the read, and the message with «Повторить» is the one thing to act on. Nothing is lost, because the URL keeps the state (EARS-8): a successful repeat draws the bar again with the typed text and the picks. The `side` events panel is a column of its own and stays, as `design-source/events-feed.dc.html` draws it and the page does today.
 
 ## Phone and accessibility
 
 - `top`: below 640 px one column. Search and a single facet stand one under another (canvas). Two or more drawn facets go into the sheet.
-- `side`: below 1024 px the sheet, as the events page does now; the search of the doctor events stays where it is on that page today, inside the panel, because S4 changes no look.
+- `side`: below 1024 px the sheet, as the events page does now; the events search stands inside the panel, where the doctor page has it today, and the Academy page gets it in the same place.
 - The count line is `role="status"`. The list region carries `aria-busy` while a change is read.
 - Focus after «Показать ещё»: the link keeps it. When the link disappears, focus goes to the first added card's link.
 
@@ -203,13 +203,9 @@ Every slice deletes the private code it replaces, updates the registry row, and 
 | S1    | `packages/listing`, the contract, the text search, the read of experts with `q` and `project`; the page itself is 031 | the cursor paging of `listPublished` in `apps/api/src/taxonomy/experts.repository.ts`, `PublicExpertListQuerySchema`'s cursor; the combobox, chip and search fields inside `events-filter.tsx`; the URL binding and sheet inside `facet-panel.tsx`                                            |
 | S2    | projects: `q`, `stage`, `output`, `limit`; closes REQ-138 for 030                                                     | `ProjectsGrid` with its `useState` paging and `PROJECTS_PAGE_SIZE` in `apps/portal/app/projects/projects-catalog.tsx`                                                                                                                                                                         |
 | S3    | the read of a school's courses and the rows on the module                                                             | the search, filter and paging state of `packages/learning/src/ui/school-course-list.tsx`; the file keeps «Вы учитесь» and the row                                                                                                                                                             |
-| S4    | events of both sites on the module's settings; per-value validation for them                                          | `packages/design-system/src/blocks/events-filter.tsx` with its test and showcase entry, `packages/events-storefront/src/ui/facet-panel.tsx`, the generic half of `src/model/facets.ts` and `src/model/feed-url.ts`, the `ilike` pair in `apps/api/src/storefront/doctor-events.repository.ts` |
+| S4    | events of both sites on the module's settings; per-value validation for them; the Academy search by event title       | `packages/design-system/src/blocks/events-filter.tsx` with its test and showcase entry, `packages/events-storefront/src/ui/facet-panel.tsx`, the generic half of `src/model/facets.ts` and `src/model/feed-url.ts`, the `ilike` pair in `apps/api/src/storefront/doctor-events.repository.ts` |
 | S5    | «Мои события»: `q` and `limit` in each tab                                                                            | the unpaged full-history read behind `contentSet.myEventsPath`                                                                                                                                                                                                                                |
 
-S4 is proven by the suites that exist: `events-listing-page*.test.tsx`, `facets.test.ts`, `feed-url.test.ts` and the events Playwright suites of both sites stay as they are, except the codec case named above.
+S4 is proven by the suites that exist: `events-listing-page*.test.tsx`, `facets.test.ts`, `feed-url.test.ts` and the events Playwright suites of both sites stay as they are, except the codec case named above and the Academy cases that list its filter fields. The Academy search is a difference visitors see, so the S4 PR carries the owner's GO on the running page.
 
 The paged broadcasts of an expert's page (EARS-21) come with 031. The project page shows no broadcasts today (030 EARS-14); when it does, it takes the same part.
-
-## Open point
-
-The Academy events page has no search by title, although a list has its search by default (EARS-1). S4 was set to change no look, and the filter set of that page is fixed by 019 «Differences between storefronts», so this spec records the gap and does not close it. Proposal: add the search in S4, with the row of 019 changed in the same PR; the API of the doctor events already searches by title.

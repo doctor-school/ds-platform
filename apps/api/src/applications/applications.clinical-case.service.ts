@@ -14,7 +14,6 @@ import { and, eq, sql } from "drizzle-orm";
 
 import type { AuditedTransaction } from "../audit/audit-context.tx.js";
 import { PasswordlessAccounts } from "../auth/passwordless-accounts.js";
-import { withoutQueryData } from "../database/database-failure.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { canonicalJson } from "../taxonomy/idempotency.service.js";
 import { resolveApplicationConsentVersion } from "./applications-consent.js";
@@ -58,23 +57,8 @@ export class ApplicationsClinicalCaseService {
    * Every refusal that can be decided without the account is decided before the
    * IdP is asked to create one, so a refused form leaves nothing behind.
    * Returns the account the sign-in hand-off is minted for.
-   *
-   * A failed query holds the case text and the contacts in its message and
-   * cause, and the global filter logs and reports what it is given, so every
-   * database failure of this intake leaves here without them (EARS-30).
    */
   async submit(
-    idempotencyKey: string,
-    body: ClinicalCaseIntake,
-  ): Promise<{ accountId: string }> {
-    try {
-      return await this.accept(idempotencyKey, body);
-    } catch (err) {
-      throw withoutQueryData(err);
-    }
-  }
-
-  private async accept(
     idempotencyKey: string,
     body: ClinicalCaseIntake,
   ): Promise<{ accountId: string }> {

@@ -11,6 +11,17 @@ export interface DatabaseFailure {
 }
 
 /**
+ * The stack frames of an error without its message. The stack opens with the
+ * message, so the frames are what follows it; when the message cannot be found
+ * there, nothing is returned.
+ */
+export function stackFrames(error: Error): string {
+  const stack = error.stack ?? "";
+  const at = error.message ? stack.indexOf(error.message) : -1;
+  return at < 0 ? "" : stack.slice(at + error.message.length);
+}
+
+/**
  * Describe a database failure without the request's data, or `null` when the
  * error is not one. Drizzle puts every bound parameter in its message, Postgres
  * the input value in its message and the row in `detail`, so a raw failure must
@@ -48,31 +59,12 @@ export function databaseFailure(error: unknown): DatabaseFailure | null {
     node = candidate.cause;
   }
   if (!query) return null;
-  // The stack opens with the message, so the frames are what follows it.
-  const stack = error.stack ?? "";
-  const at = stack.indexOf(error.message);
   return {
     errorClass: error.constructor.name,
     code: code ?? "none",
     constraint: constraint ?? "none",
     table: table ?? "none",
     column: column ?? "none",
-    frames: at < 0 ? "" : stack.slice(at + error.message.length),
+    frames: stackFrames(error),
   };
-}
-
-/**
- * The error to rethrow where a raw database failure would carry personal data
- * to the global filter (the log and the error tracker): the error class, the
- * SQLSTATE and the constraint name, with no `cause`. Any other error is
- * returned as it is.
- */
-export function withoutQueryData(error: unknown): unknown {
-  const failure = databaseFailure(error);
-  if (!failure) return error;
-  const safe = new Error(
-    `database failure: ${failure.errorClass} code=${failure.code} constraint=${failure.constraint}`,
-  );
-  safe.stack = `${safe.name}: ${safe.message}${failure.frames}`;
-  return safe;
 }

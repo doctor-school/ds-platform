@@ -45,11 +45,13 @@ This amendment adds the kind `clinical_case` to «Request kinds», one row to «
 
 **Payload.** `{ surname, firstName, email, contactPhone, specialtyCode | specialtyOther, caseText }`. The typed contacts are payload, not `contact`: `contact` is the column of a kind without an account, and this kind has one. The admin detail therefore shows both what was typed and the live account. The names are normalised as in 044 EARS-33; the subject line is the typed surname and name, never a piece of the case. `applications_author_check` covers the kind: until erasure the row has its account and its consent.
 
-**Failures.** A drizzle error carries the bound parameters and a Postgres error the row, and the global filter logs and reports what it is given. The service rethrows a database failure with the error class, the SQLSTATE and the constraint name only (`apps/api/src/database/database-failure.ts`). The schema refuses a NUL character and a lone surrogate, which `jsonb` cannot store.
+**Failures.** A drizzle error carries the bound parameters, a Postgres error the row and an ioredis error the command with its arguments, and the global filter logs and reports what it is given. The route therefore runs under its own filter (`apps/api/src/observability/submitted-data.filter.ts`): the answer is the same, and the log and the error tracker get the error class, its code, the constraint name and the stack frames, whichever step failed. The schema refuses a NUL character and a lone surrogate, which `jsonb` cannot store.
 
 **Sign-in.** The landing's button opens `/login?method=code&handoff=<ref>&returnTo=<path>` on the Academy host. 003 EARS-44 serves the reference on both storefronts.
 
-**Client address.** The landing posts through its own origin's nginx, so the browser needs no CORS. The window of step 1 keys on `request.ip`. It separates visitors only when the production edge passes the forwarded address on: Caddy names the landing's nginx in `trusted_proxies`, and `TRUSTED_PROXIES` names it for the api. Until then all visitors of the landing share one window.
+**Client address.** The landing posts through its own origin's nginx, so the browser needs no CORS. The window of step 1 keys on `request.ip`. It separates visitors only when the production edge passes the forwarded address on: Caddy names the landing's nginx in `trusted_proxies`, and `TRUSTED_PROXIES` names it for the api. Until then all visitors of the landing share one window (#4830).
+
+**Captcha key.** The allowed domains of the SmartCaptcha key include `case.doctor.school`. Without it the widget gives the form no token, and every submission is a 403.
 
 ## Placement
 

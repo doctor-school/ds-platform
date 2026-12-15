@@ -24,6 +24,10 @@ import { resolveApplicationConsentVersion } from "../../src/applications/applica
 import { ApplicationsPublicController } from "../../src/applications/applications.public.controller.js";
 import { ApplicationsPurge } from "../../src/applications/applications.purge.js";
 import { ApplicationsService } from "../../src/applications/applications.service.js";
+import {
+  LOGIN_HANDOFF_STORE,
+  type LoginHandoffStore,
+} from "../../src/auth/login-handoff/login-handoff.store.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { InMemoryRateLimitStore } from "../../src/auth/rate-limit/rate-limit.store.fake.js";
@@ -74,6 +78,9 @@ class StubBotProtection implements BotProtection {
     );
   }
 }
+
+/** Named as the error ioredis raises for a Redis error reply. */
+class ReplyError extends Error {}
 
 const URL = "/v1/public/applications/clinical-case";
 const DAY = 24 * 60 * 60 * 1000;
@@ -206,6 +213,29 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       expect(reg.statusCode, reg.payload).toBe(200);
       return (await account(email))[0]!;
+    }
+
+    /** Run one request; what it wrote to the log and gave the error tracker. */
+    async function observed<T>(run: () => Promise<T>) {
+      const captured = vi.mocked(Sentry.captureException);
+      captured.mockClear();
+      const written: string[] = [];
+      const spies = [process.stdout, process.stderr].map((stream) =>
+        vi.spyOn(stream, "write").mockImplementation((chunk) => {
+          written.push(String(chunk));
+          return true;
+        }),
+      );
+      let res: T;
+      try {
+        res = await run();
+      } finally {
+        spies.forEach((spy) => spy.mockRestore());
+      }
+      const errors = captured.mock.calls.map(([error]) =>
+        inspect(error, { depth: Infinity, showHidden: true }),
+      );
+      return { res, errors, log: written.join("") };
     }
 
     const receiptsTo = (email: string) =>
@@ -509,38 +539,79 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           END $$;
           CREATE OR REPLACE TRIGGER ${name} BEFORE INSERT ON ${table}
             FOR EACH ROW EXECUTE FUNCTION ${name}();`);
-        const captured = vi.mocked(Sentry.captureException);
-        captured.mockClear();
-        const written: string[] = [];
-        const spies = [process.stdout, process.stderr].map((stream) =>
-          vi.spyOn(stream, "write").mockImplementation((chunk) => {
-            written.push(String(chunk));
-            return true;
-          }),
-        );
-        let res;
-        try {
-          res = await submit(body(email));
-        } finally {
-          spies.forEach((spy) => spy.mockRestore());
-          await pool.query(
+        const { res, errors, log } = await observed(() =>
+          submit(body(email)),
+        ).finally(() =>
+          pool.query(
             `DROP TRIGGER ${name} ON ${table}; DROP FUNCTION ${name}();`,
-          );
-        }
+          ),
+        );
         expect(res.statusCode).toBe(500);
-        expect(captured).toHaveBeenCalledTimes(1);
-        const error = inspect(captured.mock.calls[0]![0], {
-          depth: Infinity,
-          showHidden: true,
-        });
-        const log = written.join("");
-        for (const seen of [error, log]) {
+        expect(errors).toHaveLength(1);
+        for (const seen of [errors[0], log]) {
           expect(seen).toContain("code=23514 constraint=forced_check");
           for (const typed of [CASE, "Иванова", "Мария", PHONE, email])
             expect(seen).not.toContain(typed);
         }
       },
     );
+
+    it("EARS-30: when the hand-off store refuses the write, neither the log nor the captured error carries a value of the form, and the retry is accepted", async () => {
+      const email = uniqueEmail("case-mint-failure");
+      const key = randomUUID();
+      // What ioredis rejects with: the reply, and the command with its arguments.
+      const mint = vi
+        .spyOn(app.get<LoginHandoffStore>(LOGIN_HANDOFF_STORE), "mint")
+        .mockImplementationOnce((accountId, identifier) =>
+          Promise.reject(
+            Object.assign(
+              new ReplyError(`MISCONF cannot write ${identifier}`),
+              {
+                command: {
+                  name: "eval",
+                  args: ["script", "1", "key", accountId, identifier, "86400"],
+                },
+              },
+            ),
+          ),
+        );
+      const { res, errors, log } = await observed(() =>
+        submit(body(email), key),
+      );
+      mint.mockRestore();
+
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({
+        statusCode: 500,
+        message: "Internal server error",
+      });
+      expect(errors).toHaveLength(1);
+      for (const seen of [errors[0], log]) {
+        expect(seen).toContain("ReplyError");
+        for (const typed of [CASE, "Иванова", "Мария", PHONE, email])
+          expect(seen).not.toContain(typed);
+      }
+
+      const { id } = await accepted(body(email), key);
+      await settled(id);
+      expect(receiptsTo(email)).toHaveLength(1);
+    });
+
+    it("EARS-26: when the role grant fails after the commit, the letters go out once and the retry is accepted without a second application", async () => {
+      const email = uniqueEmail("case-grant-failure");
+      const key = randomUUID();
+      const grant = vi
+        .spyOn(fake, "grantProjectRole")
+        .mockRejectedValueOnce(new Error("grant failed"));
+      expect((await submit(body(email), key)).statusCode).toBe(500);
+      grant.mockRestore();
+
+      const { id } = await accepted(body(email), key);
+      await settled(id);
+      expect(receiptsTo(email)).toHaveLength(1);
+      const [owner] = await account(email);
+      expect((await row(id)).applicant_user_id).toBe(owner!.id);
+    });
 
     // ------------------------------------------------------------ EARS-27, 28
 

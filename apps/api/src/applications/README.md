@@ -65,9 +65,10 @@ of the congress sign-up, the same key rules. Body: `surname`, `firstName`,
 existing one and a replay: `200 { status: "accepted", handoff }`, `handoff`
 being the 003 EARS-44 sign-in reference. Refusals that need no account run
 before the IdP create, so a refused form leaves no account. The typed contacts
-stay in `payload` and never change the account; `contact` is null. A database
-failure leaves the service without its query data (`withoutQueryData`), because
-the global filter logs and reports what it is given.
+stay in `payload` and never change the account; `contact` is null. The route
+runs under `SubmittedDataFilter` (`src/observability`): whatever step fails, the
+log and the error tracker get the error class, its code and the stack frames,
+never its message or arguments.
 
 ## Import of the interim records (EARS-19)
 

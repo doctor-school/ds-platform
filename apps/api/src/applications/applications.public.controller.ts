@@ -6,6 +6,7 @@ import {
   HttpCode,
   Inject,
   Post,
+  UseFilters,
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
@@ -34,6 +35,7 @@ import { TimingEqualized } from "../auth/timing/index.js";
 import { Authz, Public } from "../authz/index.js";
 import { BotProtected } from "../bot-protection/index.js";
 import { readCongressSignUpTimingFloorMs } from "../congress/congress-signup.config.js";
+import { SubmittedDataFilter } from "../observability/submitted-data.filter.js";
 import { ApplicationsClinicalCaseService } from "./applications.clinical-case.service.js";
 import { ApplicationRefusalDto } from "./applications.me.controller.js";
 import { ApplicationsInvestorService } from "./applications.investor.service.js";
@@ -60,9 +62,10 @@ export class ClinicalCaseIntakeResultDto extends createZodDto(
  * with no client (#4325); its stored rows stay in the queue.
  *
  * Unauthenticated by design — no session stands behind either form — so the
- * 003 proof is the abuse gate, with an action per form. The write is
- * `low-stakes`: the 010 capture trigger audits it in the request's context with
- * the queue's PD columns masked (EARS-25). Per-request answer ⇒ `no-store`.
+ * 003 proof is the abuse gate, with an action per form. The 010 capture trigger
+ * audits both writes in the request's context with the queue's PD columns masked
+ * (EARS-25); the clinical case is `high-stakes` besides, because it can create
+ * an account. Per-request answer ⇒ `no-store`.
  */
 @Controller({ path: "public/applications", version: "1" })
 export class ApplicationsPublicController {
@@ -110,12 +113,16 @@ export class ApplicationsPublicController {
    * IdP create plus the account transaction, so one calibration serves both.
    * The hand-off is minted after the commit, with the address as typed (044
    * EARS-39); if its store is down the retry is a replay and loses nothing.
+   *
+   * No failure of any step reaches the log or the error tracker with a value of
+   * the form ({@link SubmittedDataFilter}, EARS-30).
    */
   @Post("clinical-case")
   @Public()
   @RateLimited(CLINICAL_CASE_RATE_LIMIT_SCOPE)
   @TimingEqualized({ floorMs: readCongressSignUpTimingFloorMs })
   @BotProtected("clinical-case")
+  @UseFilters(SubmittedDataFilter)
   @HttpCode(200)
   @Header("Cache-Control", "no-store")
   @ApiOkResponse({ type: ClinicalCaseIntakeResultDto })

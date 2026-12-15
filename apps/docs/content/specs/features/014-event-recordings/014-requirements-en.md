@@ -453,7 +453,7 @@ Each param may appear at most once. Any other key, any other value (`mode=ONLINE
 - **Owner (EARS-10, EARS-14).** Search, facets, removable chips, the URL state and «Показать ещё» are the list module's (050). 014 keeps the event card and the grouped event list.
 - **Several values in one facet (EARS-12, EARS-13).** Проект, Эксперт and Тема each take several values; the values of one facet combine with OR, the facets with AND. This is what the shipped filter already does since the shared events feed. The option counts stay in the API answer and are not printed.
 - **Unknown value (EARS-13).** A facet value that names no public record is ignored and the rest of the link applies (050 EARS-10). It is never a 404, and a draft still cannot be told from a record that does not exist.
-- **Where the facets are (EARS-14).** On the events listing. The broadcasts on an expert's or a project's page are a section of that page, paged with no search and no facets (050 EARS-21). «Мои события» has a search by title and no facets (050 EARS-24).
+- **Where the facets are (EARS-14; a lead decision, not the owner's).** On the events listing. The broadcasts on an expert's or a project's page are a section of that page, paged with no search and no facets (050 EARS-21). «Мои события» has a search by title and no facets (050 EARS-24).
 - **«Мои события» (EARS-9).** Each tab shows ten events first and ten more at a time; nothing of the history is cut off.
 
 **What does not change.** The orders of the tabs, their counts, the cards, the recording state and every other clause of 014.

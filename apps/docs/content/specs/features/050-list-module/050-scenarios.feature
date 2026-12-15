@@ -62,6 +62,7 @@ Feature: 050 — One list module for both sites
     Then the feed shows only the events with that word in the title
     When the visitor switches to the month view
     Then the month shows only the same events, and the search is still in the panel
+    And the «Идёт сейчас» strip shows no live event without that word in the title
 
   @journey @EARS-24
   Scenario: A signed-in visitor finds a past event in «Мои события»
@@ -148,6 +149,20 @@ Feature: 050 — One list module for both sites
     When a visitor opens the projects catalogue
     Then the page says that projects are being prepared
     And there is no search, facet, count or «Показать ещё»
+    When the visitor opens the same catalogue from a link with a search in it
+    Then the page is the same and does not say that nothing was found
+
+  @rule @EARS-14 @EARS-19
+  Scenario: The answer tells an empty list from a search without a match
+    Given 12 public projects and none with "Иваноо" in the title or description
+    When the projects are searched for "Иваноо"
+    Then the total is 0 and the total of the whole list is 12
+
+  @rule @EARS-12 @EARS-23
+  Scenario: The events pages keep their own length
+    Given more than 1000 past events, 1000 of them on the screen
+    When a visitor looks at the end of «Прошедшие»
+    Then «Показать ещё» is still offered
 
   @rule @EARS-16
   Scenario: The old list stays while the new one is read

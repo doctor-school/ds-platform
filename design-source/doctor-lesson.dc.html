@@ -142,6 +142,26 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </sc-if>
 
+<!-- подкаст-спутник урока (024 EARS-16): играет, пока врач идёт по шагам этого урока; на самом шаге подкаста плашки нет -->
+<sc-if value="{{ showCompanion }}" hint-placeholder-val="{{ true }}">
+<section aria-label="Подкаст к уроку" data-screen-label="d-lesson · подкаст-спутник" style="margin-bottom: var(--space-6); display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-section); border: var(--border-width-2) solid var(--color-border)">
+<button type="button" data-btn="primary" aria-label="{{ compLabel }}" onClick="{{ compToggle }}" style="appearance: none; margin: 0; padding: 0; flex: none; width: 2.75rem; height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: var(--color-primary-action); color: var(--color-primary-foreground); border: var(--border-width-2) solid var(--color-border)">
+<sc-if value="{{ compPaused }}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l12 7-12 7z"></path></svg></sc-if>
+<sc-if value="{{ compPlaying }}" hint-placeholder-val="{{ true }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"></path></svg></sc-if>
+</button>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1-5)">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3)">
+<span style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Подкаст к уроку</span>
+<span style="font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-snug)">Что осталось за кадром</span>
+</div>
+<div style="display: flex; align-items: center; gap: var(--space-3)">
+<span role="img" aria-label="{{ compShareLabel }}" style="flex: 1 1 auto; height: var(--space-2); background: var(--color-muted); border: var(--border-width-1) solid var(--color-border)"><span style="{{ compFillStyle }}"></span></span>
+<span style="flex: none; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap">{{ compTime }}</span>
+</div>
+</div>
+</section>
+</sc-if>
+
 <!-- вошёл · экран шага -->
 <sc-if value="{{ showStage }}" hint-placeholder-val="{{ true }}">
 <article style="background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-lg)">
@@ -325,7 +345,27 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 <x-import component-from-global-scope="DsDesignSystem.Button">Скачать</x-import>
 </div>
-<x-import component-from-global-scope="DsDesignSystem.Link" href="#" size="sm">Оставить отзыв о материале</x-import>
+<!-- отзыв о материале партнёра (024 EARS-23): ссылка раскрывает форму на месте -->
+<sc-if value="{{ fbLink }}" hint-placeholder-val="{{ false }}">
+<div><x-import component-from-global-scope="DsDesignSystem.Link" href="#material-feedback" size="sm" on-click="{{ fbOpen }}">Оставить отзыв о материале</x-import></div>
+</sc-if>
+<sc-if value="{{ fbForm }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: var(--border-width-1) solid var(--color-hairline)">
+<label for="material-feedback" style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-snug)">Ваш отзыв о материале</label>
+<sc-if value="{{ fbError }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="DsDesignSystem.Alert" variant="danger">Отзыв не отправился. Текст сохранён — попробуйте ещё раз.</x-import>
+</sc-if>
+<textarea id="material-feedback" rows="4" aria-describedby="material-feedback-note" value="{{ fbText }}" onChange="{{ fbChange }}" placeholder="Что пригодилось в практике, чего не хватило" style="box-sizing: border-box; width: 100%; min-height: 7rem; resize: vertical; padding: var(--space-3) var(--space-4); font-family: var(--font-sans); font-size: var(--font-size-base); line-height: var(--font-line-height-prose); color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); border-radius: 0"></textarea>
+<p id="material-feedback-note" style="margin: 0; max-width: 36rem; font-size: var(--font-size-sm); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">Отзыв читают сотрудники Doctor.School. Партнёр получает только обезличенную сводку — без вашего имени и текста.</p>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3)">
+<x-import component-from-global-scope="DsDesignSystem.Button" size="sm" disabled="{{ fbEmpty }}" on-click="{{ fbSend }}">Отправить отзыв</x-import>
+<x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" size="sm" on-click="{{ fbCancel }}">Отмена</x-import>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ fbSent }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="DsDesignSystem.Alert" variant="success">Спасибо, отзыв отправлен. Его прочитают сотрудники Doctor.School.</x-import>
+</sc-if>
 </sc-if>
 
 <!-- шаг · подкаст -->
@@ -590,9 +630,9 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </dc-import>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;step&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;видео&quot;,&quot;микрообучение&quot;,&quot;клинический случай&quot;,&quot;материал партнёра&quot;,&quot;подкаст&quot;,&quot;тест&quot;],&quot;default&quot;:&quot;тест&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;testState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;вопрос&quot;,&quot;ответ неверный&quot;,&quot;сдан&quot;,&quot;не сдан&quot;],&quot;default&quot;:&quot;вопрос&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;формат&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;один вариант&quot;,&quot;несколько вариантов&quot;,&quot;верно / неверно&quot;,&quot;порядок&quot;,&quot;пары&quot;,&quot;по картинке&quot;],&quot;default&quot;:&quot;пары&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;ответ&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;пусто&quot;,&quot;частично&quot;,&quot;готов к отправке&quot;],&quot;default&quot;:&quot;пусто&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;signedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;state&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычное&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычное&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;причина&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;правило изменилось&quot;],&quot;default&quot;:&quot;правило изменилось&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;вопросов в результате&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;10&quot;,&quot;3&quot;,&quot;20&quot;],&quot;default&quot;:&quot;10&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;входной тест&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;шаг закрыт&quot;,&quot;вступление&quot;,&quot;вопрос&quot;,&quot;сдан&quot;,&quot;не сдан&quot;],&quot;default&quot;:&quot;сдан&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Входной тест&quot;},&quot;в зачёт урока&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не входит&quot;,&quot;входит&quot;],&quot;default&quot;:&quot;входит&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Входной тест&quot;},&quot;досрочная сдача&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;вопрос&quot;,&quot;сдана&quot;,&quot;не сдана&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Досрочная сдача&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:2400}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;step&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;видео&quot;,&quot;микрообучение&quot;,&quot;клинический случай&quot;,&quot;материал партнёра&quot;,&quot;подкаст&quot;,&quot;тест&quot;],&quot;default&quot;:&quot;материал партнёра&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;testState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;вопрос&quot;,&quot;ответ неверный&quot;,&quot;сдан&quot;,&quot;не сдан&quot;],&quot;default&quot;:&quot;ответ неверный&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;формат&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;один вариант&quot;,&quot;несколько вариантов&quot;,&quot;верно / неверно&quot;,&quot;порядок&quot;,&quot;пары&quot;,&quot;по картинке&quot;],&quot;default&quot;:&quot;пары&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;ответ&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;пусто&quot;,&quot;частично&quot;,&quot;готов к отправке&quot;],&quot;default&quot;:&quot;частично&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;signedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;state&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычное&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычное&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;причина&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;правило изменилось&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;вопросов в результате&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;10&quot;,&quot;3&quot;,&quot;20&quot;],&quot;default&quot;:&quot;10&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;входной тест&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;шаг закрыт&quot;,&quot;вступление&quot;,&quot;вопрос&quot;,&quot;сдан&quot;,&quot;не сдан&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Входной тест&quot;},&quot;в зачёт урока&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не входит&quot;,&quot;входит&quot;],&quot;default&quot;:&quot;входит&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Входной тест&quot;},&quot;досрочная сдача&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;вопрос&quot;,&quot;сдана&quot;,&quot;не сдана&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Досрочная сдача&quot;},&quot;отзыв о материале&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;ссылка&quot;,&quot;форма&quot;,&quot;ошибка отправки&quot;,&quot;отправлен&quot;],&quot;default&quot;:&quot;отправлен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Материал и подкаст&quot;},&quot;подкаст-спутник&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;на паузе&quot;,&quot;играет&quot;],&quot;default&quot;:&quot;играет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Материал и подкаст&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:2400}}">
 class Component extends DCLogic {
-  state = { isMobile: false, darkS: null, cur: null, reached: null, card: 1, caseAns: null, opt: null, img: null, tf: null, multi: null, ord: null, pairs: null, sel: null, test: null, rating: 0 };
+  state = { isMobile: false, darkS: null, cur: null, reached: null, card: 1, caseAns: null, opt: null, img: null, tf: null, multi: null, ord: null, pairs: null, sel: null, test: null, rating: 0, fbS: null, fbText: null, compS: null };
 
   componentDidMount() {
     this.mq = window.matchMedia('(max-width: 1023px)');
@@ -850,6 +890,11 @@ class Component extends DCLogic {
       style: 'appearance:none;margin:0;padding:0;width:2.75rem;height:2.75rem;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:' + bw + ' solid var(--color-border);' + (n <= s.rating ? 'background:var(--color-tint);color:var(--color-tint-foreground)' : 'background:var(--color-card);color:var(--color-muted-foreground)')
     }));
 
+    // отзыв о материале партнёра и подкаст-спутник: тумблеры «отзыв о материале», «подкаст-спутник»
+    const FB = s.fbS || p['отзыв о материале'] || 'ссылка';
+    const fbText = s.fbText !== null ? s.fbText : (FB === 'ошибка отправки' ? 'Схема нагрузки по неделям пригодилась. Не хватило критериев для возврата к бегу.' : '');
+    const COMP = s.compS || p['подкаст-спутник'] || 'нет';
+
     const pad = m ? 'var(--space-4)' : 'var(--space-6)';
     const pointKinds = [
       { val: (signedIn ? '120' : '—') + ' Pul', name: 'Пульс', cap: 'Ваш вклад в собственное образование — тратится на записи и доступы.' },
@@ -910,6 +955,19 @@ class Component extends DCLogic {
       passLine: 'Тест сдан: ' + pct + ' % при пороге 80 %',
       failLine: 'Тест не сдан: ' + pct + ' % при пороге 80 %. Пройденные шаги сохранены.',
       stars,
+      fbLink: FB === 'ссылка', fbForm: FB === 'форма' || FB === 'ошибка отправки', fbError: FB === 'ошибка отправки', fbSent: FB === 'отправлен',
+      fbText, fbEmpty: fbText.trim() === '',
+      fbOpen: () => this.setState({ fbS: 'форма' }),
+      fbCancel: () => this.setState({ fbS: 'ссылка', fbText: '' }),
+      fbChange: e => this.setState({ fbText: e.target.value }),
+      fbSend: () => { if (fbText.trim() !== '') this.setState({ fbS: 'отправлен' }); },
+      showCompanion: stReady && signedIn && !toView && !entryPre && COMP !== 'нет' && sv0.ico !== 'podcast',
+      compPlaying: COMP === 'играет', compPaused: COMP !== 'играет',
+      compLabel: COMP === 'играет' ? 'Поставить подкаст на паузу' : 'Слушать подкаст',
+      compToggle: () => this.setState({ compS: COMP === 'играет' ? 'на паузе' : 'играет' }),
+      compShareLabel: COMP === 'играет' ? 'Прослушано 35 %' : 'Прослушано 0 %',
+      compFillStyle: 'display:block;height:100%;width:' + (COMP === 'играет' ? '35%' : '0') + ';background:var(--color-primary-action)',
+      compTime: (COMP === 'играет' ? '04:12' : '00:00') + ' / 12:00',
       hasPrev: !toView && cur > 0, hasNext: !toView && !entryPre && cur < last,
       goPrev: () => this.setState({ cur: Math.max(0, cur - 1), reached }),
       goNext: () => this.setState({ cur: cur + 1, reached: Math.max(reached, cur + 1) }),

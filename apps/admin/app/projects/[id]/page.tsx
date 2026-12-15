@@ -110,10 +110,7 @@ export default function ProjectDetailPage() {
             </div>
 
             {errorKey ? (
-              <SaveRefusal
-                className="mb-4"
-                data-testid="update-error"
-              >
+              <SaveRefusal className="mb-4" data-testid="update-error">
                 {t(errorKey)}
               </SaveRefusal>
             ) : saved ? (
@@ -255,6 +252,11 @@ export default function ProjectDetailPage() {
                       setTab(BLOCKER_TAB[item] ?? "main")
                     }
                     onAttempt={() => setLifecycleEpoch((n) => n + 1)}
+                    publishedNoteKey={
+                      detail.resultCount === 0
+                        ? "projects.publish.publishedOffSiteNote"
+                        : undefined
+                    }
                   />
                   <ProjectLifecycleActions
                     key={`lifecycle-${lifecycleEpoch}`}

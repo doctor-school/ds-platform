@@ -10,14 +10,13 @@ import {
   sql,
 } from "drizzle-orm";
 import type { Direction, DirectionAdjacency, DrizzleHandle } from "@ds/db";
-import { directionAdjacency, directions } from "@ds/db";
+import { claimDirections, directionAdjacency, directions } from "@ds/db";
 import type {
   DirectionAdjacencyAdminListQuery,
   DirectionAdjacencyKind,
 } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
-import { claimDirections } from "./link-parent-claim.js";
 import { withRelationConflictMapping } from "./taxonomy.errors.js";
 
 // #1483 (ADR-0016 §2.8, 017-design §5) — Drizzle data access for the DIRECTED

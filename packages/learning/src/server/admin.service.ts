@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  directions,
+  claimDirections,
   events,
   experts,
   learningCourses,
@@ -54,6 +54,7 @@ import {
   type UpdateLearningModuleRequest,
   type UpdateLearningSchoolRequest,
   type UpdateLearningStepRequest,
+  LEARNING_SCHOOL_DIRECTION_RETIRED,
   LEARNING_SCHOOL_EXPERT_TAKEN,
   LEARNING_SETTING_KEYS,
   LearningTestPayloadSchema,
@@ -676,16 +677,24 @@ export class LearningAdminService {
     try {
       return await this.deps.transaction(async (tx) => {
         const issues = [];
-        const [direction] = await tx
-          .select({ id: directions.id })
-          .from(directions)
-          .where(eq(directions.id, input.directionId));
-        if (!direction)
-          issues.push({ path: "directionId", message: "unknown direction" });
+        // Lock order (012-design §3.1): the expert, then the direction. The
+        // insert locks the expert anyway, through its foreign key, but only once
+        // this transaction already holds the direction.
         const [expert] = await tx
           .select({ id: experts.id })
           .from(experts)
-          .where(eq(experts.id, input.leadExpertId));
+          .where(eq(experts.id, input.leadExpertId))
+          .for("key share");
+        // Claimed, not read: a retire being confirmed at the same time either
+        // sees this school or is seen here.
+        const [direction] = await claimDirections(tx, [input.directionId]);
+        if (!direction)
+          issues.push({ path: "directionId", message: "unknown direction" });
+        else if (direction.status === "retired")
+          issues.push({
+            path: "directionId",
+            message: LEARNING_SCHOOL_DIRECTION_RETIRED,
+          });
         if (!expert)
           issues.push({ path: "leadExpertId", message: "unknown expert" });
         await this.assertProject(tx, input.projectId, issues);

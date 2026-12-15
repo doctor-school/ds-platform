@@ -1,10 +1,16 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, asc, count, eq, gt, isNull, or, sql } from "drizzle-orm";
 import type { DrizzleHandle, Event, EventProject, Project } from "@ds/db";
-import { eventKinds, eventProjects, events, projects } from "@ds/db";
+import {
+  claimEvents,
+  claimProjects,
+  eventKinds,
+  eventProjects,
+  events,
+  projects,
+} from "@ds/db";
 import type { EventProjectAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import { claimEvents, claimProjects } from "./link-parent-claim.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { withRelationConflictMapping } from "./taxonomy.errors.js";

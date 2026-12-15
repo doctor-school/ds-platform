@@ -10,13 +10,19 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { Direction, DrizzleHandle, Event } from "@ds/db";
+import type {
+  Direction,
+  DrizzleHandle,
+  Event,
+  LearningSchoolRow,
+} from "@ds/db";
 import {
   directionAdjacency,
   directions,
   directionSpecialties,
   eventDirections,
   events,
+  learningSchools,
   specialtiesMinzdrav,
 } from "@ds/db";
 import type { AdminTaxonomyListQuery } from "@ds/schemas";
@@ -64,7 +70,7 @@ export interface DirectionLifecyclePatch {
  * §3.1 preview list and its fingerprint read: the join's own identity and
  * lifecycle, plus the operator-readable label of the OPPOSITE endpoint.
  */
-export interface DirectionIncidentRelation {
+export interface DirectionIncidentJoin {
   kind: "direction↔specialty" | "direction↔direction" | "event↔direction";
   id: string;
   version: number;
@@ -83,6 +89,22 @@ export interface DirectionIncidentRelation {
   /** The opposite endpoint of an event link — only a public one is LISTED. */
   event?: Pick<Event, "state" | "recordStatus" | "cancelledFrom">;
 }
+
+/** A learning school whose own row references the direction (024, #4749). */
+export interface DirectionIncidentSchool {
+  kind: "school";
+  id: string;
+  version: number;
+  status: LearningSchoolRow["state"];
+  title: string;
+  slug: string;
+  /** Its own state decides; the direction is the only other end. */
+  eligibility: "own-state";
+}
+
+/** Everything that references a direction (012-design §3.1). */
+export type DirectionIncidentRelation =
+  DirectionIncidentJoin | DirectionIncidentSchool;
 
 export interface DirectionAdjacencyFingerprintRow {
   sourceId: string;
@@ -243,7 +265,8 @@ export class DirectionsRepository {
   }
 
   /**
-   * Every retained join this direction is an endpoint of (012-design §3.1).
+   * Every retained join this direction is an endpoint of, and every learning
+   * school that references it, in any state (012-design §3.1).
    *
    * RETIRED joins are included, and so are edges pointing AT this direction:
    * the fingerprint has to cover what a restore would put back and what a
@@ -315,7 +338,23 @@ export class DirectionsRepository {
       .innerJoin(events, eq(events.id, eventDirections.eventId))
       .where(eq(eventDirections.directionId, directionId));
 
+    const schoolRows = await tx
+      .select({
+        id: learningSchools.id,
+        version: learningSchools.version,
+        status: learningSchools.state,
+        title: learningSchools.title,
+        slug: learningSchools.slug,
+      })
+      .from(learningSchools)
+      .where(eq(learningSchools.directionId, directionId));
+
     return [
+      ...schoolRows.map((row) => ({
+        kind: "school" as const,
+        ...row,
+        eligibility: "own-state" as const,
+      })),
       ...eventRows.map((row) => ({
         kind: "event↔direction" as const,
         id: row.id,

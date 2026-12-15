@@ -5,11 +5,17 @@ import { and, asc, count, eq, gt, isNull, or, sql } from "drizzle-orm";
 // public route all speak `direction` and no bridge alias survives at the
 // import.
 import type { Direction, DrizzleHandle, Event, EventDirection } from "@ds/db";
-import { directions, eventDirections, eventKinds, events } from "@ds/db";
+import {
+  claimDirections,
+  claimEvents,
+  directions,
+  eventDirections,
+  eventKinds,
+  events,
+} from "@ds/db";
 import type { EventDirectionAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
-import { claimDirections, claimEvents } from "./link-parent-claim.js";
 import { withRelationConflictMapping } from "./taxonomy.errors.js";
 import {
   afterEventCursor,

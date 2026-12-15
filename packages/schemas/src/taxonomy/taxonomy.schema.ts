@@ -1291,6 +1291,10 @@ export const LIFECYCLE_IMPACT_ROW_KINDS = [
   // the reference of every event that carries it (those events are the
   // `event` rows of its preview).
   "event-kind",
+  // #4749 — the learning school that references a direction: retiring the
+  // direction takes its title off the school's public pages and the school out
+  // of the specialty feeds it reached through it.
+  "school",
 ] as const;
 export const LifecycleImpactRowKindSchema = z.enum(LIFECYCLE_IMPACT_ROW_KINDS);
 export type LifecycleImpactRowKind = z.infer<

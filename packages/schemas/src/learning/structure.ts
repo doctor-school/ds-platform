@@ -420,6 +420,12 @@ const httpsUrl = z.url({ protocol: /^https$/ }).max(2000);
 export const LEARNING_SCHOOL_EXPERT_TAKEN =
   "this expert already leads a school in this direction";
 
+/**
+ * 023 EARS-26 (#4749) — the `directionId` field-error message of a create
+ * refused because the direction is retired; keyed on like the one above.
+ */
+export const LEARNING_SCHOOL_DIRECTION_RETIRED = "the direction is retired";
+
 export const CreateLearningSchoolRequestSchema = z.strictObject({
   directionId: z.uuid(),
   leadExpertId: z.uuid(),

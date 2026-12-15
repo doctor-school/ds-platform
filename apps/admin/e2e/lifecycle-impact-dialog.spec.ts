@@ -4,6 +4,7 @@ import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
 import { ADMIN_QUERY_MAX_RETRIES } from "../lib/admin-query-retry";
 import { adminWrite } from "./support/admin-write";
 import { evidenceShot } from "./support/evidence-shot";
+import { searchRelationshipCombobox } from "./support/relationship-combobox";
 import {
   newLedger,
   removeSeed,
@@ -118,6 +119,9 @@ test.describe("012 EARS-13 — the shared lifecycle-impact preview", () => {
     });
     await page.goto(`${ADMIN_ORIGIN}/projects/${project.id}`);
     await page.getByTestId("tab-publish").click();
+    await expect(page.getByTestId("projects-publish-note")).toHaveText(
+      "Проект опубликован и виден на публичных страницах.",
+    );
 
     const rows = page.getByTestId("project-retire-affected-row");
     const submit = page.getByTestId("project-retire-submit");
@@ -311,6 +315,13 @@ test.describe("012 EARS-13 — the shared lifecycle-impact preview", () => {
     await page.goto(`${ADMIN_ORIGIN}/projects/${project.id}`);
     await page.getByTestId("tab-publish").click();
 
+    await evidenceShot(page, "project-publish-no-results");
+    // #4751 — the tab itself does not claim it is on the site either.
+    const note = page.getByTestId("projects-publish-note");
+    await expect(note).toHaveText(
+      "Проект опубликован, но на сайте его нет: у него нет результатов. Добавьте результат на вкладке «Результаты» — и проект появится на публичных страницах.",
+    );
+
     const dialog = await openRetire(page, "project");
     await evidenceShot(page, "impact-project-no-results", { fullPage: false });
     await expect(dialog).toContainText(
@@ -356,13 +367,131 @@ test.describe("012 EARS-13 — the shared lifecycle-impact preview", () => {
     await evidenceShot(page, "impact-empty-direction", { fullPage: false });
     await expect(published).toContainText("исчезнет с публичных страниц");
     await expect(published).toContainText(
-      "Видимых на сайте связей с мероприятиями, специальностями и смежными направлениями нет.",
+      "Видимых на сайте связей с мероприятиями, специальностями, смежными направлениями и школами нет.",
     );
     await expect(published).not.toContainText(NOTHING_PUBLIC);
     await page.getByTestId("direction-retire-submit").click();
     await expect(page.getByTestId("direction-status")).toHaveText(
       "Снято с публикации",
     );
+  });
+
+  test("012 EARS-13: retiring a published direction names its published school, and a school cannot then be created in it", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const run = Date.now().toString(36);
+    const title = `Гепатология ${run}`;
+    const direction = await adminWrite(page, {
+      path: "/v1/admin/directions",
+      payload: { title },
+    });
+    await adminWrite(page, {
+      path: `/v1/admin/directions/${direction.id}/publish`,
+      payload: {},
+      version: direction.version,
+    });
+    const expert = await adminWrite(page, {
+      path: "/v1/admin/experts",
+      payload: {
+        familyName: `Печёнкина${run}`,
+        givenName: "Ирина",
+        professionalRole: "Гепатолог",
+        credentials: "д. м. н.",
+        affiliation: "Академия Doctor.School",
+        bio: "Ведёт школу гепатологии.",
+      },
+    });
+    const project = await adminWrite(page, {
+      path: "/v1/admin/projects",
+      payload: {
+        title: `Проект гепатологии ${run}`,
+        stage: "running",
+        defaultAudience: "doctors",
+      },
+    });
+    const school = await adminWrite(page, {
+      path: "/v1/admin/learning/schools",
+      payload: {
+        directionId: direction.id,
+        leadExpertId: expert.id,
+        projectId: project.id,
+        title: `Школа гепатологии ${run}`,
+        slug: `gepa-${run}`,
+      },
+    });
+    await adminWrite(page, {
+      path: `/v1/admin/learning/schools/${school.id}/publish`,
+      version: school.version,
+    });
+
+    await page.goto(`${ADMIN_ORIGIN}/directions/${direction.id}`);
+    const dialog = await openRetire(page, "direction");
+    await evidenceShot(page, "impact-direction-school", { fullPage: false });
+    await expect(dialog).toContainText(
+      "в том числе со страниц своих школ и курсов",
+    );
+    const row = page.getByTestId("direction-retire-affected-row");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Школа");
+    await expect(row).toContainText(`Школа гепатологии ${run}`);
+    await expect(row).toContainText(`gepa-${run}`);
+    await expect(row).toContainText("Опубликовано");
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expect(page.getByTestId("direction-status")).toHaveText(
+      "Опубликовано",
+    );
+
+    // «Новая школа» is filled while the direction is still on offer; another
+    // operator retires it before the form is sent.
+    await page.goto(`${ADMIN_ORIGIN}/learning/schools/new`);
+    for (const [trigger, query] of [
+      ["school-direction", title],
+      ["school-expert", `Печёнкина${run}`],
+      ["school-project", `Проект гепатологии ${run}`],
+    ] as const) {
+      const panel = await searchRelationshipCombobox(page, trigger, query);
+      await panel.getByText(query).first().click();
+    }
+    await page.getByLabel("Название школы").fill("Вторая школа");
+    await page
+      .getByLabel("Адрес школы (латиница, цифры и дефисы)")
+      .fill(`gepa-2-${run}`);
+
+    const other = await page.context().newPage();
+    await other.goto(`${ADMIN_ORIGIN}/directions/${direction.id}`);
+    await openRetire(other, "direction");
+    await other.getByTestId("direction-retire-submit").click();
+    await expect(other.getByTestId("direction-status")).toHaveText(
+      "Снято с публикации",
+    );
+    await other.close();
+
+    await page.getByRole("button", { name: "Создать школу" }).click();
+    const refusal =
+      "Направление снято с публикации — выберите другое или сначала верните его в работу.";
+    await expect(page.getByTestId("school-direction-error")).toContainText(
+      refusal,
+    );
+    await expect(page.getByTestId("write-refusal")).toContainText(refusal);
+    await expect(page).toHaveURL(/\/learning\/schools\/new$/u);
+    await evidenceShot(page, "school-new-direction-retired");
+
+    // Another direction answers the field error, and the school is created.
+    const otherTitle = `Гастроэнтерология ${run}`;
+    await adminWrite(page, {
+      path: "/v1/admin/directions",
+      payload: { title: otherTitle },
+    });
+    const panel = await searchRelationshipCombobox(
+      page,
+      "school-direction",
+      otherTitle,
+    );
+    await panel.getByText(otherTitle).first().click();
+    await expect(page.getByTestId("school-direction-error")).toHaveCount(0);
+    await page.getByRole("button", { name: "Создать школу" }).click();
+    await expect(page).toHaveURL(/\/learning\/schools\/[0-9a-f-]{36}$/u);
   });
 
   test("012 EARS-28: the event kind dialog says what retiring really takes away, and nothing for a draft", async ({

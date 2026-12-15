@@ -1,17 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import {
-  and,
-  asc,
-  count,
-  eq,
-  gt,
-  isNull,
-  ne,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import type { DrizzleHandle, Project, ProjectOrganisation } from "@ds/db";
 import {
+  claimOrganisations,
+  claimProjects,
   organisationRoleAssignments,
   organisationRoles,
   organisations,
@@ -20,7 +12,6 @@ import {
 } from "@ds/db";
 import type { ProjectPartnerAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
-import { claimOrganisations, claimProjects } from "./link-parent-claim.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { withRelationConflictMapping } from "./taxonomy.errors.js";

@@ -47,6 +47,7 @@ export function PublishAction({
   onPublished,
   onOpenBlocker,
   onAttempt,
+  publishedNoteKey = `${namespace}.publish.publishedNote`,
 }: {
   /** The message + error namespace: `projects` | `experts` | `organisations`. */
   namespace: "projects" | "experts" | "organisations";
@@ -69,6 +70,11 @@ export function PublishAction({
    * one action's outcome at a time (#4656).
    */
   onAttempt?: () => void;
+  /**
+   * The sentence of a published record, when «published» alone does not put it
+   * on the site: a project without results is on no public page (030 EARS-17).
+   */
+  publishedNoteKey?: string;
 }) {
   const t = useTranslations();
   const { mutate: publish, mutation: publishing } = useCustomMutation();
@@ -117,11 +123,14 @@ export function PublishAction({
         </Alert>
       ) : null}
 
-      <p className="text-sm text-muted-foreground">
+      <p
+        className="text-sm text-muted-foreground"
+        data-testid={`${namespace}-publish-note`}
+      >
         {status === "draft"
           ? t(`${namespace}.publish.draftHint`)
           : status === "published"
-            ? t(`${namespace}.publish.publishedNote`)
+            ? t(publishedNoteKey)
             : t(`${namespace}.publish.retiredNote`)}
       </p>
 

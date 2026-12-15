@@ -15,8 +15,8 @@ import { LearningRelationPicker } from "@/components/learning-relation-picker";
 import { SaveRefusal } from "@/components/save-refusal";
 import { createLearningSchool } from "@/lib/learning-admin-transport";
 import {
-  isSchoolExpertTaken,
   newSchoolFieldErrorKeys,
+  newSchoolRefusalKey,
   type LearningSchoolRefusal,
 } from "@/lib/learning-school-refusal";
 
@@ -24,7 +24,8 @@ import {
  * «Новая школа» (023 EARS-26, #4018) — create a school through the 024 admin
  * API: its direction, leading expert, project, title and slug. A second school
  * of the same expert in the same direction is refused with an error at the
- * «Ведущий эксперт» field (the banner keeps the summary); a
+ * «Ведущий эксперт» field, a retired direction with one at «Направление» (the
+ * banner keeps the summary); a
  * taken slug is refused too. The new school is a draft and opens in its editor.
  */
 export default function NewLearningSchoolPage() {
@@ -44,11 +45,12 @@ export default function NewLearningSchoolPage() {
     const r = (error ?? {}) as LearningSchoolRefusal;
     if (r.errorCode === "SLUG_CONFLICT")
       return [t("learning.schools.slugTaken")];
-    const lines = (r.fieldErrors ?? []).map((entry) =>
-      isSchoolExpertTaken(entry)
-        ? t("learning.schools.expertTaken")
-        : `${FIELD_LABEL[entry.path] ?? entry.path}: ${entry.message}`,
-    );
+    const lines = (r.fieldErrors ?? []).map((entry) => {
+      const key = newSchoolRefusalKey(entry);
+      return key
+        ? t(key)
+        : `${FIELD_LABEL[entry.path] ?? entry.path}: ${entry.message}`;
+    });
     return lines.length > 0 ? lines : [t("learning.schools.failed")];
   }
 
@@ -125,10 +127,24 @@ export default function NewLearningSchoolPage() {
                 id="school-direction"
                 resource="directions"
                 value={directionId}
-                onChange={setDirectionId}
+                onChange={(next) => {
+                  setDirectionId(next);
+                  setFieldErrors(({ directionId: _, ...rest }) => rest);
+                }}
                 placeholder={t("learning.schools.pick.direction")}
                 invalid={invalid.has("directionId")}
+                describedBy={
+                  fieldErrors.directionId ? "school-direction-error" : undefined
+                }
               />
+              {fieldErrors.directionId ? (
+                <FormError
+                  id="school-direction-error"
+                  data-testid="school-direction-error"
+                >
+                  {t(fieldErrors.directionId)}
+                </FormError>
+              ) : null}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="school-expert">

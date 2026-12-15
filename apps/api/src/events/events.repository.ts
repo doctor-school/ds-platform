@@ -8,6 +8,10 @@ import type {
   NewEventRecording,
 } from "@ds/db";
 import {
+  claimDirections,
+  claimEventKinds,
+  claimEvents,
+  claimProjects,
   auditLedger,
   eventDirections,
   eventExperts,
@@ -65,12 +69,6 @@ import {
   beforeEventCursor,
   eventCursorInstant,
 } from "../taxonomy/public-event-cursor.js";
-import {
-  claimDirections,
-  claimEventKinds,
-  claimEvents,
-  claimProjects,
-} from "../taxonomy/link-parent-claim.js";
 
 /**
  * The terminal `audit_ledger` row a named lifecycle transition appends (EARS-4;

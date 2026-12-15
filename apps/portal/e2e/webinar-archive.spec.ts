@@ -1,5 +1,5 @@
 import { HOSTS } from "@ds/e2e/hosts";
-import { signInWithPassword } from "@ds/e2e/sign-in";
+import { isReactHydrated, signInWithPassword } from "@ds/e2e/sign-in";
 import {
   expectAtSignInHostFrom,
   watchStorefrontEntries,
@@ -332,10 +332,15 @@ test.describe("014 EARS-5 the login gate and the mounted player (e2e)", () => {
     });
 
     // Gate row 29 (D8): the page now streams behind its skeleton, and the
-    // player's native listener exists only once its boundary hydrated.
-    await page.waitForLoadState("load");
-    await page.waitForLoadState("networkidle");
+    // player's native listener exists only once its boundary hydrated. The wait
+    // is for that hydration, never for the page's `load`: `load` also waits for
+    // the provider's frame, where one stalled third-party script held the test
+    // until its limit (#4773).
     await expect(page.locator("iframe")).toHaveCount(1);
+    await page.waitForFunction(
+      isReactHydrated,
+      await page.locator("iframe").elementHandle(),
+    );
     // Dispatched as a plain `Event` inside the page rather than through
     // Playwright's `dispatchEvent("error")` helper, which synthesizes its own
     // event object for the name. What a browser actually delivers to a dead

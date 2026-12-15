@@ -12,6 +12,7 @@ import {
   tokenMatchesCall,
 } from "../lib/captcha-on-demand.js";
 import { inputSecret } from "../lib/owned-registration.js";
+import { freshConfirmablePhone } from "../lib/sms-sink.js";
 import { After, Given, Then, When, test } from "./support/auth-fixtures.js";
 
 interface Send {
@@ -234,7 +235,7 @@ When(
         });
       });
       const identifier = variant.startsWith("sms")
-        ? `+7999${String(parseInt(randomUUID().replaceAll("-", "").slice(0, 8), 16) % 10_000_000).padStart(7, "0")}`
+        ? freshConfirmablePhone()
         : variant === "register"
           ? email
           : `captcha-${variant}-3241-${randomUUID()}@example.test`;

@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+  index,
   jsonb,
   pgTable,
   primaryKey,
@@ -63,6 +65,28 @@ export const auditLedger = pgTable(
       columns: [table.id, table.createdAt],
     }),
     unique("audit_ledger_event_id_unique").on(table.eventId, table.createdAt),
+    // Read indexes (#4775, 010-design §7): the product reads that search the
+    // ledger by something other than its keys. Each is partial, so a row-change
+    // entry of any other table costs nothing here; Postgres uses a partial
+    // index only when the query repeats its predicate as literal SQL.
+    //
+    // The auth events of a person: role marks, and the `auth.%` checks of the
+    // old-platform people import. `text_pattern_ops` serves the LIKE prefix.
+    index("audit_ledger_subject_event_idx")
+      .on(
+        table.subjectId,
+        table.eventType.op("text_pattern_ops"),
+        table.createdAt,
+      )
+      .where(sql`${table.subjectId} IS NOT NULL`),
+    // The status history of one congress submission (046 EARS-28).
+    index("audit_ledger_congress_submission_idx")
+      .on(sql`(${table.metadata}->'pk'->>'id')`, table.createdAt)
+      .where(sql`${table.metadata}->>'table' = 'congress_submissions'`),
+    // The attendance history of one registration (044 EARS-34).
+    index("audit_ledger_registration_attendance_idx")
+      .on(sql`(${table.metadata}->'pk'->>'registration_id')`, table.createdAt)
+      .where(sql`${table.metadata}->>'table' = 'registration_attendance'`),
   ],
 );
 

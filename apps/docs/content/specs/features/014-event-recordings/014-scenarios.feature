@@ -487,9 +487,9 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
     @EARS-14 @facets @happy
     Scenario: The filter capability lands inside the shared unit
       Given the facet capability has shipped
-      When the project page, the expert page and «Мои события» are inspected
-      Then each gains the same filtering by consuming the shared unit
-      And no forked copy of the unit and no second filtering contract exists
+      When the events listings of both sites are inspected
+      Then each takes its filtering from the list module of feature 050
+      And no forked copy of the module and no second filtering contract exists
 
     # ---------------------------------------------------------------- mobile, a11y, gates
 

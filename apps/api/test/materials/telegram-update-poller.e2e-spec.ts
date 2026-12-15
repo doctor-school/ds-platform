@@ -412,6 +412,21 @@ describe.skipIf(!process.env.DATABASE_URL)("048 Telegram update poller (e2e)", (
     }
   });
 
+  it("048 EARS-24: while the poller holds the lock, the system shall have the server probe and give up that session's link within minutes", async () => {
+    const src = await source();
+    await deliver(post(message(src, 1132, { text: "Связь с замком" })));
+    // The values the server's own socket reports for the lock session.
+    const { rows } = await poller()["lock"]!.client.query(
+      `SELECT current_setting('tcp_keepalives_idle') AS idle,
+              current_setting('tcp_keepalives_interval') AS interval,
+              current_setting('tcp_keepalives_count') AS count,
+              current_setting('tcp_user_timeout') AS user_timeout`,
+    );
+    expect(rows).toEqual([
+      { idle: "30", interval: "10", count: "3", user_timeout: "60000" },
+    ]);
+  });
+
   it("048 EARS-24: the system shall poll only in the HTTP server process, never in a one-off command's application context", async () => {
     // A CLI (`NestFactory.createApplicationContext`) boots the same graph.
     const command = await compile(config);

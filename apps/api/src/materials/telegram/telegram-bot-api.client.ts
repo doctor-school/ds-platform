@@ -33,8 +33,9 @@ import {
 // token rides in the URL path, so no URL is ever logged or thrown: a failure
 // surfaces as a `TelegramBotApiError` carrying the method, status and outcome
 // only, and a transport error's own message (which may quote the URL) is
-// dropped. A redirect is refused, so egress stays on `api.telegram.org`. Audit: one structured line per call — method, HTTP status,
-// duration, outcome (EARS-36). Kill switch: no token → no call.
+// dropped. A redirect is refused, so egress stays on `api.telegram.org`.
+// Audit: one structured line per call — method, HTTP status, duration, outcome
+// (EARS-36). Kill switch: no token → no call.
 
 const API_ORIGIN = "https://api.telegram.org";
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -281,7 +282,9 @@ export class TelegramBotApiClient implements TelegramBotApi {
           : timeout,
       });
       status = res.status;
-      payload = await res.json().catch(() => undefined);
+      // A body lost on the way fails here like a lost connection; only one
+      // that arrived whole is judged as an answer.
+      payload = parseJson(await res.text());
     } catch (error) {
       const outcome = options.signal?.aborted
         ? "aborted"
@@ -369,6 +372,15 @@ export class TelegramBotApiClient implements TelegramBotApi {
       httpStatus,
       description === null ? null : redact(description, this.token),
     );
+  }
+}
+
+/** The parsed body, or `undefined` (no valid envelope) when it is not JSON. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
   }
 }
 

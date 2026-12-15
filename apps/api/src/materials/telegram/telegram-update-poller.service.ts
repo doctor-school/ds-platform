@@ -59,6 +59,8 @@ const LOCK_QUERY_GRACE_MS = 5_000;
 const LOCK_CLOSE_TIMEOUT_MS = 2_000;
 /** TCP keep-alive of the lock connection: the idle time before a probe. */
 const LOCK_KEEPALIVE_IDLE_S = 30;
+/** How long the server lets an answer on that connection go unacknowledged. */
+const LOCK_TCP_USER_TIMEOUT_MS = 60_000;
 const LOCK_KEY = "telegram-update-poller";
 
 /** The dedicated lock connection and the socket under it. */
@@ -258,8 +260,13 @@ export class TelegramUpdatePoller implements OnModuleDestroy {
         `select pg_try_advisory_lock(hashtextextended($1, 0)) as locked,
                 set_config('tcp_keepalives_idle', $2, false),
                 set_config('tcp_keepalives_interval', '10', false),
-                set_config('tcp_keepalives_count', '3', false)`,
-        [LOCK_KEY, String(LOCK_KEEPALIVE_IDLE_S)],
+                set_config('tcp_keepalives_count', '3', false),
+                set_config('tcp_user_timeout', $3, false)`,
+        [
+          LOCK_KEY,
+          String(LOCK_KEEPALIVE_IDLE_S),
+          String(LOCK_TCP_USER_TIMEOUT_MS),
+        ],
       );
       if (rows[0]?.locked !== true) {
         await this.close(lock);

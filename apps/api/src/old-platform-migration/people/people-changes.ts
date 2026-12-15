@@ -10,7 +10,8 @@ import type { SourceRecord } from "./source-records.js";
 /**
  * #4490 — what to change in one account: a person's plan + the account as it
  * stands → the change set. Pure: the dry run counts the same sets the run
- * writes, and a set over its own result is empty. Only empty fields are filled
+ * writes, and a set over its own result is empty. Only empty fields are filled,
+ * and the import's own settlement link is kept in step with the crosswalk
  * (ADR-0016 design §2.20).
  */
 
@@ -77,13 +78,18 @@ export interface ProfileChange {
   patronymic?: string;
   birthDate?: string;
   gender?: PersonGender;
-  settlementId?: string;
+  /** `null` clears the link. */
+  settlementId?: string | null;
   settlementSourceText?: string;
   socialLinks?: SocialLinks;
 }
 
 export interface ChangeSet {
   readonly profile: ProfileChange;
+  /** `profile.settlementId` replaces a link the account holds. */
+  readonly settlementRelinked: boolean;
+  /** The held link stands beside the plan's text, of which the crosswalk knows nothing; it stays. */
+  readonly settlementUnsupported: boolean;
   readonly contacts: readonly ContactRow[];
   readonly specialties: readonly SpecialtyRow[];
   /** `old_platform_people`: a new row, or only its empty date. */
@@ -99,6 +105,8 @@ export interface ChangeSet {
 
 const NOTHING: ChangeSet = {
   profile: {},
+  settlementRelinked: false,
+  settlementUnsupported: false,
   contacts: [],
   specialties: [],
   moved: null,
@@ -168,18 +176,27 @@ function nameChange(
   return { change, conflict: false };
 }
 
-/** The text and the link are one unit: a link is added later only beside the very text it belongs to. */
+/**
+ * The text and the link are one unit: the text marks the link the import made
+ * from it, and whoever chooses a settlement later clears the text. So beside the
+ * very text of the plan the link follows the crosswalk as it stands now: a
+ * missing or a different one is set, and one whose crosswalk row is no longer
+ * applied is cleared, the text kept. A text the crosswalk does not hold clears
+ * nothing, and a link beside another text, or none, is not the import's and
+ * stays.
+ */
 function settlementChange(p: PersonPlan, a: AccountState): ProfileChange {
-  if (p.settlement === null || a.settlementId !== null) return {};
-  const { text, id } = p.settlement;
-  if (!filled(a.settlementSourceText))
-    return {
-      settlementSourceText: text,
-      ...(id === null ? {} : { settlementId: id }),
-    };
-  return a.settlementSourceText === text && id !== null
-    ? { settlementId: id }
-    : {};
+  if (p.settlement === null) return {};
+  const { text, id, unapplied } = p.settlement;
+  if (a.settlementSourceText === text)
+    return id === a.settlementId || (id === null && !unapplied)
+      ? {}
+      : { settlementId: id };
+  if (filled(a.settlementSourceText) || a.settlementId !== null) return {};
+  return {
+    settlementSourceText: text,
+    ...(id === null ? {} : { settlementId: id }),
+  };
 }
 
 export function changesOf(
@@ -254,6 +271,14 @@ export function changesOf(
   }
   return {
     profile,
+    settlementRelinked:
+      typeof profile.settlementId === "string" && a.settlementId !== null,
+    settlementUnsupported:
+      p.settlement !== null &&
+      p.settlement.id === null &&
+      !p.settlement.unapplied &&
+      a.settlementId !== null &&
+      a.settlementSourceText === p.settlement.text,
     contacts,
     specialties,
     moved:
@@ -295,6 +320,8 @@ export const WRITE_KINDS = [
   "gender",
   "settlementText",
   "settlementLink",
+  "settlementRelinked",
+  "settlementUnlinked",
   "socialLinks",
   "contactEmail",
   "contactPhone",
@@ -324,7 +351,12 @@ export function writesOf(c: ChangeSet): WriteCounts {
     birthDate: has(c.profile.birthDate),
     gender: has(c.profile.gender),
     settlementText: has(c.profile.settlementSourceText),
-    settlementLink: has(c.profile.settlementId),
+    settlementLink:
+      c.settlementRelinked || c.profile.settlementId === null
+        ? 0
+        : has(c.profile.settlementId),
+    settlementRelinked: c.settlementRelinked ? 1 : 0,
+    settlementUnlinked: c.profile.settlementId === null ? 1 : 0,
     socialLinks: has(c.profile.socialLinks),
     contactEmail: contacts("email"),
     contactPhone: contacts("phone"),

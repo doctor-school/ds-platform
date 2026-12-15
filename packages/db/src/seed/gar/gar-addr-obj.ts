@@ -39,19 +39,24 @@ import { StringDecoder } from "node:string_decoder";
 //   of the federation, 2 administrative district, 3 municipal district,
 //   4 rural/urban municipal settlement (a municipality, not a place),
 //   5 city, 6 populated place, 7 planning-structure element, 8 street, ….
+//   Level 2 also holds cities: in the export of 2026-12-08 its active objects
+//   are `р-н` (1879), `у.` (33) and `г.` (28), and none of those 28 cities has
+//   an active level-5 object of its name in its region.
 //
 // Two levels land in DS (§2.15): the region (level 1) and the settlement —
-// levels 5 and 6, plus the federal cities, which GAR holds at level 1 as
-// subjects (`TYPENAME` `г.`). Only the current, active version of an object is
-// read (`ISACTUAL="1"` and `ISACTIVE="1"`).
+// levels 5 and 6, plus the cities (`TYPENAME` `г.`) GAR holds elsewhere: the
+// federal ones at level 1, as subjects, and those of level 2. Only the current,
+// active version of an object is read (`ISACTUAL="1"` and `ISACTIVE="1"`).
 //
 // A full region file runs to hundreds of megabytes, so it is streamed and
 // scanned record by record; nothing beyond the kept rows is held in memory.
 
 export const GAR_REGION_LEVEL = "1";
 export const GAR_SETTLEMENT_LEVELS: ReadonlySet<string> = new Set(["5", "6"]);
-/** The federal-city short type, as `garShortType` lower-cased gives it. */
-const GAR_FEDERAL_CITY_TYPE = "г";
+/** Administrative districts; an object of the city type here is a settlement. */
+const GAR_DISTRICT_LEVEL = "2";
+/** The city short type, as `garShortType` lower-cased gives it. */
+const GAR_CITY_TYPE = "г";
 
 const REGION_FOLDER = /^\d{2}$/;
 const ADDR_OBJ_FILE =
@@ -178,7 +183,7 @@ function composeGarRegionTitle(trimmed: string, typeName: string): string {
   const spelled = (full: string) => lower.includes(full);
   const type = garShortType(typeName);
   switch (type.toLowerCase()) {
-    case GAR_FEDERAL_CITY_TYPE:
+    case GAR_CITY_TYPE:
       return trimmed;
     case "обл":
       return spelled("область") ? trimmed : `${trimmed} область`;
@@ -201,6 +206,9 @@ function composeGarRegionTitle(trimmed: string, typeName: string): string {
       return `${trimmed} ${typeName.trim()}`.trim();
   }
 }
+
+const isCityType = (typeName: string) =>
+  garShortType(typeName).toLowerCase() === GAR_CITY_TYPE;
 
 function isCurrent(attrs: Record<string, string>): boolean {
   return attrs.ISACTUAL === "1" && attrs.ISACTIVE === "1";
@@ -238,16 +246,17 @@ async function readRegionFolder(
       if (!isCurrent(attrs)) continue;
       const level = attrs.LEVEL;
       const isRegion = level === GAR_REGION_LEVEL;
-      const isSettlementLevel =
-        level !== undefined && GAR_SETTLEMENT_LEVELS.has(level);
-      if (!isRegion && !isSettlementLevel) continue;
+      const isSettlement =
+        level !== undefined &&
+        (GAR_SETTLEMENT_LEVELS.has(level) ||
+          ((isRegion || level === GAR_DISTRICT_LEVEL) &&
+            isCityType(attrs.TYPENAME ?? "")));
+      if (!isRegion && !isSettlement) continue;
 
       const fiasId = required(attrs, "OBJECTGUID", path).toLowerCase();
       const name = required(attrs, "NAME", path);
       const typeName = required(attrs, "TYPENAME", path);
       const kind = garShortType(typeName);
-      const isSettlement =
-        isSettlementLevel || kind.toLowerCase() === GAR_FEDERAL_CITY_TYPE;
       if (isRegion) {
         subjects.push({ fiasId, title: garRegionTitle(name, typeName) });
       }

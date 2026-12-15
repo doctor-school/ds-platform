@@ -110,6 +110,8 @@ export interface PeopleRunReport {
   readonly writes: Readonly<WriteCounts>;
   /** Persons whose account holds another name; no name part is written. */
   readonly nameConflicts: number;
+  /** Accounts whose stored settlement link stands beside the plan's text, for which the crosswalk holds no row (cleansing not run); nothing is cleared. */
+  readonly settlementLinksUnsupported: number;
   /** Source records traced to another account than their person's; not re-pointed. */
   readonly recordsTracedElsewhere: number;
   readonly pairs: {

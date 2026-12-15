@@ -64,7 +64,8 @@ export interface RawPeople {
 
 /** What the reference level already decided, by source value. */
 export interface ReferenceLinks {
-  readonly settlements: ReadonlyMap<string, string>;
+  /** `null`: the crosswalk holds the value, but queued or rejected. */
+  readonly settlements: ReadonlyMap<string, string | null>;
   readonly specialties: ReadonlyMap<string, string>;
   /** The known comma-bearing specialty titles of `splitList`. */
   readonly specialtyTitles: ListDictionary;
@@ -95,6 +96,8 @@ export type PayloadReason = (typeof PAYLOAD_REASONS)[number];
 export interface SettlementUnit {
   readonly text: string;
   readonly id: string | null;
+  /** The crosswalk holds a row for the text that is not applied (queued or rejected). */
+  readonly unapplied?: true;
 }
 
 export interface SourceRecord {
@@ -194,6 +197,7 @@ function toRecord(
   const primary = emailCell(c.email ?? "", tally, "email");
   const phone = phoneCell(c.phone ?? "", tally, "phone");
   const text = (c.settlement ?? []).find((v) => cleanseText(v).value !== "");
+  const link = links.settlements.get(text ?? "");
   const titles = (c.specialties ?? []).filter(
     (t) => serviceJunk(t).result !== "",
   );
@@ -221,7 +225,11 @@ function toRecord(
     settlement:
       text === undefined
         ? null
-        : { text, id: links.settlements.get(text) ?? null },
+        : {
+            text,
+            id: link ?? null,
+            ...(link === null ? { unapplied: true } : {}),
+          },
     social: socialCells(
       {
         telegram: cell(social, "telegram_link"),

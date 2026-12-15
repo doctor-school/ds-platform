@@ -1,11 +1,14 @@
+import { normalizeSettlementQuery } from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 
 import {
   EXACT_CONFIDENCE,
   NORMALISED_KEY_CONFIDENCE,
+  ONLY_CITY_CONFIDENCE,
   SIMILARITY_THRESHOLD,
   decideNoReferenceBook,
   decideReference,
+  decideSettlement,
   domainKey,
   listDictionary,
   pickByRegion,
@@ -109,6 +112,96 @@ describe("#4604 cleansing — reference level", () => {
     expect(domainKey("settlement", "нет").key).toBe("");
   });
 
+  it("#4789 settlement key: abbreviations are read before and after the type word; a village type is never expanded into a city", () => {
+    for (const [source, key] of [
+      ["С.-Петербург", "санкт-петербург"],
+      ["С.Петербург", "санкт-петербург"],
+      ["г. С.-Петербург", "санкт-петербург"],
+      ["Петербург", "санкт-петербург"],
+      ["г. Петербург", "санкт-петербург"],
+      ["Н Новгород", "нижний новгород"],
+      ["г. Н.Новгород", "нижний новгород"],
+      ["В.Новгород", "великий новгород"],
+      ["В. Новгород", "великий новгород"],
+      ["г. В Новгород", "великий новгород"],
+    ] as const)
+      expect(domainKey("settlement", source), source).toMatchObject({
+        key,
+        notCity: false,
+      });
+    expect(domainKey("settlement", "дер. Петербург")).toMatchObject({
+      key: "петербург",
+      notCity: true,
+    });
+  });
+
+  it("#4789 settlement key: spaces around a hyphen or a dash are dropped; a hyphenated title keeps its key", () => {
+    for (const source of [
+      "Санкт-Петербург",
+      "Санкт - Петербург",
+      "Санкт- Петербург",
+      "Санкт -Петербург",
+      "Санкт – Петербург",
+      "г. Санкт – Петербург",
+      "С. - Петербург",
+    ])
+      expect(domainKey("settlement", source).key, source).toBe(
+        "санкт-петербург",
+      );
+    for (const title of ["Ростов-на-Дону", "Орехово-Зуево"])
+      expect(domainKey("settlement", title).key).toBe(
+        normalizeSettlementQuery(title),
+      );
+  });
+
+  it("#4789 settlement key: a trailing parenthesis is the region hint, like the text after a comma", () => {
+    for (const [source, key, regionHint] of [
+      [
+        "Нижний Новгород (Нижегородская обл.)",
+        "нижний новгород",
+        "нижегородская обл.",
+      ],
+      [
+        "г. Кировск (Мурманская обл., Россия)",
+        "кировск",
+        "мурманская обл., россия",
+      ],
+      [
+        "Кировск (Мурманская обл.), Россия",
+        "кировск",
+        "мурманская обл., россия",
+      ],
+      ["Кировск, Мурманская обл.", "кировск", "мурманская обл."],
+      ["Кировск ()", "кировск", ""],
+    ] as const)
+      expect(domainKey("settlement", source), source).toMatchObject({
+        key,
+        regionHint,
+      });
+  });
+
+  it("#4789 settlement key: the settlement's own name, a street, a house, a postcode and a district are no region hint and no settlement type", () => {
+    for (const [source, regionHint] of [
+      ["Кировск, Кировск", ""],
+      ["Кировск, г. Кировск, Кировск", ""],
+      ["Кировск (Кировск)", ""],
+      ["Наро Фоминск, Наро Фоминск", ""],
+      ["СПб, Санкт-Петербург", ""],
+      ["Кировск, ул. Малая Садовая д.10а, 600000", ""],
+      ["Кировск, ул Садовая, д 72, кв. 5", ""],
+      ["Кировск, Сосновский район", ""],
+      ["Кировск, Сосновский р-н, Мурманская обл.", "мурманская обл."],
+      ["Кировск (Северо-Западный федеральный округ)", ""],
+      ["Зеленогорск, СПб", "санкт-петербург"],
+    ] as const)
+      expect(domainKey("settlement", source), source).toMatchObject({
+        regionHint,
+        notCity: false,
+      });
+    for (const source of ["Кировск, д. Кировск", "Кировск, с. Сосновка"])
+      expect(domainKey("settlement", source).notCity, source).toBe(true);
+  });
+
   it("#4604 specialty key: the «врач» prefix and case dropped, ё folded", () => {
     expect(domainKey("specialty", "Врач-Кардиолог").key).toBe("кардиолог");
     expect(domainKey("specialty", "врач  терапевт").key).toBe("терапевт");
@@ -196,22 +289,294 @@ describe("#4604 cleansing — reference level", () => {
     });
   });
 
-  it("#4604 region hint: narrows namesakes to the one in the hinted region; a hint that names none leaves them all", () => {
+  it("#4604 region hint: narrows namesakes to the one in the hinted region; a hint that names none leaves them all and contradicts the book", () => {
     const both = [
       town("k1", "Кировск", "Мурманская область"),
       town("k2", "Кировск", "Ленинградская область"),
     ];
-    expect(pickByRegion(both, "мурманская обл.").map((c) => c.id)).toEqual([
-      "k1",
-    ]);
-    expect(pickByRegion(both, "ленинградской обл").map((c) => c.id)).toEqual([
-      "k2",
-    ]);
-    expect(pickByRegion(both, "тверская обл").map((c) => c.id)).toEqual([
-      "k1",
-      "k2",
-    ]);
-    expect(pickByRegion(both, "").map((c) => c.id)).toEqual(["k1", "k2"]);
+    const pick = (hint: string) => {
+      const { candidates, contradicted } = pickByRegion(both, hint);
+      return [candidates.map((c) => c.id), contradicted];
+    };
+    expect(pick("мурманская обл.")).toEqual([["k1"], false]);
+    expect(pick("ленинградской обл")).toEqual([["k2"], false]);
+    expect(pick("тверская обл")).toEqual([["k1", "k2"], true]);
+    expect(pick("")).toEqual([["k1", "k2"], false]);
+    expect(pick("обл.")).toEqual([["k1", "k2"], false]);
+  });
+
+  describe("#4789 settlement namesakes", () => {
+    const place = (
+      id: string,
+      title: string,
+      kind: string,
+      region: string,
+    ) => ({
+      ...town(id, title, region),
+      kind,
+    });
+    const moscow = [
+      place("v1", "Москва", "д", "Тверская область"),
+      place("city", "Москва", "г", "Москва"),
+      place("v2", "Москва", "с", "Кировская область"),
+      place("v3", "Москва", "д", "Тверская область"),
+    ];
+    const donetsk = [
+      place("d1", "Донецк", "г", "Донецкая Народная Республика"),
+      place("d2", "Донецк", "г", "Ростовская область"),
+      place("d3", "Донецк", "х", "Ростовская область"),
+      place("d4", "Донецк", "с", "Тверская область"),
+      place("d5", "Донецк", "п", "Тверская область"),
+    ];
+    const decide = (source: string, book: typeof moscow) =>
+      decideSettlement(
+        source,
+        domainKey("settlement", source),
+        book,
+        null,
+        0.6,
+      );
+    const ambiguous = {
+      targetId: null,
+      targetValue: null,
+      method: null,
+      confidence: null,
+      reviewStatus: "queued",
+      outcome: "ambiguous",
+    };
+    const contradicted = { ...ambiguous, outcome: "contradicted" };
+
+    it("#4789: the only city among the namesakes is taken, with its own outcome and a confidence below a single match", () => {
+      for (const source of [
+        "Москва",
+        "г. Москва",
+        "город Москва",
+        "Москва г",
+        "мск",
+      ])
+        expect(decide(source, moscow), source).toEqual({
+          targetId: "city",
+          targetValue: null,
+          method: "normalised-key",
+          confidence: ONLY_CITY_CONFIDENCE,
+          reviewStatus: "auto-applied",
+          outcome: "only-city",
+        });
+      expect(ONLY_CITY_CONFIDENCE).toBeLessThan(NORMALISED_KEY_CONFIDENCE);
+    });
+
+    it("#4789: several cities or none stay queued", () => {
+      expect(decide("Донецк", donetsk)).toEqual(ambiguous);
+      expect(decide("Донецк", donetsk.slice(3))).toEqual(ambiguous);
+    });
+
+    it("#4789: a region hint narrows first, then the city rule runs on what is left", () => {
+      expect(decide("Донецк, Ростовская обл.", donetsk)).toMatchObject({
+        targetId: "d2",
+        outcome: "only-city",
+      });
+      expect(decide("Донецк (Ростовская обл.)", donetsk)).toMatchObject({
+        targetId: "d2",
+        outcome: "only-city",
+      });
+      expect(decide("Донецк, Тверская обл.", donetsk)).toEqual(ambiguous);
+      expect(decide("Москва, Кировская обл.", moscow)).toMatchObject({
+        targetId: "v2",
+        outcome: "normalised-key",
+      });
+    });
+
+    it("#4789: a region hint no namesake is in contradicts the book — queued, never the city", () => {
+      expect(decide("Москва, Омская обл.", moscow)).toEqual(contradicted);
+      expect(decide("Москва (Омская обл.)", moscow)).toEqual(contradicted);
+    });
+
+    it("#4789: a hint word is matched from the start of a region's word, a short one only as a whole word", () => {
+      const yartsevo = [
+        place("y1", "Ярцево", "г", "Смоленская область"),
+        place("y2", "Ярцево", "д", "Московская область"),
+        place("y3", "Ярцево", "д", "Тверская область"),
+      ];
+      const kedrovy = [
+        place("k1", "Кедровый", "г", "Томская область"),
+        place("k2", "Кедровый", "п", "Омская область"),
+      ];
+      for (const [source, book, id] of [
+        ["Ярцево, МО", yartsevo, "y2"],
+        ["Ярцево (МО)", yartsevo, "y2"],
+        ["Ярцево, Смоленской обл.", yartsevo, "y1"],
+        ["Кедровый, Омская обл.", kedrovy, "k2"],
+      ] as const)
+        expect(decide(source, [...book]), source).toMatchObject({
+          targetId: id,
+          reviewStatus: "auto-applied",
+        });
+      for (const [source, region] of [
+        ["Тестово, МО", "Смоленская область"],
+        ["Тестово, Омская обл.", "Томская область"],
+        ["Тестово, СК", "Омская область"],
+        ["Тестово, ЛО", "Вологодская область"],
+        ["Тестово, ст.", "Омская область"],
+        ["Тестово, Республика Алтай", "Алтайский край"],
+        ["Тестово, Саха", "Сахалинская область"],
+        ["Тестово, Сахалин", "Республика Саха (Якутия)"],
+        ["Тестово, Ненецкий АО", "Ямало-Ненецкий автономный округ"],
+        ["Тестово, Москва", "Московская область"],
+        ["Тестово, Ленина 5", "Ленинградская область"],
+      ] as const) {
+        const one = place("t1", "Тестово", "г", region);
+        const other = place("t2", "Тестово", "д", "Псковская область");
+        expect(decide(source, [one]), source).toEqual(contradicted);
+        expect(decide(source, [one, other]), source).toEqual(contradicted);
+      }
+    });
+
+    it("#4789: a single match is queued too when the region or the type contradicts it", () => {
+      const village = [place("m1", "Малиново", "д", "Тестовая область")];
+      const city = [place("r1", "Рощино", "г", "Тестовая область")];
+      for (const [source, book] of [
+        ["Малиново, Беларусь", village],
+        ["Малиново (Беларусь)", village],
+        ["Рощино (дер.)", city],
+        ["Рощино, дер.", city],
+        ["с. Рощино", city],
+      ] as const)
+        expect(decide(source, [...book]), source).toEqual(contradicted);
+      for (const source of ["д. Малиново", "Малиново (дер.)"])
+        expect(decide(source, village), source).toMatchObject({
+          targetId: "m1",
+          outcome: "normalised-key",
+        });
+    });
+
+    it("#4789: a hint that says nothing about the region costs no link", () => {
+      const single = [place("c1", "Кировск", "г", "Тестовая область")];
+      const several = [
+        ...single,
+        place("c2", "Кировск", "д", "Пробная область"),
+      ];
+      for (const hint of [
+        "Россия",
+        "РФ",
+        "Российская Федерация",
+        "Кировск",
+        "г. Кировск",
+        "ул. Садовая, д. 5",
+        "600000",
+      ])
+        for (const source of [`Кировск, ${hint}`, `Кировск (${hint})`]) {
+          expect(decide(source, single), source).toMatchObject({
+            targetId: "c1",
+            outcome: "normalised-key",
+          });
+          expect(decide(source, several), source).toMatchObject({
+            targetId: "c1",
+            outcome: "only-city",
+          });
+        }
+    });
+
+    it("#4789: a source that spells a city is queued when no match is a city", () => {
+      const village = place("t1", "Тестово", "д", "Тестовая область");
+      const city = place("t2", "Тестово", "г", "Пробная область");
+      for (const source of [
+        "г. Тестово",
+        "г Тестово",
+        "город Тестово",
+        "Тестово г",
+        "Тестово г.",
+        "Тестово город",
+        "Тестово (г)",
+        "Тестово, г. Тестово",
+      ]) {
+        expect(decide(source, [village]), source).toEqual(contradicted);
+        expect(
+          decide(source, [village, { ...village, id: "t3" }]),
+          source,
+        ).toEqual(contradicted);
+        expect(decide(source, [village, city]), source).toMatchObject({
+          targetId: "t2",
+        });
+        expect(decide(source, [city]), source).toMatchObject({
+          targetId: "t2",
+        });
+      }
+      expect(decide("г. Тестово, Тестовая обл.", [village, city])).toEqual(
+        contradicted,
+      );
+      expect(decide("Тестово, г. Пробный", [village])).toEqual(contradicted);
+      expect(decide("Тестово", [village])).toMatchObject({ targetId: "t1" });
+    });
+
+    it("#4789: a name whose known city is outside the book is applied only when the region confirms it", () => {
+      const region = "Тестовая область";
+      for (const name of [
+        ...["Минск", "Ташкент", "Алма-Ата", "Алматы", "Караганда"],
+        ...["Самарканд", "Актау", "Темиртау", "Степногорск"],
+        ...["Новгород", "Климовск", "Свердловск"],
+      ]) {
+        const village = place("n1", name, "д", region);
+        const city = place("n2", name, "г", region);
+        for (const source of [name, `${name}, Россия`, `${name}, ${name}`]) {
+          expect(decide(source, [village]), source).toEqual(ambiguous);
+          expect(decide(source, [city]), source).toEqual(ambiguous);
+          expect(decide(source, [village, city]), source).toEqual(ambiguous);
+        }
+        expect(decide(`${name}, Тестовая обл.`, [city]), name).toMatchObject({
+          targetId: "n2",
+        });
+      }
+      expect(
+        decide("Нижний Новгород", [
+          place("n3", "Нижний Новгород", "г", region),
+        ]),
+      ).toMatchObject({ targetId: "n3" });
+    });
+
+    it("#4789: a district the book cannot confirm blocks the only city, not a lone match", () => {
+      const city = place("a1", "Михайловка", "г", "Тестовая область");
+      const village = place("a2", "Михайловка", "с", "Пробная область");
+      for (const source of [
+        "Михайловка, Кугарчинский район",
+        "Михайловка (Кугарчинский р-н)",
+        "Михайловка, р-н Кугарчинский",
+      ]) {
+        expect(decide(source, [city, village]), source).toEqual(ambiguous);
+        expect(decide(source, [village]), source).toMatchObject({
+          targetId: "a2",
+        });
+      }
+      expect(
+        decide("Михайловка, Кугарчинский район, Пробная обл.", [city, village]),
+      ).toMatchObject({ targetId: "a2" });
+    });
+
+    it("#4789: with no row for the key the hint changes nothing: the similar title is queued", () => {
+      const candidate = town("s1", "Тестоград");
+      expect(
+        decideSettlement(
+          "Тестогрд, Беларусь",
+          domainKey("settlement", "Тестогрд, Беларусь"),
+          [],
+          { candidate, score: 0.7 },
+          0.6,
+        ),
+      ).toMatchObject({ targetId: "s1", outcome: "similarity" });
+    });
+
+    it("#4789: a source that spells another settlement type is never the city", () => {
+      for (const source of [
+        "с. Москва",
+        "дер. Москва",
+        "пгт Москва",
+        "р.п. Москва",
+        "посёлок Москва",
+        "Москва, дер.",
+        "Москва, с.",
+        "Москва (дер.)",
+      ])
+        expect(decide(source, moscow), source).toEqual(ambiguous);
+    });
   });
 
   for (const [domain, threshold] of Object.entries(SIMILARITY_THRESHOLD)) {

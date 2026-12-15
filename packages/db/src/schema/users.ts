@@ -68,9 +68,11 @@ export const users = pgTable(
     firstName: text("first_name"),
     patronymic: text("patronymic"),
     gender: userGender("gender"),
-    // The link to the settlement reference book (§2.15), empty until a match;
-    // the old platform's string stays beside it and never changes. The region
-    // is not stored: it derives from the settlement.
+    // The link to the settlement reference book (§2.15), empty until a match.
+    // The old platform's string beside it marks the link the import made from
+    // it: whoever chooses a settlement later, the person or the staff, clears
+    // the string in the same write, and the import then leaves the link alone.
+    // The region is not stored: it derives from the settlement.
     settlementId: uuid("settlement_id").references(() => settlements.id, {
       onDelete: "restrict",
     }),

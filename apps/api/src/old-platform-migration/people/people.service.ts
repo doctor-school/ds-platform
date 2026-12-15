@@ -104,6 +104,8 @@ interface Work {
   /** Of those accounts, the ones an interrupted run left unfinished. */
   readonly closedUnfinished: number;
   readonly unchangedConflicts: number;
+  /** Accounts with a stored settlement link whose text the crosswalk does not hold. */
+  readonly settlementLinksUnsupported: number;
   readonly unchangedElsewhere: readonly (readonly [string, string])[];
 }
 
@@ -224,6 +226,7 @@ export class OldPlatformPeople {
     let closed = 0;
     let closedUnfinished = 0;
     let unchangedConflicts = 0;
+    const unsupported = new Set<string>();
     for (const person of plan.persons) {
       if (person.target.kind === "skip") continue;
       if (person.target.kind === "create") {
@@ -246,6 +249,7 @@ export class OldPlatformPeople {
         continue;
       }
       const changes = changesOf(person, state, ds.traces);
+      if (changes.settlementUnsupported) unsupported.add(userId);
       states.set(userId, applied(state, person, changes));
       // The first person of the account finishes it.
       const unfinished = unclaimed.delete(userId)
@@ -268,6 +272,7 @@ export class OldPlatformPeople {
       closed,
       closedUnfinished,
       unchangedConflicts,
+      settlementLinksUnsupported: unsupported.size,
       unchangedElsewhere,
     };
   }
@@ -430,6 +435,7 @@ export class OldPlatformPeople {
       closedUnfinished,
       writes,
       nameConflicts,
+      settlementLinksUnsupported: work.settlementLinksUnsupported,
       recordsTracedElsewhere: elsewhere.length,
       pairs,
       failures: sorted(failures),
@@ -499,20 +505,27 @@ export class OldPlatformPeople {
     const { rows } = await client.query<{
       domain: "settlement" | "specialty";
       source_value: string;
-      target_id: string;
+      target_id: string | null;
     }>(
-      `SELECT domain, source_value, target_id
+      // A settlement row that is not applied is read as such: it withdraws the
+      // link the import made from it.
+      `SELECT domain, source_value,
+              CASE WHEN review_status IN ('auto-applied', 'confirmed')
+                   THEN target_id END AS target_id
          FROM value_crosswalk
-        WHERE domain IN ('settlement', 'specialty')
-          AND review_status IN ('auto-applied', 'confirmed')
-          AND target_id IS NOT NULL`,
+        WHERE (domain IN ('settlement', 'specialty')
+               AND review_status IN ('auto-applied', 'confirmed')
+               AND target_id IS NOT NULL)
+           OR (domain = 'settlement'
+               AND review_status IN ('queued', 'rejected'))`,
     );
-    const of = (domain: string) =>
-      new Map(
-        rows
-          .filter((r) => r.domain === domain)
-          .map((r) => [r.source_value, r.target_id]),
-      );
+    const settlements = new Map<string, string | null>();
+    const specialties = new Map<string, string>();
+    for (const r of rows)
+      if (r.domain === "settlement")
+        settlements.set(r.source_value, r.target_id);
+      else if (r.target_id !== null)
+        specialties.set(r.source_value, r.target_id);
     // The same titles the cleansing run splits a specialty list on.
     const book = await client.query<{ name: string }>(
       `SELECT name FROM specialties_minzdrav`,
@@ -522,8 +535,8 @@ export class OldPlatformPeople {
       ...book.rows.map((r) => r.name),
     ];
     return {
-      settlements: of("settlement"),
-      specialties: of("specialty"),
+      settlements,
+      specialties,
       specialtyTitles: listDictionary([...new Set(titles)].sort(byCodeUnit)),
     };
   }

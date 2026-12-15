@@ -269,6 +269,19 @@ Max-Age=31536000; Secure; HttpOnly; SameSite=Lax`; a request carrying that cooki
   gate, so the IdP webhook `POST /` that stores a message stays reachable only from
   inside the box. The stage e2e run reads delivered SMS codes through it
   (`E2E_SMS_SINK_URL`, `tools/staging/README.md` → Reading SMS codes).
+- **Access log (#4779).** One JSON line per request to any staging host, in production's
+  masked format: client network, host, path, status, `duration` in seconds; no query
+  string, no headers. It lives only in the container's json log (150 MB, the oldest lines
+  rotate out; not shipped to Loki). One host, one window (UTC):
+
+  ```bash
+  sudo docker logs --since 2026-12-14T18:59:00Z --until 2026-12-14T19:01:00Z \
+    stg-infra-caddy-1 2>&1 | grep '"host":"doctor-main.stage.doctor.school"'
+  ```
+
+  A line is written when the request **ends**, so end the window later than the wait you
+  are chasing. `status: 0` is a client that left before an answer. No line means that no
+  HTTP request for that host ended in the window.
 
 **Alias contract — satisfied since #2064 part 1.** The slot handler proxies to the
 container names `<slot>-portal:3001`, `<slot>-doctor:3004`, `<slot>-admin:3002`,

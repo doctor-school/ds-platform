@@ -16,6 +16,8 @@ export interface LearningStepModel {
   durationMin: number;
   /** The stored payload (for `test`: `{ kind }`). */
   payload: Record<string, unknown>;
+  /** EARS-16 — the lesson's companion podcast, outside the lesson's step order. */
+  companion?: boolean;
 }
 
 export interface LearningLessonModel {
@@ -49,6 +51,12 @@ export type LearningFactModel =
   | { kind: "opened"; stepId: string }
   /** EARS-37 — the doctor picked a series option: its branch part. */
   | { kind: "branch-chosen"; stepId: string; partId: string }
+  /** EARS-10 — a microlearning card was on screen. */
+  | { kind: "card-viewed"; stepId: string; cardId: string }
+  /** EARS-10 — an answer to a case stage's question. */
+  | { kind: "case-answered"; stepId: string; stageId: string; optionId: string }
+  /** EARS-10 — the case's end was reached. */
+  | { kind: "case-end"; stepId: string }
   | { kind: "attempt-submitted"; stepId: string; score: number }
   | { kind: "manual-mark"; itemId: string }
   | { kind: "club-attended"; moduleId: string }

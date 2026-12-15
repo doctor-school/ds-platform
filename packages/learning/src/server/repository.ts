@@ -160,6 +160,7 @@ export function toStepModel(s: LearningStepRow): LearningStepModel {
     title: s.title,
     durationMin: s.durationMin,
     payload: (s.payload ?? {}) as Record<string, unknown>,
+    ...(s.companion ? { companion: true } : {}),
   };
 }
 
@@ -440,6 +441,23 @@ function toFact(r: {
       return r.stepId && typeof data["partId"] === "string"
         ? { kind: "branch-chosen", stepId: r.stepId, partId: data["partId"] }
         : null;
+    case "card-viewed":
+      return r.stepId && typeof data["cardId"] === "string"
+        ? { kind: "card-viewed", stepId: r.stepId, cardId: data["cardId"] }
+        : null;
+    case "case-answered":
+      return r.stepId &&
+        typeof data["stageId"] === "string" &&
+        typeof data["optionId"] === "string"
+        ? {
+            kind: "case-answered",
+            stepId: r.stepId,
+            stageId: data["stageId"],
+            optionId: data["optionId"],
+          }
+        : null;
+    case "case-end":
+      return r.stepId ? { kind: "case-end", stepId: r.stepId } : null;
     case "opened":
       return r.stepId ? { kind: "opened", stepId: r.stepId } : null;
     case "attempt-submitted":

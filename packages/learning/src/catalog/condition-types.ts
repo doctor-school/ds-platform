@@ -120,10 +120,15 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
     targets: ["step"],
     ref: "step",
     needsPercent: true,
-    // No `podcast` type is declared in this slice (#4013); a podcast-less
-    // condition is never met.
-    evaluate: () => false,
-    phrase: (node) => LEARNING_COPY_RU.phrase.podcastListenedAtLeast(node.percent ?? 100),
+    evaluate: (node, scope, ctx) => {
+      const step = stepOf(node, scope, ctx);
+      return step?.type === "podcast" ? watchedPercent(step, ctx) >= (node.percent ?? 100) : false;
+    },
+    phrase: (node, scope, ctx) => {
+      const step = stepOf(node, scope, ctx);
+      const clause = LEARNING_COPY_RU.phrase.podcastListenedAtLeast(node.percent ?? 100);
+      return step ? withStepTitle(node, scope, step.title, clause) : clause;
+    },
   },
   "test-passed": {
     type: "test-passed",

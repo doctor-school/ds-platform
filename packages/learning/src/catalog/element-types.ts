@@ -2,6 +2,10 @@ import {
   LEARNING_ELEMENT_TYPES,
   LEARNING_STEP_INPUTS,
   LEARNING_STEP_PAYLOAD_SCHEMAS,
+  LearningCasePayloadStoredSchema,
+  LearningMicrolearningPayloadStoredSchema,
+  type LearningCasePayloadStored,
+  type LearningMicrolearningPayloadStored,
   type LearningElementType,
 } from "@ds/schemas";
 import type { z } from "zod";
@@ -13,9 +17,15 @@ import type { LearningEvalContext, LearningItemRef } from "../evaluator/context.
 // 024 EARS-2 — the element-type catalog as code. Each type declares its payload
 // schema, the progress facts a client may report on it and its «viewed»
 // definition with its default; a percentage is the setting of EARS-5, never a
-// literal here. Adding a type is a code change (#4013 adds the rest).
+// literal here. Adding a type is a code change.
 
-export type LearningClientFactKind = "position" | "opened" | "branch-chosen";
+export type LearningClientFactKind =
+  | "position"
+  | "opened"
+  | "branch-chosen"
+  | "card-viewed"
+  | "case-answered"
+  | "case-end";
 
 /** A type's media slot under the 012 media contract (an uploaded object, never a URL). */
 export interface LearningMediaDef {
@@ -27,6 +37,11 @@ export interface LearningMediaDef {
 export interface LearningElementTypeDef {
   type: LearningElementType;
   payloadSchema: z.ZodType;
+  /**
+   * The payload as the step row holds it, for a type whose stored form carries
+   * server-written parts the write schema refuses; absent = the write schema.
+   */
+  storedPayloadSchema?: z.ZodType;
   /** The step's required media, or null for a type with none (EARS-4 requires it on publish). */
   media: LearningMediaDef | null;
   /**
@@ -44,7 +59,12 @@ export interface LearningElementTypeDef {
   viewedPhrase(step: LearningStepModel, ctx: LearningEvalContext): string;
 }
 
-/** The media length a `video` payload declares, in seconds. */
+/** EARS-10 — the types a doctor plays from a position: one clamp, one target and one share for both. */
+export function isPlayedStep(step: Pick<LearningStepModel, "type">): boolean {
+  return step.type === "video" || step.type === "podcast";
+}
+
+/** The media length a `video` or `podcast` payload declares, in seconds. */
 export function videoDurationSec(step: LearningStepModel): number {
   const d = step.payload["durationSec"];
   return typeof d === "number" && d > 0 ? d : 0;
@@ -89,7 +109,7 @@ export function mediaLengthAtEnd(
     : undefined;
 }
 
-/** EARS-10 — {@link videoTargetSec} of a step over the doctor's facts. */
+/** EARS-10 — {@link videoTargetSec} of a played step over the doctor's facts. */
 export function videoStepTargetSec(
   step: LearningStepModel,
   ctx: LearningEvalContext,
@@ -136,6 +156,7 @@ export function watchedShare(duration: number, maxPosition: number): number {
   return Math.floor((position / duration) * 100);
 }
 
+/** EARS-10 — the watched share of a video, the listened share of a podcast. */
 export function watchedPercent(
   step: LearningStepModel,
   ctx: LearningEvalContext,
@@ -202,6 +223,22 @@ export function seriesPartWatchedPercent(
   );
 }
 
+/** EARS-2 — a stored microlearning step's cards, in the author's order. */
+export function microlearningCards(
+  step: Pick<LearningStepModel, "payload">,
+): LearningMicrolearningPayloadStored["cards"] {
+  const parsed = LearningMicrolearningPayloadStoredSchema.safeParse(step.payload);
+  return parsed.success ? parsed.data.cards : [];
+}
+
+/** EARS-2 — a stored clinical case's stages, in the author's order. */
+export function caseStages(
+  step: Pick<LearningStepModel, "payload">,
+): LearningCasePayloadStored["stages"] {
+  const parsed = LearningCasePayloadStoredSchema.safeParse(step.payload);
+  return parsed.success ? parsed.data.stages : [];
+}
+
 export const LEARNING_ELEMENT_CATALOG: Readonly<
   Record<LearningElementType, LearningElementTypeDef>
 > = {
@@ -261,6 +298,40 @@ export const LEARNING_ELEMENT_CATALOG: Readonly<
       LEARNING_COPY_RU.phrase.seriesWatched(
         ctx.setting("viewed.video.percent", step),
       ),
+  },
+  microlearning: {
+    type: "microlearning",
+    payloadSchema: LEARNING_STEP_PAYLOAD_SCHEMAS.microlearning,
+    storedPayloadSchema: LearningMicrolearningPayloadStoredSchema,
+    ...LEARNING_STEP_INPUTS.microlearning,
+    clientFacts: ["card-viewed"],
+    viewed: (step, ctx) => {
+      const cards = microlearningCards(step);
+      return cards.length > 0 && cards.every((c) => ctx.facts.cardViewed(step.id, c.cardId));
+    },
+    viewedPhrase: () => LEARNING_COPY_RU.phrase.cardsViewed,
+  },
+  podcast: {
+    type: "podcast",
+    payloadSchema: LEARNING_STEP_PAYLOAD_SCHEMAS.podcast,
+    ...LEARNING_STEP_INPUTS.podcast,
+    clientFacts: ["position"],
+    viewed: (step, ctx) =>
+      watchedPercent(step, ctx) >= ctx.setting("viewed.podcast.percent", step),
+    viewedPhrase: (step, ctx) =>
+      LEARNING_COPY_RU.phrase.podcastListened(
+        ctx.setting("viewed.podcast.percent", step),
+      ),
+  },
+  "clinical-case": {
+    type: "clinical-case",
+    payloadSchema: LEARNING_STEP_PAYLOAD_SCHEMAS["clinical-case"],
+    storedPayloadSchema: LearningCasePayloadStoredSchema,
+    ...LEARNING_STEP_INPUTS["clinical-case"],
+    clientFacts: ["case-answered", "case-end"],
+    // The end is accepted only with every question answered (EARS-10), so it decides alone.
+    viewed: (step, ctx) => ctx.facts.caseEnded(step.id),
+    viewedPhrase: () => LEARNING_COPY_RU.phrase.caseEnded,
   },
 };
 

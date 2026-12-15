@@ -230,7 +230,13 @@ export class LearningCourseEvaluator implements LearningEvalContext {
         for (const step of lesson.steps) {
           const sRef: LearningItemRef = { kind: "step", id: step.id };
           const hold = step === entry ? null : entryHold;
-          locks.set(step.id, lLock ?? hold ?? this.lockOf(sRef, previousStepDone, null));
+          // EARS-16 — the companion plays beside the lesson: no step is before
+          // it, and it is never «previous» for the step after it.
+          locks.set(
+            step.id,
+            lLock ?? hold ?? this.lockOf(sRef, step.companion ? undefined : previousStepDone, null),
+          );
+          if (step.companion) continue;
           previousStepDone = this.done(sRef) || (step === entry && this.facts.attempted(step.id));
         }
         previousLessonDone = this.done(lRef);
@@ -251,9 +257,13 @@ export class LearningCourseEvaluator implements LearningEvalContext {
       states.set(module.id, stateOf({ kind: "module", id: module.id }));
       for (const lesson of module.lessons) {
         states.set(lesson.id, stateOf({ kind: "lesson", id: lesson.id }));
-        for (const step of lesson.steps) {
+        // EARS-11, EARS-16 — «Вы здесь» reaches the companion after the
+        // lesson's other steps, and only WHILE the lesson still needs it.
+        const lessonDone = this.done({ kind: "lesson", id: lesson.id });
+        for (const step of companionLast(lesson.steps)) {
           const state = stateOf({ kind: "step", id: step.id });
-          if (current === null && state.status === "open") {
+          const passedOver = step.companion === true && lessonDone;
+          if (current === null && state.status === "open" && !passedOver) {
             current = { stepId: step.id, lessonId: lesson.id };
             currentModule = module.id;
             states.set(step.id, { status: "current" });
@@ -292,6 +302,10 @@ export class LearningCourseEvaluator implements LearningEvalContext {
       document: courseState.status === "done" ? { status: "done" } : { status: "locked", reason: { kind: "previous" } },
     };
   }
+}
+
+function companionLast(steps: readonly LearningStepModel[]): LearningStepModel[] {
+  return [...steps.filter((s) => !s.companion), ...steps.filter((s) => s.companion)];
 }
 
 function joinClauses(parts: string[], last: string): string {

@@ -14,9 +14,14 @@ export const LEARNING_COPY_RU = {
     videoWatched: (percent: number) => `видео просмотрено на ${percent}\u00a0%`,
     videoWatchedAtLeast: (percent: number) =>
       `видео просмотрено не менее чем на ${percent}\u00a0%`,
+    podcastListened: (percent: number) => `подкаст прослушан на ${percent}\u00a0%`,
     podcastListenedAtLeast: (percent: number) =>
       `подкаст прослушан не менее чем на ${percent}\u00a0%`,
     downloadOpened: "материал открыт",
+    /** EARS-2 — a microlearning step: every card was on screen. */
+    cardsViewed: "просмотрены все карточки",
+    /** EARS-2 — a clinical case: its end was reached. */
+    caseEnded: "клинический случай пройден до конца",
     /** EARS-38 — an interactive series: one chosen branch watched to the percent. */
     seriesWatched: (percent: number) =>
       percent >= 100

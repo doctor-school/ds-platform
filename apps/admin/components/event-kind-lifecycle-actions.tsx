@@ -105,7 +105,6 @@ export function EventKindLifecycleActions({
             namespace="eventKinds"
             impactUrl={eventKindsUrl.impact(id, "restore")}
             confirmUrl={eventKindsUrl.transition(id, "restore")}
-            version={version}
             triggerLabel={t("eventKinds.action.restore")}
             testId="event-kind-restore"
             onConfirmed={settle}
@@ -121,7 +120,6 @@ export function EventKindLifecycleActions({
             copyVariant={status === "draft" ? "retireDraft" : undefined}
             impactUrl={eventKindsUrl.impact(id, "retire")}
             confirmUrl={eventKindsUrl.transition(id, "retire")}
-            version={version}
             triggerLabel={t("eventKinds.action.retire")}
             testId="event-kind-retire"
             onConfirmed={settle}

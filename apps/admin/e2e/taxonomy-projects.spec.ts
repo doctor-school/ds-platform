@@ -306,6 +306,18 @@ test.describe("012 EARS-13/14 — project retire / restore in the live admin", (
     await expect(page.getByTestId("project-status")).toHaveText("Опубликован");
     await evidenceShot(page, "retire-stale", { fullPage: false });
 
+    // ── Reject 3: another tab edits the project itself. The re-read preview
+    // is about the edited row, so the next confirm goes through (#1295) ─────
+    const editTab = await page.context().newPage();
+    await editTab.goto(detailUrl);
+    await editTab.getByTestId("project-title").fill(`Правка ${ledger.run}`);
+    await editTab.getByTestId("submit-project").click();
+    await expect(editTab.getByTestId("update-saved")).toBeVisible();
+    await editTab.close();
+    await page.getByTestId("project-retire-submit").click();
+    await expect(rows.filter({ hasText: "Правка" })).toHaveCount(1);
+    await expect(page.getByTestId("project-retire-stale")).toBeVisible();
+
     // ── Accept: the honest confirmation retires the same record ────────────
     await page.getByTestId("project-retire-submit").click();
     await expect(dialog).toHaveCount(0);

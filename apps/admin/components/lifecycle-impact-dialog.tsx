@@ -17,7 +17,13 @@ import {
 } from "@ds/design-system";
 import type { LifecycleImpact, TaxonomyLifecycleTransition } from "@ds/schemas";
 import { lifecycleImpactKindKey } from "@/lib/lifecycle-impact";
-import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
+import type { TaxonomyHttpError } from "@/providers/data-provider";
+
+/**
+ * The two 412 answers that mean «what the preview showed no longer holds»: the
+ * spent envelope, and the row version some transitions check before it.
+ */
+const STALE_CODES = new Set(["LIFECYCLE_IMPACT_STALE", "PRECONDITION_FAILED"]);
 
 /**
  * The 012-design §3.1 lifecycle-impact confirmation — PREVIEW, then CONFIRM.
@@ -36,7 +42,13 @@ import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
  * back 412 `LIFECYCLE_IMPACT_STALE`, the world moved between the preview and the
  * confirm — the displayed list is no longer what would happen. Re-sending with a
  * fresh token would apply a change nobody was shown, so the dialog stays open,
- * says so, and re-reads the preview for the operator to answer again.
+ * says so, and re-reads the preview for the operator to answer again. When the
+ * re-read itself is refused (another tab already made this transition), there is
+ * no question left: the dialog closes and the host shows that refusal.
+ *
+ * THE CONFIRM ASSERTS THE PREVIEW'S VERSION, never the host page's: the record
+ * may be edited elsewhere while the page stays open, and the version the page
+ * was rendered from would then refuse every later confirm (#1295).
  *
  * THE HEADING AND THE ACTIONS STAY IN VIEW (#4705). A project can list dozens of
  * links, so only the block between the header and the footer scrolls; a short
@@ -46,7 +58,6 @@ export function LifecycleImpactDialog({
   transition,
   impactUrl,
   confirmUrl,
-  version,
   triggerLabel,
   triggerVariant = "outline",
   triggerDisabled = false,
@@ -62,7 +73,6 @@ export function LifecycleImpactDialog({
   transition: TaxonomyLifecycleTransition;
   impactUrl: string;
   confirmUrl: string;
-  version: number;
   triggerLabel: string;
   triggerVariant?: "default" | "outline" | "secondary";
   /**
@@ -117,7 +127,8 @@ export function LifecycleImpactDialog({
   // falls back to a frozen `{}` when the query has no answer yet, so a
   // presence check against it is always true and `impact.affected` blows up on
   // the very first render (the dialog body is built eagerly, closed or not).
-  const impact = query.data?.data;
+  // A failed re-read keeps the previous answer in `data`; that list is outdated.
+  const impact = query.isError ? undefined : query.data?.data;
   const listsRows =
     !query.isFetching && impact !== undefined && impact.affected.length > 0;
 
@@ -271,7 +282,10 @@ export function LifecycleImpactDialog({
                   url: confirmUrl,
                   method: "post",
                   values: {},
-                  meta: { version, impactToken: impact.impactToken },
+                  meta: {
+                    version: impact.version,
+                    impactToken: impact.impactToken,
+                  },
                 },
                 {
                   onSuccess: () => {
@@ -279,15 +293,20 @@ export function LifecycleImpactDialog({
                     onConfirmed(`${namespace}.toast.${transition}d`);
                   },
                   onError: (error) => {
-                    const key = taxonomyErrorKey(
-                      error,
-                      `${namespace}.errors.transitionFailed`,
-                    );
-                    if (key === `${namespace}.errors.impactStale`) {
+                    const { errorCode } = error as unknown as TaxonomyHttpError;
+                    if (errorCode && STALE_CODES.has(errorCode)) {
                       // Stay open and re-read: the operator must answer the NEW
                       // question, and an auto-retry would apply an unseen change.
-                      setStaleKey(key);
-                      void query.refetch();
+                      setStaleKey(`${namespace}.errors.impactStale`);
+                      void query.refetch().then((reread) => {
+                        if (!reread.isError) return;
+                        setOpen(false);
+                        setStaleKey(null);
+                        onError(
+                          reread.error,
+                          `${namespace}.errors.impactLoadFailed`,
+                        );
+                      });
                       return;
                     }
                     setOpen(false);

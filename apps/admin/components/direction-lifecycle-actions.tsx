@@ -122,7 +122,6 @@ export function DirectionLifecycleActions({
             namespace="directions"
             impactUrl={directionsUrl.impact(id, "restore")}
             confirmUrl={directionsUrl.transition(id, "restore")}
-            version={version}
             triggerLabel={t("directions.action.restore")}
             testId="direction-restore"
             onConfirmed={settle}
@@ -139,7 +138,6 @@ export function DirectionLifecycleActions({
             emptyCopyVariant={status === "published" ? "Published" : undefined}
             impactUrl={directionsUrl.impact(id, "retire")}
             confirmUrl={directionsUrl.transition(id, "retire")}
-            version={version}
             triggerLabel={t("directions.action.retire")}
             testId="direction-retire"
             onConfirmed={settle}

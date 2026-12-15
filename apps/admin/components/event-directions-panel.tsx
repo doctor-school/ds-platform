@@ -300,7 +300,6 @@ function LinkRow({
         transition={transition}
         impactUrl={eventDirectionsUrl.impact(row.id, transition)}
         confirmUrl={eventDirectionsUrl.transition(row.id, transition)}
-        version={row.version}
         triggerLabel={t(`eventDirections.action.${transition}`)}
         testId={`event-direction-${transition}-${row.id}`}
         namespace="eventDirections"

@@ -27,7 +27,6 @@ export function ProjectLifecycleActions({
   id,
   status,
   resultCount,
-  version,
   onTransition,
   onOutcome,
 }: {
@@ -35,7 +34,6 @@ export function ProjectLifecycleActions({
   status: TaxonomyStatus;
   /** A published project without results is on no public page (030 EARS-17). */
   resultCount: number;
-  version: number;
   /** Re-read the detail: the version moved, so the next write must assert the new one. */
   onTransition: () => void;
   /**
@@ -81,7 +79,6 @@ export function ProjectLifecycleActions({
           }
           impactUrl={projectsUrl.impact(id, transition)}
           confirmUrl={projectsUrl.transition(id, transition)}
-          version={version}
           triggerLabel={t(`projects.action.${transition}`)}
           testId={`project-${transition}`}
           onConfirmed={(toastKey) => {

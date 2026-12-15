@@ -225,7 +225,6 @@ export default function ExpertDetailPage() {
                     key={`lifecycle-${lifecycleEpoch}`}
                     id={detail.id}
                     status={detail.status}
-                    version={detail.version}
                     onTransition={() => void query.refetch()}
                     onOutcome={() => setPublishEpoch((n) => n + 1)}
                   />

@@ -406,7 +406,6 @@ function LinkRow({
           namespace="projectPartners"
           impactUrl={projectPartnersUrl.impact(row.id, transition)}
           confirmUrl={projectPartnersUrl.transition(row.id, transition)}
-          version={row.version}
           triggerLabel={t(`projectPartners.action.${transition}`)}
           triggerVariant="secondary"
           publicNotice={

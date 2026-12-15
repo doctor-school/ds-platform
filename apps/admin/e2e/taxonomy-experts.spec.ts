@@ -520,6 +520,34 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     await expect(page.getByTestId("transition-notice")).toHaveCount(0);
   });
 
+  test("012 EARS-13: a confirm on a card another tab has already withdrawn ends in the state refusal, not in an outdated list", async ({
+    page,
+  }) => {
+    const expert = await seedExpert(ledger, "Двойная");
+    await signInAsAdmin(page);
+    const detailUrl = `${ADMIN_ORIGIN}/experts/${expert.id}`;
+    const otherTab = await page.context().newPage();
+    for (const tab of [page, otherTab]) {
+      await tab.goto(detailUrl);
+      await tab.getByTestId("tab-publish").click();
+      await tab.getByTestId("expert-retire").click();
+      await expect(tab.getByTestId("expert-retire-submit")).toBeEnabled();
+    }
+    await otherTab.getByTestId("expert-retire-submit").click();
+    await expect(otherTab.getByTestId("transition-notice")).toBeVisible();
+    await otherTab.close();
+
+    await page.getByTestId("expert-retire-submit").click();
+    await expect(page.getByTestId("expert-retire-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("transition-error")).toContainText(
+      "Обновите страницу",
+    );
+    await page.reload();
+    await expect(page.getByTestId("expert-status")).toHaveText(
+      "Снят с публикации",
+    );
+  });
+
   test("012 EARS-13: the sole curator of a published project is not withdrawn, and the refusal links the project", async ({
     page,
   }) => {

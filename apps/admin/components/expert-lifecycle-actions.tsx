@@ -24,13 +24,11 @@ import { expertsUrl } from "@/providers/data-provider";
 export function ExpertLifecycleActions({
   id,
   status,
-  version,
   onTransition,
   onOutcome,
 }: {
   id: string;
   status: TaxonomyStatus;
-  version: number;
   /** Re-read the detail: the version moved, so the next write must assert the new one. */
   onTransition: () => void;
   /** Called when a retire / restore settles, so the host clears the publish notice. */
@@ -83,7 +81,6 @@ export function ExpertLifecycleActions({
           copyVariant={retiringDraft ? "retireDraft" : undefined}
           impactUrl={expertsUrl.impact(id, transition)}
           confirmUrl={expertsUrl.transition(id, transition)}
-          version={version}
           triggerLabel={t(`experts.action.${transition}`)}
           testId={`expert-${transition}`}
           onConfirmed={(toastKey) => {

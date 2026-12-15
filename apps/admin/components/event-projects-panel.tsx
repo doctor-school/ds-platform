@@ -296,7 +296,6 @@ function LinkRow({
         transition={transition}
         impactUrl={eventProjectsUrl.impact(row.id, transition)}
         confirmUrl={eventProjectsUrl.transition(row.id, transition)}
-        version={row.version}
         triggerLabel={t(`eventProjects.action.${transition}`)}
         testId={`event-project-${transition}-${row.id}`}
         namespace="eventProjects"

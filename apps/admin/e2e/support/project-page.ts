@@ -187,7 +187,7 @@ export async function seatCurator(
        VALUES ($1, 'Куратор', $2, 'к.м.н.', 'Ревматолог', 'Клиника суставов',
                'Профессиональная биография куратора проекта.', 'published', now())
        RETURNING id`,
-      [`e2e-${ledger.run}-expert-${ledger.experts.length}`, ledger.run],
+      [`e2e-${ledger.run}-person-${ledger.experts.length}`, ledger.run],
     );
     const expertId = rows[0]!.id;
     ledger.experts.push(expertId);
@@ -226,7 +226,7 @@ export async function seedExpert(
                'Ведёт приём и обучает ординаторов.', 'published', now())
        RETURNING id`,
       [
-        `e2e-${ledger.run}-expert-${ledger.experts.length}`,
+        `e2e-${ledger.run}-person-${ledger.experts.length}`,
         familyName,
         ledger.run,
       ],

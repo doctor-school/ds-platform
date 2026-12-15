@@ -114,7 +114,7 @@ From PRD 015 this slice carries the catalog stories (015 US-1, US-2, US-14, US-1
 - **The project backstage block «Закулисье»** — expert search, team publications and podcasts of the project — later slice of 030. _(agent-proposed — UNCONFIRMED: after the materials feed 048 can attribute materials to a project.)_
 - **Outputs as content** — the school → course → module → lesson hierarchy (023/024), podcasts and clubs as playable content; slice 1 records which outputs a project produces and links to where they already live, it does not deliver them.
 - **Event-level partners** (REQ-140) — later slice.
-- **Catalog filters and sorting for visitors** (REQ-138) — the catalog is small at launch; facets wait for a later slice.
+- **Catalog filters and sorting for visitors** (REQ-138) — the catalog is small at launch; facets wait for a later slice. **[Superseded 2026-12-15 ([#4810](https://github.com/doctor-school/ds-platform/issues/4810)): by the owner's decision search and filters come with the list module, feature 050; that there is no sorting control is a lead decision (050 D7).]**
 - **The organization registry itself** — 032 slice 1; this slice is `blocked_by` it (investor attribution and organization selection read only that registry).
 - **The application pages the entries lead to** — 033 / 034 slice 1.
 - **The production route «методист → продюсер → медэкспертиза»** — 040; project management lives here, not there.

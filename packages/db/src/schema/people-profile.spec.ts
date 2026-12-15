@@ -11,6 +11,12 @@ import {
 } from "./doctor-workplaces.js";
 import { medOrganisations } from "./med-organisations.js";
 import {
+  memberships,
+  membershipRole,
+  membershipSource,
+} from "./memberships.js";
+import { organisations } from "./taxonomy.js";
+import {
   userContactKind,
   userContacts,
   userContactSource,
@@ -140,6 +146,59 @@ describe("doctor_workplaces (ADR-0016 design §2.1)", () => {
       "med_organisation_id",
       "source_text",
       "position",
+    ]);
+  });
+});
+
+describe("memberships (ADR-0016 design §2.4)", () => {
+  it("has exactly the canon's columns and vocabularies", () => {
+    expect(
+      getTableConfig(memberships)
+        .columns.map((c) => c.name)
+        .sort(),
+    ).toEqual([
+      "created_at",
+      "id",
+      "organisation_id",
+      "person_id",
+      "revoked_at",
+      "revoked_by",
+      "role_in_organisation",
+      "source",
+      "source_text",
+      "updated_at",
+      "valid_from",
+      "valid_to",
+      "version",
+    ]);
+    expect(membershipRole.enumValues).toEqual([
+      "admin",
+      "investor-representative",
+      "medical-representative",
+      "finance",
+      "association-member",
+    ]);
+    expect(membershipSource.enumValues).toEqual([
+      "organisation",
+      "doctor",
+      "migration",
+    ]);
+  });
+
+  it("references users and organisations with restrict", () => {
+    const fks = getTableConfig(memberships).foreignKeys;
+    expect(fks.map((fk) => fk.reference().foreignTable)).toEqual([
+      users,
+      organisations,
+      users,
+    ]);
+    expect(fks.every((fk) => fk.onDelete === "restrict")).toBe(true);
+  });
+
+  it("masks the organisation and the source string in the audit ledger", () => {
+    expect(AUDIT_PD_COLUMNS.memberships).toEqual([
+      "organisation_id",
+      "source_text",
     ]);
   });
 });

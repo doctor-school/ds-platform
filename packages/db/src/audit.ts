@@ -9,7 +9,8 @@
  * whose values are masked out of audit diffs (`{masked: true}`, no old/new).
  * As-built PD-bearing tables: `users`, `user_contacts` (ADR-0016 design §2.1:
  * `value`, a person's additional e-mail or phone), `doctor_workplaces` (§2.1:
- * where a doctor works and as what), `consent_records`,
+ * where a doctor works and as what), `memberships` (§2.4: which organisation or
+ * association a person belongs to), `consent_records`,
  * `registrations`, `congress_submissions` (046: `authors`),
  * `learning_feedback` (024: `text`,
  * the doctor's free-text comment on a step — it can carry anything the doctor
@@ -45,6 +46,7 @@ export const AUDIT_PD_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   ],
   user_contacts: ["value"],
   doctor_workplaces: ["med_organisation_id", "source_text", "position"],
+  memberships: ["organisation_id", "source_text"],
   consent_records: ["user_id"],
   registrations: ["answers"],
   congress_submissions: ["authors"],

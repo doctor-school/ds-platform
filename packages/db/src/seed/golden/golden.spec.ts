@@ -3713,7 +3713,7 @@ describe("#4172 golden volume covers the schema", () => {
     // exactly these rows, so golden adds none.
     event_kinds: "reference book inserted by its migration (SEED_EVENT_KINDS)",
     organisation_roles:
-      "reference book inserted by migration 0054 (SEED_ORGANISATION_ROLES)",
+      "reference book inserted by migrations 0054 and 0098 (SEED_ORGANISATION_ROLES)",
     project_output_kinds:
       "reference book inserted by migration 0055 (SEED_PROJECT_OUTPUT_KINDS)",
     specialties_minzdrav:
@@ -3739,6 +3739,8 @@ describe("#4172 golden volume covers the schema", () => {
       "a migrated person's additional contacts (ADR-0016 §2.1), written only by the old-platform migration; no screen reads them",
     doctor_workplaces:
       "a migrated doctor's workplaces (ADR-0016 §2.1), written only by the old-platform migration; no screen reads them until #4356 (the doctor's profile), which loses this exemption",
+    memberships:
+      "a person's organisations and associations (ADR-0016 §2.4), written only by the old-platform migration; no screen reads them until #4356 (the doctor's profile), which loses this exemption",
     migration_crosswalk:
       "old-platform provenance (ADR-0016 §2.20), written only by the migration transforms; never shown in the product",
     merge_log:

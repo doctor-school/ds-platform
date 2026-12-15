@@ -28,6 +28,10 @@
     "./seed/frmo": {
       "types": "./dist/seed/frmo/index.d.ts",
       "default": "./dist/seed/frmo/index.js"
+    },
+    "./seed/associations": {
+      "types": "./dist/seed/associations/index.d.ts",
+      "default": "./dist/seed/associations/index.js"
     }
   },
   "main": "./dist/index.js",
@@ -43,6 +47,7 @@
     "seed:golden": "tsx src/seed/golden/run.ts",
     "gar:load": "tsx src/seed/gar/run.ts",
     "frmo:load": "tsx src/seed/frmo/run.ts",
+    "associations:load": "tsx src/seed/associations/run.ts",
     "clean": "rm -rf dist .tsbuildinfo"
   },
   "dependencies": {

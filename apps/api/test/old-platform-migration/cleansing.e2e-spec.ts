@@ -77,7 +77,13 @@ const RAW: Readonly<Record<string, readonly Record<string, string>[]>> = {
   ],
   "directual.speciality": [{ title: "Квазилогия" }],
   "directual.position": [{ title: "Главный врач" }],
-  "directual.association": [{ title: "Общество тестологов" }],
+  "directual.association": [
+    { title: "Общество тестологов" },
+    { title: "РОО «Квазиассоциация-4608»" },
+    { title: "Квазисоюз-4608 на пенсии" },
+    { title: "Квазиинвестор-4608" },
+    { title: "ГП2" },
+  ],
 };
 
 /** What a plain comma split would cut «Квазиклиника, филиал 2» into. */
@@ -117,6 +123,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
       namesake: randomUUID(),
       closedNamesake: randomUUID(),
       generic: randomUUID(),
+    };
+    /** Synthetic organisations: an association, a retired one, one of another kind. */
+    const associations = {
+      draft: randomUUID(),
+      retired: randomUUID(),
+      investor: randomUUID(),
     };
 
     async function cleanup(): Promise<void> {
@@ -219,6 +231,36 @@ describe.skipIf(!process.env.DATABASE_URL)(
         );
     });
 
+    beforeAll(async () => {
+      for (const [id, title, retired, kind] of [
+        [
+          associations.draft,
+          "Квазиассоциация-4608",
+          false,
+          "professional-association",
+        ],
+        [
+          associations.retired,
+          "Квазисоюз-4608 на пенсии",
+          true,
+          "professional-association",
+        ],
+        [associations.investor, "Квазиинвестор-4608", false, "investor"],
+      ] as const) {
+        await pool.query(
+          `INSERT INTO organisations (id, slug, title, status, deleted_at)
+           VALUES ($1, $2, $3, CASE WHEN $4 THEN 'retired' ELSE 'draft' END::taxonomy_status,
+                   CASE WHEN $4 THEN now() END)`,
+          [id, `cleanse-4608-${id}`, title, retired],
+        );
+        await pool.query(
+          `INSERT INTO organisation_role_assignments (organisation_id, role_id)
+           SELECT $1, id FROM organisation_roles WHERE slug = $2`,
+          [id, kind],
+        );
+      }
+    });
+
     beforeEach(async () => {
       await pool.query(
         `DELETE FROM value_crosswalk WHERE source_value = ANY($1::text[])`,
@@ -254,6 +296,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `DELETE FROM med_organisations WHERE id = ANY($1::uuid[])`,
         [Object.values(orgs)],
       );
+      await pool.query(
+        `DELETE FROM organisation_role_assignments WHERE organisation_id = ANY($1::uuid[])`,
+        [Object.values(associations)],
+      );
+      await pool.query(`DELETE FROM organisations WHERE id = ANY($1::uuid[])`, [
+        Object.values(associations),
+      ]);
       await pool.query(`DELETE FROM specialties_minzdrav WHERE id = $1`, [
         ids.kvazilogia,
       ]);
@@ -414,6 +463,38 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(
         await crosswalk("association", "Общество тестологов"),
       ).toMatchObject({ normalised_key: "общество тестологов" });
+    });
+
+    it("#4608 §2.20: an association links to the organisation of its name that has the kind and is not retired; a clinic among the associations gets no row", async () => {
+      const report = await run();
+      expect(
+        await crosswalk("association", "РОО «Квазиассоциация-4608»"),
+      ).toEqual({
+        normalised_key: "квазиассоциация-4608",
+        target_id: associations.draft,
+        target_value: null,
+        method: "normalised-key",
+        confidence: 0.95,
+        review_status: "auto-applied",
+      });
+      for (const v of [
+        "Общество тестологов",
+        "Квазисоюз-4608 на пенсии",
+        "Квазиинвестор-4608",
+      ])
+        expect(await crosswalk("association", v), v).toMatchObject({
+          target_id: null,
+          method: null,
+          review_status: "queued",
+        });
+      expect(await crosswalk("association", "ГП2")).toBeUndefined();
+      expect(report.domains.association).toMatchObject({
+        distinct: 6,
+        autoApplied: 1,
+        queued: 4,
+        outcomes: { "normalised-key": 1, unmatched: 4, "no-reference-book": 0 },
+        dropped: { serviceJunk: 1 },
+      });
     });
 
     it("#4607 §2.20: a workplace links to the one open FRMO organisation of its short or full name; every other one is queued with no target", async () => {

@@ -291,16 +291,16 @@ test.describe("012 EARS-19/20 — Expert authoring", () => {
 
   /**
    * 012 EARS-5 (#1287), expert half — the REFUSE-then-accept arc, which is the
-   * one an operator actually meets: a card is created from names alone, and the
-   * public projection needs four more fields (012-design §5.2 —
-   * `professionalRole`, `credentials`, `affiliation`, `bio`).
+   * one an operator actually meets: a card is created from names alone, and a
+   * published expert needs the position or the regalia too (#4798).
    *
    * The refusal leg is the point of this spec. The server answers
    * `PUBLISH_REQUIREMENTS_NOT_MET`, and what must reach the screen is the RU
-   * sentence NAMING the missing fields and where to fill them — never the wire
-   * code, and never the generic «проверьте поля», which would send the operator
-   * hunting through a form where nothing is wrong, only empty. The card must
-   * still be a draft afterwards: a refused publish changes nothing.
+   * item NAMING the one gap and the way to its field — never the wire code,
+   * never an optional field, and never the generic «проверьте поля». The card
+   * must still be a draft afterwards: a refused publish changes nothing. The
+   * same rule then refuses a save of the published card, at the same field, and
+   * lets a photo through while the workplace and the biography are empty.
    */
   test("012 EARS-5: an incomplete expert is refused with the RU sentence naming what is missing, and publishes once it is complete", async ({
     page,
@@ -322,8 +322,11 @@ test.describe("012 EARS-19/20 — Expert authoring", () => {
     await page.getByTestId("experts-publish").click();
     const refusal = page.getByTestId("publish-error");
     await expect(refusal).toBeVisible();
-    await expect(refusal).toContainText("должность");
-    await expect(refusal).toContainText("биография");
+    await expect(
+      page.getByTestId("publish-blockers").locator("li"),
+    ).toHaveCount(1);
+    await expect(refusal).toContainText("Должность или регалии");
+    await expect(refusal).not.toContainText(/место работы|биографи/iu);
     // No wire code ever reaches the operator.
     await expect(refusal).not.toContainText("PUBLISH_REQUIREMENTS_NOT_MET");
     // Nothing changed: still a draft, still offering the same command.
@@ -332,16 +335,22 @@ test.describe("012 EARS-19/20 — Expert authoring", () => {
     await page.reload();
     await expect(page.getByTestId("expert-status")).toHaveText("Черновик");
 
-    // ── Complete the public projection on «Основное», then publish ───────────
-    await page.getByTestId("tab-main").click();
-    await page.getByTestId("expert-professional-role").fill("Кардиолог");
+    // ── The refusal opens the form on the field it names ─────────────────────
+    await page.getByTestId("tab-publish").click();
+    await page.getByTestId("experts-publish").click();
+    await page.getByTestId("publish-blocker-professionalRole-open").click();
+    const position = page.getByTestId("expert-professional-role");
+    const either =
+      "Для публикации заполните должность или регалии — хотя бы одно из двух.";
+    await expect(position).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText(either, { exact: true })).toBeVisible();
+    // The regalia answer the same gap, so typing them clears the mark.
     await page.getByTestId("expert-credentials").fill("К. м. н.");
-    await page
-      .getByTestId("expert-affiliation")
-      .fill("НМИЦ кардиологии им. акад. Е. И. Чазова");
-    await page
-      .getByTestId("expert-bio")
-      .fill("Ведёт приём и обучает ординаторов более пятнадцати лет.");
+    await expect(page.getByText(either, { exact: true })).toHaveCount(0);
+    await page.getByTestId("expert-credentials").fill("");
+
+    // ── The position alone is enough to publish ──────────────────────────────
+    await position.fill("Кардиолог");
     await page.getByTestId("submit-expert").click();
     await expect(page.getByTestId("update-saved")).toBeVisible();
 
@@ -350,6 +359,26 @@ test.describe("012 EARS-19/20 — Expert authoring", () => {
     await expect(page.getByTestId("publish-notice")).toBeVisible();
     await expect(page.getByTestId("expert-status")).toHaveText("Опубликован");
     await expect(page.getByTestId("experts-publish")).toHaveCount(0);
+
+    // ── A published card without workplace and biography accepts a photo ─────
+    await page.getByTestId("tab-main").click();
+    await page.setInputFiles("#photo", {
+      name: "expert.png",
+      mimeType: "image/png",
+      buffer: PNG_1x1,
+    });
+    await page.getByTestId("submit-expert").click();
+    await expect(page.getByTestId("update-saved")).toBeVisible();
+    await expect(page.getByAltText("Фото эксперта")).toBeVisible();
+
+    // ── …and refuses to lose its only position, at that field ────────────────
+    await position.fill("");
+    await page.getByTestId("submit-expert").click();
+    await expect(page.getByTestId("update-error")).toBeFocused();
+    await expect(position).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText(either, { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(position).toHaveValue("Кардиолог");
     // The SAME record: publishing does not re-create the card or move its address.
     expect(page.url()).toBe(detailUrl);
   });

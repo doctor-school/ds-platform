@@ -13,7 +13,7 @@ import { Skeleton } from "../primitives/skeleton";
  * It frames a person, never a profession: the role is a plain sentence line,
  * never an uppercase specialty eyebrow. The photo stands at 3:4, or the
  * expert's initials (012) fill the tinted frame when there is no photo.
- * Credentials and affiliation (canvas `org`) render only when non-empty; the
+ * Role, credentials and affiliation (canvas `org`) render only when non-empty; the
  * participation line «Проект «<title>»» is plain text — the canvas underlines
  * it in the accent colour only because the canvas card is a link, and in this
  * slice the card is no link and shows no figure (029 design §3a).
@@ -27,7 +27,7 @@ export const EXPERT_CARD_COPY = {
 export interface ExpertCardProps {
   /** The full display name. */
   name: string;
-  /** `professional_role` — who the expert is, in their own words. */
+  /** `professional_role` — who the expert is, in their own words; "" renders no line. */
   role: string;
   credentials?: string | null | undefined;
   /** The status line (canvas `org`). */
@@ -87,12 +87,15 @@ export function ExpertCard({
         >
           {name}
         </p>
-        <p
-          title={role}
-          className="m-0 line-clamp-4 text-sm leading-relaxed text-pretty text-card-foreground"
-        >
-          {role}
-        </p>
+        {present(role) ? (
+          <p
+            data-expert-role=""
+            title={role}
+            className="m-0 line-clamp-4 text-sm leading-relaxed text-pretty text-card-foreground"
+          >
+            {role}
+          </p>
+        ) : null}
         {present(credentials) ? (
           <p
             data-expert-credentials=""

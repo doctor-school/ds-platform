@@ -44,6 +44,21 @@ describe("<EventSpeakerCard>", () => {
     expect(screen.getByText("Михаил Страхов")).toBeInTheDocument();
   });
 
+  it("020 EARS-1: a speaker with no caption and no regalia line shall render the name alone, with no empty line", () => {
+    render(
+      <EventSpeakerCard
+        name="Михаил Страхов"
+        initials="МС"
+        roleKicker={null}
+        affiliation=""
+      />,
+    );
+
+    expect(
+      screen.getByText("Михаил Страхов").parentElement?.children,
+    ).toHaveLength(1);
+  });
+
   it("020 EARS-1: a supplied photo shall replace the initials tile", () => {
     render(
       <EventSpeakerCard

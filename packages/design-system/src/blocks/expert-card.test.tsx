@@ -57,6 +57,15 @@ describe("ExpertCard", () => {
     expect(role.className).not.toContain("tracking-eyebrow");
   });
 
+  it("029 EARS-14: an expert without a role shall get no empty role line", () => {
+    const { container, rerender } = render(<ExpertCard {...props()} />);
+    expect(container.querySelector("[data-expert-role]")).not.toBeNull();
+    const lines = container.querySelectorAll("p").length;
+    rerender(<ExpertCard {...props({ role: "" })} />);
+    expect(container.querySelector("[data-expert-role]")).toBeNull();
+    expect(container.querySelectorAll("p")).toHaveLength(lines - 1);
+  });
+
   it("029 EARS-14: system shall show credentials and affiliation only when each is non-empty", () => {
     const { rerender } = render(<ExpertCard {...props()} />);
     expect(screen.getByText("к.м.н.")).toBeTruthy();

@@ -62,6 +62,8 @@ Five features, numbered from 012. All five PRDs are authored (013 first, per own
 
 Webinars-listing filters/facets and the «Прошедшие» tab are not a separate feature: they belong to **014**. The owner delegated the UX call to the lead on 2026-08-13 and the lead assigned them to 014 — archive discoverability ships with the archive, since the tab is the registration driver's front door and the accumulated archive is the facets' primary value case; the shared event-list unit gains its filter capability there, and 015/016 consume it ready-made. The 014 PRD records the decision and its full reasoning.
 
+**016 is superseded** by [PRD 031](../../features/031-experts-catalog-and-page/031-product.md) of the two-site IA epic; its row and its place below are kept as history.
+
 **Critical path:** 012 → **013** (owner priority #1) → 014 (Plane DSP-229 target 2026-08-21) → 015 → 016.
 
 **Tracked deferral on the critical path.** 013 ships before 015/016, so the landing's links to the projects and experts sections point at surfaces that do not exist yet. This is an accepted, tracked sequencing deferral, not a silent stub: 013 owns the deferral explicitly (its PRD names how those entry points behave until 015/016 land), and it closes when 015/016 ship. Stage-A design work for all pages of the epic runs in parallel with 012; the Claude Design prompt package covering **every public page of the epic** — a shared UX foundation (cross-surface navigation, six reusable units) plus per-page sections for `/`, projects, experts, the archived-event state, and the `/webinars` refinement — lives at [`design-brief-academy-public-ru.md`](./design-brief-academy-public-ru.md) (owner-facing RU).

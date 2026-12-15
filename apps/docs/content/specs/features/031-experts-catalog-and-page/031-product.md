@@ -69,22 +69,24 @@ The expert cards on the Academy home and the speakers on event pages start leadi
 2. They see the cards of the published experts. A card shows the photo, or initials when there is none, the name, and those of role, credentials, affiliation and first project that are known. The whole card opens the expert's page.
 3. The order is the same as on the home page: those published earliest come first. _(lead decision: two places with one order never contradict each other, and nobody is ranked by achievements)_
 4. With today's 13 people everyone is on the page at once. When there are too many for one view, the catalog shows the first part and offers to show more until everyone is shown. _(lead decision)_
-5. The catalog states how many experts there are. The number is counted from the published cards at the moment of viewing. While only a part is shown, the page makes that clear.
+5. The catalog states how many experts there are. The number is counted from the published cards at the moment of viewing. While only a part is shown, the page makes that clear. _(lead decision)_
 
 **Find a person (US-4, US-5, US-6)**
 
 1. The visitor types a part of a surname, first name or patronymic. The search covers the whole catalog, not only the cards already on the screen.
-2. Capital letters, extra spaces and the order of the words do not matter, and «ё» and «е» are the same letter: «семенов» finds «Семёнов», «Анна Петрова» and «Петрова Анна» give the same result. _(word order and spaces: lead decision)_
-3. The catalog shows those who match, in the same order, and says how many were found.
+2. Capital letters, extra spaces and the order of the words do not matter, and «ё» and «е» are the same letter: «семенов» finds «Семёнов», «Анна Петрова» and «Петрова Анна» give the same result. _(lead decision)_
+3. The catalog shows those who match, in the same order, and says how many were found. _(lead decision)_
 4. If nobody matches, the page names what was searched for, says that no such expert was found, and offers to clear the search. Clearing returns the full catalog.
 5. People with the same name are all shown as separate cards. Their photo, role and affiliation tell them apart, and each has their own page and address. When neither card has anything filled in, the operator has to complete them; the site does not invent a difference. _(lead decision)_
 6. After opening an expert and going back, the visitor returns to the same search result, and a link to the result can be sent to someone. _(lead decision)_
 
 **Read an expert's page (US-7…US-11)**
 
+The order below — the person, the broadcasts, the projects — is the starting point for the mockups, where the owner decides the composition. _(lead decision)_
+
 1. The visitor opens the page from a card, a speaker's name or a direct link. From the page they can go to the whole catalog. _(way to the catalog: lead decision)_
 2. First comes the person: the name, and whatever is known of photo, role, credentials, affiliation and biography.
-3. Then come their broadcasts. Upcoming ones stand before past ones; the nearest upcoming and the most recent past come first. _(lead decision)_ If the list is long, the visitor can open the rest.
+3. Then come their broadcasts. Upcoming ones stand before past ones; the nearest upcoming and the most recent past come first. _(lead decision)_ If the list is long, the visitor can open the rest. The section is about broadcasts the person took part in: those where they spoke and those they moderated stand in one list, and no text says the person was the speaker. _(lead decision)_
 4. Each broadcast leads to its event page. A past one leads to the recording: whoever is not signed in is invited to sign in there, as now, and returns to the same recording. If a broadcast has no recording yet, the list does not promise one and the event page says what to expect.
 5. Then come the public projects the expert takes part in, each with their role — the project's curator or a member — and a way to the project page. Today nobody has one, so the section is not on any page; it appears by itself with the first project.
 
@@ -101,26 +103,30 @@ The expert cards on the Academy home and the speakers on event pages start leadi
 
 **Publish and retire (US-15)**
 
-1. The operator publishes an expert's card. The person appears in the catalog, the page opens, and their speaker and home-page entries lead to it.
-2. The operator retires the card, for example when the person asks not to be shown. The person disappears from the catalog, the search, the count and the home page; the page address answers as any page that does not exist and reveals nothing about the person.
+1. The operator publishes an expert's card. The person appears in the catalog, the page opens, and their speaker and home-page entries lead to it. To publish a card the operator has to fill in the role, the credentials, the affiliation and the biography; this rule (012) stays as it is. Some cards published earlier are incomplete — 2 of the 13 have no role — and their pages must still look finished.
+2. The operator retires the card, for example while it is being corrected. The person disappears from the catalog, the search, the count and the home page; the page address answers as any page that does not exist and reveals nothing about the person.
 3. A restored expert comes back as a draft and becomes visible only after being published again, at the same address.
+4. When a person asks to be taken off the site, the operator uses a different action, the removal of the expert's content (012). For a visitor the result is the same: the person is nowhere on the site and the address answers as a page that does not exist. But the name, the photo and the texts are erased, and this card can be neither restored nor published again.
+5. The only curator of a published project cannot be retired: the platform refuses until the project has another curator or is itself retired (012). On removal, the operator settles who curates each such project, or retires the project, as part of the same action.
 
 **What the visitor sees in special situations**
 
-| Situation                                                         | What the visitor sees                                                                                                                              |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Only the name is known                                            | Initials in place of the photo and the name; no empty lines, no placeholder text                                                                   |
-| No professional role                                              | The card and the page without the role line                                                                                                        |
-| No broadcasts at all                                              | No broadcasts section and no message about their absence                                                                                           |
-| Only past broadcasts (most experts now)                           | Only the past ones; no empty «upcoming» section                                                                                                    |
-| Only upcoming broadcasts                                          | Only the upcoming ones                                                                                                                             |
-| No public projects (everyone now)                                 | No projects section on the page, no project line on the card                                                                                       |
-| A project is retired                                              | It disappears from the pages of its experts                                                                                                        |
-| An expert is a draft or retired                                   | Not in the catalog; the page is not served; not named among the speakers of events either, as the platform already works (012)                     |
-| An expert's name is shown somewhere, but there is no page to open | Plain text, never a link that leads nowhere                                                                                                        |
-| No published experts at all                                       | The catalog says that the community is only gathering and invites the reader to join, as the home page does; there is no search over an empty list |
-| The catalog did not load                                          | A plain message that it failed and a way to try again; never «экспертов нет»                                                                       |
-| A part of the expert page did not load                            | The rest of the page works, and the failed part says so and can be retried; a failure never looks like «эфиров нет»                                |
+| Situation                                                         | What the visitor sees                                                                                                                                                                                                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Only the name is known (a card published earlier)                 | Initials in place of the photo and the name; no empty lines, no placeholder text                                                                                                                                                               |
+| No professional role (a card published earlier)                   | The card and the page without the role line                                                                                                                                                                                                    |
+| No broadcasts at all                                              | No broadcasts section and no message about their absence                                                                                                                                                                                       |
+| Only past broadcasts (most experts now)                           | Only the past ones; no empty «upcoming» section                                                                                                                                                                                                |
+| Only upcoming broadcasts                                          | Only the upcoming ones                                                                                                                                                                                                                         |
+| A broadcast is on air now                                         | It stands first, before the upcoming ones, is marked as running now and leads to its event page _(lead decision)_                                                                                                                              |
+| An upcoming broadcast is cancelled                                | As in the Academy's own list of broadcasts (004): until its start time it keeps its place among the upcoming ones, is marked «Отменено», offers no registration and leads to its event page; it is never among the past ones _(lead decision)_ |
+| No public projects (everyone now)                                 | No projects section on the page, no project line on the card                                                                                                                                                                                   |
+| A project is retired                                              | It disappears from the pages of its experts                                                                                                                                                                                                    |
+| An expert is a draft, retired or removed                          | Not in the catalog; the page is not served; not named among the speakers of events either, as the platform already works (012)                                                                                                                 |
+| An expert's name is shown somewhere, but there is no page to open | Plain text, never a link that leads nowhere                                                                                                                                                                                                    |
+| No published experts at all                                       | The catalog says that the community is only gathering and invites the reader to join, as the home page does; there is no search over an empty list _(lead decision)_                                                                           |
+| The catalog did not load                                          | A plain message that it failed and a way to try again; never «экспертов нет» _(lead decision)_                                                                                                                                                 |
+| A part of the expert page did not load                            | The rest of the page works, and the failed part says so and can be retried; a failure never looks like «эфиров нет» _(lead decision)_                                                                                                          |
 
 ## Product acceptance criteria
 
@@ -131,7 +137,7 @@ The expert cards on the Academy home and the speakers on event pages start leadi
 - Every number on these pages is counted from the platform's data when the page is viewed. There are no typed-in numbers, ratings or achievement counters.
 - The expert page shows the known facts about the person, their broadcasts and their public projects with the role, and shows no section, label or line that has no content.
 - From any past broadcast that has a recording, the visitor reaches the recording through the event page; from an upcoming one, the registration.
-- A retired or draft expert is in no list, count or search result, and their address does not reveal that such a person exists.
+- A draft, retired or removed expert is in no list, count or search result, and their address does not reveal that such a person exists.
 - The home page cards, the link from the home page to the catalog and the speaker names on Academy event pages work from the day the pages open; no link leads to a page that is not there.
 - «Присоединиться» leads to the application page 033.
 - Texts address the reader as «вы», do not call all experts doctors, and contain no wording about price or payment.
@@ -153,6 +159,8 @@ Not part of this version either:
 
 - **New roles in a project** — speaker, lesson author, scientific consultant (REQ-128). The page shows the two roles the platform records today, curator and member. The wider list follows with the project team. _(lead decision)_
 - **The project team and the link from a project's curator to their page** — the later slice of [030](../030-projects-catalog-and-page/030-product.md), which waits for these pages.
+- **The link from a column's author to their page** — a later step of the materials feed 048, which waits for these pages.
+- **The links to experts on the application page `/apply`** — a later step of 033, which waits for these pages.
 - **Lessons, publications and podcasts of an expert** (the rest of REQ-127) — the table the owner approved names broadcasts and projects.
 - **The experts leaderboard** (REQ-117) — later, and only with the person's consent.
 - **Editing one's own page** — the operator keeps the cards in the admin (012).

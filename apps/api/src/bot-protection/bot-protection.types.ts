@@ -42,7 +42,11 @@ export type BotProtectionAction =
   // 034 EARS-6 (#4236): the Academy «Инвесторам» form — the queue's guest
   // intake, its own action so an action-scoped provider can tell the
   // no-account door from the signed-in one.
-  | "investor-request";
+  | "investor-request"
+  // 033 EARS-26 (#4816): the expert landing's one-step clinical-case form. It
+  // CREATES accounts like the congress intake, from another host outside the
+  // platform, so it is an action of its own.
+  | "clinical-case";
 
 /**
  * Outcome of a verification. `ok` is the only value a call site branches on;

@@ -68,6 +68,18 @@ export const CONGRESS_SIGN_UP_RATE_LIMIT_SCOPE = "congress:sign-up";
 export const CONGRESS_SIGN_UP_PER_IP_15MIN = 60;
 
 /**
+ * 033 EARS-26 (#4816) — the clinical-case intake's own source-address bucket,
+ * so the expert landing and the auth doors never spend each other's budget.
+ */
+export const CLINICAL_CASE_RATE_LIMIT_SCOPE = "applications:clinical-case";
+
+/**
+ * Its per-client-address ceiling, sized as the congress intake's: the same
+ * shape of traffic, many doctors behind one hospital address, one form each.
+ */
+export const CLINICAL_CASE_PER_IP_15MIN = 60;
+
+/**
  * EARS-13 (#2684) — the bucket tag the auth SENDING doors key their per-IP
  * window under: code request (`login/otp/request`), `register`, `verify/resend`,
  * the `password/reset` request and the sign-in hand-off redemption. Each of
@@ -191,6 +203,7 @@ export const DEFAULT_RATE_LIMIT_THRESHOLDS: RateLimitThresholds = {
   perAsnPerHour: 100,
   scopedPerIpPer15Min: {
     [CONGRESS_SIGN_UP_RATE_LIMIT_SCOPE]: CONGRESS_SIGN_UP_PER_IP_15MIN,
+    [CLINICAL_CASE_RATE_LIMIT_SCOPE]: CLINICAL_CASE_PER_IP_15MIN,
     [AUTH_SENDING_DOOR_RATE_LIMIT_BUCKET]: AUTH_SENDING_DOOR_PER_IP_15MIN,
     [STOREFRONT_REDEEM_RATE_LIMIT_SCOPE]: STOREFRONT_REDEEM_PER_IP_15MIN,
     [STOREFRONT_ENTRY_RATE_LIMIT_SCOPE]: STOREFRONT_ENTRY_PER_IP_15MIN,

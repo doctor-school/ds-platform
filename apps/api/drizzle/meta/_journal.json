@@ -687,6 +687,13 @@
       "when": 1797341786083,
       "tag": "0098_4608_memberships",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797350518044,
+      "tag": "0099_4816_clinical_case_kind",
+      "breakpoints": true
     }
   ]
 }

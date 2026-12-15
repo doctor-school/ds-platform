@@ -2,6 +2,7 @@ import type {
   AdminApplicationField,
   ApplicationKind,
   AuthorApplicationPayload,
+  ClinicalCasePayload,
   InvestorRequestContact,
   InvestorRequestPayload,
   PartnershipRequestContact,
@@ -34,6 +35,25 @@ const AUTHOR_FORMAT_LABEL: Record<AuthorApplicationPayload["format"], string> =
     talk: "Выступление",
   };
 
+/** The specialty row of a kind that asks for one: the resolved name or «Другое». */
+function specialtyField(
+  payload: {
+    specialtyCode?: string | undefined;
+    specialtyOther?: string | undefined;
+  },
+  resolved: { specialtyName: string | null },
+): AdminApplicationField[] {
+  const value =
+    payload.specialtyCode !== undefined
+      ? (resolved.specialtyName ?? payload.specialtyCode)
+      : payload.specialtyOther !== undefined
+        ? `Другое: ${payload.specialtyOther}`
+        : undefined;
+  return value === undefined
+    ? []
+    : [{ key: "specialty", label: "Специальность", value }];
+}
+
 function authorFields(
   payload: AuthorApplicationPayload,
   resolved: { specialtyName: string | null },
@@ -46,18 +66,7 @@ function authorFields(
       value: AUTHOR_FORMAT_LABEL[payload.format] ?? payload.format,
     },
   ];
-  if (payload.specialtyCode !== undefined)
-    out.push({
-      key: "specialty",
-      label: "Специальность",
-      value: resolved.specialtyName ?? payload.specialtyCode,
-    });
-  else if (payload.specialtyOther !== undefined)
-    out.push({
-      key: "specialty",
-      label: "Специальность",
-      value: `Другое: ${payload.specialtyOther}`,
-    });
+  out.push(...specialtyField(payload, resolved));
   if (payload.about !== undefined && payload.about.length > 0)
     out.push({ key: "about", label: "О себе", value: payload.about });
   return out;
@@ -117,6 +126,29 @@ function investorContactFields(
   return out;
 }
 
+/**
+ * EARS-30 — the clinical case with the contacts typed in the form. They may
+ * differ from the account's, which the detail shows beside them as the
+ * applicant, so each label says where the value comes from.
+ */
+function clinicalCaseFields(
+  payload: ClinicalCasePayload,
+  resolved: { specialtyName: string | null },
+): AdminApplicationField[] {
+  return [
+    { key: "surname", label: "Фамилия в заявке", value: payload.surname },
+    { key: "firstName", label: "Имя в заявке", value: payload.firstName },
+    { key: "email", label: "Почта в заявке", value: payload.email },
+    {
+      key: "contactPhone",
+      label: "Телефон в заявке",
+      value: payload.contactPhone,
+    },
+    ...specialtyField(payload, resolved),
+    { key: "caseText", label: "Коротко о случае", value: payload.caseText },
+  ];
+}
+
 export const APPLICATION_ADMIN_VIEWS = {
   author: {
     fields: authorFields as ApplicationAdminView["fields"],
@@ -136,6 +168,11 @@ export const APPLICATION_ADMIN_VIEWS = {
       investorContactFields as ApplicationAdminView["contactFields"],
     contactName: ((contact: InvestorRequestContact) =>
       contact.fullName) as ApplicationAdminView["contactName"],
+  },
+  clinical_case: {
+    fields: clinicalCaseFields as ApplicationAdminView["fields"],
+    contactFields: () => [],
+    contactName: () => null,
   },
 } satisfies Record<ApplicationKind, ApplicationAdminView>;
 

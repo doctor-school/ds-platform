@@ -5,6 +5,8 @@ import {
   AUTHOR_APPLICATION_PERSONAL_DATA_PURPOSE,
   type AuthorApplicationPayload,
   AuthorApplicationPayloadSchema,
+  type ClinicalCasePayload,
+  ClinicalCasePayloadSchema,
   INVESTOR_REQUEST_CONSENT_PURPOSE,
   INVESTOR_REQUEST_CONSENT_VERSION_TAG,
   type InvestorRequestContact,
@@ -33,7 +35,7 @@ export interface ApplicationKindDefinition<P = unknown, C = unknown> {
   contactSchema: z.ZodType | null;
   /** The admin list's subject line (topic, or company / name). */
   subjectLine: (payload: P, contact: C) => string;
-  /** `me`: a signed-in intake under `/v1/me`; `public`: a guest intake. */
+  /** `me`: a signed-in intake under `/v1/me`; `public`: one with no session. */
   intake: "me" | "public";
   consentPurpose: string;
   /**
@@ -97,4 +99,19 @@ export const APPLICATION_KIND_TABLE = {
     InvestorRequestPayload,
     InvestorRequestContact
   >,
+  clinical_case: {
+    payloadSchema: ClinicalCasePayloadSchema,
+    // The typed contacts are payload fields: an account stands behind the row.
+    contactSchema: null,
+    // The typed name, never a piece of the case text.
+    subjectLine: (payload) => `${payload.surname} ${payload.firstName}`,
+    intake: "public",
+    // EARS-29: the same purpose and document as the author application.
+    consentPurpose: AUTHOR_APPLICATION_PERSONAL_DATA_PURPOSE,
+    consentDocumentSlug: AUTHOR_APPLICATION_CONSENT_DOCUMENT_SLUG,
+    consentVersionTag: null,
+    receiptTo: "account-email",
+    label: "Клинический случай",
+    filterLabel: "Клинический случай",
+  } satisfies ApplicationKindDefinition<ClinicalCasePayload>,
 } satisfies Record<ApplicationKind, object>;

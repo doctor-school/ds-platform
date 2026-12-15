@@ -1,0 +1,4 @@
+ALTER TABLE "applications" DROP CONSTRAINT "applications_kind_check";--> statement-breakpoint
+ALTER TABLE "applications" DROP CONSTRAINT "applications_author_check";--> statement-breakpoint
+ALTER TABLE "applications" ADD CONSTRAINT "applications_kind_check" CHECK ("applications"."kind" IN ('author', 'partnership', 'investor', 'clinical_case'));--> statement-breakpoint
+ALTER TABLE "applications" ADD CONSTRAINT "applications_author_check" CHECK ("applications"."kind" NOT IN ('author', 'clinical_case') OR "applications"."pd_erased_at" IS NOT NULL OR ("applications"."applicant_user_id" IS NOT NULL AND "applications"."consent_record_id" IS NOT NULL));

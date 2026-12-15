@@ -72,7 +72,7 @@ The expert cards on the Academy home and the speakers on event pages start leadi
 4. With today's 13 people everyone is on the page at once. When there are more than 24, the catalog shows the first 24 and adds 24 more each time the visitor presses «Показать ещё», until everyone is shown. _(lead decision)_
 5. The catalog states how many experts there are. The number is counted from the published cards at the moment of viewing. While only a part is shown, the page makes that clear. _(lead decision)_
 
-The search, the filter, the result count and «Показать ещё» come from the shared list module of both sites ([#4810](https://github.com/doctor-school/ds-platform/issues/4810)), which the catalog sets up for experts.
+The search, the filter, the result count and «Показать ещё» come from the shared list module of both sites (feature [050](../050-list-module/050-requirements-en.md), [#4810](https://github.com/doctor-school/ds-platform/issues/4810)), which the catalog sets up for experts.
 
 **Find a person (US-4, US-5, US-6)**
 
@@ -92,7 +92,7 @@ The filter is part of the first version by [owner decision](https://github.com/d
 3. The visitor can pick several projects. The catalog shows every expert who takes part in any of them. If a name is typed as well, an expert has to match both the name and one of the picked projects.
 4. The typed name and every picked project stand under the fields as chips. Each is removed on its own, and «Сбросить всё» removes all of them at once. The page says how many experts were found.
 5. While a project is picked, an expert's card names that project, not simply the first one the expert has; if the expert takes part in several of the picked projects, the card names one of them.
-6. The picked projects survive opening an expert and going back, and they are part of a link sent to someone, like the search.
+6. The picked projects survive opening an expert and going back, and they are part of a link sent to someone, like the search. _(lead decision)_
 7. While no project has a published expert, as today, there is nothing to choose from and the field is not drawn. It appears by itself with the first such project.
 
 **Read an expert's page (US-7…US-11)**
@@ -167,7 +167,7 @@ Publishing already works for experts. Retiring, restoring and removal do not exi
 - «Присоединиться» leads to the application page 033.
 - Texts address the reader as «вы», do not call all experts doctors, and contain no wording about price or payment.
 - Both pages work on a phone and from the keyboard, and pass the platform's accessibility check.
-- A person is shown by the same shared card in the catalog and on the home page, and the expert's broadcasts by the platform's shared event list, which serves this page with the broadcasts of both audiences. The catalog's search, filter and paging are those of the shared list module. 031 makes no second copy of any of them.
+- A person is shown by the same shared card in the catalog and on the home page, and the expert's broadcasts by the platform's shared event list, which serves this page with the broadcasts of both audiences. The catalog's search, filter and paging are those of the shared list module ([050](../050-list-module/050-requirements-en.md)). 031 makes no second copy of any of them.
 
 ## Out of scope
 

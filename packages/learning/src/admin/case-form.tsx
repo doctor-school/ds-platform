@@ -247,7 +247,7 @@ function StageQuestion({
         onChange={(prompt) => onChange({ prompt })}
       />
       <fieldset className="flex min-w-0 flex-col gap-3">
-        <legend className="text-sm font-bold text-foreground">
+        <legend className="mb-2 text-sm font-bold text-foreground">
           {CC.stageOptions(no)}
         </legend>
         <FieldError
@@ -255,34 +255,32 @@ function StageQuestion({
           text={errors[`${at}.question.options`]}
         />
         {options.map((o, oi) => (
-          <div
+          <TextField
             key={o.key}
-            className="flex flex-col gap-2 sm:flex-row sm:items-end"
-          >
-            <TextField
-              id={`${id}-option-${o.key}`}
-              label={CC.stageOption(no, oi + 1)}
-              value={o.label}
-              max={300}
-              error={errors[`${at}.question.options.${oi}.label`]}
-              onChange={(label) =>
-                onChange({ options: patched(options, oi, { label }) })
-              }
-            />
-            <Button
-              type="button"
-              size="field"
-              variant="outline"
-              aria-label={CC.removeStageOption(no, oi + 1)}
-              disabled={options.length <= LEARNING_CASE_OPTIONS_MIN}
-              onClick={() => {
-                onShift();
-                onChange({ options: without(options, oi) });
-              }}
-            >
-              {C.remove}
-            </Button>
-          </div>
+            id={`${id}-option-${o.key}`}
+            label={CC.stageOption(no, oi + 1)}
+            value={o.label}
+            max={300}
+            error={errors[`${at}.question.options.${oi}.label`]}
+            onChange={(label) =>
+              onChange({ options: patched(options, oi, { label }) })
+            }
+            beside={
+              <Button
+                type="button"
+                size="field"
+                variant="outline"
+                aria-label={CC.removeStageOption(no, oi + 1)}
+                disabled={options.length <= LEARNING_CASE_OPTIONS_MIN}
+                onClick={() => {
+                  onShift();
+                  onChange({ options: without(options, oi) });
+                }}
+              >
+                {C.remove}
+              </Button>
+            }
+          />
         ))}
         <AddItem
           label={CC.addStageOption}

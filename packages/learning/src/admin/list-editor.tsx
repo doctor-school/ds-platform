@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Button, Input, Label, Textarea } from "@ds/design-system";
 
 import { ADMIN_COPY as C } from "./admin-copy";
@@ -12,7 +13,11 @@ let lastKey = 0;
 /** A stable React key of an item not saved yet. */
 export const newKey = (): string => `new-${(lastKey += 1)}`;
 
-export function moved<T>(list: readonly T[], index: number, delta: number): T[] {
+export function moved<T>(
+  list: readonly T[],
+  index: number,
+  delta: number,
+): T[] {
   const next = [...list];
   const [item] = next.splice(index, 1);
   next.splice(index + delta, 0, item!);
@@ -88,6 +93,7 @@ export function TextField({
   max,
   multiline = false,
   error,
+  beside,
   onChange,
 }: {
   id: string;
@@ -96,6 +102,8 @@ export function TextField({
   max: number;
   multiline?: boolean;
   error: string | undefined;
+  /** A one-line field's own button, level with the field whatever its error says. */
+  beside?: ReactNode;
   onChange: (value: string) => void;
 }) {
   const errorId = `${id}-error`;
@@ -119,7 +127,10 @@ export function TextField({
           onChange={(e) => onChange(e.target.value)}
         />
       ) : (
-        <Input {...shared} onChange={(e) => onChange(e.target.value)} />
+        <div className="flex flex-col items-start gap-2 sm:flex-row">
+          <Input {...shared} onChange={(e) => onChange(e.target.value)} />
+          {beside}
+        </div>
       )}
       <FieldError id={errorId} text={error} />
     </div>

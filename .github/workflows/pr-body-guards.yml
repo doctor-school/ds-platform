@@ -226,9 +226,10 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: pnpm exec tsx tools/lint/pr-evidence-lint.ts
 
-      # product-note: BLOCK (#4802). A `feature`/`bug` PR carries a real
-      # `## Product note (RU)` (#654); a PR that changes what storefront users see
-      # or receive carries a `## Public note (RU)` or `none — <reason>` there.
+      # product-note: BLOCK for the Public note (#4802): a PR that changes what
+      # storefront users see or receive carries a `## Public note (RU)` or
+      # `none — <reason>` there. WARN for the Product note (#654): a `feature`/`bug`
+      # PR without a real one gets an annotation, and the script exits 0.
       # Labels and the file list are read live, the body from the event.
       - name: product-note (BLOCK)
         if: always()

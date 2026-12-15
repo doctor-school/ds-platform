@@ -8,16 +8,16 @@
  * with no agent in the delivery path (owner-approved design, 2026-07-08). The
  * single source of truth is a `Product note (RU)` section in the PR body; a merge
  * GitHub Action renders it to Mattermost. This guard makes that source of truth
- * non-optional: a user-facing PR (kind label `feature` / `bug`) that ships with no
- * real note — or the literal `none` — goes red, so the note is authored at the
- * decision point instead of evaporating in the owner chat.
+ * visible: a user-facing PR (kind label `feature` / `bug`) that ships with no
+ * real note — or the literal `none` — gets a warning, so the note is authored at
+ * the decision point instead of evaporating in the owner chat.
  *
  * ── The rule (exact) ──────────────────────────────────────────────────────────
  * Read the PR's labels + body. A PR is "user-facing" when it carries a kind label
  * `feature` or `bug` (or a `feature:NNN-<slug>` area label). Extract the
  * `## Product note (RU)` section (HTML comments stripped).
  *   - user-facing + a real note (2+ sentences of product Russian) → PASS
- *   - user-facing + `none`/absent/placeholder                     → FAIL
+ *   - user-facing + `none`/absent/placeholder                     → WARN, exit 0
  *   - internal-only (chore / refactor / docs / tooling / deps)    → PASS always
  *     (`none` is the sanctioned value there)
  *
@@ -31,12 +31,13 @@
  * the note a reader would actually notice (mirrors the session report's
  * «Для пользователя» paragraph — skill `report-task-outcome`).
  *
- * Severity: BLOCK (#4802; ADR-0007 §2.6). It runs as a step of the `pr-body-guards`
- * batch, so a body edit re-runs it.
+ * Severity (ADR-0007 §2.6): the Public note check is BLOCK (#4802), exit 1; the
+ * Product note finding is WARN, printed with exit 0. It runs as a step of the
+ * `pr-body-guards` batch, so a body edit re-runs it.
  *
  * Non-PR runs → exit 0 with a skip note. PR-event-gated (needs `gh pr view`), so it
- * also runs under `pnpm pr:preflight <N>`. Failures: stderr, exit 1. Success:
- * stdout summary, exit 0.
+ * also runs under `pnpm pr:preflight <N>`. BLOCK findings: stderr, exit 1. WARN
+ * findings (an annotation in Actions) and success: exit 0.
  *
  * Seam: `LINT_GH_FIXTURE_DIR` (lib/gh.ts) serves canned `gh pr view` JSON under the
  * guard-tests harness. Inert in production.
@@ -77,6 +78,13 @@ interface GhPRFiles {
 function fail(msg: string): never {
   process.stderr.write(`${TAG} ${msg}\n`);
   process.exit(1);
+}
+/** A finding that never fails the job: an annotation in Actions, else stderr. */
+function warn(msg: string): void {
+  const line = msg.replace(/\s+/g, " ");
+  if (process.env.GITHUB_ACTIONS === "true")
+    process.stdout.write(`::warning title=product-note::${line}\n`);
+  else process.stderr.write(`${TAG} WARN ${line}\n`);
 }
 function info(msg: string): void {
   process.stdout.write(`${TAG} ${msg}\n`);
@@ -193,7 +201,7 @@ async function main(): Promise<void> {
   );
 
   if (!real) {
-    fail(
+    warn(
       `PR #${pr.number} is user-facing but carries no real \`Product note (RU)\`` +
         (note
           ? ` (found: "${note.slice(0, 40)}")`
@@ -202,6 +210,7 @@ async function main(): Promise<void> {
         `\`## Product note (RU)\` section — mirror the session report's «Для пользователя» ` +
         `paragraph. \`none\` is allowed only on internal-only PRs (chore/CI/refactor/deps).`,
     );
+    process.exit(0);
   }
 
   info(`Product note OK: "${note.split(/\r?\n/)[0].slice(0, 100)}"`);

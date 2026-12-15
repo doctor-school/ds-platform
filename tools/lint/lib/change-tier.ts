@@ -366,8 +366,14 @@ export function isNonRuntimePath(path: string): boolean {
 /** Files of a storefront app that are not its runtime: docs, manifests, build. */
 const APP_NON_RUNTIME_RE =
   /\.md$|(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|Dockerfile|\.env[^/]*|\.gitkeep)$/;
-/** The admin half of a shared package (`packages/learning/src/admin/`). */
-const PACKAGE_ADMIN_RE = /^packages\/[^/]+\/src\/admin\//;
+/** Packages with no UI of their own (contracts, data, tooling); any other one,
+ * a new one included, counts. `change-tier.spec.ts` pins this to the manifests. */
+const NON_UI_PACKAGE_RE =
+  /^packages\/(?:api-client|db|e2e|eslint-config|glossary|hooks|legal-content|llm-utils|observability|schemas|tsconfig|utils)\//;
+/** Parts of a UI package no storefront user sees: admin, server, test helpers,
+ * docs and generated data. */
+const PACKAGE_UNSEEN_RE =
+  /^packages\/[^/]+\/src\/(?:(?:admin|server|test-support)\/|.+\.(?:md|json)$)/;
 /** Texts a user receives or reads outside UI source: e-mails and their layout,
  * the SMS code text (written to the IdP by `provision.sh`), legal documents. */
 const USER_TEXT_RES: readonly RegExp[] = [
@@ -378,17 +384,20 @@ const USER_TEXT_RES: readonly RegExp[] = [
 
 /**
  * #4802: a runtime file a storefront user can see or receive — the apps
- * `doctor` / `portal` / `login`, shared-package UI and copy, e-mail and SMS
- * texts. The `product-note` guard asks such a PR for a public note or a reason.
+ * `doctor` / `portal` / `login`, every runtime source of a shared UI package
+ * (its copy sits in host configs and models too), e-mail and SMS texts. The `product-note` guard asks such a PR for a public note or a reason.
  */
 export function isStorefrontVisiblePath(path: string): boolean {
   if (isNonRuntimePath(path) || isNonRenderSourcePath(path)) return false;
   if (USER_TEXT_RES.some((re) => re.test(path))) return true;
   if (/^apps\/(?:doctor|portal|login)\//.test(path))
     return !APP_NON_RUNTIME_RE.test(path);
-  if (!path.startsWith("packages/") || PACKAGE_ADMIN_RE.test(path))
+  if (NON_UI_PACKAGE_RE.test(path) || PACKAGE_UNSEEN_RE.test(path))
     return false;
-  return isUiSourcePath(path) || isCopyModule(path);
+  return (
+    /^packages\/[^/]+\/src\//.test(path) ||
+    /^packages\/design-system\/tokens\//.test(path)
+  );
 }
 
 /**

@@ -46,24 +46,26 @@ describe("product-note-lint", () => {
     expect(code).toBe(0);
   });
 
-  it("red: feature PR with an empty Product note section → exit 1", () => {
+  it("warn: feature PR with an empty Product note section → printed, exit 0", () => {
     const { code, stderr } = runGuard(
       GUARD,
       caseDir("product-note", "feature-no-note"),
-      { env: prEnv("201", "feature-no-note") },
+      { env: { ...prEnv("201", "feature-no-note"), GITHUB_ACTIONS: "" } },
     );
-    expect(code).toBe(1);
+    expect(code).toBe(0);
+    expect(stderr).toContain("WARN");
     expect(stderr).toContain("no real `Product note (RU)`");
   });
 
-  it("red: `none` on a feature-labeled PR → exit 1", () => {
-    const { code, stderr } = runGuard(
+  it("warn: `none` on a feature-labeled PR → an annotation in Actions, exit 0", () => {
+    const { code, stdout } = runGuard(
       GUARD,
       caseDir("product-note", "feature-none"),
-      { env: prEnv("202", "feature-none") },
+      { env: { ...prEnv("202", "feature-none"), GITHUB_ACTIONS: "true" } },
     );
-    expect(code).toBe(1);
-    expect(stderr).toContain("user-facing");
+    expect(code).toBe(0);
+    expect(stdout).toContain("::warning title=product-note::");
+    expect(stdout).toContain("no real `Product note (RU)`");
   });
 
   it("green: `none` on an internal-only (chore) PR → exit 0", () => {
@@ -142,7 +144,12 @@ describe("product-note-lint: a storefront change says why it has no public note 
   const NOTE =
     "Сайт: Витрина врача\nУ курсов без документа больше нет упоминаний сертификата.\npublic-shot: public-course-after.png";
 
-  function run(section: string | null, files: string[], previous?: string) {
+  function run(
+    section: string | null,
+    files: string[],
+    previous?: string,
+    label = "tooling",
+  ) {
     const dir = mkdtempSync(join(tmpdir(), "product-note-"));
     dirs.push(dir);
     writeFileSync(
@@ -151,7 +158,7 @@ describe("product-note-lint: a storefront change says why it has no public note 
         number: 300,
         headRefOid: "a".repeat(40),
         changedFiles: files.length,
-        labels: [{ name: "tooling" }],
+        labels: [{ name: label }],
         body:
           "## Product note (RU)\n\nnone\n\n" +
           (section === null ? "" : `## Public note (RU)\n\n${section}\n\n`) +
@@ -209,6 +216,12 @@ describe("product-note-lint: a storefront change says why it has no public note 
       ".github/ui-evidence/300/public-course-after.png",
     ]);
     expect(code).toBe(0);
+  });
+
+  it("red: a missing Product note does not hide the Public-note refusal", () => {
+    const { code, stderr } = run("none", [PAGE], undefined, "bug");
+    expect(code).toBe(1);
+    expect(stderr).toContain(PAGE);
   });
 
   it("red: a file moved out of a storefront counts by its old path", () => {

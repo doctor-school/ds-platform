@@ -897,6 +897,12 @@ describe("isStorefrontVisiblePath (#4802)", () => {
     "packages/event-page/src/ui/kinescope-iframe-api.ts",
     "packages/room/src/room-shell.tsx",
     "packages/applications/src/copy.ts",
+    "packages/auth-flow/src/hosts/academy.host-config.ts",
+    "packages/auth-flow/src/hosts/doctor.host-config.ts",
+    "packages/congress-submissions/src/model/model.ts",
+    "packages/events-storefront/src/model/event-count.ts",
+    "packages/events-storefront/src/model/recording-signal.ts",
+    "packages/a-new-package/src/index.ts",
     "packages/design-system/tokens/semantic.json",
     "packages/legal-content/documents/privacy-policy.md",
     "apps/api/src/mailer/email-layout.ts",
@@ -917,6 +923,11 @@ describe("isStorefrontVisiblePath (#4802)", () => {
     "packages/learning/src/admin/course-composition.tsx",
     "packages/learning/src/server/doctor.service.ts",
     "packages/schemas/src/learning/doctor.ts",
+    "packages/api-client/src/types.generated.ts",
+    "packages/auth-flow/src/test-support/host-config-fixtures.ts",
+    "packages/auth-flow/src/host-config.test.ts",
+    "packages/auth-flow/package.json",
+    "packages/design-system/src/styles/allowed-tokens.json",
     "apps/doctor/e2e/run-ci-tiers.mjs",
     "apps/doctor/components/a.test.tsx",
     "apps/doctor/vitest.setup.ts",
@@ -930,5 +941,26 @@ describe("isStorefrontVisiblePath (#4802)", () => {
     "apps/docs/content/product/a.md",
   ])("not visible: %s", (path) => {
     expect(isStorefrontVisiblePath(path)).toBe(false);
+  });
+
+  it("counts exactly the packages that depend on React", () => {
+    const root = new URL("../../../packages/", import.meta.url);
+    const manifests = readdirSync(root).filter((name) =>
+      existsSync(new URL(`${name}/package.json`, root)),
+    );
+    expect(manifests).toContain("auth-flow");
+    const withReact = manifests.filter((name) => {
+      const pkg = JSON.parse(
+        readFileSync(new URL(`${name}/package.json`, root), "utf8"),
+      );
+      return [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies].some(
+        (deps) => deps && "react" in deps,
+      );
+    });
+    expect(
+      manifests.filter((name) =>
+        isStorefrontVisiblePath(`packages/${name}/src/index.ts`),
+      ),
+    ).toEqual(withReact);
   });
 });

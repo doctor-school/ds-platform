@@ -6,20 +6,25 @@ import { SERVICE_JUNK, type RuleTrace } from "./value-rules.js";
  * is meant. A wrong link is worse than an empty one, so a doubt is a «no».
  */
 
-/** Legal forms: they tell how an organisation is registered, not which one it is. */
-const LEGAL_FORMS: ReadonlySet<string> = new Set([
+/** Legal forms of a region or a municipality: thousands of institutions carry one. */
+const LOCAL_LEGAL_FORMS: ReadonlySet<string> = new Set([
   ...["гбуз", "гауз", "гкуз", "гобуз", "гуз", "гбу", "гау", "гку", "гу"],
   ...["гбоу", "гаоу", "гбпоу", "гапоу", "гуп"],
+  ...["обуз", "огбуз", "огауз", "огкуз", "огуз", "огбу", "огку", "огау"],
+  ...["кгбуз", "кгауз", "кгкуз", "кгуз", "кгбу", "кгку"],
+  ...["когбуз", "когкуз", "спбгбуз", "тогбуз", "логбуз", "бузоо"],
+  ...["буз", "ауз", "бу", "ку", "ау"],
+  ...["мбуз", "мауз", "мкуз", "ммбуз", "ммуз", "муз", "мбу", "мау", "мку"],
+  ...["муп", "мп", "му"],
+]);
+
+/** Federal and private legal forms: an abbreviation beside one is the organisation's own name. */
+const OWN_NAME_LEGAL_FORMS: ReadonlySet<string> = new Set([
   ...["фгбу", "фгау", "фгку", "фгу", "фгбуз", "фгкуз", "фгуз", "фгуп"],
   ...["фгбоу", "фгаоу", "фгбвоу", "фгквоу", "фгбну", "фгану"],
   ...["фбу", "фку", "фбуз", "фкуз", "фбун"],
-  ...["обуз", "огбуз", "огауз", "огкуз", "огуз", "огбу", "огку", "огау"],
-  ...["кгбуз", "кгауз", "кгкуз", "кгуз", "кгбу", "кгку"],
-  ...["когбуз", "когкуз", "спбгбуз", "буз", "бу", "ку", "ау"],
-  ...["мбуз", "мауз", "мкуз", "ммбуз", "ммуз", "муз", "мбу", "мау", "мку"],
-  ...["муп", "мп", "му"],
   ...["ооо", "оао", "зао", "пао", "нао", "ао", "одо", "тоо", "ип", "чп"],
-  ...["нуз", "чуз", "чу", "чоу", "ноу", "ано", "анко", "нко", "нп", "пк"],
+  ...["нуз", "чуз", "чу", "чоу", "ноу", "ано", "анко", "нко", "нп"],
 ]);
 
 /** Abbreviations of a kind of institution: every region has its own «ЦРБ». */
@@ -65,6 +70,7 @@ const GENERIC_STEMS: readonly string[] = [
   ...["кабинет", "практик", "аптек", "лаборатор", "травмпункт", "травмопункт"],
   ...["здравпункт", "пункт", "станци", "подстанци", "служб", "консультаци"],
   ...["медцентр", "медклиник", "медпункт", "медсанчаст", "институт"],
+  ...["медико", "медикосанитарн", "санитарн", "санитарно", "част"],
   ...["университет", "академи", "кафедр", "колледж", "факультет", "комплекс"],
   // its level and kind
   ...["городск", "областн", "районн", "краев", "республиканск", "окружн"],
@@ -95,6 +101,7 @@ const GENERIC_STEMS: readonly string[] = [
   ...["бюджетн", "казенн", "автономн", "унитарн", "учрежден", "предприяти"],
   ...["обществ", "ограниченн", "ответственност", "акционерн", "закрыт"],
   ...["открыт", "публичн", "некоммерческ", "организаци", "индивидуальн"],
+  ...["ассоциаци", "фонд"],
   ...["предпринимател", "высш", "образован", "профессиональн"],
 ];
 
@@ -136,6 +143,12 @@ export function medOrganisationJunk(key: string): RuleTrace {
     : { rule: "service-junk", source: key, result: key };
 }
 
+/**
+ * A word that ends in a kind of institution («ВГКБСМП») is an abbreviation at
+ * any length: the letters before it are the initials of a place.
+ */
+const INSTITUTION_SUFFIX = /(?:окб|гкб|дкб|ркб|ккб|црб|бсмп|мсч|гвв)$/u;
+
 /** A number, a single letter or «+»: not a word of its own. */
 const isWord = (token: string) => /^\p{L}[\p{L}\p{N}]+$/u.test(token);
 
@@ -143,7 +156,8 @@ const isGeneric = (token: string) => {
   // «гкб1» is «гкб» and a number.
   const word = token.replace(/\d+$/, "");
   return (
-    LEGAL_FORMS.has(word) ||
+    LOCAL_LEGAL_FORMS.has(word) ||
+    OWN_NAME_LEGAL_FORMS.has(word) ||
     GENERIC_ABBREVIATIONS.has(word) ||
     REGION_ABBREVIATIONS.has(word) ||
     JOINING_WORDS.has(word) ||
@@ -151,12 +165,51 @@ const isGeneric = (token: string) => {
   );
 };
 
+/** A word this short is read as an abbreviation («МООД»), not as a name. */
+const ABBREVIATION_MAX_LETTERS = 6;
+
+/** The Moscow health department: with a number it names one organisation. */
+const MOSCOW_DEPARTMENT = "дзм";
+
+/** After these, initials skipped, a short word is a name: «им. С.С. Юдина», «г. Уфа». */
+const NAME_FOLLOWS: ReadonlySet<string> = new Set([
+  ...["им", "имени", "г", "гор", "город", "города"],
+]);
+
+/** Is the word at `at` a name by itself, not the initials of one? */
+function isName(tokens: readonly string[], at: number): boolean {
+  const token = tokens[at]!;
+  if (token === MOSCOW_DEPARTMENT) return true;
+  if (token.length > ABBREVIATION_MAX_LETTERS)
+    return !INSTITUTION_SUFFIX.test(token);
+  let before = at - 1;
+  while (
+    /^\p{L}$/u.test(tokens[before] ?? "") &&
+    !NAME_FOLLOWS.has(tokens[before]!)
+  )
+    before--;
+  return NAME_FOLLOWS.has(tokens[before] ?? "");
+}
+
 /**
  * Does a key not say which organisation is meant, even if the book holds only
- * one of that name? So it is when all its words are generic («БСМП», «ОГАУЗ
- * Областная больница»), and when it is one word («Сервье»): a legal form would be a second one.
+ * one of that name? What is left of it without legal forms, generic words,
+ * numbers and regions is its own name. It says nothing when there is none
+ * («БСМП», «ОГАУЗ Областная больница»), when the key is one word («Сервье»: a
+ * legal form would be a second one), and when the own name is only
+ * abbreviations («ГБУЗ МООД»: the letters fit several regions), unless the
+ * legal form is federal or private.
  */
 export function isTooGeneric(key: string): boolean {
-  const tokens = key.split(" ").filter(isWord);
-  return tokens.length <= 1 || tokens.every(isGeneric);
+  const tokens = key.split(" ");
+  const words = tokens.filter(isWord);
+  if (words.length <= 1) return true;
+  const own = tokens.flatMap((token, at) =>
+    isWord(token) && !isGeneric(token) ? [at] : [],
+  );
+  if (own.length === 0) return true;
+  const ownNameForm =
+    words.some((word) => OWN_NAME_LEGAL_FORMS.has(word)) &&
+    !words.some((word) => LOCAL_LEGAL_FORMS.has(word));
+  return !ownNameForm && !own.some((at) => isName(tokens, at));
 }

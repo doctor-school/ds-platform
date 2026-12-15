@@ -403,7 +403,7 @@ export class OldPlatformCleansing {
   }
 
   /**
-   * Open FRMO organisations whose short or full name has one of the keys. The
+   * FRMO organisations, closed ones included, whose short or full name has one of the keys. The
    * names are keyed here, by the function the sources are keyed with, once per
    * run; only the rows of a wanted key are kept.
    */
@@ -417,9 +417,11 @@ export class OldPlatformCleansing {
       id: string;
       title: string;
       short_title: string | null;
+      inn: string | null;
+      retired: boolean;
     }>(
-      `SELECT id, title, short_title FROM med_organisations
-        WHERE retired_at IS NULL ORDER BY id`,
+      `SELECT id, title, short_title, inn, retired_at IS NOT NULL AS retired
+         FROM med_organisations ORDER BY id`,
     );
     for (const r of rows) {
       const names =
@@ -431,7 +433,13 @@ export class OldPlatformCleansing {
         if (!keys.has(key)) continue;
         const list = byKey.get(key) ?? [];
         byKey.set(key, list);
-        list.push({ id: r.id, title: r.title, shortTitle: r.short_title });
+        list.push({
+          id: r.id,
+          title: r.title,
+          shortTitle: r.short_title,
+          inn: r.inn,
+          retired: r.retired,
+        });
       }
     }
     return byKey;

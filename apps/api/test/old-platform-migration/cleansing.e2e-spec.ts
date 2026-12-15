@@ -71,6 +71,7 @@ const RAW: Readonly<Record<string, readonly Record<string, string>[]>> = {
     { title: "Квазиклиника, филиал 2" },
     { title: "ООО «Двуклиника»" },
     { title: "ООО Закрытая квазиклиника" },
+    { title: "ООО Квазитёзка" },
     { title: "БСМП" },
     { title: "ИП" },
   ],
@@ -113,6 +114,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       twinA: randomUUID(),
       twinB: randomUUID(),
       closed: randomUUID(),
+      namesake: randomUUID(),
+      closedNamesake: randomUUID(),
       generic: randomUUID(),
     };
 
@@ -191,25 +194,28 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     beforeAll(async () => {
-      const book: readonly [string, string, string | null, boolean][] = [
+      const book: readonly [string, string, string | null, boolean, string?][] =
         [
-          orgs.clinic,
-          'ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "КВАЗИКЛИНИКА"',
-          "ООО Квазиклиника",
-          false,
-        ],
-        // No short name: the full one is the key.
-        [orgs.hospital, 'ГБУЗ "ГКБ №1 ИМ.ТЕСТОВА"', null, false],
-        [orgs.twinA, "Двуклиника первая", 'ООО "ДВУКЛИНИКА"', false],
-        [orgs.twinB, 'ООО "Двуклиника"', 'ООО "Двуклиника"', false],
-        [orgs.closed, "ООО Закрытая квазиклиника", null, true],
-        [orgs.generic, "Квазиградская больница 4607", "БСМП", false],
-      ];
-      for (const [id, title, shortTitle, retired] of book)
+          [
+            orgs.clinic,
+            'ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "КВАЗИКЛИНИКА"',
+            "ООО Квазиклиника",
+            false,
+          ],
+          // No short name: the full one is the key.
+          [orgs.hospital, 'ГБУЗ "ГКБ №1 ИМ.ТЕСТОВА"', null, false],
+          [orgs.twinA, "Двуклиника первая", 'ООО "ДВУКЛИНИКА"', false],
+          [orgs.twinB, 'ООО "Двуклиника"', 'ООО "Двуклиника"', false],
+          [orgs.closed, "ООО Закрытая квазиклиника", null, true],
+          [orgs.namesake, "ООО Квазитёзка", null, false, "7700000001"],
+          [orgs.closedNamesake, "ООО Квазитёзка", null, true, "6600000001"],
+          [orgs.generic, "Квазиградская больница 4607", "БСМП", false],
+        ];
+      for (const [id, title, shortTitle, retired, inn] of book)
         await pool.query(
-          `INSERT INTO med_organisations (id, frmo_id, title, short_title, retired_at)
-           VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)`,
-          [id, `cleanse-4607-${id}`, title, shortTitle, retired],
+          `INSERT INTO med_organisations (id, frmo_id, title, short_title, retired_at, inn)
+           VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, $6)`,
+          [id, `cleanse-4607-${id}`, title, shortTitle, retired, inn ?? null],
         );
     });
 
@@ -434,6 +440,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         "гкб №1 им Тестова",
         "ООО «Двуклиника»",
         "ООО Закрытая квазиклиника",
+        "ООО Квазитёзка",
         "БСМП",
       ])
         expect(await crosswalk("med-organisation", v), v).toMatchObject({
@@ -445,13 +452,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
         });
       expect(await crosswalk("med-organisation", "ИП")).toBeUndefined();
       expect(report.domains["med-organisation"]).toMatchObject({
-        distinct: 8,
+        distinct: 9,
         autoApplied: 2,
-        queued: 5,
+        queued: 6,
         outcomes: {
           exact: 1,
           "normalised-key": 1,
-          ambiguous: 1,
+          ambiguous: 2,
           "too-generic": 1,
           unmatched: 3,
           "no-reference-book": 0,

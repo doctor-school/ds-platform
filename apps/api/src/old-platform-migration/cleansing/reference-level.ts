@@ -526,27 +526,35 @@ export function decideNoReferenceBook(
   };
 }
 
-/** An open FRMO organisation. */
+/** An FRMO organisation, open or closed. */
 export interface MedOrganisationCandidate extends ReferenceCandidate {
   readonly shortTitle: string | null;
+  readonly inn: string | null;
+  readonly retired: boolean;
 }
 
 /**
  * A medical organisation: one open organisation whose short or full name has
  * the key → auto-applied (`exact` when the source equals either name), unless
- * the string is too generic to mean it (`too-generic`, queued). Several →
- * `ambiguous`, none → `unmatched`, both queued with no target: no similarity
- * candidate, the register is too large for one to be worth a look.
+ * the string is too generic to mean it (`too-generic`, queued). Several, or a
+ * closed namesake with another INN (the doctor may have meant that one) →
+ * `ambiguous`, none open → `unmatched`, both queued with no target: no
+ * similarity candidate, the register is too large for one to be worth a look.
  */
 export function decideMedOrganisation(
   sourceValue: string,
   key: string,
   keyMatches: readonly MedOrganisationCandidate[],
 ): Decision {
-  if (keyMatches.length === 1 && isTooGeneric(key))
-    return queued("too-generic");
+  const open = keyMatches.filter((m) => !m.retired);
+  if (open.length === 1) {
+    const inn = open[0]!.inn;
+    if (keyMatches.some((m) => m.retired && m.inn !== inn))
+      return queued("ambiguous");
+    if (isTooGeneric(key)) return queued("too-generic");
+  }
   // The short name is as good a title as the full one.
-  const candidates = keyMatches.map((m) =>
+  const candidates = open.map((m) =>
     m.shortTitle === sourceValue ? { ...m, title: m.shortTitle } : m,
   );
   return decideReference(sourceValue, candidates, null, 1);

@@ -552,10 +552,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
     it("010 EARS-7: a doctor_workplaces write masks the workplace and the position and nothing else (#4607)", async () => {
       const { id: userId } = await insertUser();
       const text = `audit-e2e-${randomUUID()}`;
+      const { rows: organisations } = await pool.query<{ id: string }>(
+        "INSERT INTO med_organisations (frmo_id, title) VALUES ($1, $1) RETURNING id",
+        [`audit-e2e-${randomUUID()}`],
+      );
+      const organisationId = organisations[0]!.id;
       const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO doctor_workplaces (doctor_id, source_text, position, source)
-         VALUES ($1, $2, $3, 'migration') RETURNING id`,
-        [userId, text, `position ${text}`],
+        `INSERT INTO doctor_workplaces
+           (doctor_id, med_organisation_id, match_status, source_text, position, source)
+         VALUES ($1, $2, 'matched', $3, $4, 'migration') RETURNING id`,
+        [userId, organisationId, text, `position ${text}`],
       );
       const trail = await trailRows(
         "doctor_workplaces",
@@ -565,11 +571,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
       );
       expect(trail).toHaveLength(1);
       const diff = trail[0]!.metadata.diff;
+      expect(diff["med_organisation_id"]).toEqual({ masked: true });
       expect(diff["source_text"]).toEqual({ masked: true });
       expect(diff["position"]).toEqual({ masked: true });
       expect(diff["doctor_id"]).toEqual({ new: userId });
-      expect(diff["match_status"]).toEqual({ new: "unmatched" });
+      expect(diff["match_status"]).toEqual({ new: "matched" });
       expect(JSON.stringify(trail[0])).not.toContain(text);
+      expect(JSON.stringify(trail[0])).not.toContain(organisationId);
     });
 
     it("010 EARS-7: a consent_records write masks its subject-identifying column", async () => {

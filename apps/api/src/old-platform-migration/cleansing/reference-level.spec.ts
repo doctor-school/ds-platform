@@ -678,7 +678,12 @@ describe("#4604 cleansing — reference level", () => {
   describe("#4607 medical organisation", () => {
     const decide = (
       source: string,
-      ...titles: readonly { title: string; shortTitle?: string }[]
+      ...titles: readonly {
+        title: string;
+        shortTitle?: string;
+        inn?: string;
+        retired?: boolean;
+      }[]
     ) =>
       decideMedOrganisation(
         source,
@@ -687,6 +692,8 @@ describe("#4604 cleansing — reference level", () => {
           id: `org-${i}`,
           title: t.title,
           shortTitle: t.shortTitle ?? null,
+          inn: t.inn ?? null,
+          retired: t.retired ?? false,
         })),
       );
     const empty = {
@@ -731,6 +738,62 @@ describe("#4604 cleansing — reference level", () => {
         ...empty,
         outcome: "unmatched",
       });
+    });
+
+    it("#4607 a closed namesake with another INN makes the name ambiguous; the same INN is one organisation registered again", () => {
+      const open = { title: "ООО Квазиклиника", inn: "7700000001" };
+      const closed = { ...open, retired: true };
+      expect(
+        decide("ООО Квазиклиника", open, { ...closed, inn: "6600000001" }),
+      ).toEqual({ ...empty, outcome: "ambiguous" });
+      expect(decide("ООО Квазиклиника", closed, open)).toMatchObject({
+        targetId: "org-1",
+        outcome: "exact",
+      });
+      expect(decide("ООО Квазиклиника", closed)).toEqual({
+        ...empty,
+        outcome: "unmatched",
+      });
+    });
+
+    it("#4607 the initials of a place say nothing beside a regional, municipal or absent legal form", () => {
+      for (const source of [
+        "ГБУЗ ДОКБ",
+        "ГБУЗ ГДБ № 1",
+        "ГБУЗ КБСМП",
+        "ГУЗ ГКБСМП № 25",
+        "БУЗ ВО «ВОКБ № 1»",
+        "ГБУЗ МООД",
+        "ГБУЗ «ПККБ № 1»",
+        "ГАУЗ СО «СОКБ № 1»",
+        "БУЗ ВО ВГКБСМП № 1",
+        "МБУЗ ЦРБ РО",
+        "НОКЦ",
+        "Медико-санитарная часть",
+        "ГБУЗ «Медико-санитарная часть № 5»",
+      ])
+        expect(decide(source, { title: source }).outcome, source).toBe(
+          "too-generic",
+        );
+    });
+
+    it("#4607 an abbreviation is the own name beside a federal or private legal form; a short surname, a town or «ДЗМ» is a name beside any", () => {
+      for (const source of [
+        "ФГБУ РНЦРР",
+        "ФГБОУ ВО ТГМУ Минздрава России",
+        "ООО «МИБС»",
+        "АО «ТХМ»",
+        "ЧУЗ «КБС»",
+        "ГБУЗ ГКБ № 15 ДЗМ",
+        "ГБУЗ «ГКБ им. Т.Т. Юрина»",
+        "ГБУЗ РБ ГКБ № 8 г. Уфа",
+        "ГБУЗ «Тестовская ЦРБ»",
+      ])
+        expect(decide(source, { title: source }).outcome, source).toBe("exact");
+      // «АО» beside a regional form is a region, not a joint-stock company.
+      expect(
+        decide("ГБУЗ АО «АМОКБ»", { title: "ГБУЗ АО «АМОКБ»" }).outcome,
+      ).toBe("too-generic");
     });
 
     it("#4607 a unique name that says nothing is queued: legal forms, generic words, abbreviations, numbers and regions only", () => {

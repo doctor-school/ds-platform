@@ -29,8 +29,15 @@ describe("SMS sink reads for the 003 SMS reset journey", () => {
   it("EARS-53: a fresh number is a Russian mobile E.164 the identifier mask accepts", () => {
     const a = freshConfirmablePhone();
     const b = freshConfirmablePhone();
-    expect(a).toMatch(/^\+7999\d{7}$/);
+    expect(a).toMatch(/^\+79\d{9}$/);
     expect(a).not.toBe(b);
+  });
+
+  it("EARS-51: fresh numbers are not confined to one operator prefix the stand fills up", () => {
+    const prefixes = new Set(
+      Array.from({ length: 50 }, () => freshConfirmablePhone().slice(0, 5)),
+    );
+    expect(prefixes.size).toBeGreaterThan(1);
   });
 
   it("EARS-53: reads the reset code from the reset event's structured code", () => {

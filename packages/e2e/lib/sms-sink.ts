@@ -30,11 +30,13 @@ export const PHONE_CODE_EVENT = "user.human.phone.code.added";
  * A fresh Russian mobile number per run. A fixed number cannot be re-run: the
  * EARS-14 per-phone budget (3 SMS an hour) is spent by one confirmation plus one
  * reset, and a number confirmed by an earlier run's account is answered with no
- * SMS (EARS-51). Sink-only — a stand never sends a real SMS (provision.sh,
- * SMS_DELIVERY_MODE=sink).
+ * SMS (EARS-51). A stand keeps the confirmed numbers of every past run, so the
+ * number is drawn from the whole `+79` range: in the ten million of `+7999` the
+ * stage held 15,661 of them and a run drew a taken one (#4779). Sink-only — a
+ * stand never sends a real SMS (provision.sh, SMS_DELIVERY_MODE=sink).
  */
 export function freshConfirmablePhone(): string {
-  return `+7999${String(randomInt(0, 10_000_000)).padStart(7, "0")}`;
+  return `+79${String(randomInt(0, 1_000_000_000)).padStart(9, "0")}`;
 }
 
 /** What a code picker reads: the stored webhook body and its parsed JSON. */

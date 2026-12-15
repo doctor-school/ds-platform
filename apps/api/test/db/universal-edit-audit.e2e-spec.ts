@@ -45,6 +45,8 @@ const AUDITED_TABLES = [
   "congress_submission_kind_settings",
   // ADR-0016 §2.1 (#4490) — a person's additional contacts.
   "user_contacts",
+  // ADR-0016 §2.1 (#4607) — where a doctor works and as what.
+  "doctor_workplaces",
   // ADR-0016 §2.20 (#4604) — they hold merge decisions, reviewed value matches
   // and consent evidence; only the crosswalk itself is allowlisted (#4775).
   "merge_log",
@@ -545,6 +547,29 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(diff["user_id"]).toEqual({ new: userId });
       expect(diff["kind"]).toEqual({ new: "email" });
       expect(JSON.stringify(trail[0])).not.toContain(value);
+    });
+
+    it("010 EARS-7: a doctor_workplaces write masks the workplace and the position and nothing else (#4607)", async () => {
+      const { id: userId } = await insertUser();
+      const text = `audit-e2e-${randomUUID()}`;
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO doctor_workplaces (doctor_id, source_text, position, source)
+         VALUES ($1, $2, $3, 'migration') RETURNING id`,
+        [userId, text, `position ${text}`],
+      );
+      const trail = await trailRows(
+        "doctor_workplaces",
+        "insert",
+        "id",
+        rows[0]!.id,
+      );
+      expect(trail).toHaveLength(1);
+      const diff = trail[0]!.metadata.diff;
+      expect(diff["source_text"]).toEqual({ masked: true });
+      expect(diff["position"]).toEqual({ masked: true });
+      expect(diff["doctor_id"]).toEqual({ new: userId });
+      expect(diff["match_status"]).toEqual({ new: "unmatched" });
+      expect(JSON.stringify(trail[0])).not.toContain(text);
     });
 
     it("010 EARS-7: a consent_records write masks its subject-identifying column", async () => {

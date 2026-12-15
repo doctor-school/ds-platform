@@ -5,6 +5,12 @@ import { AUDIT_PD_COLUMNS } from "../audit.js";
 import { settlements } from "./addresses.js";
 import { doctorSpecialtyRole } from "./doctor-specialties.js";
 import {
+  doctorWorkplaceMatchStatus,
+  doctorWorkplaces,
+  doctorWorkplaceSource,
+} from "./doctor-workplaces.js";
+import { medOrganisations } from "./med-organisations.js";
+import {
   userContactKind,
   userContacts,
   userContactSource,
@@ -85,6 +91,56 @@ describe("user_contacts (ADR-0016 design §2.1)", () => {
 
   it("masks the contact value in the audit ledger", () => {
     expect(AUDIT_PD_COLUMNS.user_contacts).toEqual(["value"]);
+  });
+});
+
+describe("doctor_workplaces (ADR-0016 design §2.1)", () => {
+  it("has exactly the canon's columns and vocabularies", () => {
+    expect(
+      getTableConfig(doctorWorkplaces)
+        .columns.map((c) => c.name)
+        .sort(),
+    ).toEqual([
+      "created_at",
+      "deleted_at",
+      "doctor_id",
+      "id",
+      "is_primary",
+      "match_status",
+      "med_organisation_id",
+      "position",
+      "source",
+      "source_text",
+      "status",
+      "updated_at",
+      "valid_from",
+      "valid_to",
+      "version",
+    ]);
+    expect(doctorWorkplaceSource.enumValues).toEqual(["doctor", "migration"]);
+    expect(doctorWorkplaceMatchStatus.enumValues).toEqual([
+      "unmatched",
+      "matched",
+    ]);
+    for (const name of ["med_organisation_id", "source_text", "position"])
+      expect(column(doctorWorkplaces, name)?.notNull, name).toBe(false);
+  });
+
+  it("references users and med_organisations with restrict", () => {
+    const fks = getTableConfig(doctorWorkplaces).foreignKeys;
+    expect(fks.map((fk) => fk.reference().foreignTable)).toEqual([
+      users,
+      medOrganisations,
+    ]);
+    expect(fks.every((fk) => fk.onDelete === "restrict")).toBe(true);
+  });
+
+  it("masks the organisation, the source string and the position in the audit ledger", () => {
+    expect(AUDIT_PD_COLUMNS.doctor_workplaces).toEqual([
+      "med_organisation_id",
+      "source_text",
+      "position",
+    ]);
   });
 });
 

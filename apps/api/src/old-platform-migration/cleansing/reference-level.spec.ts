@@ -6,6 +6,7 @@ import {
   NORMALISED_KEY_CONFIDENCE,
   ONLY_CITY_CONFIDENCE,
   SIMILARITY_THRESHOLD,
+  decideMedOrganisation,
   decideNoReferenceBook,
   decideReference,
   decideSettlement,
@@ -210,16 +211,54 @@ describe("#4604 cleansing — reference level", () => {
     );
   });
 
-  it("#4604 med-organisation key: legal-form words, quotes, «№» and punctuation removed; equal organisations group together", () => {
-    const a = domainKey("med-organisation", "ГБУЗ «ГКБ № 1 им. Тестова»").key;
-    const b = domainKey("med-organisation", "гкб №1 им Тестова").key;
-    const c = domainKey("med-organisation", 'ФГБОУ ВО "ГКБ 1 им. Тестова"').key;
-    expect(a).toBe("гкб 1 им тестова");
-    expect(b).toBe(a);
-    expect(c).toBe(a);
-    expect(domainKey("med-organisation", "ООО Клиника во дворе").key).toBe(
-      "клиника во дворе",
+  const orgKey = (source: string) => domainKey("med-organisation", source).key;
+
+  it("#4607 med-organisation key: the legal form stays, so a bare word never meets the company of that name", () => {
+    expect(orgKey("ООО «Сервье»")).toBe("ооо сервье");
+    expect(orgKey("Сервье")).toBe("сервье");
+    expect(orgKey("ООО Москва")).not.toBe(orgKey("Москва"));
+  });
+
+  it("#4607 med-organisation key: quotes, «№», «им.», punctuation, case, ё and spacing are folded", () => {
+    const key = "гбуз гкб 1 им тестова";
+    for (const spelling of [
+      "ГБУЗ «ГКБ № 1 им. Тёстова»",
+      'гбуз "гкб №1 им.Тестова"',
+      "ГБУЗ 'ГКБ№1 ИМ.ТЕСТОВА'",
+      "ГБУЗ  „ГКБ N 1“, им Тестова",
+      "ГБУЗ ГКБ-1 им. Тестова.",
+    ])
+      expect(orgKey(spelling), spelling).toBe(key);
+    expect(orgKey("ГБУЗ ГКБ им. С.П. Тестова")).toBe(
+      orgKey("ГБУЗ ГКБ им.С. П.Тестова"),
     );
+    // «+» tells two companies apart.
+    expect(orgKey("ООО «Здоровье+»")).not.toBe(orgKey("ООО «Здоровье»"));
+  });
+
+  it("#4607 med-organisation placeholders are service junk: «Нет», «-», «.», «ИП» alone, empty quotes", () => {
+    for (const junk of [
+      "Нет",
+      "-",
+      ".",
+      "«»",
+      '""',
+      "«Нет»",
+      "нет.",
+      "ИП",
+      "«ИП»",
+      "ип.",
+    ]) {
+      const k = domainKey("med-organisation", junk);
+      expect(k.key, junk).toBe("");
+      expect(
+        k.traces.some((t) => t.reason === "service-junk"),
+        junk,
+      ).toBe(true);
+    }
+    expect(orgKey("ИП Тестов")).toBe("ип тестов");
+    // Another domain keeps its own junk list.
+    expect(domainKey("association", "ИП").key).not.toBe("");
   });
 
   it("#4604 association and position keys: legal forms (association) and punctuation removed", () => {
@@ -617,7 +656,7 @@ describe("#4604 cleansing — reference level", () => {
     });
   });
 
-  it("#4604 domains with no reference book: position → the normalised value, auto-applied; med-organisation and association → queued, empty target", () => {
+  it("#4604 domains with no reference book: position → the normalised value, auto-applied; association → queued, empty target", () => {
     expect(decideNoReferenceBook("position", "Главный врач")).toEqual({
       targetId: null,
       targetValue: "Главный врач",
@@ -626,15 +665,110 @@ describe("#4604 cleansing — reference level", () => {
       reviewStatus: "auto-applied",
       outcome: "normalised-value",
     });
-    for (const domain of ["med-organisation", "association"] as const)
-      expect(decideNoReferenceBook(domain, "x")).toEqual({
-        targetId: null,
+    expect(decideNoReferenceBook("association", "x")).toEqual({
+      targetId: null,
+      targetValue: null,
+      method: null,
+      confidence: null,
+      reviewStatus: "queued",
+      outcome: "no-reference-book",
+    });
+  });
+
+  describe("#4607 medical organisation", () => {
+    const decide = (
+      source: string,
+      ...titles: readonly { title: string; shortTitle?: string }[]
+    ) =>
+      decideMedOrganisation(
+        source,
+        domainKey("med-organisation", source).key,
+        titles.map((t, i) => ({
+          id: `org-${i}`,
+          title: t.title,
+          shortTitle: t.shortTitle ?? null,
+        })),
+      );
+    const empty = {
+      targetId: null,
+      targetValue: null,
+      method: null,
+      confidence: null,
+      reviewStatus: "queued",
+    };
+
+    it("#4607 one organisation of the key → auto-applied: exact for its short or full name as written, else normalised-key", () => {
+      const org = {
+        title: 'ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "КВАЗИКЛИНИКА"',
+        shortTitle: 'ООО "КВАЗИКЛИНИКА"',
+      };
+      for (const source of [org.title, org.shortTitle])
+        expect(decide(source, org)).toEqual({
+          targetId: "org-0",
+          targetValue: null,
+          method: "exact",
+          confidence: EXACT_CONFIDENCE,
+          reviewStatus: "auto-applied",
+          outcome: "exact",
+        });
+      expect(decide("ооо «Квазиклиника»", org)).toEqual({
+        targetId: "org-0",
         targetValue: null,
-        method: null,
-        confidence: null,
-        reviewStatus: "queued",
-        outcome: "no-reference-book",
+        method: "normalised-key",
+        confidence: NORMALISED_KEY_CONFIDENCE,
+        reviewStatus: "auto-applied",
+        outcome: "normalised-key",
       });
+    });
+
+    it("#4607 several organisations of the key → ambiguous; none → unmatched; both queued with no target", () => {
+      const org = { title: "ООО Квазиклиника" };
+      expect(decide("ООО Квазиклиника", org, org)).toEqual({
+        ...empty,
+        outcome: "ambiguous",
+      });
+      expect(decide("ООО Квазиклиника")).toEqual({
+        ...empty,
+        outcome: "unmatched",
+      });
+    });
+
+    it("#4607 a unique name that says nothing is queued: legal forms, generic words, abbreviations, numbers and regions only", () => {
+      for (const source of [
+        "БСМП",
+        "ЦРБ",
+        "ОГАУЗ Областная больница",
+        "ГБУЗ «Городская поликлиника № 5»",
+        "ГБУЗ ГКБ №1",
+        "ГБУЗ МО ЦРБ",
+        "ООО Медицинский центр",
+        "Неврологическая клиника",
+        "Детская стоматологическая поликлиника",
+        "Частная практика",
+        "Общество с ограниченной ответственностью «Клиника»",
+        "Государственное бюджетное учреждение здравоохранения «Городская больница»",
+        "ООО",
+        "12",
+      ])
+        expect(decide(source, { title: source }), source).toEqual({
+          ...empty,
+          outcome: "too-generic",
+        });
+    });
+
+    it("#4607 a single word with no legal form is queued, a number beside it does not help", () => {
+      for (const source of ["Москва", "Сервье", "Травмпункт", "Квазимед-2"])
+        expect(decide(source, { title: source }).outcome, source).toBe(
+          "too-generic",
+        );
+      for (const source of [
+        "ООО Сервье",
+        "ГБУЗ ГКБ № 1 им. Тестова",
+        "Квазиградская областная больница",
+        "ИП Тестов И.И.",
+      ])
+        expect(decide(source, { title: source }).outcome, source).toBe("exact");
+    });
   });
 
   it("#4604 position value: the most frequent cleansed spelling of the group, ties by code-unit order, first letter upper-cased", () => {

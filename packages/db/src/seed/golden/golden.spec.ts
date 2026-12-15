@@ -3737,6 +3737,8 @@ describe("#4172 golden volume covers the schema", () => {
       "provenance of a migrated account (043), written only by the operator import; no screen reads it until #4356 (the account notice), which loses this exemption",
     user_contacts:
       "a migrated person's additional contacts (ADR-0016 §2.1), written only by the old-platform migration; no screen reads them",
+    doctor_workplaces:
+      "a migrated doctor's workplaces (ADR-0016 §2.1), written only by the old-platform migration; no screen reads them until #4356 (the doctor's profile), which loses this exemption",
     migration_crosswalk:
       "old-platform provenance (ADR-0016 §2.20), written only by the migration transforms; never shown in the product",
     merge_log:

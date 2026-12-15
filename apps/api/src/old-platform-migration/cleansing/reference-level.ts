@@ -1,5 +1,10 @@
 import { normalizeSettlementQuery } from "@ds/schemas";
 
+import {
+  isTooGeneric,
+  medOrganisationForms,
+  medOrganisationJunk,
+} from "./med-organisation-key.js";
 import { cleanseText, comparisonKey, type RuleTrace } from "./value-rules.js";
 
 /**
@@ -309,41 +314,6 @@ function specialtyForms(value: string): RuleTrace {
   };
 }
 
-const MED_ORGANISATION_LEGAL_FORMS = new Set([
-  "гбуз",
-  "гауз",
-  "гбу",
-  "гку",
-  "гкуз",
-  "гуз",
-  "фгбу",
-  "фгау",
-  "фгбоу",
-  "фгаоу",
-  "гбоу",
-  "фгбну",
-  "фбуз",
-  "фкуз",
-  "огбуз",
-  "огауз",
-  "обуз",
-  "кгбуз",
-  "кгауз",
-  "мбуз",
-  "мауз",
-  "муз",
-  "бу",
-  "бюджетное",
-  "ооо",
-  "оао",
-  "зао",
-  "пао",
-  "ао",
-  "нуз",
-  "чуз",
-  "ано",
-  "ип",
-]);
 const ASSOCIATION_LEGAL_FORMS = new Set([
   "ано",
   "роо",
@@ -354,8 +324,6 @@ const ASSOCIATION_LEGAL_FORMS = new Set([
   "нко",
   "ро",
 ]);
-/** «ВО» (higher education) follows these and is a form only there. */
-const EDUCATION_FORMS = new Set(["фгбоу", "фгаоу", "гбоу"]);
 
 function words(value: string): string[] {
   return value
@@ -367,13 +335,7 @@ function words(value: string): string[] {
 
 function legalForms(rule: string, forms: ReadonlySet<string>) {
   return (value: string): RuleTrace => {
-    const kept: string[] = [];
-    let prev = "";
-    for (const w of words(value)) {
-      const form = forms.has(w) || (w === "во" && EDUCATION_FORMS.has(prev));
-      prev = w;
-      if (!form) kept.push(w);
-    }
+    const kept = words(value).filter((w) => !forms.has(w));
     return { rule, source: value, result: kept.join(" ") };
   };
 }
@@ -390,10 +352,7 @@ const DOMAIN_FORMS: Readonly<
   Record<Exclude<CrosswalkDomain, "settlement">, (v: string) => RuleTrace>
 > = {
   specialty: specialtyForms,
-  "med-organisation": legalForms(
-    "med-organisation-forms",
-    MED_ORGANISATION_LEGAL_FORMS,
-  ),
+  "med-organisation": medOrganisationForms,
   association: legalForms("association-forms", ASSOCIATION_LEGAL_FORMS),
   position: positionForms,
 };
@@ -409,8 +368,9 @@ const NO_HINT = {
  * The `normalised_key` of a source string in a domain: the value rules
  * (`cleanseText`), the comparison fold (case, ё), then the domain's typical
  * forms — settlement types, «г.», abbreviations, spaces around a hyphen
- * (settlement); the «врач» prefix (specialty); legal-form words, quotes, «№»,
- * punctuation (medical organisation, association); punctuation (position). A
+ * (settlement); the «врач» prefix (specialty); quotes, «№», punctuation, the
+ * legal form kept (medical organisation, whose placeholders are then service
+ * junk); legal-form words, punctuation (association); punctuation (position). A
  * settlement key is finally folded by the settlement-search normalisation, so
  * it compares equal to `settlements.search_title`.
  */
@@ -440,8 +400,12 @@ export function domainKey(domain: CrosswalkDomain, source: string): DomainKey {
 
   const folded = comparisonKey(display);
   traces.push(...folded.traces);
-  const forms = DOMAIN_FORMS[domain](folded.value);
+  let forms = DOMAIN_FORMS[domain](folded.value);
   traces.push(forms);
+  if (domain === "med-organisation") {
+    forms = medOrganisationJunk(forms.result);
+    traces.push(forms);
+  }
   return {
     key: forms.result.replace(/\s+/g, " ").trim(),
     ...NO_HINT,
@@ -475,6 +439,7 @@ export type MatchOutcome =
   | "similarity"
   | "ambiguous"
   | "contradicted"
+  | "too-generic"
   | "unmatched"
   | "normalised-value"
   | "no-reference-book";
@@ -543,12 +508,11 @@ export function decideReference(
 
 /**
  * A domain with no reference book yet. Position (it never gets one): the
- * normalised value is the target, auto-applied. Medical organisation (FRMO)
- * and association (the editorial list): queued with no target until their
- * books land with their transforms.
+ * normalised value is the target, auto-applied. Association (the editorial
+ * list): queued with no target until its book lands with its transform.
  */
 export function decideNoReferenceBook(
-  domain: "position" | "med-organisation" | "association",
+  domain: "position" | "association",
   value: string,
 ): Decision {
   if (domain !== "position") return queued("no-reference-book");
@@ -560,6 +524,32 @@ export function decideNoReferenceBook(
     reviewStatus: "auto-applied",
     outcome: "normalised-value",
   };
+}
+
+/** An open FRMO organisation. */
+export interface MedOrganisationCandidate extends ReferenceCandidate {
+  readonly shortTitle: string | null;
+}
+
+/**
+ * A medical organisation: one open organisation whose short or full name has
+ * the key → auto-applied (`exact` when the source equals either name), unless
+ * the string is too generic to mean it (`too-generic`, queued). Several →
+ * `ambiguous`, none → `unmatched`, both queued with no target: no similarity
+ * candidate, the register is too large for one to be worth a look.
+ */
+export function decideMedOrganisation(
+  sourceValue: string,
+  key: string,
+  keyMatches: readonly MedOrganisationCandidate[],
+): Decision {
+  if (keyMatches.length === 1 && isTooGeneric(key))
+    return queued("too-generic");
+  // The short name is as good a title as the full one.
+  const candidates = keyMatches.map((m) =>
+    m.shortTitle === sourceValue ? { ...m, title: m.shortTitle } : m,
+  );
+  return decideReference(sourceValue, candidates, null, 1);
 }
 
 /** Words of a hint that tell no region from another; the country is one. */

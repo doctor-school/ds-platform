@@ -93,9 +93,11 @@ import {
   resolveDirectionSpecialtyRows,
   resolveDoctorSpecialtyRows,
   resolveLearningRuleLayerRows,
+  GOLDEN_CONTENT_STEPS_COURSE,
   GOLDEN_FORMAT_COURSE,
   GOLDEN_LEARNING_PATH_COURSES,
   GOLDEN_LEARNERS,
+  goldenCardsOf,
   GOLDEN_LEARNING_PATH_PASS_MARK,
   GOLDEN_RULE_CHANGE_COURSE,
   GOLDEN_RULE_CHANGE_EARLIER_PASS_MARK,
@@ -2773,12 +2775,18 @@ describe("#2213 golden volume content and media", () => {
       ...dataset.learningQuestions
         .map((q) => q.mediaRef)
         .filter((key): key is string => Boolean(key)),
+      // 024 EARS-2 (#4013) — the card illustrations inside the step payloads.
+      ...dataset.learningSteps
+        .flatMap((s) => goldenCardsOf(s))
+        .map((c) => c.image?.ref)
+        .filter((key): key is string => Boolean(key)),
     ]);
     expect(new Set(keys)).toEqual(promised);
     for (const object of plan) {
       expect(object.bytes.byteLength).toBeGreaterThan(512);
       expect(
         object.contentType === "image/webp" ||
+          object.contentType === "audio/mpeg" ||
           object.contentType === "application/pdf" ||
           object.contentType === "image/svg+xml",
       ).toBe(true);
@@ -3422,7 +3430,9 @@ describe("023 EARS-5 (#4017) golden schools at volume", () => {
     expect([...counts].sort()).toEqual([1, 2, 3, 4, 5, 6]);
     // No new media: every download is the golden memo.
     const keys = new Set(
-      dataset.learningSteps.filter((s) => s.mediaRef).map((s) => s.mediaRef),
+      dataset.learningSteps
+        .filter((s) => s.mediaRef && s.type === "download")
+        .map((s) => s.mediaRef),
     );
     expect([...keys]).toEqual([GOLDEN_COURSE_MEMO_KEY]);
   });
@@ -3976,6 +3986,70 @@ describe("#4172 golden long learning paths", () => {
       } else
         expect([q.mediaRef ?? null, q.mediaAlt ?? null]).toEqual([null, null]);
     }
+  }, 120_000);
+
+  it("024 EARS-2: the content-steps course holds the scenario lesson and the 30-card, 20-stage volume, every audio and card image planned (#4013)", async () => {
+    const course = dataset.learningCourses.find(
+      (c) => c.id === GOLDEN_CONTENT_STEPS_COURSE.id,
+    )!;
+    expect([course.slug, course.state, course.schoolId]).toEqual([
+      GOLDEN_CONTENT_STEPS_COURSE.slug,
+      "published",
+      GOLDEN_LEARNING_PATH_SCHOOL.id,
+    ]);
+    // Free order: a fresh doctor opens the volume lesson at once.
+    expect(
+      dataset.learningRuleLayers.find((r) => r.scopeId === course.id),
+    ).toMatchObject({ values: { order: "free" } });
+    const modules = dataset.learningModules.filter(
+      (m) => m.courseId === course.id,
+    );
+    const lessons = dataset.learningLessons
+      .filter((l) => modules.some((m) => m.id === l.moduleId))
+      .sort((a, b) => a.position - b.position);
+    const plan = await buildGoldenMediaPlan(dataset);
+    const volumes = lessons.map((lesson) => {
+      const steps = dataset.learningSteps
+        .filter((s) => s.lessonId === lesson.id)
+        .sort((a, b) => a.position - b.position);
+      expect(steps.map((s) => [s.type, s.companion ?? false])).toEqual([
+        ["microlearning", false],
+        ["clinical-case", false],
+        ["video", false],
+        ["podcast", true],
+      ]);
+      const [cards, clinicalCase, , podcast] = steps;
+      const audio = plan.find((o) => o.key === podcast!.mediaRef)!;
+      expect(audio.contentType).toBe("audio/mpeg");
+      expect(audio.bytes.byteLength).toBe(podcast!.mediaSizeBytes);
+      // 36-byte frames of 36 ms: the file is as long as the payload says.
+      const { durationSec } = podcast!.payload as { durationSec: number };
+      expect(Math.floor(audio.bytes.byteLength / 1000)).toBe(durationSec);
+      const cardItems = goldenCardsOf(cards!);
+      expect(new Set(cardItems.map((c) => c.title)).size).toBe(
+        cardItems.length,
+      );
+      // Cards with and without an illustration.
+      expect(new Set(cardItems.map((c) => c.image === null)).size).toBe(2);
+      for (const c of cardItems)
+        if (c.image)
+          expect(plan.find((o) => o.key === c.image!.ref)?.contentType).toBe(
+            "image/webp",
+          );
+      const { stages } = clinicalCase!.payload as {
+        stages: { question: { options: unknown[] } | null }[];
+      };
+      return [
+        cardItems.length,
+        stages.length,
+        Math.max(...stages.map((s) => s.question?.options.length ?? 0)),
+        durationSec,
+      ];
+    });
+    expect(volumes).toEqual([
+      [5, 4, 3, 60],
+      [30, 20, 6, 720],
+    ]);
   }, 120_000);
 
   it("gives a fresh doctor no fact on the long paths — only the #4012 result holders, on their passed lessons", () => {
@@ -4572,9 +4646,9 @@ describe("024 EARS-23 (#4013) golden lesson ratings and partner feedback", () =>
   it("024 EARS-23: one rating per learner and passed lesson, every star value, some lessons unrated, none by a login doctor", () => {
     const ratings = dataset.learningLessonRatings;
     expect(ratings.length).toBeGreaterThan(200);
-    expect(new Set(ratings.map((r) => `${r.personId} ${r.lessonId}`)).size).toBe(
-      ratings.length,
-    );
+    expect(
+      new Set(ratings.map((r) => `${r.personId} ${r.lessonId}`)).size,
+    ).toBe(ratings.length);
     expect(new Set(ratings.map((r) => r.stars))).toEqual(
       new Set([1, 2, 3, 4, 5]),
     );

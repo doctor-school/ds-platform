@@ -64,7 +64,11 @@ function storedPayload(step: (typeof rows.learningSteps)[number]): unknown {
               .map((p) => ({ left: p.leftText, right: p.rightText })),
           };
         if (q.format === "statement")
-          return { format: q.format, text: q.text, statementTrue: q.statementTrue };
+          return {
+            format: q.format,
+            text: q.text,
+            statementTrue: q.statementTrue,
+          };
         return {
           format: q.format ?? "choice",
           text: q.text,
@@ -102,6 +106,7 @@ function courseModel(courseId: string): LearningCourseModel {
                 title: s.title,
                 durationMin: s.durationMin,
                 payload: s.payload as Record<string, unknown>,
+                companion: s.companion ?? false,
               })),
           })),
       })),
@@ -155,18 +160,24 @@ describe("023 EARS-5 (#4017) — the golden schools at volume hold the admin pat
       for (const module of model.modules) {
         for (const lesson of module.lessons) {
           // Only published lessons: the seed keeps its format lesson a draft.
-          const state = rows.learningLessons.find((l) => l.id === lesson.id)!
-            .state;
+          const state = rows.learningLessons.find(
+            (l) => l.id === lesson.id,
+          )!.state;
           if (state !== "published") continue;
           const steps = rows.learningSteps.filter(
             (s) => s.lessonId === lesson.id,
           );
-          for (const s of steps)
-            expect(validateStepPayload(s.type, storedPayload(s))).toMatchObject(
-              {
-                ok: true,
-              },
-            );
+          for (const s of steps) {
+            // 024 EARS-2 (#4013) — card and case payloads carry the server's
+            // ids; the other types are stored as they are written.
+            const form =
+              s.type === "microlearning" || s.type === "clinical-case"
+                ? "stored"
+                : "written";
+            expect(
+              validateStepPayload(s.type, storedPayload(s), form),
+            ).toMatchObject({ ok: true });
+          }
           const issues = publishRequirements(
             lesson,
             layers,
@@ -314,10 +325,7 @@ describe("023 EARS-5 (#4017) — the golden schools at volume hold the admin pat
       });
       for (const [id, state] of evaluation.states) {
         const kind = evaluation.kinds.get(id);
-        if (
-          state.status === "done" &&
-          (kind === "lesson" || kind === "module")
-        )
+        if (state.status === "done" && (kind === "lesson" || kind === "module"))
           done.add(id);
       }
     }

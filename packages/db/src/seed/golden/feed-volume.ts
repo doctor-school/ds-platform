@@ -132,13 +132,25 @@ export function goldenQuestionImageKey(
   return `${QUESTION_IMAGE_PREFIX}/${questionId}-${GOLDEN_FEED_IMAGES[image].slice(0, 32)}.webp`;
 }
 
+/**
+ * 024 EARS-2 (#4013) — the key the admin card-image upload stores an
+ * illustration under; the golden request key is the card's own id.
+ */
+export function goldenCardImageKey(
+  cardId: string,
+  image: GoldenFeedImageName,
+): string {
+  return `${CARD_IMAGE_PREFIX}/${cardId}-${GOLDEN_FEED_IMAGES[image].slice(0, 32)}.webp`;
+}
+
+const CARD_IMAGE_PREFIX = "learning/cards";
 const QUESTION_IMAGE_PREFIX = "learning/questions";
 const PREVIEW_KEY_RE = /^feed-previews\/[0-9a-f-]{36}\/([0-9a-f]{64})\.webp$/;
 const COVER_KEY_RE = /^materials\/covers\/[0-9a-f-]{36}-([0-9a-f]{32})\.webp$/;
 const QUESTION_IMAGE_KEY_RE =
-  /^learning\/questions\/[0-9a-f-]{36}-([0-9a-f]{32})\.webp$/;
+  /^learning\/(?:questions|cards)\/[0-9a-f-]{36}-([0-9a-f]{32})\.webp$/;
 
-/** The committed image a golden preview, cover or question-image key names, or `null`. */
+/** The committed image a golden preview, cover, question-image or card-image key names, or `null`. */
 export function goldenFeedImageOfKey(key: string): GoldenFeedImageName | null {
   const hash =
     PREVIEW_KEY_RE.exec(key)?.[1] ??

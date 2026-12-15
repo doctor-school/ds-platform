@@ -60,6 +60,7 @@ import {
   buildGoldenLearningFeedback,
   type GoldenLearningFeedback,
 } from "./learning-feedback.js";
+import { GOLDEN_CONTENT_STEPS_COURSE } from "./learning-content-steps.js";
 import {
   buildGoldenLearningPathVolume,
   GOLDEN_LEARNING_PATH_COURSES,
@@ -403,11 +404,7 @@ export function buildGoldenLearningVolume(
         state: "published",
         description: `${lessons} ${plural(lessons, "урок", "урока", "уроков")} с памяткой и видеолекцией: диагностика, тактика ведения и разбор клинических ситуаций по действующим рекомендациям.`,
         academicHours: lessons * 2 + (c % 2),
-        documentKind: nmo
-          ? "certificate-nmo"
-          : quick
-            ? "none"
-            : "certificate",
+        documentKind: nmo ? "certificate-nmo" : quick ? "none" : "certificate",
         documentPrerequisites: nmo
           ? "Действующее свидетельство об аккредитации специалиста"
           : "",
@@ -559,6 +556,7 @@ export function buildGoldenLearningVolume(
         unknown
       >),
       "test.threshold": GOLDEN_LEARNING_PATH_PASS_MARK,
+      ...(courseId === GOLDEN_CONTENT_STEPS_COURSE.id ? { order: "free" } : {}),
     };
     const changed = c === GOLDEN_RULE_CHANGE_COURSE;
     const changedAt = new Date(

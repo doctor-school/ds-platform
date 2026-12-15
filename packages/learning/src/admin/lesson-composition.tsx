@@ -201,6 +201,8 @@ export function LessonCompositionScreen({
       payload?: unknown;
       form?: ContentForm;
       failed?: string;
+      /** A content form keeps its draft over the reloaded version: what a second save does. */
+      stale?: string;
     },
   ): Promise<boolean> {
     if (!lesson) return false;
@@ -221,7 +223,7 @@ export function LessonCompositionScreen({
         setRefusal({ kind: "write", lines: [C.publishedReadOnly] });
         await load();
       } else if (isStale(error)) {
-        setRefusal({ kind: "write", lines: [C.stale] });
+        setRefusal({ kind: "write", lines: [target?.stale ?? C.stale] });
         await load();
       } else {
         const formatAt = formatsOf(target?.payload);
@@ -266,7 +268,12 @@ export function LessonCompositionScreen({
           setAudioUpload({ stepId, percent }),
         ),
       false,
-      { key: stepId, form: "podcast", failed: CC.podcastUploadFailed },
+      {
+        key: stepId,
+        form: "podcast",
+        failed: CC.podcastUploadFailed,
+        stale: CC.staleDraft,
+      },
     );
     setAudioUpload(null);
     return uploaded;
@@ -285,7 +292,7 @@ export function LessonCompositionScreen({
           ({ version } = await transport.updateStep(step.id, changes, version));
         },
         false,
-        { key: step.id, form: "podcast" },
+        { key: step.id, form: "podcast", stale: CC.staleDraft },
       );
       if (!saved) return false;
     }
@@ -479,7 +486,7 @@ export function LessonCompositionScreen({
                   write(
                     () => transport.updateStep(step.id, body, step.version),
                     false,
-                    { key: step.id },
+                    { key: step.id, stale: CC.staleDraft },
                   ),
                 onCardImage: (cardId, no, image) =>
                   write(
@@ -498,7 +505,11 @@ export function LessonCompositionScreen({
                             step.version,
                           ),
                     false,
-                    { key: `${step.id}/${cardId}`, form: { cardNo: no } },
+                    {
+                      key: `${step.id}/${cardId}`,
+                      form: { cardNo: no },
+                      stale: CC.staleDraft,
+                    },
                   ),
                 onPodcast: (changes, file) => savePodcast(step, changes, file),
                 uploadPercent:

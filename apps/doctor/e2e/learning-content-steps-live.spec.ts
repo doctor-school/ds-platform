@@ -33,7 +33,9 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
 
 requireLiveStandEnv(["E2E_DOCTOR_URL", "MAILPIT_URL", "IDP_ISSUER", "E2E_LEARNING_CONTENT_COURSE_SLUG"]);
 
-const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
+test.use({ actionTimeout: 20_000 });
+
+const DOCTOR_URL =(process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
 const SLUG = process.env.E2E_LEARNING_CONTENT_COURSE_SLUG ?? "";
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
 const DARK = process.env.E2E_THEME === "dark";
@@ -43,7 +45,8 @@ const DARK_INIT = () => {
   } catch {
     /* storage blocked: the class below still applies */
   }
-  document.documentElement.classList.add("dark");
+  // Absent in a document that has not started parsing: the stored theme does it there.
+  document.documentElement?.classList.add("dark");
 };
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -248,14 +251,19 @@ test.describe("024 — cards, a clinical case and a companion podcast", () => {
     await expect(seek).toBeFocused();
     await expect(page.getByText("Прослушано 100 %", { exact: true })).toBeVisible({ timeout: 90_000 });
 
-    // Leaving the lesson ends the sound; the three steps are done on the path.
+    // Leaving the lesson ends the sound, the next lesson's companion silent;
+    // the three steps are done on the path.
     if (await play(page).isVisible()) await play(page).click();
-    await page.getByRole("link", { name: /К пути курса/ }).first().click();
+    await expect.poll(() => again.evaluate((a) => a.paused)).toBe(false);
+    await page.getByRole("link", { name: "Дальше" }).click();
+    await expect(page.getByText("Карточка 1 из 30", { exact: true })).toBeVisible();
+    await expect(play(page)).toBeVisible();
+    expect(await again.evaluate((a) => a.paused && !a.isConnected)).toBe(true);
+    await page.getByRole("link", { name: "Путь курса" }).click();
+    await page.getByRole("button", { name: /^Урок 1, шаг 1\. / }).click();
     await expect(page.getByRole("button", { name: /^Урок 1, шаг 4\. .*Пройден/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Урок 1, шаг 1\. .*Пройден/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Урок 1, шаг 2\. .*Пройден/ })).toBeVisible();
-    expect(await page.locator("audio").count()).toBe(0);
-    expect(await again.evaluate((a) => a.paused)).toBe(true);
     expect(errors).toEqual([]);
     await context.close();
   });

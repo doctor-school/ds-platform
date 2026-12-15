@@ -238,10 +238,16 @@ describe("024 EARS-28: the cards form", () => {
     type("Карточка 1: заголовок", "Моя правка");
     server.lesson = lesson({ steps: [cardsStep({ version: 2 })] });
     click("Сохранить карточки");
-    await screen.findByTestId("write-refusal");
+    // What the second save does is said before it.
+    expect(await screen.findByTestId("write-refusal")).toHaveTextContent(
+      "ваша правка осталась в форме. Если сохраните её ещё раз, она заменит изменение из другого окна.",
+    );
     expect(screen.getByLabelText("Карточка 1: заголовок")).toHaveValue(
       "Моя правка",
     );
+    expect(
+      screen.getByRole("button", { name: "Вернуть сохранённое" }),
+    ).toBeInTheDocument();
     click("Сохранить карточки");
     await waitFor(() => expect(updateStep).toHaveBeenCalledTimes(2));
     expect(updateStep.mock.calls[1]![2]).toBe(2);

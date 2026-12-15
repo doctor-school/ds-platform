@@ -1432,6 +1432,8 @@ export const learningUrl = {
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/parts/${encodeURIComponent(partId)}/source`,
   stepMedia: (id: string) =>
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/media`,
+  cardImage: (id: string, cardId: string) =>
+    `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/cards/${encodeURIComponent(cardId)}/image`,
   // 024 EARS-45 / EARS-46 — the lesson video upload and its resend.
   videoUploads: (stepId: string) =>
     `${LEARNING_BASE}/steps/${encodeURIComponent(stepId)}/video-uploads`,
@@ -1453,25 +1455,31 @@ export const learningUrl = {
  * 024 EARS-28 — a `download` step's file through the 012 upload pipeline:
  * multipart with the one `file` part, under the step's `If-Match`, with a fresh
  * `Idempotency-Key` and the CSRF proof. A refusal is the same problem body
- * every other write throws.
+ * every other write throws. `onShare` gets the whole-percent share sent so far.
  */
 export function putLearningStepMedia<T>(
   stepId: string,
   file: File,
   version: number,
+  onShare?: (percent: number) => void,
 ): Promise<T> {
   const form = new FormData();
   form.append(LEARNING_STEP_MEDIA_PART, file);
-  return putLearningMultipart<T>(learningUrl.stepMedia(stepId), form, version);
+  return putLearningMultipart<T>(
+    learningUrl.stepMedia(stepId),
+    form,
+    version,
+    onShare,
+  );
 }
 
 /**
- * 024 EARS-32 — an image-choice question's image and its alt text, the same
- * multipart pipeline as a step file: a `file` and an `alt` part, under the
- * test step's `If-Match`.
+ * 024 EARS-2 / EARS-32 — a card's or an image-choice question's image and its
+ * alt text, the same multipart pipeline as a step file: a `file` and an `alt`
+ * part, under the owning step's `If-Match`.
  */
-export function putLearningQuestionMedia<T>(
-  questionId: string,
+export function putLearningImage<T>(
+  url: string,
   file: File,
   alt: string,
   version: number,
@@ -1479,29 +1487,62 @@ export function putLearningQuestionMedia<T>(
   const form = new FormData();
   form.append(LEARNING_STEP_MEDIA_PART, file);
   form.append("alt", alt);
-  return putLearningMultipart<T>(
-    learningUrl.questionMedia(questionId),
-    form,
-    version,
-  );
+  return putLearningMultipart<T>(url, form, version);
 }
 
 async function putLearningMultipart<T>(
   url: string,
   form: FormData,
   version: number,
+  onShare?: (percent: number) => void,
 ): Promise<T> {
-  const res = await fetch(url, {
-    method: "PUT",
-    credentials: "include",
-    headers: {
-      accept: "application/json",
-      "idempotency-key": idempotencyKey(),
-      "if-match": `W/"${version}"`,
-      ...adminCsrfHeaders(),
-    },
-    body: form,
-  });
+  const headers = {
+    accept: "application/json",
+    "idempotency-key": idempotencyKey(),
+    "if-match": `W/"${version}"`,
+    ...adminCsrfHeaders(),
+  };
+  const res = onShare
+    ? await putWithProgress(url, form, headers, onShare)
+    : await fetch(url, {
+        method: "PUT",
+        credentials: "include",
+        headers,
+        body: form,
+      });
   if (!res.ok) throw await toHttpError(res);
   return (await res.json()) as T;
+}
+
+/** `fetch` reports no upload progress, so a large file goes by `XMLHttpRequest`. */
+function putWithProgress(
+  url: string,
+  form: FormData,
+  headers: Record<string, string>,
+  onShare: (percent: number) => void,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    xhr.withCredentials = true;
+    for (const [name, value] of Object.entries(headers))
+      xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0)
+        onShare(Math.floor((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () =>
+      resolve(
+        new Response(xhr.responseText, {
+          status: xhr.status,
+          headers: {
+            "content-type":
+              xhr.getResponseHeader("content-type") ?? "application/json",
+          },
+        }),
+      );
+    xhr.onerror = () => reject(new TypeError("network"));
+    xhr.onabort = () => reject(new TypeError("aborted"));
+    xhr.send(form);
+  });
 }

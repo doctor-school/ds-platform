@@ -28,6 +28,17 @@ import {
   QUESTION_FORMAT_LABEL,
   RULES_COPY as R,
 } from "./admin-copy";
+import {
+  CONTENT_COPY as CC,
+  contentErrorsOf,
+  type ContentErrors,
+  type ContentForm,
+} from "./content-copy";
+import {
+  ContentStepEditor,
+  isContentStep,
+  type ContentStepPort,
+} from "./content-step-editor";
 import { LessonFeedback } from "./lesson-feedback";
 import type { PartnerField } from "./partner-field";
 import { questionErrorsOf, type QuestionErrors } from "./question-editor";
@@ -113,6 +124,24 @@ export function LessonCompositionScreen({
     key: string;
     text: string;
   } | null>(null);
+  const [contentErrors, setContentErrors] = useState<{
+    key: string;
+    errors: ContentErrors;
+  } | null>(null);
+  // EARS-28 — the audio file on its way to a podcast step, and the one a new
+  // step was created without because its upload failed.
+  const [audioUpload, setAudioUpload] = useState<{
+    stepId: string;
+    percent: number;
+  } | null>(null);
+  const [keptAudio, setKeptAudio] = useState<{
+    stepId: string;
+    file: File;
+  } | null>(null);
+  const contentErrorsFor = (key: string): ContentErrors =>
+    contentErrors?.key === key ? contentErrors.errors : {};
+  const clearContentErrors = (key: string) => () =>
+    setContentErrors((current) => (current?.key === key ? null : current));
   const partnerErrorFor = (key: string): string | null =>
     partnerError?.key === key ? partnerError.text : null;
   const errorsFor = (key: string): QuestionErrors =>
@@ -161,16 +190,23 @@ export function LessonCompositionScreen({
   /**
    * Run one write; `next` = the lesson the write answered, or reload. A write
    * of a step's form names that form (`target`) and the payload it sent, so a
-   * refusal's question and partner field errors land on that form's fields.
+   * refusal's field errors land on that form's fields; `form` tells the fields
+   * a path alone does not, `failed` the words for a failure that names none.
    */
   async function write(
     run: () => Promise<LearningLessonAdmin | unknown>,
     answersLesson = false,
-    target?: { key: string; payload?: unknown },
+    target?: {
+      key: string;
+      payload?: unknown;
+      form?: ContentForm;
+      failed?: string;
+    },
   ): Promise<boolean> {
     if (!lesson) return false;
     setBusy(true);
     setRefusal(null);
+    setContentErrors(null);
     setQuestionErrors(null);
     setPartnerError(null);
     try {
@@ -189,9 +225,13 @@ export function LessonCompositionScreen({
         await load();
       } else {
         const formatAt = formatsOf(target?.payload);
-        const lines = refusedFieldLines(error, formatAt);
+        const lines = refusedFieldLines(error, formatAt, target?.form);
         const fieldErrors = asRefusal(error).fieldErrors ?? [];
         if (target) {
+          setContentErrors({
+            key: target.key,
+            errors: contentErrorsOf(fieldErrors, target.form),
+          });
           setQuestionErrors({
             key: target.key,
             errors: questionErrorsOf(fieldErrors, formatAt),
@@ -205,13 +245,76 @@ export function LessonCompositionScreen({
           await refreshCourseSteps();
         setRefusal({
           kind: "write",
-          lines: lines.length > 0 ? lines : [C.failed],
+          lines: lines.length > 0 ? lines : [target?.failed ?? C.failed],
         });
       }
       return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  async function uploadAudio(
+    stepId: string,
+    file: File,
+    version: number,
+  ): Promise<boolean> {
+    setAudioUpload({ stepId, percent: 0 });
+    const uploaded = await write(
+      () =>
+        transport.setStepMedia(stepId, file, version, (percent) =>
+          setAudioUpload({ stepId, percent }),
+        ),
+      false,
+      { key: stepId, form: "podcast", failed: CC.podcastUploadFailed },
+    );
+    setAudioUpload(null);
+    return uploaded;
+  }
+
+  /** The fields first: a refused one sends no file, and the upload asserts the version they made. */
+  async function savePodcast(
+    step: LearningStepAdmin,
+    changes: UpdateLearningStepRequest | null,
+    file: File | null,
+  ): Promise<boolean> {
+    let { version } = step;
+    if (changes) {
+      const saved = await write(
+        async () => {
+          ({ version } = await transport.updateStep(step.id, changes, version));
+        },
+        false,
+        { key: step.id, form: "podcast" },
+      );
+      if (!saved) return false;
+    }
+    return file ? uploadAudio(step.id, file, version) : true;
+  }
+
+  /** A created step stays created: a failed upload leaves its file picked in the step's row. */
+  async function addStep(
+    body: CreateLearningStepRequest,
+    audio: File | null,
+  ): Promise<boolean> {
+    let created: LearningStepAdmin | undefined;
+    const added = await write(
+      async () => {
+        created = await transport.createStep(body);
+      },
+      false,
+      {
+        key: "new",
+        payload: body.payload,
+        ...(body.type === "podcast" ? { form: "podcast" as const } : {}),
+      },
+    );
+    if (added && created && audio) {
+      const { id, version } = created;
+      if (!(await uploadAudio(id, audio, version)))
+        setKeptAudio({ stepId: id, file: audio });
+    }
+    return added;
   }
 
   if (loadFailed)
@@ -361,8 +464,47 @@ export function LessonCompositionScreen({
         <ol className="flex flex-col gap-3">
           {steps.map((step, i) => (
             <StepRow
-              key={`${step.id}:${step.version}`}
+              // A content step's row outlives its versions: it holds the draft.
+              key={isContentStep(step) ? step.id : `${step.id}:${step.version}`}
               step={step}
+              content={{
+                step,
+                busy,
+                editable,
+                errors: contentErrorsFor(step.id),
+                cardErrors: (cardId) =>
+                  contentErrorsFor(`${step.id}/${cardId}`),
+                onShift: clearContentErrors(step.id),
+                onSave: (body) =>
+                  write(
+                    () => transport.updateStep(step.id, body, step.version),
+                    false,
+                    { key: step.id },
+                  ),
+                onCardImage: (cardId, no, image) =>
+                  write(
+                    () =>
+                      image
+                        ? transport.setCardImage(
+                            step.id,
+                            cardId,
+                            image.file,
+                            image.alt,
+                            step.version,
+                          )
+                        : transport.removeCardImage(
+                            step.id,
+                            cardId,
+                            step.version,
+                          ),
+                    false,
+                    { key: `${step.id}/${cardId}`, form: { cardNo: no } },
+                  ),
+                onPodcast: (changes, file) => savePodcast(step, changes, file),
+                uploadPercent:
+                  audioUpload?.stepId === step.id ? audioUpload.percent : null,
+                keptFile: keptAudio?.stepId === step.id ? keptAudio.file : null,
+              }}
               rulesHref={rulesHref}
               no={i + 1}
               lessonNo={lesson.position}
@@ -455,12 +597,9 @@ export function LessonCompositionScreen({
           experts={transport}
           partnerField={partnerField}
           partnerError={partnerErrorFor("new")}
-          onAdd={(body: CreateLearningStepRequest) =>
-            write(() => transport.createStep(body), false, {
-              key: "new",
-              payload: body.payload,
-            })
-          }
+          contentErrors={contentErrorsFor("new")}
+          onContentShift={clearContentErrors("new")}
+          onAdd={addStep}
         />
       ) : null}
 
@@ -475,6 +614,7 @@ export function LessonCompositionScreen({
 
 function StepRow({
   step,
+  content,
   courseSteps,
   no,
   last,
@@ -504,6 +644,8 @@ function StepRow({
   partnerError,
   onPartner,
 }: {
+  /** The card, case and podcast forms' share of the row. */
+  content: ContentStepPort;
   partnerField: PartnerField | undefined;
   partnerError: string | null;
   onPartner: (partnerOrganisationId: string | null) => void;
@@ -688,6 +830,7 @@ function StepRow({
                 {C.fileSet(step.media.contentType, step.media.sizeBytes)}
               </p>
             ) : null}
+            {isContentStep(step) ? <ContentStepEditor {...content} /> : null}
             {!editable && step.partnerOrganisationId ? (
               <p className="text-sm text-muted-foreground">
                 {C.partnerMaterial}
@@ -710,7 +853,9 @@ function StepRow({
                   providerLabels={providerLabels}
                   onSave={onSource}
                 />
-                <StepFileForm step={step} busy={busy} onUpload={onUpload} />
+                {step.type === "podcast" ? null : (
+                  <StepFileForm step={step} busy={busy} onUpload={onUpload} />
+                )}
               </>
             ) : null}
           </div>

@@ -48,10 +48,13 @@ export function CaseBody({
   stepId,
   body,
   onChanged,
+  preview = false,
 }: {
   stepId: string;
   body: CaseBodyRead;
   onChanged: (changed: readonly unknown[]) => void;
+  /** EARS-28 — the admin preview: the same presentation, recording no fact. */
+  preview?: boolean;
 }) {
   const hydrated = useHydrated();
   const { stages } = body;
@@ -83,6 +86,10 @@ export function CaseBody({
   const answer = (optionId: string) => {
     if (chosen) return;
     const { stageId } = stage;
+    if (preview) {
+      setAnswers((cur) => ({ ...cur, [stageId]: optionId }));
+      return;
+    }
     setPicked((cur) => ({ ...cur, [stageId]: optionId }));
     send(stageId, { kind: "case-answered", data: { stageId, optionId } }, () => {
       setAnswers((cur) => ({ ...cur, [stageId]: optionId }));
@@ -99,7 +106,8 @@ export function CaseBody({
     });
   };
 
-  const finish = () => send(END, { kind: "case-end", data: {} }, () => setEnded(true));
+  const finish = () =>
+    preview ? setEnded(true) : send(END, { kind: "case-end", data: {} }, () => setEnded(true));
 
   return (
     <div className="flex flex-col gap-4">

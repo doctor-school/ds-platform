@@ -241,7 +241,9 @@ export const ADMIN_COPY = {
   upload: "Загрузить файл",
   noFile: "Файл не загружен.",
   fileSet: (type: string, bytes: number) =>
-    `Файл загружен: ${type}, ${Math.max(1, Math.round(bytes / 1024))} КБ`,
+    bytes >= 1024 ** 2
+      ? `Файл загружен: ${type}, ${Math.round(bytes / 1024 ** 2)} МБ`
+      : `Файл загружен: ${type}, ${Math.max(1, Math.round(bytes / 1024))} КБ`,
   testLine: (questions: number, threshold: number | null) =>
     threshold === null
       ? `Вопросов: ${questions}`

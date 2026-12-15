@@ -24,7 +24,7 @@ import {
   dataProvider,
   expertsUrl,
   learningUrl,
-  putLearningQuestionMedia,
+  putLearningImage,
   putLearningStepMedia,
 } from "@/providers/data-provider";
 
@@ -181,12 +181,31 @@ export const learningAdminTransport: LearningAdminTransport = {
     const e = await call<ExpertAdminDetail>(expertsUrl.one(id), "get");
     return { id: e.id, name: e.name, photoUrl: e.photoUrl, initials: e.initials };
   },
-  setStepMedia: (id, file, version) =>
-    putLearningStepMedia<LearningStepAdmin>(id, file, version),
+  setStepMedia: (id, file, version, onShare) =>
+    putLearningStepMedia<LearningStepAdmin>(id, file, version, onShare),
+  setCardImage: (id, cardId, file, alt, version) =>
+    putLearningImage<LearningStepAdmin>(
+      learningUrl.cardImage(id, cardId),
+      file,
+      alt,
+      version,
+    ),
+  removeCardImage: (id, cardId, version) =>
+    call<LearningStepAdmin>(
+      learningUrl.cardImage(id, cardId),
+      "delete",
+      undefined,
+      version,
+    ),
   updateStep: (id, body, version) =>
     call<LearningStepAdmin>(learningUrl.step(id), "patch", body, version),
   setQuestionMedia: (id, file, alt, version) =>
-    putLearningQuestionMedia<LearningStepAdmin>(id, file, alt, version),
+    putLearningImage<LearningStepAdmin>(
+      learningUrl.questionMedia(id),
+      file,
+      alt,
+      version,
+    ),
   removeStep: (id, version) =>
     call<LearningStepAdmin>(learningUrl.step(id), "delete", undefined, version),
   presets: async () =>

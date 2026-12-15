@@ -967,3 +967,295 @@ test("024 EARS-28 / EARS-23 — a staff member marks a download as a partner's, 
     ["id", "stepTitle", "text", "at"],
   );
 });
+
+/** A silent MP3 the browser reads the length of: 128 kbit/s MPEG-1 Layer III frames of 1152 samples. */
+function silentMp3(seconds: number): Buffer {
+  const frame = Buffer.alloc(417);
+  frame.writeUInt32BE(0xff_fb_90_00);
+  return Buffer.concat(
+    Array.from({ length: Math.ceil((seconds * 44_100) / 1152) }, () => frame),
+  );
+}
+
+test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case and a companion podcast, each refused on its field before it is saved, and a doctor reads them in the published lesson", async ({
+  page,
+  browser,
+}) => {
+  const run = `c${RUN}`;
+  await page.setViewportSize(WIDE);
+  await signInAsAdmin(page);
+  await page.goto("/learning");
+  const { courseId, projectId } = await authorCourse(page, run);
+  const module = await adminWrite(page, {
+    path: "/v1/admin/learning/modules",
+    payload: { courseId, title: MODULE_TITLE },
+  });
+  const lesson = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: module.id, projectId, title: LESSON_TITLE },
+  });
+  await page.goto(`/learning/lessons/${lesson.id}`);
+  const form = page.getByTestId("add-step-form");
+  const refusal = page.getByTestId("write-refusal");
+  const add = form.getByRole("button", { name: "Добавить шаг" });
+  const start = async (type: string, title: string) => {
+    await form.getByLabel("Тип шага").selectOption(type);
+    await form.getByLabel("Название шага").fill(title);
+    await form.getByLabel("Длительность шага, мин").fill("5");
+  };
+
+  // Cards. Reject: a text over the limit names the card and keeps the form.
+  await start("microlearning", "Зубцы ЭКГ");
+  await form.getByLabel("Карточка 1: заголовок").fill("Зубец P");
+  await form.getByLabel("Карточка 1: текст").fill("я".repeat(2001));
+  await form.getByRole("button", { name: "Добавить карточку" }).click();
+  await form.getByLabel("Карточка 2: заголовок").fill("Комплекс QRS");
+  await form.getByLabel("Карточка 2: текст").fill("Возбуждение желудочков.");
+  await add.click();
+  await expect(refusal).toContainText("Карточка 1: текст");
+  await expect(form.getByLabel("Карточка 1: текст")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(form.getByLabel("Карточка 2: заголовок")).toHaveValue(
+    "Комплекс QRS",
+  );
+  await shots(page, "steps-cards-refused");
+  // Accept: reordered and saved.
+  await form.getByLabel("Карточка 1: текст").fill("Возбуждение предсердий.");
+  await form.getByRole("button", { name: "Поднять карточку 2" }).click();
+  await add.click();
+  const cards = page.getByTestId("step-row-1");
+  await expect(cards.getByTestId("step-size")).toHaveText("2 карточки");
+  await expect(cards.getByLabel("Карточка 1: заголовок")).toHaveValue(
+    "Комплекс QRS",
+  );
+
+  // An illustration. Reject: bytes that are no image; accept: a PNG with its
+  // alt text, while an unsaved edit of the other card stays in the form.
+  const picture = cards.getByTestId("card-image-1");
+  const alt = picture.getByLabel("Карточка 1: описание картинки");
+  const pickPicture = (mimeType: string, name: string) =>
+    picture
+      .getByLabel("Карточка 1: картинка (необязательно)")
+      .setInputFiles({ name, mimeType, buffer: PNG });
+  await cards.getByLabel("Карточка 2: заголовок").fill("Зубец P, правка");
+  await pickPicture("image/gif", "qrs.gif");
+  await expect(
+    picture.getByRole("button", { name: "Загрузить картинку карточки 1" }),
+  ).toBeDisabled();
+  await alt.fill("Схема комплекса QRS");
+  await picture
+    .getByRole("button", { name: "Загрузить картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Нужна картинка PNG, JPEG или WebP");
+  await pickPicture("image/png", "qrs.png");
+  await picture
+    .getByRole("button", { name: "Загрузить картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Картинка: Схема комплекса QRS");
+  await expect(cards.getByLabel("Карточка 2: заголовок")).toHaveValue(
+    "Зубец P, правка",
+  );
+  await cards.getByRole("button", { name: "Сохранить карточки" }).click();
+  await expect(cards.getByText("Есть несохранённые изменения.")).toHaveCount(0);
+  await page.reload();
+  await expect(cards.getByLabel("Карточка 2: заголовок")).toHaveValue(
+    "Зубец P, правка",
+  );
+  await expect(picture).toContainText("Картинка: Схема комплекса QRS");
+  // Taken off, then put back: the illustration is optional.
+  await picture
+    .getByRole("button", { name: "Убрать картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Без картинки");
+  await pickPicture("image/png", "qrs.png");
+  await alt.fill("Схема комплекса QRS");
+  await picture
+    .getByRole("button", { name: "Загрузить картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Картинка: Схема комплекса QRS");
+  await cards.getByRole("button", { name: "Предпросмотр" }).click();
+  await expect(cards.getByText("Карточка 1 из 2")).toBeVisible();
+  await shots(page, "steps-cards");
+  await cards.getByRole("button", { name: "Скрыть предпросмотр" }).click();
+
+  // The case. Reject: an option of spaces; accept: the question and its review.
+  await start("clinical-case", "Боль в груди");
+  await form.getByLabel("Этап 1: текст").fill("Мужчина, 58 лет, боль в груди.");
+  await form.getByLabel("Этап 1: задать врачу вопрос").check();
+  await expect(
+    form.getByText("разбор ответа напишите в тексте следующего этапа"),
+  ).toBeVisible();
+  await form.getByLabel("Этап 1: вопрос").fill("Что сделаете первым?");
+  await form.getByLabel("Этап 1, вариант 1").fill("Сниму ЭКГ");
+  await form.getByLabel("Этап 1, вариант 2").fill("   ");
+  await form.getByRole("button", { name: "Добавить этап" }).click();
+  await form.getByLabel("Этап 2: текст").fill("Разбор: ЭКГ в первые 10 минут.");
+  await add.click();
+  await expect(refusal).toContainText("Этап 1, вариант 2");
+  await expect(form.getByLabel("Этап 1, вариант 2")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await shots(page, "steps-case-refused");
+  await form.getByLabel("Этап 1, вариант 2").fill("Отправлю домой");
+  await add.click();
+  const clinical = page.getByTestId("step-row-2");
+  await expect(clinical.getByTestId("step-size")).toHaveText("2 этапа");
+  await clinical.getByRole("button", { name: "Предпросмотр" }).click();
+  await expect(clinical.getByText("Экран 1 из 2")).toBeVisible();
+  await clinical.getByRole("button", { name: "Сниму ЭКГ" }).click();
+  await clinical.getByRole("button", { name: "Следующий экран" }).click();
+  await shots(page, "steps-case");
+
+  // The podcast. Reject: a file that only calls itself MP3 — the step is
+  // created, its file refused on the field; accept: a real one, its length read.
+  await start("podcast", "Беседа о ЭКГ");
+  await form.getByLabel("Аудиофайл").setInputFiles({
+    name: "beseda.mp3",
+    mimeType: "audio/mpeg",
+    buffer: PDF,
+  });
+  await expect(form.getByText("Не удалось прочитать длину")).toBeVisible();
+  await form.getByLabel("Длина записи, секунд").fill("60");
+  await form.getByLabel("Подкаст к уроку").check();
+  await add.click();
+  const podcast = page.getByTestId("step-row-3");
+  await expect(refusal).toContainText("Аудиофайл: нужен файл MP3 или M4A");
+  await expect(podcast).toContainText("Файл не загружен.");
+  await expect(podcast.getByTestId("step-companion")).toBeVisible();
+  await shots(page, "steps-podcast-refused");
+  await podcast.getByLabel("Аудиофайл").setInputFiles({
+    name: "beseda.mp3",
+    mimeType: "audio/mpeg",
+    buffer: silentMp3(10),
+  });
+  await expect(podcast.getByLabel("Длина записи, секунд")).toHaveValue(
+    /^(9|10)$/u,
+  );
+  await podcast.getByRole("button", { name: "Сохранить подкаст" }).click();
+  await expect(podcast).toContainText("Файл загружен: audio/mpeg");
+  await expect(podcast.getByTestId("step-size")).toHaveText(/Запись: (9|10) с/u);
+
+  // Reject: a second companion, on the mark; accept: the same form without it.
+  await start("podcast", "Второй подкаст");
+  await form.getByLabel("Длина записи, секунд").fill("30");
+  await form.getByLabel("Подкаст к уроку").check();
+  await add.click();
+  await expect(
+    form.getByText("В уроке уже есть такой подкаст"),
+  ).toBeVisible();
+  await expect(page.getByTestId("step-row-4")).toHaveCount(0);
+  await form.getByLabel("Подкаст к уроку").uncheck();
+  await add.click();
+  const second = page.getByTestId("step-row-4");
+  await expect(second).toContainText("Второй подкаст");
+
+  // A podcast without its file keeps the lesson a draft; removed, the lesson goes out.
+  await adminWrite(page, {
+    path: "/v1/admin/learning/steps",
+    payload: {
+      lessonId: lesson.id,
+      type: "test",
+      title: "Итоговый тест",
+      durationMin: 3,
+      payload: {
+        kind: "exit",
+        questions: [
+          {
+            text: "Норма интервала PQ?",
+            options: [
+              { text: "120–200 мс", correct: true },
+              { text: "300 мс", correct: false },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  await expect(page.getByTestId("publish-refusal")).toContainText(
+    "Шаг 4 «Второй подкаст»: загрузите файл.",
+  );
+  await page.getByRole("button", { name: "Удалить шаг 4" }).click();
+  await expect(page.getByTestId("step-row-5")).toHaveCount(0);
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  await expect(page.getByTestId("lesson-state")).toHaveText("Опубликован");
+  await expect(
+    page.getByRole("button", { name: /Сохранить (карточки|случай|подкаст)/u }),
+  ).toHaveCount(0);
+  await expect(cards.getByTestId("step-size")).toHaveText("2 карточки");
+  await shots(page, "steps-published");
+
+  // The open preset, so the doctor reads every step without doing the one before.
+  const openPreset = await page.evaluate(async () => {
+    const res = await fetch("/v1/admin/learning/presets", {
+      credentials: "include",
+    });
+    const { data } = (await res.json()) as {
+      data: { id: string; name: string }[];
+    };
+    return data.find((p) => p.name === "Открытый курс")!.id;
+  });
+  await adminWrite(page, {
+    path: `/v1/admin/learning/rules/course/${courseId}/apply-preset`,
+    payload: { presetId: openPreset },
+    version: 0,
+  });
+  const courseVersion = await page.evaluate(async (id) => {
+    const res = await fetch(`/v1/admin/learning/courses/${id}`, {
+      credentials: "include",
+    });
+    return ((await res.json()) as { version: number }).version;
+  }, courseId);
+  await adminWrite(page, {
+    path: `/v1/admin/learning/courses/${courseId}/publish`,
+    version: courseVersion,
+  });
+
+  // The doctor's own reads of the published steps.
+  const stepIds = (await adminLesson(page, lesson.id)).steps
+    .slice(0, 3)
+    .map((s) => s.id);
+  const context = await browser.newContext({ baseURL: ADMIN_ORIGIN });
+  const doctorPage = await context.newPage();
+  await doctorPage.goto("/login");
+  await signInDoctorOnAdminOrigin(doctorPage, "content-steps-doctor");
+  const bodies = await doctorPage.evaluate(
+    (ids) =>
+      Promise.all(
+        ids.map(async (id) => {
+          const res = await fetch(`/v1/me/learning/steps/${id}`, {
+            credentials: "include",
+          });
+          return ((await res.json()) as { body: unknown }).body;
+        }),
+      ),
+    stepIds,
+  );
+  await context.close();
+  expect(bodies).toMatchObject([
+    {
+      type: "microlearning",
+      cards: [
+        { title: "Комплекс QRS", image: { alt: "Схема комплекса QRS" } },
+        { title: "Зубец P, правка", image: null },
+      ],
+    },
+    {
+      type: "clinical-case",
+      stages: [
+        {
+          question: {
+            prompt: "Что сделаете первым?",
+            options: [{ label: "Сниму ЭКГ" }, { label: "Отправлю домой" }],
+          },
+        },
+        { text: "Разбор: ЭКГ в первые 10 минут.", question: null },
+      ],
+    },
+    { type: "podcast", mediaUrl: expect.stringMatching(/^https?:/u) },
+  ]);
+});

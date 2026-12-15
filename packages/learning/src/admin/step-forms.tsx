@@ -31,7 +31,26 @@ import {
 import { LEARNING_QUESTION_FORMAT_CATALOG } from "../catalog/question-formats";
 import { STEP_TYPE_LABEL } from "../ui/learning-ui-copy";
 import { ADMIN_COPY as C, SERIES_ADMIN_COPY as SC } from "./admin-copy";
+import {
+  CardsFields,
+  cardsPayloadOf,
+  emptyCards,
+  type CardDraft,
+} from "./cards-form";
+import {
+  CaseFields,
+  casePayloadOf,
+  emptyCase,
+  type StageDraft,
+} from "./case-form";
+import { CONTENT_COPY as CC, type ContentErrors } from "./content-copy";
 import type { PartnerField } from "./partner-field";
+import {
+  PodcastFields,
+  audioTooLarge,
+  emptyPodcast,
+  type PodcastDraft,
+} from "./podcast-form";
 import {
   FieldError,
   QuestionsEditor,
@@ -77,6 +96,9 @@ function payloadOf(
     questions: QuestionDraft[];
     testKind: LearningLessonTestKind;
     series: SeriesDraft;
+    cards: CardDraft[];
+    stages: StageDraft[];
+    podcast: PodcastDraft;
   },
 ): unknown {
   switch (type) {
@@ -88,7 +110,20 @@ function payloadOf(
       return testPayloadOf(fields.questions, fields.testKind);
     case "interactive-series":
       return seriesPayloadOf(fields.series);
+    case "microlearning":
+      return cardsPayloadOf(fields.cards);
+    case "clinical-case":
+      return casePayloadOf(fields.stages);
+    case "podcast":
+      return { durationSec: Number(fields.podcast.lengthSec) };
+    default:
+      return unknownType(type);
   }
+}
+
+/** A catalog type without a form is a compile error here, never an empty payload. */
+function unknownType(type: never): never {
+  throw new Error(`no form for the step type ${String(type)}`);
 }
 
 /** The exit test first: it is the default and the usual kind. */
@@ -214,7 +249,13 @@ export function AddStepForm({
   experts,
   partnerField,
   partnerError,
+  contentErrors,
+  onContentShift,
 }: {
+  /** The last refused write's errors on the card, case and podcast fields. */
+  contentErrors: ContentErrors;
+  /** A card or a stage moved: the position-keyed errors are stale. */
+  onContentShift: () => void;
   /** EARS-28 — the host's partner picker; absent, a new step carries no partner. */
   partnerField: PartnerField | undefined;
   /** The last refused write's error on the partner, when it named one. */
@@ -229,7 +270,11 @@ export function AddStepForm({
   questionErrors: QuestionErrors;
   /** A question was added or removed: the position-keyed errors are stale. */
   onQuestionsShift: () => void;
-  onAdd: (body: CreateLearningStepRequest) => Promise<boolean>;
+  /** Resolves `true` once the step is created; `audio` is uploaded to it right after. */
+  onAdd: (
+    body: CreateLearningStepRequest,
+    audio: File | null,
+  ) => Promise<boolean>;
 }) {
   const [type, setType] = useState<LearningElementType>(
     LEARNING_ELEMENT_TYPES[0],
@@ -245,6 +290,10 @@ export function AddStepForm({
     TEST_KIND.enum.exit,
   );
   const [series, setSeries] = useState<SeriesDraft>(emptySeriesDraft);
+  const [cards, setCards] = useState<CardDraft[]>(emptyCards);
+  const [stages, setStages] = useState<StageDraft[]>(emptyCase);
+  const [podcast, setPodcast] = useState<PodcastDraft>(emptyPodcast);
+  const audioBlocked = type === "podcast" && audioTooLarge(podcast.file);
   const [partner, setPartner] = useState<string | null>(null);
   const partnerPicker = LEARNING_STEP_INPUTS[type].partner
     ? partnerField
@@ -252,21 +301,32 @@ export function AddStepForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const added = await onAdd({
-      lessonId,
-      type,
-      title,
-      durationMin: Number(durationMin),
-      payload: payloadOf(type, {
-        videoSec,
-        fileName,
-        questions,
-        testKind,
-        series,
-      }),
-      ...(partnerPicker ? { partnerOrganisationId: partner } : {}),
-    });
+    if (audioBlocked) return;
+    const added = await onAdd(
+      {
+        lessonId,
+        type,
+        title,
+        durationMin: Number(durationMin),
+        payload: payloadOf(type, {
+          videoSec,
+          fileName,
+          questions,
+          testKind,
+          series,
+          cards,
+          stages,
+          podcast,
+        }),
+        ...(partnerPicker ? { partnerOrganisationId: partner } : {}),
+        ...(type === "podcast" ? { companion: podcast.companion } : {}),
+      },
+      type === "podcast" ? podcast.file : null,
+    );
     if (added) {
+      setCards(emptyCards());
+      setStages(emptyCase());
+      setPodcast(emptyPodcast());
       setTitle("");
       setDurationMin("");
       setVideoSec("");
@@ -380,9 +440,40 @@ export function AddStepForm({
             <p className="m-0 text-sm text-muted-foreground">{SC.sourcesHint}</p>
           </div>
         ) : null}
+        {type === "microlearning" ? (
+          <CardsFields
+            idPrefix="new"
+            draft={cards}
+            errors={contentErrors}
+            onChange={setCards}
+            onShift={onContentShift}
+            extra={() => (
+              <p className="m-0 text-sm text-muted-foreground">
+                {CC.cardImageAfterSave}
+              </p>
+            )}
+          />
+        ) : null}
+        {type === "clinical-case" ? (
+          <CaseFields
+            idPrefix="new"
+            draft={stages}
+            errors={contentErrors}
+            onChange={setStages}
+            onShift={onContentShift}
+          />
+        ) : null}
+        {type === "podcast" ? (
+          <PodcastFields
+            idPrefix="new"
+            draft={podcast}
+            errors={contentErrors}
+            onChange={(patch) => setPodcast((now) => ({ ...now, ...patch }))}
+          />
+        ) : null}
       </FormSection>
       <FormActions>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy || audioBlocked}>
           {C.addStep}
         </Button>
       </FormActions>

@@ -17,6 +17,7 @@ import {
   SETTING_LABEL,
   STRUCTURE_COPY,
 } from "./admin-copy";
+import { contentRefusalLine, type ContentForm } from "./content-copy";
 import { asRefusal } from "./transport";
 
 // 024 EARS-4 / EARS-28 — a refusal in the staff member's words. The server
@@ -79,9 +80,12 @@ export function publishRefusalItems(
 export function refusedFieldLines(
   error: unknown,
   formatAt: (qi: number) => LearningQuestionFormat | null = () => null,
+  form?: ContentForm,
 ): string[] {
   const r = asRefusal(error);
   return (r.fieldErrors ?? []).map(({ path, message }) => {
+    const content = contentRefusalLine(path, form);
+    if (content) return content;
     const q = /^payload\.questions\.(\d+)\.([A-Za-z]+)/.exec(path);
     if (q) {
       const qi = Number(q[1]);

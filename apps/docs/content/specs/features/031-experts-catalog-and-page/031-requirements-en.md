@@ -3,6 +3,7 @@ title: "031 — Experts: the catalogue and the expert page (Requirements)"
 description: "Requirements for the first version of feature 031 on academy.doctor.school: the public expert page /experts/{slug} with the person, their broadcasts for both audiences and their projects with the role in each, and the catalogue /experts on the shared list module of 050 with search by name, the «Проект» facet and the «Присоединиться» invitation. Covers the public reads behind them, the links from the Academy home, event pages, menu and footer, the metadata of both pages, and what publishing and retiring an expert does to them. Nothing empty is drawn."
 slug: 031-experts-catalog-and-page
 status: Draft
+issues: [4827, 4828]
 surface: user-facing
 storefronts: academy-only
 storefronts_reason: "This feature covers only the Academy half: the catalog and the expert page on academy.doctor.school. ADR-0016 design §4 puts the public expert card on both storefronts; the doctor-storefront half is tracked in #3614 and will read the same expert records and the same shared card."
@@ -61,7 +62,7 @@ lang: en
 
 ## Prior decisions
 
-The owner decisions and ADRs are listed in the frontmatter. The lead decisions of 2026-12-15 are recorded with their reasons in [`031-design.md`](./031-design.md).
+The owner decisions are listed in the frontmatter. The spec builds on ADR-0013 §A1 (one owner package per capability), ADR-0016 §3–4 (the expert as an entity and the public card), ADR-0014 §2 and ADR-0006 §4 (traceability and layout of the triplet). The lead decisions of 2026-12-15 are recorded with their reasons in [`031-design.md`](./031-design.md).
 
 ## Event Model
 

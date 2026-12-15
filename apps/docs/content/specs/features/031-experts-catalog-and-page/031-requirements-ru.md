@@ -3,6 +3,7 @@ title: "031 — Эксперты: каталог и страница экспе�
 description: "Требования к первой версии фичи 031 на academy.doctor.school: публичная страница эксперта /experts/{slug} — сам человек, его эфиры для обеих аудиторий и его проекты с ролью в каждом — и каталог /experts на общем модуле списков 050 с поиском по имени, фасетом «Проект» и приглашением «Присоединиться». Описаны публичные чтения под ними, ссылки с главной Академии, со страниц событий, из меню и подвала, метаданные обеих страниц и то, что делают с ними публикация и снятие эксперта. Пустое не рисуется."
 slug: 031-experts-catalog-and-page
 status: Draft
+issues: [4827, 4828]
 surface: user-facing
 storefronts: academy-only
 storefronts_reason: "This feature covers only the Academy half: the catalog and the expert page on academy.doctor.school. ADR-0016 design §4 puts the public expert card on both storefronts; the doctor-storefront half is tracked in #3614 and will read the same expert records and the same shared card."
@@ -61,7 +62,7 @@ lang: ru
 
 ## Prior decisions
 
-Решения владельца и ADR перечислены во frontmatter. Решения лида от 2026-12-15 записаны с причинами в [`031-design.md`](./031-design.md).
+Решения владельца перечислены во frontmatter. Спека опирается на ADR-0013 §A1 (у каждой возможности один пакет-владелец), ADR-0016 §3–4 (эксперт как сущность и его публичная карточка), ADR-0014 §2 и ADR-0006 §4 (прослеживаемость и состав триплета). Решения лида от 2026-12-15 записаны с причинами в [`031-design.md`](./031-design.md).
 
 ## Event Model
 

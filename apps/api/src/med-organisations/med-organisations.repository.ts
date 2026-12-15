@@ -6,6 +6,7 @@ import type {
   MedOrganisationSearchQuery,
 } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { SearchSlots } from "../reference-book/search-slots.js";
 
 // ADR-0016 design §2.16 (#4605) — the medical organisation type-ahead read.
 // READ-ONLY: the book is written by the FRMO loader alone (`@ds/db/seed/frmo`).
@@ -76,7 +77,10 @@ function toRef(row: Row): MedOrganisationRef {
 export class MedOrganisationsRepository {
   // Explicit @Inject token — the API boots under `tsx`, which emits no
   // `design:paramtypes`.
-  constructor(@Inject(DRIZZLE_DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DRIZZLE_DB) private readonly db: Db,
+    @Inject(SearchSlots) private readonly slots: SearchSlots,
+  ) {}
 
   search({
     q,
@@ -88,9 +92,10 @@ export class MedOrganisationsRepository {
     const wordStart = `% ${escapeLike(q)}%`;
     const prefix = sql`(m.search_short_title LIKE ${wordStart} OR m.search_title LIKE ${wordStart})`;
 
-    return this.db.transaction(async (tx) => {
-      const select = async (match: SQL, rank: SQL, take: number) => {
-        const result = await tx.execute<Row>(sql`
+    return this.slots.run(() =>
+      this.db.transaction(async (tx) => {
+        const select = async (match: SQL, rank: SQL, take: number) => {
+          const result = await tx.execute<Row>(sql`
           SELECT m.id, m.title, m.short_title, m.type, m.address,
                  s.id AS settlement_id, s.fias_id AS settlement_fias_id,
                  s.title AS settlement_title, s.kind AS settlement_kind,
@@ -108,26 +113,27 @@ export class MedOrganisationsRepository {
                     m.id
            LIMIT ${take}
         `);
-        return result.rows.map(toRef);
-      };
+          return result.rows.map(toRef);
+        };
 
-      const found = await select(
-        prefix,
-        sql`(m.search_short_title LIKE ${startsWith}) DESC`,
-        limit,
-      );
-      if (found.length === limit || q.length < FUZZY_MIN_LENGTH) return found;
+        const found = await select(
+          prefix,
+          sql`(m.search_short_title LIKE ${startsWith}) DESC`,
+          limit,
+        );
+        if (found.length === limit || q.length < FUZZY_MIN_LENGTH) return found;
 
-      // Scoped to this transaction: the `<%` operator reads the threshold.
-      await tx.execute(
-        sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${SIMILARITY_THRESHOLD}, true)`,
-      );
-      const similar = await select(
-        sql`${q} <% m.search_short_title AND NOT ${prefix}`,
-        sql`word_similarity(${q}, m.search_short_title) DESC`,
-        limit - found.length,
-      );
-      return [...found, ...similar];
-    });
+        // Scoped to this transaction: the `<%` operator reads the threshold.
+        await tx.execute(
+          sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${SIMILARITY_THRESHOLD}, true)`,
+        );
+        const similar = await select(
+          sql`${q} <% m.search_short_title AND NOT ${prefix}`,
+          sql`word_similarity(${q}, m.search_short_title) DESC`,
+          limit - found.length,
+        );
+        return [...found, ...similar];
+      }),
+    );
   }
 }

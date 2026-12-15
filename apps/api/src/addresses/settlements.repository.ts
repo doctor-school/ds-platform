@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { DrizzleHandle } from "@ds/db";
 import type { SettlementRef, SettlementSearchQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
+import { SearchSlots } from "../reference-book/search-slots.js";
 
 // ADR-0016 design §2.15 (#4603) — the settlement type-ahead read over our own
 // reference book. READ-ONLY: the book is written by the GAR loader alone
@@ -46,7 +47,10 @@ type Row = {
 export class SettlementsRepository {
   // Explicit @Inject token — the API boots under `tsx`, which emits no
   // `design:paramtypes`.
-  constructor(@Inject(DRIZZLE_DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DRIZZLE_DB) private readonly db: Db,
+    @Inject(SearchSlots) private readonly slots: SearchSlots,
+  ) {}
 
   search({ q, limit }: SettlementSearchQuery): Promise<SettlementRef[]> {
     const like = escapeLike(q);
@@ -55,14 +59,17 @@ export class SettlementsRepository {
     const hyphenStart = `%-${like}%`;
     const fuzzy = q.length >= FUZZY_MIN_LENGTH;
 
-    return this.db.transaction(async (tx) => {
-      // Scoped to this transaction: the `<%` operator reads the threshold.
-      await tx.execute(
-        sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${SIMILARITY_THRESHOLD}, true)`,
-      );
-      const prefix = sql`(s.search_title LIKE ${startsWith} OR s.search_title LIKE ${wordStart} OR s.search_title LIKE ${hyphenStart})`;
-      const match = fuzzy ? sql`(${prefix} OR ${q} <% s.search_title)` : prefix;
-      const result = await tx.execute<Row>(sql`
+    return this.slots.run(() =>
+      this.db.transaction(async (tx) => {
+        // Scoped to this transaction: the `<%` operator reads the threshold.
+        await tx.execute(
+          sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${SIMILARITY_THRESHOLD}, true)`,
+        );
+        const prefix = sql`(s.search_title LIKE ${startsWith} OR s.search_title LIKE ${wordStart} OR s.search_title LIKE ${hyphenStart})`;
+        const match = fuzzy
+          ? sql`(${prefix} OR ${q} <% s.search_title)`
+          : prefix;
+        const result = await tx.execute<Row>(sql`
         SELECT s.id, s.fias_id, s.title, s.kind,
                r.id AS region_id, r.fias_id AS region_fias_id, r.title AS region_title
           FROM settlements s
@@ -81,17 +88,18 @@ export class SettlementsRepository {
                   r.title
          LIMIT ${limit}
       `);
-      return result.rows.map((row) => ({
-        id: row.id,
-        fiasId: row.fias_id,
-        title: row.title,
-        kind: row.kind,
-        region: {
-          id: row.region_id,
-          fiasId: row.region_fias_id,
-          title: row.region_title,
-        },
-      }));
-    });
+        return result.rows.map((row) => ({
+          id: row.id,
+          fiasId: row.fias_id,
+          title: row.title,
+          kind: row.kind,
+          region: {
+            id: row.region_id,
+            fiasId: row.region_fias_id,
+            title: row.region_title,
+          },
+        }));
+      }),
+    );
   }
 }

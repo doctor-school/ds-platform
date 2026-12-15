@@ -4,6 +4,7 @@ import {
   DEFAULT_RATE_LIMIT_THRESHOLDS,
   resolveRateLimitThresholds,
   SIGN_IN_HOST_ENTRY_RATE_LIMIT_SCOPE,
+  REFERENCE_BOOK_SEARCH_RATE_LIMIT_SCOPE,
   STOREFRONT_ENTRY_RATE_LIMIT_SCOPE,
   STOREFRONT_SILENT_CHECK_RATE_LIMIT_SCOPE,
   type RateLimitEnv,
@@ -208,5 +209,17 @@ describe("sign-in-host:entry bucket (003 EARS-69, ADR-0015 §4 req. 9)", () => {
       expect(await svc.tryConsume(entry)).toBe(true);
     expect(await svc.tryConsume(entry)).toBe(false);
     expect(await svc.tryConsume({ ip })).toBe(true);
+  });
+});
+
+// #4790 (ADR-0016 design §2.15, §2.16): without its own entry the bucket would
+// fall back to the platform's 20, which one person typing exceeds.
+describe("reference-book:search bucket", () => {
+  it("takes 3000 requests per address per 15 minutes", () => {
+    expect(
+      DEFAULT_RATE_LIMIT_THRESHOLDS.scopedPerIpPer15Min[
+        REFERENCE_BOOK_SEARCH_RATE_LIMIT_SCOPE
+      ],
+    ).toBe(3000);
   });
 });

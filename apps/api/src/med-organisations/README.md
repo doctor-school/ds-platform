@@ -11,6 +11,9 @@ Spec: ADR-0016 design §2.16 (`apps/docs/content/adr/0016-core-domain-model-desi
   narrow it; an organisation whose settlement is unknown is found only without
   them. Retired organisations are not offered. Public: the book is the open
   FRMO register.
+- Its limit (#4790), shared with the settlement search: 3000 requests per
+  address per 15 minutes, and at most 4 searches hold a database connection at
+  once, 40 more wait, the rest get `429` (`../reference-book/search-slots.ts`).
 
 ## What it does not own
 

@@ -5,10 +5,14 @@ import {
   Header,
   Inject,
   Query,
+  UseFilters,
 } from "@nestjs/common";
 import type { SettlementSearchResult } from "@ds/schemas";
 import { SettlementSearchQuerySchema } from "@ds/schemas";
+import { RateLimited } from "../auth/rate-limit/index.js";
+import { REFERENCE_BOOK_SEARCH_RATE_LIMIT_SCOPE } from "../auth/rate-limit/rate-limit.types.js";
 import { Authz, Public } from "../authz/index.js";
+import { SearchQueueFullFilter } from "../reference-book/search-slots.js";
 import { SettlementsRepository } from "./settlements.repository.js";
 
 // ADR-0016 design §2.15 (#4603) — the public type-ahead read of the region and
@@ -33,6 +37,8 @@ export class SettlementsPublicController {
    */
   @Get("search")
   @Public()
+  @RateLimited(REFERENCE_BOOK_SEARCH_RATE_LIMIT_SCOPE)
+  @UseFilters(SearchQueueFullFilter)
   @Header("Cache-Control", "public, max-age=300")
   @Authz({
     access: "public",

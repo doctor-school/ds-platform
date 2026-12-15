@@ -504,8 +504,8 @@ export class ExpertsService {
 
   /**
    * 012 EARS-13/14 — retire or restore the SAME expert row behind the §3.1
-   * envelope. Every join, school and column stays as it is: the public reads
-   * drop the person by filtering.
+   * envelope. Every join, school, column and lesson stays as it is: the public
+   * reads drop the person by filtering.
    *
    * The refusal order is §6's: a stale version, envelope or dependency is
    * 412 `LIFECYCLE_IMPACT_STALE` before any 409 is considered.
@@ -898,10 +898,7 @@ function affectedRows(
         ...join,
       })),
     ...incident.projects
-      .filter(
-        (link) =>
-          link.status === "active" && link.project.status === "published",
-      )
+      .filter((link) => link.status === "active" && link.project.public)
       .map((link) => ({
         kind: "project↔expert" as const,
         id: link.relationId,
@@ -920,6 +917,17 @@ function affectedRows(
           status: "published" as const,
         })),
     ),
+    ...incident.lessons
+      .filter(
+        (row) => row.status === "published" && row.courseStatus === "published",
+      )
+      .map((row) => ({
+        kind: "lesson" as const,
+        id: row.id,
+        title: row.title,
+        slug: null,
+        status: "published" as const,
+      })),
   ];
 }
 
@@ -949,7 +957,7 @@ function fingerprintTuples(incident: ExpertIncident): LifecycleImpactTuple[] {
       id: link.relationId,
       version: link.version,
       state: `${link.status}:${link.role}`,
-      eligibility: `${link.project.id}:${link.project.status}`,
+      eligibility: `${link.project.id}:${link.project.status}:${link.project.public}`,
     })),
     ...(["schools", "columns"] as const).flatMap((list) =>
       incident[list].map((row) => ({
@@ -960,6 +968,13 @@ function fingerprintTuples(incident: ExpertIncident): LifecycleImpactTuple[] {
         eligibility: "own-state",
       })),
     ),
+    ...incident.lessons.map((row) => ({
+      kind: "lessons",
+      id: row.id,
+      version: row.version,
+      state: row.status,
+      eligibility: `${row.courseId}:${row.courseStatus}`,
+    })),
   ];
 }
 

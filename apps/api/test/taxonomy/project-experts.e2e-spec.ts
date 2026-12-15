@@ -622,6 +622,55 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(rows).toHaveLength(0);
     });
 
+    it.each(["none", "retired"] as const)(
+      "012 EARS-9: when the candidate of a DRAFT project is a retired expert (past relation: %s), the handover shall be refused on `expertId` and change nothing",
+      async (past) => {
+        const projectId = await insertProject();
+        const incumbent = await seedRelation(
+          projectId,
+          await insertExpert(),
+          "curator",
+        );
+        const candidateExpert = await insertExpert();
+        if (past === "retired") {
+          const relation = await seedRelation(
+            projectId,
+            candidateExpert,
+            "member",
+          );
+          await transitionRelation(relation.detail.id, "retire", {
+            ifMatch: relation.etag,
+          });
+        }
+        await pool.query(
+          "UPDATE experts SET status = 'retired', deleted_at = now() WHERE id = $1",
+          [candidateExpert],
+        );
+        const relations = async () =>
+          (
+            await pool.query(
+              "SELECT id, expert_id, role, status, version FROM project_experts WHERE project_id = $1 ORDER BY id",
+              [projectId],
+            )
+          ).rows;
+        const before = await relations();
+        const version = await projectVersion(projectId);
+
+        const res = await replaceCurator(projectId, {
+          payload: { expertId: candidateExpert },
+          ifMatch: `"${version}"`,
+        });
+        expect(res.statusCode, res.payload).toBe(400);
+        expect(JSON.parse(res.payload)).toMatchObject({
+          errorCode: "VALIDATION_FAILED",
+          errors: [{ path: "expertId" }],
+        });
+        expect(await relations()).toEqual(before);
+        expect(await projectVersion(projectId)).toBe(version);
+        expect((await relationRow(incumbent.detail.id)).role).toBe("curator");
+      },
+    );
+
     it("012 EARS-9: the handover shall assert the PROJECT's version, and refuse a missing or stale one", async () => {
       const projectId = await insertProject();
       await seedRelation(projectId, await insertExpert(), "curator");

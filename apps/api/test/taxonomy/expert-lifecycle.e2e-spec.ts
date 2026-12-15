@@ -55,6 +55,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       events: [] as string[],
       directions: [] as string[],
     };
+    const COURSES_OF_LEADS = `FROM learning_courses c
+      JOIN learning_schools s ON s.id = c.school_id WHERE s.lead_expert_id = ANY($1)`;
+    const LESSONS_OF_LEADS = `FROM learning_lessons l
+      JOIN learning_modules m ON m.id = l.module_id
+      JOIN learning_courses c ON c.id = m.course_id
+      JOIN learning_schools s ON s.id = c.school_id WHERE s.lead_expert_id = ANY($1)`;
     const usedKeys: string[] = [];
     let adminSid: string;
 
@@ -130,6 +136,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expertId: string,
       role: "curator" | "member",
       status: "draft" | "published" = "published",
+      { results = true }: { results?: boolean } = {},
     ): Promise<{ id: string; slug: string; title: string; linkId: string }> {
       const slug = `p-1295-${randomUUID()}`;
       const title = `Проект ${slug.slice(7, 13)}`;
@@ -142,7 +149,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         status,
         first_published_at: status === "published" ? new Date() : null,
       });
-      await seedProjectResult(pool, id);
+      if (results) await seedProjectResult(pool, id);
       const linkId = await insert("project_experts", {
         project_id: id,
         expert_id: expertId,
@@ -154,11 +161,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     async function insertEvent(
       expertId: string,
       state: "draft" | "published" = "published",
+      audience: "experts" | "doctors" = "experts",
     ): Promise<{ id: string; slug: string; linkId: string }> {
       const slug = `e-1295-${randomUUID()}`;
       const { rows } = await pool.query<{ id: string }>(
         `INSERT INTO events (slug, title, school, starts_at, duration_min, state, kind_id, audience)
-         VALUES ($1, 'Эфир 1295', 'Кардиология', now() + interval '3 days', 90, $2, ${eventClassificationSql("experts")})
+         VALUES ($1, 'Эфир 1295', 'Кардиология', now() + interval '3 days', 90, $2, ${eventClassificationSql(audience)})
          RETURNING id`,
         [slug, state],
       );
@@ -216,6 +224,68 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         title: "Школа 1295",
         state: "published",
       });
+    }
+
+    /** A school of its own with one course, the parent of the lessons below. */
+    async function insertCourse(
+      leadExpertId: string,
+      projectId: string,
+      state: "draft" | "published" = "published",
+    ): Promise<{ slug: string; projectId: string; moduleId: string }> {
+      const slug = `c-1295-${randomUUID()}`;
+      const courseId = await insert("learning_courses", {
+        school_id: await insertSchool(leadExpertId, projectId),
+        project_id: projectId,
+        slug,
+        title: "Курс 1295",
+        state,
+      });
+      const moduleId = await insert("learning_modules", {
+        course_id: courseId,
+        position: 1,
+        title: "Модуль 1",
+      });
+      return { slug, projectId, moduleId };
+    }
+
+    /** A lesson with one interactive series whose options name the experts. */
+    async function insertSeriesLesson(
+      course: { projectId: string; moduleId: string },
+      title: string,
+      expertIds: string[],
+      opts: { state?: "draft" | "published"; removed?: boolean } = {},
+    ): Promise<string> {
+      const lessonId = await insert("learning_lessons", {
+        module_id: course.moduleId,
+        project_id: course.projectId,
+        position: 1,
+        title,
+        state: opts.state ?? "published",
+      });
+      const part = () => ({
+        partId: randomUUID(),
+        provider: "youtube",
+        embedRef: "dQw4w9WgXcQ",
+        durationSec: 40,
+      });
+      await insert("learning_steps", {
+        lesson_id: lessonId,
+        position: 1,
+        type: "interactive-series",
+        title: "Две тактики",
+        duration_min: 3,
+        payload: JSON.stringify({
+          intro: part(),
+          choice: { heading: "Кто прав?", prompt: "Выберите мнение" },
+          options: expertIds.map((expertId, i) => ({
+            ...part(),
+            expertId,
+            approach: `Подход ${i + 1}`,
+          })),
+        }),
+        removed_at: opts.removed ? new Date() : null,
+      });
+      return lessonId;
     }
 
     async function expertRow(id: string) {
@@ -390,6 +460,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       for (const statement of [
         "DELETE FROM feed_entries WHERE author_expert_id = ANY($1)",
         "DELETE FROM materials WHERE expert_id = ANY($1)",
+        `DELETE FROM learning_steps WHERE lesson_id IN (SELECT l.id ${LESSONS_OF_LEADS})`,
+        `DELETE FROM learning_lessons WHERE id IN (SELECT l.id ${LESSONS_OF_LEADS})`,
+        `DELETE FROM learning_modules WHERE course_id IN (SELECT c.id ${COURSES_OF_LEADS})`,
+        `DELETE FROM learning_courses WHERE id IN (SELECT c.id ${COURSES_OF_LEADS})`,
         "DELETE FROM learning_schools WHERE lead_expert_id = ANY($1)",
         "DELETE FROM event_experts WHERE expert_id = ANY($1)",
         "DELETE FROM project_experts WHERE expert_id = ANY($1)",
@@ -472,6 +546,66 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ]);
     });
 
+    it("012 EARS-13: when the expert has an option in an interactive series, the preview shall list each lesson doctors can open once, and no draft, withdrawn or unrelated one", async () => {
+      const expert = await insertExpert();
+      const other = await insertExpert();
+      const project = await insertProject(other.id, "member");
+      const course = await insertCourse(other.id, project.id);
+      const draftCourse = await insertCourse(other.id, project.id, "draft");
+      const shown = await insertSeriesLesson(course, "Урок с мнением", [
+        other.id,
+        expert.id,
+      ]);
+      await insertSeriesLesson(course, "Чужой урок", [other.id]);
+      await insertSeriesLesson(course, "Черновик урока", [expert.id], {
+        state: "draft",
+      });
+      await insertSeriesLesson(course, "Снятый шаг", [expert.id], {
+        removed: true,
+      });
+      await insertSeriesLesson(draftCourse, "Урок закрытого курса", [
+        expert.id,
+      ]);
+
+      const { affected } = await previewed(expert.id, "retire");
+      expect(affected.slice(1)).toEqual([
+        {
+          kind: "lesson",
+          id: shown,
+          title: "Урок с мнением",
+          slug: null,
+          status: "published",
+        },
+      ]);
+    });
+
+    it("012 EARS-13: when a published project of the expert has no public page, the preview shall not list it", async () => {
+      const expert = await insertExpert();
+      const hidden = await insertProject(expert.id, "member", "published", {
+        results: false,
+      });
+      expect(await publicStatus(`/v1/public/projects/${hidden.slug}`)).toBe(
+        404,
+      );
+      const before = await previewed(expert.id, "retire");
+      expect(before.affected.map((row) => row.kind)).toEqual(["expert"]);
+
+      // A first result gives the project its page, so the preview is spent.
+      await seedProjectResult(pool, hidden.id);
+      await expectUntouched(
+        expert.id,
+        () =>
+          confirm(expert.id, "retire", {
+            version: before.version,
+            token: before.impactToken,
+          }),
+        412,
+        "LIFECYCLE_IMPACT_STALE",
+      );
+      const after = await previewed(expert.id, "retire");
+      expect(after.affected.map((row) => row.id)).toContain(hidden.linkId);
+    });
+
     it("012 EARS-13: when a draft expert is previewed and retired, the system shall list nothing and move the row to retired", async () => {
       const expert = await draftExpert();
       await insertEvent(expert.id);
@@ -492,6 +626,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const expert = await insertExpert();
       const event = await insertEvent(expert.id);
       const project = await insertProject(expert.id, "member");
+      const course = await insertCourse(expert.id, project.id);
+      const doctorEvent = await insertEvent(expert.id, "published", "doctors");
       const column = await insertColumn(expert.id);
       const joins = await joinStates(expert.id);
       const audited = (await auditRows(expert.id)).length;
@@ -533,6 +669,24 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             `/v1/public/events?timeframe=upcoming&expert=${expert.slug}`,
           ),
         ).includes(event.slug),
+        projectExperts: (
+          await publicJson<{ expertCount: number }>(
+            `/v1/public/projects/${project.slug}`,
+          )
+        ).expertCount,
+        courseAuthor:
+          (
+            await publicJson<{ author: { name: string } | null }>(
+              `/v1/learning/courses/${course.slug}/path`,
+            )
+          ).author?.name ?? null,
+        doctorFeedSpeaker: (
+          await publicJson<{
+            days: { items: { id: string; speaker: string }[] }[];
+          }>("/v1/storefront/doctor/events")
+        ).days
+          .flatMap((day) => day.items)
+          .find((card) => card.id === doctorEvent.id)?.speaker,
       });
 
       const countBefore = await count();
@@ -543,6 +697,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         home: true,
         feed: true,
         facet: true,
+        projectExperts: 1,
+        courseAuthor: "Петрова Анна",
+        doctorFeedSpeaker: "Петрова Анна",
       });
       expect(await publicStatus(`/v1/public/materials/${column.slug}`)).toBe(
         200,
@@ -582,6 +739,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         home: false,
         feed: false,
         facet: false,
+        projectExperts: 0,
+        courseAuthor: null,
+        doctorFeedSpeaker: "",
       });
       expect(await count()).toBe(countBefore - 1);
       expect(await publicStatus(`/v1/public/materials/${column.slug}`)).toBe(
@@ -728,6 +888,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ),
       );
 
+      // The refused retire leaves the curator on each project's page.
+      expect(
+        (
+          await publicJson<{ curatorName: string | null }>(
+            `/v1/public/projects/${first.slug}`,
+          )
+        ).curatorName,
+      ).toBe("Петрова Анна");
+
       // Once each project is handed over, the same expert retires.
       await pool.query(
         "UPDATE project_experts SET role = 'member' WHERE expert_id = $1",
@@ -753,6 +922,41 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(again.headers["etag"]).toBe(first.headers["etag"]);
       expect(await auditRows(id)).toEqual(trail);
       expect((await expertRow(id)).version).toBe(2);
+    });
+
+    it("012 EARS-17: when a stale confirmation is sent twice, the system shall replay the exact 412, even after the world is back as previewed, and write nothing", async () => {
+      const { id } = await insertExpert();
+      const event = await insertEvent(id);
+      const preview = await previewed(id, "retire");
+      const setState = (state: string) =>
+        pool.query("UPDATE events SET state = $2 WHERE id = $1", [
+          event.id,
+          state,
+        ]);
+      const request = {
+        version: preview.version,
+        token: preview.impactToken,
+        key: key(),
+      };
+      const send = () => confirm(id, "retire", request);
+
+      await setState("draft");
+      const first = await send();
+      expect(first.statusCode, first.payload).toBe(412);
+      expect(JSON.parse(first.payload)).toMatchObject({
+        errorCode: "LIFECYCLE_IMPACT_STALE",
+      });
+
+      // The same envelope would pass now; the stored refusal answers instead.
+      await setState("published");
+      await expectUntouched(id, send, 412, "LIFECYCLE_IMPACT_STALE");
+      expect(JSON.parse((await send()).payload)).toEqual(
+        JSON.parse(first.payload),
+      );
+
+      // The same envelope under a new key confirms: nothing but the record refused.
+      const fresh = await confirm(id, "retire", { ...request, key: key() });
+      expect(fresh.statusCode, fresh.payload).toBe(200);
     });
 
     it("012 EARS-13: when the transition does not apply to the expert's status, the preview shall be refused with 409 INVALID_TRANSITION; an unknown transition is 400 and an unknown expert 404", async () => {

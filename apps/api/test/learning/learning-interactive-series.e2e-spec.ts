@@ -557,5 +557,34 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(Object.keys(node)).not.toContain("intro");
       expect(Object.keys(node)).not.toContain("options");
     });
+
+    it("024 EARS-43: a retired expert reads with neither name nor photo, still neither once restored as a draft, and with both again once published", async () => {
+      const { c, step, experts } = await seriesCourse();
+      const d = await doctor(h);
+      await watchVideo(d.headers, c);
+      const [leaving, staying] = experts;
+      const optionExperts = async () =>
+        ok(
+          await call<SeriesRead>(h, "GET", `/me/learning/steps/${step.id}`, d.headers),
+        ).body.options.map((o) => ({
+          id: o.expert.id,
+          name: o.expert.name,
+          photoAlt: o.expert.photo?.alt ?? null,
+        }));
+      const shown = (e: { id: string; name: string }) => ({ id: e.id, name: e.name, photoAlt: e.name });
+      const hidden = { id: leaving!.id, name: null, photoAlt: null };
+      expect(await optionExperts()).toEqual([shown(leaving!), shown(staying!)]);
+      for (const [status, deletedAt, expected] of [
+        ["retired", "now()", hidden],
+        ["draft", "NULL", hidden],
+        ["published", "NULL", shown(leaving!)],
+      ] as const) {
+        await h.pool.query(
+          `UPDATE experts SET status = '${status}', deleted_at = ${deletedAt} WHERE id = $1`,
+          [leaving!.id],
+        );
+        expect(await optionExperts(), status).toEqual([expected, shown(staying!)]);
+      }
+    });
   },
 );

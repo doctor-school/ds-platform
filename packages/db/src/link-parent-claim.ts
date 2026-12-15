@@ -19,10 +19,11 @@ import {
 } from "./schema/index.js";
 
 // 012 EARS-13 (#4664) — how a link write, an event write that changes the
-// event's kind, a school create or a column write takes its parent rows, so that it can never
-// slip past a concurrent lifecycle-impact confirmation (012-design §3.1).
+// event's kind, a school create, a column write or a lesson's interactive
+// series takes its parent rows, so that it can never slip past a concurrent
+// lifecycle-impact confirmation (012-design §3.1).
 // Here because the writers live on both sides of the package boundary:
-// apps/api (taxonomy, events) and packages/learning (schools).
+// apps/api (taxonomy, events) and packages/learning (schools, lessons).
 //
 // The confirmation runs SERIALIZABLE, the link writes READ COMMITTED, and
 // PostgreSQL's conflict detection needs BOTH sides serializable. A row lock on
@@ -40,8 +41,10 @@ import {
 //     and the caller decides: the event, specialty and adjacency links, a
 //     write that gives an event the kind and a school create refuse a retired
 //     parent; the organisation and expert links and the links of an event copy
-//     are still written to it. A column and a project link refuse a retired
-//     expert, and a project publish refuses a curator who is not published.
+//     are still written to it. A column, a project link and
+//     a curator handover refuse a retired expert; a project publish refuses a
+//     curator who is not published, and a series write and a lesson publish
+//     such an expert of an option.
 // `version` does not move, so no ETag goes stale, and the 010 capture trigger
 // records changes, not touches, so the audit trail stays silent.
 //

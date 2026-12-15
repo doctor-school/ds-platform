@@ -1299,6 +1299,9 @@ export const LIFECYCLE_IMPACT_ROW_KINDS = [
   // #1295 — an expert's published column (030/048): its page and its card in
   // the home feed are served only while the author is public.
   "material",
+  // #1295 — a lesson whose interactive series has an option of the expert
+  // (024 EARS-43): the option loses the person's name and photo.
+  "lesson",
 ] as const;
 export const LifecycleImpactRowKindSchema = z.enum(LIFECYCLE_IMPACT_ROW_KINDS);
 export type LifecycleImpactRowKind = z.infer<

@@ -1167,10 +1167,10 @@ export async function putCongressAttendance(
  * is what owns the Idempotency-Key / If-Match protocol headers a command owes.
  *
  * A project's `retire` / `restore` are impact-gated (012 EARS-13/14, 030 EARS-7,
- * #4656): `impact` reads the §3.1 preview, `transition` confirms it. Experts and
- * organisations have no retire/restore route yet (#1295/#1296), and a builder
- * for a route that 404s is a button that lies. There will never be a `delete`
- * (§3.1).
+ * #4656), and so are an expert's (#1295): `impact` reads the §3.1 preview,
+ * `transition` confirms it. Organisations have no retire/restore route yet
+ * (#1295/#1296), and a builder for a route that 404s is a button that lies.
+ * There will never be a `delete` (§3.1).
  */
 export const projectsUrl = {
   detail: (id: string) => `${ADMIN_BASE}/projects/${id}`,

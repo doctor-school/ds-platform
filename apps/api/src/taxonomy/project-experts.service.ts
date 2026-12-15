@@ -296,15 +296,7 @@ export class ProjectExpertsService {
       const [expert] = await this.repo.lockExperts(tx, [expertId]);
       if (!expert) throw new TaxonomyError("RESOURCE_NOT_FOUND");
       assertLinkable(expert);
-      // §3.2: a create that waited behind the expert's retire rejects the
-      // retired endpoint, as a column write does (048 EARS-1).
-      if (expert.status === "retired") {
-        throw new TaxonomyError(
-          "VALIDATION_FAILED",
-          "the expert was retired; restore it before listing it on a project",
-          [{ path: "expertId", message: "the expert is retired" }],
-        );
-      }
+      assertNotRetired(expert);
       const [project] = await this.repo.lockProjects(tx, [projectId]);
       if (!project) throw new TaxonomyError("RESOURCE_NOT_FOUND");
       const relations = await this.repo.lockRelationsOfProject(tx, projectId);
@@ -515,6 +507,9 @@ export class ProjectExpertsService {
           "a retired project has no curator seat to hand over",
         );
       }
+      // A published project answers an ineligible candidate below, with its own
+      // code; a draft one has no eligibility rule, only the retired endpoint.
+      if (project.status === "draft") assertNotRetired(candidate);
       const relations = await this.repo.lockRelationsOfProject(
         tx,
         input.projectId,
@@ -659,6 +654,20 @@ function assertLinkable(expert: ExpertLifecycle): void {
       "this record was removed at the person's request; re-listing them is a fresh authoring act",
     );
   }
+}
+
+/**
+ * §3.2: a new seat on a project — a create, or a handover that waited behind the
+ * expert's retire — rejects the retired endpoint, as a column write does
+ * (048 EARS-1).
+ */
+function assertNotRetired(expert: ExpertLifecycle): void {
+  if (expert.status !== "retired") return;
+  throw new TaxonomyError(
+    "VALIDATION_FAILED",
+    "the expert was retired; restore it before listing it on a project",
+    [{ path: "expertId", message: "the expert is retired" }],
+  );
 }
 
 /** The upper bound, pre-checked so the immediate index never has to fire. */

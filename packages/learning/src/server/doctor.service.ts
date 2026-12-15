@@ -1,4 +1,5 @@
 import {
+  expertPubliclyVisible,
   experts,
   learningAttempts,
   learningFacts,
@@ -960,17 +961,16 @@ export class LearningDoctorService {
               givenName: experts.givenName,
               patronymic: experts.patronymic,
               photoRef: experts.photoRef,
-              deletedAt: experts.deletedAt,
-              contentRemovedAt: experts.contentRemovedAt,
             })
             .from(experts)
-            .where(inArray(experts.id, ids));
+            .where(and(inArray(experts.id, ids), expertPubliclyVisible));
     const byId = new Map(rows.map((r) => [r.id, r]));
     const expertOf = async (id: string) => {
       const r = byId.get(id);
-      // A retired expert keeps its name and photo; an editorially removed one reads with neither.
-      const name =
-        r && !r.deletedAt && !r.contentRemovedAt ? expertDisplayName(r) : null;
+      // An expert who is not public now — retired, restored but not yet
+      // published again, or editorially removed — reads with neither name nor
+      // photo: taking a person off the site covers the lessons too (012 EARS-13).
+      const name = r ? expertDisplayName(r) : null;
       return {
         id,
         name,

@@ -18,7 +18,11 @@ import {
   eventExperts,
   events,
   experts,
+  learningCourses,
+  learningLessons,
+  learningModules,
   learningSchools,
+  learningSteps,
   materials,
   projectExperts,
   projects,
@@ -35,6 +39,7 @@ import {
   publicExpertProjectLinkFilters,
   publicExpertProjectOrder,
 } from "./project-experts.repository.js";
+import { projectPubliclyVisible } from "./project-public-visibility.js";
 
 // 012 EARS-2 (#1284) — Drizzle data access for the `experts` aggregate, shaped
 // exactly like `ProjectsRepository`: every mutating path runs through
@@ -103,7 +108,8 @@ export interface ExpertEventSlot {
  * §3.1): every retained event and project link — retired ones included, because
  * a restore between preview and confirmation is exactly the change the
  * fingerprint has to notice — with the opposite endpoint's eligibility inputs,
- * and the schools and columns whose own row names the expert.
+ * the schools and columns whose own row names the expert, and the lessons whose
+ * interactive series does.
  */
 export interface ExpertIncident {
   events: {
@@ -124,10 +130,14 @@ export interface ExpertIncident {
       id: string;
       title: string;
       status: "draft" | "published" | "retired";
+      /** It has a public page now: `published` with a result (030 EARS-8). */
+      public: boolean;
     };
   }[];
   schools: ExpertOwnedRow[];
   columns: ExpertOwnedRow[];
+  /** The lessons whose interactive series has an option of the expert (024 EARS-35). */
+  lessons: ExpertLessonRow[];
 }
 
 /** A school or a column: a row that carries the expert itself. */
@@ -137,6 +147,16 @@ export interface ExpertOwnedRow {
   status: string;
   title: string;
   slug: string;
+}
+
+/** A lesson, with the course state that also decides whether a doctor opens it. */
+export interface ExpertLessonRow {
+  id: string;
+  version: number;
+  status: "draft" | "published";
+  title: string;
+  courseId: string;
+  courseStatus: "draft" | "published";
 }
 
 @Injectable()
@@ -198,6 +218,7 @@ export class ExpertsRepository {
           id: projects.id,
           title: projects.title,
           status: projects.status,
+          public: sql<boolean>`${projectPubliclyVisible}`,
         },
       })
       .from(projectExperts)
@@ -229,7 +250,44 @@ export class ExpertsRepository {
       .where(eq(materials.expertId, expertId))
       .orderBy(asc(materials.id));
 
-    return { events: eventRows, projects: projectRows, schools, columns };
+    const lessons = await tx
+      .selectDistinct({
+        id: learningLessons.id,
+        version: learningLessons.version,
+        status: learningLessons.state,
+        title: learningLessons.title,
+        courseId: learningCourses.id,
+        courseStatus: learningCourses.state,
+      })
+      .from(learningSteps)
+      .innerJoin(
+        learningLessons,
+        eq(learningLessons.id, learningSteps.lessonId),
+      )
+      .innerJoin(
+        learningModules,
+        eq(learningModules.id, learningLessons.moduleId),
+      )
+      .innerJoin(
+        learningCourses,
+        eq(learningCourses.id, learningModules.courseId),
+      )
+      .where(
+        and(
+          eq(learningSteps.type, "interactive-series"),
+          isNull(learningSteps.removedAt),
+          sql`${learningSteps.payload} @> ${JSON.stringify({ options: [{ expertId }] })}::jsonb`,
+        ),
+      )
+      .orderBy(asc(learningLessons.id));
+
+    return {
+      events: eventRows,
+      projects: projectRows,
+      schools,
+      columns,
+      lessons,
+    };
   }
 
   /**

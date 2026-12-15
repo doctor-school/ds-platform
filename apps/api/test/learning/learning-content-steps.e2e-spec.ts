@@ -80,6 +80,7 @@ type Cards = StepAdmin<{ cards: Card[] }>;
 type Case = StepAdmin<{ stages: Stage[] }>;
 
 interface StepRead<B = Record<string, unknown>> {
+  reader: string;
   step: { state: { status: string }; completionSentence: string };
   body: B;
   companion: Record<string, unknown> | null;
@@ -280,8 +281,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       stepId: string,
       kind: string,
       data: Record<string, unknown> = {},
+      reader?: string,
     ) =>
       call<FactReply & Problem>(h, "POST", "/me/learning/facts", d.headers, {
+        reader,
         eventId: eventId(),
         source: "web",
         stepId,
@@ -934,6 +937,73 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       h.advanceClock(PODCAST_SEC);
       ok(await at(55));
       expect((await read<Body>(d, step.id)).step.state.status).toBe("done");
+    });
+
+    it("024 EARS-10: progress read for one doctor is refused under another's session with nothing stored, for every kind of fact; the same doctor's and one naming no reader are taken", async () => {
+      const c = await buildCourse(h, { publish: false });
+      ok(
+        await setRules(h, "course", c.courseId, {
+          order: "free",
+          unlock: { kind: "immediate" },
+        }),
+      );
+      const cards = ok(
+        await create<Cards>(c.lessonId, "microlearning", newCards(1)),
+        201,
+      );
+      const clinical = ok(
+        await create<Case>(c.lessonId, "clinical-case", {
+          stages: newCase().stages.slice(1),
+        }),
+        201,
+      );
+      const audio = await podcast(c.lessonId);
+      await publish(h, c);
+      const [a, b] = [await doctor(h), await doctor(h)];
+      const readerOf = async (d: typeof a, stepId: string) =>
+        (await read(d, stepId)).reader;
+
+      const reader = await readerOf(a, c.videoId);
+      expect(reader).toMatch(/^[\w-]{43}$/);
+      // One value for the doctor on every step, another for another doctor.
+      expect(await readerOf(a, audio.id)).toBe(reader);
+      expect(await readerOf(b, audio.id)).not.toBe(reader);
+      expect(reader).not.toContain(a.personId);
+
+      const stage = clinical.payload.stages[0]!;
+      const facts: [string, string, Record<string, unknown>][] = [
+        [c.videoId, "position", { positionSec: 10 }],
+        [audio.id, "position", { positionSec: 10 }],
+        [c.downloadId, "opened", {}],
+        [
+          cards.id,
+          "card-viewed",
+          { cardId: cards.payload.cards[0]!.cardId },
+        ],
+        [
+          clinical.id,
+          "case-answered",
+          {
+            stageId: stage.stageId,
+            optionId: stage.question!.options[0]!.optionId,
+          },
+        ],
+        [clinical.id, "case-end", {}],
+      ];
+      for (const [stepId, kind, data] of facts) {
+        const r = await fact(b, stepId, kind, data, reader);
+        expect(r.status, `${kind}: ${JSON.stringify(r.body)}`).toBe(409);
+        expect(r.body.errorCode).toBe("LEARNING_READER_CHANGED");
+      }
+      expect(await factKinds(b.personId)).toEqual([]);
+
+      for (const [stepId, kind, data] of facts) {
+        ok(await fact(a, stepId, kind, data, reader));
+        ok(await fact(b, stepId, kind, data));
+      }
+      const kinds = facts.map(([, kind]) => kind).sort();
+      expect((await factKinds(a.personId)).sort()).toEqual(kinds);
+      expect((await factKinds(b.personId)).sort()).toEqual(kinds);
     });
 
     // ── Kept completion (EARS-31) ──────────────────────────────────────────

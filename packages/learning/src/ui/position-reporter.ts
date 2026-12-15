@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { ProviderMedia } from "@ds/event-page/recording-player";
 
-import { LearningClientError, createLearningClient, newLearningEventId } from "../client/index";
+import { LearningClientError, newLearningEventId } from "../client/index";
 import { VIDEO_END_WINDOW_SEC } from "../catalog/video-end-window";
+import { readerGone, reportFact } from "./fact-report";
 
 /**
  * How much provider playback time passes between two position facts (EARS-10);
@@ -28,6 +29,8 @@ export interface PositionProgress {
 
 export interface PositionReporterInput {
   stepId: string;
+  /** EARS-10 — the step read's `reader`; undefined only in the staff preview. */
+  reader: string | undefined;
   /** EARS-37 — the series part the position is on; absent for a `video` step. */
   partId?: string | undefined;
   /** The typed media length of the step or part. */
@@ -47,8 +50,8 @@ export interface PositionReporterInput {
   onTrouble?: (trouble: "retry" | "reload" | null) => void;
   /** EARS-42 — the admin preview: the player runs, no position is reported. */
   silent?: boolean;
-  /** EARS-16 — true while nobody knows who listens: a due report waits for `release`. */
-  isHeld?: () => boolean;
+  /** EARS-10 — another person has signed in: nothing more is reported. */
+  onReaderChanged?: () => void;
 }
 
 /**
@@ -61,6 +64,7 @@ export interface PositionReporterInput {
  */
 export function usePositionReporter({
   stepId,
+  reader,
   partId,
   durationSec,
   startSec,
@@ -69,18 +73,16 @@ export function usePositionReporter({
   onEnd,
   onTrouble,
   silent = false,
-  isHeld,
-}: PositionReporterInput): {
+  onReaderChanged,
+}:PositionReporterInput): {
   onClock: (sec: number) => void;
   onMedia: (m: ProviderMedia) => void;
   /** Send the newest position now instead of waiting for the backoff. */
   retryNow: () => void;
-  /** Send the newest position if a report was held (`isHeld`). */
-  release: () => void;
 } {
-  const owed = useRef(false);
-  const heldRef = useRef(isHeld);
-  heldRef.current = isHeld;
+  const stopped = useRef(false);
+  const changedRef = useRef(onReaderChanged);
+  changedRef.current = onReaderChanged;
   // The player position last attempted. The cadence is measured on the
   // player's own clock, never on the server's clamped answer: after a forward
   // seek that answer stays below the clock, and measuring from it would send on
@@ -138,28 +140,25 @@ export function usePositionReporter({
   const report = useCallback(
     (first: number) => {
       const attempt = (positionSec: number) => {
-        if (silent) return;
+        if (silent || stopped.current) return;
         if (retry.current) clearTimeout(retry.current);
         retry.current = null;
-        owed.current = heldRef.current?.() ?? false;
-        if (owed.current) return;
         sent.current = positionSec;
         sending.current = true;
         const at =
           media.current === null || positionSec < media.current - VIDEO_END_WINDOW_SEC
             ? { positionSec }
             : { positionSec, mediaDurationSec: media.current };
-        createLearningClient()
-          .recordFact({
-            eventId: newLearningEventId(stepId),
-            stepId,
-            source: "web",
-            kind: "position",
-            clientOccurredAt: new Date().toISOString(),
-            // The length goes out only with the end of the media: the server
-            // keeps a length only when the position has reached it.
-            data: partId ? { ...at, partId } : at,
-          })
+        reportFact(reader, {
+          eventId: newLearningEventId(stepId),
+          stepId,
+          source: "web",
+          kind: "position",
+          clientOccurredAt: new Date().toISOString(),
+          // The length goes out only with the end of the media: the server
+          // keeps a length only when the position has reached it.
+          data: partId ? { ...at, partId } : at,
+        })
           // The bar shows what the server accepted after its clamp.
           .then((res) => {
             backoff.current = REPORT_RETRY_FIRST_MS;
@@ -174,7 +173,9 @@ export function usePositionReporter({
           // tick report meanwhile replaces it. Any other refusal (401/403/422…)
           // is final for that position: retrying it cannot change the answer.
           .catch((e: unknown) => {
+            if (readerGone(e) === "changed") stopped.current = true;
             if (!alive.current) return;
+            if (stopped.current) changedRef.current?.();
             const transient =
               !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
             troubleRef.current?.(transient ? "retry" : "reload");
@@ -196,7 +197,7 @@ export function usePositionReporter({
       };
       attempt(first);
     },
-    [stepId, partId, onChanged, due, silent],
+    [stepId, partId, reader, onChanged, due, silent],
   );
 
   const onClock = useCallback(
@@ -233,9 +234,5 @@ export function usePositionReporter({
     if (!sending.current) report(latest.current);
   }, [report]);
 
-  const release = useCallback(() => {
-    if (owed.current && !sending.current) report(latest.current);
-  }, [report]);
-
-  return { onClock, onMedia, retryNow, release };
+  return { onClock, onMedia, retryNow };
 }

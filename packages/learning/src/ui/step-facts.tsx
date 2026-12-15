@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RecordLearningFactRequest } from "@ds/schemas";
 import { Alert, Button } from "@ds/design-system";
 
-import { LearningClientError, createLearningClient, newLearningEventId } from "../client/index";
+import { LearningClientError, newLearningEventId } from "../client/index";
+import { readerGone, reportFact } from "./fact-report";
 import { LEARNING_UI_COPY as C } from "./learning-ui-copy";
 
 // 024 EARS-16 / EARS-10 — the facts a card or case step reports: each is kept
@@ -41,8 +42,15 @@ export const tookFacts = (stepId: string): boolean => stepsWithFacts.has(stepId)
 export const isTransient = (e: unknown): boolean =>
   !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
 
-export function useStepFacts(stepId: string, onChanged: (changed: readonly unknown[]) => void) {
+/** `reader` is the step read's (EARS-10); undefined only in the staff preview, which reports nothing. */
+export function useStepFacts(
+  stepId: string,
+  reader: string | undefined,
+  onChanged: (changed: readonly unknown[]) => void,
+) {
   const entries = useRef(new Map<string, Entry>());
+  // Another person has signed in: nothing of this screen is sent any more.
+  const gone = useRef(false);
   const stored = useRef(new Set<string>());
   const alive = useRef(true);
   const [trouble, setTrouble] = useState<FactTroubleKind>(null);
@@ -64,39 +72,41 @@ export function useStepFacts(stepId: string, onChanged: (changed: readonly unkno
   const post = useCallback(
     (key: string, entry: Entry) => {
       entry.state = "sending";
-      createLearningClient()
-        .recordFact({
-          eventId: entry.eventId,
-          stepId,
-          source: "web",
-          clientOccurredAt: new Date().toISOString(),
-          ...entry.fact,
-        } as RecordLearningFactRequest)
-        .then(
-          (res) => {
-            stepsWithFacts.add(stepId);
-            entries.current.delete(key);
-            stored.current.add(key);
-            if (!alive.current) return;
-            entry.onStored?.();
-            onChanged(res.changed);
-            // The way to the server is open again: the facts lost before go too.
-            for (const [k, e] of entries.current) if (e.state === "failed") post(k, e);
-            settle();
-          },
-          (e: unknown) => {
-            entry.state = isTransient(e) ? "failed" : "refused";
-            entry.failed = true;
-            if (alive.current) settle();
-          },
-        );
+      reportFact(reader, {
+        eventId: entry.eventId,
+        stepId,
+        source: "web",
+        clientOccurredAt: new Date().toISOString(),
+        ...entry.fact,
+      } as RecordLearningFactRequest).then(
+        (res) => {
+          stepsWithFacts.add(stepId);
+          entries.current.delete(key);
+          stored.current.add(key);
+          if (!alive.current) return;
+          entry.onStored?.();
+          onChanged(res.changed);
+          // The way to the server is open again: the facts lost before go too.
+          for (const [k, e] of entries.current) if (e.state === "failed") post(k, e);
+          settle();
+        },
+        (e: unknown) => {
+          entry.failed = true;
+          entry.state = isTransient(e) ? "failed" : "refused";
+          if (readerGone(e) === "changed") gone.current = true;
+          // The facts still waiting are the previous person's too.
+          if (gone.current) entries.current.forEach((x) => (x.state = "refused"));
+          if (alive.current) settle();
+        },
+      );
     },
-    [stepId, onChanged, settle],
+    [stepId, reader, onChanged, settle],
   );
 
   /** Report `fact` once under `key`; a second call while it is kept or stored does nothing. */
   const send = useCallback(
     (key: string, fact: StepFact, onStored?: () => void) => {
+      if (gone.current) return;
       if (entries.current.has(key) || stored.current.has(key)) return;
       const entry: Entry = { fact, eventId: newLearningEventId(stepId), state: "sending", failed: false, onStored };
       entries.current.set(key, entry);
@@ -112,8 +122,8 @@ export function useStepFacts(stepId: string, onChanged: (changed: readonly unkno
   return { send, retry, trouble, lost };
 }
 
-/** The visible state of a lost report and its way out. */
-export function FactTrouble({ kind, text, onRetry }: { kind: FactTroubleKind; text: string; onRetry: () => void }) {
+/** The visible state of a lost report and its way out; `text` and `onRetry` belong to `retry`. */
+export function FactTrouble({ kind, text, onRetry }: { kind: FactTroubleKind; text?: string; onRetry?: () => void }) {
   if (!kind) return null;
   return (
     <Alert variant="danger">

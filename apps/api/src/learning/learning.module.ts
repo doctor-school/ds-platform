@@ -30,6 +30,7 @@ import { LearningAdminController } from "./learning.admin.controller.js";
 import { LearningProblemFilter } from "./learning.errors.js";
 import { LearningMeController } from "./learning.me.controller.js";
 import { learningNoticeSender } from "./learning.notices.js";
+import { readerOf } from "./learning.person.js";
 import { LearningPublicController } from "./learning.public.controller.js";
 import { KinescopeIngressController } from "../integrations/kinescope/kinescope-ingress.controller.js";
 import { KinescopeModule } from "../integrations/kinescope/kinescope.module.js";
@@ -101,6 +102,7 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
               : null,
         },
         events: new LearningEventBus(),
+        readerOf,
         notices: learningNoticeSender(
           db,
           mailer,

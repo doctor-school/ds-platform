@@ -782,6 +782,7 @@ export class LearningDoctorService {
     return {
       courseSlug: owner.course.slug,
       lessonId: owner.lesson.id,
+      reader: this.deps.readerOf(personId),
       step: {
         id: stepId,
         type: entry.step.type,
@@ -1212,6 +1213,15 @@ export class LearningDoctorService {
           ],
         );
       await lockPersonCourse(tx, personId, owner.course.id);
+      // EARS-10 — the screen was read for another doctor: its progress is not this one's.
+      if (
+        fact.reader !== undefined &&
+        fact.reader !== this.deps.readerOf(personId)
+      )
+        throw new LearningServerError(
+          "LEARNING_READER_CHANGED",
+          "another person has signed in since this step was read",
+        );
       const before = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(before, fact.stepId).status === "locked") throw locked();
       const stepModel = before.evaluator.index.steps.get(fact.stepId)!.step;

@@ -78,7 +78,8 @@ export function stubFacts(
     if (key === FACTS) {
       if (down.now === 0) throw new TypeError("Failed to fetch");
       if (down.now !== null) return new Response("{}", { status: down.now });
-      return new Response(JSON.stringify(reply(JSON.parse(String(init?.body)))), { status: 200 });
+      const stored = reply(JSON.parse(String(init?.body)));
+      return stored instanceof Response ? stored : new Response(JSON.stringify(stored), { status: 200 });
     }
     const read = reads[key];
     if (read === undefined) return new Response("{}", { status: 404 });

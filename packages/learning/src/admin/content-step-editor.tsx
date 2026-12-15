@@ -355,6 +355,7 @@ function CardsEditor(port: ContentStepPort) {
           <CardsBody
             key={step.version}
             stepId={step.id}
+            reader={undefined}
             body={body}
             onChanged={nothingRecorded}
           />
@@ -415,6 +416,7 @@ function CaseEditor(port: ContentStepPort) {
           <CaseBody
             key={step.version}
             stepId={step.id}
+            reader={undefined}
             body={body}
             onChanged={nothingRecorded}
             preview

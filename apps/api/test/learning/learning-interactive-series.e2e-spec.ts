@@ -50,6 +50,7 @@ interface PartRead {
   watchedPercent: number;
 }
 interface SeriesRead {
+  reader: string;
   step: { state: { status: string }; completionSentence: string };
   body: {
     type: string;
@@ -463,6 +464,30 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         [d.personId, step.id],
       );
       expect(rows).toHaveLength(0);
+    });
+
+    it("024 EARS-10/37: a choice and a position read for one doctor are refused under another's session with nothing stored, and taken under that doctor's own", async () => {
+      const { c, step } = await seriesCourse();
+      const [a, b] = [await doctor(h), await doctor(h)];
+      for (const d of [a, b]) await watchVideo(d.headers, c);
+      const { reader } = ok(
+        await call<SeriesRead>(h, "GET", `/me/learning/steps/${step.id}`, a.headers),
+      );
+      const facts = [
+        { kind: "branch-chosen", data: { partId: step.payload.options[0]!.partId } },
+        { kind: "position", data: { positionSec: 5, partId: step.payload.intro.partId } },
+      ];
+      for (const f of facts) {
+        const refused = await fact(b.headers, { stepId: step.id, reader, ...f });
+        expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+        expect(refused.body.errorCode).toBe("LEARNING_READER_CHANGED");
+      }
+      const stored = await h.pool.query(
+        "SELECT 1 FROM learning_facts WHERE person_id = $1 AND step_id = $2",
+        [b.personId, step.id],
+      );
+      expect(stored.rowCount).toBe(0);
+      for (const f of facts) ok(await fact(a.headers, { stepId: step.id, reader, ...f }));
     });
 
     it("024 EARS-37/38: a chosen branch takes positions answered with its part's progress, the clamp anchored per part, and watched to its end counts the step", async () => {

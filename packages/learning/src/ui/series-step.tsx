@@ -7,7 +7,8 @@ import { expertInitials } from "@ds/schemas";
 import { Alert, Avatar, Badge, Button, cn, interactiveBase } from "@ds/design-system";
 import { RecordingPlayer } from "@ds/event-page/recording-player";
 
-import { LearningClientError, createLearningClient, newLearningEventId } from "../client/index";
+import { LearningClientError, newLearningEventId } from "../client/index";
+import { readerGone, reportFact } from "./fact-report";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C, SERIES_COPY as S, clockText } from "./learning-ui-copy";
 import { useVideoSound } from "./lesson-podcast";
@@ -17,6 +18,7 @@ import {
   usePositionReporter,
   type PositionProgress,
 } from "./position-reporter";
+import { FactTrouble } from "./step-facts";
 
 // 024 EARS-39…41 (#4517) — the `interactive-series` step per
 // `design-source/doctor-series.dc.html`: the intro (9:16, seekable, no
@@ -83,6 +85,7 @@ function initialPhase(body: SeriesBodyRead): Phase {
 
 export function SeriesBody({
   step,
+  reader,
   body,
   onChanged,
   lessonNo,
@@ -95,6 +98,8 @@ export function SeriesBody({
 }: {
   /** The step's id, title and completion sentence (the admin preview builds them from the draft). */
   step: { step: Pick<LearningStepRead["step"], "id" | "title" | "completionSentence"> };
+  /** EARS-10 — the step read's; undefined only in the preview. */
+  reader: string | undefined;
   body: SeriesBodyRead;
   onChanged: (changed: readonly unknown[]) => void;
   lessonNo: number;
@@ -165,6 +170,9 @@ export function SeriesBody({
   const pickRetry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pickBackoff = useRef(REPORT_RETRY_FIRST_MS);
   const [pickFailed, setPickFailed] = useState(false);
+  // EARS-10 — another person has signed in: nothing more is sent, the reload is offered.
+  const [gone, setGone] = useState(false);
+  const onReaderChanged = useCallback(() => setGone(true), []);
   const alive = useRef(true);
   const cancelPick = useCallback(() => {
     if (pickRetry.current) clearTimeout(pickRetry.current);
@@ -196,6 +204,7 @@ export function SeriesBody({
         setPhase({ kind: "branch", partId, startSec: 0 });
         return;
       }
+      if (gone) return;
       if (pickRetry.current) clearTimeout(pickRetry.current);
       pickRetry.current = null;
       if (pick.current?.partId !== partId) {
@@ -204,15 +213,14 @@ export function SeriesBody({
       }
       const current = pick.current;
       setBusy(true);
-      void createLearningClient()
-        .recordFact({
-          eventId: current.eventId,
-          stepId,
-          source: "web",
-          kind: "branch-chosen",
-          clientOccurredAt: new Date().toISOString(),
-          data: { partId },
-        })
+      void reportFact(reader, {
+        eventId: current.eventId,
+        stepId,
+        source: "web",
+        kind: "branch-chosen",
+        clientOccurredAt: new Date().toISOString(),
+        data: { partId },
+      })
         .then((res) => {
           if (!alive.current || pick.current !== current) return;
           pick.current = null;
@@ -224,6 +232,11 @@ export function SeriesBody({
         })
         .catch((e: unknown) => {
           if (!alive.current || pick.current !== current) return;
+          if (readerGone(e) === "changed") {
+            cancelPick();
+            setGone(true);
+            return;
+          }
           setPickFailed(true);
           const transient = !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
           if (!transient) return;
@@ -238,7 +251,7 @@ export function SeriesBody({
           if (alive.current) setBusy(false);
         });
     },
-    [stepId, onChanged, preview],
+    [stepId, reader, onChanged, preview, gone, cancelPick],
   );
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
@@ -424,8 +437,10 @@ export function SeriesBody({
               part={playingPart}
               title={step.step.title}
               stepId={stepId}
+              reader={reader}
               startSec={phase.kind === "branch" ? phase.startSec : 0}
-              silent={preview}
+              silent={preview || gone}
+              onReaderChanged={onReaderChanged}
               onChanged={onChanged}
               onProgress={onProgress}
               onTime={setClock}
@@ -592,6 +607,11 @@ export function SeriesBody({
       ) : null}
       <div className={cn(im ? "flex flex-auto flex-col items-center py-6 lg:px-gutter lg:py-8" : undefined)}>
         {play}
+        {gone ? (
+          <div className={cn(im ? "w-full px-4 pt-4 lg:px-0" : "pt-4")}>
+            <FactTrouble kind="reload" />
+          </div>
+        ) : null}
         {closing ? <div className={cn(im ? "w-full px-4 lg:px-0" : undefined)}>{closing}</div> : null}
       </div>
       {im ? (
@@ -608,8 +628,10 @@ function SeriesPlayer({
   part,
   title,
   stepId,
+  reader,
   startSec,
   silent,
+  onReaderChanged,
   onChanged,
   onProgress,
   onTime,
@@ -618,8 +640,10 @@ function SeriesPlayer({
   part: SeriesPart;
   title: string;
   stepId: string;
+  reader: string | undefined;
   startSec: number;
   silent: boolean;
+  onReaderChanged: () => void;
   onChanged: (changed: readonly unknown[]) => void;
   onProgress: (p: PositionProgress) => void;
   onTime: (sec: number) => void;
@@ -627,10 +651,12 @@ function SeriesPlayer({
 }) {
   const reporter = usePositionReporter({
     stepId,
+    reader,
     partId: part.partId,
     durationSec: part.durationSec,
     startSec,
     silent,
+    onReaderChanged,
     onChanged,
     onProgress,
     onEnd,

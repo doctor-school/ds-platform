@@ -46,11 +46,14 @@ const optionRow = (on: boolean, answered: boolean) =>
 
 export function CaseBody({
   stepId,
+  reader,
   body,
   onChanged,
   preview = false,
 }: {
   stepId: string;
+  /** EARS-10 — the step read's; undefined only in the preview. */
+  reader: string | undefined;
   body: CaseBodyRead;
   onChanged: (changed: readonly unknown[]) => void;
   /** EARS-28 — the admin preview: the same presentation, recording no fact. */
@@ -65,7 +68,7 @@ export function CaseBody({
   const [ended, setEnded] = useState(body.ended);
   const panel = useRef<HTMLDivElement | null>(null);
   const id = useId();
-  const { send, retry, trouble, lost } =useStepFacts(stepId, onChanged);
+  const { send, retry, trouble, lost } = useStepFacts(stepId, reader, onChanged);
 
   // EARS-10 — the first answer stands, so the server's answer is the one shown.
   useEffect(() => {
@@ -98,7 +101,7 @@ export function CaseBody({
       void createLearningClient()
         .step(stepId)
         .then((s) => {
-          if (s.body.type !== "clinical-case") return;
+          if (s.body.type !== "clinical-case" || s.reader !== reader) return;
           const held = answersOf(s.body);
           setAnswers((cur) => ({ ...cur, ...held }));
         })

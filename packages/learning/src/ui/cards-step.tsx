@@ -18,10 +18,13 @@ const imagesOf = (body: CardsBodyRead) => new Map(body.cards.map((c) => [c.cardI
 
 export function CardsBody({
   stepId,
+  reader,
   body,
   onChanged,
 }: {
   stepId: string;
+  /** EARS-10 — the step read's; undefined only in the staff preview. */
+  reader: string | undefined;
   body: CardsBodyRead;
   onChanged: (changed: readonly unknown[]) => void;
 }) {
@@ -32,7 +35,7 @@ export function CardsBody({
   const reread = useRef(false);
   const panel = useRef<HTMLDivElement | null>(null);
   const heading = useId();
-  const { send, retry, trouble } = useStepFacts(stepId, onChanged);
+  const { send, retry, trouble } = useStepFacts(stepId, reader, onChanged);
 
   const index = Math.min(at, cards.length - 1);
   const card = cards[index]!;

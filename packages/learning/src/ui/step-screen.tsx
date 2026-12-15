@@ -38,13 +38,14 @@ import {
 import { StatusReasonAlert } from "./node-summary";
 import { CardsBody } from "./cards-step";
 import { CaseBody } from "./case-step";
+import { readerGone, reportFact } from "./fact-report";
 import { useHydrated } from "./hydrated";
 import { CompanionBar, PodcastBody, useShownPodcasts, useVideoSound } from "./lesson-podcast";
 import { LessonRating, useLessonRating } from "./lesson-rating";
 import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
 import { SeriesBody } from "./series-step";
-import { tookFacts } from "./step-facts";
+import { FactTrouble, tookFacts } from "./step-facts";
 import { StepIcon } from "./step-icon";
 import { QuestionView, ResultList, initialAnswer } from "./test-question";
 
@@ -321,7 +322,8 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
               </header>
               <div className="flex flex-col gap-4 p-6">
                 <StepBody
-                  key={rereads}
+                  // EARS-10 — a read for another person never lands in the player or the answers of this one.
+                  key={`${step.reader}:${rereads}`}
                   step={step}
                   onChanged={onChanged}
                   statusReason={l.statusReason}
@@ -504,6 +506,7 @@ function StepBody({
       return (
         <SeriesBody
           step={step}
+          reader={step.reader}
           body={step.body}
           onChanged={onChanged}
           lessonNo={lessonNo}
@@ -517,9 +520,9 @@ function StepBody({
     case "podcast":
       return <PodcastBody step={step} />;
     case "microlearning":
-      return <CardsBody stepId={step.step.id} body={step.body} onChanged={onChanged} />;
+      return <CardsBody stepId={step.step.id} reader={step.reader} body={step.body} onChanged={onChanged} />;
     case "clinical-case":
-      return <CaseBody stepId={step.step.id} body={step.body} onChanged={onChanged} />;
+      return <CaseBody stepId={step.step.id} reader={step.reader} body={step.body} onChanged={onChanged} />;
     case "test":
       return (
         <TestBody
@@ -561,12 +564,16 @@ function VideoBody({
   const hydrated = useHydrated();
   const [playing, setPlaying] = useState(false);
   const [watched, setWatched] = useState(body.watchedPercent);
+  // EARS-10 — another person has signed in: nothing more is reported.
+  const [gone, setGone] = useState(false);
   const { onClock, onMedia } = usePositionReporter({
     stepId: step.step.id,
+    reader: step.reader,
     durationSec: body.durationSec,
     startSec: body.positionSec,
     onChanged,
     onProgress: (p) => setWatched(p.watchedPercent),
+    onReaderChanged: () => setGone(true),
   });
   const sound = useVideoSound();
 
@@ -615,6 +622,7 @@ function VideoBody({
         </span>
         <span>{C.watched(watched)}</span>
       </div>
+      <FactTrouble kind={gone ? "reload" : null} />
     </div>
   );
 }
@@ -631,21 +639,25 @@ function DownloadBody({
 }) {
   const hydrated = useHydrated();
   const [opened, setOpened] = useState(body.opened);
+  // EARS-10 — another person has signed in: nothing more is reported.
+  const [gone, setGone] = useState(false);
   const open = () => {
-    void createLearningClient()
-      .recordFact({
-        eventId: newLearningEventId(step.step.id),
-        stepId: step.step.id,
-        source: "web",
-        kind: "opened",
-        clientOccurredAt: new Date().toISOString(),
-        data: {},
-      })
+    if (gone) return;
+    void reportFact(step.reader, {
+      eventId: newLearningEventId(step.step.id),
+      stepId: step.step.id,
+      source: "web",
+      kind: "opened",
+      clientOccurredAt: new Date().toISOString(),
+      data: {},
+    })
       .then((res) => {
         setOpened(true);
         onChanged(res.changed);
       })
-      .catch(() => undefined);
+      .catch((e: unknown) => {
+        if (readerGone(e) === "changed") setGone(true);
+      });
   };
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-4 border-2 border-border bg-section p-6">
@@ -667,6 +679,11 @@ function DownloadBody({
         // Before hydration the link would open the file without recording `opened`.
         <Button disabled>{C.download}</Button>
       )}
+      {gone ? (
+        <div className="basis-full">
+          <FactTrouble kind="reload" />
+        </div>
+      ) : null}
     </div>
   );
 }

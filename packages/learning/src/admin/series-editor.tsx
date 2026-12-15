@@ -586,6 +586,7 @@ export function SeriesStepEditor({
                 completionSentence: `${LEARNING_COPY_RU.sentencePrefix.step} ${LEARNING_COPY_RU.phrase.seriesWatched(watchedPercent)}`,
               },
             }}
+            reader={undefined}
             body={body}
             onChanged={() => undefined}
             lessonNo={lessonNo}

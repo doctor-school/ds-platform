@@ -495,6 +495,8 @@ export type LearningCompanionRead = z.infer<typeof LearningCompanionReadSchema>;
 export const LearningStepReadSchema = z.strictObject({
   courseSlug: z.string(),
   lessonId: z.uuid(),
+  /** EARS-10 — an opaque value of the doctor this read was made for; the client sends it back with every fact. */
+  reader: z.string(),
   step: LearningLessonStepSchema,
   lessonCompletionSentence: z.string(),
   body: LearningStepBodySchema,
@@ -569,6 +571,12 @@ const factBase = {
   source: z.enum(["web", "app"]),
   /** The client's clock, kept for information only; the server sets the fact's time (EARS-10). */
   clientOccurredAt: z.iso.datetime().optional(),
+  /**
+   * EARS-10 — the step read's `reader`. Another doctor's is refused with
+   * `409 LEARNING_READER_CHANGED`. A client that does not send it (the mobile
+   * app, a page opened before this field) reports for the session's doctor.
+   */
+  reader: z.string().max(200).optional(),
 };
 
 /** `POST /v1/me/learning/facts` — the client-reportable progress kinds of this slice. */

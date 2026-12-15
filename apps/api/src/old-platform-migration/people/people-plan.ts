@@ -29,6 +29,7 @@ import {
   byCodeUnit,
   type SettlementUnit,
   type SourceRecord,
+  type WorkplacePair,
 } from "./source-records.js";
 
 /**
@@ -115,6 +116,8 @@ export interface PersonPlan {
   /** Linked specialties: the first is the primary one, the rest additional. */
   readonly specialtyIds: readonly string[];
   readonly unmatchedSpecialties: readonly string[];
+  /** The workplaces of the winning record in source order; then, at times, another record's positions. */
+  readonly workplaces: readonly WorkplacePair[];
   readonly contacts: readonly PlannedContact[];
   readonly consentSource: OldPlatformConsentSource;
   readonly registeredAt: Date | null;
@@ -251,6 +254,43 @@ function fillName(winner: FullName, others: readonly FullName[]) {
   return { name, filled, leftEmpty };
 }
 
+/**
+ * The workplaces with their own positions are one unit of one record: lists are
+ * never united, and the winner is chosen among the records that name a
+ * workplace. Where it names no position, the positions of the best record that
+ * names one stand as rows with no workplace: to pair them across two records
+ * would be a guess. With no workplace anywhere only those positions are left.
+ */
+function workplacesOf(records: readonly SourceRecord[]): WorkplacePair[] {
+  const hasPosition = (w: WorkplacePair) =>
+    w.position !== null || w.undecided === true;
+  const best = (holds: (w: WorkplacePair) => boolean) =>
+    survive<readonly WorkplacePair[]>(
+      records.map((r) => ({
+        value: r.workplaces,
+        confirmed: false,
+        modifiedAt: r.modifiedAt,
+        source: r.system,
+        rowId: r.id,
+      })),
+      {
+        key: (v) => JSON.stringify(v),
+        completeness: (v) =>
+          v.filter((w) => w.text !== null).length +
+          v.filter(hasPosition).length,
+        isEmpty: (v) => !v.some(holds),
+      },
+    ).winner?.value ?? [];
+  const listed = best((w) => w.text !== null);
+  if (listed.some(hasPosition)) return [...listed];
+  const alone = new Map(
+    best(hasPosition)
+      .filter(hasPosition)
+      .map((w) => [w.position, { ...w, text: null }]),
+  );
+  return [...listed, ...alone.values()];
+}
+
 function winners(records: readonly SourceRecord[]) {
   const of = <T>(
     pick: (r: SourceRecord) => T | null | undefined,
@@ -319,6 +359,7 @@ function winners(records: readonly SourceRecord[]) {
         },
       ).winner?.value ?? null,
     social,
+    workplaces: workplacesOf(records),
     // A set: the winning record's specialties first, then every other's.
     specialtyIds: [
       ...new Set(
@@ -475,6 +516,7 @@ export function planPeople(input: PlanInput): PeoplePlan {
       unmatchedSpecialties: [
         ...new Set(records.flatMap((r) => r.unmatchedSpecialties)),
       ],
+      workplaces: w.workplaces,
       contacts: contactsOf(records, email, w.phones.winner?.value),
       consentSource: personConsentSource(records),
       registeredAt: registered === Infinity ? null : new Date(registered),

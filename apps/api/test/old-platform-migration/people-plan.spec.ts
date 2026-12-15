@@ -473,6 +473,86 @@ describe("#4490 person plan — values", () => {
   });
 });
 
+describe("#4607 person plan — workplaces", () => {
+  const email = "a@x.example";
+  const at = (text: string | null, position: string | null = null) => ({
+    text,
+    position,
+  });
+  const of = (...records: SourceRecord[]) =>
+    plan(records).persons[0]!.workplaces;
+  const old = { email, modifiedAt: on("2024-01-01") };
+  const newer = { email, modifiedAt: on("2024-06-01") };
+
+  it("#4607 §2.20: the list with its own positions is one unit of the winning record; lists are never united", () => {
+    expect(
+      of(
+        record(B, "b1", {
+          ...old,
+          workplaces: [at("Альфа", "Врач"), at("Бета")],
+        }),
+        record(W, "w1", { ...newer, workplaces: [at("Гамма", "Хирург")] }),
+      ),
+    ).toEqual([at("Гамма", "Хирург")]);
+  });
+
+  it("#4607 §2.20: a newer record with positions alone does not win over one with a workplace", () => {
+    const b = record(B, "b1", {
+      ...old,
+      workplaces: [at("Альфа", "Врач"), at(null, "Доцент")],
+    });
+    const w = record(W, "w1", { ...newer, workplaces: [at(null, "Хирург")] });
+    expect(of(b, w)).toEqual([at("Альфа", "Врач"), at(null, "Доцент")]);
+  });
+
+  it("#4607 §2.20: a winner with no position takes another record's positions as rows with no workplace", () => {
+    expect(
+      of(
+        record(B, "b1", {
+          ...old,
+          workplaces: [
+            at("Альфа", "Врач"),
+            at("Бета", "Врач"),
+            at(null, "Доцент"),
+          ],
+        }),
+        record(W, "w1", { ...newer, workplaces: [at("Гамма"), at("Дельта")] }),
+      ),
+    ).toEqual([
+      at("Гамма"),
+      at("Дельта"),
+      at(null, "Врач"),
+      at(null, "Доцент"),
+    ]);
+  });
+
+  it("#4607 §2.20: another record's position held at two workplaces and alone is added once", () => {
+    expect(
+      of(
+        record(B, "b1", {
+          ...old,
+          workplaces: [
+            at(null, "Врач"),
+            at("Альфа", "Врач"),
+            at("Бета", "Врач"),
+          ],
+        }),
+        record(W, "w1", { ...newer, workplaces: [at("Гамма")] }),
+      ),
+    ).toEqual([at("Гамма"), at(null, "Врач")]);
+  });
+
+  it("#4607 §2.20: with no workplace anywhere the winning record's positions stand alone", () => {
+    expect(
+      of(
+        record(B, "b1", { ...old, workplaces: [at(null, "Врач")] }),
+        record(W, "w1", { ...newer, workplaces: [at(null, "Хирург")] }),
+      ),
+    ).toEqual([at(null, "Хирург")]);
+    expect(of(record(B, "b1", old))).toEqual([]);
+  });
+});
+
 describe("#4490 people report", () => {
   const records = [
     record(B, "b1", {

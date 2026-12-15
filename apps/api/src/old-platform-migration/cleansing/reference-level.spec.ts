@@ -780,7 +780,7 @@ describe("#4604 cleansing — reference level", () => {
     it("#4607 an abbreviation is the own name beside a federal or private legal form; a short surname, a town or «ДЗМ» is a name beside any", () => {
       for (const source of [
         "ФГБУ РНЦРР",
-        "ФГБОУ ВО ТГМУ Минздрава России",
+        "ФГБОУ ВО ПИМУ Минздрава России",
         "ООО «МИБС»",
         "АО «ТХМ»",
         "ЧУЗ «КБС»",
@@ -794,6 +794,23 @@ describe("#4604 cleansing — reference level", () => {
       expect(
         decide("ГБУЗ АО «АМОКБ»", { title: "ГБУЗ АО «АМОКБ»" }).outcome,
       ).toBe("too-generic");
+    });
+
+    it("#4607 an abbreviation of a medical university or its former academy that fits several cities stays queued beside a federal form, unless something else names the one", () => {
+      for (const name of [
+        ...["АГМУ", "ВГМУ", "КГМУ", "ОГМУ", "СГМУ", "ТГМУ"],
+        ...["ВГМА", "ИГМА", "КГМА", "ОГМА", "СГМА", "ТГМА"],
+      ])
+        for (const source of [
+          `ФГБОУ ВО ${name}`,
+          `ФГБОУ ВО «${name}» Минздрава России`,
+          `ФГБОУ ВО ${name} Минздрава России`,
+        ])
+          expect(decide(source, { title: source }).outcome, source).toBe(
+            "too-generic",
+          );
+      for (const source of ["ФГБОУ ВО ПИМУ", "ФГБОУ ВО СГМУ им. Т.Т. Юрина"])
+        expect(decide(source, { title: source }).outcome, source).toBe("exact");
     });
 
     it("#4607 a unique name that says nothing is queued: legal forms, generic words, abbreviations, numbers and regions only", () => {

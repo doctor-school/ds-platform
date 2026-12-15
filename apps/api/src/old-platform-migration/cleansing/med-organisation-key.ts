@@ -171,6 +171,16 @@ const ABBREVIATION_MAX_LETTERS = 6;
 /** The Moscow health department: with a number it names one organisation. */
 const MOSCOW_DEPARTMENT = "дзм";
 
+/**
+ * Abbreviations of the medical universities and of the academies they were
+ * before: each fits the universities of several cities («СГМУ»: Smolensk,
+ * Saratov, Northern, Siberian). The legal form does not tell them apart.
+ */
+const SHARED_ABBREVIATIONS: ReadonlySet<string> = new Set([
+  ...["агму", "вгму", "кгму", "огму", "сгму", "тгму"],
+  ...["вгма", "игма", "кгма", "огма", "сгма", "тгма"],
+]);
+
 /** After these, initials skipped, a short word is a name: «им. С.С. Юдина», «г. Уфа». */
 const NAME_FOLLOWS: ReadonlySet<string> = new Set([
   ...["им", "имени", "г", "гор", "город", "города"],
@@ -198,7 +208,8 @@ function isName(tokens: readonly string[], at: number): boolean {
  * («БСМП», «ОГАУЗ Областная больница»), when the key is one word («Сервье»: a
  * legal form would be a second one), and when the own name is only
  * abbreviations («ГБУЗ МООД»: the letters fit several regions), unless the
- * legal form is federal or private.
+ * legal form is federal or private and the abbreviation is none of
+ * {@link SHARED_ABBREVIATIONS}.
  */
 export function isTooGeneric(key: string): boolean {
   const tokens = key.split(" ");
@@ -211,5 +222,8 @@ export function isTooGeneric(key: string): boolean {
   const ownNameForm =
     words.some((word) => OWN_NAME_LEGAL_FORMS.has(word)) &&
     !words.some((word) => LOCAL_LEGAL_FORMS.has(word));
-  return !ownNameForm && !own.some((at) => isName(tokens, at));
+  if (own.some((at) => isName(tokens, at))) return false;
+  return (
+    !ownNameForm || own.every((at) => SHARED_ABBREVIATIONS.has(tokens[at]!))
+  );
 }

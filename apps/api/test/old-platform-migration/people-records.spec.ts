@@ -21,6 +21,7 @@ import {
   PeopleRefusal,
   type SourceRecord,
 } from "../../src/old-platform-migration/people/source-records.js";
+import { listDictionary } from "../../src/old-platform-migration/cleansing/reference-level.js";
 import { links, rawPeople } from "./people-fixtures.js";
 
 const name = (surname: string, given: string, patronymic = ""): FullName => ({
@@ -716,5 +717,158 @@ describe("#4490 source records", () => {
       name("Пробникова", "Анна"),
     );
     expect(tally.corrections.get("name-order")).toBe(1);
+  });
+});
+
+describe("#4607 workplaces of a source record", () => {
+  const known = links({}, {}, [], {
+    positions: new Map([
+      ["врач", "Врач"],
+      ["Врач", "Врач"],
+      ["Заведующий", "Заведующий"],
+      ["Главный врач, хирург", "Главный врач, хирург"],
+      ["Бывшая", null],
+    ]),
+    positionTitles: listDictionary(["Главный врач, хирург"]),
+    medOrganisationTitles: listDictionary(["Больница 1, корпус 2"]),
+  });
+  const bubble = (work_places: string, positions: string) =>
+    buildSourceRecords(
+      rawPeople({
+        bubbleUsers: [{ "unique id": "b1", work_places, positions }],
+      }),
+      known,
+    ).records[0]!.workplaces;
+
+  it("#4607 §2.1: workplaces and positions pair in source order — fewer, as many and more positions than workplaces", () => {
+    expect(bubble("Клиника Альфа, Клиника Бета", "врач")).toEqual([
+      { text: "Клиника Альфа", position: "Врач" },
+      { text: "Клиника Бета", position: null },
+    ]);
+    expect(bubble("Клиника Альфа, Клиника Бета", "врач, Заведующий")).toEqual([
+      { text: "Клиника Альфа", position: "Врач" },
+      { text: "Клиника Бета", position: "Заведующий" },
+    ]);
+    expect(bubble("Клиника Альфа", "врач, Заведующий")).toEqual([
+      { text: "Клиника Альфа", position: "Врач" },
+      { text: null, position: "Заведующий" },
+    ]);
+    expect(bubble("", "врач")).toEqual([{ text: null, position: "Врач" }]);
+    expect(bubble("", "")).toEqual([]);
+  });
+
+  it("#4607 §2.20: pairing comes before junk is dropped — a junk workplace leaves its position alone, a junk or rejected position is empty", () => {
+    expect(bubble("Нет, Клиника Бета", "врач, Заведующий")).toEqual([
+      { text: null, position: "Врач" },
+      { text: "Клиника Бета", position: "Заведующий" },
+    ]);
+    expect(bubble("ИП, -, Клиника Бета", "-, Нет, Бывшая")).toEqual([
+      { text: "Клиника Бета", position: null },
+    ]);
+  });
+
+  it("#4607: a list is split as the cleansing step splits it, the title stays as written, a pair repeated in one record is kept once", () => {
+    expect(
+      bubble(
+        "ГБУЗ «Клиника  Альфа», Больница 1, корпус 2, гбуз Клиника Альфа",
+        "врач, Главный врач, хирург, Врач",
+      ),
+    ).toEqual([
+      { text: "ГБУЗ «Клиника  Альфа»", position: "Врач" },
+      { text: "Больница 1, корпус 2", position: "Главный врач, хирург" },
+    ]);
+    // Another position at the same workplace is another pair.
+    expect(
+      bubble("Клиника Альфа, Клиника Альфа", "врач, Заведующий"),
+    ).toHaveLength(2);
+  });
+
+  it("#4607: a row that adds nothing is dropped — a workplace that also stands with a position, a position another row holds; the first workplace stays first", () => {
+    const alpha = { text: "Клиника Альфа", position: "Врач" };
+    expect(bubble("Клиника Альфа, Клиника Альфа", "врач")).toEqual([alpha]);
+    expect(bubble("Клиника Альфа", "врач, Врач")).toEqual([alpha]);
+    // The position-only row comes first.
+    expect(bubble("Нет, Клиника Альфа", "врач, врач")).toEqual([alpha]);
+    // The row with the position takes the place of the one without.
+    expect(
+      bubble("Клиника Альфа, Клиника Бета, Клиника Альфа", "Нет, Нет, врач"),
+    ).toEqual([alpha, { text: "Клиника Бета", position: null }]);
+    // Two workplaces with one position, and one workplace with two, all stay.
+    expect(bubble("Клиника Альфа, Клиника Бета", "врач, врач")).toEqual([
+      alpha,
+      { text: "Клиника Бета", position: "Врач" },
+    ]);
+    expect(
+      bubble(
+        "Клиника Альфа, Клиника Альфа, Клиника Альфа",
+        "врач, Нет, Заведующий",
+      ),
+    ).toEqual([alpha, { text: "Клиника Альфа", position: "Заведующий" }]);
+    // An undecided position is one: it still holds the list back.
+    expect(bubble("Клиника Альфа, Клиника Альфа", "Нет, Тестолог")).toEqual([
+      { text: "Клиника Альфа", position: null, undecided: true },
+    ]);
+  });
+
+  it("#4607: an empty item of a positions cell keeps its place, in Bubble and in all_users; a comma inside a known title is no item", () => {
+    const expected = [
+      { text: "Клиника Альфа", position: null },
+      { text: "Клиника Бета", position: "Главный врач, хирург" },
+    ];
+    const cells = {
+      work_places: "Клиника Альфа, Клиника Бета",
+      positions: ", Главный врач, хирург",
+    };
+    expect(bubble(cells.work_places, cells.positions)).toEqual(expected);
+    const { records } = buildSourceRecords(
+      rawPeople({ allUsers: [{ id: "a1", ...cells }] }),
+      known,
+    );
+    expect(records[0]!.workplaces).toEqual(expected);
+    expect(bubble("Клиника Альфа", "врач, ,")).toEqual([
+      { text: "Клиника Альфа", position: "Врач" },
+    ]);
+  });
+
+  it("#4607: a real position the crosswalk does not hold is marked undecided", () => {
+    expect(bubble("Клиника Альфа", "Тестолог")).toEqual([
+      { text: "Клиника Альфа", position: null, undecided: true },
+    ]);
+  });
+
+  it("#4607: WebUser positions are ids, a lost id keeps its place in the order; all_users reads work_places_kate only where work_places is empty", () => {
+    const { records, tally } = buildSourceRecords(
+      rawPeople({
+        webUsers: [
+          {
+            id: "w1",
+            work_places: "Клиника Альфа, Клиника Бета",
+            positions: "gone,p1",
+          },
+        ],
+        positions: [{ id: "p1", title: "врач" }],
+        allUsers: [
+          { id: "a1", work_places: " ", work_places_kate: "Клиника Гамма" },
+          {
+            id: "a2",
+            work_places: "Клиника Альфа",
+            work_places_kate: "Клиника Гамма",
+            positions: "врач",
+          },
+        ],
+      }),
+      known,
+    );
+    expect(byId(records, "directual:webuser:w1")!.workplaces).toEqual([
+      { text: "Клиника Альфа", position: null },
+      { text: "Клиника Бета", position: "Врач" },
+    ]);
+    expect(tally.unparsed.get("position-id")).toBe(1);
+    expect(byId(records, "intake-2024:all_users:a1")!.workplaces).toEqual([
+      { text: "Клиника Гамма", position: null },
+    ]);
+    expect(byId(records, "intake-2024:all_users:a2")!.workplaces).toEqual([
+      { text: "Клиника Альфа", position: "Врач" },
+    ]);
   });
 });

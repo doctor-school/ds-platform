@@ -4,7 +4,9 @@ import {
   type MigrationSourceSystem,
 } from "../cleansing/people-level.js";
 import {
+  domainKey,
   splitList,
+  splitListPlaces,
   type ListDictionary,
 } from "../cleansing/reference-level.js";
 import {
@@ -56,6 +58,8 @@ export interface RawPeople {
   readonly response: readonly RawRow[];
   readonly cities: readonly RawRow[];
   readonly specialities: readonly RawRow[];
+  readonly positions: readonly RawRow[];
+  readonly workPlaces: readonly RawRow[];
   readonly additionalEmails: readonly RawRow[];
   readonly additionalPhones: readonly RawRow[];
   readonly supplierCards: readonly RawRow[];
@@ -69,6 +73,11 @@ export interface ReferenceLinks {
   readonly specialties: ReadonlyMap<string, string>;
   /** The known comma-bearing specialty titles of `splitList`. */
   readonly specialtyTitles: ListDictionary;
+  /** Source title → the normalised one; `null`: a reviewer rejected the value. */
+  readonly positions: ReadonlyMap<string, string | null>;
+  /** The known comma-bearing titles of the two domains, as the cleansing step has them. */
+  readonly positionTitles: ListDictionary;
+  readonly medOrganisationTitles: ListDictionary;
 }
 
 /** The raw tables whose rows are persons, in report order. */
@@ -100,6 +109,16 @@ export interface SettlementUnit {
   readonly unapplied?: true;
 }
 
+/** A workplace and the position held there; one of the two may be missing. */
+export interface WorkplacePair {
+  /** The workplace title as written; `null`: a position with no workplace. */
+  readonly text: string | null;
+  /** The normalised position title. */
+  readonly position: string | null;
+  /** The source names a position the crosswalk does not hold (cleansing not run) or holds as `queued`. */
+  readonly undecided?: true;
+}
+
 export interface SourceRecord {
   /** `<system>:<entity>:<source id>`. */
   readonly id: string;
@@ -124,6 +143,8 @@ export interface SourceRecord {
   /** The linked specialties in source order. */
   readonly specialtyIds: readonly string[];
   readonly unmatchedSpecialties: readonly string[];
+  /** In source order. */
+  readonly workplaces: readonly WorkplacePair[];
   readonly createdAt: Date | null;
   readonly modifiedAt: Date | null;
   /** The source marks the row deleted. */
@@ -180,11 +201,76 @@ interface PersonCells {
   /** The row that carries the four `*_link` columns. */
   readonly social?: RawRow;
   readonly specialties?: readonly string[];
+  readonly workPlaces?: readonly string[];
+  /** Position titles; '' keeps the place of a lost one. */
+  readonly positions?: readonly string[];
   readonly created: string;
   readonly modified: string;
   readonly deleted?: boolean;
   readonly blocked?: boolean;
   readonly test?: boolean;
+}
+
+/**
+ * Workplaces and positions pair in source order, before junk is dropped, so a
+ * placeholder does not move the others. What the cleansing step drops as junk
+ * (an empty key) is empty here. One workplace written twice with the same
+ * position is one pair: the first spelling stays.
+ *
+ * Then a pair that adds nothing is dropped: a workplace with no position where
+ * the same workplace stands with one, and a position with no workplace where
+ * another pair holds it. The first pair of a workplace that has a position
+ * takes the place of the dropped one, so the first workplace stays first.
+ */
+function workplacePairs(
+  workPlaces: readonly string[],
+  positions: readonly string[],
+  links: ReferenceLinks,
+): WorkplacePair[] {
+  interface Keyed {
+    readonly place: string;
+    /** '' when the pair has no position. */
+    readonly held: string;
+    readonly pair: WorkplacePair;
+  }
+  const pairs = new Map<string, Keyed>();
+  for (let i = 0; i < Math.max(workPlaces.length, positions.length); i++) {
+    const text = workPlaces[i] ?? "";
+    const title = positions[i] ?? "";
+    const place = text === "" ? "" : domainKey("med-organisation", text).key;
+    const named = title !== "" && domainKey("position", title).key !== "";
+    const known = links.positions.get(title);
+    const position = (named ? known : null) ?? null;
+    const undecided = named && known === undefined;
+    if (place === "" && position === null && !undecided) continue;
+    const held =
+      undecided || position !== null
+        ? JSON.stringify([undecided ? title : null, position])
+        : "";
+    const key = JSON.stringify([place, held]);
+    if (!pairs.has(key))
+      pairs.set(key, {
+        place,
+        held,
+        pair: {
+          text: place === "" ? null : text,
+          position,
+          ...(undecided ? { undecided: true } : {}),
+        },
+      });
+  }
+  const all = [...pairs.values()];
+  const kept = new Set<WorkplacePair>();
+  for (const { place, held, pair } of all) {
+    if (place === "" && all.some((o) => o.place !== "" && o.held === held))
+      continue;
+    const fuller =
+      held === ""
+        ? all.find((o) => o.place === place && o.held !== "")
+        : undefined;
+    kept.add(fuller?.pair ?? pair);
+  }
+  return [...kept];
 }
 
 function toRecord(
@@ -243,6 +329,7 @@ function toRecord(
     unmatchedSpecialties: unique(
       titles.filter((t) => !links.specialties.has(t)),
     ),
+    workplaces: workplacePairs(c.workPlaces ?? [], c.positions ?? [], links),
     createdAt: systemDate(dates, c.created, tally),
     modifiedAt: systemDate(dates, c.modified, tally),
     deleted: c.deleted ?? false,
@@ -301,6 +388,7 @@ export function buildSourceRecords(
     new Map(rows.map((r) => [cell(r, "id"), cell(r, value)]));
   const cities = lookup(raw.cities, "fullName");
   const specialities = lookup(raw.specialities, "title");
+  const positionTitles = lookup(raw.positions, "title");
   const extraEmail = lookup(raw.additionalEmails, "email");
   const extraPhone = lookup(raw.additionalPhones, "phone");
   /** The values behind a cell of row ids; an id with no row is counted. */
@@ -315,6 +403,11 @@ export function buildSourceRecords(
       return v ?? "";
     });
   const titles = (v: string) => splitList(v, links.specialtyTitles).items;
+  const workPlaces = (v: string) =>
+    splitList(v, links.medOrganisationTitles).items;
+  // An empty item keeps its place: the next position belongs to the next workplace.
+  const positions = (v: string) =>
+    splitListPlaces(v, links.positionTitles).items;
 
   const suppliers = supplierContacts(raw);
   const bubbleIds = new Set(raw.bubbleUsers.map((r) => cell(r, "unique id")));
@@ -344,6 +437,8 @@ export function buildSourceRecords(
       settlement: [cell(r, "city"), cell(r, "city_text")],
       social: r,
       specialties: titles(cell(r, "specialties")),
+      workPlaces: workPlaces(cell(r, "work_places")),
+      positions: positions(cell(r, "positions")),
       created: cell(r, "Creation Date"),
       modified: cell(r, "Modified Date"),
     });
@@ -386,6 +481,8 @@ export function buildSourceRecords(
       ],
       social: r,
       specialties: behind(specialities, cell(r, "specialties"), "specialty-id"),
+      workPlaces: workPlaces(cell(r, "work_places")),
+      positions: behind(positionTitles, cell(r, "positions"), "position-id"),
       created: cell(r, "@dateCreated_2"),
       modified: cell(r, "@dateChanged_2"),
       deleted: isTrue(cell(r, "delete")),
@@ -416,6 +513,12 @@ export function buildSourceRecords(
       settlement: [cell(r, "city")],
       social: r,
       specialties: titles(cell(r, "specialties")),
+      workPlaces: workPlaces(
+        cell(r, "work_places").trim() === ""
+          ? cell(r, "work_places_kate")
+          : cell(r, "work_places"),
+      ),
+      positions: positions(cell(r, "positions")),
       created: cell(r, "@dateCreated"),
       modified: cell(r, "@dateChanged"),
     });

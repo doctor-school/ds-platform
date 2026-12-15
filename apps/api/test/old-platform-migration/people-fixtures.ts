@@ -21,6 +21,8 @@ export const rawPeople = (over: Partial<RawPeople> = {}): RawPeople => ({
   response: [],
   cities: [],
   specialities: [],
+  positions: [],
+  workPlaces: [],
   additionalEmails: [],
   additionalPhones: [],
   supplierCards: [],
@@ -32,10 +34,15 @@ export const links = (
   settlements: Record<string, string> = {},
   specialties: Record<string, string> = {},
   titles: string[] = [],
+  over: Partial<ReferenceLinks> = {},
 ): ReferenceLinks => ({
   settlements: new Map(Object.entries(settlements)),
   specialties: new Map(Object.entries(specialties)),
   specialtyTitles: listDictionary(titles),
+  positions: new Map(),
+  positionTitles: listDictionary([]),
+  medOrganisationTitles: listDictionary([]),
+  ...over,
 });
 
 /** One cleansed source record; the id is `<entity>:<sourceId>`. */
@@ -62,6 +69,7 @@ export function record(
     social: {},
     specialtyIds: [],
     unmatchedSpecialties: [],
+    workplaces: [],
     createdAt: null,
     modifiedAt: null,
     deleted: false,

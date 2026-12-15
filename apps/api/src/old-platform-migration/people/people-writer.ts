@@ -19,7 +19,7 @@ import {
   changesOf,
   isEmpty,
   type ChangeSet,
-  type Trace,
+  type Known,
 } from "./people-changes.js";
 import type { PersonPlan } from "./people-plan.js";
 import { accountStates, isUnclaimed, writeChanges } from "./people-state.js";
@@ -68,7 +68,7 @@ export class PeopleWriter {
       PasswordlessAccounts,
       "createPasswordlessAccount" | "completePasswordlessAccount"
     >,
-    private readonly traces: ReadonlyMap<string, Trace>,
+    private readonly known: Known,
     private readonly subOf: (userId: string) => string,
   ) {}
 
@@ -96,7 +96,7 @@ export class PeopleWriter {
         // e-mail may be unverified.
         if (alreadyExisted && !(await isUnclaimed(tx, userId)))
           throw new AccountClaimed();
-        changes = changesOf(person, state, this.traces, !alreadyExisted);
+        changes = changesOf(person, state, this.known, !alreadyExisted);
         await writeChanges(tx, userId, person, changes, true);
       },
     );
@@ -120,7 +120,7 @@ export class PeopleWriter {
       this.db,
       async (tx) => {
         const state = await locked(tx, userId);
-        const changes = changesOf(person, state, this.traces);
+        const changes = changesOf(person, state, this.known);
         if (state.closed) return { changes, closed: true };
         if (unfinished === "unclaimed" && !(await isUnclaimed(tx, userId)))
           throw new AccountClaimed();

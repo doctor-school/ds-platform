@@ -147,6 +147,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ["users", "id"],
         ["user_contacts", "user_id"],
         ["doctor_specialties", "doctor_id"],
+        ["doctor_workplaces", "doctor_id"],
         ["old_platform_people", "user_id"],
         ["migration_crosswalk", "target_id"],
         ["consent_records", "user_id"],
@@ -248,6 +249,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ["migration_crosswalk", "target_id"],
         ["old_platform_people", "user_id"],
         ["doctor_specialties", "doctor_id"],
+        ["doctor_workplaces", "doctor_id"],
         ["user_contacts", "user_id"],
         ["consent_records", "user_id"],
         ["users", "id"],
@@ -576,6 +578,280 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(await stored()).toEqual([null, city]);
         noWrites(await run());
       }
+    });
+
+    describe("#4607 workplaces", () => {
+      const far = { region: randomUUID(), settlement: randomUUID() };
+      const orgs = {
+        near: randomUUID(),
+        other: randomUUID(),
+        far: randomUUID(),
+      };
+      let alpha = "";
+      let doctor = "";
+
+      const decide = (
+        domain: "med-organisation" | "position",
+        value: string,
+        target: { id?: string; value?: string },
+        status = "auto-applied",
+      ) =>
+        pool.query(
+          `INSERT INTO value_crosswalk
+             (domain, source_value, normalised_key, target_id, target_value, method, confidence, review_status)
+           VALUES ($1, $2, $2, $3, $4, 'exact', 1, $5)
+           ON CONFLICT (domain, source_value)
+           DO UPDATE SET target_id = $3, target_value = $4, review_status = $5`,
+          [domain, value, target.id ?? null, target.value ?? null, status],
+        );
+      const stored = async (who = "full") =>
+        (
+          await pool.query<Record<string, unknown>>(
+            `SELECT source_text, position, med_organisation_id, match_status,
+                    is_primary, source, status, version
+               FROM doctor_workplaces WHERE doctor_id = $1
+              ORDER BY is_primary DESC, source_text NULLS LAST, position`,
+            [(await userOf(who)).id],
+          )
+        ).rows;
+
+      beforeAll(async () => {
+        await pool.query(
+          `INSERT INTO regions (id, fias_id, title) VALUES ($1, $1, 'Дальний')`,
+          [far.region],
+        );
+        await pool.query(
+          `INSERT INTO settlements (id, fias_id, title, kind, region_id)
+           VALUES ($1, $1, 'Дальнеград', 'г', $2)`,
+          [far.settlement, far.region],
+        );
+        for (const [id, settlement] of [
+          [orgs.near, ids.settlement],
+          [orgs.other, null],
+          [orgs.far, far.settlement],
+        ])
+          await pool.query(
+            `INSERT INTO med_organisations (id, frmo_id, title, settlement_id)
+             VALUES ($1, $2, $2, $3)`,
+            [id, `t4607-${id}`, settlement],
+          );
+      });
+
+      beforeEach(async () => {
+        alpha = `Клиника Альфа ${tag}`;
+        doctor = `врач ${tag}`;
+        await decide("med-organisation", alpha, { id: orgs.near });
+        await decide("position", doctor, { value: `Врач ${tag}` });
+      });
+
+      afterEach(async () => {
+        await pool.query(
+          `DELETE FROM value_crosswalk WHERE source_value LIKE $1`,
+          [`%${tag}%`],
+        );
+      });
+
+      afterAll(async () => {
+        await pool.query(
+          `DELETE FROM med_organisations WHERE id = ANY($1::uuid[])`,
+          [Object.values(orgs)],
+        );
+        await pool.query(`DELETE FROM settlements WHERE id = $1`, [
+          far.settlement,
+        ]);
+        await pool.query(`DELETE FROM regions WHERE id = $1`, [far.region]);
+      });
+
+      it("#4607 §2.1: the list is written once — linked, with its string alone, and a position with no workplace; the dry run told the same counts; the second run writes nothing", async () => {
+        const beta = `Клиника Бета ${tag}`;
+        const lecturer = `доцент ${tag}`;
+        await decide("position", lecturer, { value: `Доцент ${tag}` });
+        const user = {
+          ...full(),
+          work_places: `${alpha}, Нет, ${beta}`,
+          positions: `${doctor}, ${lecturer}`,
+        };
+        await load({ bubbleUsers: [user] });
+        const dry = await run({ dryRun: true });
+        const report = await run();
+        expect({ ...report, dryRun: true }).toEqual(dry);
+        expect(report.run).toMatchObject({
+          writes: {
+            workplaceAdded: 3,
+            workplaceAddedLinked: 1,
+            workplacePosition: 1,
+            workplacePositionOnly: 1,
+          },
+          workplaceLinksRefused: 0,
+          workplacesHeld: 0,
+          failures: {},
+        });
+        const row = {
+          source: "migration",
+          status: "active",
+          version: 1,
+          med_organisation_id: null,
+          match_status: "unmatched",
+          is_primary: false,
+        };
+        expect(await stored()).toEqual([
+          {
+            ...row,
+            source_text: alpha,
+            position: `Врач ${tag}`,
+            med_organisation_id: orgs.near,
+            match_status: "matched",
+            is_primary: true,
+          },
+          { ...row, source_text: beta, position: null },
+          { ...row, source_text: null, position: `Доцент ${tag}` },
+        ]);
+        const before = await contents();
+        noWrites(await run());
+        expect(await contents()).toEqual(before);
+
+        // A longer list in the source adds nothing to an account that has one.
+        await load({
+          bubbleUsers: [{ ...user, work_places: `${beta}, ${alpha}, Гамма` }],
+        });
+        noWrites(await run());
+        expect(await contents()).toEqual(before);
+      });
+
+      it("#4607 §2.20: the link follows the crosswalk — replaced, refused by the region, cleared, set again; the string, the doctor's row and a retired row stay", async () => {
+        await load({ bubbleUsers: [{ ...full(), work_places: alpha }] });
+        await run();
+        const { id } = await userOf("full");
+        await pool.query(
+          `INSERT INTO doctor_workplaces
+             (doctor_id, med_organisation_id, source_text, source, match_status, status, deleted_at)
+           VALUES ($1, $2, $3, 'doctor', 'matched', 'active', NULL),
+                  ($1, $2, $3, 'migration', 'matched', 'retired', now())`,
+          [id, orgs.far, alpha],
+        );
+        const others = async () =>
+          (
+            await pool.query(
+              `SELECT to_jsonb(w) AS row FROM doctor_workplaces w
+                WHERE doctor_id = $1 AND (source = 'doctor' OR status = 'retired')
+                ORDER BY source`,
+              [id],
+            )
+          ).rows;
+        const untouched = await others();
+        let version = 1;
+        for (const [target, status, link, count, refused] of [
+          [orgs.other, "confirmed", orgs.other, "workplaceRelinked", 0],
+          [orgs.far, "auto-applied", null, "workplaceUnlinked", 1],
+          [orgs.near, "auto-applied", orgs.near, "workplaceLink", 0],
+          [orgs.near, "rejected", null, "workplaceUnlinked", 0],
+        ] as const) {
+          await decide("med-organisation", alpha, { id: target }, status);
+          const expected = {
+            persons: { updated: 1 },
+            writes: {
+              workplaceAdded: 0,
+              workplaceLink: 0,
+              workplaceRelinked: 0,
+              workplaceUnlinked: 0,
+              [count]: 1,
+            },
+            workplaceLinksRefused: refused,
+          };
+          expect((await run({ dryRun: true })).run).toMatchObject(expected);
+          expect((await run()).run).toMatchObject(expected);
+          expect((await stored())[0]).toMatchObject({
+            source_text: alpha,
+            med_organisation_id: link,
+            match_status: link === null ? "unmatched" : "matched",
+            version: ++version,
+          });
+          const again = await run();
+          noWrites(again);
+          expect(again.run.workplaceLinksRefused).toBe(refused);
+        }
+        expect(await others()).toEqual(untouched);
+
+        // The crosswalk forgets the string: nothing is cleared.
+        await decide("med-organisation", alpha, { id: orgs.near });
+        await run();
+        await pool.query(
+          `DELETE FROM value_crosswalk WHERE source_value = $1`,
+          [alpha],
+        );
+        noWrites(await run());
+        expect((await stored())[0]).toMatchObject({
+          med_organisation_id: orgs.near,
+        });
+      });
+
+      it("#4607 §2.20: a retired organisation gives no link — a new row is unlinked, a link the import made is cleared", async () => {
+        const retire = (id: string, at: string | null) =>
+          pool.query(
+            `UPDATE med_organisations SET retired_at = $2 WHERE id = $1`,
+            [id, at],
+          );
+        await load({ bubbleUsers: [{ ...full(), work_places: alpha }] });
+        try {
+          await retire(orgs.near, "2026-12-01");
+          expect((await run()).run).toMatchObject({
+            writes: { workplaceAdded: 1, workplaceAddedLinked: 0 },
+          });
+          expect(await stored()).toMatchObject([
+            { source_text: alpha, med_organisation_id: null },
+          ]);
+          noWrites(await run());
+
+          await retire(orgs.near, null);
+          expect((await run()).run.writes.workplaceLink).toBe(1);
+          await retire(orgs.near, "2026-12-01");
+          expect((await run()).run).toMatchObject({
+            writes: { workplaceUnlinked: 1 },
+            workplaceLinksRefused: 0,
+          });
+          expect(await stored()).toMatchObject([
+            {
+              source_text: alpha,
+              med_organisation_id: null,
+              match_status: "unmatched",
+            },
+          ]);
+          noWrites(await run());
+        } finally {
+          await retire(orgs.near, null);
+        }
+      });
+
+      it("#4607: a position the crosswalk does not hold keeps the person's workplaces back, every run counts it, and the run after the cleansing step writes the whole list", async () => {
+        const unknown = `тестолог ${tag}`;
+        await load({
+          bubbleUsers: [
+            {
+              ...full(),
+              work_places: `${alpha}, Клиника Бета`,
+              positions: `${doctor}, ${unknown}`,
+            },
+          ],
+        });
+        expect((await run()).run).toMatchObject({
+          persons: { created: 1 },
+          writes: { workplaceAdded: 0 },
+          workplacesHeld: 1,
+        });
+        expect(await stored()).toEqual([]);
+        const again = await run();
+        noWrites(again);
+        expect(again.run.workplacesHeld).toBe(1);
+
+        await decide("position", unknown, { value: `Тестолог ${tag}` });
+        expect((await run()).run).toMatchObject({
+          persons: { updated: 1 },
+          writes: { workplaceAdded: 2, workplacePosition: 2 },
+          workplacesHeld: 0,
+        });
+        expect(await stored()).toHaveLength(2);
+        noWrites(await run());
+      });
     });
 
     it("#4490: a given name that reads as a patronymic is kept on the create path; the dry run told the same counts", async () => {

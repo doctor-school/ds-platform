@@ -17,7 +17,7 @@ import {
   noWrites,
   writesOf,
   type ChangeSet,
-  type Trace,
+  type Known,
 } from "./people-changes.js";
 import { accountPairs } from "./people-pairs.js";
 import {
@@ -87,7 +87,7 @@ const RUN = "old-platform:people";
 
 /** The accounts as the run finds them, beside what the planner reads. */
 interface DsState extends Omit<PlanInput, "records"> {
-  readonly traces: ReadonlyMap<string, Trace>;
+  readonly known: Known;
   readonly subs: ReadonlyMap<string, string>;
 }
 
@@ -106,6 +106,10 @@ interface Work {
   readonly unchangedConflicts: number;
   /** Accounts with a stored settlement link whose text the crosswalk does not hold. */
   readonly settlementLinksUnsupported: number;
+  /** Workplaces with no link: the organisation lies in another region than the doctor's settlement. */
+  readonly workplaceLinksRefused: number;
+  /** Accounts whose workplaces wait for the cleansing step. */
+  readonly workplacesHeld: number;
   readonly unchangedElsewhere: readonly (readonly [string, string])[];
 }
 
@@ -227,14 +231,23 @@ export class OldPlatformPeople {
     let closedUnfinished = 0;
     let unchangedConflicts = 0;
     const unsupported = new Set<string>();
+    // Per account, as it stands after its last person.
+    const refused = new Map<string, number>();
+    const held = new Set<string>();
+    const countWorkplaces = (account: string, c: ChangeSet) => {
+      refused.set(account, c.workplaceLinksRefused);
+      if (c.workplacesHeld) held.add(account);
+      else if (c.workplaces.length > 0) held.delete(account);
+    };
     for (const person of plan.persons) {
       if (person.target.kind === "skip") continue;
       if (person.target.kind === "create") {
         const changes = changesOf(
           person,
           newAccount("", person.email!),
-          ds.traces,
+          ds.known,
         );
+        countWorkplaces(`new:${person.records[0]!.id}`, changes);
         items.push({
           task: { person, userId: null, unfinished: null },
           changes,
@@ -248,8 +261,9 @@ export class OldPlatformPeople {
         if (made.delete(userId)) closedUnfinished++;
         continue;
       }
-      const changes = changesOf(person, state, ds.traces);
+      const changes = changesOf(person, state, ds.known);
       if (changes.settlementUnsupported) unsupported.add(userId);
+      countWorkplaces(userId, changes);
       states.set(userId, applied(state, person, changes));
       // The first person of the account finishes it.
       const unfinished = unclaimed.delete(userId)
@@ -273,6 +287,8 @@ export class OldPlatformPeople {
       closedUnfinished,
       unchangedConflicts,
       settlementLinksUnsupported: unsupported.size,
+      workplaceLinksRefused: [...refused.values()].reduce((a, b) => a + b, 0),
+      workplacesHeld: held.size,
       unchangedElsewhere,
     };
   }
@@ -328,7 +344,7 @@ export class OldPlatformPeople {
       const writer = new PeopleWriter(
         this.db,
         this.passwordless,
-        ds.traces,
+        ds.known,
         (id) => ds.subs.get(id)!,
       );
       // The failures in a row of one class. A claimed account and a person
@@ -436,6 +452,8 @@ export class OldPlatformPeople {
       writes,
       nameConflicts,
       settlementLinksUnsupported: work.settlementLinksUnsupported,
+      workplaceLinksRefused: work.workplaceLinksRefused,
+      workplacesHeld: work.workplacesHeld,
       recordsTracedElsewhere: elsewhere.length,
       pairs,
       failures: sorted(failures),
@@ -487,7 +505,9 @@ export class OldPlatformPeople {
       );
       const raw = await readRawPeople(client, prefix);
       const links = await this.links(client, raw);
-      const ds = await this.dsState(client);
+      const places = await this.places(client);
+      const { traces, ...state } = await this.dsState(client);
+      const ds: DsState = { ...state, known: { ...places, traces } };
       await client.query("COMMIT");
       return { source: buildSourceRecords(raw, links), ds };
     } catch (err) {
@@ -503,45 +523,99 @@ export class OldPlatformPeople {
     raw: RawPeople,
   ): Promise<ReferenceLinks> {
     const { rows } = await client.query<{
-      domain: "settlement" | "specialty";
+      domain: "settlement" | "specialty" | "position";
       source_value: string;
       target_id: string | null;
+      target_value: string | null;
     }>(
       // A settlement row that is not applied is read as such: it withdraws the
-      // link the import made from it.
+      // link the import made from it. A rejected position is no position; a
+      // queued one is undecided, like one the crosswalk does not hold.
       `SELECT domain, source_value,
               CASE WHEN review_status IN ('auto-applied', 'confirmed')
-                   THEN target_id END AS target_id
+                   THEN target_id END AS target_id,
+              CASE WHEN review_status IN ('auto-applied', 'confirmed')
+                   THEN target_value END AS target_value
          FROM value_crosswalk
         WHERE (domain IN ('settlement', 'specialty')
                AND review_status IN ('auto-applied', 'confirmed')
                AND target_id IS NOT NULL)
            OR (domain = 'settlement'
-               AND review_status IN ('queued', 'rejected'))`,
+               AND review_status IN ('queued', 'rejected'))
+           OR (domain = 'position'
+               AND (review_status = 'rejected'
+                    OR (review_status IN ('auto-applied', 'confirmed')
+                        AND btrim(target_value) <> '')))`,
     );
     const settlements = new Map<string, string | null>();
     const specialties = new Map<string, string>();
+    const positions = new Map<string, string | null>();
     for (const r of rows)
       if (r.domain === "settlement")
         settlements.set(r.source_value, r.target_id);
+      else if (r.domain === "position")
+        positions.set(r.source_value, r.target_value);
       else if (r.target_id !== null)
         specialties.set(r.source_value, r.target_id);
-    // The same titles the cleansing run splits a specialty list on.
+    // The same titles the cleansing run splits a list of the domain on.
+    const dictionary = (titles: readonly string[]) =>
+      listDictionary([...new Set(titles)].sort(byCodeUnit));
+    const titlesOf = (rows: RawPeople["specialities"]) =>
+      rows.map((r) => r["title"] ?? "");
     const book = await client.query<{ name: string }>(
       `SELECT name FROM specialties_minzdrav`,
     );
-    const titles = [
-      ...raw.specialities.map((r) => r["title"] ?? ""),
-      ...book.rows.map((r) => r.name),
-    ];
     return {
       settlements,
       specialties,
-      specialtyTitles: listDictionary([...new Set(titles)].sort(byCodeUnit)),
+      specialtyTitles: dictionary([
+        ...titlesOf(raw.specialities),
+        ...book.rows.map((r) => r.name),
+      ]),
+      positions,
+      positionTitles: dictionary(titlesOf(raw.positions)),
+      medOrganisationTitles: dictionary(titlesOf(raw.workPlaces)),
     };
   }
 
-  private async dsState(client: pg.ClientBase): Promise<DsState> {
+  /**
+   * The organisation of every workplace title, and the regions the region rule
+   * compares. A retired organisation is none: the title reads as not applied.
+   */
+  private async places(client: pg.ClientBase): Promise<Omit<Known, "traces">> {
+    const organisations = await client.query<{
+      title: string;
+      id: string | null;
+      regionId: string | null;
+    }>(
+      `SELECT v.source_value AS title, o.id, s.region_id AS "regionId"
+         FROM value_crosswalk v
+         LEFT JOIN med_organisations o
+           ON o.id = v.target_id
+          AND v.review_status IN ('auto-applied', 'confirmed')
+          AND o.retired_at IS NULL
+         LEFT JOIN settlements s ON s.id = o.settlement_id
+        WHERE v.domain = 'med-organisation'`,
+    );
+    const regions = await client.query<{ id: string; regionId: string }>(
+      `SELECT id, region_id AS "regionId" FROM settlements
+        WHERE id IN (SELECT target_id FROM value_crosswalk
+                      WHERE domain = 'settlement')`,
+    );
+    return {
+      medOrganisations: new Map(
+        organisations.rows.map(({ title, id, regionId }) => [
+          title,
+          id === null ? null : { id, regionId },
+        ]),
+      ),
+      settlementRegions: new Map(regions.rows.map((r) => [r.id, r.regionId])),
+    };
+  }
+
+  private async dsState(
+    client: pg.ClientBase,
+  ): Promise<Omit<DsState, "known"> & Pick<Known, "traces">> {
     const accounts = await client.query<AccountRow & { sub: string }>(
       `SELECT id, zitadel_sub AS sub, email::text AS email, phone,
               email_verified AS "emailVerified",

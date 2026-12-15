@@ -13,6 +13,7 @@ import {
   resumeRuleChanges,
   type LearningServerDeps,
 } from "@ds/learning/server";
+import { sql } from "drizzle-orm";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { MailerModule } from "../mailer/mailer.module.js";
@@ -140,6 +141,12 @@ export class LearningModule implements OnModuleInit, OnApplicationBootstrap {
     this.slots.register(learningSteps.mediaRef);
     // 024 EARS-32 — an `image-choice` question's image.
     this.slots.register(learningQuestions.mediaRef);
+    // 024 EARS-2 — a microlearning card's illustration lives in the payload.
+    this.slots.registerReference("learning_steps.payload.cards.image", {
+      table: learningSteps,
+      holds: (objectKey) =>
+        sql`${learningSteps.payload} @> ${JSON.stringify({ cards: [{ image: { ref: objectKey } }] })}::jsonb`,
+    });
   }
 
   /**

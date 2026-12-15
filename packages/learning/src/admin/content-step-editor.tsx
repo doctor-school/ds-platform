@@ -9,7 +9,7 @@ import type {
   UpdateLearningStepRequest,
 } from "@ds/schemas";
 
-import { caseStages, videoDurationSec } from "../catalog/element-types";
+import { caseStages, videoDurationSec } from "../catalog/step-content";
 import { CardsBody } from "../ui/cards-step";
 import { CaseBody } from "../ui/case-step";
 import { ADMIN_COPY as C } from "./admin-copy";

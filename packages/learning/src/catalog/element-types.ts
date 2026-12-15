@@ -4,12 +4,11 @@ import {
   LEARNING_STEP_PAYLOAD_SCHEMAS,
   LearningCasePayloadStoredSchema,
   LearningMicrolearningPayloadStoredSchema,
-  type LearningCasePayloadStored,
-  type LearningMicrolearningPayloadStored,
   type LearningElementType,
 } from "@ds/schemas";
 import type { z } from "zod";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
+import { microlearningCards, videoDurationSec } from "./step-content.js";
 import { VIDEO_END_WINDOW_SEC } from "./video-end-window.js";
 import type { LearningStepModel } from "../model.js";
 import type { LearningEvalContext, LearningItemRef } from "../evaluator/context.js";
@@ -62,12 +61,6 @@ export interface LearningElementTypeDef {
 /** EARS-10 — the types a doctor plays from a position: one clamp, one target and one share for both. */
 export function isPlayedStep(step: Pick<LearningStepModel, "type">): boolean {
   return step.type === "video" || step.type === "podcast";
-}
-
-/** The media length a `video` or `podcast` payload declares, in seconds. */
-export function videoDurationSec(step: LearningStepModel): number {
-  const d = step.payload["durationSec"];
-  return typeof d === "number" && d > 0 ? d : 0;
 }
 
 /**
@@ -147,6 +140,7 @@ export function clampReportedPosition(input: {
 }
 
 export { VIDEO_END_WINDOW_SEC } from "./video-end-window.js";
+export { caseStages, microlearningCards, videoDurationSec } from "./step-content.js";
 
 /** EARS-10 — the watched share, positions capped at the media length watched to. */
 export function watchedShare(duration: number, maxPosition: number): number {
@@ -221,22 +215,6 @@ export function seriesPartWatchedPercent(
     seriesPartTargetSec(step, part, ctx),
     ctx.facts.maxPosition(step.id, part.partId),
   );
-}
-
-/** EARS-2 — a stored microlearning step's cards, in the author's order. */
-export function microlearningCards(
-  step: Pick<LearningStepModel, "payload">,
-): LearningMicrolearningPayloadStored["cards"] {
-  const parsed = LearningMicrolearningPayloadStoredSchema.safeParse(step.payload);
-  return parsed.success ? parsed.data.cards : [];
-}
-
-/** EARS-2 — a stored clinical case's stages, in the author's order. */
-export function caseStages(
-  step: Pick<LearningStepModel, "payload">,
-): LearningCasePayloadStored["stages"] {
-  const parsed = LearningCasePayloadStoredSchema.safeParse(step.payload);
-  return parsed.success ? parsed.data.stages : [];
 }
 
 export const LEARNING_ELEMENT_CATALOG: Readonly<

@@ -9,7 +9,7 @@ import {
   type LearningStepAdmin,
 } from "@ds/schemas";
 
-import { caseStages } from "../catalog/element-types";
+import { caseStages } from "../catalog/step-content";
 import { ADMIN_COPY as C } from "./admin-copy";
 import { CONTENT_COPY as CC, type ContentErrors } from "./content-copy";
 import {

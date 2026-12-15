@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Checkbox, Input, Label } from "@ds/design-system";
 import { LEARNING_STEP_INPUTS, type LearningStepAdmin } from "@ds/schemas";
 
-import { videoDurationSec } from "../catalog/element-types";
+import { videoDurationSec } from "../catalog/step-content";
 import { readAudioLength } from "./audio-length";
 import {
   CONTENT_COPY as CC,

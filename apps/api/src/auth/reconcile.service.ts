@@ -20,8 +20,8 @@ import {
 import { describeSyncFailure } from "./sync-failure.js";
 import { AUTH_AUDIT, type AuthAuditLog } from "./session/auth-audit.types.js";
 
-/** This many failed re-reads in a row mean the IdP is unreachable, not a user. */
-const MAX_CONSECUTIVE_FAILED_READS = 5;
+/** This many users failing in a row mean the IdP or the database is down. */
+const MAX_FAILED_IN_A_ROW = 5;
 
 /** The widest change-log read: past about an hour Zitadel answers in minutes. */
 const WINDOW_MS = 5 * 60_000;
@@ -55,8 +55,9 @@ interface Pass {
   reconciled: number;
   deactivated: number;
   failedReads: number;
+  lastFailedRead: string;
+  /** Users in a row whose read or write failed. */
   failedInARow: number;
-  lastFailure: string;
 }
 
 const newPass = (
@@ -66,8 +67,8 @@ const newPass = (
   reconciled: 0,
   deactivated: 0,
   failedReads: 0,
+  lastFailedRead: "",
   failedInARow: 0,
-  lastFailure: "",
 });
 
 /**
@@ -108,9 +109,9 @@ export class ReconcileService {
 
   /**
    * The change pass: bring every user named by the event log since the bookmark
-   * in step, window by window. The bookmark moves after each finished window; any
-   * failed read rejects and leaves it. Without a bookmark there is nothing to
-   * follow yet: the full sweep sets it.
+   * in step, window by window. The bookmark moves after each finished window; a
+   * failed read, or {@link MAX_FAILED_IN_A_ROW}, rejects and leaves it. Without a
+   * bookmark there is nothing to follow yet: the full sweep sets it.
    */
   async followChanges(): Promise<{ reconciled: number; deactivated: number }> {
     const total = { reconciled: 0, deactivated: 0 };
@@ -176,7 +177,8 @@ export class ReconcileService {
    * The full sweep: compare the whole directory with the mirror. Returns how many
    * active human users it covered, written or already in step, and how many rows
    * it soft-deleted. Rejects when a user could not be read again at the IdP, after
-   * the others are done; only a finished sweep is recorded.
+   * the others are done; only a finished sweep is recorded. One whose write failed
+   * is logged and left to the next pass.
    */
   async sweep(): Promise<{ reconciled: number; deactivated: number }> {
     const startedAt = Date.now();
@@ -232,24 +234,37 @@ export class ReconcileService {
     return { reconciled: pass.reconciled, deactivated: pass.deactivated };
   }
 
-  /** Bring one mirror row in step with the user as the IdP holds it now. */
+  /**
+   * Bring one mirror row in step with the user as the IdP holds it now. A failed
+   * read is counted and fails the pass at its end; a failed write is logged and
+   * does not, so one user cannot hold up the bookmark for everybody.
+   */
   private async bringInStep(sub: string, pass: Pass): Promise<void> {
     let user: IdpUser | null;
     try {
       user = await this.idp.getUserOrThrow(sub);
     } catch (err) {
       pass.failedReads += 1;
-      pass.failedInARow += 1;
-      pass.lastFailure = describeSyncFailure(err);
-      if (pass.failedInARow === MAX_CONSECUTIVE_FAILED_READS) {
-        throw new Error(
-          `stopped after ${pass.failedInARow} failed user reads in a row at the IdP, ${pass.failedReads} in all; last: ${pass.lastFailure}`,
-          { cause: err },
-        );
-      }
+      pass.lastFailedRead = describeSyncFailure(err);
+      countFailure(pass, `read at the IdP: ${pass.lastFailedRead}`);
+      return;
+    }
+    try {
+      await this.writeAnswer(sub, user, pass);
+    } catch (err) {
+      const failure = describeSyncFailure(err);
+      this.logger.error(`user ${sub} not brought in step: ${failure}`);
+      countFailure(pass, `write: ${failure}`);
       return;
     }
     pass.failedInARow = 0;
+  }
+
+  private async writeAnswer(
+    sub: string,
+    user: IdpUser | null,
+    pass: Pass,
+  ): Promise<void> {
     if (!user && !pass.mayBeDeleted(sub)) return;
     if (!user?.active) {
       // Deactivated or hard-deleted in Zitadel (#753): never re-authorized.
@@ -311,10 +326,19 @@ function isInStep(user: IdpUser, { rows, holders }: Pass): boolean {
     : isGone(row);
 }
 
+/** Told as text, without a `cause`: a database error carries the parameters. */
+function countFailure(pass: Pass, failure: string): void {
+  pass.failedInARow += 1;
+  if (pass.failedInARow < MAX_FAILED_IN_A_ROW) return;
+  throw new Error(
+    `stopped after ${pass.failedInARow} users in a row failed; last ${failure}`,
+  );
+}
+
 function assertAllRead(pass: Pass): void {
   if (pass.failedReads === 0) return;
   throw new Error(
-    `${pass.failedReads} user(s) left as they were, their read at the IdP failed; the others are done (reconciled ${pass.reconciled}, deactivated ${pass.deactivated}); last: ${pass.lastFailure}`,
+    `${pass.failedReads} user(s) left as they were, their read at the IdP failed; the others are done (reconciled ${pass.reconciled}, deactivated ${pass.deactivated}); last: ${pass.lastFailedRead}`,
   );
 }
 

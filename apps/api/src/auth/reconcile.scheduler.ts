@@ -7,7 +7,7 @@ import {
 import { SchedulerRegistry } from "@nestjs/schedule";
 
 import { ReconcileService } from "./reconcile.service.js";
-import { RECONCILE_SWEEP_INTERVAL_MS } from "./auth.tokens.js";
+import { ACCOUNT_SYNC_INTERVAL_MS } from "./auth.tokens.js";
 import { describeSyncFailure } from "./sync-failure.js";
 
 /** A failed full sweep stays due; it is not started again before this long. */
@@ -33,7 +33,7 @@ export class ReconcileScheduler implements OnModuleDestroy {
 
   constructor(
     @Inject(ReconcileService) private readonly reconcile: ReconcileService,
-    @Inject(RECONCILE_SWEEP_INTERVAL_MS) private readonly intervalMs: number,
+    @Inject(ACCOUNT_SYNC_INTERVAL_MS) private readonly intervalMs: number,
     // Named, not inferred: tsx/esbuild mis-emits `design:paramtypes` for an
     // inferred parameter after an `@Inject` one (module README).
     @Inject(SchedulerRegistry) private readonly registry: SchedulerRegistry,
@@ -42,7 +42,7 @@ export class ReconcileScheduler implements OnModuleDestroy {
   start(): void {
     if (this.intervalMs <= 0) {
       this.logger.log(
-        "account sync disabled (RECONCILE_SWEEP_INTERVAL_MS=0); the manual sweep remains",
+        "account sync disabled (ACCOUNT_SYNC_INTERVAL_MS=0); the manual sweep remains",
       );
       return;
     }

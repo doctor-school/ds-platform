@@ -248,7 +248,7 @@ export class PasswordlessAccounts {
       // Mirror↔IdP divergence, mapped exactly as `register` maps it: the
       // conflict target is `zitadel_sub`, so an email collision under a
       // different sub is not absorbed and must not surface as a distinguishable
-      // 500. The EARS-19 reconciliation sweep heals the divergence.
+      // 500. The EARS-19 account sync does not heal an email collision.
       if (isUniqueViolation(err)) {
         throw new BadRequestException(GENERIC_FAILURE);
       }

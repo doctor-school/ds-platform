@@ -603,7 +603,7 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
 
 ## Account sync: change pass, daily full sweep (#119, #753, #4777)
 
-- **Schedule** — `ReconcileScheduler` ticks every `RECONCILE_SWEEP_INTERVAL_MS`
+- **Schedule** — `ReconcileScheduler` ticks every `ACCOUNT_SYNC_INTERVAL_MS`
   (default 1 min; `0` disables). Each tick runs `ReconcileService.followChanges()`
   and, when none has finished since the last 03:00 Europe/Moscow, `sweep()`. The two
   run side by side, each with its own overlap guard, and are fail-soft. Only
@@ -634,7 +634,8 @@ transaction. See `node tools/ops/auth-events.mjs --help`.
   `IdpClient.getUserOrThrow(sub)` (`GET /v2/users/{id}`): `null` means Zitadel's
   own "not found" (`404` with gRPC code 5), every other failure throws. A user
   whose re-read fails is left as is; the pass goes on and then rejects with the
-  count of users left, and five failures in a row stop it at once. The write goes
+  count of users left. A failed write is logged with the user's sub and fails
+  nothing; five users in a row failing either way stop the pass. The write goes
   through `UserMirrorService.upsertIfUnchanged`, which applies only while the
   row's identity columns still hold the values the pass read; a row written
   meanwhile is left to the next pass, without a divergence event. `updated_at`

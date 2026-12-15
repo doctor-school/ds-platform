@@ -1,4 +1,5 @@
-import { getTableColumns, type SQL } from "drizzle-orm";
+import { Logger } from "@nestjs/common";
+import { DrizzleQueryError, getTableColumns, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { users, type User } from "@ds/db";
@@ -694,11 +695,22 @@ describe("ReconcileService.sweep — accounts that change while it runs (#4658, 
     expect(w.row("n5")).toBeDefined();
   });
 
-  it("EARS-19: a failed grant still ends the pass", async () => {
+  it("EARS-19: a user whose write fails for good does not hold up the sweep", async () => {
+    const w = world({ users: many, holders: [] });
+    const grant = w.idp.grantProjectRole;
+    w.idp.grantProjectRole = (sub) =>
+      sub === "n1" ? Promise.reject(new Error("grant refused")) : grant(sub);
+    expect(await w.sweep()).toEqual({ reconciled: 8, deactivated: 0 });
+    expect(w.row("n9")).toBeDefined();
+    expect((await w.state.read()).sweptAt).toBeDefined();
+  });
+
+  it("EARS-19: five failed writes in a row stop the sweep, answered reads or not", async () => {
     const w = world({ users: many, holders: [] });
     w.idp.grantProjectRole = () => Promise.reject(new Error("grant refused"));
-    await expect(w.sweep()).rejects.toThrow("grant refused");
-    expect(w.reads).toEqual(["n1"]);
+    await expect(w.sweep()).rejects.toThrow(/stopped.*grant refused/);
+    expect(w.reads).toEqual(["n1", "n2", "n3", "n4", "n5"]);
+    expect((await w.state.read()).sweptAt).toBeUndefined();
   });
 });
 
@@ -845,6 +857,95 @@ describe("ReconcileService.followChanges (#4777)", () => {
     expect(w.row("next")).toBeDefined();
     expect((await w.state.read()).bookmark).toBeGreaterThan(NOW - MINUTE);
   });
+
+  /** `count` new users, all named by the log; the writes of some fail. */
+  const failingWrites = async (
+    step: "grant" | "mirror write",
+    fails: (sub: string) => boolean,
+    count: number,
+  ) => {
+    const users = Array.from({ length: count }, (_, i) => ({
+      sub: `n${i + 1}`,
+      email: `n${i + 1}@ds.test`,
+      phone: PHONE.slice(0, -1) + i,
+      phoneVerified: true,
+    }));
+    const w = world({ users, holders: [] });
+    if (step === "grant") {
+      const grant = w.idp.grantProjectRole;
+      w.idp.grantProjectRole = (sub) =>
+        fails(sub)
+          ? Promise.reject(new Error("grant failed: HTTP 400"))
+          : grant(sub);
+    } else {
+      const write = w.mirror.upsertIfUnchanged.bind(w.mirror);
+      w.mirror.upsertIfUnchanged = (input, seen) =>
+        fails(input.zitadelSub)
+          ? Promise.reject(
+              new DrizzleQueryError(
+                "insert into users",
+                [input.email, input.phone],
+                Object.assign(new Error("check"), { code: "23514" }),
+              ),
+            )
+          : write(input, seen);
+    }
+    await w.state.advance({ bookmark: NOW - MINUTE });
+    for (const { sub } of users) w.changes.push({ sub, at: NOW - 30_000 });
+    const lines: string[] = [];
+    const log = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation((line: unknown) => void lines.push(String(line)));
+    const outcome = await w.service.followChanges().then(
+      () => "done",
+      (err: Error) => err.message,
+    );
+    log.mockRestore();
+    return { w, lines, outcome };
+  };
+
+  it.each([
+    { step: "grant", cause: "HTTP 400" },
+    { step: "mirror write", cause: "23514" },
+  ] as const)(
+    "003 EARS-19: a user whose $step fails for good is logged by its sub and holds up nobody",
+    async ({ step, cause }) => {
+      const { w, lines, outcome } = await failingWrites(
+        step,
+        (sub) => sub === "n1",
+        2,
+      );
+      expect(outcome).toBe("done");
+      expect(w.row("n2")).toBeDefined();
+      expect(w.granted).toEqual(["n2"]);
+      expect((await w.state.read()).bookmark).toBeGreaterThan(NOW - MINUTE);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain("n1");
+      expect(lines[0]).toContain(cause);
+      expect(lines[0]).not.toMatch(/@|\+?7999/);
+
+      // The next pass reads the same change again and tries that user again.
+      w.reads.length = 0;
+      vi.setSystemTime(NOW + MINUTE);
+      const log = vi
+        .spyOn(Logger.prototype, "error")
+        .mockImplementation(() => undefined);
+      await w.service.followChanges();
+      log.mockRestore();
+      expect(w.reads).toContain("n1");
+    },
+  );
+
+  it.each(["grant", "mirror write"] as const)(
+    "003 EARS-19: five users in a row whose %s fails stop the pass and keep the bookmark",
+    async (step) => {
+      const { w, outcome } = await failingWrites(step, () => true, 7);
+      expect(outcome).toMatch(/^stopped after 5 users in a row/);
+      expect(outcome).not.toMatch(/@|\+?7999/);
+      expect(w.reads).toHaveLength(5);
+      expect((await w.state.read()).bookmark).toBe(NOW - MINUTE);
+    },
+  );
 
   it("003 EARS-19: without a bookmark there is nothing to follow", async () => {
     const w = world({ users: [{ sub: "a", email: "a@ds.test" }] });

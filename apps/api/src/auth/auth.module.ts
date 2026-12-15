@@ -21,7 +21,7 @@ import {
   RedisReconcileStateStore,
   type ReconcileStateStore,
 } from "./reconcile-state.store.js";
-import { RECONCILE_SWEEP_INTERVAL_MS } from "./auth.tokens.js";
+import { ACCOUNT_SYNC_INTERVAL_MS } from "./auth.tokens.js";
 import { SmsBudgetService } from "./sms-budget/sms-budget.service.js";
 import {
   InMemoryLoginHandoffStore,
@@ -70,8 +70,8 @@ import {
     { provide: PHONE_MIRROR, useClass: DrizzlePhoneMirror },
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     {
-      provide: RECONCILE_SWEEP_INTERVAL_MS,
-      useFactory: (): number => loadEnv().RECONCILE_SWEEP_INTERVAL_MS,
+      provide: ACCOUNT_SYNC_INTERVAL_MS,
+      useFactory: (): number => loadEnv().ACCOUNT_SYNC_INTERVAL_MS,
     },
     {
       provide: RECONCILE_STATE_STORE,

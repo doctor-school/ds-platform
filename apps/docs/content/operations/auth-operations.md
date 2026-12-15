@@ -31,9 +31,17 @@ owns only the downstream projection (003-design §2).
 
 Both only pick users out of step with their mirror row or `doctor_guest` grant.
 Such a user is read again at Zitadel and then written or soft-deleted by that
-answer; a user already in step gets no write (#4757, #3330). A user whose re-read
-fails is left as is: the pass finishes the others and then fails with the count
-of users left. Five failed re-reads in a row stop it at once.
+answer; a user already in step gets no write (#4757, #3330).
+
+- **A failed re-read** leaves that user as is: the pass finishes the others and
+  then fails with the count of users left.
+- **A failed write** (mirror row, audit row or grant) is logged with the user's
+  Zitadel id. The pass goes on and counts as finished; the passes of the next two
+  minutes and the daily sweep try that user again.
+  One thing is not repeated: an `auth.reconcile.divergence` row whose own write
+  failed, because the mirror row is in step by then.
+- **Five users in a row** failing either way mean that Zitadel or the database is
+  down: the pass stops at once and fails.
 
 ### What a change pass reads
 
@@ -45,7 +53,7 @@ of users left. Five failed re-reads in a row stop it at once.
 
 So a change made in Zitadel normally reaches the mirror within about a minute,
 and at most two. The bookmark moves after each finished window and never back. A
-failed read leaves it, and the next tick reads the same changes again. After the
+failed pass leaves it, and the next tick reads the same changes again. After the
 API was down, the pass catches up from the bookmark by itself.
 
 ### The bookmark
@@ -80,13 +88,12 @@ mirror row outside it.
 
 `ReconcileScheduler` ticks at a **config-driven** period:
 
-| Env var                       | Default         | Meaning                                                                                                                        |
-| ----------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `RECONCILE_SWEEP_INTERVAL_MS` | `60000` (1 min) | Period of the **tick**, in ms: each tick runs the change pass and checks whether the full sweep is due. `0` **disables** both. |
+| Env var                    | Default         | Meaning                                                                                                                        |
+| -------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `ACCOUNT_SYNC_INTERVAL_MS` | `60000` (1 min) | Period of the **tick**, in ms: each tick runs the change pass and checks whether the full sweep is due. `0` **disables** both. |
 
 The variable is not the period of the full sweep. Leave it unset: no deployment
-template sets it, and the stage environment does not either. A value left over
-from an older setup, such as `900000`, would delay every change by that much.
+template sets it, and the stage environment does not either.
 
 The full sweep is due when none has finished since the most recent **03:00
 Europe/Moscow**, or when there is no bookmark. This is decided from the time kept
@@ -176,19 +183,45 @@ at Zitadel keeps its message.
 
 ## Failure modes
 
-| Symptom                                                                      | Check / action                                                                                                                                                                                                                      |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Zitadel changes do not reach the mirror                                      | Look for "change pass failed" in the API log, and compare the `bookmark` score in [Redis](#the-bookmark) with the clock: it should trail by a minute or so.                                                                         |
-| Manual sweep fails on a DB CHECK error                                       | A user with neither email nor phone reached the upsert. Expected machine accounts are skipped (#119); if a _human_ row fails, inspect the `users_email_or_phone` constraint and the offending `zitadel_sub`.                        |
-| "change pass still running — skipping this tick"                             | Normal while a pass catches up after downtime or a bulk import. If it repeats for long, check how fast Zitadel answers.                                                                                                             |
-| Sweep fails with `… incomplete`                                              | Zitadel answered fewer users or grants than its own total; nothing was written. The sweep is tried again in 30 minutes — if it repeats, compare the counts in the message with Zitadel.                                             |
-| A pass fails with `… failed user reads …` or `… user(s) left as they were …` | Zitadel refused or did not answer reads by id; the message gives the count and the last cause. Those users are untouched; the change pass reads them again next tick, the sweep in 30 minutes. Check Zitadel and the service token. |
-| "user `<sub>` left as is: another mirror row holds its email"                | Two Zitadel accounts share one address, and `users.email` is unique. Decide which account stays and correct the other one in Zitadel.                                                                                               |
-| Account sync not running                                                     | Confirm `RECONCILE_SWEEP_INTERVAL_MS` is not `0`; check the API boot log for "account sync scheduled".                                                                                                                              |
-| Admin cannot get into the admin panel                                        | See [Admin locked out](#admin-locked-out-of-the-admin-panel) below — a refused TOTP code and a soft-lock look identical to the operator by design.                                                                                  |
+| Symptom                                                       | Check / action                                                                                                                                                                                                                      |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zitadel changes do not reach the mirror                       | Look for "change pass failed" in the API log, and compare the `bookmark` score in [Redis](#the-bookmark) with the clock: it should trail by a minute or so.                                                                         |
+| Manual sweep fails on a DB CHECK error                        | A user with neither email nor phone reached the upsert. Expected machine accounts are skipped (#119); if a _human_ row fails, inspect the `users_email_or_phone` constraint and the offending `zitadel_sub`.                        |
+| "change pass still running — skipping this tick"              | Normal while a pass catches up after downtime or a bulk import. If it repeats for long, check how fast Zitadel answers.                                                                                                             |
+| Sweep fails with `… incomplete`                               | Zitadel answered fewer users or grants than its own total; nothing was written. The sweep is tried again in 30 minutes — if it repeats, compare the counts in the message with Zitadel.                                             |
+| A pass fails with `… user(s) left as they were …`             | Zitadel refused or did not answer reads by id; the message gives the count and the last cause. Those users are untouched; the change pass reads them again next tick, the sweep in 30 minutes. Check Zitadel and the service token. |
+| A pass fails with `stopped after 5 users in a row failed …`   | The last cause follows, with `read at the IdP` or `write`. Check Zitadel and the service token, or Postgres. The bookmark has not moved; the change pass tries again next tick, the sweep in 30 minutes.                            |
+| "user `<sub>` not brought in step: …"                         | A write for this one user failed; the line gives the cause. The others are done. The change pass repeats it for about two minutes, then only the daily sweep tries again. Fix the cause and wait for the sweep.                     |
+| "user `<sub>` left as is: another mirror row holds its email" | `users.email` is unique, and another row has this address. See [Email held by another mirror row](#email-held-by-another-mirror-row).                                                                                               |
+| Account sync not running                                      | Confirm `ACCOUNT_SYNC_INTERVAL_MS` is not `0`; check the API boot log for "account sync scheduled".                                                                                                                                 |
+| Admin cannot get into the admin panel                         | See [Admin locked out](#admin-locked-out-of-the-admin-panel) below — a refused TOTP code and a soft-lock look identical to the operator by design.                                                                                  |
 
 Dev-stand pre-flight and recovery (the stand is power-cycled, not 24/7):
 `.claude/rules/dev-stand.md`.
+
+### Email held by another mirror row
+
+The user named in the warning has no mirror row, or one with its old values.
+Without a row, the API answers 401 to this person's requests that need it, even
+after a valid sign-in. Find the holder by the address Zitadel shows for the user
+(`prod:sql` refuses an address, so on production this needs database access):
+
+```sql
+SELECT id, zitadel_sub, deactivated_at FROM users WHERE email = '<address>';
+```
+
+- **The holder's account still exists in Zitadel** — two accounts share one
+  address. Decide which one stays and correct the address of the other there. The
+  change pass takes the corrected account; the one named in the warning follows
+  at the next full sweep, or earlier if it changes too. The row of a deactivated
+  account does not take a new address while the account is inactive.
+- **The holder's account is gone from Zitadel** — it was removed there and
+  created again, so the person has one account under a new id. The old row is
+  soft-deleted and keeps the address, because the sync never deletes a row or
+  clears its email, and no change in Zitadel reaches that row any more. **There
+  is no supported way to resolve this yet**: no command or screen releases the
+  address or attaches the old row, with its registrations and consents, to the
+  new account. Escalate to the Tech Lead.
 
 ### Admin locked out of the admin panel
 

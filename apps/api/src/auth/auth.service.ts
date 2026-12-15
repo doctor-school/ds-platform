@@ -773,8 +773,9 @@ export class AuthService {
         // IdP reported a new user, our mirror disagrees). The onConflict target
         // is zitadel_sub, so an email/phone collision is not absorbed and would
         // surface as a 500 — a distinguishable signal. Map it to the same
-        // generic failure so the response stays enumeration-safe (EARS-16); the
-        // reconciliation sweep (EARS-19) is the path that heals the divergence.
+        // generic failure so the response stays enumeration-safe (EARS-16). An
+        // email collision stays until an operator resolves it: the account sync
+        // (EARS-19) leaves that user as is.
         if (isUniqueViolation(err)) {
           throw new BadRequestException(GENERIC_FAILURE);
         }

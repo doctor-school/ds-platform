@@ -145,7 +145,7 @@ export async function bootEventCountApi(issue: 4035 | 4061 = 4035) {
     process.env[key] = value;
   };
   set("DATABASE_URL", databaseUrl);
-  set("RECONCILE_SWEEP_INTERVAL_MS", "0");
+  set("ACCOUNT_SYNC_INTERVAL_MS", "0");
   const sharedPepper = process.env.AUDIT_IDENTIFIER_PEPPER;
   if (issue === 4061) {
     if (!process.env.REDIS_URL)

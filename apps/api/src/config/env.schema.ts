@@ -281,7 +281,7 @@ export const ApiEnvSchema = z.looseObject({
   // The period of the account-sync tick (003 EARS-19): each tick follows
   // Zitadel's changes and checks whether the daily full sweep is due. `0`
   // disables the background sync; the manual `reconcile:sweep` still works.
-  RECONCILE_SWEEP_INTERVAL_MS: z.coerce
+  ACCOUNT_SYNC_INTERVAL_MS: z.coerce
     .number()
     .int()
     .nonnegative()

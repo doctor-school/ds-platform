@@ -60,8 +60,8 @@
  * ── The guard satisfies its own rule ──────────────────────────────────────────
  * `workflow-auth-lint.ts` neither imports `./lib/gh` nor calls the `gh` CLI. Its
  * own step therefore contributes nothing to the gh-gated verdict — but the
- * `guards-warn` batch job it now sits in IS gh-gated (the `tdd-signal` and
- * `product-note` steps consume `./lib/gh`), so that job legitimately carries the
+ * `guards-warn` batch job it now sits in IS gh-gated (the `tdd-signal`
+ * step consumes `./lib/gh`), so that job legitimately carries the
  * canonical auth block, which the guard checks per JOB.
  *
  * Seam: `LINT_FIXTURE_ROOT` (guard-tests harness) — points the workflow read, the
@@ -201,7 +201,9 @@ function main(): void {
     `derived ${ghConsumers.size} PR-event-gated guard(s) from tools/lint/*.ts (./lib/gh consumers): ` +
       `${[...ghConsumers].sort().join(", ") || "(none)"}`,
   );
-  info(`scanning ${workflowFiles.length} workflow file(s): ${workflowFiles.join(", ")}`);
+  info(
+    `scanning ${workflowFiles.length} workflow file(s): ${workflowFiles.join(", ")}`,
+  );
 
   const findings: string[] = [];
   let ghGatedJobs = 0;
@@ -227,9 +229,14 @@ function main(): void {
         .map((s) => ({
           step: s,
           gating:
-            typeof s.run === "string" ? stepGhGating(s.run, ghConsumers, scriptMap) : null,
+            typeof s.run === "string"
+              ? stepGhGating(s.run, ghConsumers, scriptMap)
+              : null,
         }))
-        .filter((s): s is { step: Step; gating: "guard" | "bare-gh" } => s.gating !== null);
+        .filter(
+          (s): s is { step: Step; gating: "guard" | "bare-gh" } =>
+            s.gating !== null,
+        );
       if (gatedSteps.length === 0) continue;
       ghGatedJobs++;
 
@@ -237,7 +244,9 @@ function main(): void {
       // declares none — the workflow-level block it inherits.
       const perms = job.permissions ?? doc.permissions;
       const permsObj =
-        perms && typeof perms === "object" ? (perms as Record<string, unknown>) : undefined;
+        perms && typeof perms === "object"
+          ? (perms as Record<string, unknown>)
+          : undefined;
       if (!grantsRead(permsObj?.["pull-requests"])) {
         findings.push(
           `${jobLabel}: job is missing \`permissions.pull-requests: read\` (the Issue-#10 root cause — ` +
@@ -255,10 +264,14 @@ function main(): void {
       for (const { step, gating } of gatedSteps) {
         const env = step.env && typeof step.env === "object" ? step.env : {};
         if (!("GH_TOKEN" in env)) {
-          findings.push(`${jobLabel} → step "${stepLabel(step)}": missing \`GH_TOKEN\` env`);
+          findings.push(
+            `${jobLabel} → step "${stepLabel(step)}": missing \`GH_TOKEN\` env`,
+          );
         }
         if (gating === "guard" && !("PR_NUMBER" in env)) {
-          findings.push(`${jobLabel} → step "${stepLabel(step)}": missing \`PR_NUMBER\` env`);
+          findings.push(
+            `${jobLabel} → step "${stepLabel(step)}": missing \`PR_NUMBER\` env`,
+          );
         }
       }
     }

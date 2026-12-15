@@ -25,7 +25,6 @@ export const WARN_GUARDS = new Set([
   "no-hardcoded-path",
   "no-stub",
   "prior-decisions",
-  "product-note",
   "registry-research",
   "retained-data",
   "route-targets",

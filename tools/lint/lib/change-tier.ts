@@ -21,7 +21,11 @@
  * explicit `.ts` extension native type stripping needs.
  */
 
-import { isUiSourcePath, isVendoredCanvasPath } from "./ui-surface.ts";
+import {
+  isNonRenderSourcePath,
+  isUiSourcePath,
+  isVendoredCanvasPath,
+} from "./ui-surface.ts";
 
 export type ChangeTier = "ship" | "show" | "ask";
 
@@ -359,6 +363,43 @@ export function isNonRuntimePath(path: string): boolean {
   );
 }
 
+/** Files of a storefront app that are not its runtime: docs, manifests, build. */
+const APP_NON_RUNTIME_RE =
+  /\.md$|(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|Dockerfile|\.env[^/]*|\.gitkeep)$/;
+/** Packages with no UI of their own (contracts, data, tooling); any other one,
+ * a new one included, counts. `change-tier.spec.ts` pins this to the manifests. */
+const NON_UI_PACKAGE_RE =
+  /^packages\/(?:api-client|db|e2e|eslint-config|glossary|hooks|legal-content|llm-utils|observability|schemas|tsconfig|utils)\//;
+/** Parts of a UI package no storefront user sees: admin, server, test helpers,
+ * docs and generated data. */
+const PACKAGE_UNSEEN_RE =
+  /^packages\/[^/]+\/src\/(?:(?:admin|server|test-support)\/|.+\.(?:md|json)$)/;
+/** Texts a user receives or reads outside UI source: e-mails and their layout,
+ * the SMS code text (written to the IdP by `provision.sh`), legal documents. */
+const USER_TEXT_RES: readonly RegExp[] = [
+  /^apps\/api\/src\/mailer\/[^/]*(?:-emails?|email-layout)\.ts$/,
+  /^infra\/dev-stand\/idp\/provision\.sh$/,
+  /^packages\/legal-content\/documents\/.+\.md$/,
+];
+
+/**
+ * #4802: a runtime file a storefront user can see or receive — the apps
+ * `doctor` / `portal` / `login`, every runtime source of a shared UI package
+ * (its copy sits in host configs and models too), e-mail and SMS texts. The `product-note` guard asks such a PR for a public note or a reason.
+ */
+export function isStorefrontVisiblePath(path: string): boolean {
+  if (isNonRuntimePath(path) || isNonRenderSourcePath(path)) return false;
+  if (USER_TEXT_RES.some((re) => re.test(path))) return true;
+  if (/^apps\/(?:doctor|portal|login)\//.test(path))
+    return !APP_NON_RUNTIME_RE.test(path);
+  if (NON_UI_PACKAGE_RE.test(path) || PACKAGE_UNSEEN_RE.test(path))
+    return false;
+  return (
+    /^packages\/[^/]+\/src\//.test(path) ||
+    /^packages\/design-system\/tokens\//.test(path)
+  );
+}
+
 /**
  * #2699: paths whose behaviour depends on the live environment (identity,
  * mail, schema, infrastructure, captcha), so a lead certification for them
@@ -559,6 +600,12 @@ export function classifyChangeTier(
   };
 }
 
+/** A written reason: not empty, not `none` / `n/a` / `tbd`, not a placeholder. */
+export function isRealReason(reason: string | undefined): boolean {
+  const text = (reason ?? "").trim();
+  return text !== "" && !/^(?:n\/a|none|tbd|todo|<.*>)$/i.test(text);
+}
+
 /** `Change-tier: ship|show|ask — <reason>`; anything else ⇒ `ask`. */
 export function parseDeclaredTier(body: string): ChangeTier {
   const lines = [...(body ?? "").matchAll(/^[ \t]*Change-tier:[ \t]*(.*)$/gim)];
@@ -569,8 +616,7 @@ export function parseDeclaredTier(body: string): ChangeTier {
   if (!match) return "ask";
   const tier = match[1].toLowerCase() as ChangeTier;
   if (tier === "ask") return "ask";
-  const reason = (match[2] ?? "").trim();
-  if (!reason || /^(?:n\/a|none|tbd|todo|<.*>)$/i.test(reason)) return "ask";
+  if (!isRealReason(match[2])) return "ask";
   return tier;
 }
 

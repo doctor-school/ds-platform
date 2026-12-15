@@ -35,6 +35,11 @@ const DS_TOKEN_SOURCE_RE =
 const NON_RENDER_SOURCE_RE =
   /(\.d\.[cm]?[tj]s$|\.test\.[tj]sx?$|\.spec\.[tj]sx?$|\/__tests__\/|(^|\/)e2e\/|\.config\.[mc]?[tj]s$|\.setup\.[mc]?[tj]sx?$)/;
 
+/** Type declarations, tests, tool configs and test setup: never shipped to a browser. */
+export function isNonRenderSourcePath(path: string): boolean {
+  return NON_RENDER_SOURCE_RE.test(path);
+}
+
 export type UiEvidenceProfile = "native-mobile" | "responsive-web";
 
 export function isUiSourcePath(path: string): boolean {

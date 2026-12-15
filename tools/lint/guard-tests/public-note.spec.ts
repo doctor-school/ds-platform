@@ -12,6 +12,7 @@ import {
   readFileAtRef,
   shotPath,
 } from "../../ci/public-note.mjs";
+import { classifyPublicNoteGate } from "../../gh/mode-a-verdict.mjs";
 
 describe("public-note readFileAtRef() (#4679)", () => {
   type Run = Parameters<typeof readFileAtRef>[2];
@@ -112,6 +113,27 @@ describe("public-note parsePublicNote() (#4679)", () => {
   it("`none` → none; HTML guidance comment ignored", () => {
     expect(parsePublicNote(body("<!-- guidance -->\n\nnone")).kind).toBe(
       "none",
+    );
+  });
+
+  it("`none — <reason>` → none with the reason on one line (#4802)", () => {
+    expect(
+      parsePublicNote(body("none — внутренняя\nперестройка, экран тот же")),
+    ).toEqual({
+      kind: "none",
+      reason: "внутренняя перестройка, экран тот же",
+    });
+    expect(parsePublicNote(body("None - same screen"))).toEqual({
+      kind: "none",
+      reason: "same screen",
+    });
+    expect(parsePublicNote(body("none —"))).toEqual({ kind: "none" });
+  });
+
+  it("invalid: a note left under `none` is never dropped silently (#4802)", () => {
+    expect(parsePublicNote(body(`none\n\n${NOTE}`)).kind).toBe("invalid");
+    expect(parsePublicNote(body(`none — причина\n\n${NOTE}`)).kind).toBe(
+      "invalid",
     );
   });
 
@@ -266,6 +288,16 @@ describe("public-note digest (#4679)", () => {
     expect(
       computePublicNoteDigest({ body: body("none"), prNumber: 1, readShot }),
     ).toEqual({ kind: "none" });
+    const reasoned = computePublicNoteDigest({
+      body: body("none — экран тот же"),
+      prNumber: 1,
+      readShot,
+    });
+    expect(reasoned.kind).toBe("none");
+    expect(classifyPublicNoteGate(reasoned, [], "a".repeat(40))).toEqual({
+      ok: true,
+      required: false,
+    });
     expect(
       computePublicNoteDigest({ body: body(null), prNumber: 1, readShot }),
     ).toEqual({ kind: "absent" });

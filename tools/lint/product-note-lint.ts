@@ -8,34 +8,36 @@
  * with no agent in the delivery path (owner-approved design, 2026-07-08). The
  * single source of truth is a `Product note (RU)` section in the PR body; a merge
  * GitHub Action renders it to Mattermost. This guard makes that source of truth
- * non-optional: a user-facing PR (kind label `feature` / `bug`) that ships with no
- * real note — or the literal `none` — goes red, so the note is authored at the
- * decision point instead of evaporating in the owner chat.
+ * visible: a user-facing PR (kind label `feature` / `bug`) that ships with no
+ * real note — or the literal `none` — gets a warning, so the note is authored at
+ * the decision point instead of evaporating in the owner chat.
  *
  * ── The rule (exact) ──────────────────────────────────────────────────────────
  * Read the PR's labels + body. A PR is "user-facing" when it carries a kind label
  * `feature` or `bug` (or a `feature:NNN-<slug>` area label). Extract the
  * `## Product note (RU)` section (HTML comments stripped).
  *   - user-facing + a real note (2+ sentences of product Russian) → PASS
- *   - user-facing + `none`/absent/placeholder                     → FAIL
+ *   - user-facing + `none`/absent/placeholder                     → WARN, exit 0
  *   - internal-only (chore / refactor / docs / tooling / deps)    → PASS always
  *     (`none` is the sanctioned value there)
  *
  * Before that, on every PR: the `## Public note (RU)` section (#4679) is absent
- * (= `none`), `none`, or the three-part shape with every named shot in the PR —
- * else FAIL (`checkPublicNote`).
+ * (= `none`), `none`, `none — <reason>`, or the three-part shape with every named
+ * shot in the PR — else FAIL (`checkPublicNote`). A PR that changes a file a
+ * storefront user sees or receives (`isStorefrontVisiblePath`, #4802) owes the
+ * full note or `none — <reason>`: absent, a bare `none` or an empty reason FAILs.
  *
  * `none` is allowed only on an internal-only PR — a `feature`/`bug` PR must carry
  * the note a reader would actually notice (mirrors the session report's
  * «Для пользователя» paragraph — skill `report-task-outcome`).
  *
- * Severity: WARN in Phase 0 (ADR-0007 §2.6 posture — new AI/process guards land as
- * WARN, promote to BLOCK once stable). Its `guards-warn` batch step is
- * `continue-on-error`.
+ * Severity (ADR-0007 §2.6): the Public note check is BLOCK (#4802), exit 1; the
+ * Product note finding is WARN, printed with exit 0. It runs as a step of the
+ * `pr-body-guards` batch, so a body edit re-runs it.
  *
  * Non-PR runs → exit 0 with a skip note. PR-event-gated (needs `gh pr view`), so it
- * also runs under `pnpm pr:preflight <N>`. Failures: stderr, exit 1. Success:
- * stdout summary, exit 0.
+ * also runs under `pnpm pr:preflight <N>`. BLOCK findings: stderr, exit 1. WARN
+ * findings (an annotation in Actions) and success: exit 0.
  *
  * Seam: `LINT_GH_FIXTURE_DIR` (lib/gh.ts) serves canned `gh pr view` JSON under the
  * guard-tests harness. Inert in production.
@@ -50,6 +52,7 @@ import { extractNote, noteIsReal } from "../ci/post-product-note.mjs";
 // guard rather than a sibling: it reads the same PR body through the same seam,
 // so it needs no new CI step, guard-policy row or preflight entry.
 import { parsePublicNote, shotPath } from "../ci/public-note.mjs";
+import { isRealReason, isStorefrontVisiblePath } from "./lib/change-tier";
 import { ghViewJson } from "./lib/gh";
 
 const TAG = "[product-note]";
@@ -69,12 +72,19 @@ interface GhPR {
   labels?: GhLabel[];
 }
 interface GhPRFiles {
-  files?: { path: string; changeType?: string }[];
+  files?: { path: string; previousPath?: string; changeType?: string }[];
 }
 
 function fail(msg: string): never {
   process.stderr.write(`${TAG} ${msg}\n`);
   process.exit(1);
+}
+/** A finding that never fails the job: an annotation in Actions, else stderr. */
+function warn(msg: string): void {
+  const line = msg.replace(/\s+/g, " ");
+  if (process.env.GITHUB_ACTIONS === "true")
+    process.stdout.write(`::warning title=product-note::${line}\n`);
+  else process.stderr.write(`${TAG} WARN ${line}\n`);
 }
 function info(msg: string): void {
   process.stdout.write(`${TAG} ${msg}\n`);
@@ -98,17 +108,18 @@ function isUserFacing(labels: GhLabel[]): boolean {
 
 /**
  * `## Public note (RU)` (§5.1): absent passes as `none` (PRs opened before the
- * template carried the section); present, it is `none` or the three-part shape,
+ * template carried the section); present, it is `none`, `none — <reason>` or the
+ * three-part shape,
  * and every named shot is added or modified by this PR under
  * `.github/ui-evidence/<PR>/` — that directory is written only by its own PR,
- * so the PR's file list at its head is where the shot exists.
+ * so the PR's file list at its head is where the shot exists. Without a note, a
+ * storefront change needs the reason (#4802); a removed or moved file counts.
  */
 async function checkPublicNote(pr: GhPR): Promise<void> {
   const parsed = parsePublicNote(pr.body ?? "");
-  if (parsed.kind === "absent" || parsed.kind === "none") {
-    info(
-      `PR #${pr.number}: Public note ${parsed.kind === "none" ? "`none`" : "absent (= none)"}`,
-    );
+  const noNote = parsed.kind === "absent" || parsed.kind === "none";
+  if (noNote && isRealReason(parsed.reason)) {
+    info(`PR #${pr.number}: Public note \`none\` — ${parsed.reason}`);
     return;
   }
   if (parsed.kind === "invalid")
@@ -116,8 +127,27 @@ async function checkPublicNote(pr: GhPR): Promise<void> {
   const res = await ghViewJson<GhPRFiles>("pr", pr.number, "files");
   if (!res.ok)
     fail(
-      `could not list PR #${pr.number} files for the public-note shots: ${res.error}`,
+      `could not list PR #${pr.number} files for the public-note check: ${res.error}`,
     );
+  if (noNote) {
+    const visible = [
+      ...new Set(
+        (res.data.files ?? [])
+          .flatMap((f) => [f.path, f.previousPath ?? ""])
+          .filter(isStorefrontVisiblePath),
+      ),
+    ];
+    if (visible.length)
+      fail(
+        `PR #${pr.number} changes what storefront users see or receive (${visible.slice(0, 3).join(", ")}${visible.length > 3 ? ` and ${visible.length - 3} more` : ""}): ` +
+          "in `## Public note (RU)` write the full note for them (`Сайт:`, 1–3 sentences, `public-shot:`) or " +
+          "`none — <why users will not notice this or need not be told>`.",
+      );
+    info(
+      `PR #${pr.number}: Public note ${parsed.kind === "none" ? "`none`" : "absent (= none)"}`,
+    );
+    return;
+  }
   const present = new Set(
     (res.data.files ?? [])
       .filter((f) => f.changeType !== "DELETED")
@@ -171,7 +201,7 @@ async function main(): Promise<void> {
   );
 
   if (!real) {
-    fail(
+    warn(
       `PR #${pr.number} is user-facing but carries no real \`Product note (RU)\`` +
         (note
           ? ` (found: "${note.slice(0, 40)}")`
@@ -180,6 +210,7 @@ async function main(): Promise<void> {
         `\`## Product note (RU)\` section — mirror the session report's «Для пользователя» ` +
         `paragraph. \`none\` is allowed only on internal-only PRs (chore/CI/refactor/deps).`,
     );
+    process.exit(0);
   }
 
   info(`Product note OK: "${note.split(/\r?\n/)[0].slice(0, 100)}"`);

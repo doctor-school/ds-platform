@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { afterAll, describe, expect, it } from "vitest";
+
+import { guardSeverity } from "../guard-policy.mjs";
 import { caseDir, ghDir, runGuard } from "./run-guard";
 
 /**
@@ -41,24 +46,26 @@ describe("product-note-lint", () => {
     expect(code).toBe(0);
   });
 
-  it("red: feature PR with an empty Product note section → exit 1", () => {
+  it("warn: feature PR with an empty Product note section → printed, exit 0", () => {
     const { code, stderr } = runGuard(
       GUARD,
       caseDir("product-note", "feature-no-note"),
-      { env: prEnv("201", "feature-no-note") },
+      { env: { ...prEnv("201", "feature-no-note"), GITHUB_ACTIONS: "" } },
     );
-    expect(code).toBe(1);
+    expect(code).toBe(0);
+    expect(stderr).toContain("WARN");
     expect(stderr).toContain("no real `Product note (RU)`");
   });
 
-  it("red: `none` on a feature-labeled PR → exit 1", () => {
-    const { code, stderr } = runGuard(
+  it("warn: `none` on a feature-labeled PR → an annotation in Actions, exit 0", () => {
+    const { code, stdout } = runGuard(
       GUARD,
       caseDir("product-note", "feature-none"),
-      { env: prEnv("202", "feature-none") },
+      { env: { ...prEnv("202", "feature-none"), GITHUB_ACTIONS: "true" } },
     );
-    expect(code).toBe(1);
-    expect(stderr).toContain("user-facing");
+    expect(code).toBe(0);
+    expect(stdout).toContain("::warning title=product-note::");
+    expect(stdout).toContain("no real `Product note (RU)`");
   });
 
   it("green: `none` on an internal-only (chore) PR → exit 0", () => {
@@ -121,5 +128,154 @@ describe("product-note-lint", () => {
     );
     expect(code).toBe(0);
     expect(stdout).toContain("not a pull_request event");
+  });
+});
+
+/**
+ * #4802: a PR that changes what a storefront user sees or receives owes a full
+ * Public note or `none — <reason>`. Each case writes its own canned `gh` JSON.
+ */
+describe("product-note-lint: a storefront change says why it has no public note (#4802)", () => {
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
+
+  const NOTE =
+    "Сайт: Витрина врача\nУ курсов без документа больше нет упоминаний сертификата.\npublic-shot: public-course-after.png";
+
+  function run(
+    section: string | null,
+    files: string[],
+    previous?: string,
+    label = "tooling",
+  ) {
+    const dir = mkdtempSync(join(tmpdir(), "product-note-"));
+    dirs.push(dir);
+    writeFileSync(
+      join(dir, "pr-view-300.json"),
+      JSON.stringify({
+        number: 300,
+        headRefOid: "a".repeat(40),
+        changedFiles: files.length,
+        labels: [{ name: label }],
+        body:
+          "## Product note (RU)\n\nnone\n\n" +
+          (section === null ? "" : `## Public note (RU)\n\n${section}\n\n`) +
+          "## Linked\n\nCloses #1\n",
+      }),
+    );
+    writeFileSync(
+      join(dir, "pr-files-300.json"),
+      JSON.stringify([
+        files.map((filename) => ({
+          filename,
+          status: previous ? "renamed" : "modified",
+          additions: 1,
+          deletions: 1,
+          ...(previous ? { previous_filename: previous } : {}),
+        })),
+      ]),
+    );
+    return runGuard(GUARD, caseDir("product-note", "chore-none"), {
+      env: {
+        GITHUB_EVENT_NAME: "pull_request",
+        PR_NUMBER: "300",
+        LINT_GH_FIXTURE_DIR: dir,
+      },
+    });
+  }
+
+  const PAGE = "apps/doctor/app/page.tsx";
+
+  it.each([
+    ["a bare `none`", "none"],
+    ["an empty reason", "none —"],
+    ["a placeholder reason", "none — <why users will not notice>"],
+    ["`tbd` for a reason", "none — tbd"],
+    ["no section", null],
+  ])("red: %s", (_name, section) => {
+    const { code, stderr } = run(section, ["tools/x.mjs", PAGE]);
+    expect(code).toBe(1);
+    expect(stderr).toContain(PAGE);
+    expect(stderr).toContain("`none — <why");
+  });
+
+  it("green: `none — <reason>`", () => {
+    const { code, stdout } = run(
+      "none — внутренняя перестройка, на экране ничего не меняется",
+      [PAGE],
+    );
+    expect(code).toBe(0);
+    expect(stdout).toContain("внутренняя перестройка");
+  });
+
+  it("green: a full note", () => {
+    const { code } = run(NOTE, [
+      PAGE,
+      ".github/ui-evidence/300/public-course-after.png",
+    ]);
+    expect(code).toBe(0);
+  });
+
+  it("red: a missing Product note does not hide the Public-note refusal", () => {
+    const { code, stderr } = run("none", [PAGE], undefined, "bug");
+    expect(code).toBe(1);
+    expect(stderr).toContain(PAGE);
+  });
+
+  it("red: a file moved out of a storefront counts by its old path", () => {
+    expect(
+      run("none", ["apps/admin/components/a.tsx"], "apps/portal/a.tsx").code,
+    ).toBe(1);
+  });
+
+  it.each([
+    [
+      "admin-only",
+      [
+        "apps/admin/app/events/page.tsx",
+        "packages/learning/src/admin/course-composition.tsx",
+      ],
+    ],
+    ["API-internal", ["apps/api/src/events/events.service.ts"]],
+    [
+      "test",
+      ["apps/doctor/e2e/feed.spec.ts", "apps/portal/components/a.test.tsx"],
+    ],
+    ["docs", ["apps/docs/content/product/a.md", "apps/doctor/README.md"]],
+    [
+      "bot (versions and dependencies)",
+      [
+        ".changeset/a.md",
+        "apps/doctor/CHANGELOG.md",
+        "apps/doctor/package.json",
+        "packages/design-system/package.json",
+        "pnpm-lock.yaml",
+      ],
+    ],
+  ])("green: %s PR with a bare `none` or no section", (_name, files) => {
+    expect(run("none", files).code).toBe(0);
+    expect(run(null, files).code).toBe(0);
+  });
+});
+
+describe("product-note wiring (#4802)", () => {
+  const workflow = (name: string) =>
+    readFileSync(
+      new URL(`../../../.github/workflows/${name}`, import.meta.url),
+      "utf8",
+    );
+
+  it("is one BLOCK step of the workflow a body edit re-runs, reading the event's body", () => {
+    expect(guardSeverity("product-note")).toBe("BLOCK");
+    const steps = workflow("pr-body-guards.yml").split("- name: ");
+    const own = steps.filter((s) => /run: pnpm lint:product-note\s/.test(s));
+    expect(own).toHaveLength(1);
+    expect(own[0]).toMatch(/^product-note \(BLOCK\)/);
+    expect(own[0]).toContain("if: always()");
+    expect(own[0]).toContain("PR_BODY:");
+    expect(own[0]).not.toContain("continue-on-error");
+    expect(workflow("ci.yml")).not.toMatch(/run: pnpm lint:product-note\s/);
   });
 });

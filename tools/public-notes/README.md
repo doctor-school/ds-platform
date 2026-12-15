@@ -23,10 +23,14 @@ It reuses, never copies:
 ## What it does
 
 1. It resolves the released PRs of the SHA, exactly as the release digest does.
-2. For every PR whose `## Public note (RU)` is not `none` (absent counts as `none`), it runs the composer check (§5.2): the digest recomputed from the PR body as it is now and the shots at the merge SHA must equal the latest `public-note: PASS sha256:<hex>` line of the latest Mode (a) APPROVE, pinned to the merged head or carried to it by a pure rebase. Anything else holds back that item alone, with its reason: no review, a stale line, a malformed note, a missing shot, an unmerged PR or a read failure.
+2. For every PR whose `## Public note (RU)` is not `none` or `none — <reason>` (absent counts as `none`), it runs the composer check (§5.2): the digest recomputed from the PR body as it is now and the shots at the merge SHA must equal the latest `public-note: PASS sha256:<hex>` line of the latest Mode (a) APPROVE, pinned to the merged head or carried to it by a pure rebase. Anything else holds back that item alone, with its reason: no review, a stale line, a malformed note, a missing shot, an unmerged PR or a read failure.
 3. It composes one post: «Обновление платформы», items grouped by site (Академия, Витрина врача; «оба» under both), and each item's shots once (a before shot right ahead of its after shot). Telegram refuses a text over 4096 characters, so a longer post continues in the next message at an item boundary. A continuation reopens its site heading, and nothing is truncated or dropped. A note that cannot fit one message even alone is held back.
 4. It sends the post into `PUBLIC_CHANNEL_ID`, then forwards the sent messages into `TEAM_CHAT_ID` (`forwardMessages`).
 5. Held-back items go to the team Mattermost as one notice: PR numbers and reasons, no note text.
+
+6. The job summary also lists every released PR without a note under «Without a public note»: its number and the reason from its `none — <reason>`, or that it gave none.
+
+A PR that changes what a storefront user sees or receives needs the note or `none — <why users will not notice this or need not be told>`; the `product-note` guard (`tools/lint/product-note-lint.ts`) refuses a missing section, a bare `none` and an empty reason there. For the composer, the digest and the merge gate `none — <reason>` is no note.
 
 No publishable item means no post. Every failure is reported (`::warning::`, job summary) and the script exits 0: the release never depends on the post. The Actions log is public, so it carries PR numbers, reasons and message ids only. The composed text (public note content) goes to the job summary.
 

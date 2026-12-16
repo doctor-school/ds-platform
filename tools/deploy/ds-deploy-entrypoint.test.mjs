@@ -206,6 +206,8 @@ const prodCases = () => readCasePy("print(json.dumps(m.PROD_CASES))");
 // #4330: the parity vectors apps/api/src/auth/session/auth-audit.ledger.spec.ts pins for
 // hashIdentifier(); the box's identifier hash must give the same bytes.
 const CASE_PEPPER = "case-parity-pepper";
+// #4865: the session options of every shipped read that puts a person's value into SQL text.
+const NO_STATEMENT_LOG = "-c log_min_duration_statement=-1 -c log_min_error_statement=panic";
 const CASE_EMAIL = "doctor.case@example.test";
 const CASE_EMAIL_HASH = "e6543207bcc387d1856fadb984215a26618803d85a1ee2e22817c30356198c90";
 const CASE_PHONE = "+79990001122";
@@ -911,7 +913,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout), { database: "ds_main", readOnly: true, rows });
     const argv = log("docker-argv").trimEnd().split("\n");
-    assert.deepEqual(argv.slice(0, 7), ["exec", "-i", "-e", "PGCLIENTENCODING=UTF8", "stg-infra-postgres-1", "psql", "-X"]);
+    assert.deepEqual(argv.slice(0, 9), ["exec", "-i", "-e", "PGCLIENTENCODING=UTF8", "-e", `PGOPTIONS=${NO_STATEMENT_LOG}`, "stg-infra-postgres-1", "psql", "-X"]);
     assert.equal(argv[argv.indexOf("-d") + 1], "ds_main");
     assert.ok(argv.includes(`email=${email}`), "the address is a psql variable");
     assert.deepEqual(argv.slice(-2), ["-f", "-"]);
@@ -1081,11 +1083,11 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
   };
   const shipped = (entries) =>
     gzipSync(tarArchive([{ name: "ds-platform/", type: "5" }, ...entries]));
-  // #4400: the tree's pg_hba.conf and agent-ro-boundary.sql, as ship leaves them.
+  // #4400: the tree's pg_hba.conf and boundary SQL files, as ship leaves them.
   const shipPgBoundary = () => {
     const to = join(tree(), "infra/deploy/compose/data-prod/pg-boundary");
     mkdirSync(to, { recursive: true });
-    for (const f of ["pg_hba.conf", "agent-ro-boundary.sql"]) copyFileSync(join(PG_TREE_DIR, f), join(to, f));
+    for (const f of ["pg_hba.conf", "agent-ro-boundary.sql", "log-without-values.sql"]) copyFileSync(join(PG_TREE_DIR, f), join(to, f));
   };
 
   it("3313: the data verbs refuse (exit 3) on any box but the data box", () => {
@@ -1482,7 +1484,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
   };
   // ps: "running" (postgres up), "stopped" (no running container), "fail" (compose errors).
   // restore: false makes the in-container put-back of pg_hba.conf.prev fail.
-  const boundaryDocker = ({ live = IMAGE_DEFAULT_HBA, errors = "0", ps = "running", restore = true } = {}) => {
+  const boundaryDocker = ({ live = IMAGE_DEFAULT_HBA, errors = "0", ps = "running", restore = true, logSettings = "3" } = {}) => {
     writeFileSync(join(dir, "live-hba"), live);
     writeFileSync(
       join(stubs, "docker"),
@@ -1497,6 +1499,8 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
         '  "compose exec -T postgres sh -ec "*"cat > "*) cat > "$STUB_DIR/installed-hba" ;;',
         `  "compose exec -T postgres sh -ec "*) ${restore ? 'echo restored >> "$STUB_DIR/restore.log"' : "exit 1"} ;;`,
         `  *pg_hba_file_rules*) echo ${errors} ;;`,
+        '  *" ds_prod -f -") cat > "$STUB_DIR/log-settings.sql" ;;',
+        `  *log_error_verbosity*) echo ${logSettings} ;;`,
         '  *pg_reload_conf*) echo reload >> "$STUB_DIR/reload.log"; echo t ;;',
         '  *"ALTER ROLE agent_ro"*) printf "%s" "${@: -1}" > "$STUB_DIR/boundary.sql" ;;',
         "esac",
@@ -1517,6 +1521,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(r.status, 0, r.stderr);
     assert.equal(read("installed-hba"), readFileSync(join(PG_TREE_DIR, "pg_hba.conf"), "utf8"));
     assert.equal(read("reload.log"), "reload\n");
+    assert.equal(read("log-settings.sql"), readFileSync(join(PG_TREE_DIR, "log-without-values.sql"), "utf8"));
     const sql = read("boundary.sql");
     assert.match(sql, /ALTER ROLE agent_ro NOLOGIN;/);
     assert.match(sql, /REVOKE CONNECT ON DATABASE zitadel FROM PUBLIC;/);
@@ -1529,6 +1534,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     const at = (re) => calls.findIndex((l) => re.test(l));
     assert.ok(at(/sh -ec .*cat > /) < at(/pg_hba_file_rules/), log("docker"));
     assert.ok(at(/pg_hba_file_rules/) < at(/pg_reload_conf/), log("docker"));
+    assert.ok(at(/ds_prod -f -$/) < at(/pg_reload_conf/), log("docker"));
     assert.ok(at(/pg_reload_conf/) < at(/ALTER ROLE agent_ro/), log("docker"));
     assert.equal(log("harden"), "harden-ssh-called --role data --from-release\n");
   });
@@ -1648,6 +1654,30 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.equal(log("harden"), "", "harden-ssh does not run after a failed boundary");
   });
 
+  // docker answers with a fixture cluster: psql (with the `-e` pairs) and the pg_hba.conf of `data`.
+  const clusterDocker = ({ data, sock, port }) => {
+    writeFileSync(
+      join(stubs, "docker"),
+      [
+        "#!/usr/bin/env bash",
+        'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
+        'case "$*" in',
+        '  "compose ps -q --status running postgres") echo pgid; exit 0 ;;',
+        `  "compose exec -T postgres cat /var/lib/postgresql/data/pg_hba.conf") exec cat "${data}/pg_hba.conf" ;;`,
+        '  "compose exec -T postgres sh -ec "*)',
+        '    s=${@: -1}; s=${s//chown postgres:postgres/true}',
+        `    exec sh -ec "\${s//\\/var\\/lib\\/postgresql\\/data/${data}}" ;;`,
+        "esac",
+        'args=("$@"); i=0',
+        'while [[ ${args[$i]} != psql ]]; do',
+        '  [[ ${args[$i]} != -e ]] || export "${args[$((i + 1))]}"; i=$((i + 1))',
+        "done",
+        `exec "${join(PG_BIN, "psql")}" -h "${sock}" -p ${port} "\${args[@]:$((i + 1))}"`,
+      ].join("\n") + "\n",
+    );
+    chmodSync(join(stubs, "docker"), 0o755);
+  };
+
   it("4400: on a fixture cluster agent_ro reaches only ds_prod over the local socket, only with the marker; ds keeps every path", { skip: !PG_BIN && !process.env.CI && "needs PostgreSQL server binaries" }, () => {
     assert.ok(PG_BIN, "CI Linux has the PostgreSQL server binaries (initdb, pg_ctl)");
     convergeTree();
@@ -1668,24 +1698,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     try {
       for (const db of ["ds_prod", "zitadel", "other_db"]) psql("postgres", `CREATE DATABASE ${db}`);
       psql("postgres", "CREATE ROLE agent_ro NOLOGIN"); // as migration 0082 creates it
-      writeFileSync(
-        join(stubs, "docker"),
-        [
-          "#!/usr/bin/env bash",
-          'printf "%s\\n" "$*" >> "$STUB_DIR/docker.log"',
-          'case "$*" in',
-          '  "compose ps -q --status running postgres") echo pgid; exit 0 ;;',
-          `  "compose exec -T postgres cat /var/lib/postgresql/data/pg_hba.conf") exec cat "${data}/pg_hba.conf" ;;`,
-          '  "compose exec -T postgres sh -ec "*)',
-          '    s=${@: -1}; s=${s//chown postgres:postgres/true}',
-          `    exec sh -ec "\${s//\\/var\\/lib\\/postgresql\\/data/${data}}" ;;`,
-          "esac",
-          'args=("$@"); i=0',
-          'while [[ ${args[$i]} != psql ]]; do i=$((i + 1)); done',
-          `exec "${join(PG_BIN, "psql")}" -h "${sock}" -p ${PORT} "\${args[@]:$((i + 1))}"`,
-        ].join("\n") + "\n",
-      );
-      chmodSync(join(stubs, "docker"), 0o755);
+      clusterDocker({ data, sock, port: PORT });
 
       let r = run(`converge ${SHA}`);
       assert.equal(r.status, 0, r.stderr);
@@ -1717,6 +1730,131 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
       spawnSync(join(PG_BIN, "pg_ctl"), ["-D", data, "-m", "immediate", "-w", "stop"]);
       rmSync(sock, { recursive: true, force: true });
     }
+  });
+
+  it("4865: on a fixture cluster converge keeps row values and bind parameters out of the server log; the client still gets the detail", { skip: !PG_BIN && !process.env.CI && "needs PostgreSQL server binaries" }, () => {
+    assert.ok(PG_BIN, "CI Linux has the PostgreSQL server binaries (initdb, pg_ctl)");
+    convergeTree();
+    const data = join(dir, "pg");
+    const sock = mkdtempSync(join(tmpdir(), "pgs-"));
+    const PORT = "54332";
+    const pg = (bin, args) => {
+      const r = spawnSync(join(PG_BIN, bin), args, { encoding: "utf8" });
+      assert.equal(r.status, 0, `${bin}: ${r.stderr}`);
+      return r.stdout;
+    };
+    const psql = (db, input, user = "ds") =>
+      spawnSync(join(PG_BIN, "psql"), ["-X", "-qAt", "-v", "VERBOSITY=verbose", "-h", sock, "-p", PORT, "-U", user, "-d", db, "-f", "-"], { encoding: "utf8", input });
+    // The logging block the production server runs with.
+    const logging = readFileSync(join(PG_TREE_DIR, "../postgres/postgresql.conf"), "utf8").match(/^log_.*$/gm).join("\n");
+    pg("initdb", ["-D", data, "-U", "ds", "-A", "trust", "-E", "UTF8", "--no-locale"]);
+    writeFileSync(join(data, "pg_hba.conf"), IMAGE_DEFAULT_HBA);
+    writeFileSync(join(data, "postgresql.conf"), `${readFileSync(join(data, "postgresql.conf"), "utf8")}\n${logging}\n`);
+    pg("pg_ctl", ["-D", data, "-l", join(dir, "pg.log"), "-w", "-o", `-c listen_addresses=127.0.0.1 -k ${sock} -p ${PORT} -c fsync=off`, "start"]);
+    const logged = () => readFileSync(join(dir, "pg.log"), "utf8");
+    // A taken username, then a slow statement, both with the value as a bind parameter;
+    // in glitchtip the value is in the statement text.
+    const provoke = (value) => {
+      const from = logged().length;
+      let client = "";
+      for (const db of ["zitadel", "ds_prod"])
+        client += psql(db, `INSERT INTO names VALUES ($1) \\bind '${value}' \\g\nINSERT INTO names VALUES ($1) \\bind '${value}' \\g\nSELECT pg_sleep(0.6), $1::text \\bind '${value}' \\g\n`).stderr;
+      psql("glitchtip", `INSERT INTO names VALUES ('${value}');\nINSERT INTO names VALUES ('${value}');\nSELECT pg_sleep(0.6), '${value}';\n`);
+      return { client, log: logged().slice(from) };
+    };
+    // prod:sql's role: a slow and a failing statement with the value in the text.
+    const agentRo = (value) => {
+      const from = logged().length;
+      const { stdout, stderr } = psql("ds_prod", `SELECT pg_sleep(0.6), '${value}';\nSELECT 1 / 0, '${value}';\n`, "agent_ro");
+      assert.match(stdout, new RegExp(value), "the slow statement ran as agent_ro");
+      assert.match(stderr, /22012/, "the failing statement ran, and the client sees its error");
+      return logged().slice(from);
+    };
+    /** One shipped read through the entrypoint: its result and what the server logged meanwhile. */
+    const shippedRead = (command, input) => {
+      const from = logged().length;
+      const r = run(command, { input: Buffer.from(JSON.stringify(input)) });
+      return { r, log: logged().slice(from) };
+    };
+    try {
+      for (const db of ["ds_prod", "zitadel", "glitchtip", "ds_main"]) {
+        assert.equal(psql("postgres", `CREATE DATABASE ${db};`).stderr, "");
+        assert.equal(psql(db, "CREATE TABLE names (name text CONSTRAINT names_taken UNIQUE);").stderr, "");
+      }
+      psql("postgres", "CREATE ROLE agent_ro LOGIN;"); // created by migration 0082, then activated
+      flagTree();
+      clusterDocker({ data, sock, port: PORT });
+      const started = psql("postgres", "SELECT pg_postmaster_start_time();").stdout;
+
+      const before = provoke("before@example.test").log;
+      assert.match(before, /DETAIL: {2}Key \(name\)=\(before@example\.test\) already exists/);
+      assert.match(before, /DETAIL: {2}[Pp]arameters: \$1 = 'before@example\.test'/);
+      assert.match(before, /ds@glitchtip STATEMENT: {2}INSERT INTO names VALUES \('before@example\.test'\)/);
+      assert.match(before, /ds@glitchtip LOG: {2}duration: .* SELECT pg_sleep\(0\.6\), 'before@example\.test'/);
+      const agentBefore = agentRo("before@example.test");
+      assert.match(agentBefore, /agent_ro@ds_prod LOG: {2}duration: .* SELECT pg_sleep\(0\.6\), 'before@example\.test'/);
+      assert.match(agentBefore, /agent_ro@ds_prod STATEMENT: {2}SELECT 1 \/ 0, 'before@example\.test'/);
+
+      const r = run(`converge ${SHA}`);
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /pg boundary: log-without-values\.sql applied; its cluster-wide log settings are in effect$/m);
+
+      const after = provoke("after@example.test");
+      assert.doesNotMatch(after.log, /after@example\.test/);
+      assert.equal(after.log.match(/ERROR: .*unique constraint "names_taken"/g)?.length, 3, after.log);
+      assert.match(after.log, /STATEMENT: {2}INSERT INTO names VALUES \(\$1\)/);
+      assert.match(after.log, /duration: .* SELECT pg_sleep\(0\.6\), \$1::text/);
+      // Zitadel reads the DETAIL to name its own error: the client keeps every field.
+      assert.match(after.client, /23505/);
+      assert.match(after.client, /DETAIL: {2}Key \(name\)=\(after@example\.test\) already exists/);
+      assert.match(after.client, /CONSTRAINT NAME: {2}names_taken/);
+      assert.equal(psql("postgres", "SELECT pg_postmaster_start_time();").stdout, started, "a reload, not a restart");
+
+      const agentAfter = agentRo("after@example.test");
+      assert.doesNotMatch(agentAfter, /after@example\.test/);
+      assert.match(agentAfter, /agent_ro@ds_prod ERROR: {2}division by zero/);
+
+      // The case read connects as ds, whose statements are still logged (`after` above).
+      const person = { ref: CASE_EMAIL, kind: "email", idhash: CASE_EMAIL_HASH };
+      assert.equal(
+        psql("ds_prod", `CREATE TABLE people (id uuid, zitadel_sub text, email text, phone text, email_verified bool, created_at timestamptz);
+INSERT INTO people VALUES ('${CASE_UUID}', 'sub-1', '${CASE_EMAIL}', NULL, true, now());
+CREATE VIEW users AS SELECT people.* FROM people, pg_sleep(0.7);\n`).stderr,
+        "",
+      );
+      const slow = shippedRead("read-case person-exists", person);
+      assert.equal(slow.r.status, 0, slow.r.stderr);
+      assert.equal(JSON.parse(slow.r.stdout).found, true);
+      assert.doesNotMatch(slow.log, /ds@ds_prod/, "a slow case read logs nothing of its own");
+      psql("ds_prod", "DROP VIEW users;");
+      const failing = shippedRead("read-case person-exists", person);
+      assert.equal(failing.r.status, 1);
+      assert.match(failing.r.stderr, /the read failed/, "the operator still sees the failure");
+      assert.match(failing.log, /ds@ds_prod ERROR: {2}relation "users" does not exist/);
+      assert.ok(!failing.log.includes(CASE_EMAIL) && !failing.log.includes(CASE_EMAIL_HASH), failing.log);
+
+      // The stage observation, with the value in the SQL text the same way.
+      setRole("stage");
+      const email = `wrong-2928-unknown-${OWNED}@example.test`;
+      const observed = shippedRead("observe wrong-verification", { email });
+      assert.equal(observed.r.status, 1);
+      assert.match(observed.r.stderr, /the observation read failed/);
+      assert.match(observed.log, /ds@ds_main ERROR: {2}relation ".*" does not exist/);
+      assert.ok(!observed.log.includes(email), observed.log);
+    } finally {
+      spawnSync(join(PG_BIN, "pg_ctl"), ["-D", data, "-m", "immediate", "-w", "stop"]);
+      rmSync(sock, { recursive: true, force: true });
+    }
+  });
+
+  it("4865: converge refuses when the log settings are not in effect after the reload", () => {
+    convergeTree();
+    boundaryDocker({ logSettings: "2" });
+    const r = run(`converge ${SHA}`);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /pg boundary: the log settings of log-without-values\.sql are not in effect \(2 of 3\) after the reload/);
+    assert.equal(read("boundary.sql"), "");
+    assert.equal(log("harden"), "", "harden-ssh does not run after a failed boundary");
   });
 
   // --- 4423: data-up, the postgres start path, applies the same boundary ------------
@@ -4581,6 +4719,7 @@ describe("2984: ds-deploy-entrypoint", { skip: SKIP }, () => {
     assert.match(sql, /ROLLBACK;\n$/);
     assert.ok(!sql.replace(/^(\\set [^\n]*\n)+/, "").includes(CASE_EMAIL), "the value never reaches the SQL text");
     assert.ok(!log("docker").includes(CASE_EMAIL) && !log("docker").includes(CASE_EMAIL_HASH), "nothing of the person on argv");
+    assert.ok(log("docker").includes(` -e PGOPTIONS=${NO_STATEMENT_LOG} postgres psql `), log("docker"));
     assert.deepEqual(journal(), [
       `-t ds-read-case -p auth.info run=${CASE_RUN} entry=person-auth-trail identifier_hash=${CASE_EMAIL_HASH} rows=2 exit=0`,
     ]);

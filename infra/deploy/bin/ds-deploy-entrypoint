@@ -108,6 +108,11 @@ IDP_PAT_FILE=$ROOT/etc/ds-platform/idp-bootstrap-pat.txt
 MAX_OBSERVE_PARAMS_BYTES=4096
 # #4330: the person reference of `read-case` (one JSON object from ds-read-entrypoint).
 MAX_CASE_REFERENCE_BYTES=4096
+# #4865: the PGOPTIONS of every read that puts a person's value into its SQL text
+# (OBSERVE_PY, READ_CASE_PY): a slow or failing statement of that session is not written
+# to the server log. psql itself still gets the error. Needs a superuser (`ds`); the role
+# agent_ro has the same two settings from pg-boundary/log-without-values.sql.
+NO_STATEMENT_LOG='-c log_min_duration_statement=-1 -c log_min_error_statement=panic'
 # Test hook only: where the password-policy observation sends its IdP request,
 # after the configured IdP origin has passed its check. Empty on the box.
 OBSERVE_IDP_ORIGIN=$(override DS_ENTRYPOINT_IDP_ORIGIN '')
@@ -236,14 +241,14 @@ except Exception:
 PY
 
 # The named read-only observations of `observe` (Issue #3119). argv: name env_file
-# pat_file max_params_bytes idp_origin_override; stdin: the JSON parameters. Exit
+# pat_file max_params_bytes idp_origin_override no_statement_log; stdin: the JSON parameters. Exit
 # 0 = the observation on stdout · 2 = an unknown name or bad parameters · 3 = the
 # box cannot serve it · 1 = the read failed. A failure prints one fixed short
 # reason, never a diagnostic: the client's stderr is a public Actions log.
 read -r -d '' OBSERVE_PY <<'PY' || true
 import json, re, subprocess, sys, urllib.request
 
-name, env_file, pat_file, max_params, idp_override = sys.argv[1:6]
+name, env_file, pat_file, max_params, idp_override, no_statement_log = sys.argv[1:7]
 CONTAINER = "stg-infra-postgres-1"
 DATABASE = "ds_main"
 
@@ -429,7 +434,8 @@ sql = (
 )
 try:
     done = subprocess.run(
-        ["docker", "exec", "-i", "-e", "PGCLIENTENCODING=UTF8", CONTAINER, "psql", "-X", "-qAt",
+        ["docker", "exec", "-i", "-e", "PGCLIENTENCODING=UTF8", "-e", "PGOPTIONS=" + no_statement_log,
+         CONTAINER, "psql", "-X", "-qAt",
          "-U", "ds", "-d", DATABASE, "-v", "ON_ERROR_STOP=1", *variables, "-f", "-"],
         input=sql.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20,
     )
@@ -465,7 +471,7 @@ observe() {
   rc=0
   out=$(head -c "$((MAX_OBSERVE_PARAMS_BYTES + 1))" |
     sudo python3 -I -X utf8 -c "$OBSERVE_PY" "$name" "$STAGE_ENV_FILE" "$IDP_PAT_FILE" \
-      "$MAX_OBSERVE_PARAMS_BYTES" "$OBSERVE_IDP_ORIGIN") || rc=$?
+      "$MAX_OBSERVE_PARAMS_BYTES" "$OBSERVE_IDP_ORIGIN" "$NO_STATEMENT_LOG") || rc=$?
   case $rc in
     0) printf '%s\n' "$out" ;;
     2) reject "${out:-bad observation parameters}" ;;
@@ -1366,6 +1372,8 @@ DATA_UP_TUNNEL="if test -s '$REPO2_TUNNEL_KEY'; then docker compose -f compose.y
 # data-up. Both run as root, where each `sudo` below is a no-op (a hop call runs this
 # file through `sudo -n`). (1) the tree's pg_hba.conf goes in at the path
 # postgresql.conf's hba_file names, is checked through pg_hba_file_rules and reloaded;
+# log-without-values.sql (#4865: what the server log leaves out) runs before that reload;
+# its three cluster-wide settings are read back after it;
 # (2) agent-ro-boundary.sql revokes PUBLIC CONNECT on zitadel and sets agent_ro LOGIN
 # while the activation marker exists, NOLOGIN (its sessions ended) everywhere else.
 # Every failure exits non-zero, the verb's exit. The first adoption replaces the
@@ -1383,6 +1391,7 @@ PG_HBA_LIVE=/var/lib/postgresql/data/pg_hba.conf
 PG_HBA_MARK='tree-owned (#4400)'
 PG_HBA_INSTALL="f=$PG_HBA_LIVE; cp -p \"\$f\" \"\$f.prev\"; cat > \"\$f.new\"; chown postgres:postgres \"\$f.new\"; chmod 0600 \"\$f.new\"; mv \"\$f.new\" \"\$f\""
 PG_HBA_RESTORE="f=$PG_HBA_LIVE; mv \"\$f.prev\" \"\$f\""
+LOG_READBACK_SQL="SELECT count(*) FROM pg_settings WHERE (name, setting) IN (('log_error_verbosity', 'terse'), ('log_parameter_max_length', '0'), ('log_parameter_max_length_on_error', '0'))"
 # The effective lines of a pg_hba file, single-spaced; `baseline` drops agent_ro's.
 hba_lines() { awk -v only="${1-}" '{ sub(/#.*/, "") } NF { $1 = $1; if (!(only == "baseline" && $3 == "agent_ro")) print }'; }
 # converge only: the marker follows the shipped tree's flag; one status line.
@@ -1411,8 +1420,10 @@ agent_ro_marker_converge() {
 }
 pg_boundary() {
   local verb=$1 hba="$DATA_COMPOSE/pg-boundary/pg_hba.conf" sql="$DATA_COMPOSE/pg-boundary/agent-ro-boundary.sql"
-  local live login errors running rc=0
-  sudo test -f "$hba" && sudo test -f "$sql" || refuse "the shipped tree has no pg_hba.conf / agent-ro-boundary.sql (ship first)"
+  local log_sql="$DATA_COMPOSE/pg-boundary/log-without-values.sql"
+  local live login errors running applied= try rc=0
+  sudo test -f "$hba" && sudo test -f "$sql" && sudo test -f "$log_sql" ||
+    refuse "the shipped tree has no pg_hba.conf / agent-ro-boundary.sql / log-without-values.sql (ship first)"
   [[ $verb != converge ]] || agent_ro_marker_converge
   cd "$DATA_COMPOSE"
   # A failing ps is not «not running»: Rollback (1) relies on the next converge
@@ -1450,14 +1461,26 @@ pg_boundary() {
     printf '%s: pg boundary: the installed pg_hba.conf %s; %s nothing reloaded\n' "$TAG" "$why" "$back" >&2
     exit 1
   fi
+  # On stdin, not -c: ALTER SYSTEM refuses the one transaction a multi-statement -c is.
+  sudo cat -- "$log_sql" | sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -f - >/dev/null ||
+    { printf '%s: pg boundary: log-without-values.sql failed\n' "$TAG" >&2; exit 1; }
   sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c "SELECT pg_reload_conf()" </dev/null >/dev/null ||
     { printf '%s: pg boundary: the reload failed\n' "$TAG" >&2; exit 1; }
+  # The reload is a signal, not an answer: a new session shows when it has landed.
+  for try in 1 2 3 4 5; do
+    applied=$(sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c "$LOG_READBACK_SQL" </dev/null) || applied=
+    [[ $applied == 3 ]] && break
+    sleep 1
+  done
+  [[ $applied == 3 ]] ||
+    { printf '%s: pg boundary: the log settings of log-without-values.sql are not in effect (%s of 3) after the reload\n' "$TAG" "${applied:-no answer}" >&2; exit 1; }
   login=NOLOGIN
   sudo test -e "$AGENT_RO_MARKER" && login=LOGIN
   sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c \
     "$(sudo cat -- "$sql" | sed "s/@LOGIN@/$login/g")" </dev/null >/dev/null ||
     { printf '%s: pg boundary: agent-ro-boundary.sql failed\n' "$TAG" >&2; exit 1; }
   printf '%s: pg boundary: pg_hba.conf installed and reloaded; zitadel CONNECT revoked from PUBLIC where it exists; agent_ro %s\n' "$TAG" "$login"
+  printf '%s: pg boundary: log-without-values.sql applied; its cluster-wide log settings are in effect\n' "$TAG"
 }
 
 # The durable step units of data-prod: the step script is fixed here; ds-release
@@ -2583,7 +2606,7 @@ read_observe() {
 # read-case <name> (data box; Issue #4330; spec §5 «Prod read verbs.» → `case <name>`,
 # ADR-0011 channel #12): one named person-scoped read from PROD_CASES — one person's
 # technical trail for one support case. argv: the data-prod compose dir, the name, the
-# reference cap; stdin: {"ref","kind","idhash"} from ds-read-entrypoint, which decrypted
+# reference cap, NO_STATEMENT_LOG; stdin: {"ref","kind","idhash"} from ds-read-entrypoint, which decrypted
 # the reference and computed its identifier_hash — checked here again, never logged.
 # The reference and the hash reach psql as `\set` variables on its stdin (never argv,
 # never spliced into the SQL text). Every identifier is masked in the entry's SQL and
@@ -2816,10 +2839,11 @@ def envelope_sql(database, select, variables, person):
 
 TIMED_OUT = ("statement timeout", "lock timeout", "could not obtain lock")
 
-def read(compose, database, sql):
+def read(compose, database, sql, no_statement_log):
     try:
         done = subprocess.run(
-            ["docker", "compose", "exec", "-T", "-e", "PGCLIENTENCODING=UTF8", "postgres", "psql", "-X",
+            ["docker", "compose", "exec", "-T", "-e", "PGCLIENTENCODING=UTF8",
+             "-e", "PGOPTIONS=" + no_statement_log, "postgres", "psql", "-X",
              "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "ds", "-d", database, "-f", "-"],
             cwd=compose, input=sql.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
     except subprocess.TimeoutExpired:
@@ -2853,7 +2877,7 @@ def reference(raw):
         return None
     return ref, kind, idhash
 
-def main(compose, name, max_bytes):
+def main(compose, name, max_bytes, no_statement_log):
     if name not in PROD_CASES:
         stop(2, "unknown case entry")
     entry = PROD_CASES[name]
@@ -2869,7 +2893,7 @@ def main(compose, name, max_bytes):
     taken = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     now = datetime.datetime.now(datetime.timezone.utc)
     variables = [("ref", ref), ("kind", kind), ("idhash", idhash), ("window_days", str(entry["window_days"]))]
-    person = read(compose, "ds_prod", envelope_sql("ds_prod", entry["ds_prod"], variables, True))
+    person = read(compose, "ds_prod", envelope_sql("ds_prod", entry["ds_prod"], variables, True), no_statement_log)
     sub = person.get("sub")
     if sub is not None and (not isinstance(sub, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,64}", sub) is None):
         stop(1, "the read failed")
@@ -2878,7 +2902,7 @@ def main(compose, name, max_bytes):
         stop(1, "the read failed")
     if entry["zitadel"] is not None and sub is not None:
         idp = read(compose, "zitadel", envelope_sql("zitadel", entry["zitadel"],
-                                                   variables + [("zitadel_sub", sub)], False))
+                                                   variables + [("zitadel_sub", sub)], False), no_statement_log)
         more = shape(entry, idp["rows"], now)
         if more is None:
             stop(1, "the read failed")
@@ -2890,13 +2914,14 @@ def main(compose, name, max_bytes):
                                  "rows": rows if found else []}, separators=(",", ":")) + "\n")
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]))
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4])
 PY
 
 read_case() {
   local name=$1 out rc=0
   out=$(head -c "$((MAX_CASE_REFERENCE_BYTES + 1))" |
-    sudo python3 -I -X utf8 -c "$READ_CASE_PY" "$DATA_COMPOSE" "$name" "$MAX_CASE_REFERENCE_BYTES") || rc=$?
+    sudo python3 -I -X utf8 -c "$READ_CASE_PY" "$DATA_COMPOSE" "$name" "$MAX_CASE_REFERENCE_BYTES" \
+      "$NO_STATEMENT_LOG") || rc=$?
   case $rc in
     0) printf '%s\n' "$out" ;;
     2) reject "${out:-bad case reference}" ;;

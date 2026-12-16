@@ -10,14 +10,17 @@ Spec: `apps/docs/content/specs/features/044-congress-signup/`.
 
 ## What lives here
 
-| File                          | Role                                                                                                                                                                                                                                                                              |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `congress-signup.controller`  | The public route and the protections it carries (`@Public`, `@BotProtected`, `@RateLimited` under the intake's own scope, `@TimingEqualized`); it runs under `SubmittedDataFilter` (`src/observability`), so no failure puts a value of the form in the log or the error tracker. |
-| `congress-signup.service`     | The order of the checks and the one transaction the accepted path writes in — for both doors (`site`, and the registrar's `desk`, EARS-35).                                                                                                                                       |
-| `congress-signup.config`      | Every configured setting the intake needs — the event, the consent version, the registration window and the timing floor — validated.                                                                                                                                             |
-| `congress-submission-consent` | The submission consent version (046 EARS-16), stamped from its `@ds/legal-content` document.                                                                                                                                                                                      |
-| `congress-signup.tokens`      | The injected clock and the per-request configuration reader.                                                                                                                                                                                                                      |
-| `congress-signup.dto`         | The nestjs-zod adapter over the `@ds/schemas` SSOT.                                                                                                                                                                                                                               |
+| File                          | Role                                                                                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `congress-signup.controller`  | The public route and the protections it carries (`@Public`, `@BotProtected`, `@RateLimited` under the intake's own scope, `@TimingEqualized`). |
+| `congress-signup.service`     | The order of the checks and the one transaction the accepted path writes in — for both doors (`site`, and the registrar's `desk`, EARS-35).    |
+| `congress-signup.config`      | Every configured setting the intake needs — the event, the consent version, the registration window and the timing floor — validated.          |
+| `congress-submission-consent` | The submission consent version (046 EARS-16), stamped from its `@ds/legal-content` document.                                                   |
+| `congress-signup.tokens`      | The injected clock and the per-request configuration reader.                                                                                   |
+| `congress-signup.dto`         | The nestjs-zod adapter over the `@ds/schemas` SSOT.                                                                                            |
+
+The public route runs under `SubmittedDataFilter` (`src/observability`): whatever
+step fails, no value of the form reaches the log or the error tracker.
 
 ## What this module deliberately does NOT own
 

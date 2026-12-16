@@ -156,6 +156,7 @@ export function lesson(
     durationMin: steps.reduce((sum, s) => sum + s.durationMin, 0),
     steps,
     courseSteps: COURSE_STEPS,
+    events: [],
     version: 4,
     ...over,
   };
@@ -164,7 +165,7 @@ export function lesson(
 export function course(
   over: Partial<LearningCourseComposition> = {},
 ): LearningCourseComposition {
-  const { steps: _steps, courseSteps: _courseSteps, ...l1 } = lesson();
+  const { steps: _steps, courseSteps: _courseSteps, events: _events, ...l1 } = lesson();
   return {
     id: AID.course,
     schoolId: AID.school,
@@ -276,6 +277,9 @@ export function fakeTransport(
     removeCardImage: vi.fn(async () => step({ version: 2 })),
     removeStep: vi.fn(async () => videoStep()),
     reorderSteps: vi.fn(async () => lesson()),
+    addLessonEvent: vi.fn(async () => lesson()),
+    reorderLessonEvents: vi.fn(async () => lesson()),
+    removeLessonEvent: vi.fn(async () => lesson()),
     presets: vi.fn(async () => PRESETS),
     rules: vi.fn(async () => rules()),
     applyPreset: vi.fn(async () =>

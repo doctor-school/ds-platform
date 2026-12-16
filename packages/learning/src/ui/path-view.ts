@@ -1,6 +1,7 @@
 import type {
   LearningCoursePath,
   LearningElementType,
+  LearningLessonEvent,
   LearningNodeState,
 } from "@ds/schemas";
 
@@ -72,6 +73,12 @@ export interface PathNode {
   /** A step the doctor may open (not locked). */
   openable: boolean;
   line: LineState;
+  /**
+   * EARS-59 — the lesson's events, on the lesson's last step: they stand after
+   * it, beside the line. Never nodes: the summary, the outline, «Вы здесь» and
+   * the sides of the steps know nothing of them.
+   */
+  events: readonly LearningLessonEvent[];
 }
 
 export interface PathSection {
@@ -224,6 +231,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
           here,
           openable: step.state.status !== "locked",
           line: guest ? "open" : line(step.state),
+          events: si === lesson.steps.length - 1 ? lesson.events : [],
         });
       });
     }
@@ -248,6 +256,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
         here: false,
         openable: false,
         line: guest ? "open" : line(mod.club.state),
+        events: [],
       });
     }
     if (path.document && mi === path.modules.length - 1) {
@@ -271,6 +280,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
         here: false,
         openable: false,
         line: guest ? "open" : line(path.document.state),
+        events: [],
       });
     }
     return {
@@ -342,7 +352,8 @@ export function buildPathView(path: LearningCoursePath): PathView {
 
 // ── The snake geometry of the canvas (P = row pitch, S = node side, px) ─────
 
-export const SNAKE = { pitch: 96, side: 56 } as const;
+/** `eventPitch` — an event's row; `pass` — how far left of the axis the line passes it (canvas `evH`, `ax`). */
+export const SNAKE = { pitch: 96, side: 56, eventPitch: 136, pass: 24 } as const;
 
 export interface SnakeGeometry {
   axis: number;
@@ -358,6 +369,9 @@ export const snakeGeometry = (mobile: boolean): SnakeGeometry =>
  * sits at the middle of its row; a row is one pitch (the canvas) unless its
  * measured height (`heights`, by node) is given — a label taller than the
  * pitch grows its row, and the line runs through the grown rows unbroken.
+ * EARS-59 — the events after a node have rows of their own (`heights` counts
+ * them in order); the line runs past each on the axis's left, in the colour the
+ * steps around give it, and `branch` leads from it to the event.
  */
 export function sectionCurves(
   nodes: PathNode[],
@@ -366,15 +380,25 @@ export function sectionCurves(
   prevLine: LineState | null,
   nextLine: LineState | null,
   heights?: readonly number[],
-): { done: string; open: string; locked: string; height: number } {
+): { done: string; open: string; locked: string; branch: string; height: number } {
   const P = SNAKE.pitch;
+  const ax = g.axis - SNAKE.pass;
   let y = 0;
+  let row = 0;
+  let branch = "";
+  /** The middle of the next row, which is at least `min` tall. */
+  const nextRow = (min: number): number => {
+    const h = Math.max(min, heights?.[row] ?? min);
+    row += 1;
+    y += h;
+    return y - h / 2;
+  };
   const pts = nodes.map((n, i) => {
     const sign = (startIndex + i) % 2 === 0 ? 1 : -1;
-    const h = Math.max(P, heights?.[i] ?? P);
-    const pt = { x: g.axis + sign * g.offset, y: y + h / 2, ls: n.line };
-    y += h;
-    return pt;
+    const pt = { x: g.axis + sign * g.offset, y: nextRow(P), ls: n.line };
+    const pass = n.events.map(() => ({ x: ax, y: nextRow(SNAKE.eventPitch) }));
+    for (const p of pass) branch += `M ${ax} ${p.y} L ${g.axis + g.offset - SNAKE.side / 2} ${p.y} `;
+    return { ...pt, pass };
   });
   const height = y;
   const d = { done: "", open: "", locked: "" };
@@ -388,15 +412,20 @@ export function sectionCurves(
     const my = (a.y + b.y) / 2;
     return `M ${a.x} ${a.y} C ${a.x} ${my}, ${b.x} ${my}, ${b.x} ${b.y} `;
   };
+  /** From a node past its events to the next point. */
+  const leave = (a: (typeof pts)[number], to: { x: number; y: number }[]) =>
+    [...a.pass, ...to].map((b, i, chain) => curve(chain[i - 1] ?? a, b)).join("");
   const first = pts[0];
   const last = pts[pts.length - 1];
   if (prevLine && first) d[pair(prevLine, first.ls)] += curve({ x: g.axis, y: 0 }, first);
   pts.forEach((p, i) => {
     const prev = pts[i - 1];
-    if (prev) d[pair(prev.ls, p.ls)] += curve(prev, p);
+    if (prev) d[pair(prev.ls, p.ls)] += leave(prev, [p]);
   });
-  if (nextLine && last) d[pair(last.ls, nextLine)] += curve(last, { x: g.axis, y: height });
-  return { ...d, height };
+  if (nextLine && last) d[pair(last.ls, nextLine)] += leave(last, [{ x: g.axis, y: height }]);
+  // Nothing follows: the line still reaches the last lesson's events.
+  else if (last) d[pair(last.ls, last.ls)] += leave(last, []);
+  return { ...d, branch, height };
 }
 
 // ── Label wrapping on the narrow label column of the snake ──────────────────

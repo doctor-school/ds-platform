@@ -39,6 +39,7 @@ import { CardsBody } from "./cards-step";
 import { CaseBody } from "./case-step";
 import { readForAnother, reportFact, useReaderGone } from "./fact-report";
 import { useHydrated } from "./hydrated";
+import { LessonEvents } from "./lesson-events";
 import { LessonRating, useLessonRating } from "./lesson-rating";
 import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
@@ -64,6 +65,8 @@ export interface StepScreenProps {
   step: LearningStepRead | null;
   /** The 025 balances for the plate (024 design §8); see `CoursePath`. */
   points?: PointsPlateBalances | null;
+  /** EARS-60 — the doctor's registered events; see `CoursePath`. */
+  registeredSlugs?: readonly string[];
 }
 
 const STRIP_TONE = {
@@ -92,7 +95,7 @@ function StripLine({ kind }: { kind: Connector }) {
 /** Called after a fact or a submitted attempt that the server says changed a status. */
 type OnChanged = (changed: readonly unknown[]) => void;
 
-export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScreenProps) {
+export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], ...initial }: StepScreenProps) {
   // EARS-15 / EARS-17 — the screen shows the evaluated state: a fact or an
   // attempt that changes a status (the response's `changed`) re-reads the
   // lesson (the strip), the step («Дальше», the sentences) and the plate in
@@ -351,6 +354,8 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
           )}
         </div>
       </section>
+
+      <LessonEvents events={lesson.events} config={config} registeredSlugs={registeredSlugs} />
 
       {points !== undefined ? (
         <section className="px-gutter pt-section">

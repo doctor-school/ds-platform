@@ -155,6 +155,27 @@ export const learningAdminTransport: LearningAdminTransport = {
       { stepIds },
       version,
     ),
+  addLessonEvent: (lessonId, eventId, version) =>
+    call<LearningLessonAdmin>(
+      learningUrl.lessonEvents(lessonId),
+      "post",
+      { eventId },
+      version,
+    ),
+  reorderLessonEvents: (lessonId, lessonEventIds, version) =>
+    call<LearningLessonAdmin>(
+      learningUrl.lessonEventOrder(lessonId),
+      "put",
+      { lessonEventIds },
+      version,
+    ),
+  removeLessonEvent: (id, version) =>
+    call<LearningLessonAdmin>(
+      learningUrl.lessonEvent(id),
+      "delete",
+      undefined,
+      version,
+    ),
   createStep: (body) => call<LearningStepAdmin>(learningUrl.steps(), "post", body),
   setStepSource: (id, body, version) =>
     call<LearningStepAdmin>(learningUrl.stepSource(id), "put", body, version),

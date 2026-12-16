@@ -12,7 +12,11 @@ export type LearningHostConfig = {
     schools: string;
     /** The sign-up door of the guest gate (it returns the doctor to `?from=`). */
     register: string;
+    /** EARS-59, EARS-60 — the event page base: an event's page is `${eventPage}/${slug}`. */
+    eventPage: string;
   };
+  /** EARS-59, EARS-60 — the «Мои события» read that decides «Вы записаны», the events feed's own. */
+  myEventsPath: string;
 };
 
 export const coursePathHref = (c: LearningHostConfig, slug: string): string =>

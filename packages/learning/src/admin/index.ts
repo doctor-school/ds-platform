@@ -10,6 +10,7 @@ export {
   CourseCompositionScreen,
   type CourseCompositionScreenProps,
 } from "./course-composition";
+export type { EventField } from "./event-field";
 export type { PartnerField } from "./partner-field";
 export { PresetPanel } from "./preset-panel";
 export { SETTING_LABEL, settingValueInWords, ruleInWords } from "./admin-copy";

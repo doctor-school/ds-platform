@@ -401,6 +401,24 @@ export const LEARNING_UI_COPY = {
   lessonEyebrow: (n: number, steps: number, min: number, withEntry = false) =>
     `Урок ${n} · ${stepCountText(steps)}${withEntry ? ENTRY_TEST_COPY.withEntry : ""} · ${durationText(min)}`,
   stepsLabel: "Шаги урока",
+  /** EARS-59, EARS-60 — the events of a lesson. */
+  event: {
+    live: "Идёт сейчас",
+    cancelled: "Отменено",
+    recorded: "Есть запись",
+    past: "Прошло · без записи",
+    registered: "Вы записаны",
+    /** The state in the name of the path's link. */
+    spoken: {
+      upcoming: "",
+      live: "Идёт сейчас",
+      cancelled: "Отменено",
+      recorded: "Есть запись",
+      past: "Прошло, без записи",
+    },
+    heading: (n: number) => (n > 1 ? "События к уроку" : "Событие к уроку"),
+    optional: "Участие по желанию: в зачёт урока не входит.",
+  },
   /** «Шаг 2 из 3 · Тест · 10 вопросов · порог 80 %» (`doctor-lesson.dc.html` `sv.kicker`). */
   stepKicker: (
     no: number,

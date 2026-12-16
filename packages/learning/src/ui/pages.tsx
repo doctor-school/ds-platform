@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { fetchMyEvents } from "@ds/events-storefront/server";
 import {
   type LearningCoursePath,
   forwardedHeaders,
@@ -48,6 +49,22 @@ async function plateBalances(client: LearningClient, signedIn: boolean) {
     .catch(() => undefined);
 }
 
+/**
+ * EARS-59, EARS-60 — the doctor's registered events from the events feed's own
+ * «Мои события» read, made only when there is an event to mark. A failed read
+ * marks none: the path and the lesson stand without it.
+ */
+async function registeredEvents(
+  config: LearningHostConfig,
+  signedIn: boolean,
+  hasEvents: boolean,
+): Promise<string[]> {
+  if (!signedIn || !hasEvents) return [];
+  return fetchMyEvents(config.myEventsPath, forwardedSessionFrom(await headers()))
+    .then((r) => (r.authenticated ? r.events.data.map((e) => e.slug) : []))
+    .catch(() => []);
+}
+
 /** 023 EARS-4 — the school screen; an unknown or unpublished school is the storefront's not-found page. */
 export async function SchoolPage({
   config,
@@ -83,12 +100,22 @@ export async function CoursePathPage({
   } catch (e) {
     if (isNotFound(e)) notFound();
   }
-  const points = path ? await plateBalances(client, path.signedIn) : undefined;
+  const [points, registeredSlugs] = path
+    ? await Promise.all([
+        plateBalances(client, path.signedIn),
+        registeredEvents(
+          config,
+          path.signedIn,
+          path.modules.some((m) => m.lessons.some((l) => l.events.length > 0)),
+        ),
+      ])
+    : [undefined, []];
   return (
     <CoursePath
       courseSlug={courseSlug}
       config={config}
       initial={path}
+      registeredSlugs={registeredSlugs}
       {...(points !== undefined ? { points } : {})}
     />
   );
@@ -120,7 +147,10 @@ export async function StepPage({
     lesson.signedIn && node && node.state.status !== "locked"
       ? await client.step(stepId)
       : null;
-  const points = await plateBalances(client, lesson.signedIn);
+  const [points, registeredSlugs] = await Promise.all([
+    plateBalances(client, lesson.signedIn),
+    registeredEvents(config, lesson.signedIn, lesson.events.length > 0),
+  ]);
   return (
     <StepScreen
       courseSlug={courseSlug}
@@ -128,6 +158,7 @@ export async function StepPage({
       lesson={lesson}
       stepId={stepId}
       step={step}
+      registeredSlugs={registeredSlugs}
       {...(points !== undefined ? { points } : {})}
     />
   );

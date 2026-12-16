@@ -13,6 +13,7 @@ import {
   birthDateCell,
   contactList,
   genderCell,
+  ofAgeAt,
   socialCells,
   Tally,
 } from "../../src/old-platform-migration/people/source-fields.js";
@@ -22,7 +23,7 @@ import {
   type SourceRecord,
 } from "../../src/old-platform-migration/people/source-records.js";
 import { listDictionary } from "../../src/old-platform-migration/cleansing/reference-level.js";
-import { links, rawPeople } from "./people-fixtures.js";
+import { bubbleId, links, rawPeople } from "./people-fixtures.js";
 
 const name = (surname: string, given: string, patronymic = ""): FullName => ({
   surname,
@@ -112,13 +113,14 @@ describe("#4490 value rule name-order", () => {
 });
 
 describe("#4490 source cells", () => {
-  it("#4490: a birth date is the Moscow calendar day of a Bubble date or an ISO instant, a bare date as is; an impossible year or day is unparsed", () => {
+  it("#4490: a birth date is a Bubble date, an ISO instant or a bare date; an impossible year or day is unparsed", () => {
     const t = new Tally();
-    expect(birthDateCell("Jan 4, 1980 9:00 pm", t)).toBe("1980-01-05");
-    expect(birthDateCell("1980-01-04T21:00:00.000Z", t)).toBe("1980-01-05");
-    expect(birthDateCell("1980-01-05T00:00:00.000Z", t)).toBe("1980-01-05");
-    expect(birthDateCell("1980-01-05", t)).toBe("1980-01-05");
-    expect(birthDateCell("", t)).toBeNull();
+    const bubble = { offsetMinutes: 420 };
+    expect(birthDateCell("Jan 5, 1980 4:00 am", bubble, t)).toBe("1980-01-05");
+    const iso = (cell: string) => birthDateCell(cell, "directual", t);
+    expect(iso("1980-01-05T00:00:00.000Z")).toBe("1980-01-05");
+    expect(iso("1980-01-05")).toBe("1980-01-05");
+    expect(iso("")).toBeNull();
     expect(t.unparsed.size).toBe(0);
     for (const bad of [
       "+019800-01-05T00:00:00.000Z",
@@ -127,8 +129,46 @@ describe("#4490 source cells", () => {
       "1980-02-30",
       "весной",
     ])
-      expect(birthDateCell(bad, t), bad).toBeNull();
+      expect(iso(bad), bad).toBeNull();
     expect(t.unparsed.get("birth-date")).toBe(5);
+  });
+
+  it("#4859: a birth instant is the day of the person's own midnight, in any zone, winter and summer, in both bases", () => {
+    const t = new Tally();
+    for (const [instant, text, day] of [
+      // Moscow, winter and summer.
+      ["1980-01-04T21:00:00.000Z", "Jan 5, 1980 4:00 am", "1980-01-05"],
+      ["1983-07-04T20:00:00.000Z", "Jul 5, 1983 3:00 am", "1983-07-05"],
+      // Vladivostok.
+      ["1980-01-04T14:00:00.000Z", "Jan 4, 1980 9:00 pm", "1980-01-05"],
+      ["1983-07-04T13:00:00.000Z", "Jul 4, 1983 8:00 pm", "1983-07-05"],
+      // Kaliningrad.
+      ["1995-01-04T22:00:00.000Z", "Jan 5, 1995 5:00 am", "1995-01-05"],
+      ["1995-07-04T21:00:00.000Z", "Jul 5, 1995 4:00 am", "1995-07-05"],
+      // Kamchatka; the last day of a year.
+      ["1979-12-31T12:00:00.000Z", "Dec 31, 1979 7:00 pm", "1980-01-01"],
+    ] as const) {
+      expect(birthDateCell(instant, "directual", t), instant).toBe(day);
+      expect(birthDateCell(text, { offsetMinutes: 420 }, t), text).toBe(day);
+    }
+  });
+
+  it("#4859: 1970-01-01 is an empty value, not a birth date", () => {
+    const t = new Tally();
+    for (const v of [
+      "1970-01-01",
+      "1970-01-01T00:00:00.000Z",
+      "1969-12-31T21:00:00.000Z",
+    ])
+      expect(birthDateCell(v, "directual", t), v).toBeNull();
+    expect(birthDateCell("1970-01-02", "directual", t)).toBe("1970-01-02");
+    expect(t.unparsed.get("birth-date")).toBe(3);
+  });
+
+  it("#4859: of age at the registration — from the 18th birthday, by the Moscow day", () => {
+    expect(ofAgeAt("2003-05-10", new Date("2021-05-09T20:59:00Z"))).toBe(false);
+    expect(ofAgeAt("2003-05-10", new Date("2021-05-09T21:00:00Z"))).toBe(true);
+    expect(ofAgeAt("2023-08-01", new Date("2023-08-13T10:00:00Z"))).toBe(false);
   });
 
   it("#4490: both spellings of a gender map to the enum, anything else is unset and counted", () => {
@@ -215,7 +255,7 @@ describe("#4490 source records", () => {
       rawPeople({
         bubbleUsers: [
           {
-            "unique id": "b1",
+            "unique id": bubbleId("b1"),
             email: " One@X.example ",
             phone: "8 916 000-01-02",
             add_emails: "two@x.example, broken",
@@ -245,7 +285,7 @@ describe("#4490 source records", () => {
     );
     expect(records).toEqual([
       expect.objectContaining({
-        id: "bubble:users:b1",
+        id: `bubble:users:${bubbleId("b1")}`,
         email: "one@x.example",
         phone: "+79160000102",
         extraEmails: ["two@x.example", "card@x.example"],
@@ -255,8 +295,8 @@ describe("#4490 source records", () => {
         settlement: { text: "Тестоград", id: "set-1" },
         specialtyIds: ["sp-1", "sp-2"],
         unmatchedSpecialties: ["Неизвестная"],
-        createdAt: new Date("2023-03-28T15:47:00Z"),
-        modifiedAt: new Date("2024-03-28T15:47:00Z"),
+        createdAt: new Date("2023-03-28T08:47:00Z"),
+        modifiedAt: new Date("2024-03-28T08:47:00Z"),
       }),
     ]);
     expect(supplierCardsUnresolved).toBe(1);
@@ -382,8 +422,13 @@ describe("#4490 source records", () => {
             first_name: "Анна",
             sex: "Женщина",
           },
+          ...["x5", "x6", "x7"].map((id) => ({
+            id,
+            ids: "100",
+            all_user_link: "a9",
+            emails: '[{"value":"linked@x.example"}]',
+          })),
         ],
-        exchangeLinked: 3,
       }),
       links(),
     );
@@ -408,6 +453,89 @@ describe("#4490 source records", () => {
       "no-email": 1,
     });
     expect(rowsRead["intake-2024:exchange_datawebhookdata"]).toBe(7);
+  });
+
+  it("#4859: the registration date is the earliest of the row's own and its payload's — by all_user_link, else ids of all_users, else ids of loose_users; the epoch and an empty field give none", () => {
+    const own = "Thu Jan 25 10:00:00 UTC 2024";
+    const x = (id: string, over: Record<string, string>) => ({
+      id,
+      "@dateCreated": own,
+      ...over,
+    });
+    const at = (day: string) => `${day}T12:00:00.000+03:00`;
+    const { records, tally } = buildSourceRecords(
+      rawPeople({
+        allUsers: ["a1", "a2", "a3", "a4"].map((id) => ({
+          id,
+          "@dateCreated": own,
+        })),
+        looseUsers: [{ id: "l1", ids: "100", "@dateCreated_2": own }],
+        exchange: [
+          x("x1", {
+            all_user_link: "a1",
+            ids: "a2",
+            "body.created_at": at("2022-03-01"),
+          }),
+          x("x2", { ids: "a1", "body.created_at": at("2021-11-18") }),
+          x("x3", { ids: "a3", "body.created_at": at("2025-01-01") }),
+          x("x4", {
+            ids: "a4",
+            "body.created_at": "1970-01-01T03:00:00.000+03:00",
+          }),
+          x("x5", { ids: "100", "body.created_at": at("2023-05-05") }),
+          x("x6", {
+            ids: "7",
+            emails: '[{"value":"own@x.example"}]',
+            "body.created_at": at("2022-02-02"),
+          }),
+          x("x7", { ids: "a4", "body.created_at": "" }),
+        ],
+      }),
+      links(),
+    );
+    const intake = new Date("2024-01-25T10:00:00Z");
+    expect(records.map((r) => [r.sourceId, r.createdAt])).toEqual([
+      ["a1", new Date("2021-11-18T09:00:00Z")],
+      ["a2", intake],
+      ["a3", intake],
+      ["a4", intake],
+      ["x6", new Date("2022-02-02T09:00:00Z")],
+      ["l1", new Date("2023-05-05T09:00:00Z")],
+    ]);
+    expect(tally.unparsed.get("payload-date")).toBe(1);
+  });
+
+  it("#4859: the dates of Bubble users are read in the zone their ids prove; another zone in one row refuses the run", () => {
+    const row = (name: string, over: Record<string, string> = {}) => ({
+      "unique id": bubbleId(name),
+      "Creation Date": "Mar 28, 2023 3:47 pm",
+      "Modified Date": "Mar 28, 2024 3:47 pm",
+      ...over,
+    });
+    const build = (...bubbleUsers: Record<string, string>[]) =>
+      buildSourceRecords(rawPeople({ bubbleUsers }), links()).records;
+    expect(build(row("b1"))[0]).toMatchObject({
+      createdAt: new Date("2023-03-28T08:47:00Z"),
+      modifiedAt: new Date("2024-03-28T08:47:00Z"),
+    });
+    expect(() =>
+      build(row("b1"), row("b2", { "Creation Date": "Mar 28, 2023 11:47 am" })),
+    ).toThrow(PeopleRefusal);
+  });
+
+  it("#4859: a birth date under age at the record's own registration is empty and counted", () => {
+    const { records, tally } = buildSourceRecords(
+      rawPeople({
+        allUsers: ["2023-12-31", "2000-01-05"].map((birthday, i) => ({
+          id: `a${i}`,
+          birthday,
+          "@dateCreated": "Thu Jan 25 10:00:00 UTC 2024",
+        })),
+      }),
+      links(),
+    );
+    expect(records.map((r) => r.birthDate)).toEqual([null, "2000-01-05"]);
+    expect(tally.unparsed.get("birth-date-under-age")).toBe(1);
   });
 
   it("#4490: the primary e-mail is the person's own main address — marked main, else the only one, else fail_mail; several with no main give none, are kept as contacts and counted", () => {

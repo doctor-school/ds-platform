@@ -18,7 +18,6 @@ export const rawPeople = (over: Partial<RawPeople> = {}): RawPeople => ({
   newUsers: [],
   looseUsers: [],
   exchange: [],
-  exchangeLinked: 0,
   response: [],
   cities: [],
   specialities: [],
@@ -31,6 +30,12 @@ export const rawPeople = (over: Partial<RawPeople> = {}): RawPeople => ({
   speakers: [],
   ...over,
 });
+
+/** «Mar 28, 2023 3:47 pm» in an export of zone +07. */
+const CREATED = "2023-03-28T08:47:00Z";
+/** A Bubble `unique id`: its first 13 digits are the creation instant in ms. */
+export const bubbleId = (name: string, createdAt = CREATED) =>
+  `${Date.parse(createdAt)}x${name}`;
 
 export const links = (
   settlements: Record<string, string> = {},
@@ -124,14 +129,15 @@ export async function loadRawLayer(
     await pool.query(`CREATE SCHEMA "${prefix}${s}"`);
   for (const [key, t] of Object.entries(tables)) {
     const name = `"${prefix}${t.schema}"."${t.table}"`;
+    const columns = [...t.columns, ...(t.json ? [t.json.column] : [])];
     await pool.query(
-      `CREATE TABLE ${name} (${t.columns.map((c) => `"${c}" text`).join(", ")})`,
+      `CREATE TABLE ${name} (${columns.map((c) => `"${c}" text`).join(", ")})`,
     );
     const rows = [...(raw[key] ?? [])];
     for (const row of reverse ? rows.reverse() : rows)
       await pool.query(
-        `INSERT INTO ${name} VALUES (${t.columns.map((_, i) => `$${i + 1}`).join(", ")})`,
-        t.columns.map((c) => row[c] ?? null),
+        `INSERT INTO ${name} VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")})`,
+        columns.map((c) => row[c] ?? null),
       );
   }
 }

@@ -3,7 +3,7 @@ export type OldPlatformConsentSource = "form-checkbox" | "no-evidence";
 
 /**
  * The bulk load: [2023-08-13 00:00, 2023-08-15 00:00) Europe/Moscow, as UTC
- * (Moscow is a fixed UTC+3 since 2014). Bubble dates are read as UTC.
+ * (Moscow is a fixed UTC+3 since 2014).
  */
 const BULK_FROM = Date.UTC(2023, 7, 12, 21, 0, 0);
 const BULK_TO = Date.UTC(2023, 7, 14, 21, 0, 0);

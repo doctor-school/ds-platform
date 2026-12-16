@@ -6,6 +6,7 @@ import {
   serviceJunk,
   sourceDate,
   whitespace,
+  type DateSource,
   type FullName,
   type RuleTrace,
 } from "../cleansing/value-rules.js";
@@ -106,6 +107,9 @@ export const BIRTH_YEAR_MAX = 2026;
 
 const DATE_ONLY = /^(\d{4})-\d{2}-\d{2}$/;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
+/** An empty value written as a date. */
+const EPOCH_DAY = "1970-01-01";
+const HALF_DAY = 12 * 3_600_000;
 const MOSCOW_DAY = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Moscow",
   year: "numeric",
@@ -113,13 +117,14 @@ const MOSCOW_DAY = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-/** A real calendar day within the birth-year range. */
+/** A real calendar day within the birth-year range, not the epoch. */
 function plausibleDay(day: string): boolean {
   const m = DATE_ONLY.exec(day);
   if (!m) return false;
   const year = Number(m[1]);
   const d = new Date(`${day}T00:00:00Z`);
   return (
+    day !== EPOCH_DAY &&
     !Number.isNaN(d.getTime()) &&
     d.toISOString().startsWith(day) &&
     year >= BIRTH_YEAR_MIN &&
@@ -128,33 +133,46 @@ function plausibleDay(day: string): boolean {
 }
 
 /**
- * A birth date → `YYYY-MM-DD`. The bases hold the instant of the person's
- * midnight, so a Bubble date and an ISO instant are read as the Europe/Moscow
- * calendar day; a bare ISO date is that day.
+ * A birth date → `YYYY-MM-DD`. The bases hold the instant of midnight in the
+ * person's own zone, so a Bubble date and an ISO instant are the day of the
+ * nearest UTC midnight: from 12:00 UTC on, midnight was east of Greenwich and
+ * the day is the next one. A bare ISO date is that day.
  */
-export function birthDateCell(cell: string, tally: Tally): string | null {
+export function birthDateCell(
+  cell: string,
+  source: DateSource,
+  tally: Tally,
+): string | null {
   const v = plain(cell, tally);
   if (v === "") return null;
   let day = "";
   if (DATE_ONLY.test(v)) day = v;
   else {
-    const at = ISO_INSTANT.test(v)
-      ? new Date(v)
-      : sourceDate("bubble", v).result;
-    if (at !== null && !Number.isNaN(at.getTime())) day = MOSCOW_DAY.format(at);
+    const at = ISO_INSTANT.test(v) ? new Date(v) : sourceDate(source, v).result;
+    if (at !== null && !Number.isNaN(at.getTime()))
+      day = new Date(at.getTime() + HALF_DAY).toISOString().slice(0, 10);
   }
   if (plausibleDay(day)) return day;
   tally.unparsedField("birth-date");
   return null;
 }
 
+/** The least age at the registration; a younger one is the default date of a form. */
+export const REGISTRATION_AGE_MIN = 18;
+
+/** Was a person of this birth date (`YYYY-MM-DD`) of age on the Moscow day of `registeredAt`? */
+export function ofAgeAt(birthDate: string, registeredAt: Date): boolean {
+  const year = Number(birthDate.slice(0, 4)) + REGISTRATION_AGE_MIN;
+  return `${year}${birthDate.slice(4)}` <= MOSCOW_DAY.format(registeredAt);
+}
+
 export function systemDate(
-  system: "bubble" | "directual",
+  source: DateSource,
   cell: string,
   tally: Tally,
 ): Date | null {
   if (cell.trim() === "") return null;
-  const d = sourceDate(system, cell).result;
+  const d = sourceDate(source, cell).result;
   if (d === null) tally.unparsedField("source-date");
   return d;
 }

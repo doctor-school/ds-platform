@@ -21,12 +21,14 @@ import {
   type OldPlatformConsentSource,
 } from "./consent-source.js";
 import {
+  ofAgeAt,
   SOCIAL_KEYS,
   type PersonGender,
   type SocialLinks,
 } from "./source-fields.js";
 import {
   byCodeUnit,
+  earliest,
   type SettlementUnit,
   type SourceRecord,
   type WorkplacePair,
@@ -504,16 +506,23 @@ export function planPeople(input: PlanInput): PeoplePlan {
     records: readonly SourceRecord[],
     decide: (email: string | null) => PlanTarget,
   ) => {
-    const w = winners(records);
+    const registeredAt = records.map((r) => r.createdAt).reduce(earliest, null);
+    // A birth date is judged by the person's registration, not only by its own record's.
+    const w = winners(
+      records.map((r) =>
+        registeredAt === null ||
+        r.birthDate === null ||
+        ofAgeAt(r.birthDate, registeredAt)
+          ? r
+          : { ...r, birthDate: null },
+      ),
+    );
     const winner = w.emails.winner?.value ?? null;
     const target = decide(winner);
     const email =
       target.kind === "existing"
         ? (accountById.get(target.userId)?.email ?? null)
         : winner;
-    const registered = records
-      .flatMap((r) => (r.createdAt === null ? [] : [r.createdAt.getTime()]))
-      .reduce((a, b) => Math.min(a, b), Infinity);
     persons.push({
       target,
       email,
@@ -532,7 +541,7 @@ export function planPeople(input: PlanInput): PeoplePlan {
       associations: w.associations,
       contacts: contactsOf(records, email, w.phones.winner?.value),
       consentSource: personConsentSource(records),
-      registeredAt: registered === Infinity ? null : new Date(registered),
+      registeredAt,
       blocked: records.some((r) => r.blocked),
       records,
     });

@@ -2,9 +2,10 @@
  * The system dates of the two exports, read from the export formats
  * (never from a person's row): Directual writes `@dateCreated` /
  * `@dateChanged` as `EEE MMM dd HH:mm:ss UTC yyyy` (every row of the
- * 2026-11-27 export carries `UTC`); Bubble writes `Creation Date` /
- * `Modified Date` as `MMM d, yyyy h:mm am|pm`, read here as UTC. A value
- * outside its format is no date (`null`).
+ * 2026-11-27 export carries `UTC`); Bubble writes every date as
+ * `MMM d, yyyy h:mm am|pm` in the zone of whoever made the export
+ * (`BubbleExport`); the intake payload holds ISO instants. A value outside
+ * its format is no date (`null`).
  */
 const MONTHS: Readonly<Record<string, number>> = {
   Jan: 0,
@@ -53,12 +54,82 @@ export function parseDirectualDate(value: string): Date | null {
   );
 }
 
-/** A Bubble `Creation Date` / `Modified Date` value. */
-export function parseBubbleDate(value: string): Date | null {
+/** The local clock of a Bubble date text, as if it were UTC. */
+function bubbleClock(value: string): Date | null {
   const m = BUBBLE.exec(value.trim());
   if (!m) return null;
   const h12 = Number(m[4]);
   if (h12 < 1 || h12 > 12) return null;
   const hour = (h12 % 12) + (m[6]!.toLowerCase() === "pm" ? 12 : 0);
   return utc(Number(m[3]), MONTHS[m[1]!], Number(m[2]), hour, Number(m[5]), 0);
+}
+
+/** The zone one Bubble export file is written in; the file itself does not name it. */
+export interface BubbleExport {
+  /** `null`: no row of the export has a `Creation Date`; its dates cannot be read. */
+  readonly offsetMinutes: number | null;
+}
+
+/** A Bubble date value of that export. */
+export function parseBubbleDate(
+  value: string,
+  { offsetMinutes }: BubbleExport,
+): Date | null {
+  const clock = bubbleClock(value);
+  return clock === null || offsetMinutes === null
+    ? null
+    : new Date(clock.getTime() - offsetMinutes * MINUTE);
+}
+
+const MINUTE = 60_000;
+/** Zones lie on quarter hours; an id may stand a minute away from its `Creation Date`. */
+const ZONE_STEP = 15;
+const BUBBLE_ID = /^(\d{13})x/;
+
+/**
+ * The zone of a Bubble export, from its own rows: the first 13 digits of a
+ * `unique id` are the creation instant in ms, so the `Creation Date` text of
+ * the same row gives the offset. All dated rows must give one offset, or the
+ * run is refused: `Refusal` gets counts and offsets only.
+ */
+export function bubbleExport(
+  table: string,
+  rows: readonly Readonly<Record<string, string>>[],
+  Refusal: new (message: string) => Error,
+): BubbleExport {
+  const offsets = new Map<number, number>();
+  let unread = 0;
+  for (const r of rows) {
+    const text = r["Creation Date"] ?? "";
+    if (text.trim() === "") continue;
+    const clock = bubbleClock(text);
+    const id = BUBBLE_ID.exec(r["unique id"] ?? "");
+    if (clock === null || id === null) {
+      unread++;
+      continue;
+    }
+    const minutes = (clock.getTime() - Number(id[1])) / MINUTE;
+    const offset = Math.round(minutes / ZONE_STEP) * ZONE_STEP;
+    offsets.set(offset, (offsets.get(offset) ?? 0) + 1);
+  }
+  if (offsets.size === 0 && unread === 0) return { offsetMinutes: null };
+  const [only] = offsets.keys();
+  if (offsets.size === 1 && unread === 0) return { offsetMinutes: only! };
+  const seen = [...offsets]
+    .map(([offset, n]) => `${offset} min on ${n} row(s)`)
+    .join(", ");
+  throw new Refusal(
+    `the time zone of the ${table} export is not certain: Creation Date against the instant in unique id gives ${seen || "no offset"}; ${unread} dated row(s) cannot be compared`,
+  );
+}
+
+const ISO_OFFSET =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** A date of the intake payload; the epoch is an empty value written as a date. */
+export function parsePayloadDate(value: string): Date | null {
+  const v = value.trim();
+  if (!ISO_OFFSET.test(v)) return null;
+  const at = Date.parse(v);
+  return Number.isNaN(at) || at === 0 ? null : new Date(at);
 }

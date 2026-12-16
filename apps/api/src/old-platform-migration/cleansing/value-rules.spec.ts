@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bubbleExport,
+  parseBubbleDate,
+  parsePayloadDate,
+} from "./source-dates.js";
+import {
   SERVICE_JUNK,
   caseFold,
   cleanseText,
@@ -206,15 +211,73 @@ describe("#4604 cleansing — value rules", () => {
   });
 
   it("#4604 source-date: Bubble and Directual system dates are read in their own formats; anything else is no date with the reason", () => {
-    expect(sourceDate("bubble", "Aug 13, 2023 3:05 pm").result).toEqual(
-      new Date("2023-08-13T15:05:00.000Z"),
+    const seven = { offsetMinutes: 420 };
+    expect(sourceDate(seven, "Aug 13, 2023 3:05 pm").result).toEqual(
+      new Date("2023-08-13T08:05:00.000Z"),
     );
     expect(
       sourceDate("directual", "Sun Aug 13 15:05:00 UTC 2023").result,
     ).toEqual(new Date("2023-08-13T15:05:00.000Z"));
-    expect(sourceDate("bubble", "2023-08-13")).toMatchObject({
-      result: null,
-      reason: "unparseable",
-    });
+    for (const [source, value] of [
+      [seven, "2023-08-13"],
+      [{ offsetMinutes: null }, "Aug 13, 2023 3:05 pm"],
+    ] as const)
+      expect(sourceDate(source, value)).toMatchObject({
+        result: null,
+        reason: "unparseable",
+      });
+  });
+});
+
+class Refused extends Error {}
+
+describe("#4859 the zone of a Bubble export", () => {
+  /** «Aug 13, 2023 3:05 pm» at +07. */
+  const INSTANT = Date.parse("2023-08-13T08:05:41.123Z");
+  const row = (text: string, at = INSTANT, id = `${at}x1`) => ({
+    "unique id": id,
+    "Creation Date": text,
+  });
+  const zone = (...rows: Record<string, string>[]) =>
+    bubbleExport("raw_bubble.users", rows, Refused);
+
+  it("#4859: the Creation Date text against the instant in the id gives the zone, whatever it is; a minute between the two is no other zone", () => {
+    const plus7 = zone(
+      row("Aug 13, 2023 3:05 pm"),
+      row("Aug 13, 2023 3:06 pm"),
+      row("Aug 13, 2023 3:04 pm"),
+      { "unique id": "no date" },
+    );
+    expect(plus7).toEqual({ offsetMinutes: 420 });
+    expect(parseBubbleDate("Aug 13, 2023 3:05 pm", plus7)).toEqual(
+      new Date("2023-08-13T08:05:00.000Z"),
+    );
+    expect(zone(row("Aug 13, 2023 8:05 am"))).toEqual({ offsetMinutes: 0 });
+    expect(zone(row("Aug 13, 2023 3:05 am"))).toEqual({ offsetMinutes: -300 });
+    expect(zone(row("Aug 13, 2023 1:35 pm"))).toEqual({ offsetMinutes: 330 });
+  });
+
+  it("#4859: rows of two zones, an id with no instant or an unreadable date refuse the run with counts only; an export with no dated row has no zone", () => {
+    expect(() =>
+      zone(row("Aug 13, 2023 3:05 pm"), row("Aug 13, 2023 11:05 am")),
+    ).toThrow(/420 min on 1 row\(s\), 180 min on 1 row\(s\)/);
+    for (const bad of [
+      row("Aug 13, 2023 3:05 pm", INSTANT, "secret"),
+      row("2023-08-13 secret"),
+    ]) {
+      expect(() => zone(row("Aug 13, 2023 3:05 pm"), bad)).toThrow(Refused);
+      expect(() => zone(bad)).toThrow(/no offset; 1 dated row/);
+      expect(() => zone(bad)).not.toThrow(/secret/);
+    }
+    expect(zone()).toEqual({ offsetMinutes: null });
+    expect(zone({ "unique id": "b1" })).toEqual({ offsetMinutes: null });
+  });
+
+  it("#4859: a payload date is an ISO instant with its offset; the epoch is no date", () => {
+    expect(parsePayloadDate("2021-11-18T13:00:00.000+03:00")).toEqual(
+      new Date("2021-11-18T10:00:00.000Z"),
+    );
+    expect(parsePayloadDate("1970-01-01T03:00:00.000+03:00")).toBeNull();
+    expect(parsePayloadDate("2021-11-18")).toBeNull();
   });
 });

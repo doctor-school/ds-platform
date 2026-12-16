@@ -8,6 +8,7 @@ import { COMMON_GIVEN_MIN_PEOPLE } from "../../src/old-platform-migration/cleans
 import { OldPlatformPeople } from "../../src/old-platform-migration/people/people.service.js";
 import { PeopleRefusal } from "../../src/old-platform-migration/people/source-records.js";
 import {
+  bubbleId,
   dropRawLayer,
   loadRawLayer,
   type RawLayer,
@@ -25,7 +26,7 @@ const CITY = `Тестоград ${MARK}`;
 const SHARED_PHONE = `+7916${String(1000000 + (process.pid % 8999999))}`;
 
 const bubble = (id: string, over: Record<string, string>) => ({
-  "unique id": id,
+  "unique id": bubbleId(id),
   "Creation Date": "Mar 28, 2023 3:47 pm",
   "Modified Date": "Mar 28, 2024 3:47 pm",
   ...over,
@@ -61,7 +62,7 @@ const RAW: RawLayer = {
   webUsers: [
     {
       id: "w1",
-      bubble_id: "swapped",
+      bubble_id: bubbleId("swapped"),
       email: mail("second"),
       lastName: "Пробникова",
       firstName: "Анна",
@@ -171,8 +172,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await pool.query(
         `INSERT INTO migration_crosswalk
            (source_system, source_entity, source_id, target_table, target_id, first_run_at, last_run_at)
-         VALUES ('bubble', 'users', 'created', 'users', $1, now(), now())`,
-        [ids.merged],
+         VALUES ('bubble', 'users', $2, 'users', $1, now(), now())`,
+        [ids.merged, bubbleId("created")],
       );
       await pool.query(
         `INSERT INTO value_crosswalk
@@ -214,7 +215,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     it("#4490: persons, targets and values — the swapped pair in the right order, one e-mail with two birth dates, a live and an earlier created account, the two intake response entries", async () => {
       const { of } = await planned();
-      expect(of("bubble:users:swapped")).toMatchObject({
+      expect(of(`bubble:users:${bubbleId("swapped")}`)).toMatchObject({
         target: { kind: "create" },
         email: mail("second"),
         name: { surname: "Пробникова", given: "Анна" },
@@ -222,18 +223,22 @@ describe.skipIf(!process.env.DATABASE_URL)(
         contacts: [{ kind: "email", value: mail("swapped") }],
         consentSource: "form-checkbox",
       });
-      expect(of("bubble:users:swapped").records).toHaveLength(2);
-      expect(of("bubble:users:twin-1").target).toEqual({ kind: "create" });
+      expect(of(`bubble:users:${bubbleId("swapped")}`).records).toHaveLength(2);
+      expect(of(`bubble:users:${bubbleId("twin-1")}`).target).toEqual({
+        kind: "create",
+      });
       expect(of("intake-2024:all_users:a1").target).toEqual({
         kind: "skip",
         reason: "email-held",
       });
-      expect(of("bubble:users:live").target).toEqual({
+      expect(of(`bubble:users:${bubbleId("live")}`).target).toEqual({
         kind: "existing",
         userId: ids.live,
       });
-      expect(of("intake-2024:response:r1#2")).toBe(of("bubble:users:live"));
-      expect(of("bubble:users:created").target).toEqual({
+      expect(of("intake-2024:response:r1#2")).toBe(
+        of(`bubble:users:${bubbleId("live")}`),
+      );
+      expect(of(`bubble:users:${bubbleId("created")}`).target).toEqual({
         kind: "existing",
         userId: ids.created,
       });
@@ -264,7 +269,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           ),
         ),
       ).toEqual([]);
-      expect(of("bubble:users:sharer").target).toEqual({ kind: "create" });
+      expect(of(`bubble:users:${bubbleId("sharer")}`).target).toEqual({
+        kind: "create",
+      });
     });
 
     it("#4490: the report places every row read and carries no value of a person", async () => {

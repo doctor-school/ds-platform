@@ -3,6 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type pg from "pg";
 
 import { DRIZZLE_POOL } from "../../database/database.tokens.js";
+import { BULK_STATEMENT_TIMEOUT } from "../people/people-state.js";
 import {
   associationsByKey,
   type AssociationOrganisation,
@@ -127,6 +128,9 @@ export class OldPlatformCleansing {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query(
+        `SET LOCAL statement_timeout = '${BULK_STATEMENT_TIMEOUT}'`,
+      );
       await this.assertFeeds(client, options.rawPrefix);
       const { feeds, occurrences } = await this.readFeeds(
         client,

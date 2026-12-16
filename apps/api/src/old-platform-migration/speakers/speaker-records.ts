@@ -1,6 +1,7 @@
 import { EXPERT_PERSON_NAME_MAX } from "@ds/db";
 import type pg from "pg";
 
+import { bubbleExport } from "../cleansing/source-dates.js";
 import {
   cleanseText,
   fullNameFields,
@@ -146,6 +147,11 @@ export function buildSpeakers(raw: RawSpeakers): Speaker[] {
     )
       webRegalia.set(user, own);
   }
+  const dates = bubbleExport(
+    "raw_bubble.speakers",
+    raw.speakers,
+    SpeakersRefusal,
+  );
   const speakers = raw.speakers.map((r): Speaker => {
     const id = cell(r, "unique id");
     const others = [...(named.get(id) ?? [])];
@@ -163,8 +169,8 @@ export function buildSpeakers(raw: RawSpeakers): Speaker[] {
             ""),
       hasUser: cell(r, "user").trim() !== "" || others.length > 0,
       bubbleUser,
-      createdAt: sourceDate("bubble", cell(r, "Creation Date")).result,
-      modifiedAt: sourceDate("bubble", cell(r, "Modified Date")).result,
+      createdAt: sourceDate(dates, cell(r, "Creation Date")).result,
+      modifiedAt: sourceDate(dates, cell(r, "Modified Date")).result,
     };
   });
   speakers.sort((a, b) => byCodeUnit(a.id, b.id));

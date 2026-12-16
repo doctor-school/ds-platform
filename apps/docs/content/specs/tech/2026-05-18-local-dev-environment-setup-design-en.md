@@ -51,7 +51,7 @@ ADR-0008 §2.10 covers repo bootstrap (Sprint 3), but **where this stack physica
 **Personal-level preferences** (Tech Lead's motivations that drove the design of his recipe — see §5):
 
 - Save space on C: (my SSD is shared with games/media).
-- ZFS snapshots as a "time machine" for Postgres before migrations.
+- A copy of the database before each migration, restorable per database.
 - The stack's state survives a Windows reinstall.
 
 These are **why I chose the TrueNAS Hybrid recipe**, not platform-level constraints. Another developer with different preferences will choose a different recipe.
@@ -238,7 +238,7 @@ Static IP fallback: `192.168.1.115` (DHCP reservation on router).
 
 ```
 Daily SSD pool (900 GB)
-├── Daily SSD/dev-postgres        # Postgres pgdata,   mountpoint /mnt/dev-stand/postgres
+├── Daily SSD/dev-postgres        # Database copies,   mountpoint /mnt/dev-stand/postgres
 ├── Daily SSD/dev-redis           # Redis AOF/RDB dumps,         /mnt/dev-stand/redis
 ├── Daily SSD/dev-minio           # MinIO buckets storage,       /mnt/dev-stand/minio
 ├── Daily SSD/dev-centrifugo      # Centrifugo state (small),    /mnt/dev-stand/centrifugo
@@ -251,11 +251,13 @@ Media (7.14 TiB) — off-host ZFS replication target.
 
 > **Note (DSP-155 implementation):** the SSD pool is named `Daily SSD` (with a space), not `Daily` — datasets are `Daily SSD/dev-*`. The space stays only inside `zfs` commands (always quoted); each dataset carries an explicit `mountpoint=/mnt/dev-stand/<name>`, so Docker bind-mount paths are space-free.
 
-> **Note (DSP-157):** `idp` (Zitadel) has no dataset of its own — it is DB-backed (config, users, orgs, signing keys, assets all live in the shared Postgres), so its reboot-persistence rides on `dev-postgres`.
+> **Note (DSP-157):** `idp` (Zitadel) has no dataset of its own — it is DB-backed (config, users, orgs, signing keys, assets all live in the shared Postgres), so its reboot-persistence rides on the Postgres volume.
+
+> **Postgres** keeps its data in the named volume `ds-postgres` of `compose.core.yml`. The `dev-postgres` dataset holds the per-database copies `pnpm dev:snapshot` makes (`copies/<database>/`, §5.5); never bind-mount it as `pgdata`.
 
 **Recordsize tuning:**
 
-- `Daily SSD/dev-postgres`: `recordsize=16K`, `compression=lz4`, `atime=off`, `logbias=throughput`, `primarycache=metadata`. **Caveat:** `primarycache=metadata` is effective when `shared_buffers` covers the working set. The current dev `shared_buffers=512MB` against a ~4 GB working set may cause a cold-read penalty — if observed, switch to `primarycache=all` (open ZFS discussion openzfs/zfs#15400).
+- `Daily SSD/dev-postgres`: `recordsize=16K`, `compression=lz4`, `atime=off`, `logbias=throughput`, `primarycache=metadata`.
 - `Daily SSD/dev-minio`: `recordsize=1M`, `compression=lz4`, `atime=off`.
 - `Daily SSD/dev-redis`: `recordsize=128K`, `compression=lz4`.
 
@@ -264,9 +266,6 @@ In `compose.override.yml` (Tech Lead's personal file, **not in git**) bind mount
 ```yaml
 # ~/.ds-platform/compose.override.yml (gitignored, Tech Lead's recipe)
 services:
-  postgres:
-    volumes:
-      - /mnt/dev-stand/postgres:/var/lib/postgresql/data
   redis:
     volumes:
       - /mnt/dev-stand/redis:/data
@@ -285,9 +284,9 @@ services:
 
 **Auto-snapshot:** `/root/dev-stand-maintenance.sh` on TrueNAS, launched ~30 min after each boot via a Post-Init init script (`systemd-run --on-active=30min`). For each `Daily SSD/dev-*` dataset it creates a snapshot only if the newest `@auto-dev-*` snapshot is ≥ 7 days old, then prunes to the last 3. Cadence is effectively "weekly, relative to uptime": the box is configured to auto-shut-down daily, so the boot trigger fires every day and the 7-day age check gates the actual snapshot. Uptime never exceeds ~1 day, so there is no missed-window edge case.
 
-**Off-pool replication:** the same script — if the last replica is ≥ 7 days old — runs an incremental `zfs send -I … | zfs recv` of `Daily SSD/dev-postgres` → `Media/backups/dev-stand/postgres`, then prunes target snapshots older than 4 weeks. Backup for Daily-SSD-pool corruption, not disaster recovery.
+**Off-pool replication:** the same script — if the last replica is ≥ 7 days old — runs an incremental `zfs send -I … | zfs recv` of `Daily SSD/dev-postgres` → `Media/backups/dev-stand/postgres`, then prunes target snapshots older than 4 weeks. It carries the database copies of §5.5, not the live database. Backup for Daily-SSD-pool corruption, not disaster recovery.
 
-**Pre-migration manual snapshot:** before `pnpm drizzle:migrate` AI agent / dev runs `pnpm dev:snapshot pre-mig-<desc>`. Wrapper SSHs into TrueNAS, `zfs snapshot "Daily SSD/dev-postgres@<...>"`. Rollback: `pnpm dev:rollback <snapshot>` (requires `docker compose stop postgres` before `zfs rollback`).
+**Pre-migration database copy:** `pnpm dev:snapshot <desc>` copies the one database `DATABASE_URL` names with `pg_dump -Fc`, reads the copy back, and keeps the newest 20 per database under `/mnt/dev-stand/postgres/copies/<database>/`. `pnpm dev:rollback <copy-name>` restores it into a new database beside the target and then swaps the names; the container and the other databases are not touched. Behaviour in full: [`infra/dev-stand/README.md`](../../../../../infra/dev-stand/README.md#dx-commands) → «Database copies». A ZFS snapshot cannot serve here: the data sits on a dataset shared with other projects, and it would rewind every database at once.
 
 Drizzle pre-migration hook — wrapper in `apps/api/package.json` (see §9.2).
 
@@ -378,9 +377,6 @@ volumes:
 ```yaml
 # ~/.ds-platform/compose.override.yml — gitignored, Tech Lead's recipe
 services:
-  postgres:
-    volumes:
-      - /mnt/dev-stand/postgres:/var/lib/postgresql/data
   redis:
     volumes:
       - /mnt/dev-stand/redis:/data
@@ -471,19 +467,19 @@ Quarantine LLM workload (per ADR-0010 mandatory pattern) in Pre-pilot runs via t
 
 All scripts are **env-driven**: they read `.env.local` (HOST, DOCKER_HOST, paths) and work with any recipe.
 
-| Script                       | Portable behaviour                                                                                                                                                            |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev:up`                | `docker compose -f compose.core.yml -f $OVERRIDE_FILE up -d` (via DOCKER_HOST if set)                                                                                         |
-| `pnpm dev:down`              | `docker compose down` (volumes preserved)                                                                                                                                     |
-| `pnpm dev:logs <service>`    | `docker compose logs -f <service>`                                                                                                                                            |
-| `pnpm dev:restart <service>` | `docker compose restart <service>`                                                                                                                                            |
-| `pnpm dev:psql`              | `psql $DATABASE_URL`                                                                                                                                                          |
-| `pnpm dev:snapshot <name>`   | **Recipe-specific.** Tech Lead: SSH → `zfs snapshot`. Host-only: `pg_dump` or `docker compose stop && cp -r volume`. If recipe does not support — graceful skip with warning. |
-| `pnpm dev:rollback <name>`   | **Recipe-specific.** Tech Lead: `zfs rollback`. Host-only: restore from pg_dump.                                                                                              |
-| `pnpm dev:reset-db`          | `dev:down` → drop+recreate volume (per recipe) → `dev:up` → `drizzle:migrate` → seed                                                                                          |
-| `pnpm dev:status`            | `docker compose ps`                                                                                                                                                           |
-| `pnpm dev:config`            | Dry-validate the resolved compose config + `${VAR}` interpolation (`docker compose config --quiet`) — no `up`.                                                                |
-| `pnpm dev:smoke`             | Contract-level smoke probe — reaches the core services to confirm the stand converged (DSP-159).                                                                              |
+| Script                       | Portable behaviour                                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev:up`                | `docker compose -f compose.core.yml -f $OVERRIDE_FILE up -d` (via DOCKER_HOST if set)                            |
+| `pnpm dev:down`              | `docker compose down` (volumes preserved)                                                                        |
+| `pnpm dev:logs <service>`    | `docker compose logs -f <service>`                                                                               |
+| `pnpm dev:restart <service>` | `docker compose restart <service>`                                                                               |
+| `pnpm dev:psql`              | `psql $DATABASE_URL`                                                                                             |
+| `pnpm dev:snapshot <name>`   | **Recipe-specific.** Copies the one database `DATABASE_URL` names (§5.5). Host-only: graceful skip with warning. |
+| `pnpm dev:rollback <name>`   | **Recipe-specific.** Puts that one database back to a copy (§5.5). Host-only: an error.                          |
+| `pnpm dev:reset-db`          | `dev:down` → drop+recreate volume (per recipe) → `dev:up` → `drizzle:migrate` → seed                             |
+| `pnpm dev:status`            | `docker compose ps`                                                                                              |
+| `pnpm dev:config`            | Dry-validate the resolved compose config + `${VAR}` interpolation (`docker compose config --quiet`) — no `up`.   |
+| `pnpm dev:smoke`             | Contract-level smoke probe — reaches the core services to confirm the stand converged (DSP-159).                 |
 
 Wrapper scripts in `tools/dev/`: portable Node.js launcher `tools/dev/run.mjs` (cross-platform), reads env and dispatches. Recipe-specific logic (`snapshot.sh` / `rollback.sh`) lives **in personal overlay** or loads from `tools/dev/recipes/<recipe-name>/*.sh` (published reference recipes).
 
@@ -509,11 +505,11 @@ Wrapper scripts in `tools/dev/`: portable Node.js launcher `tools/dev/run.mjs` (
 
 ```bash
 # tools/dev/recipes/truenas-hybrid/snapshot.sh (excerpt)
-NAME="$1-$(date -u +%Y%m%dT%H%M%SZ)"
-zfs snapshot "Daily SSD/dev-postgres@${NAME}"
+name="$desc-$(date -u +%Y%m%dT%H%M%S%3NZ)"
+docker exec "$CONTAINER" pg_dump -Fc --lock-wait-timeout=60s -U ds -d "$DB" >"$partial"
 ```
 
-This yields readable names (`pre-mig-auto-20260518T091230Z`) and works identically on a Windows host (cmd / PowerShell / WSL without bash-substitution headaches).
+This yields readable names (`pre-mig-auto-20260518T091230123Z`) and works identically on a Windows host (cmd / PowerShell / WSL without bash-substitution headaches).
 
 If the snapshot fails → migrate does not run. This is a soft guardrail, not hard (can be bypassed with `--force`). Hard guardrail = ADR-level, deferred.
 
@@ -585,7 +581,7 @@ Phase 0 secrets:
 - **Compile/HMR feedback loop on i9-9900KF** (my machine) — AI agent works with minimal latency. Others — per their recipe.
 - **C: occupancy minimal** in my recipe (~5–10 GB), named volumes on TrueNAS. Other recipes vary.
 - **Prod-parity data layer** — same images via portable contract, regardless of recipe.
-- **ZFS snapshots** = free "time machine" for Postgres in my recipe. Other recipes use pg_dump or VM snapshots.
+- **A database copy before each migration** in my recipe (`pg_dump`, §5.5). Other recipes use pg_dump or VM snapshots.
 - **Survives Windows reinstall** in my recipe (state on TrueNAS); host-only recipe is higher risk.
 - **One SSOT for the contract** (`compose.core.yml` in repo). Recipes are runbooks.
 - **Native Linux Docker** in my recipe (no WSL2 overhead). Windows host-only recipe hits WSL2 issues.

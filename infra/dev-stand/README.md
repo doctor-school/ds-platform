@@ -235,8 +235,8 @@ The stack is driven by `pnpm dev:*` scripts — a cross-platform Node launcher
 | `pnpm dev:logs [service]`    | Follow logs — all services, or one (`pnpm dev:logs postgres`).                                                      |
 | `pnpm dev:restart [service]` | Restart all services, or one.                                                                                       |
 | `pnpm dev:psql [db]`         | Open a `psql` shell — the shared `ds_dev` by default, or a branch database.                                         |
-| `pnpm dev:snapshot <desc>`   | Pre-migration snapshot — recipe-specific, **dataset-global**.                                                       |
-| `pnpm dev:rollback <name>`   | Roll the database back to a snapshot — recipe-specific, **dataset-global** (see the parallel-session caveat below). |
+| `pnpm dev:snapshot <desc>`   | Copy the one database `DATABASE_URL` names — recipe-specific (see «Database copies» below).                         |
+| `pnpm dev:rollback <name>`   | Put that one database back to a copy — recipe-specific; every other database is left alone.                         |
 | `pnpm dev:reset-db`          | Drop + recreate the database volume, then start.                                                                    |
 | `pnpm dev:config`            | Validate compose + `${SECRET}` interpolation, without an `up`.                                                      |
 | `pnpm dev:ports`             | Print the first free `(api, portal, doctor, login)` set — `3000/3001/3004/3005`, then `3100/…`. Never kills (#428). |
@@ -260,15 +260,46 @@ values through the `docker compose` subprocess environment. Either way the stack
 comes up with real secrets from one local file — no manual `docker compose` on
 the box, no secret committed to git.
 
-**Before a migration.** Always run `pnpm dev:snapshot pre-mig-<desc>` before
-`pnpm drizzle:migrate`. The portable agent rules for the stand — snapshot-before-migrate,
+**Before a migration.** `pnpm drizzle:migrate` runs `pnpm dev:snapshot
+pre-mig-auto` first and stops if it fails; before a raw `drizzle-kit migrate` or
+hand-written DDL run `pnpm dev:snapshot pre-mig-<desc>` yourself. The portable agent rules for the stand — snapshot-before-migrate,
 never-edit-volumes, LAN-is-trusted — live in [`AGENTS.md` §9](../../AGENTS.md#9-stands).
 
 **Recipe-specific commands.** `dev:snapshot` / `dev:rollback` carry no portable
 implementation — their logic lives per recipe in
 `tools/dev/recipes/<recipe>/*.sh` (setup-design §9.1). The TrueNAS Hybrid recipe
-ships `tools/dev/recipes/truenas-hybrid/{snapshot,rollback}.sh` (ZFS). On a
-host-only recipe both commands warn and no-op.
+ships `tools/dev/recipes/truenas-hybrid/{common,snapshot,rollback}.sh`. On a
+host-only recipe `dev:snapshot` warns and does nothing, `dev:rollback` is an error.
+
+**Database copies (TrueNAS Hybrid).** Both commands act on the one database the
+exported `DATABASE_URL` names; unset, or pointing at another server than the
+`.env.local` one, it is an error before anything is copied or changed.
+
+```bash
+# Git Bash; in PowerShell: $env:DATABASE_URL = "postgres://…/ds_dev_<n>"
+export DATABASE_URL=postgres://…/ds_dev_<n>
+pnpm dev:snapshot pre-mig-my-change   # prints the copy's name
+pnpm dev:rollback pre-mig-my-change-20261216T130551919Z
+```
+
+- **Copy.** `pg_dump -Fc` by the container's own tools while the database stays in
+  use, stored on the box as `/mnt/dev-stand/postgres/copies/<database>/<name>.dump`,
+  readable by root only. It is read back in full before success is printed; a
+  copy that cannot be read or holds no rows is removed and the command fails. A
+  database with no row in any table (one `dev:db:branch` has just created) has
+  nothing to lose: the command says so, makes no copy and succeeds.
+- **Retention.** After each copy the newest 20 of that database stay
+  (`KEEP_PER_DATABASE` in `snapshot.sh`), whatever their description: the
+  migrations and every local `@ds/api` test run also take one. Copies of a
+  dropped database go 14 days after its last one. For scale: a copy of `ds_dev`
+  is 10 MB and takes 2 s, one of a branch database 1–21 MB.
+- **Rollback.** The copy is restored into a new database beside the target, which
+  stays in use and unchanged until the restore is complete. Then, in one
+  transaction, the connections to the target are closed and the restored database
+  takes its name; applications reconnect to it. What was written after the copy is
+  gone. A missing or unreadable copy, a copy of another database or a failed
+  restore leaves the target as it was. A dropped database can be restored too.
+  The container, the roles and the other databases are not touched.
 
 **Not yet wired.** `dev:reset-db` recreates the volume and starts the stack, but
 the schema-migrate + seed steps are added once `apps/api` exists (setup-design
@@ -286,17 +317,15 @@ the schema-migrate + seed steps are added once `apps/api` exists (setup-design
    not start.
 2. **Database** — each branch worktree gets its own database inside the shared
    Postgres container: `pnpm dev:db:branch <issue-N>` creates `ds_dev_<n>` and
-   migrates it (through the sanctioned wrapper, so the dataset-global snapshot
-   still fires first); export the printed `DATABASE_URL` when booting that
+   migrates it (through the sanctioned wrapper); export the printed `DATABASE_URL` when booting that
    session's api — the override lives in the session env, never in
-   `~/.ds-platform/.env.local`. A broken branch DB is rolled back by
-   `dev:db:drop` + re-`db:branch` (schema is minutes-cheap; branch data is test
-   data). Zitadel / Redis / MinIO stay shared.
+   `~/.ds-platform/.env.local`. A broken branch DB goes back to a copy by
+   `dev:rollback`, or is made anew by `dev:db:drop` + `dev:db:branch`. Zitadel / Redis / MinIO stay shared.
 
-Because ZFS snapshots cover the whole `pgdata` dataset, **`dev:rollback`
-rewinds every branch database at once — while parallel sessions are live it is
-coordination-gated**: announce on the board / task comments and get an ack
-before rolling back, exactly like any other stand-wide destructive op.
+`dev:rollback` of your own branch database concerns no other session. **On the
+shared `ds_dev` or `zitadel` it is coordination-gated**: it discards what every
+session wrote there since the copy, so announce on the board / task comments and
+get an ack first, like any other stand-wide destructive op.
 `dev:reset-db` stays global and stays forbidden to subagents.
 
 ### Congress intake

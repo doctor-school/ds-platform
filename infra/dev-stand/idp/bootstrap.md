@@ -37,9 +37,11 @@ A re-init drops the `zitadel` database. **Snapshot before touching it**
 (AGENTS.md §9.3):
 
 ```bash
+# The .env.local DATABASE_URL with the database name replaced by `zitadel`:
+export DATABASE_URL=postgres://…/zitadel
 pnpm dev:snapshot pre-zitadel-reinit
-# TrueNAS recipe, by hand if the launcher isn't usable from your env:
-ssh truenas 'sudo zfs snapshot "Daily SSD/dev-postgres@pre-zitadel-reinit-$(date -u +%Y%m%dT%H%M%SZ)"'
+# The way back, by the name printed above (do not leave this DATABASE_URL exported):
+pnpm dev:rollback pre-zitadel-reinit-<timestamp>
 ```
 
 Only the `zitadel` DB and the `idp` container are ever in scope. **Never** touch

@@ -62,9 +62,9 @@ function usage() {
       "  logs [service]     follow logs (all services, or one)",
       "  restart [service]  restart all services, or one",
       "  psql [db]          open a psql shell (default: the shared ds_dev)",
-      "  snapshot <desc>    take a pre-migration snapshot (recipe-specific, dataset-GLOBAL)",
-      "  rollback <name>    roll the database back to a snapshot (recipe-specific, dataset-GLOBAL —",
-      "                     coordination-gated while parallel sessions are live, #428)",
+      "  snapshot <desc>    copy the database DATABASE_URL names (recipe-specific)",
+      "  rollback <name>    put that one database back to a copy; closes its connections,",
+      "                     leaves every other database alone (recipe-specific)",
       "  reset-db           drop + recreate the database volume, then start",
       "  status             list dev-stand containers",
       "  config             validate compose + secret interpolation (no up)",
@@ -143,7 +143,6 @@ function cfg() {
     useSudo: /^(1|true|yes)$/i.test((env.DEV_DOCKER_SUDO || "").trim()),
     overrideFile,
     hasOverride: existsSync(overrideFile),
-    pgDataset: (env.DEV_PG_DATASET || "").trim(),
     // The resolved `.env.local` path (transport + secrets) and its parsed map.
     // SSH recipe ships the file verbatim as the remote compose `.env`; host-only
     // passes the parsed map through the `docker compose` subprocess env (GH #70).
@@ -269,15 +268,20 @@ function compose(sub, { tty = false } = {}) {
   });
 }
 
-// Stream a recipe script to the remote box and run it with `bash -s`.
+/** A recipe script with the recipe's shared part in front, as sent to the box. */
+export function recipeScript(name) {
+  return ["common.sh", name]
+    .map((f) => readFileSync(join(RECIPE_DIR, f), "utf8"))
+    .join("\n");
+}
+
+// Stream a recipe script to the remote box and run it there as root: the
+// database copies are readable by root only.
 function runRecipeScript(name, scriptArgs) {
-  const { sshHost, pgDataset } = cfg();
-  const script = join(RECIPE_DIR, name);
-  if (!existsSync(script)) fail(`recipe script missing: ${script}`);
+  const { sshHost } = cfg();
   const quoted = scriptArgs.map(shq).join(" ");
-  const envPrefix = pgDataset ? `DEV_PG_DATASET=${shq(pgDataset)} ` : "";
-  const r = spawnSync("ssh", [sshHost, `${envPrefix}bash -s -- ${quoted}`], {
-    input: readFileSync(script),
+  const r = spawnSync("ssh", [sshHost, `sudo bash -s -- ${quoted}`], {
+    input: recipeScript(name),
     stdio: ["pipe", "inherit", "inherit"],
   });
   if (r.error) fail(`could not spawn ssh: ${r.error.message}`);
@@ -338,6 +342,61 @@ export function assertDroppableDbName(name) {
     throw new Error(
       `db-drop: "${name}" is outside the droppable ds_dev_<branch> namespace — refusing`,
     );
+  }
+}
+
+// --- database copies (#4863) -----------------------------------------------
+
+/**
+ * The database `dev:snapshot` / `dev:rollback` act on: the one `databaseUrl`
+ * (the caller's DATABASE_URL, the same value the migration uses) names. The
+ * copies are made inside the stand's container, so a URL of another server is
+ * refused: it would copy a namesake of the database about to be migrated.
+ */
+export function copyTarget(databaseUrl, standUrl) {
+  if (!(databaseUrl || "").trim())
+    throw new Error(
+      "DATABASE_URL is not set — it names the database to copy or restore. " +
+        "Export the value from your .env.local, or the one `pnpm dev:db:branch` printed.",
+    );
+  const parse = (value, what) => {
+    try {
+      return new URL(value);
+    } catch {
+      throw new Error(`${what} is not a valid URL`); // the value holds a password
+    }
+  };
+  const url = parse(databaseUrl, "DATABASE_URL");
+  const stand = parse(standUrl, "DATABASE_URL in your .env.local");
+  if (url.host !== stand.host)
+    throw new Error(
+      `DATABASE_URL points at ${url.host}, but the stand in your .env.local is ${stand.host} — ` +
+        "only databases of the stand are copied. For a throwaway Postgres elsewhere run `drizzle:migrate:ci`.",
+    );
+  const db = url.pathname.slice(1);
+  if (
+    !/^[a-z0-9_]{1,63}$/.test(db) ||
+    ["postgres", "template0", "template1"].includes(db)
+  )
+    throw new Error(`DATABASE_URL names "${db}", which is not a dev database`);
+  return db;
+}
+
+/** A copy's description or full name: one plain file name, safe in any shell. */
+export function assertCopyName(name) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name))
+    throw new Error(
+      `"${name}" is not a valid name — letters, digits, ".", "_" and "-" only, up to 100`,
+    );
+}
+
+// Everything that can be refused without the box, as a one-line error.
+function resolveCopy(name) {
+  try {
+    assertCopyName(name);
+    return copyTarget(process.env.DATABASE_URL, cfg().serviceEnv.DATABASE_URL);
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -413,9 +472,8 @@ function cmdDbBranch(input) {
     );
   }
 
-  // Migrate through the sanctioned wrapper (chains the dataset-global
-  // dev:snapshot first — harmless for a fresh branch DB, and keeps the
-  // snapshot-before-migrate rule intact) with the branch DATABASE_URL.
+  // Migrate through the sanctioned wrapper with the branch DATABASE_URL: it
+  // copies this database first when it is being reused and already holds rows.
   console.log(`db-branch: migrating ${db} …`);
   const mig = run("pnpm", ["--filter", "@ds/api", "run", "drizzle:migrate"], {
     cwd: REPO_ROOT,
@@ -463,33 +521,24 @@ function cmdDbDrop(input) {
 
 function cmdSnapshot(desc) {
   if (!desc) fail("usage: pnpm dev:snapshot <description>");
+  const db = resolveCopy(desc);
   if (!cfg().sshHost) {
     console.warn(
-      "dev:snapshot: host-only recipe has no snapshot support — skipping (setup-design §9.1).",
+      "dev:snapshot: host-only recipe makes no database copies — skipping (setup-design §9.1).",
     );
     return 0;
   }
-  return runRecipeScript("snapshot.sh", [desc]);
+  return runRecipeScript("snapshot.sh", [db, desc]);
 }
 
 function cmdRollback(name) {
-  if (!name) fail("usage: pnpm dev:rollback <snapshot-name>");
-  if (!cfg().sshHost) {
-    console.warn(
-      "dev:rollback: host-only recipe has no snapshot support — skipping (setup-design §9.1).",
+  if (!name) fail("usage: pnpm dev:rollback <copy-name>");
+  const db = resolveCopy(name);
+  if (!cfg().sshHost)
+    fail(
+      "dev:rollback: host-only recipe makes no database copies — nothing to restore (setup-design §9.1).",
     );
-    return 0;
-  }
-  if (compose(["stop", "postgres"]) !== 0)
-    fail("could not stop postgres before rollback");
-  const code = runRecipeScript("rollback.sh", [name]);
-  const startCode = compose(["start", "postgres"]);
-  if (startCode !== 0) {
-    console.warn(
-      "dev:rollback: postgres did not start cleanly after rollback — check `pnpm dev:status`.",
-    );
-  }
-  return code || startCode;
+  return runRecipeScript("rollback.sh", [db, name]);
 }
 
 // Release-pipeline spec A1 «Activation order, enforced by the box» (#4400): the
@@ -499,7 +548,10 @@ function cmdRollback(name) {
 // the same two files with LOGIN — the stand cannot drift from the box. Its only
 // difference: agent_ro's databases are the stand's (ds_dev and the branch DBs of
 // branchDbName), not ds_prod.
-const DATA_PROD_PG = join(REPO_ROOT, "infra/deploy/compose/data-prod/pg-boundary");
+const DATA_PROD_PG = join(
+  REPO_ROOT,
+  "infra/deploy/compose/data-prod/pg-boundary",
+);
 const AGENT_RO_BOUNDARY_SQL = join(DATA_PROD_PG, "agent-ro-boundary.sql");
 const PROD_AGENT_RO_DB = "/^(?!ds_prod$)";
 const STAND_AGENT_RO_DB = "/^(?!ds_dev(_[a-z0-9_]+)?$)";

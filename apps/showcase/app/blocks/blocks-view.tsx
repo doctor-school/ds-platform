@@ -4868,16 +4868,16 @@ const EXPERT_CARD_PROPS: PropRow[] = [
   },
   {
     name: "role",
-    type: "string",
-    required: true,
+    type: "string | null",
+    required: false,
     description:
-      "professional_role as a plain sentence line — never an uppercase specialty eyebrow.",
+      "professional_role as a plain sentence line — never an uppercase specialty eyebrow; shown only when non-empty.",
   },
   {
     name: "credentials",
     type: "string | null",
     required: false,
-    description: "Shown only when non-empty.",
+    description: "Shown only when non-empty and different from the role.",
   },
   {
     name: "affiliation",
@@ -4903,7 +4903,7 @@ const EXPERT_CARD_PROPS: PropRow[] = [
     type: "string | null",
     required: false,
     description:
-      "The first public project's title → «Проект «<title>»» as plain text; left out when null.",
+      "The first public project's title → «Проект «<title>»» as plain text; a title that starts with «Подкаст» or has its own «…» as it is; left out when null.",
   },
 ];
 
@@ -4932,6 +4932,17 @@ function ExpertCardSection() {
         photoUrl: null,
         initials: "ИП",
         project: null,
+      },
+    ],
+    [
+      "no role · long words · project with its own name",
+      {
+        name: "Константин Рождественский-Преображенский",
+        credentials: "Врач-оториноларинголог, рентгеноэндоваскулярный хирург",
+        affiliation: "Многопрофильный научно-исследовательский центр",
+        photoUrl: null,
+        initials: "КР",
+        project: "Подкаст «Кто стоит за брендом»",
       },
     ],
   ];

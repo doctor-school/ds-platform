@@ -932,7 +932,14 @@ export const EventExpertAdminListItemSchema = EventExpertAdminDetailSchema.pick(
     version: true,
     updatedAt: true,
   },
-);
+).extend({
+  /**
+   * EARS-32 — the linked expert's own publication status, beside `status`, which
+   * is the state of the LINK. The public speaker projection shows published
+   * experts only, so an active link alone does not mean a visible speaker.
+   */
+  expertStatus: TaxonomyStatusSchema,
+});
 export type EventExpertAdminListItem = z.infer<
   typeof EventExpertAdminListItemSchema
 >;

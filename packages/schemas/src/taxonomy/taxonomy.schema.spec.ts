@@ -1147,6 +1147,29 @@ describe("012 EARS-31 — event_experts programme role and optional caption (#43
     expect(UpdateEventExpertRequestSchema.parse({})).toEqual({});
   });
 
+  it("012 EARS-32: a list item carries the expert's publication status beside the link status, and the link detail does not", () => {
+    const item = {
+      id: base.eventId,
+      eventId: base.eventId,
+      expertId: base.expertId,
+      programRole: "speaker",
+      role: null,
+      position: 0,
+      status: "active",
+      version: 1,
+      updatedAt: "2026-12-16T00:00:00.000Z",
+    };
+    for (const expertStatus of ["draft", "published", "retired"]) {
+      expect(
+        EventExpertAdminListItemSchema.parse({ ...item, expertStatus }),
+      ).toMatchObject({ status: "active", expertStatus });
+    }
+    expect(EventExpertAdminListItemSchema.safeParse(item).success).toBe(false);
+    expect(Object.keys(EventExpertAdminDetailSchema.shape)).not.toContain(
+      "expertStatus",
+    );
+  });
+
   it("012 EARS-31: the admin projection carries the programme role, the public speaker item carries a nullable caption and no programme role", () => {
     const detail = {
       id: base.eventId,

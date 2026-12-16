@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dataProvider, fetchEligibleExpertUsers } from "./data-provider";
+import {
+  countUnpublishedEventExperts,
+  dataProvider,
+  fetchEligibleExpertUsers,
+} from "./data-provider";
 
 const originalFetch = globalThis.fetch;
 
@@ -425,5 +429,84 @@ describe("dataProvider — the admin event list (007 EARS-14, #4305)", () => {
     });
     const [url] = fetchStub.mock.calls[0] as unknown as [string];
     expect(url).toBe("/v1/admin/events?page=1&pageSize=20");
+  });
+});
+
+describe("countUnpublishedEventExperts (007 EARS-24, #4719)", () => {
+  const EVENT_ID = "00000000-0000-4000-8000-000000000001";
+  const row = (status: string, expertStatus: string) => ({
+    status,
+    expertStatus,
+  });
+
+  it("007 EARS-24: counts the active links whose expert is not published", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({
+        data: [
+          row("active", "draft"),
+          row("active", "published"),
+          row("active", "retired"),
+          row("retired", "draft"),
+        ],
+        total: 4,
+      }),
+    ) as unknown as typeof fetch;
+
+    await expect(countUnpublishedEventExperts(EVENT_ID)).resolves.toBe(2);
+  });
+
+  it("007 EARS-24: reads every page, so the number is right past the page cap", async () => {
+    const pages = [
+      Array.from({ length: 100 }, () => row("active", "published")),
+      [row("active", "draft")],
+    ];
+    const fetchStub = vi.fn(async (url: string) => {
+      const page = Number(
+        new URL(url, "http://admin.test").searchParams.get("page"),
+      );
+      return Response.json({ data: pages[page - 1], total: 101 });
+    });
+    globalThis.fetch = fetchStub as unknown as typeof fetch;
+
+    await expect(countUnpublishedEventExperts(EVENT_ID)).resolves.toBe(1);
+    expect(fetchStub).toHaveBeenCalledTimes(2);
+  });
+
+  it("007 EARS-24: a refused read rejects, so the caller can say the check failed", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({ message: "boom" }, { status: 500 }),
+    ) as unknown as typeof fetch;
+
+    await expect(countUnpublishedEventExperts(EVENT_ID)).rejects.toBeDefined();
+  });
+
+  it("007 EARS-24: a read that never answers fails after ten seconds", async () => {
+    vi.useFakeTimers();
+    // `AbortSignal.timeout` runs on a native timer the fake clock does not drive.
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new Error("timed out")), ms);
+      return controller.signal;
+    });
+    try {
+      globalThis.fetch = vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(init.signal?.reason as Error),
+            );
+          }),
+      ) as unknown as typeof fetch;
+      const failed = vi.fn();
+      countUnpublishedEventExperts(EVENT_ID).catch(failed);
+
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(failed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failed).toHaveBeenCalledOnce();
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

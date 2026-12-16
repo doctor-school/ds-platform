@@ -1,5 +1,15 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import type { DrizzleHandle, EventExpert } from "@ds/db";
 import { claimExperts, eventExperts, events, experts } from "@ds/db";
 import type {
@@ -46,6 +56,11 @@ export interface EventExpertInsert {
   role: string | null;
   position: number;
 }
+
+/** One admin list row: the link and its expert's publication status (EARS-32). */
+export type EventExpertListRow = EventExpert & {
+  expertStatus: ExpertLifecycle["status"];
+};
 
 /** The field patch a PATCH applies. `undefined` means unchanged. */
 export interface EventExpertPatch {
@@ -205,11 +220,13 @@ export class EventExpertsRepository {
    * The join admin list (012-design §5.1): offset pagination, endpoint filters,
    * explicit status, retired rows excluded unless asked for. Ordered by the
    * event, then the slot, then the stable id — two links written in the same
-   * millisecond must not swap places between pages.
+   * millisecond must not swap places between pages. Each row also carries the
+   * expert's own publication status (EARS-32); `expert_id` is a NOT NULL foreign
+   * key, so the join drops no row and the total counts the links alone.
    */
   async list(
     query: AdminEventExpertListQuery,
-  ): Promise<{ rows: EventExpert[]; total: number }> {
+  ): Promise<{ rows: EventExpertListRow[]; total: number }> {
     const filters = [];
     if (query.eventId) filters.push(eq(eventExperts.eventId, query.eventId));
     if (query.expertId) filters.push(eq(eventExperts.expertId, query.expertId));
@@ -221,8 +238,12 @@ export class EventExpertsRepository {
     const where = filters.length > 0 ? and(...filters) : undefined;
 
     const rows = await this.db
-      .select()
+      .select({
+        ...getTableColumns(eventExperts),
+        expertStatus: experts.status,
+      })
       .from(eventExperts)
+      .innerJoin(experts, eq(experts.id, eventExperts.expertId))
       .where(where)
       .orderBy(
         asc(eventExperts.eventId),

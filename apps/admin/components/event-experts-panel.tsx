@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { useCustom, useCustomMutation, useOne } from "@refinedev/core";
 import { useTranslations } from "next-intl";
@@ -25,6 +26,7 @@ import {
   DialogTitle,
   DialogTrigger,
   Input,
+  Link as DsLink,
   NativeSelect,
   Switch,
 } from "@ds/design-system";
@@ -53,6 +55,8 @@ import {
   EventExpertFormSchema,
   type EventExpertFormFields,
 } from "@/lib/form-schemas";
+import { canAccessPath } from "@/lib/admin-access";
+import { useAdminAccess } from "@/lib/use-admin-access";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
@@ -108,6 +112,9 @@ export function EventExpertsPanel({
       pageSize: ADMIN_LIST_PAGE_SIZE_MAX,
     }),
     method: "get",
+    // EARS-32 — the operator leaves for the expert's card, publishes it and comes
+    // back, by a link or from another browser tab: the warning must not outlive that.
+    queryOptions: { staleTime: 0, refetchOnWindowFocus: true },
   });
 
   function announce(toastKey: string) {
@@ -257,7 +264,9 @@ function LinkRow({
   onError: ErrorHandler;
 }) {
   const t = useTranslations();
+  const access = useAdminAccess();
   const retiredRow = row.status === "retired";
+  const expertCardHref = `/experts/${row.expertId}`;
 
   return (
     <section
@@ -272,10 +281,39 @@ function LinkRow({
             <EventName eventId={row.eventId} />
           )}
         </h3>
-        <Badge variant="label" data-testid={`event-expert-status-${row.id}`}>
-          {t(`eventExperts.statuses.${row.status}`)}
-        </Badge>
+        {/* Only a retired link names its status: every row of the main list is
+            active, so a badge there would tell the operator nothing. */}
+        {retiredRow ? (
+          <Badge variant="label" data-testid={`event-expert-status-${row.id}`}>
+            {t("eventExperts.statuses.retired")}
+          </Badge>
+        ) : null}
       </div>
+
+      {/* EARS-32 — the site shows only published experts, so an active link to
+          any other one says why the expert is missing there. A note, not the
+          variant's live region: several rows of static content would all
+          announce themselves. The card is offered only to a role that may open
+          it: a broadcast director may not (049 EARS-8). */}
+      {mode === "event" && !retiredRow && row.expertStatus !== "published" ? (
+        <Alert
+          variant="warn"
+          role="note"
+          data-testid={`event-expert-not-published-${row.id}`}
+        >
+          <p>{t("eventExperts.expertNotVisible")}</p>
+          {access && canAccessPath(access, expertCardHref) ? (
+            <DsLink asChild variant="inline" size="sm">
+              <Link
+                href={expertCardHref}
+                data-testid={`event-expert-card-link-${row.id}`}
+              >
+                {t("eventExperts.openExpertCard")}
+              </Link>
+            </DsLink>
+          ) : null}
+        </Alert>
+      ) : null}
 
       <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Fact label={t("eventExperts.columns.programRole")}>
@@ -327,9 +365,9 @@ function LinkRow({
 /**
  * The expert's name, resolved per rendered row.
  *
- * The join list item carries `expertId` and no name (012-design §5.1 — the join
- * projection is the join's own columns), and an id is not something an operator
- * can recognise. Resolving here rather than pre-loading an expert index is what
+ * The join list item carries of the expert its `expertId` and publication status
+ * and no name (012-design §5.1), and an id is not something an operator can
+ * recognise. Resolving here rather than pre-loading an expert index is what
  * keeps it CORRECT at any roster size: exactly the handful of experts actually
  * linked to this event are fetched, instead of one bounded page that would
  * silently fail to name anyone past its last row.
@@ -779,6 +817,11 @@ function ExpertPicker({
     excludedIds: [],
     value,
     removedLabel: t("experts.removedName"),
+    // EARS-32 — said before linking; such an expert stays selectable.
+    describe: (expert) =>
+      expert.status === "published"
+        ? undefined
+        : t("eventExperts.expertNotPublished"),
   });
 
   return (

@@ -128,6 +128,7 @@ export class EventExpertsService {
         status: row.status,
         version: row.version,
         updatedAt: row.updatedAt.toISOString(),
+        expertStatus: row.expertStatus,
       })),
       total,
       page: query.page,

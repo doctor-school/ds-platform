@@ -29,6 +29,7 @@ import {
   transitionConfirmation,
   type LifecycleAction,
 } from "@/lib/lifecycle";
+import { countUnpublishedEventExperts } from "@/providers/data-provider";
 
 /**
  * The lifecycle-action bar (EARS-5/6/7, design §2/§8). The offered buttons are
@@ -84,6 +85,12 @@ import {
  * character limit); the confirm stays disabled until a category is picked, and
  * the command carries the two fields as its body.
  *
+ * Publishing (007 EARS-24) first counts the linked experts the site will not
+ * show, with the pressed button loading and the rest of the bar disabled, and
+ * then opens the same confirm with a warning that names the number. It informs
+ * and never blocks: a failed count opens the confirm too, and says so. An
+ * operator who moved on to another control during the read keeps the focus.
+ *
  * `detail.state` is passed alongside the transitions because the edge→command
  * table is keyed on the `(from, to)` PAIR, not on the target alone — the ORIGIN
  * state is what names the command (`lib/lifecycle`).
@@ -116,6 +123,12 @@ export function LifecycleActions({
   // re-renders would still see `false` and send a second command.
   const inFlight = useRef(false);
   const [confirming, setConfirming] = useState<LifecycleAction | null>(null);
+  // 007 EARS-24 — the read before the publish confirm. The ref drops a second
+  // press that lands before the loading button is rendered disabled.
+  const checkInFlight = useRef(false);
+  const [checkingExperts, setCheckingExperts] = useState(false);
+  const [expertsCheck, setExpertsCheck] = useState<ExpertsCheck>(0);
+  const [confirmTakesFocus, setConfirmTakesFocus] = useState(true);
   // Cancelling hands the focus back to the button the operator pressed; that
   // button exists again only after the bar re-renders, hence the ref + effect.
   const actionButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -136,6 +149,32 @@ export function LifecycleActions({
     actionButtons.current.get(restoreFocusTo.current)?.focus();
     restoreFocusTo.current = null;
   }, [confirming]);
+
+  async function press(action: LifecycleAction) {
+    if (checkInFlight.current) return;
+    if (action.command !== "publish") {
+      setConfirmTakesFocus(true);
+      setConfirming(action);
+      return;
+    }
+    checkInFlight.current = true;
+    setCheckingExperts(true);
+    const result: ExpertsCheck = await countUnpublishedEventExperts(
+      detail.id,
+    ).catch(() => "failed" as const);
+    checkInFlight.current = false;
+    setCheckingExperts(false);
+    setExpertsCheck(result);
+    // Disabling the pressed button may drop its focus to the body; any other
+    // holder is a control the operator went to while the read was running.
+    const focused = document.activeElement;
+    setConfirmTakesFocus(
+      !focused ||
+        focused === document.body ||
+        focused === actionButtons.current.get(action.command),
+    );
+    setConfirming(action);
+  }
 
   // One rule for what the bar shows ({@link lifecycleBarContent}), not an early
   // return: a refusal whose re-read withdrew every action must still be readable,
@@ -160,6 +199,8 @@ export function LifecycleActions({
         <TransitionConfirm
           origin={detail.origin}
           action={confirming}
+          expertsCheck={confirming.command === "publish" ? expertsCheck : 0}
+          takeFocus={confirmTakesFocus}
           pending={mutation.isPending}
           onCancel={() => {
             if (inFlight.current) return;
@@ -206,9 +247,10 @@ export function LifecycleActions({
               }}
               type="button"
               variant={action.variant}
-              disabled={mutation.isPending}
+              loading={checkingExperts && action.command === "publish"}
+              disabled={mutation.isPending || checkingExperts}
               data-testid={action.testId}
-              onClick={() => setConfirming(action)}
+              onClick={() => void press(action)}
             >
               {t(action.labelKey)}
             </Button>
@@ -218,6 +260,9 @@ export function LifecycleActions({
     </div>
   );
 }
+
+/** How many linked experts the site will not show, or that the count failed. */
+type ExpertsCheck = number | "failed";
 
 /**
  * 007 EARS-16 — the inline confirmation of one transition, in place of the
@@ -234,12 +279,18 @@ export function LifecycleActions({
 function TransitionConfirm({
   origin,
   action,
+  expertsCheck,
+  takeFocus,
   pending,
   onCancel,
   onConfirm,
 }: {
   origin: EventAdminDetail["origin"];
   action: LifecycleAction;
+  /** 007 EARS-24 — `0` shows nothing. */
+  expertsCheck: ExpertsCheck;
+  /** `false` when the operator moved on while the experts were read. */
+  takeFocus: boolean;
   pending: boolean;
   onCancel: () => void;
   /** The `CancelEvent` body for the cancel action (EARS-18); none otherwise. */
@@ -260,8 +311,9 @@ function TransitionConfirm({
   // picked: there the focus goes to the category select, the operator's first
   // required answer (EARS-18).
   useEffect(() => {
+    if (!takeFocus) return;
     (c.cancellation ? reasonSelect.current : confirmButton.current)?.focus();
-  }, [c.cancellation]);
+  }, [c.cancellation, takeFocus]);
   return (
     <div
       role="group"
@@ -291,6 +343,23 @@ function TransitionConfirm({
           </p>
         ) : null}
       </div>
+      {/* 007 EARS-24 — the focused confirm is described by the warning, so
+          assistive technology reads it there and the alert is not a live region
+          as well. With the focus left elsewhere the alert announces itself. */}
+      {expertsCheck !== 0 ? (
+        <Alert
+          variant="warn"
+          role={takeFocus ? "note" : undefined}
+          id={`${fieldId}-experts`}
+          data-testid="transition-confirm-experts"
+        >
+          {expertsCheck === "failed"
+            ? t("events.lifecycle.confirm.expertsCheckFailed")
+            : t("events.lifecycle.confirm.expertsNotVisible", {
+                count: expertsCheck,
+              })}
+        </Alert>
+      ) : null}
       {c.cancellation ? (
         <div className="flex flex-col gap-4" data-testid="cancel-fields">
           <div className="flex flex-col gap-1.5">
@@ -355,6 +424,9 @@ function TransitionConfirm({
           ref={confirmButton}
           type="button"
           disabled={pending || !ready}
+          aria-describedby={
+            expertsCheck !== 0 ? `${fieldId}-experts` : undefined
+          }
           data-testid="transition-confirm-submit"
           onClick={(event: MouseEvent<HTMLButtonElement>) => {
             if (event.detail > 1) return;

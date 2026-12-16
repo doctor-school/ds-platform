@@ -433,6 +433,51 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ).toEqual([a.detail.id]);
     });
 
+    it("012 EARS-32: the admin list shall carry each linked expert's own publication status beside the link status, and follow it when the expert changes", async () => {
+      const eventId = await insertEvent();
+      const draft = await insertDraftExpert();
+      const published = await insertExpert();
+      const retired = await insertExpert();
+      for (const [position, expertId] of [
+        draft,
+        published,
+        retired,
+      ].entries()) {
+        await seedLink({ eventId, expertId, position });
+      }
+      await pool.query(
+        `UPDATE experts SET status = 'retired', deleted_at = now() WHERE id = $1`,
+        [retired],
+      );
+
+      const read = async () => {
+        const res = await app.inject({
+          method: "GET",
+          url: `/v1/admin/event-experts?eventId=${eventId}`,
+          headers: { ...device, ...adminHeaders(adminSid) },
+        });
+        expect(res.statusCode).toBe(200);
+        const { data, total } = JSON.parse(res.payload) as {
+          data: { expertId: string; status: string; expertStatus: string }[];
+          total: number;
+        };
+        expect(total).toBe(3);
+        return data.map((r) => [r.expertId, r.status, r.expertStatus]);
+      };
+
+      expect(await read()).toEqual([
+        [draft, "active", "draft"],
+        [published, "active", "published"],
+        [retired, "active", "retired"],
+      ]);
+
+      await pool.query(
+        `UPDATE experts SET status = 'published', first_published_at = now() WHERE id = $1`,
+        [draft],
+      );
+      expect((await read())[0]).toEqual([draft, "active", "published"]);
+    });
+
     // ── Reject branches ────────────────────────────────────────────────────
 
     it("012 EARS-7: when a second link lands on a position an ACTIVE link already holds, the system shall refuse it as an occupied slot even while both experts are still invisible", async () => {

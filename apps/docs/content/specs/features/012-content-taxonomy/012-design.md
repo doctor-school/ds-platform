@@ -297,6 +297,8 @@ The §2.4 editorial removal is `POST /v1/admin/experts/:id/remove-content` with 
 
 For `{event-projects|event-experts|project-experts|project-partners|event-topics}`, the same retained command pattern is exposed at `/v1/admin/<join>`: filtered list; POST create with no `If-Match`; PATCH attributes with the join ETag; GET transition-specific lifecycle impact; POST retire/restore with the join ETag and lifecycle token. There is no DELETE route. The Refine provider maps `deleteOne` to an unsupported operation rather than an HTTP call.
 
+_Amendment 2026-12-16 ([#4719](https://github.com/doctor-school/ds-platform/issues/4719), EARS-32):_ the `event-experts` list item also carries `expertStatus`, the linked Expert's `taxonomy_status`, joined in the list query over the NOT NULL `expert_id` foreign key, so the page and the total still count links alone. The join detail and the commands do not carry it. The event's «Эксперты» tab reads the list with no stale time and again when the window regains focus, so a warning does not outlive the Expert's publication; the warning is the DS `Alert` (`warn`) with `role="note"`, because it is static content of several rows and must not announce itself as a live region; the expert selector takes the state from the `status` the `/v1/admin/experts` list already returns.
+
 Request content types are exact:
 
 - Topics and every request without a binary use `application/json`.

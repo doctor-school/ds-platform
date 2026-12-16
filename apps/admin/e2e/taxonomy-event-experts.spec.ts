@@ -1,8 +1,23 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
 import { expect, test, type Page } from "@playwright/test";
-import { selectRelationshipCombobox } from "./support/relationship-combobox";
+import { adminWrite } from "./support/admin-write";
+import {
+  expertNamesLoaded,
+  linkExpert,
+  openExpertsTab,
+  seedExpert,
+} from "./support/event-experts";
+import {
+  evidenceShot,
+  setPalette as settlePalette,
+} from "./support/evidence-shot";
+import {
+  searchRelationshipCombobox,
+  selectRelationshipCombobox,
+} from "./support/relationship-combobox";
 
 /**
  * 012 EARS-7 (#1289), browser half — the REAL Refine → NestJS → Postgres path for
@@ -75,6 +90,14 @@ async function shots(page: Page, name: string, both = true): Promise<void> {
   await setPalette(page, "light");
   await page.setViewportSize({ width: 1440, height: 900 });
 }
+
+/** The warnings «этого эксперта не видно на сайте» of the open panel. */
+const warnings = (page: Page) =>
+  page.locator('[data-testid^="event-expert-not-published-"]');
+
+/** The link status badges: a retired link has one, an active link has none. */
+const statusBadges = (page: Page) =>
+  page.locator('[data-testid^="event-expert-status-"]');
 
 /** A real event through the real 007 create form; returns its id. */
 async function createEvent(page: Page, title: string): Promise<string> {
@@ -175,6 +198,10 @@ test.describe("012 EARS-7 — event↔expert links in the live admin", () => {
     await expect(
       page.locator('[data-testid^="event-expert-program-role-"]'),
     ).toHaveText("Докладчик");
+    // 012 EARS-32 — every row of the list is an active link: no status badge,
+    // and the warning about the expert belongs to the event's tab only.
+    await expect(statusBadges(page)).toHaveCount(0);
+    await expect(warnings(page)).toHaveCount(0);
   });
 
   test("012 EARS-7: an operator links (EARS-31 role + caption), corrects, retires and restores an expert on a real event", async ({
@@ -294,7 +321,9 @@ test.describe("012 EARS-7 — event↔expert links in the live admin", () => {
     await expect(row.locator('[data-testid^="event-expert-role-"]')).toHaveText(
       "Заведующий кафедрой кардиологии",
     );
-    await expect(row).toContainText("Активна");
+    await expect(
+      row.locator('[data-testid^="event-expert-status-"]'),
+    ).toHaveCount(0);
     // 012 EARS-24 (#1607): after the cutover `event_experts` IS the single
     // source of an эфир's speakers — there is no legacy free-text list left to
     // map onto, so the row carries no mapping badge at all.
@@ -414,7 +443,151 @@ test.describe("012 EARS-7 — event↔expert links in the live admin", () => {
       "Связь возвращена.",
     );
     await expect(rows).toHaveCount(2);
-    await expect(row).toContainText("Активна");
+    await expect(
+      row.locator('[data-testid^="event-expert-status-"]'),
+    ).toHaveCount(0);
+  });
+
+  test("012 EARS-32: the tab warns at an unpublished expert with a link to the card and at no other row, the picker says it before linking, and the warning goes once the expert is published", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const stamp = Date.now();
+    const eventId = await createEvent(page, `Тест метки эксперта ${stamp}`);
+    const draft = await seedExpert(page, `Черновиков-${stamp}`);
+    const live = await seedExpert(page, `Опубликованных-${stamp}`, {
+      publish: true,
+    });
+    const withdrawn = await seedExpert(page, `Отозванных-${stamp}`);
+    await linkExpert(page, eventId, live.id, 1);
+    const link = await linkExpert(page, eventId, withdrawn.id, 2);
+    await adminWrite(page, {
+      path: `/v1/admin/event-experts/${link.id}/retire`,
+      version: link.version,
+    });
+
+    await page.goto(`/events/${eventId}`);
+    await openExpertsTab(page);
+    const marks = warnings(page);
+    const active = page.getByTestId("event-experts-active").locator("section");
+    await expect(active).toHaveCount(1);
+
+    // ── The picker says the state BEFORE linking, for the draft only ───────
+    await page.getByTestId("event-expert-add").click();
+    const published = await searchRelationshipCombobox(
+      page,
+      "event-expert-combobox",
+      live.name.split(" ")[0]!,
+    );
+    await expect(
+      published.getByRole("option", { name: live.name }),
+    ).not.toContainText("Не на сайте");
+    const panel = await searchRelationshipCombobox(
+      page,
+      "event-expert-combobox",
+      draft.name.split(" ")[0]!,
+    );
+    const option = panel.getByRole("option", { name: draft.name });
+    await expect(option).toContainText("Не на сайте");
+    await evidenceShot(page, "expert-picker", {
+      // The dialog remounts nothing on a width change, but the panel may close.
+      prepare: async () => {
+        await searchRelationshipCombobox(
+          page,
+          "event-expert-combobox",
+          draft.name.split(" ")[0]!,
+        );
+        // The search is debounced: until it settles the previous list stands.
+        await expect(panel.getByRole("option")).toHaveCount(1);
+        await expect(option).toBeVisible();
+      },
+      fullPage: false,
+      desktopWidth: 1280,
+    });
+    await option.click();
+    await page
+      .getByTestId("event-expert-add-program-role")
+      .selectOption("speaker");
+    await page.getByTestId("event-expert-add-position").fill("3");
+    await page.getByTestId("event-expert-add-submit").click();
+    await expect(active).toHaveCount(2);
+
+    // ── The tab: the draft warns; the published and the retired do not ─────
+    const draftRow = active.filter({ hasText: draft.name });
+    await expect(marks).toHaveCount(1);
+    const mark = draftRow.locator(
+      '[data-testid^="event-expert-not-published-"]',
+    );
+    await expect(mark).toBeVisible();
+    // Static page content: several such rows must not announce themselves.
+    await expect(mark).toHaveAttribute("role", "note");
+    await expect(
+      mark.locator('[data-testid^="event-expert-card-link-"]'),
+    ).toBeVisible();
+    await expect(statusBadges(page)).toHaveCount(0);
+    await page
+      .getByTestId("event-experts-show-retired")
+      .locator("xpath=ancestor::label[1]")
+      .click();
+    await expect(
+      page.getByTestId("event-experts-retired").locator("section"),
+    ).toHaveCount(1);
+    await expect(marks).toHaveCount(1);
+    await expect(statusBadges(page)).toHaveText(["Отозвана"]);
+    await expertNamesLoaded(page);
+    await evidenceShot(page, "experts-tab-marked", { desktopWidth: 1280 });
+    // Reduced motion drops the colour fade a scan could otherwise catch midway.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const palette of ["light", "dark"] as const) {
+      await settlePalette(page, palette);
+      const { violations } = await new AxeBuilder({ page })
+        .include('[data-testid="event-experts-panel"]')
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      expect(
+        violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join()}`),
+        `axe on the experts tab, ${palette}`,
+      ).toEqual([]);
+    }
+    await settlePalette(page, "light");
+
+    // ── The card, published there, and back: the mark is gone ──────────────
+    await mark.locator('[data-testid^="event-expert-card-link-"]').click();
+    await page.waitForURL(new RegExp(`/experts/${draft.id}$`));
+    await page.getByTestId("tab-publish").click();
+    await page.getByTestId("experts-publish").click();
+    await expect(page.getByTestId("publish-notice")).toBeVisible();
+    await page.goBack();
+    await page.waitForURL(new RegExp(`/events/${eventId}$`));
+    await openExpertsTab(page);
+    await expect(draftRow).toBeVisible();
+    await expect(marks).toHaveCount(0);
+    await expect(statusBadges(page)).toHaveCount(0);
+    await expertNamesLoaded(page);
+    await evidenceShot(page, "experts-tab-clear", { desktopWidth: 1280 });
+  });
+
+  test("012 EARS-32: an expert published in another browser tab loses the warning when the operator returns to this one", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const stamp = Date.now();
+    const eventId = await createEvent(page, `Тест возврата ${stamp}`);
+    const draft = await seedExpert(page, `Возвратов-${stamp}`);
+    await linkExpert(page, eventId, draft.id, 1);
+    await openExpertsTab(page);
+    const marks = warnings(page);
+    await expect(marks).toHaveCount(1);
+
+    await adminWrite(page, {
+      path: `/v1/admin/experts/${draft.id}/publish`,
+      version: draft.version,
+    });
+    // What the browser fires when the operator comes back to this tab.
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await expect(marks).toHaveCount(0);
   });
 
   test("012 EARS-7: a failed collection read shall render the RU error state, never a white screen (#1590)", async ({

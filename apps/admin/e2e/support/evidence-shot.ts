@@ -5,14 +5,14 @@ import type { Page } from "@playwright/test";
 /**
  * Evidence screenshots of an approved non-canvas admin route (the
  * `responsive-web` profile of `tools/lint/ui-parity-lint.ts`): the current
- * state at 1440 and 390, light and dark, as `<name>-<desktop|mobile>-<light|dark>.png`
+ * state at 1440 (or `desktopWidth`) and 390, light and dark, as `<name>-<desktop|mobile>-<light|dark>.png`
  * under `E2E_SHOT_DIR`. A no-op when `E2E_SHOT_DIR` is unset, so the specs run
  * the same in CI.
  */
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
 
 /** The admin's dark palette is the `.dark` token block on the document root. */
-async function setPalette(page: Page, palette: "light" | "dark") {
+export async function setPalette(page: Page, palette: "light" | "dark") {
   await page.evaluate((mode) => {
     document.documentElement.classList.toggle("dark", mode === "dark");
   }, palette);
@@ -37,19 +37,21 @@ export interface EvidenceShotOptions {
   prepare?: () => Promise<void>;
   /** `false` for a fixed overlay (a `Sheet`) that a full-page shot would clip. */
   fullPage?: boolean;
+  /** The desktop width of the capture; 1440 unless the evidence asks otherwise. */
+  desktopWidth?: number;
 }
 
 /** The state at both widths and both palettes; the page is left at its viewport, light. */
 export async function evidenceShot(
   page: Page,
   name: string,
-  { prepare, fullPage = true }: EvidenceShotOptions = {},
+  { prepare, fullPage = true, desktopWidth = 1440 }: EvidenceShotOptions = {},
 ): Promise<void> {
   if (!SHOT_DIR) return;
   await mkdir(SHOT_DIR, { recursive: true });
   const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
   for (const [label, width] of [
-    ["desktop", 1440],
+    ["desktop", desktopWidth],
     ["mobile", 390],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });

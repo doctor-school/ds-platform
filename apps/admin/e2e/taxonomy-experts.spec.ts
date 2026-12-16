@@ -463,7 +463,12 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
       "участник",
     );
     await expect(dialog.getByText(/expert|project|↔/i)).toHaveCount(0);
-    await evidenceShot(page, "retire-preview", { fullPage: false });
+    await evidenceShot(page, "retire-preview", {
+      fullPage: false,
+      // At phone width the list scrolls; the lesson is its last row.
+      prepare: () =>
+        rows.filter({ hasText: lesson.title }).scrollIntoViewIfNeeded(),
+    });
     await dialog.getByRole("button", { name: "Отмена" }).click();
     await expect(dialog).toHaveCount(0);
     await page.reload();

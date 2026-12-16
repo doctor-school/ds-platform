@@ -90,6 +90,54 @@ describe("ExpertCard", () => {
     expect(screen.queryByText(/^Проект «/)).toBeNull();
   });
 
+  it("029 EARS-14: credentials equal to the role shall be shown once, as the role", () => {
+    const { container } = render(
+      <ExpertCard
+        {...props({ role: "Врач-кардиолог", credentials: " Врач-кардиолог " })}
+      />,
+    );
+    expect(screen.getAllByText("Врач-кардиолог")).toHaveLength(1);
+    expect(container.querySelector("[data-expert-role]")).not.toBeNull();
+    expect(container.querySelector("[data-expert-credentials]")).toBeNull();
+  });
+
+  it("029 EARS-14: credentials stay when the expert has no role", () => {
+    const { container } = render(
+      <ExpertCard {...props({ role: undefined, credentials: "к.м.н." })} />,
+    );
+    expect(container.querySelector("[data-expert-role]")).toBeNull();
+    expect(screen.getByText("к.м.н.")).toBeTruthy();
+  });
+
+  it.each([
+    "Подкаст «Кто стоит за брендом»",
+    "Подкаст о сердце",
+    "Клуб «Аритмии»",
+  ])(
+    "029 EARS-14: a project title that names its own kind is shown as it is: %s",
+    (title) => {
+      const { container } = render(
+        <ExpertCard {...props({ project: title })} />,
+      );
+      expect(
+        container.querySelector("[data-expert-project]")?.textContent,
+      ).toBe(title);
+    },
+  );
+
+  it("029 EARS-14: a name wraps by words, the other lines hyphenate long Russian words", () => {
+    const { container } = render(<ExpertCard {...props()} />);
+    expect(screen.getByText("Анна Соколова").className).not.toContain(
+      "hyphens-auto",
+    );
+    for (const line of ["role", "credentials", "affiliation"]) {
+      const el = container.querySelector(`[data-expert-${line}]`);
+      expect(el?.getAttribute("lang")).toBe("ru");
+      expect(el?.className).toContain("hyphens-auto");
+      expect(el?.className).toContain("break-words");
+    }
+  });
+
   it("029 EARS-14: the card shall be no link and show no figure", () => {
     const { container } = render(<ExpertCard {...props()} />);
     expect(container.querySelector("a")).toBeNull();

@@ -394,6 +394,7 @@ describe("#4490 source records", () => {
   it("#4490: the intake payload — a loose_users row reads its phone from fail_mail and its e-mail from the payload of the same ids; only an unlinked row with unknown addresses is a person of its own", () => {
     const { records, payloadRows, rowsRead } = buildSourceRecords(
       rawPeople({
+        allUsers: [{ id: "a9" }],
         newUsers: [{ id: "n1", email: "known@x.example" }],
         looseUsers: [
           {

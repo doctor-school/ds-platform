@@ -793,6 +793,48 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         });
       });
 
+      it("#4853: a settlement of the intake payload is linked by its FIAS code, its region refuses the workplace link, a place that left the book loses the link", async () => {
+        const { city: _, ...noCity } = full();
+        await load({
+          bubbleUsers: [{ ...noCity, work_places: alpha }],
+          allUsers: [{ id: `a-${tag}`, email: mail("full") }],
+          exchange: [
+            {
+              id: `x-${tag}`,
+              ids: `a-${tag}`,
+              city: JSON.stringify({
+                name: "г Дальнеград",
+                dadata_code: far.settlement,
+              }),
+            },
+          ],
+        });
+        const dry = await run({ dryRun: true });
+        const report = await run();
+        expect({ ...report, dryRun: true }).toEqual(dry);
+        expect(report.run.workplaceLinksRefused).toBe(1);
+        expect(await userOf("full")).toMatchObject({
+          settlement_id: far.settlement,
+          settlement_source_text: "г Дальнеград",
+        });
+        noWrites(await run());
+        const retire = (at: string) =>
+          pool.query(
+            `UPDATE settlements SET retired_at = ${at} WHERE id = $1`,
+            [far.settlement],
+          );
+        await retire("now()");
+        try {
+          await run();
+          expect(await userOf("full")).toMatchObject({
+            settlement_id: null,
+            settlement_source_text: "г Дальнеград",
+          });
+        } finally {
+          await retire("NULL");
+        }
+      });
+
       it("#4607 §2.20: a retired organisation gives no link — a new row is unlinked, a link the import made is cleared", async () => {
         const retire = (id: string, at: string | null) =>
           pool.query(

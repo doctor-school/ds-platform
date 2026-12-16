@@ -51,6 +51,7 @@ import {
   type PersonTask,
 } from "./people-writer.js";
 import { readRawPeople } from "./raw-people.js";
+import { payloadCity } from "./source-fields.js";
 import {
   buildSourceRecords,
   byCodeUnit,
@@ -510,7 +511,9 @@ export class OldPlatformPeople {
       );
       const raw = await readRawPeople(client, prefix);
       const links = await this.links(client, raw);
-      const places = await this.places(client);
+      const places = await this.places(client, [
+        ...links.settlementsByFias.values(),
+      ]);
       const { traces, ...state } = await this.dsState(client);
       const ds: DsState = { ...state, known: { ...places, traces } };
       await client.query("COMMIT");
@@ -570,8 +573,17 @@ export class OldPlatformPeople {
     const book = await client.query<{ name: string }>(
       `SELECT name FROM specialties_minzdrav`,
     );
+    const codes = raw.exchange.flatMap(
+      (r) => payloadCity(r["city"] ?? "")?.code ?? [],
+    );
+    const coded = await client.query<{ code: string; id: string }>(
+      `SELECT fias_id AS code, id FROM settlements
+        WHERE retired_at IS NULL AND fias_id::text = ANY($1::text[])`,
+      [[...new Set(codes)]],
+    );
     return {
       settlements,
+      settlementsByFias: new Map(coded.rows.map((r) => [r.code, r.id])),
       specialties,
       specialtyTitles: dictionary([
         ...titlesOf(raw.specialities),
@@ -588,7 +600,10 @@ export class OldPlatformPeople {
    * The organisation of every workplace and association title, and the regions
    * the region rule compares. A retired organisation is none: the title reads as not applied.
    */
-  private async places(client: pg.ClientBase): Promise<Omit<Known, "traces">> {
+  private async places(
+    client: pg.ClientBase,
+    settlementIds: readonly string[],
+  ): Promise<Omit<Known, "traces">> {
     const organisations = await client.query<{
       title: string;
       id: string | null;
@@ -619,7 +634,9 @@ export class OldPlatformPeople {
     const regions = await client.query<{ id: string; regionId: string }>(
       `SELECT id, region_id AS "regionId" FROM settlements
         WHERE id IN (SELECT target_id FROM value_crosswalk
-                      WHERE domain = 'settlement')`,
+                      WHERE domain = 'settlement')
+           OR id = ANY($1::uuid[])`,
+      [settlementIds],
     );
     return {
       medOrganisations: new Map(

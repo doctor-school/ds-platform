@@ -1,3 +1,4 @@
+import { domainKey } from "../cleansing/reference-level.js";
 import {
   cleanseText,
   email,
@@ -106,7 +107,8 @@ export const BIRTH_YEAR_MIN = 1900;
 export const BIRTH_YEAR_MAX = 2026;
 
 const DATE_ONLY = /^(\d{4})-\d{2}-\d{2}$/;
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
+const ISO_INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 /** An empty value written as a date. */
 const EPOCH_DAY = "1970-01-01";
 const HALF_DAY = 12 * 3_600_000;
@@ -211,8 +213,9 @@ export type SocialKey = (typeof SOCIAL_KEYS)[number];
 export type SocialLinks = Partial<Record<SocialKey, string>>;
 
 const TELEGRAM_HANDLE = /^@([A-Za-z][A-Za-z0-9_]{3,31})$/;
+/** A handle has a letter: a bare number in the cell is junk or a phone. */
 const INSTAGRAM_HANDLE =
-  /^@?([A-Za-z0-9_](?:[A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?)$/;
+  /^@?(?=[^A-Za-z]*[A-Za-z])([A-Za-z0-9_](?:[A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?)$/;
 
 function httpUrl(v: string): string {
   if (!/^https?:\/\//i.test(v) || !URL.canParse(v)) return "";
@@ -243,6 +246,82 @@ export function socialCells(
     }
     if (url !== v) tally.correction("social-handle");
     out[k] = url;
+  }
+  return out;
+}
+
+// ── the intake payload ────────────────────────────────────────────────────────
+
+function json(cell: string): unknown {
+  try {
+    return JSON.parse(cell);
+  } catch {
+    return undefined;
+  }
+}
+
+/** A settlement the source names with its code in a public register. */
+export interface CodedPlace {
+  readonly name: string;
+  /** The bare name of a place, or a code of the region («RU-MOW»). */
+  readonly shortName: string;
+  /** The FIAS id for a place in Russia, another register's id or the name itself abroad. */
+  readonly code: string;
+}
+
+/** `exchange_datawebhookdata.city`: `{}` or an object with `name` and `dadata_code`. */
+export function payloadCity(cell: string): CodedPlace | null {
+  const {
+    name,
+    name_short: shortName,
+    dadata_code: code,
+  } = (json(cell) ?? {}) as {
+    name?: unknown;
+    name_short?: unknown;
+    dadata_code?: unknown;
+  };
+  return typeof name === "string" && cleanseText(name).value !== ""
+    ? {
+        name,
+        shortName: typeof shortName === "string" ? shortName : "",
+        code: typeof code === "string" ? code.toLowerCase() : "",
+      }
+    : null;
+}
+
+/**
+ * Does a settlement text name the coded place, by the key of the cleansing
+ * step? A text that also states a region, a district or another type says more
+ * than the code can confirm here: no.
+ */
+export function namesPlace(text: string, place: CodedPlace): boolean {
+  const said = domainKey("settlement", text);
+  if (said.key === "" || said.regionHint !== "" || said.district) return false;
+  // `name` may open with the country and the region.
+  const full = domainKey("settlement", place.name.split(",").at(-1)!);
+  if ((said.notCity && full.city) || (said.city && full.notCity)) return false;
+  return (
+    said.key === full.key ||
+    said.key === domainKey("settlement", place.shortName).key
+  );
+}
+
+/** The titles of `body.sites` that have a DS link; Facebook has none. */
+const SITE_TITLES: Readonly<Record<string, SocialKey>> = {
+  Instagram: "instagram",
+  Youtube: "youtube",
+  "Личный сайт": "website",
+};
+
+/** `body.sites`: a list of `{ title, value }` → the cells `socialCells` reads. */
+export function payloadSites(cell: string): Record<SocialKey, string> {
+  const out = { telegram: "", instagram: "", youtube: "", website: "" };
+  const sites = json(cell);
+  for (const s of Array.isArray(sites) ? sites : []) {
+    const { title, value } = (s ?? {}) as { title?: unknown; value?: unknown };
+    const key = SITE_TITLES[String(title)];
+    if (key !== undefined && typeof value === "string" && out[key] === "")
+      out[key] = value;
   }
   return out;
 }

@@ -29,12 +29,16 @@ import {
   mainEmail,
   nameCells,
   ofAgeAt,
+  payloadCity,
+  payloadSites,
   phoneCell,
   socialCells,
   systemDate,
   Tally,
+  type CodedPlace,
   type ListedContact,
   type PersonGender,
+  type SocialKey,
   type SocialLinks,
 } from "./source-fields.js";
 
@@ -71,6 +75,8 @@ export interface RawPeople {
 export interface ReferenceLinks {
   /** `null`: the crosswalk holds the value, but queued or rejected. */
   readonly settlements: ReadonlyMap<string, string | null>;
+  /** FIAS id → settlement, for the codes of the intake payload the book holds. */
+  readonly settlementsByFias: ReadonlyMap<string, string>;
   readonly specialties: ReadonlyMap<string, string>;
   /** The known comma-bearing specialty titles of `splitList`. */
   readonly specialtyTitles: ListDictionary;
@@ -107,8 +113,10 @@ export type PayloadReason = (typeof PAYLOAD_REASONS)[number];
 export interface SettlementUnit {
   readonly text: string;
   readonly id: string | null;
-  /** The crosswalk holds a row for the text that is not applied (queued or rejected). */
+  /** The source decides no link: the crosswalk row of the text is queued or rejected, or the book does not hold the code. */
   readonly unapplied?: true;
+  /** The place the source names with a code. */
+  readonly place?: CodedPlace;
 }
 
 /** A workplace and the position held there; one of the two may be missing. */
@@ -158,6 +166,11 @@ export interface SourceRecord {
   readonly blocked: boolean;
   /** A `response` entry that carries a test marker. */
   readonly test: boolean;
+  /**
+   * What the intake payload states of this person: sources of the winning
+   * values with their own time, never evidence of the matching.
+   */
+  readonly payloads: readonly SourceRecord[];
 }
 
 export interface SourceRecords {
@@ -193,6 +206,9 @@ const zeroes = <K extends string>(keys: readonly K[]) =>
 export const earliest = (a: Date | null, b: Date | null): Date | null =>
   a === null || b === null ? (a ?? b) : b < a ? b : a;
 
+/** A row id of the old platform, known or not: 13 digits of ms, `x`, digits. */
+const ROW_ID = /^\d{13}x\d+$/;
+
 /** The cells of one person row, before any rule. */
 interface PersonCells {
   readonly entity: PersonEntity;
@@ -207,8 +223,9 @@ interface PersonCells {
   readonly gender?: string;
   /** The settlement titles in the order they are tried. */
   readonly settlement?: readonly string[];
-  /** The row that carries the four `*_link` columns. */
-  readonly social?: RawRow;
+  /** The settlement named with its code, in place of `settlement`. */
+  readonly place?: CodedPlace | null;
+  readonly social?: Readonly<Record<SocialKey, string>>;
   readonly specialties?: readonly string[];
   readonly workPlaces?: readonly string[];
   /** Position titles; '' keeps the place of a lost one. */
@@ -217,11 +234,39 @@ interface PersonCells {
   readonly associations?: readonly string[];
   readonly created: string;
   /** The registration date in the row's payload. */
-  readonly registered?: Date | undefined;
+  readonly registered?: Date | null;
   readonly modified: string;
   readonly deleted?: boolean;
   readonly blocked?: boolean;
   readonly test?: boolean;
+  readonly payloads?: readonly SourceRecord[];
+}
+
+const linkColumns = (r: RawRow): Record<SocialKey, string> => ({
+  telegram: cell(r, "telegram_link"),
+  instagram: cell(r, "instagram_link"),
+  youtube: cell(r, "youtube_link"),
+  website: cell(r, "website_link"),
+});
+
+/** The settlement of a row: by the code it names, else by the crosswalk row of the text. */
+function settlementUnit(
+  c: PersonCells,
+  links: ReferenceLinks,
+): SettlementUnit | null {
+  const text =
+    c.place?.name ??
+    (c.settlement ?? []).find((v) => cleanseText(v).value !== "");
+  if (text === undefined) return null;
+  const link = c.place
+    ? (links.settlementsByFias.get(c.place.code) ?? null)
+    : links.settlements.get(text);
+  return {
+    text,
+    id: link ?? null,
+    ...(link === null ? { unapplied: true } : {}),
+    ...(c.place ? { place: c.place } : {}),
+  };
 }
 
 /**
@@ -321,12 +366,9 @@ function toRecord(
   }
   const primary = emailCell(c.email ?? "", tally, "email");
   const phone = phoneCell(c.phone ?? "", tally, "phone");
-  const text = (c.settlement ?? []).find((v) => cleanseText(v).value !== "");
-  const link = links.settlements.get(text ?? "");
   const titles = (c.specialties ?? []).filter(
     (t) => serviceJunk(t).result !== "",
   );
-  const social = c.social ?? {};
   return {
     id: recordId(c.entity, c.sourceId),
     system,
@@ -347,23 +389,8 @@ function toRecord(
     name: c.name === undefined ? null : nameCells(c.name, tally),
     birthDate,
     gender: genderCell(c.gender ?? "", tally),
-    settlement:
-      text === undefined
-        ? null
-        : {
-            text,
-            id: link ?? null,
-            ...(link === null ? { unapplied: true } : {}),
-          },
-    social: socialCells(
-      {
-        telegram: cell(social, "telegram_link"),
-        instagram: cell(social, "instagram_link"),
-        youtube: cell(social, "youtube_link"),
-        website: cell(social, "website_link"),
-      },
-      tally,
-    ),
+    settlement: settlementUnit(c, links),
+    social: c.social === undefined ? {} : socialCells(c.social, tally),
     specialtyIds: unique(titles.map((t) => links.specialties.get(t) ?? "")),
     unmatchedSpecialties: unique(
       titles.filter((t) => !links.specialties.has(t)),
@@ -375,6 +402,7 @@ function toRecord(
     deleted: c.deleted ?? false,
     blocked: c.blocked ?? false,
     test: c.test ?? false,
+    payloads: c.payloads ?? [],
   };
 }
 
@@ -431,38 +459,25 @@ function supplierContacts(raw: RawPeople) {
 }
 
 /**
- * The registration dates of the intake payload (`body.created_at`), the
- * earliest per row they belong to: the `all_users` row of `all_user_link`,
- * else of `ids`; else the `loose_users` rows of that `ids`; else the payload
- * row itself.
+ * Whose statement a payload row is, one order of keys for every field of it:
+ * the `all_users` row of `all_user_link`, else of `ids`; else the
+ * `loose_users` rows of that `ids`; `null` — no record of the raw layer.
  */
-function payloadDates(raw: RawPeople, tally: Tally) {
+function payloadOwner(raw: RawPeople): (r: RawRow) => string | null {
   const allUserIds = new Set(raw.allUsers.map((r) => cell(r, "id")));
   const looseIds = new Set(raw.looseUsers.map((r) => cell(r, "ids").trim()));
-  const dates = {
-    allUsers: new Map<string, Date>(),
-    looseUsers: new Map<string, Date>(),
-    own: new Map<string, Date>(),
-  };
-  for (const r of raw.exchange) {
-    const text = cell(r, "body.created_at");
-    if (text === "") continue;
-    const at = parsePayloadDate(text);
-    if (at === null) {
-      tally.unparsedField("payload-date");
-      continue;
-    }
+  return (r) => {
     const ids = cell(r, "ids").trim();
-    const allUser = cell(r, "all_user_link").trim() || ids;
-    const [of, key] = allUserIds.has(allUser)
-      ? [dates.allUsers, allUser]
-      : ids !== "" && looseIds.has(ids)
-        ? [dates.looseUsers, ids]
-        : [dates.own, cell(r, "id")];
-    of.set(key, earliest(of.get(key) ?? null, at)!);
-  }
-  return dates;
+    const allUser = [cell(r, "all_user_link").trim(), ids].find((id) =>
+      allUserIds.has(id),
+    );
+    if (allUser !== undefined) return allUserKey(allUser);
+    return ids !== "" && looseIds.has(ids) ? looseKey(ids) : null;
+  };
 }
+const allUserKey = (id: string) => recordId("intake-2024:all_users", id);
+/** By `ids`, not by the row's own id. */
+const looseKey = (ids: string) => `loose-ids:${ids}`;
 
 export function buildSourceRecords(
   raw: RawPeople,
@@ -477,15 +492,14 @@ export function buildSourceRecords(
     raw.bubbleUsers,
     PeopleRefusal,
   );
-  const push = (c: PersonCells) =>
-    records.push(
-      toRecord(
-        c,
-        c.entity === "bubble:users" ? bubble : "directual",
-        links,
-        tally,
-      ),
+  const read = (c: PersonCells) =>
+    toRecord(
+      c,
+      c.entity === "bubble:users" ? bubble : "directual",
+      links,
+      tally,
     );
+  const push = (c: PersonCells) => records.push(read(c));
 
   const lookup = (rows: readonly RawRow[], value: string) =>
     new Map(rows.map((r) => [cell(r, "id"), cell(r, value)]));
@@ -506,6 +520,23 @@ export function buildSourceRecords(
       if (v === undefined) tally.unparsedField(field);
       return v ?? "";
     });
+  /** The titles of a cell of row ids; some rows hold titles instead, as typed. */
+  const idsOrTitles = (
+    map: ReadonlyMap<string, string>,
+    dictionary: ListDictionary,
+    v: string,
+    field: string,
+  ) =>
+    splitList(v, dictionary).items.flatMap((item) => {
+      const words = idList(item);
+      const ids = words.filter((w) => map.has(w) || ROW_ID.test(w));
+      if (ids.length === 0) return [item];
+      const typed = words.filter((w) => !ids.includes(w)).join(" ");
+      return [
+        ...behind(map, ids.join(" "), field),
+        ...(typed === "" ? [] : [typed]),
+      ];
+    });
   const titles = (v: string) => splitList(v, links.specialtyTitles).items;
   const workPlaces = (v: string) =>
     splitList(v, links.medOrganisationTitles).items;
@@ -515,7 +546,49 @@ export function buildSourceRecords(
   const positions = (v: string) =>
     splitListPlaces(v, links.positionTitles).items;
 
-  const payloads = payloadDates(raw, tally);
+  const ownerOf = payloadOwner(raw);
+  const exchange = [...raw.exchange].sort((a, b) =>
+    byCodeUnit(cell(a, "id"), cell(b, "id")),
+  );
+  const registeredIn = (r: RawRow): Date | null => {
+    const text = cell(r, "body.created_at");
+    const at = text === "" ? null : parsePayloadDate(text);
+    if (text !== "" && at === null) tally.unparsedField("payload-date");
+    return at;
+  };
+  /** The cells of a payload row but for its name and its main address. */
+  const payloadCells = (r: RawRow) => {
+    const phones = contactList(cell(r, "phones"));
+    return {
+      entity: "intake-2024:exchange_datawebhookdata",
+      sourceId: cell(r, "id"),
+      extraEmails: contactList(cell(r, "emails")),
+      phone: phones[0] ?? "",
+      extraPhones: phones.slice(1),
+      birthDate: cell(r, "body.birth_date"),
+      gender: cell(r, "sex"),
+      place: payloadCity(cell(r, "city")),
+      social: payloadSites(cell(r, "body.sites")),
+      registered: registeredIn(r),
+      modified: cell(r, "@dateChanged"),
+    } as const;
+  };
+  const payloads = new Map<string, SourceRecord[]>();
+  for (const r of exchange) {
+    const owner = ownerOf(r);
+    if (owner === null) continue;
+    const held = payloads.get(owner) ?? [];
+    payloads.set(owner, held);
+    held.push(read({ ...payloadCells(r), created: "" }));
+  }
+  /** The payloads of a record and the earliest registration date they carry. */
+  const stated = (owner: string) => {
+    const own = payloads.get(owner) ?? [];
+    return {
+      payloads: own,
+      registered: own.map((p) => p.createdAt).reduce(earliest, null),
+    };
+  };
   const suppliers = supplierContacts(raw);
   const bubbleIds = new Set(raw.bubbleUsers.map((r) => cell(r, "unique id")));
   rowsRead["bubble:users"] = raw.bubbleUsers.length;
@@ -542,7 +615,7 @@ export function buildSourceRecords(
       birthDate: cell(r, "birthday"),
       gender: cell(r, "gender"),
       settlement: [cell(r, "city"), cell(r, "city_text")],
-      social: r,
+      social: linkColumns(r),
       specialties: titles(cell(r, "specialties")),
       workPlaces: workPlaces(cell(r, "work_places")),
       positions: positions(cell(r, "positions")),
@@ -587,8 +660,13 @@ export function buildSourceRecords(
         ...behind(cities, cell(r, "city"), "settlement-id"),
         cell(r, "city_text"),
       ],
-      social: r,
-      specialties: behind(specialities, cell(r, "specialties"), "specialty-id"),
+      social: linkColumns(r),
+      specialties: idsOrTitles(
+        specialities,
+        links.specialtyTitles,
+        cell(r, "specialties"),
+        "specialty-id",
+      ),
       workPlaces: workPlaces(cell(r, "work_places")),
       positions: behind(positionTitles, cell(r, "positions"), "position-id"),
       associations: behind(
@@ -624,7 +702,7 @@ export function buildSourceRecords(
       birthDate: cell(r, "birthday"),
       gender: cell(r, "gender"),
       settlement: [cell(r, "city")],
-      social: r,
+      social: linkColumns(r),
       specialties: titles(cell(r, "specialties")),
       workPlaces: workPlaces(
         cell(r, "work_places").trim() === ""
@@ -634,7 +712,7 @@ export function buildSourceRecords(
       positions: positions(cell(r, "positions")),
       associations: associations(cell(r, "associations")),
       created: cell(r, "@dateCreated"),
-      registered: payloads.allUsers.get(cell(r, "id")),
+      ...stated(allUserKey(cell(r, "id"))),
       modified: cell(r, "@dateChanged"),
     });
   }
@@ -656,22 +734,18 @@ export function buildSourceRecords(
   const known = new Set<string>();
   for (const r of records) if (r.email !== "") known.add(r.email);
 
-  const looseIds = new Set(
-    raw.looseUsers.map((r) => cell(r, "ids").trim()).filter((v) => v !== ""),
-  );
   const payloadEmails = new Map<string, ListedContact[]>();
   const own: RawRow[] = [];
-  for (const r of [...raw.exchange].sort((a, b) =>
-    byCodeUnit(cell(a, "id"), cell(b, "id")),
-  )) {
-    if (cell(r, "all_user_link").trim() !== "") {
+  for (const r of exchange) {
+    const owner = ownerOf(r);
+    const ids = cell(r, "ids").trim();
+    if (owner !== null && owner !== looseKey(ids)) {
       payloadRows["linked-to-all-users"]++;
       continue;
     }
-    const ids = cell(r, "ids").trim();
     const emails = contactEntries(cell(r, "emails"));
     const valid = validEmails(emails.map((c) => c.value));
-    if (looseIds.has(ids)) {
+    if (owner !== null) {
       payloadRows["loose-users-payload"]++;
       const list = payloadEmails.get(ids) ?? [];
       payloadEmails.set(ids, list);
@@ -690,11 +764,13 @@ export function buildSourceRecords(
 
   // `loose_users` has no e-mail column: an address stands in `fail_mail` or in
   // the payload of the same `ids`; `fail_mail` mostly holds the phone.
+  const allUserIds = new Set(raw.allUsers.map((r) => cell(r, "id")));
   rowsRead["intake-2024:loose_users"] = raw.looseUsers.length;
   for (const r of raw.looseUsers) {
     const fail = cell(r, "fail_mail").trim();
     const failIsEmail = fail.includes("@");
-    const payload = payloadEmails.get(cell(r, "ids").trim()) ?? [];
+    const ids = cell(r, "ids").trim();
+    const payload = payloadEmails.get(ids) ?? [];
     const failMail = failIsEmail ? (validEmails([fail])[0] ?? "") : "";
     // The payload's own main address, else the one of `fail_mail`.
     const inPayload = emailRule(mainEmail(payload).value).result !== "";
@@ -707,6 +783,8 @@ export function buildSourceRecords(
     push({
       entity: "intake-2024:loose_users",
       sourceId: cell(r, "id"),
+      // `ids` is the id space of `all_users`.
+      oldIds: allUserIds.has(ids) ? [allUserKey(ids)] : [],
       email,
       extraEmails: validEmails([failMail, ...payload.map((c) => c.value)]),
       phone: usable || failIsEmail || fail === "" ? phone : fail,
@@ -716,32 +794,22 @@ export function buildSourceRecords(
         patronymic: cell(r, "secondName"),
       },
       created: cell(r, "@dateCreated_2"),
-      registered: payloads.looseUsers.get(cell(r, "ids").trim()),
+      ...stated(looseKey(ids)),
       modified: cell(r, "@dateChanged_2"),
     });
   }
 
   rowsRead["intake-2024:exchange_datawebhookdata"] = raw.exchange.length;
   for (const r of own) {
-    const emails = contactEntries(cell(r, "emails"));
-    const phones = contactList(cell(r, "phones"));
     push({
-      entity: "intake-2024:exchange_datawebhookdata",
-      sourceId: cell(r, "id"),
-      email: mainOf(emails),
-      extraEmails: emails.map((c) => c.value),
-      phone: phones[0] ?? "",
-      extraPhones: phones.slice(1),
+      ...payloadCells(r),
+      email: mainOf(contactEntries(cell(r, "emails"))),
       name: {
         surname: cell(r, "family_name"),
         given: cell(r, "first_name"),
         patronymic: cell(r, "second_name"),
       },
-      gender: cell(r, "sex"),
-      settlement: [cell(r, "city")],
       created: cell(r, "@dateCreated"),
-      registered: payloads.own.get(cell(r, "id")),
-      modified: cell(r, "@dateChanged"),
     });
   }
 

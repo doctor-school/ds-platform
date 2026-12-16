@@ -122,6 +122,13 @@ describe("LessonCompositionScreen — the events of a lesson", () => {
     );
   });
 
+  it("EARS-61: an event cancelled after its publication says that doctors see it marked as cancelled", async () => {
+    mount([eventRow(1, "Семинар", {}, { state: "cancelled" })]);
+    const item = within(await section()).getByRole("listitem");
+    expect(item).toHaveTextContent("Врачи видят событие с пометкой «Отменено».");
+    expect(item).not.toHaveTextContent("Врачи видят событие.");
+  });
+
   it.each(["draft", "published"] as const)(
     "EARS-61: on a %s lesson a picked event is added under the lesson's version and the picker is emptied",
     async (state) => {

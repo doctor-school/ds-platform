@@ -78,8 +78,9 @@ async function clampedTitlesKeepTheirEllipsis(page: Page): Promise<{ left: numbe
 }
 
 /**
- * No two labels of the snake overlap: every row's node, its lesson chip and
- * each part of its label (kicker, title, «Вы здесь», the lock note) is boxed,
+ * No two labels of the snake overlap: every row's node (a step's button, an
+ * event's calendar leaf), its lesson chip and each part of its label (kicker,
+ * title, «Вы здесь», the lock note, an event's state) is boxed,
  * and no box of one row intersects a box of another row. A row is at least
  * one pitch (96 px) and grows with a taller label. Returns how many rows grew.
  */
@@ -88,20 +89,23 @@ async function labelsNeverOverlap(page: Page): Promise<number> {
     const rowEls = [...document.querySelectorAll<HTMLElement>("[data-snake-row]")];
     const boxes = rowEls.flatMap((row, r) => {
       const label = row.lastElementChild as HTMLElement;
-      const parts = [...row.querySelectorAll<HTMLElement>(":scope > div > span, :scope > button"), ...label.children];
+      const parts = [...row.querySelectorAll<HTMLElement>(":scope > div > span, :scope > button, :scope > div > a[aria-hidden]"), ...label.children];
       return parts
         .map((el) => el.getBoundingClientRect())
         .filter((b) => b.width > 0 && b.height > 0)
         .map((b) => ({ r, x0: b.left, x1: b.right, y0: b.top + window.scrollY, y1: b.bottom + window.scrollY }));
     });
     boxes.sort((a, b) => a.y0 - b.y0);
+    // A step row is named by its button, an event row by its title's link.
+    const nameOf = (r: number) =>
+      rowEls[r]!.querySelector("button, a:not([aria-hidden])")?.getAttribute("aria-label") ?? `row ${r + 1}`;
     const overlaps: string[] = [];
     for (let i = 0; i < boxes.length; i++) {
       const a = boxes[i]!;
       for (let j = i + 1; j < boxes.length && boxes[j]!.y0 < a.y1 - 0.5; j++) {
         const b = boxes[j]!;
         if (b.r !== a.r && Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.5) {
-          overlaps.push(rowEls[a.r]!.querySelector("button")!.getAttribute("aria-label") ?? String(a.r));
+          overlaps.push(nameOf(a.r));
         }
       }
     }

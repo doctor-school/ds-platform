@@ -571,6 +571,8 @@ export const LESSON_EVENT_COPY = {
     required: "Участие обязательно",
   } satisfies Record<LearningEventParticipation, string>,
   shown: "Врачи видят событие.",
+  /** Cancelled after publication: it stays in the lesson and its page opens. */
+  shownCancelled: "Врачи видят событие с пометкой «Отменено».",
   hiddenFrom: (reason: LearningLessonEventHiddenReason) =>
     `Врачи не видят событие: ${EVENT_HIDDEN_REASON[reason]}.`,
   up: "Выше",

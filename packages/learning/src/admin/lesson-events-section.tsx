@@ -69,7 +69,11 @@ export function LessonEventsSection({
                       <Badge>{field.stateLabels[event.state]}</Badge>
                       <p className="text-sm text-foreground">{C.participation[participation]}</p>
                       <p className="text-sm text-foreground">
-                        {hiddenReason ? C.hiddenFrom(hiddenReason) : C.shown}
+                        {hiddenReason
+                          ? C.hiddenFrom(hiddenReason)
+                          : event.state === "cancelled"
+                            ? C.shownCancelled
+                            : C.shown}
                       </p>
                     </div>
                     <div className="flex flex-none flex-wrap gap-2">

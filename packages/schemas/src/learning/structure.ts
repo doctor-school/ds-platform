@@ -771,9 +771,13 @@ export type AddLearningLessonEventRequest = z.infer<
   typeof AddLearningLessonEventRequestSchema
 >;
 
-/** EARS-61 — the lesson's events in their new order (every one exactly once), by the relation's id. */
+/**
+ * EARS-61 — the lesson's events in their new order (every one exactly once), by
+ * the relation's id. No upper bound: a lesson takes any number of events
+ * (EARS-56) and adding sets no limit, so the order must name them all.
+ */
 export const ReorderLearningLessonEventsRequestSchema = z.strictObject({
-  lessonEventIds: z.array(z.uuid()).min(1).max(200),
+  lessonEventIds: z.array(z.uuid()).min(1),
 });
 export type ReorderLearningLessonEventsRequest = z.infer<
   typeof ReorderLearningLessonEventsRequestSchema

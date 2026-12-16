@@ -427,7 +427,7 @@ export const LIVE_TIERS = Object.freeze([
       {
         file: "e2e/learning-path-volume-live.spec.ts",
         slotReason:
-          "the golden dataset seeds no published multi-module learning course, so a slot has no course slug for the volume journey",
+          "its signed-in journey needs a course of many modules whose first lesson has three steps, and the golden dataset has none; recorded in DEBT.md",
         requires: [URL_DOCTOR, ...IDP_MAIL, "E2E_LEARNING_MULTI_COURSE_SLUG"],
       },
       {

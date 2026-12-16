@@ -682,10 +682,8 @@
 050 | A facet appears with its first value | #4828
 050 | A failed read is not an empty list | #4828
 050 | A filtered page names the plain page as canonical | #4828
-050 | A hidden record in a link cannot be told from an unknown one | #4828
 050 | A list with no record shows the page's own empty state | #4824
 050 | A new filter starts the list from its first length | #4828
-050 | A percent sign is an ordinary character | #4828
 050 | A picked value with no match left can still be removed | #4828
 050 | A search that finds nobody explains itself and is cleared in one action | #4828
 050 | A signed-in visitor finds a past event in «Мои события» | #4823

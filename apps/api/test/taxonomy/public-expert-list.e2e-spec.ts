@@ -428,6 +428,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
             q,
           ).toEqual(["two"]);
         }
+        // Alone, each finds only the names that contain it.
+        for (const q of ["%", "_", "\\"]) {
+          const { data } = (await readPage(`?limit=1000&${search(q)}`)).body;
+          expect(
+            data.filter((i) => !i.name.includes(q)).map((i) => i.name),
+            q,
+          ).toEqual([]);
+          expect(
+            data.map((i) => i.slug),
+            q,
+          ).toContain(slug("two"));
+        }
         expect(
           (await readPage(`?${search(`${family} o_e`)}`)).body.data,
         ).toEqual([]);
@@ -464,16 +476,25 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
 
       it("050 EARS-10: a value that is no option of the list — unknown, hidden or of hidden records only — is ignored alone", async () => {
-        const whole = (await readPage(`?${search(family)}`)).body;
+        // A photo URL is signed anew by each read; the rest is compared whole.
+        const answer = async (query: string) => {
+          const { body } = await readPage(query);
+          return {
+            ...body,
+            data: body.data.map((item) => ({ ...item, photoUrl: null })),
+          };
+        };
+        const catalogue = await answer("?limit=1000");
+        const searched = await answer(`?${search(family)}`);
+        expect(catalogue.data).toHaveLength(catalogue.listTotal);
         for (const value of [`no-such-${tag}`, hidden.slug, gamma.slug]) {
+          expect(await answer(`?limit=1000&project=${value}`), value).toEqual(
+            catalogue,
+          );
           expect(
-            (await readPage(`?${search(family)}&project=${value}`)).body,
+            await answer(`?${search(family)}&project=${value}`),
             value,
-          ).toMatchObject({
-            total: whole.total,
-            listTotal: whole.listTotal,
-            facets: whole.facets,
-          });
+          ).toEqual(searched);
           expect(
             names(
               (

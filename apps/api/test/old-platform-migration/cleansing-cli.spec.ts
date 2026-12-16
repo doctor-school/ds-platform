@@ -75,6 +75,17 @@ describe("#4604 old-platform:cleanse CLI", () => {
     expect(failed.close).toHaveBeenCalledOnce();
   });
 
+  it("#4852 a database failure prints its SQLSTATE, not its message", async () => {
+    const cancelled = io(async () => {
+      throw Object.assign(new Error("value Квазиградск leaked"), {
+        code: "57014",
+      });
+    });
+    expect(await runCleansingCli([], cancelled.io)).toBe(1);
+    expect(cancelled.err.join("")).toContain("FAILED — Error:57014");
+    expect(cancelled.err.join("")).not.toContain("Квазиградск");
+  });
+
   it("#4604 a usage error exits 1 without opening the application context", async () => {
     const t = io(async () => ({}) as CleansingReport);
     expect(await runCleansingCli(["--nope"], t.io)).toBe(1);

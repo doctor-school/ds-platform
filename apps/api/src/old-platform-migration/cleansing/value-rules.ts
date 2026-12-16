@@ -1,6 +1,10 @@
 import { EmailIdentifierSchema } from "@ds/schemas";
 
-import { parseBubbleDate, parseDirectualDate } from "./source-dates.js";
+import {
+  parseBubbleDate,
+  parseDirectualDate,
+  type BubbleExport,
+} from "./source-dates.js";
 
 /**
  * #4604 ADR-0016 design §2.20 — the value level of the cleansing step. Every
@@ -401,13 +405,18 @@ export function fullNameFields(fields: FullName): RuleTrace<FullName> {
 
 // ── source dates ──────────────────────────────────────────────────────────────
 
-/** A system date in its source's own format (`./source-dates.ts`); else `null` with `unparseable`. */
+/** What a date cell comes from: Directual, or a Bubble export of a known zone. */
+export type DateSource = "directual" | BubbleExport;
+
+/** A date in its source's own format (`./source-dates.ts`); else `null` with `unparseable`. */
 export function sourceDate(
-  system: "bubble" | "directual",
+  source: DateSource,
   value: string,
 ): RuleTrace<Date | null> {
   const d =
-    system === "bubble" ? parseBubbleDate(value) : parseDirectualDate(value);
+    source === "directual"
+      ? parseDirectualDate(value)
+      : parseBubbleDate(value, source);
   return d === null
     ? trace<Date | null>("source-date", value, null, "unparseable")
     : trace<Date | null>("source-date", value, d);

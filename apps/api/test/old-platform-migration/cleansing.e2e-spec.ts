@@ -626,6 +626,38 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect({ ...dry, dryRun: false }).toEqual(real);
     });
 
+    it("#4852: the statement limit is raised inside the cleansing transaction only", async () => {
+      const bounded = new pg.Pool({
+        connectionString: process.env.DATABASE_URL,
+        statement_timeout: 5_000,
+      });
+      try {
+        const limit = async (q: pg.Pool | pg.PoolClient) =>
+          (await q.query("SHOW statement_timeout")).rows[0].statement_timeout;
+        const client = await bounded.connect();
+        const query = client.query.bind(client) as (
+          ...args: unknown[]
+        ) => Promise<unknown>;
+        const seen: string[] = [];
+        const watched = {
+          query: async (...args: unknown[]) => {
+            if (args[0] === "ROLLBACK")
+              seen.push(await limit(client), await limit(bounded));
+            return query(...args);
+          },
+          release: () => undefined,
+        };
+        await new OldPlatformCleansing({
+          connect: async () => watched,
+        } as unknown as pg.Pool).run({ rawPrefix: PREFIX, dryRun: true });
+        expect(seen).toEqual(["2min", "5s"]);
+        expect(await limit(client)).toBe("5s");
+        client.release();
+      } finally {
+        await bounded.end();
+      }
+    });
+
     it("#4604: a raw layer missing a feed column is refused before anything is written", async () => {
       await pool.query(
         `ALTER TABLE "${PREFIX}bubble"."users" DROP COLUMN "positions"`,

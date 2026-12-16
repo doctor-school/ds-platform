@@ -762,6 +762,27 @@ describe("#4604 people: survivorship", () => {
     ).toBe("abc");
   });
 
+  it("#4859: times of one minute give no order between sources — the source priority decides; inside one source the second does", () => {
+    const time = (s: string) => new Date(`2022-08-02T10:${s}Z`);
+    const bubble = v("bubble", { modifiedAt: time("15:00") });
+    const web = (value: string, s: string, rowId: string) =>
+      v(value, { source: "directual", modifiedAt: time(s), rowId });
+    const won = (...values: FieldValue<string>[]) =>
+      survive(values, { ...opts, completeness: () => 0 }).winner?.value;
+    expect(won(web("web", "15:59", "r2"), bubble)).toBe("bubble");
+    expect(won(web("web", "16:00", "r2"), bubble)).toBe("web");
+    expect(won(web("a", "15:10", "r2"), web("b", "15:40", "r3"))).toBe("b");
+    // One order whatever the input order is, across a minute border too.
+    const three = [bubble, web("a", "15:59", "r2"), web("b", "16:01", "r3")];
+    for (const [i, j, k] of [
+      [0, 1, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ] as const)
+      expect(won(three[i]!, three[j]!, three[k]!)).toBe("b");
+  });
+
   it("#4604 people: empty values never win and equal values are one loser", () => {
     const r = survive(
       [v(""), v("abc", { rowId: "r2" }), v("ab", { rowId: "r3" }), v("ab")],

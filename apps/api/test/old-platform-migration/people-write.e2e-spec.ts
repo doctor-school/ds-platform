@@ -45,6 +45,7 @@ import {
 } from "../setup/rate-limit.js";
 import { hostLogin, Jar, withSignInHost } from "../setup/storefront-harness.js";
 import {
+  bubbleId,
   dropRawLayer,
   loadRawLayer,
   type RawLayer,
@@ -80,7 +81,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       `+7916${String(parseInt(tag.slice(0, 5), 16) + n).padStart(7, "0")}`;
 
     const bubble = (id: string, over: Record<string, string> = {}) => ({
-      "unique id": `${tag}-${id}`,
+      "unique id": bubbleId(`${tag}-${id}`),
       "Creation Date": "Mar 28, 2023 3:47 pm",
       "Modified Date": "Mar 28, 2024 3:47 pm",
       email: mail(id),
@@ -285,10 +286,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         webUsers: [
           {
             id: `${tag}-w`,
-            bubble_id: `${tag}-full`,
+            bubble_id: bubbleId(`${tag}-full`),
             email: mail("second"),
-            "@dateCreated_2": "Tue Mar 28 11:30:21 UTC 2023",
-            "@dateChanged_2": "Tue Mar 28 11:30:21 UTC 2023",
+            "@dateCreated_2": "Tue Mar 28 08:30:21 UTC 2023",
+            "@dateChanged_2": "Tue Mar 28 08:30:21 UTC 2023",
           },
         ],
       });
@@ -353,7 +354,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(moved).toEqual({
         consent_source: "form-checkbox",
-        old_registered_at: new Date("2023-03-28T11:30:21.000Z"),
+        old_registered_at: new Date("2023-03-28T08:30:21.000Z"),
       });
       expect(
         await rows(
@@ -364,7 +365,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         {
           source_system: "bubble",
           source_entity: "users",
-          source_id: `${tag}-full`,
+          source_id: bubbleId(`${tag}-full`),
         },
         {
           source_system: "directual",
@@ -402,7 +403,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await load({
         bubbleUsers: [{ ...full(), "Modified Date": "Apr 1, 2024 3:47 pm" }],
         webUsers: [
-          { id: `${tag}-w`, bubble_id: `${tag}-full`, email: mail("full") },
+          {
+            id: `${tag}-w`,
+            bubble_id: bubbleId(`${tag}-full`),
+            email: mail("full"),
+          },
         ],
       });
       const report = await run();
@@ -415,12 +420,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const traced = await pool.query(
         `SELECT target_id, source_modified_at, first_run_at < last_run_at AS again
            FROM migration_crosswalk WHERE source_id LIKE $1 ORDER BY source_system`,
-        [`${tag}%`],
+        [`%${tag}%`],
       );
       expect(traced.rows).toEqual([
         {
           target_id: id,
-          source_modified_at: new Date("2024-04-01T15:47:00.000Z"),
+          source_modified_at: new Date("2024-04-01T08:47:00.000Z"),
           again: true,
         },
         { target_id: other, source_modified_at: null, again: false },
@@ -436,7 +441,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
 
     it("#4490: 043 EARS-7 — a later run never changes a recorded consent source; the old registration date is filled only while empty", async () => {
-      await load({ bubbleUsers: [full()] });
+      const bulk = {
+        ...full(),
+        "unique id": bubbleId(`${tag}-bulk`, "2023-08-13T08:47:00Z"),
+        "Creation Date": "Aug 13, 2023 3:47 pm",
+      };
+      await load({ bubbleUsers: [full(), bulk] });
       await run();
       const { id } = await userOf("full");
       const moved = async () =>
@@ -446,11 +456,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             [id],
           )
         ).rows;
-      const bulk = {
-        "Creation Date": "Aug 13, 2023 3:47 pm",
-        "Modified Date": "Mar 28, 2024 3:47 pm",
-      };
-      await load({ bubbleUsers: [{ ...full(), ...bulk }] });
+      await load({ bubbleUsers: [bulk] });
       const before = await moved();
       const report = await run();
       // The input alone now gives the other source.
@@ -466,7 +472,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await moved()).toEqual([
         {
           consent_source: "form-checkbox",
-          old_registered_at: new Date("2023-08-13T15:47:00.000Z"),
+          old_registered_at: new Date("2023-08-13T08:47:00.000Z"),
         },
       ]);
     });

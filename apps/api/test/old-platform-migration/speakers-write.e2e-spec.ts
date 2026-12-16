@@ -23,7 +23,7 @@ import {
   OldPlatformSpeakers,
   SPEAKERS_LOCK,
 } from "../../src/old-platform-migration/speakers/speakers.service.js";
-import { dropRawLayer, loadRawLayer } from "./people-fixtures.js";
+import { bubbleId, dropRawLayer, loadRawLayer } from "./people-fixtures.js";
 
 /**
  * #4611 — the speakers import writing to a real Postgres. Synthetic raw tables
@@ -44,7 +44,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
     /** A speaker whose `user` is the Bubble user of the same id. */
     const speaker = (id: string, over: Record<string, string> = {}) => ({
-      "unique id": `${tag}-${id}`,
+      "unique id": bubbleId(`${tag}-${id}`),
       title: `Пробников${tag} Иван Тестович`,
       user: `${id}.${tag}@x.example`,
       "Creation Date": CREATED,
@@ -53,7 +53,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
     const load = (
       rows: Record<string, string>[],
-      users = rows.map((r) => r["unique id"]!.slice(tag.length + 1)),
+      users = rows.map((r) => r["unique id"]!.split(`${tag}-`)[1]!),
     ) =>
       loadRawLayer(
         pool,
@@ -123,7 +123,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
           `SELECT e.* FROM experts e JOIN migration_crosswalk c ON c.target_id = e.id
             WHERE c.target_table = 'experts' AND c.source_entity = 'speakers'
               AND c.source_system = 'bubble' AND c.source_id = $1`,
-          [`${tag}-${id}`],
+          [bubbleId(`${tag}-${id}`)],
         )
       ).rows[0]!;
     const setLink = (expertId: string, userId: string | null) =>
@@ -156,7 +156,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
            UNION ALL SELECT to_jsonb(m) FROM merge_candidates m
                       WHERE left_id IN (SELECT id FROM experts WHERE family_name LIKE $1)
            ORDER BY 1`,
-          [`%${tag}`, `${tag}-%`],
+          [`%${tag}`, `%${tag}-%`],
         )
       ).rows;
     const nothing = (r: SpeakersReport) =>
@@ -201,7 +201,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       );
       await pool.query(
         `DELETE FROM migration_crosswalk WHERE source_id LIKE $1`,
-        [`${tag}-%`],
+        [`%${tag}-%`],
       );
       await pool.query(`DELETE FROM experts WHERE family_name LIKE $1`, [
         `%${tag}`,
@@ -236,8 +236,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
         credentials: "д.т.н., «Тест»",
         status: "draft",
         user_id: account,
-        created_at: new Date("2023-03-28T15:47:00Z"),
-        updated_at: new Date("2024-03-28T15:47:00Z"),
+        created_at: new Date("2023-03-28T08:47:00Z"),
+        updated_at: new Date("2024-03-28T08:47:00Z"),
       });
       expect(await ledger(e.id)).toEqual([
         { event: "data.experts.insert", source: "migration", user: account },
@@ -333,7 +333,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
         [id],
       );
       await load(
-        [first, speaker("s2", { ...first, "unique id": `${tag}-s2` })],
+        [
+          first,
+          speaker("s2", { ...first, "unique id": bubbleId(`${tag}-s2`) }),
+        ],
         ["s1"],
       );
       expect(await settled()).toMatchObject({
@@ -487,7 +490,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `INSERT INTO migration_crosswalk
            (source_system, source_entity, source_id, target_table, target_id, first_run_at, last_run_at)
          VALUES ('bubble', 'speakers', $1, 'elsewhere', $2, now(), now())`,
-        [`${tag}-s2`, randomUUID()],
+        [bubbleId(`${tag}-s2`), randomUUID()],
       );
       const before = await contents();
       await expect(run()).rejects.toThrow();

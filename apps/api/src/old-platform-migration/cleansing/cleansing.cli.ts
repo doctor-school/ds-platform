@@ -1,3 +1,4 @@
+import { failureClass } from "../people/people-writer.js";
 import {
   CleansingRefusal,
   type CleansingReport,
@@ -44,7 +45,7 @@ export interface CleansingCliIo {
  * #4604 — the operator entry's logic: parse, open the application context,
  * run once. Exit 0 with one JSON report line on stdout; 1 with a reason on
  * stderr. A refusal prints its message (feed names only); any other failure
- * prints the error class only — a driver message can echo a value.
+ * prints the error class and the SQLSTATE only — a driver message can echo a value.
  */
 export async function runCleansingCli(
   argv: readonly string[],
@@ -65,10 +66,7 @@ export async function runCleansingCli(
   } catch (err) {
     if (err instanceof CleansingRefusal)
       io.stderr(`${TAG} REFUSED — ${err.message}; nothing written\n`);
-    else
-      io.stderr(
-        `${TAG} FAILED — ${err instanceof Error ? err.name : "unknown error"}; nothing written\n`,
-      );
+    else io.stderr(`${TAG} FAILED — ${failureClass(err)}; nothing written\n`);
     return 1;
   } finally {
     await close();

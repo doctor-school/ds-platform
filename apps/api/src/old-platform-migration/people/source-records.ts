@@ -1,3 +1,4 @@
+import { bubbleExport, parsePayloadDate } from "../cleansing/source-dates.js";
 import { nameEvidence, nameOrder } from "../cleansing/name-order.js";
 import {
   personByExactKey,
@@ -14,6 +15,7 @@ import {
   email as emailRule,
   emailKey,
   serviceJunk,
+  type DateSource,
   type FullName,
 } from "../cleansing/value-rules.js";
 import { responseEntries } from "./response-entries.js";
@@ -26,6 +28,7 @@ import {
   idList,
   mainEmail,
   nameCells,
+  ofAgeAt,
   phoneCell,
   socialCells,
   systemDate,
@@ -51,10 +54,7 @@ export interface RawPeople {
   readonly allUsers: readonly RawRow[];
   readonly newUsers: readonly RawRow[];
   readonly looseUsers: readonly RawRow[];
-  /** The payload rows with no `all_user_link`. */
   readonly exchange: readonly RawRow[];
-  /** How many payload rows carry an `all_user_link`; they are not read. */
-  readonly exchangeLinked: number;
   readonly response: readonly RawRow[];
   readonly cities: readonly RawRow[];
   readonly specialities: readonly RawRow[];
@@ -149,6 +149,7 @@ export interface SourceRecord {
   readonly workplaces: readonly WorkplacePair[];
   /** The association titles as written, in source order; junk and repeats are dropped. */
   readonly associations: readonly string[];
+  /** The earliest of the row's own date and the registration date its payload carries. */
   readonly createdAt: Date | null;
   readonly modifiedAt: Date | null;
   /** The source marks the row deleted. */
@@ -188,6 +189,10 @@ const recordId = (entity: PersonEntity, sourceId: string) =>
 const zeroes = <K extends string>(keys: readonly K[]) =>
   Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
 
+/** The earlier of two dates, the known one when the other is missing. */
+export const earliest = (a: Date | null, b: Date | null): Date | null =>
+  a === null || b === null ? (a ?? b) : b < a ? b : a;
+
 /** The cells of one person row, before any rule. */
 interface PersonCells {
   readonly entity: PersonEntity;
@@ -211,6 +216,8 @@ interface PersonCells {
   /** Association titles. */
   readonly associations?: readonly string[];
   readonly created: string;
+  /** The registration date in the row's payload. */
+  readonly registered?: Date | undefined;
   readonly modified: string;
   readonly deleted?: boolean;
   readonly blocked?: boolean;
@@ -294,11 +301,24 @@ function associationMarks(titles: readonly string[]): string[] {
 
 function toRecord(
   c: PersonCells,
+  dates: DateSource,
   links: ReferenceLinks,
   tally: Tally,
 ): SourceRecord {
   const system = c.entity.split(":")[0] as MigrationSourceSystem;
-  const dates = system === "bubble" ? "bubble" : "directual";
+  const createdAt = earliest(
+    systemDate(dates, c.created, tally),
+    c.registered ?? null,
+  );
+  let birthDate = birthDateCell(c.birthDate ?? "", dates, tally);
+  if (
+    birthDate !== null &&
+    createdAt !== null &&
+    !ofAgeAt(birthDate, createdAt)
+  ) {
+    tally.unparsedField("birth-date-under-age");
+    birthDate = null;
+  }
   const primary = emailCell(c.email ?? "", tally, "email");
   const phone = phoneCell(c.phone ?? "", tally, "phone");
   const text = (c.settlement ?? []).find((v) => cleanseText(v).value !== "");
@@ -325,7 +345,7 @@ function toRecord(
       (c.extraPhones ?? []).map((v) => phoneCell(v, tally, "additional-phone")),
     ).filter((v) => v !== phone),
     name: c.name === undefined ? null : nameCells(c.name, tally),
-    birthDate: birthDateCell(c.birthDate ?? "", tally),
+    birthDate,
     gender: genderCell(c.gender ?? "", tally),
     settlement:
       text === undefined
@@ -350,7 +370,7 @@ function toRecord(
     ),
     workplaces: workplacePairs(c.workPlaces ?? [], c.positions ?? [], links),
     associations: associationMarks(c.associations ?? []),
-    createdAt: systemDate(dates, c.created, tally),
+    createdAt,
     modifiedAt: systemDate(dates, c.modified, tally),
     deleted: c.deleted ?? false,
     blocked: c.blocked ?? false,
@@ -410,6 +430,40 @@ function supplierContacts(raw: RawPeople) {
   return { contacts, unresolved };
 }
 
+/**
+ * The registration dates of the intake payload (`body.created_at`), the
+ * earliest per row they belong to: the `all_users` row of `all_user_link`,
+ * else of `ids`; else the `loose_users` rows of that `ids`; else the payload
+ * row itself.
+ */
+function payloadDates(raw: RawPeople, tally: Tally) {
+  const allUserIds = new Set(raw.allUsers.map((r) => cell(r, "id")));
+  const looseIds = new Set(raw.looseUsers.map((r) => cell(r, "ids").trim()));
+  const dates = {
+    allUsers: new Map<string, Date>(),
+    looseUsers: new Map<string, Date>(),
+    own: new Map<string, Date>(),
+  };
+  for (const r of raw.exchange) {
+    const text = cell(r, "body.created_at");
+    if (text === "") continue;
+    const at = parsePayloadDate(text);
+    if (at === null) {
+      tally.unparsedField("payload-date");
+      continue;
+    }
+    const ids = cell(r, "ids").trim();
+    const allUser = cell(r, "all_user_link").trim() || ids;
+    const [of, key] = allUserIds.has(allUser)
+      ? [dates.allUsers, allUser]
+      : ids !== "" && looseIds.has(ids)
+        ? [dates.looseUsers, ids]
+        : [dates.own, cell(r, "id")];
+    of.set(key, earliest(of.get(key) ?? null, at)!);
+  }
+  return dates;
+}
+
 export function buildSourceRecords(
   raw: RawPeople,
   links: ReferenceLinks,
@@ -418,7 +472,20 @@ export function buildSourceRecords(
   const rowsRead = zeroes(PERSON_ENTITIES);
   const payloadRows = zeroes(PAYLOAD_REASONS);
   const records: SourceRecord[] = [];
-  const push = (c: PersonCells) => records.push(toRecord(c, links, tally));
+  const bubble = bubbleExport(
+    "raw_bubble.users",
+    raw.bubbleUsers,
+    PeopleRefusal,
+  );
+  const push = (c: PersonCells) =>
+    records.push(
+      toRecord(
+        c,
+        c.entity === "bubble:users" ? bubble : "directual",
+        links,
+        tally,
+      ),
+    );
 
   const lookup = (rows: readonly RawRow[], value: string) =>
     new Map(rows.map((r) => [cell(r, "id"), cell(r, value)]));
@@ -448,6 +515,7 @@ export function buildSourceRecords(
   const positions = (v: string) =>
     splitListPlaces(v, links.positionTitles).items;
 
+  const payloads = payloadDates(raw, tally);
   const suppliers = supplierContacts(raw);
   const bubbleIds = new Set(raw.bubbleUsers.map((r) => cell(r, "unique id")));
   rowsRead["bubble:users"] = raw.bubbleUsers.length;
@@ -566,6 +634,7 @@ export function buildSourceRecords(
       positions: positions(cell(r, "positions")),
       associations: associations(cell(r, "associations")),
       created: cell(r, "@dateCreated"),
+      registered: payloads.allUsers.get(cell(r, "id")),
       modified: cell(r, "@dateChanged"),
     });
   }
@@ -592,10 +661,13 @@ export function buildSourceRecords(
   );
   const payloadEmails = new Map<string, ListedContact[]>();
   const own: RawRow[] = [];
-  payloadRows["linked-to-all-users"] = raw.exchangeLinked;
   for (const r of [...raw.exchange].sort((a, b) =>
     byCodeUnit(cell(a, "id"), cell(b, "id")),
   )) {
+    if (cell(r, "all_user_link").trim() !== "") {
+      payloadRows["linked-to-all-users"]++;
+      continue;
+    }
     const ids = cell(r, "ids").trim();
     const emails = contactEntries(cell(r, "emails"));
     const valid = validEmails(emails.map((c) => c.value));
@@ -644,12 +716,12 @@ export function buildSourceRecords(
         patronymic: cell(r, "secondName"),
       },
       created: cell(r, "@dateCreated_2"),
+      registered: payloads.looseUsers.get(cell(r, "ids").trim()),
       modified: cell(r, "@dateChanged_2"),
     });
   }
 
-  rowsRead["intake-2024:exchange_datawebhookdata"] =
-    raw.exchange.length + raw.exchangeLinked;
+  rowsRead["intake-2024:exchange_datawebhookdata"] = raw.exchange.length;
   for (const r of own) {
     const emails = contactEntries(cell(r, "emails"));
     const phones = contactList(cell(r, "phones"));
@@ -668,6 +740,7 @@ export function buildSourceRecords(
       gender: cell(r, "sex"),
       settlement: [cell(r, "city")],
       created: cell(r, "@dateCreated"),
+      registered: payloads.own.get(cell(r, "id")),
       modified: cell(r, "@dateChanged"),
     });
   }

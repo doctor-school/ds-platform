@@ -2,7 +2,6 @@ import type pg from "pg";
 
 import {
   missingRawColumns,
-  rawTableName,
   readRawTable,
   type RawTable,
 } from "../raw-layer.js";
@@ -19,7 +18,7 @@ const LINKS = [
   "website_link",
 ] as const;
 
-type TableKey = Exclude<keyof RawPeople, "exchangeLinked">;
+type TableKey = keyof RawPeople;
 
 /**
  * #4490 — the raw layer's part of the people domain: which columns of which
@@ -142,6 +141,7 @@ export const RAW_PEOPLE_TABLES: Readonly<Record<TableKey, RawTable>> = {
       "@dateCreated",
       "@dateChanged",
     ],
+    json: { column: "body", fields: ["created_at"] },
   },
   response: {
     schema: "directual",
@@ -199,23 +199,15 @@ export async function readRawPeople(
   );
   if (missing.length > 0)
     throw new PeopleRefusal(`missing raw column(s): ${missing.join(", ")}`);
-  const read = (key: TableKey, where = ""): Promise<RawRow[]> =>
-    readRawTable(client, prefix, RAW_PEOPLE_TABLES[key], where);
-  const linked = await client.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM ${rawTableName(prefix, RAW_PEOPLE_TABLES.exchange)}
-      WHERE coalesce(btrim("all_user_link"), '') <> ''`,
-  );
+  const read = (key: TableKey): Promise<RawRow[]> =>
+    readRawTable(client, prefix, RAW_PEOPLE_TABLES[key]);
   return {
     bubbleUsers: await read("bubbleUsers"),
     webUsers: await read("webUsers"),
     allUsers: await read("allUsers"),
     newUsers: await read("newUsers"),
     looseUsers: await read("looseUsers"),
-    exchange: await read(
-      "exchange",
-      `WHERE coalesce(btrim("all_user_link"), '') = ''`,
-    ),
-    exchangeLinked: linked.rows[0]!.n,
+    exchange: await read("exchange"),
     response: await read("response"),
     cities: await read("cities"),
     specialities: await read("specialities"),

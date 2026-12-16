@@ -918,10 +918,17 @@ export interface SurviveOptions<T> {
   readonly isEmpty: (v: T) => boolean;
 }
 
+const modifiedMs = (v: { readonly modifiedAt: Date | null }) =>
+  v.modifiedAt?.getTime() ?? -Infinity;
+/** A Bubble date has no seconds: sources are compared by the minute only. */
+const modifiedMinute = (v: { readonly modifiedAt: Date | null }) =>
+  Math.floor(modifiedMs(v) / 60_000);
+
 /**
- * The winning value of one field: confirmed > newer (source modified time) >
- * more complete > source priority (`SOURCE_PRIORITY`) > smaller row id. Empty
- * values never take part; values equal by `key` count once.
+ * The winning value of one field: confirmed > newer (source modified time, by
+ * the minute) > more complete > source priority (`SOURCE_PRIORITY`) > newer by
+ * the second, inside one source > smaller row id. Empty values never take
+ * part; values equal by `key` count once.
  */
 export function survive<T>(
   values: readonly FieldValue<T>[],
@@ -932,10 +939,10 @@ export function survive<T>(
     .sort(
       (x, y) =>
         (y.confirmed ? 1 : 0) - (x.confirmed ? 1 : 0) ||
-        (y.modifiedAt?.getTime() ?? -Infinity) -
-          (x.modifiedAt?.getTime() ?? -Infinity) ||
+        modifiedMinute(y) - modifiedMinute(x) ||
         options.completeness(y.value) - options.completeness(x.value) ||
         sourceRank(x.source) - sourceRank(y.source) ||
+        modifiedMs(y) - modifiedMs(x) ||
         byCodeUnit(x.rowId, y.rowId) ||
         byCodeUnit(options.key(x.value), options.key(y.value)),
     );
@@ -1000,8 +1007,10 @@ export function personSurvivorship(
           const k = nameKey(n);
           return `${k.surname}\u0000${k.given}\u0000${k.patronymic}`;
         },
+        // A patronymic does not decide between two names: an agreeing name
+        // fills it later, and one of a disagreeing name is not the person's.
         completeness: (n) =>
-          [n.surname, n.given, n.patronymic].filter((p) => p !== "").length,
+          [n.surname, n.given].filter((p) => p !== "").length,
         isEmpty: (n) =>
           n.surname === "" && n.given === "" && n.patronymic === "",
       },

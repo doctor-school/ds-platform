@@ -2,7 +2,7 @@
 
 Issue #4611. The speakers of the old Doctor.School platform (`raw_bubble.speakers`) → DS `experts` and their account links. Rules: ADR-0016 design §2.10 and §2.20; the mapping register `tools/old-platform/mapping/register/raw_bubble.speakers.csv`.
 
-Run it after `old-platform:people`: the account of a speaker is found through the crosswalk rows that import writes. One transaction reads, plans and writes everything: a run is whole or leaves nothing. If an editor changes an expert or an account the run writes, the run fails with a serialization error and is run again. An expert an editor adds during the run is not seen: its double is neither reused nor paired. Start a run when nobody edits experts. The same input a second time writes nothing.
+Run it after `old-platform:people`: the account of a speaker is found through the crosswalk rows that import writes. The dates are read in the zone of the export, derived from the speakers' ids; rows that do not give one zone refuse the run (`../cleansing/source-dates.ts`). One transaction reads, plans and writes everything: a run is whole or leaves nothing. If an editor changes an expert or an account the run writes, the run fails with a serialization error and is run again. An expert an editor adds during the run is not seen: its double is neither reused nor paired. Start a run when nobody edits experts. The same input a second time writes nothing.
 
 ## Files
 

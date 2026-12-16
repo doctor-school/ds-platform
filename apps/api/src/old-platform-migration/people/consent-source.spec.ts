@@ -9,7 +9,8 @@ import { personConsentSource, type ConsentRecord } from "./consent-source.js";
 /** 043 EARS-7 — the consent source of a person, from the source records. */
 const bubble = (creationDate: string): ConsentRecord => ({
   system: "bubble",
-  createdAt: parseBubbleDate(creationDate),
+  // The text in these tests is UTC.
+  createdAt: parseBubbleDate(creationDate, { offsetMinutes: 0 }),
 });
 const webUser = (created: string): ConsentRecord => ({
   system: "directual",
@@ -17,7 +18,7 @@ const webUser = (created: string): ConsentRecord => ({
 });
 const intake: ConsentRecord = { system: "intake-2024", createdAt: null };
 
-// Bubble dates are read as UTC; the window is Europe/Moscow (UTC+3).
+// The window is Europe/Moscow (UTC+3).
 describe("043 EARS-7 — consent source", () => {
   it("043 EARS-7: a Bubble Creation Date on 2023-08-13 or 2023-08-14 Europe/Moscow gives no-evidence, the window edges in Moscow time", () => {
     // 2023-08-12 23:59 MSK — the day before the window.

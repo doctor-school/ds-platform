@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildSpeakers,
+  SpeakersRefusal,
   type RawSpeakers,
 } from "../../src/old-platform-migration/speakers/speaker-records.js";
+import { bubbleId } from "./people-fixtures.js";
 
 /** #4611 — raw rows → cleansed speakers. Every value is made up. */
 const build = (raw: Partial<RawSpeakers>) =>
@@ -95,6 +97,22 @@ describe("#4611 speaker records", () => {
         ],
       }).map((s) => s.credentials),
     ).toEqual(["д.м.н.,\n«Клиника» — зав.", "из учётки", "новое", ""]);
+  });
+
+  it("#4859: the dates are read in the zone the ids prove; rows of two zones refuse the run", () => {
+    const dated = (name: string, created: string) =>
+      row(bubbleId(name), {
+        "Creation Date": created,
+        "Modified Date": "Mar 28, 2024 3:47 pm",
+      });
+    const s1 = dated("s1", "Mar 28, 2023 3:47 pm");
+    expect(build({ speakers: [s1] })[0]).toMatchObject({
+      createdAt: new Date("2023-03-28T08:47:00Z"),
+      modifiedAt: new Date("2024-03-28T08:47:00Z"),
+    });
+    expect(() =>
+      build({ speakers: [s1, dated("s2", "Mar 28, 2023 11:47 am")] }),
+    ).toThrow(SpeakersRefusal);
   });
 
   it("#4611: an empty or repeated id refuses the run", () => {

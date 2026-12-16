@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   FakeObjectStorage,
@@ -8,16 +10,19 @@ import {
 } from "../../src/storage/index.js";
 import { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.service.js";
 import { UploadReconcileService } from "../../src/taxonomy/media/upload-reconcile.service.js";
+import { adminHeaders } from "../setup/admin-session.js";
 import {
   admin,
   bootHarness,
   buildCourse,
   call,
+  DEVICE,
   doctor,
   eventId,
   multipartFile,
   publish,
   setRules,
+  staffSession,
   type BuiltCourse,
   type Harness,
   type Problem,
@@ -391,6 +396,114 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ── The card illustration (EARS-2, EARS-28) ────────────────────────────
 
+    it("024 EARS-28: a card illustration with no session, without the staff permission, for an unknown step or for an unknown card is refused before its body is read", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const step = ok(
+        await create<Cards>(c.lessonId, "microlearning", newCards(1)),
+        201,
+      );
+      const { cardId } = step.payload.cards[0]!;
+      const rulesOnly = await staffSession(h, ["learning_rules_editor"]);
+      const server = h.app.getHttpServer();
+      if (!server.listening) await h.app.listen(0, "127.0.0.1");
+      const { port } = server.address() as AddressInfo;
+      /**
+       * Sends the headers of a 4 MB upload and never a body byte: an answer
+       * proves the refusal did not wait for the body; null = the server is
+       * still waiting for it.
+       */
+      const headersOnly = (
+        stepId: string,
+        card: string,
+        headers: Record<string, string>,
+      ): Promise<number | null> =>
+        new Promise((resolve, reject) => {
+          const req = request({
+            host: "127.0.0.1",
+            port,
+            method: "PUT",
+            path: `/v1/admin/learning/steps/${stepId}/cards/${card}/image`,
+            headers: {
+              ...DEVICE,
+              "content-type": "multipart/form-data; boundary=x",
+              "content-length": String(4 * MB),
+              "idempotency-key": randomUUID(),
+              "if-match": `W/"${step.version}"`,
+              ...headers,
+            },
+          });
+          const timer = setTimeout(() => {
+            resolve(null);
+            req.destroy();
+          }, 3_000);
+          req.on("response", (res) => {
+            clearTimeout(timer);
+            resolve(res.statusCode!);
+            req.destroy();
+          });
+          req.on("error", (e) => {
+            clearTimeout(timer);
+            reject(e);
+          });
+          req.flushHeaders();
+        });
+      const staff = adminHeaders(h.adminSid);
+      expect(await headersOnly(step.id, cardId, {})).toBe(401);
+      expect(await headersOnly(step.id, cardId, adminHeaders(rulesOnly))).toBe(
+        403,
+      );
+      expect(await headersOnly(randomUUID(), cardId, staff)).toBe(404);
+      expect(await headersOnly(step.id, randomUUID(), staff)).toBe(404);
+      // The control: an upload that may go on does wait for its body.
+      expect(await headersOnly(step.id, cardId, staff)).toBeNull();
+    });
+
+    it.each([
+      ["of a wrong type", { contentType: "image/gif" }],
+      ["over 5 MB", { body: Buffer.alloc(5 * MB + 1) }],
+      ["over the shared 25 MB upload cap", { body: Buffer.alloc(25 * MB + 1) }],
+    ])(
+      "024 EARS-28: a card illustration %s is MEDIA_INVALID on the field file with nothing stored",
+      async (_case, upload) => {
+        const c = await buildCourse(h, { publish: false });
+        const step = ok(
+          await create<Cards>(c.lessonId, "microlearning", newCards(1)),
+          201,
+        );
+        storage.keys.length = 0;
+        const reply = await uploadImage(
+          step,
+          step.payload.cards[0]!.cardId,
+          upload,
+        );
+        refused(reply, "file");
+        expect(reply.body.errorCode).toBe("MEDIA_INVALID");
+        expect(storage.keys).toEqual([]);
+        const after = await adminStep<Cards>(c, step.id);
+        expect(after.version).toBe(step.version);
+        expect(after.payload.cards[0]!.image).toBeNull();
+      },
+    );
+
+    it("024 EARS-28: a download step's file over its 25 MB limit is MEDIA_INVALID on the field file with nothing stored", async () => {
+      const c = await buildCourse(h, { publish: false });
+      const step = await adminStep(c, c.downloadId);
+      storage.keys.length = 0;
+      const reply = await admin<Problem>(h, "PUT", `/steps/${step.id}/media`, {
+        raw: multipartFile({
+          field: "file",
+          filename: "memo.pdf",
+          contentType: "application/pdf",
+          body: Buffer.alloc(25 * MB + 1),
+        }),
+        ifMatch: `W/"${step.version}"`,
+      });
+      refused(reply, "file");
+      expect(reply.body.errorCode).toBe("MEDIA_INVALID");
+      expect(storage.keys).toEqual([]);
+      expect(await adminStep(c, step.id)).toEqual(step);
+    });
+
     it("024 EARS-2/28: a card takes an illustration with its alt text, keeps it across a payload write and gives it up; its object key is in no staff or doctor answer", async () => {
       const c = await buildCourse(h, { publish: false });
       let step = ok(
@@ -399,16 +512,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       const [a, b] = step.payload.cards;
       storage.keys.length = 0;
-      expect((await uploadImage(step, randomUUID())).status).toBe(404);
       refused(await uploadImage(step, a!.cardId, { alt: "" }), "alt");
-      refused(
-        await uploadImage(step, a!.cardId, { contentType: "image/gif" }),
-        "file",
-      );
-      refused(
-        await uploadImage(step, a!.cardId, { body: Buffer.alloc(5 * MB + 1) }),
-        "file",
-      );
       expect(storage.keys).toEqual([]);
 
       const answers: unknown[] = [];

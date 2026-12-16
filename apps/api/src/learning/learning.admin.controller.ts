@@ -16,6 +16,7 @@ import {
   Res,
   UseFilters,
 } from "@nestjs/common";
+import type { FastifyMultipartBaseOptions } from "@fastify/multipart";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import {
   ApplyLearningPresetRequestSchema,
@@ -1416,7 +1417,7 @@ interface StepFile {
   fields: Record<string, string>;
 }
 
-/** A refused card image: the 012 media problem with the file named as its field. */
+/** A refused file: the 012 media problem with the file named as its field. */
 function fileRefused(message: string): TaxonomyError {
   return new TaxonomyError("MEDIA_INVALID", message, [
     { path: LEARNING_STEP_MEDIA_PART, message },
@@ -1433,6 +1434,12 @@ function imageAlt(file: StepFile): string {
   return alt.data;
 }
 
+/**
+ * A file over the shared multipart cap is cut there and refused below as a
+ * field error; the plugin's own error would answer 500.
+ */
+const CUT_AT_CAP: FastifyMultipartBaseOptions = { throwFileSizeLimit: false };
+
 /** Exactly one `file` part; every part is drained even when refused. */
 async function readMediaPart(req: FastifyRequest): Promise<StepFile> {
   const isMultipart =
@@ -1445,8 +1452,9 @@ async function readMediaPart(req: FastifyRequest): Promise<StepFile> {
   }
   let file: Omit<StepFile, "fields"> | undefined;
   let conflict: string | undefined;
+  let oversize = false;
   const fields: Record<string, string> = {};
-  for await (const part of req.parts()) {
+  for await (const part of req.parts(CUT_AT_CAP)) {
     if (part.type !== "file") {
       if (typeof part.value === "string") fields[part.fieldname] = part.value;
       continue;
@@ -1461,8 +1469,10 @@ async function readMediaPart(req: FastifyRequest): Promise<StepFile> {
       continue;
     }
     file = { filename: part.filename, contentType: part.mimetype, body };
+    oversize = part.file.truncated;
   }
   if (conflict) throw new TaxonomyError("MEDIA_INPUT_CONFLICT", conflict);
+  if (oversize) throw fileRefused("the file exceeds the upload size limit");
   if (!file) {
     throw new TaxonomyError(
       "UNSUPPORTED_MEDIA_TYPE",

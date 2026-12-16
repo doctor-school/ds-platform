@@ -21,6 +21,7 @@ import {
   sourceDate,
   whitespace,
   yoFold,
+  nameJunk,
 } from "./value-rules.js";
 
 /**
@@ -279,5 +280,41 @@ describe("#4859 the zone of a Bubble export", () => {
     );
     expect(parsePayloadDate("1970-01-01T03:00:00.000+03:00")).toBeNull();
     expect(parsePayloadDate("2021-11-18")).toBeNull();
+  });
+});
+
+describe("#4854 value rule name-junk", () => {
+  it("#4854: the old platform's placeholder, a field label and a value with no letter are no name part", () => {
+    for (const part of ["surname", "given", "patronymic"] as const)
+      for (const v of [
+        "No_name",
+        "NO_LASTNAME",
+        "Имя",
+        "Фамилия",
+        "Name",
+        "Пользователь",
+        "12345",
+        "8 916",
+      ])
+        expect(nameJunk(v, part)).toEqual({
+          rule: "name-junk",
+          source: v,
+          result: "",
+          reason: "name-junk",
+        });
+  });
+
+  it("#4854: «Врач» and «Доктор» are no given name as the whole value only; a surname, a longer value and an initial stay", () => {
+    expect(nameJunk("Врач", "given").result).toBe("");
+    expect(nameJunk("доктор", "given").result).toBe("");
+    for (const [v, part] of [
+      ["Доктор", "surname"],
+      ["Анна Врач", "given"],
+      ["Врачева", "surname"],
+      ["Именова", "surname"],
+      ["И", "given"],
+      ["И.", "given"],
+    ] as const)
+      expect(nameJunk(v, part).result).toBe(v);
   });
 });

@@ -359,3 +359,188 @@ describe("#4862 specialties a WebUser row holds as text", () => {
     expect(read("Небывалая наука")).toEqual(got([], ["Небывалая наука"]));
   });
 });
+
+describe("#4858 the order of the name parts in the intake payload", () => {
+  const parts = (surname: string, given: string, patronymic: string) => ({
+    surname,
+    given,
+    patronymic,
+  });
+  /** One `all_users` row and its payload, both as [surname, given, patronymic]. */
+  const read = (
+    row: readonly [string, string, string],
+    stated: readonly [string, string, string] | null,
+    unique_id = "",
+  ) => {
+    const { records, tally, payloadNamesNotTaken } = build({
+      allUsers: [
+        { id: "a1", unique_id, surname: row[0], name: row[1], middle: row[2] },
+      ],
+      exchange:
+        stated === null
+          ? []
+          : [
+              payload("x1", {
+                ids: "a1",
+                family_name: stated[0],
+                first_name: stated[1],
+                second_name: stated[2],
+              }),
+            ],
+    });
+    return {
+      name: of(records, "all_users:a1").name,
+      turned: tally.corrections.get("payload-order") ?? 0,
+      kept: payloadNamesNotTaken,
+    };
+  };
+
+  it("#4858: a row with surname and patronymic exchanged takes the order of its payload, an empty surname too", () => {
+    expect(
+      read(
+        ["Иванович", "Пётр", "ПРОБНИКОВ"],
+        ["Пробников", "Петр", "Иванович"],
+      ),
+    ).toEqual({
+      name: parts("Пробников", "Пётр", "Иванович"),
+      turned: 1,
+      kept: 0,
+    });
+    expect(read(["", "Пётр", "Пробников"], ["Пробников", "Пётр", ""])).toEqual({
+      name: parts("Пробников", "Пётр", ""),
+      turned: 1,
+      kept: 0,
+    });
+    // The patronymic typed into the given name is split off after the turn.
+    expect(
+      read(["", "Пётр Ильич", "Пробников"], ["Пробников", "Пётр Ильич", ""])
+        .name,
+    ).toEqual(parts("Пробников", "Пётр", "Ильич"));
+  });
+
+  it("#4858: a row stays as written where its payload has the same order, another name, or there is none", () => {
+    const row = ["Иванович", "Пётр", "Пробников"] as const;
+    const asWritten = parts("Иванович", "Пётр", "Пробников");
+    expect(read(row, row)).toEqual({ name: asWritten, turned: 0, kept: 0 });
+    expect(read(row, null)).toEqual({ name: asWritten, turned: 0, kept: 0 });
+    for (const other of [
+      ["Тестов", "Пётр", "Иванович"],
+      ["Пробников", "Олег", "Иванович"],
+    ] as const)
+      expect(read(row, other)).toEqual({ name: asWritten, turned: 0, kept: 1 });
+  });
+
+  it("#4858: a real surname with the ending of a patronymic is taken; a payload that itself has the patronymic as the surname is not", () => {
+    expect(
+      read(["Иванович", "Пётр", "Абрамович"], ["Абрамович", "Пётр", "Иванович"])
+        .name,
+    ).toEqual(parts("Абрамович", "Пётр", "Иванович"));
+    expect(
+      read(["", "Пётр", "Абрамович"], ["Абрамович", "Пётр", ""]).name,
+    ).toEqual(parts("Абрамович", "Пётр", ""));
+    expect(
+      read(
+        ["Пробникова", "Анна", "Ивановна"],
+        ["Ивановна", "Анна", "Пробникова"],
+      ),
+    ).toEqual({
+      name: parts("Пробникова", "Анна", "Ивановна"),
+      turned: 0,
+      kept: 1,
+    });
+    expect(read(["", "Анна", "Ивановна"], ["Ивановна", "Анна", ""])).toEqual({
+      name: parts("", "Анна", "Ивановна"),
+      turned: 0,
+      kept: 1,
+    });
+  });
+
+  it("#4858: the exchange is undone before matching — the row joins the person it is", () => {
+    const { records } = build({
+      webUsers: [
+        {
+          id: "w1",
+          phone: "89160000107",
+          email: "w@x.example",
+          lastName: "Пробников",
+          firstName: "Пётр",
+          middleName: "Иванович",
+        },
+      ],
+      allUsers: [
+        {
+          id: "a1",
+          phone: "89160000107",
+          email: "a@x.example",
+          surname: "Иванович",
+          name: "Пётр",
+          middle: "Пробников",
+        },
+      ],
+      exchange: [
+        payload("x1", {
+          ids: "a1",
+          family_name: "Пробников",
+          first_name: "Пётр",
+          second_name: "Иванович",
+        }),
+      ],
+    });
+    expect(plan(records).persons).toHaveLength(1);
+  });
+});
+
+describe("#4854 the old platform's placeholder for a name", () => {
+  it("#4854: two records with the placeholder and one phone stay two persons with no name", () => {
+    const user = (id: string) => ({
+      id,
+      phone: "89160000108",
+      email: `${id}@x.example`,
+      lastName: "No_lastname",
+      firstName: "No_name",
+      middleName: "No_lastname",
+    });
+    const { records, tally } = build({ webUsers: [user("w1"), user("w2")] });
+    expect(records.map((r) => r.name)).toEqual([null, null]);
+    expect(tally.corrections.get("name-junk")).toBe(6);
+    expect(plan(records).persons.map((p) => p.name)).toEqual([null, null]);
+  });
+
+  it("#4854: a placeholder beside the same surname is no equal given name: no join on the phone", () => {
+    const user = (id: string) => ({
+      id,
+      phone: "89160000109",
+      email: `${id}@x.example`,
+      lastName: "Пробников",
+      firstName: "No_name",
+    });
+    const { records } = build({ webUsers: [user("w1"), user("w2")] });
+    expect(plan(records).persons).toHaveLength(2);
+  });
+
+  it("#4854: another record of the person fills the gap of the placeholder", () => {
+    const { records } = build({
+      webUsers: [
+        {
+          id: "w1",
+          email: "one@x.example",
+          lastName: "Пробников",
+          firstName: "No_name",
+          "@dateChanged_2": "Thu Jan 25 10:00:00 UTC 2024",
+        },
+      ],
+      allUsers: [
+        {
+          id: "a1",
+          email: "one@x.example",
+          surname: "Пробников",
+          name: "Пётр",
+          "@dateChanged": "Mon Aug 28 10:00:00 UTC 2023",
+        },
+      ],
+    });
+    expect(plan(records).persons.map((p) => p.name)).toEqual([
+      { surname: "Пробников", given: "Пётр", patronymic: "" },
+    ]);
+  });
+});

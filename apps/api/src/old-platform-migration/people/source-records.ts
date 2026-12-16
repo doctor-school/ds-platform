@@ -1,5 +1,9 @@
 import { bubbleExport, parsePayloadDate } from "../cleansing/source-dates.js";
-import { nameEvidence, nameOrder } from "../cleansing/name-order.js";
+import {
+  nameEvidence,
+  nameOrder,
+  payloadOrder,
+} from "../cleansing/name-order.js";
 import {
   personByExactKey,
   type MigrationSourceSystem,
@@ -183,6 +187,8 @@ export interface SourceRecords {
   readonly blockedRows: number;
   /** Supplier cards that lead to no person of Bubble `Users`. */
   readonly supplierCardsUnresolved: number;
+  /** `all_users` rows that stay as written although their payload names another surname, given name or patronymic. */
+  readonly payloadNamesNotTaken: number;
 }
 
 /** The people cannot be planned; nothing is written. The message carries table, column and field names only. */
@@ -573,13 +579,23 @@ export function buildSourceRecords(
       modified: cell(r, "@dateChanged"),
     } as const;
   };
+  const payloadName = (r: RawRow): FullName => ({
+    surname: cell(r, "family_name"),
+    given: cell(r, "first_name"),
+    patronymic: cell(r, "second_name"),
+  });
   const payloads = new Map<string, SourceRecord[]>();
+  const payloadNames = new Map<string, FullName[]>();
   for (const r of exchange) {
     const owner = ownerOf(r);
     if (owner === null) continue;
     const held = payloads.get(owner) ?? [];
     payloads.set(owner, held);
     held.push(read({ ...payloadCells(r), created: "" }));
+    payloadNames.set(owner, [
+      ...(payloadNames.get(owner) ?? []),
+      payloadName(r),
+    ]);
   }
   /** The payloads of a record and the earliest registration date they carry. */
   const stated = (owner: string) => {
@@ -682,8 +698,20 @@ export function buildSourceRecords(
   }
 
   rowsRead["intake-2024:all_users"] = raw.allUsers.length;
+  let payloadNamesNotTaken = 0;
   for (const r of raw.allUsers) {
     const bubbleId = cell(r, "unique_id").trim();
+    const written: FullName = {
+      surname: cell(r, "surname"),
+      given: cell(r, "name"),
+      patronymic: cell(r, "middle"),
+    };
+    const { name, taken } = payloadOrder(
+      written,
+      payloadNames.get(allUserKey(cell(r, "id"))) ?? [],
+    );
+    if (name !== written) tally.correction("payload-order");
+    if (!taken) payloadNamesNotTaken++;
     push({
       entity: "intake-2024:all_users",
       sourceId: cell(r, "id"),
@@ -694,11 +722,7 @@ export function buildSourceRecords(
       phone: cell(r, "phone"),
       extraEmails: contactList(cell(r, "add_emails")),
       extraPhones: contactList(cell(r, "add_phones")),
-      name: {
-        surname: cell(r, "surname"),
-        given: cell(r, "name"),
-        patronymic: cell(r, "middle"),
-      },
+      name,
       birthDate: cell(r, "birthday"),
       gender: cell(r, "gender"),
       settlement: [cell(r, "city")],
@@ -804,11 +828,7 @@ export function buildSourceRecords(
     push({
       ...payloadCells(r),
       email: mainOf(contactEntries(cell(r, "emails"))),
-      name: {
-        surname: cell(r, "family_name"),
-        given: cell(r, "first_name"),
-        patronymic: cell(r, "second_name"),
-      },
+      name: payloadName(r),
       created: cell(r, "@dateCreated"),
     });
   }
@@ -874,5 +894,6 @@ export function buildSourceRecords(
     tally,
     blockedRows,
     supplierCardsUnresolved: suppliers.unresolved,
+    payloadNamesNotTaken,
   };
 }

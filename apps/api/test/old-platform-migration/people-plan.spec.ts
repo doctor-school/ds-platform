@@ -59,6 +59,7 @@ function source(
     tally: new Tally(),
     blockedRows: 0,
     supplierCardsUnresolved: 0,
+    payloadNamesNotTaken: 0,
   };
 }
 

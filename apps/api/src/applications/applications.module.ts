@@ -14,6 +14,7 @@ import { ApplicationsPublicController } from "./applications.public.controller.j
 import { ApplicationsPurge } from "./applications.purge.js";
 import { ApplicationsService } from "./applications.service.js";
 import { PartnershipRecordsImport } from "./import-partnership-records.js";
+import { TEAM_CHANNEL, teamChannelFromEnv } from "./team-channel.js";
 import {
   APPLICATIONS_CLOCK,
   type ApplicationsClock,
@@ -26,7 +27,7 @@ import {
  */
 @Module({
   // TaxonomyModule: the 012 admin idempotency service and problem filter (#4030).
-  // MailerModule: the 033 EARS-11/12 after-commit sends (#4029).
+  // MailerModule: the 033 EARS-12 receipt (#4029).
   // AuthModule: the passwordless account and the sign-in hand-off of the
   // clinical-case intake (EARS-26).
   imports: [TaxonomyModule, MailerModule, AuthModule],
@@ -39,6 +40,7 @@ import {
     ApplicationsAdminService,
     ApplicationAdminProblemFilter,
     ApplicationNotices,
+    { provide: TEAM_CHANNEL, useFactory: () => teamChannelFromEnv() },
     ApplicationsService,
     ApplicationsInvestorService,
     ApplicationsClinicalCaseService,

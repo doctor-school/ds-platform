@@ -6,7 +6,8 @@ Feature: 033 — Author application: the «Подать заявку» page and 
 
   Background:
     Given the personal-data consent of purpose "author-application-personal-data" has a current version
-    And the team notification list is configured
+    And the team channel is configured
+    And an active platform administrator
 
   @EARS-1 @EARS-2 @EARS-3 @journey @application-queue-journey
   Scenario: A guest opens the page from the home and meets the account gate
@@ -33,8 +34,8 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     And taps «Отправить заявку»
     Then the page shows «Заявка отправлена»
     And one application of kind "author" with status "new" is stored with its consent record
-    And every active platform administrator receives one notification with the kind, the time and the link to the application in the admin
-    And that notification names neither the topic nor the applicant
+    And the team channel receives one message with the kind, the time and the link to the application in the admin
+    And that message names neither the topic nor the applicant
     And "anna@example.test" receives the email «Заявка получена» that names no topic
 
   @EARS-5 @journey @application-queue-journey
@@ -66,15 +67,15 @@ Feature: 033 — Author application: the «Подать заявку» page and 
   @EARS-11 @journey @application-queue-journey
   Scenario: A failed team notification never loses the application
     Given the expert "anna@example.test" is signed in on «Подать заявку» with the form filled
-    And the mailer refuses every message
+    And the team channel refuses every message
     When the expert taps «Отправить заявку»
     Then the page shows «Заявка отправлена»
     And the application is stored
     And the admin list marks it «Команда не уведомлена»
 
-  @EARS-11
-  Scenario: With no platform administrator the application is kept and marked
-    Given no active staff account holds the role "platform_admin"
+  @EARS-11 @rule @proof:api
+  Scenario: With no team channel configured the application is kept and marked
+    Given the team channel is not configured
     And the expert "anna@example.test" is signed in on «Подать заявку» with the form filled
     When the expert taps «Отправить заявку»
     Then the page shows «Заявка отправлена»

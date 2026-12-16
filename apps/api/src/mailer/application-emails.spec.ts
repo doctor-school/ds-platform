@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
-import {
-  applicationReceiptMessage,
-  applicationTeamNoticeMessage,
-} from "./notice-emails.js";
+import { applicationReceiptMessage } from "./notice-emails.js";
 
 /**
- * 033 EARS-11, EARS-12 — the two queue emails. Neither builder takes the
- * application: the team notice takes kind, time and the admin link, the
- * receipt takes nothing but the projects link (033-design «Placement»,
- * decision 19), so no body can carry a topic, a name, a company or a contact.
- * The receipt copy is the owner's Stage-A pick on #4029 (2026-11-26).
+ * 033 EARS-12 — the applicant's queue email. The builder takes nothing but the
+ * projects link (033-design «Placement», decision 19), so the body can carry
+ * no topic, name, company or contact. The copy is the owner's Stage-A pick on
+ * #4029 (2026-11-26).
  */
-describe("033 queue emails", () => {
+describe("033 queue email", () => {
   const projectsUrl = "https://academy.ds.test/projects";
 
   it("EARS-12: the «Заявка получена» receipt carries the approved generic text and the Academy projects link, and nothing else", () => {
@@ -30,25 +26,6 @@ describe("033 queue emails", () => {
       expect(message.html).toContain(line);
     }
     // One link only — the projects page.
-    expect(message.html.match(/href="/g)).toHaveLength(1);
-  });
-
-  it("EARS-11: the team notice carries only the kind, the Moscow submission time and the admin detail link", () => {
-    const adminUrl = "https://admin.ds.test/applications/0b1e";
-    const message = applicationTeamNoticeMessage({
-      kindLabel: "Автор",
-      submittedAt: new Date("2026-11-26T09:05:00Z"),
-      adminUrl,
-    });
-    expect(message.subject).toBe(
-      "Академия Doctor.School — новая заявка: Автор",
-    );
-    expect(message.text).toContain("Вид заявки: Автор");
-    // 09:05 UTC is 12:05 in Moscow.
-    expect(message.text).toContain("12:05");
-    expect(message.text).toContain("МСК");
-    expect(message.text).toContain(adminUrl);
-    expect(message.html).toContain(adminUrl);
     expect(message.html.match(/href="/g)).toHaveLength(1);
   });
 });

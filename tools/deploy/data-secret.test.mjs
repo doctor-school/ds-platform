@@ -358,6 +358,7 @@ describe("4153: the api box", () => {
       "BOT_PROTECTION_ENABLED",
       "SMARTCAPTCHA_SERVER_KEY",
       "TELEGRAM_BOT_TOKEN",
+      "ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL",
     ]) {
       assert.equal(api[name]?.file, "api", name);
     }
@@ -563,6 +564,27 @@ describe("4523: the api box takes the api's uploads-bucket S3_* lines", () => {
     assert.ok(!callback.test("https://api.doctor.school/v1/integrations/kinescope/webhook"));
     const settings = new RegExp(`^(?:${api.KINESCOPE_ACCOUNT_SETTINGS.shape})$`);
     assert.ok(settings.test("apply") && settings.test("") && !settings.test("yes"));
+  });
+
+  it("033 EARS-11: takes the team channel's webhook URL or an empty value (off), and never echoes a refused one", () => {
+    const name = "ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL";
+    const id = "a1".repeat(13);
+    for (const value of [`https://chat.example.test/hooks/${id}`, `https://chat.example.test:8065/hooks/${id}`, ""]) {
+      assert.deepEqual(parseSecretLines(`${name}=${value}`, "api"), { [name]: value });
+    }
+    for (const value of [
+      `http://chat.example.test/hooks/${id}`,
+      `"https://chat.example.test/hooks/${id}"`,
+      `https://chat.example.test/hooks/${id}$(id)`,
+      "https://chat.example.test/hooks/short",
+    ]) {
+      assert.throws(
+        () => parseSecretLines(`${name}=${value}`, "api"),
+        (err) =>
+          err instanceof SecretError && err.message.includes(`the value of ${name} is not`) && !err.message.includes("chat.example"),
+        value,
+      );
+    }
   });
 
   it("names each S3_* line the api reads from api.env, in api.env", () => {

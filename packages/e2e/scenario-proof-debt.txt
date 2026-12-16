@@ -577,7 +577,6 @@
 032 | The partners already entered appear as investor organizations
 032 | The registry list is searched and filtered on a narrow screen
 033 | An application nobody took up expires and is later erased
-033 | With no platform administrator the application is kept and marked
 043 | A migrated doctor signs in with the e-mail code | #4373
 043 | A row with no e-mail is not imported, even with a phone | #4361
 043 | Addresses equal up to letter case become one account | #4360

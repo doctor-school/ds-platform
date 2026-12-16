@@ -15,6 +15,8 @@ the contract in `packages/schemas/src/applications/`, and this module.
 | `applications.investor.service.ts`             | the investor intake (034): replay lookup, current consent tag, one row with its contact, both notices                      |
 | `applications.clinical-case.service.ts`        | the clinical-case intake (EARS-26…EARS-30): the account through `PasswordlessAccounts`, consent and row in its transaction |
 | `import-partnership-records.ts` (+ `.main.ts`) | the one-off import of the interim form's stored records (EARS-19)                                                          |
+| `application-notices.ts`                       | the after-commit sends and their outcomes on the row (EARS-11, EARS-12)                                                    |
+| `team-channel.ts`                              | the Mattermost channel «DS Лиды»: the webhook client and the message text (EARS-11)                                        |
 | `applications.admin.controller.ts`             | the admin «Заявки» routes `/v1/admin/applications*` (EARS-13…EARS-17, EARS-20)                                             |
 | `applications.admin.service.ts`                | the admin list, detail, status move, notes and erasure on request                                                          |
 | `applications.admin-view.ts`                   | `APPLICATION_ADMIN_VIEWS` — per kind: the detail's labelled fields and the no-account contact                              |
@@ -164,23 +166,24 @@ change.
 
 `application-notices.ts` runs after an intake commits a NEW row (a replay sends
 nothing), off the response path — no send, lookup or record failure changes the
-intake's answer. It sends, once each through the mailer chain's failover:
+intake's answer. It sends, once each:
 
-- the **team notice** (`applicationTeamNoticeMessage`: kind label, Moscow
-  submission time, admin detail link) to every active staff account holding
-  the 047 `platform_admin` role — the IdP grant says who holds it, the mirror
-  says the account is active (`deactivated_at` null, `record_status` active)
-  and gives the email, read at send time. Outcome `team_notice`: `sent`,
-  `failed` (any recipient's send failed, or the link could not be built), or
-  `skipped` when nobody holds the role;
-- the **receipt** «Заявка получена» (`applicationReceiptMessage`, the owner's
+- the **team notice** (`team-channel.ts`) — one message to the team's Mattermost
+  channel «DS Лиды» through the incoming webhook
+  `ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL`: the kind label, the Moscow submission
+  time and the admin detail link. One attempt, 5 seconds. Outcome `team_notice`:
+  `sent`, `failed` (any non-2xx answer, a timeout, an unreachable or malformed
+  address, or a link that could not be built), or `skipped` while the variable is
+  unset. The URL is the credential: no log line or error carries it. A test binds
+  `test/setup/team-channel.ts`; a local api run must not have the real value set;
+- the **receipt** «Заявка получена» (`applicationReceiptMessage` through the mailer chain's failover, the owner's
   Stage-A copy on #4029) to the kind's `receiptTo` recipient — the account
   email for `author` and `clinical_case`, the contact's `email` for `investor` (`contact-email`).
   Outcome `receipt_notice`: `sent`, `failed`, or `not_applicable` for a kind
   without a receipt (`partnership`).
 
 Neither builder takes the application: no topic, name, company or contact can
-reach a queue email (033-design decisions 8, 19). Links come from
+reach the channel or the receipt (033-design decisions 8, 19). Links come from
 `ACADEMY_PUBLIC_ORIGIN` at send time: the receipt links `/projects` on it, the
 team notice `/applications/<id>` on its `admin` sibling host
 (`academy.doctor.school` → `admin.doctor.school`, `academy-<slot>.…` →

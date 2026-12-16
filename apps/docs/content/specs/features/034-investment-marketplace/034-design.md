@@ -19,6 +19,10 @@ Requirements: [`034-requirements-en.md`](./034-requirements-en.md) · PRD: [`034
 
 Prior art is the frozen 013 PRD (US-5…US-7) and 015 PRD (US-9 / US-10), mapped here by the functional map §E; the only stored organisation requests are the interim partnership files, which 033 #4032 imports as kind `partnership` — 034 migrates nothing.
 
+## Production amendment — the team notice goes to the Mattermost channel (2026-12-16, #4847)
+
+This amendment overrides the line «team notice … to each platform_admin» of «Intake and notification sequence»; the running-production baseline is kept there. The notice is one message to the team's Mattermost channel, owned by [033-design](../033-author-application/033-design.md) (its amendment of the same date). Nothing else of this feature changes.
+
 ## Placement
 
 - `packages/schemas/src/applications/` — `ApplicationKind` gains `investor`; `InvestorRequestContact` (`organisation`, `fullName`, `role?`, `email`, `phone?`), `InvestorRequestPayload` (`task?`), `InvestorRequestIntake` (contact + payload + `consent: { accepted: true, versionTag }`); the consent text and current version tag of `investor-request-personal-data` next to them, so the page and the intake read one value.

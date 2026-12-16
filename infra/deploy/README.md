@@ -626,13 +626,16 @@ The names the box accepts, each pinned to its file and value shape (`BOXES.api` 
 | `api.env`      | `IDP_SERVICE_TOKEN`, `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET`, `IDP_PROJECT_ID` (an IdP re-provision)                                                                                                                                                                                           |
 | `api.env`      | `BOT_PROTECTION_ENABLED`, `SMARTCAPTCHA_SERVER_KEY` (the captcha toggle; the key may be empty)                                                                                                                                                                                              |
 | `api.env`      | `TELEGRAM_BOT_TOKEN` (048's connector)                                                                                                                                                                                                                                                      |
+| `api.env`      | `ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL` (033's team channel; empty turns the notice off)                                                                                                                                                                                                     |
 | `api.env`      | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_UPLOADS`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_FORCE_PATH_STYLE` (the uploads bucket, RECOVERY.md §3.7)                                                                                                                                             |
 | `api.env`      | `KINESCOPE_API_TOKEN`, `KINESCOPE_PROJECT_ID`, `KINESCOPE_WEBHOOK_LOGIN`, `KINESCOPE_WEBHOOK_PASSWORD`, `KINESCOPE_DRM_CALLBACK_URL`, `KINESCOPE_DRM_AUTH_LOGIN`, `KINESCOPE_DRM_AUTH_PASSWORD`, `KINESCOPE_DRM_JWT_KEY`, `KINESCOPE_ACCOUNT_SETTINGS` (024 lesson video, 024-design §10.5) |
 | compose `.env` | `SMARTCAPTCHA_SITE_KEY` (may be empty)                                                                                                                                                                                                                                                      |
 
 A name off this list is refused; it joins the list in the PR that needs it (both
-tables and the test that pins them equal). Values never carry whitespace or quotes:
-`api.env` is sourced by bash.
+tables and the test that pins them equal). The box checks against its installed
+entrypoint, which a prod release replaces from its own tree: a name added to the list
+is refused until a release that carries the change is live, and is set after it. Values
+never carry whitespace or quotes: `api.env` is sourced by bash.
 
 1. **Once per box: the intake certificate.** ds-api-prod's certificate is committed
    as `infra/deploy/keys/api-secret-recipient.pem` (SHA-256

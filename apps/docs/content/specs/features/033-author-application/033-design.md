@@ -53,6 +53,31 @@ This amendment adds the kind `clinical_case` to «Request kinds», one row to «
 
 **Captcha key.** The allowed domains of the SmartCaptcha key include `case.doctor.school`. Without it the widget gives the form no token, and every submission is a 403.
 
+## Production amendment — the team notice goes to the Mattermost channel (2026-12-16, #4847)
+
+This amendment overrides the team-notice parts of «Placement» (the email body), of «Intake and notification sequence» with its «Egress» paragraph, and of decisions 8, 9 and 19. The running-production baseline is kept in all of them ([requirements amendment](./033-requirements-en.md)).
+
+- **Channel (decision 8).** One message to the team's Mattermost channel «DS Лиды», the owner's choice. `apps/api/src/applications/team-channel.ts` is the only code that posts: one `POST` to the incoming webhook, 5 seconds, no redirect. `applicationTeamNoticeMessage` and the mailer's team-notice method are removed, and nothing reads the `platform_admin` holders at send time any more.
+- **Configuration.** The optional api variable `ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL`, set on production through `pnpm prod:api-secret` (`infra/deploy/README.md`). Unset — a stage slot, CI outside the browser journeys, a local run — the row records `skipped`. Its shape is not checked at boot: a malformed value is a `failed` notice, never a refused start. The deploy tooling's `MATTERMOST_WEBHOOK_URL` is another channel and is never read by the api.
+- **Failures (decision 9).** One attempt, no failover. The api logs the application id and the reason (the HTTP status, «timeout», «could not be reached»); a caught fetch error is dropped, because it can quote the URL.
+- **Content (decision 19).** The builder takes the kind label, the submission time and the admin link, never the application, so no application content can reach the channel and nothing in the message needs escaping. The link is built as before.
+- **Egress.** The channel is row 14 of [ADR-0011 §2.2](../../../adr/0011-egress-control-plane-en.md) (its amendment A2): no personal data. The receipt stays on channel 7.
+
+```mermaid
+sequenceDiagram
+  participant A as apps/api applications
+  participant DB as Postgres
+  participant C as Mattermost «DS Лиды»
+  participant M as mailer chain
+  A->>DB: COMMIT (team/receipt = pending)
+  par
+    A--)C: kind, Moscow time, admin link (once, 5 s; not sent without the webhook)
+  and
+    A--)M: «Заявка получена» to the kind's receipt recipient
+  end
+  A->>DB: team_notice = sent | failed | skipped, receipt_notice = sent | failed | not_applicable
+```
+
 ## Placement
 
 - `packages/db/src/schema/applications.ts` — `applications`, `application_notes`; forward migration in `apps/api/drizzle/`.

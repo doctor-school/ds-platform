@@ -75,7 +75,7 @@ describe("#4490 value rule name-order", () => {
     expect(nameOrder(correct, review).result).toBe(correct);
   });
 
-  it("#4490: a given-name token that stands as a surname at least 5 times more often is a surname, however many people typed the same swapped pair", () => {
+  it("#4490: a given-name token that stands as a surname at least 5 times more often is a surname, however many people typed the same swapped pair; those pairs are no evidence", () => {
     const swapped = name("Алёна", "Пробникова", "Тестовна");
     const seen = (asSurname: number) =>
       evidenceOf([
@@ -83,15 +83,34 @@ describe("#4490 value rule name-order", () => {
         ...times(asSurname, (i) => name("Пробникова", `Имя${i}`)),
         ...times(3, () => swapped),
       ]);
-    expect(nameOrder(swapped, seen(SURNAME_MIN_RATIO * 3)).result).toEqual(
+    expect(nameOrder(swapped, seen(3)).result).toEqual(
       name("Пробникова", "Алёна", "Тестовна"),
     );
-    expect(nameOrder(swapped, seen(SURNAME_MIN_RATIO * 3 - 1)).result).toBe(
+    // Mostly a given name: the pair is not set aside, and nothing is turned.
+    expect(nameOrder(swapped, seen(2)).result).toBe(swapped);
+    // Five people carry it as the given name beside a real surname.
+    const given = (asSurname: number) =>
+      evidenceOf([
+        ...times(25, (i) => name(`Тестов${i}`, "Алёна")),
+        ...times(asSurname, (i) => name("Пробникова", `Имя${i}`)),
+        ...times(5, (i) => name(`Тестов${i}`, "Пробникова")),
+      ]);
+    expect(nameOrder(swapped, given(SURNAME_MIN_RATIO * 5 - 1)).result).toBe(
       swapped,
+    );
+    expect(nameOrder(swapped, given(SURNAME_MIN_RATIO * 5)).result).toEqual(
+      name("Пробникова", "Алёна", "Тестовна"),
     );
     // The other token must still be a common given name.
     const rare = name("Редкое", "Пробникова");
     expect(nameOrder(rare, seen(40)).result).toBe(rare);
+  });
+
+  it("#4858: the swapped records themselves are no evidence against the given name — ten of them against twenty right ones are all turned round", () => {
+    const swapped = times(10, (i) => name("Алёна", `Пробникова${i}`));
+    const evidence = evidenceOf([...common, ...swapped]);
+    for (const s of swapped)
+      expect(nameOrder(s, evidence).result).toEqual(name(s.given, "Алёна"));
   });
 
   it("#4490: weak evidence leaves the name as written — too few people, a token as often a surname, two common given names, an empty part", () => {
@@ -107,6 +126,9 @@ describe("#4490 value rule name-order", () => {
     ];
     const tie = name("Алёна", "Лука");
     expect(nameOrder(tie, evidenceOf(two)).result).toBe(tie);
+    // «Given Patronymic» with the surname lost: no surname to put in its place.
+    const lost = name("Алёна", "Тестовна");
+    expect(nameOrder(lost, evidenceOf(common)).result).toBe(lost);
     const single = name("Алёна", "");
     expect(nameOrder(single, evidenceOf(common)).result).toBe(single);
   });

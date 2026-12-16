@@ -86,6 +86,7 @@ export interface PeoplePlanReport {
   readonly unparsed: Readonly<Record<string, number>>;
   readonly blockedRows: number;
   readonly supplierCardsUnresolved: number;
+  readonly payloadNamesNotTaken: number;
 }
 
 /** What the run wrote; in a dry run, what it would write. */
@@ -279,5 +280,6 @@ export function peopleReport(
     unparsed: sorted(source.tally.unparsed),
     blockedRows: source.blockedRows,
     supplierCardsUnresolved: source.supplierCardsUnresolved,
+    payloadNamesNotTaken: source.payloadNamesNotTaken,
   };
 }

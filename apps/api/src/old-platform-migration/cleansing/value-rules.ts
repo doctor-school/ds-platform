@@ -27,7 +27,9 @@ export type ValueRuleId =
   | "email"
   | "phone-e164"
   | "full-name"
+  | "name-junk"
   | "name-order"
+  | "payload-order"
   | "source-date";
 
 export interface RuleTrace<T = string> {
@@ -343,6 +345,45 @@ function nameTokens(cleansed: string): NameToken[] {
       });
   }
   return tokens;
+}
+
+/**
+ * Words that stand in a name cell and are no name: the old platform's own
+ * placeholder and the labels of the form; compared after trim and lower-case.
+ */
+export const NAME_JUNK: readonly string[] = [
+  "no_name",
+  "no_lastname",
+  "name",
+  "surname",
+  "user",
+  "имя",
+  "фамилия",
+  "отчество",
+  "пользователь",
+];
+/** No given name either; as a surname both exist. */
+export const GIVEN_NAME_JUNK: readonly string[] = ["врач", "доктор", "doctor"];
+
+/** An e-mail address or a URL anywhere in the value; a bare domain by its common zones. */
+const ADDRESS =
+  /\S@\S|:\/\/|(^|\s)www\.|[a-z0-9-]\.(ru|su|com|net|org|info)(\/|\s|$)/i;
+
+/**
+ * A name part that is no name becomes empty: the whole value is a word of the
+ * lists above, it holds an e-mail address or a URL, or it holds no letter. The
+ * address is not kept as a contact. An initial is a name part.
+ */
+export function nameJunk(value: string, part: keyof FullName): RuleTrace {
+  const word = fold(value);
+  const junk =
+    NAME_JUNK.includes(word) ||
+    (part === "given" && GIVEN_NAME_JUNK.includes(word)) ||
+    ADDRESS.test(value) ||
+    !/\p{L}/u.test(value);
+  return junk && value !== ""
+    ? trace("name-junk", value, "", "name-junk")
+    : trace("name-junk", value, value);
 }
 
 /** The first word of a name text that reads as a patronymic, its particle included; "" — none. */

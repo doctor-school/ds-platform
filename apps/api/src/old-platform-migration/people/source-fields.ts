@@ -3,6 +3,7 @@ import {
   cleanseText,
   email,
   fullNameFields,
+  nameJunk,
   phone,
   serviceJunk,
   sourceDate,
@@ -78,15 +79,16 @@ export function phoneCell(cell: string, tally: Tally, field: string): string {
 
 /** The three name fields; null when nothing is left of them. */
 export function nameCells(fields: FullName, tally: Tally): FullName | null {
-  const text = (v: string) => {
+  const text = (v: string, part: keyof FullName) => {
     const c = cleanseText(v);
-    tally.traces(c.traces);
-    return c.value;
+    const j = nameJunk(c.value, part);
+    tally.traces([...c.traces, j]);
+    return j.result;
   };
   const cleansed: FullName = {
-    surname: text(fields.surname),
-    given: text(fields.given),
-    patronymic: text(fields.patronymic),
+    surname: text(fields.surname, "surname"),
+    given: text(fields.given, "given"),
+    patronymic: text(fields.patronymic, "patronymic"),
   };
   const name = fullNameFields(cleansed).result;
   if (

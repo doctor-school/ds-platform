@@ -61,6 +61,9 @@ export interface ExpertInsert {
   affiliation: string | null;
   bio: string | null;
   photoRef: string | null;
+  /** The source's own dates (the old-platform import); left out — now. */
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 /** The field patch a PATCH applies. `undefined` means unchanged. */

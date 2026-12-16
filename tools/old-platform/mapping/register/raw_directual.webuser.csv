@@ -49,7 +49,7 @@ postponed_reg_event,park,,,"empty in the export (0 filled rows) — nothing to c
 qr,park,,,"old-platform service state (personal QR image for offline check-in) — no DS counterpart, DS keeps its own sessions/analytics; kept in raw"
 raiting,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
 refUrl,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
-regalia,map,experts.credentials,"person with a speaker link only (via the Bubble person): fills experts.credentials when empty; otherwise stays in raw — expert-side (ADR-0016 §3); the winning value follows ADR-0016 design §2.20: confirmed > newer > more complete > source priority; an empty value never wins, so another source still fills the gap",
+regalia,map,experts.credentials,"person with a speaker link only (via the Bubble person): fills experts.credentials when empty; otherwise stays in raw — expert-side (ADR-0016 §3); the order is the speaker's description, Bubble Users regalia, the newest WebUser regalia; an empty value never wins; a value over 500 characters is not written and is counted",
 request_event,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
 request_team,park,,,"empty in the export (0 filled rows) — nothing to carry, kept in raw"
 role,map,users.role,"role id → raw_bubble.roles.unique id (same ids) → the users.role enum map of Bubble Users.role; the winning value follows ADR-0016 design §2.20: confirmed > newer > more complete > source priority; an empty value never wins, so another source still fills the gap (Bubble is 98 % filled); text values outside the catalogue → doctor_guest",

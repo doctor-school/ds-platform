@@ -5,7 +5,7 @@ import type pg from "pg";
 
 import { PasswordlessAccounts } from "../../auth/passwordless-accounts.js";
 import { DRIZZLE_DB, DRIZZLE_POOL } from "../../database/database.tokens.js";
-import { queuePersonPairs } from "../cleansing/merge-candidates.js";
+import { queuePairs, type PairToQueue } from "../cleansing/merge-candidates.js";
 import type { PeopleRule } from "../cleansing/people-level.js";
 import { listDictionary } from "../cleansing/reference-level.js";
 import {
@@ -19,6 +19,7 @@ import {
   type ChangeSet,
   type Known,
 } from "./people-changes.js";
+import { mergeSurvivors } from "../merge-survivors.js";
 import { accountPairs } from "./people-pairs.js";
 import {
   planPeople,
@@ -467,16 +468,14 @@ export class OldPlatformPeople {
     } satisfies PeopleRunReport;
   }
 
-  private async queue(
-    pairs: Parameters<typeof queuePersonPairs>[1],
-  ): Promise<number> {
+  private async queue(pairs: readonly PairToQueue[]): Promise<number> {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
       await client.query(
         `SET LOCAL statement_timeout = '${BULK_STATEMENT_TIMEOUT}'`,
       );
-      const written = await queuePersonPairs(client, pairs, RUN);
+      const written = await queuePairs(client, "person", pairs, RUN);
       await client.query("COMMIT");
       return written;
     } catch (err) {
@@ -651,23 +650,7 @@ export class OldPlatformPeople {
       `SELECT u.id FROM users u WHERE ${UNCLAIMED_SQL}`,
     );
     const isUnclaimed = new Set(unclaimed.rows.map((r) => r.id));
-    // The crosswalk keeps the row a record became; an active merge leads from
-    // it to the account that stands now (`PeopleMerge.resolvePerson`).
-    const merges = await client.query<{ merged: string; survivor: string }>(
-      `SELECT merged_id AS merged, survivor_id AS survivor
-         FROM merge_log
-        WHERE entity = 'person' AND undone_at IS NULL`,
-    );
-    const survivorOf = new Map(merges.rows.map((r) => [r.merged, r.survivor]));
-    const standing = (userId: string) => {
-      const seen = new Set<string>();
-      let id = userId;
-      while (survivorOf.has(id) && !seen.has(id)) {
-        seen.add(id);
-        id = survivorOf.get(id)!;
-      }
-      return id;
-    };
+    const standing = await mergeSurvivors(client, "person");
     const crosswalk = await client.query<{
       record: string;
       user: string;

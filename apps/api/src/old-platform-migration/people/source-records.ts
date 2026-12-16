@@ -362,27 +362,43 @@ const validEmails = (values: readonly string[]) =>
   unique(values.map((v) => emailRule(v).result));
 
 /**
- * The supplier cards' contacts per Bubble user id: card → speaker → the
- * speaker's `user`, which holds the Bubble user's id or e-mail.
+ * The Bubble user a `speakers.user` cell names: the cell holds the user's id or
+ * e-mail. Two users with one e-mail: the lower id.
  */
-function supplierContacts(raw: RawPeople) {
-  const byId = new Set(raw.bubbleUsers.map((r) => cell(r, "unique id")));
+export function bubbleUserFinder(
+  bubbleUsers: readonly RawRow[],
+): (user: string) => string | undefined {
+  const byId = new Set(bubbleUsers.map((r) => cell(r, "unique id")));
   const byEmail = new Map<string, string>();
-  for (const r of raw.bubbleUsers) {
+  for (const r of bubbleUsers) {
     const k = emailKey(cell(r, "email"));
     const id = cell(r, "unique id");
     const held = byEmail.get(k);
     if (k !== "" && (held === undefined || id < held)) byEmail.set(k, id);
   }
+  return (user) => {
+    const value = user.trim();
+    if (value === "") return undefined;
+    return byId.has(value) ? value : byEmail.get(emailKey(value));
+  };
+}
+
+/**
+ * The supplier cards' contacts per Bubble user id: card → speaker → the
+ * speaker's `user`, which holds the Bubble user's id or e-mail.
+ */
+function supplierContacts(raw: RawPeople) {
+  const bubbleUser = bubbleUserFinder(raw.bubbleUsers);
   const speakerUser = new Map(
-    raw.speakers.map((r) => [cell(r, "unique id"), cell(r, "user").trim()]),
+    raw.speakers.map((r) => [cell(r, "unique id"), cell(r, "user")]),
   );
   const contacts = new Map<string, { emails: string[]; phones: string[] }>();
   let unresolved = 0;
   for (const card of raw.supplierCards) {
-    const user = speakerUser.get(cell(card, "supplier").trim()) ?? "";
-    const owner = byId.has(user) ? user : byEmail.get(emailKey(user));
-    if (user === "" || owner === undefined) {
+    const owner = bubbleUser(
+      speakerUser.get(cell(card, "supplier").trim()) ?? "",
+    );
+    if (owner === undefined) {
       unresolved++;
       continue;
     }

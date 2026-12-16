@@ -396,7 +396,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         );
       const seen = await observedPost(email);
       mint.mockRestore();
-      expectNothingTypedSeen(seen, email, "ReplyError code=none");
+      expectNothingTypedSeen(seen, email, "ReplyError code=MISCONF");
       expect((await post(submission(email))).statusCode).toBe(200);
     });
 

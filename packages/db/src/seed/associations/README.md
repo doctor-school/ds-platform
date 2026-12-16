@@ -40,6 +40,9 @@ the match leaves a retired one out, and the run does not bring it back.
 It prints one JSON line: `entries`, `organisations.inserted`, `organisations.existing`, `kindsAdded`. It refuses,
 and changes nothing, when no active organisation role has the slug `professional-association`.
 
+The run finds an existing organisation by its slug or title, not by the key the cleansing step matches with: an
+association an editor added under another slug, with a legal form in its title («РОО «…»»), gets a second draft.
+
 ## After the start
 
 The list is not a registry to keep complete: the editorial team adds and edits associations in the admin. An

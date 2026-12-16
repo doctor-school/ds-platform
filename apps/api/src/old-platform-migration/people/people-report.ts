@@ -116,6 +116,8 @@ export interface PeopleRunReport {
   readonly workplaceLinksRefused: number;
   /** Accounts whose workplaces are not written: the crosswalk does not hold one of the positions (cleansing not run) or holds it as `queued`. */
   readonly workplacesHeld: number;
+  /** Association marks with no link because another active membership of the doctor holds their organisation. */
+  readonly membershipLinksTaken: number;
   /** Source records traced to another account than their person's; not re-pointed. */
   readonly recordsTracedElsewhere: number;
   readonly pairs: {

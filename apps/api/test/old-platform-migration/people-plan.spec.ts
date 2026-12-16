@@ -473,6 +473,24 @@ describe("#4490 person plan — values", () => {
   });
 });
 
+describe("#4608 person plan — association marks", () => {
+  it("#4608 §2.20: the list is one unit of the winning record, never united; a record with no mark never wins", () => {
+    const email = "a@x.example";
+    const of = (...records: SourceRecord[]) =>
+      plan(records).persons[0]!.associations;
+    const b = record(B, "b1", {
+      email,
+      modifiedAt: on("2024-01-01"),
+      associations: ["Альфа", "Бета"],
+    });
+    const w = (associations: string[]) =>
+      record(W, "w1", { email, modifiedAt: on("2024-06-01"), associations });
+    expect(of(b, w(["Гамма"]))).toEqual(["Гамма"]);
+    expect(of(b, w([]))).toEqual(["Альфа", "Бета"]);
+    expect(of(w([]))).toEqual([]);
+  });
+});
+
 describe("#4607 person plan — workplaces", () => {
   const email = "a@x.example";
   const at = (text: string | null, position: string | null = null) => ({

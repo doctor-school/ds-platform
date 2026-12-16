@@ -1,6 +1,7 @@
 import {
   doctorSpecialties,
   doctorWorkplaces,
+  memberships,
   migrationCrosswalk,
   oldPlatformPeople,
   settlements,
@@ -8,7 +9,7 @@ import {
   users,
   type DrizzleHandle,
 } from "@ds/db";
-import { and, eq, sql, type AnyColumn } from "drizzle-orm";
+import { and, eq, inArray, sql, type AnyColumn } from "drizzle-orm";
 
 import type { AuditedTransaction } from "../../audit/audit-context.tx.js";
 import type { AccountState, ChangeSet } from "./people-changes.js";
@@ -77,7 +78,11 @@ export async function isUnclaimed(
   return rows.length > 0;
 }
 
-/** The accounts as stored, by id. `lock` holds each `users` and `doctor_workplaces` row until the transaction ends. */
+/**
+ * The accounts as stored, by id. `lock` holds each `users` and
+ * `doctor_workplaces` row and the association-member rows of `memberships`
+ * until the transaction ends.
+ */
 export async function accountStates(
   db: Reader,
   ids: readonly string[],
@@ -141,6 +146,25 @@ export async function accountStates(
   const workplaces = (
     await (options.lock === true ? held.for("update") : held)
   ).map(({ status, ...w }) => ({ ...w, active: status === "active" }));
+  const marks = db
+    .select({
+      userId: memberships.personId,
+      id: memberships.id,
+      organisationId: memberships.organisationId,
+      sourceText: memberships.sourceText,
+      source: memberships.source,
+      revokedAt: memberships.revokedAt,
+    })
+    .from(memberships)
+    .where(
+      and(
+        among(memberships.personId),
+        eq(memberships.roleInOrganisation, "association-member"),
+      ),
+    );
+  const associations = (
+    await (options.lock === true ? marks.for("update") : marks)
+  ).map(({ revokedAt, ...m }) => ({ ...m, active: revokedAt === null }));
   const moved = await db
     .select({
       userId: oldPlatformPeople.userId,
@@ -151,6 +175,7 @@ export async function accountStates(
   const contactsOf = byUser(contacts);
   const specialtiesOf = byUser(specialties);
   const workplacesOf = byUser(workplaces);
+  const associationsOf = byUser(associations);
   const movedOf = new Map(moved.map((m) => [m.userId, m]));
   return new Map(
     rows.map(({ recordStatus, deactivatedAt, ...row }) => [
@@ -161,6 +186,7 @@ export async function accountStates(
         contacts: contactsOf.get(row.id) ?? [],
         specialties: specialtiesOf.get(row.id) ?? [],
         workplaces: workplacesOf.get(row.id) ?? [],
+        associations: associationsOf.get(row.id) ?? [],
         moved: movedOf.get(row.id) ?? null,
       },
     ]),
@@ -240,6 +266,47 @@ export async function writeChanges(
         updatedAt: new Date(),
       })
       .where(eq(doctorWorkplaces.id, row.id));
+  if (c.associations.length > 0)
+    await tx.insert(memberships).values(
+      c.associations.map((m) => ({
+        ...m,
+        personId: userId,
+        roleInOrganisation: "association-member" as const,
+        source: "migration" as const,
+      })),
+    );
+  // Two rows may exchange organisations, and the unique index is checked row by
+  // row: every link that goes is cleared before one is set.
+  const leaving = c.associationLinks.filter(
+    (l) => l.row.organisationId !== null,
+  );
+  if (leaving.length > 0)
+    await tx
+      .update(memberships)
+      .set({
+        organisationId: null,
+        version: sql`${memberships.version} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        inArray(
+          memberships.id,
+          leaving.map((l) => l.row.id),
+        ),
+      );
+  for (const { row, organisationId } of c.associationLinks)
+    if (organisationId !== null)
+      await tx
+        .update(memberships)
+        .set({
+          organisationId,
+          // A row cleared above has its new version already.
+          ...(row.organisationId === null
+            ? { version: sql`${memberships.version} + 1` }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(memberships.id, row.id));
   if (c.moved === "insert")
     await tx.insert(oldPlatformPeople).values({
       userId,

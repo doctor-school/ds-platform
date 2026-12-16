@@ -110,6 +110,8 @@ interface Work {
   readonly workplaceLinksRefused: number;
   /** Accounts whose workplaces wait for the cleansing step. */
   readonly workplacesHeld: number;
+  /** Association marks with no link: another active membership of the doctor holds their organisation. */
+  readonly membershipLinksTaken: number;
   readonly unchangedElsewhere: readonly (readonly [string, string])[];
 }
 
@@ -234,7 +236,9 @@ export class OldPlatformPeople {
     // Per account, as it stands after its last person.
     const refused = new Map<string, number>();
     const held = new Set<string>();
-    const countWorkplaces = (account: string, c: ChangeSet) => {
+    const taken = new Map<string, number>();
+    const countLinks = (account: string, c: ChangeSet) => {
+      taken.set(account, c.associationLinksTaken);
       refused.set(account, c.workplaceLinksRefused);
       if (c.workplacesHeld) held.add(account);
       else if (c.workplaces.length > 0) held.delete(account);
@@ -247,7 +251,7 @@ export class OldPlatformPeople {
           newAccount("", person.email!),
           ds.known,
         );
-        countWorkplaces(`new:${person.records[0]!.id}`, changes);
+        countLinks(`new:${person.records[0]!.id}`, changes);
         items.push({
           task: { person, userId: null, unfinished: null },
           changes,
@@ -263,7 +267,7 @@ export class OldPlatformPeople {
       }
       const changes = changesOf(person, state, ds.known);
       if (changes.settlementUnsupported) unsupported.add(userId);
-      countWorkplaces(userId, changes);
+      countLinks(userId, changes);
       states.set(userId, applied(state, person, changes));
       // The first person of the account finishes it.
       const unfinished = unclaimed.delete(userId)
@@ -287,8 +291,9 @@ export class OldPlatformPeople {
       closedUnfinished,
       unchangedConflicts,
       settlementLinksUnsupported: unsupported.size,
-      workplaceLinksRefused: [...refused.values()].reduce((a, b) => a + b, 0),
+      workplaceLinksRefused: total(refused),
       workplacesHeld: held.size,
+      membershipLinksTaken: total(taken),
       unchangedElsewhere,
     };
   }
@@ -454,6 +459,7 @@ export class OldPlatformPeople {
       settlementLinksUnsupported: work.settlementLinksUnsupported,
       workplaceLinksRefused: work.workplaceLinksRefused,
       workplacesHeld: work.workplacesHeld,
+      membershipLinksTaken: work.membershipLinksTaken,
       recordsTracedElsewhere: elsewhere.length,
       pairs,
       failures: sorted(failures),
@@ -575,12 +581,13 @@ export class OldPlatformPeople {
       positions,
       positionTitles: dictionary(titlesOf(raw.positions)),
       medOrganisationTitles: dictionary(titlesOf(raw.workPlaces)),
+      associationTitles: dictionary(titlesOf(raw.associations)),
     };
   }
 
   /**
-   * The organisation of every workplace title, and the regions the region rule
-   * compares. A retired organisation is none: the title reads as not applied.
+   * The organisation of every workplace and association title, and the regions
+   * the region rule compares. A retired organisation is none: the title reads as not applied.
    */
   private async places(client: pg.ClientBase): Promise<Omit<Known, "traces">> {
     const organisations = await client.query<{
@@ -597,6 +604,19 @@ export class OldPlatformPeople {
          LEFT JOIN settlements s ON s.id = o.settlement_id
         WHERE v.domain = 'med-organisation'`,
     );
+    // A draft is a valid target: the loader adds the associations as drafts.
+    const associations = await client.query<{
+      title: string;
+      id: string | null;
+    }>(
+      `SELECT v.source_value AS title, o.id
+         FROM value_crosswalk v
+         LEFT JOIN organisations o
+           ON o.id = v.target_id
+          AND v.review_status IN ('auto-applied', 'confirmed')
+          AND o.status <> 'retired'
+        WHERE v.domain = 'association'`,
+    );
     const regions = await client.query<{ id: string; regionId: string }>(
       `SELECT id, region_id AS "regionId" FROM settlements
         WHERE id IN (SELECT target_id FROM value_crosswalk
@@ -609,6 +629,7 @@ export class OldPlatformPeople {
           id === null ? null : { id, regionId },
         ]),
       ),
+      associations: new Map(associations.rows.map((r) => [r.title, r.id])),
       settlementRegions: new Map(regions.rows.map((r) => [r.id, r.regionId])),
     };
   }
@@ -694,6 +715,9 @@ export class OldPlatformPeople {
     };
   }
 }
+
+const total = (counts: ReadonlyMap<string, number>) =>
+  [...counts.values()].reduce((a, b) => a + b, 0);
 
 const LIVE = "ds:users:";
 

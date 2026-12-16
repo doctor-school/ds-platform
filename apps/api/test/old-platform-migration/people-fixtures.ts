@@ -23,6 +23,7 @@ export const rawPeople = (over: Partial<RawPeople> = {}): RawPeople => ({
   specialities: [],
   positions: [],
   workPlaces: [],
+  associations: [],
   additionalEmails: [],
   additionalPhones: [],
   supplierCards: [],
@@ -42,6 +43,7 @@ export const links = (
   positions: new Map(),
   positionTitles: listDictionary([]),
   medOrganisationTitles: listDictionary([]),
+  associationTitles: listDictionary([]),
   ...over,
 });
 
@@ -70,6 +72,7 @@ export function record(
     specialtyIds: [],
     unmatchedSpecialties: [],
     workplaces: [],
+    associations: [],
     createdAt: null,
     modifiedAt: null,
     deleted: false,

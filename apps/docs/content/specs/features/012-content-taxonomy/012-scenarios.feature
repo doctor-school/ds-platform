@@ -1194,3 +1194,24 @@ Feature: Operators maintain one retained taxonomy that every Academy surface can
         | blank                     | 428    | IDEMPOTENCY_KEY_REQUIRED   |
         | not a UUID                | 400    | IDEMPOTENCY_KEY_INVALID    |
         | non-canonical UUID text   | 400    | IDEMPOTENCY_KEY_INVALID    |
+
+    # Read under «Amendment — 2026-12-16 — the admin shows that a linked expert is not published».
+    @EARS-32 @happy @rule @proof:app-e2e
+    Scenario: The event's experts tab marks an expert who is not on the site
+      Given an event with active links to a draft Expert and to a published Expert
+      When the operator opens its «Эксперты» tab
+      Then only the draft Expert's link carries «Не на сайте: эксперт не опубликован» with a link to the Expert's card
+      When the operator publishes that Expert and returns to the tab
+      Then no link is marked
+
+    @EARS-32 @rule @proof:app-e2e
+    Scenario: The expert selector shows who is not published and still links them
+      Given an event and a draft Expert
+      When the operator searches for that Expert on the event's «Эксперты» tab
+      Then the option says that the Expert is not published and can be selected and linked
+
+    @EARS-32 @edge @rule @proof:api
+    Scenario: The admin link list names the publication status of each expert
+      Given an event with active links to a draft, a published and a retired Expert
+      When the admin reads the event's expert links
+      Then each item carries the link status and, as expertStatus, the Expert's own status

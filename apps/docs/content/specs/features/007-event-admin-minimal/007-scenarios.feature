@@ -511,3 +511,29 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     Given a published platform event
     When an operator sends the copy command for it with the replacement option
     Then the command is refused with 409 EVENT_NOT_CANCELLED and no event is created
+
+  # --- 007 EARS-24 (#4719): publishing warns about linked experts who are not published ---
+
+  @EARS-24 @rule @proof:app-e2e @happy
+  Scenario: Publishing an event with unpublished experts says how many will not be visible
+    Given a draft platform event with active links to two draft experts and one published expert
+    When the operator presses «Опубликовать»
+    Then the inline confirmation warns that two experts will not be visible on the site and the focused confirm is described by that warning
+    When the operator cancels
+    Then no command is sent and the event stays a draft
+    When the operator presses «Опубликовать» again and confirms
+    Then the event is published
+
+  @EARS-24 @rule @proof:app-e2e @edge
+  Scenario: Publishing an event whose experts are all published carries no warning
+    Given a draft platform event with an active link to a published expert and a retired link to a draft expert
+    When the operator presses «Опубликовать»
+    Then the inline confirmation carries no warning about experts
+
+  @EARS-24 @rule @proof:app-e2e @failure
+  Scenario: A failed read of the experts does not hold the publish back
+    Given a draft platform event whose expert links cannot be read
+    When the operator presses «Опубликовать»
+    Then the inline confirmation says that the experts could not be checked
+    When the operator confirms
+    Then the event is published

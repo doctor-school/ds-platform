@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { fetchRelationshipEndpointOptions } from "@/providers/data-provider";
+import {
+  fetchRelationshipEndpointOptions,
+  type RelationshipEndpointOption,
+} from "@/providers/data-provider";
 import { pruneComboboxOptions } from "@/lib/server-combobox";
 import {
   useServerCombobox,
@@ -25,6 +28,7 @@ export function useRelationshipCombobox({
   value,
   removedLabel,
   initialSelected = null,
+  describe,
 }: {
   resource: "events" | "projects" | "experts" | "directions" | "organisations";
   excludedIds: string[];
@@ -32,6 +36,8 @@ export function useRelationshipCombobox({
   removedLabel?: string;
   /** The stored endpoint's label from the host's detail read (048 form). */
   initialSelected?: { id: string; label: string } | null;
+  /** A second line for an option; a picker that omits it shows labels only. */
+  describe?: (item: RelationshipEndpointOption) => string | undefined;
 }): ServerComboboxController {
   const excludedKey = excludedIds.join("|");
 
@@ -68,6 +74,7 @@ export function useRelationshipCombobox({
     toOption: (item) => ({
       id: item.id,
       label: item.title ?? item.name ?? removedLabel ?? "—",
+      description: describe?.(item),
     }),
     selectedId: value || null,
     initialSelected,

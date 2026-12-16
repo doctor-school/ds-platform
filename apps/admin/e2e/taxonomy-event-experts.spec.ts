@@ -2,7 +2,17 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
 import { expect, test, type Page } from "@playwright/test";
-import { selectRelationshipCombobox } from "./support/relationship-combobox";
+import { adminWrite } from "./support/admin-write";
+import {
+  linkExpert,
+  openExpertsTab,
+  seedExpert,
+} from "./support/event-experts";
+import { evidenceShot } from "./support/evidence-shot";
+import {
+  searchRelationshipCombobox,
+  selectRelationshipCombobox,
+} from "./support/relationship-combobox";
 
 /**
  * 012 EARS-7 (#1289), browser half — the REAL Refine → NestJS → Postgres path for
@@ -415,6 +425,121 @@ test.describe("012 EARS-7 — event↔expert links in the live admin", () => {
     );
     await expect(rows).toHaveCount(2);
     await expect(row).toContainText("Активна");
+  });
+
+  test("012 EARS-32: the tab marks an unpublished expert with a link to the card, the picker says it before linking, and the mark goes once the expert is published", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const stamp = Date.now();
+    const eventId = await createEvent(page, `Тест метки эксперта ${stamp}`);
+    const draft = await seedExpert(page, `Черновиков-${stamp}`);
+    const live = await seedExpert(page, `Опубликованных-${stamp}`, {
+      publish: true,
+    });
+    const withdrawn = await seedExpert(page, `Отозванных-${stamp}`);
+    await linkExpert(page, eventId, live.id, 1);
+    const link = await linkExpert(page, eventId, withdrawn.id, 2);
+    await adminWrite(page, {
+      path: `/v1/admin/event-experts/${link.id}/retire`,
+      version: link.version,
+    });
+
+    await page.goto(`/events/${eventId}`);
+    await openExpertsTab(page);
+    const marks = page.locator('[data-testid^="event-expert-not-published-"]');
+    const active = page.getByTestId("event-experts-active").locator("section");
+    await expect(active).toHaveCount(1);
+
+    // ── The picker says the state BEFORE linking, for the draft only ───────
+    await page.getByTestId("event-expert-add").click();
+    const published = await searchRelationshipCombobox(
+      page,
+      "event-expert-combobox",
+      live.name.split(" ")[0]!,
+    );
+    await expect(
+      published.getByRole("option", { name: live.name }),
+    ).not.toContainText("Не на сайте");
+    const panel = await searchRelationshipCombobox(
+      page,
+      "event-expert-combobox",
+      draft.name.split(" ")[0]!,
+    );
+    const option = panel.getByRole("option", { name: draft.name });
+    await expect(option).toContainText("Не на сайте");
+    await evidenceShot(page, "expert-picker", {
+      // The dialog remounts nothing on a width change, but the panel may close.
+      prepare: async () => {
+        await searchRelationshipCombobox(
+          page,
+          "event-expert-combobox",
+          draft.name.split(" ")[0]!,
+        );
+        await expect(option).toBeVisible();
+      },
+      fullPage: false,
+      desktopWidth: 1280,
+    });
+    await option.click();
+    await page
+      .getByTestId("event-expert-add-program-role")
+      .selectOption("speaker");
+    await page.getByTestId("event-expert-add-position").fill("3");
+    await page.getByTestId("event-expert-add-submit").click();
+    await expect(active).toHaveCount(2);
+
+    // ── The tab: the draft is marked; the published and the retired are not ─
+    const draftRow = active.filter({ hasText: draft.name });
+    await expect(marks).toHaveCount(1);
+    await expect(
+      draftRow.locator('[data-testid^="event-expert-not-published-"]'),
+    ).toBeVisible();
+    await page
+      .getByTestId("event-experts-show-retired")
+      .locator("xpath=ancestor::label[1]")
+      .click();
+    await expect(
+      page.getByTestId("event-experts-retired").locator("section"),
+    ).toHaveCount(1);
+    await expect(marks).toHaveCount(1);
+    await evidenceShot(page, "experts-tab-marked", { desktopWidth: 1280 });
+
+    // ── The card, published there, and back: the mark is gone ──────────────
+    await draftRow.locator('[data-testid^="event-expert-card-link-"]').click();
+    await page.waitForURL(new RegExp(`/experts/${draft.id}$`));
+    await page.getByTestId("tab-publish").click();
+    await page.getByTestId("experts-publish").click();
+    await expect(page.getByTestId("publish-notice")).toBeVisible();
+    await page.goBack();
+    await page.waitForURL(new RegExp(`/events/${eventId}$`));
+    await openExpertsTab(page);
+    await expect(draftRow).toBeVisible();
+    await expect(marks).toHaveCount(0);
+    await evidenceShot(page, "experts-tab-clear", { desktopWidth: 1280 });
+  });
+
+  test("012 EARS-32: an expert published in another browser tab loses the mark when the operator returns to this one", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const stamp = Date.now();
+    const eventId = await createEvent(page, `Тест возврата ${stamp}`);
+    const draft = await seedExpert(page, `Возвратов-${stamp}`);
+    await linkExpert(page, eventId, draft.id, 1);
+    await openExpertsTab(page);
+    const marks = page.locator('[data-testid^="event-expert-not-published-"]');
+    await expect(marks).toHaveCount(1);
+
+    await adminWrite(page, {
+      path: `/v1/admin/experts/${draft.id}/publish`,
+      version: draft.version,
+    });
+    // What the browser fires when the operator comes back to this tab.
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await expect(marks).toHaveCount(0);
   });
 
   test("012 EARS-7: a failed collection read shall render the RU error state, never a white screen (#1590)", async ({

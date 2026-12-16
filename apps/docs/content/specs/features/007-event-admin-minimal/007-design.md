@@ -350,3 +350,11 @@ stateDiagram-v2
 - The admin list's state filter gains «Отменено».
 
 **Tests.** API e2e per handler: cancel from each allowed state with its audit row and recipient claim, every refusal with no mutation, the generic route refusing `cancelled`; the reschedule row per state and the letter only on `published`; the copy field set (copied and not-copied lists), a PDF key distinct from the source's, the validation refusal, replacement marking and its 409. The letter builders get unit tests in `notice-emails.spec.ts`; the admin journeys (cancel through the confirm, copy as replacement, the reschedule hint) are Playwright scenarios in the admin `event-list` project; the EARS-22 copy form journey is `apps/admin/e2e/event-copy.spec.ts` in the admin flows tier (`playwright.flows.config.ts`), which the `admin-e2e` CI job runs.
+
+## Amendment — 2026-12-16 — the publish confirm warns about linked experts who are not published ([#4719](https://github.com/doctor-school/ds-platform/issues/4719))
+
+Read with 007 requirements «Amendment — 2026-12-16» and EARS-24. Feature 007 is live in production, so this is recorded as an amendment; the confirm of «Amendment — 2026-11-30» stays as it is.
+
+- `apps/admin/components/lifecycle-actions.tsx`: pressing the `publish` action first awaits `countUnpublishedEventExperts` (`apps/admin/providers/data-provider.ts`), with the button `loading` and the bar disabled, then enters `TransitionConfirm`. The count is an uncached walk over every page of `GET /v1/admin/event-experts?eventId=…` (012 EARS-32 `expertStatus`), bounded to 10 seconds; both roles that may publish may read it.
+- The result is a number or a failure. `0` renders nothing; a number or a failure renders the stock design-system `Alert` (`warn`) above the buttons, and the confirm button, which takes the focus, points at it with `aria-describedby`.
+- The number comes from the links at the moment of the press. Nothing is enforced on the server: a publish with unpublished experts is legal.

@@ -23,6 +23,7 @@ import type {
   CreateProjectRequestInput,
   EventAdminDetail,
   EventAdminListItem,
+  EventExpertAdminList,
   ExpertAdminDetail,
   ExpertAdminListItem,
   MaterialAdminDetail,
@@ -352,6 +353,15 @@ export async function fetchEligibleExpertUsers({
   return (await res.json()) as EligibleExpertUserList;
 }
 
+/** The columns of an endpoint list row a selector reads; each resource has its own. */
+export interface RelationshipEndpointOption {
+  id: string;
+  title?: string;
+  name?: string | null;
+  /** The endpoint's own publication status, on the resources that have one. */
+  status?: string;
+}
+
 /**
  * One bounded server page for a relationship endpoint selector (EARS-22/23). It
  * is the same relative, cookie-authenticated GET the Refine `custom` path makes —
@@ -369,7 +379,7 @@ export async function fetchRelationshipEndpointOptions({
   page?: number;
   pageSize?: number;
 }): Promise<{
-  data: { id: string; title?: string; name?: string | null }[];
+  data: RelationshipEndpointOption[];
   total: number;
   page: number;
 }> {
@@ -384,11 +394,51 @@ export async function fetchRelationshipEndpointOptions({
   });
   if (!res.ok) throw await toHttpError(res);
   const body = (await res.json()) as {
-    data: { id: string; title?: string; name?: string | null }[];
+    data: RelationshipEndpointOption[];
     total: number;
     page?: number;
   };
   return { data: body.data, total: body.total, page: body.page ?? page };
+}
+
+/** How long the publish check waits for an answer before it counts as failed. */
+const UNPUBLISHED_EXPERTS_TIMEOUT_MS = 10_000;
+
+/**
+ * 007 EARS-24 — how many ACTIVE expert links of the event point at an expert who
+ * is not published, and so will not be shown on the site. A direct uncached read:
+ * it is taken at the press of «Опубликовать», and a list another screen cached a
+ * minute ago would name a wrong number. It walks every page, and it is bounded in
+ * time, because a read that never answers must not hold the publish back.
+ */
+export async function countUnpublishedEventExperts(
+  eventId: string,
+): Promise<number> {
+  const signal = AbortSignal.timeout(UNPUBLISHED_EXPERTS_TIMEOUT_MS);
+  let unpublished = 0;
+  let seen = 0;
+  for (let page = 1; ; page += 1) {
+    const res = await fetch(
+      eventExpertsUrl.collection({
+        eventId,
+        page,
+        pageSize: ADMIN_LIST_PAGE_SIZE_MAX,
+      }),
+      {
+        credentials: "include",
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        signal,
+      },
+    );
+    if (!res.ok) throw await toHttpError(res);
+    const { data, total } = (await res.json()) as EventExpertAdminList;
+    unpublished += data.filter(
+      (row) => row.status === "active" && row.expertStatus !== "published",
+    ).length;
+    seen += data.length;
+    if (data.length === 0 || seen >= total) return unpublished;
+  }
 }
 
 /** Split the authoring variables into the JSON payload and the file part. */

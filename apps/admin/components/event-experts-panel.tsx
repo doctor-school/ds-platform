@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { useCustom, useCustomMutation, useOne } from "@refinedev/core";
 import { useTranslations } from "next-intl";
@@ -25,6 +26,7 @@ import {
   DialogTitle,
   DialogTrigger,
   Input,
+  Link as DsLink,
   NativeSelect,
   Switch,
 } from "@ds/design-system";
@@ -108,6 +110,9 @@ export function EventExpertsPanel({
       pageSize: ADMIN_LIST_PAGE_SIZE_MAX,
     }),
     method: "get",
+    // EARS-32 — the operator leaves for the expert's card, publishes it and comes
+    // back, by a link or from another browser tab: the mark must not outlive that.
+    queryOptions: { staleTime: 0, refetchOnWindowFocus: true },
   });
 
   function announce(toastKey: string) {
@@ -275,6 +280,26 @@ function LinkRow({
         <Badge variant="label" data-testid={`event-expert-status-${row.id}`}>
           {t(`eventExperts.statuses.${row.status}`)}
         </Badge>
+        {/* EARS-32 — «Активна» is the state of the LINK; the site shows only
+            published experts, so an active link to any other one says so. */}
+        {mode === "event" && !retiredRow && row.expertStatus !== "published" ? (
+          <>
+            <Badge
+              variant="label"
+              data-testid={`event-expert-not-published-${row.id}`}
+            >
+              {t("eventExperts.expertNotPublished")}
+            </Badge>
+            <DsLink asChild variant="standalone" size="sm">
+              <Link
+                href={`/experts/${row.expertId}`}
+                data-testid={`event-expert-card-link-${row.id}`}
+              >
+                {t("eventExperts.openExpertCard")}
+              </Link>
+            </DsLink>
+          </>
+        ) : null}
       </div>
 
       <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -779,6 +804,11 @@ function ExpertPicker({
     excludedIds: [],
     value,
     removedLabel: t("experts.removedName"),
+    // EARS-32 — said before linking; such an expert stays selectable.
+    describe: (expert) =>
+      expert.status === "published"
+        ? undefined
+        : t("eventExperts.expertNotPublished"),
   });
 
   return (

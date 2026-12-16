@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 
@@ -71,6 +72,8 @@ export interface SeedLedger {
   experts: string[];
   /** 012 EARS-13 — the events {@link seedSpeakerEvent} wrote. */
   events: string[];
+  /** 012 EARS-13 — the directions of the {@link seedSeriesLesson} schools. */
+  directions: string[];
   /**
    * 030 EARS-22 — projects outside the run whose «Показывать на главной» a
    * scenario cleared; {@link removeSeed} sets the mark back on them.
@@ -85,6 +88,7 @@ export function newLedger(tag: string): SeedLedger {
     organisations: [],
     experts: [],
     events: [],
+    directions: [],
     homeMarksCleared: [],
   };
 }
@@ -326,6 +330,95 @@ export async function seedColumn(
   }
 }
 
+/**
+ * A published lesson whose interactive series names the expert in one of its
+ * two options. The school, the course and the other option belong to
+ * `otherExpertId`, so the lesson is the only learning record of `expertId`.
+ */
+export async function seedSeriesLesson(
+  ledger: SeedLedger,
+  expertId: string,
+  otherExpertId: string,
+  projectId: string,
+  name: string,
+): Promise<{ id: string; title: string }> {
+  const c = client();
+  await c.connect();
+  const insert = async (
+    table: string,
+    row: Record<string, unknown>,
+  ): Promise<string> => {
+    const columns = Object.keys(row);
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO ${table} (${columns.join(", ")})
+       VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
+      Object.values(row),
+    );
+    return rows[0]!.id;
+  };
+  const part = () => ({
+    partId: randomUUID(),
+    provider: "youtube",
+    embedRef: "dQw4w9WgXcQ",
+    durationSec: 40,
+  });
+  try {
+    const n = ledger.directions.length;
+    const title = `${name} ${ledger.run}`;
+    const directionId = await insert("directions", {
+      slug: `e2e-${ledger.run}-direction-${n}`,
+      title: `Ревматология ${ledger.run}-${n}`,
+    });
+    ledger.directions.push(directionId);
+    const schoolId = await insert("learning_schools", {
+      direction_id: directionId,
+      lead_expert_id: otherExpertId,
+      project_id: projectId,
+      slug: `e2e-${ledger.run}-school-${n}`,
+      title: `Школа ${ledger.run}`,
+      state: "published",
+    });
+    const courseId = await insert("learning_courses", {
+      school_id: schoolId,
+      project_id: projectId,
+      slug: `e2e-${ledger.run}-course-${n}`,
+      title: `Курс ${ledger.run}`,
+      state: "published",
+    });
+    const moduleId = await insert("learning_modules", {
+      course_id: courseId,
+      position: 1,
+      title: "Модуль 1",
+    });
+    const lessonId = await insert("learning_lessons", {
+      module_id: moduleId,
+      project_id: projectId,
+      position: 1,
+      title,
+      state: "published",
+    });
+    await insert("learning_steps", {
+      lesson_id: lessonId,
+      position: 1,
+      type: "interactive-series",
+      title: "Две тактики",
+      duration_min: 3,
+      payload: JSON.stringify({
+        intro: part(),
+        choice: { heading: "Кто прав?", prompt: "Выберите мнение" },
+        options: [expertId, otherExpertId].map((id, i) => ({
+          ...part(),
+          expertId: id,
+          approach: `Подход ${i + 1}`,
+        })),
+      }),
+    });
+    return { id: lessonId, title };
+  } finally {
+    await c.end();
+  }
+}
+
 export async function removeSeed(ledger: SeedLedger): Promise<void> {
   const c = client();
   await c.connect();
@@ -336,6 +429,21 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
       "UPDATE projects SET show_on_home = true WHERE id = ANY($1)",
       [ledger.homeMarksCleared],
     );
+    const courses = `SELECT c.id FROM learning_courses c
+      JOIN learning_schools s ON s.id = c.school_id
+      WHERE s.direction_id = ANY($1)`;
+    const modules = `SELECT id FROM learning_modules WHERE course_id IN (${courses})`;
+    for (const statement of [
+      `DELETE FROM learning_steps WHERE lesson_id IN
+         (SELECT id FROM learning_lessons WHERE module_id IN (${modules}))`,
+      `DELETE FROM learning_lessons WHERE module_id IN (${modules})`,
+      `DELETE FROM learning_modules WHERE course_id IN (${courses})`,
+      `DELETE FROM learning_courses WHERE id IN (${courses})`,
+      "DELETE FROM learning_schools WHERE direction_id = ANY($1)",
+      "DELETE FROM directions WHERE id = ANY($1)",
+    ]) {
+      await c.query(statement, [ledger.directions]);
+    }
     await c.query(
       "DELETE FROM project_organisations WHERE project_id = ANY($1)",
       [ledger.projects],

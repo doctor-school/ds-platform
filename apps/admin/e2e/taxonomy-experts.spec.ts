@@ -14,6 +14,7 @@ import {
   seedColumn,
   seedExpert,
   seedProject,
+  seedSeriesLesson,
   seedSpeakerEvent,
 } from "./support/project-page";
 import { visible } from "./support/visible";
@@ -424,6 +425,14 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     await linkExpertToProject(expert.id, project.id, "member");
     const event = await seedSpeakerEvent(ledger, expert.id, "Разбор случая");
     const column = await seedColumn(ledger, expert.id, "Колонка о суставах");
+    const lead = await seedExpert(ledger, "Ведущая");
+    const lesson = await seedSeriesLesson(
+      ledger,
+      expert.id,
+      lead.id,
+      project.id,
+      "Когда менять терапию",
+    );
     const publicPage = `${portal()}/webinars/${event.slug}`;
 
     const visitor = await page.context().newPage();
@@ -444,9 +453,11 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     await expect(dialog).toContainText("Снять эксперта с публикации?");
     await expect(dialog.getByText(/удал/i)).toHaveCount(0);
     const rows = page.getByTestId("expert-retire-affected-row");
-    // The person, the event page, the project with the role and the column.
-    await expect(rows).toHaveCount(4);
+    // The person, the event page, the project with the role, the column
+    // and the lesson whose series shows the person.
+    await expect(rows).toHaveCount(5);
     await expect(rows.filter({ hasText: column.title })).toHaveCount(1);
+    await expect(rows.filter({ hasText: lesson.title })).toContainText("Урок");
     await expect(rows.filter({ hasText: event.title })).toHaveCount(1);
     await expect(rows.filter({ hasText: project.title })).toContainText(
       "участник",
@@ -461,7 +472,7 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     // ── Reject 2: another tab edits the card under an open preview ─────────
     await page.getByTestId("tab-publish").click();
     await page.getByTestId("expert-retire").click();
-    await expect(rows).toHaveCount(4);
+    await expect(rows).toHaveCount(5);
     const otherTab = await page.context().newPage();
     await otherTab.goto(detailUrl);
     await otherTab
@@ -477,7 +488,7 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
       "a stale preview must be SHOWN, not retried",
     ).toContainText("список затронутых записей обновлён");
     await expect(dialog).toBeVisible();
-    await expect(rows).toHaveCount(4);
+    await expect(rows).toHaveCount(5);
     await expect(page.getByTestId("expert-status")).toHaveText("Опубликован");
     await evidenceShot(page, "retire-stale", { fullPage: false });
 
@@ -495,9 +506,9 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     await expect(page.getByTestId("expert-retire")).toHaveCount(0);
     await evidenceShot(page, "publish-tab-retired");
     await visitor.reload();
-    await expect(
-      visitor.getByRole("heading", { level: 1 }),
-    ).toContainText(event.title);
+    await expect(visitor.getByRole("heading", { level: 1 })).toContainText(
+      event.title,
+    );
     await expect(visitor.getByText("Снимаемая")).toHaveCount(0);
     await visitor.close();
 

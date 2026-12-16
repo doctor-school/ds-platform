@@ -70,7 +70,8 @@ before the IdP create, so a refused form leaves no account. The typed contacts
 stay in `payload` and never change the account; `contact` is null. The route
 runs under `SubmittedDataFilter` (`src/observability`): whatever step fails, the
 log and the error tracker get the error class, its code and the stack frames,
-never its message or arguments.
+never its message or arguments. The investor and the author intake run under the
+same filter.
 
 ## Import of the interim records (EARS-19)
 

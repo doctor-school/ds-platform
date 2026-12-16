@@ -8,6 +8,7 @@ import {
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { AdminApplicationErrorCode } from "@ds/schemas";
 
+import { loggableFailure } from "../observability/submitted-data.js";
 import { IdempotencyService } from "../taxonomy/idempotency.service.js";
 import { TaxonomyProblemFilter } from "../taxonomy/index.js";
 import {
@@ -84,7 +85,7 @@ export class ApplicationAdminProblemFilter extends TaxonomyProblemFilter {
       } catch (error) {
         this.log.error(
           `could not fence-store application refusal for idempotency record ${exception.replayLease.key}`,
-          error instanceof Error ? error.stack : String(error),
+          loggableFailure(error),
         );
       }
     }

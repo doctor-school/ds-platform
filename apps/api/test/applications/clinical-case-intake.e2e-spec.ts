@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { inspect } from "node:util";
 import * as Sentry from "@sentry/node";
 import { Test, type TestingModule } from "@nestjs/testing";
 import {
@@ -48,6 +47,11 @@ import { FakeMailer } from "../../src/mailer/mailer.fake.js";
 import { MAILER } from "../../src/mailer/mailer.types.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import {
+  observed,
+  redisRefusal,
+  withRefusedInsert,
+} from "../setup/observed-failure.js";
 import { RecordedTeamChannel } from "../setup/team-channel.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -80,9 +84,6 @@ class StubBotProtection implements BotProtection {
     );
   }
 }
-
-/** Named as the error ioredis raises for a Redis error reply. */
-class ReplyError extends Error {}
 
 const URL = "/v1/public/applications/clinical-case";
 const DAY = 24 * 60 * 60 * 1000;
@@ -216,29 +217,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
       expect(reg.statusCode, reg.payload).toBe(200);
       return (await account(email))[0]!;
-    }
-
-    /** Run one request; what it wrote to the log and gave the error tracker. */
-    async function observed<T>(run: () => Promise<T>) {
-      const captured = vi.mocked(Sentry.captureException);
-      captured.mockClear();
-      const written: string[] = [];
-      const spies = [process.stdout, process.stderr].map((stream) =>
-        vi.spyOn(stream, "write").mockImplementation((chunk) => {
-          written.push(String(chunk));
-          return true;
-        }),
-      );
-      let res: T;
-      try {
-        res = await run();
-      } finally {
-        spies.forEach((spy) => spy.mockRestore());
-      }
-      const errors = captured.mock.calls.map(([error]) =>
-        inspect(error, { depth: Infinity, showHidden: true }),
-      );
-      return { res, errors, log: written.join("") };
     }
 
     const receiptsTo = (email: string) =>
@@ -531,25 +509,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ["users", "NEW.email"],
     ])(
       "EARS-30: when Postgres fails on the %s row, neither the log nor the captured error carries a value of the form",
-      async (table, typedEmail) => {
+      async (table, column) => {
         const email = uniqueEmail("case-db-failure");
-        const name = `case_failure_${table}`;
-        await pool.query(`
-          CREATE OR REPLACE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$
-          BEGIN
-            IF ${typedEmail} = '${email}' THEN
-              RAISE EXCEPTION 'forced on %', NEW USING DETAIL = NEW::text, ERRCODE = '23514', CONSTRAINT = 'forced_check';
-            END IF;
-            RETURN NEW;
-          END $$;
-          CREATE OR REPLACE TRIGGER ${name} BEFORE INSERT ON ${table}
-            FOR EACH ROW EXECUTE FUNCTION ${name}();`);
-        const { res, errors, log } = await observed(() =>
-          submit(body(email)),
-        ).finally(() =>
-          pool.query(
-            `DROP TRIGGER ${name} ON ${table}; DROP FUNCTION ${name}();`,
-          ),
+        const { res, errors, log } = await withRefusedInsert(
+          pool,
+          { table, column, value: email },
+          () => observed(() => submit(body(email))),
         );
         expect(res.statusCode).toBe(500);
         expect(errors).toHaveLength(1);
@@ -564,21 +529,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     it("EARS-30: when the hand-off store refuses the write, neither the log nor the captured error carries a value of the form, and the retry is accepted", async () => {
       const email = uniqueEmail("case-mint-failure");
       const key = randomUUID();
-      // What ioredis rejects with: the reply, and the command with its arguments.
       const mint = vi
         .spyOn(app.get<LoginHandoffStore>(LOGIN_HANDOFF_STORE), "mint")
         .mockImplementationOnce((accountId, identifier) =>
-          Promise.reject(
-            Object.assign(
-              new ReplyError(`MISCONF cannot write ${identifier}`),
-              {
-                command: {
-                  name: "eval",
-                  args: ["script", "1", "key", accountId, identifier, "86400"],
-                },
-              },
-            ),
-          ),
+          Promise.reject(redisRefusal(accountId, identifier)),
         );
       const { res, errors, log } = await observed(() =>
         submit(body(email), key),

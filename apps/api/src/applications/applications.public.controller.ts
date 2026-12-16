@@ -84,6 +84,7 @@ export class ApplicationsPublicController {
   @Post("investor")
   @Public()
   @BotProtected("investor-request")
+  @UseFilters(SubmittedDataFilter)
   @HttpCode(201)
   @Header("Cache-Control", "no-store")
   @ApiCreatedResponse({ type: InvestorRequestIntakeResultDto })

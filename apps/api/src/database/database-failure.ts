@@ -22,6 +22,16 @@ export function stackFrames(error: Error): string {
 }
 
 /**
+ * Whether this one error, not its causes, is a failed query: drizzle's has the
+ * `query`, Postgres' a `severity`. By shape, not by class: the workspace
+ * packages may load their own drizzle.
+ */
+export function isQueryFailure(error: object): boolean {
+  const { query, severity } = error as { query?: unknown; severity?: unknown };
+  return typeof query === "string" || typeof severity === "string";
+}
+
+/**
  * Describe a database failure without the request's data, or `null` when the
  * error is not one. Drizzle puts every bound parameter in its message, Postgres
  * the input value in its message and the row in `detail`, so a raw failure must
@@ -37,20 +47,13 @@ export function databaseFailure(error: unknown): DatabaseFailure | null {
   let column: string | undefined;
   for (let node: unknown = error, depth = 0; node && depth < 5; depth += 1) {
     const candidate = node as {
-      query?: unknown;
       code?: unknown;
-      severity?: unknown;
       constraint?: unknown;
       table?: unknown;
       column?: unknown;
       cause?: unknown;
     };
-    // By shape, not by class: the workspace packages may load their own drizzle.
-    if (
-      typeof candidate.query === "string" ||
-      typeof candidate.severity === "string"
-    )
-      query = true;
+    if (isQueryFailure(candidate)) query = true;
     if (typeof candidate.code === "string") code ??= candidate.code;
     if (typeof candidate.constraint === "string")
       constraint ??= candidate.constraint;

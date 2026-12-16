@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import * as Sentry from "@sentry/node";
 import { Test, type TestingModule } from "@nestjs/testing";
 import {
   FastifyAdapter,
@@ -26,6 +27,10 @@ import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { FakeMailer } from "../../src/mailer/mailer.fake.js";
 import { MAILER } from "../../src/mailer/mailer.types.js";
+import {
+  LOGIN_HANDOFF_STORE,
+  type LoginHandoffStore,
+} from "../../src/auth/login-handoff/login-handoff.store.js";
 import { CONGRESS_SIGN_UP_CLOCK } from "../../src/congress/congress-signup.tokens.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -36,6 +41,11 @@ import {
   deleteUserFixture,
 } from "../setup/fixture-cleanup.js";
 import { registerUniqueFakeUserFixture } from "../setup/fixture-registration.js";
+import {
+  observed,
+  redisRefusal,
+  withRefusedInsert,
+} from "../setup/observed-failure.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 
 /**
@@ -59,6 +69,11 @@ import { eventClassificationSql } from "../setup/event-classification.js";
 // The 044 EARS-5 contract↔column assignability check lives in
 // `src/congress/congress-signup.service.ts` (the column's only writer), where
 // `tsc` actually compiles it — this directory is outside the API's typecheck.
+
+vi.mock("@sentry/node", async (original) => ({
+  ...(await original<typeof Sentry>()),
+  captureException: vi.fn(),
+}));
 
 const CONSENT_VERSION = `2026-10-01.sha256-${"a".repeat(64)}`;
 /** 044 EARS-28 — the window this suite drives the clock around, as configured. */
@@ -331,6 +346,58 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(consent.rows).toEqual([
         { purpose: CONGRESS_PERSONAL_DATA_PURPOSE, version: CONSENT_VERSION },
       ]);
+    });
+
+    /** #4829 — a 500 as before, and no value of the form outside the request. */
+    function expectNothingTypedSeen(
+      { res, errors, log }: Awaited<ReturnType<typeof observedPost>>,
+      email: string,
+      kept: string,
+    ) {
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({
+        statusCode: 500,
+        message: "Internal server error",
+      });
+      expect(errors).toHaveLength(1);
+      for (const seen of [errors[0], log]) {
+        expect(seen).toContain(kept);
+        for (const typed of [
+          email,
+          "Иванова",
+          "Мария",
+          "Петровна",
+          "ГКБ №1",
+          "+7 (900) 123-45-67",
+        ])
+          expect(seen).not.toContain(typed);
+      }
+    }
+
+    const observedPost = (email: string) =>
+      observed(() => post(submission(email)));
+
+    it("#4829: when Postgres fails on the account row, neither the log nor the captured error carries a value of the form", async () => {
+      const email = uniqueEmail("congress-db-failure");
+      const seen = await withRefusedInsert(
+        pool,
+        { table: "users", column: "NEW.email", value: email },
+        () => observedPost(email),
+      );
+      expectNothingTypedSeen(seen, email, "code=23514 constraint=forced_check");
+    });
+
+    it("#4829: when the hand-off store refuses the write, neither the log nor the captured error carries a value of the form, and the retry is accepted", async () => {
+      const email = uniqueEmail("congress-mint-failure");
+      const mint = vi
+        .spyOn(app.get<LoginHandoffStore>(LOGIN_HANDOFF_STORE), "mint")
+        .mockImplementationOnce((accountId, identifier) =>
+          Promise.reject(redisRefusal(accountId, identifier)),
+        );
+      const seen = await observedPost(email);
+      mint.mockRestore();
+      expectNothingTypedSeen(seen, email, "ReplyError code=MISCONF");
+      expect((await post(submission(email))).statusCode).toBe(200);
     });
 
     it("EARS-10: when a submission carries no medical-worker declaration, system shall still accept it", async () => {

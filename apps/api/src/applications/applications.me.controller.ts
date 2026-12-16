@@ -11,6 +11,7 @@ import {
   Query,
   Req,
   UnauthorizedException,
+  UseFilters,
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
@@ -33,6 +34,7 @@ import {
 
 import { Authz } from "../authz/index.js";
 import { BotProtected } from "../bot-protection/index.js";
+import { SubmittedDataFilter } from "../observability/submitted-data.filter.js";
 import { ApplicationsService } from "./applications.service.js";
 
 export class AuthorApplicationIntakeDto extends createZodDto(
@@ -76,6 +78,7 @@ export class ApplicationsMeController {
   /** EARS-6, EARS-7 — submit an author application; replay-safe per key. */
   @Post("author")
   @BotProtected("application")
+  @UseFilters(SubmittedDataFilter)
   @HttpCode(201)
   @Header("Cache-Control", "no-store")
   @ApiCreatedResponse({ type: AuthorApplicationIntakeResultDto })

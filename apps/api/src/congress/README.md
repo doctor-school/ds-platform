@@ -19,6 +19,9 @@ Spec: `apps/docs/content/specs/features/044-congress-signup/`.
 | `congress-signup.tokens`      | The injected clock and the per-request configuration reader.                                                                                   |
 | `congress-signup.dto`         | The nestjs-zod adapter over the `@ds/schemas` SSOT.                                                                                            |
 
+The public route runs under `SubmittedDataFilter` (`src/observability`): whatever
+step fails, no value of the form reaches the log or the error tracker.
+
 ## What this module deliberately does NOT own
 
 - **Account creation.** `PasswordlessAccounts.createPasswordlessAccount` (003) does it,

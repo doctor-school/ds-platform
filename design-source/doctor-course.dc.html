@@ -12,7 +12,7 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
 <style>
 body{margin:0}
 a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
@@ -61,7 +61,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </sc-if>
 <sc-if value="{{ notStarted }}" hint-placeholder-val="{{ false }}">
 <div style="flex: 1 1 16rem; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); color: var(--color-muted-foreground)">{{ notStartedText }}</div>
-<a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="doctor-lesson.dc.html">Начать курс</a>
+<a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary" href="doctor-lesson.dc.html">Начать курс</a>
 </sc-if>
 <sc-if value="{{ completed }}" hint-placeholder-val="{{ false }}">
 <div style="flex: 1 1 16rem; min-width: 0; display: flex; align-items: center; gap: var(--space-3)">
@@ -144,19 +144,19 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <path d="{{ sec.dLocked }}" fill="none" stroke-width="4" stroke-linecap="square" stroke-dasharray="8 8" style="stroke: var(--color-muted-2)"></path>
 <path d="{{ sec.dOpen }}" fill="none" stroke-width="4" stroke-linecap="square" stroke-dasharray="8 8" style="stroke: var(--color-primary-action)"></path>
 <path d="{{ sec.dDone }}" fill="none" stroke-width="4" stroke-linecap="square" style="stroke: var(--color-primary-action)"></path>
+<path d="{{ sec.dBranch }}" fill="none" stroke-width="2" stroke-linecap="square" style="stroke: var(--color-border)"></path>
 </svg>
 <sc-for list="{{ sec.nodes }}" as="n" hint-placeholder-count="7">
 <div style="{{ n.rowStyle }}">
 <sc-if value="{{ n.showLessonChip }}" hint-placeholder-val="{{ false }}">
 <div style="{{ n.chipStyle }}"><span style="padding: var(--space-1) var(--space-3); background: var(--color-background); border: var(--border-width-2) solid var(--color-border); font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase">{{ n.lessonLabel }}</span></div>
 </sc-if>
-<button type="button" data-ghost id="{{ n.domId }}" aria-label="{{ n.label }}" aria-pressed="{{ n.pressed }}" onClick="{{ n.pick }}" style="{{ n.boxStyle }}">
+<button type="button" data-ghost="" id="{{ n.domId }}" aria-label="{{ n.label }}" aria-pressed="{{ n.pressed }}" onClick="{{ n.pick }}" style="{{ n.boxStyle }}">
 <sc-if value="{{ n.icoVideo }}" hint-placeholder-val="{{ true }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="3" y="5" width="18" height="14"></rect><path d="M10 9l5 3-5 3z" fill="currentColor"></path></svg></sc-if>
 <sc-if value="{{ n.icoTest }}" hint-placeholder-val="{{ false }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="5" y="3" width="14" height="18"></rect><path d="M8.5 9l1.5 1.5L13 7.5M8.5 15.5l1.5 1.5 3-3"></path></svg></sc-if>
 <sc-if value="{{ n.icoMicro }}" hint-placeholder-val="{{ false }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="8" y="3" width="12" height="14"></rect><path d="M4 8v13h11"></path></svg></sc-if>
 <sc-if value="{{ n.icoCase }}" hint-placeholder-val="{{ false }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 21c0-4 3-6.5 7-6.5s7 2.500 7 6.5"></path></svg></sc-if>
 <sc-if value="{{ n.icoPdf }}" hint-placeholder-val="{{ false }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"></path><path d="M12 10v6M9.5 13.500l2.500 2.500 2.500-2.500"></path></svg></sc-if>
-<sc-if value="{{ n.icoPodcast }}" hint-placeholder-val="{{ false }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="9" y="3" width="6" height="11"></rect><path d="M6 11a6 6 0 0 0 12 0M12 17v4"></path></svg></sc-if>
 <sc-if value="{{ n.icoClub }}" hint-placeholder-val="{{ false }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="3" y="6" width="13" height="12"></rect><path d="M16 10l5-3v10l-5-3"></path></svg></sc-if>
 <sc-if value="{{ n.icoDoc }}" hint-placeholder-val="{{ false }}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="12" cy="9" r="5"></circle><path d="M9 13.500L8 21l4-2 4 2-1-7.500"></path></svg></sc-if>
 </button>
@@ -168,8 +168,29 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <span style="font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-muted-foreground)">{{ n.reason }}</span>
 </sc-if>
 <sc-if value="{{ n.showTestOut }}" hint-placeholder-val="{{ false }}">
-<button type="button" data-link onClick="{{ n.pick }}" style="appearance: none; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; text-align: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-extrabold); color: var(--color-primary-action); text-decoration: underline; text-underline-offset: var(--space-1)">Перейти сюда — сдать тест по пропущенному</button>
+<button type="button" data-link="" onClick="{{ n.pick }}" style="appearance: none; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; text-align: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-extrabold); color: var(--color-primary-action); text-decoration: underline; text-underline-offset: var(--space-1)">Перейти сюда — сдать тест по пропущенному</button>
 </sc-if>
+</div>
+</div>
+</sc-for>
+<!-- событие урока (#4839): листок календаря — ссылка на страницу события; не шаг: замка нет и следующий шаг событие не держит; обязательное стоит на линии и нужно для завершения курса, необязательное — на ответвлении; клуб модуля остаётся отдельным узлом -->
+<sc-for list="{{ sec.events }}" as="ev" hint-placeholder-count="1">
+<div data-course-event="" style="{{ ev.rowStyle }}">
+<a href="event-page.dc.html" data-link="" aria-hidden="true" tabindex="-1" style="{{ ev.leafStyle }}"><span style="{{ ev.monStyle }}">{{ ev.mon }}</span><span style="{{ ev.dayStyle }}">{{ ev.day }}</span></a>
+<div style="{{ ev.textStyle }}">
+<span style="font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-muted-foreground); font-variant-numeric: tabular-nums">{{ ev.kicker }}</span>
+<a href="event-page.dc.html" data-link="" aria-label="{{ ev.label }}" title="{{ ev.title }}" style="{{ ev.titleStyle }}">{{ ev.title }}</a>
+<sc-if value="{{ ev.hasBadges }}" hint-placeholder-val="{{ false }}"><div style="{{ ev.badgesStyle }}">
+<sc-if value="{{ ev.live }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Badge" variant="live">Идёт сейчас</x-import></sc-if>
+<sc-if value="{{ ev.cancelled }}" hint-placeholder-val="{{ false }}"><span style="padding: var(--space-1) var(--space-2); background: var(--color-foreground); color: var(--color-background); font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-micro); text-transform: uppercase">Отменено</span></sc-if>
+<sc-if value="{{ ev.must }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Badge">Участие обязательно</x-import></sc-if>
+<sc-if value="{{ ev.done }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">✓ Вы участвовали</x-import></sc-if>
+<sc-if value="{{ ev.missed }}" hint-placeholder-val="{{ false }}"><span style="padding: var(--space-1) var(--space-2); background: var(--color-card); color: var(--color-foreground); border: var(--border-width-2) solid var(--color-border); font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-micro); text-transform: uppercase">Участие не отмечено</span></sc-if>
+<sc-if value="{{ ev.rec }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">Есть запись</x-import></sc-if>
+</div></sc-if>
+<sc-if value="{{ ev.noRec }}" hint-placeholder-val="{{ false }}"><span style="font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-muted-foreground)">Прошло · без записи</span></sc-if>
+<sc-if value="{{ ev.mine }}" hint-placeholder-val="{{ false }}"><span style="font-size: var(--font-size-xs); font-weight: var(--font-weight-extrabold); color: var(--color-success-text)">✓ Вы записаны</span></sc-if>
+<sc-if value="{{ ev.hasNote }}" hint-placeholder-val="{{ false }}"><span style="font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-muted-foreground)">{{ ev.note }}</span></sc-if>
 </div>
 </div>
 </sc-for>
@@ -208,10 +229,10 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <sc-if value="{{ sum.ruleChanged }}" hint-placeholder-val="{{ false }}">
 <x-import component-from-global-scope="DsDesignSystem.Alert" variant="info"><b>Условия урока изменились</b><br>Теперь для зачёта нужно набрать в итоговом тесте 80 % вместо 70 %. Пройдите тест ещё раз — остальные шаги урока засчитаны.</x-import>
 </sc-if>
-<sc-if value="{{ sum.actStart }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="doctor-lesson.dc.html">Начать</a></sc-if>
-<sc-if value="{{ sum.actContinue }}" hint-placeholder-val="{{ true }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="doctor-lesson.dc.html">Продолжить</a></sc-if>
-<sc-if value="{{ sum.actRepeat }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-ghost)" data-btn="secondary"href="doctor-lesson.dc.html">Повторить</a></sc-if>
-<sc-if value="{{ sum.actGuest }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="#gate">Открыть</a></sc-if>
+<sc-if value="{{ sum.actStart }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary" href="doctor-lesson.dc.html">Начать</a></sc-if>
+<sc-if value="{{ sum.actContinue }}" hint-placeholder-val="{{ true }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary" href="doctor-lesson.dc.html">Продолжить</a></sc-if>
+<sc-if value="{{ sum.actRepeat }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-ghost)" data-btn="secondary" href="doctor-lesson.dc.html">Повторить</a></sc-if>
+<sc-if value="{{ sum.actGuest }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary" href="#gate">Открыть</a></sc-if>
 <sc-if value="{{ sum.testOut }}" hint-placeholder-val="{{ false }}">
 <div style="display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); border-top: var(--border-width-1) solid var(--color-hairline)">
 <div style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">Досрочная сдача</div>
@@ -234,7 +255,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <div style="padding: var(--space-3) var(--space-6); border-top: var(--border-width-2) solid var(--color-border); font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-muted-foreground)">Модули и уроки</div>
 <sc-for list="{{ nav }}" as="nm" hint-placeholder-count="3">
 <sc-if value="{{ nm.hasHeader }}" hint-placeholder-val="{{ true }}">
-<button type="button" data-ghost aria-expanded="{{ nm.expanded }}" onClick="{{ nm.go }}" style="{{ nm.style }}">
+<button type="button" data-ghost="" aria-expanded="{{ nm.expanded }}" onClick="{{ nm.go }}" style="{{ nm.style }}">
 <span style="flex: 1 1 auto; min-width: 0">{{ nm.title }}</span>
 <sc-if value="{{ nm.hasProgress }}" hint-placeholder-val="{{ false }}"><span style="flex: none; font-variant-numeric: tabular-nums">{{ nm.progress }}</span></sc-if>
 </button>
@@ -243,18 +264,18 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; min-height: 0; overflow: hidden">
 <sc-for list="{{ nm.lessons }}" as="nl" hint-placeholder-count="6">
 <li style="display: flex; flex-direction: column">
-<button type="button" data-ghost id="{{ nl.domId }}" aria-label="{{ nl.label }}" aria-current="{{ nl.current }}" onClick="{{ nl.go }}" style="{{ nl.style }}">
+<button type="button" data-ghost="" id="{{ nl.domId }}" aria-label="{{ nl.label }}" aria-current="{{ nl.current }}" onClick="{{ nl.go }}" style="{{ nl.style }}">
 <span aria-hidden="true" style="{{ nl.markStyle }}"></span>
 <span style="flex: none; min-width: 1.25rem; font-variant-numeric: tabular-nums">{{ nl.n }}</span>
 <span title="{{ nl.title }}" style="flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ nl.title }}</span>
 </button>
 </li>
 </sc-for>
-<li style="display: flex"><button type="button" data-ghost aria-pressed="{{ nm.clubPressed }}" onClick="{{ nm.clubGo }}" style="{{ nm.clubStyle }}"><span aria-hidden="true" style="{{ nm.clubMarkStyle }}"></span><span style="flex: 1 1 auto; min-width: 0">Клуб модуля · живой эфир</span></button></li>
+<li style="display: flex"><button type="button" data-ghost="" aria-pressed="{{ nm.clubPressed }}" onClick="{{ nm.clubGo }}" style="{{ nm.clubStyle }}"><span aria-hidden="true" style="{{ nm.clubMarkStyle }}"></span><span style="flex: 1 1 auto; min-width: 0">Клуб модуля · живой эфир</span></button></li>
 </ol>
 </div>
 </sc-for>
-<button type="button" data-ghost aria-pressed="{{ navDoc.pressed }}" onClick="{{ navDoc.go }}" style="{{ navDoc.style }}"><span aria-hidden="true" style="{{ navDoc.markStyle }}"></span><span style="flex: 1 1 auto; min-width: 0">Документ по итогам</span></button>
+<button type="button" data-ghost="" aria-pressed="{{ navDoc.pressed }}" onClick="{{ navDoc.go }}" style="{{ navDoc.style }}"><span aria-hidden="true" style="{{ navDoc.markStyle }}"></span><span style="flex: 1 1 auto; min-width: 0">Документ по итогам</span></button>
 </nav>
 </aside>
 </sc-if>
@@ -297,10 +318,10 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <sc-if value="{{ sum.ruleChanged }}" hint-placeholder-val="{{ false }}">
 <x-import component-from-global-scope="DsDesignSystem.Alert" variant="info"><b>Условия урока изменились</b><br>Теперь для зачёта нужно набрать в итоговом тесте 80 % вместо 70 %. Пройдите тест ещё раз — остальные шаги урока засчитаны.</x-import>
 </sc-if>
-<sc-if value="{{ sum.actStart }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="doctor-lesson.dc.html">Начать</a></sc-if>
-<sc-if value="{{ sum.actContinue }}" hint-placeholder-val="{{ true }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="doctor-lesson.dc.html">Продолжить</a></sc-if>
-<sc-if value="{{ sum.actRepeat }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-ghost)" data-btn="secondary"href="doctor-lesson.dc.html">Повторить</a></sc-if>
-<sc-if value="{{ sum.actGuest }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="#gate">Открыть</a></sc-if>
+<sc-if value="{{ sum.actStart }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary" href="doctor-lesson.dc.html">Начать</a></sc-if>
+<sc-if value="{{ sum.actContinue }}" hint-placeholder-val="{{ true }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary" href="doctor-lesson.dc.html">Продолжить</a></sc-if>
+<sc-if value="{{ sum.actRepeat }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-ghost)" data-btn="secondary" href="doctor-lesson.dc.html">Повторить</a></sc-if>
+<sc-if value="{{ sum.actGuest }}" hint-placeholder-val="{{ false }}"><a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary" href="#gate">Открыть</a></sc-if>
 <sc-if value="{{ sum.testOut }}" hint-placeholder-val="{{ false }}">
 <div style="display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); border-top: var(--border-width-1) solid var(--color-hairline)">
 <div style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">Досрочная сдача</div>
@@ -334,7 +355,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); padding: var(--space-6); background: var(--color-tint); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-lg)">
 <span aria-hidden="true" style="flex: none; display: inline-flex; color: var(--color-tint-foreground)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="5" y="11" width="14" height="9"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></span>
 <div style="flex: 1 1 15rem; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-snug); color: var(--color-tint-foreground)">Чтобы пройти урок, нужна регистрация. Вернём вас сюда.</div>
-<a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary"href="auth.dc.html">Зарегистрироваться</a>
+<a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" data-btn="primary" href="auth.dc.html">Зарегистрироваться</a>
 </div>
 </div>
 </section>
@@ -358,14 +379,17 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <sc-if value="{{ certWaiting }}" hint-placeholder-val="{{ false }}">
 <div style="padding: var(--space-4) var(--space-6); background: var(--color-tint); border-bottom: var(--border-width-2) solid var(--color-border); font-size: var(--font-size-body-compact); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-normal); color: var(--color-tint-foreground)">Курс пройден полностью. Удостоверение появится здесь и в личном кабинете, когда документы подтвердят.</div>
 </sc-if>
+<sc-if value="{{ certEvents }}" hint-placeholder-val="{{ false }}">
+<div style="padding: var(--space-4) var(--space-6); background: var(--color-tint); border-bottom: var(--border-width-2) solid var(--color-border); font-size: var(--font-size-body-compact); font-weight: var(--font-weight-extrabold); line-height: var(--font-line-height-normal); color: var(--color-tint-foreground)">{{ certEventsText }}</div>
+</sc-if>
 <div style="padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-2)">
 <div style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-primary-action)">Удостоверение</div>
 <div style="font-size: var(--font-size-lg); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-title)">Удостоверение о повышении квалификации</div>
 <sc-if value="{{ multi }}" hint-placeholder-val="{{ true }}">
-<p style="margin: 0; font-size: var(--font-size-sm); line-height: var(--font-line-height-assurance); color: var(--color-muted-foreground)">Удостоверение выдаётся за весь курс — все три модуля.</p>
+<p style="margin: 0; font-size: var(--font-size-sm); line-height: var(--font-line-height-assurance); color: var(--color-muted-foreground)">Удостоверение выдаётся за весь курс — все три модуля и события с обязательным участием.</p>
 </sc-if>
 <sc-if value="{{ single }}" hint-placeholder-val="{{ false }}">
-<p style="margin: 0; font-size: var(--font-size-sm); line-height: var(--font-line-height-assurance); color: var(--color-muted-foreground)">Удостоверение выдаётся за весь курс.</p>
+<p style="margin: 0; font-size: var(--font-size-sm); line-height: var(--font-line-height-assurance); color: var(--color-muted-foreground)">Удостоверение выдаётся за весь курс — все уроки и события с обязательным участием.</p>
 </sc-if>
 </div>
 <div data-screen-label="юнит · строка статуса верификации" style="display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-top: var(--border-width-2) solid var(--color-border)">
@@ -396,7 +420,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </dc-import>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;signedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;state&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычное&quot;,&quot;загрузка&quot;,&quot;пусто&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычное&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;viewerState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не начат&quot;,&quot;в процессе&quot;,&quot;пройден · документ доступен&quot;,&quot;пройден · документы не подтверждены&quot;],&quot;default&quot;:&quot;в процессе&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;причина&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;правило изменилось&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;order&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;по порядку&quot;,&quot;в любом порядке&quot;],&quot;default&quot;:&quot;по порядку&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Правила курса&quot;},&quot;testOut&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Правила курса&quot;},&quot;singleModule&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Правила курса&quot;},&quot;досрочная сдача&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет попытки&quot;,&quot;сдана&quot;,&quot;не сдана · пауза&quot;],&quot;default&quot;:&quot;не сдана · пауза&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Досрочная сдача&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:8000}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;signedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;state&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычное&quot;,&quot;загрузка&quot;,&quot;пусто&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычное&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;viewerState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не начат&quot;,&quot;в процессе&quot;,&quot;пройден · документ доступен&quot;,&quot;пройден · документы не подтверждены&quot;],&quot;default&quot;:&quot;в процессе&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;причина&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;правило изменилось&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;order&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;по порядку&quot;,&quot;в любом порядке&quot;],&quot;default&quot;:&quot;по порядку&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Правила курса&quot;},&quot;testOut&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Правила курса&quot;},&quot;singleModule&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Правила курса&quot;},&quot;досрочная сдача&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет попытки&quot;,&quot;сдана&quot;,&quot;не сдана · пауза&quot;],&quot;default&quot;:&quot;не сдана · пауза&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Досрочная сдача&quot;},&quot;участие&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;по желанию&quot;,&quot;обязательно&quot;],&quot;default&quot;:&quot;по желанию&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;событий в уроке&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;1&quot;,&quot;3&quot;],&quot;default&quot;:&quot;3&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;формат события&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;эфир&quot;,&quot;семинар&quot;,&quot;конгресс&quot;],&quot;default&quot;:&quot;конгресс&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;состояние события&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;запланировано&quot;,&quot;идёт сейчас&quot;,&quot;прошло · есть запись&quot;,&quot;прошло · без записи&quot;,&quot;отменено&quot;],&quot;default&quot;:&quot;запланировано&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;вы записаны&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;участие отмечено&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;длинное название&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:8000}}">
 class Component extends DCLogic {
   state = { isMobile: false, darkS: null, sel: null, sheetOpen: false, flash: false, navN: null };
 
@@ -458,17 +482,15 @@ class Component extends DCLogic {
     const total = single ? 4 : 18;
     const eventDates = ['4 сентября · чт', '2 октября · чт', '30 октября · чт'];
 
-    const certReady = signedIn && vs === 'пройден · документ доступен';
-    const certWaiting = signedIn && vs === 'пройден · документы не подтверждены';
-    const completed = certReady || certWaiting;
+    const verified = signedIn && vs === 'пройден · документ доступен';
+    const completed = verified || (signedIn && vs === 'пройден · документы не подтверждены');   // пройдены все уроки
     const inProgress = signedIn && vs === 'в процессе';
     const notStarted = signedIn && vs === 'не начат';
     // ── шаги пути: узел — один шаг (одна единица микрообучения); урок — несколько шагов подряд ──
     const STEP2 = [
       { type: 'Микрообучение', title: 'Ключевые признаки', meta: '6 карточек · 8 минут', ico: 'micro' },
       { type: 'Клинический случай', title: 'Разбор пациента', meta: '10 минут', ico: 'case' },
-      { type: 'Материал для скачивания', title: 'Методичка по протоколу', meta: 'PDF · 1,2 МБ', ico: 'pdf' },
-      { type: 'Подкаст', title: 'Что осталось за кадром', meta: '12 минут', ico: 'podcast' }
+      { type: 'Материал для скачивания', title: 'Методичка по протоколу', meta: 'PDF · 1,2 МБ', ico: 'pdf' }
     ];
     const STEPS = 3;
     const baseDone = completed ? total : inProgress ? (single ? 2 : 7) : 0;
@@ -486,6 +508,31 @@ class Component extends DCLogic {
     const ruleChanged = inProgress && (p['причина'] || 'нет') === 'правило изменилось';
     const ruleN = ruleChanged ? 2 : 0;
     const testOutLesson = signedIn && sequential && !completed ? (inProgress ? hereN + 1 : 2) : 0;
+
+    // ── события урока (#4839): существующее событие любого вида — эфир, офлайн-семинар, конгресс; ссылка на его страницу; участие «по желанию» или «обязательно» — настройка события в уроке ──
+    const EV_LONG = 'Межрегиональный конгресс по травматологии и ортопедии: ортобиологические методы, реабилитация и возвращение к спорту';
+    const EVENTS = {
+      'эфир': { kind: 'Эфир', format: 'онлайн', day: '28', mon: 'авг', date: '28 августа', dow: 'чт', time: '19:00', title: 'PRP при повреждении связок: ответы на вопросы врачей', long: 'PRP при повреждении связок коленного сустава: показания, протоколы введения и ответы на вопросы врачей из регионов', sign: 128 },
+      'семинар': { kind: 'Семинар', format: 'офлайн', city: 'Москва', day: '13', mon: 'сен', date: '13 сентября', dow: 'сб', time: '10:00', title: 'Осмотр коленного сустава: практический семинар', long: 'Осмотр коленного сустава при острой травме: практический семинар с отработкой тестов Лахмана, pivot-shift и переднего выдвижного ящика', sign: 24, seats: 12 },
+      'конгресс': { kind: 'Конгресс', format: 'офлайн', city: 'Санкт-Петербург', day: '24', mon: 'окт', date: '24 октября', dow: 'пт', time: '09:30', title: 'Конгресс по ортобиологии', long: EV_LONG, sign: 340, seats: 60 }
+    };
+    const EV_FMT = EVENTS[p['формат события']] ? p['формат события'] : 'эфир';
+    const EV_KEYS = (p['событий в уроке'] || '1') === '3' ? [EV_FMT].concat(Object.keys(EVENTS).filter(x => x !== EV_FMT)) : [EV_FMT];
+    // обязательное нужно для завершения курса, но не держит ни шаг, ни урок; запись на событие — ещё не участие
+    const REQ = p['участие'] === 'обязательно';
+    const evReq = i => i === 0 ? REQ : i === 1 && !REQ;   // три события: виды участия смешаны при любом положении переключателя
+    const evOf = (key, first, req) => {
+      const e = EVENTS[key], st = first ? p['состояние события'] || 'запланировано' : 'запланировано';
+      return Object.assign({}, e, {
+        title: first && p['длинное название'] ? e.long : e.title,
+        live: st === 'идёт сейчас', rec: st === 'прошло · есть запись', past: st.indexOf('прошло') === 0, cancelled: st === 'отменено',
+        registered: signedIn && first && !!p['вы записаны'] && (st === 'запланировано' || st === 'идёт сейчас'),
+        req: !!req, done: !!req && signedIn && first && !!p['участие отмечено'] && st.indexOf('прошло') === 0
+      });
+    };
+    // урок 1 — по переключателям; остальные события курса постоянны: последний урок модуля 1 (рядом с клубом) и урок 9 (шаги ещё закрыты, у события замка нет); первое обязательное, второе по желанию; у прошедшего все уроки врача участие в первом отмечено
+    const lessonEvents = n => n === 1 ? EV_KEYS.map((x, i) => evOf(x, i === 0, evReq(i))) : n === mods[0].lessons.length ? [Object.assign(evOf('эфир', false, true), completed ? { past: true, rec: true, done: true } : {}, { day: '2', mon: 'сен', date: '2 сентября', dow: 'вт', title: 'Боль в пятке: разбор трёх случаев' })]
+      : n === 9 ? [Object.assign(evOf('семинар', false), { city: 'Казань', day: '20', date: '20 сентября', title: 'Инъекции в коленный сустав под контролем УЗИ' })] : [];
 
     const nodes = [];
     let k = 0, g = 0;
@@ -522,11 +569,16 @@ class Component extends DCLogic {
             partner: sp.ico === 'pdf'
           });
         });
+        lessonEvents(n).forEach((ev, i) => nodes.push({ id: 'e' + n + '-' + (i + 1), kind: 'event', n, mod: mod.n, ev }));
       });
       mod.done = Math.max(0, Math.min(mod.lessons.length, doneCount - start)) - (ruleN > start && ruleN <= k ? 1 : 0);
       nodes.push({ id: 'c' + mod.n, kind: 'club', mod: mod.n, type: 'Клуб модуля', title: 'Живой эфир', st: 'club', ico: 'club', meta: 'разбор клинических случаев' });
     });
-    nodes.push({ id: 'doc', kind: 'doc', type: 'Документ', title: 'Удостоверение о повышении квалификации', st: certReady ? 'docReady' : 'doc', ico: 'doc', meta: single ? 'за весь курс' : 'за весь курс — все три модуля' });
+    // курс завершён, когда пройдены уроки и отмечено участие во всех обязательных событиях
+    const reqOpen = signedIn ? nodes.filter(nd => nd.kind === 'event' && nd.ev.req && !nd.ev.done).length : 0;
+    const courseDone = completed && !reqOpen;
+    const certReady = verified && courseDone, certWaiting = !verified && courseDone, certEvents = completed && !!reqOpen;
+    nodes.push({ id: 'doc', kind: 'doc', type: 'Документ', title: 'Удостоверение о повышении квалификации', st: certReady ? 'docReady' : 'doc', ico: 'doc', meta: single ? 'за весь курс — уроки и обязательные события' : 'за весь курс — три модуля и обязательные события' });
 
     const toSel = toRes ? 's' + ((toN0 - 1) * STEPS + 1) : '';
     const defaultSel = toSel ? toSel : ruleN ? 's' + ((ruleN - 1) * STEPS + STEPS) : hereG ? 's' + hereG : completed ? 'doc' : 's1';
@@ -568,30 +620,70 @@ class Component extends DCLogic {
         if (mod.done === mod.lessons.length) return 'done';
         return sequential ? 'closed' : 'open';
       }
-      return completed ? 'done' : signedIn ? 'closed' : 'open';
+      return courseDone ? 'done' : signedIn ? 'closed' : 'open';
     };
     const pair = (a, b) => (a === 'done' && b === 'done' ? 'done' : a === 'closed' || b === 'closed' ? 'locked' : 'open');
     const curve = (a, b) => 'M ' + a.x + ' ' + a.y + ' C ' + a.x + ' ' + (a.y + b.y) / 2 + ', ' + b.x + ' ' + (a.y + b.y) / 2 + ', ' + b.x + ' ' + b.y + ' ';
 
+    // событие урока: участие по желанию — линия идёт мимо, событие висит на короткой ветке; обязательное — узел стоит в самой линии
+    const evMust = e => e.req && !e.done && !(signedIn && e.past);          // отметка «Участие обязательно»: пока участия нет и событие впереди
+    const evMissed = e => e.req && signedIn && e.past && !e.done;
+    const evNote = e => evMissed(e) ? 'Курс завершится после участия.' : e.req && e.cancelled ? 'Вместо него назначат другое событие.' : '';
+    // строка события выше строки шага: название целиком и отметки; у обязательного отметок больше, длинному названию — ещё высота
+    const evH = e => (!e.req ? 136 : evNote(e) || e.live || e.rec ? (m ? 224 : 176) : 160) + (e.title.length > 60 ? 88 : 0);
+    const ax = cx - 24;                    // где линия проходит мимо событий
     let gi = 0;
     const secData = mods.map(mod => {
-      const list = nodes.filter(nd => nd.mod === mod.n);
-      const pts = list.map((nd, i) => {
-        const sign = (gi + i) % 2 === 0 ? 1 : -1;
-        return { nd, off: sign * offAbs, x: cx + sign * offAbs, y: i * P + P / 2, ls: lineSt(nd) };
+      let y = 0;
+      const all = nodes.filter(nd => nd.mod === mod.n).map(nd => {
+        const isEv = nd.kind === 'event', h = isEv ? evH(nd.ev) : P, hang = isEv && !nd.ev.req;
+        const off = hang ? offAbs : (gi % 2 === 0 ? 1 : -1) * offAbs;
+        if (!hang) gi += 1;
+        const pt = { nd, isEv, hang, off, x: cx + off, top: y, rowH: h, y: y + h / 2, ls: isEv ? '' : lineSt(nd) };
+        y += h;
+        return pt;
       });
-      gi += list.length;
-      return { mod, pts, h: list.length * P };
+      return { mod, all, pts: all.filter(pt => !pt.isEv), h: y };
     });
+
+    const eventRow = pt => {
+      const e = pt.nd.ev, right = m || pt.off > 0, edge = S / 2 + 16, dim = (e.past && !e.done) || e.cancelled;
+      const must = evMust(e), missed = evMissed(e), note = evNote(e);
+      const where = e.city ? ' · ' + e.city : '';
+      return {
+        title: e.title, mon: e.mon, day: e.day,
+        kicker: e.kind + where + ' · ' + e.dow + ', ' + e.time + ' МСК',
+        label: e.kind + where + '. ' + e.title + '. ' + e.date + ', ' + e.time + ' МСК' + (e.cancelled ? '. Отменено' : e.live ? '. Идёт сейчас' : e.rec ? '. Есть запись' : e.past ? '. Прошло, без записи' : '') + (must ? '. Участие обязательно' : e.done ? '. Вы участвовали' : missed ? '. Участие не отмечено' : '') + (note ? '. ' + note : '') + (e.registered ? '. Вы записаны' : ''),
+        live: e.live, rec: e.rec, noRec: e.past && !e.rec, cancelled: e.cancelled, mine: e.registered && !e.live,
+        must, done: e.done, missed, hasNote: !!note, note,
+        hasBadges: e.live || e.rec || e.cancelled || must || e.done || missed,
+        badgesStyle: 'display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);justify-content:' + (right ? 'flex-start' : 'flex-end'),
+        rowStyle: 'position:absolute;left:0;right:0;top:' + pt.top + 'px;height:' + pt.rowH + 'px',
+        leafStyle: 'position:absolute;top:' + (pt.rowH - S) / 2 + 'px;left:' + (m ? (cx + pt.off - S / 2) + 'px' : 'calc(50% + ' + (pt.off - S / 2) + 'px)') + ';width:' + S + 'px;height:' + S + 'px;box-sizing:border-box;display:flex;flex-direction:column;text-decoration:none;background:var(--color-card);border:' + bw + ' solid ' + (e.done ? 'var(--color-primary-action)' : dim ? 'var(--color-faint)' : 'var(--color-border)'),
+        monStyle: 'flex:none;padding:var(--space-0-5) 0;text-align:center;font-size:var(--font-size-eyebrow);line-height:var(--font-line-height-tight);font-weight:var(--font-weight-extrabold);text-transform:uppercase;' + (e.done ? 'background:var(--color-primary-action);color:var(--color-primary-foreground)' : e.live ? 'background:var(--color-live);color:var(--color-live-foreground)' : dim ? 'background:var(--color-muted);color:var(--color-muted-foreground)' : 'background:var(--color-foreground);color:var(--color-background)'),
+        dayStyle: 'flex:1;display:flex;align-items:center;justify-content:center;font-size:var(--font-size-lg);line-height:var(--font-line-height-none);font-weight:var(--font-weight-extrabold);font-variant-numeric:tabular-nums;color:' + (dim ? 'var(--color-muted-foreground)' : 'var(--color-foreground)') + (e.cancelled ? ';text-decoration:line-through' : ''),
+        textStyle: 'position:absolute;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:var(--space-1);min-width:0;' + (m ? 'left:' + (cx + offAbs + edge) + 'px;right:0;align-items:flex-start;text-align:left' : right ? 'left:calc(50% + ' + (pt.off + edge) + 'px);right:0;align-items:flex-start;text-align:left' : 'right:calc(50% + ' + (-pt.off + edge) + 'px);left:0;align-items:flex-end;text-align:right'),
+        titleStyle: 'overflow-wrap:anywhere;font-size:var(--font-size-body-compact);font-weight:var(--font-weight-extrabold);line-height:var(--font-line-height-tight);letter-spacing:var(--font-letter-spacing-title);text-decoration:underline;text-underline-offset:var(--space-1);color:' + (dim ? 'var(--color-muted-foreground)' : 'var(--color-foreground)')
+      };
+    };
 
     const sections = secData.map((sd, si) => {
       const d = { done: '', open: '', locked: '' };
+      let dBranch = '';
       const prev = secData[si - 1], next = secData[si + 1];
       if (prev) {
         const a = prev.pts[prev.pts.length - 1];
         d[pair(a.ls, sd.pts[0].ls)] += curve({ x: cx, y: 0 }, sd.pts[0]);
       }
-      sd.pts.forEach((pt, i) => { if (i > 0) d[pair(sd.pts[i - 1].ls, pt.ls)] += curve(sd.pts[i - 1], pt); });
+      // цвет линии решают только шаги: событие на неё не влияет
+      sd.pts.forEach((pt, i) => {
+        if (i === 0) return;
+        const a = sd.pts[i - 1], evs = sd.all.filter(x => x.isEv && x.y > a.y && x.y < pt.y);
+        const via = evs.map(x => x.hang ? { x: ax, y: x.y } : x);
+        const chain = [a].concat(via, [pt]);
+        for (let j = 1; j < chain.length; j++) d[pair(a.ls, pt.ls)] += curve(chain[j - 1], chain[j]);
+        evs.filter(x => x.hang).forEach(x => { dBranch += 'M ' + ax + ' ' + x.y + ' L ' + (x.x - S / 2) + ' ' + x.y + ' '; });
+      });
       if (next) {
         const a = sd.pts[sd.pts.length - 1];
         d[pair(a.ls, next.pts[0].ls)] += curve(a, { x: cx, y: sd.h });
@@ -604,7 +696,8 @@ class Component extends DCLogic {
         hasProgress: signedIn, progress: sd.mod.done + ' из 6',
         h: sd.h,
         trackStyle: 'position:relative;height:' + sd.h + 'px',
-        dDone: d.done, dOpen: d.open, dLocked: d.locked,
+        dDone: d.done, dOpen: d.open, dLocked: d.locked, dBranch,
+        events: sd.all.filter(x => x.isEv).map(eventRow),
         showEvent: sel === 'c' + sd.mod.n,
         eventDate: eventDates[sd.mod.n - 1],
         eventTitle: single ? 'Клуб модуля: разбор клинических случаев' : 'Клуб модуля ' + sd.mod.n + ': разбор клинических случаев',
@@ -623,7 +716,7 @@ class Component extends DCLogic {
             label: (lessonLabel ? lessonLabel + ', шаг ' + nd.stepNo + '. ' : '') + nd.type + '. ' + nd.title + (statusWord ? '. ' + statusWord : ''),
             pressed: selected ? 'true' : 'false',
             pick: pick(nd),
-            rowStyle: 'position:absolute;left:0;right:0;top:' + i * P + 'px;height:' + P + 'px',
+            rowStyle: 'position:absolute;left:0;right:0;top:' + pt.top + 'px;height:' + P + 'px',
             boxStyle: 'position:absolute;top:' + (P - S) / 2 + 'px;left:' + (m ? (cx + pt.off - S / 2) + 'px' : 'calc(50% + ' + (pt.off - S / 2) + 'px)') + ';width:' + S + 'px;height:' + S + 'px;scroll-margin-top:var(--space-16);appearance:none;margin:0;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;font:inherit;' + tone + (selected ? ';outline:var(--border-width-4) solid var(--color-ring);outline-offset:' + (flash ? 'var(--space-2)' : 'var(--space-1)') : ''),
             textStyle: 'position:absolute;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;gap:var(--space-1);min-width:0;' + (m ? 'left:' + (cx + offAbs + edge) + 'px;right:0;align-items:flex-start;text-align:left' : right ? 'left:calc(50% + ' + (pt.off + edge) + 'px);right:0;align-items:flex-start;text-align:left' : 'right:calc(50% + ' + (-pt.off + edge) + 'px);left:0;align-items:flex-end;text-align:right'),
             // метка начала урока: на свободной стороне от узла (на мобильном — в подписи шага)
@@ -631,7 +724,7 @@ class Component extends DCLogic {
             lessonLabel,
             chipStyle: 'position:absolute;top:0;bottom:0;display:flex;align-items:center;' + (right ? 'right:calc(50% + ' + (-pt.off + edge + 8) + 'px)' : 'left:calc(50% + ' + (pt.off + edge + 8) + 'px)'),
             icoVideo: nd.ico === 'video', icoTest: nd.ico === 'test', icoMicro: nd.ico === 'micro', icoCase: nd.ico === 'case',
-            icoPdf: nd.ico === 'pdf', icoPodcast: nd.ico === 'podcast', icoClub: nd.ico === 'club', icoDoc: nd.ico === 'doc',
+            icoPdf: nd.ico === 'pdf', icoClub: nd.ico === 'club', icoDoc: nd.ico === 'doc',
             kicker: (m && nd.kind === 'lesson' && nd.first ? lessonLabel + ' · ' : '') + nd.type + ' · ' + nd.meta,
             title: nd.title,
             titleStyle: 'font-size:var(--font-size-body-compact);font-weight:var(--font-weight-extrabold);line-height:var(--font-line-height-tight);letter-spacing:var(--font-letter-spacing-title);color:' + (nd.st === 'closed' ? 'var(--color-muted-foreground)' : 'var(--color-foreground)'),
@@ -700,7 +793,7 @@ class Component extends DCLogic {
       };
     });
     const docNode = nodes.find(nd => nd.kind === 'doc');
-    const docSt = completed ? 'done' : signedIn ? 'closed' : 'plain';
+    const docSt = courseDone ? 'done' : signedIn ? 'closed' : 'plain';
     const navDoc = {
       go: navPick(docNode),
       pressed: sel === 'doc' ? 'true' : 'false',
@@ -743,9 +836,9 @@ class Component extends DCLogic {
       verifyChip = 'После регистрации';
       verifyText = 'Документы подтверждаются в личном кабинете — на входе они не нужны. Без подтверждённых документов удостоверение не выдаётся.';
       verifyChipStyle = chipBase + 'background:var(--color-section);color:var(--color-muted-foreground)';
-    } else if (certReady) {
+    } else if (verified) {
       verifyChip = 'Документы подтверждены';
-      verifyText = 'Верификация пройдена — удостоверение доступно.';
+      verifyText = certReady ? 'Верификация пройдена — удостоверение доступно.' : 'Верификация пройдена.';
       verifyChipStyle = chipBase + 'background:var(--color-success-tint);color:var(--color-success-text)';
     } else {
       verifyChip = 'Документы не загружены';
@@ -770,7 +863,8 @@ class Component extends DCLogic {
       showTail: stReady,
       showGate: guest && stReady,
       showProgress: signedIn && stReady,
-      inProgress, notStarted, completed, certReady, certWaiting,
+      inProgress, notStarted, completed, certReady, certWaiting, certEvents,
+      certEventsText: 'Все уроки пройдены. Курс завершится после участия в ' + (reqOpen === 1 ? 'обязательном событии' : 'обязательных событиях') + ' — тогда удостоверение станет доступно.',
       progressText: 'Пройдено ' + (doneCount - (ruleN ? 1 : 0)) + ' ' + plural(doneCount - (ruleN ? 1 : 0)) + ' из ' + total + (single ? '' : ' · модуль ' + hereMod),
       progressBarStyle: 'height:100%;background:var(--color-primary-action);width:' + Math.round((doneCount - (ruleN ? 1 : 0)) / total * 100) + '%',
       continueLabel: 'Продолжить — урок ' + hereN,

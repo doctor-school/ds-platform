@@ -166,9 +166,9 @@
       "remotePath": "project/doctor-congress.dc.html"
     },
     "doctor-course.dc.html": {
-      "sha256": "41ab9ae8671d6f6a09afc18a13b223ebd2113c0594659573aff67603a158db7c",
-      "pulledSha256": "9dfbb44feae293caf86cb5dbb314f888ab97a73a8b4944527456baeacd55b73c",
-      "pulledAt": "2026-12-02T11:07:36.473Z",
+      "sha256": "0f7ff57892ffd40fc891d944d7ab8063bd0d31b845d6281c4d560e4c1cc5beb2",
+      "pulledSha256": "b04d2df5d7a43c4704ce7eb2ac0a12eb94c84994a0458619f470ed9cd250ba77",
+      "pulledAt": "2026-12-16T06:59:48.138Z",
       "remotePath": "project/doctor-course.dc.html"
     },
     "doctor-docs.dc.html": {
@@ -190,9 +190,9 @@
       "remotePath": "project/doctor-home.dc.html"
     },
     "doctor-lesson.dc.html": {
-      "sha256": "07c65f9a2395f5971bbc974ef2fdf75135a48c2bc31329be948d52455df74c9d",
-      "pulledSha256": "49ac5598bd53ffd9e7a22c623b8c4c65c2c21727270aa3d15dcad8f03471a459",
-      "pulledAt": "2026-12-15T02:02:40.221Z",
+      "sha256": "f7327180c374e8d47fe54a32a31f8cbe4b7264740952c575b9979f2e68cc855b",
+      "pulledSha256": "7df1b5542d4375cdf8f4ec996c3306b864b652888d53b10fa1cfd587d127f18e",
+      "pulledAt": "2026-12-16T06:58:35.560Z",
       "remotePath": "project/doctor-lesson.dc.html"
     },
     "doctor-lk-congress.dc.html": {

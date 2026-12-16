@@ -1,7 +1,15 @@
--- No row value and no bind parameter in the server log (#4865). Run as the cluster
--- superuser `ds` by pg_boundary of infra/deploy/bin/ds-deploy-entrypoint (the data-prod
--- `converge`, every release, and the `data-up` unit), which then reloads the server and
--- reads the settings back.
+-- What the server log leaves out, so that people's data stays out of it (#4865). Run as
+-- the cluster superuser `ds` by pg_boundary of infra/deploy/bin/ds-deploy-entrypoint (the
+-- data-prod `converge`, every release, and the `data-up` unit), which then reloads the
+-- server and reads the three ALTER SYSTEM settings back.
+--
+-- Covered: the DETAIL, HINT, QUERY and CONTEXT of an error and the bind parameters of any
+-- statement, in every database; the statement text in the database `glitchtip` and of the
+-- role `agent_ro`.
+-- Not covered: a value inside the error message itself (`invalid input syntax for type
+-- uuid: "..."`), and a value written into the statement text by any other session, when
+-- the statement fails or is slow. The shipped reads that do that as `ds` turn statement
+-- logging off for their own session (NO_STATEMENT_LOG in the entrypoint).
 --
 -- ALTER SYSTEM writes postgresql.auto.conf in PGDATA, which is read after
 -- postgresql.conf, so the settings hold for every database and survive a restart. All
@@ -29,3 +37,15 @@ BEGIN
   END IF;
 END
 $glitchtip$;
+
+-- `pnpm prod:sql` runs free SQL as agent_ro, and its text may name a person. Only a
+-- superuser may change these two, so they are set on the role here; they apply at its
+-- next login and grant it nothing. Absent until migration 0082 has created the role.
+DO $agent_ro$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agent_ro') THEN
+    ALTER ROLE agent_ro SET log_min_error_statement = panic;
+    ALTER ROLE agent_ro SET log_min_duration_statement = -1;
+  END IF;
+END
+$agent_ro$;

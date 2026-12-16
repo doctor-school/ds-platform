@@ -104,14 +104,50 @@ next converge overwrites it.
 
 ### What the server log leaves out (`pg-boundary/log-without-values.sql`)
 
-The same `pg_boundary` runs this file before its reload and then reads the settings
-back; a release that cannot apply them fails (#4865). It writes them with
-`ALTER SYSTEM`, so they override `postgres/postgresql.conf`, hold for every database
-and need no restart. The log keeps the error message with the constraint name, the
-statement text with `$1` placeholders, and the duration of a slow statement. It drops
-`DETAIL`, `HINT`, `QUERY`, `CONTEXT` and bind parameters, and for the `glitchtip`
-database the statement text too. The client still receives every field of an error. A
-value that Postgres puts into the error message itself (`invalid input syntax for type
-uuid: "…"`) is still logged: no setting removes it without dropping the error. To undo
-a setting, change its line in the file to `ALTER SYSTEM RESET <name>;` together with
-the read-back `LOG_READBACK_SQL` of the entrypoint.
+The same `pg_boundary` runs this file before its reload and then reads the three
+cluster-wide settings back; a release that cannot apply them fails (#4865). It needs no
+restart.
+
+| Scope                                                                      | Setting                                                                                | The log drops                                         |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| every database (`ALTER SYSTEM`, over `postgres/postgresql.conf`)           | `log_error_verbosity`, `log_parameter_max_length`, `log_parameter_max_length_on_error` | `DETAIL`, `HINT`, `QUERY`, `CONTEXT`; bind parameters |
+| database `glitchtip`, role `agent_ro` (`pnpm prod:sql`); new sessions only | `log_min_error_statement`, `log_min_duration_statement`                                | the statement text; a slow statement entirely         |
+| the sessions of `pnpm prod:case` and of the stage `observe`                | the same two, as `NO_STATEMENT_LOG` of the entrypoint                                  | the same                                              |
+
+The log keeps the error message with the constraint name and, for every other session,
+the statement text with `$1` placeholders and the duration of a slow statement. A value
+that Postgres puts into the error message itself (`invalid input syntax for type uuid:
+"…"`) is still logged: no setting removes it without dropping the error. So is a value
+written into the statement text by any other session, for example by hand in `psql` as
+`ds`, when the statement fails or takes over 500 ms.
+
+**What diagnosis loses.** The client still receives every field that Postgres sends to
+it. These it writes only to the server log, so now they are nowhere:
+
+- why a password login failed (no such role, wrong password, the `pg_hba.conf` line);
+- the queries of a deadlock (the client gets the process ids and locks, not the queries);
+- the command line of a failed `archive_command` (its exit code stays).
+
+`prod:sql` statements no longer appear either: the log has their error without the text,
+and nothing about a slow one.
+
+**To get it back for one diagnosis**, as `ds` on ds-data-prod. The log then carries
+people's data again and goes to Loki, so keep it short:
+
+```sql
+ALTER SYSTEM SET log_error_verbosity = default;                 -- DETAIL and the rest
+ALTER ROLE agent_ro RESET log_min_error_statement;              -- failing prod:sql text
+ALTER ROLE agent_ro RESET log_min_duration_statement;           -- slow prod:sql text
+ALTER DATABASE glitchtip RESET log_min_error_statement;         -- the same for GlitchTip
+ALTER DATABASE glitchtip RESET log_min_duration_statement;
+SELECT pg_reload_conf();                                        -- for ALTER SYSTEM
+```
+
+Run only the lines you need, one by one: `ALTER SYSTEM` refuses a transaction. Feeding
+`log-without-values.sql` to `psql -f -` and reloading puts all of it back; so does the
+next release.
+
+**To undo a setting for good**, deleting its line is not enough, because the server keeps
+the value. Change the line to `ALTER SYSTEM RESET <name>;`, `ALTER DATABASE glitchtip
+RESET <name>;` or `ALTER ROLE agent_ro RESET <name>;`; for the first kind also change the
+read-back `LOG_READBACK_SQL` of the entrypoint.

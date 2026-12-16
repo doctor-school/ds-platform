@@ -36,6 +36,19 @@ test("4865: the data box sets the three log settings cluster-wide, outside the i
   );
 });
 
+test("4865: the role of prod:sql and the glitchtip database log no statement text", () => {
+  const sql = read(`${DATA_PATH}pg-boundary/log-without-values.sql`);
+  for (const scope of ["ROLE agent_ro", "DATABASE glitchtip"])
+    assert.deepEqual(
+      settings(
+        sql,
+        new RegExp(`^ +ALTER ${scope} SET (\\w+) = (\\S+);$`, "gm"),
+      ),
+      { log_min_error_statement: "panic", log_min_duration_statement: "-1" },
+      scope,
+    );
+});
+
 test("4865: the staging server carries the same three settings", () => {
   const conf = settings(
     read("infra/deploy/compose/stg-infra/postgres/postgresql.conf"),

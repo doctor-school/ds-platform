@@ -623,6 +623,10 @@ export function providerOutage(report) {
   return failed > 0 && unexplained === 0 ? [...providers].sort() : null;
 }
 
+/** Where a replaced attempt of a repeated leg is kept, and how its directory is told apart. */
+const attemptDir = (dir, attempt) => `${dir}-attempt-${attempt}`;
+const ATTEMPT_DIR_RE = /-attempt-\d+$/;
+
 /** `Kinescope outage: 1 repeat` / `Kinescope still down: 2 repeats`. */
 const outageText = ({ provider, repeats, down }) =>
   `${provider} ${down ? "still down" : "outage"}: ${plural(repeats, "repeat", "repeats")}`;
@@ -1366,7 +1370,8 @@ export function reportTally(report) {
  * root plus every leg's `<reportDir>/<leg>/results.json` — each live leg
  * (`liveLegReporting`) and each axe leg (`publicAxeLeg`) — summed, each failing title
  * prefixed with its leg (`suite`, or the leg's directory name). A missing or
- * unreadable report counts nothing.
+ * unreadable report counts nothing, and neither does an attempt a repeat replaced
+ * (§6.5): the leg's own directory holds the last one.
  */
 export function reportDirTally(reportDir) {
   const tally = { passed: 0, failed: 0, flaky: 0, skipped: 0, failing: [] };
@@ -1382,6 +1387,7 @@ export function reportDirTally(reportDir) {
     legs = readdirSync(reportDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
+      .filter((name) => !ATTEMPT_DIR_RE.test(name))
       .sort();
   } catch {
     // No report dir: the suite's own report is then unreadable too, so nothing counts.
@@ -2137,7 +2143,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
         effects.log(
           `live: ${tier.name} failed on an outage of ${down.join(" + ")} — repeat ${repeats} of ${PROVIDER_REPEATS_MAX}`,
         );
-        effects.keepAttempt(reporting.dir, `${reporting.dir}-attempt-${repeats}`);
+        effects.keepAttempt(reporting.dir, attemptDir(reporting.dir, repeats));
         status = attempt();
         report = effects.readReport(reportFile);
         down = status === 0 ? null : providerOutage(report);

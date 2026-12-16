@@ -3094,18 +3094,20 @@ describe("suiteStatusDescription — every red verdict source names itself (#425
       keyJourneyRows: ["D8", "A3"],
       axeBlocking: ["axe/academy"],
       suiteExited: true,
-      providers: [
-        { provider: "Kinescope", repeats: 2, down: true },
-        { provider: "RuTube", repeats: 2, down: true },
-      ],
     };
     for (const suite of [undefined, report("expected"), big()]) {
       const text = suiteStatusDescription({ suite, live, verdict });
       assert.ok(text.length <= 140, `${text.length}: ${text}`);
-      for (const marker of [/failed \(|\(5 tiers\)/, /died/, /; (?!suite)[^;]*exited/, /K(?:J|ey-journey)/i, /axe/, /suite exited/, /Kinescope.* down.*2/, /RuTube.* down.*2/])
+      for (const marker of [/failed \(/, /died/, /; (?!suite)[^;]*exited/, /K(?:J|ey-journey)/i, /axe/, /suite exited/])
         assert.match(text, marker, text);
       if (suite === undefined) assert.match(text, /^suite report missing/);
       assert.equal(suiteStatusDescription({ suite, live, verdict }), text);
+      // #4844: two providers down on top of all that still name themselves.
+      const providers = ["Kinescope", "RuTube"].map((provider) => ({ provider, repeats: 2, down: true }));
+      const outage = suiteStatusDescription({ suite, live, verdict: { ...verdict, providers } });
+      assert.ok(outage.length <= 140, `${outage.length}: ${outage}`);
+      for (const marker of [/\(5 tiers\)/, /4 died/, /4 exited/, /KJ 2 rows/, /1 axe/, /suite exited/, /Kinescope down x2/, /RuTube down x2/])
+        assert.match(outage, marker, outage);
     }
     function big() {
       return report(...Array(1130).fill("expected"), ...Array(12).fill("unexpected"), ...Array(838).fill("skipped"));
@@ -3251,6 +3253,23 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
       null,
     );
     assert.equal(outage({ type: "note", description: "RuTube" }), null);
+  });
+
+  it("the PR comment's tally counts the last attempt only", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "ds-4844-tally-"));
+    try {
+      for (const [name, report] of [
+        ["live-doctor-event-page", PASSED],
+        ["live-doctor-event-page-attempt-1", OUTAGE],
+      ]) {
+        mkdirSync(path.join(dir, name));
+        writeFileSync(path.join(dir, name, "results.json"), JSON.stringify(report));
+      }
+      const { passed, failed, failing } = reportDirTally(dir);
+      assert.deepEqual({ passed, failed, failing }, { passed: 1, failed: 0, failing: [] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   // The recorder is TypeScript in @ds/e2e, the reader is this runner: one real

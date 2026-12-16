@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { request } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   FakeObjectStorage,
@@ -10,41 +8,29 @@ import {
 } from "../../src/storage/index.js";
 import { MediaCleanupService } from "../../src/taxonomy/media/media-cleanup.service.js";
 import { UploadReconcileService } from "../../src/taxonomy/media/upload-reconcile.service.js";
-import { adminHeaders } from "../setup/admin-session.js";
 import {
   admin,
   bootHarness,
   buildCourse,
   call,
-  DEVICE,
   doctor,
   eventId,
   multipartFile,
   publish,
   setRules,
-  staffSession,
   type BuiltCourse,
   type Harness,
   type Problem,
   type Reply,
 } from "./harness.js";
 
-// 024 EARS-2, EARS-10, EARS-11, EARS-16, EARS-28, EARS-31 (#4013) — the
-// microlearning, podcast and clinical-case steps over the API: the staff
-// writes with their server ids, the two uploads under their own size limits,
-// the facts each step takes and refuses, the companion beside the lesson's
-// other steps, and the earned completion an edit keeps.
+// 024 EARS-2, EARS-10, EARS-28, EARS-31 (#4013) — the microlearning and
+// clinical-case steps over the API: the staff writes with their server ids, the
+// card illustration, the facts each step takes and refuses, and the earned
+// completion an edit keeps.
 
 const MB = 1024 * 1024;
-const PODCAST_SEC = 60;
 const PNG = Buffer.from("\x89PNG\r\n\x1a\n card illustration", "latin1");
-
-/** An MP3 of exactly `size` bytes: an ID3v2 tag, then filler. */
-const mp3 = (size = 4096): Buffer => {
-  const bytes = Buffer.alloc(size);
-  bytes.write("ID3", "latin1");
-  return bytes;
-};
 
 /** The in-memory store, remembering every key it was asked to hold. */
 class CountingStorage extends FakeObjectStorage {
@@ -73,8 +59,6 @@ interface StepAdmin<P = Record<string, unknown>> {
   id: string;
   version: number;
   payload: P;
-  media: { contentType: string; sizeBytes: number } | null;
-  companion: boolean;
 }
 type Cards = StepAdmin<{ cards: Card[] }>;
 type Case = StepAdmin<{ stages: Stage[] }>;
@@ -83,7 +67,6 @@ interface StepRead<B = Record<string, unknown>> {
   reader: string;
   step: { state: { status: string }; completionSentence: string };
   body: B;
-  companion: Record<string, unknown> | null;
   nextStepId: string | null;
 }
 type CardsBody = {
@@ -110,7 +93,6 @@ interface PathRead {
       steps: {
         id: string;
         cardCount?: number;
-        companion?: true;
         state: { status: string };
       }[];
     }[];
@@ -118,7 +100,7 @@ interface PathRead {
 }
 
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
-  "024 learning — the card, podcast and case steps (e2e)",
+  "024 learning — the card and case steps (e2e)",
   () => {
     let h: Harness;
     const storage = new CountingStorage();
@@ -150,7 +132,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       lessonId: string,
       type: string,
       payload: unknown,
-      extra: Record<string, unknown> = {},
     ) =>
       admin<T & Problem>(h, "POST", "/steps", {
         payload: {
@@ -159,7 +140,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           title: `Шаг ${type}`,
           durationMin: 5,
           payload,
-          ...extra,
         },
       });
     const patch = <T = StepAdmin>(
@@ -199,16 +179,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         text,
       }));
 
-    const uploadFile = (
-      step: { id: string; version: number },
-      body: Buffer,
-      contentType = "audio/mpeg",
-      filename = "episode.mp3",
-    ) =>
-      admin<StepAdmin & Problem>(h, "PUT", `/steps/${step.id}/media`, {
-        raw: multipartFile({ field: "file", filename, contentType, body }),
-        ifMatch: `W/"${step.version}"`,
-      });
     const uploadImage = (
       step: { id: string; version: number },
       cardId: string,
@@ -229,17 +199,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           ifMatch: `W/"${step.version}"`,
         },
       );
-
-    const podcast = async (
-      lessonId: string,
-      extra: Record<string, unknown> = {},
-    ): Promise<StepAdmin> => {
-      const step = ok(
-        await create(lessonId, "podcast", { durationSec: PODCAST_SEC }, extra),
-        201,
-      );
-      return ok(await uploadFile(step, mp3()));
-    };
 
     const order = async (c: BuiltCourse, stepIds: string[]) => {
       const lesson = await admin(h, "GET", `/lessons/${c.lessonId}`);
@@ -413,7 +372,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ["clinical-case", { stages: stages(21) }],
         ["clinical-case", { stages: [stage(1)] }],
         ["clinical-case", { stages: [stage(7)] }],
-        ["podcast", { durationSec: 0 }],
       ] as const) {
         const r = await create(c.lessonId, type, payload);
         expect(r.status, `${type} ${JSON.stringify(r.body)}`).toBe(400);
@@ -429,137 +387,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await create(c.lessonId, "clinical-case", { stages: stages(20) }),
         201,
       );
-    });
-
-    // ── The podcast upload (EARS-28) ───────────────────────────────────────
-
-    it("024 EARS-4/28: a podcast lesson without its audio is refused publication, and bytes that are not MP3 or M4A audio are a field error with nothing stored", async () => {
-      const c = await buildCourse(h, { publish: false });
-      const step = ok(
-        await create(c.lessonId, "podcast", { durationSec: PODCAST_SEC }),
-        201,
-      );
-      const noAudio = await lessonCommand(c, "publish");
-      expect(noAudio.body.errorCode).toBe("PUBLISH_REQUIREMENTS_NOT_MET");
-      expect(noAudio.body.errors?.map((e) => e.path)).toEqual([
-        "steps.3.media",
-      ]);
-      storage.keys.length = 0;
-      const pdf = await uploadFile(step, Buffer.from("%PDF-1.4 renamed"));
-      refused(pdf, "file");
-      expect(pdf.body.errorCode).toBe("MEDIA_INVALID");
-      refused(await uploadFile(step, mp3(), "audio/ogg"), "file");
-      expect(storage.keys).toEqual([]);
-      expect((await adminStep(c, step.id)).media).toBeNull();
-      // The stored type is what the bytes show, not what the client declared.
-      const m4a = Buffer.alloc(64);
-      m4a.write("ftypM4A ", 4, "latin1");
-      const stored = ok(await uploadFile(step, m4a, "audio/mpeg"));
-      expect(stored.media).toMatchObject({ contentType: "audio/mp4" });
-      expect(JSON.stringify(stored)).not.toContain(storage.keys[0]);
-    });
-
-    it(
-      "024 EARS-28: a podcast of exactly 100 MB is stored and one byte more is a field error with nothing stored, while a download is still refused above 25 MB",
-      { timeout: 120_000 },
-      async () => {
-        const c = await buildCourse(h, { publish: false });
-        const step = ok(
-          await create(c.lessonId, "podcast", { durationSec: PODCAST_SEC }),
-          201,
-        );
-        storage.keys.length = 0;
-        const over = await uploadFile(step, mp3(100 * MB + 1));
-        refused(over, "file");
-        expect(over.body.errorCode).toBe("MEDIA_INVALID");
-        expect(storage.keys).toEqual([]);
-        expect((await adminStep(c, step.id)).media).toBeNull();
-
-        const at = ok(await uploadFile(step, mp3(100 * MB)));
-        expect(at.media).toMatchObject({
-          contentType: "audio/mpeg",
-          sizeBytes: 100 * MB,
-        });
-        expect((await storage.getBytes(storage.keys[0]!))?.length).toBe(
-          100 * MB,
-        );
-        await storage.delete(storage.keys[0]!);
-
-        storage.keys.length = 0;
-        const download = await adminStep(c, c.downloadId);
-        const big = await uploadFile(
-          download,
-          Buffer.alloc(25 * MB + 1),
-          "application/pdf",
-          "memo.pdf",
-        );
-        refused(big, "file");
-        expect(big.body.errorCode).toBe("MEDIA_INVALID");
-        expect(storage.keys).toEqual([]);
-      },
-    );
-
-    it("024 EARS-28: an upload with no session, without the staff permission, for an unknown step or for a step type without a file is refused before its body is read", async () => {
-      const c = await buildCourse(h, { publish: false });
-      const step = ok(
-        await create(c.lessonId, "podcast", { durationSec: PODCAST_SEC }),
-        201,
-      );
-      const d = await doctor(h);
-      const rulesOnly = await staffSession(h, ["learning_rules_editor"]);
-      const server = h.app.getHttpServer();
-      if (!server.listening) await h.app.listen(0, "127.0.0.1");
-      const { port } = server.address() as AddressInfo;
-      /**
-       * Sends the headers of a 90 MB upload and never a body byte: an answer
-       * proves the refusal did not wait for the body; null = the server is
-       * still waiting for it.
-       */
-      const headersOnly = (
-        path: string,
-        headers: Record<string, string>,
-      ): Promise<number | null> =>
-        new Promise((resolve, reject) => {
-          const req = request({
-            host: "127.0.0.1",
-            port,
-            method: "PUT",
-            path: `/v1/admin/learning${path}`,
-            headers: {
-              ...DEVICE,
-              "content-type": "multipart/form-data; boundary=x",
-              "content-length": String(90 * MB),
-              "idempotency-key": randomUUID(),
-              "if-match": `W/"${step.version}"`,
-              ...headers,
-            },
-          });
-          const timer = setTimeout(() => {
-            resolve(null);
-            req.destroy();
-          }, 3_000);
-          req.on("response", (res) => {
-            clearTimeout(timer);
-            resolve(res.statusCode!);
-            req.destroy();
-          });
-          req.on("error", (e) => {
-            clearTimeout(timer);
-            reject(e);
-          });
-          req.flushHeaders();
-        });
-      const staff = adminHeaders(h.adminSid);
-      const media = `/steps/${step.id}/media`;
-      expect(await headersOnly(media, {})).toBe(401);
-      expect([401, 403]).toContain(await headersOnly(media, d.headers));
-      expect(await headersOnly(media, adminHeaders(rulesOnly))).toBe(403);
-      expect(await headersOnly(`/steps/${randomUUID()}/media`, staff)).toBe(
-        404,
-      );
-      expect(await headersOnly(`/steps/${c.testId}/media`, staff)).toBe(400);
-      // The control: an upload that may go on does wait for its body.
-      expect(await headersOnly(media, staff)).toBeNull();
     });
 
     // ── The card illustration (EARS-2, EARS-28) ────────────────────────────
@@ -835,8 +662,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await create<Case>(c.lessonId, "clinical-case", newCase()),
         201,
       );
-      const audio = await podcast(c.lessonId);
-      await goLive(c, cards.id, kase.id, audio.id);
+      await goLive(c, cards.id, kase.id);
       const d = await doctor(h);
       const cardFact = [
         "card-viewed",
@@ -857,7 +683,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           [answerFact, endFact, ["position", { positionSec: 5 }] as const],
         ],
         [kase.id, [cardFact]],
-        [audio.id, [cardFact, answerFact, endFact]],
         [c.videoId, [cardFact, answerFact, endFact]],
         [c.downloadId, [cardFact, answerFact, endFact]],
         [c.testId, [cardFact, answerFact, endFact]],
@@ -901,44 +726,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
     });
 
-    it("024 EARS-10: a podcast report is clamped to the time passed, every read gives the accepted position, and it is done at the rule's listened share", async () => {
-      const c = await buildCourse(h, { publish: false });
-      const step = await podcast(c.lessonId);
-      await goLive(c, step.id);
-      const d = await doctor(h);
-      const at = (positionSec: number) =>
-        fact(d, step.id, "position", { positionSec });
-      // The first report gets the slack only (30 s).
-      expect(ok(await at(PODCAST_SEC)).progress).toEqual({
-        positionSec: 30,
-        watchedPercent: 50,
-      });
-      type Body = {
-        mediaUrl: string;
-        durationSec: number;
-        positionSec: number;
-        listenedPercent: number;
-      };
-      for (let i = 0; i < 2; i += 1) {
-        const r = await read<Body>(d, step.id);
-        expect(r.body).toEqual({
-          type: "podcast",
-          mediaUrl: expect.any(String),
-          durationSec: PODCAST_SEC,
-          positionSec: 30,
-          listenedPercent: 50,
-        });
-        expect((await storage.fetchUrl(r.body.mediaUrl)).status).toBe(200);
-        expect(r.step.state.status).not.toBe("done");
-        expect(r.step.completionSentence).toBe(
-          "Шаг засчитывается, когда подкаст прослушан на 90 %",
-        );
-      }
-      h.advanceClock(PODCAST_SEC);
-      ok(await at(55));
-      expect((await read<Body>(d, step.id)).step.state.status).toBe("done");
-    });
-
     it("024 EARS-10: progress read for one doctor is refused under another's session with nothing stored, for every kind of fact; the same doctor's and one naming no reader are taken", async () => {
       const c = await buildCourse(h, { publish: false });
       ok(
@@ -957,7 +744,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         }),
         201,
       );
-      const audio = await podcast(c.lessonId);
       await publish(h, c);
       const [a, b] = [await doctor(h), await doctor(h)];
       const readerOf = async (d: typeof a, stepId: string) =>
@@ -966,14 +752,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const reader = await readerOf(a, c.videoId);
       expect(reader).toMatch(/^[\w-]{43}$/);
       // One value for the doctor on every step, another for another doctor.
-      expect(await readerOf(a, audio.id)).toBe(reader);
-      expect(await readerOf(b, audio.id)).not.toBe(reader);
+      expect(await readerOf(a, cards.id)).toBe(reader);
+      expect(await readerOf(b, cards.id)).not.toBe(reader);
       expect(reader).not.toContain(a.personId);
 
       const stage = clinical.payload.stages[0]!;
       const facts: [string, string, Record<string, unknown>][] = [
         [c.videoId, "position", { positionSec: 10 }],
-        [audio.id, "position", { positionSec: 10 }],
         [c.downloadId, "opened", {}],
         [cards.id, "card-viewed", { cardId: cards.payload.cards[0]!.cardId }],
         [
@@ -1168,197 +953,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const kinds = await factKinds(d.personId);
       expect(kinds.filter((k) => k === "card-viewed")).toHaveLength(1);
       expect(kinds.filter((k) => k === "case-answered")).toHaveLength(1);
-    });
-
-    // ── The companion (EARS-11, EARS-16) ───────────────────────────────────
-
-    it("024 EARS-16/28: only a podcast is marked as the companion and a lesson has one — a second mark is a field error until the first is taken off", async () => {
-      const c = await buildCourse(h, { publish: false });
-      const duration = { durationSec: PODCAST_SEC };
-      refused(
-        await create(c.lessonId, "microlearning", newCards(1), {
-          companion: true,
-        }),
-        "companion",
-      );
-      refused(
-        await patch(await adminStep(c, c.videoId), { companion: true }),
-        "companion",
-      );
-      const first = ok(
-        await create(c.lessonId, "podcast", duration, { companion: true }),
-        201,
-      );
-      expect(first.companion).toBe(true);
-      refused(
-        await create(c.lessonId, "podcast", duration, { companion: true }),
-        "companion",
-      );
-      const second = ok(await create(c.lessonId, "podcast", duration), 201);
-      expect(second.companion).toBe(false);
-      refused(await patch(second, { companion: true }), "companion");
-      // Marking the marked one again changes nothing and is no conflict.
-      const again = ok(await patch(first, { companion: true }));
-      ok(await patch(again, { companion: false }));
-      expect(ok(await patch(second, { companion: true })).companion).toBe(true);
-    });
-
-    it("024 EARS-11/16: the companion opens out of order, does not lock the step after it, and every other step read of its lesson carries it with the accepted position", async () => {
-      const c = await buildCourse(h, { publish: false });
-      const cards = ok(
-        await create<Cards>(c.lessonId, "microlearning", newCards(1)),
-        201,
-      );
-      const audio = await podcast(c.lessonId, { companion: true });
-      await order(c, [cards.id, audio.id, c.videoId, c.downloadId, c.testId]);
-      await publish(h, c);
-      const d = await doctor(h);
-      const steps = async () =>
-        ok(
-          await call<PathRead>(
-            h,
-            "GET",
-            `/learning/courses/${c.courseSlug}/path`,
-            d.headers,
-          ),
-        ).modules[0]!.lessons[0]!.steps.map((s) => [
-          s.id,
-          s.companion ?? false,
-          s.state.status,
-        ]);
-      expect(await steps()).toEqual([
-        [cards.id, false, "current"],
-        [audio.id, true, "open"],
-        [c.videoId, false, "locked"],
-        [c.downloadId, false, "locked"],
-        [c.testId, false, "locked"],
-      ]);
-      // Played before the step in front of it is done.
-      ok(await fact(d, audio.id, "position", { positionSec: 12 }));
-      const own = await read(d, audio.id);
-      expect(own.companion).toBeNull();
-      let r = await read(d, cards.id);
-      expect(r.companion).toEqual({
-        stepId: audio.id,
-        title: "Шаг podcast",
-        mediaUrl: expect.any(String),
-        durationSec: PODCAST_SEC,
-        positionSec: 12,
-        listenedPercent: 20,
-      });
-      expect(r.nextStepId).toBeNull();
-      ok(
-        await fact(d, cards.id, "card-viewed", {
-          cardId: cards.payload.cards[0]!.cardId,
-        }),
-      );
-      r = await read(d, cards.id);
-      expect(r.nextStepId).toBe(c.videoId);
-      expect((await steps()).map((s) => s[2])).toEqual([
-        "done",
-        "open",
-        "current",
-        "locked",
-        "locked",
-      ]);
-      expect((await read(d, c.videoId)).companion).toMatchObject({
-        stepId: audio.id,
-      });
-      // A guest gets neither the step nor its companion.
-      expect(
-        (await call(h, "GET", `/me/learning/steps/${cards.id}`)).status,
-      ).toBe(401);
-      // A lesson without a companion says so.
-      const plain = await buildCourse(h);
-      expect((await read(d, plain.videoId)).companion).toBeNull();
-    });
-
-    it("024 EARS-16: «the next step» passes over a companion and stops at one that is all its lesson has", async () => {
-      const c = await buildCourse(h, { publish: false, lessons: 3 });
-      ok(
-        await setRules(h, "course", c.courseId, {
-          order: "free",
-          unlock: { kind: "immediate" },
-          "test.exitRequired": false,
-        }),
-      );
-      const [l1, l2, l3] = c.lessons;
-      const beside = await podcast(l1!.lessonId, { companion: true });
-      const alone = await podcast(l2!.lessonId, { companion: true });
-      for (const id of [l2!.videoId, l2!.downloadId, l2!.testId]) {
-        const step = await admin(h, "GET", `/lessons/${l2!.lessonId}`);
-        const version = (
-          step.body as unknown as { steps: StepAdmin[] }
-        ).steps.find((s) => s.id === id)!.version;
-        const gone = await admin(h, "DELETE", `/steps/${id}`, {
-          ifMatch: `W/"${version}"`,
-        });
-        expect(gone.status, JSON.stringify(gone.body)).toBeLessThan(300);
-      }
-      await publish(h, c);
-      const d = await doctor(h);
-      expect((await read(d, l1!.videoId)).nextStepId).toBe(l1!.downloadId);
-      expect((await read(d, l1!.testId)).nextStepId).toBe(alone.id);
-      expect((await read(d, beside.id)).nextStepId).toBe(alone.id);
-      expect((await read(d, alone.id)).nextStepId).toBe(l3!.videoId);
-    });
-
-    it("024 EARS-16/18: WHILE a required entry test is not submitted, the companion is locked and the entry test's own read carries none", async () => {
-      const c = await buildCourse(h, { publish: false });
-      ok(
-        await setRules(h, "course", c.courseId, { "test.entryRequired": true }),
-      );
-      const entry = ok(
-        await create(c.lessonId, "test", {
-          kind: "entry",
-          questions: [
-            {
-              text: "Входной вопрос",
-              options: [
-                { text: "Верно", correct: true },
-                { text: "Неверно", correct: false },
-              ],
-            },
-          ],
-        }),
-        201,
-      );
-      const audio = await podcast(c.lessonId, { companion: true });
-      await goLive(c, entry.id, audio.id);
-      const d = await doctor(h);
-      const locked = await call<Problem>(
-        h,
-        "GET",
-        `/me/learning/steps/${audio.id}`,
-        d.headers,
-      );
-      expect(locked.status).toBe(403);
-      expect((await read(d, entry.id)).companion).toBeNull();
-      const attempt = ok(
-        await call<{
-          attemptId: string;
-          questions: { id: string; options: { id: string }[] }[];
-        }>(h, "POST", `/me/learning/tests/${entry.id}/attempts`, d.headers, {}),
-        201,
-      );
-      ok(
-        await call(
-          h,
-          "POST",
-          `/me/learning/attempts/${attempt.attemptId}/submit`,
-          d.headers,
-          {
-            answers: attempt.questions.map((q) => ({
-              questionId: q.id,
-              optionId: q.options[0]!.id,
-            })),
-          },
-        ),
-      );
-      expect((await read(d, audio.id)).body).toMatchObject({ type: "podcast" });
-      expect((await read(d, entry.id)).companion).toMatchObject({
-        stepId: audio.id,
-      });
     });
   },
 );

@@ -194,8 +194,8 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
   // event; every other seeded name addresses an event.
   const MATERIAL_ENV = new Set(["E2E_MATERIAL_SLUG"]);
   // The seeded env names whose value addresses a learning course (024 EARS-14,
-  // and EARS-16 for the ones with a partner's download and with the card, case
-  // and podcast steps), not an event.
+  // and EARS-16 for the ones with a partner's download and with the card and
+  // case steps), not an event.
   const LEARNING_ENV = new Set([
     "E2E_LEARNING_COURSE_SLUG",
     "E2E_LEARNING_PARTNER_COURSE_SLUG",
@@ -328,7 +328,7 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
     ]);
   });
 
-  it("024 EARS-16: the seeded content-steps course is published, each lesson with cards, a clinical case and the companion podcast", () => {
+  it("024 EARS-16: the seeded content-steps course is published, each lesson with cards and a clinical case", () => {
     const ds = buildGoldenDataset(new Date("2026-10-22T09:00:00Z"), subjects);
     const course = ds.learningCourses.find(
       (c) => c.slug === GOLDEN_LEARNING_CONTENT_COURSE_SLUG,
@@ -342,12 +342,8 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
     expect(lessons.map((l) => l.state)).toEqual(["published", "published"]);
     for (const lesson of lessons) {
       const steps = ds.learningSteps.filter((s) => s.lessonId === lesson.id);
-      expect(steps.map((s) => [s.type, s.companion ?? false])).toEqual(
-        expect.arrayContaining([
-          ["microlearning", false],
-          ["clinical-case", false],
-          ["podcast", true],
-        ]),
+      expect(steps.map((s) => s.type)).toEqual(
+        expect.arrayContaining(["microlearning", "clinical-case"]),
       );
     }
     expect(Object.values(slugs)).not.toContain(

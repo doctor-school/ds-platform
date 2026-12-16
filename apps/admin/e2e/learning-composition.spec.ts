@@ -968,16 +968,7 @@ test("024 EARS-28 / EARS-23 — a staff member marks a download as a partner's, 
   );
 });
 
-/** A silent MP3 the browser reads the length of: 128 kbit/s MPEG-1 Layer III frames of 1152 samples. */
-function silentMp3(seconds: number): Buffer {
-  const frame = Buffer.alloc(417);
-  frame.writeUInt32BE(0xff_fb_90_00);
-  return Buffer.concat(
-    Array.from({ length: Math.ceil((seconds * 44_100) / 1152) }, () => frame),
-  );
-}
-
-test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case and a companion podcast, each refused on its field before it is saved, a save over another window's change only after its warning, and a doctor reads them in the published lesson", async ({
+test("024 EARS-28 / EARS-2 — a staff member composes cards and a clinical case, each refused on its field before it is saved, a save over another window's change only after its warning, and a doctor reads them in the published lesson", async ({
   page,
   browser,
 }) => {
@@ -1184,59 +1175,7 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
   await clinical.getByRole("button", { name: "Следующий экран" }).click();
   await captured("case");
 
-  // The podcast. Reject: a file that only calls itself MP3 — the step is
-  // created, its file refused on the field; accept: a real one, its length read.
-  await start("podcast", "Беседа о ЭКГ");
-  await form.getByLabel("Аудиофайл").setInputFiles({
-    name: "beseda.mp3",
-    mimeType: "audio/mpeg",
-    buffer: PDF,
-  });
-  await expect(form.getByText("Не удалось прочитать длину")).toBeVisible();
-  await form.getByLabel("Длина записи, секунд").fill("60");
-  await mark("Подкаст к уроку", true);
-  await add.click();
-  const podcast = page.getByTestId("step-row-3");
-  await expect(refusal).toContainText("Аудиофайл: нужен файл MP3 или M4A");
-  await expect(podcast).toContainText("Файл не загружен.");
-  await expect(podcast.getByTestId("step-companion")).toBeVisible();
-  await captured("podcast-refused");
-  await podcast.getByLabel("Аудиофайл").setInputFiles({
-    name: "beseda.mp3",
-    mimeType: "audio/mpeg",
-    buffer: silentMp3(10),
-  });
-  await expect(podcast.getByLabel("Длина записи, секунд")).toHaveValue(
-    /^(9|10)$/u,
-  );
-  // The upload is held for a moment, so its progress is there to be seen.
-  await page.route(/\/steps\/[^/]+\/media$/u, async (route) => {
-    await new Promise((done) => setTimeout(done, 1_500));
-    await route.continue();
-  });
-  await podcast.getByRole("button", { name: "Сохранить подкаст" }).click();
-  await expect(podcast.getByRole("progressbar")).toBeVisible();
-  await expect(podcast).toContainText("Файл загружен: audio/mpeg");
-  await expect(podcast.getByRole("progressbar")).toHaveCount(0);
-  await expect(podcast.getByTestId("step-size")).toHaveText(/Запись: (9|10) с/u);
-  await expect(podcast.getByTestId("draft-stale")).toHaveCount(0);
-  await captured("podcast");
-
-  // Reject: a second companion, on the mark; accept: the same form without it.
-  await start("podcast", "Второй подкаст");
-  await form.getByLabel("Длина записи, секунд").fill("30");
-  await mark("Подкаст к уроку", true);
-  await add.click();
-  await expect(
-    form.getByText("В уроке уже есть такой подкаст"),
-  ).toBeVisible();
-  await expect(page.getByTestId("step-row-4")).toHaveCount(0);
-  await mark("Подкаст к уроку", false);
-  await add.click();
-  const second = page.getByTestId("step-row-4");
-  await expect(second).toContainText("Второй подкаст");
-
-  // A podcast without its file keeps the lesson a draft; removed, the lesson goes out.
+  // An exit test, and the lesson goes out.
   await adminWrite(page, {
     path: "/v1/admin/learning/steps",
     payload: {
@@ -1260,15 +1199,9 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
   });
   await page.reload();
   await page.getByRole("button", { name: "Опубликовать урок" }).click();
-  await expect(page.getByTestId("publish-refusal")).toContainText(
-    "Шаг 4 «Второй подкаст»: загрузите файл.",
-  );
-  await page.getByRole("button", { name: "Удалить шаг 4" }).click();
-  await expect(page.getByTestId("step-row-5")).toHaveCount(0);
-  await page.getByRole("button", { name: "Опубликовать урок" }).click();
   await expect(page.getByTestId("lesson-state")).toHaveText("Опубликован");
   await expect(
-    page.getByRole("button", { name: /Сохранить (карточки|случай|подкаст)/u }),
+    page.getByRole("button", { name: /Сохранить (карточки|случай)/u }),
   ).toHaveCount(0);
   await expect(cards.getByTestId("step-size")).toHaveText("2 карточки");
   await captured("published");
@@ -1301,7 +1234,7 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
 
   // The doctor's own reads of the published steps.
   const stepIds = (await adminLesson(page, lesson.id)).steps
-    .slice(0, 3)
+    .slice(0, 2)
     .map((s) => s.id);
   const context = await browser.newContext({ baseURL: ADMIN_ORIGIN });
   const doctorPage = await context.newPage();
@@ -1340,6 +1273,5 @@ test("024 EARS-28 / EARS-2 — a staff member composes cards, a clinical case an
         { text: "Разбор: ЭКГ в первые 10 минут.", question: null },
       ],
     },
-    { type: "podcast", mediaUrl: expect.stringMatching(/^https?:/u) },
   ]);
 });

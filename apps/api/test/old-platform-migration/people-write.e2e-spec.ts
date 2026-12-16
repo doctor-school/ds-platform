@@ -1120,6 +1120,20 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ]);
       });
 
+      it("#4608 §2.4: two marks of a new list matched to one organisation — both are written, the second with its text alone and counted; once its match is corrected it gets its own link", async () => {
+        await decide(beta, orgs.a);
+        await marked(beta, alpha);
+        await settle({ membershipAdded: 2, membershipAddedLinked: 1 }, 1);
+        expect(await stored()).toEqual([mark(alpha, null), mark(beta, orgs.a)]);
+
+        await decide(alpha, orgs.b);
+        await settle({ membershipLink: 1 });
+        expect(await stored()).toEqual([
+          mark(alpha, orgs.b, 2),
+          mark(beta, orgs.a),
+        ]);
+      });
+
       it("#4608: two rows exchange organisations in one run, and a row takes the one another row leaves", async () => {
         await marked(alpha, beta);
         await settle({ membershipAdded: 2, membershipAddedLinked: 2 });

@@ -581,13 +581,9 @@ describe("#4608 association marks of an account", () => {
   };
   const nothing = { added: [], links: {}, counts: [0, 0, 0], taken: 0 };
 
-  it("#4608 §2.4: an account with no row gets the whole list, unmatched marks with their text alone; two marks of one organisation give the first one; the second set is empty", () => {
-    const who = marked("Бета", "Альфа", "Гамма", "Альфа-2");
-    const known = crosswalk({
-      Альфа: "org-a",
-      "Альфа-2": "org-a",
-      Гамма: null,
-    });
+  it("#4608 §2.4: an account with no row gets the whole list, unmatched marks with their text alone; the second set is empty", () => {
+    const who = marked("Бета", "Альфа", "Гамма");
+    const known = crosswalk({ Альфа: "org-a", Гамма: null });
     const c = changesOf(who, empty, known);
     expect(c.associations).toEqual([
       { sourceText: "Бета", organisationId: null },
@@ -606,6 +602,41 @@ describe("#4608 association marks of an account", () => {
     expect(
       changesOf(who, { ...empty, closed: true }, known).associations,
     ).toEqual([]);
+  });
+
+  it("#4608 §2.4: a mark of a new list whose organisation an earlier mark takes is written with its text alone and counted on every run; a corrected match links it", () => {
+    // The order of the list decides, not the text.
+    const who = marked("Бета", "Альфа", "Гамма");
+    const same = crosswalk({ Альфа: "org-a", Бета: "org-a", Гамма: null });
+    const c = changesOf(who, empty, same);
+    expect(c.associations).toEqual([
+      { sourceText: "Бета", organisationId: "org-a" },
+      { sourceText: "Альфа", organisationId: null },
+      { sourceText: "Гамма", organisationId: null },
+    ]);
+    expect(c.associationLinksTaken).toBe(1);
+    expect(writesOf(c)).toMatchObject({
+      membershipAdded: 3,
+      membershipAddedLinked: 1,
+    });
+
+    const after = applied(empty, who, c);
+    const again = changesOf(who, after, same);
+    expect(isEmpty(again)).toBe(true);
+    expect(again.associationLinksTaken).toBe(1);
+
+    const corrected = changesOf(
+      who,
+      after,
+      crosswalk({ Альфа: "org-b", Бета: "org-a", Гамма: null }),
+    );
+    expect(
+      corrected.associationLinks.map((l) => [
+        l.row.sourceText,
+        l.organisationId,
+      ]),
+    ).toEqual([["Альфа", "org-b"]]);
+    expect(corrected.associationLinksTaken).toBe(0);
   });
 
   it("#4608: an account with any association-member row — a doctor's, an organisation's or a revoked one — gets no new one", () => {

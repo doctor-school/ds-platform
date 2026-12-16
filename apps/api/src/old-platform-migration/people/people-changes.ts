@@ -175,7 +175,7 @@ export interface ChangeSet {
   readonly workplacesHeld: boolean;
   readonly associations: readonly NewAssociation[];
   readonly associationLinks: readonly AssociationLink[];
-  /** Stored marks with no link: another active membership of the person holds their organisation. */
+  /** Marks, new and stored, with no link: another active membership of the person holds their organisation. */
   readonly associationLinksTaken: number;
   /** `old_platform_people`: a new row, or only its empty date. */
   readonly moved: "insert" | "date" | null;
@@ -358,15 +358,15 @@ function workplaceChange(
 
 /**
  * The marks are written once, as a whole list, to an account with no
- * association-member row at all; two marks of one organisation give one row,
- * the first. The link of a row the import wrote then follows the crosswalk by
- * the row's own text. A doctor's or an organisation's row and a revoked one are
- * never touched.
+ * association-member row at all. The link of a row the import wrote then follows
+ * the crosswalk by the row's own text. A doctor's or an organisation's row and a
+ * revoked one are never touched.
  *
  * The database allows one active membership per person, organisation and role.
  * An organisation that a row outside the crosswalk's reach holds is taken; of
- * the rows the crosswalk gives one organisation, the one that holds it keeps it,
- * else the first by text. The others stand with their text alone.
+ * the marks the crosswalk gives one organisation, the one that holds it keeps
+ * it, else the first gets it: by the order of a new list, by text among stored
+ * rows. The others stand with their text alone and are counted.
  */
 function associationChange(
   p: PersonPlan,
@@ -376,23 +376,28 @@ function associationChange(
   ChangeSet,
   "associations" | "associationLinks" | "associationLinksTaken"
 > {
-  if (a.associations.length === 0) {
-    const given = new Set<string>();
-    const associations = p.associations.flatMap(
-      (sourceText): NewAssociation[] => {
-        const organisationId = organisations.get(sourceText) ?? null;
-        if (organisationId !== null) {
-          if (given.has(organisationId)) return [];
-          given.add(organisationId);
-        }
-        return [{ sourceText, organisationId }];
-      },
-    );
-    return { associations, associationLinks: [], associationLinksTaken: 0 };
-  }
-
   /** The organisations of the active rows that do not move. */
   const taken = new Set<string>();
+  let associationLinksTaken = 0;
+  /** The organisation a mark gets: the crosswalk's, unless it is taken. */
+  const take = (to: string | null): string | null => {
+    if (to === null) return null;
+    if (taken.has(to)) {
+      associationLinksTaken++;
+      return null;
+    }
+    taken.add(to);
+    return to;
+  };
+
+  if (a.associations.length === 0) {
+    const associations = p.associations.map((sourceText) => ({
+      sourceText,
+      organisationId: take(organisations.get(sourceText) ?? null),
+    }));
+    return { associations, associationLinks: [], associationLinksTaken };
+  }
+
   const following: { row: AssociationRow; text: string; to: string | null }[] =
     [];
   for (const row of a.associations) {
@@ -410,15 +415,8 @@ function associationChange(
       byCodeUnit(x.text, y.text) ||
       byCodeUnit(x.row.id, y.row.id),
   );
-  let associationLinksTaken = 0;
   const associationLinks = following.flatMap(({ row, to }) => {
-    let organisationId = to;
-    if (to !== null) {
-      if (taken.has(to)) {
-        organisationId = null;
-        associationLinksTaken++;
-      } else taken.add(to);
-    }
+    const organisationId = take(to);
     return organisationId === row.organisationId
       ? []
       : [{ row, organisationId }];

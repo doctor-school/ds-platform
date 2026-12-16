@@ -120,7 +120,7 @@ async function labelsNeverOverlap(page: Page): Promise<number> {
 }
 
 async function axeClean(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
   const { violations } = await new AxeBuilder({ page })
     .options({ rules: MAIN_LANDMARK_RULES })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -186,7 +186,7 @@ test.describe("024 — the course path at volume", () => {
       return !!c && !!b && b.y >= c.y - 1 && b.y + b.height <= c.y + c.height + 1;
     };
     await expect.poll(openInColumn).toBe(true);
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
     await page.waitForTimeout(600);
     await shoot(page, `path-${count}-modules-end-1280`);
 

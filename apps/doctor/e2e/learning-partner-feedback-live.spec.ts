@@ -77,8 +77,9 @@ async function axeClean(page: Page) {
   // Contrast is read on settled colours: a hydrated action leaving its disabled
   // state, or a footer action swapped in place by the re-read, runs the
   // primitives' 150 ms colour transition, and a mid-transition sample is no
-  // colour the reader is left with.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  // colour the reader is left with. The pulse of an event on air (#4839) never
+  // ends: only finite animations are waited out.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
   const { violations } = await new AxeBuilder({ page })
     .options({ rules: MAIN_LANDMARK_RULES })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])

@@ -120,7 +120,8 @@ export const GOLDEN_LEARNING_SOON_SCHOOL_SLUG = "golden-school-heart-failure";
 
 /**
  * The 12-module golden course (`learning-path-volume.ts`): the download of its
- * lesson 2 is a partner's (024 EARS-16, #4013, `learning-feedback.ts`).
+ * lesson 2 is a partner's (024 EARS-16, #4013, `learning-feedback.ts`), and its
+ * lessons hold the events of 024 V-32 (#4839, `learning-lesson-events.ts`).
  */
 export const GOLDEN_LEARNING_PARTNER_COURSE_SLUG =
   "golden-course-clinical-cardiology-12";
@@ -380,6 +381,8 @@ export const LIVE_TIERS = Object.freeze([
       E2E_LEARNING_PARTNER_COURSE_SLUG: GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
       // #4013: the cards and case journey registers a FRESH doctor too.
       E2E_LEARNING_CONTENT_COURSE_SLUG: GOLDEN_LEARNING_CONTENT_COURSE_SLUG,
+      // #4839: the events of a lesson, in the same 12-module course; a FRESH doctor too.
+      E2E_LEARNING_EVENTS_COURSE_SLUG: GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
       // #4017: the school-volume journey also registers a FRESH doctor.
       E2E_LEARNING_VOLUME_SCHOOL_SLUGS:
         GOLDEN_LEARNING_VOLUME_SCHOOL_SLUGS.join(","),
@@ -415,6 +418,11 @@ export const LIVE_TIERS = Object.freeze([
         // 024 EARS-2/10/16 (#4013): the card and case steps.
         file: "e2e/learning-content-steps-live.spec.ts",
         requires: [URL_DOCTOR, ...IDP_MAIL, "E2E_LEARNING_CONTENT_COURSE_SLUG"],
+      },
+      {
+        // 024 V-32 (#4839): an event opened from the path and from a step (D19).
+        file: "e2e/learning-lesson-events-live.spec.ts",
+        requires: [URL_DOCTOR, ...IDP_MAIL, "E2E_LEARNING_EVENTS_COURSE_SLUG"],
       },
       {
         file: "e2e/learning-path-volume-live.spec.ts",

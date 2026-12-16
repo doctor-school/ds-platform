@@ -77,6 +77,10 @@
       "status": "FULL",
       "gap": null
     },
+    "D19": {
+      "status": "FULL",
+      "gap": null
+    },
     "A1": {
       "status": "FULL",
       "gap": null
@@ -2419,6 +2423,22 @@
         [
           "024 — cards and a clinical case",
           "024 EARS-10, EARS-16: after the account is switched in another tab the old tabs with a running video and an open card say why, report and read nothing more, and the new doctor has no card viewed and 0 % of the video"
+        ]
+      ]
+    },
+    {
+      "rows": ["D19"],
+      "leg": "live/doctor/learning",
+      "file": "learning-lesson-events-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 V-32 — the events of a lesson",
+          "024 EARS-59, EARS-60, EARS-25: a doctor opens an event from the path and from a locked lesson's step, a cancelled one says so on both, and «Начать курс» stays on the step"
+        ],
+        [
+          "024 V-32 — the events of a lesson",
+          "024 EARS-22, EARS-59, EARS-60: a guest opens an event from the path and from a step screen on the phone, with no registration asked"
         ]
       ]
     },

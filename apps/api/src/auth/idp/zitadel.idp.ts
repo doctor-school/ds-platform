@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { Logger } from "@nestjs/common";
+import { DrizzleQueryError } from "drizzle-orm";
 import type { Mailer } from "../../mailer/mailer.types.js";
+import { describeSyncFailure } from "../sync-failure.js";
 import {
   IdpAmbiguousEmailError,
   IdpInvalidArgumentError,
@@ -135,6 +137,78 @@ export interface ZitadelConfig {
   registeredEmails?: RegisteredEmailDirectory | undefined;
   /** Injected for tests; defaults to the global `fetch`. */
   fetchImpl?: FetchLike | undefined;
+}
+
+/** The request whose one-time code did not go out, in {@link codeSendFailureLine}. */
+type CodeSendFlow =
+  | "password_reset"
+  | "password_reset_sms"
+  | "email_verification"
+  | "login_email"
+  | "login_sms";
+
+/**
+ * Where a request is when it fails. The methods below keep it in a local that
+ * turns `null` once only the mailer is left: the mailer reports its own
+ * failures (003 EARS-32).
+ */
+type CodeSendStep = "lookup" | "issue" | "store";
+
+/**
+ * A non-2xx answer, an issue call's 2xx without a code, or a thrown error. An
+ * account's own state (removed, unverified, no address) is never a fault:
+ * anyone who enters its identifier could then raise the alert at will.
+ */
+type CodeSendFault = { status: number } | "no_code" | { error: unknown };
+
+type CodeSendFaultSink = (fault: CodeSendFault) => void;
+
+/**
+ * The log line for a one-time code that Zitadel or a store kept from going out
+ * (#4819). The field names, their order and their values are a contract: a
+ * Grafana rule in the monitoring repository matches them. The line never holds
+ * an identifier, a user id, a code or a response body (003 EARS-30).
+ */
+function codeSendFailureLine(
+  flow: CodeSendFlow,
+  step: CodeSendStep,
+  fault: CodeSendFault,
+  deadlinePassed: boolean,
+): string {
+  const line = (cls: string, rest = "") =>
+    `evt=auth.code_send_failed flow=${flow} step=${step} class=${cls}${rest}`;
+  if (fault === "no_code") return line("no_code");
+  if ("status" in fault) return line("http", ` status=${fault.status}`);
+  const { error } = fault;
+  const detail = ` detail=${describeCodeSendError(error)}`;
+  // The account mirror is a store as well: its lookup fails as a query error.
+  if (step === "store" || error instanceof DrizzleQueryError)
+    return line("store", detail);
+  if (deadlinePassed) return line("deadline");
+  // A 2xx whose body is not JSON carries no code either.
+  if (step === "issue" && error instanceof SyntaxError)
+    return line("no_code", detail);
+  return line("network", detail);
+}
+
+/**
+ * {@link describeSyncFailure} on one line, narrowed for a code path: a JSON
+ * parse error quotes the body, which may hold the code, so only its name is
+ * told; a long digit run may be a user id or a code. `fetch` puts the reason
+ * (`ECONNREFUSED`) in the cause.
+ */
+function describeCodeSendError(error: unknown): string {
+  if (error instanceof SyntaxError) return error.name;
+  const cause = (error as { cause?: { code?: unknown } } | null | undefined)
+    ?.cause?.code;
+  const text = describeSyncFailure(error);
+  return (
+    typeof cause === "string" && !text.includes(cause)
+      ? `${text} ${cause}`
+      : text
+  )
+    .replace(/\d{6,}/g, "<redacted>")
+    .replace(/\s+/g, " ");
 }
 
 /** Zitadel project-roles claim key (design §3, ADR-0001 §6 — `roles[]`). */
@@ -1135,8 +1209,10 @@ export class ZitadelIdpClient implements IdpClient {
    */
   private async resolveSignInUserId(
     identifier: string,
+    onFault?: CodeSendFaultSink,
   ): Promise<string | null> {
-    if (!isPhoneIdentifier(identifier)) return this.resolveUserId(identifier);
+    if (!isPhoneIdentifier(identifier))
+      return this.resolveUserId(identifier, onFault);
     return this.confirmedPhoneSubject(identifier);
   }
 
@@ -1144,16 +1220,23 @@ export class ZitadelIdpClient implements IdpClient {
    * Resolve an identifier (email or phone) to a Zitadel `userId`, or `null` if no
    * user matches. Uses the User v2 search on the matching channel
    * ({@link identifierQuery} — email matched case-insensitively). Fails closed — any non-2xx or empty result is `null` — so the reset
-   * paths below stay enumeration-safe (an unknown identifier looks like a hiccup).
+   * paths below stay enumeration-safe (an unknown identifier looks like a hiccup);
+   * `onFault` hears of the non-2xx.
    */
-  private async resolveUserId(identifier: string): Promise<string | null> {
+  private async resolveUserId(
+    identifier: string,
+    onFault?: CodeSendFaultSink,
+  ): Promise<string | null> {
     const query = identifierQuery(identifier);
     const res = await this.fetchImpl(this.url("/v2/users"), {
       method: "POST",
       headers: this.headers(),
       body: JSON.stringify({ queries: [query] }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      onFault?.({ status: res.status });
+      return null;
+    }
     const data = (await res.json()) as { result?: Array<{ userId?: string }> };
     return data.result?.[0]?.userId ?? null;
   }
@@ -1174,11 +1257,14 @@ export class ZitadelIdpClient implements IdpClient {
    * registrant; the address is the delivery destination the `returnCode` hops
    * need (EARS-29 — a phone-keyed reset still emails the stored address).
    * Fails closed — any non-2xx or empty result is `null` — so the callers stay
-   * enumeration-safe (an unknown identifier looks like a hiccup).
+   * enumeration-safe (an unknown identifier looks like a hiccup). `onFault`
+   * hears, at most once, of a fault behind a `null`; an account that does not
+   * exist is not one, and neither is a mirror fault the search made up for.
    */
   private async resolveUserVerification(
     identifier: string,
     signal?: AbortSignal,
+    onFault?: CodeSendFaultSink,
   ): Promise<{
     userId: string;
     emailVerified: boolean;
@@ -1192,12 +1278,14 @@ export class ZitadelIdpClient implements IdpClient {
     // which brings its projection up to date before answering). The search
     // stays only for a mirror miss — an account created outside our
     // registration (console, import) has no mirror row until a sweep heals it.
+    const mirrorFaults: CodeSendFault[] = [];
     const directory = this.config.registeredEmails;
     if (directory && !isPhoneIdentifier(identifier)) {
       const registered = await this.registeredEmailUser(
         directory,
         identifier,
         signal,
+        (fault) => mirrorFaults.push(fault),
       );
       if (registered) return registered;
     }
@@ -1209,7 +1297,10 @@ export class ZitadelIdpClient implements IdpClient {
       body: JSON.stringify({ queries: [query] }),
       ...(signal ? { signal } : {}),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      onFault?.({ status: res.status });
+      return null;
+    }
     const data = (await res.json()) as {
       result?: Array<{
         userId?: string;
@@ -1217,7 +1308,10 @@ export class ZitadelIdpClient implements IdpClient {
       }>;
     };
     const hit = data.result?.[0];
-    if (!hit?.userId) return null;
+    if (!hit?.userId) {
+      if (mirrorFaults[0]) onFault?.(mirrorFaults[0]);
+      return null;
+    }
     return {
       userId: hit.userId,
       emailVerified: hit.human?.email?.isVerified ?? false,
@@ -1229,12 +1323,14 @@ export class ZitadelIdpClient implements IdpClient {
    * 003 EARS-41 (#3525): the mirror-registered account of an email identifier,
    * read by id, or `null` (a mirror miss, any fault, or
    * an IdP address that is not this identifier — a stale row never names
-   * another account). `null` sends the caller to the IdP search.
+   * another account). `null` sends the caller to the IdP search. `onFault`
+   * hears of a fault; a 404 (the mirror still names a removed user) is a miss.
    */
   private async registeredEmailUser(
     directory: RegisteredEmailDirectory,
     identifier: string,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    onFault: CodeSendFaultSink,
   ): Promise<{
     userId: string;
     emailVerified: boolean;
@@ -1251,7 +1347,10 @@ export class ZitadelIdpClient implements IdpClient {
           ...(signal ? { signal } : {}),
         },
       );
-      if (!res.ok) return null;
+      if (!res.ok) {
+        if (res.status !== 404) onFault({ status: res.status });
+        return null;
+      }
       const data = (await res.json()) as {
         user?: {
           userId?: string;
@@ -1270,9 +1369,33 @@ export class ZitadelIdpClient implements IdpClient {
         emailVerified: data.user.human?.email?.isVerified ?? false,
         email,
       };
-    } catch {
+    } catch (error) {
+      onFault({ error });
       return null;
     }
+  }
+
+  /**
+   * One {@link codeSendFailureLine} for a code that did not go out (#4819).
+   * Silent for an identifier Postgres cannot read (SQLSTATE class 22, e.g. a
+   * NUL byte): the request is at fault, not the store.
+   */
+  private logCodeNotSent(
+    flow: CodeSendFlow,
+    step: CodeSendStep,
+    fault: CodeSendFault,
+    signal?: AbortSignal,
+  ): void {
+    if (typeof fault === "object" && "error" in fault) {
+      const { error } = fault;
+      const state =
+        error instanceof DrizzleQueryError &&
+        (error.cause as { code?: string } | undefined)?.code;
+      if (state && /^22[0-9A-Z]{3}$/.test(state)) return;
+    }
+    this.logger.error(
+      codeSendFailureLine(flow, step, fault, signal?.aborted ?? false),
+    );
   }
 
   async resendEmailVerification(identifier: string): Promise<boolean> {
@@ -1294,8 +1417,14 @@ export class ZitadelIdpClient implements IdpClient {
     // identifier or any provider hiccup is a silent no-op. The boolean is a
     // server-side ledger decision (whether an `otp.sent` row is owed), never
     // reflected into the response.
+    let step: CodeSendStep | null = "lookup";
     try {
-      const user = await this.resolveUserVerification(identifier, signal);
+      const user = await this.resolveUserVerification(
+        identifier,
+        signal,
+        (fault) =>
+          this.logCodeNotSent("email_verification", "lookup", fault, signal),
+      );
       if (!user) return false;
       // Verified: arm a fresh `otp_email` login challenge (EARS-6) and mail its
       // code in the sign-in mail; `true` only when the challenge was armed.
@@ -1308,6 +1437,7 @@ export class ZitadelIdpClient implements IdpClient {
       // artifact. A failed hop, a code-less 2xx, or a failed mailer dispatch
       // all mean no code was delivered, so no ledger row is owed: report
       // `false` rather than throw (the caller's response stays identical).
+      step = "issue";
       const res = await this.fetchImpl(
         this.url(`/v2/users/${user.userId}/email/resend`),
         {
@@ -1317,14 +1447,23 @@ export class ZitadelIdpClient implements IdpClient {
           signal,
         },
       );
-      if (!res.ok) return false;
+      if (!res.ok) {
+        this.logCodeNotSent("email_verification", step, { status: res.status });
+        return false;
+      }
       // EARS-30: in-memory for the in-flight send only; never logged/persisted.
       const code = ZitadelIdpClient.extractReturnedCode(await res.json());
-      if (!code) return false;
+      if (!code) {
+        this.logCodeNotSent("email_verification", step, "no_code");
+        return false;
+      }
+      step = null;
       const to = user.email ?? identifier;
       await this.requireMailer().sendVerificationCodeEmail(to, code);
       return true;
-    } catch {
+    } catch (error) {
+      if (step)
+        this.logCodeNotSent("email_verification", step, { error }, signal);
       // A thrown fetch or mailer failure (network hiccup, SMTP outage) is
       // indistinguishable from success to the caller — swallow it, exactly like
       // `requestPasswordReset`'s catch, and report no send so no ledger row is
@@ -1354,9 +1493,16 @@ export class ZitadelIdpClient implements IdpClient {
     // a mailer failure must produce the IDENTICAL outcome as success so the
     // BFF response is not an existence oracle (EARS-11/16) — and the swallow
     // guarantees the transiting code cannot leak via a thrown error (EARS-30).
+    let step: CodeSendStep | null = "lookup";
     try {
-      const user = await this.resolveUserVerification(identifier, signal);
+      const user = await this.resolveUserVerification(
+        identifier,
+        signal,
+        (fault) =>
+          this.logCodeNotSent("password_reset", "lookup", fault, signal),
+      );
       if (!user) return;
+      step = "issue";
       const res = await this.fetchImpl(
         this.url(`/v2/users/${user.userId}/password_reset`),
         {
@@ -1366,17 +1512,25 @@ export class ZitadelIdpClient implements IdpClient {
           signal,
         },
       );
-      if (!res.ok) return;
+      if (!res.ok) {
+        this.logCodeNotSent("password_reset", step, { status: res.status });
+        return;
+      }
       // EARS-30: in-memory for the in-flight send only; never logged/persisted.
       const code = ZitadelIdpClient.extractReturnedCode(await res.json());
-      if (!code) return;
+      if (!code) {
+        this.logCodeNotSent("password_reset", step, "no_code");
+        return;
+      }
+      step = null;
       // Delivery goes to the user's STORED address (a phone-keyed reset still
       // emails the account email); fall back to an email-shaped identifier.
       const to = user.email ?? (identifier.includes("@") ? identifier : null);
       if (!to) return;
       await this.requireMailer().sendPasswordResetCodeEmail(to, code);
-    } catch {
+    } catch (error) {
       // Swallowed by design — see the contract note above.
+      if (step) this.logCodeNotSent("password_reset", step, { error }, signal);
     }
   }
 
@@ -1394,13 +1548,17 @@ export class ZitadelIdpClient implements IdpClient {
     // code (`PASSWORD_RESET_CODE`), renders the `passwordreset` message text
     // and hands it to the active SMS provider; the code is not returned, so it
     // never transits the BFF (EARS-30). Never throws (EARS-16).
+    let step: CodeSendStep = "lookup";
     try {
       const sub = await this.confirmedPhoneSubject(phone);
       if (!sub) return "unconfirmed";
-      const user = await this.getUser(sub);
+      const user = await this.getUser(sub, undefined, (fault) =>
+        this.logCodeNotSent("password_reset_sms", "lookup", fault),
+      );
       if (!user) return "failed";
       if (!user.phoneVerified || user.phone !== phone) return "unconfirmed";
       if (!user.emailVerified) return "email_unverified";
+      step = "issue";
       const res = await this.fetchImpl(
         this.url(`/v2/users/${sub}/password_reset`),
         {
@@ -1411,8 +1569,11 @@ export class ZitadelIdpClient implements IdpClient {
           }),
         },
       );
-      return res.ok ? "sent" : "failed";
-    } catch {
+      if (res.ok) return "sent";
+      this.logCodeNotSent("password_reset_sms", step, { status: res.status });
+      return "failed";
+    } catch (error) {
+      this.logCodeNotSent("password_reset_sms", step, { error });
       return "failed";
     }
   }
@@ -1544,16 +1705,25 @@ export class ZitadelIdpClient implements IdpClient {
     // (EARS-6/7/16). A code is sent only if the user exists, but the caller can't
     // tell which. Resolves `true` only when a challenge was armed (a code was
     // issued) — a server-side ledger decision, never reflected to a client.
+    const flow = challenge === "otpEmail" ? "login_email" : "login_sms";
+    const onLookupFault: CodeSendFaultSink = (fault) =>
+      this.logCodeNotSent(flow, "lookup", fault);
+    let step: CodeSendStep | null = "lookup";
     try {
       const user =
         challenge === "otpEmail"
-          ? await this.resolveUserVerification(identifier)
+          ? await this.resolveUserVerification(
+              identifier,
+              undefined,
+              onLookupFault,
+            )
           : null;
       const userId =
         challenge === "otpEmail"
           ? user?.userId
-          : await this.resolveSignInUserId(identifier);
+          : await this.resolveSignInUserId(identifier, onLookupFault);
       if (!userId) return "no_account";
+      step = "issue";
       await this.ensureOtpFactor(userId, challenge);
       // 003 EARS-6/29: the email code returns to the BFF mailer (Zitadel sends
       // nothing); SMS keeps its native notifier and unchanged challenge.
@@ -1566,24 +1736,34 @@ export class ZitadelIdpClient implements IdpClient {
           challenges: { [challenge]: challengeBody },
         }),
       });
-      if (!res.ok) return "failed";
+      if (!res.ok) {
+        this.logCodeNotSent(flow, step, { status: res.status });
+        return "failed";
+      }
       const data = (await res.json()) as {
         sessionId?: string;
         sessionToken?: string;
         challenges?: { otpEmail?: string };
       };
-      if (!data.sessionId || !data.sessionToken) return "failed";
       const code = data.challenges?.otpEmail;
-      if (challenge === "otpEmail" && (typeof code !== "string" || !code))
+      if (
+        !data.sessionId ||
+        !data.sessionToken ||
+        (challenge === "otpEmail" && (typeof code !== "string" || !code))
+      ) {
+        this.logCodeNotSent(flow, step, "no_code");
         return "failed";
+      }
       // A store write failure (e.g. Redis blip) falls into the enclosing catch
       // below — still `failed`, enumeration-safe (a store outage must not become a
       // health oracle either).
+      step = "store";
       await this.otpChallengeStore.set(identifier.toLowerCase(), {
         sessionId: data.sessionId,
         sessionToken: data.sessionToken,
         sub: userId,
       });
+      step = null;
       if (challenge === "otpEmail") {
         // Off the acknowledgement path: SMTP latency/failure is not an oracle.
         // Transport diagnostics already scrub secrets; never log the code here.
@@ -1595,7 +1775,8 @@ export class ZitadelIdpClient implements IdpClient {
         void send(to, code!).catch(() => {});
       }
       return "armed";
-    } catch {
+    } catch (error) {
+      if (step) this.logCodeNotSent(flow, step, { error });
       // A thrown fetch (network hiccup) is indistinguishable from success to the
       // caller — swallow it, exactly like `requestPasswordReset`'s `.catch`.
       return "failed";
@@ -1684,8 +1865,13 @@ export class ZitadelIdpClient implements IdpClient {
     // routing the unverified branch to recovery-by-mail (never the challenge) is
     // what closes the historic silent dead-end without any Zitadel-side change
     // (option C rejected, #1131).
+    let step: CodeSendStep | null = "lookup";
     try {
-      const user = await this.resolveUserVerification(identifier);
+      const user = await this.resolveUserVerification(
+        identifier,
+        undefined,
+        (fault) => this.logCodeNotSent("login_email", "lookup", fault),
+      );
       if (!user) return "none";
       if (user.emailVerified) {
         // 003 EARS-23: the re-registration mail tells a verified password holder
@@ -1709,6 +1895,7 @@ export class ZitadelIdpClient implements IdpClient {
       // Existing but unverified: obtain the fresh code via `returnCode` (Zitadel
       // generates/stores/expires it and SENDS NOTHING) exactly like
       // `resendEmailVerification`, then hand it to the BFF mailer.
+      step = "issue";
       const res = await this.fetchImpl(
         this.url(`/v2/users/${user.userId}/email/resend`),
         {
@@ -1719,10 +1906,17 @@ export class ZitadelIdpClient implements IdpClient {
       );
       // A failed hop or a code-less 2xx means no code was issued → no ledger row
       // is owed → "none" (still the uniform ack to the caller).
-      if (!res.ok) return "none";
+      if (!res.ok) {
+        this.logCodeNotSent("login_email", step, { status: res.status });
+        return "none";
+      }
       // EARS-30: in-memory for the in-flight send only; never logged/persisted.
       const code = ZitadelIdpClient.extractReturnedCode(await res.json());
-      if (!code) return "none";
+      if (!code) {
+        this.logCodeNotSent("login_email", step, "no_code");
+        return "none";
+      }
+      step = null;
       const to = user.email ?? identifier;
       // Fire-and-forget OFF the response path (mirroring the EARS-23 notice): SMTP
       // latency, a failover hop, or a total mailer outage (EARS-31) must never
@@ -1744,7 +1938,8 @@ export class ZitadelIdpClient implements IdpClient {
         // provider failure (EARS-32); nothing here alters the response.
       });
       return "verification";
-    } catch {
+    } catch (error) {
+      if (step) this.logCodeNotSent("login_email", step, { error });
       // A thrown fetch (network hiccup) is indistinguishable from success to the
       // caller — swallow it, exactly like `requestOtpChallenge`'s `.catch`, and
       // report no code issued so no ledger row is written.
@@ -3107,7 +3302,11 @@ export class ZitadelIdpClient implements IdpClient {
     }
   }
 
-  async getUser(sub: string, signal?: AbortSignal): Promise<IdpUser | null> {
+  async getUser(
+    sub: string,
+    signal?: AbortSignal,
+    onFault?: CodeSendFaultSink,
+  ): Promise<IdpUser | null> {
     // EARS-26 (#709): targeted per-sub read for the read-path mirror self-heal.
     // Same User v2 search surface `listUsers` parses, narrowed to one sub via
     // `inUserIdsQuery` so the heal never enumerates the directory. Fails soft —
@@ -3122,7 +3321,10 @@ export class ZitadelIdpClient implements IdpClient {
         }),
         ...(signal ? { signal } : {}),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        onFault?.({ status: res.status });
+        return null;
+      }
       const data = (await res.json()) as {
         result?: Array<{
           userId?: string;
@@ -3143,7 +3345,8 @@ export class ZitadelIdpClient implements IdpClient {
         phoneVerified: hit.human?.phone?.isVerified ?? false,
         active: hit.state == null ? true : hit.state === "USER_STATE_ACTIVE",
       };
-    } catch {
+    } catch (error) {
+      onFault?.({ error });
       return null;
     }
   }

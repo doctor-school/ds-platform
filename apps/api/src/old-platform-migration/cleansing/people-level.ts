@@ -199,8 +199,9 @@ export const PLACEHOLDER_NAME_MAX_HOLDERS = 100;
 /**
  * A phone held by more people than this is shared (never auto). Rows tied by an
  * exact key are one person (`phoneHolders`), and so are the holders of one full
- * name whom nothing contradicts (`peopleCounter`); for a pair with a live account
- * every row counts.
+ * name whom nothing contradicts (`oneNameHolders`), though a phone that only
+ * this rule frees joins no two holders without a further field in common; for a
+ * pair with a live account every row counts.
  */
 export const SHARED_PHONE_MAX_HOLDERS = 2;
 
@@ -350,10 +351,11 @@ function evaluate(
   phonesShared: SharedPhones,
   samePerson: boolean,
 ): Hit[] | "distinct" {
-  const sharedPhones =
+  const phoneShared = (p: string) =>
     x.c.hasIdpSubject || y.c.hasIdpSubject
-      ? phonesShared.byRow
-      : phonesShared.byPerson;
+      ? phonesShared.byRow.has(p)
+      : phonesShared.byHolder.has(p) &&
+        (phonesShared.byPerson.has(p) || !phonesShared.confirmed(p, x, y));
   const hits: Hit[] = [];
   const at = (rule: PeopleRule, score: number, held?: HoldReason) => {
     if (score >= THRESHOLD[rule])
@@ -383,7 +385,7 @@ function evaluate(
       (patronymic === "equal" ? 50 : 0) -
       (given === "differ" ? 400 : 0) -
       (patronymic === "differ" ? 200 : 0);
-    const shared = phones.every((p) => sharedPhones.has(p));
+    const shared = phones.every(phoneShared);
     at("phone-surname", score, shared ? "shared-phone" : undefined);
   }
   if (fullName && sameBirth)
@@ -439,9 +441,7 @@ function evaluate(
         (e) => y.emails.has(e) && live.verifiedEmails.has(e),
       );
     if (rule === "phone-surname")
-      return phones.some(
-        (p) => !sharedPhones.has(p) && live.verifiedPhones.has(p),
-      );
+      return phones.some((p) => !phoneShared(p) && live.verifiedPhones.has(p));
     return false;
   };
   return hits.map((h) =>
@@ -461,10 +461,18 @@ function best(hits: readonly Hit[]): Hit | undefined {
   )[0];
 }
 
-/** The shared phones, counted two ways. */
+/** The shared phones, counted three ways. */
 interface SharedPhones {
-  /** Holders are people (`phoneHolders`, `peopleCounter`): read for a pair of source records. */
+  /** Holders as the exact keys prove them (`phoneHolders`). */
+  readonly byHolder: ReadonlySet<string>;
+  /** The holders of one full name whom nothing contradicts count once (`oneNameHolders`). */
   readonly byPerson: ReadonlySet<string>;
+  /**
+   * Two rows of one full name on the phone, whom something beside the phone and
+   * the name ties. A phone shared `byHolder` and not `byPerson` is free for
+   * such a pair only.
+   */
+  readonly confirmed: (phone: string, x: Row, y: Row) => boolean;
   /** Every row is a holder: read for a pair with a live account, so a hold on one never loosens. */
   readonly byRow: ReadonlySet<string>;
 }
@@ -541,18 +549,32 @@ export function personByExactKey(
   return new Map(rows.map((r) => [r.c.id, (holders.get(r) ?? r).c.id]));
 }
 
+/** The rows that have each phone. */
+function rowsByPhone(rows: readonly Row[]): Map<string, Row[]> {
+  const byPhone = new Map<string, Row[]>();
+  for (const r of rows)
+    for (const p of r.phones) {
+      const list = byPhone.get(p);
+      if (list === undefined) byPhone.set(p, [r]);
+      else list.push(r);
+    }
+  return byPhone;
+}
+
 /**
- * How many people hold a phone: its holders (`phoneHolders`), and those who all
- * carry one full name on it, surname and given name in either order, counted
- * once. What contradicts keeps each of them a holder: two patronymics of that
- * name, two birth dates or two genders anywhere among their rows, or a pair
- * that is `apart` (rejected or undone).
+ * The holders of a phone (`phoneHolders`) who all carry one full name on it,
+ * surname and given name in either order: they count as one holder. What
+ * contradicts keeps each of them a holder: two patronymics of that name, two
+ * birth dates or two genders anywhere among their rows, or a pair that is
+ * `apart` (rejected or undone). Each set comes split into the holders that a
+ * patronymic, birth date, settlement or specialty in common ties, directly or
+ * through another of the set: only those are joined by the phone.
  */
-function peopleCounter(
+function oneNameHolders(
   rows: readonly Row[],
   holderOf: (r: Row) => Row,
   apart: (a: string, b: string) => boolean,
-): (onPhone: readonly Row[]) => number {
+): (onPhone: readonly Row[]) => Row[][][] {
   const rowsOf = new Map<Row, Row[]>();
   for (const r of rows) {
     const h = holderOf(r);
@@ -574,22 +596,85 @@ function peopleCounter(
       if (names.size === 1 && name !== "")
         holdersOf.set(name!, [...(holdersOf.get(name!) ?? []), h]);
     }
-    let people = namesOf.size;
+    const sets: Row[][][] = [];
     for (const [name, holders] of holdersOf) {
       if (holders.length === 1) continue;
       const all = holders.flatMap((h) => rowsOf.get(h)!);
+      const patronymicOf = (r: Row) =>
+        nameIdentity(r.name) === name ? r.name.patronymic : "";
       const contradicted =
-        several(
-          all
-            .filter((r) => nameIdentity(r.name) === name)
-            .map((r) => r.name.patronymic),
-        ) ||
+        several(all.map(patronymicOf)) ||
         several(all.map((r) => r.c.birthDate)) ||
         several(all.map((r) => r.c.gender)) ||
         all.some((x, i) => all.some((y, k) => k > i && apart(x.c.id, y.c.id)));
-      if (!contradicted) people -= holders.length - 1;
+      if (contradicted) continue;
+      const tied = (a: Row, b: Row) =>
+        rowsOf
+          .get(a)!
+          .some((x) =>
+            rowsOf
+              .get(b)!
+              .some(
+                (y) =>
+                  agree(patronymicOf(x), patronymicOf(y)) === "equal" ||
+                  agree(x.c.birthDate ?? "", y.c.birthDate ?? "") === "equal" ||
+                  agree(x.c.settlementId ?? "", y.c.settlementId ?? "") ===
+                    "equal" ||
+                  intersects(x.specialties, y.specialties),
+              ),
+          );
+      let parts: Row[][] = [];
+      for (const h of holders) {
+        const mine = parts.filter((part) => part.some((o) => tied(h, o)));
+        parts = [
+          ...parts.filter((part) => !mine.includes(part)),
+          [...mine.flat(), h],
+        ];
+      }
+      sets.push(parts);
     }
-    return people;
+    return sets;
+  };
+}
+
+/** The phones that are shared, and the pairs a phone may join, by the holders of one name. */
+function sharedPhones(
+  rows: readonly Row[],
+  holderOf: (r: Row) => Row,
+  apart: (a: string, b: string) => boolean,
+): SharedPhones {
+  const oneName = oneNameHolders(rows, holderOf, apart);
+  const byPhone = rowsByPhone(rows);
+  const holdersOn = (hs: readonly Row[]) => new Set(hs.map(holderOf)).size;
+  const byHolder = sharedPhoneSet(byPhone, (_, hs) => holdersOn(hs));
+  const counted = new Map<string, number>();
+  const partOf = new Map<string, Map<Row, number>>();
+  for (const p of byHolder) {
+    const hs = byPhone.get(p)!;
+    const sets = oneName(hs);
+    counted.set(
+      p,
+      sets.reduce((n, parts) => n - parts.flat().length + 1, holdersOn(hs)),
+    );
+    partOf.set(
+      p,
+      new Map(sets.flat().flatMap((part, i) => part.map((h) => [h, i]))),
+    );
+  }
+  return {
+    byHolder,
+    byPerson: sharedPhoneSet(
+      byPhone,
+      (p, hs) => counted.get(p) ?? holdersOn(hs),
+    ),
+    confirmed: (p, x, y) => {
+      const part = partOf.get(p)?.get(holderOf(x));
+      return (
+        holderOf(x) === holderOf(y) ||
+        (part !== undefined && part === partOf.get(p)!.get(holderOf(y)))
+      );
+    },
+    byRow: sharedPhoneSet(byPhone, (_, hs) => hs.length),
   };
 }
 
@@ -600,19 +685,12 @@ function peopleCounter(
  * carry one name.
  */
 function sharedPhoneSet(
-  rows: readonly Row[],
-  holdersAmong: (onPhone: readonly Row[]) => number,
+  byPhone: ReadonlyMap<string, readonly Row[]>,
+  holdersAmong: (phone: string, onPhone: readonly Row[]) => number,
 ): Set<string> {
-  const byPhone = new Map<string, Row[]>();
-  for (const r of rows)
-    for (const p of r.phones) {
-      const list = byPhone.get(p);
-      if (list === undefined) byPhone.set(p, [r]);
-      else list.push(r);
-    }
   const shared = new Set<string>();
   for (const [p, hs] of byPhone) {
-    const holders = holdersAmong(hs);
+    const holders = holdersAmong(p, hs);
     const named = hs.filter((h) => h.name.surname !== "");
     const surnames = new Set(named.map((h) => h.name.surname)).size;
     const identities = new Set(named.map((h) => nameIdentity(h.name)));
@@ -764,13 +842,7 @@ export function matchPeople(
     return rejected.has(key) || undoneKeys.has(key);
   };
   const holders = phoneHolders(blocked, apart);
-  const phonesShared: SharedPhones = {
-    byPerson: sharedPhoneSet(
-      rows,
-      peopleCounter(rows, (r) => holders.get(r) ?? r, apart),
-    ),
-    byRow: sharedPhoneSet(rows, (hs) => hs.length),
-  };
+  const phonesShared = sharedPhones(rows, (r) => holders.get(r) ?? r, apart);
 
   const pairs: PersonPair[] = [];
   let distinct = 0;

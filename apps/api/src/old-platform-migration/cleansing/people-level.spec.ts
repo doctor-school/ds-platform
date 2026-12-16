@@ -1319,15 +1319,47 @@ describe("#4861 people: the holders of a phone who carry one full name are one h
     m.pairs.map((p) => `${p.a}-${p.b}:${p.held ?? "auto"}`);
   const patronymic = (v: string) => ({ name: { ...NAME, patronymic: v } });
 
-  it("#4861 people: three accounts of one name on one phone are one person, the name exchanged in one of them", () => {
+  it("#4861 people: three accounts of one name on one phone, each tied to another by one more field, are one person, the name exchanged in one of them", () => {
     const m = matchPeople([
-      row("a"),
-      row("b", patronymic("Ильич")),
+      row("a", { birthDate: "1980-01-01" }),
+      row("b", { ...patronymic("Ильич"), birthDate: "1980-01-01" }),
       row("c", {
-        name: { surname: NAME.given, given: NAME.surname, patronymic: "" },
+        name: {
+          surname: NAME.given,
+          given: NAME.surname,
+          patronymic: "Ильич",
+        },
       }),
     ]);
     expect(groups(m)).toEqual([["a", "b", "c"]]);
+  });
+
+  it("#4861 people: a patronymic, birth date, settlement or specialty in common joins two of them; the third, with nothing beside the phone and the name, is queued", () => {
+    for (const same of [
+      patronymic("Ильич"),
+      { birthDate: "1980-01-01" },
+      { settlementId: "settlement-1" },
+      { specialtyIds: ["specialty-1"] },
+    ]) {
+      const m = matchPeople([row("a", same), row("b", same), row("c")]);
+      expect(groups(m)).toEqual([["a", "b"]]);
+      expect(held(m)).toContain("a-c:shared-phone");
+      expect(held(m)).toContain("b-c:shared-phone");
+    }
+  });
+
+  it("#4861 people: the field in common may stand on a record of the holder that does not have the phone", () => {
+    const m = matchPeople([
+      row("a", { emails: ["one@example.test"] }),
+      row("a2", {
+        emails: ["one@example.test"],
+        phones: [],
+        birthDate: "1980-01-01",
+      }),
+      row("b", { birthDate: "1980-01-01" }),
+      row("c"),
+    ]);
+    expect(groups(m)).toEqual([["a", "a2", "b"]]);
   });
 
   it("#4861 people: two patronymics, birth dates or genders among the holders of one name keep each a holder of its own", () => {
@@ -1358,6 +1390,16 @@ describe("#4861 people: the holders of a phone who carry one full name are one h
     expect(held(m)).toContain("a-c:shared-phone");
   });
 
+  it("#4861 people: two relatives of one full name on a family's phone, with no patronymic or birth date, stay apart and are queued", () => {
+    const m = matchPeople([
+      row("grandfather"),
+      row("grandson"),
+      row("mother", { name: { ...NAME, given: "Анна" } }),
+    ]);
+    expect(groups(m)).toEqual([]);
+    expect(held(m)).toEqual(["grandfather-grandson:shared-phone"]);
+  });
+
   it("#4861 people: a family on one phone stays separate people, and their phone stays shared", () => {
     const m = matchPeople([
       row("husband"),
@@ -1380,8 +1422,8 @@ describe("#4861 people: the holders of a phone who carry one full name are one h
         source: "external",
         verifiedPhones: [PHONE],
       }),
-      row("b"),
-      row("c"),
+      row("b", patronymic("Ильич")),
+      row("c", patronymic("Ильич")),
     ]);
     expect(held(m)).toEqual([
       "a-b:shared-phone",

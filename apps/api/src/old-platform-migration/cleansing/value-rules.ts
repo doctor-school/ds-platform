@@ -247,8 +247,8 @@ export function email(value: string): RuleTrace {
  * A `+` typed before a Russian number with no country code, told only where no
  * country can have the number: the trunk 8 and ten digits, where the code it
  * would open with is unassigned (83x, 884, 885, 887, 89x; not 84 Vietnam, 86
- * China, 880, 881 …), or the ten digits themselves, where every number of the
- * code is longer (90–94, 98, 99x; not 95, 96x, 97x).
+ * China, 880, 881 …), or the ten digits themselves, where a full subscriber
+ * number of the code is longer (90–94, 98, 99x; not 95, 96x, 97x).
  */
 const TRUNK_BEHIND_PLUS = /^8(?:[39]|8[457])/;
 const NATIONAL_BEHIND_PLUS = /^9[0-489]/;

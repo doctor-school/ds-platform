@@ -694,6 +694,13 @@
       "when": 1797350518044,
       "tag": "0099_4816_clinical_case_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797432572941,
+      "tag": "0100_4839_lesson_events",
+      "breakpoints": true
     }
   ]
 }

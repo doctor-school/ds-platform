@@ -84,6 +84,11 @@ another visitor.
   forward that session with its fingerprint surface (`@ds/events-storefront`
   `feedReadHeaders`), exactly as its live strip does, and read uncached.
 
+- **`DoctorEventsService.cardsByIds(ids, now)`** gives another module the same
+  cards for named events (024 EARS-58, the events of a lesson).
+  `DoctorEventsModule` exports it, apart from `StorefrontModule`, which imports
+  `LearningModule`.
+
 - **The month grid is navigation over the same read.** `DoctorEventsService.month()`
   resolves targeting with the same `resolveTargeting`, selects with the same
   `findFeedRows` (whose ONE predicate carries targeting, `kind`, `format` and

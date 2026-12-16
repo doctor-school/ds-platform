@@ -118,6 +118,8 @@ export const GOLDEN_GROUP = Object.freeze({
   learningCards: 0x002b,
   learningCaseStages: 0x002c,
   learningCaseOptions: 0x002d,
+  // 024 EARS-56 (#4839) — the events of the long paths' lessons.
+  learningLessonEvents: 0x002e,
 });
 
 /**
@@ -351,6 +353,27 @@ export const golden = Object.freeze({
     cancelled: Object.freeze({
       id: goldenUuid(GOLDEN_GROUP.events, 100),
       slug: "golden-expert-page-cancelled",
+    }),
+  }),
+  /**
+   * 024 EARS-58 (#4839) — the doctors' events whose card in a lesson no other
+   * golden event shows (`learning-lesson-events.ts`).
+   */
+  lessonEvents: Object.freeze({
+    /** `published`, its time and air window behind the pin: nobody opened it. */
+    passedPublished: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.events, 9),
+      slug: "golden-lesson-event-passed",
+    }),
+    /** `cancelled` after its publication; its planned start is ahead of the pin. */
+    cancelled: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.events, 10),
+      slug: "golden-lesson-event-cancelled",
+    }),
+    /** An upcoming offline seminar under a very long title. */
+    longTitle: Object.freeze({
+      id: goldenUuid(GOLDEN_GROUP.events, 11),
+      slug: "golden-lesson-event-seminar",
     }),
   }),
   materials: Object.freeze({

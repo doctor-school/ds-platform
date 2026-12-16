@@ -1,5 +1,8 @@
 import { events } from "@ds/db";
-import { UPCOMING_BROADCAST_STATES } from "@ds/schemas";
+import {
+  type EventLifecycleState,
+  UPCOMING_BROADCAST_STATES,
+} from "@ds/schemas";
 import { gte, type SQL } from "drizzle-orm";
 import { listedStateWhere } from "./listed-cancelled.js";
 
@@ -33,4 +36,23 @@ export function stillToComeWhere(now: Date): SQL[] {
     listedStateWhere(UPCOMING_BROADCAST_STATES, now),
     gte(events.startsAt, new Date(now.getTime() - AIR_WINDOW_MS)),
   ];
+}
+
+/**
+ * 024 EARS-58 — the ONE meaning of «the event has passed» in the course path:
+ * it is `ended` or `in_archive`, or it is `published` and `now` is after both
+ * its planned end and its air window ({@link AIR_WINDOW_MS}) — nothing closes
+ * an event by time, so one nobody opened would otherwise read as upcoming for
+ * ever. A `live` and a `cancelled` event have not passed. Nothing is stored.
+ */
+export function eventHasPassed(
+  event: { state: EventLifecycleState; startsAt: Date; durationMin: number },
+  now: Date,
+): boolean {
+  if (event.state === "ended" || event.state === "in_archive") return true;
+  if (event.state !== "published") return false;
+  return (
+    now.getTime() - event.startsAt.getTime() >
+    Math.max(event.durationMin * 60_000, AIR_WINDOW_MS)
+  );
 }

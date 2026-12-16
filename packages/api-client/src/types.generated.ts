@@ -1444,6 +1444,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/learning/lesson-events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["LearningAdminController_removeLessonEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/learning/lessons": {
         parameters: {
             query?: never;
@@ -1474,6 +1490,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["LearningAdminController_updateLesson"];
+        trace?: never;
+    };
+    "/v1/admin/learning/lessons/{id}/event-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["LearningAdminController_reorderLessonEvents"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/learning/lessons/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LearningAdminController_addLessonEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/admin/learning/lessons/{id}/feedback": {
@@ -5651,6 +5699,45 @@ export interface components {
                 id: string;
                 lessons: {
                     durationMin: number;
+                    events: {
+                        card: {
+                            city?: string;
+                            endsAt: string | null;
+                            /** @enum {string} */
+                            format: "online" | "offline" | "hybrid";
+                            href: string;
+                            id: string;
+                            kind: {
+                                id: string;
+                                slug: string;
+                                title: string;
+                            };
+                            nmo: boolean;
+                            pulCost: number;
+                            recording?: {
+                                durationSec: number | null;
+                                expectedBy: string | null;
+                                posterUrl: string | null;
+                                primaryKind: ("edited" | "raw") | null;
+                                secondaryKind: ("edited" | "raw") | null;
+                                /** @enum {string} */
+                                state: "montage" | "raw-only" | "preparing";
+                            };
+                            seatsLeft?: number;
+                            signUpCount: number | null;
+                            slug: string;
+                            source: string;
+                            speaker: string;
+                            startsAt: string;
+                            /** @enum {string} */
+                            state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
+                            title: string;
+                        };
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        participation: "optional" | "required";
+                    }[];
                     /** Format: uuid */
                     id: string;
                     number: number;
@@ -5849,6 +5936,32 @@ export interface components {
             }[];
             description: string;
             durationMin: number;
+            events: {
+                event: {
+                    durationMin: number;
+                    /** @enum {string} */
+                    format: "online" | "offline" | "hybrid";
+                    /** Format: uuid */
+                    id: string;
+                    kind: {
+                        id: string;
+                        slug: string;
+                        title: string;
+                    };
+                    slug: string;
+                    /** Format: date-time */
+                    startsAt: string;
+                    /** @enum {string} */
+                    state: "draft" | "published" | "live" | "ended" | "hidden" | "cancelled" | "in_archive";
+                    title: string;
+                };
+                hiddenReason: ("draft" | "hidden" | "cancelled-before-publication" | "removed" | "experts-only") | null;
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                participation: "optional" | "required";
+                position: number;
+            }[];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -5997,6 +6110,45 @@ export interface components {
                 slug: string;
                 title: string;
             };
+            events: {
+                card: {
+                    city?: string;
+                    endsAt: string | null;
+                    /** @enum {string} */
+                    format: "online" | "offline" | "hybrid";
+                    href: string;
+                    id: string;
+                    kind: {
+                        id: string;
+                        slug: string;
+                        title: string;
+                    };
+                    nmo: boolean;
+                    pulCost: number;
+                    recording?: {
+                        durationSec: number | null;
+                        expectedBy: string | null;
+                        posterUrl: string | null;
+                        primaryKind: ("edited" | "raw") | null;
+                        secondaryKind: ("edited" | "raw") | null;
+                        /** @enum {string} */
+                        state: "montage" | "raw-only" | "preparing";
+                    };
+                    seatsLeft?: number;
+                    signUpCount: number | null;
+                    slug: string;
+                    source: string;
+                    speaker: string;
+                    startsAt: string;
+                    /** @enum {string} */
+                    state: "normal" | "registered" | "soldOut" | "live" | "recorded" | "cancelled";
+                    title: string;
+                };
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                participation: "optional" | "required";
+            }[];
             lesson: {
                 completionSentence: string;
                 description: string;
@@ -9663,6 +9815,27 @@ export interface operations {
             };
         };
     };
+    LearningAdminController_removeLessonEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningLessonAdminDto"];
+                };
+            };
+        };
+    };
     LearningAdminController_createLesson: {
         parameters: {
             query?: never;
@@ -9715,6 +9888,48 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningLessonAdminDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_reorderLessonEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningLessonAdminDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_addLessonEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

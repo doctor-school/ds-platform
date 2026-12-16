@@ -320,6 +320,29 @@ export class DoctorEventsRepository {
   }
 
   /**
+   * 024 EARS-58 — the named events a doctor may see, in no order: active, of
+   * the doctor audience, in a state with a public page (the month read's set,
+   * which keeps the event cancelled from `published`, before and after its
+   * start alike). No horizon, targeting or facet applies.
+   */
+  async findRowsByIds(eventIds: readonly string[]): Promise<DoctorFeedRow[]> {
+    if (eventIds.length === 0) return [];
+    const rows = await this.db
+      .select(FEED_ROW_COLUMNS)
+      .from(events)
+      .innerJoin(eventKinds, eq(eventKinds.id, events.kindId))
+      .where(
+        and(
+          inArray(events.id, [...eventIds]),
+          eq(events.recordStatus, "active"),
+          DOCTOR_AUDIENCE,
+          listedStateWhere(MONTH_BROADCAST_STATES),
+        ),
+      );
+    return rows as DoctorFeedRow[];
+  }
+
+  /**
    * The lead speaker of each event, by the authored ordering (007 LD-1).
    *
    * 012 EARS-24 (#1607) — the single speaker source is the `event_experts` link

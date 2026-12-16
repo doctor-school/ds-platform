@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DoctorEventCardSchema } from "../events/doctor-event-card.schema.js";
 import { StreamProviderSchema } from "../events/events.schema.js";
 import {
   LEARNING_SETTING_KEYS,
@@ -8,6 +9,7 @@ import {
 } from "./settings.js";
 import {
   LearningDocumentKindSchema,
+  LearningEventParticipationSchema,
   LearningQuestionFormatSchema,
   LearningLessonTestKindSchema,
   LearningSchoolFactSchema,
@@ -117,6 +119,17 @@ export const LearningPathStepSchema = z.strictObject({
 });
 export type LearningPathStep = z.infer<typeof LearningPathStepSchema>;
 
+/**
+ * EARS-58 — an event of a lesson that doctors see: the relation's id, how it
+ * counts and the doctor feed's own card of the event.
+ */
+export const LearningLessonEventSchema = z.strictObject({
+  id: z.uuid(),
+  participation: LearningEventParticipationSchema,
+  card: DoctorEventCardSchema,
+});
+export type LearningLessonEvent = z.infer<typeof LearningLessonEventSchema>;
+
 export const LearningPathLessonSchema = z.strictObject({
   id: z.uuid(),
   /** «Урок N» — the lesson's ordinal in the whole course, from 1. */
@@ -128,6 +141,8 @@ export const LearningPathLessonSchema = z.strictObject({
   /** EARS-24 — present WHILE the status was last changed by a rule change. */
   statusReason: LearningStatusReasonSchema.optional(),
   steps: z.array(LearningPathStepSchema),
+  /** EARS-58 — the lesson's events in the staff's order; never counted as steps. */
+  events: z.array(LearningLessonEventSchema),
 });
 export type LearningPathLesson = z.infer<typeof LearningPathLessonSchema>;
 
@@ -324,6 +339,8 @@ export const LearningLessonReadSchema = z.strictObject({
   }),
   signedIn: z.boolean(),
   steps: z.array(LearningLessonStepSchema),
+  /** EARS-58 — the lesson's events in the staff's order; never counted as steps. */
+  events: z.array(LearningLessonEventSchema),
 });
 export type LearningLessonRead = z.infer<typeof LearningLessonReadSchema>;
 

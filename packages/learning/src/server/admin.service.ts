@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import {
   claimDirections,
   claimExperts,
+  eventKinds,
   events,
   learningCourses,
   learningFacts,
+  learningLessonEvents,
   learningLessons,
   learningModules,
   learningOptions,
@@ -27,7 +29,10 @@ import {
 } from "@ds/db";
 import { latestVideoUploads, type VideoTargetKey } from "./video.js";
 import {
+  isPublicCancelled,
+  LEARNING_LESSON_EVENT_REFUSALS,
   taxonomyETag,
+  type AddLearningLessonEventRequest,
   type CreateLearningCourseRequest,
   type CreateLearningLessonRequest,
   type CreateLearningModuleRequest,
@@ -41,6 +46,8 @@ import {
   type LearningFeedbackList,
   type LearningFeedbackListQuery,
   type LearningLessonAdmin,
+  type LearningLessonEventAdmin,
+  type LearningLessonEventHiddenReason,
   type LearningModuleAdmin,
   type LearningModuleClubEvent,
   type LearningPreset,
@@ -77,7 +84,17 @@ import {
   type LearningRulesAuthority,
 } from "@ds/schemas";
 import type { LearningSchoolAdminDetail } from "@ds/schemas";
-import { and, asc, count, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  max,
+  sql,
+} from "drizzle-orm";
 import {
   caseStages,
   elementType,
@@ -332,10 +349,12 @@ function mergeCase(
   current: unknown,
 ): LearningCasePayloadStored {
   const stored = new Map(
-    caseStages({ payload: (current ?? {}) as Record<string, unknown> }).map((s) => [
-      s.stageId,
-      new Set(s.question?.options.map((o) => o.optionId) ?? []),
-    ]),
+    caseStages({ payload: (current ?? {}) as Record<string, unknown> }).map(
+      (s) => [
+        s.stageId,
+        new Set(s.question?.options.map((o) => o.optionId) ?? []),
+      ],
+    ),
   );
   refuseForeignIds(
     input.stages.flatMap((s, i) => {
@@ -550,6 +569,72 @@ async function clubEventsOf(
       },
     ]),
   );
+}
+
+type EventVisibilityFacts = Pick<
+  typeof events.$inferSelect,
+  "recordStatus" | "audience" | "state" | "cancelledFrom"
+>;
+
+/** EARS-58, EARS-61 — why doctors do not see the event (024-design §13.1); null = they do. */
+function eventHiddenReason(
+  e: EventVisibilityFacts,
+): LearningLessonEventHiddenReason | null {
+  if (e.recordStatus === "retired") return "removed";
+  if (e.audience === "experts") return "experts-only";
+  if (e.state === "draft" || e.state === "hidden") return e.state;
+  if (e.state === "cancelled" && !isPublicCancelled(e))
+    return "cancelled-before-publication";
+  return null;
+}
+
+/** EARS-57 — why staff may not add the event to a lesson; null = they may. */
+function eventRefusal(e: EventVisibilityFacts | undefined): string | null {
+  const R = LEARNING_LESSON_EVENT_REFUSALS;
+  if (!e) return R.unknown;
+  if (e.recordStatus === "retired") return R.removed;
+  if (e.audience === "experts") return R.expertsOnly;
+  if (e.state === "hidden") return R.hidden;
+  if (e.state === "cancelled") return R.cancelled;
+  return null;
+}
+
+/** EARS-61 — the lesson's events in the staff's order, read from the events as they are now. */
+async function lessonEventsOf(
+  db: LearningTx | LearningDb,
+  lessonId: string,
+): Promise<LearningLessonEventAdmin[]> {
+  const rows = await db
+    .select({
+      relation: learningLessonEvents,
+      event: events,
+      kind: {
+        id: eventKinds.id,
+        slug: eventKinds.slug,
+        title: eventKinds.title,
+      },
+    })
+    .from(learningLessonEvents)
+    .innerJoin(events, eq(events.id, learningLessonEvents.eventId))
+    .innerJoin(eventKinds, eq(eventKinds.id, events.kindId))
+    .where(eq(learningLessonEvents.lessonId, lessonId))
+    .orderBy(asc(learningLessonEvents.position));
+  return rows.map(({ relation, event, kind }) => ({
+    id: relation.id,
+    position: relation.position,
+    participation: relation.participation,
+    hiddenReason: eventHiddenReason(event),
+    event: {
+      id: event.id,
+      slug: event.slug,
+      title: event.title,
+      startsAt: event.startsAt.toISOString(),
+      durationMin: event.durationMin,
+      format: event.participationFormat,
+      kind,
+      state: event.state,
+    },
+  }));
 }
 
 /** 023 EARS-1 — a module's club is a live 020 event (a field error otherwise). */
@@ -934,11 +1019,13 @@ export class LearningAdminService {
             const {
               steps: _steps,
               courseSteps: _courseSteps,
+              events: _events,
               ...rest
             } = this.toLessonAdmin(
               l,
               loaded.steps.filter((s) => s.lessonId === l.id),
               new Map(),
+              [],
               [],
             );
             return rest;
@@ -1261,6 +1348,7 @@ export class LearningAdminService {
           [],
           new Map(),
           await courseStepsOf(tx, row!.id),
+          [],
         ),
         etag: taxonomyETag(row!.version),
         location: `/v1/admin/learning/lessons/${row!.id}`,
@@ -1667,6 +1755,107 @@ export class LearningAdminService {
       }
       return this.finishLesson(tx, row, complete);
     });
+  }
+
+  /**
+   * EARS-57 — an existing event added to a lesson, placed last. Taken on a
+   * draft and on a published lesson alike (an event is no step, EARS-56).
+   */
+  async addLessonEvent(
+    lessonId: string,
+    input: AddLearningLessonEventRequest,
+    expectedVersion: number,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningLessonAdmin>> {
+    return this.deps.transaction(async (tx) => {
+      const row = await this.bumpLesson(tx, lessonId, expectedVersion, {});
+      // EARS-62 — until #4880 ships what a required event counts toward.
+      if (input.participation === "required")
+        throw fieldError(
+          "participation",
+          LEARNING_LESSON_EVENT_REFUSALS.requiredUnavailable,
+        );
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, input.eventId));
+      const refusal = eventRefusal(event);
+      if (refusal) throw fieldError("eventId", refusal);
+      const standing = await this.lessonEventRows(tx, lessonId);
+      if (standing.some((e) => e.eventId === input.eventId))
+        throw fieldError(
+          "eventId",
+          LEARNING_LESSON_EVENT_REFUSALS.alreadyInLesson,
+        );
+      await tx.insert(learningLessonEvents).values({
+        lessonId,
+        eventId: input.eventId,
+        position: (standing.at(-1)?.position ?? 0) + 1,
+        participation: input.participation,
+      });
+      return this.finishLesson(tx, row, complete, 201);
+    });
+  }
+
+  /** EARS-61 — the lesson's events in a new order; only the rows that move are written. */
+  async reorderLessonEvents(
+    lessonId: string,
+    lessonEventIds: string[],
+    expectedVersion: number,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningLessonAdmin>> {
+    return this.deps.transaction(async (tx) => {
+      const row = await this.bumpLesson(tx, lessonId, expectedVersion, {});
+      const standing = await this.lessonEventRows(tx, lessonId);
+      assertExactOrder(
+        "lessonEventIds",
+        "name every event of the lesson exactly once",
+        lessonEventIds,
+        standing.map((e) => e.id),
+      );
+      const positions = new Map(standing.map((e) => [e.id, e.position]));
+      for (const [i, id] of lessonEventIds.entries()) {
+        if (positions.get(id) === i + 1) continue;
+        await tx
+          .update(learningLessonEvents)
+          .set({ position: i + 1, updatedAt: new Date() })
+          .where(eq(learningLessonEvents.id, id));
+      }
+      return this.finishLesson(tx, row, complete);
+    });
+  }
+
+  /** EARS-61 — an event taken out of its lesson; the event itself stays. */
+  async removeLessonEvent(
+    lessonEventId: string,
+    expectedVersion: number,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningLessonAdmin>> {
+    return this.deps.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(learningLessonEvents)
+        .where(eq(learningLessonEvents.id, lessonEventId));
+      if (!current) throw notFound("lesson event");
+      const row = await this.bumpLesson(
+        tx,
+        current.lessonId,
+        expectedVersion,
+        {},
+      );
+      await tx
+        .delete(learningLessonEvents)
+        .where(eq(learningLessonEvents.id, lessonEventId));
+      return this.finishLesson(tx, row, complete);
+    });
+  }
+
+  private lessonEventRows(tx: LearningTx, lessonId: string) {
+    return tx
+      .select()
+      .from(learningLessonEvents)
+      .where(eq(learningLessonEvents.lessonId, lessonId))
+      .orderBy(asc(learningLessonEvents.position));
   }
 
   /** The media rule of a step's type — what the host validates an upload against. */
@@ -2507,9 +2696,10 @@ export class LearningAdminService {
     tx: LearningTx,
     row: LearningLessonRow,
     complete: LearningComplete,
+    status: 200 | 201 = 200,
   ): Promise<LearningCommandResult<LearningLessonAdmin>> {
     const result = {
-      status: 200 as const,
+      status,
       body: await this.lessonBody(tx, row),
       etag: taxonomyETag(row.version),
     };
@@ -2840,6 +3030,7 @@ export class LearningAdminService {
       steps,
       questions,
       await courseStepsOf(db, row.id),
+      await lessonEventsOf(db, row.id),
       played,
       await latestVideoUploads(
         db,
@@ -2985,6 +3176,7 @@ export class LearningAdminService {
     steps: LearningStepRow[],
     questions: Map<string, LearningStepAdmin["questions"]>,
     courseSteps: LearningCourseStepChoice[],
+    lessonEvents: LearningLessonEventAdmin[],
     played: Map<string, string[] | null> = new Map(),
     uploads: Map<string, Map<VideoTargetKey, LearningVideoUpload>> = new Map(),
   ): LearningLessonAdmin {
@@ -3007,6 +3199,7 @@ export class LearningAdminService {
         ),
       ),
       courseSteps,
+      events: lessonEvents,
       version: row.version,
     };
   }

@@ -3,6 +3,7 @@ import {
   emailKey,
   patronymicIn,
 } from "../cleansing/value-rules.js";
+import type { RegionalOrganisation } from "../cleansing/reference-level.js";
 import type { PersonPlan } from "./people-plan.js";
 import type { PersonGender, SocialLinks } from "./source-fields.js";
 import { byCodeUnit, type SourceRecord } from "./source-records.js";
@@ -108,7 +109,7 @@ export interface Known {
   readonly medOrganisations: ReadonlyMap<
     string,
     | { readonly id: string; readonly regionId: string | null }
-    | { readonly byRegion: ReadonlyMap<string, string> }
+    | { readonly byRegion: ReadonlyMap<string, RegionalOrganisation> }
     | null
   >;
   /**
@@ -307,13 +308,15 @@ function settlementChange(p: PersonPlan, a: AccountState): ProfileChange {
  * The doctor's region refuses a link to an organisation of another region; with
  * one of the two unknown nothing is refused. It also finds the link of a name
  * the crosswalk leaves queued: the one organisation of that name in the region
- * (#4860); with no region known there is none.
+ * (#4860), a company only for a doctor of its own town; with no region known
+ * there is none.
  */
 function workplaceChange(
   p: PersonPlan,
   a: AccountState,
   medOrganisations: Known["medOrganisations"],
   doctorRegion: string | null,
+  doctorSettlement: string | null,
 ): Pick<
   ChangeSet,
   "workplaces" | "workplaceLinks" | "workplaceLinksRefused" | "workplacesHeld"
@@ -323,10 +326,14 @@ function workplaceChange(
   const linkOf = (text: string | null): string | null | undefined => {
     const found = text === null ? undefined : medOrganisations.get(text);
     if (found === undefined || found === null) return found;
-    if ("byRegion" in found)
-      return doctorRegion === null
+    if ("byRegion" in found) {
+      const local =
+        doctorRegion === null ? undefined : found.byRegion.get(doctorRegion);
+      return local === undefined ||
+        (local.onlyIn !== null && local.onlyIn !== doctorSettlement)
         ? null
-        : (found.byRegion.get(doctorRegion) ?? null);
+        : local.id;
+    }
     if (
       doctorRegion !== null &&
       found.regionId !== null &&
@@ -522,7 +529,15 @@ export function changesOf(
     settlementRegionId,
     contacts,
     specialties,
-    ...workplaceChange(p, a, medOrganisations, settlementRegionId),
+    ...workplaceChange(
+      p,
+      a,
+      medOrganisations,
+      settlementRegionId,
+      profile.settlementId === undefined
+        ? a.settlementId
+        : profile.settlementId,
+    ),
     ...associationChange(p, a, associations),
     moved:
       a.moved === null

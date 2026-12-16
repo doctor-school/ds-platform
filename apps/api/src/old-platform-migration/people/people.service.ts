@@ -14,6 +14,7 @@ import {
 import {
   listDictionary,
   medOrganisationByRegion,
+  type RegionalOrganisation,
   type InBook,
 } from "../cleansing/reference-level.js";
 import {
@@ -640,7 +641,10 @@ export class OldPlatformPeople {
         WHERE id IN (SELECT target_id FROM value_crosswalk
                       WHERE domain = 'settlement')`,
     );
-    const byRegion = new Map<string, ReadonlyMap<string, string>>();
+    const byRegion = new Map<
+      string,
+      ReadonlyMap<string, RegionalOrganisation>
+    >();
     const inRegions = (key: string) => {
       const found =
         byRegion.get(key) ?? medOrganisationByRegion(key, book.get(key) ?? []);

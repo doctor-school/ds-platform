@@ -584,6 +584,14 @@ export interface MedOrganisationCandidate extends ReferenceCandidate {
   readonly retired: boolean;
   /** The region of its settlement; `null`: the book does not know it. */
   readonly regionId: string | null;
+  readonly settlementId: string | null;
+}
+
+/** The organisation a name means in one region. */
+export interface RegionalOrganisation {
+  readonly id: string;
+  /** The settlement whose doctors alone mean it; `null`: those of the whole region. */
+  readonly onlyIn: string | null;
 }
 
 /**
@@ -621,12 +629,16 @@ export function decideMedOrganisation(
  * region with several gets none. A company's name must also not be a general one
  * ({@link isGeneralName}), and its closed namesake with another INN in the region
  * may be the one meant; a state institution is closed when it is registered anew.
+ * A company is meant only by a doctor of its own town, and not at all when an
+ * open namesake of unknown region may be of this one ({@link maybeNeighbour}). A
+ * state institution serves its region and is named after it, so neither rule
+ * touches it.
  */
 export function medOrganisationByRegion(
   key: string,
   keyMatches: readonly MedOrganisationCandidate[],
-): ReadonlyMap<string, string> {
-  const out = new Map<string, string>();
+): ReadonlyMap<string, RegionalOrganisation> {
+  const out = new Map<string, RegionalOrganisation>();
   if (isGeneralName(key)) return out;
   const state = isStateInstitution(key);
   for (const regionId of new Set(keyMatches.map((m) => m.regionId))) {
@@ -634,12 +646,36 @@ export function medOrganisationByRegion(
     const inRegion = keyMatches.filter((m) => m.regionId === regionId);
     const [only, ...others] = inRegion.filter((m) => !m.retired);
     if (only === undefined || others.length > 0) continue;
-    if (!state && inRegion.some((m) => m.retired && m.inn !== only.inn))
+    if (
+      !state &&
+      (inRegion.some((m) => m.retired && m.inn !== only.inn) ||
+        keyMatches.some((m) => maybeNeighbour(m, only)))
+    )
       continue;
-    out.set(regionId, only.id);
+    out.set(regionId, {
+      id: only.id,
+      onlyIn: state ? null : only.settlementId,
+    });
   }
   return out;
 }
+
+/**
+ * Is an open namesake whose region the book does not know possibly of the region
+ * of `known`? The first two digits of an INN are the region that issued it: the
+ * same two, or an INN that is not known, say it may be; the same INN is the same
+ * company.
+ */
+const maybeNeighbour = (
+  namesake: MedOrganisationCandidate,
+  known: MedOrganisationCandidate,
+): boolean =>
+  !namesake.retired &&
+  namesake.regionId === null &&
+  (namesake.inn === null ||
+    known.inn === null ||
+    (namesake.inn !== known.inn &&
+      namesake.inn.slice(0, 2) === known.inn.slice(0, 2)));
 
 /** Words of a hint that tell no region from another; the country is one. */
 const GENERIC_REGION_WORDS = new Set([

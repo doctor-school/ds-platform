@@ -844,6 +844,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           } finally {
             await settle(null);
           }
+          // Its region is unknown now: it may still be the one meant.
+          noWrites(await run());
+          await rename(orgs.other, `t4607-${orgs.other}`);
           expect((await run()).run.writes.workplaceLink).toBe(1);
           noWrites(await run());
           const rows = await pool.query(

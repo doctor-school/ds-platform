@@ -705,22 +705,49 @@ describe("#4604 cleansing — reference level", () => {
     const org = (
       id: string,
       regionId: string | null,
-      over: { inn?: string; retired?: boolean } = {},
+      over: { inn?: string | null; retired?: boolean } = {},
     ) => ({
       id,
       title: id,
       shortTitle: null,
-      inn: over.inn ?? id,
+      inn: over.inn === undefined ? id : over.inn,
       retired: over.retired ?? false,
       regionId,
+      settlementId: regionId === null ? null : `town-${id}`,
     });
+    const found = (source: string, ...orgs: ReturnType<typeof org>[]) => [
+      ...medOrganisationByRegion(
+        domainKey("med-organisation", source).key,
+        orgs,
+      ),
+    ];
     const pick = (source: string, ...orgs: ReturnType<typeof org>[]) =>
       Object.fromEntries(
-        medOrganisationByRegion(
-          domainKey("med-organisation", source).key,
-          orgs,
-        ),
+        found(source, ...orgs).map(([region, { id }]) => [region, id]),
       );
+
+    it("#4860 a company is meant only in its own town, a state institution in the whole region", () => {
+      expect(found("ООО Альфа", org("a", "r1"))).toEqual([
+        ["r1", { id: "a", onlyIn: "town-a" }],
+      ]);
+      expect(found("СОКБ", org("a", "r1"))).toEqual([
+        ["r1", { id: "a", onlyIn: "town-a" }],
+      ]);
+      expect(found("ГБУЗ ОКБ", org("a", "r1"))).toEqual([
+        ["r1", { id: "a", onlyIn: null }],
+      ]);
+    });
+
+    it("#4860 an open namesake of unknown region makes a company ambiguous when its INN may be of the same region; a state institution stays", () => {
+      const here = org("a", "r1", { inn: "7700000001" });
+      const lost = (inn: string | null) => org("b", null, { inn });
+      expect(pick("ООО Альфа", here, lost("7700000002"))).toEqual({});
+      expect(pick("ООО Альфа", here, lost(null))).toEqual({});
+      // Registered in another region, or the same company.
+      expect(pick("ООО Альфа", here, lost("6600000002"))).toEqual({ r1: "a" });
+      expect(pick("ООО Альфа", here, lost("7700000001"))).toEqual({ r1: "a" });
+      expect(pick("ГБУЗ ОКБ", here, lost("7700000002"))).toEqual({ r1: "a" });
+    });
 
     it("#4860 one open organisation of the name in a region is the one of that region, however general the name", () => {
       expect(pick("ГБУЗ ОКБ", org("a", "r1"))).toEqual({ r1: "a" });
@@ -803,6 +830,7 @@ describe("#4604 cleansing — reference level", () => {
           inn: t.inn ?? null,
           retired: t.retired ?? false,
           regionId: null,
+          settlementId: null,
         })),
       );
     const empty = {

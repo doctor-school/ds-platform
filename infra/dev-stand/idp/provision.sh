@@ -338,6 +338,24 @@ api_idempotent() {
   return 1
 }
 
+# Like api(), but for a POST that creates one thing: Zitadel answers a duplicate
+# with gRPC code 6 (ALREADY_EXISTS), which is the desired converged state when the
+# read before the write was stale. Only that code is absorbed — matched on the
+# code, because Zitadel localizes the message.
+api_create() {
+  local out
+  if out="$(api "$@" 2>/tmp/.idperr)"; then
+    printf '%s' "$out"
+    return 0
+  fi
+  if grep -qE '"code"[[:space:]]*:[[:space:]]*6([^0-9]|$)' /tmp/.idperr; then
+    echo "(already exists — no changes)" >&2
+    return 0
+  fi
+  cat /tmp/.idperr >&2
+  return 1
+}
+
 # Like api(), but for the SMTP/SMS provider `_activate` calls in the converge
 # branches (steps 6/7). A freshly converged provider must be (re)activated, but
 # on a SAME-MODE re-run the provider is ALREADY ACTIVE, and Zitadel rejects a
@@ -448,13 +466,20 @@ IFS=',' read -r -a _roles <<< "$SEED_ROLE"
 for role in "${_roles[@]}"; do
   role="$(echo "$role" | tr -d ' ')"
   [[ -z "$role" ]] && continue
-  if api POST "/management/v1/projects/${PROJECT_ID}/roles/_search" '{}' \
-       | jq -e --arg k "$role" '.result[]? | select(.key==$k)' >/dev/null; then
+  EXISTING_ROLE_KEYS="$(api POST "/management/v1/projects/${PROJECT_ID}/roles/_search" '{}' \
+    | jq -c '[.result[]?.key]')" || {
+    echo "FATAL: could not read the project roles to check the role ${role} (see the API error above)" >&2
+    exit 1
+  }
+  if jq -e --arg k "$role" 'index($k) != null' <<< "$EXISTING_ROLE_KEYS" >/dev/null; then
     echo "role ${role} exists" >&2
   else
-    api POST "/management/v1/projects/${PROJECT_ID}/roles" \
-      "$(jq -nc --arg k "$role" '{roleKey:$k, displayName:$k, group:""}')" >/dev/null \
-      && echo "created role ${role}" >&2
+    api_create POST "/management/v1/projects/${PROJECT_ID}/roles" \
+      "$(jq -nc --arg k "$role" '{roleKey:$k, displayName:$k, group:""}')" >/dev/null || {
+      echo "FATAL: Zitadel refused to create the role ${role} (see the API error above)" >&2
+      exit 1
+    }
+    echo "created role ${role}" >&2
   fi
 done
 
@@ -752,8 +777,11 @@ ensure_console_login_v2
 # Idempotency: a same-value PUT returns Zitadel's code-9 "no changes" precondition,
 # which api_idempotent absorbs (locale-independent), so a re-run / dev:up converges.
 api_idempotent PUT /v2/features/instance \
-  "$(jq -nc --arg u "$LOGIN_BASE_URI" '{loginV2:{required:false, baseUri:$u}}')" >/dev/null \
-  && echo "loginV2 feature ensured (per app, not required; baseUri=${LOGIN_BASE_URI})" >&2
+  "$(jq -nc --arg u "$LOGIN_BASE_URI" '{loginV2:{required:false, baseUri:$u}}')" >/dev/null || {
+  echo "FATAL: Zitadel refused the loginV2 feature (baseUri=${LOGIN_BASE_URI}) (see the API error above)" >&2
+  exit 1
+}
+echo "loginV2 feature ensured (per app, not required; baseUri=${LOGIN_BASE_URI})" >&2
 
 # ── 5. grant IAM_LOGIN_CLIENT to the bootstrap machine user ───────────────────
 # Calling /v2/oidc/auth_requests/{id} needs the dedicated IAM_LOGIN_CLIENT role —
@@ -774,8 +802,11 @@ if [[ -n "$BOOTSTRAP_UID" ]]; then
     ROLES_JSON="$(printf '%s\nIAM_LOGIN_CLIENT\n' "$EXISTING_ROLES" \
       | grep -v '^$' | sort -u | jq -R . | jq -sc .)"
     api_idempotent PUT "/admin/v1/members/${BOOTSTRAP_UID}" \
-      "$(jq -nc --argjson r "$ROLES_JSON" '{roles:$r}')" >/dev/null \
-      && echo "granted IAM_LOGIN_CLIENT to ${BOOTSTRAP_USERNAME}" >&2
+      "$(jq -nc --argjson r "$ROLES_JSON" '{roles:$r}')" >/dev/null || {
+      echo "FATAL: Zitadel refused to grant IAM_LOGIN_CLIENT to ${BOOTSTRAP_USERNAME} (see the API error above)" >&2
+      exit 1
+    }
+    echo "granted IAM_LOGIN_CLIENT to ${BOOTSTRAP_USERNAME}" >&2
   fi
 else
   echo "WARN: machine user ${BOOTSTRAP_USERNAME} not found; cannot grant" >&2
@@ -1235,8 +1266,11 @@ else
         multiFactorCheckLifetime
       } | with_entries(select(.value != null)))
   ' <<< "$LOGIN_POLICY")"
-  api_idempotent PUT /admin/v1/policies/login "$LOGIN_POLICY_UPDATE" >/dev/null \
-    && echo "login policy: disabled public self-registration (allowRegister -> false)" >&2
+  api_idempotent PUT /admin/v1/policies/login "$LOGIN_POLICY_UPDATE" >/dev/null || {
+    echo "FATAL: Zitadel refused to disable public self-registration in the login policy (see the API error above)" >&2
+    exit 1
+  }
+  echo "login policy: disabled public self-registration (allowRegister -> false)" >&2
 fi
 
 # Registration-adjacent door sweep — one verdict line per flag that could open
@@ -1350,8 +1384,11 @@ NOTIFICATION_POLICY="$(api GET /admin/v1/policies/notification | jq '.policy')"
 if [[ "$(jq -r '.passwordChange // false' <<< "$NOTIFICATION_POLICY")" == "false" ]]; then
   echo "notification policy: password-change notice already disabled" >&2
 else
-  api_idempotent PUT /admin/v1/policies/notification '{"passwordChange":false}' >/dev/null \
-    && echo "notification policy: disabled password-change notice (passwordChange -> false)" >&2
+  api_idempotent PUT /admin/v1/policies/notification '{"passwordChange":false}' >/dev/null || {
+    echo "FATAL: Zitadel refused to disable the password-change notice in the notification policy (see the API error above)" >&2
+    exit 1
+  }
+  echo "notification policy: disabled password-change notice (passwordChange -> false)" >&2
 fi
 
 # ── 8.sexies. creation-password policy → length-only (003 EARS-36, #1331) ────
@@ -1396,8 +1433,11 @@ else
       hasSymbol: false
     }
   ')"
-  api_idempotent PUT /admin/v1/policies/password/complexity "$COMPLEXITY_POLICY_UPDATE" >/dev/null \
-    && echo "password complexity policy: converged to length-only (minLength=${PASSWORD_POLICY_MIN_LENGTH}; hasUppercase/hasLowercase/hasNumber/hasSymbol -> false)" >&2
+  api_idempotent PUT /admin/v1/policies/password/complexity "$COMPLEXITY_POLICY_UPDATE" >/dev/null || {
+    echo "FATAL: Zitadel refused to change the password complexity policy to length-only (minLength=${PASSWORD_POLICY_MIN_LENGTH}) (see the API error above)" >&2
+    exit 1
+  }
+  echo "password complexity policy: converged to length-only (minLength=${PASSWORD_POLICY_MIN_LENGTH}; hasUppercase/hasLowercase/hasNumber/hasSymbol -> false)" >&2
 fi
 
 # Verdict line from the CONVERGED policy — operator visibility that the mirrored
@@ -1611,14 +1651,17 @@ MFA_MULTI_FACTOR_CHECK_LIFETIME="300s"
 #
 # (a) second factor — list-then-add. The list endpoint is a POST `_search`
 # (a GET on the collection answers 405); the add is a plain POST. Idempotent by
-# read-before-write, with api_idempotent absorbing a raced code-9 "already exists".
+# read-before-write, with api_create absorbing a raced code-6 "already exists".
 SECOND_FACTORS="$(api POST /admin/v1/policies/login/second_factors/_search '{}' | jq -c '.result // []')"
 if [[ "$(jq -r 'index("SECOND_FACTOR_TYPE_OTP") != null' <<< "$SECOND_FACTORS")" == "true" ]]; then
   echo "login policy: TOTP (SECOND_FACTOR_TYPE_OTP) already an allowed second factor" >&2
 else
-  api_idempotent POST /admin/v1/policies/login/second_factors \
-    '{"type":"SECOND_FACTOR_TYPE_OTP"}' >/dev/null \
-    && echo "login policy: registered TOTP (SECOND_FACTOR_TYPE_OTP) as an allowed second factor" >&2
+  api_create POST /admin/v1/policies/login/second_factors \
+    '{"type":"SECOND_FACTOR_TYPE_OTP"}' >/dev/null || {
+    echo "FATAL: Zitadel refused to register TOTP (SECOND_FACTOR_TYPE_OTP) as an allowed second factor (see the API error above)" >&2
+    exit 1
+  }
+  echo "login policy: registered TOTP (SECOND_FACTOR_TYPE_OTP) as an allowed second factor" >&2
 fi
 
 # (b) lifetimes — READ-MODIFY-WRITE, same contract as step 8.quater: `PUT
@@ -1658,8 +1701,11 @@ else
     + ({ passwordCheckLifetime, externalLoginCheckLifetime }
        | with_entries(select(.value != null)))
   ' <<< "$LOGIN_POLICY")"
-  api_idempotent PUT /admin/v1/policies/login "$MFA_POLICY_UPDATE" >/dev/null \
-    && echo "login policy: converged MFA lifetimes (mfaInitSkip=${MFA_INIT_SKIP_LIFETIME}, secondFactorCheck=${MFA_SECOND_FACTOR_CHECK_LIFETIME}, multiFactorCheck=${MFA_MULTI_FACTOR_CHECK_LIFETIME})" >&2
+  api_idempotent PUT /admin/v1/policies/login "$MFA_POLICY_UPDATE" >/dev/null || {
+    echo "FATAL: Zitadel refused to change the MFA lifetimes in the login policy (see the API error above)" >&2
+    exit 1
+  }
+  echo "login policy: converged MFA lifetimes (mfaInitSkip=${MFA_INIT_SKIP_LIFETIME}, secondFactorCheck=${MFA_SECOND_FACTOR_CHECK_LIFETIME}, multiFactorCheck=${MFA_MULTI_FACTOR_CHECK_LIFETIME})" >&2
 fi
 
 # Converged MFA posture — one verdict line per EARS-8 knob (operator visibility,

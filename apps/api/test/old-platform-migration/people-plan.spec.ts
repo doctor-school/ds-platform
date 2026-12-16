@@ -201,6 +201,66 @@ describe("#4490 person plan — grouping and targets", () => {
     expect(plan([young]).persons[0]!.birthDate).toBe("2007-01-05");
   });
 
+  it("#4859: in one minute the Bubble name beats a WebUser name that only adds a patronymic; an agreeing or exchanged name still gives it", () => {
+    const won = (
+      bubble: ReturnType<typeof person>,
+      web: ReturnType<typeof person>,
+      time = "15:40",
+    ) =>
+      plan([
+        record(B, "b1", {
+          name: bubble,
+          modifiedAt: new Date("2022-08-02T10:15:00Z"),
+        }),
+        record(W, "w1", {
+          oldIds: ["bubble:users:b1"],
+          name: web,
+          modifiedAt: new Date(`2022-08-02T10:${time}Z`),
+        }),
+      ]).persons[0]!.name;
+    const own = person("Пробова", "Анна");
+    const full = person("Пробова", "Анна", "Тестовна");
+    expect(won(own, person("Анна", "Пробова", "Тестовна"))).toEqual(full);
+    expect(won(own, full)).toEqual(full);
+    expect(won(own, person("Иная", "Инна", "Тестовна"))).toEqual(own);
+    // A name with no surname is less complete, and the next minute is newer.
+    expect(won(person("", "Инна"), full)).toEqual(full);
+    expect(won(own, person("Иная", "Инна"), "16:00")).toEqual(
+      person("Иная", "Инна"),
+    );
+  });
+
+  it("#4859: a record with an empty field never beats a filled one, though its source comes first and its time is the same or newer", () => {
+    const filled = {
+      name: { surname: "Пробова", given: "Анна", patronymic: "" },
+      phone: "+79160304050",
+      birthDate: "1980-01-05",
+      gender: "female",
+      settlement: { text: "Тестоград", id: null },
+      specialtyIds: ["sp-1"],
+      workplaces: [{ text: "Клиника", position: null }],
+      associations: ["Общество"],
+    } as const;
+    const at = new Date("2022-08-02T10:15:30Z");
+    for (const modifiedAt of [at, new Date("2023-01-01T00:00:00Z")]) {
+      const [p] = plan([
+        record(B, "b1", { email: "a@x.example", modifiedAt }),
+        record(W, "w1", {
+          ...filled,
+          oldIds: ["bubble:users:b1"],
+          modifiedAt: at,
+        }),
+      ]).persons;
+      const { phone, ...fields } = filled;
+      expect(p).toMatchObject({ ...fields, email: "a@x.example" });
+      expect(p!.contacts).toContainEqual({
+        kind: "phone",
+        value: phone,
+        isPrimary: true,
+      });
+    }
+  });
+
   it("#4490: a pair rejected in the register or undone in the merge log is not joined again by its source records", () => {
     const records = [
       record(B, "b1", { email: "a@x.example" }),

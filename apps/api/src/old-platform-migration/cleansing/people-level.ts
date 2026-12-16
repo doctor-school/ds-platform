@@ -1007,8 +1007,10 @@ export function personSurvivorship(
           const k = nameKey(n);
           return `${k.surname}\u0000${k.given}\u0000${k.patronymic}`;
         },
+        // A patronymic does not decide between two names: an agreeing name
+        // fills it later, and one of a disagreeing name is not the person's.
         completeness: (n) =>
-          [n.surname, n.given, n.patronymic].filter((p) => p !== "").length,
+          [n.surname, n.given].filter((p) => p !== "").length,
         isEmpty: (n) =>
           n.surname === "" && n.given === "" && n.patronymic === "",
       },

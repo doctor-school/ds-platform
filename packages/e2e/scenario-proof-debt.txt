@@ -678,3 +678,26 @@
 049 | The operator makes the first superadministrator, and the last one cannot be removed
 049 | The platform administrator role of a superadministrator cannot be revoked in «Доступы»
 049 | The superadministrator grants the broadcast director role and cannot grant or revoke their own role
+050 | A doctor finds a course in a large school | #4825
+050 | A facet appears with its first value | #4828
+050 | A failed read is not an empty list | #4828
+050 | A filtered page names the plain page as canonical | #4828
+050 | A hidden record in a link cannot be told from an unknown one | #4828
+050 | A list with no record shows the page's own empty state | #4824
+050 | A new filter starts the list from its first length | #4828
+050 | A percent sign is an ordinary character | #4828
+050 | A picked value with no match left can still be removed | #4828
+050 | A search that finds nobody explains itself and is cleared in one action | #4828
+050 | A signed-in visitor finds a past event in «Мои события» | #4823
+050 | A visitor narrows a catalogue, opens a record and comes back to the same list | #4828
+050 | A visitor of the Academy finds an event by its title | #4822
+050 | A visitor on a phone filters the projects | #4824
+050 | Focus is not lost | #4828
+050 | One wrong value in a link does not drop the others | #4822
+050 | The answer tells an empty list from a search without a match | #4824
+050 | The broadcasts of an expert are paged without a bar | #4827
+050 | The events pages keep their own length | #4822
+050 | The old list stays while the new one is read | #4828
+050 | The search forgives case, spaces, word order and «ё» | #4828
+050 | Typing does not fill the browser history | #4828
+050 | Values of one facet widen and different facets narrow | #4824

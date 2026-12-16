@@ -2073,7 +2073,7 @@ describe("registry-images pre-flight check (#3654)", () => {
         read(() => {
           throw new TypeError("fetch failed");
         }),
-        /network failure, not a refusal/,
+        /network or server failure, not a refusal/,
       );
     } finally {
       if (saved === undefined) delete process.env.REGISTRY_PULL_TOKEN;

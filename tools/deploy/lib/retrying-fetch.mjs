@@ -25,7 +25,7 @@ function causeOf(err) {
 /**
  * A `fetch` that repeats a read on no connection, a time-out, 429 or 5xx. The body
  * is read inside the attempt, so a connection lost half-way is repeated too. After
- * the last attempt it throws a line that names the network, the host and the cause.
+ * the last attempt it throws a line that names the kind of failure, the host and the cause.
  */
 export function retryingFetch({
   fetchImpl = fetch,
@@ -57,7 +57,7 @@ export function retryingFetch({
       }
       if (attempt >= delaysMs.length)
         throw new Error(
-          `network failure, not a refusal: ${new URL(url).host} gave no usable answer in ${attempt + 1} attempts (last: ${problem})`,
+          `network or server failure, not a refusal: ${new URL(url).host} gave no usable answer in ${attempt + 1} attempts (last: ${problem})`,
         );
       await sleep(delaysMs[attempt]);
     }

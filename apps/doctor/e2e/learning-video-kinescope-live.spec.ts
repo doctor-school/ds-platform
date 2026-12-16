@@ -9,6 +9,7 @@ import {
 } from "@ds/e2e/lesson-video";
 import {
   PLAYER_SIGNAL_BINDING,
+  watchOwnSite,
   watchProvider,
   type PlayerSignal,
 } from "@ds/e2e/provider-evidence";
@@ -907,6 +908,14 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
     browser,
   }) => {
     test.setTimeout(30 * 60_000);
+    // A failed call of our own site anywhere in this test, the authoring included,
+    // rules an outage of Kinescope out (#4844). EARS-4 asks for one refused publish.
+    const ownSite = watchOwnSite(
+      DOCTOR_URL,
+      (method, path) =>
+        method === "POST" && /\/learning\/lessons\/[^/]+\/publish$/.test(path),
+    );
+    ownSite.watch(browser);
     const course = await authorCourse(browser);
     const doctor = {
       email: `e2e-4582-${RUN}@ds.test`,
@@ -914,6 +923,7 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
     };
     await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
     const chrome = await launchPlayerBrowser();
+    ownSite.watch(chrome);
     let evidence: Awaited<ReturnType<typeof observeDoctorPage>> | null = null;
     try {
       const context = await chrome.newContext({
@@ -923,12 +933,13 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       });
       const page = await context.newPage();
       await signInPageThroughHost(page, DOCTOR_URL, doctor);
+      ownSite.signedIn();
       await expectWidevine(page);
       evidence = await observeDoctorPage(page);
       const seen = evidence;
       // Each wait for Kinescope's player below is a `step` of this record, so a
       // failure there says whether Kinescope itself failed (#4844).
-      const kinescope = await watchProvider(page, "Kinescope");
+      const kinescope = await watchProvider(page, "Kinescope", ownSite);
       const stepUrl = (id: string) =>
         `${DOCTOR_URL}/courses/${course.slug}/steps/${id}`;
       const watched = page.getByText(/^Просмотрено 100\s%$/);

@@ -51,7 +51,7 @@ test("the last attempt's failure names the network, the host and the cause", asy
   const h = harness(dropped);
   await assert.rejects(
     h.read(URL_),
-    /network failure, not a refusal: registry\.example .* in 4 attempts \(last: fetch failed: ECONNRESET\)/,
+    /network or server failure, not a refusal: registry\.example .* in 4 attempts \(last: fetch failed: ECONNRESET\)/,
   );
   assert.deepEqual(h.waits, [...RETRY_DELAYS_MS]);
   await assert.rejects(harness(503).read(URL_), /last: HTTP 503/);

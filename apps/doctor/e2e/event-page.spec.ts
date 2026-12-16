@@ -1,6 +1,7 @@
 import { withoutPresignNonces } from "@ds/e2e";
 import {
   PLAYER_SIGNAL_BINDING,
+  watchOwnSite,
   watchProvider,
   type PlayerSignal,
 } from "@ds/e2e/provider-evidence";
@@ -262,6 +263,9 @@ test("014 EARS-6/8: a doctor returns to the past event, plays the montage and op
     "requires the live doctor storefront, two ended event shapes and a doctor account",
   );
   test.setTimeout(90_000);
+  // A failed call of our own site anywhere in this test rules an outage out (#4844).
+  const own = watchOwnSite(BASE!);
+  own.watch(context);
 
   const eventPath = `/events/${BOTH_CUTS}`;
   const eventUrl = new URL(eventPath, BASE);
@@ -294,7 +298,7 @@ test("014 EARS-6/8: a doctor returns to the past event, plays the montage and op
     `/register?returnTo=${encoded}`,
   );
   // The landing after sign-in mounts the player, so the record starts before it.
-  const rutube = await watchProvider(page, "RuTube");
+  const rutube = await watchProvider(page, "RuTube", own);
   await signIn.click();
   await submitSignInHostForm(
     page,
@@ -313,6 +317,7 @@ test("014 EARS-6/8: a doctor returns to the past event, plays the montage and op
       return `${url.origin}${url.pathname}${url.search}`;
     })
     .toBe(eventUrl.href);
+  own.signedIn();
   await expect(gate).toHaveCount(0);
 
   await expect(frames).toHaveCount(1);

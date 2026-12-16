@@ -184,10 +184,17 @@ The gate runs with `retries: 0`. A scenario that fails without a product cause i
 
 **An outage of an external video provider repeats one live leg.** D9 plays a video on RuTube and D16 on Kinescope, so an outage there fails a test with no defect of ours. `tools/staging/e2e-stage.mjs` then runs that live leg again, alone and in the same run, at most 2 times; inside Playwright `retries: 0` and every assertion stay as they are. The leg is repeated only when EVERY failed test in it carries evidence from the provider, which the test records itself at its playback step (`packages/e2e/lib/provider-evidence.ts`):
 
-- a host that serves the provider's playback answered 5xx or did not connect, or its player raised its own error event;
-- and the video's clock did not move after that. A 502 the player recovered from is no evidence: green runs carry such 502s.
+- a host that serves the provider's playback answered 5xx or did not connect;
+- the same resource (by file name, from any of the provider's hosts) did not answer after that, and the video's clock did not move after that. A 502 the provider recovered from is no evidence: green runs carry such 502s, and a clock that never starts is also how a defect of our own player mount looks.
 
-A failure is never repeated when the same window shows a possible cause of ours: a 4xx of the provider (a wrong id, a refused token), a refused licence of any status (it follows our own `drm-auth` answer), a DRM error of the player, or a refused or failed call of our API. A player that stays silent gives no evidence. A failed test without evidence, a leg that died before its tests and an error outside the tests stay red at once.
+An error event of the player is never evidence by itself. Kinescope's network and server codes (`ERR-NET-*` except `ERR-NET-CORS`, and `ERR-MANIFEST-LOAD`) are listed beside the failure above; RuTube's player names no code.
+
+A failure is never repeated when a cause of ours is possible:
+
+- in the same playback window: a 4xx of the provider (a wrong id, a refused token), a licence that was refused or did not answer (it follows our own `drm-auth` answer), or a player error that names any other cause (DRM, memory, decoding, an unknown code);
+- anywhere from the test's start to its failure, the preparation of the course included: a call of our own site that the browser saw fail — a page, a script, the sign-in callback or an API call that answered 4xx or 5xx or did not connect. Only two answers are left out: a guest's 401 before the sign-in, and the refused publish that D16 asks for itself.
+
+When in doubt the suite stays red: a missed repeat costs an hour, a hidden defect reaches production. A player that stays silent gives no evidence. A failed test without evidence, a leg that died before its tests and an error outside the tests stay red at once.
 
 The last attempt's report stands for the counts and the §6.7 key journeys; each replaced attempt is kept beside it as `<leg>-attempt-<N>/`. The `stage-suite` status and the verdict block name the provider and the number of repeats, in a green run too (`Kinescope outage: 1 repeat`). A provider that stays down leaves the suite red, and the status says so (`Kinescope still down: 2 repeats`).
 

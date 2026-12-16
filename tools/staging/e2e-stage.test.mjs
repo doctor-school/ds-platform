@@ -3288,10 +3288,20 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
         `
         import { EventEmitter } from "node:events";
         import { test } from "@playwright/test";
-        import { watchProvider } from "../../lib/provider-evidence";
-        for (const status of [502, 404]) test("answer " + status, async () => {
+        import { watchOwnSite, watchProvider } from "../../lib/provider-evidence";
+        for (const [status, own] of [[502, 200], [404, 200], [503, 500]]) test("answer " + status, async () => {
           const page = Object.assign(new EventEmitter(), { exposeFunction: async () => {} });
-          const rutube = await watchProvider(page as never, "RuTube");
+          const site = watchOwnSite("https://doctor.example.org");
+          const context = new EventEmitter();
+          site.watch(context as never);
+          // Our own answer comes first, long before the playback step.
+          context.emit("response", {
+            url: () => "https://doctor.example.org/v1/me",
+            status: () => own,
+            request: () => ({ method: () => "GET", resourceType: () => "fetch" }),
+          });
+          const rutube = await watchProvider(page as never, "RuTube", site);
+          rutube.reset();
           page.emit("response", { url: () => "https://rutube.ru/api/play/options/1/", status: () => status });
           await rutube.step("plays", async () => { throw new Error("no video"); });
         });
@@ -3322,6 +3332,7 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
       };
       assert.deepEqual(providerOutage(reportOf("answer 502")), ["RuTube"]);
       assert.equal(providerOutage(reportOf("answer 404")), null);
+      assert.equal(providerOutage(reportOf("answer 503")), null);
     } finally {
       rmSync(temp, { recursive: true, force: true });
     }

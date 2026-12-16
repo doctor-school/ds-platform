@@ -101,3 +101,17 @@ journal). Reconcile it in a tree PR that changes the baseline in
 `pg-boundary/pg_hba.conf`; never hand-edit the live
 file once the tree owns it (its first line carries `tree-owned (#4400)`), since the
 next converge overwrites it.
+
+### What the server log leaves out (`pg-boundary/log-without-values.sql`)
+
+The same `pg_boundary` runs this file before its reload and then reads the settings
+back; a release that cannot apply them fails (#4865). It writes them with
+`ALTER SYSTEM`, so they override `postgres/postgresql.conf`, hold for every database
+and need no restart. The log keeps the error message with the constraint name, the
+statement text with `$1` placeholders, and the duration of a slow statement. It drops
+`DETAIL`, `HINT`, `QUERY`, `CONTEXT` and bind parameters, and for the `glitchtip`
+database the statement text too. The client still receives every field of an error. A
+value that Postgres puts into the error message itself (`invalid input syntax for type
+uuid: "…"`) is still logged: no setting removes it without dropping the error. To undo
+a setting, change its line in the file to `ALTER SYSTEM RESET <name>;` together with
+the read-back `LOG_READBACK_SQL` of the entrypoint.

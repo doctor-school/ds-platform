@@ -1366,6 +1366,8 @@ DATA_UP_TUNNEL="if test -s '$REPO2_TUNNEL_KEY'; then docker compose -f compose.y
 # data-up. Both run as root, where each `sudo` below is a no-op (a hop call runs this
 # file through `sudo -n`). (1) the tree's pg_hba.conf goes in at the path
 # postgresql.conf's hba_file names, is checked through pg_hba_file_rules and reloaded;
+# log-without-values.sql (#4865: no row value or bind parameter in the server log) runs
+# before that reload and is read back after it;
 # (2) agent-ro-boundary.sql revokes PUBLIC CONNECT on zitadel and sets agent_ro LOGIN
 # while the activation marker exists, NOLOGIN (its sessions ended) everywhere else.
 # Every failure exits non-zero, the verb's exit. The first adoption replaces the
@@ -1383,6 +1385,7 @@ PG_HBA_LIVE=/var/lib/postgresql/data/pg_hba.conf
 PG_HBA_MARK='tree-owned (#4400)'
 PG_HBA_INSTALL="f=$PG_HBA_LIVE; cp -p \"\$f\" \"\$f.prev\"; cat > \"\$f.new\"; chown postgres:postgres \"\$f.new\"; chmod 0600 \"\$f.new\"; mv \"\$f.new\" \"\$f\""
 PG_HBA_RESTORE="f=$PG_HBA_LIVE; mv \"\$f.prev\" \"\$f\""
+LOG_READBACK_SQL="SELECT count(*) FROM pg_settings WHERE (name, setting) IN (('log_error_verbosity', 'terse'), ('log_parameter_max_length', '0'), ('log_parameter_max_length_on_error', '0'))"
 # The effective lines of a pg_hba file, single-spaced; `baseline` drops agent_ro's.
 hba_lines() { awk -v only="${1-}" '{ sub(/#.*/, "") } NF { $1 = $1; if (!(only == "baseline" && $3 == "agent_ro")) print }'; }
 # converge only: the marker follows the shipped tree's flag; one status line.
@@ -1411,8 +1414,10 @@ agent_ro_marker_converge() {
 }
 pg_boundary() {
   local verb=$1 hba="$DATA_COMPOSE/pg-boundary/pg_hba.conf" sql="$DATA_COMPOSE/pg-boundary/agent-ro-boundary.sql"
-  local live login errors running rc=0
-  sudo test -f "$hba" && sudo test -f "$sql" || refuse "the shipped tree has no pg_hba.conf / agent-ro-boundary.sql (ship first)"
+  local log_sql="$DATA_COMPOSE/pg-boundary/log-without-values.sql"
+  local live login errors running applied= try rc=0
+  sudo test -f "$hba" && sudo test -f "$sql" && sudo test -f "$log_sql" ||
+    refuse "the shipped tree has no pg_hba.conf / agent-ro-boundary.sql / log-without-values.sql (ship first)"
   [[ $verb != converge ]] || agent_ro_marker_converge
   cd "$DATA_COMPOSE"
   # A failing ps is not «not running»: Rollback (1) relies on the next converge
@@ -1450,14 +1455,26 @@ pg_boundary() {
     printf '%s: pg boundary: the installed pg_hba.conf %s; %s nothing reloaded\n' "$TAG" "$why" "$back" >&2
     exit 1
   fi
+  # On stdin, not -c: ALTER SYSTEM refuses the one transaction a multi-statement -c is.
+  sudo cat -- "$log_sql" | sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -f - >/dev/null ||
+    { printf '%s: pg boundary: log-without-values.sql failed\n' "$TAG" >&2; exit 1; }
   sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c "SELECT pg_reload_conf()" </dev/null >/dev/null ||
     { printf '%s: pg boundary: the reload failed\n' "$TAG" >&2; exit 1; }
+  # The reload is a signal, not an answer: a new session shows when it has landed.
+  for try in 1 2 3 4 5; do
+    applied=$(sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c "$LOG_READBACK_SQL" </dev/null) || applied=
+    [[ $applied == 3 ]] && break
+    sleep 1
+  done
+  [[ $applied == 3 ]] ||
+    { printf '%s: pg boundary: the log settings of log-without-values.sql are not in effect (%s of 3) after the reload\n' "$TAG" "${applied:-no answer}" >&2; exit 1; }
   login=NOLOGIN
   sudo test -e "$AGENT_RO_MARKER" && login=LOGIN
   sudo docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U ds -d ds_prod -c \
     "$(sudo cat -- "$sql" | sed "s/@LOGIN@/$login/g")" </dev/null >/dev/null ||
     { printf '%s: pg boundary: agent-ro-boundary.sql failed\n' "$TAG" >&2; exit 1; }
   printf '%s: pg boundary: pg_hba.conf installed and reloaded; zitadel CONNECT revoked from PUBLIC where it exists; agent_ro %s\n' "$TAG" "$login"
+  printf '%s: pg boundary: log-without-values.sql applied; its log settings are in effect\n' "$TAG"
 }
 
 # The durable step units of data-prod: the step script is fixed here; ds-release

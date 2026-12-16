@@ -884,6 +884,24 @@
       "approvalProvenance": [
         "https://github.com/doctor-school/ds-platform/issues/4718#issuecomment-7689922550"
       ]
+    },
+    "feature-012-expert-publish-minimum-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/admin/app/experts/[id]/page.tsx",
+        "apps/admin/components/expert-form.tsx",
+        "apps/admin/messages/ru.json",
+        "packages/design-system/src/blocks/expert-card.tsx"
+      ],
+      "states": [
+        "expert-form-hints",
+        "expert-save-refused",
+        "expert-publish-refused",
+        "expert-card-without-role"
+      ],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/4798#issuecomment-7736457134"
+      ]
     }
   }
 }

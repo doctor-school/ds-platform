@@ -32,6 +32,7 @@ export interface ExpertSpeakerProjectionRow {
   expertSlug: string;
   expertName: string | null;
   expertCredentials: string | null;
+  expertProfessionalRole: string | null;
   photoRef: string | null;
 }
 
@@ -84,6 +85,7 @@ export class SpeakerProjectionRepository {
         expertSlug: experts.slug,
         expertName: sql<string | null>`CASE WHEN ${experts.familyName} IS NULL OR ${experts.givenName} IS NULL THEN NULL ELSE concat_ws(' ', ${experts.familyName}, ${experts.givenName}, ${experts.patronymic}) END`,
         expertCredentials: experts.credentials,
+        expertProfessionalRole: experts.professionalRole,
         photoRef: experts.photoRef,
       })
       .from(eventExperts)

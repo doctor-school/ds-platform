@@ -20,7 +20,7 @@ import { EventExpertsPanel } from "@/components/event-experts-panel";
 import { ProjectExpertsPanel } from "@/components/project-experts-panel";
 import { PublishAction } from "@/components/publish-action";
 import { SaveRefusal } from "@/components/save-refusal";
-import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
+import { publishBlockers, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { expertsUrl, type UpdateExpertVars } from "@/providers/data-provider";
 
 /**
@@ -48,7 +48,10 @@ export default function ExpertDetailPage() {
   });
   const { mutate: update, mutation } = useUpdate();
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
+  // Controlled, so a refused publish can open the form on the missing item.
+  const [tab, setTab] = useState("main");
 
   const statusLabels: Record<TaxonomyStatus, string> = {
     draft: t("experts.statuses.draft"),
@@ -106,7 +109,16 @@ export default function ExpertDetailPage() {
               </Alert>
             ) : null}
 
-            <Tabs defaultValue="main">
+            <Tabs
+              value={tab}
+              onValueChange={(next) => {
+                // Leaving the form drops its unsaved edits, so the refusal of
+                // those edits goes with them.
+                setErrorKey(null);
+                setRefused([]);
+                setTab(next);
+              }}
+            >
               <TabsList>
                 <TabsTrigger value="main" data-testid="tab-main">
                   {t("experts.tabs.main")}
@@ -126,8 +138,10 @@ export default function ExpertDetailPage() {
                   detail={detail}
                   submitLabel={t("common.save")}
                   submitting={mutation.isPending}
+                  refused={refused}
                   onSubmit={(values) => {
                     setErrorKey(null);
+                    setRefused([]);
                     setSaved(false);
                     const vars: UpdateExpertVars = {
                       familyName: values.familyName,
@@ -151,13 +165,17 @@ export default function ExpertDetailPage() {
                           setSaved(true);
                           void query.refetch();
                         },
-                        onError: (error) =>
+                        onError: (error) => {
+                          // 012 EARS-5 — an edit that would leave a published
+                          // expert incomplete is marked at its field.
+                          setRefused(publishBlockers(error));
                           setErrorKey(
                             taxonomyErrorKey(
                               error,
                               "experts.errors.updateFailed",
                             ),
-                          ),
+                          );
+                        },
                       },
                     );
                   }}
@@ -187,6 +205,12 @@ export default function ExpertDetailPage() {
                   version={detail.version}
                   publishUrl={expertsUrl.publish}
                   onPublished={() => void query.refetch()}
+                  onOpenBlocker={(item) => {
+                    // Every item of an expert is a field of «Основное»: the
+                    // form opens with that field marked.
+                    setRefused([item]);
+                    setTab("main");
+                  }}
                 />
               </TabsContent>
             </Tabs>

@@ -27,6 +27,12 @@ import { TaxonomyError } from "./taxonomy.errors.js";
 // imported/corrupted data, and a public list that reshuffles between two
 // identical requests is a defect.
 
+/** The same words, whatever the letter case and the spaces around them. */
+function sameText(a: string | null, b: string | null): boolean {
+  const normal = (text: string | null) => text?.trim().toLowerCase();
+  return normal(a) === normal(b);
+}
+
 /** One projected item plus the order keys that are not part of its DTO. */
 interface OrderedSpeaker {
   position: number;
@@ -81,7 +87,9 @@ export class SpeakerProjectionService {
 
     const links = await this.repo.eligibleExpertLinks(ids);
 
-    const ordered = new Map<string, OrderedSpeaker[]>(ids.map((id) => [id, []]));
+    const ordered = new Map<string, OrderedSpeaker[]>(
+      ids.map((id) => [id, []]),
+    );
     for (const link of links) {
       const item = await this.expertItem(link);
       // Fail closed: a published expert missing its display fields is corrupted
@@ -97,8 +105,7 @@ export class SpeakerProjectionService {
     for (const [eventId, rows] of ordered) {
       rows.sort(
         (a, b) =>
-          a.position - b.position ||
-          (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+          a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
       );
       byEvent.set(
         eventId,
@@ -125,9 +132,16 @@ export class SpeakerProjectionService {
       expertId: link.expertId,
       expertSlug: link.expertSlug,
       name: link.expertName,
-      // Optional on the expert record; the public item is a string DTO, so an
-      // absent credential is an empty string, never a null or a missing key.
-      credentials: link.expertCredentials ?? "",
+      // The one line that says who the speaker is: the credentials, and without
+      // them the professional role — a published expert has at least one of the
+      // two (EARS-5). The caption stands on the same card, so a role it already
+      // says is not repeated. The public item is a string DTO, so a row with
+      // nothing to say gives an empty string, never a null or a missing key.
+      credentials:
+        link.expertCredentials ??
+        (sameText(link.role, link.expertProfessionalRole)
+          ? ""
+          : (link.expertProfessionalRole ?? "")),
       photoUrl: link.photoRef ? await this.storage.urlFor(link.photoRef) : null,
       role: link.role,
     };

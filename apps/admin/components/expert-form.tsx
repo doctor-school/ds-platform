@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import type { z } from "zod";
@@ -37,6 +37,7 @@ import {
 } from "@ds/schemas";
 import { ExpertFormSchema, type ExpertFormFields } from "@/lib/form-schemas";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import { reveal } from "@/lib/reveal";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 import { useAcademyPublicUrl } from "@/components/academy-origin-provider";
 import { useServerCombobox } from "@/lib/use-server-combobox";
@@ -71,16 +72,27 @@ function defaults(detail?: ExpertAdminDetail): ExpertFormFields {
   };
 }
 
+/** 012 EARS-5 — the fields a refused publish requirement is marked at. */
+const REFUSABLE_FIELDS = [
+  "familyName",
+  "givenName",
+  "professionalRole",
+] as const;
+const NO_REFUSED_FIELDS: readonly string[] = [];
+
 export function ExpertForm({
   detail,
   submitLabel,
   onSubmit,
   submitting,
+  refused = NO_REFUSED_FIELDS,
 }: {
   detail?: ExpertAdminDetail;
   submitLabel: string;
   onSubmit: (values: ExpertFormValues) => void;
   submitting?: boolean;
+  /** The items the server's last refusal named (`publishBlockers`). */
+  refused?: readonly string[];
 }) {
   const t = useTranslations();
   const form = useForm<ExpertFormFields>({
@@ -136,6 +148,24 @@ export function ExpertForm({
   const publicUrl = useAcademyPublicUrl("experts", detail?.slug);
   const showInitials =
     !photo && (removePhoto || !detail?.photoUrl) && Boolean(detail?.initials);
+
+  // Opened from a refused publish: the link that led here is gone with its tab,
+  // so the marked field takes the focus. A refused save focuses its own banner.
+  const openedRefused = useRef(refused.length > 0);
+
+  useEffect(() => {
+    for (const field of REFUSABLE_FIELDS) {
+      if (refused.includes(field)) {
+        form.setError(field, {
+          type: "server",
+          message: t(`experts.publish.fieldErrors.${field}`),
+        });
+        const control = document.getElementById(field);
+        if (openedRefused.current && control) reveal(control);
+        openedRefused.current = false;
+      }
+    }
+  }, [refused, form, t]);
 
   const submit = useRevealingSubmit(
     form,
@@ -267,7 +297,9 @@ export function ExpertForm({
                           : t("experts.fields.userEmpty")
                     }
                     showSearch
-                    disabled={userPicker.isLoading && userPicker.options.length === 0}
+                    disabled={
+                      userPicker.isLoading && userPicker.options.length === 0
+                    }
                     invalid={fieldState.invalid}
                     aria-label={t("experts.fields.user")}
                   />
@@ -295,7 +327,10 @@ export function ExpertForm({
           />
         </FormSection>
 
-        <FormSection legend={t("experts.sections.professional")}>
+        <FormSection
+          legend={t("experts.sections.professional")}
+          description={t("experts.sections.professionalDescription")}
+        >
           <FormFieldGroup columns="two">
             <FormField
               control={form.control}
@@ -312,7 +347,9 @@ export function ExpertForm({
                       {...field}
                     />
                   </FormControl>
-                  <FormMessage>{t("experts.fields.publishHint")}</FormMessage>
+                  <FormMessage>
+                    {t("experts.fields.professionalRoleHint")}
+                  </FormMessage>
                 </FormItem>
               )}
             />
@@ -331,7 +368,9 @@ export function ExpertForm({
                       {...field}
                     />
                   </FormControl>
-                  <FormMessage>{t("experts.fields.publishHint")}</FormMessage>
+                  <FormMessage>
+                    {t("experts.fields.affiliationHint")}
+                  </FormMessage>
                 </FormItem>
               )}
             />
@@ -358,9 +397,20 @@ export function ExpertForm({
                         : t("experts.fields.counter", { count: remaining })
                     }
                     {...field}
+                    onChange={(event) => {
+                      field.onChange(event);
+                      // The either-or refusal is marked at the position, and
+                      // the regalia answer it as well (012 EARS-5).
+                      if (
+                        form.getFieldState("professionalRole").error?.type ===
+                        "server"
+                      ) {
+                        form.clearErrors("professionalRole");
+                      }
+                    }}
                   />
                 </FormControl>
-                <FormMessage>{t("experts.fields.publishHint")}</FormMessage>
+                <FormMessage>{t("experts.fields.credentialsHint")}</FormMessage>
               </FormItem>
             )}
           />
@@ -386,7 +436,7 @@ export function ExpertForm({
                     {...field}
                   />
                 </FormControl>
-                <FormMessage>{t("experts.fields.publishHint")}</FormMessage>
+                <FormMessage>{t("experts.fields.bioHint")}</FormMessage>
               </FormItem>
             )}
           />

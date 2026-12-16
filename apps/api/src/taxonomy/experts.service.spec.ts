@@ -72,11 +72,14 @@ function draftExpert(): Expert {
  * consumed in call order: entry one is the optimistic step-1 read, entry two the
  * post-lock step-4 re-check.
  */
-function serviceWith(discoveries: ExpertEventSlot[][]) {
+function serviceWith(
+  discoveries: ExpertEventSlot[][],
+  expert: Expert = draftExpert(),
+) {
   const transitionVersioned = vi.fn();
   const repo = {
-    findById: vi.fn().mockResolvedValue(draftExpert()),
-    lockById: vi.fn().mockResolvedValue(draftExpert()),
+    findById: vi.fn().mockResolvedValue(expert),
+    lockById: vi.fn().mockResolvedValue(expert),
     lockEvents: vi.fn().mockResolvedValue([]),
     activeEventSlots: vi
       .fn()
@@ -154,5 +157,56 @@ describe("012 EARS-5 — expert publish, the post-lock event-slot re-check", () 
       service.publish({ id: EXPERT_ID, expectedVersion: 7, lease: LEASE }),
     ).rejects.toBe(sentinel);
     expect(transitionVersioned).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("012 EARS-5 — the expert publish-required set (#4798)", () => {
+  const NAME_ONLY = {
+    professionalRole: null,
+    credentials: null,
+    affiliation: null,
+    bio: null,
+  };
+
+  /** Publishes the draft; a sentinel at the transition proves the gate let it through. */
+  async function publishOutcome(fields: Partial<Expert>): Promise<unknown> {
+    const { service, transitionVersioned } = serviceWith([[], []], {
+      ...draftExpert(),
+      ...NAME_ONLY,
+      ...fields,
+    });
+    const sentinel = new Error("reached the transition");
+    transitionVersioned.mockRejectedValue(sentinel);
+    const refusal = await service
+      .publish({ id: EXPERT_ID, expectedVersion: 7, lease: LEASE })
+      .catch((err: unknown) => err);
+    return refusal === sentinel ? "published" : refusal;
+  }
+
+  it("012 EARS-5: a name with only a professional role, or with only credentials, is complete enough to publish", async () => {
+    expect(await publishOutcome({ professionalRole: "Кардиолог" })).toBe(
+      "published",
+    );
+    expect(await publishOutcome({ credentials: "к.м.н." })).toBe("published");
+  });
+
+  it("012 EARS-5: with neither a professional role nor credentials the refusal names that one gap and no optional field", async () => {
+    expect(await publishOutcome({})).toMatchObject({
+      errorCode: "PUBLISH_REQUIREMENTS_NOT_MET",
+      fieldErrors: [{ path: "professionalRole" }],
+    });
+  });
+
+  it("012 EARS-5: a missing family or given name is named at its own field", async () => {
+    expect(
+      await publishOutcome({
+        familyName: null,
+        givenName: null,
+        credentials: "к.м.н.",
+      }),
+    ).toMatchObject({
+      errorCode: "PUBLISH_REQUIREMENTS_NOT_MET",
+      fieldErrors: [{ path: "familyName" }, { path: "givenName" }],
+    });
   });
 });

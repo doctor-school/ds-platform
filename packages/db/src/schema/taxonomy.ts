@@ -272,7 +272,11 @@ export const experts = pgTable(
     userId: uuid("user_id"),
     /** Server-generated object-storage key of the normalized WebP photo. */
     photoRef: text("photo_ref"),
-    /** Publish-required; null on an incomplete draft or a removed row. */
+    /**
+     * A published expert has at least one of professional role and credentials
+     * (012 EARS-5); affiliation and bio are optional. All four are null on a
+     * removed row.
+     */
     professionalRole: text("professional_role"),
     credentials: text("credentials"),
     affiliation: text("affiliation"),

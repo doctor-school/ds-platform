@@ -387,6 +387,33 @@ describe("refusedFields — field-addressed refusals (032 EARS-1, EARS-3)", () =
   });
 });
 
+describe("012 EARS-5 expert publish refusals", () => {
+  it("012 EARS-5: every item a refusal names has its own sentence on the publish tab and at its field", () => {
+    for (const path of ["familyName", "givenName", "professionalRole"]) {
+      for (const key of [
+        `experts.publish.blockers.${path}`,
+        `experts.publish.blockerTabs.${path}`,
+        `experts.publish.fieldErrors.${path}`,
+      ]) {
+        expect(lookup(key), key).toEqual(expect.any(String));
+      }
+    }
+  });
+
+  it("012 EARS-5: the either-or item names both the position and the regalia, and the refusal sentence lists no field by itself", () => {
+    for (const key of [
+      "experts.publish.blockers.professionalRole",
+      "experts.publish.fieldErrors.professionalRole",
+    ]) {
+      expect(lookup(key)).toMatch(/должность/iu);
+      expect(lookup(key)).toMatch(/регалии/iu);
+    }
+    expect(lookup("experts.errors.publishRequirements")).not.toMatch(
+      /должность|регалии|место работы|биографи/iu,
+    );
+  });
+});
+
 describe("030 project container refusals", () => {
   it("030 EARS-6: a refused publish names each missing item, in the server's order, once", () => {
     const error = {

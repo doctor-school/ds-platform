@@ -21,6 +21,7 @@ import {
   type OldPlatformConsentSource,
 } from "./consent-source.js";
 import {
+  namesPlace,
   ofAgeAt,
   SOCIAL_KEYS,
   type PersonGender,
@@ -295,6 +296,31 @@ function workplacesOf(records: readonly SourceRecord[]): WorkplacePair[] {
   return [...listed, ...alone.values()];
 }
 
+/**
+ * One unit: the link never stands beside another source's text. But where the
+ * winning text has no link and names the same place as a source with a code,
+ * the code only says which of the namesakes is meant, so it gives the link.
+ */
+function settlementOf(
+  values: readonly FieldValue<SettlementUnit>[],
+): SettlementUnit | null {
+  const best = (of: readonly FieldValue<SettlementUnit>[]) =>
+    survive(of, {
+      key: (v) => JSON.stringify([v.text, v.id]),
+      completeness: (v) => (v.id === null ? 0 : 1),
+      isEmpty: () => false,
+    }).winner?.value ?? null;
+  const won = best(values);
+  if (won === null || won.id !== null || won.place !== undefined) return won;
+  const coded = best(
+    values.filter(
+      ({ value: { id, place } }) =>
+        id !== null && place !== undefined && namesPlace(won.text, place),
+    ),
+  );
+  return coded === null ? won : { text: won.text, id: coded.id };
+}
+
 function winners(records: readonly SourceRecord[]) {
   const of = <T>(
     pick: (r: SourceRecord) => T | null | undefined,
@@ -352,16 +378,7 @@ function winners(records: readonly SourceRecord[]) {
         of((r) => r.gender),
         { key: (v) => v, completeness: () => 0, isEmpty: () => false },
       ).winner?.value ?? null,
-    // One unit: the link never stands beside another source's text.
-    settlement:
-      survive<SettlementUnit>(
-        of((r) => r.settlement),
-        {
-          key: (v) => JSON.stringify([v.text, v.id]),
-          completeness: (v) => (v.id === null ? 0 : 1),
-          isEmpty: () => false,
-        },
-      ).winner?.value ?? null,
+    settlement: settlementOf(of((r) => r.settlement)),
     social,
     workplaces: workplacesOf(records),
     // One unit of one record: lists are never united.
@@ -507,9 +524,10 @@ export function planPeople(input: PlanInput): PeoplePlan {
     decide: (email: string | null) => PlanTarget,
   ) => {
     const registeredAt = records.map((r) => r.createdAt).reduce(earliest, null);
+    const sources = records.flatMap((r) => [r, ...r.payloads]);
     // A birth date is judged by the person's registration, not only by its own record's.
     const w = winners(
-      records.map((r) =>
+      sources.map((r) =>
         registeredAt === null ||
         r.birthDate === null ||
         ofAgeAt(r.birthDate, registeredAt)
@@ -539,7 +557,7 @@ export function planPeople(input: PlanInput): PeoplePlan {
       ],
       workplaces: w.workplaces,
       associations: w.associations,
-      contacts: contactsOf(records, email, w.phones.winner?.value),
+      contacts: contactsOf(sources, email, w.phones.winner?.value),
       consentSource: personConsentSource(records),
       registeredAt,
       blocked: records.some((r) => r.blocked),

@@ -77,12 +77,6 @@ export const CLEANSING_FEED_EXCLUSIONS: readonly CleansingFeedExclusion[] = [
       "holds raw_directual.city ids, not titles; the titles are fed through raw_directual.city.fullName",
   },
   {
-    domain: "settlement",
-    column: "raw_directual.exchange_datawebhookdata.city",
-    reason:
-      "only the 12 exchange-only persons (#4505) read it; the people transform selects those rows and cleanses their cities through this module — feeding all 81k payload rows would queue values no DS row reads",
-  },
-  {
     domain: "med-organisation",
     column: "raw_directual.work_place.type",
     reason:
@@ -98,7 +92,7 @@ export const CLEANSING_FEED_EXCLUSIONS: readonly CleansingFeedExclusion[] = [
     domain: "specialty",
     column: "raw_directual.webuser.specialties",
     reason:
-      "holds raw_directual.speciality ids, not titles; the titles are fed through raw_directual.speciality.title",
+      "holds raw_directual.speciality ids; the titles typed in place of ids (359 cells) are all titles of that dictionary, fed through raw_directual.speciality.title",
   },
   {
     domain: "specialty",

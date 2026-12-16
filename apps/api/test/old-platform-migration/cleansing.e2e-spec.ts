@@ -318,6 +318,29 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const run = (dryRun = false) =>
       cleansing.run({ rawPrefix: PREFIX, dryRun });
 
+    it("#4862: the term the book prints in a name is no part of the specialty — the title without it matches", async () => {
+      const rename = (name: string) =>
+        pool.query(`UPDATE specialties_minzdrav SET name = $2 WHERE id = $1`, [
+          ids.kvazilogia,
+          name,
+        ]);
+      await rename("Квазилогия (сохраняется до 1 сентября 2028 г.)");
+      try {
+        await run();
+        expect(await crosswalk("specialty", "Квазилогия")).toMatchObject({
+          target_id: ids.kvazilogia,
+          method: "normalised-key",
+          review_status: "auto-applied",
+        });
+      } finally {
+        await rename("Квазилогия");
+        await pool.query(
+          `DELETE FROM value_crosswalk WHERE source_value = ANY($1)`,
+          [SOURCE_VALUES],
+        );
+      }
+    });
+
     it("#4604 §2.20: settlements and specialties match exact / normalised-key (auto-applied), of namesakes the one in the named region or the only city is taken and the rest stay queued, a similar spelling is queued with its candidate, junk is dropped", async () => {
       const report = await run();
 

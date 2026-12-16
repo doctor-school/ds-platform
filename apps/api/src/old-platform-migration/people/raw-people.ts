@@ -141,7 +141,7 @@ export const RAW_PEOPLE_TABLES: Readonly<Record<TableKey, RawTable>> = {
       "@dateCreated",
       "@dateChanged",
     ],
-    json: { column: "body", fields: ["created_at"] },
+    json: { column: "body", fields: ["created_at", "birth_date", "sites"] },
   },
   response: {
     schema: "directual",

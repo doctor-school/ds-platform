@@ -1,4 +1,4 @@
-import { SEED_ORGANISATION_ROLES } from "@ds/db";
+import { SEED_ORGANISATION_ROLES, specialtyIdentityName } from "@ds/db";
 import { Inject, Injectable } from "@nestjs/common";
 import type pg from "pg";
 
@@ -536,7 +536,8 @@ export class OldPlatformCleansing {
     const entries = rows.map((r) => ({
       id: r.id,
       title: r.name,
-      key: domainKey("specialty", r.name).key,
+      // The book prints the term of an entry inside its name.
+      key: domainKey("specialty", specialtyIdentityName(r.name)).key,
     }));
     for (const e of entries) {
       const list = byKey.get(e.key) ?? [];

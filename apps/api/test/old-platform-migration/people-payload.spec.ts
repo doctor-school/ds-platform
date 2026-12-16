@@ -518,6 +518,28 @@ describe("#4854 the old platform's placeholder for a name", () => {
     expect(plan(records).persons).toHaveLength(2);
   });
 
+  it("#4854: an address typed as a name is no name, no contact and no key", () => {
+    const { records } = build({
+      webUsers: [
+        {
+          id: "w1",
+          email: "one@x.example",
+          lastName: "Пробников",
+          firstName: "two@x.example",
+        },
+        { id: "w2", email: "two@x.example", lastName: "Тестов" },
+      ],
+    });
+    const w1 = records.find((r) => r.sourceId === "w1")!;
+    expect(w1.name).toEqual({
+      surname: "Пробников",
+      given: "",
+      patronymic: "",
+    });
+    expect(w1.extraEmails).toEqual([]);
+    expect(plan(records).persons).toHaveLength(2);
+  });
+
   it("#4854: another record of the person fills the gap of the placeholder", () => {
     const { records } = build({
       webUsers: [

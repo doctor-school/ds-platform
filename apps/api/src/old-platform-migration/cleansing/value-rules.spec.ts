@@ -304,6 +304,21 @@ describe("#4854 value rule name-junk", () => {
         });
   });
 
+  it("#4854: an e-mail address or a URL is no name part, alone or beside a word", () => {
+    for (const part of ["surname", "given", "patronymic"] as const)
+      for (const v of [
+        "Test@X.example",
+        "Анна test@x.example",
+        "https://x.example/a",
+        "www.x.example",
+        "probe.ru",
+        "probe.com/a",
+      ])
+        expect(nameJunk(v, part).result).toBe("");
+    for (const v of ["И.О.", "Dr.Probe", "А.Comova"])
+      expect(nameJunk(v, "given").result).toBe(v);
+  });
+
   it("#4854: «Врач» and «Доктор» are no given name as the whole value only; a surname, a longer value and an initial stay", () => {
     expect(nameJunk("Врач", "given").result).toBe("");
     expect(nameJunk("доктор", "given").result).toBe("");

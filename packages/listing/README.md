@@ -11,7 +11,7 @@ row: «List module» in
 1. Describe the list once with `createPublicListContract({ item, facets, first })`
    from `@ds/schemas`. The read, the answer and the URL state come from it
    (`PUBLIC_EXPERT_LIST` is the first one).
-2. In the server page call `readPublicList(contract, raw, url)` from
+2. In the server page call `readPublicList(contract, settings, raw, url)` from
    `@ds/listing/server`, and take `alternates.canonical` from `listMetadata`.
 3. Render `PublicList` with the answer, the page's `ListSettings` and its own
    empty state. `ListSkeleton` draws the first load from the same settings.

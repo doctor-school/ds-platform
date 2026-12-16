@@ -12,21 +12,28 @@ import { useListScope } from "./list-scope";
  */
 export function ListBody({
   noMatch,
+  more,
   ...list
 }: {
   items: readonly ListCard[];
   className: string;
-  more: { readonly href: string; readonly label: string } | null;
+  /** The label of «Показать ещё»; `null` when the answer is the whole list. */
+  more: string | null;
   noMatch: ReactNode;
 }) {
-  const { pending, follow } = useListScope();
+  const { pending, moreHref, showMore } = useListScope();
   return (
     <>
       <div role="status" aria-busy={noMatch ? pending : undefined}>
         {noMatch}
       </div>
       {noMatch ? null : (
-        <ListItems {...list} busy={pending} onFollow={follow} />
+        <ListItems
+          {...list}
+          more={more === null ? null : { href: moreHref, label: more }}
+          busy={pending}
+          onFollow={showMore}
+        />
       )}
     </>
   );

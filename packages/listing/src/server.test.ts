@@ -9,6 +9,7 @@ const contract = createPublicListContract({
   facets: { project: z.string().regex(/^[a-z-]+$/) },
   first: 24,
 });
+const withSearch = { search: { label: "Имя", placeholder: "Поиск" } };
 const URL_ = "http://api.test/v1/public/experts";
 const respond = (body: unknown, status = 200) =>
   vi
@@ -22,9 +23,10 @@ describe("050 the server read of a list page", () => {
     const value = { data: [], total: 0, listTotal: 3, facets: { project: [] } };
     const fetched = respond(value);
     const raw = { project: ["orto", "НЕТ"], count: "48", tab: "past" };
-    const page = await readPublicList(contract, raw, URL_);
+    const page = await readPublicList(contract, withSearch, raw, URL_);
     expect(fetched.mock.calls[0]![0]).toBe(`${URL_}?project=orto&limit=48`);
     expect(page).toEqual({
+      first: 24,
       raw,
       state: { project: ["orto"], q: undefined, count: 48 },
       read: { ok: true, value },
@@ -33,11 +35,27 @@ describe("050 the server read of a list page", () => {
 
   it("050 EARS-15: a refused, an unreadable and an unreachable answer are a failed read", async () => {
     respond({}, 500);
-    expect((await readPublicList(contract, {}, URL_)).read.ok).toBe(false);
+    expect((await readPublicList(contract, withSearch, {}, URL_)).read.ok).toBe(
+      false,
+    );
     respond({ data: [] });
-    expect((await readPublicList(contract, {}, URL_)).read.ok).toBe(false);
+    expect((await readPublicList(contract, withSearch, {}, URL_)).read.ok).toBe(
+      false,
+    );
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("down"));
-    expect((await readPublicList(contract, {}, URL_)).read.ok).toBe(false);
+    expect((await readPublicList(contract, withSearch, {}, URL_)).read.ok).toBe(
+      false,
+    );
+  });
+
+  it("050 EARS-8: a list without a search ignores `q` of the link; a list with one reads it", async () => {
+    const fetched = respond({});
+    const raw = { q: "zzz", project: "orto" };
+    const { state } = await readPublicList(contract, {}, raw, URL_);
+    expect(fetched.mock.calls[0]![0]).toBe(`${URL_}?project=orto&limit=24`);
+    expect(state.q).toBeUndefined();
+    await readPublicList(contract, withSearch, raw, URL_);
+    expect(fetched.mock.calls[1]![0]).toContain("q=zzz");
   });
 
   it("050 EARS-11: the canonical address is the page without its list keys", () => {

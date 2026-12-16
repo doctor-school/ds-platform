@@ -1,6 +1,12 @@
 "use client";
 
-import { type ComponentProps, type MouseEvent, useTransition } from "react";
+import {
+  type ComponentProps,
+  type MouseEvent,
+  useLayoutEffect,
+  useRef,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -9,10 +15,18 @@ import { useRouter } from "next/navigation";
  * state, the page does not scroll, and the transition keeps the previous list
  * on the screen while the next one is read (EARS-16). `before` runs inside the
  * same transition — the place of an optimistic update.
+ *
+ * The router writes a history step only when its answer is drawn, and a later
+ * change supersedes one still being read. A `replace` that supersedes a push
+ * therefore takes over its step: it is pushed too, or the step would be lost.
  */
 export function useListNavigation() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const pushing = useRef(false);
+  useLayoutEffect(() => {
+    if (!pending) pushing.current = false;
+  }, [pending]);
   return {
     pending,
     go(
@@ -22,9 +36,11 @@ export function useListNavigation() {
         before,
       }: { replace?: boolean; before?: () => void } = {},
     ) {
+      const push = !replace || pushing.current;
+      pushing.current = push;
       startTransition(() => {
         before?.();
-        if (replace) router.replace(href, { scroll: false });
+        if (!push) router.replace(href, { scroll: false });
         else router.push(href, { scroll: false });
       });
     },

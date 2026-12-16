@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useOptimistic } from "react";
 import type { RawQueryRecord } from "@ds/schemas";
 
 import { listHref, listUrlKeys, nextCount } from "../model/list-url";
@@ -38,21 +38,23 @@ export function PagedSection({
   note?: ReactNode;
 }) {
   const { pending, go } = useListNavigation();
-  const next = nextCount({ count, step, total });
+  // A second press adds its step to the one still being read (EARS-16).
+  const [asked, setAsked] = useOptimistic(count);
+  const next = nextCount({ count: asked, step, total });
+  const href = listHref(path, { ...raw, count: String(next ?? asked) }, KEYS);
   return (
     <ListItems
       items={items}
       className={className}
       note={note}
       busy={pending}
-      onFollow={(href) => go(href)}
+      onFollow={() => {
+        if (next !== null) go(href, { before: () => setAsked(next) });
+      }}
       more={
-        next === null
+        nextCount({ count, step, total }) === null
           ? null
-          : {
-              href: listHref(path, { ...raw, count: String(next) }, KEYS),
-              label: showMore,
-            }
+          : { href, label: showMore }
       }
     />
   );

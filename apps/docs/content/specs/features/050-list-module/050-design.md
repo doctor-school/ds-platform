@@ -99,7 +99,7 @@ interface PickLabels {
 
 These settings draw the `top` bar. The events pages are the first users of the `side` bar and of the horizon length, so S4 adds both settings: `layout: "side"` and `extent: "horizon"`.
 
-The page reads its list with `readPublicList` (`@ds/listing/server`) and passes the answer to `PublicList`, with its own empty state. A section that only pages its records mounts `PagedSection` with the length from `readShownCount` (EARS-21).
+The page reads its list with `readPublicList` (`@ds/listing/server`) and passes the answer to `PublicList`, with its own empty state. The read takes the settings too: a list without `search` ignores `q` of the link. A section that only pages its records mounts `PagedSection` with the length from `readShownCount` (EARS-21).
 
 **Length of the events pages.** The `limit` extent, its bounds 1–1000 and the stop at 1000 do not apply to them. With `extent: "horizon"` the module draws «Показать ещё» from the `horizon` fields the events reads answer today, and the keys stay those of 019 LD-2:
 
@@ -146,7 +146,7 @@ sequenceDiagram
 - **Unknown values.** The page cannot know them before the read, so the API ignores a well-formed slug that is not an option of the list: it names no public record, or one that no record of the list carries. If every value of a facet is unknown, the facet is not applied. The page shows chips only for values found in `facets`. A draft and a nonexistent slug give the same answer.
 - **`count`**, every list but events (their length: «What a page supplies»). Absent = the first size. Below the first size it reads as the first size, above 1000 as 1000. At 1000 «Показать ещё» is gone and the count line still says how many matched, so the way on is to narrow the list.
 - **Other keys** of the page (`tab`, `view`, `tense`) pass through untouched.
-- **History.** Facet, reset and «Показать ещё» are `push`; the search text is `replace`; both without scrolling. «Показать ещё» and the reset are real links, so they work before hydration.
+- **History.** Facet, reset and «Показать ещё» are `push`; the search text is `replace`; both without scrolling. «Показать ещё» and the reset are real links, so they work before hydration. The router writes a step when the answer is drawn, so changes that follow each other before the answer arrives share one step: «назад» returns to the list that was last on the screen. A search text that supersedes a pushed change keeps that step and is pushed with it.
 - **Canonical.** The module gives the page its `alternates.canonical` without the list keys.
 
 ## Read contract

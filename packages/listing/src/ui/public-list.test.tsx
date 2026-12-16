@@ -150,6 +150,7 @@ function Page({ facets }: { facets: readonly ListFacet[] }) {
               },
             }
       }
+      first={contract.first}
       empty={<p>Каталог собирается</p>}
     />
   );
@@ -164,6 +165,34 @@ const open = (
   answer = give;
   return render(<Page facets={facets} />);
 };
+
+/** A page whose changed readings do not arrive until `arrive` is called. */
+const openSlow = (at: string, facets: readonly ListFacet[] = [STAGE]) => {
+  let arrive = () => {};
+  const reading = new Promise<void>((resolve) => (arrive = resolve));
+  const start = rawQueryFromEntries(new URL(at, "https://x.test").searchParams);
+  open(at, facets, (raw) => {
+    if (JSON.stringify(raw) !== JSON.stringify(start)) use(reading);
+    return {};
+  });
+  return () => act(async () => arrive());
+};
+/** An action during a read: React draws what was asked for once the event is over. */
+const during = (action: () => void) => act(async () => action());
+const press = (name: string) =>
+  during(() => fireEvent.click(screen.getByRole("button", { name })));
+const pressReset = () =>
+  during(() =>
+    fireEvent.click(screen.getByRole("link", { name: "Сбросить всё" })),
+  );
+const showMore = () =>
+  during(() => fireEvent.click(screen.getByTestId("list-show-more")));
+const enterText = (value: string) =>
+  during(() => {
+    const field = screen.getByLabelText("Имя");
+    fireEvent.change(field, { target: { value } });
+    fireEvent.keyDown(field, { key: "Enter" });
+  });
 const count = () => screen.getByTestId("list-count").textContent;
 
 /** The drawn caption of a field; its combobox carries the same text unseen. */
@@ -398,6 +427,77 @@ describe("050 the length and the states", () => {
     );
   });
 
+  it("050 EARS-16: «Показать ещё» pressed while a facet is read keeps the facet and adds a step to its first length", async () => {
+    const arrive = openSlow("/experts?count=4");
+    await press("Завершён");
+    expect(screen.getByTestId("list-show-more")).toHaveAttribute(
+      "href",
+      "/experts?stage=done&count=4",
+    );
+    await showMore();
+    expect(url).toBe("/experts?stage=done&count=4");
+    await arrive();
+    expect(screen.getByRole("button", { name: "Завершён" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+  });
+
+  it("050 EARS-16: «Показать ещё» pressed while a removed chip or a reset is read does not bring the filter back", async () => {
+    openSlow("/experts?project=orto&project=revma", [PROJECT]);
+    await press("Убрать фильтр: Ортобиология");
+    await showMore();
+    expect(url).toBe("/experts?project=revma&count=4");
+    await pressReset();
+    await showMore();
+    expect(url).toBe("/experts?count=4");
+  });
+
+  it("050 EARS-16: a second «Показать ещё» adds its step to the one being read, and stops at the last record", async () => {
+    openSlow("/experts");
+    await showMore();
+    expect(url).toBe("/experts?count=4");
+    await showMore();
+    expect(url).toBe("/experts?count=6");
+    await showMore();
+    expect(url).toBe("/experts?count=6");
+    expect(nav.push).toHaveBeenCalledTimes(2);
+  });
+
+  it("050 EARS-16: the same text entered again while «Показать ещё» is read changes nothing", async () => {
+    openSlow("/experts?q=а");
+    await showMore();
+    await enterText("а");
+    expect(decodeURI(url)).toBe("/experts?q=а&count=4");
+  });
+
+  it.each([
+    [
+      "a facet",
+      "/experts",
+      () => press("Завершён"),
+      "/experts?stage=done&q=пет",
+    ],
+    ["«Показать ещё»", "/experts", showMore, "/experts?q=пет"],
+    ["a reset", "/experts?stage=done", pressReset, "/experts?q=пет"],
+  ])(
+    "050 EARS-9: a text applied while %s is read keeps its history step; the next text replaces it",
+    async (_, at, change, then) => {
+      const arrive = openSlow(at);
+      await change();
+      await enterText("пет");
+      expect(decodeURI(url)).toBe(then);
+      await enterText("петр");
+      expect(nav.push).toHaveBeenCalledTimes(3);
+      expect(nav.replace).not.toHaveBeenCalled();
+      await arrive();
+      await enterText("петров");
+      expect(nav.push).toHaveBeenCalledTimes(3);
+      expect(nav.replace).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("050 EARS-16: the first load draws the page's card shapes", () => {
     render(<ListSkeleton {...settingsOf([])} />);
     expect(screen.getByLabelText("Загружаем экспертов")).toHaveAttribute(
@@ -486,6 +586,36 @@ describe("050 EARS-21: paging alone", () => {
     expect(screen.getByText("Показаны 5 из 12")).toBeVisible();
     fireEvent.click(screen.getByTestId("list-show-more"));
     expect(nav.push).toHaveBeenCalledWith("/experts/anna?count=15&tab=past", {
+      scroll: false,
+    });
+  });
+
+  it("050 EARS-16: a second press in a section adds its step to the one being read", async () => {
+    const reading = new Promise<void>(() => {});
+    function Section() {
+      const [count, setCount] = useState(5);
+      nav.push.mockImplementation((href: string) =>
+        setCount(
+          Number(new URL(href, "https://x.test").searchParams.get("count")),
+        ),
+      );
+      if (count !== 5) use(reading);
+      return (
+        <PagedSection
+          path="/experts/anna"
+          raw={{}}
+          count={count}
+          step={10}
+          total={40}
+          className="grid"
+          items={[]}
+        />
+      );
+    }
+    render(<Section />);
+    await showMore();
+    await showMore();
+    expect(nav.push).toHaveBeenLastCalledWith("/experts/anna?count=25", {
       scroll: false,
     });
   });

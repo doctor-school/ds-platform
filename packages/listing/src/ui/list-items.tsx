@@ -30,7 +30,7 @@ export function ListItems({
   /** A line beside the button («Показаны 5 из 12»). */
   note?: ReactNode;
   busy: boolean;
-  onFollow: (href: string) => void;
+  onFollow: () => void;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
   const shownBefore = useRef<number | null>(null);
@@ -64,7 +64,7 @@ export function ListItems({
                 data-testid="list-show-more"
                 onFollow={() => {
                   shownBefore.current = items.length;
-                  onFollow(more.href);
+                  onFollow();
                 }}
               >
                 {more.label}

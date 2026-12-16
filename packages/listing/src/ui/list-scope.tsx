@@ -13,7 +13,12 @@ import { useSearchDraft } from "@ds/design-system/facet-fields";
 import type { RawQueryRecord } from "@ds/schemas";
 
 import type { AppliedList } from "../model/facets";
-import { listHref, listUrlKeys, withApplied } from "../model/list-url";
+import {
+  listHref,
+  listUrlKeys,
+  nextCount,
+  withApplied,
+} from "../model/list-url";
 import { useListNavigation } from "./navigation";
 
 interface Scope {
@@ -24,8 +29,10 @@ interface Scope {
   readonly barRef: RefObject<HTMLElement | null>;
   setSearch(q: string): void;
   setFacet(key: string, values: readonly string[]): void;
+  /** The address of «Показать ещё» from the latest state asked for. */
+  readonly moreHref: string;
   reset(): void;
-  follow(href: string): void;
+  showMore(): void;
 }
 
 const ListScopeContext = createContext<Scope | null>(null);
@@ -39,37 +46,66 @@ export function useListScope(): Scope {
 const EMPTY: AppliedList = { q: "", facets: {} };
 const searchText = (text: string) => text.normalize("NFKC").trim();
 
+/** The length of the list: what the URL states, and the rules of a step. */
+export interface ListExtent {
+  readonly count: number;
+  /** The length of a new reading; the URL does not state it. */
+  readonly first: number;
+  readonly step: number;
+  readonly total: number;
+}
+
 /**
  * The one state of a list: what the URL applies, and — until the answer to a
- * change arrives — what the visitor has just chosen, so a second change made
- * meanwhile builds on the first (050 EARS-16). Nothing else is kept.
+ * change arrives — what the visitor has just asked for, the length included.
+ * Every action builds on that latest state, never on the answer on the screen,
+ * so a second change keeps the first (050 EARS-16). Nothing else is kept.
  */
 export function ListScope({
   path,
   raw,
   facetKeys,
   applied: fromUrl,
+  extent,
   children,
 }: {
   path: string;
   raw: RawQueryRecord;
   facetKeys: readonly string[];
   applied: AppliedList;
+  extent: ListExtent;
   children: ReactNode;
 }) {
   const navigation = useListNavigation();
-  const [applied, setOptimistic] = useOptimistic(fromUrl);
+  const [{ applied, count }, setAsked] = useOptimistic({
+    applied: fromUrl,
+    count: extent.count,
+  });
   const keys = listUrlKeys(facetKeys);
-  const hrefFor = (next: AppliedList) =>
-    listHref(path, withApplied(raw, keys, { ...next.facets, q: next.q }), keys);
+  const hrefFor = (next: AppliedList, length?: number) =>
+    listHref(
+      path,
+      {
+        ...withApplied(raw, keys, { ...next.facets, q: next.q }),
+        ...(length === undefined ? {} : { count: String(length) }),
+      },
+      keys,
+    );
 
   const apply = (next: AppliedList, replace = false) => {
     if (hrefFor(next) === hrefFor(applied)) return;
     navigation.go(hrefFor(next), {
       replace,
-      before: () => setOptimistic(next),
+      before: () => setAsked({ applied: next, count: extent.first }),
     });
   };
+  // The total on the screen says nothing about another reading still to come.
+  const more = nextCount({
+    count,
+    step: extent.step,
+    total: applied === fromUrl ? extent.total : Infinity,
+  });
+  const moreHref = hrefFor(applied, more ?? count);
   const search = useSearchDraft({
     value: applied.q,
     onCommit: (q) => apply({ ...applied, q }, true),
@@ -103,7 +139,13 @@ export function ListScope({
           focusBar.current = true;
           apply(EMPTY);
         },
-        follow: (href) => navigation.go(href),
+        moreHref,
+        showMore() {
+          if (more === null) return;
+          navigation.go(moreHref, {
+            before: () => setAsked({ applied, count: more }),
+          });
+        },
       }}
     >
       {children}

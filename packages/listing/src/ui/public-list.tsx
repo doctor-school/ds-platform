@@ -9,12 +9,7 @@ import {
   isNarrowed,
   knownApplied,
 } from "../model/facets";
-import {
-  listHref,
-  listUrlKeys,
-  nextCount,
-  withApplied,
-} from "../model/list-url";
+import { nextCount } from "../model/list-url";
 import type { ListSettings } from "../model/settings";
 import { ListBar } from "./list-bar";
 import { ListBody } from "./list-body";
@@ -40,6 +35,8 @@ export interface PublicListProps<Item> {
   raw: RawQueryRecord;
   /** What the contract understood of it (`contract.url.read(raw)`). */
   state: { readonly q?: string | undefined; readonly count: number };
+  /** The contract's first size: the length of a new reading. */
+  first: number;
   read: ListRead<Item>;
   /** The page's own empty state, shown while the list has no record at all. */
   empty: ReactNode;
@@ -54,6 +51,7 @@ export function PublicList<Item>({
   settings,
   raw,
   state,
+  first,
   read,
   empty,
 }: PublicListProps<Item>) {
@@ -71,11 +69,16 @@ export function PublicList<Item>({
     },
     drawn,
   );
-  const keys = listUrlKeys(facetKeys);
-  const next = nextCount({ count: state.count, step, total });
+  const extent = { count: state.count, first, step, total };
 
   return (
-    <ListScope path={path} raw={raw} facetKeys={facetKeys} applied={applied}>
+    <ListScope
+      path={path}
+      raw={raw}
+      facetKeys={facetKeys}
+      applied={applied}
+      extent={extent}
+    >
       <ListBar
         search={search}
         facets={drawn}
@@ -94,22 +97,7 @@ export function PublicList<Item>({
           card: settings.renderItem(item),
         }))}
         more={
-          next === null
-            ? null
-            : {
-                href: listHref(
-                  path,
-                  {
-                    ...withApplied(raw, keys, {
-                      ...applied.facets,
-                      q: applied.q,
-                    }),
-                    count: String(next),
-                  },
-                  keys,
-                ),
-                label: copy.showMore ?? "Показать ещё",
-              }
+          nextCount(extent) === null ? null : (copy.showMore ?? "Показать ещё")
         }
         noMatch={
           total > 0 ? null : (

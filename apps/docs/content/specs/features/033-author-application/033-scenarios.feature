@@ -73,7 +73,7 @@ Feature: 033 — Author application: the «Подать заявку» page and 
     And the application is stored
     And the admin list marks it «Команда не уведомлена»
 
-  @EARS-11
+  @EARS-11 @rule @proof:api
   Scenario: With no team channel configured the application is kept and marked
     Given the team channel is not configured
     And the expert "anna@example.test" is signed in on «Подать заявку» with the form filled

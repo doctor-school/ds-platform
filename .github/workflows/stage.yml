@@ -263,7 +263,9 @@ jobs:
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
     runs-on: ubuntu-24.04
     environment: stage
-    timeout-minutes: 90
+    # A run takes 48-60 min; two repeats of the longest live leg (#4844, up to 16 min
+    # each, `live/doctor/learning`) on top of the slowest run end at about 95 min.
+    timeout-minutes: 120
     permissions:
       contents: read
       # `e2e-stage.mjs` reads the axe-gate Issue's state (`gh issue view`).

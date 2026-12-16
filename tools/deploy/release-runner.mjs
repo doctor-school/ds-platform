@@ -91,6 +91,7 @@ import {
 } from "./deployment-record.mjs";
 import { isMain } from "./lib/is-main.mjs";
 import { registryClient, unservedImages } from "./lib/registry-client.mjs";
+import { retryingFetch } from "./lib/retrying-fetch.mjs";
 import {
   PROD_MANIFEST_POLICY,
   resolveRecordedImagesViaGh,
@@ -352,16 +353,25 @@ function capture(cmd, args, cwd) {
 /**
  * The recorded images of the registry `images-<sha>.json` names, read with the
  * pull-only token: the driver's own check (`infra/deploy/bin/release-driver`), so a
- * target retention pruned is refused here, before any box step (#3654).
+ * target retention pruned is refused here, before any box step (#3654). A network
+ * failure is repeated (`retryingFetch`, #4844); a registry's answer never is.
  */
-export function unservedViaRegistry({ images, sha }) {
+export function unservedViaRegistry({
+  images,
+  sha,
+  fetchImpl = retryingFetch(),
+}) {
   const token = process.env.REGISTRY_PULL_TOKEN;
   if (!token) {
     throw new Error(
       "REGISTRY_PULL_TOKEN is not set — cannot check that the registry still serves the recorded images",
     );
   }
-  return unservedImages({ images, sha, request: registryClient(token) });
+  return unservedImages({
+    images,
+    sha,
+    request: registryClient(token, { fetchImpl }),
+  });
 }
 
 /**

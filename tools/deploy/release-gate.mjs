@@ -56,6 +56,7 @@
 
 import { spawnSync } from "node:child_process";
 
+import { retryingFetch } from "./lib/retrying-fetch.mjs";
 import { extractPrNumbers } from "./release-notes.mjs";
 
 /** Global hazard only; remove the label when its documented risk ends. */
@@ -432,10 +433,8 @@ export async function probeHealthSha(url) {
   if (typeof url !== "string" || url === "") {
     return { sha: null, error: "no health URL supplied" };
   }
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), HEALTH_TIMEOUT_MS);
   try {
-    const res = await fetch(url, { signal: ac.signal });
+    const res = await retryingFetch({ timeoutMs: HEALTH_TIMEOUT_MS })(url);
     if (!res.ok) return { sha: null, error: `health ${res.status}` };
     const json = await res.json();
     const version = json && typeof json === "object" ? json.version : undefined;
@@ -445,8 +444,6 @@ export async function probeHealthSha(url) {
     return { sha: null, error: "health response carried no .version" };
   } catch (e) {
     return { sha: null, error: firstLine(e) };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

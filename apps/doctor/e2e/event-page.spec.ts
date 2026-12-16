@@ -1,4 +1,9 @@
 import { withoutPresignNonces } from "@ds/e2e";
+import {
+  PLAYER_SIGNAL_BINDING,
+  watchProvider,
+  type PlayerSignal,
+} from "@ds/e2e/provider-evidence";
 import { submitSignInHostForm } from "@ds/e2e/sign-in";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -173,11 +178,18 @@ const RUTUBE_ORIGIN = "https://rutube.ru";
 function observeRutubeRecording({
   origin,
   videoId,
+  binding,
 }: {
   origin: string;
   videoId: string;
+  binding: string;
 }) {
   if (window !== window.top) return;
+  // What the player says goes to the provider record of the playback step (#4844).
+  const signal = (s: PlayerSignal) =>
+    (window as unknown as Record<string, (s: PlayerSignal) => void>)[binding]?.(
+      s,
+    );
   window.addEventListener("message", (event) => {
     if (event.origin !== origin) return;
     const frame = document.querySelector<HTMLIFrameElement>(
@@ -189,13 +201,37 @@ function observeRutubeRecording({
     // https://rutube.ru/info/embed/
     let message: {
       type?: string;
-      data?: { videoId?: string; video_id?: string; time?: number };
+      data?: {
+        videoId?: string;
+        video_id?: string;
+        time?: number;
+        state?: string;
+        code?: string | number;
+      };
     } | null;
     try {
       message =
         typeof event.data === "string" ? JSON.parse(event.data) : event.data;
     } catch {
       return;
+    }
+    if (message?.type === "player:currentTime") {
+      if (typeof message.data?.time === "number")
+        signal({ kind: "clock", sec: message.data.time });
+    } else if (message?.type === "player:playComplete") {
+      signal({ kind: "ended" });
+    } else if (message?.type === "player:error") {
+      const code = message.data?.code;
+      signal({
+        kind: "error",
+        ...(code === undefined ? {} : { code: String(code) }),
+      });
+    } else if (message?.type) {
+      const state = message.data?.state;
+      signal({
+        kind: "note",
+        text: state ? `${message.type} ${state}` : message.type,
+      });
     }
     if (message?.type === "player:ready" && message.data?.videoId === videoId) {
       frame.dataset.e2eRecordingReady = videoId;
@@ -241,6 +277,7 @@ test("014 EARS-6/8: a doctor returns to the past event, plays the montage and op
   await page.addInitScript(observeRutubeRecording, {
     origin: RUTUBE_ORIGIN,
     videoId: MONTAGE_ID,
+    binding: PLAYER_SIGNAL_BINDING,
   });
   const response = await page.goto(eventUrl.href, {
     waitUntil: "domcontentloaded",
@@ -256,6 +293,8 @@ test("014 EARS-6/8: a doctor returns to the past event, plays the montage and op
     "href",
     `/register?returnTo=${encoded}`,
   );
+  // The landing after sign-in mounts the player, so the record starts before it.
+  const rutube = await watchProvider(page, "RuTube");
   await signIn.click();
   await submitSignInHostForm(
     page,
@@ -297,54 +336,60 @@ test("014 EARS-6/8: a doctor returns to the past event, plays the montage and op
 
   // Use RuTube's published embed controls, then prove content progress from
   // this iframe and a presented frame on the montage's own media timeline.
-  await expect(montage).toHaveAttribute(
-    "data-e2e-recording-ready",
-    MONTAGE_ID,
-    {
-      timeout: 20_000,
-    },
-  );
-  await montage.evaluate((frame: HTMLIFrameElement, origin) => {
-    frame.contentWindow!.postMessage(
-      JSON.stringify({ type: "player:mute", data: {} }),
-      origin,
-    );
-    frame.contentWindow!.postMessage(
-      JSON.stringify({ type: "player:play", data: {} }),
-      origin,
-    );
-  }, RUTUBE_ORIGIN);
-  await expect(montage).toHaveAttribute(
-    "data-e2e-recording-playing",
-    MONTAGE_ID,
-    {
-      timeout: 30_000,
-    },
-  );
-  const presented = await montage
-    .contentFrame()
-    .getByTestId("video")
-    .evaluate(
-      (video: HTMLVideoElement) => {
-        return new Promise<{ mediaTime: number; duration: number }>(
-          (resolve, reject) => {
-            const timeout = window.setTimeout(() => {
-              video.cancelVideoFrameCallback(frame);
-              reject(new Error("RuTube did not present a playing video frame"));
-            }, 10_000);
-            const frame = video.requestVideoFrameCallback((_now, metadata) => {
-              window.clearTimeout(timeout);
-              resolve({
-                mediaTime: metadata.mediaTime,
-                duration: video.duration,
-              });
-            });
-          },
-        );
+  const presented = await rutube.step("the montage plays", async () => {
+    await expect(montage).toHaveAttribute(
+      "data-e2e-recording-ready",
+      MONTAGE_ID,
+      {
+        timeout: 20_000,
       },
-      undefined,
-      { timeout: 10_000 },
     );
+    await montage.evaluate((frame: HTMLIFrameElement, origin) => {
+      frame.contentWindow!.postMessage(
+        JSON.stringify({ type: "player:mute", data: {} }),
+        origin,
+      );
+      frame.contentWindow!.postMessage(
+        JSON.stringify({ type: "player:play", data: {} }),
+        origin,
+      );
+    }, RUTUBE_ORIGIN);
+    await expect(montage).toHaveAttribute(
+      "data-e2e-recording-playing",
+      MONTAGE_ID,
+      {
+        timeout: 30_000,
+      },
+    );
+    return montage
+      .contentFrame()
+      .getByTestId("video")
+      .evaluate(
+        (video: HTMLVideoElement) => {
+          return new Promise<{ mediaTime: number; duration: number }>(
+            (resolve, reject) => {
+              const timeout = window.setTimeout(() => {
+                video.cancelVideoFrameCallback(frame);
+                reject(
+                  new Error("RuTube did not present a playing video frame"),
+                );
+              }, 10_000);
+              const frame = video.requestVideoFrameCallback(
+                (_now, metadata) => {
+                  window.clearTimeout(timeout);
+                  resolve({
+                    mediaTime: metadata.mediaTime,
+                    duration: video.duration,
+                  });
+                },
+              );
+            },
+          );
+        },
+        undefined,
+        { timeout: 10_000 },
+      );
+  });
   expect(presented.mediaTime).toBeGreaterThan(0);
   expect(Math.round(presented.duration)).toBe(20);
 

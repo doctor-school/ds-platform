@@ -24,6 +24,7 @@
 // in the CLI entry, guarded by the same entry-point idiom as release-notes.mjs.
 
 import { isMain } from "./lib/is-main.mjs";
+import { retryingFetch } from "./lib/retrying-fetch.mjs";
 
 /** The prod public upcoming-broadcasts listing (same prod-URL precedent as
  *  tools/deploy/smoke-prod.mjs). Read-only, unauthenticated, cacheable. */
@@ -83,18 +84,14 @@ export function formatVerdict(verdict) {
 
 // ── I/O (CLI entry only — never fired on import) ────────────────────────────
 
-async function probeListing(url, timeoutMs = 10000) {
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), timeoutMs);
+async function probeListing(url) {
   try {
-    const res = await fetch(url, { signal: ac.signal });
+    const res = await retryingFetch()(url);
     if (!res.ok) return { error: `HTTP ${res.status}` };
     return { payload: await res.json() };
   } catch (e) {
     const msg = e instanceof Error ? e.message.split("\n")[0] : String(e);
     return { error: msg };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

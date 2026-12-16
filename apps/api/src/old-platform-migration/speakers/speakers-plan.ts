@@ -3,6 +3,7 @@ import { EXPERT_CREDENTIALS_MAX } from "@ds/db";
 import {
   cleanseText,
   comparisonKey,
+  words,
   type FullName,
 } from "../cleansing/value-rules.js";
 import { byCodeUnit } from "../people/source-records.js";
@@ -71,13 +72,17 @@ export const WITHOUT_ACCOUNT = [
 ] as const;
 export type WithoutAccount = (typeof WITHOUT_ACCOUNT)[number];
 
+/** Links that stand and are worth an editor's look. */
+export const CHECKS = ["given-name-differs"] as const;
+export type Check = (typeof CHECKS)[number];
+
 /** What became of one speaker and of its account link; exactly one state. */
 export interface Outcome {
   readonly speaker: string;
   readonly carried: "created" | "reused" | "carried" | "not-carried";
   readonly state:
     "linked" | "confirmed" | "conflict" | "without-account" | "not-carried";
-  readonly reason: Conflict | WithoutAccount | NameProblem | null;
+  readonly reason: Conflict | WithoutAccount | Check | NameProblem | null;
   /** Null — not carried, or a new draft. */
   readonly expertId: string | null;
   readonly accountId: string | null;
@@ -143,6 +148,15 @@ const turned = (n: FullName): FullName => ({
   surname: n.given,
   given: n.surname,
 });
+/** The stronger match of the two orders of surname and given name. */
+const eitherOrder = (a: FullName, b: FullName) =>
+  sameInOrder([a, turned(a)], [b]);
+/** Two given names that cannot be one: an empty one and a fitting initial can. */
+function otherGiven(a: string, b: string): boolean {
+  const [x, y] = [words(key(a))[0], words(key(b))[0]];
+  if (x === undefined || y === undefined) return false;
+  return x.length === 1 || y.length === 1 ? x[0] !== y[0] : x !== y;
+}
 const expertName = (e: ExpertRow): FullName | null =>
   e.familyName === null || e.givenName === null
     ? null
@@ -159,6 +173,8 @@ interface Claim {
   readonly speaker: Speaker;
   /** The name in the account's order. */
   readonly name: FullName | null;
+  /** The title has the other order, so both are this person's name. */
+  readonly exchanged: boolean;
   readonly account: AccountRow | null;
   /** The account, else the old user, so two old users stay two people. */
   readonly owner: string | null;
@@ -179,6 +195,21 @@ interface Target {
   readonly fresh: Claim[];
   readonly carried: Claim[];
 }
+
+/** The name, and its exchanged form where an account confirms the exchange. */
+const ordersOf = (name: FullName, claims: readonly Claim[]): FullName[] =>
+  claims.some((c) => c.exchanged && eitherOrder(c.name!, name) !== null)
+    ? [name, turned(name)]
+    : [name];
+/** The stronger match of two names in the orders known to be right. */
+function sameInOrder(a: readonly FullName[], b: readonly FullName[]) {
+  const found = a.flatMap((x) => b.map((y) => sameName(x, y)));
+  return found.includes("full")
+    ? "full"
+    : (found.find((m) => m !== null) ?? null);
+}
+const ordersOfTarget = (t: Target) =>
+  t.name === null ? [] : ordersOf(t.name, [...t.carried, ...t.fresh]);
 
 const owners = (t: Target) =>
   new Set(
@@ -210,6 +241,7 @@ function claimOf(s: Speaker, accounts: PlanInput["accounts"]): Claim {
   return {
     speaker: s,
     name: exchanged ? turned(s.name!) : s.name,
+    exchanged,
     account,
     owner:
       account?.id ?? (s.bubbleUser === null ? null : `bubble:${s.bubbleUser}`),
@@ -272,7 +304,11 @@ function unitsOf(claims: readonly Claim[]): Unit[] {
 }
 
 /** Every uncarried speaker gets its target: an existing expert or a new draft. */
-function settle(units: readonly Unit[], targets: Target[]): void {
+function settle(
+  units: readonly Unit[],
+  targets: Target[],
+  claims: readonly Claim[],
+): void {
   const join = (u: Unit, t: Target) => void t.fresh.push(...u.claims);
   const draft = (u: Unit) =>
     void targets.push({
@@ -282,19 +318,37 @@ function settle(units: readonly Unit[], targets: Target[]): void {
       carried: [],
     });
 
-  // 1. The expert of the same owner, unless it bears another name.
+  // 1. The expert of the same owner, unless it bears another name or may be
+  // another person of that owner.
+  const named = groupBy(
+    claims.filter((c) => c.owner !== null && c.name !== null),
+    (c) => c.owner!,
+  );
+  const namesOf = new Map(
+    named.map((g) => [g[0]!.owner, g.map((c) => c.name!)]),
+  );
+  const isOwners = (u: Unit, held: FullName | null) => {
+    const match = held === null ? "open" : eitherOrder(u.name, held);
+    if (match !== "open") return match === "full";
+    // A patronymic is missing: the owner is the proof only when its speakers
+    // and the expert are one person.
+    const all = namesOf.get(u.owner)!;
+    const kin = all.filter((n) =>
+      eitherOrder({ ...n, patronymic: "" }, u.name),
+    );
+    if (held === null && kin.length < all.length) return false;
+    const known = [...kin, ...(held === null ? [] : [held])]
+      .map((n) => key(n.patronymic))
+      .filter((p) => p !== "");
+    return new Set(known).size <= 1;
+  };
   const ofOwner = (u: Unit) => {
     const mine = targets.filter((t) => {
       if (t.expert === null) return false;
       const linked = u.account !== null && t.expert.accountId === u.account.id;
       if (!linked && (u.owner === null || !owners(t).has(u.owner)))
         return false;
-      const n = expertName(t.expert);
-      return (
-        n === null ||
-        sameName(u.name, n) !== null ||
-        sameName(turned(u.name), n) !== null
-      );
+      return isOwners(u, t.name);
     });
     const account = u.account?.id;
     return (
@@ -308,7 +362,7 @@ function settle(units: readonly Unit[], targets: Target[]): void {
 
   // 2. The only expert of the same full name nobody else claims.
   const rest = byOwner.filter(([, t]) => t === undefined).map(([u]) => u);
-  const sameFull = (u: Unit) => namesakes(u.name, targets);
+  const sameFull = (u: Unit) => namesakes(ordersOf(u.name, u.claims), targets);
   const found = rest
     .filter((u) => u.owner !== null)
     .map((u) => [u, sameFull(u).filter((t) => !contradicts(u, t))] as const);
@@ -326,10 +380,13 @@ function settle(units: readonly Unit[], targets: Target[]): void {
   }
 }
 
-/** The experts of the same full name; the retired ones only when there is no other. */
-function namesakes(name: FullName, targets: readonly Target[]): Target[] {
+/** The experts of the same full name, in an order known to be right; the retired ones only when there is no other. */
+function namesakes(
+  orders: readonly FullName[],
+  targets: readonly Target[],
+): Target[] {
   const same = targets.filter(
-    (t) => t.name !== null && sameName(name, t.name) === "full",
+    (t) => sameInOrder(orders, ordersOfTarget(t)) === "full",
   );
   const active = same.filter((t) => t.expert?.status !== "retired");
   return active.length > 0 ? active : same;
@@ -353,7 +410,11 @@ export function planSpeakers(input: PlanInput): SpeakersPlan {
     if (!isNew(c))
       byId.get(input.carried.get(c.speaker.id)!.expertId)!.carried.push(c);
 
-  settle(unitsOf(claims.filter((c) => isNew(c) && c.name !== null)), targets);
+  settle(
+    unitsOf(claims.filter((c) => isNew(c) && c.name !== null)),
+    targets,
+    claims,
+  );
 
   const targetOf = new Map<Claim, Target>();
   for (const t of targets)
@@ -363,7 +424,7 @@ export function planSpeakers(input: PlanInput): SpeakersPlan {
   for (const t of targets)
     if (t.expert === null) {
       const same = namesakes(
-        t.name!,
+        ordersOfTarget(t),
         targets.filter((o) => o !== t),
       );
       for (const other of targets) {
@@ -379,14 +440,20 @@ export function planSpeakers(input: PlanInput): SpeakersPlan {
             confidence: 0.9,
             held: apart ? "another-account" : "several-of-one-name",
           });
-        } else if (
-          other.expert?.status !== "retired" &&
-          sameName(t.name!, other.name) === "open"
+          continue;
+        }
+        const known = sameInOrder(ordersOfTarget(t), ordersOfTarget(other));
+        // Of one full name and not among `same`: retired, with an active one there.
+        if (known === "full") continue;
+        const match = known ?? sameName(turned(t.name!), other.name);
+        if (
+          match === "full" ||
+          (match === "open" && other.expert?.status !== "retired")
         )
           pairs.add(t, other, {
             rule: "same-name",
             confidence: 0.6,
-            held: "patronymic-missing",
+            held: known === null ? "name-exchanged" : "patronymic-missing",
           });
       }
     }
@@ -447,8 +514,13 @@ export function planSpeakers(input: PlanInput): SpeakersPlan {
       );
     const { account } = c;
     const linked = t.expert?.accountId ?? null;
+    const sameSurname = key(account.surname) === key(c.name?.surname ?? "");
+    const check: Check | null =
+      c.name !== null && sameSurname && otherGiven(account.given, c.name.given)
+        ? "given-name-differs"
+        : null;
     if (linked === account.id)
-      return { ...base, carried, state: "confirmed", reason: null };
+      return { ...base, carried, state: "confirmed", reason: check };
     if (!account.open) return without("account-closed");
     if (t.expert?.status === "retired") return conflict("expert-retired");
     if (linked !== null) return conflict("expert-linked-elsewhere");
@@ -464,19 +536,19 @@ export function planSpeakers(input: PlanInput): SpeakersPlan {
       o.account === null ? [] : [o.account.id],
     );
     if (new Set(claimed).size > 1) return conflict("several-accounts");
-    if (
-      key(account.surname) !== "" &&
-      key(account.surname) !== key(c.name?.surname ?? "")
-    )
+    if (key(account.surname) !== "" && !sameSurname)
       return conflict("surname-differs");
     links.set(t, account.id);
-    return { ...base, carried, state: "linked", reason: null };
+    return { ...base, carried, state: "linked", reason: check };
   });
+  // An expert a run already reached: an empty field there is the editor's.
+  const reached = new Set([...input.carried.values()].map((r) => r.expertId));
 
   let credentialsTooLong = 0;
   const planned = (t: Target): TargetPlan => {
     const fresh = newest(t.fresh);
-    const editable = t.expert === null || t.expert.status === "draft";
+    const fillable = t.expert?.status === "draft" && !reached.has(t.expert.id);
+    const editable = t.expert === null || fillable;
     const credentials = fresh.find((c) => c.speaker.credentials !== "")?.speaker
       .credentials;
     const fits =
@@ -502,15 +574,14 @@ export function planSpeakers(input: PlanInput): SpeakersPlan {
         t.expert === null && updated.length > 0
           ? new Date(Math.max(...updated))
           : null,
-      fill:
-        t.expert?.status === "draft"
-          ? {
-              ...(!t.expert.patronymic && patronymic !== undefined
-                ? { patronymic }
-                : {}),
-              ...(wanted && fits ? { credentials } : {}),
-            }
-          : {},
+      fill: fillable
+        ? {
+            ...(!t.expert!.patronymic && patronymic !== undefined
+              ? { patronymic }
+              : {}),
+            ...(wanted && fits ? { credentials } : {}),
+          }
+        : {},
       link: links.get(t) ?? null,
       traces: t.fresh
         .map(({ speaker: { id, modifiedAt } }) => ({ id, modifiedAt }))

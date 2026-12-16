@@ -47,7 +47,7 @@ const RUN = "old-platform:speakers";
 /**
  * #4611 — the speakers import: old speakers → experts and their account links.
  * One REPEATABLE READ transaction reads, plans and writes everything, so a run
- * is whole or leaves nothing; an expert or an account changed meanwhile fails
+ * is whole or leaves nothing; a row it writes, changed by somebody meanwhile, fails
  * it with a serialization error, and it is run again. The same input a second
  * time writes nothing.
  */

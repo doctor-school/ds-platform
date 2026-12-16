@@ -282,6 +282,71 @@ describe.skipIf(!process.env.DATABASE_URL)(
       );
     });
 
+    it("#4611: a published card is found when the account holds the name exchanged; an exchanged title no account confirms is a draft and a pair", async () => {
+      const account = await addAccount("s1", {
+        surname: "Иван",
+        first_name: `Пробников${tag}`,
+      });
+      const card = await addExpert({
+        status: "published",
+        first_published_at: new Date(),
+      });
+      const other = await addExpert({
+        family_name: `Макетов${tag}`,
+        given_name: `Иван${tag}`,
+      });
+      await load([
+        speaker("s1"),
+        speaker("s2", {
+          title: `Иван${tag} Макетов${tag} Тестович`,
+          user: "",
+        }),
+      ]);
+      expect(await settled()).toMatchObject({
+        speakers: { created: 1, reused: 1 },
+        writes: { experts: 1, links: 1, pairs: 1 },
+      });
+      expect(await expertOf("s1")).toMatchObject({
+        id: card,
+        user_id: account,
+        family_name: `Пробников${tag}`,
+      });
+      const draft = await expertOf("s2");
+      const { rows } = await pool.query(
+        `SELECT rule, hold_reason FROM merge_candidates
+          WHERE entity = 'expert' AND left_id = $1 AND right_id = $2`,
+        [draft.id, other].sort(),
+      );
+      expect(rows).toEqual([
+        { rule: "same-name", hold_reason: "name-exchanged" },
+      ]);
+    });
+
+    it("#4611: a field an editor emptied stays empty when a later export adds a speaker of that expert", async () => {
+      await addAccount("s1");
+      const first = speaker("s1", { description: "д.т.н." });
+      await load([first]);
+      await run();
+      const { id } = await expertOf("s1");
+      await pool.query(
+        `UPDATE experts SET credentials = NULL, patronymic = NULL, version = version + 1 WHERE id = $1`,
+        [id],
+      );
+      await load(
+        [first, speaker("s2", { ...first, "unique id": `${tag}-s2` })],
+        ["s1"],
+      );
+      expect(await settled()).toMatchObject({
+        speakers: { carried: 1, reused: 1 },
+        writes: { experts: 0, filled: 0, crosswalk: 1 },
+      });
+      expect(await expertOf("s2")).toMatchObject({
+        id,
+        credentials: null,
+        patronymic: null,
+      });
+    });
+
     it("#4611: a retired expert is left as it is", async () => {
       await addAccount("s1");
       const retired = await addExpert({

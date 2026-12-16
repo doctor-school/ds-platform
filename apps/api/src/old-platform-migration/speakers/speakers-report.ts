@@ -1,7 +1,9 @@
 import { byCodeUnit } from "../people/source-records.js";
 import {
+  CHECKS,
   CONFLICTS,
   WITHOUT_ACCOUNT,
+  type Check,
   type Conflict,
   type SpeakersPlan,
   type WithoutAccount,
@@ -28,6 +30,8 @@ export interface SpeakersReport {
     readonly conflicts: Readonly<Record<Conflict, number>>;
     readonly withoutAccount: Readonly<Record<WithoutAccount, number>>;
     readonly notCarried: number;
+    /** Of `confirmed`: what an editor should look at, by reason. */
+    readonly toCheck: Readonly<Record<Check, number>>;
   };
   /** What the run wrote; all 0 on a second run. A dry run: what a run would write. */
   readonly writes: {
@@ -47,6 +51,12 @@ export interface SpeakersReport {
   /** For the editors: `expertId` is null for a draft a dry run did not make. */
   readonly conflicts: readonly {
     readonly reason: Conflict;
+    readonly expertId: string | null;
+    readonly accountId: string;
+  }[];
+  /** The same for the links that stand but are worth a look. */
+  readonly linksToCheck: readonly {
+    readonly reason: Check;
     readonly expertId: string | null;
     readonly accountId: string;
   }[];
@@ -82,17 +92,22 @@ export function speakersReport(
     ["linked", "confirmed", "not-carried"],
     plan.outcomes.map((o) => o.state),
   );
-  const conflicts = new Map(
-    plan.outcomes.flatMap((o) => {
-      if (o.state !== "conflict") return [];
-      const row = {
-        reason: o.reason as Conflict,
-        expertId: o.expertId ?? written.expertOf?.get(o.speaker) ?? null,
-        accountId: o.accountId!,
-      };
-      return [[JSON.stringify(Object.values(row)), row] as const];
-    }),
-  );
+  /** The links of some reasons: one row per reason, expert and account. */
+  const listed = <R extends Conflict | Check>(reasons: readonly R[]) => {
+    const rows = new Map(
+      plan.outcomes.flatMap((o) => {
+        const reason = reasons.find((r) => r === o.reason);
+        if (reason === undefined) return [];
+        const row = {
+          reason,
+          expertId: o.expertId ?? written.expertOf?.get(o.speaker) ?? null,
+          accountId: o.accountId!,
+        };
+        return [[JSON.stringify(Object.values(row)), row] as const];
+      }),
+    );
+    return [...rows].sort(([a], [b]) => byCodeUnit(a, b)).map(([, row]) => row);
+  };
   return {
     dryRun,
     speakers: {
@@ -105,6 +120,7 @@ export function speakersReport(
       conflicts: countBy(CONFLICTS, reasons),
       withoutAccount: countBy(WITHOUT_ACCOUNT, reasons),
       notCarried: states["not-carried"],
+      toCheck: countBy(CHECKS, reasons),
     },
     writes: {
       experts: plan.targets.filter((t) => t.expert === null).length,
@@ -116,8 +132,7 @@ export function speakersReport(
     },
     pairs: plan.pairs.length,
     credentialsTooLong: plan.credentialsTooLong,
-    conflicts: [...conflicts]
-      .sort(([a], [b]) => byCodeUnit(a, b))
-      .map(([, row]) => row),
+    conflicts: listed(CONFLICTS),
+    linksToCheck: listed(CHECKS),
   };
 }

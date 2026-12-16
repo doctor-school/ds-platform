@@ -505,6 +505,223 @@ describe("#4611 speakers plan", () => {
     );
   });
 
+  const TURNED = "Иван Пробников Тестович";
+  const published = { status: "published" } as const;
+
+  it("#4611: an expert of the same full name is reused in the title's order and in the account's", () => {
+    for (const [title, held, own] of [
+      [FULL, FULL, "Иван Пробников"],
+      [FULL, TURNED, "Иван Пробников"],
+      [TURNED, FULL, "Пробников Иван"],
+      [TURNED, TURNED, "Пробников Иван"],
+    ] as const)
+      expect(
+        run({
+          speakers: [speaker("s1", title, "u1")],
+          accounts: { u1: account("a1", own) },
+          experts: [expert("e1", held, null, published)],
+        }),
+      ).toEqual({
+        targets: [["e1", "s1", "a1"]],
+        pairs: [],
+        links: { s1: "linked" },
+      });
+  });
+
+  it("#4611: an exchanged name no account confirms is no proof — a draft and a pair, a retired expert included", () => {
+    const nameless: AccountRow = { ...account("a1"), surname: "", given: "" };
+    for (const [own, link] of [
+      [null, null],
+      [nameless, "a1"],
+      // The account speaks for the title's order, not for the expert's.
+      [account("a1", "Иван Пробников"), "a1"],
+    ] as const)
+      for (const status of ["published", "retired"] as const)
+        expect(
+          run({
+            speakers: [speaker("s1", TURNED, own === null ? null : "u1")],
+            accounts: own === null ? {} : { u1: own },
+            experts: [expert("e1", FULL, null, { status })],
+          }),
+        ).toMatchObject({
+          targets: [[`+${TURNED}`, "s1", link]],
+          pairs: [`+${TURNED} | e1 | name-exchanged`],
+        });
+    expect(
+      run({
+        speakers: [speaker("s1", "Иван Пробников")],
+        experts: [expert("e1", FULL)],
+      }).pairs,
+    ).toEqual(["+Иван Пробников | e1 | name-exchanged"]);
+    expect(
+      run({
+        speakers: [speaker("s1", TURNED)],
+        experts: [expert("e1", "Пробников Иван Образцович")],
+      }).pairs,
+    ).toEqual([]);
+  });
+
+  it("#4611: an expert of the same name in the title's order but on another account — a draft and a pair", () => {
+    expect(
+      run({
+        speakers: [speaker("s1", FULL, "u1")],
+        accounts: { u1: account("a1", "Иван Пробников") },
+        experts: [expert("e1", FULL, "a9")],
+      }),
+    ).toEqual({
+      targets: [[`+${TURNED}`, "s1", "a1"]],
+      pairs: [`+${TURNED} | e1 | another-account`],
+      links: { s1: "linked" },
+    });
+    // The account confirms the order, the patronymic is what is missing.
+    expect(
+      run({
+        speakers: [speaker("s1", FULL, "u1")],
+        accounts: { u1: account("a1", "Иван Пробников") },
+        experts: [expert("e1", "Пробников Иван")],
+      }).pairs,
+    ).toEqual([`+${TURNED} | e1 | patronymic-missing`]);
+  });
+
+  it("#4611: two speakers of exchanged names are one expert only when the account confirms the exchange — on a later export too", () => {
+    const confirmed = {
+      speakers: [speaker("s1", FULL, "u1"), speaker("s2", FULL)],
+      accounts: { u1: account("a1", "Иван Пробников") },
+    };
+    expect(run(confirmed)).toMatchObject({
+      targets: [[`+${TURNED}`, "s1,s2", "a1"]],
+      pairs: [],
+    });
+    expect(
+      run({
+        ...confirmed,
+        experts: [expert("e1", TURNED, "a1")],
+        carried: { s1: "e1" },
+      }),
+    ).toMatchObject({ targets: [["e1", "s2", null]], pairs: [] });
+    // Nobody confirms it: no account, or an account that keeps the other's order.
+    for (const user of [null, "u1"])
+      expect(
+        run({
+          speakers: [speaker("s1", FULL, user), speaker("s2", TURNED)],
+          accounts: { u1: account("a1") },
+        }),
+      ).toMatchObject({
+        targets: [
+          [`+${TURNED}`, "s2", null],
+          [`+${FULL}`, "s1", user === null ? null : "a1"],
+        ],
+        pairs: [`+${TURNED} | +${FULL} | name-exchanged`],
+      });
+  });
+
+  it("#4611: two speakers of one account with different patronymics do not both join its expert", () => {
+    const OTHER = "Пробников Иван Образцович";
+    const two = {
+      speakers: [speaker("s1", FULL, "u1"), speaker("s2", OTHER, "u1")],
+      accounts: { u1: account("a1") },
+    };
+    // Nothing says whose the expert is.
+    for (const held of ["Пробников Иван", null])
+      expect(run({ ...two, experts: [expert("e1", held, "a1")] })).toEqual({
+        targets: [
+          [`+${OTHER}`, "s2", null],
+          [`+${FULL}`, "s1", null],
+        ],
+        pairs: [
+          `+${OTHER} | +${FULL} | one-account`,
+          `+${OTHER} | e1 | ${held === null ? "one-account" : "patronymic-missing"}`,
+          `+${FULL} | e1 | ${held === null ? "one-account" : "patronymic-missing"}`,
+        ],
+        links: {
+          s1: "account-linked-elsewhere",
+          s2: "account-linked-elsewhere",
+        },
+      });
+    // The patronymic says it, or an earlier run did.
+    for (const c of [
+      { experts: [expert("e1", FULL, "a1")] },
+      {
+        experts: [expert("e1", "Пробников Иван", "a1", published)],
+        carried: { s1: "e1" },
+      },
+    ])
+      expect(run({ ...two, ...c })).toMatchObject({
+        targets: expect.arrayContaining([[`+${OTHER}`, "s2", null]]),
+        links: { s1: "confirmed", s2: "account-linked-elsewhere" },
+      });
+    // A third one without a patronymic is neither's for sure.
+    expect(
+      run({
+        ...two,
+        speakers: [...two.speakers, speaker("s3", "Пробников Иван", "u1")],
+        experts: [expert("e1", FULL, "a1")],
+      }).links,
+    ).toEqual({
+      s1: "confirmed",
+      s2: "account-linked-elsewhere",
+      s3: "account-linked-elsewhere",
+    });
+  });
+
+  it("#4611: a field an editor emptied stays empty when a later export adds a speaker of that expert", () => {
+    const plan = (speakers: Speaker[]) =>
+      planSpeakers(
+        input({
+          speakers,
+          accounts: { u1: account("a1") },
+          experts: [expert("e1", "Пробников Иван", "a1")],
+          carried: { s1: "e1" },
+        }),
+      );
+    const s2 = speaker("s2", FULL, "u1", { credentials: "д.т.н." });
+    // The first speaker may be gone from the export.
+    for (const speakers of [[speaker("s1", FULL, "u1"), s2], [s2]])
+      expect(
+        plan(speakers).targets.map((t) => [t.traces.length, t.fill]),
+      ).toEqual([[1, {}]]);
+    expect(
+      plan([{ ...s2, credentials: "я".repeat(501) }]).credentialsTooLong,
+    ).toBe(0);
+  });
+
+  it("#4611: another given name on the account — linked, counted and listed for a check, on a re-run too", () => {
+    const report = (
+      given: string,
+      over: Partial<Case> = {},
+      surname = "Пробников",
+    ) => {
+      const c = {
+        speakers: [speaker("s1", FULL, "u1")],
+        accounts: { u1: { id: "a1", surname, given, open: true } },
+        ...over,
+      };
+      run(c);
+      return speakersReport({ speakers: 1 }, planSpeakers(input(c)), true);
+    };
+    const first = report("Анна");
+    expect(first.links).toMatchObject({
+      confirmed: 1,
+      toCheck: { "given-name-differs": 1 },
+    });
+    expect(first.writes.links).toBe(1);
+    expect(first.linksToCheck).toEqual([
+      { reason: "given-name-differs", expertId: null, accountId: "a1" },
+    ]);
+    const again = report("Анна", {
+      experts: [expert("e1", FULL, "a1")],
+      carried: { s1: "e1" },
+    });
+    expect(again.writes.links).toBe(0);
+    expect(again.linksToCheck).toEqual([
+      { reason: "given-name-differs", expertId: "e1", accountId: "a1" },
+    ]);
+    for (const given of ["иван", "И.", "И. Т.", "И", "", "Иван Тестович"])
+      expect(report(given).linksToCheck).toEqual([]);
+    expect(report("Пробников", {}, "Иван").linksToCheck).toEqual([]);
+    expect(report("П.").linksToCheck).toHaveLength(1);
+  });
+
   it("#4611: the source date of a carried speaker moves its crosswalk row", () => {
     const at = new Date(Date.UTC(2024, 4, 1));
     const i = input({

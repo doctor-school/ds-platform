@@ -1,7 +1,7 @@
 "use client";
 
 import NextLink from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   LearningAnswerValue,
   LearningAttempt,
@@ -12,9 +12,8 @@ import type {
 } from "@ds/schemas";
 import { Alert, Badge, Button, Link, cn } from "@ds/design-system";
 import { FEED_CARD_COPY, PointsPlate, type PointsPlateBalances } from "@ds/design-system/blocks";
-import { RecordingPlayer } from "@ds/event-page/recording-player";
+import { RecordingPlayer, type RecordingPlayerControl } from "@ds/event-page/recording-player";
 
-import { nextWalkedStep } from "../catalog/step-order";
 import {
   LearningClientError,
   createLearningClient,
@@ -40,7 +39,6 @@ import { CardsBody } from "./cards-step";
 import { CaseBody } from "./case-step";
 import { readForAnother, reportFact, useReaderGone } from "./fact-report";
 import { useHydrated } from "./hydrated";
-import { CompanionBar, PodcastBody, useShownPodcasts, useVideoSound } from "./lesson-podcast";
 import { LessonRating, useLessonRating } from "./lesson-rating";
 import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
@@ -147,7 +145,6 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
       on = false;
     };
   }, [lessonId, stepId, reader]);
-  useShownPodcasts(gone ? null : step, onChanged);
   const l = lesson.lesson;
   const current = lesson.steps.find((s) => s.id === stepId) ?? null;
   const index = lesson.steps.findIndex((s) => s.id === stepId);
@@ -225,17 +222,16 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
                         <StepIcon kind={s.type} size={22} />
                       </span>
                     ) : (
-                      // The host's router navigation, as «Дальше»: a page load would stop the podcast (EARS-16).
-                      <Link asChild variant="wrapper" className="flex-none">
-                        <NextLink
-                          href={stepHref(config, courseSlug, s.id)}
-                          aria-label={label}
-                          aria-current={here ? "step" : undefined}
-                        >
-                          <span data-step-box className={cn(box, "[a:hover>&]:shadow-btn")}>
-                            <StepIcon kind={s.type} size={22} />
-                          </span>
-                        </NextLink>
+                      <Link
+                        variant="wrapper"
+                        className="flex-none"
+                        href={stepHref(config, courseSlug, s.id)}
+                        aria-label={label}
+                        aria-current={here ? "step" : undefined}
+                      >
+                        <span data-step-box className={cn(box, "[a:hover>&]:shadow-btn")}>
+                          <StepIcon kind={s.type} size={22} />
+                        </span>
                       </Link>
                     )}
                     <StripLine kind={into(i + 1)} />
@@ -274,8 +270,6 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
               <StatusReasonAlert text={statusReasonText(l.statusReason, lesson.steps)} />
             </div>
           ) : null}
-          {step?.companion ? <CompanionBar companion={step.companion} reader={step.reader} /> : null}
-          {/* One alert for the bar and the step, whichever of them was refused. */}
           {gone ? (
             <div className="mb-6">
               <ReaderGoneAlert why={gone} />
@@ -517,8 +511,6 @@ function StepBody({
           onHoldsNext={onHoldsNext}
         />
       );
-    case "podcast":
-      return <PodcastBody step={step} />;
     case "microlearning":
       return <CardsBody stepId={step.step.id} reader={step.reader} body={step.body} onChanged={onChanged} />;
     case "clinical-case":
@@ -575,8 +567,8 @@ function VideoBody({
     onChanged,
     onProgress: (p) => setWatched(p.watchedPercent),
   });
-  const sound = useVideoSound();
-  useReaderGone(step.reader, sound.pause);
+  const player = useRef<RecordingPlayerControl | null>(null);
+  useReaderGone(step.reader, () => void player.current?.pause());
 
   return (
     <div className="flex flex-col gap-3">
@@ -589,11 +581,8 @@ function VideoBody({
           unavailableTitle={C.videoUnavailable.title}
           unavailableBody={C.videoUnavailable.body}
           retryLabel={C.videoUnavailable.retry}
-          controlRef={sound.controlRef}
-          onClock={(sec) => {
-            sound.onClock(sec);
-            onClock(sec);
-          }}
+          controlRef={player}
+          onClock={onClock}
           onMedia={onMedia}
           drmAuthToken={body.drmAuthToken}
           // EARS-16 — the tap that mounted the player is the doctor's intent to
@@ -602,14 +591,7 @@ function VideoBody({
         />
       ) : (
         <div className="relative flex aspect-video items-center justify-center border-2 border-border bg-primary-surface text-primary-surface-foreground">
-          <Button
-            size="lg"
-            disabled={!hydrated || gone}
-            onClick={() => {
-              sound.claim();
-              setPlaying(true);
-            }}
-          >
+          <Button size="lg" disabled={!hydrated || gone} onClick={() => setPlaying(true)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M8 5l12 7-12 7z" />
             </svg>
@@ -762,7 +744,8 @@ function TestBody({
 
   const entry = body.kind === "entry";
   // EARS-18 — the step after the entry test, which its result leads to.
-  const next = nextWalkedStep([steps], stepId);
+  const at = steps.findIndex((s) => s.id === stepId);
+  const next = at >= 0 ? (steps[at + 1] ?? null) : null;
   const last = body.lastResult;
 
   if (entry && (result || (!attempt && last))) {
@@ -785,7 +768,7 @@ function TestBody({
           // «через N минут» is exact only right after the submission.
           pauseMin: r && r.nextAt ? body.pauseMin : 0,
         })}
-        next={next ? { href: stepHref(config, courseSlug, next.id), label: E.toNext(steps.indexOf(next) + 1, next.type) } : null}
+        next={next ? { href: stepHref(config, courseSlug, next.id), label: E.toNext(at + 2, next.type) } : null}
         // A counting entry test not passed is taken again, its attempts allowing.
         retry={
           !passed && body.counts ? (

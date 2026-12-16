@@ -6,7 +6,7 @@ import type { ProviderMedia } from "@ds/event-page/recording-player";
 import { newLearningEventId } from "../client/index";
 import { VIDEO_END_WINDOW_SEC } from "../catalog/video-end-window";
 import { reportFact, useReaderGone } from "./fact-report";
-import { factTrouble, type FactTroubleKind } from "./step-facts";
+import { isTransient } from "./step-facts";
 
 /**
  * How much provider playback time passes between two position facts (EARS-10);
@@ -43,12 +43,6 @@ export interface PositionReporterInput {
   onProgress: (progress: PositionProgress) => void;
   /** Called once when the player reaches the end of the media (the clock or «ended»). */
   onEnd?: () => void;
-  /**
-   * EARS-16 — a refused report for a player that shows it (the podcast):
-   * `retry` while the newest position waits for its resend, a reload after a
-   * final refusal, null once a report is accepted.
-   */
-  onTrouble?: (trouble: FactTroubleKind) => void;
   /** EARS-42 — the admin preview: the player runs, no position is reported. */
   silent?: boolean;
 }
@@ -70,14 +64,8 @@ export function usePositionReporter({
   onChanged,
   onProgress,
   onEnd,
-  onTrouble,
   silent = false,
-}: PositionReporterInput): {
-  onClock: (sec: number) => void;
-  onMedia: (m: ProviderMedia) => void;
-  /** Send the newest position now instead of waiting for the backoff. */
-  retryNow: () => void;
-} {
+}: PositionReporterInput): { onClock: (sec: number) => void; onMedia: (m: ProviderMedia) => void } {
   // The player position last attempted. The cadence is measured on the
   // player's own clock, never on the server's clamped answer: after a forward
   // seek that answer stays below the clock, and measuring from it would send on
@@ -111,8 +99,6 @@ export function usePositionReporter({
   endRef.current = onEnd;
   const progressRef = useRef(onProgress);
   progressRef.current = onProgress;
-  const troubleRef = useRef(onTrouble);
-  troubleRef.current = onTrouble;
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -164,21 +150,16 @@ export function usePositionReporter({
           // The bar shows what the server accepted after its clamp.
           .then((res) => {
             backoff.current = REPORT_RETRY_FIRST_MS;
-            if (alive.current) troubleRef.current?.(null);
             onChanged(res.changed);
             if (res.progress) progressRef.current(res.progress);
           })
-          // A failed report changes nothing on screen but what `onTrouble`
-          // shows. A network error, a 5xx
+          // A failed report changes nothing on screen. A network error, a 5xx
           // or a 429 retries the newest position after the backoff, so the end
           // still goes out once the API is back with the player stopped; a
           // tick report meanwhile replaces it. Any other refusal (403/422…)
           // is final for that position: retrying it cannot change the answer.
           .catch((e: unknown) => {
-            if (!alive.current || stopped.current) return;
-            const trouble = factTrouble(e);
-            troubleRef.current?.(trouble);
-            if (trouble !== "retry") return;
+            if (!alive.current || stopped.current || !isTransient(e)) return;
             const wait = backoff.current;
             backoff.current = Math.min(wait * 2, REPORT_RETRY_MAX_MS);
             retry.current = setTimeout(() => {
@@ -229,9 +210,5 @@ export function usePositionReporter({
     [endSec, report, due, reachEnd],
   );
 
-  const retryNow = useCallback(() => {
-    if (!sending.current) report(latest.current);
-  }, [report]);
-
-  return { onClock, onMedia, retryNow };
+  return { onClock, onMedia };
 }

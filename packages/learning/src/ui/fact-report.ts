@@ -8,13 +8,13 @@ import { LearningClientError, createLearningClient } from "../client/index";
 // 024 EARS-10 — every progress fact of the doctor's screens goes out here: it
 // names the `reader` its step was read for, and the server refuses it when the
 // session has passed to another person. The server's answer is the one check of
-// who listens or watches; the browser asks nobody on its own. After such an
+// who watches; the browser asks nobody on its own. After such an
 // answer the whole screen stops, and only the doctor's own reload goes on.
 
 /** The session's person is not the one the screen was read for any more. */
 export type ReaderGone = "changed" | "signed-out";
 
-export const readerGone = (e: unknown): ReaderGone | null => {
+const readerGone = (e: unknown): ReaderGone | null => {
   if (!(e instanceof LearningClientError)) return null;
   if (e.code === "LEARNING_READER_CHANGED") return "changed";
   return e.status === 401 ? "signed-out" : null;
@@ -23,13 +23,13 @@ export const readerGone = (e: unknown): ReaderGone | null => {
 type Listener = (why: ReaderGone, reader: string | undefined) => void;
 const listeners = new Set<Listener>();
 
-/** Every part of the screen, the podcast above it included, hears of every refusal. */
-export function onReaderGone(listener: Listener): () => void {
+/** Every part of the screen hears of every refusal. */
+function onReaderGone(listener: Listener): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 }
 
-export const announceReaderGone = (why: ReaderGone, reader: string | undefined): void =>
+const announceReaderGone = (why: ReaderGone, reader: string | undefined): void =>
   listeners.forEach((listener) => listener(why, reader));
 
 /**

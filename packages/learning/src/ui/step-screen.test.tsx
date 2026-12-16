@@ -5,7 +5,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LearningStepRead } from "@ds/schemas";
@@ -183,11 +182,9 @@ describe("024 EARS-15…18 — the step screen", () => {
     );
   });
 
-  it("EARS-15: «Дальше», the strip and «К пути» move through the host's router, not a full page load", () => {
+  it("EARS-15: «Дальше» and «К пути» move through the host's router, not a full page load", () => {
     stubFetch({});
     renderStep(videoStep());
-    for (const link of within(screen.getByRole("list", { name: "Шаги урока" })).getAllByRole("link"))
-      expect(link).toHaveAttribute("data-router-link");
     expect(screen.getByRole("link", { name: "Дальше" })).toHaveAttribute("data-router-link");
     renderStep(videoStep({ nextStepId: null }));
     expect(screen.getByRole("link", { name: "К пути курса" })).toHaveAttribute("data-router-link");

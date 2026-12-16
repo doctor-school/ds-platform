@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import {
@@ -15,7 +14,6 @@ import {
 } from "../client/index";
 import { CoursePath } from "./course-path";
 import type { LearningHostConfig } from "./host-config";
-import { LessonPodcastProvider } from "./lesson-podcast";
 import { SchoolScreen } from "./school-screen";
 import { StepScreen } from "./step-screen";
 
@@ -133,14 +131,4 @@ export async function StepPage({
       {...(points !== undefined ? { points } : {})}
     />
   );
-}
-
-export interface StepsLayoutProps {
-  /** The host layout's own props, passed on whole: a mounted route file holds no markup. */
-  route: { children: ReactNode };
-}
-
-/** 024 EARS-16 — the layout above `steps/[stepId]`: the lesson's podcast outlives a step page. */
-export function StepsLayout({ route }: StepsLayoutProps) {
-  return <LessonPodcastProvider>{route.children}</LessonPodcastProvider>;
 }

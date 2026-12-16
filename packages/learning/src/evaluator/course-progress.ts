@@ -1,5 +1,4 @@
 import type { LearningCourseProgress } from "@ds/schemas";
-import { walkedSteps } from "../catalog/step-order.js";
 import type { LearningCourseModel } from "../model.js";
 import type { LearningEvaluation } from "./evaluator.js";
 
@@ -19,9 +18,7 @@ export function courseProgress(
   if (steps.some((s) => evaluation.states.get(s.id)?.status === "done"))
     return "started";
   const current = evaluation.current?.stepId;
-  // The course's first step is the one «Начать» leads to, never a companion podcast before it.
-  const first = walkedSteps(course.modules.flatMap((m) => m.lessons)[0]?.steps ?? [])[0];
-  if (current !== undefined && current !== first?.id) return "started";
+  if (current !== undefined && current !== steps[0]?.id) return "started";
   return "not-started";
 }
 

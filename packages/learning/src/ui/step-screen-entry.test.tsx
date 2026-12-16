@@ -225,27 +225,6 @@ describe("024 EARS-18 — the lesson's entry test", () => {
     expect(within(done).queryByRole("button", { name: "Повторить тест" })).toBeNull();
   });
 
-  it("024 EARS-16/18: the entry test's result passes over the companion podcast, alone with the test included", () => {
-    const base = entryLesson(true);
-    const [entry, video] = base.steps;
-    const podcast = { ...video!, type: "podcast", title: "Подкаст", companion: true } as const;
-    const submitted = entryStep({ lastResult: { score: 40, passed: false } });
-    const { unmount } = renderScreen(submitted, ID.s1, {
-      ...base,
-      steps: [entry!, podcast, { ...video!, id: ID.s3 }],
-    });
-    const done = screen.getByTestId("entry-test-result");
-    expect(done).toHaveTextContent("начиная с видео");
-    expect(within(done).getByRole("link", { name: "Перейти к шагу 3 — видео" })).toHaveAttribute(
-      "href",
-      `/courses/kardio/steps/${ID.s3}`,
-    );
-    unmount();
-
-    renderScreen(submitted, ID.s1, { ...base, steps: [entry!, podcast] });
-    expect(within(screen.getByTestId("entry-test-result")).queryByRole("link")).toBeNull();
-  });
-
   it("EARS-19: a blind entry test reopened later shows the same blind result from its last score", () => {
     renderScreen(entryStep({ lastResult: { score: 40, passed: false } }), ID.s1, entryLesson(true));
     const done = screen.getByTestId("entry-test-result");

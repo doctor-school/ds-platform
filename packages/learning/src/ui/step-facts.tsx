@@ -31,7 +31,7 @@ interface Entry {
  * when the cause is not known. A refusal for another person, or after a
  * sign-out, is the whole screen's (`ReaderGoneAlert`).
  */
-export type FactTroubleKind = "retry" | "step-changed" | "reload" | null;
+type FactTroubleKind = "retry" | "step-changed" | "reload" | null;
 
 /**
  * Steps that took a fact in this page session. The browser's «Назад» restores
@@ -47,7 +47,7 @@ export const isTransient = (e: unknown): boolean =>
 /** The screen's facts fit the step it read, so these codes mean that staff have changed it since. */
 const STEP_CHANGED = new Set(["NOT_FOUND", "VALIDATION_FAILED", "LEARNING_STEP_LOCKED", "LEARNING_SERIES_PART_INVALID"]);
 
-export const factTrouble = (e: unknown): NonNullable<FactTroubleKind> =>
+const factTrouble = (e: unknown): NonNullable<FactTroubleKind> =>
   isTransient(e)
     ? "retry"
     : e instanceof LearningClientError && e.code !== null && STEP_CHANGED.has(e.code)

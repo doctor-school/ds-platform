@@ -3,7 +3,7 @@ import { vi } from "vitest";
 
 import { lessonRead, videoStep } from "./fixtures";
 
-// Fixtures of the card, case and podcast steps (024 EARS-16). Every step gets
+// Fixtures of the card and case steps (024 EARS-16). Every step gets
 // an id of its own: the screen remembers which steps took a fact in this page
 // session (`step-facts.ts`), so a shared id would leak between tests.
 

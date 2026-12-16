@@ -16,30 +16,6 @@ const BY_CONTENT_TYPE: Record<string, string> = {
   "text/csv": "CSV",
 };
 
-/** A podcast's stored audio types (EARS-2). */
-export type LearningAudioType = "audio/mpeg" | "audio/mp4";
-
-/**
- * EARS-28 — the audio type a podcast file's first bytes show, whatever type the
- * client declared: MP3 by an ID3v2 tag or an MPEG Layer III frame header, M4A
- * by the `ftyp` box an MP4 container opens with. Null = not audio of either.
- */
-export function sniffAudioType(bytes: Uint8Array): LearningAudioType | null {
-  const text = (from: number, to: number) =>
-    String.fromCharCode(...bytes.subarray(from, to));
-  if (text(4, 8) === "ftyp") return "audio/mp4";
-  if (text(0, 3) === "ID3") return "audio/mpeg";
-  const [b0 = 0, b1 = 0, b2 = 0] = bytes;
-  const frame =
-    b0 === 0xff &&
-    (b1 & 0xe0) === 0xe0 &&
-    (b1 & 0x18) !== 0x08 && // a reserved MPEG version
-    (b1 & 0x06) === 0x02 && // Layer III; AAC (ADTS) reads 00 here
-    (b2 & 0xf0) !== 0xf0 && // a forbidden bitrate
-    (b2 & 0x0c) !== 0x0c; // a reserved sample rate
-  return frame ? "audio/mpeg" : null;
-}
-
 /** The label, or null when neither the content type nor the file name names one. */
 export function fileFormatLabel(
   contentType: string | null | undefined,

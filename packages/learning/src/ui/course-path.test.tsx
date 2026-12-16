@@ -245,14 +245,6 @@ describe("024 EARS-14 — the path per viewer state (guest · not started · in 
     expect(summary.getByRole("link", { name: "Начать" })).toHaveAttribute("href", `/courses/kardio/steps/${ID.s1}`);
   });
 
-  it("024 EARS-16: a course with no open step yet starts at the first step that is not the companion podcast", () => {
-    const path = { ...freshPath(true), current: null };
-    const lesson = path.modules[0]!.lessons[0]!;
-    const own = lesson.steps[0]!;
-    lesson.steps = [{ ...own, id: ID.s4, type: "podcast", companion: true }, own];
-    expect(buildPathView(path).startStepId).toBe(own.id);
-  });
-
   it("EARS-14: a doctor in progress sees exactly one «Вы здесь» — on the current step, with «Продолжить»", () => {
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
     expect(hereBadges()).toHaveLength(1);

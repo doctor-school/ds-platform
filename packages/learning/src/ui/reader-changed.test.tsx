@@ -9,7 +9,6 @@ import { CONFIG, REFUSALS, bodiesOf, readerChanged, signedOut, videoStep } from 
 // 024 EARS-10 — another person, or nobody, is signed in since the step was
 // read: the server refuses the report, and the screen sends nothing more, reads
 // nothing by itself and says once what happened, with the reload as the way on.
-// The podcast's own answer to it is in `podcast-step.test.tsx`.
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -24,7 +23,6 @@ const player = vi.hoisted(() => ({
   pause: vi.fn(() => true),
 }));
 vi.mock("@ds/event-page/recording-player", () => ({
-  PAUSE_SETTLE_MS: 1_000,
   RecordingPlayer: ({
     onClock,
     controlRef,

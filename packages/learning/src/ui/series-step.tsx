@@ -5,13 +5,12 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { LearningStepRead } from "@ds/schemas";
 import { expertInitials } from "@ds/schemas";
 import { Alert, Avatar, Badge, Button, cn, interactiveBase } from "@ds/design-system";
-import { RecordingPlayer } from "@ds/event-page/recording-player";
+import { RecordingPlayer, type RecordingPlayerControl } from "@ds/event-page/recording-player";
 
 import { LearningClientError, newLearningEventId } from "../client/index";
 import { reportFact, useReaderGone } from "./fact-report";
 import { useHydrated } from "./hydrated";
 import { LEARNING_UI_COPY as C, SERIES_COPY as S, clockText } from "./learning-ui-copy";
-import { useVideoSound } from "./lesson-podcast";
 import {
   REPORT_RETRY_FIRST_MS,
   REPORT_RETRY_MAX_MS,
@@ -318,7 +317,7 @@ export function SeriesBody({
   );
 
   // ── the closing screen (EARS-39) and its resume form (EARS-40) ──
-  const closingLast = phase.kind === "closing" && !gone ?(options.find((o) => o.partId === phase.lastPartId) ?? options[0]!) : null;
+  const closingLast = phase.kind === "closing" && !gone ? (options.find((o) => o.partId === phase.lastPartId) ?? options[0]!) : null;
   const closingResuming =
     closingLast !== null && !watchedEnd(progress, closingLast.partId) && (progress[closingLast.partId]?.positionSec ?? 0) > 0;
   // Canvas parity (`doctor-series.dc.html` `cl.showNext` / `footNext`): the
@@ -652,17 +651,14 @@ function SeriesPlayer({
     onProgress,
     onEnd,
   });
-  // EARS-16 — the player mounts playing: it takes the sound from the lesson's podcast.
-  const sound = useVideoSound();
-  useReaderGone(reader, sound.pause);
-  useEffect(() => sound.claim(), [sound]);
+  const player = useRef<RecordingPlayerControl | null>(null);
+  useReaderGone(reader, () => void player.current?.pause());
   const onClock = useCallback(
     (sec: number) => {
-      sound.onClock(sec);
       onTime(Math.min(Math.floor(sec), part.durationSec));
       reporter.onClock(sec);
     },
-    [onTime, part.durationSec, reporter, sound],
+    [onTime, part.durationSec, reporter],
   );
   return (
     <RecordingPlayer
@@ -673,7 +669,7 @@ function SeriesPlayer({
       unavailableTitle={C.videoUnavailable.title}
       unavailableBody={C.videoUnavailable.body}
       retryLabel={C.videoUnavailable.retry}
-      controlRef={sound.controlRef}
+      controlRef={player}
       onClock={onClock}
       onMedia={reporter.onMedia}
       startSec={startSec}

@@ -51,13 +51,6 @@ export function StepIcon({ kind, size }: { kind: NodeGlyph; size: number }) {
           <path d="M4 8v13h11" />
         </svg>
       );
-    case "podcast":
-      return (
-        <svg {...common}>
-          <rect x="9" y="3" width="6" height="11" />
-          <path d="M6 11a6 6 0 0 0 12 0M12 17v4" />
-        </svg>
-      );
     case "clinical-case":
       return (
         <svg {...common}>

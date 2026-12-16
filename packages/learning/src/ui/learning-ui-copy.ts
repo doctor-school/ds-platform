@@ -63,7 +63,6 @@ export const STEP_TYPE_LABEL: Record<LearningElementType, string> = {
   test: "Тест",
   "interactive-series": "Интерактивная серия",
   microlearning: "Микрообучение",
-  podcast: "Подкаст",
   "clinical-case": "Клинический случай",
 };
 
@@ -79,7 +78,6 @@ const NEXT_STEP_WORD: Record<LearningElementType, { to: string; from: string }> 
   test: { to: "тест", from: "теста" },
   "interactive-series": { to: "серия", from: "серии" },
   microlearning: { to: "микрообучение", from: "микрообучения" },
-  podcast: { to: "подкаст", from: "подкаста" },
   "clinical-case": { to: "клинический случай", from: "клинического случая" },
 };
 
@@ -211,7 +209,6 @@ export function stepMetaParts(
           : []),
         durationText(step.durationMin),
       ];
-    case "podcast":
     case "clinical-case":
       return [durationText(step.durationMin)];
   }
@@ -266,7 +263,6 @@ const STEP_NOUN: Record<LearningElementType, string> = {
   test: "тест",
   "interactive-series": "серию",
   microlearning: "микрообучение",
-  podcast: "подкаст",
   "clinical-case": "клинический случай",
 };
 
@@ -463,16 +459,6 @@ export const LEARNING_UI_COPY = {
   caseEnded: "Случай завершён.",
   caseAnswerLost: "Ответ не отправился. Проверьте связь и отправьте его ещё раз.",
   caseEndLost: "Не удалось завершить случай. Проверьте связь и отправьте отметку ещё раз.",
-  // Podcast.
-  podcastLesson: "Подкаст к уроку",
-  podcastPlay: "Слушать подкаст",
-  podcastPause: "Поставить подкаст на паузу",
-  podcastSeek: "Место в подкасте",
-  podcastSeekValue: (at: string, of: string) => `${at} из ${of}`,
-  listened: (pct: number) => `Прослушано ${pct}\u00a0%`,
-  podcastLost: "Отметка о прослушанном не отправилась. Повторим сами — или отправьте её сейчас.",
-  podcastFailed: "Подкаст не загрузился. Место, где вы остановились, не потеряно.",
-  podcastRetry: "Попробовать ещё раз",
   // Test.
   testIntro: (questions: number, threshold: number) => testMetaParts(questions, threshold).join(" · "),
   startTest: "Начать тест",

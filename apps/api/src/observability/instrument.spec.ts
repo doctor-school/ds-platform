@@ -55,13 +55,13 @@ describe("initSentry", () => {
         SENTRY_DSN: "https://key@glitchtip.example.test/1",
       } as NodeJS.ProcessEnv);
       const config = vi.mocked(Sentry.init).mock.calls.at(-1)![0]!;
-      const envelopes: unknown[] = [];
+      const envelopes: [unknown, [{ type?: string }, unknown][]][] = [];
       sdk.init({
         ...config,
         skipOpenTelemetrySetup: true,
         transport: () => ({
           send: (envelope) => {
-            envelopes.push(envelope);
+            envelopes.push(envelope as (typeof envelopes)[number]);
             return Promise.resolve({});
           },
           flush: () => Promise.resolve(true),
@@ -69,7 +69,11 @@ describe("initSentry", () => {
       });
       sdk.captureException(error, { extra });
       await sdk.close(2000);
-      expect(envelopes).toHaveLength(1);
+      // With a release in the environment the SDK also sends a session envelope.
+      const events = envelopes.filter(([, items]) =>
+        items.some(([header]) => header.type === "event"),
+      );
+      expect(events).toHaveLength(1);
       return JSON.stringify(envelopes);
     }
 

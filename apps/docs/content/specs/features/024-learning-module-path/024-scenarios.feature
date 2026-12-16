@@ -727,3 +727,139 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     When the reconciliation runs with the layout in place
     Then the folders of its lesson's path are created
     And the video is moved into its lesson's folder and retitled with its readable title
+
+  @EARS-56 @EARS-57 @EARS-61 @journey
+  Scenario: A staff member adds existing events to a lesson of a published course
+    Given a staff member who may edit lesson 1 is signed in to the admin
+    And the published doctor events "Осмотр коленного сустава: практический семинар" and "Конгресс по ортобиологии"
+    When the staff member adds both events to lesson 1 on the composition screen
+    Then both are saved as optional with no change dialog
+    And each shows its title, date, format, state and that doctors see it
+    When the staff member moves "Конгресс по ортобиологии" to the first place and opens the course path
+    Then the path shows "Конгресс по ортобиологии" before the seminar, after the last step of lesson 1
+    When the staff member tries to add an event of the audience experts
+    Then the event field shows that the event is for experts only and nothing is saved
+
+  @EARS-13 @EARS-58 @EARS-59 @EARS-60 @journey
+  Scenario: A doctor reaches the page of an event from the path and from a lesson step
+    Given a doctor is signed in on the doctor storefront and has done no step of the course
+    And lesson 2 has the optional published event "Осмотр коленного сустава: практический семинар"
+    When the doctor opens "/courses/ortho-basic"
+    Then the event is a branch beside the line after the last step of lesson 2, with no lock
+    And lesson 2 still reads as 2 steps with its duration unchanged
+    And «Начать курс» opens the step "Тест Лахмана"
+    When the doctor opens the event from the path
+    Then the existing event page of the seminar opens
+    When the doctor opens the locked step "Разрыв ПКС у бегуньи"
+    Then the screen shows the locked reason and the section «Событие к уроку» with the event card and «Участие по желанию: в зачёт урока не входит.»
+
+  @EARS-22 @EARS-58 @EARS-59 @journey
+  Scenario: A guest reaches the page of an event from the course path
+    Given a visitor who is not signed in
+    And lesson 1 has the optional published event "Осмотр коленного сустава: практический семинар"
+    When the visitor opens "/courses/ortho-basic" and selects the event
+    Then the public event page opens without registration
+
+  @EARS-57 @rule
+  Scenario Outline: An event doctors cannot be sent to is refused with its reason
+    Given <event>
+    When a staff member adds it to lesson 1
+    Then the write is refused with a field error on the event that names the reason
+    And the events of lesson 1 are unchanged
+
+    Examples:
+      | event                                        |
+      | an event of the audience experts             |
+      | a hidden event                               |
+      | a cancelled event                            |
+      | a removed event                              |
+      | an event that already stands in lesson 1     |
+
+  @EARS-58 @EARS-61 @rule
+  Scenario Outline: Whether an event is shown follows its state at the moment of reading
+    Given lesson 1 has an event that is now <state>
+    When the course path and lesson 1 are read by a doctor and by a guest
+    Then the event is <shown>
+
+    Examples:
+      | state                                | shown                                             |
+      | published, live, ended or in archive | in both reads                                     |
+      | cancelled after publication          | in both reads, marked «Отменено»                  |
+      | a draft                              | absent, and the admin says it is not published    |
+      | cancelled before publication         | absent, and the admin says so                     |
+      | hidden                               | absent, and the admin says it is hidden           |
+      | changed to the audience experts      | absent, and the admin says it is for experts only |
+
+  @EARS-56 @EARS-11 @rule
+  Scenario: An optional event takes no part in completion
+    Given lesson 1 has an optional event the doctor did not attend
+    When the doctor finishes every step of lesson 1
+    Then lesson 1 is done and the next lesson opens
+    And the lesson's step count and duration do not include the event
+    And feature 025 has received nothing about the event
+
+  @EARS-4 @EARS-56 @rule
+  Scenario: A lesson with an event and no step cannot be published
+    Given a draft lesson with one event and no step
+    When a staff member publishes it
+    Then publishing is refused naming the missing step
+
+  @EARS-62 @rule
+  Scenario: Required participation is not offered before participation can be recorded
+    Given the recorded-participation fact has no producer
+    When a staff member opens the events of a lesson
+    Then the admin offers no required participation
+    And a write that sets an event to required is refused with a field error and nothing changed
+
+  @EARS-62 @EARS-63 @EARS-64 @EARS-65 @journey
+  Scenario: A doctor who missed a required event completes the course through a substitute
+    Given the course "ortho-basic" has the required event "Осмотр коленного сустава: практический семинар" in lesson 1 and leads to a document
+    And a doctor is registered for it, did not take part, and has done every lesson of the course
+    When the doctor opens "/courses/ortho-basic" after the event has passed
+    Then the event stands on the path line with «Участие не отмечено» and «Курс завершится после участия.»
+    And the document block says «Все уроки пройдены. Курс завершится после участия в обязательном событии — тогда удостоверение станет доступно.»
+    When a learning_rules_editor attaches "Конгресс по ортобиологии" as its substitute and confirms the change dialog
+    And the doctor's participation in the congress is recorded
+    Then the congress on the path reads «Вы участвовали» and the seminar carries no participation mark
+    And the course is done and its document becomes available
+
+  @EARS-62 @rule
+  Scenario: A required event holds the course and nothing else
+    Given lesson 1 has a required event the doctor did not attend
+    When the doctor finishes every step of lesson 1
+    Then lesson 1 is done and the next lesson opens
+    And after the last lesson the module is done and the course is not, with no current step
+    And a course rule overridden by the school keeps the requirement
+
+  @EARS-63 @rule
+  Scenario Outline: What meets a required event
+    Given a required event and a doctor for whom <fact>
+    When the course is evaluated
+    Then the requirement is <result>
+
+    Examples:
+      | fact                                                              | result  |
+      | a present attendance mark of the event is recorded                | met     |
+      | the room presence reaches the resolved share of the event         | met     |
+      | the room presence stays below that share                          | not met |
+      | only a registration exists                                        | not met |
+      | participation in the published replacement is recorded            | met     |
+      | participation in an attached substitute is recorded               | met     |
+      | a learning_rules_editor marked participation by hand              | met     |
+      | the event was cancelled and nothing else is recorded              | not met |
+
+  @EARS-65 @EARS-64 @rule
+  Scenario: A cancelled required event asks staff to act
+    Given a required event of a published course is cancelled without a replacement
+    When a staff member opens the lesson on the composition screen
+    Then the event is marked as needing action with the reason and the two ways out
+    And a doctor sees it marked «Отменено» with «Вместо него назначат другое событие.»
+
+  @EARS-65 @EARS-31 @rule
+  Scenario: Making an event required on a published course is a rule change
+    Given a published course that a doctor has done and whose optional event the doctor did not attend
+    When a staff member without the learning-rules role sets the event to required
+    Then the write is refused and nothing changes
+    When a learning_rules_editor sets it to required and keeps the earned completions
+    Then the dialog has shown 1 affected doctor
+    And the doctor's course stays done and no kept credit of a lesson is re-judged

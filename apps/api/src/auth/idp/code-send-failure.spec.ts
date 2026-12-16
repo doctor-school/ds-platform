@@ -67,6 +67,8 @@ interface Setup {
   phone?: () => Promise<string | null>;
   store?: InMemoryOtpChallengeStore;
   mailer?: FakeMailer;
+  /** Collects the URL of every request sent. */
+  requests?: string[];
 }
 
 function client(setup: Setup): ZitadelIdpClient {
@@ -77,6 +79,7 @@ function client(setup: Setup): ZitadelIdpClient {
     factor: setup.factor ?? {},
   };
   const fetchImpl: FetchLike = async (url) => {
+    setup.requests?.push(url);
     const { status = 200, json = {}, throws } = answers[routeOf(url)];
     if (throws instanceof SyntaxError)
       return { ok: true, status, json: () => Promise.reject(throws) };
@@ -107,42 +110,46 @@ const FLOWS = [
     flow: "password_reset",
     verified: true,
     failed: undefined,
-    run: (c: ZitadelIdpClient) => c.requestPasswordReset(EMAIL),
+    run: (c: ZitadelIdpClient, id: string = EMAIL) =>
+      c.requestPasswordReset(id),
   },
   {
     ears: "EARS-53",
     flow: "password_reset_sms",
     verified: true,
     failed: "failed",
-    run: (c: ZitadelIdpClient) => c.requestSmsPasswordReset(PHONE),
+    run: (c: ZitadelIdpClient, id: string = PHONE) =>
+      c.requestSmsPasswordReset(id),
   },
   {
     ears: "EARS-25",
     flow: "email_verification",
     verified: false,
     failed: false,
-    run: (c: ZitadelIdpClient) => c.resendEmailVerification(EMAIL),
+    run: (c: ZitadelIdpClient, id: string = EMAIL) =>
+      c.resendEmailVerification(id),
   },
   {
     ears: "EARS-34",
     flow: "login_email",
     verified: false,
     failed: "none",
-    run: (c: ZitadelIdpClient) => c.requestEmailLoginCode(EMAIL),
+    run: (c: ZitadelIdpClient, id: string = EMAIL) =>
+      c.requestEmailLoginCode(id),
   },
   {
     ears: "EARS-6",
     flow: "login_email",
     verified: true,
     failed: undefined,
-    run: (c: ZitadelIdpClient) => c.requestEmailOtp(EMAIL),
+    run: (c: ZitadelIdpClient, id: string = EMAIL) => c.requestEmailOtp(id),
   },
   {
     ears: "EARS-7",
     flow: "login_sms",
     verified: true,
     failed: "failed",
-    run: (c: ZitadelIdpClient) => c.requestSmsOtp(PHONE),
+    run: (c: ZitadelIdpClient, id: string = PHONE) => c.requestSmsOtp(id),
   },
 ] as const;
 
@@ -250,17 +257,42 @@ describe("003 a one-time code that did not go out leaves one log line (#4819)", 
     ]);
   });
 
-  it("EARS-58: an identifier Postgres cannot read is the request's fault, not a store failure", async () => {
-    const refused = new DrizzleQueryError(
-      "select",
-      [],
-      Object.assign(new Error("invalid byte sequence"), { code: "22021" }),
+  for (const { ears, flow, run } of FLOWS)
+    it(`EARS-16: an identifier with a control character is an unknown account: no request, no line (${flow}, ${ears})`, async () => {
+      // For a NUL byte the real Zitadel search answers HTTP 500 and Postgres
+      // refuses the query, so anyone could raise the alert by typing one.
+      const requests: string[] = [];
+      const refused = new DrizzleQueryError(
+        "select",
+        [],
+        Object.assign(new Error("invalid byte sequence"), { code: "22021" }),
+      );
+      const directory = vi.fn(() => Promise.reject(refused));
+      const c = client({
+        requests,
+        mirror: directory,
+        phone: directory,
+        search: { status: 500 },
+      });
+      const unknown = await run(
+        client({ search: NOBODY, phone: async () => null }),
+      );
+      for (const bad of ["\u0000", "\t", "\u007f", "\u0085"])
+        for (const id of [`a${bad}b@example.test`, `+7916${bad}1234567`, bad])
+          expect(await run(c, id)).toBe(unknown);
+      expect(requests).toEqual([]);
+      expect(directory).not.toHaveBeenCalled();
+      expect(lines).toEqual([]);
+    });
+
+  it("EARS-30: a service token quoted by a refused request header is not told", async () => {
+    const throws = new TypeError(
+      `Headers.append: "Bearer ${TOKEN}\nrest" is an invalid header value.`,
     );
-    const reject = () => Promise.reject(refused);
-    const c = client({ phone: reject, mirror: reject, search: NOBODY });
-    expect(await c.requestSmsOtp(`${PHONE}\u0000`)).toBe("failed");
-    await c.requestPasswordReset(`\u0000${EMAIL}`);
-    expect(lines).toEqual([]);
+    await client({ search: { throws } }).requestPasswordReset(EMAIL);
+    expect(lines).toEqual([
+      'evt=auth.code_send_failed flow=password_reset step=lookup class=network detail=Headers.append: "<redacted>',
+    ]);
   });
 
   it("EARS-7: a failed search for an email on the SMS channel is logged", async () => {

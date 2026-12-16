@@ -139,6 +139,16 @@ export interface ZitadelConfig {
   fetchImpl?: FetchLike | undefined;
 }
 
+/**
+ * Whether an identifier holds a control character, which no email or phone
+ * does: it names no account, so every lookup answers `null` without asking.
+ * Zitadel's user search answers HTTP 500 to a NUL byte and Postgres refuses the
+ * query, so a visitor could otherwise pass typed input off as an outage (#4819).
+ */
+function namesNoAccount(identifier: string): boolean {
+  return /\p{Cc}/u.test(identifier);
+}
+
 /** The request whose one-time code did not go out, in {@link codeSendFailureLine}. */
 type CodeSendFlow =
   | "password_reset"
@@ -194,7 +204,8 @@ function codeSendFailureLine(
 /**
  * {@link describeSyncFailure} on one line, narrowed for a code path: a JSON
  * parse error quotes the body, which may hold the code, so only its name is
- * told; a long digit run may be a user id or a code. `fetch` puts the reason
+ * told; a refused header quotes the service token; a long digit run may be a
+ * user id or a code. `fetch` puts the reason
  * (`ECONNREFUSED`) in the cause.
  */
 function describeCodeSendError(error: unknown): string {
@@ -207,6 +218,7 @@ function describeCodeSendError(error: unknown): string {
       ? `${text} ${cause}`
       : text
   )
+    .replace(/Bearer .*/s, "<redacted>")
     .replace(/\d{6,}/g, "<redacted>")
     .replace(/\s+/g, " ");
 }
@@ -1181,7 +1193,7 @@ export class ZitadelIdpClient implements IdpClient {
 
   /** 003 EARS-58: the account holding `phone` confirmed, or `null` (also with no directory wired). */
   private async confirmedPhoneSubject(phone: string): Promise<string | null> {
-    if (!this.config.confirmedPhones) return null;
+    if (!this.config.confirmedPhones || namesNoAccount(phone)) return null;
     return this.config.confirmedPhones.subjectFor(phone);
   }
 
@@ -1227,6 +1239,7 @@ export class ZitadelIdpClient implements IdpClient {
     identifier: string,
     onFault?: CodeSendFaultSink,
   ): Promise<string | null> {
+    if (namesNoAccount(identifier)) return null;
     const query = identifierQuery(identifier);
     const res = await this.fetchImpl(this.url("/v2/users"), {
       method: "POST",
@@ -1270,6 +1283,7 @@ export class ZitadelIdpClient implements IdpClient {
     emailVerified: boolean;
     email: string | undefined;
   } | null> {
+    if (namesNoAccount(identifier)) return null;
     // 003 EARS-41 (#3525): the User v2 search reads an asynchronously updated
     // projection, which may not yet hold a user created a second ago — a code
     // entered (or a resend clicked) right after sign-up would then be refused.
@@ -1375,24 +1389,13 @@ export class ZitadelIdpClient implements IdpClient {
     }
   }
 
-  /**
-   * One {@link codeSendFailureLine} for a code that did not go out (#4819).
-   * Silent for an identifier Postgres cannot read (SQLSTATE class 22, e.g. a
-   * NUL byte): the request is at fault, not the store.
-   */
+  /** One {@link codeSendFailureLine} for a code that did not go out (#4819). */
   private logCodeNotSent(
     flow: CodeSendFlow,
     step: CodeSendStep,
     fault: CodeSendFault,
     signal?: AbortSignal,
   ): void {
-    if (typeof fault === "object" && "error" in fault) {
-      const { error } = fault;
-      const state =
-        error instanceof DrizzleQueryError &&
-        (error.cause as { code?: string } | undefined)?.code;
-      if (state && /^22[0-9A-Z]{3}$/.test(state)) return;
-    }
     this.logger.error(
       codeSendFailureLine(flow, step, fault, signal?.aborted ?? false),
     );

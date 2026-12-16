@@ -411,6 +411,18 @@ describe("#4858 the order of the name parts in the intake payload", () => {
       turned: 1,
       kept: 0,
     });
+    // A row of another load, with a Bubble id.
+    expect(
+      read(
+        ["Иванович", "Пётр", "Пробников"],
+        ["Пробников", "Пётр", "Иванович"],
+        "b1",
+      ),
+    ).toEqual({
+      name: parts("Пробников", "Пётр", "Иванович"),
+      turned: 1,
+      kept: 0,
+    });
     // The patronymic typed into the given name is split off after the turn.
     expect(
       read(["", "Пётр Ильич", "Пробников"], ["Пробников", "Пётр Ильич", ""])
@@ -435,9 +447,12 @@ describe("#4858 the order of the name parts in the intake payload", () => {
       read(["Иванович", "Пётр", "Абрамович"], ["Абрамович", "Пётр", "Иванович"])
         .name,
     ).toEqual(parts("Абрамович", "Пётр", "Иванович"));
-    expect(
-      read(["", "Пётр", "Абрамович"], ["Абрамович", "Пётр", ""]).name,
-    ).toEqual(parts("Абрамович", "Пётр", ""));
+    // Beside no patronymic nothing says whether the word is the surname.
+    expect(read(["", "Пётр", "Абрамович"], ["Абрамович", "Пётр", ""])).toEqual({
+      name: parts("", "Пётр", "Абрамович"),
+      turned: 0,
+      kept: 1,
+    });
     expect(
       read(
         ["Пробникова", "Анна", "Ивановна"],

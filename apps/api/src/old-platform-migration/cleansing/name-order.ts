@@ -135,17 +135,14 @@ export function nameOrder(
   };
 }
 
-/** As a surname this ending does not exist; «Абрамович» does. */
-const FEMALE_PATRONYMIC = /(овна|евна|ична)$/i;
-
 /**
  * One load of `all_users` (25–26 January 2024, the rows with no Bubble id) holds
  * surname and patronymic in each other's column; a few other rows do too. The
  * rows were made from the intake payloads, so the payload of the row says which
  * is which: where it states the same three parts with the two exchanged, its
  * order is taken. `taken: false` — the payload names another surname or
- * patronymic than the result: it is another name, or its own surname is plainly
- * the patronymic. The fields come and go as written.
+ * patronymic than the result: it is another name, or its surname has the form
+ * of a patronymic with no patronymic beside it, so it proves no order. The fields come and go as written.
  */
 export function payloadOrder(
   row: FullName,
@@ -165,12 +162,10 @@ export function payloadOrder(
     given: row.given,
     patronymic: row.surname,
   };
-  const patronymic = cleanseText(turned.patronymic).value;
-  const misplaced =
-    patronymic === ""
-      ? FEMALE_PATRONYMIC.test(cleanseText(turned.surname).value)
-      : patronymicIn(turned.surname) !== "" && patronymicIn(patronymic) === "";
-  return states(turned) && !misplaced
+  const unproved =
+    patronymicIn(turned.surname) !== "" &&
+    patronymicIn(turned.patronymic) === "";
+  return states(turned) && !unproved
     ? { name: turned, taken: true }
     : { name: row, taken: false };
 }

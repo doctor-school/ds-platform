@@ -187,7 +187,7 @@ export interface SourceRecords {
   readonly blockedRows: number;
   /** Supplier cards that lead to no person of Bubble `Users`. */
   readonly supplierCardsUnresolved: number;
-  /** `all_users` rows that stay as written although their payload names another surname, given name or patronymic. */
+  /** `all_users` rows that stay as written although their payload names other parts or another order. */
   readonly payloadNamesNotTaken: number;
 }
 

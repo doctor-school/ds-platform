@@ -1,0 +1,36 @@
+# `@ds/listing`: the list module
+
+One module draws every public list of both sites: the search, the facets, the
+removable chips, the count line, «Показать ещё» and the list states. All state is
+in the URL. Spec: `apps/docs/content/specs/features/050-list-module/`. Registry
+row: «List module» in
+`apps/docs/content/specs/product/two-site-ia/capability-ownership.md`.
+
+## How a page mounts it
+
+1. Describe the list once with `createPublicListContract({ item, facets, first })`
+   from `@ds/schemas`. The read, the answer and the URL state come from it
+   (`PUBLIC_EXPERT_LIST` is the first one).
+2. In the server page call `readPublicList(contract, raw, url)` from
+   `@ds/listing/server`, and take `alternates.canonical` from `listMetadata`.
+3. Render `PublicList` with the answer, the page's `ListSettings` and its own
+   empty state. `ListSkeleton` draws the first load from the same settings.
+
+`ListSettings` holds functions (`renderItem`, `copy.noMatch`), so `PublicList` is
+rendered by the server page and the settings module carries no `"use client"`.
+
+A section that only pages its records mounts `PagedSection` and reads its length
+with `readShownCount`; it has no bar.
+
+## Entry points
+
+| Import               | Holds                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| `@ds/listing`        | `PublicList`, `ListSkeleton`, `PagedSection`, `FilterSheet`, `useListNavigation`, model |
+| `@ds/listing/model`  | pure rules: the URL of a change, applied facets, the count line; no React, no router    |
+| `@ds/listing/server` | `readPublicList`, `listMetadata`, `readShownCount`                                      |
+
+It imports `@ds/schemas` and `@ds/design-system` only. The fields themselves are
+`@ds/design-system/facet-fields`, shared with `EventsFilter` until #4822 moves the
+events pages onto these settings together with the `side` bar and the horizon
+length.

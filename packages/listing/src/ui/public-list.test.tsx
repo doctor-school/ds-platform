@@ -25,7 +25,10 @@ interface Person {
   name: string;
 }
 const people = (count: number): Person[] =>
-  Array.from({ length: count }, (_, i) => ({ slug: `p${i}`, name: `Врач ${i}` }));
+  Array.from({ length: count }, (_, i) => ({
+    slug: `p${i}`,
+    name: `Врач ${i}`,
+  }));
 
 const contract = createPublicListContract({
   item: z.object({ slug: z.string(), name: z.string() }),
@@ -121,7 +124,9 @@ function Page({ facets }: { facets: readonly ListFacet[] }) {
   };
   nav.push.mockImplementation(go);
   nav.replace.mockImplementation(go);
-  const raw = rawQueryFromEntries(new URL(address, "https://x.test").searchParams);
+  const raw = rawQueryFromEntries(
+    new URL(address, "https://x.test").searchParams,
+  );
   const state = contract.url.read(raw);
   const given = answer(raw);
   const total = given?.total ?? 5;
@@ -160,13 +165,17 @@ const open = (
 };
 const count = () => screen.getByTestId("list-count").textContent;
 
+/** The drawn caption of a field; its combobox carries the same text unseen. */
+const caption = (label: string) =>
+  screen.getByText(label, { ignore: ".sr-only" });
+
 beforeEach(() => vi.clearAllMocks());
 
 describe("050 the bar", () => {
   it("050 EARS-1: the search and the facets stand under their own visible labels, above the records", () => {
     open("/experts");
     expect(screen.getByLabelText("Имя")).toHaveAttribute("type", "search");
-    expect(screen.getByText("Проект")).toBeVisible();
+    expect(caption("Проект")).toBeVisible();
     const bar = screen.getByTestId("list-bar");
     expect(
       bar.compareDocumentPosition(screen.getByTestId("list-region")) &
@@ -192,9 +201,9 @@ describe("050 the bar", () => {
 
   it("050 EARS-2: a switch writes its one value and takes it back", () => {
     open("/experts", [NMO]);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Только с НМО" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Только с НМО" }));
     expect(url).toBe("/experts?nmo=true");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Только с НМО" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Только с НМО" }));
     expect(url).toBe("/experts");
   });
 
@@ -229,10 +238,10 @@ describe("050 the bar", () => {
     const view = open("/experts", [PROJECT], () => ({
       facets: { ...OPTIONS, project: [] },
     }));
-    expect(screen.queryByText("Проект")).toBeNull();
+    expect(screen.queryAllByText("Проект")).toEqual([]);
     view.unmount();
     open("/experts");
-    expect(screen.getByText("Проект")).toBeVisible();
+    expect(caption("Проект")).toBeVisible();
   });
 
   it("050 EARS-4: a closed set keeps its declared order and draws only values some record has; a pick without a match stays removable", () => {

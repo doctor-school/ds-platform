@@ -57,7 +57,10 @@ export function listHref(
   keys: ListUrlKeys,
 ): string {
   const own = [...keys.applied, ...keys.extent];
-  const order = [...own, ...Object.keys(raw).filter((key) => !own.includes(key))];
+  const order = [
+    ...own,
+    ...Object.keys(raw).filter((key) => !own.includes(key)),
+  ];
   return hrefOf(
     path,
     order.flatMap((key) =>

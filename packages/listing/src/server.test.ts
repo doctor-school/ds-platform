@@ -11,9 +11,9 @@ const contract = createPublicListContract({
 });
 const URL_ = "http://api.test/v1/public/experts";
 const respond = (body: unknown, status = 200) =>
-  vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify(body), { status }),
-  );
+  vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response(JSON.stringify(body), { status }));
 
 afterEach(() => vi.restoreAllMocks());
 

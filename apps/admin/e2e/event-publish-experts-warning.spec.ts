@@ -45,6 +45,8 @@ test("007 EARS-24: the publish confirm names the experts the site will not show;
   // The focus lands on the confirm, so the warning is its description.
   await expect(submit(page)).toBeFocused();
   await expect(submit(page)).toHaveAccessibleDescription(/2 экспертов/);
+  // Read once, as that description: the warning is not a live region too.
+  await expect(warning(page)).toHaveAttribute("role", "note");
   await evidenceShot(page, "publish-confirm-warning", {
     prepare: () => confirm(page).scrollIntoViewIfNeeded(),
     fullPage: false,
@@ -133,4 +135,36 @@ test("007 EARS-24: while the links are read no second command can start, and a f
   });
   await submit(page).click();
   await expect(page.getByTestId("state-published")).toBeVisible();
+});
+
+test("007 EARS-24: an operator who moved on during the read keeps the focus, and Enter there publishes nothing", async ({
+  page,
+}) => {
+  await signInAsAdmin(page);
+  const stamp = Date.now();
+  const eventId = await createDraftEvent(page, `Тест публикации ${stamp}`);
+  const draft = await seedExpert(page, `Тестов-${stamp}`);
+  await linkExpert(page, eventId, draft.id, 0);
+  const sent = publishCommands(page);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/v1/admin/event-experts?**", async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await page.getByTestId("action-publish").click();
+  await expect(page.getByTestId("action-publish")).toBeDisabled();
+  const field = page.getByTestId("embed-ref");
+  await field.focus();
+  release();
+
+  await expect(confirm(page)).toBeVisible();
+  // No focus to carry the description, so the warning announces itself.
+  await expect(warning(page)).toHaveAttribute("role", "alert");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(confirm(page)).toBeVisible();
+  await expect(page.getByTestId("state-draft")).toBeVisible();
+  expect(sent, "Enter in the field publishes nothing").toEqual([]);
 });

@@ -530,6 +530,13 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When the operator presses «Опубликовать»
     Then the inline confirmation carries no warning about experts
 
+  @EARS-24 @rule @proof:app-e2e @edge
+  Scenario: The confirmation does not take the focus from an operator who moved on
+    Given a draft platform event with an active link to a draft expert and a slow read of the links
+    When the operator presses «Опубликовать» and goes to a field of another form before the read ends
+    Then the inline confirmation opens and the focus stays in that field
+    And pressing Enter there sends no publish command
+
   @EARS-24 @rule @proof:app-e2e @failure
   Scenario: A failed read of the experts does not hold the publish back
     Given a draft platform event whose expert links cannot be read

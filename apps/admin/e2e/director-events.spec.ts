@@ -4,10 +4,16 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   ADMIN_ORIGIN,
   bootstrapDirectorAccount,
+  createDraftEvent,
   chooseEventClassification,
   signInAsAdmin,
   runLifecycleAction,
 } from "@ds/e2e/admin-events";
+import {
+  linkExpert,
+  openExpertsTab,
+  seedExpert,
+} from "./support/event-experts";
 import { evidenceShot } from "./support/evidence-shot";
 
 /**
@@ -140,5 +146,34 @@ test.describe("049 EARS-8 — the broadcast director's admin is «Меропри
       };
     });
     expect(statuses).toEqual({ events: 200, materials: 403 });
+  });
+
+  test("049 EARS-8: the experts tab marks an unpublished expert for a director without the link to the card the director may not open (012 EARS-32)", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+    const administrator = await browser.newContext({ baseURL: ADMIN_ORIGIN });
+    const seeding = await administrator.newPage();
+    await signInAsAdmin(seeding);
+    const stamp = Date.now();
+    const eventId = await createDraftEvent(seeding, `Эфир режиссёра ${stamp}`);
+    const draft = await seedExpert(seeding, `Черновиков-${stamp}`);
+    await linkExpert(seeding, eventId, draft.id, 1);
+    await administrator.close();
+
+    const director = await bootstrapDirectorAccount(ADMIN_ORIGIN);
+    await signInAsAdmin(page, director);
+    await page.waitForURL(/\/events$/);
+    await page.goto(`/events/${eventId}`);
+    await openExpertsTab(page);
+
+    await expect(
+      page.locator('[data-testid^="event-expert-not-published-"]'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('[data-testid^="event-expert-card-link-"]'),
+    ).toHaveCount(0);
+    await evidenceShot(page, "experts-tab-director", { desktopWidth: 1280 });
   });
 });

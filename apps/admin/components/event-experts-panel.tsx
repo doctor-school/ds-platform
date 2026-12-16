@@ -55,6 +55,8 @@ import {
   EventExpertFormSchema,
   type EventExpertFormFields,
 } from "@/lib/form-schemas";
+import { canAccessPath } from "@/lib/admin-access";
+import { useAdminAccess } from "@/lib/use-admin-access";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
@@ -262,7 +264,9 @@ function LinkRow({
   onError: ErrorHandler;
 }) {
   const t = useTranslations();
+  const access = useAdminAccess();
   const retiredRow = row.status === "retired";
+  const expertCardHref = `/experts/${row.expertId}`;
 
   return (
     <section
@@ -281,7 +285,9 @@ function LinkRow({
           {t(`eventExperts.statuses.${row.status}`)}
         </Badge>
         {/* EARS-32 — «Активна» is the state of the LINK; the site shows only
-            published experts, so an active link to any other one says so. */}
+            published experts, so an active link to any other one says so. The
+            card is offered only to a role that may open it: a broadcast
+            director may not (049 EARS-8). */}
         {mode === "event" && !retiredRow && row.expertStatus !== "published" ? (
           <>
             <Badge
@@ -290,14 +296,16 @@ function LinkRow({
             >
               {t("eventExperts.expertNotPublished")}
             </Badge>
-            <DsLink asChild variant="standalone" size="sm">
-              <Link
-                href={`/experts/${row.expertId}`}
-                data-testid={`event-expert-card-link-${row.id}`}
-              >
-                {t("eventExperts.openExpertCard")}
-              </Link>
-            </DsLink>
+            {access && canAccessPath(access, expertCardHref) ? (
+              <DsLink asChild variant="standalone" size="sm">
+                <Link
+                  href={expertCardHref}
+                  data-testid={`event-expert-card-link-${row.id}`}
+                >
+                  {t("eventExperts.openExpertCard")}
+                </Link>
+              </DsLink>
+            ) : null}
           </>
         ) : null}
       </div>
@@ -352,9 +360,9 @@ function LinkRow({
 /**
  * The expert's name, resolved per rendered row.
  *
- * The join list item carries `expertId` and no name (012-design §5.1 — the join
- * projection is the join's own columns), and an id is not something an operator
- * can recognise. Resolving here rather than pre-loading an expert index is what
+ * The join list item carries of the expert its `expertId` and publication status
+ * and no name (012-design §5.1), and an id is not something an operator can
+ * recognise. Resolving here rather than pre-loading an expert index is what
  * keeps it CORRECT at any roster size: exactly the handful of experts actually
  * linked to this event are fetched, instead of one bounded page that would
  * silently fail to name anyone past its last row.

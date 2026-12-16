@@ -88,7 +88,8 @@ import { countUnpublishedEventExperts } from "@/providers/data-provider";
  * Publishing (007 EARS-24) first counts the linked experts the site will not
  * show, with the pressed button loading and the rest of the bar disabled, and
  * then opens the same confirm with a warning that names the number. It informs
- * and never blocks: a failed count opens the confirm too, and says so.
+ * and never blocks: a failed count opens the confirm too, and says so. An
+ * operator who moved on to another control during the read keeps the focus.
  *
  * `detail.state` is passed alongside the transitions because the edge→command
  * table is keyed on the `(from, to)` PAIR, not on the target alone — the ORIGIN
@@ -127,6 +128,7 @@ export function LifecycleActions({
   const checkInFlight = useRef(false);
   const [checkingExperts, setCheckingExperts] = useState(false);
   const [expertsCheck, setExpertsCheck] = useState<ExpertsCheck>(0);
+  const [confirmTakesFocus, setConfirmTakesFocus] = useState(true);
   // Cancelling hands the focus back to the button the operator pressed; that
   // button exists again only after the bar re-renders, hence the ref + effect.
   const actionButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -151,6 +153,7 @@ export function LifecycleActions({
   async function press(action: LifecycleAction) {
     if (checkInFlight.current) return;
     if (action.command !== "publish") {
+      setConfirmTakesFocus(true);
       setConfirming(action);
       return;
     }
@@ -162,6 +165,14 @@ export function LifecycleActions({
     checkInFlight.current = false;
     setCheckingExperts(false);
     setExpertsCheck(result);
+    // Disabling the pressed button may drop its focus to the body; any other
+    // holder is a control the operator went to while the read was running.
+    const focused = document.activeElement;
+    setConfirmTakesFocus(
+      !focused ||
+        focused === document.body ||
+        focused === actionButtons.current.get(action.command),
+    );
     setConfirming(action);
   }
 
@@ -189,6 +200,7 @@ export function LifecycleActions({
           origin={detail.origin}
           action={confirming}
           expertsCheck={confirming.command === "publish" ? expertsCheck : 0}
+          takeFocus={confirmTakesFocus}
           pending={mutation.isPending}
           onCancel={() => {
             if (inFlight.current) return;
@@ -268,6 +280,7 @@ function TransitionConfirm({
   origin,
   action,
   expertsCheck,
+  takeFocus,
   pending,
   onCancel,
   onConfirm,
@@ -276,6 +289,8 @@ function TransitionConfirm({
   action: LifecycleAction;
   /** 007 EARS-24 — `0` shows nothing. */
   expertsCheck: ExpertsCheck;
+  /** `false` when the operator moved on while the experts were read. */
+  takeFocus: boolean;
   pending: boolean;
   onCancel: () => void;
   /** The `CancelEvent` body for the cancel action (EARS-18); none otherwise. */
@@ -296,8 +311,9 @@ function TransitionConfirm({
   // picked: there the focus goes to the category select, the operator's first
   // required answer (EARS-18).
   useEffect(() => {
+    if (!takeFocus) return;
     (c.cancellation ? reasonSelect.current : confirmButton.current)?.focus();
-  }, [c.cancellation]);
+  }, [c.cancellation, takeFocus]);
   return (
     <div
       role="group"
@@ -327,11 +343,13 @@ function TransitionConfirm({
           </p>
         ) : null}
       </div>
-      {/* 007 EARS-24 — the focus lands on the confirm, so the confirm is
-          described by the warning and assistive technology reads it there. */}
+      {/* 007 EARS-24 — the focused confirm is described by the warning, so
+          assistive technology reads it there and the alert is not a live region
+          as well. With the focus left elsewhere the alert announces itself. */}
       {expertsCheck !== 0 ? (
         <Alert
           variant="warn"
+          role={takeFocus ? "note" : undefined}
           id={`${fieldId}-experts`}
           data-testid="transition-confirm-experts"
         >

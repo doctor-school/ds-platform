@@ -1204,6 +1204,12 @@ Feature: Operators maintain one retained taxonomy that every Academy surface can
       When the operator publishes that Expert and returns to the tab
       Then no link is marked
 
+    @EARS-32 @edge @rule @proof:app-e2e
+    Scenario: A broadcast director sees the mark without a link to the card
+      Given an event with an active link to a draft Expert
+      When a broadcast director opens its «Эксперты» tab
+      Then the link carries «Не на сайте: эксперт не опубликован» and no link to the Expert's card
+
     @EARS-32 @rule @proof:app-e2e
     Scenario: The expert selector shows who is not published and still links them
       Given an event and a draft Expert

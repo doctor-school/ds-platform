@@ -476,6 +476,8 @@ test.describe("012 EARS-7 — event↔expert links in the live admin", () => {
           "event-expert-combobox",
           draft.name.split(" ")[0]!,
         );
+        // The search is debounced: until it settles the previous list stands.
+        await expect(panel.getByRole("option")).toHaveCount(1);
         await expect(option).toBeVisible();
       },
       fullPage: false,

@@ -356,5 +356,6 @@ stateDiagram-v2
 Read with 007 requirements «Amendment — 2026-12-16» and EARS-24. Feature 007 is live in production, so this is recorded as an amendment; the confirm of «Amendment — 2026-11-30» stays as it is.
 
 - `apps/admin/components/lifecycle-actions.tsx`: pressing the `publish` action first awaits `countUnpublishedEventExperts` (`apps/admin/providers/data-provider.ts`), with the button `loading` and the bar disabled, then enters `TransitionConfirm`. The count is an uncached walk over every page of `GET /v1/admin/event-experts?eventId=…` (012 EARS-32 `expertStatus`), bounded to 10 seconds; both roles that may publish may read it.
-- The result is a number or a failure. `0` renders nothing; a number or a failure renders the stock design-system `Alert` (`warn`) above the buttons, and the confirm button, which takes the focus, points at it with `aria-describedby`.
+- The result is a number or a failure. `0` renders nothing; a number or a failure renders the stock design-system `Alert` (`warn`) above the buttons, and the confirm button, which takes the focus, points at it with `aria-describedby`; the alert is then a `note`, not a second live region.
+- After the read the confirm takes the focus only from the pressed button or from `body`. An operator who went to another control keeps the focus there, and the alert keeps its live `alert` role.
 - The number comes from the links at the moment of the press. Nothing is enforced on the server: a publish with unpublished experts is legal.

@@ -479,4 +479,34 @@ describe("countUnpublishedEventExperts (007 EARS-24, #4719)", () => {
 
     await expect(countUnpublishedEventExperts(EVENT_ID)).rejects.toBeDefined();
   });
+
+  it("007 EARS-24: a read that never answers fails after ten seconds", async () => {
+    vi.useFakeTimers();
+    // `AbortSignal.timeout` runs on a native timer the fake clock does not drive.
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new Error("timed out")), ms);
+      return controller.signal;
+    });
+    try {
+      globalThis.fetch = vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(init.signal?.reason as Error),
+            );
+          }),
+      ) as unknown as typeof fetch;
+      const failed = vi.fn();
+      countUnpublishedEventExperts(EVENT_ID).catch(failed);
+
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(failed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failed).toHaveBeenCalledOnce();
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

@@ -18,7 +18,8 @@ export async function medOrganisationBook(
 ): Promise<MedOrganisationBook> {
   const { rows } = await client.query<MedOrganisationCandidate>(
     `SELECT o.id, o.title, o.short_title AS "shortTitle", o.inn,
-            o.retired_at IS NOT NULL AS retired, s.region_id AS "regionId"
+            o.retired_at IS NOT NULL AS retired, s.region_id AS "regionId",
+            o.settlement_id AS "settlementId"
        FROM med_organisations o
        LEFT JOIN settlements s ON s.id = o.settlement_id
       ORDER BY o.id`,

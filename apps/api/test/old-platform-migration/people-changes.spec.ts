@@ -375,7 +375,9 @@ describe("#4607 workplaces of an account", () => {
     organisations: Record<
       string,
       | { id: string; regionId: string | null }
-      | { byRegion: ReadonlyMap<string, string> }
+      | {
+          byRegion: ReadonlyMap<string, { id: string; onlyIn: string | null }>;
+        }
       | null
     >,
   ) =>
@@ -524,7 +526,9 @@ describe("#4607 workplaces of an account", () => {
 
   it("#4860 §2.20: a name the crosswalk leaves queued is linked by the doctor's region — new row and stored one; in another region or with none known it is not", () => {
     const known = crosswalk({
-      Альфа: { byRegion: new Map([["reg-1", "org-a"]]) },
+      Альфа: {
+        byRegion: new Map([["reg-1", { id: "org-a", onlyIn: null }]]),
+      },
     });
     const alpha = (c: ReturnType<typeof changesOf>) =>
       c.workplaces.find((w) => w.sourceText === "Альфа")!.medOrganisationId;
@@ -553,6 +557,26 @@ describe("#4607 workplaces of an account", () => {
     expect(stored({})).toEqual(["org-a"]);
     expect(stored({ medOrganisationId: "org-a" })).toEqual([]);
     expect(stored({ source: "doctor" })).toEqual([]);
+  });
+
+  it("#4860 §2.20: a company is linked only for a doctor of its own town — by the settlement this set writes and by the stored one", () => {
+    const linked = (onlyIn: string, a: AccountState, p = listed) =>
+      changesOf(
+        p,
+        a,
+        crosswalk({
+          Альфа: { byRegion: new Map([["reg-1", { id: "org-a", onlyIn }]]) },
+        }),
+      ).workplaces.find((w) => w.sourceText === "Альфа")!.medOrganisationId;
+    expect(linked("set-1", empty)).toBe("org-a");
+    expect(linked("set-9", empty)).toBeNull();
+    const chosen = {
+      ...empty,
+      settlementId: "set-9",
+      settlementRegionId: "reg-1",
+    };
+    expect(linked("set-9", chosen)).toBe("org-a");
+    expect(linked("set-1", chosen)).toBeNull();
   });
 
   it("#4607: a position the crosswalk does not hold keeps the whole list back; an account that has a row waits for nothing", () => {

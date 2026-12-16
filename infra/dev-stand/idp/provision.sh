@@ -338,6 +338,24 @@ api_idempotent() {
   return 1
 }
 
+# Like api(), but for a POST that creates one thing: Zitadel answers a duplicate
+# with gRPC code 6 (ALREADY_EXISTS), which is the desired converged state when the
+# read before the write was stale. Only that code is absorbed — matched on the
+# code, because Zitadel localizes the message.
+api_create() {
+  local out
+  if out="$(api "$@" 2>/tmp/.idperr)"; then
+    printf '%s' "$out"
+    return 0
+  fi
+  if grep -qE '"code"[[:space:]]*:[[:space:]]*6([^0-9]|$)' /tmp/.idperr; then
+    echo "(already exists — no changes)" >&2
+    return 0
+  fi
+  cat /tmp/.idperr >&2
+  return 1
+}
+
 # Like api(), but for the SMTP/SMS provider `_activate` calls in the converge
 # branches (steps 6/7). A freshly converged provider must be (re)activated, but
 # on a SAME-MODE re-run the provider is ALREADY ACTIVE, and Zitadel rejects a
@@ -448,11 +466,15 @@ IFS=',' read -r -a _roles <<< "$SEED_ROLE"
 for role in "${_roles[@]}"; do
   role="$(echo "$role" | tr -d ' ')"
   [[ -z "$role" ]] && continue
-  if api POST "/management/v1/projects/${PROJECT_ID}/roles/_search" '{}' \
-       | jq -e --arg k "$role" '.result[]? | select(.key==$k)' >/dev/null; then
+  EXISTING_ROLE_KEYS="$(api POST "/management/v1/projects/${PROJECT_ID}/roles/_search" '{}' \
+    | jq -c '[.result[]?.key]')" || {
+    echo "FATAL: could not read the project roles to check the role ${role} (see the API error above)" >&2
+    exit 1
+  }
+  if jq -e --arg k "$role" 'index($k) != null' <<< "$EXISTING_ROLE_KEYS" >/dev/null; then
     echo "role ${role} exists" >&2
   else
-    api POST "/management/v1/projects/${PROJECT_ID}/roles" \
+    api_create POST "/management/v1/projects/${PROJECT_ID}/roles" \
       "$(jq -nc --arg k "$role" '{roleKey:$k, displayName:$k, group:""}')" >/dev/null || {
       echo "FATAL: Zitadel refused to create the role ${role} (see the API error above)" >&2
       exit 1
@@ -1629,12 +1651,12 @@ MFA_MULTI_FACTOR_CHECK_LIFETIME="300s"
 #
 # (a) second factor — list-then-add. The list endpoint is a POST `_search`
 # (a GET on the collection answers 405); the add is a plain POST. Idempotent by
-# read-before-write, with api_idempotent absorbing a raced code-9 "already exists".
+# read-before-write, with api_create absorbing a raced code-6 "already exists".
 SECOND_FACTORS="$(api POST /admin/v1/policies/login/second_factors/_search '{}' | jq -c '.result // []')"
 if [[ "$(jq -r 'index("SECOND_FACTOR_TYPE_OTP") != null' <<< "$SECOND_FACTORS")" == "true" ]]; then
   echo "login policy: TOTP (SECOND_FACTOR_TYPE_OTP) already an allowed second factor" >&2
 else
-  api_idempotent POST /admin/v1/policies/login/second_factors \
+  api_create POST /admin/v1/policies/login/second_factors \
     '{"type":"SECOND_FACTOR_TYPE_OTP"}' >/dev/null || {
     echo "FATAL: Zitadel refused to register TOTP (SECOND_FACTOR_TYPE_OTP) as an allowed second factor (see the API error above)" >&2
     exit 1

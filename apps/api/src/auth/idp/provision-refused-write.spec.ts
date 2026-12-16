@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 // #4820 — a step of `infra/dev-stand/idp/provision.sh` takes effect or ends the
-// run. Each step's own bash fragment runs with the script's own `api` and
-// `api_idempotent` against a fake `curl` (no PAT, no network, no stand).
+// run. Each step's own bash fragment runs with the script's own `api`
+// helpers against a fake `curl` (no PAT, no network, no stand).
 const script = readFileSync(
   new URL("../../../../../infra/dev-stand/idp/provision.sh", import.meta.url),
   "utf8",
@@ -55,7 +55,23 @@ const roleStep: Step = {
   reads: { "POST /management/v1/projects/p1/roles/_search": { result: [] } },
 };
 
-const idempotentSteps: Step[] = [
+const totpStep: Step = {
+  name: "TOTP second factor",
+  fatal: "TOTP",
+  success: "registered TOTP",
+  body: MFA,
+  write: `POST ${SECOND_FACTORS}`,
+  reads: {
+    [`POST ${SECOND_FACTORS}/_search`]: { result: [] },
+    [`GET ${LOGIN}`]: { policy: MFA_CONVERGED },
+  },
+};
+
+/** Steps that create: Zitadel answers a duplicate with gRPC code 6. */
+const createSteps = [roleStep, totpStep];
+
+/** Steps that update: Zitadel answers an unchanged value with gRPC code 9. */
+const updateSteps: Step[] = [
   {
     name: "Login V2 feature",
     fatal: "loginV2 feature",
@@ -113,17 +129,6 @@ const idempotentSteps: Step[] = [
     },
   },
   {
-    name: "TOTP second factor",
-    fatal: "TOTP",
-    success: "registered TOTP",
-    body: MFA,
-    write: `POST ${SECOND_FACTORS}`,
-    reads: {
-      [`POST ${SECOND_FACTORS}/_search`]: { result: [] },
-      [`GET ${LOGIN}`]: { policy: MFA_CONVERGED },
-    },
-  },
-  {
     name: "MFA lifetimes",
     fatal: "MFA lifetimes",
     success: "converged MFA lifetimes",
@@ -151,12 +156,17 @@ const NO_CHANGES: Answer = {
   http: 400,
   body: { code: 9, message: "unchanged (COMMAND-test)" },
 };
+const ALREADY_EXISTS: Answer = {
+  http: 409,
+  body: { code: 6, message: "duplicate (COMMAND-test)" },
+};
 
-function provision(step: Step, answer: Answer) {
+function provision(step: Step, answer: Answer, refusedRead?: string) {
   const arms = Object.entries(step.reads)
-    .map(
-      ([call, body]) =>
-        `    "${call}") printf '%s\\n200' '${JSON.stringify(body)}' ;;`,
+    .map(([call, body]) =>
+      call === refusedRead
+        ? `    "${call}") printf '%s\\n${REFUSED.http}' '${JSON.stringify(REFUSED.body)}' ;;`
+        : `    "${call}") printf '%s\\n200' '${JSON.stringify(body)}' ;;`,
     )
     .join("\n");
   const result = spawnSync(bash, ["--noprofile", "--norc", "-s"], {
@@ -197,44 +207,74 @@ echo "AFTER STEP"
   };
 }
 
+function expectFatal(
+  run: ReturnType<typeof provision>,
+  step: Step,
+  attemptedWrites: number,
+) {
+  expect(run.writes).toBe(attemptedWrites);
+  expect(run.stderr).toContain("COMMAND-test");
+  expect(run.status).toBe(1);
+  const fatal = run.stderr
+    .split("\n")
+    .filter((line) => line.startsWith("FATAL: "));
+  expect(fatal).toHaveLength(1);
+  expect(fatal[0]).toContain(step.fatal);
+  expect(run.stderr).not.toContain(step.success);
+  expect(run.continued).toBe(false);
+}
+
+function expectConverged(run: ReturnType<typeof provision>) {
+  expect(run.status).toBe(0);
+  expect(run.writes).toBeGreaterThan(0);
+  expect(run.stderr).not.toContain("FATAL");
+  expect(run.continued).toBe(true);
+}
+
 describe("provision.sh: a step takes effect or ends the run (#4820)", () => {
-  it.each([roleStep, ...idempotentSteps])(
+  it.each([...createSteps, ...updateSteps])(
     "$name: a refused write ends the run with a FATAL line",
-    (step) => {
-      const run = provision(step, REFUSED);
-      expect(run.writes).toBe(1);
-      expect(run.stderr).toContain("COMMAND-test");
-      expect(run.status).toBe(1);
-      const fatal = run.stderr
-        .split("\n")
-        .filter((line) => line.startsWith("FATAL: "));
-      expect(fatal).toHaveLength(1);
-      expect(fatal[0]).toContain(step.fatal);
-      expect(run.stderr).not.toContain(step.success);
-      expect(run.continued).toBe(false);
-    },
+    (step) => expectFatal(provision(step, REFUSED), step, 1),
   );
 
-  it.each([roleStep, ...idempotentSteps])(
+  it.each([...createSteps, ...updateSteps])(
     "$name: an accepted write is reported and the run goes on",
     (step) => {
       const run = provision(step, ACCEPTED);
-      expect(run.status).toBe(0);
-      expect(run.writes).toBeGreaterThan(0);
+      expectConverged(run);
       expect(run.stderr).toContain(step.success);
-      expect(run.continued).toBe(true);
     },
   );
 
-  it.each(idempotentSteps)(
+  it.each(updateSteps)(
     '$name: a code-9 "no changes" answer is a converged step',
     (step) => {
       const run = provision(step, NO_CHANGES);
-      expect(run.status).toBe(0);
-      expect(run.writes).toBe(1);
+      expectConverged(run);
       expect(run.stderr).toContain("already converged");
-      expect(run.stderr).not.toContain("FATAL");
-      expect(run.continued).toBe(true);
     },
   );
+
+  it.each(createSteps)(
+    '$name: a code-6 "already exists" answer is a converged step',
+    (step) => {
+      const run = provision(step, ALREADY_EXISTS);
+      expectConverged(run);
+      expect(run.stderr).toContain("already exists");
+    },
+  );
+
+  it.each(updateSteps)("$name: a code-6 answer ends the run", (step) =>
+    expectFatal(provision(step, ALREADY_EXISTS), step, 1),
+  );
+
+  it.each(createSteps)("$name: a code-9 answer ends the run", (step) =>
+    expectFatal(provision(step, NO_CHANGES), step, 1),
+  );
+
+  it("role creation: a failed role search ends the run before any create", () => {
+    const search = "POST /management/v1/projects/p1/roles/_search";
+    const run = provision(roleStep, ACCEPTED, search);
+    expectFatal(run, { ...roleStep, fatal: "roles" }, 0);
+  });
 });

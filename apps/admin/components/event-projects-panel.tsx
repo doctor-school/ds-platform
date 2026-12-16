@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useCustom, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Badge, Button, Switch } from "@ds/design-system";
+import { Alert, Badge, Button, Switch, SaveRefusal } from "@ds/design-system";
 import { Combobox } from "@ds/design-system/blocks";
 import type {
   CreateEventProjectRequest,
@@ -37,7 +37,8 @@ export function EventProjectsPanel({
 }) {
   const t = useTranslations();
   const [showRetired, setShowRetired] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  // An object, so a repeated refusal of the same kind is a new one (#4753).
+  const [refusal, setRefusal] = useState<{ messageKey: string } | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
 
   const listUrl = eventProjectsUrl.list({
@@ -54,14 +55,14 @@ export function EventProjectsPanel({
   }
 
   function announce(toastKey: string) {
-    setErrorKey(null);
+    setRefusal(null);
     setNoticeKey(toastKey);
     reread();
   }
 
   function fail(error: unknown, fallbackKey: string) {
     setNoticeKey(null);
-    setErrorKey(taxonomyErrorKey(error, fallbackKey));
+    setRefusal({ messageKey: taxonomyErrorKey(error, fallbackKey) });
   }
 
   if (query.isLoading) {
@@ -91,10 +92,13 @@ export function EventProjectsPanel({
         {t(`eventProjects.description.${mode}`)}
       </p>
 
-      {errorKey ? (
-        <Alert variant="danger" data-testid="event-projects-command-error">
-          {t(errorKey)}
-        </Alert>
+      {refusal ? (
+        <SaveRefusal
+          attempt={refusal}
+          data-testid="event-projects-command-error"
+        >
+          {t(refusal.messageKey)}
+        </SaveRefusal>
       ) : noticeKey ? (
         <Alert variant="success" data-testid="event-projects-notice">
           {t(noticeKey)}

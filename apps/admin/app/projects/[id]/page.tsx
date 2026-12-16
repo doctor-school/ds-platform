@@ -11,6 +11,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  SaveRefusal,
 } from "@ds/design-system";
 import type { ProjectAdminDetail, TaxonomyStatus } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
@@ -22,7 +23,6 @@ import { ProjectPartnersPanel } from "@/components/project-partners-panel";
 import { PublishAction } from "@/components/publish-action";
 import { ProjectLifecycleActions } from "@/components/project-lifecycle-actions";
 import { ProjectResultsPanel } from "@/components/project-results-panel";
-import { SaveRefusal } from "@/components/save-refusal";
 import {
   publishBlockers,
   refusedFields,

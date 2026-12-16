@@ -8,7 +8,7 @@ import type { ExpertAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { ExpertForm } from "@/components/expert-form";
-import { SaveRefusal } from "@/components/save-refusal";
+import { SaveRefusal } from "@ds/design-system";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { CreateExpertVars } from "@/providers/data-provider";
 

@@ -8,7 +8,7 @@ import type { DirectionAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { DirectionForm } from "@/components/direction-form";
-import { SaveRefusal } from "@/components/save-refusal";
+import { SaveRefusal } from "@ds/design-system";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { CreateDirectionVars } from "@/providers/data-provider";
 

@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { FieldValues, UseFormReturn } from "react-hook-form";
-import { reveal } from "@/lib/reveal";
+import { reveal } from "@ds/design-system";
 
 /**
  * Where a form that refused to submit shows its problems: a control marked

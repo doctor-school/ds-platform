@@ -11,7 +11,7 @@ import {
   MaterialForm,
   type MaterialFieldRefusals,
 } from "@/components/material-form";
-import { SaveRefusal } from "@/components/save-refusal";
+import { SaveRefusal } from "@ds/design-system";
 import { materialRefusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { CreateMaterialVars } from "@/providers/data-provider";
 

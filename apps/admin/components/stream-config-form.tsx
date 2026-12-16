@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import type { z } from "zod";
-import { Alert, Button, Input } from "@ds/design-system";
+import { Alert, Button, Input, SaveRefusal } from "@ds/design-system";
 import {
   Form,
   FormControl,
@@ -20,7 +20,6 @@ import {
   TYPED_STREAM_PROVIDERS,
 } from "@ds/schemas";
 import { TokenSelect } from "@/components/fields";
-import { SaveRefusal } from "@/components/save-refusal";
 import {
   FORM_SAVED_RESET_OPTIONS,
   FORM_SYNC_RESET_OPTIONS,
@@ -108,9 +107,7 @@ export function StreamConfigForm({
         onSubmit={form.handleSubmit(submit)}
       >
         {error ? (
-          <SaveRefusal data-testid="stream-error">
-            {error}
-          </SaveRefusal>
+          <SaveRefusal data-testid="stream-error">{error}</SaveRefusal>
         ) : null}
         {ok ? (
           <Alert variant="success" data-testid="stream-ok">
@@ -122,7 +119,9 @@ export function StreamConfigForm({
           name="provider"
           render={({ field }) => (
             <FormItem>
-              <FormLabel htmlFor="provider">{t("events.fields.provider")}</FormLabel>
+              <FormLabel htmlFor="provider">
+                {t("events.fields.provider")}
+              </FormLabel>
               <FormControl>
                 <TokenSelect id="provider" data-testid="provider" {...field}>
                   {TYPED_STREAM_PROVIDERS.map((p) => (
@@ -141,7 +140,9 @@ export function StreamConfigForm({
           name="embedRef"
           render={({ field }) => (
             <FormItem>
-              <FormLabel htmlFor="embedRef">{t("events.fields.embedRef")}</FormLabel>
+              <FormLabel htmlFor="embedRef">
+                {t("events.fields.embedRef")}
+              </FormLabel>
               <FormControl>
                 <Input id="embedRef" data-testid="embed-ref" {...field} />
               </FormControl>
@@ -154,7 +155,11 @@ export function StreamConfigForm({
           )}
         />
         <div>
-          <Button type="submit" loading={mutation.isPending} data-testid="save-stream">
+          <Button
+            type="submit"
+            loading={mutation.isPending}
+            data-testid="save-stream"
+          >
             {t("events.action.configureStream")}
           </Button>
         </div>

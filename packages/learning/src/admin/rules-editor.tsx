@@ -11,6 +11,7 @@ import {
   Label,
   NativeSelect,
   Skeleton,
+  SaveRefusal,
 } from "@ds/design-system";
 import type {
   LearningEarnedProgress,
@@ -129,8 +130,7 @@ export function RulesEditorScreen({
 
   const current = rules;
   const reason =
-    deniedReason ??
-    readOnlyReason(scopeKind, current.authority, staffRoles);
+    deniedReason ?? readOnlyReason(scopeKind, current.authority, staffRoles);
   const canEdit = reason === null;
   const dirty = !sameValues(draft, current.values);
   // EARS-31 — a scope a once-published course resolves through (and the
@@ -217,21 +217,25 @@ export function RulesEditorScreen({
         <p className="text-sm text-muted-foreground">{R.hint}</p>
       </header>
 
-      {reason ? (
+      {deniedReason ? (
+        <SaveRefusal variant="info" data-testid="rules-read-only">
+          {deniedReason}
+        </SaveRefusal>
+      ) : reason ? (
         <Alert variant="info" data-testid="rules-read-only">
           {reason}
         </Alert>
       ) : null}
       {done ? <Alert variant="success">{done}</Alert> : null}
       {refused ? (
-        <Alert variant="danger" data-testid="write-refusal">
+        <SaveRefusal data-testid="write-refusal">
           <p className="font-bold">{R.refused}</p>
           <ul className="mt-1 list-disc pl-5">
             {refused.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
-        </Alert>
+        </SaveRefusal>
       ) : null}
 
       {scopeKind === "school" || scopeKind === "course" ? (
@@ -491,13 +495,13 @@ function PresetCard({
         <div className="flex flex-col gap-3">
           {done ? <Alert variant="success">{done}</Alert> : null}
           {refused ? (
-            <Alert variant="danger" data-testid="preset-refusal">
+            <SaveRefusal data-testid="preset-refusal">
               <ul className="list-disc pl-5">
                 {refused.map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
-            </Alert>
+            </SaveRefusal>
           ) : null}
           <ul className="flex flex-col gap-1 text-sm text-foreground">
             {entries.map(([key, value]) => (

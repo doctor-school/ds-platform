@@ -13,6 +13,7 @@ import {
   Link,
   Skeleton,
   Textarea,
+  SaveRefusal,
 } from "@ds/design-system";
 import { FormActions, FormFieldGroup } from "@ds/design-system/blocks";
 import {
@@ -256,14 +257,14 @@ export function SchoolEditorScreen({
       </div>
 
       {refused ? (
-        <Alert variant="danger" data-testid="write-refusal">
+        <SaveRefusal data-testid="write-refusal">
           <p className="font-bold">{C.writeRefused}</p>
           <ul className="mt-1 list-disc pl-5">
             {refused.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
-        </Alert>
+        </SaveRefusal>
       ) : null}
       {saved ? (
         <Alert variant="success" data-testid="write-saved">

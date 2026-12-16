@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import { Authenticated, useCustom, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert } from "@ds/design-system";
+import { Alert, SaveRefusal } from "@ds/design-system";
 import type {
   DirectionAdjacencyAdminDetail,
   RelationshipStatus,
@@ -15,7 +15,6 @@ import { BackToList } from "@/components/back-to-list";
 import { DirectionAdjacencyForm } from "@/components/direction-adjacency-form";
 import { RelationLifecycleActions } from "@/components/relation-lifecycle-actions";
 import { StatusChip } from "@/components/status-chip";
-import { SaveRefusal } from "@/components/save-refusal";
 import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import { directionAdjacencyUrl } from "@/providers/data-provider";
 import {
@@ -93,10 +92,7 @@ export default function DirectionAdjacencyDetailPage() {
             </div>
 
             {errorKey ? (
-              <SaveRefusal
-                className="mb-4"
-                data-testid="update-error"
-              >
+              <SaveRefusal className="mb-4" data-testid="update-error">
                 {t(errorKey)}
               </SaveRefusal>
             ) : saved ? (

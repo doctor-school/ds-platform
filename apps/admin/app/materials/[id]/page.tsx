@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useParams } from "next/navigation";
 import { Authenticated, useOne, useUpdate } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Badge } from "@ds/design-system";
+import { Alert, Badge, SaveRefusal } from "@ds/design-system";
 import type { MaterialAdminDetail, MaterialStatus } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
@@ -13,7 +13,6 @@ import {
   type MaterialFieldRefusals,
 } from "@/components/material-form";
 import { MaterialLifecycleActions } from "@/components/material-lifecycle-actions";
-import { SaveRefusal } from "@/components/save-refusal";
 import { formatMaterialDate } from "@/lib/material-dates";
 import { materialRefusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { UpdateMaterialVars } from "@/providers/data-provider";
@@ -112,10 +111,7 @@ export default function MaterialDetailPage() {
             </div>
 
             {errorKey ? (
-              <SaveRefusal
-                className="mb-4"
-                data-testid="update-error"
-              >
+              <SaveRefusal className="mb-4" data-testid="update-error">
                 {t(errorKey)}
               </SaveRefusal>
             ) : saved ? (

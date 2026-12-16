@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { FeedSourceForm } from "@/components/feed-source-form";
-import { SaveRefusal } from "@/components/save-refusal";
+import { SaveRefusal } from "@ds/design-system";
 import {
   feedSourceAddressRefusal,
   feedSourceErrorKey,

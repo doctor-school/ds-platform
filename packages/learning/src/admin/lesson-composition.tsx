@@ -9,6 +9,7 @@ import {
   CardContent,
   CardHeader,
   Link,
+  SaveRefusal,
   Skeleton,
 } from "@ds/design-system";
 import type {
@@ -343,24 +344,24 @@ export function LessonCompositionScreen({
       </header>
 
       {refusal?.kind === "publish" ? (
-        <Alert variant="danger" data-testid="publish-refusal">
+        <SaveRefusal data-testid="publish-refusal">
           <p className="font-bold">{C.publishRefused}</p>
           <ul className="mt-1 list-disc pl-5">
             {refusal.items.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
-        </Alert>
+        </SaveRefusal>
       ) : null}
       {refusal?.kind === "write" ? (
-        <Alert variant="danger" data-testid="write-refusal">
+        <SaveRefusal data-testid="write-refusal">
           <p className="font-bold">{C.writeRefused}</p>
           <ul className="mt-1 list-disc pl-5">
             {refusal.lines.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
-        </Alert>
+        </SaveRefusal>
       ) : null}
 
       {!editable ? (

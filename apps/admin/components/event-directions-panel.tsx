@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useCustom, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Badge, Button, Switch } from "@ds/design-system";
+import { Alert, Badge, Button, Switch, SaveRefusal } from "@ds/design-system";
 import { Combobox } from "@ds/design-system/blocks";
 import type {
   CreateEventDirectionRequest,
@@ -41,7 +41,8 @@ export function EventDirectionsPanel({
 }) {
   const t = useTranslations();
   const [showRetired, setShowRetired] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  // An object, so a repeated refusal of the same kind is a new one (#4753).
+  const [refusal, setRefusal] = useState<{ messageKey: string } | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
 
   const listUrl = eventDirectionsUrl.list({
@@ -58,14 +59,14 @@ export function EventDirectionsPanel({
   }
 
   function announce(toastKey: string) {
-    setErrorKey(null);
+    setRefusal(null);
     setNoticeKey(toastKey);
     reread();
   }
 
   function fail(error: unknown, fallbackKey: string) {
     setNoticeKey(null);
-    setErrorKey(taxonomyErrorKey(error, fallbackKey));
+    setRefusal({ messageKey: taxonomyErrorKey(error, fallbackKey) });
   }
 
   if (query.isLoading) {
@@ -95,10 +96,13 @@ export function EventDirectionsPanel({
         {t(`eventDirections.description.${mode}`)}
       </p>
 
-      {errorKey ? (
-        <Alert variant="danger" data-testid="event-directions-command-error">
-          {t(errorKey)}
-        </Alert>
+      {refusal ? (
+        <SaveRefusal
+          attempt={refusal}
+          data-testid="event-directions-command-error"
+        >
+          {t(refusal.messageKey)}
+        </SaveRefusal>
       ) : noticeKey ? (
         <Alert variant="success" data-testid="event-directions-notice">
           {t(noticeKey)}

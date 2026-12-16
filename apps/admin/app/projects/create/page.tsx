@@ -8,7 +8,7 @@ import type { ProjectAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { ProjectForm } from "@/components/project-form";
-import { SaveRefusal } from "@/components/save-refusal";
+import { SaveRefusal } from "@ds/design-system";
 import { refusedFields, taxonomyErrorKey } from "@/lib/taxonomy-errors";
 import type { CreateProjectVars } from "@/providers/data-provider";
 

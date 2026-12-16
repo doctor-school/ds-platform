@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation";
 import { useForm, type Resolver } from "react-hook-form";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Button, Input, Label, NativeSelect } from "@ds/design-system";
+import {
+  Alert,
+  Button,
+  Input,
+  Label,
+  NativeSelect,
+  SaveRefusalLine,
+} from "@ds/design-system";
 import {
   Sheet,
   SheetBody,
@@ -53,7 +60,6 @@ import {
 import { adminCsrfToken } from "@/lib/admin-auth";
 import { useServerCombobox } from "@/lib/use-server-combobox";
 import type { SlotProps } from "@/components/combobox-slot-props";
-import { SaveRefusalLine } from "@/components/save-refusal";
 
 /** The form lives in the panel body, its actions in the footer: one id joins them. */
 const FORM_ID = "staff-access-grant-form";

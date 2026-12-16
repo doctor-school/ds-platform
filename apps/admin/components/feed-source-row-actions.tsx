@@ -19,10 +19,10 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  SaveRefusal,
 } from "@ds/design-system";
 import type { FeedSourceAdmin } from "@ds/schemas";
 import { FeedSourceForm } from "@/components/feed-source-form";
-import { SaveRefusal } from "@/components/save-refusal";
 import { feedSourceAddressLabel } from "@/lib/feed-source-address";
 import {
   feedSourceErrorKey,

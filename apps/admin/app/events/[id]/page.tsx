@@ -16,6 +16,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  SaveRefusal,
 } from "@ds/design-system";
 import type { EventAdminDetail } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
@@ -31,7 +32,6 @@ import { RecordingsPanel } from "@/components/recordings-panel";
 import { EventProjectsPanel } from "@/components/event-projects-panel";
 import { EventDirectionsPanel } from "@/components/event-directions-panel";
 import { StateBadge } from "@/components/state-badge";
-import { SaveRefusal } from "@/components/save-refusal";
 import { eventUpdateVars } from "@/lib/event-update-vars";
 import { formatMskDateTime } from "@/lib/msk";
 import { useAdminAccess } from "@/lib/use-admin-access";
@@ -239,10 +239,7 @@ export default function EventEditPage() {
                     </CardHeader>
                     <CardContent>
                       {editError ? (
-                        <SaveRefusal
-                          className="mb-4"
-                          data-testid="edit-error"
-                        >
+                        <SaveRefusal className="mb-4" data-testid="edit-error">
                           {editError}
                         </SaveRefusal>
                       ) : null}

@@ -4,6 +4,7 @@ import * as React from "react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
 import { buttonVariants } from "./button";
+import { keepFocusOnSaveRefusal } from "../lib/reveal";
 import { cn } from "../lib/utils";
 
 /**
@@ -51,7 +52,7 @@ const AlertDialogContent = React.forwardRef<
     /** Portal target — see `DialogContent`'s `container` for why it exists. */
     container?: HTMLElement | null;
   }
->(({ className, container, ...props }, ref) => (
+>(({ className, container, onCloseAutoFocus, ...props }, ref) => (
   <AlertDialogPortal {...(container ? { container } : {})}>
     <AlertDialogOverlay />
     <AlertDialogPrimitive.Content
@@ -65,6 +66,10 @@ const AlertDialogContent = React.forwardRef<
         "focus-visible:outline-none",
         className,
       )}
+      onCloseAutoFocus={(event) => {
+        onCloseAutoFocus?.(event);
+        keepFocusOnSaveRefusal(event);
+      }}
       {...props}
     />
   </AlertDialogPortal>

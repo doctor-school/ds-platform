@@ -5,14 +5,13 @@ import NextLink from "next/link";
 import { useParams } from "next/navigation";
 import { Authenticated, useOne, useUpdate } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Link } from "@ds/design-system";
+import { Alert, Link, SaveRefusal } from "@ds/design-system";
 import type { EventKindAdminDetail, TaxonomyStatus } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { EventKindForm } from "@/components/event-kind-form";
 import { EventKindLifecycleActions } from "@/components/event-kind-lifecycle-actions";
 import { StatusChip } from "@/components/status-chip";
-import { SaveRefusal } from "@/components/save-refusal";
 import {
   narrowRefusal,
   taxonomyErrorKey,
@@ -95,10 +94,7 @@ export default function EventKindDetailPage() {
             />
 
             {errorKey ? (
-              <SaveRefusal
-                className="mb-4"
-                data-testid="update-error"
-              >
+              <SaveRefusal className="mb-4" data-testid="update-error">
                 <p>
                   {refusal
                     ? t("eventKinds.errors.narrowRefused", {

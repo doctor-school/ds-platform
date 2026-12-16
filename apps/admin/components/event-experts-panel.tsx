@@ -29,6 +29,7 @@ import {
   Link as DsLink,
   NativeSelect,
   Switch,
+  SaveRefusal,
 } from "@ds/design-system";
 import {
   Form,
@@ -98,7 +99,8 @@ export function EventExpertsPanel({
 }) {
   const t = useTranslations();
   const [showRetired, setShowRetired] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
+  // An object, so a repeated refusal of the same kind is a new one (#4753).
+  const [refusal, setRefusal] = useState<{ messageKey: string } | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
 
   // One read for both halves of the surface: the retired rows are not a separate
@@ -118,14 +120,14 @@ export function EventExpertsPanel({
   });
 
   function announce(toastKey: string) {
-    setErrorKey(null);
+    setRefusal(null);
     setNoticeKey(toastKey);
     void query.refetch();
   }
 
   function fail(error: unknown, fallbackKey: string) {
     setNoticeKey(null);
-    setErrorKey(taxonomyErrorKey(error, fallbackKey));
+    setRefusal({ messageKey: taxonomyErrorKey(error, fallbackKey) });
   }
 
   if (query.isLoading) {
@@ -155,10 +157,13 @@ export function EventExpertsPanel({
         {t(`eventExperts.description.${mode}`)}
       </p>
 
-      {errorKey ? (
-        <Alert variant="danger" data-testid="event-experts-command-error">
-          {t(errorKey)}
-        </Alert>
+      {refusal ? (
+        <SaveRefusal
+          attempt={refusal}
+          data-testid="event-experts-command-error"
+        >
+          {t(refusal.messageKey)}
+        </SaveRefusal>
       ) : noticeKey ? (
         <Alert variant="success" data-testid="event-experts-notice">
           {t(noticeKey)}

@@ -1,4 +1,5 @@
 export { cn } from "./lib/utils";
+export { reveal } from "./lib/reveal";
 
 // ── Interaction-state contract (ADR-0013 §7 layer 2, #273) ────────────────────
 export { interactiveBase } from "./primitives/interactive-base";
@@ -121,6 +122,7 @@ export { Radio, type RadioProps } from "./primitives/radio";
 export { Switch, type SwitchProps } from "./primitives/switch";
 export { StarRating, type StarRatingProps } from "./primitives/star-rating";
 export { Alert, alertVariants, type AlertProps } from "./primitives/alert";
+export { SaveRefusal, SaveRefusalLine } from "./primitives/save-refusal";
 export { Skeleton } from "./primitives/skeleton";
 export { DayBand } from "./primitives/day-band";
 export {

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createDraftEvent, signInAsAdmin } from "@ds/e2e/admin-events";
-import { adminWrite } from "./support/admin-write";
+import { adminWrite, type Written } from "./support/admin-write";
 import {
   expertNamesLoaded,
   linkExpert,
@@ -258,11 +258,10 @@ test("#4753 a save refused in a dialog of a long relationship list puts its reas
   await expect(refusal).toHaveCount(0);
 });
 
-test("#4753 a refused save of a school and of a course puts its reason in view and in focus", async ({
-  page,
-}) => {
-  test.setTimeout(240_000);
-  await signInAsAdmin(page);
+/** A school and a draft course in it, through the admin API. */
+async function seedCourse(
+  page: Page,
+): Promise<{ projectId: string; school: Written; course: Written }> {
   const stamp = Date.now().toString(36);
   const direction = await adminWrite(page, {
     path: "/v1/admin/directions",
@@ -300,6 +299,15 @@ test("#4753 a refused save of a school and of a course puts its reason in view a
       title: `ЭКГ ${stamp}`,
     },
   });
+  return { projectId: project.id, school, course };
+}
+
+test("#4753 a refused save of a school and of a course puts its reason in view and in focus", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await signInAsAdmin(page);
+  const { school, course } = await seedCourse(page);
   const refusal = page.getByTestId("write-refusal");
   const save = page.getByRole("button", { name: "Сохранить", exact: true });
 
@@ -349,4 +357,98 @@ test("#4753 a refused save of a school and of a course puts its reason in view a
       });
     }
   }
+});
+
+test("#4753 a refused save of a lesson and of its rules puts its reason in view and in focus", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await signInAsAdmin(page);
+  const { projectId, course } = await seedCourse(page);
+  const module = await adminWrite(page, {
+    path: "/v1/admin/learning/modules",
+    payload: { courseId: course.id, title: "Ритм" },
+  });
+  const lesson = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: module.id, projectId, title: "Основы ЭКГ" },
+  });
+  const STEPS = 6;
+  let last: Written = { id: "", version: 0 };
+  for (let no = 1; no <= STEPS; no += 1) {
+    last = await adminWrite(page, {
+      path: "/v1/admin/learning/steps",
+      payload: {
+        lessonId: lesson.id,
+        type: "download",
+        title: `Памятка ${no}`,
+        durationMin: 1,
+        payload: { fileName: `pamyatka-${no}.pdf` },
+      },
+    });
+  }
+  const refusal = page.getByTestId("write-refusal");
+  const lessonApi = `/v1/admin/learning/lessons/${lesson.id}`;
+  const remove = page.getByRole("button", { name: `Удалить шаг ${STEPS}` });
+  const threshold = page.getByTestId("setting-test.threshold");
+  const mark = threshold.getByRole("spinbutton");
+  const saveRules = page.getByRole("button", { name: "Сохранить правила" });
+
+  for (const viewport of WIDTHS) {
+    await test.step(`lesson ${viewport.width}px`, async () => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/learning/lessons/${lesson.id}`);
+      await expect(remove).toBeEnabled();
+      // Refused twice: the last step was edited elsewhere meanwhile. The
+      // refusal re-reads the lesson, so the next conflict comes after that read.
+      for (const turn of [1, 2]) {
+        last = await adminWrite(page, {
+          path: `/v1/admin/learning/steps/${last.id}`,
+          method: "PATCH",
+          payload: { title: `Памятка ${viewport.width}-${turn}` },
+          version: last.version,
+        });
+        const readAgain = page.waitForResponse(
+          (r) =>
+            r.request().method() === "GET" &&
+            new URL(r.url()).pathname === lessonApi,
+        );
+        await remove.scrollIntoViewIfNeeded();
+        await remove.click();
+        await readAgain;
+        // The re-read has redrawn the steps under the refusal.
+        await expect(page.getByTestId(`step-row-${STEPS}`)).toContainText(
+          `Памятка ${viewport.width}-${turn}`,
+        );
+        await expectInViewAndFocused(refusal);
+      }
+    });
+
+    await test.step(`rules ${viewport.width}px`, async () => {
+      await page.goto(`/learning/rules/lesson/${lesson.id}`);
+      await threshold.getByRole("button", { name: /^Изменить/u }).click();
+      await mark.fill("900");
+      for (let turn = 1; turn <= 2; turn += 1) {
+        const answered = page.waitForResponse(
+          (r) => r.request().method() === "PUT",
+        );
+        await saveRules.scrollIntoViewIfNeeded();
+        await saveRules.click();
+        expect((await answered).ok()).toBe(false);
+        await expectInViewAndFocused(refusal);
+      }
+      // Accepted: no refusal. Each width saves a mark of its own.
+      await mark.fill(viewport.width === 1280 ? "60" : "70");
+      await saveRules.click();
+      await expect(threshold).toContainText("Задано здесь");
+      await expect(saveRules).toBeDisabled();
+      await expect(refusal).toHaveCount(0);
+    });
+  }
+
+  // Accepted: the step is gone, no refusal.
+  await page.goto(`/learning/lessons/${lesson.id}`);
+  await remove.click();
+  await expect(page.getByTestId(`step-row-${STEPS}`)).toHaveCount(0);
+  await expect(refusal).toHaveCount(0);
 });

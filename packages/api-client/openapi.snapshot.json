@@ -7035,10 +7035,6 @@
                               "minimum": 1,
                               "type": "integer"
                             },
-                            "companion": {
-                              "const": true,
-                              "type": "boolean"
-                            },
                             "durationMin": {
                               "maximum": 9007199254740991,
                               "minimum": -9007199254740991,
@@ -7246,7 +7242,6 @@
                                 "test",
                                 "interactive-series",
                                 "microlearning",
-                                "podcast",
                                 "clinical-case"
                               ],
                               "type": "string"
@@ -7558,7 +7553,6 @@
                     "test",
                     "interactive-series",
                     "microlearning",
-                    "podcast",
                     "clinical-case"
                   ],
                   "type": "string"
@@ -7605,9 +7599,6 @@
             "items": {
               "additionalProperties": false,
               "properties": {
-                "companion": {
-                  "type": "boolean"
-                },
                 "durationMin": {
                   "maximum": 9007199254740991,
                   "minimum": -9007199254740991,
@@ -8203,7 +8194,6 @@
                     "test",
                     "interactive-series",
                     "microlearning",
-                    "podcast",
                     "clinical-case"
                   ],
                   "type": "string"
@@ -8289,7 +8279,6 @@
                 "media",
                 "source",
                 "partnerOrganisationId",
-                "companion",
                 "playedPartIds",
                 "videoUpload",
                 "partVideoUploads",
@@ -8679,10 +8668,6 @@
                   "minimum": 1,
                   "type": "integer"
                 },
-                "companion": {
-                  "const": true,
-                  "type": "boolean"
-                },
                 "completionSentence": {
                   "type": "string"
                 },
@@ -8893,7 +8878,6 @@
                     "test",
                     "interactive-series",
                     "microlearning",
-                    "podcast",
                     "clinical-case"
                   ],
                   "type": "string"
@@ -10723,9 +10707,6 @@
       "LearningStepAdminDto": {
         "additionalProperties": false,
         "properties": {
-          "companion": {
-            "type": "boolean"
-          },
           "durationMin": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -11321,7 +11302,6 @@
               "test",
               "interactive-series",
               "microlearning",
-              "podcast",
               "clinical-case"
             ],
             "type": "string"
@@ -11407,7 +11387,6 @@
           "media",
           "source",
           "partnerOrganisationId",
-          "companion",
           "playedPartIds",
           "videoUpload",
           "partVideoUploads",
@@ -11887,41 +11866,6 @@
               {
                 "additionalProperties": false,
                 "properties": {
-                  "durationSec": {
-                    "maximum": 9007199254740991,
-                    "minimum": -9007199254740991,
-                    "type": "integer"
-                  },
-                  "listenedPercent": {
-                    "maximum": 100,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "mediaUrl": {
-                    "type": "string"
-                  },
-                  "positionSec": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "type": {
-                    "const": "podcast",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "type",
-                  "mediaUrl",
-                  "durationSec",
-                  "positionSec",
-                  "listenedPercent"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "properties": {
                   "ended": {
                     "type": "boolean"
                   },
@@ -12004,53 +11948,6 @@
               }
             ]
           },
-          "companion": {
-            "anyOf": [
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "durationSec": {
-                    "maximum": 9007199254740991,
-                    "minimum": -9007199254740991,
-                    "type": "integer"
-                  },
-                  "listenedPercent": {
-                    "maximum": 100,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "mediaUrl": {
-                    "type": "string"
-                  },
-                  "positionSec": {
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "stepId": {
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                    "type": "string"
-                  },
-                  "title": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "stepId",
-                  "title",
-                  "mediaUrl",
-                  "durationSec",
-                  "positionSec",
-                  "listenedPercent"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "courseSlug": {
             "type": "string"
           },
@@ -12120,10 +12017,6 @@
                 "maximum": 9007199254740991,
                 "minimum": 1,
                 "type": "integer"
-              },
-              "companion": {
-                "const": true,
-                "type": "boolean"
               },
               "completionSentence": {
                 "type": "string"
@@ -12335,7 +12228,6 @@
                   "test",
                   "interactive-series",
                   "microlearning",
-                  "podcast",
                   "clinical-case"
                 ],
                 "type": "string"
@@ -12362,7 +12254,6 @@
           "lessonCompletionSentence",
           "body",
           "partner",
-          "companion",
           "lessonRating",
           "nextStepId"
         ],

@@ -5683,8 +5683,6 @@ export interface components {
                     stepCount: number;
                     steps: {
                         cardCount?: number;
-                        /** @constant */
-                        companion?: true;
                         durationMin: number;
                         file: {
                             format: string;
@@ -5737,7 +5735,7 @@ export interface components {
                         } | null;
                         title: string;
                         /** @enum {string} */
-                        type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "podcast" | "clinical-case";
+                        type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
                     }[];
                     title: string;
                 }[];
@@ -5815,7 +5813,7 @@ export interface components {
                 moduleTitle: string;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "podcast" | "clinical-case";
+                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             }[];
             description: string;
             durationMin: number;
@@ -5829,7 +5827,6 @@ export interface components {
             /** @enum {string} */
             state: "draft" | "published";
             steps: {
-                companion: boolean;
                 durationMin: number;
                 /** Format: uuid */
                 id: string;
@@ -5937,7 +5934,7 @@ export interface components {
                 } | null;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "podcast" | "clinical-case";
+                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
                 version: number;
                 videoUpload: {
                     errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
@@ -6041,8 +6038,6 @@ export interface components {
             signedIn: boolean;
             steps: {
                 cardCount?: number;
-                /** @constant */
-                companion?: true;
                 completionSentence: string;
                 durationMin: number;
                 file: {
@@ -6096,7 +6091,7 @@ export interface components {
                 } | null;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "podcast" | "clinical-case";
+                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             }[];
         };
         LearningModuleAdminDto: {
@@ -6487,7 +6482,6 @@ export interface components {
             };
         };
         LearningStepAdminDto: {
-            companion: boolean;
             durationMin: number;
             /** Format: uuid */
             id: string;
@@ -6595,7 +6589,7 @@ export interface components {
             } | null;
             title: string;
             /** @enum {string} */
-            type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "podcast" | "clinical-case";
+            type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             version: number;
             videoUpload: {
                 errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
@@ -6701,13 +6695,6 @@ export interface components {
                 /** @constant */
                 type: "microlearning";
             } | {
-                durationSec: number;
-                listenedPercent: number;
-                mediaUrl: string;
-                positionSec: number;
-                /** @constant */
-                type: "podcast";
-            } | {
                 ended: boolean;
                 stages: {
                     question: {
@@ -6726,15 +6713,6 @@ export interface components {
                 /** @constant */
                 type: "clinical-case";
             };
-            companion: {
-                durationSec: number;
-                listenedPercent: number;
-                mediaUrl: string;
-                positionSec: number;
-                /** Format: uuid */
-                stepId: string;
-                title: string;
-            } | null;
             courseSlug: string;
             lessonCompletionSentence: string;
             /** Format: uuid */
@@ -6747,8 +6725,6 @@ export interface components {
             reader: string;
             step: {
                 cardCount?: number;
-                /** @constant */
-                companion?: true;
                 completionSentence: string;
                 durationMin: number;
                 file: {
@@ -6802,7 +6778,7 @@ export interface components {
                 } | null;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "podcast" | "clinical-case";
+                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             };
         };
         LearningVideoUploadDto: {

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
 import { provisionConfirmedAccount, signInPageThroughHost } from "@ds/e2e/host-sign-in";
+import { settleClientTurn, waitForClientReady } from "@ds/e2e/page-ready";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
@@ -61,7 +62,10 @@ async function state(page: Page, name: string) {
   for (const [size, tag] of [[PHONE, "390"], [DESKTOP, "1280"]] as const) {
     await page.setViewportSize(size);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    // Contrast is read on settled colours, not mid-transition.
+    // Contrast is read on settled colours: hydration enables the step's buttons, and
+    // only that starts their fade from the disabled colour. One turn lets the enabling render.
+    await waitForClientReady(page);
+    await settleClientTurn(page);
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
     const { violations } = await new AxeBuilder({ page })
       .options({ rules: MAIN_LANDMARK_RULES })

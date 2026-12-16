@@ -10,7 +10,7 @@ import { standRunFilter } from "@ds/e2e/stand-run-filter";
  * and the 024 EARS-34 six question formats (#4272, `e2e/learning-question-formats-live.spec.ts`)
  * and the 024 EARS-18 entry test (#4014, `e2e/learning-entry-test-live.spec.ts`)
  * and the 024 EARS-23 feedback on a partner's material (#4013, `e2e/learning-partner-feedback-live.spec.ts`)
- * and the 024 EARS-2/16 cards, case and podcast (#4013, `e2e/learning-content-steps-live.spec.ts`)
+ * and the 024 EARS-2/16 cards and case (#4013, `e2e/learning-content-steps-live.spec.ts`)
  * and the 024 V-19 interactive series (#4517, `e2e/learning-series-live.spec.ts`)
  * and the 024 V-27 lesson video on Kinescope (#4582,
  * `e2e/learning-video-kinescope-live.spec.ts`, slot `main` only). Starts

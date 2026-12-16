@@ -126,8 +126,8 @@ export const GOLDEN_LEARNING_PARTNER_COURSE_SLUG =
   "golden-course-clinical-cardiology-12";
 
 /**
- * The golden course of cards, a clinical case and a companion podcast (024
- * EARS-2/16, #4013, `learning-content-steps.ts`): lesson 1 is the journey's,
+ * The golden course of cards and a clinical case (024 EARS-2/16,
+ * #4013, `learning-content-steps.ts`): lesson 1 is the journey's,
  * lesson 2 the volume.
  */
 export const GOLDEN_LEARNING_CONTENT_COURSE_SLUG =
@@ -378,7 +378,7 @@ export const LIVE_TIERS = Object.freeze([
       E2E_LEARNING_SCHOOL_SLUG: GOLDEN_LEARNING_SCHOOL_SLUG,
       // #4013: the partner-mark journey registers a FRESH doctor too.
       E2E_LEARNING_PARTNER_COURSE_SLUG: GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
-      // #4013: the cards, case and podcast journey registers a FRESH doctor too.
+      // #4013: the cards and case journey registers a FRESH doctor too.
       E2E_LEARNING_CONTENT_COURSE_SLUG: GOLDEN_LEARNING_CONTENT_COURSE_SLUG,
       // #4017: the school-volume journey also registers a FRESH doctor.
       E2E_LEARNING_VOLUME_SCHOOL_SLUGS:
@@ -412,7 +412,7 @@ export const LIVE_TIERS = Object.freeze([
         ],
       },
       {
-        // 024 EARS-2/10/16 (#4013): the card, case and podcast steps.
+        // 024 EARS-2/10/16 (#4013): the card and case steps.
         file: "e2e/learning-content-steps-live.spec.ts",
         requires: [URL_DOCTOR, ...IDP_MAIL, "E2E_LEARNING_CONTENT_COURSE_SLUG"],
       },

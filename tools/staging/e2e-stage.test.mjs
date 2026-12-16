@@ -2335,7 +2335,7 @@ describe("golden live env (#3191) — derived from the dataset every slot is clo
     );
   });
 
-  it("hands the doctor learning leg the golden course of cards, a case and a podcast (#4013)", () => {
+  it("hands the doctor learning leg the golden course of cards and a case (#4013)", () => {
     const content = repoFile("packages/db/src/seed/golden/learning-content-steps.ts");
     assert.ok(content.includes(`slug: "${GOLDEN_LEARNING_CONTENT_COURSE_SLUG}"`));
     const leg = LIVE_TIERS.find((t) => t.name === "live/doctor/learning");

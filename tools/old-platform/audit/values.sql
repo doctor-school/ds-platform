@@ -5,7 +5,10 @@
 \set QUIET on
 -- A failed cast quotes the stored value in its message, so only the error code is shown.
 \set VERBOSITY sqlstate
+-- Read-only whatever the caller set: the second line covers a transaction that is open already.
+\set AUTOCOMMIT on
 set default_transaction_read_only = on;
+set transaction_read_only = on;
 set statement_timeout = '120s';
 set jit = off;
 -- /dev/shm of the stage container is too small for parallel workers.
@@ -110,7 +113,13 @@ group by k
 order by k;
 
 \echo === 2. the source holds a value and DS does not
+-- The labels are listed apart from the rows, so a renamed JSON key shows as «compared 0», not as a missing row.
 with :P, :X, :EX,
+l(k) as (values
+  ('birth_date'), ('birth_date (payload body)'), ('gender (payload body)'),
+  ('settlement (payload, code in the book)'), ('surname (payload)'),
+  ('specialty (webuser, text cell)'), ('specialty (bubble)')
+),
 s as (
   select x.uid, 'birth_date' k, birthday v
   from raw_bubble.users t join x on se = 'users' and sid = t."unique id"
@@ -142,18 +151,19 @@ s as (
   select x.uid, 'specialty (bubble)', specialties
   from raw_bubble.users t join x on se = 'users' and sid = t."unique id"
 )
-select 'L1 ' || k,
-  count(distinct p.id) filter (where coalesce(v, '') <> '' and case
-    when k like 'birth%' then birth_date is null
-    when k like 'gender%' then gender is null
-    when k like 'settlement%' then settlement_id is null
-    when k like 'surname%' then surname is null
+select 'L1 ' || l.k,
+  count(distinct p.id) filter (where case
+    when l.k like 'birth%' then birth_date is null
+    when l.k like 'gender%' then gender is null
+    when l.k like 'settlement%' then settlement_id is null
+    when l.k like 'surname%' then surname is null
     else p.id not in (select doctor_id from doctor_specialties)
   end),
-  '0', ''
-from s
-join p on p.id = s.uid
-group by k
+  '0', 'compared ' || count(distinct p.id)
+from l
+left join s on s.k = l.k and s.v <> ''
+left join p on p.id = s.uid
+group by l.k
 order by 2 desc, 1;
 
 \echo === 3. names: placeholders and the wrong field
@@ -181,6 +191,7 @@ from n, lateral (values
 group by k, c, expected
 order by 1;
 
+-- An empty patronymic is in neither N2 nor N3: the form of the surname alone proves nothing.
 -- gd: words that stand as a given name at least 20 times and 3 times more often than as a surname.
 with :P,
 n as materialized (
@@ -203,7 +214,8 @@ select 'N3 surname empty, patronymic is no patronymic',
 from n
 union all
 select 'N4 surname is a given name, given name is none',
-  count(*) filter (where s in (select w from gd) and f not in (select w from gd)), '0', ''
+  count(*) filter (where s in (select w from gd) and f not in (select w from gd)), '0',
+  'and with no given name at all ' || count(*) filter (where s in (select w from gd) and f is null)
 from n;
 
 \echo frequent names of 20 and more people: first letter ~ length; only the known placeholders as stored
@@ -253,15 +265,19 @@ w as (
   join x on se = 'webuser' and sid = t.id
   where birth_date ~ '^\d{4}-\d\d-\d\dT'
 )
-select 'D3 birth date one day before the local midnight of WebUser', count(distinct p.id), '0', ''
+select 'D3 birth date one day before the local midnight of WebUser',
+  count(distinct p.id) filter (where p.birth_date = w.d - 1), '0', 'compared ' || count(distinct p.id)
 from w
 join p on p.id = w.uid
-where p.birth_date = w.d - 1
+where p.birth_date is not null
 union all
-select 'D4 registration date off the Bubble row id by 7 hours', count(distinct p.id), '0', ''
+select 'D4 registration date off the Bubble row id by 7 hours',
+  count(distinct p.id) filter (
+    where abs(extract(epoch from reg - to_timestamp(left(sid, 13)::bigint / 1000.0)) - 7 * 3600) < 61
+  ), '0', 'compared ' || count(distinct p.id)
 from p
 join x on x.uid = p.id and se = 'users'
-where abs(extract(epoch from reg - to_timestamp(left(sid, 13)::bigint / 1000.0)) - 7 * 3600) < 61;
+where reg is not null;
 
 with :P
 select 'D5 registration on a mass-import day ' || d, c, 'track', ''
@@ -276,10 +292,11 @@ c as (
   where jsonb_typeof(b->'created_at') = 'string' and b->>'created_at' !~ '^1970'
   group by 1
 )
-select 'D6 registration later than created_at of the payload by more than a day', count(*), '0', ''
+select 'D6 registration later than created_at of the payload by more than a day',
+  count(*) filter (where reg > t + interval '1 day'), '0', 'compared ' || count(*)
 from c
 join p on p.id = c.uid
-where reg > t + interval '1 day';
+where reg is not null;
 
 \echo === 5. gender, contacts, settlement text, workplaces
 with :P
@@ -298,7 +315,8 @@ with :P, :PHONES
 select 'T1 phone ' || c, count(distinct uid) filter (where hit), expected, ''
 from ph, lateral (values
   ('not E.164', '0', v !~ '^\+[1-9]\d{7,14}$'),
-  ('+8 and a Russian number (+8 9..)', '0', v ~ '^\+8[3489]\d{9}$'),
+  ('+8 and a Russian number (+8 9..)', '0', v ~ '^\+8[389]\d{9}$'),
+  ('+84 and 9 digits: Vietnam, or +8 and a Russian number', 'track', v ~ '^\+84\d{9}$'),
   ('country code that does not exist (+999)', 'track', v ~ '^\+999'),
   ('+7 with an impossible area digit', 'track', v ~ '^\+7[0125]'),
   ('one or two distinct digits', 'track',
@@ -316,7 +334,7 @@ with :P,
 e as (select lower(email::text) v from p),
 d as (
   select d, count(*) c,
-    d ~ '^(gmai|gmal|gmil|gmsil|gamil|gimail|mal|mil|maill|maile)\.[a-z]+$'
+    d ~ '^(gmai|gmal|gmil|gmsil|gamil|gimail|mal|maill|maile)\.[a-z]+$'
       or d ~ '^(ya?nd?e?x|yande|yanex|yandez|yanbex|jandex|yndex|rambl|inbo)\.[a-z]+$' misspelt,
     d ~ '^(gmail|mail|yandex|rambler|inbox|bk|list|icloud|hotmail|outlook|yahoo)\.[a-z]+$' service
   from (select split_part(v, '@', 2) d from e) z

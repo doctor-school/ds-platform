@@ -1,11 +1,14 @@
 -- Joins of people, links to the books and integrity of the moved old-platform data (#4855).
--- How to run and read: README.md. Output: check | count | expected. Counts only.
+-- How to run and read: README.md. Output: check | count | expected, some with a detail. Counts only.
 
 \set ON_ERROR_STOP on
 \set QUIET on
 -- A failed cast quotes the stored value in its message, so only the error code is shown.
 \set VERBOSITY sqlstate
+-- Read-only whatever the caller set: the second line covers a transaction that is open already.
+\set AUTOCOMMIT on
 set default_transaction_read_only = on;
+set transaction_read_only = on;
 set statement_timeout = '120s';
 set jit = off;
 -- /dev/shm of the stage container is too small for parallel workers.
@@ -177,6 +180,7 @@ group by d
 order by 1;
 
 -- v: every mapping, the queued ones included; va: the mappings the import applies.
+-- I3.9 and I3.10 compare known regions only; I3.13 counts the links they cannot judge.
 with :MP,
 v as materialized (select * from value_crosswalk),
 va as materialized (select * from v where review_status in ('auto-applied', 'confirmed')),
@@ -234,7 +238,11 @@ union all
 select 'I3.12 association: crosswalk applied, no link, organisation not held already', count(*), '0'
 from m join va on va.domain = 'association' and va.source_value = source_text
 where organisation_id is null
-  and not exists (select 1 from m x where x.person_id = m.person_id and x.organisation_id = va.target_id);
+  and not exists (select 1 from m x where x.person_id = m.person_id and x.organisation_id = va.target_id)
+union all
+select 'I3.13 workplace: linked, region of the person or of the organisation unknown', count(*), 'track'
+from w join og on og.id = med_organisation_id
+where og.reg is null or w.reg is null;
 
 \echo === M1 workplaces without a link, in rows, by what the book holds under the same name
 -- k: the name as a key: lower case, no punctuation, «N 5» = «5», «+» kept as a word of its own.
@@ -267,7 +275,8 @@ o as materialized (select distinct oid id, k, reg, ret from keyed where oid is n
 m as materialized (
   select w.wid, w.reg,
     count(distinct o.id) filter (where not ret) n_open,
-    count(distinct o.id) filter (where not ret and o.reg = w.reg) n_reg
+    count(distinct o.id) filter (where not ret and o.reg = w.reg) n_reg,
+    count(distinct o.id) filter (where not ret and o.reg is null) n_unknown
   from w left join o on o.k = w.k and o.k <> ''
   group by 1, 2
 )
@@ -276,6 +285,7 @@ select 'M1 ' || case
     when n_reg = 1 and n_open = 1 then 'one organisation, in the region: could be linked'
     when n_reg = 1 then 'several, one in the region: could be linked mostly'
     when n_reg > 1 then 'several in the region'
+    when n_unknown > 0 then 'not in the region, one or more of unknown region: not decided'
     when n_open > 0 then 'only in other regions: rightly not linked'
     else 'none of that name'
   end, count(*), 'track'
@@ -345,19 +355,21 @@ n as materialized (
   join migration_crosswalk c on c.source_entity = 'all_users' and c.source_id = e.ids
   where family_name not in ('', '{}') and family_name !~* '^no_'
 )
-select 'N1.2 intake family name = stored patronymic, surname filled', count(distinct st.u), '0'
-from st join n on n.u = st.u and n.f = st.p
-where st.s <> st.p
+select 'N1.2 intake family name = stored patronymic, surname filled',
+  count(distinct st.u) filter (where n.f = st.p and st.s <> st.p), '0', 'compared ' || count(distinct st.u)
+from st join n on n.u = st.u
+where st.s is not null and st.p is not null
 union all
-select 'N1.3 intake family name = stored patronymic, surname empty', count(distinct st.u), '0'
-from st join n on n.u = st.u and n.f = st.p
-where st.s is null;
+select 'N1.3 intake family name = stored patronymic, surname empty',
+  count(distinct st.u) filter (where n.f = st.p), '0', 'compared ' || count(distinct st.u)
+from st join n on n.u = st.u
+where st.s is null and st.p is not null;
 
 \echo === J1 people by records, and records of one person that contradict each other
 with cw as materialized (
   select target_id u, source_entity ent, source_id sid from migration_crosswalk where target_table = 'users'
 ),
--- rr: the person rows of every raw table in one shape.
+-- rr: the person rows of the raw tables in one shape; the intake payload repeats all_users and is left out.
 rr as materialized (
   select 'users' ent, "unique id" sid, email, "lastName" sn, "firstName" gn, "middleName" pn, gender sex
   from raw_bubble.users
@@ -390,12 +402,12 @@ rec as materialized (
 ),
 c0 as materialized (select u, count(*) n from cw group by 1),
 a as materialized (select u, count(distinct email) em, count(distinct sex) sx from rec group by 1),
--- q: bad = two records of one person share no name part in any field and do not look alike.
+-- q: bad = two records of one person share no name part in any field and do not look alike. Only records with a
+-- surname and a given name are compared; an empty patronymic is taken out of the lists, or it would make the
+-- comparison unknown and hide the pair.
 q as materialized (
   select x.u, bool_or(
-    not (x.sn = any(array[y.sn, y.gn, y.pn]))
-    and not (x.gn = any(array[y.sn, y.gn, y.pn]))
-    and not (coalesce(y.sn, '-') = any(array[x.sn, x.gn, x.pn]))
+    not (array_remove(array[x.sn, x.gn, x.pn], null) && array_remove(array[y.sn, y.gn, y.pn], null))
     and similarity(x.sn || x.gn, y.sn || y.gn) < 0.4) bad
   from rec x
   join rec y on x.u = y.u and x.ent || x.sid < y.ent || y.sid
@@ -403,13 +415,15 @@ q as materialized (
     and 'noname' not in (x.gn, y.gn)
   group by 1
 )
-select 'J1.1 people of ' || case when n >= 7 then '7+' else n::text end || ' records', count(*), 'track'
+select 'J1.1 people of ' || case when n >= 7 then '7+' else n::text end || ' records', count(*), 'track', ''
 from c0
 group by case when n >= 7 then '7+' else n::text end
 union all
-select 'J1.2 two and more primary e-mails', count(*), 'track' from a where em > 1
+select 'J1.2 two and more primary e-mails', count(*), 'track', '' from a where em > 1
 union all
-select 'J1.3 records of both genders', count(*), 'track' from a where sx > 1
+select 'J1.3 records of both genders', count(*), 'track', '' from a where sx > 1
 union all
-select 'J1.4 two records with no common name part', count(*), 'track, read new ones' from q where bad
+select 'J1.4 two records with no common name part', count(*) filter (where bad), 'track, read new ones',
+  'compared ' || count(*)
+from q
 order by 1;

@@ -165,9 +165,9 @@ describe("#4490 source cells", () => {
     expect(t.unparsed.get("birth-date")).toBe(3);
   });
 
-  it("#4859: of age at the registration — from the 18th birthday, by the Moscow day", () => {
-    expect(ofAgeAt("2003-05-10", new Date("2021-05-09T20:59:00Z"))).toBe(false);
-    expect(ofAgeAt("2003-05-10", new Date("2021-05-09T21:00:00Z"))).toBe(true);
+  it("#4859: of age at the registration — from the 16th birthday, by the Moscow day", () => {
+    expect(ofAgeAt("2005-05-10", new Date("2021-05-09T20:59:00Z"))).toBe(false);
+    expect(ofAgeAt("2005-05-10", new Date("2021-05-09T21:00:00Z"))).toBe(true);
     expect(ofAgeAt("2023-08-01", new Date("2023-08-13T10:00:00Z"))).toBe(false);
   });
 
@@ -526,16 +526,18 @@ describe("#4490 source records", () => {
   it("#4859: a birth date under age at the record's own registration is empty and counted", () => {
     const { records, tally } = buildSourceRecords(
       rawPeople({
-        allUsers: ["2023-12-31", "2000-01-05"].map((birthday, i) => ({
-          id: `a${i}`,
-          birthday,
-          "@dateCreated": "Thu Jan 25 10:00:00 UTC 2024",
-        })),
+        allUsers: ["2023-12-31", "2008-01-26", "2008-01-25"].map(
+          (birthday, i) => ({
+            id: `a${i}`,
+            birthday,
+            "@dateCreated": "Thu Jan 25 10:00:00 UTC 2024",
+          }),
+        ),
       }),
       links(),
     );
-    expect(records.map((r) => r.birthDate)).toEqual([null, "2000-01-05"]);
-    expect(tally.unparsed.get("birth-date-under-age")).toBe(1);
+    expect(records.map((r) => r.birthDate)).toEqual([null, null, "2008-01-25"]);
+    expect(tally.unparsed.get("birth-date-under-age")).toBe(2);
   });
 
   it("#4490: the primary e-mail is the person's own main address — marked main, else the only one, else fail_mail; several with no main give none, are kept as contacts and counted", () => {

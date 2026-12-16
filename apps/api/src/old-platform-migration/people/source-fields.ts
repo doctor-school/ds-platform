@@ -157,10 +157,13 @@ export function birthDateCell(
   return null;
 }
 
-/** The least age at the registration; a younger one is the default date of a form. */
-export const REGISTRATION_AGE_MIN = 18;
+/**
+ * The least age at the registration: students of medical colleges register at
+ * 16. A younger one is the default date of a form.
+ */
+export const REGISTRATION_AGE_MIN = 16;
 
-/** Was a person of this birth date (`YYYY-MM-DD`) of age on the Moscow day of `registeredAt`? */
+/** Was a person of this birth date (`YYYY-MM-DD`) at least that old on the Moscow day of `registeredAt`? */
 export function ofAgeAt(birthDate: string, registeredAt: Date): boolean {
   const year = Number(birthDate.slice(0, 4)) + REGISTRATION_AGE_MIN;
   return `${year}${birthDate.slice(4)}` <= MOSCOW_DAY.format(registeredAt);

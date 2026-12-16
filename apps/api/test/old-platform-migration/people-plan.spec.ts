@@ -182,18 +182,23 @@ describe("#4490 person plan — grouping and targets", () => {
     // Of age at its own registration, but not at the person's first one.
     const young = record(B, "b1", {
       email: "a@x.example",
-      birthDate: "2005-01-05",
+      birthDate: "2007-01-05",
       createdAt: late,
     });
     const other = (birthDate: string | null) =>
-      record(A, "a1", { email: "a@x.example", birthDate, createdAt: early });
+      record(A, "a1", {
+        oldIds: ["bubble:users:b1"],
+        email: "a@x.example",
+        birthDate,
+        createdAt: early,
+      });
     const [filled] = plan([young, other("1980-01-05")]).persons;
     expect(filled).toMatchObject({
       birthDate: "1980-01-05",
       registeredAt: early,
     });
     expect(plan([young, other(null)]).persons[0]!.birthDate).toBeNull();
-    expect(plan([young]).persons[0]!.birthDate).toBe("2005-01-05");
+    expect(plan([young]).persons[0]!.birthDate).toBe("2007-01-05");
   });
 
   it("#4490: a pair rejected in the register or undone in the merge log is not joined again by its source records", () => {

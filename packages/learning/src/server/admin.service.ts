@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   claimDirections,
+  claimExperts,
   events,
-  experts,
   learningCourses,
   learningFacts,
   learningLessons,
@@ -269,20 +269,12 @@ async function assertSeriesExperts(
   options: readonly { expertId: string }[],
   live: { before: readonly { expertId: string }[] } | null = null,
 ): Promise<void> {
-  const ids = [...new Set(options.map((o) => o.expertId))];
-  const rows = await tx
-    .select({
-      id: experts.id,
-      status: experts.status,
-      deletedAt: experts.deletedAt,
-      contentRemovedAt: experts.contentRemovedAt,
-      photoRef: experts.photoRef,
-      familyName: experts.familyName,
-      givenName: experts.givenName,
-      patronymic: experts.patronymic,
-    })
-    .from(experts)
-    .where(inArray(experts.id, ids));
+  // Claimed, not read: a retire of one of them being confirmed at the same time
+  // either sees this option or is seen here (012-design §3.1).
+  const rows = await claimExperts(
+    tx,
+    options.map((o) => o.expertId),
+  );
   const byId = new Map(rows.map((r) => [r.id, r]));
   const usable = (r: (typeof rows)[number] | undefined) =>
     r !== undefined &&
@@ -334,17 +326,8 @@ async function seriesExpertFacts(
     for (const o of options ?? [])
       if (typeof o.expertId === "string") ids.add(o.expertId);
   }
-  if (ids.size === 0) return new Map();
-  const rows = await tx
-    .select({
-      id: experts.id,
-      status: experts.status,
-      deletedAt: experts.deletedAt,
-      contentRemovedAt: experts.contentRemovedAt,
-      photoRef: experts.photoRef,
-    })
-    .from(experts)
-    .where(inArray(experts.id, [...ids]));
+  // Claimed for the same reason as in `assertSeriesExperts`.
+  const rows = await claimExperts(tx, [...ids]);
   return new Map(
     rows.map((r) => [
       r.id,
@@ -705,16 +688,10 @@ export class LearningAdminService {
     try {
       return await this.deps.transaction(async (tx) => {
         const issues = [];
-        // Lock order (012-design §3.1): the expert, then the direction. The
-        // insert locks the expert anyway, through its foreign key, but only once
-        // this transaction already holds the direction.
-        const [expert] = await tx
-          .select({ id: experts.id })
-          .from(experts)
-          .where(eq(experts.id, input.leadExpertId))
-          .for("key share");
-        // Claimed, not read: a retire being confirmed at the same time either
-        // sees this school or is seen here.
+        // Lock order (012-design §3.1): the expert, then the direction. Both are
+        // claimed, not read: a retire of either being confirmed at the same time
+        // either sees this school or is seen here.
+        const [expert] = await claimExperts(tx, [input.leadExpertId]);
         const [direction] = await claimDirections(tx, [input.directionId]);
         if (!direction)
           issues.push({ path: "directionId", message: "unknown direction" });

@@ -13,7 +13,13 @@ import {
   sql,
 } from "drizzle-orm";
 import type { DrizzleHandle, Expert, Project, ProjectExpert } from "@ds/db";
-import { claimProjects, experts, projectExperts, projects } from "@ds/db";
+import {
+  claimExperts,
+  claimProjects,
+  experts,
+  projectExperts,
+  projects,
+} from "@ds/db";
 import type { ProjectExpertAdminListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { projectPubliclyVisible } from "./project-public-visibility.js";
@@ -116,28 +122,12 @@ export class ProjectExpertsRepository {
 
   /**
    * Step 1 of the §3.2 lock order: every affected expert row, ASCENDING by
-   * stable id. `ids` is de-duplicated and sorted HERE rather than by the caller
-   * so no call site can establish a second order — `ReplaceProjectCurator`
-   * passes two ids and relies on exactly that.
-   *
-   * `inArray` rather than a hand-written `= ANY(...)` fragment: inside a `sql`
-   * template drizzle binds a JS array as one scalar parameter per element, so
-   * Postgres receives a bare uuid where it expects an array literal (22P02).
+   * stable id whatever order the caller passes — `ReplaceProjectCurator` passes
+   * two ids and relies on exactly that. Claimed, so a concurrent confirmation of
+   * the expert's retire sees the write too (`link-parent-claim.ts`).
    */
-  async lockExperts(tx: Tx, ids: string[]): Promise<ExpertLifecycle[]> {
-    const ordered = [...new Set(ids)].sort();
-    if (ordered.length === 0) return [];
-    return tx
-      .select({
-        id: experts.id,
-        status: experts.status,
-        deletedAt: experts.deletedAt,
-        contentRemovedAt: experts.contentRemovedAt,
-      })
-      .from(experts)
-      .where(inArray(experts.id, ordered))
-      .orderBy(asc(experts.id))
-      .for("update");
+  lockExperts(tx: Tx, ids: string[]): Promise<ExpertLifecycle[]> {
+    return claimExperts(tx, ids);
   }
 
   /**

@@ -1167,10 +1167,10 @@ export async function putCongressAttendance(
  * is what owns the Idempotency-Key / If-Match protocol headers a command owes.
  *
  * A project's `retire` / `restore` are impact-gated (012 EARS-13/14, 030 EARS-7,
- * #4656): `impact` reads the §3.1 preview, `transition` confirms it. Experts and
- * organisations have no retire/restore route yet (#1295/#1296), and a builder
- * for a route that 404s is a button that lies. There will never be a `delete`
- * (§3.1).
+ * #4656), and so are an expert's (#1295): `impact` reads the §3.1 preview,
+ * `transition` confirms it. Organisations have no retire/restore route yet
+ * (#1295/#1296), and a builder for a route that 404s is a button that lies.
+ * There will never be a `delete` (§3.1).
  */
 export const projectsUrl = {
   detail: (id: string) => `${ADMIN_BASE}/projects/${id}`,
@@ -1266,6 +1266,11 @@ export const projectOutputKindsUrl = {
 
 export const expertsUrl = {
   publish: (id: string) => `${ADMIN_BASE}/experts/${id}/publish`,
+  /** The §3.1 preview. Transition-specific: a token binds exactly one of them. */
+  impact: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/experts/${id}/lifecycle-impact?transition=${transition}`,
+  transition: (id: string, transition: TaxonomyLifecycleTransition) =>
+    `${ADMIN_BASE}/experts/${id}/${transition}`,
   /** 024 EARS-42 — the registry search a series option's expert is picked from: published experts only. */
   published: (q: string) =>
     `${ADMIN_BASE}/experts?status=published&pageSize=20${q ? `&q=${encodeURIComponent(q)}` : ""}`,

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import { useCustom, useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import {
@@ -16,8 +16,26 @@ import {
   DialogTrigger,
 } from "@ds/design-system";
 import type { LifecycleImpact, TaxonomyLifecycleTransition } from "@ds/schemas";
+import { lifecycleImpactRetry } from "@/lib/admin-query-retry";
 import { lifecycleImpactKindKey } from "@/lib/lifecycle-impact";
-import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
+import type { TaxonomyHttpError } from "@/providers/data-provider";
+
+/**
+ * The two 412 answers that mean «what the preview showed no longer holds»: the
+ * spent envelope, and the row version some transitions check before it.
+ */
+const STALE_CODES = new Set(["LIFECYCLE_IMPACT_STALE", "PRECONDITION_FAILED"]);
+
+/**
+ * The statuses with which the preview refuses the RECORD: it is gone, or it is
+ * already past this transition. No other attempt from this dialog can succeed.
+ */
+const RECORD_REFUSED = new Set([404, 409]);
+
+function isRecordRefusal(error: unknown): boolean {
+  const { statusCode } = (error ?? {}) as Partial<TaxonomyHttpError>;
+  return statusCode !== undefined && RECORD_REFUSED.has(statusCode);
+}
 
 /**
  * The 012-design §3.1 lifecycle-impact confirmation — PREVIEW, then CONFIRM.
@@ -36,7 +54,17 @@ import { taxonomyErrorKey } from "@/lib/taxonomy-errors";
  * back 412 `LIFECYCLE_IMPACT_STALE`, the world moved between the preview and the
  * confirm — the displayed list is no longer what would happen. Re-sending with a
  * fresh token would apply a change nobody was shown, so the dialog stays open,
- * says so, and re-reads the preview for the operator to answer again.
+ * re-reads the preview and then says so, for the operator to answer again.
+ *
+ * A REFUSED PREVIEW ENDS THE QUESTION. Another tab already made this transition
+ * (or the record is gone), whether the opening read or the re-read found it out:
+ * the dialog closes and the host shows that refusal. With every failure it hands
+ * over the dialog also asks the host to re-read its record (`onReread`), so the
+ * status and the offered action on the page are the server's.
+ *
+ * THE CONFIRM ASSERTS THE PREVIEW'S VERSION, never the host page's: the record
+ * may be edited elsewhere while the page stays open, and the version the page
+ * was rendered from would then refuse every later confirm (#1295).
  *
  * THE HEADING AND THE ACTIONS STAY IN VIEW (#4705). A project can list dozens of
  * links, so only the block between the header and the footer scrolls; a short
@@ -46,7 +74,6 @@ export function LifecycleImpactDialog({
   transition,
   impactUrl,
   confirmUrl,
-  version,
   triggerLabel,
   triggerVariant = "outline",
   triggerDisabled = false,
@@ -58,11 +85,11 @@ export function LifecycleImpactDialog({
   publicNotice,
   onConfirmed,
   onError,
+  onReread,
 }: {
   transition: TaxonomyLifecycleTransition;
   impactUrl: string;
   confirmUrl: string;
-  version: number;
   triggerLabel: string;
   triggerVariant?: "default" | "outline" | "secondary";
   /**
@@ -78,8 +105,9 @@ export function LifecycleImpactDialog({
   /**
    * The `confirm.<variant>Title|Body` pair to read instead of the transition's
    * own, when the same transition means something different from the current
-   * state — retiring a never-published draft withdraws nothing public, so its
-   * dialog must not say the record disappears from public pages.
+   * state — retiring a draft withdraws nothing public, so its dialog must not
+   * say the record disappears from public pages, nor that it was never on them:
+   * a restored record is a draft too.
    */
   copyVariant?: string | undefined;
   /**
@@ -97,11 +125,15 @@ export function LifecycleImpactDialog({
   publicNotice?: ReactNode;
   onConfirmed: (toastKey: string) => void;
   onError: (error: unknown, fallbackKey: string) => void;
+  /** Re-read the record on the page, after every `onError`. */
+  onReread: () => void;
 }) {
   const t = useTranslations();
   const affectedTitleId = useId();
   const [open, setOpen] = useState(false);
-  const [staleKey, setStaleKey] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  // Counts the stale re-reads, so `publicNotice` re-reads its own facts with them.
+  const [rereads, setRereads] = useState(0);
 
   // The preview is read ON OPEN and not before: it is a point-in-time answer with
   // a 15-minute envelope, so fetching it while the dialog is closed would hand
@@ -109,7 +141,7 @@ export function LifecycleImpactDialog({
   const { query } = useCustom<LifecycleImpact>({
     url: impactUrl,
     method: "get",
-    queryOptions: { enabled: open },
+    queryOptions: { enabled: open, retry: lifecycleImpactRetry },
   });
   const { mutate, mutation } = useCustomMutation();
 
@@ -117,16 +149,32 @@ export function LifecycleImpactDialog({
   // falls back to a frozen `{}` when the query has no answer yet, so a
   // presence check against it is always true and `impact.affected` blows up on
   // the very first render (the dialog body is built eagerly, closed or not).
-  const impact = query.data?.data;
+  // A failed re-read keeps the previous answer in `data`; that list is outdated.
+  const impact = query.isError ? undefined : query.data?.data;
   const listsRows =
     !query.isFetching && impact !== undefined && impact.affected.length > 0;
+
+  function handOver(error: unknown) {
+    setOpen(false);
+    onError(error, `${namespace}.errors.transitionFailed`);
+    onReread();
+  }
+
+  const refusal =
+    open && query.isError && !query.isFetching && isRecordRefusal(query.error)
+      ? query.error
+      : null;
+  useEffect(() => {
+    if (refusal) handOver(refusal);
+    // Keyed on the refusal only: the host's callbacks are new on every render.
+  }, [refusal]);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setStaleKey(null);
+        setStale(false);
       }}
     >
       <DialogTrigger asChild>
@@ -167,14 +215,14 @@ export function LifecycleImpactDialog({
               }
             : {})}
         >
-          {staleKey ? (
+          {stale ? (
             <Alert variant="danger" data-testid={`${testId}-stale`}>
-              {t(staleKey)}
+              {t(`${namespace}.errors.impactStale`)}
             </Alert>
           ) : null}
 
           {publicNotice && (query.isFetching || impact) ? (
-            <Fragment key={staleKey ?? "opened"}>{publicNotice}</Fragment>
+            <Fragment key={rereads}>{publicNotice}</Fragment>
           ) : null}
 
           {query.isFetching ? (
@@ -265,13 +313,16 @@ export function LifecycleImpactDialog({
             disabled={!impact || query.isFetching}
             onClick={() => {
               if (!impact) return;
-              setStaleKey(null);
+              setStale(false);
               mutate(
                 {
                   url: confirmUrl,
                   method: "post",
                   values: {},
-                  meta: { version, impactToken: impact.impactToken },
+                  meta: {
+                    version: impact.version,
+                    impactToken: impact.impactToken,
+                  },
                 },
                 {
                   onSuccess: () => {
@@ -279,19 +330,18 @@ export function LifecycleImpactDialog({
                     onConfirmed(`${namespace}.toast.${transition}d`);
                   },
                   onError: (error) => {
-                    const key = taxonomyErrorKey(
-                      error,
-                      `${namespace}.errors.transitionFailed`,
-                    );
-                    if (key === `${namespace}.errors.impactStale`) {
+                    const { errorCode } = error as unknown as TaxonomyHttpError;
+                    if (errorCode && STALE_CODES.has(errorCode)) {
                       // Stay open and re-read: the operator must answer the NEW
                       // question, and an auto-retry would apply an unseen change.
-                      setStaleKey(key);
-                      void query.refetch();
+                      // «The list is updated» is said once it is.
+                      setRereads((n) => n + 1);
+                      void query.refetch().then((reread) => {
+                        if (reread.isSuccess) setStale(true);
+                      });
                       return;
                     }
-                    setOpen(false);
-                    onError(error, `${namespace}.errors.transitionFailed`);
+                    handOver(error);
                   },
                 },
               );

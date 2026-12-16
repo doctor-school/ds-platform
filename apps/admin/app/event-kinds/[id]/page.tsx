@@ -45,6 +45,7 @@ export default function EventKindDetailPage() {
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<NarrowRefusal | null>(null);
   const [saved, setSaved] = useState(false);
+  const [savedAt, setSavedAt] = useState(0);
 
   const statusLabels: Record<TaxonomyStatus, string> = {
     draft: t("eventKinds.statuses.draft"),
@@ -145,6 +146,7 @@ export default function EventKindDetailPage() {
               detail={detail}
               submitLabel={t("common.save")}
               submitting={mutation.isPending}
+              savedAt={savedAt}
               onSubmit={(values) => {
                 setErrorKey(null);
                 setRefusal(null);
@@ -159,6 +161,7 @@ export default function EventKindDetailPage() {
                   {
                     onSuccess: () => {
                       setSaved(true);
+                      setSavedAt((n) => n + 1);
                       void query.refetch();
                     },
                     onError: (error) => {

@@ -27,7 +27,6 @@ export function ProjectLifecycleActions({
   id,
   status,
   resultCount,
-  version,
   onTransition,
   onOutcome,
 }: {
@@ -35,7 +34,6 @@ export function ProjectLifecycleActions({
   status: TaxonomyStatus;
   /** A published project without results is on no public page (030 EARS-17). */
   resultCount: number;
-  version: number;
   /** Re-read the detail: the version moved, so the next write must assert the new one. */
   onTransition: () => void;
   /**
@@ -49,7 +47,7 @@ export function ProjectLifecycleActions({
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
   const transition = status === "retired" ? "restore" : "retire";
-  // A never-published draft has nothing public to lose: its dialog and its
+  // A draft has nothing public to lose: its dialog and its
   // notice say it leaves the admin's default lists, not the public pages.
   const retiringDraft = status === "draft";
 
@@ -81,7 +79,6 @@ export function ProjectLifecycleActions({
           }
           impactUrl={projectsUrl.impact(id, transition)}
           confirmUrl={projectsUrl.transition(id, transition)}
-          version={version}
           triggerLabel={t(`projects.action.${transition}`)}
           testId={`project-${transition}`}
           onConfirmed={(toastKey) => {
@@ -97,6 +94,7 @@ export function ProjectLifecycleActions({
             setErrorKey(taxonomyErrorKey(error, fallbackKey));
             onOutcome();
           }}
+          onReread={onTransition}
         />
       </div>
     </div>

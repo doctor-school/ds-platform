@@ -5,6 +5,18 @@ import {
   bootstrapDoctorSession,
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
+import { evidenceShot } from "./support/evidence-shot";
+import {
+  linkExpertToProject,
+  newLedger,
+  portal,
+  removeSeed,
+  seedColumn,
+  seedExpert,
+  seedProject,
+  seedSeriesLesson,
+  seedSpeakerEvent,
+} from "./support/project-page";
 import { visible } from "./support/visible";
 
 /**
@@ -384,5 +396,254 @@ test.describe("012 EARS-19/20 — Expert authoring", () => {
     await expect(position).toHaveValue("Кардиолог");
     // The SAME record: publishing does not re-create the card or move its address.
     expect(page.url()).toBe(detailUrl);
+  });
+});
+
+/**
+ * 012 EARS-13/14 (#1295, #1296), browser half — the expert leaves and re-enters
+ * circulation from the «Публикация» tab through the §3.1 lifecycle-impact
+ * preview, and the Academy event page stops naming the person. Every other
+ * public read and every refusal code is proven in
+ * `apps/api/test/taxonomy/expert-lifecycle.e2e-spec.ts`.
+ */
+test.describe("012 EARS-13/14 — expert retire / restore in the live admin", () => {
+  const ledger = newLedger("1295");
+
+  test.afterAll(async () => {
+    await removeSeed(ledger);
+  });
+
+  test("012 EARS-13: an operator withdraws a published expert through the impact preview, a stale preview is re-read, and the same card comes back as a draft", async ({
+    page,
+  }) => {
+    const expert = await seedExpert(ledger, "Снимаемая");
+    const project = await seedProject(ledger, {
+      name: "Школа ревматологии",
+      stage: "running",
+      results: [{ kind: "school", title: "Школа ревматологии" }],
+    });
+    await linkExpertToProject(expert.id, project.id, "member");
+    const event = await seedSpeakerEvent(ledger, expert.id, "Разбор случая");
+    const column = await seedColumn(ledger, expert.id, "Колонка о суставах");
+    const lead = await seedExpert(ledger, "Ведущая");
+    const lesson = await seedSeriesLesson(
+      ledger,
+      expert.id,
+      lead.id,
+      project.id,
+      "Когда менять терапию",
+    );
+    const publicPage = `${portal()}/webinars/${event.slug}`;
+
+    const visitor = await page.context().newPage();
+    await visitor.goto(publicPage);
+    await expect(visitor.getByText("Снимаемая").first()).toBeVisible();
+
+    await signInAsAdmin(page);
+    const detailUrl = `${ADMIN_ORIGIN}/experts/${expert.id}`;
+    await page.goto(detailUrl);
+    await expect(page.getByTestId("expert-status")).toHaveText("Опубликован");
+    await page.getByTestId("tab-publish").click();
+    await expect(page.getByTestId("expert-restore")).toHaveCount(0);
+    await evidenceShot(page, "publish-tab-published");
+
+    // ── Reject 1: the operator reads the consequences and cancels ──────────
+    await page.getByTestId("expert-retire").click();
+    const dialog = page.getByTestId("expert-retire-dialog");
+    await expect(dialog).toContainText("Снять эксперта с публикации?");
+    await expect(dialog.getByText(/удал/i)).toHaveCount(0);
+    const rows = page.getByTestId("expert-retire-affected-row");
+    // The person, the event page, the project with the role, the column
+    // and the lesson whose series shows the person.
+    await expect(rows).toHaveCount(5);
+    await expect(rows.filter({ hasText: column.title })).toHaveCount(1);
+    await expect(rows.filter({ hasText: lesson.title })).toContainText("Урок");
+    await expect(rows.filter({ hasText: event.title })).toHaveCount(1);
+    await expect(rows.filter({ hasText: project.title })).toContainText(
+      "участник",
+    );
+    await expect(dialog.getByText(/expert|project|↔/i)).toHaveCount(0);
+    // Events can run to dozens, so they close the list (012-design §3.1).
+    await expect(rows.nth(1)).toContainText(project.title);
+    await expect(rows.last()).toContainText(event.title);
+    await evidenceShot(page, "retire-preview", {
+      fullPage: false,
+      // At phone width the list scrolls; the lesson is near its end.
+      prepare: () =>
+        rows.filter({ hasText: lesson.title }).scrollIntoViewIfNeeded(),
+    });
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("expert-status")).toHaveText("Опубликован");
+
+    // ── Reject 2: another tab edits the card under an open preview ─────────
+    await page.getByTestId("tab-publish").click();
+    await page.getByTestId("expert-retire").click();
+    await expect(rows).toHaveCount(5);
+    const otherTab = await page.context().newPage();
+    await otherTab.goto(detailUrl);
+    await otherTab
+      .getByTestId("expert-professional-role")
+      .fill("Ревматолог, заведующая отделением");
+    await otherTab.getByTestId("submit-expert").click();
+    await expect(otherTab.getByTestId("update-saved")).toBeVisible();
+    await otherTab.close();
+
+    await page.getByTestId("expert-retire-submit").click();
+    await expect(
+      page.getByTestId("expert-retire-stale"),
+      "a stale preview must be SHOWN, not retried",
+    ).toContainText("список затронутых записей обновлён");
+    await expect(dialog).toBeVisible();
+    await expect(rows).toHaveCount(5);
+    await expect(page.getByTestId("expert-status")).toHaveText("Опубликован");
+    await evidenceShot(page, "retire-stale", { fullPage: false });
+
+    // ── Accept: the re-read preview confirms against the edited card, which
+    // is withdrawn, and the event page drops the person ────────────────────
+    await page.getByTestId("expert-retire-submit").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("transition-notice")).toContainText(
+      "Эксперт снят с публикации.",
+    );
+    await expect(page.getByTestId("expert-status")).toHaveText(
+      "Снят с публикации",
+    );
+    expect(page.url()).toBe(detailUrl);
+    await expect(page.getByTestId("expert-retire")).toHaveCount(0);
+    await evidenceShot(page, "publish-tab-retired");
+    await visitor.reload();
+    await expect(visitor.getByRole("heading", { level: 1 })).toContainText(
+      event.title,
+    );
+    await expect(visitor.getByText("Снимаемая")).toHaveCount(0);
+    await visitor.close();
+
+    // ── Restore: the SAME card returns as a draft ──────────────────────────
+    await page.getByTestId("expert-restore").click();
+    const restoreDialog = page.getByTestId("expert-restore-dialog");
+    await expect(restoreDialog).toContainText("Вернуть эксперта в работу?");
+    await expect(
+      page.getByTestId("expert-restore-affected-empty"),
+    ).toBeVisible();
+    await evidenceShot(page, "restore-preview", { fullPage: false });
+    await page.getByTestId("expert-restore-submit").click();
+    await expect(restoreDialog).toHaveCount(0);
+    await expect(page.getByTestId("transition-notice")).toContainText(
+      "Эксперт возвращён в работу как черновик.",
+    );
+    await expect(page.getByTestId("expert-status")).toHaveText("Черновик");
+    expect(page.url()).toBe(detailUrl);
+    await evidenceShot(page, "publish-tab-restored");
+
+    // ── One notice at a time: a publish replaces the restore notice ────────
+    await page.getByTestId("experts-publish").click();
+    await expect(page.getByTestId("publish-notice")).toBeVisible();
+    await expect(page.getByTestId("transition-notice")).toHaveCount(0);
+  });
+
+  test("012 EARS-13: a confirm on a card another tab has already withdrawn is refused at once, and the card then shows the state and the action the server has", async ({
+    page,
+  }) => {
+    const expert = await seedExpert(ledger, "Двойная");
+    await signInAsAdmin(page);
+    const detailUrl = `${ADMIN_ORIGIN}/experts/${expert.id}`;
+    const otherTab = await page.context().newPage();
+    for (const tab of [page, otherTab]) {
+      await tab.goto(detailUrl);
+      await tab.getByTestId("tab-publish").click();
+      await tab.getByTestId("expert-retire").click();
+      await expect(tab.getByTestId("expert-retire-submit")).toBeEnabled();
+    }
+    await otherTab.getByTestId("expert-retire-submit").click();
+    await expect(otherTab.getByTestId("transition-notice")).toBeVisible();
+    await otherTab.close();
+
+    let impactReads = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("lifecycle-impact")) impactReads += 1;
+    });
+    await page.getByTestId("expert-retire-submit").click();
+    await expect(page.getByTestId("transition-error")).toContainText(
+      "Карточка эксперта уже в другом состоянии — ничего не изменилось.",
+      { timeout: 2_000 },
+    );
+    await expect(page.getByTestId("expert-retire-dialog")).toHaveCount(0);
+    expect(impactReads, "a refused re-read is never retried").toBe(1);
+
+    // No page reload: the card is read again, so what it offers can be done.
+    await expect(page.getByTestId("expert-status")).toHaveText(
+      "Снят с публикации",
+    );
+    await expect(page.getByTestId("expert-retire")).toHaveCount(0);
+    await expect(page.getByTestId("transition-error")).toBeVisible();
+    await evidenceShot(page, "retire-other-tab");
+    await page.getByTestId("expert-restore").click();
+    await page.getByTestId("expert-restore-submit").click();
+    await expect(page.getByTestId("expert-status")).toHaveText("Черновик");
+    await expect(page.getByTestId("transition-error")).toHaveCount(0);
+
+    // This draft has been on the site before, so its dialog must not say the
+    // card was never published.
+    await page.getByTestId("expert-retire").click();
+    await expect(page.getByTestId("expert-retire-dialog")).toContainText(
+      "Карточка сейчас не опубликована.",
+    );
+    await expect(page.getByTestId("expert-retire-submit")).toBeEnabled();
+    await evidenceShot(page, "retire-draft-preview", { fullPage: false });
+  });
+
+  test("012 EARS-13: the sole curator of a published project is not withdrawn, and the refusal links the project", async ({
+    page,
+  }) => {
+    const expert = await seedExpert(ledger, "Кураторова");
+    const project = await seedProject(ledger, {
+      name: "Клуб ревматологов",
+      stage: "running",
+      results: [{ kind: "club", title: "Клуб ревматологов" }],
+    });
+    await linkExpertToProject(expert.id, project.id, "curator");
+
+    await signInAsAdmin(page);
+    await page.goto(`/experts/${expert.id}`);
+    await page.getByTestId("tab-publish").click();
+    await page.getByTestId("expert-retire").click();
+    await expect(
+      page
+        .getByTestId("expert-retire-affected-row")
+        .filter({ hasText: project.title }),
+    ).toContainText("куратор");
+    await page.getByTestId("expert-retire-submit").click();
+
+    const refusal = page.getByTestId("transition-error");
+    await expect(refusal).toContainText("единственный куратор");
+    await expect(
+      page.getByTestId("expert-curated-projects").getByRole("link"),
+    ).toHaveText([project.title]);
+    await expect(page.getByTestId("expert-status")).toHaveText("Опубликован");
+    await evidenceShot(page, "retire-sole-curator");
+    await refusal.getByRole("link", { name: project.title }).click();
+    await expect(page.getByTestId("project-heading")).toHaveText(project.title);
+  });
+
+  test("012 EARS-14: a card whose content the editors removed is refused a restore with its own sentence", async ({
+    page,
+  }) => {
+    const expert = await seedExpert(ledger, "Удалённая", {
+      contentRemoved: true,
+    });
+    await signInAsAdmin(page);
+    await page.goto(`/experts/${expert.id}`);
+    await page.getByTestId("tab-publish").click();
+    await page.getByTestId("expert-restore").click();
+    await page.getByTestId("expert-restore-submit").click();
+    await expect(page.getByTestId("transition-error")).toContainText(
+      "удалены редакцией",
+    );
+    await expect(page.getByTestId("expert-status")).toHaveText(
+      "Снят с публикации",
+    );
+    await evidenceShot(page, "restore-content-removed");
   });
 });

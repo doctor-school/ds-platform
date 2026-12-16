@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import type { DrizzleHandle, Material } from "@ds/db";
-import { experts, materials, organisations } from "@ds/db";
+import { claimExperts, experts, materials, organisations } from "@ds/db";
 import type { AdminMaterialListQuery } from "@ds/schemas";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { organisationPubliclyDisplayed } from "../taxonomy/index.js";
@@ -192,15 +192,20 @@ export class MaterialsRepository {
   }
 
   /**
-   * A 012 expert, read FOR SHARE inside a write so it cannot be retired or
-   * unpublished under the check (`lock`), or plainly for a projection.
+   * A 012 expert, claimed inside a write (`lock`) so it cannot be retired under
+   * the check and a retire being confirmed sees the column
+   * (`link-parent-claim.ts`), or read plainly for a projection.
    */
   async readExpert(
     tx: MaterialsTx | Db,
     id: string,
     lock = false,
   ): Promise<MaterialExpertRow | null> {
-    const query = tx
+    if (lock) {
+      const [claimed] = await claimExperts(tx as MaterialsTx, [id]);
+      return claimed ?? null;
+    }
+    const [row] = await tx
       .select({
         id: experts.id,
         status: experts.status,
@@ -210,7 +215,6 @@ export class MaterialsRepository {
       })
       .from(experts)
       .where(eq(experts.id, id));
-    const [row] = lock ? await query.for("share") : await query;
     return row ?? null;
   }
 

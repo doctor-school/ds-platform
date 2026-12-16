@@ -16,6 +16,7 @@ import type { ExpertAdminDetail, TaxonomyStatus } from "@ds/schemas";
 import { AppShell } from "@/components/app-shell";
 import { BackToList } from "@/components/back-to-list";
 import { ExpertForm } from "@/components/expert-form";
+import { ExpertLifecycleActions } from "@/components/expert-lifecycle-actions";
 import { EventExpertsPanel } from "@/components/event-experts-panel";
 import { ProjectExpertsPanel } from "@/components/project-experts-panel";
 import { PublishAction } from "@/components/publish-action";
@@ -25,10 +26,9 @@ import { expertsUrl, type UpdateExpertVars } from "@/providers/data-provider";
 
 /**
  * Expert detail / edit (012 EARS-2) in the Stage-A composition-B tabbed layout
- * (#1282, owner pick 2026-08-17). «Публикация» (012 EARS-5, #1287) now has
- * something to show — the publish command — so the tab ships; the withdraw and
- * restore halves join it with their own routes (#1295/#1296). An empty
- * placeholder tab is still deliberately NOT rendered.
+ * (#1282, owner pick 2026-08-17). «Публикация» owns the expert's whole
+ * lifecycle: publish (012 EARS-5, #1287) and retire / restore through the §3.1
+ * lifecycle-impact preview (012 EARS-13/14, #1295/#1296).
  *
  * Every save carries the row's `version` as `If-Match`, and the detail is
  * refetched afterwards, so the next edit asserts the version the server actually
@@ -52,6 +52,10 @@ export default function ExpertDetailPage() {
   const [saved, setSaved] = useState(false);
   // Controlled, so a refused publish can open the form on the missing item.
   const [tab, setTab] = useState("main");
+  // The «Публикация» tab shows ONE lifecycle outcome at a time, as on the
+  // project page: when one control acts, the other remounts.
+  const [publishEpoch, setPublishEpoch] = useState(0);
+  const [lifecycleEpoch, setLifecycleEpoch] = useState(0);
 
   const statusLabels: Record<TaxonomyStatus, string> = {
     draft: t("experts.statuses.draft"),
@@ -196,22 +200,35 @@ export default function ExpertDetailPage() {
               {/* «Публикация» (012 EARS-5) — publishing an expert makes every
                   active event link visible at once, so the server refuses a
                   slot a legacy speaker row still holds; that refusal has its own
-                  sentence, because the fix is a NUMBER on the event. */}
+                  sentence, because the fix is a NUMBER on the event.
+                  Retire / restore (012 EARS-13/14) go through the
+                  lifecycle-impact preview; one outcome at a time. */}
               <TabsContent value="publish">
-                <PublishAction
-                  namespace="experts"
-                  id={detail.id}
-                  status={detail.status}
-                  version={detail.version}
-                  publishUrl={expertsUrl.publish}
-                  onPublished={() => void query.refetch()}
-                  onOpenBlocker={(item) => {
-                    // Every item of an expert is a field of «Основное»: the
-                    // form opens with that field marked.
-                    setRefused([item]);
-                    setTab("main");
-                  }}
-                />
+                <div className="flex flex-col gap-6">
+                  <PublishAction
+                    key={`publish-${publishEpoch}`}
+                    namespace="experts"
+                    id={detail.id}
+                    status={detail.status}
+                    version={detail.version}
+                    publishUrl={expertsUrl.publish}
+                    onPublished={() => void query.refetch()}
+                    onAttempt={() => setLifecycleEpoch((n) => n + 1)}
+                    onOpenBlocker={(item) => {
+                      // Every item of an expert is a field of «Основное»: the
+                      // form opens with that field marked.
+                      setRefused([item]);
+                      setTab("main");
+                    }}
+                  />
+                  <ExpertLifecycleActions
+                    key={`lifecycle-${lifecycleEpoch}`}
+                    id={detail.id}
+                    status={detail.status}
+                    onTransition={() => void query.refetch()}
+                    onOutcome={() => setPublishEpoch((n) => n + 1)}
+                  />
+                </div>
               </TabsContent>
             </Tabs>
           </>

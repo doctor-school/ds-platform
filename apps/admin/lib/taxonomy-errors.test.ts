@@ -5,6 +5,7 @@ import { createTranslator } from "next-intl";
 import {
   materialRefusedFields,
   narrowRefusal,
+  curatedProjects,
   outputKindHolders,
   publishBlockers,
   refusedFields,
@@ -118,6 +119,21 @@ describe("taxonomyErrorKey — 012 EARS-6 relationship codes (#1288)", () => {
     ).toBe("eventDirections.errors.impactRequired");
   });
 
+  it.each([
+    ["INVALID_TRANSITION", "invalidTransition"],
+    ["RESOURCE_NOT_FOUND", "notFound"],
+  ])(
+    "012 EARS-13: an event-direction link another tab has moved says so (%s)",
+    (errorCode, suffix) => {
+      const key = taxonomyErrorKey(
+        { errorCode },
+        "eventDirections.errors.transitionFailed",
+      );
+      expect(key).toBe(`eventDirections.errors.${suffix}`);
+      expect(lookup(key)).toEqual(expect.any(String));
+    },
+  );
+
   it("EARS-6: every relationship refusal maps to its own existing RU sentence", () => {
     const fallback = "eventProjects.errors.transitionFailed";
     const resolved = new Set<string>();
@@ -172,9 +188,9 @@ describe("taxonomyErrorKey — 012 EARS-6 relationship codes (#1288)", () => {
     expect(
       taxonomyErrorKey(
         { errorCode: "LIFECYCLE_IMPACT_STALE" },
-        "experts.errors.updateFailed",
+        "organisations.errors.updateFailed",
       ),
-    ).toBe("experts.errors.updateFailed");
+    ).toBe("organisations.errors.updateFailed");
   });
 
   it("EARS-6: every dialog copy key the panel renders exists in ru.json", () => {
@@ -529,6 +545,71 @@ describe("taxonomyErrorKey — 012 EARS-13/14 project retire/restore (#4656)", (
       for (const key of ["impactLoadFailed", "transitionFailed"] as const) {
         expect(typeof lookup(`${ns}.errors.${key}`)).toBe("string");
       }
+    }
+  });
+});
+
+describe("taxonomyErrorKey — 012 EARS-13/14 expert retire/restore (#1295, #1296)", () => {
+  it("EARS-13: every refusal of the expert transition reaches its own shipped sentence", () => {
+    for (const [code, suffix] of [
+      ["INVALID_TRANSITION", "invalidTransition"],
+      ["LIFECYCLE_IMPACT_STALE", "impactStale"],
+      ["LIFECYCLE_IMPACT_REQUIRED", "impactRequired"],
+      ["RESOURCE_NOT_FOUND", "notFound"],
+      ["PUBLISHED_PROJECT_REQUIRES_CURATOR", "soleCurator"],
+      ["CONTENT_REMOVED", "contentRemoved"],
+    ] as const) {
+      const key = taxonomyErrorKey(
+        { errorCode: code },
+        "experts.errors.transitionFailed",
+      );
+      expect(key, code).toBe(`experts.errors.${suffix}`);
+      expect(typeof lookup(key), key).toBe("string");
+    }
+  });
+
+  it("EARS-13: the sole-curator refusal names the projects whose seat must be handed over", () => {
+    const error = {
+      errorCode: "PUBLISHED_PROJECT_REQUIRES_CURATOR",
+      fieldErrors: [
+        { path: "projects.p-1", message: "Школа кардиологии" },
+        { path: "projects.p-2", message: "Клуб ревматологов" },
+      ],
+    };
+    expect(curatedProjects(error)).toEqual([
+      { id: "p-1", title: "Школа кардиологии" },
+      { id: "p-2", title: "Клуб ревматологов" },
+    ]);
+    // Another refusal, and one without the list, name none.
+    expect(curatedProjects({ ...error, errorCode: "CONTENT_REMOVED" })).toEqual(
+      [],
+    );
+    expect(curatedProjects(new Error("network"))).toEqual([]);
+  });
+
+  it("EARS-14: every dialog copy key the expert dialog renders exists in ru.json", () => {
+    for (const variant of ["retire", "retireDraft", "restore"] as const) {
+      for (const suffix of ["Title", "Body"] as const) {
+        expect(typeof lookup(`experts.confirm.${variant}${suffix}`)).toBe(
+          "string",
+        );
+      }
+    }
+    for (const key of [
+      "action.retire",
+      "action.restore",
+      "toast.retired",
+      "toast.retiredDraft",
+      "toast.restored",
+      "confirm.affectedTitle",
+      "confirm.affectedNone",
+      "rowStatuses.published",
+      "rowStatuses.retired",
+      "rowStatuses.active",
+      "errors.transitionFailed",
+      "errors.impactLoadFailed",
+    ]) {
+      expect(typeof lookup(`experts.${key}`), key).toBe("string");
     }
   });
 });

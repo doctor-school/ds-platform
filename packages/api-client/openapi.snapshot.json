@@ -17159,9 +17159,72 @@
         "tags": ["ExpertsAdmin"]
       }
     },
+    "/v1/admin/experts/{id}/lifecycle-impact": {
+      "get": {
+        "operationId": "ExpertsAdminController_lifecycleImpact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ExpertsAdmin"]
+      }
+    },
     "/v1/admin/experts/{id}/publish": {
       "post": {
         "operationId": "ExpertsAdminController_publish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ExpertsAdmin"]
+      }
+    },
+    "/v1/admin/experts/{id}/restore": {
+      "post": {
+        "operationId": "ExpertsAdminController_restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["ExpertsAdmin"]
+      }
+    },
+    "/v1/admin/experts/{id}/retire": {
+      "post": {
+        "operationId": "ExpertsAdminController_retire",
         "parameters": [
           {
             "in": "path",

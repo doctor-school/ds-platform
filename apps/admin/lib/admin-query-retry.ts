@@ -31,6 +31,21 @@ export function adminQueryRetry(failureCount: number, error: unknown): boolean {
   return failureCount < ADMIN_QUERY_MAX_RETRIES;
 }
 
+/**
+ * The retry predicate of a lifecycle-impact preview (012-design §3.1): any 4xx
+ * is the api's answer about the record — it has moved, it is gone — so a re-send
+ * only keeps the operator waiting for it. Network errors and 5xx are retried as
+ * everywhere else.
+ */
+export function lifecycleImpactRetry(
+  failureCount: number,
+  error: unknown,
+): boolean {
+  const status = statusOf(error);
+  if (status !== undefined && status >= 400 && status < 500) return false;
+  return adminQueryRetry(failureCount, error);
+}
+
 /** Refine's `options.reactQuery.clientConfig` for the admin console. */
 export const ADMIN_QUERY_CLIENT_CONFIG: QueryClientConfig = {
   defaultOptions: { queries: { retry: adminQueryRetry } },

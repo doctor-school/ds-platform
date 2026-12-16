@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import type { z } from "zod";
@@ -15,6 +16,10 @@ import {
 } from "@ds/design-system/form";
 import type { DirectionAdminDetail } from "@ds/schemas";
 import { DirectionFormSchema, type DirectionFormFields } from "@/lib/form-schemas";
+import {
+  FORM_SAVED_RESET_OPTIONS,
+  FORM_SYNC_RESET_OPTIONS,
+} from "@/lib/event-form-fields";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 
 /**
@@ -53,11 +58,14 @@ export function DirectionForm({
   submitLabel,
   onSubmit,
   submitting,
+  savedAt,
 }: {
   detail?: DirectionAdminDetail;
   submitLabel: string;
   onSubmit: (values: DirectionFormValues) => void;
   submitting?: boolean;
+  /** Bumped by the page each time a save lands: the saved values are the new baseline. */
+  savedAt?: number;
 }) {
   const t = useTranslations();
   const form = useForm<DirectionFormFields>({
@@ -67,7 +75,17 @@ export function DirectionForm({
       "directions.validation",
     ),
     defaultValues: defaults(detail),
+    // The page re-reads the record under the mounted form. An untouched field
+    // follows it, so a later save cannot undo another tab's change under the
+    // fresh version; an edit in progress stays (`lib/event-form-fields.ts`).
+    values: detail ? defaults(detail) : undefined,
+    resetOptions: FORM_SYNC_RESET_OPTIONS,
   });
+  const submitted = useRef<DirectionFormFields | null>(null);
+  useEffect(() => {
+    if (!savedAt || !submitted.current) return;
+    form.reset(submitted.current, FORM_SAVED_RESET_OPTIONS);
+  }, [savedAt, form]);
 
   return (
     <Form {...form}>
@@ -76,6 +94,7 @@ export function DirectionForm({
         data-testid="direction-form"
         noValidate
         onSubmit={form.handleSubmit((fields) => {
+          submitted.current = fields;
           onSubmit({ title: fields.title });
         })}
       >

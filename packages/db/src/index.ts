@@ -6,6 +6,7 @@ export * from "./audit.js";
 export { withAuditContext } from "./audit-context.js";
 export { expertPubliclyVisible } from "./public-visibility.js";
 export {
+  claimExperts,
   claimDirections,
   claimEventKinds,
   claimEvents,

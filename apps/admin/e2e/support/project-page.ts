@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import pg from "pg";
 
@@ -69,6 +70,10 @@ export interface SeedLedger {
   projects: string[];
   organisations: string[];
   experts: string[];
+  /** 012 EARS-13 — the events {@link seedSpeakerEvent} wrote. */
+  events: string[];
+  /** 012 EARS-13 — the directions of the {@link seedSeriesLesson} schools. */
+  directions: string[];
   /**
    * 030 EARS-22 — projects outside the run whose «Показывать на главной» a
    * scenario cleared; {@link removeSeed} sets the mark back on them.
@@ -82,6 +87,8 @@ export function newLedger(tag: string): SeedLedger {
     projects: [],
     organisations: [],
     experts: [],
+    events: [],
+    directions: [],
     homeMarksCleared: [],
   };
 }
@@ -184,7 +191,7 @@ export async function seatCurator(
        VALUES ($1, 'Куратор', $2, 'к.м.н.', 'Ревматолог', 'Клиника суставов',
                'Профессиональная биография куратора проекта.', 'published', now())
        RETURNING id`,
-      [`e2e-${ledger.run}-expert-${ledger.experts.length}`, ledger.run],
+      [`e2e-${ledger.run}-person-${ledger.experts.length}`, ledger.run],
     );
     const expertId = rows[0]!.id;
     ledger.experts.push(expertId);
@@ -193,6 +200,220 @@ export async function seatCurator(
        VALUES ($1, $2, 'curator')`,
       [projectId, expertId],
     );
+  } finally {
+    await c.end();
+  }
+}
+
+export interface SeededExpert {
+  id: string;
+  name: string;
+}
+
+/**
+ * 012 EARS-13/14 — a published expert of the run, or one whose content the
+ * editors removed (`contentRemoved`: retired, with the personal fields cleared).
+ */
+export async function seedExpert(
+  ledger: SeedLedger,
+  familyName: string,
+  { contentRemoved = false }: { contentRemoved?: boolean } = {},
+): Promise<SeededExpert> {
+  const c = client();
+  await c.connect();
+  try {
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO experts
+         (slug, family_name, given_name, credentials, professional_role,
+          affiliation, bio, status, first_published_at)
+       VALUES ($1, $2, $3, 'к.м.н.', 'Ревматолог', 'Клиника суставов',
+               'Ведёт приём и обучает ординаторов.', 'published', now())
+       RETURNING id`,
+      [
+        `e2e-${ledger.run}-person-${ledger.experts.length}`,
+        familyName,
+        ledger.run,
+      ],
+    );
+    const id = rows[0]!.id;
+    ledger.experts.push(id);
+    if (contentRemoved) {
+      await c.query(
+        `UPDATE experts
+            SET status = 'retired', deleted_at = now(), content_removed_at = now(),
+                family_name = NULL, given_name = NULL, credentials = NULL,
+                professional_role = NULL, affiliation = NULL, bio = NULL
+          WHERE id = $1`,
+        [id],
+      );
+    }
+    return { id, name: `${familyName} ${ledger.run}` };
+  } finally {
+    await c.end();
+  }
+}
+
+/** Puts the expert on the project in the given 012 role. */
+export async function linkExpertToProject(
+  expertId: string,
+  projectId: string,
+  role: "curator" | "member",
+): Promise<void> {
+  const c = client();
+  await c.connect();
+  try {
+    await c.query(
+      "INSERT INTO project_experts (project_id, expert_id, role) VALUES ($1, $2, $3)",
+      [projectId, expertId, role],
+    );
+  } finally {
+    await c.end();
+  }
+}
+
+/** An upcoming published event of the run with the expert as its speaker. */
+export async function seedSpeakerEvent(
+  ledger: SeedLedger,
+  expertId: string,
+  name: string,
+): Promise<SeededProject> {
+  const c = client();
+  await c.connect();
+  try {
+    const slug = `e2e-${ledger.run}-event-${ledger.events.length}`;
+    const title = `${name} ${ledger.run}`;
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO events
+         (slug, title, school, starts_at, duration_min, state, kind_id, audience)
+       VALUES ($1, $2, 'Ревматология', now() + interval '7 days', 60, 'published',
+               (SELECT id FROM event_kinds
+                 WHERE status = 'published' AND 'online' = ANY(allowed_formats)
+                 ORDER BY id LIMIT 1),
+               'experts')
+       RETURNING id`,
+      [slug, title],
+    );
+    const id = rows[0]!.id;
+    ledger.events.push(id);
+    await c.query(
+      "INSERT INTO event_experts (event_id, expert_id, position) VALUES ($1, $2, 0)",
+      [id, expertId],
+    );
+    return { id, slug, title };
+  } finally {
+    await c.end();
+  }
+}
+
+/** A published column of the expert; {@link removeSeed} removes it with them. */
+export async function seedColumn(
+  ledger: SeedLedger,
+  expertId: string,
+  name: string,
+): Promise<SeededProject> {
+  const c = client();
+  await c.connect();
+  try {
+    const slug = `e2e-${ledger.run}-column`;
+    const title = `${name} ${ledger.run}`;
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO materials
+         (slug, kind, title, expert_id, status, first_published_at, body)
+       VALUES ($1, 'column', $2, $3, 'published', now(),
+               '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Текст колонки."}]}]}')
+       RETURNING id`,
+      [slug, title, expertId],
+    );
+    return { id: rows[0]!.id, slug, title };
+  } finally {
+    await c.end();
+  }
+}
+
+/**
+ * A published lesson whose interactive series names the expert in one of its
+ * two options. The school, the course and the other option belong to
+ * `otherExpertId`, so the lesson is the only learning record of `expertId`.
+ */
+export async function seedSeriesLesson(
+  ledger: SeedLedger,
+  expertId: string,
+  otherExpertId: string,
+  projectId: string,
+  name: string,
+): Promise<{ id: string; title: string }> {
+  const c = client();
+  await c.connect();
+  const insert = async (
+    table: string,
+    row: Record<string, unknown>,
+  ): Promise<string> => {
+    const columns = Object.keys(row);
+    const { rows } = await c.query<{ id: string }>(
+      `INSERT INTO ${table} (${columns.join(", ")})
+       VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
+      Object.values(row),
+    );
+    return rows[0]!.id;
+  };
+  const part = () => ({
+    partId: randomUUID(),
+    provider: "youtube",
+    embedRef: "dQw4w9WgXcQ",
+    durationSec: 40,
+  });
+  try {
+    const n = ledger.directions.length;
+    const title = `${name} ${ledger.run}`;
+    const directionId = await insert("directions", {
+      slug: `e2e-${ledger.run}-direction-${n}`,
+      title: `Ревматология ${ledger.run}-${n}`,
+    });
+    ledger.directions.push(directionId);
+    const schoolId = await insert("learning_schools", {
+      direction_id: directionId,
+      lead_expert_id: otherExpertId,
+      project_id: projectId,
+      slug: `e2e-${ledger.run}-school-${n}`,
+      title: `Школа ${ledger.run}`,
+      state: "published",
+    });
+    const courseId = await insert("learning_courses", {
+      school_id: schoolId,
+      project_id: projectId,
+      slug: `e2e-${ledger.run}-course-${n}`,
+      title: `Курс ${ledger.run}`,
+      state: "published",
+    });
+    const moduleId = await insert("learning_modules", {
+      course_id: courseId,
+      position: 1,
+      title: "Модуль 1",
+    });
+    const lessonId = await insert("learning_lessons", {
+      module_id: moduleId,
+      project_id: projectId,
+      position: 1,
+      title,
+      state: "published",
+    });
+    await insert("learning_steps", {
+      lesson_id: lessonId,
+      position: 1,
+      type: "interactive-series",
+      title: "Две тактики",
+      duration_min: 3,
+      payload: JSON.stringify({
+        intro: part(),
+        choice: { heading: "Кто прав?", prompt: "Выберите мнение" },
+        options: [expertId, otherExpertId].map((id, i) => ({
+          ...part(),
+          expertId: id,
+          approach: `Подход ${i + 1}`,
+        })),
+      }),
+    });
+    return { id: lessonId, title };
   } finally {
     await c.end();
   }
@@ -208,6 +429,21 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
       "UPDATE projects SET show_on_home = true WHERE id = ANY($1)",
       [ledger.homeMarksCleared],
     );
+    const courses = `SELECT c.id FROM learning_courses c
+      JOIN learning_schools s ON s.id = c.school_id
+      WHERE s.direction_id = ANY($1)`;
+    const modules = `SELECT id FROM learning_modules WHERE course_id IN (${courses})`;
+    for (const statement of [
+      `DELETE FROM learning_steps WHERE lesson_id IN
+         (SELECT id FROM learning_lessons WHERE module_id IN (${modules}))`,
+      `DELETE FROM learning_lessons WHERE module_id IN (${modules})`,
+      `DELETE FROM learning_modules WHERE course_id IN (${courses})`,
+      `DELETE FROM learning_courses WHERE id IN (${courses})`,
+      "DELETE FROM learning_schools WHERE direction_id = ANY($1)",
+      "DELETE FROM directions WHERE id = ANY($1)",
+    ]) {
+      await c.query(statement, [ledger.directions]);
+    }
     await c.query(
       "DELETE FROM project_organisations WHERE project_id = ANY($1)",
       [ledger.projects],
@@ -220,12 +456,19 @@ export async function removeSeed(ledger: SeedLedger): Promise<void> {
       ledger.projects,
     ]);
     await c.query("DELETE FROM projects WHERE id = ANY($1)", [ledger.projects]);
+    await c.query("DELETE FROM event_experts WHERE event_id = ANY($1)", [
+      ledger.events,
+    ]);
+    await c.query("DELETE FROM events WHERE id = ANY($1)", [ledger.events]);
     await c.query(
       "DELETE FROM organisation_role_assignments WHERE organisation_id = ANY($1)",
       [ledger.organisations],
     );
     await c.query("DELETE FROM organisations WHERE id = ANY($1)", [
       ledger.organisations,
+    ]);
+    await c.query("DELETE FROM materials WHERE expert_id = ANY($1)", [
+      ledger.experts,
     ]);
     await c.query("DELETE FROM experts WHERE id = ANY($1)", [ledger.experts]);
   } finally {

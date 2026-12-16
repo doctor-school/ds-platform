@@ -598,6 +598,25 @@ const FLOOR_ROUTES: {
     url: `/v1/admin/experts/${ABSENT_ID}/publish`,
     payload: {},
   },
+  // 012 EARS-13/14 (#1295) — the expert retire/restore pair and its preview: the
+  // same floor as the project one above.
+  {
+    endpoint: "GET /v1/admin/experts/:id/lifecycle-impact",
+    method: "GET",
+    url: `/v1/admin/experts/${ABSENT_ID}/lifecycle-impact?transition=retire`,
+  },
+  {
+    endpoint: "POST /v1/admin/experts/:id/retire",
+    method: "POST",
+    url: `/v1/admin/experts/${ABSENT_ID}/retire`,
+    payload: {},
+  },
+  {
+    endpoint: "POST /v1/admin/experts/:id/restore",
+    method: "POST",
+    url: `/v1/admin/experts/${ABSENT_ID}/restore`,
+    payload: {},
+  },
   // 012 EARS-3 (#1285) — the curated direction authoring surface. Same floor as its
   // siblings: the `platform_admin` guard answers before validation, so an
   // unauthenticated caller cannot tell an absent direction from an existing one.

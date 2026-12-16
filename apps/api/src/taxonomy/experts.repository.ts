@@ -13,11 +13,17 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { DrizzleHandle, Expert } from "@ds/db";
+import type { DrizzleHandle, Event, Expert } from "@ds/db";
 import {
   eventExperts,
   events,
   experts,
+  learningCourses,
+  learningLessons,
+  learningModules,
+  learningSchools,
+  learningSteps,
+  materials,
   projectExperts,
   projects,
   users,
@@ -33,6 +39,7 @@ import {
   publicExpertProjectLinkFilters,
   publicExpertProjectOrder,
 } from "./project-experts.repository.js";
+import { projectPubliclyVisible } from "./project-public-visibility.js";
 
 // 012 EARS-2 (#1284) — Drizzle data access for the `experts` aggregate, shaped
 // exactly like `ProjectsRepository`: every mutating path runs through
@@ -96,6 +103,62 @@ export interface ExpertEventSlot {
   position: number;
 }
 
+/**
+ * Everything an expert retire/restore preview has to account for (012-design
+ * §3.1): every retained event and project link — retired ones included, because
+ * a restore between preview and confirmation is exactly the change the
+ * fingerprint has to notice — with the opposite endpoint's eligibility inputs,
+ * the schools and columns whose own row names the expert, and the lessons whose
+ * interactive series does.
+ */
+export interface ExpertIncident {
+  events: {
+    relationId: string;
+    version: number;
+    status: "active" | "retired";
+    event: Pick<
+      Event,
+      "id" | "title" | "state" | "recordStatus" | "cancelledFrom"
+    >;
+  }[];
+  projects: {
+    relationId: string;
+    version: number;
+    status: "active" | "retired";
+    role: "curator" | "member";
+    project: {
+      id: string;
+      title: string;
+      status: "draft" | "published" | "retired";
+      /** It has a public page now: `published` with a result (030 EARS-8 / EARS-17). */
+      public: boolean;
+    };
+  }[];
+  schools: ExpertOwnedRow[];
+  columns: ExpertOwnedRow[];
+  /** The lessons whose interactive series has an option of the expert (024 EARS-35). */
+  lessons: ExpertLessonRow[];
+}
+
+/** A school or a column: a row that carries the expert itself. */
+export interface ExpertOwnedRow {
+  id: string;
+  version: number;
+  status: string;
+  title: string;
+  slug: string;
+}
+
+/** A lesson, with the course state that also decides whether a doctor opens it. */
+export interface ExpertLessonRow {
+  id: string;
+  version: number;
+  status: "draft" | "published";
+  title: string;
+  courseId: string;
+  courseStatus: "draft" | "published";
+}
+
 @Injectable()
 export class ExpertsRepository {
   constructor(@Inject(DRIZZLE_DB) private readonly db: Db) {}
@@ -103,6 +166,142 @@ export class ExpertsRepository {
   /** Run `fn` in one audit-attributed transaction. */
   transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return withRequestAuditContext(this.db, fn);
+  }
+
+  /**
+   * The §3.1 confirmation transaction, run SERIALIZABLE; a serialization abort
+   * is mapped to 412 `LIFECYCLE_IMPACT_STALE` by the caller. Every writer that
+   * names an expert updates the expert row first (`claimExperts`,
+   * `link-parent-claim.ts`), so an overlapping one aborts this transaction.
+   */
+  serializableTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return withRequestAuditContext(this.db, fn, {
+      isolationLevel: "serializable",
+    });
+  }
+
+  /** {@link discoverIncident} against the pool — the preview's optimistic read. */
+  discoverIncidentAnywhere(expertId: string): Promise<ExpertIncident> {
+    return this.discoverIncident(this.db, expertId);
+  }
+
+  /** Each list in stable id order, so the preview reads the same every time. */
+  async discoverIncident(
+    tx: Tx | Db,
+    expertId: string,
+  ): Promise<ExpertIncident> {
+    const eventRows = await tx
+      .select({
+        relationId: eventExperts.id,
+        version: eventExperts.version,
+        status: eventExperts.status,
+        event: {
+          id: events.id,
+          title: events.title,
+          state: events.state,
+          recordStatus: events.recordStatus,
+          cancelledFrom: events.cancelledFrom,
+        },
+      })
+      .from(eventExperts)
+      .innerJoin(events, eq(events.id, eventExperts.eventId))
+      .where(eq(eventExperts.expertId, expertId))
+      .orderBy(asc(eventExperts.id));
+
+    const projectRows = await tx
+      .select({
+        relationId: projectExperts.id,
+        version: projectExperts.version,
+        status: projectExperts.status,
+        role: projectExperts.role,
+        project: {
+          id: projects.id,
+          title: projects.title,
+          status: projects.status,
+          public: sql<boolean>`${projectPubliclyVisible}`,
+        },
+      })
+      .from(projectExperts)
+      .innerJoin(projects, eq(projects.id, projectExperts.projectId))
+      .where(eq(projectExperts.expertId, expertId))
+      .orderBy(asc(projectExperts.id));
+
+    const schools = await tx
+      .select({
+        id: learningSchools.id,
+        version: learningSchools.version,
+        status: learningSchools.state,
+        title: learningSchools.title,
+        slug: learningSchools.slug,
+      })
+      .from(learningSchools)
+      .where(eq(learningSchools.leadExpertId, expertId))
+      .orderBy(asc(learningSchools.id));
+
+    const columns = await tx
+      .select({
+        id: materials.id,
+        version: materials.version,
+        status: materials.status,
+        title: materials.title,
+        slug: materials.slug,
+      })
+      .from(materials)
+      .where(eq(materials.expertId, expertId))
+      .orderBy(asc(materials.id));
+
+    const lessons = await tx
+      .selectDistinct({
+        id: learningLessons.id,
+        version: learningLessons.version,
+        status: learningLessons.state,
+        title: learningLessons.title,
+        courseId: learningCourses.id,
+        courseStatus: learningCourses.state,
+      })
+      .from(learningSteps)
+      .innerJoin(
+        learningLessons,
+        eq(learningLessons.id, learningSteps.lessonId),
+      )
+      .innerJoin(
+        learningModules,
+        eq(learningModules.id, learningLessons.moduleId),
+      )
+      .innerJoin(
+        learningCourses,
+        eq(learningCourses.id, learningModules.courseId),
+      )
+      .where(
+        and(
+          eq(learningSteps.type, "interactive-series"),
+          isNull(learningSteps.removedAt),
+          sql`${learningSteps.payload} @> ${JSON.stringify({ options: [{ expertId }] })}::jsonb`,
+        ),
+      )
+      .orderBy(asc(learningLessons.id));
+
+    return {
+      events: eventRows,
+      projects: projectRows,
+      schools,
+      columns,
+      lessons,
+    };
+  }
+
+  /**
+   * Lock the projects of a retire, ASCENDING by stable id — after the expert and
+   * the events, the §3.2 order.
+   */
+  async lockProjects(tx: Tx, ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(inArray(projects.id, ids))
+      .orderBy(asc(projects.id))
+      .for("update");
   }
 
   /** Serialize allocation of one derived retained slug sequence. */

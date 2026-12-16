@@ -9,11 +9,16 @@ import {
   type ExpertAdminDetail,
   type ExpertAdminList,
   expertDisplayName,
+  isPublicCancelled,
+  type LifecycleImpact,
+  type LifecycleImpactRow,
+  OUTPUT_KIND_IN_USE_PATH_PREFIX,
   type PublicExpertCount,
   type PublicExpertList,
   type PublicExpertListQuery,
   SlugSchema,
   expertInitials,
+  type TaxonomyLifecycleTransition,
   taxonomyETag,
   type UpdateExpertRequest,
 } from "@ds/schemas";
@@ -22,14 +27,21 @@ import {
   ObjectAlreadyExistsError,
   type ObjectStorage,
 } from "../storage/index.js";
+import { PUBLIC_EVENT_STATES } from "./event-projects.repository.js";
 import {
   type ExpertEventSlot,
+  type ExpertIncident,
   ExpertsRepository,
 } from "./experts.repository.js";
 import {
   type IdempotencyLease,
   IdempotencyService,
 } from "./idempotency.service.js";
+import {
+  type LifecycleImpactBinding,
+  LifecycleImpactService,
+  type LifecycleImpactTuple,
+} from "./lifecycle-impact.service.js";
 import { MediaCleanupService } from "./media/media-cleanup.service.js";
 import {
   type NormalizedImage,
@@ -37,7 +49,11 @@ import {
   type UploadedImage,
 } from "./media/still-image-normalizer.js";
 import { decodeCursor, encodeCursor } from "./public-cursor.js";
-import { markReplayable, TaxonomyError } from "./taxonomy.errors.js";
+import {
+  markReplayable,
+  TaxonomyError,
+  withSerializationAbortMapping,
+} from "./taxonomy.errors.js";
 import { allocateTaxonomySlug, taxonomySlugBase } from "./taxonomy-slug.js";
 
 // 012 EARS-2 (#1284) — the expert authoring commands. Same §5.1 failure ORDER
@@ -74,6 +90,15 @@ export interface PublishExpertInput {
   lease: IdempotencyLease;
 }
 
+/** A retire or restore confirmation, carrying the §3.1 envelope (EARS-13/14). */
+export interface ExpertTransitionInput {
+  id: string;
+  transition: TaxonomyLifecycleTransition;
+  expectedVersion: number;
+  impactToken: string;
+  lease: IdempotencyLease;
+}
+
 /** A command result plus the ETag the client must echo on its next write. */
 export interface ExpertCommandResult {
   detail: ExpertAdminDetail;
@@ -96,7 +121,37 @@ export class ExpertsService {
     private readonly idempotency: IdempotencyService,
     @Inject(MediaCleanupService) private readonly cleanup: MediaCleanupService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(LifecycleImpactService)
+    private readonly impact: LifecycleImpactService,
   ) {}
+
+  /**
+   * `GET /v1/admin/experts/:id/lifecycle-impact?transition=` (§3.1) — what the
+   * transition would change, plus the signed envelope authorizing exactly THIS
+   * transition against exactly this discovered set.
+   */
+  async lifecycleImpact(
+    id: string,
+    transition: TaxonomyLifecycleTransition,
+  ): Promise<LifecycleImpact> {
+    const target = await this.repo.findById(id);
+    if (!target) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+    assertExpertTransitionApplies(target.status, transition);
+
+    const incident = await this.repo.discoverIncidentAnywhere(id);
+    return {
+      transition,
+      version: target.version,
+      affected: affectedRows(target, transition, incident),
+      impactToken: this.impact.issue({
+        transition,
+        targetKind: "expert",
+        targetId: target.id,
+        targetVersion: target.version,
+        fingerprint: this.impact.fingerprint(fingerprintTuples(incident)),
+      }),
+    };
+  }
 
   /** `POST /v1/admin/experts` — create one draft expert. */
   create(input: CreateExpertInput): Promise<ExpertCommandResult> {
@@ -111,6 +166,11 @@ export class ExpertsService {
   /** `POST /v1/admin/experts/:id/publish` — `draft → published` (EARS-5). */
   publish(input: PublishExpertInput): Promise<ExpertCommandResult> {
     return this.fenced(input.lease, () => this.publishCommand(input));
+  }
+
+  /** `POST /v1/admin/experts/:id/retire|restore` (EARS-13/14). */
+  transition(input: ExpertTransitionInput): Promise<ExpertCommandResult> {
+    return this.fenced(input.lease, () => this.transitionCommand(input));
   }
 
   /**
@@ -443,6 +503,87 @@ export class ExpertsService {
   }
 
   /**
+   * 012 EARS-13/14 — retire or restore the SAME expert row behind the §3.1
+   * envelope. Every join, school, column and lesson stays as it is: the public
+   * reads drop the person by filtering.
+   *
+   * The refusal order is §6's: a stale version, envelope or dependency is
+   * 412 `LIFECYCLE_IMPACT_STALE` before any 409 is considered.
+   */
+  private async transitionCommand(
+    input: ExpertTransitionInput,
+  ): Promise<ExpertCommandResult> {
+    const row = await withSerializationAbortMapping(() =>
+      this.repo.serializableTransaction(async (tx) => {
+        const locked = await this.repo.lockById(tx, input.id);
+        if (!locked) throw new TaxonomyError("RESOURCE_NOT_FOUND");
+        if (locked.version !== input.expectedVersion) throw staleExpert();
+
+        // §3.2 lock order: the expert, its events, its projects. A linked event
+        // or project that moved since this snapshot aborts here as stale.
+        const incident = await this.repo.discoverIncident(tx, input.id);
+        await this.repo.lockEvents(
+          tx,
+          incident.events
+            .filter((link) => link.status === "active")
+            .map((link) => link.event.id),
+        );
+        await this.repo.lockProjects(
+          tx,
+          incident.projects
+            .filter((link) => link.status === "active")
+            .map((link) => link.project.id),
+        );
+
+        const expected: LifecycleImpactBinding = {
+          transition: input.transition,
+          targetKind: "expert",
+          targetId: locked.id,
+          targetVersion: locked.version,
+          fingerprint: this.impact.fingerprint(fingerprintTuples(incident)),
+        };
+        this.impact.verify(input.impactToken, expected);
+
+        assertExpertTransitionApplies(locked.status, input.transition);
+        if (
+          input.transition === "restore" &&
+          locked.contentRemovedAt !== null
+        ) {
+          throw new TaxonomyError(
+            "CONTENT_REMOVED",
+            "this expert record was editorially removed and cannot be restored",
+          );
+        }
+        if (input.transition === "retire") assertNoCuratedProject(incident);
+
+        const moved = await this.repo.transitionVersioned(
+          tx,
+          input.id,
+          input.expectedVersion,
+          input.transition === "retire"
+            ? { status: "retired", deletedAt: new Date() }
+            : // An ordinary restore returns an entity to `draft`, never straight
+              // back to `published`; `first_published_at` is kept (LD-3).
+              { status: "draft", deletedAt: null },
+        );
+        if (!moved) throw staleExpert();
+        const detail = await this.toDetail(moved);
+        await this.idempotency.complete(tx, input.lease, {
+          status: 200,
+          body: detail,
+          etag: taxonomyETag(moved.version),
+        });
+        return moved;
+      }),
+    );
+
+    return {
+      detail: await this.toDetail(row),
+      etag: taxonomyETag(row.version),
+    };
+  }
+
+  /**
    * `GET /v1/public/experts/count` (029 EARS-4) — the published experts, read
    * live from the registry so a publish or a retire of a published expert
    * changes the next answer and a restore to `draft` does not.
@@ -675,6 +816,167 @@ function publishRequirementBlockers(
     });
   }
   return blockers;
+}
+
+/** §5.3: a stale target version on retire/restore is a stale confirmation. */
+function staleExpert(): TaxonomyError {
+  return new TaxonomyError(
+    "LIFECYCLE_IMPACT_STALE",
+    "the expert changed since the preview; reload the preview and confirm again",
+  );
+}
+
+/** `draft | published → retire`, `retired → restore` (012-design §2.1). */
+function assertExpertTransitionApplies(
+  status: Expert["status"],
+  transition: TaxonomyLifecycleTransition,
+): void {
+  const applies =
+    transition === "retire" ? status !== "retired" : status === "retired";
+  if (applies) return;
+  throw new TaxonomyError(
+    "INVALID_TRANSITION",
+    transition === "retire"
+      ? "this expert is already retired"
+      : "this expert is not retired, so there is nothing to restore",
+  );
+}
+
+/**
+ * §3.2: a published project keeps exactly one eligible curator, so its curator
+ * cannot be retired. The refusal names every such project, so the operator knows
+ * where to hand the seat over.
+ */
+function assertNoCuratedProject(incident: ExpertIncident): void {
+  const curated = incident.projects.filter(
+    (link) =>
+      link.status === "active" &&
+      link.role === "curator" &&
+      link.project.status === "published",
+  );
+  if (curated.length === 0) return;
+  throw new TaxonomyError(
+    "PUBLISHED_PROJECT_REQUIRES_CURATOR",
+    "this expert is the sole curator of published projects; hand each seat over first",
+    curated.map(({ project }) => ({
+      path: `${OUTPUT_KIND_IN_USE_PATH_PREFIX}${project.id}`,
+      message: project.title,
+    })),
+  );
+}
+
+/** The role as the preview dialog shows it — the wording of the admin tables. */
+const PROJECT_ROLE_LABEL = { curator: "куратор", member: "участник" } as const;
+
+/**
+ * What the operator is SHOWN (§3.1): only currently public pages that stop
+ * naming the person. Retiring a draft withdraws nothing anyone can see, and a
+ * restore returns a `draft`, so both truthfully list nothing. Event links come
+ * last: they run to dozens and would push every other row out of sight.
+ */
+function affectedRows(
+  expert: Expert,
+  transition: TaxonomyLifecycleTransition,
+  incident: ExpertIncident,
+): LifecycleImpactRow[] {
+  if (transition !== "retire" || expert.status !== "published") return [];
+  const name = expertDisplayName(expert) ?? expert.slug;
+  const join = { slug: null, status: "active" } as const;
+  return [
+    {
+      kind: "expert",
+      id: expert.id,
+      title: name,
+      slug: expert.slug,
+      status: "published",
+    },
+    ...incident.projects
+      .filter((link) => link.status === "active" && link.project.public)
+      .map((link) => ({
+        kind: "project↔expert" as const,
+        id: link.relationId,
+        title: `«${link.project.title} — ${name}, ${PROJECT_ROLE_LABEL[link.role]}»`,
+        ...join,
+      })),
+    ...(["schools", "columns"] as const).flatMap((list) =>
+      incident[list]
+        .filter((row) => row.status === "published")
+        .map((row) => ({
+          kind:
+            list === "schools" ? ("school" as const) : ("material" as const),
+          id: row.id,
+          title: row.title,
+          slug: row.slug,
+          status: "published" as const,
+        })),
+    ),
+    ...incident.lessons
+      .filter(
+        (row) => row.status === "published" && row.courseStatus === "published",
+      )
+      .map((row) => ({
+        kind: "lesson" as const,
+        id: row.id,
+        title: row.title,
+        slug: null,
+        status: "published" as const,
+      })),
+    ...incident.events
+      .filter((link) => link.status === "active" && isPublicEvent(link.event))
+      .map((link) => ({
+        kind: "event↔expert" as const,
+        id: link.relationId,
+        title: `«${link.event.title} — ${name}»`,
+        ...join,
+      })),
+  ];
+}
+
+/** The public-event test the event traversals apply (§5.2). */
+function isPublicEvent(
+  event: ExpertIncident["events"][number]["event"],
+): boolean {
+  return (
+    event.recordStatus === "active" &&
+    ((PUBLIC_EVENT_STATES as readonly string[]).includes(event.state) ||
+      isPublicCancelled(event))
+  );
+}
+
+/** The canonical fingerprint input (§3.1) — EVERY incident row, hidden ones included. */
+function fingerprintTuples(incident: ExpertIncident): LifecycleImpactTuple[] {
+  return [
+    ...incident.events.map((link) => ({
+      kind: "event_experts",
+      id: link.relationId,
+      version: link.version,
+      state: link.status,
+      eligibility: `${link.event.id}:${link.event.recordStatus}:${link.event.state}:${link.event.cancelledFrom ?? ""}`,
+    })),
+    ...incident.projects.map((link) => ({
+      kind: "project_experts",
+      id: link.relationId,
+      version: link.version,
+      state: `${link.status}:${link.role}`,
+      eligibility: `${link.project.id}:${link.project.status}:${link.project.public}`,
+    })),
+    ...(["schools", "columns"] as const).flatMap((list) =>
+      incident[list].map((row) => ({
+        kind: list,
+        id: row.id,
+        version: row.version,
+        state: row.status,
+        eligibility: "own-state",
+      })),
+    ),
+    ...incident.lessons.map((row) => ({
+      kind: "lessons",
+      id: row.id,
+      version: row.version,
+      state: row.status,
+      eligibility: `${row.courseId}:${row.courseStatus}`,
+    })),
+  ];
 }
 
 /** Two slot sets are the same when every (link, event, position) triple matches. */

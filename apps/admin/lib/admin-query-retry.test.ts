@@ -4,6 +4,7 @@ import {
   ADMIN_QUERY_CLIENT_CONFIG,
   ADMIN_QUERY_MAX_RETRIES,
   adminQueryRetry,
+  lifecycleImpactRetry,
 } from "./admin-query-retry";
 
 /**
@@ -45,6 +46,29 @@ describe("adminQueryRetry — which failed admin data reads are retried", () => 
 
   it("#2998: the retry budget for other errors is TanStack's default of 3", () => {
     expect(ADMIN_QUERY_MAX_RETRIES).toBe(3);
+  });
+});
+
+/**
+ * 012 EARS-13 (#1295) — a refused impact preview states a fact about the record
+ * (another tab already withdrew it), so the operator gets that answer at once.
+ */
+describe("lifecycleImpactRetry — which failed impact previews are retried", () => {
+  it.each([400, 401, 403, 404, 409, 412, 429])(
+    "012 EARS-13: a %s answer is final",
+    (statusCode) => {
+      expect(lifecycleImpactRetry(0, { statusCode })).toBe(false);
+    },
+  );
+
+  it.each([
+    ["a 500", { statusCode: 500 }],
+    ["a 503", { statusCode: 503 }],
+    ["a network failure", new TypeError("Failed to fetch")],
+  ])("012 EARS-13: %s keeps the admin's retries", (_label, error) => {
+    expect(lifecycleImpactRetry(0, error)).toBe(true);
+    expect(lifecycleImpactRetry(ADMIN_QUERY_MAX_RETRIES - 1, error)).toBe(true);
+    expect(lifecycleImpactRetry(ADMIN_QUERY_MAX_RETRIES, error)).toBe(false);
   });
 });
 

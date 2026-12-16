@@ -10,6 +10,7 @@ import type {
   IdempotencyLease,
   IdempotencyService,
 } from "./idempotency.service.js";
+import type { LifecycleImpactService } from "./lifecycle-impact.service.js";
 import type { MediaCleanupService } from "./media/media-cleanup.service.js";
 import type { StillImageNormalizer } from "./media/still-image-normalizer.js";
 import { TaxonomyError } from "./taxonomy.errors.js";
@@ -98,6 +99,7 @@ function serviceWith(
     {} as unknown as IdempotencyService,
     {} as unknown as MediaCleanupService,
     {} as unknown as ObjectStorage,
+    {} as unknown as LifecycleImpactService,
   );
   return { service, repo, transitionVersioned };
 }

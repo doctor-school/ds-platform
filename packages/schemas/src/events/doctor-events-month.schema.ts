@@ -10,7 +10,7 @@ import {
   type DoctorEventsFeedQuery,
   parseDoctorEventsFeedQuery,
 } from "./doctor-events-feed.schema.js";
-import type { RawQueryValue } from "./event-listing-query.schema.js";
+import type { RawQueryValue } from "../listing/list-query.js";
 import { MonthBroadcastEntrySchema, YEAR_PARAM } from "./events.schema.js";
 
 /**

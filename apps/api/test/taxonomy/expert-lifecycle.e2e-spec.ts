@@ -633,19 +633,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const audited = (await auditRows(expert.id)).length;
 
       const experts = async () => {
-        const slugs: string[] = [];
-        let cursor: string | null = "";
-        while (cursor !== null) {
-          const page: {
-            data: { slug: string }[];
-            pagination: { nextCursor: string | null };
-          } = await publicJson(
-            `/v1/public/experts?limit=24${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-          );
-          slugs.push(...page.data.map((row) => row.slug));
-          cursor = page.pagination.nextCursor;
-        }
-        return slugs;
+        const list = await publicJson<{
+          data: { slug: string }[];
+          total: number;
+        }>("/v1/public/experts?limit=1000");
+        // The whole list was read, so an absent slug is absent from the site.
+        expect(list.data).toHaveLength(list.total);
+        return list.data.map((row) => row.slug);
       };
       const count = async () =>
         (await publicJson<{ count: number }>("/v1/public/experts/count")).count;

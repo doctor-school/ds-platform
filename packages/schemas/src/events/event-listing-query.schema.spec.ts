@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
-  createEventListingQueryCodec,
+  createListQueryCodec,
   encodeQueryString,
   rawQueryBoolean,
   rawQueryFromEntries,
   rawQueryList,
   rawQueryScalar,
-} from "./event-listing-query.schema.js";
+} from "../listing/list-query.js";
 import {
   DOCTOR_EVENTS_FEED_QUERY_CODEC,
   type DoctorEventsFeedQuery,
@@ -174,19 +174,26 @@ describe("019 EARS-8 event listing query codec", () => {
       expect(encoded).toContainEqual(["tense", "upcoming"]);
     });
 
-    it("019 EARS-8.10: an invalid value fails the parse and encodes to nothing", () => {
+    it("019 EARS-8.10 / 050 EARS-10: an invalid value fails the read's parse and is dropped alone from a link", () => {
       const parsed = parseDoctorEventsFeedQuery({ from: "12.09.2026" });
       expect(parsed.success).toBe(false);
-      // A bag that does not validate is never re-encoded half-way: the caller
-      // gets an empty query rather than a partially forwarded one.
+      // One bad value does not cost the visitor the rest of the link.
       expect(
         encodeDoctorEventsFeedQueryEntries({
           from: "12.09.2026",
           tense: "past",
+          kind: [KIND_A, "Not a slug!"],
+          format: "teleport",
+          specialty: "cardiology",
+          q: "сердце",
         }),
-      ).toEqual([]);
-      // `kind` is a uuid column downstream — a malformed value is a 400 here,
-      // never a Postgres `22P02` on a public URL.
+      ).toEqual([
+        ["tense", "past"],
+        ["kind", KIND_A],
+        ["specialty", "cardiology"],
+        ["q", "сердце"],
+      ]);
+      // `kind` is a slug downstream — a malformed value is a 400 at the read.
       expect(parseDoctorEventsFeedQuery({ kind: "Not a slug!" }).success).toBe(
         false,
       );
@@ -217,7 +224,7 @@ describe("019 EARS-8 event listing query codec", () => {
     it("019 EARS-8.12: a second host mounts the same grammar over its own vocabulary", () => {
       // The point of the extraction: another listing (Academy's, a later one)
       // reuses the wire grammar without inheriting Doctor's keys or defaults.
-      const codec = createEventListingQueryCodec({
+      const codec = createListQueryCodec({
         schema: z
           .object({
             tag: z.array(z.string().min(1)).default([]),

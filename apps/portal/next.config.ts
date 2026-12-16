@@ -77,6 +77,7 @@ const config: NextConfig = {
     "@ds/design-system",
     "@ds/event-page",
     "@ds/events-storefront",
+    "@ds/listing",
     "@ds/room",
     "@ds/room-page",
     "@ds/storefront-shell",

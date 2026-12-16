@@ -16,8 +16,8 @@ import {
   ExpertAdminListItemSchema,
   PublicExpertCountSchema,
   PublicExpertListItemSchema,
-  PublicExpertListQuerySchema,
   PublicExpertListSchema,
+  PUBLIC_EXPERT_LIST,
   EligibleExpertUserListSchema,
   EligibleExpertUserQuerySchema,
   CreateDirectionRequestSchema,
@@ -1075,23 +1075,30 @@ describe("029 public experts list contract", () => {
     expect(
       PublicExpertListSchema.parse({
         data: [item],
-        pagination: { nextCursor: null, hasMore: false },
+        total: 1,
+        listTotal: 1,
+        facets: { project: [] },
       }).data,
     ).toHaveLength(1);
   });
 
-  it("EARS-16: the list query defaults limit to 12, refuses above 48 and unknown keys", () => {
-    expect(PublicExpertListQuerySchema.parse({}).limit).toBe(12);
-    expect(PublicExpertListQuerySchema.parse({ limit: "48" }).limit).toBe(48);
-    expect(PublicExpertListQuerySchema.safeParse({ limit: "49" }).success).toBe(
-      false,
-    );
-    expect(PublicExpertListQuerySchema.safeParse({ limit: "0" }).success).toBe(
-      false,
-    );
-    expect(PublicExpertListQuerySchema.safeParse({ page: "2" }).success).toBe(
-      false,
-    );
+  it("050 EARS-19: the experts read takes q, project and limit, 24 by default, and no cursor", () => {
+    expect(PUBLIC_EXPERT_LIST.parseQuery({}).data).toEqual({
+      project: [],
+      limit: 24,
+    });
+    expect(
+      PUBLIC_EXPERT_LIST.parseQuery({
+        q: "Иванова",
+        project: ["diabet-school", "ortho"],
+        limit: "1000",
+      }).data,
+    ).toEqual({
+      q: "Иванова",
+      project: ["diabet-school", "ortho"],
+      limit: 1000,
+    });
+    expect(PUBLIC_EXPERT_LIST.parseQuery({ cursor: "x" }).success).toBe(false);
   });
 });
 

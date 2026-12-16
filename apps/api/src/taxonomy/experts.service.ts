@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { z } from "zod";
 import type { Expert } from "@ds/db";
 import {
   type AdminTaxonomyListQuery,
@@ -16,7 +15,6 @@ import {
   type PublicExpertCount,
   type PublicExpertList,
   type PublicExpertListQuery,
-  SlugSchema,
   expertInitials,
   type TaxonomyLifecycleTransition,
   taxonomyETag,
@@ -48,7 +46,6 @@ import {
   StillImageNormalizer,
   type UploadedImage,
 } from "./media/still-image-normalizer.js";
-import { decodeCursor, encodeCursor } from "./public-cursor.js";
 import {
   markReplayable,
   TaxonomyError,
@@ -593,23 +590,21 @@ export class ExpertsService {
   }
 
   /**
-   * `GET /v1/public/experts` (029 EARS-16) — a cursor page of the published
-   * experts, earliest `first_published_at` first (slug tie-break), each item
-   * exactly the 012 public summary + `initials` + `firstProject`. Read live, so
-   * a publish, a retire or a link change shows on the next read.
+   * `GET /v1/public/experts` (029 EARS-16, 050 EARS-19) — the published experts
+   * that match the search and the picked projects, earliest
+   * `first_published_at` first (slug tie-break), each item exactly the 012
+   * public summary + `initials` + `firstProject`. Read live, so a publish, a
+   * retire or a link change shows on the next read.
    */
   async publicList(query: PublicExpertListQuery): Promise<PublicExpertList> {
-    const after = decodeCursor(query.cursor, EXPERT_LIST_CURSOR_SHAPE);
-    const rows = await this.repo.listPublished(query.limit + 1, after);
-    const page = rows.slice(0, query.limit);
-    const hasMore = rows.length > query.limit;
+    const list = await this.repo.listPublished(query);
     const firstProjects = await this.repo.firstPublicProjects(
-      page.map((row) => row.expert.id),
+      list.rows.map((expert) => expert.id),
+      list.pickedProjects,
     );
-    const last = page.at(-1);
     return {
       data: await Promise.all(
-        page.map(async ({ expert }) => {
+        list.rows.map(async (expert) => {
           // The query excludes rows with no display name; the optional regalia
           // become "" exactly as the 012 §5.2 public summary does.
           const name = expertDisplayName(expert) ?? "";
@@ -628,16 +623,9 @@ export class ExpertsService {
           };
         }),
       ),
-      pagination: {
-        nextCursor:
-          hasMore && last
-            ? encodeCursor({
-                firstPublishedAt: last.firstPublishedAtKey,
-                slug: last.expert.slug,
-              })
-            : null,
-        hasMore,
-      },
+      total: list.total,
+      listTotal: list.listTotal,
+      facets: { project: list.projectOptions },
     };
   }
 
@@ -997,20 +985,3 @@ function sameSlotSet(
     );
   });
 }
-
-/**
- * 029 EARS-16 — the experts-list order tuple as a SHAPE, not a cast: the cursor
- * is caller-supplied bytes on a zero-auth route and its values become SQL
- * operands, so a value Postgres cannot read as `timestamptz` is refused here as
- * 400 `CURSOR_INVALID` rather than reaching the query as a 500.
- */
-const EXPERT_LIST_CURSOR_SHAPE = z
-  .object({
-    firstPublishedAt: z
-      .string()
-      .regex(
-        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2}){0,2}$/,
-      ),
-    slug: SlugSchema,
-  })
-  .strict();

@@ -3,14 +3,15 @@ import {
   and,
   asc,
   count,
+  desc,
   eq,
-  gt,
   ilike,
   isNotNull,
   inArray,
   isNull,
   ne,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import type { DrizzleHandle, Event, Expert } from "@ds/db";
@@ -28,11 +29,14 @@ import {
   projects,
   users,
 } from "@ds/db";
-import type {
-  AdminTaxonomyListQuery,
-  EligibleExpertUserOption,
-  EligibleExpertUserQuery,
+import {
+  type AdminTaxonomyListQuery,
+  type EligibleExpertUserOption,
+  type EligibleExpertUserQuery,
+  PUBLIC_LIST_FACET_OPTIONS_MAX,
+  type PublicExpertListQuery,
 } from "@ds/schemas";
+import { textSearchCondition } from "../common/text-search.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import {
@@ -48,10 +52,26 @@ import { projectPubliclyVisible } from "./project-public-visibility.js";
 // knowing who that is. Expert values are ordinary audited columns (012-design
 // §6) — no masked-column registry entry, no separate classification workflow.
 
-/** 029 EARS-16 — a listed expert plus its exact keyset timestamp text. */
-export interface PublishedExpertRow {
-  expert: Expert;
-  firstPublishedAtKey: string;
+/** 050 EARS-19 — one answer of the public experts list, before its photos are signed. */
+export interface PublishedExpertList {
+  rows: Expert[];
+  total: number;
+  listTotal: number;
+  projectOptions: { value: string; label: string; count: number }[];
+  /** The picked projects the list knows: the facet as it was applied. */
+  pickedProjects: string[];
+}
+
+/** Every public expert (029 EARS-16): the list before its search and facet. */
+function publicExpertFilters(): SQL[] {
+  return [
+    eq(experts.status, "published"),
+    isNull(experts.deletedAt),
+    isNull(experts.contentRemovedAt),
+    isNotNull(experts.familyName),
+    isNotNull(experts.givenName),
+    isNotNull(experts.firstPublishedAt),
+  ];
 }
 
 type Db = DrizzleHandle["db"];
@@ -330,48 +350,108 @@ export class ExpertsRepository {
   }
 
   /**
-   * 029 EARS-16 — one keyset page of the `published` experts, ordered by
-   * `first_published_at` then slug. Besides `published` (which already
-   * excludes drafts and retired rows), a content-removed row and a row with no
-   * display name are excluded explicitly, mirroring the 012 public projection
-   * rather than relying on `experts_content_removed_shape` alone.
+   * 029 EARS-16 / 050 EARS-19 — the public experts list: the first `limit`
+   * matches by `first_published_at`, then slug; both totals; the options of the
+   * facet «Проект». Besides `published` (which already excludes drafts and
+   * retired rows), a content-removed row and a row with no display name are
+   * excluded explicitly, mirroring the 012 public projection rather than
+   * relying on `experts_content_removed_shape` alone.
    */
   async listPublished(
-    limit: number,
-    after: { firstPublishedAt: string; slug: string } | null,
-  ): Promise<PublishedExpertRow[]> {
-    const filters = [
-      eq(experts.status, "published"),
-      isNull(experts.deletedAt),
-      isNull(experts.contentRemovedAt),
-      isNotNull(experts.familyName),
-      isNotNull(experts.givenName),
-      isNotNull(experts.firstPublishedAt),
-    ];
-    if (after) {
-      // The cursor carries Postgres's own text of the timestamp, so the keyset
-      // compares at full microsecond precision (a JS Date would truncate to ms
-      // and repeat or skip rows published within the same millisecond).
-      const at = sql`${after.firstPublishedAt}::timestamptz`;
-      filters.push(
-        or(
-          sql`${experts.firstPublishedAt} > ${at}`,
-          and(
-            sql`${experts.firstPublishedAt} = ${at}`,
-            gt(experts.slug, after.slug),
+    query: PublicExpertListQuery,
+  ): Promise<PublishedExpertList> {
+    const search = textSearchCondition(
+      [experts.familyName, experts.givenName, experts.patronymic],
+      query.q,
+    );
+    const projectOptions = await this.publicExpertProjectOptions(
+      query.project,
+      search,
+    );
+    // A picked value that is no option of the list is ignored (050 EARS-10).
+    const known = new Set(projectOptions.map((option) => option.value));
+    const pickedProjects = query.project.filter((slug) => known.has(slug));
+    const matches = and(
+      search,
+      pickedProjects.length === 0
+        ? undefined
+        : inArray(
+            experts.id,
+            this.db
+              .select({ id: projectExperts.expertId })
+              .from(projectExperts)
+              .innerJoin(projects, eq(projects.id, projectExperts.projectId))
+              .where(
+                and(
+                  ...publicExpertProjectLinkFilters(),
+                  inArray(projects.slug, pickedProjects),
+                ),
+              ),
           ),
-        )!,
-      );
-    }
-    return this.db
+    );
+    const [rows, totals] = await Promise.all([
+      this.db
+        .select()
+        .from(experts)
+        .where(and(...publicExpertFilters(), matches))
+        .orderBy(asc(experts.firstPublishedAt), asc(experts.slug))
+        .limit(query.limit),
+      this.db
+        .select({
+          listTotal: count(),
+          total: matches
+            ? sql<number>`(count(*) FILTER (WHERE ${matches}))::int`
+            : count(),
+        })
+        .from(experts)
+        .where(and(...publicExpertFilters())),
+    ]);
+    return {
+      rows,
+      total: totals[0]!.total,
+      listTotal: totals[0]!.listTotal,
+      projectOptions,
+      pickedProjects,
+    };
+  }
+
+  /**
+   * 050 EARS-4 / EARS-19 — the public projects public experts take part in,
+   * alphabetical, each with the experts it has under the search (the list has
+   * no other facet). A project without a match stays at `0`; the picked ones
+   * come before the cap.
+   */
+  private async publicExpertProjectOptions(
+    picked: readonly string[],
+    search: SQL | undefined,
+  ): Promise<PublishedExpertList["projectOptions"]> {
+    const options = this.db
       .select({
-        expert: experts,
-        firstPublishedAtKey: sql<string>`${experts.firstPublishedAt}::text`,
+        value: projects.slug,
+        label: projects.title,
+        count: (search
+          ? sql<number>`(count(DISTINCT ${experts.id}) FILTER (WHERE ${search}))::int`
+          : sql<number>`count(DISTINCT ${experts.id})::int`
+        ).as("matches"),
       })
-      .from(experts)
-      .where(and(...filters))
-      .orderBy(asc(experts.firstPublishedAt), asc(experts.slug))
-      .limit(limit);
+      .from(projectExperts)
+      .innerJoin(projects, eq(projects.id, projectExperts.projectId))
+      .innerJoin(experts, eq(experts.id, projectExperts.expertId))
+      .where(and(...publicExpertFilters(), ...publicExpertProjectLinkFilters()))
+      .groupBy(projects.id)
+      .orderBy(
+        ...(picked.length > 0
+          ? [desc(inArray(projects.slug, [...picked]))]
+          : []),
+        asc(projects.title),
+        asc(projects.slug),
+      )
+      .limit(PUBLIC_LIST_FACET_OPTIONS_MAX)
+      .as("options");
+    return this.db
+      .select()
+      .from(options)
+      .orderBy(asc(options.label), asc(options.value));
   }
 
   /**
@@ -379,11 +459,13 @@ export class ExpertsRepository {
    * whole page: exactly the filters and order of the reverse traversal
    * `GET /v1/public/experts/:key/projects`
    * (`ProjectExpertsRepository.listProjectsForExpert`), first row per expert
-   * via `DISTINCT ON (expert_id)`. An expert with no public project is absent
-   * from the map.
+   * via `DISTINCT ON (expert_id)`. With `picked` only those projects count, so
+   * the card names a project the visitor chose (050). An expert with no such
+   * project is absent from the map.
    */
   async firstPublicProjects(
     expertIds: readonly string[],
+    picked: readonly string[] = [],
   ): Promise<Map<string, { slug: string; title: string }>> {
     if (expertIds.length === 0) return new Map();
     const rows = await this.db
@@ -398,6 +480,7 @@ export class ExpertsRepository {
         and(
           inArray(projectExperts.expertId, [...expertIds]),
           ...publicExpertProjectLinkFilters(),
+          picked.length > 0 ? inArray(projects.slug, [...picked]) : undefined,
         ),
       )
       .orderBy(asc(projectExperts.expertId), ...publicExpertProjectOrder());

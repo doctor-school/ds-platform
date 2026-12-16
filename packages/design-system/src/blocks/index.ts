@@ -199,6 +199,24 @@ export type {
   SpecialtyRef,
   SpecialtyScopeMode,
 } from "./events-filter";
+// 050 — the facet fields every list composes (`EventsFilter`, `@ds/listing`).
+export {
+  AppliedChip,
+  ChipFacet,
+  ComboFacet,
+  ModeOrListFacet,
+  SearchFacet,
+  SwitchFacet,
+  useChipFocusReturn,
+  useSearchDraft,
+} from "./facet-fields";
+export type {
+  ComboFacetLabels,
+  ComboFacetPaging,
+  ComboFacetSharedLabels,
+  FacetOption,
+  PickedChip,
+} from "./facet-fields";
 export { Combobox } from "./combobox";
 export type { ComboboxProps, ComboboxOption } from "./combobox";
 export {

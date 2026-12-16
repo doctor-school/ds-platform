@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@ds/design-system": "workspace:*",
+    "@ds/listing": "workspace:*",
     "@ds/schemas": "workspace:*",
     "zod": "4.4.3"
   },

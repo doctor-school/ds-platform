@@ -72,7 +72,7 @@ Feature: 050 — One list module for both sites
     When the visitor types a word of the title of the oldest event
     Then that event is shown, and the tab still counts 35
 
-  @rule @EARS-5
+  @rule @EARS-5 @proof:api
   Scenario Outline: The search forgives case, spaces, word order and «ё»
     Given the published expert "Семёнов Николай Васильевич"
     When the list is searched for "<text>"
@@ -85,7 +85,7 @@ Feature: 050 — One list module for both sites
       | николай   семёнов  |
       | васил сем          |
 
-  @rule @EARS-5
+  @rule @EARS-5 @proof:api
   Scenario: A percent sign is an ordinary character
     Given no expert has "%" in the name
     When the list is searched for "%"
@@ -119,7 +119,7 @@ Feature: 050 — One list module for both sites
     Then the events are filtered by «Онлайн»
     And nothing on the page comes from the malformed city
 
-  @rule @EARS-10 @EARS-19
+  @rule @EARS-10 @EARS-19 @proof:api
   Scenario: A hidden record in a link cannot be told from an unknown one
     Given the draft project "Черновик"
     When a link picks "Черновик" in the experts catalogue

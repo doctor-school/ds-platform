@@ -3,11 +3,19 @@
 import * as React from "react";
 
 import { cn } from "../lib/utils";
-import { FilterChip, filterChipVariants } from "../primitives/filter-chip";
-import { Input } from "../primitives/input";
 import { Link } from "../primitives/link";
-import { Switch } from "../primitives/switch";
-import { Combobox, type ComboboxOption } from "./combobox";
+import {
+  ChipFacet,
+  ComboFacet,
+  type ComboFacetLabels,
+  type ComboFacetPaging,
+  type ComboFacetSharedLabels,
+  type FacetOption,
+  ModeOrListFacet,
+  SearchFacet,
+  SwitchFacet,
+  useSearchDraft,
+} from "./facet-fields";
 
 /**
  * `<EventsFilter>` (019 EARS-7 / EARS-13 as amended 2026-10-05, source
@@ -39,7 +47,8 @@ import { Combobox, type ComboboxOption } from "./combobox";
  * border or padding: the desktop sticky column or the mobile sheet places it.
  * A facet whose label or options the consumer omits is dropped entirely, so a
  * consumer mounting fewer facets breaks neither the panel nor the host grid.
- * All copy is app-supplied (no i18n in the package).
+ * All copy is app-supplied (no i18n in the package). The fields themselves are
+ * `facet-fields.tsx`, shared with the list module (050 D2).
  */
 
 export type EventsFilterHost = "doctor" | "academy";
@@ -142,12 +151,7 @@ export interface FacetPanelState {
   resetHref?: string;
 }
 
-export interface EventsFilterOption {
-  /** Reference id written into the applied set (and, by the consumer, the URL). */
-  id: string;
-  /** Human-readable RU label — never a slug. */
-  label: string;
-}
+export type EventsFilterOption = FacetOption;
 
 export interface EventsFilterOptions {
   format?: EventsFilterOption[];
@@ -172,27 +176,8 @@ export interface EventsFilterOptions {
 export type EventsFilterComboFacet =
   "specialty" | "city" | "direction" | "project" | "expert" | "topic";
 
-/** Copy of one Combobox facet group. */
-export interface EventsFilterComboLabels {
-  /** The group caption («Город»). */
-  label: string;
-  /** The combobox copy while nothing is picked («Любой город»). */
-  placeholder: string;
-  /** The combobox copy once something is picked («Добавить город»). */
-  addPlaceholder: string;
-  searchPlaceholder?: string;
-  /** A line under the caption («Только для офлайн-событий»). */
-  hint?: string;
-}
-
-/** The host's server-search / paging bridge for one Combobox facet. */
-export interface EventsFilterComboPaging {
-  onSearchChange?: (query: string) => void;
-  hasMore?: boolean;
-  onLoadMore?: () => void | Promise<void>;
-  loadingMore?: boolean;
-  loadMoreError?: boolean;
-}
+export type EventsFilterComboLabels = ComboFacetLabels;
+export type EventsFilterComboPaging = ComboFacetPaging;
 
 export interface EventsFilterLabels {
   /** Accessible name of the panel region. */
@@ -205,14 +190,7 @@ export interface EventsFilterLabels {
   /** Verb prefix of a removable chip's accessible name («Убрать» → «Убрать: Казань»). */
   removeFacet: string;
   /** Strings every Combobox facet shares. */
-  combobox: {
-    emptyLabel: string;
-    searchLabel?: string;
-    countLabel?: (shown: number, total: number) => string;
-    loadMoreLabel?: string;
-    loadingMoreLabel?: string;
-    loadMoreErrorLabel?: string;
-  };
+  combobox: ComboFacetSharedLabels;
   /** Doctor facets — omit a label to drop the facet. */
   query?: { label: string; placeholder?: string };
   specialty?: EventsFilterComboLabels & { mine: string; all: string };
@@ -260,193 +238,6 @@ function toggle(values: string[], id: string): string[] {
     : [...values, id];
 }
 
-/** The canvas facet caption: sm, 800, uppercase, `micro` tracking. */
-function FacetCaption({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="text-sm font-extrabold uppercase tracking-micro">
-      {children}
-    </span>
-  );
-}
-
-interface PickedChip {
-  id: string;
-  label: string;
-  onRemove: () => void;
-}
-
-/**
- * A Combobox facet group: caption (+ hint), the Combobox offering only the
- * values not yet picked, and the picked values as removable chips. Removing a
- * chip moves focus to the next chip, else to the group's combobox — never to
- * the document.
- */
-function ComboFacet({
-  facet,
-  labels,
-  shared,
-  options,
-  picked,
-  onPick,
-  paging,
-  removeFacet,
-  children,
-}: {
-  facet: EventsFilterComboFacet;
-  labels: EventsFilterComboLabels;
-  shared: EventsFilterLabels["combobox"];
-  options: EventsFilterOption[];
-  picked: PickedChip[];
-  onPick: (id: string) => void;
-  paging: EventsFilterComboPaging | undefined;
-  removeFacet: string;
-  /** Extra controls between the caption and the combobox (the specialty scope chips). */
-  children?: React.ReactNode;
-}) {
-  const groupRef = React.useRef<HTMLDivElement | null>(null);
-  const chipReturn = React.useRef<number | null>(null);
-  const hintId = React.useId();
-
-  React.useLayoutEffect(() => {
-    const index = chipReturn.current;
-    if (index === null || !groupRef.current) return;
-    chipReturn.current = null;
-    const chips = Array.from(
-      groupRef.current.querySelectorAll<HTMLButtonElement>("[data-facet-chip]"),
-    );
-    const next = chips[Math.min(index, chips.length - 1)];
-    if (next) {
-      next.focus();
-      return;
-    }
-    groupRef.current.querySelector<HTMLElement>("[role='combobox']")?.focus();
-  });
-
-  const pickedIds = new Set(picked.map((chip) => chip.id));
-  const offered: ComboboxOption[] = options
-    .filter((option) => !pickedIds.has(option.id))
-    .map((option) => ({ value: option.id, label: option.label }));
-
-  return (
-    <div
-      ref={groupRef}
-      role="group"
-      aria-label={labels.label}
-      data-facet={facet}
-      className="flex flex-col gap-3"
-    >
-      {labels.hint ? (
-        <div className="flex flex-col gap-1">
-          <FacetCaption>{labels.label}</FacetCaption>
-          <span id={hintId} className="text-sm text-muted-foreground">
-            {labels.hint}
-          </span>
-        </div>
-      ) : (
-        <FacetCaption>{labels.label}</FacetCaption>
-      )}
-      {children}
-      <Combobox
-        options={offered}
-        value={null}
-        onValueChange={onPick}
-        placeholder={
-          picked.length > 0 ? labels.addPlaceholder : labels.placeholder
-        }
-        showSearch
-        emptyLabel={shared.emptyLabel}
-        {...(labels.hint ? { "aria-describedby": hintId } : {})}
-        {...(labels.searchPlaceholder
-          ? { searchPlaceholder: labels.searchPlaceholder }
-          : {})}
-        {...(shared.searchLabel ? { searchLabel: shared.searchLabel } : {})}
-        {...(shared.countLabel ? { countLabel: shared.countLabel } : {})}
-        {...(shared.loadMoreLabel
-          ? { loadMoreLabel: shared.loadMoreLabel }
-          : {})}
-        {...(shared.loadingMoreLabel
-          ? { loadingMoreLabel: shared.loadingMoreLabel }
-          : {})}
-        {...(shared.loadMoreErrorLabel
-          ? { loadMoreErrorLabel: shared.loadMoreErrorLabel }
-          : {})}
-        {...(paging ?? {})}
-      />
-      {picked.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          {picked.map((chip, index) => (
-            // A remove action, not a toggle: the selected chip's look (the
-            // canvas draws a selected FilterChip) without `aria-pressed`, so
-            // a screen reader hears «Убрать: X», never «X, pressed».
-            <button
-              key={chip.id}
-              type="button"
-              data-facet-chip=""
-              className={filterChipVariants({ selected: true })}
-              aria-label={`${removeFacet}: ${chip.label}`}
-              onClick={() => {
-                chipReturn.current = index;
-                chip.onRemove();
-              }}
-            >
-              {/* The canvas sets the cross off the label («label  ✕»); in the
-                  flex chip a text space collapses, so the gap is a token. */}
-              <span className="inline-flex items-center gap-1.5">
-                <span>{chip.label}</span>
-                <span aria-hidden="true">✕</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** A multi-select chip facet («Формат», «Вид события»). */
-function ChipFacet({
-  label,
-  options,
-  values,
-  names,
-  onToggle,
-}: {
-  label: string;
-  options: EventsFilterOption[];
-  values: string[];
-  /** Names of applied values `options` does not carry. */
-  names: EventsFilterOption[];
-  onToggle: (id: string) => void;
-}) {
-  // An applied value the facet does not offer stays a selected chip after
-  // the offered ones, so every applied value «Применено: N» counts is on
-  // screen and removable (019 EARS-7).
-  const unoffered = values.filter(
-    (id) => !options.some((option) => option.id === id),
-  );
-  return (
-    <div role="group" aria-label={label} className="flex flex-col gap-3">
-      <FacetCaption>{label}</FacetCaption>
-      <div className="flex flex-wrap gap-2">
-        {options.map((option) => (
-          <FilterChip
-            key={option.id}
-            selected={values.includes(option.id)}
-            onClick={() => onToggle(option.id)}
-          >
-            {option.label}
-          </FilterChip>
-        ))}
-        {unoffered.map((id) => (
-          <FilterChip key={id} selected onClick={() => onToggle(id)}>
-            {names.find((name) => name.id === id)?.label ?? id}
-          </FilterChip>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function EventsFilter({
   host,
   applied,
@@ -458,61 +249,19 @@ export function EventsFilter({
   defaultSpecialtyScope,
   showHeader = true,
   paging,
-  queryDebounceMs = 400,
+  queryDebounceMs,
   className,
 }: EventsFilterProps) {
-  const queryId = React.useId();
   const panelRef = React.useRef<HTMLElement | null>(null);
   // «Сбросить» lives in the header and unmounts with the applied state it
   // clears, so the focus target is resolved after that render.
   const resetReturn = React.useRef(false);
 
-  // The search field owns the keystrokes; the consumer receives ONE commit per
-  // typing pause. The timer calls the callback of the LATEST render — the
-  // consumer rebuilds `onChange` around its current applied set, so a facet
-  // toggled inside the window is not rolled back by a stale commit.
-  const [draft, setDraft] = React.useState(applied.query);
-  const lastCommitted = React.useRef(applied.query);
-  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const commitRef = React.useRef<(value: string) => void>(() => {});
-  commitRef.current = (value: string) => onChange({ ...applied, query: value });
-
-  // Follow the consumer's committed value when it changes from OUTSIDE (a
-  // reset, a URL restore) — never on our own echo, which would delete
-  // in-flight typing.
-  React.useEffect(() => {
-    if (applied.query === lastCommitted.current) return;
-    lastCommitted.current = applied.query;
-    setDraft(applied.query);
-  }, [applied.query]);
-
-  React.useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-
-  // «Сбросить» drops an uncommitted query too: the pending commit would
-  // otherwise re-apply a just-typed query on top of the reset.
-  const cancelPendingQuery = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    lastCommitted.current = "";
-    setDraft("");
-  };
-
-  const onQueryChange = (value: string) => {
-    setDraft(value);
-    if (timer.current) clearTimeout(timer.current);
-    // The COMMITTED query is trimmed: a whitespace-only field is no query at
-    // all, and « PRP » searches the same string as «PRP».
-    const committed = value.trim();
-    timer.current = setTimeout(() => {
-      lastCommitted.current = committed;
-      commitRef.current(committed);
-    }, queryDebounceMs);
-  };
+  const search = useSearchDraft({
+    value: applied.query,
+    onCommit: (query) => onChange({ ...applied, query }),
+    debounceMs: queryDebounceMs,
+  });
 
   React.useLayoutEffect(() => {
     if (!resetReturn.current) return;
@@ -594,7 +343,15 @@ export function EventsFilter({
     const picked = Array.isArray(scope) ? scope : [];
     const list = options.specialty ?? [];
     return (
-      <ComboFacet
+      <ModeOrListFacet
+        modes={[
+          { id: "mine-and-adjacent", label: specialty.mine },
+          { id: "all", label: specialty.all },
+        ]}
+        mode={Array.isArray(scope) ? null : scope}
+        onMode={(id) =>
+          onChange({ ...applied, specialtyScope: id as SpecialtyScopeMode })
+        }
         facet="specialty"
         labels={specialty}
         shared={labels.combobox}
@@ -621,24 +378,7 @@ export function EventsFilter({
         }
         paging={paging?.specialty}
         removeFacet={labels.removeFacet}
-      >
-        <div className="flex flex-wrap gap-2">
-          <FilterChip
-            selected={scope === "mine-and-adjacent"}
-            onClick={() =>
-              onChange({ ...applied, specialtyScope: "mine-and-adjacent" })
-            }
-          >
-            {specialty.mine}
-          </FilterChip>
-          <FilterChip
-            selected={scope === "all"}
-            onClick={() => onChange({ ...applied, specialtyScope: "all" })}
-          >
-            {specialty.all}
-          </FilterChip>
-        </div>
-      </ComboFacet>
+      />
     );
   };
 
@@ -655,7 +395,7 @@ export function EventsFilter({
       </div>
       {hasApplied ? (
         resetHref ? (
-          <Link href={resetHref} size="sm" onClick={cancelPendingQuery}>
+          <Link href={resetHref} size="sm" onClick={search.clear}>
             {resetLabel}
           </Link>
         ) : onReset ? (
@@ -663,7 +403,7 @@ export function EventsFilter({
             <button
               type="button"
               onClick={() => {
-                cancelPendingQuery();
+                search.clear();
                 resetReturn.current = true;
                 onReset();
               }}
@@ -693,23 +433,12 @@ export function EventsFilter({
       {host === "doctor" ? (
         <div className="flex flex-col gap-8">
           {labels.query ? (
-            <div className="flex flex-col gap-3">
-              <label
-                htmlFor={queryId}
-                className="text-sm font-extrabold uppercase tracking-micro"
-              >
-                {labels.query.label}
-              </label>
-              <Input
-                id={queryId}
-                type="search"
-                value={draft}
-                onChange={(event) => onQueryChange(event.target.value)}
-                {...(labels.query.placeholder
-                  ? { placeholder: labels.query.placeholder }
-                  : {})}
-              />
-            </div>
+            <SearchFacet
+              label={labels.query.label}
+              placeholder={labels.query.placeholder}
+              draft={search.draft}
+              onDraft={search.change}
+            />
           ) : null}
           {specialtyFacet()}
           {chipFacet("format")}
@@ -717,15 +446,11 @@ export function EventsFilter({
           {listFacet("city")}
           {listFacet("direction")}
           {labels.nmoOnly ? (
-            <Switch
-              className="font-bold"
+            <SwitchFacet
+              label={labels.nmoOnly}
               checked={applied.nmoOnly}
-              onChange={(event) =>
-                onChange({ ...applied, nmoOnly: event.target.checked })
-              }
-            >
-              {labels.nmoOnly}
-            </Switch>
+              onChange={(nmoOnly) => onChange({ ...applied, nmoOnly })}
+            />
           ) : null}
         </div>
       ) : (

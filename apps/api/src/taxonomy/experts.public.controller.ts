@@ -8,8 +8,9 @@ import {
 } from "@nestjs/common";
 import {
   type PublicExpertCount,
+  PUBLIC_EXPERT_LIST,
   type PublicExpertList,
-  PublicExpertListQuerySchema,
+  type RawQueryRecord,
 } from "@ds/schemas";
 import { Authz, Public } from "../authz/index.js";
 import { ExpertsService } from "./experts.service.js";
@@ -50,10 +51,11 @@ export class ExpertsPublicController {
   }
 
   /**
-   * 029 EARS-16 — `GET /v1/public/experts`: a cursor page (`limit` default 12,
-   * at most 48) of the published experts, earliest first, each exactly the 012
-   * public summary + `initials` + `firstProject`. The Academy home and the 031
-   * catalog (#1801) read it; neither body varies per session.
+   * 029 EARS-16 — `GET /v1/public/experts` on the list contract of 050
+   * (`PUBLIC_EXPERT_LIST`: `q`, `project`, `limit`): the published experts,
+   * earliest first, each exactly the 012 public summary + `initials` +
+   * `firstProject`, with the totals and the options of the facet. The Academy
+   * home and the 031 catalog (#1801) read it; neither body varies per session.
    */
   @Get()
   @Public()
@@ -64,12 +66,12 @@ export class ExpertsPublicController {
     audit: "none",
     tests: ["EARS-16"],
   })
-  list(@Query() rawQuery: Record<string, string>): Promise<PublicExpertList> {
-    const parsed = PublicExpertListQuerySchema.safeParse(rawQuery);
+  list(@Query() rawQuery: RawQueryRecord): Promise<PublicExpertList> {
+    const parsed = PUBLIC_EXPERT_LIST.parseQuery(rawQuery);
     if (!parsed.success) {
       throw new TaxonomyError(
         "VALIDATION_FAILED",
-        "invalid page query",
+        "invalid list query",
         parsed.error.issues.map((i) => ({
           path: i.path.join("."),
           message: i.message,

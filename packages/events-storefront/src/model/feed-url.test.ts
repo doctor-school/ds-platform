@@ -205,6 +205,10 @@ describe("the month view is a view of the one page (row 51)", () => {
   it("NEW: a malformed month reads as absent and never voids the rest of the URL", () => {
     expect(pageMonthOf({ month: "2026-13" })).toBeUndefined();
     expect(pageMonthOf({ month: "2026-09" })).toBe("2026-09");
+    // 050 EARS-10: another key's bad value does not cost the link its month.
+    expect(pageMonthOf({ month: "2026-09", kind: "Not a slug!" })).toBe(
+      "2026-09",
+    );
     expect(
       monthHref(
         "/events",

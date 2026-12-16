@@ -29,7 +29,9 @@ function expert(i: number, over: Partial<PublicExpertListItem> = {}) {
 function list(n: number): PublicExpertList {
   return {
     data: Array.from({ length: n }, (_, i) => expert(i)),
-    pagination: { nextCursor: null, hasMore: false },
+    total: n,
+    listTotal: n,
+    facets: { project: [] },
   };
 }
 
@@ -129,7 +131,9 @@ describe("029 V-10 — the experts block", () => {
         }),
         expert(2, { photoUrl: "https://cdn.example/e2.jpg" }),
       ],
-      pagination: { nextCursor: null, hasMore: false },
+      total: 2,
+      listTotal: 2,
+      facets: { project: [] },
     });
     const [first, second] = Array.from(
       container.querySelectorAll("[data-expert-card]"),

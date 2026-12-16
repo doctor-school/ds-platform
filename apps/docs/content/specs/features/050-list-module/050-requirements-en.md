@@ -2,7 +2,7 @@
 title: "050 — One list module for both sites: search, facets and paging by settings (Requirements)"
 description: "Requirements for the shared list module of the Academy and the doctor storefront: one bar with search, facets, removable chips, result count and «Показать ещё», one URL-only state, one read contract, and the same empty, no-match, error and busy states on every public list. A page supplies settings only. Covers the move of experts, projects, school courses, events and «Мои события» onto the module, and names the lists that stay outside it."
 slug: 050-list-module
-status: Draft
+status: In dev
 issues: [4821, 4824, 4825, 4822, 4823]
 surface: user-facing
 storefronts: both
@@ -109,7 +109,7 @@ The owner decisions of 2026-12-15 (#4810) and the remaining ADRs are listed in t
 **State in the link**
 
 - **EARS-8** _(realizes: 031 US-3, 031 US-5, 019 US-6, 014 US-14)_ — WHEN a visitor searches, picks, resets or presses «Показать ещё», THE SYSTEM SHALL write that state into the page's URL and SHALL keep it nowhere else, so that reload, the browser's «назад» after opening a record, and the same link opened by another person show the same list at the same length; a value equal to the default SHALL not be written, a change of search or facets SHALL return the list to its first length, and the page's other URL parameters SHALL stay.
-- **EARS-9** _(realizes: 031 US-4, 019 US-6)_ — WHEN the state changes, THE SYSTEM SHALL add one step to the browser history for a facet, a reset and «Показать ещё», and SHALL replace the current step for the search text, which applies 400 ms after the last typed character or at once on Enter.
+- **EARS-9** _(realizes: 031 US-4, 019 US-6)_ — WHEN the state changes, THE SYSTEM SHALL add one step to the browser history for a facet, a reset and «Показать ещё», and SHALL replace the current step for the search text, which applies 400 ms after the last typed character or at once on Enter; changes made before an answer arrives SHALL share one history step.
 - **EARS-10** _(realizes: 031 US-5, 019 US-6, 014 US-14)_ — WHEN a URL carries a value that is malformed, unknown or no longer public, THE SYSTEM SHALL ignore that value alone — no match, chip or count comes from it — and SHALL apply every other value of the URL, a shown length below the first size reading as the first size and one above 1000 as 1000; on the events pages the length keeps the bounds of 019 LD-2 instead (EARS-23).
 - **EARS-11** _(realizes: 031 US-3, 019 US-6)_ — WHEN a list page is opened with search, facets or a widened length in its URL, THE SYSTEM SHALL name the page without them as its canonical address; a page SHALL have at most one list whose state is in the URL.
 

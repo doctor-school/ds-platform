@@ -1,8 +1,8 @@
 import type { z } from "zod";
 import { TaxonomyError } from "./taxonomy.errors.js";
 
-// The §5.2 opaque public cursor, shared by every keyset-paginated public
-// taxonomy read (012 traversals, 029 EARS-16 experts list).
+// The §5.2 opaque public cursor, shared by the keyset-paginated public taxonomy
+// reads (the 012 traversals).
 
 /**
  * The §5.2 cursor is opaque BY CONTRACT: it encodes the stable order tuple the

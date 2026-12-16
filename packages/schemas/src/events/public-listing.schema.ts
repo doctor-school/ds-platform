@@ -8,9 +8,9 @@ import {
 } from "./doctor-events-feed.schema.js";
 import { PublicEventFacetOptionSchema } from "./event-facet-option.schema.js";
 import {
-  createEventListingQueryCodec,
+  createListQueryCodec,
   type RawQueryRecord,
-} from "./event-listing-query.schema.js";
+} from "../listing/list-query.js";
 import { UpcomingBroadcastCardSchema } from "./events.schema.js";
 
 /**
@@ -35,12 +35,12 @@ export type AcademyEventFacets = z.infer<typeof AcademyEventFacetsSchema>;
 
 /**
  * The Academy mount of the PORTABLE codec — the doctor facets' grammar
- * (`event-listing-query.schema.ts`: repeated or comma form, unknown keys
+ * (`listing/list-query.ts`: repeated or comma form, unknown keys
  * dropped, fixed key order) over the Academy vocabulary. One codec, two facet
  * sets: the listing, the month read and the month counts all decode their
  * facets through THIS, so the month view and the feed read the same set.
  */
-export const ACADEMY_EVENT_FACETS_QUERY_CODEC = createEventListingQueryCodec({
+export const ACADEMY_EVENT_FACETS_QUERY_CODEC = createListQueryCodec({
   schema: AcademyEventFacetsSchema,
   fields: [
     { key: "project", kind: "list" },

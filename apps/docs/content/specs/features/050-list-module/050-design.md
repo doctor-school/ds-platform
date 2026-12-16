@@ -17,7 +17,7 @@ Requirements: [`050-requirements-en.md`](./050-requirements-en.md) · Builds on:
 | D2  | The module is made by moving the generic parts of the events filter, not by writing beside them   | a second filter next to `EventsFilter` is the defect #4810 was opened for                                                                                                                    |
 | D3  | The URL is the only state; the page reads the whole visible extent in one server read             | reload, «назад» and a shared link restore the list with no client state; events already work this way (019 LD-1)                                                                             |
 | D4  | `limit` is the visible extent, not a page with a cursor; events keep the length rules of 019 LD-2 | a cursor restores only its own page; at hundreds of records the whole extent is one cheap query                                                                                              |
-| D5  | A wrong URL value is dropped alone                                                                | today `reencode` in `event-listing-query.schema.ts` returns nothing when the whole schema fails, so one bad value drops every filter                                                         |
+| D5  | A wrong URL value is dropped alone                                                                | a link checked as a whole loses every filter to one bad value, as the events links did before S1                                                                                             |
 | D6  | Options arrive whole, with the records, up to 500                                                 | 200 projects are a few kilobytes; one read keeps records, total and options consistent                                                                                                       |
 | D7  | No visitor sorting                                                                                | no page has a second order a visitor would need                                                                                                                                              |
 | D8  | The admin keeps `AdminDataList`                                                                   | operators need numbered pages, column sorting and status filters; the admin already has one module for all its lists                                                                         |
@@ -57,37 +57,49 @@ The fields stay in the design system, and not in the package, because `design-sy
 ```ts
 interface ListSettings<Item> {
   path: string; // the page's route; the canonical address
-  layout: "top" | "side";
   search?: { label: string; placeholder: string };
-  facets: readonly (
-    | {
-        key: string;
-        kind: "pick";
-        label: string;
-        placeholder: string;
-        addPlaceholder: string;
-        searchPlaceholder: string;
-      }
-    | {
-        key: string;
-        kind: "chips";
-        label: string;
-        values: readonly { value: string; label: string }[];
-      }
-    | { key: string; kind: "switch"; label: string }
-    | {
-        key: string;
-        kind: "mode-or-list";
-        label: string;
-        modes: readonly { value: string; label: string }[];
-        defaultMode: string; /* + the fields of "pick" */
-      }
-  )[];
-  extent: { kind: "limit"; first: number; step: number } | { kind: "horizon" }; // events only: the next step comes from the read (019 LD-2)
+  facets: readonly ListFacet[]; // below
+  step: number; // what «Показать ещё» adds; the first size is the contract's `first`
+  layout: {
+    className: string; // the grid or stack of the cards
+    skeletons: number; // how many card shapes the first load draws
+    renderSkeleton: () => ReactNode;
+  };
+  itemKey: (item: Item) => string;
   renderItem: (item: Item) => ReactNode;
-  copy: ListCopy; // nouns in three plural forms, empty, no-match and error texts
+  copy: ListCopy; // the noun in three plural forms, no-match, error and loading texts
+}
+
+type ListFacet =
+  | ({ key: string; kind: "pick" } & PickLabels)
+  | {
+      key: string;
+      kind: "chips";
+      label: string;
+      values: readonly { value: string; label: string }[];
+    }
+  | { key: string; kind: "switch"; label: string }
+  | ({
+      key: string;
+      kind: "mode-or-list";
+      modes: readonly { value: string; label: string }[];
+      defaultMode: string;
+    } & PickLabels);
+
+interface PickLabels {
+  label: string;
+  placeholder: string;
+  addPlaceholder: string;
+  searchPlaceholder: string;
+  searchLabel: string; // names the search inside the opened list
+  totalLabel: string; // the size of that list («Всего проектов»: 62)
+  emptyLabel: string; // what that search says when it finds nothing
 }
 ```
+
+These settings draw the `top` bar. The events pages are the first users of the `side` bar and of the horizon length, so S4 adds both settings: `layout: "side"` and `extent: "horizon"`.
+
+The page reads its list with `readPublicList` (`@ds/listing/server`) and passes the answer to `PublicList`, with its own empty state. The read takes the settings too: a list without `search` ignores `q` of the link. A section that only pages its records mounts `PagedSection` with the length from `readShownCount` (EARS-21).
 
 **Length of the events pages.** The `limit` extent, its bounds 1–1000 and the stop at 1000 do not apply to them. With `extent: "horizon"` the module draws «Показать ещё» from the `horizon` fields the events reads answer today, and the keys stay those of 019 LD-2:
 
@@ -131,15 +143,15 @@ sequenceDiagram
 ```
 
 - **Validation per value.** Each key is parsed by its own schema; a list key drops only the values that fail. The whole object is then valid by construction. The codec test «an invalid value … encodes to nothing» (`event-listing-query.schema.spec.ts`) is rewritten with the rule.
-- **Unknown values.** The page cannot know them before the read, so the API ignores a well-formed slug that names no public record. If every value of a facet is unknown, the facet is not applied. The page shows chips only for values found in `facets`. A draft and a nonexistent slug give the same answer.
+- **Unknown values.** The page cannot know them before the read, so the API ignores a well-formed slug that is not an option of the list: it names no public record, or one that no record of the list carries. If every value of a facet is unknown, the facet is not applied. The page shows chips only for values found in `facets`. A draft and a nonexistent slug give the same answer.
 - **`count`**, every list but events (their length: «What a page supplies»). Absent = the first size. Below the first size it reads as the first size, above 1000 as 1000. At 1000 «Показать ещё» is gone and the count line still says how many matched, so the way on is to narrow the list.
 - **Other keys** of the page (`tab`, `view`, `tense`) pass through untouched.
-- **History.** Facet, reset and «Показать ещё» are `push`; the search text is `replace`; both without scrolling. «Показать ещё» and the reset are real links, so they work before hydration.
+- **History.** Facet, reset and «Показать ещё» are `push`; the search text is `replace`; both without scrolling. «Показать ещё» and the reset are real links, so they work before hydration. The router writes a step when the answer is drawn, so changes that follow each other before the answer arrives share one step: «назад» returns to the list that was last on the screen. A search text that supersedes a pushed change keeps that step and is pushed with it.
 - **Canonical.** The module gives the page its `alternates.canonical` without the list keys.
 
 ## Read contract
 
-`packages/schemas/src/listing/`: `createPublicListContract({ item, facets })` returns the query schema, the answer schema and the codec's field table, so a list cannot have three descriptions of one facet.
+`packages/schemas/src/listing/`: `createPublicListContract({ item, facets, first })` returns the query schema, the answer schema and the URL codec, so a list cannot have three descriptions of one facet.
 
 | Query     | Rule                                                                              |
 | --------- | --------------------------------------------------------------------------------- |
@@ -211,13 +223,13 @@ stateDiagram-v2
 
 Every slice deletes the private code it replaces, updates the registry row, and carries its Playwright journey. The canvas of the page is redrawn in place and vendored before it.
 
-| Slice | Delivers                                                                                                                                                       | Deletes                                                                                                                                                                                                                                                                                       |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S1    | `packages/listing`, the contract, the text search, the read of experts with `q` and `project`; the page itself is 031                                          | the cursor paging of `listPublished` in `apps/api/src/taxonomy/experts.repository.ts`, `PublicExpertListQuerySchema`'s cursor; the combobox, chip and search fields inside `events-filter.tsx`; the URL binding and sheet inside `facet-panel.tsx`                                            |
-| S2    | projects: `q`, `stage`, `output`, `limit`; closes REQ-138 for 030                                                                                              | `ProjectsGrid` with its `useState` paging and `PROJECTS_PAGE_SIZE` in `apps/portal/app/projects/projects-catalog.tsx`                                                                                                                                                                         |
-| S3    | the read of a school's courses and the rows on the module                                                                                                      | the search, filter and paging state of `packages/learning/src/ui/school-course-list.tsx`; the file keeps «Вы учитесь» and the row                                                                                                                                                             |
-| S4    | events of both sites on the module's settings; per-value validation for them; the Academy search by event title in the feed, the month view and the live strip | `packages/design-system/src/blocks/events-filter.tsx` with its test and showcase entry, `packages/events-storefront/src/ui/facet-panel.tsx`, the generic half of `src/model/facets.ts` and `src/model/feed-url.ts`, the `ilike` pair in `apps/api/src/storefront/doctor-events.repository.ts` |
-| S5    | «Мои события»: `q` and `limit` in each tab                                                                                                                     | the unpaged rendering of `packages/events-storefront/src/ui/my-events-route.tsx`; the read itself stays, its other callers take the whole tab                                                                                                                                                 |
+| Slice | Delivers                                                                                                                                                                                                     | Deletes                                                                                                                                                                                                                                                                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1    | `packages/listing` with the `top` bar and the `limit` extent, the contract, the text search, the read of experts with `q` and `project`; the page itself is 031                                              | the cursor paging of `listPublished` in `apps/api/src/taxonomy/experts.repository.ts`, `PublicExpertListQuerySchema`'s cursor; the combobox, chip and search fields inside `events-filter.tsx`; the URL binding and sheet inside `facet-panel.tsx`                                            |
+| S2    | projects: `q`, `stage`, `output`, `limit`; closes REQ-138 for 030                                                                                                                                            | `ProjectsGrid` with its `useState` paging and `PROJECTS_PAGE_SIZE` in `apps/portal/app/projects/projects-catalog.tsx`                                                                                                                                                                         |
+| S3    | the read of a school's courses and the rows on the module                                                                                                                                                    | the search, filter and paging state of `packages/learning/src/ui/school-course-list.tsx`; the file keeps «Вы учитесь» and the row                                                                                                                                                             |
+| S4    | the `side` bar and the `horizon` extent of the module; events of both sites on its settings; per-value validation for them; the Academy search by event title in the feed, the month view and the live strip | `packages/design-system/src/blocks/events-filter.tsx` with its test and showcase entry, `packages/events-storefront/src/ui/facet-panel.tsx`, the generic half of `src/model/facets.ts` and `src/model/feed-url.ts`, the `ilike` pair in `apps/api/src/storefront/doctor-events.repository.ts` |
+| S5    | «Мои события»: `q` and `limit` in each tab                                                                                                                                                                   | the unpaged rendering of `packages/events-storefront/src/ui/my-events-route.tsx`; the read itself stays, its other callers take the whole tab                                                                                                                                                 |
 
 S4 is proven by the suites that exist: `events-listing-page*.test.tsx`, `facets.test.ts`, `feed-url.test.ts` and the events Playwright suites of both sites stay as they are, except the codec case named above and the Academy cases that list its filter fields. The Academy search is a difference visitors see, so the S4 PR carries the owner's GO on the running page.
 

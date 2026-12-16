@@ -11,7 +11,7 @@ import {
   parseReturnTarget,
   RegistrationIntentSchema,
 } from "./registration-intent.js";
-import type { RawQueryRecord } from "./event-listing-query.schema.js";
+import type { RawQueryRecord } from "../listing/list-query.js";
 import {
   LAND_ONLY_RETURN_QUERY,
   parseSameOriginReturnTarget,
@@ -367,7 +367,9 @@ describe("014 EARS-6 (#2487): the land-only event return", () => {
     expect(parseLandOnlyReturnTarget("/webinars/ahilles-042")).toBeNull();
     const feed = mintDoctorEventsFeedReturnTarget(FEED_QUERY, "ahilles-042");
     expect(parseLandOnlyReturnTarget(feed)).toBeNull();
-    expect(parseLandOnlyReturnTarget(`${feed}&${LAND_ONLY_RETURN_QUERY}`)).toBeNull();
+    expect(
+      parseLandOnlyReturnTarget(`${feed}&${LAND_ONLY_RETURN_QUERY}`),
+    ).toBeNull();
   });
 
   it("014 EARS-6: only an event PAGE with exactly the marker is land-only", () => {
@@ -383,7 +385,13 @@ describe("014 EARS-6 (#2487): the land-only event return", () => {
     ]) {
       expect(parseLandOnlyReturnTarget(raw)).toBeNull();
     }
-    for (const raw of ["/events", "/account", "/events/x/room", "//evil", null]) {
+    for (const raw of [
+      "/events",
+      "/account",
+      "/events/x/room",
+      "//evil",
+      null,
+    ]) {
       expect(formatLandOnlyReturnTarget(raw)).toBeNull();
     }
   });
@@ -411,10 +419,14 @@ describe("020 LD-9 / EARS-5: the hybrid tab rides the return target", () => {
     ).toBe("/webinars/ahilles-042?mode=offline");
     // Combined with the marker, in either order → one canonical order.
     expect(
-      parseSameOriginReturnTarget("/events/ahilles-042?intent=land&mode=online"),
+      parseSameOriginReturnTarget(
+        "/events/ahilles-042?intent=land&mode=online",
+      ),
     ).toBe("/events/ahilles-042?mode=online&intent=land");
     expect(
-      parseSameOriginReturnTarget("/events/ahilles-042?mode=online&intent=land"),
+      parseSameOriginReturnTarget(
+        "/events/ahilles-042?mode=online&intent=land",
+      ),
     ).toBe("/events/ahilles-042?mode=online&intent=land");
   });
 
@@ -444,7 +456,9 @@ describe("020 LD-9 / EARS-5: the hybrid tab rides the return target", () => {
   });
 
   it("020 EARS-5: an event page carrying the tab is still a registration intent on its own host, rebuilt canonically", () => {
-    expect(parseDoctorEventReturnTarget("/events/ahilles-042?mode=online")).toEqual({
+    expect(
+      parseDoctorEventReturnTarget("/events/ahilles-042?mode=online"),
+    ).toEqual({
       eventSlug: "ahilles-042",
       returnTo: "/events/ahilles-042?mode=online",
     });

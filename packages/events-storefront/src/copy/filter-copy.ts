@@ -79,9 +79,6 @@ export const FILTER_COPY = {
   } satisfies Record<EventParticipationFormat, string>,
   /** The doctor «Только с НМО» switch — rendered only when the read distinguishes НМО. */
   nmoOnly: "Только с НМО",
-  /** The narrow-screen control that opens the sheet: «Фильтры» / «Фильтры (2)». */
-  openSheet: (applied: number) =>
-    applied > 0 ? `Фильтры (${applied})` : "Фильтры",
   sheetDescription: "Фасеты ленты событий",
   /** The sheet's close action, stating the live count: «Показать 12 событий». */
   showN: (count: number, noun: PluralNoun) =>

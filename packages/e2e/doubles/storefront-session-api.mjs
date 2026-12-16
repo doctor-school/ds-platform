@@ -81,7 +81,9 @@ createServer((req, res) => {
   if (url.pathname === "/v1/public/experts" && expertsEmpty) {
     return json(res, 200, {
       data: [],
-      pagination: { nextCursor: null, hasMore: false },
+      total: 0,
+      listTotal: 0,
+      facets: { project: [] },
     });
   }
   req.socket.destroy();

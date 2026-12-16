@@ -99,7 +99,9 @@ function stubPlatform(counts: Counts) {
           initials: "Э",
           firstProject: null,
         })),
-        pagination: { nextCursor: null, hasMore: false },
+        total: counts.list ?? 0,
+        listTotal: counts.list ?? 0,
+        facets: { project: [] },
       });
     }
     if (url.endsWith("/v1/public/organisations/count")) {

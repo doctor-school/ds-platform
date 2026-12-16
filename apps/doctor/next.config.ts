@@ -73,6 +73,7 @@ const config: NextConfig = {
     "@ds/event-page",
     "@ds/events-storefront",
     "@ds/learning",
+    "@ds/listing",
     "@ds/room",
     "@ds/room-page",
     "@ds/storefront-shell",

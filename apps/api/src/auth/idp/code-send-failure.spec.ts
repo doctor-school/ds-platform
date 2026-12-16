@@ -285,6 +285,80 @@ describe("003 a one-time code that did not go out leaves one log line (#4819)", 
       expect(lines).toEqual([]);
     });
 
+  it("EARS-5: password sign-in with a control character in a phone is an unknown account", async () => {
+    const requests: string[] = [];
+    const phone = vi.fn(async () => SUB);
+    const c = client({ requests, phone });
+    for (const bad of ["\u0000", "\t", "\u0085"])
+      expect(await c.passwordLogin(`+7916${bad}1234567`, "pw")).toEqual({
+        outcome: "rejected",
+      });
+    expect(phone).not.toHaveBeenCalled();
+    expect(requests).toEqual([]);
+  });
+
+  describe.each([
+    ["login_email", (c: ZitadelIdpClient) => c.requestEmailLoginCode(EMAIL)],
+    ["login_email", (c: ZitadelIdpClient) => c.resendEmailVerification(EMAIL)],
+    ["login_sms", (c: ZitadelIdpClient) => c.requestSmsOtp(PHONE)],
+  ] as const)("the one-time-code factor call (%s)", (flow, run) => {
+    const refused: Answer = { status: 400 };
+    it.each([
+      // The session is refused because the factor was never registered.
+      [503, 400, 503],
+      [401, 400, 401],
+      [403, 400, 403],
+      [429, 400, 429],
+      // Already registered, or the account's own state: the session's answer.
+      [409, 400, 400],
+      [404, 400, 400],
+      [404, 503, 503],
+    ])(
+      "EARS-6: factor %i and session %i is one line with status=%i",
+      async (factor, issue, status) => {
+        await run(
+          client({ factor: { status: factor }, issue: { status: issue } }),
+        );
+        expect(lines).toEqual([
+          `evt=auth.code_send_failed flow=${flow} step=issue class=http status=${status}`,
+        ]);
+      },
+    );
+
+    it("EARS-6: a failed factor call writes nothing when the code goes out", async () => {
+      await run(client({ factor: { status: 503 } }));
+      expect(lines).toEqual([]);
+    });
+
+    it("EARS-6: an unreachable factor call is one class=network line", async () => {
+      await run(client({ factor: UNREACHABLE, issue: refused }));
+      expect(lines).toEqual([
+        `evt=auth.code_send_failed flow=${flow} step=issue class=network detail=fetch failed ECONNREFUSED`,
+      ]);
+    });
+  });
+
+  it("EARS-41: a mirror fault is not hidden behind a search that answers 4xx", async () => {
+    const search: Answer = { status: 400 };
+    const run = (setup: Setup) =>
+      client({ search, ...setup }).requestPasswordReset(EMAIL);
+    await run({ mirror: async () => SUB, byId: REFUSED });
+    await run({ mirror: () => Promise.reject(DB_DOWN) });
+    await run({ mirror: async () => SUB, byId: { status: 400 } });
+    await run({
+      mirror: async () => SUB,
+      byId: { status: 400 },
+      search: REFUSED,
+    });
+    const prefix = "evt=auth.code_send_failed flow=password_reset step=lookup";
+    expect(lines).toEqual([
+      `${prefix} class=http status=503`,
+      `${prefix} class=store detail=DrizzleQueryError ECONNREFUSED`,
+      `${prefix} class=http status=400`,
+      `${prefix} class=http status=503`,
+    ]);
+  });
+
   it("EARS-30: a service token quoted by a refused request header is not told", async () => {
     const throws = new TypeError(
       `Headers.append: "Bearer ${TOKEN}\nrest" is an invalid header value.`,

@@ -171,6 +171,23 @@ type CodeSendStep = "lookup" | "issue" | "store";
  */
 type CodeSendFault = { status: number } | "no_code" | { error: unknown };
 
+/**
+ * Of two failed calls, the one to report: a 4xx may only tell the account's
+ * state, or follow from the call that failed before it, so an earlier outage
+ * (a thrown error, 5xx, 401, 403, 429) wins over it.
+ */
+function faultToReport(
+  earlier: CodeSendFault | undefined,
+  last: { status: number },
+): CodeSendFault {
+  return earlier && isOutage(earlier) && !isOutage(last) ? earlier : last;
+}
+
+function isOutage(fault: CodeSendFault): boolean {
+  if (fault === "no_code" || "error" in fault) return true;
+  return fault.status >= 500 || [401, 403, 429].includes(fault.status);
+}
+
 type CodeSendFaultSink = (fault: CodeSendFault) => void;
 
 /**
@@ -1312,7 +1329,7 @@ export class ZitadelIdpClient implements IdpClient {
       ...(signal ? { signal } : {}),
     });
     if (!res.ok) {
-      onFault?.({ status: res.status });
+      onFault?.(faultToReport(mirrorFaults[0], { status: res.status }));
       return null;
     }
     const data = (await res.json()) as {
@@ -1668,16 +1685,21 @@ export class ZitadelIdpClient implements IdpClient {
   private async ensureOtpFactor(
     userId: string,
     challenge: "otpEmail" | "otpSms",
-  ): Promise<void> {
+  ): Promise<{ status: number }> {
     const factor = challenge === "otpEmail" ? "otp_email" : "otp_sms";
-    await this.fetchImpl(this.url(`/v2/users/${userId}/${factor}`), {
-      method: "POST",
-      headers: this.headers(),
-      body: JSON.stringify({}),
-    });
+    const { status } = await this.fetchImpl(
+      this.url(`/v2/users/${userId}/${factor}`),
+      {
+        method: "POST",
+        headers: this.headers(),
+        body: JSON.stringify({}),
+      },
+    );
     // 2xx (just registered) and 409 (already present) are both the desired
     // converged state; any other status simply leaves the factor unregistered and
-    // the following challenge create no-ops — still enumeration-safe.
+    // the following challenge create no-ops — still enumeration-safe. The status
+    // goes back so that the refusal it causes is logged by its cause.
+    return { status };
   }
 
   /** The `otpEmail`/`otpSms` challenge oneof Zitadel's `POST /v2/sessions` accepts. */
@@ -1727,7 +1749,7 @@ export class ZitadelIdpClient implements IdpClient {
           : await this.resolveSignInUserId(identifier, onLookupFault);
       if (!userId) return "no_account";
       step = "issue";
-      await this.ensureOtpFactor(userId, challenge);
+      const factor = await this.ensureOtpFactor(userId, challenge);
       // 003 EARS-6/29: the email code returns to the BFF mailer (Zitadel sends
       // nothing); SMS keeps its native notifier and unchanged challenge.
       const challengeBody = challenge === "otpEmail" ? { returnCode: {} } : {};
@@ -1740,7 +1762,11 @@ export class ZitadelIdpClient implements IdpClient {
         }),
       });
       if (!res.ok) {
-        this.logCodeNotSent(flow, step, { status: res.status });
+        this.logCodeNotSent(
+          flow,
+          step,
+          faultToReport(factor, { status: res.status }),
+        );
         return "failed";
       }
       const data = (await res.json()) as {

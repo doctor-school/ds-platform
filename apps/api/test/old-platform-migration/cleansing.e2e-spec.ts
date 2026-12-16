@@ -53,7 +53,11 @@ const RAW: Readonly<Record<string, readonly Record<string, string>[]>> = {
   ],
   "bubble.events": [{ main_specialties: "Квазилогия", other_specialties: "" }],
   "directual.all_users": [
-    { city: "Дубльвиль, Пробная обл.", positions: "Зав. отделением" },
+    {
+      city: "Дубльвиль, Пробная обл.",
+      work_places: "Квазибольница, корпус 3",
+      positions: "Зав. отделением",
+    },
   ],
   "directual.city": [
     { fullName: "Щуквырдск" },
@@ -86,8 +90,13 @@ const RAW: Readonly<Record<string, readonly Record<string, string>[]>> = {
   ],
 };
 
-/** What a plain comma split would cut «Квазиклиника, филиал 2» into. */
-const COMMA_TITLE_FRAGMENTS = ["Квазиклиника", "филиал 2"];
+/** What a plain comma split would cut «Квазиклиника, филиал 2» and «Квазибольница, корпус 3» into. */
+const COMMA_TITLE_FRAGMENTS = [
+  "Квазиклиника",
+  "филиал 2",
+  "Квазибольница",
+  "корпус 3",
+];
 
 const SOURCE_VALUES = [
   ...new Set(
@@ -413,7 +422,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
     });
 
-    it("#4604 §2.20: a list cell holding a known comma-bearing work-place title keeps it whole — no fragment rows", async () => {
+    it("#4604 §2.20: a list cell holding a known comma-bearing work-place title keeps it whole, and (#4860) so does a cell with no part in the FRMO book — no fragment rows", async () => {
       const report = await run();
       expect(
         report.feeds.find(
@@ -432,6 +441,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
         normalised_key: "квазиклиника филиал 2",
         review_status: "queued",
       });
+      expect(
+        await crosswalk("med-organisation", "Квазибольница, корпус 3"),
+      ).toMatchObject({ normalised_key: "квазибольница корпус 3" });
       for (const fragment of COMMA_TITLE_FRAGMENTS)
         expect(
           await crosswalk("med-organisation", fragment),
@@ -533,15 +545,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
         });
       expect(await crosswalk("med-organisation", "ИП")).toBeUndefined();
       expect(report.domains["med-organisation"]).toMatchObject({
-        distinct: 9,
+        distinct: 10,
         autoApplied: 2,
-        queued: 6,
+        queued: 7,
         outcomes: {
           exact: 1,
           "normalised-key": 1,
           ambiguous: 2,
           "too-generic": 1,
-          unmatched: 3,
+          unmatched: 4,
           "no-reference-book": 0,
         },
         dropped: { serviceJunk: 1 },

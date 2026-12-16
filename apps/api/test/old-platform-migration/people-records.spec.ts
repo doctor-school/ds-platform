@@ -871,11 +871,11 @@ describe("#4607 workplaces of a source record", () => {
     ).records[0]!.workplaces;
 
   it("#4607 §2.1: workplaces and positions pair in source order — fewer, as many and more positions than workplaces", () => {
-    expect(bubble("Клиника Альфа, Клиника Бета", "врач")).toEqual([
+    expect(bubble("Клиника Альфа , Клиника Бета", "врач")).toEqual([
       { text: "Клиника Альфа", position: "Врач" },
       { text: "Клиника Бета", position: null },
     ]);
-    expect(bubble("Клиника Альфа, Клиника Бета", "врач, Заведующий")).toEqual([
+    expect(bubble("Клиника Альфа , Клиника Бета", "врач, Заведующий")).toEqual([
       { text: "Клиника Альфа", position: "Врач" },
       { text: "Клиника Бета", position: "Заведующий" },
     ]);
@@ -888,11 +888,11 @@ describe("#4607 workplaces of a source record", () => {
   });
 
   it("#4607 §2.20: pairing comes before junk is dropped — a junk workplace leaves its position alone, a junk or rejected position is empty", () => {
-    expect(bubble("Нет, Клиника Бета", "врач, Заведующий")).toEqual([
+    expect(bubble("Нет , Клиника Бета", "врач, Заведующий")).toEqual([
       { text: null, position: "Врач" },
       { text: "Клиника Бета", position: "Заведующий" },
     ]);
-    expect(bubble("ИП, -, Клиника Бета", "-, Нет, Бывшая")).toEqual([
+    expect(bubble("ИП , - , Клиника Бета", "-, Нет, Бывшая")).toEqual([
       { text: "Клиника Бета", position: null },
     ]);
   });
@@ -900,7 +900,7 @@ describe("#4607 workplaces of a source record", () => {
   it("#4607: a list is split as the cleansing step splits it, the title stays as written, a pair repeated in one record is kept once", () => {
     expect(
       bubble(
-        "ГБУЗ «Клиника  Альфа», Больница 1, корпус 2, гбуз Клиника Альфа",
+        "ГБУЗ «Клиника  Альфа» , Больница 1, корпус 2 , гбуз Клиника Альфа",
         "врач, Главный врач, хирург, Врач",
       ),
     ).toEqual([
@@ -909,33 +909,52 @@ describe("#4607 workplaces of a source record", () => {
     ]);
     // Another position at the same workplace is another pair.
     expect(
-      bubble("Клиника Альфа, Клиника Альфа", "врач, Заведующий"),
+      bubble("Клиника Альфа , Клиника Альфа", "врач, Заведующий"),
     ).toHaveLength(2);
+  });
+
+  it("#4860: a workplace title with commas is one workplace beside one position, unless a part of it is an organisation of the book", () => {
+    const at = (work_places: string) =>
+      buildSourceRecords(
+        rawPeople({
+          webUsers: [{ id: "w1", work_places }],
+          allUsers: [{ id: "a1", work_places_kate: work_places }],
+        }),
+        { ...known, inMedOrganisationBook: (text) => text.trim() === "Альфа" },
+      ).records.map((r) => r.workplaces.map((w) => w.text));
+    expect(at("Гамма, филиал 3")).toEqual([
+      ["Гамма, филиал 3"],
+      ["Гамма, филиал 3"],
+    ]);
+    expect(at("Гамма, Альфа")).toEqual([
+      ["Гамма", "Альфа"],
+      ["Гамма", "Альфа"],
+    ]);
   });
 
   it("#4607: a row that adds nothing is dropped — a workplace that also stands with a position, a position another row holds; the first workplace stays first", () => {
     const alpha = { text: "Клиника Альфа", position: "Врач" };
-    expect(bubble("Клиника Альфа, Клиника Альфа", "врач")).toEqual([alpha]);
+    expect(bubble("Клиника Альфа , Клиника Альфа", "врач")).toEqual([alpha]);
     expect(bubble("Клиника Альфа", "врач, Врач")).toEqual([alpha]);
     // The position-only row comes first.
-    expect(bubble("Нет, Клиника Альфа", "врач, врач")).toEqual([alpha]);
+    expect(bubble("Нет , Клиника Альфа", "врач, врач")).toEqual([alpha]);
     // The row with the position takes the place of the one without.
     expect(
-      bubble("Клиника Альфа, Клиника Бета, Клиника Альфа", "Нет, Нет, врач"),
+      bubble("Клиника Альфа , Клиника Бета , Клиника Альфа", "Нет, Нет, врач"),
     ).toEqual([alpha, { text: "Клиника Бета", position: null }]);
     // Two workplaces with one position, and one workplace with two, all stay.
-    expect(bubble("Клиника Альфа, Клиника Бета", "врач, врач")).toEqual([
+    expect(bubble("Клиника Альфа , Клиника Бета", "врач, врач")).toEqual([
       alpha,
       { text: "Клиника Бета", position: "Врач" },
     ]);
     expect(
       bubble(
-        "Клиника Альфа, Клиника Альфа, Клиника Альфа",
+        "Клиника Альфа , Клиника Альфа , Клиника Альфа",
         "врач, Нет, Заведующий",
       ),
     ).toEqual([alpha, { text: "Клиника Альфа", position: "Заведующий" }]);
     // An undecided position is one: it still holds the list back.
-    expect(bubble("Клиника Альфа, Клиника Альфа", "Нет, Тестолог")).toEqual([
+    expect(bubble("Клиника Альфа , Клиника Альфа", "Нет, Тестолог")).toEqual([
       { text: "Клиника Альфа", position: null, undecided: true },
     ]);
   });
@@ -946,7 +965,7 @@ describe("#4607 workplaces of a source record", () => {
       { text: "Клиника Бета", position: "Главный врач, хирург" },
     ];
     const cells = {
-      work_places: "Клиника Альфа, Клиника Бета",
+      work_places: "Клиника Альфа , Клиника Бета",
       positions: ", Главный врач, хирург",
     };
     expect(bubble(cells.work_places, cells.positions)).toEqual(expected);
@@ -972,7 +991,7 @@ describe("#4607 workplaces of a source record", () => {
         webUsers: [
           {
             id: "w1",
-            work_places: "Клиника Альфа, Клиника Бета",
+            work_places: "Клиника Альфа , Клиника Бета",
             positions: "gone,p1",
           },
         ],

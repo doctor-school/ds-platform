@@ -18,11 +18,15 @@ const LOCAL_LEGAL_FORMS: ReadonlySet<string> = new Set([
   ...["муп", "мп", "му"],
 ]);
 
-/** Federal and private legal forms: an abbreviation beside one is the organisation's own name. */
-const OWN_NAME_LEGAL_FORMS: ReadonlySet<string> = new Set([
+const FEDERAL_LEGAL_FORMS: ReadonlySet<string> = new Set([
   ...["фгбу", "фгау", "фгку", "фгу", "фгбуз", "фгкуз", "фгуз", "фгуп"],
   ...["фгбоу", "фгаоу", "фгбвоу", "фгквоу", "фгбну", "фгану"],
   ...["фбу", "фку", "фбуз", "фкуз", "фбун"],
+]);
+
+/** Federal and private legal forms: an abbreviation beside one is the organisation's own name. */
+const OWN_NAME_LEGAL_FORMS: ReadonlySet<string> = new Set([
+  ...FEDERAL_LEGAL_FORMS,
   ...["ооо", "оао", "зао", "пао", "нао", "ао", "одо", "тоо", "ип", "чп"],
   ...["нуз", "чуз", "чу", "чоу", "ноу", "ано", "анко", "нко", "нп"],
 ]);
@@ -226,4 +230,36 @@ export function isTooGeneric(key: string): boolean {
   return (
     !ownNameForm || own.every((at) => SHARED_ABBREVIATIONS.has(tokens[at]!))
   );
+}
+
+/** Does the key carry the legal form of a state or municipal institution? */
+export const isStateInstitution = (key: string): boolean =>
+  key
+    .split(" ")
+    .some(
+      (word) => LOCAL_LEGAL_FORMS.has(word) || FEDERAL_LEGAL_FORMS.has(word),
+    );
+
+/** Words half of the private clinics are called by, beside {@link isGeneric}. */
+const GENERAL_NAME_WORD =
+  /^(?:доктор|доктора|медик|медикал|медицина|медицины|мед|здоровье|здоровья|семья|семьи|плюс|наш|наша|наше|ваш|ваша|ваше|мой|моя|мое)$/u;
+
+/** A name of so few letters tells no company from another. */
+const SHORT_NAME_MAX_LETTERS = 3;
+
+/**
+ * #4860: is the name of a company, or one with no legal form, too general to
+ * mean an organisation even where the person's region holds only one of it?
+ * What is left without generic and general words is three letters or fewer:
+ * «ООО Доктор», «ООО СМ», «Поликлиника». A state institution's name is never
+ * so: a region has one «ГБУЗ ОКБ».
+ */
+export function isGeneralName(key: string): boolean {
+  if (isStateInstitution(key)) return false;
+  const own = key
+    .split(" ")
+    .filter((word) => !isGeneric(word) && !GENERAL_NAME_WORD.test(word))
+    .join("")
+    .replace(/\P{L}/gu, "");
+  return own.length <= SHORT_NAME_MAX_LETTERS;
 }

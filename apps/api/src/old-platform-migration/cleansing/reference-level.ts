@@ -2,6 +2,8 @@ import { normalizeSettlementQuery } from "@ds/schemas";
 
 import { associationForms, associationJunk } from "./association-key.js";
 import {
+  isGeneralName,
+  isStateInstitution,
   isTooGeneric,
   medOrganisationForms,
   medOrganisationJunk,
@@ -122,18 +124,22 @@ export interface ListItems {
   readonly dictionaryItems: number;
 }
 
+/** Is the text a title of the domain's reference book? */
+export type InBook = (text: string) => boolean;
+
 /**
  * A list cell → its items. The domain's known comma-bearing titles are taken
  * first — on the value-rule form, the title with the most segments first,
  * then left to right, and only as whole items (bounded by the cell's start /
  * end or a comma outside quotes); what is left is split on commas outside
- * quotes.
+ * quotes, and with `inBook` only where {@link keepTitles} lets it.
  */
 export function splitList(
   cell: string,
   dictionary: ListDictionary = NO_DICTIONARY,
+  inBook?: InBook,
 ): ListItems {
-  const { items, dictionaryItems } = splitListPlaces(cell, dictionary);
+  const { items, dictionaryItems } = splitListPlaces(cell, dictionary, inBook);
   return { items: items.filter((item) => item !== ""), dictionaryItems };
 }
 
@@ -141,6 +147,7 @@ export function splitList(
 export function splitListPlaces(
   cell: string,
   dictionary: ListDictionary = NO_DICTIONARY,
+  inBook?: InBook,
 ): ListItems {
   const parts = segments(cell);
   /** Start segment → end segment (exclusive) of a run a known title claimed. */
@@ -158,13 +165,57 @@ export function splitListPlaces(
       }
     }
   }
+  const dictionaryItems = claimed.size;
+  if (inBook !== undefined) keepTitles(parts, claimed, inBook);
   const items: string[] = [];
   for (let i = 0; i < parts.length;) {
     const end = claimed.get(i) ?? i + 1;
     items.push(parts.slice(i, end).join(",").trim());
     i = end;
   }
-  return { items, dictionaryItems: claimed.size };
+  return { items, dictionaryItems };
+}
+
+/**
+ * #4860: a title of the domain may hold commas itself, so a comma separates two
+ * items only where there is a proof. Bubble joins its lists with « , », a space
+ * on both sides: that comma always separates. Between two such commas, or a
+ * known title, the rest is one group: the longest runs that are a title of the
+ * book are items, and if there is one, even of a single segment, the others are
+ * items too; with none the whole group is one title.
+ */
+function keepTitles(
+  parts: readonly string[],
+  claimed: Map<number, number>,
+  inBook: InBook,
+): void {
+  const separates = (at: number) =>
+    /\s$/u.test(parts[at - 1]!) && /^\s/u.test(parts[at]!);
+  const filled = (at: number) => parts[at]!.trim() !== "";
+  for (let start = 0; start < parts.length;) {
+    let end = claimed.get(start);
+    if (end !== undefined) {
+      start = end;
+      continue;
+    }
+    end = start + 1;
+    while (end < parts.length && !claimed.has(end) && !separates(end)) end++;
+    if (parts.slice(start, end).filter((p) => p.trim() !== "").length > 1) {
+      const free = parts.map((_, at) => at >= start && at < end!);
+      let found = false;
+      for (let size = end - start; size > 0; size--)
+        for (let i = start; i + size <= end; i++) {
+          if (!filled(i) || !filled(i + size - 1)) continue;
+          if (!free.slice(i, i + size).every(Boolean)) continue;
+          if (!inBook(parts.slice(i, i + size).join(","))) continue;
+          found = true;
+          free.fill(false, i, i + size);
+          claimed.set(i, i + size);
+        }
+      if (!found) claimed.set(start, end);
+    }
+    start = end;
+  }
 }
 
 // ── normalised keys ───────────────────────────────────────────────────────────
@@ -531,6 +582,8 @@ export interface MedOrganisationCandidate extends ReferenceCandidate {
   readonly shortTitle: string | null;
   readonly inn: string | null;
   readonly retired: boolean;
+  /** The region of its settlement; `null`: the book does not know it. */
+  readonly regionId: string | null;
 }
 
 /**
@@ -558,6 +611,34 @@ export function decideMedOrganisation(
     m.shortTitle === sourceValue ? { ...m, title: m.shortTitle } : m,
   );
   return decideReference(sourceValue, candidates, null, 1);
+}
+
+/**
+ * #4860: the organisation a name means in each region, for a string that means
+ * none in the whole country ({@link decideMedOrganisation} left it queued). The
+ * region of the person tells the namesakes apart, so a region gets the one open
+ * organisation it holds, however generic the name of a state institution is; a
+ * region with several gets none. A company's name must also not be a general one
+ * ({@link isGeneralName}), and its closed namesake with another INN in the region
+ * may be the one meant; a state institution is closed when it is registered anew.
+ */
+export function medOrganisationByRegion(
+  key: string,
+  keyMatches: readonly MedOrganisationCandidate[],
+): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  if (isGeneralName(key)) return out;
+  const state = isStateInstitution(key);
+  for (const regionId of new Set(keyMatches.map((m) => m.regionId))) {
+    if (regionId === null) continue;
+    const inRegion = keyMatches.filter((m) => m.regionId === regionId);
+    const [only, ...others] = inRegion.filter((m) => !m.retired);
+    if (only === undefined || others.length > 0) continue;
+    if (!state && inRegion.some((m) => m.retired && m.inn !== only.inn))
+      continue;
+    out.set(regionId, only.id);
+  }
+  return out;
 }
 
 /** Words of a hint that tell no region from another; the country is one. */

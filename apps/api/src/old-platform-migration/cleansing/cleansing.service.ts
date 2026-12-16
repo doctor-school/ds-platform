@@ -10,6 +10,11 @@ import {
 } from "./association-book.js";
 import { CLEANSING_FEEDS, feedName, type CleansingFeed } from "./feeds.js";
 import {
+  inMedOrganisationBook,
+  medOrganisationBook,
+  type MedOrganisationBook,
+} from "./med-organisation-book.js";
+import {
   CROSSWALK_DOMAINS,
   SIMILARITY_THRESHOLD,
   decideAssociation,
@@ -28,7 +33,6 @@ import {
   type DomainKey,
   type ListDictionary,
   type MatchOutcome,
-  type MedOrganisationCandidate,
   type ReferenceCandidate,
   type RowPlan,
   type SimilarCandidate,
@@ -132,9 +136,11 @@ export class OldPlatformCleansing {
         `SET LOCAL statement_timeout = '${BULK_STATEMENT_TIMEOUT}'`,
       );
       await this.assertFeeds(client, options.rawPrefix);
+      const organisations = await medOrganisationBook(client);
       const { feeds, occurrences } = await this.readFeeds(
         client,
         options.rawPrefix,
+        organisations,
       );
 
       const rules = new Map<string, number>();
@@ -146,6 +152,7 @@ export class OldPlatformCleansing {
           domain,
           occurrences.get(domain) ?? new Map(),
           rules,
+          organisations,
         );
         domains[domain] = report;
         for (const p of planned)
@@ -192,7 +199,11 @@ export class OldPlatformCleansing {
       );
   }
 
-  private async readFeeds(client: Client, prefix: string) {
+  private async readFeeds(
+    client: Client,
+    prefix: string,
+    organisations: MedOrganisationBook,
+  ) {
     const read: { f: CleansingFeed; rows: { v: string; n: number }[] }[] = [];
     for (const f of CLEANSING_FEEDS) {
       const { rows } = await client.query<{ v: string; n: number }>(
@@ -204,6 +215,7 @@ export class OldPlatformCleansing {
       read.push({ f, rows });
     }
     const dictionaries = await this.listDictionaries(client, read);
+    const inBook = inMedOrganisationBook(organisations);
 
     const feeds: CleansingFeedReport[] = [];
     const occurrences = new Map<CrosswalkDomain, Map<string, number>>();
@@ -215,7 +227,11 @@ export class OldPlatformCleansing {
       let dictionaryItems = 0;
       for (const { v, n } of rows) {
         const { items, dictionaryItems: whole } = f.list
-          ? splitList(v, dictionaries.get(f.domain))
+          ? splitList(
+              v,
+              dictionaries.get(f.domain),
+              f.domain === "med-organisation" ? inBook : undefined,
+            )
           : { items: [v], dictionaryItems: 0 };
         cells += n;
         values += n * items.length;
@@ -270,6 +286,7 @@ export class OldPlatformCleansing {
     domain: CrosswalkDomain,
     occurrences: ReadonlyMap<string, number>,
     rules: Map<string, number>,
+    organisations: MedOrganisationBook,
   ): Promise<{ report: CleansingDomainReport; planned: Planned[] }> {
     const sources = [...occurrences.keys()].sort(byCodeUnit);
     const keyed: { source: string; k: DomainKey }[] = [];
@@ -284,7 +301,13 @@ export class OldPlatformCleansing {
       else keyed.push({ source, k });
     }
 
-    const decisions = await this.decide(client, domain, keyed, occurrences);
+    const decisions = await this.decide(
+      client,
+      domain,
+      keyed,
+      occurrences,
+      organisations,
+    );
     const existing = await this.existing(client, domain);
 
     const outcomes = Object.fromEntries(OUTCOMES.map((o) => [o, 0])) as Record<
@@ -335,6 +358,7 @@ export class OldPlatformCleansing {
     domain: CrosswalkDomain,
     keyed: readonly { source: string; k: DomainKey }[],
     occurrences: ReadonlyMap<string, number>,
+    organisations: MedOrganisationBook,
   ): Promise<Map<string, Decision>> {
     const out = new Map<string, Decision>();
     if (domain === "settlement" || domain === "specialty") {
@@ -374,14 +398,10 @@ export class OldPlatformCleansing {
     }
 
     if (domain === "med-organisation") {
-      const byKey = await this.medOrganisationsByKey(
-        client,
-        new Set(keyed.map(({ k }) => k.key)),
-      );
       for (const { source, k } of keyed)
         out.set(
           source,
-          decideMedOrganisation(source, k.key, byKey.get(k.key) ?? []),
+          decideMedOrganisation(source, k.key, organisations.get(k.key) ?? []),
         );
       return out;
     }
@@ -421,49 +441,6 @@ export class OldPlatformCleansing {
       [SEED_ORGANISATION_ROLES.professionalAssociation.slug],
     );
     return rows;
-  }
-
-  /**
-   * FRMO organisations, closed ones included, whose short or full name has one of the keys. The
-   * names are keyed here, by the function the sources are keyed with, once per
-   * run; only the rows of a wanted key are kept.
-   */
-  private async medOrganisationsByKey(
-    client: Client,
-    keys: ReadonlySet<string>,
-  ): Promise<Map<string, MedOrganisationCandidate[]>> {
-    const byKey = new Map<string, MedOrganisationCandidate[]>();
-    if (keys.size === 0) return byKey;
-    const { rows } = await client.query<{
-      id: string;
-      title: string;
-      short_title: string | null;
-      inn: string | null;
-      retired: boolean;
-    }>(
-      `SELECT id, title, short_title, inn, retired_at IS NOT NULL AS retired
-         FROM med_organisations ORDER BY id`,
-    );
-    for (const r of rows) {
-      const names =
-        r.short_title === null ? [r.title] : [r.title, r.short_title];
-      const own = new Set(
-        names.map((n) => domainKey("med-organisation", n).key),
-      );
-      for (const key of own) {
-        if (!keys.has(key)) continue;
-        const list = byKey.get(key) ?? [];
-        byKey.set(key, list);
-        list.push({
-          id: r.id,
-          title: r.title,
-          shortTitle: r.short_title,
-          inn: r.inn,
-          retired: r.retired,
-        });
-      }
-    }
-    return byKey;
   }
 
   /** Active GAR settlements whose `search_title` equals a key. */

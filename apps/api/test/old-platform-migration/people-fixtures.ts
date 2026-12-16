@@ -49,6 +49,7 @@ export const links = (
   positions: new Map(),
   positionTitles: listDictionary([]),
   medOrganisationTitles: listDictionary([]),
+  inMedOrganisationBook: () => false,
   associationTitles: listDictionary([]),
   ...over,
 });

@@ -80,7 +80,9 @@ function FacetField({
       emptyLabel: facet.emptyLabel,
       searchLabel: facet.searchLabel,
       countLabel: (shown: number, total: number) =>
-        shown === total ? `Всего: ${total}` : `Подходит ${shown} из ${total}`,
+        shown === total
+          ? `${facet.totalLabel}: ${total}`
+          : `Подходит ${shown} из ${total}`,
     },
     options,
     picked: picked.map((id) => ({

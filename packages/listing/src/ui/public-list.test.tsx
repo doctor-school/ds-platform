@@ -46,6 +46,7 @@ const pick = {
   addPlaceholder: "Добавить проект",
   searchPlaceholder: "Название проекта",
   searchLabel: "Найти проект",
+  totalLabel: "Всего проектов",
   emptyLabel: "Такого проекта нет",
 };
 const PROJECT: ListFacet = {
@@ -186,6 +187,7 @@ describe("050 the bar", () => {
   it("050 EARS-2: a pick field adds values to those already picked", async () => {
     open("/experts?project=orto");
     await userEvent.click(screen.getByRole("combobox", { name: "Проект" }));
+    expect(screen.getByText("Всего проектов: 1")).toBeVisible();
     await userEvent.click(screen.getByRole("option", { name: "Ревматология" }));
     expect(url).toBe("/experts?project=orto&project=revma");
   });

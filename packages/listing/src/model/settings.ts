@@ -7,6 +7,8 @@ interface PickLabels extends ComboFacetLabels {
   readonly searchPlaceholder: string;
   /** The name of the search inside the opened list («Найти проект»). */
   readonly searchLabel: string;
+  /** The size of the opened list, before its number («Всего проектов»). */
+  readonly totalLabel: string;
   /** What the opened list says when its search finds nothing. */
   readonly emptyLabel: string;
 }

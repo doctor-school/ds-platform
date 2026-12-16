@@ -92,6 +92,7 @@ interface PickLabels {
   addPlaceholder: string;
   searchPlaceholder: string;
   searchLabel: string; // names the search inside the opened list
+  totalLabel: string; // the size of that list («Всего проектов»: 62)
   emptyLabel: string; // what that search says when it finds nothing
 }
 ```

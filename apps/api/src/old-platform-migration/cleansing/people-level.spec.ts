@@ -35,6 +35,7 @@ function cand(
     phones: [],
     name: null,
     birthDate: null,
+    gender: null,
     settlementId: null,
     specialtyIds: [],
     source: "bubble",
@@ -212,11 +213,12 @@ describe("#4604 people: never auto", () => {
   const PHONE = "+79000004604";
   const FULL = { ...NAME, patronymic: "Тестович" };
 
-  it("#4604 people: a phone held by more than two rows never auto-merges, even at a score above the threshold", () => {
+  it("#4604 people: a phone held by more than two people never auto-merges, even at a score above the threshold", () => {
     const m = matchPeople([
       cand("p1", { phones: [PHONE], name: FULL }),
       cand("p2", { phones: [PHONE], name: FULL }),
       cand("p3", { phones: [PHONE], name: { ...FULL, given: "Другий" } }),
+      cand("p4", { phones: [PHONE], name: { ...FULL, given: "Третий" } }),
     ]);
     expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
       rule: "phone-surname",
@@ -443,8 +445,8 @@ describe("#4604 people: groups and the survivor", () => {
       cand("p1", { name: FULL, phones: [PHONE], emails: ["a@example.test"] }),
       cand("p2", { name: FULL, phones: [PHONE], emails: ["b@example.test"] }),
       cand("p3", { emails: ["a@example.test", "b@example.test"] }),
-      cand("p4", { name: FULL, phones: [PHONE] }),
-      cand("p5", { name: FULL, phones: [PHONE] }),
+      cand("p4", { name: { ...FULL, given: "Другий" }, phones: [PHONE] }),
+      cand("p5", { name: { ...FULL, given: "Третий" }, phones: [PHONE] }),
     ]);
     expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
       decision: "queued",
@@ -890,7 +892,8 @@ describe("#4604 people: tightened rules (owner decision 2026-12-10)", () => {
     const shared = matchPeople([
       cand("p1", { phones: [PHONE], name: FULL }),
       cand("p2", { phones: [PHONE], name: SWAPPED }),
-      cand("p3", { phones: [PHONE], name: FULL }),
+      cand("p3", { phones: [PHONE], name: { ...FULL, given: "Другий" } }),
+      cand("p4", { phones: [PHONE], name: { ...FULL, given: "Третий" } }),
     ]);
     expect(pairOf(shared.pairs, "p1", "p2")).toMatchObject({
       decision: "queued",
@@ -916,7 +919,6 @@ describe("#4604 people: tightened rules (owner decision 2026-12-10)", () => {
       }),
       cand("p2", {
         emails: ["x@example.test"],
-        phones: [PHONE],
         name: FULL,
         birthDate: "1981-03-04",
       }),
@@ -997,7 +999,12 @@ describe("#4604 people: tightened rules (owner decision 2026-12-10)", () => {
       decision: "queued",
       held: "group-conflict",
     });
-    expect(m.distinct).toBe(1);
+    // One phone and one full name: the two birth dates are for a person to judge.
+    expect(pairOf(m.pairs, "p1", "p2")).toMatchObject({
+      decision: "queued",
+      held: "phone-name-conflict",
+    });
+    expect(m.distinct).toBe(0);
   });
 
   it("#4604 people: the birth-date bridge result is identical for any order of the input", () => {
@@ -1125,12 +1132,12 @@ describe("#4490 people: a shared phone counts people, not source records", () =>
     const m = matchPeople([
       bubble,
       web,
-      cand("x1", { ...phone, emails: ["x@example.test"] }),
-      cand("y1", { ...phone, emails: ["y@example.test"] }),
+      cand("x1", { ...phone, name: { ...NAME, given: "Анна" } }),
+      cand("x2", { ...phone, name: { ...NAME, given: "Анна" } }),
+      cand("y1", { ...phone, name: { ...NAME, given: "Пётр" } }),
     ]);
     expect(grouped(m)).toEqual([["b1", "d1"]]);
-    expect(heldAs(m, "x1", "y1")).toBe("shared-phone");
-    expect(heldAs(m, "b1", "x1")).toBe("shared-phone");
+    expect(heldAs(m, "x1", "x2")).toBe("shared-phone");
   });
 
   it("#4490 people: two people of two surnames on one phone stay held, however many records the first one has", () => {
@@ -1210,8 +1217,14 @@ describe("#4490 people: a shared phone counts people, not source records", () =>
         hasIdpSubject: true,
         verifiedEmails: verified ? ["doc@example.test"] : [],
       });
-    // Not verified: the account, the record and the loose row are three holders.
-    const open = matchPeople([account(false), allUsers, loose]);
+    // Not verified: the record is queued against the account.
+    const open = matchPeople([
+      account(false),
+      allUsers,
+      loose,
+      cand("z1", { ...phone, name: { ...NAME, given: "Пётр" } }),
+      cand("z2", { ...phone, name: { ...NAME, given: "Павел" } }),
+    ]);
     expect(heldAs(open, "i1", "l1")).toBe("shared-phone");
     expect(heldAs(open, "a1", "i1")).toBe("unverified-identifier");
     // Verified: the record joins the account, the loose row still does not.
@@ -1286,5 +1299,153 @@ describe("#4490 people: the per-row pair index changes no result", () => {
     expect(ofLive.length).toBeGreaterThan(5);
     expect(m.groups.length - ofLive.length).toBeGreaterThan(20);
     expect(m.groups.some((g) => g.merges.length > 2)).toBe(true);
+  });
+});
+
+describe("#4861 people: the holders of a phone who carry one full name are one holder", () => {
+  const PHONE = "+79000004861";
+  const row = (id: string, over: Partial<PersonCandidate> = {}) =>
+    cand(id, {
+      phones: [PHONE],
+      name: NAME,
+      emails: [`${id}@example.test`],
+      ...over,
+    });
+  const groups = (m: ReturnType<typeof matchPeople>) =>
+    m.groups.map((g) =>
+      [g.survivorId, ...g.merges.map((x) => x.mergedId)].sort(),
+    );
+  const held = (m: ReturnType<typeof matchPeople>) =>
+    m.pairs.map((p) => `${p.a}-${p.b}:${p.held ?? "auto"}`);
+  const patronymic = (v: string) => ({ name: { ...NAME, patronymic: v } });
+
+  it("#4861 people: three accounts of one name on one phone are one person, the name exchanged in one of them", () => {
+    const m = matchPeople([
+      row("a"),
+      row("b", patronymic("Ильич")),
+      row("c", {
+        name: { surname: NAME.given, given: NAME.surname, patronymic: "" },
+      }),
+    ]);
+    expect(groups(m)).toEqual([["a", "b", "c"]]);
+  });
+
+  it("#4861 people: two patronymics, birth dates or genders among the holders of one name keep each a holder of its own", () => {
+    for (const [one, two] of [
+      [patronymic("Ильич"), patronymic("Львович")],
+      [{ birthDate: "1980-01-01" }, { birthDate: "1981-01-01" }],
+      [{ gender: "male" as const }, { gender: "female" as const }],
+    ]) {
+      const m = matchPeople([row("a", one), row("b", two), row("c")]);
+      expect(groups(m)).toEqual([]);
+      expect(held(m)).toContain("a-c:shared-phone");
+      expect(held(m)).toContain("b-c:shared-phone");
+    }
+  });
+
+  it("#4861 people: what contradicts may stand on a record of the holder that does not have the phone", () => {
+    const m = matchPeople([
+      row("a", { emails: ["one@example.test"] }),
+      row("a2", {
+        emails: ["one@example.test"],
+        phones: [],
+        birthDate: "1980-01-01",
+      }),
+      row("b", { birthDate: "1981-01-01" }),
+      row("c"),
+    ]);
+    expect(groups(m)).toEqual([["a", "a2"]]);
+    expect(held(m)).toContain("a-c:shared-phone");
+  });
+
+  it("#4861 people: a family on one phone stays separate people, and their phone stays shared", () => {
+    const m = matchPeople([
+      row("husband"),
+      row("son", { name: { ...NAME, given: "Пётр" } }),
+      row("wife", {
+        name: { surname: "Квазитестова", given: "Анна", patronymic: "" },
+      }),
+      row("wife2", {
+        name: { surname: "Квазитестова", given: "Анна", patronymic: "" },
+      }),
+    ]);
+    expect(groups(m)).toEqual([]);
+    expect(held(m)).toEqual(["wife-wife2:shared-phone"]);
+  });
+
+  it("#4861 people: for a pair with a live account every row still counts", () => {
+    const m = matchPeople([
+      row("a", {
+        hasIdpSubject: true,
+        source: "external",
+        verifiedPhones: [PHONE],
+      }),
+      row("b"),
+      row("c"),
+    ]);
+    expect(held(m)).toEqual([
+      "a-b:shared-phone",
+      "a-c:shared-phone",
+      "b-c:auto",
+    ]);
+  });
+});
+
+describe("#4861 people: one phone and one full name with a contradiction", () => {
+  const PHONE = "+79000004862";
+  const row = (id: string, over: Partial<PersonCandidate> = {}) =>
+    cand(id, { phones: [PHONE], name: NAME, ...over });
+  const patronymic = (v: string) => ({ name: { ...NAME, patronymic: v } });
+
+  it("#4861 people: different patronymics or birth dates are a queued pair with its own reason, never an automatic one", () => {
+    for (const [one, two, confidence] of [
+      [patronymic("Ильич"), patronymic("Львович"), 0.7],
+      [{ birthDate: "1980-01-01" }, { birthDate: "1981-01-01" }, 0.7],
+      [
+        { ...patronymic("Ильич"), birthDate: "1980-01-01" },
+        { ...patronymic("Ильич"), birthDate: "1981-01-01" },
+        0.75,
+      ],
+      [
+        { ...patronymic("Ильич"), birthDate: "1980-01-01" },
+        { ...patronymic("Львович"), birthDate: "1981-01-01" },
+        0.5,
+      ],
+    ] as const) {
+      const m = matchPeople([row("a", one), row("b", two)]);
+      expect(m.groups).toEqual([]);
+      expect(m.distinct).toBe(0);
+      expect(m.pairs).toEqual([
+        {
+          a: "a",
+          b: "b",
+          rule: "phone-surname",
+          confidence,
+          decision: "queued",
+          held: "phone-name-conflict",
+        },
+      ]);
+    }
+  });
+
+  it("#4861 people: the two are not joined through a third record by a probable rule", () => {
+    const m = matchPeople([
+      row("a", { ...patronymic("Ильич"), birthDate: "1980-01-01" }),
+      row("b", patronymic("Львович")),
+      cand("c", { name: NAME, birthDate: "1980-01-01", phones: [PHONE] }),
+    ]);
+    expect(m.groups).toHaveLength(1);
+    expect(m.groups[0]!.merges).toHaveLength(1);
+  });
+
+  it("#4861 people: records the exact keys prove one person stay one, two spellings of the patronymic or not", () => {
+    const m = matchPeople([
+      row("a", { ...patronymic("Ильич"), oldIds: ["bubble:users:1"] }),
+      cand("b", { oldIds: ["bubble:users:1"], emails: ["one@example.test"] }),
+      row("c", { ...patronymic("Илич"), emails: ["one@example.test"] }),
+    ]);
+    expect(m.groups).toHaveLength(1);
+    expect(m.groups[0]!.merges).toHaveLength(2);
+    expect(m.pairs.every((p) => p.decision === "auto")).toBe(true);
   });
 });

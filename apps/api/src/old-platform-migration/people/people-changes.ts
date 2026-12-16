@@ -187,8 +187,6 @@ export interface ChangeSet {
   readonly tracesAdded: readonly SourceRecord[];
   /** Traced records the source changed later than the crosswalk knows. */
   readonly tracesUpdated: readonly SourceRecord[];
-  /** The other accounts the person's records are traced to; never re-pointed. */
-  readonly tracedElsewhere: readonly string[];
   /** The account holds another name: no name part is written. */
   readonly nameConflict: boolean;
 }
@@ -210,7 +208,6 @@ const NOTHING: ChangeSet = {
   moved: null,
   tracesAdded: [],
   tracesUpdated: [],
-  tracedElsewhere: [],
   nameConflict: false,
 };
 
@@ -505,12 +502,11 @@ export function changesOf(
 
   const tracesAdded: SourceRecord[] = [];
   const tracesUpdated: SourceRecord[] = [];
-  const tracedElsewhere: string[] = [];
   for (const r of p.records) {
     const t = traces.get(r.id);
     if (t === undefined) tracesAdded.push(r);
-    else if (t.userId !== a.id) tracedElsewhere.push(t.userId);
     else if (
+      t.userId === a.id &&
       r.modifiedAt !== null &&
       r.modifiedAt.getTime() > (t.modifiedAt?.getTime() ?? -Infinity)
     )
@@ -547,7 +543,6 @@ export function changesOf(
           : null,
     tracesAdded,
     tracesUpdated,
-    tracedElsewhere,
     nameConflict: name.conflict,
   };
 }

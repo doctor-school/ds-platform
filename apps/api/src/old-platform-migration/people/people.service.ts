@@ -123,7 +123,6 @@ interface Work {
   readonly workplacesHeld: number;
   /** Association marks with no link: another active membership of the doctor holds their organisation. */
   readonly membershipLinksTaken: number;
-  readonly unchangedElsewhere: readonly (readonly [string, string])[];
 }
 
 /**
@@ -238,7 +237,6 @@ export class OldPlatformPeople {
       ds.accounts.filter((a) => a.unclaimed === true).map((a) => a.id),
     );
     const items: { task: PersonTask; changes: ChangeSet }[] = [];
-    const unchangedElsewhere: [string, string][] = [];
     let unchanged = 0;
     let closed = 0;
     let closedUnfinished = 0;
@@ -292,8 +290,6 @@ export class OldPlatformPeople {
       }
       unchanged++;
       if (changes.nameConflict) unchangedConflicts++;
-      for (const other of changes.tracedElsewhere)
-        unchangedElsewhere.push([userId, other]);
     }
     return {
       items,
@@ -305,7 +301,6 @@ export class OldPlatformPeople {
       workplaceLinksRefused: total(refused),
       workplacesHeld: held.size,
       membershipLinksTaken: total(taken),
-      unchangedElsewhere,
     };
   }
 
@@ -328,9 +323,6 @@ export class OldPlatformPeople {
     const writes = noWrites();
     const failures = new Map<string, number>();
     const accountOf = new Map<PersonPlan, string>();
-    const elsewhere: (readonly [string, string])[] = [
-      ...work.unchangedElsewhere,
-    ];
     let nameConflicts = work.unchangedConflicts;
     let foundAtIdp = 0;
     let finished = 0;
@@ -341,8 +333,6 @@ export class OldPlatformPeople {
       accountOf.set(person, userId);
       addWrites(writes, writesOf(changes));
       if (changes.nameConflict) nameConflicts++;
-      for (const other of changes.tracedElsewhere)
-        elsewhere.push([userId, other]);
     };
 
     if (options.dryRun)
@@ -442,8 +432,11 @@ export class OldPlatformPeople {
     if (!postponed)
       try {
         const found = accountPairs(
-          plan.match.pairs.filter((p) => p.decision === "queued"),
-          elsewhere,
+          [
+            ...plan.match.pairs.filter((p) => p.decision === "queued"),
+            ...plan.additionalEmailPairs,
+          ],
+          plan.accountsApart,
           accountFinder(plan, accountOf),
           (id) => retired.has(id),
         );
@@ -471,7 +464,6 @@ export class OldPlatformPeople {
       workplaceLinksRefused: work.workplaceLinksRefused,
       workplacesHeld: work.workplacesHeld,
       membershipLinksTaken: work.membershipLinksTaken,
-      recordsTracedElsewhere: elsewhere.length,
       pairs,
       failures: sorted(failures),
       stopped,

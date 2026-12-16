@@ -285,6 +285,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         phones: [],
         name: null,
         birthDate: null,
+        gender: null,
         settlementId: null,
         specialtyIds: [],
         source: "bubble",

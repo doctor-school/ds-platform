@@ -355,13 +355,13 @@ describe("#4490 change set of an account", () => {
         empty,
         knows(new Map([[full.id, { userId, modifiedAt }]])),
       );
-      return [c.tracesAdded.length, c.tracesUpdated.length, c.tracedElsewhere];
+      return [c.tracesAdded.length, c.tracesUpdated.length];
     };
-    expect(traced("u1", on("2024-01-01"))).toEqual([0, 0, []]);
-    expect(traced("u1", on("2024-02-01"))).toEqual([0, 0, []]);
-    expect(traced("u1", on("2023-12-01"))).toEqual([0, 1, []]);
-    expect(traced("u1", null)).toEqual([0, 1, []]);
-    expect(traced("u2", null)).toEqual([0, 0, ["u2"]]);
+    expect(traced("u1", on("2024-01-01"))).toEqual([0, 0]);
+    expect(traced("u1", on("2024-02-01"))).toEqual([0, 0]);
+    expect(traced("u1", on("2023-12-01"))).toEqual([0, 1]);
+    expect(traced("u1", null)).toEqual([0, 1]);
+    expect(traced("u2", null)).toEqual([0, 0]);
   });
 });
 

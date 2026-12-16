@@ -49,6 +49,7 @@ export interface PeoplePlanReport {
     readonly phoneOnlyWithExtraEmail: number;
     /** `no-identifier` persons that hold several addresses, none of them marked main. */
     readonly noIdentifierSeveralEmails: number;
+    /** Persons the crosswalk ties to several accounts: each account counts as a person of its own. */
     readonly severalTargets: number;
     readonly sharedTargets: number;
     /** Persons created or existing with a blocked record. */
@@ -56,6 +57,8 @@ export interface PeoplePlanReport {
   };
   readonly liveAccounts: number;
   readonly match: PeopleMatchCounts;
+  /** Pairs of persons queued because an additional e-mail of one is the sign-in e-mail of the other. */
+  readonly additionalEmailPairs: number;
   /** Of the persons created or existing, as everything below. */
   readonly nameParts: {
     /** Empty parts of the winning name filled from an agreeing record. */
@@ -119,8 +122,6 @@ export interface PeopleRunReport {
   readonly workplacesHeld: number;
   /** Association marks with no link because another active membership of the doctor holds their organisation. */
   readonly membershipLinksTaken: number;
-  /** Source records traced to another account than their person's; not re-pointed. */
-  readonly recordsTracedElsewhere: number;
   readonly pairs: {
     readonly queued: number;
     /** The two accounts are in the register already. */
@@ -255,6 +256,7 @@ export function peopleReport(
     },
     liveAccounts: plan.liveAccounts,
     match: matchCounts(plan.candidates, plan.match),
+    additionalEmailPairs: plan.additionalEmailPairs.length,
     nameParts: {
       filled: parts((p) => p.nameFilled),
       leftEmpty: parts((p) => p.nameLeftEmpty),

@@ -390,7 +390,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(grant).not.toHaveBeenCalled();
     });
 
-    it("#4490: a later source date updates the crosswalk row's dates; a record traced to another account is not re-pointed and the two accounts are queued once", async () => {
+    it("#4490: a later source date updates the crosswalk row's dates; a record traced to another account is not re-pointed, that account gets its fields, and the two accounts are queued once", async () => {
       await load({ bubbleUsers: [full()] });
       await run();
       const other = await addUser("other", { email_verified: true });
@@ -408,16 +408,22 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             id: `${tag}-w`,
             bubble_id: bubbleId(`${tag}-full`),
             email: mail("full"),
+            gender: "Женщина",
           },
         ],
       });
       const report = await run();
+      expect(report.persons.severalTargets).toBe(1);
       expect(report.run).toMatchObject({
-        persons: { updated: 1 },
-        writes: { crosswalkUpdated: 1, crosswalkAdded: 0 },
-        recordsTracedElsewhere: 1,
+        persons: { updated: 2 },
+        writes: { crosswalkUpdated: 1, crosswalkAdded: 0, gender: 1 },
         pairs: { queued: 1 },
       });
+      const filled = await pool.query(
+        `SELECT gender::text AS gender FROM users WHERE id = $1`,
+        [other],
+      );
+      expect(filled.rows).toEqual([{ gender: "female" }]);
       const traced = await pool.query(
         `SELECT target_id, source_modified_at, first_run_at < last_run_at AS again
            FROM migration_crosswalk WHERE source_id LIKE $1 ORDER BY source_system`,
@@ -439,6 +445,40 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const [left_id, right_id] = [id, other].sort();
       expect(queued.rows).toEqual([{ left_id, right_id, status: "queued" }]);
       noWrites(await run());
+    });
+
+    it("#4861: an additional e-mail that is another person's sign-in e-mail queues the two accounts once, with its own reason", async () => {
+      await load({
+        bubbleUsers: [full()],
+        allUsers: [
+          {
+            id: `${tag}-add`,
+            email: mail("add"),
+            add_emails: mail("full"),
+            "@dateCreated": "2024-02-01T00:00:00Z",
+          },
+        ],
+      });
+      expect(await run({ dryRun: true })).toMatchObject({
+        additionalEmailPairs: 1,
+        run: { pairs: { queued: 1 } },
+      });
+      expect((await run()).run.pairs).toMatchObject({ queued: 1 });
+      const queued = await pool.query(
+        `SELECT rule, hold_reason, status FROM merge_candidates
+          WHERE $1 IN (left_id, right_id)`,
+        [(await userOf("add")).id],
+      );
+      expect(queued.rows).toEqual([
+        {
+          rule: "same-email",
+          hold_reason: "additional-email",
+          status: "queued",
+        },
+      ]);
+      const again = await run();
+      noWrites(again);
+      expect(again.run.pairs).toMatchObject({ queued: 0, registered: 1 });
     });
 
     it("#4490: 043 EARS-7 — a later run never changes a recorded consent source; the old registration date is filled only while empty", async () => {
@@ -1870,6 +1910,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             phone: phone(3),
             lastName: "Пробникова",
             firstName: "Анна",
+            // One name on one phone: the patronymics keep them three people.
+            middleName: { a: "Ивановна", b: "Петровна", c: "Львовна" }[id]!,
           }),
         ),
       });

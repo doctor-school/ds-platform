@@ -48,6 +48,8 @@ export interface PersonCandidate {
   readonly name: FullName | null;
   /** `YYYY-MM-DD`. */
   readonly birthDate: string | null;
+  /** Read only to tell the holders of one phone apart. */
+  readonly gender: "female" | "male" | null;
   /** The matched GAR settlement id (`value_crosswalk.target_id`). */
   readonly settlementId: string | null;
   /** The matched Minzdrav specialty ids. */
@@ -98,6 +100,8 @@ export const HOLD_REASONS = [
   "unverified-identifier",
   "indirect-to-live-account",
   "undone-merge",
+  "phone-name-conflict",
+  "additional-email",
 ] as const;
 export type HoldReason = (typeof HOLD_REASONS)[number];
 
@@ -152,7 +156,7 @@ export interface PeopleMatch {
   readonly placeholderNameRows: number;
   /** Rows holding a placeholder phone (`isPlaceholderPhone`): that phone is no matching key; the value stays. */
   readonly placeholderPhoneRows: number;
-  /** Pairs some rule matched that carry two different birth dates: provably two people, no pair. */
+  /** Pairs some rule matched that carry two different birth dates, with no phone and full name in common: provably two people, no pair. */
   readonly distinct: number;
 }
 
@@ -164,7 +168,9 @@ export interface PeopleMatch {
  *
  * phone + surname: a shared E.164 phone and an equal surname; 800 + 100 equal
  * given name + 50 equal patronymic − 400 differing given name − 200 differing
- * patronymic. At the threshold: the given name is equal too.
+ * patronymic. At the threshold: the given name is equal too. With an equal
+ * given name a differing patronymic or birth date (− 200 each) is a queued
+ * pair (`phone-name-conflict`), not a match below the threshold.
  */
 export const PHONE_SURNAME_THRESHOLD = 0.9;
 /**
@@ -192,7 +198,8 @@ export const FULL_NAME_SETTLEMENT_SPECIALTY_THRESHOLD = 0.85;
 export const PLACEHOLDER_NAME_MAX_HOLDERS = 100;
 /**
  * A phone held by more people than this is shared (never auto). Rows tied by an
- * exact key are one person (`phoneHolders`); for a pair with a live account
+ * exact key are one person (`phoneHolders`), and so are the holders of one full
+ * name whom nothing contradicts (`peopleCounter`); for a pair with a live account
  * every row counts.
  */
 export const SHARED_PHONE_MAX_HOLDERS = 2;
@@ -332,12 +339,16 @@ const twoPeople = (x: Row, y: Row) =>
 /**
  * Every rule that fires for one pair; `"distinct"` when the pair carries two
  * different birth dates (provably two people) and some rule other than the
- * same old id fired — the same old id is one source record, not evidence.
+ * same old id fired — the same old id is one source record, not evidence. One
+ * phone and one full name with different patronymics or birth dates is the
+ * exception: that may be a mistake of one record, so it is a held hit, unless
+ * the exact keys prove the two rows one person (`samePerson`).
  */
 function evaluate(
   x: Row,
   y: Row,
   phonesShared: SharedPhones,
+  samePerson: boolean,
 ): Hit[] | "distinct" {
   const sharedPhones =
     x.c.hasIdpSubject || y.c.hasIdpSubject
@@ -394,7 +405,26 @@ function evaluate(
         (sameSet ? 50 : 0),
     );
   }
-  if (twoPeople(x, y)) return hits.length > 0 ? "distinct" : [];
+  const distinct = twoPeople(x, y);
+  if (
+    phones.length > 0 &&
+    fullName &&
+    !samePerson &&
+    (distinct || patronymic === "differ")
+  ) {
+    const conflict: Hit = {
+      rule: "phone-surname",
+      score:
+        900 +
+        (patronymic === "equal" ? 50 : 0) -
+        (patronymic === "differ" ? 200 : 0) -
+        (distinct ? 200 : 0),
+      held: "phone-name-conflict",
+    };
+    if (distinct) return [conflict];
+    hits.push(conflict);
+  }
+  if (distinct) return hits.length > 0 ? "distinct" : [];
 
   if (x.c.hasIdpSubject && y.c.hasIdpSubject)
     return hits.map((h) => ({ ...h, held: h.held ?? "two-idp-subjects" }));
@@ -433,7 +463,7 @@ function best(hits: readonly Hit[]): Hit | undefined {
 
 /** The shared phones, counted two ways. */
 interface SharedPhones {
-  /** Holders are people (`phoneHolders`): read for a pair of source records. */
+  /** Holders are people (`phoneHolders`, `peopleCounter`): read for a pair of source records. */
   readonly byPerson: ReadonlySet<string>;
   /** Every row is a holder: read for a pair with a live account, so a hold on one never loosens. */
   readonly byRow: ReadonlySet<string>;
@@ -496,6 +526,7 @@ export function personByExactKey(
         // Only the exact keys pair the rows here.
         phones: [],
         name: null,
+        gender: null,
         settlementId: null,
         specialtyIds: [],
         hasIdpSubject: false,
@@ -511,6 +542,58 @@ export function personByExactKey(
 }
 
 /**
+ * How many people hold a phone: its holders (`phoneHolders`), and those who all
+ * carry one full name on it, surname and given name in either order, counted
+ * once. What contradicts keeps each of them a holder: two patronymics of that
+ * name, two birth dates or two genders anywhere among their rows, or a pair
+ * that is `apart` (rejected or undone).
+ */
+function peopleCounter(
+  rows: readonly Row[],
+  holderOf: (r: Row) => Row,
+  apart: (a: string, b: string) => boolean,
+): (onPhone: readonly Row[]) => number {
+  const rowsOf = new Map<Row, Row[]>();
+  for (const r of rows) {
+    const h = holderOf(r);
+    const list = rowsOf.get(h);
+    if (list === undefined) rowsOf.set(h, [r]);
+    else list.push(r);
+  }
+  const several = (values: readonly (string | null)[]) =>
+    new Set(values.filter((v) => v !== null && v !== "")).size > 1;
+  return (onPhone) => {
+    const namesOf = new Map<Row, Set<string>>();
+    for (const r of onPhone) {
+      const h = holderOf(r);
+      namesOf.set(h, (namesOf.get(h) ?? new Set()).add(nameIdentity(r.name)));
+    }
+    const holdersOf = new Map<string, Row[]>();
+    for (const [h, names] of namesOf) {
+      const [name] = names;
+      if (names.size === 1 && name !== "")
+        holdersOf.set(name!, [...(holdersOf.get(name!) ?? []), h]);
+    }
+    let people = namesOf.size;
+    for (const [name, holders] of holdersOf) {
+      if (holders.length === 1) continue;
+      const all = holders.flatMap((h) => rowsOf.get(h)!);
+      const contradicted =
+        several(
+          all
+            .filter((r) => nameIdentity(r.name) === name)
+            .map((r) => r.name.patronymic),
+        ) ||
+        several(all.map((r) => r.c.birthDate)) ||
+        several(all.map((r) => r.c.gender)) ||
+        all.some((x, i) => all.some((y, k) => k > i && apart(x.c.id, y.c.id)));
+      if (!contradicted) people -= holders.length - 1;
+    }
+    return people;
+  };
+}
+
+/**
  * A phone is shared when more than `SHARED_PHONE_MAX_HOLDERS` holders have it,
  * or when two or more holders do and its rows carry ≥ 2 different surnames —
  * rows that all carry one full name, surname and given name swapped or not,
@@ -518,7 +601,7 @@ export function personByExactKey(
  */
 function sharedPhoneSet(
   rows: readonly Row[],
-  holderOf: (r: Row) => Row,
+  holdersAmong: (onPhone: readonly Row[]) => number,
 ): Set<string> {
   const byPhone = new Map<string, Row[]>();
   for (const r of rows)
@@ -529,7 +612,7 @@ function sharedPhoneSet(
     }
   const shared = new Set<string>();
   for (const [p, hs] of byPhone) {
-    const holders = new Set(hs.map(holderOf)).size;
+    const holders = holdersAmong(hs);
     const named = hs.filter((h) => h.name.surname !== "");
     const surnames = new Set(named.map((h) => h.name.surname)).size;
     const identities = new Set(named.map((h) => nameIdentity(h.name)));
@@ -642,7 +725,8 @@ export interface MatchOptions {
  * per pair (exact keys, probable rules at or above their thresholds — a bare
  * full name is no pair), with the never-auto rules applied; a pair with two
  * different birth dates is no pair (counted `distinct`; the same old id
- * excepted); a pair with an undone merge is queued (`undone-merge`); a pair
+ * excepted), unless one phone and one full name stand against them: that pair,
+ * and one with two patronymics, is queued (`phone-name-conflict`); a pair with an undone merge is queued (`undone-merge`); a pair
  * rejected in the register is dropped. Groups: the `auto` pairs, strongest first (confidence,
  * rule order, ids), joined by a constrained union — a pair whose join would
  * put two rows with a queued relation, two rows with an IdP subject or two
@@ -675,19 +759,29 @@ export function matchPeople(
     (options.undoneMerges ?? []).map((u) => pairKey(u.survivorId, u.mergedId)),
   );
   const blocked = blockedPairs(rows);
-  const holders = phoneHolders(blocked, (a, b) => {
+  const apart = (a: string, b: string) => {
     const key = pairKey(a, b);
     return rejected.has(key) || undoneKeys.has(key);
-  });
+  };
+  const holders = phoneHolders(blocked, apart);
   const phonesShared: SharedPhones = {
-    byPerson: sharedPhoneSet(rows, (r) => holders.get(r) ?? r),
-    byRow: sharedPhoneSet(rows, (r) => r),
+    byPerson: sharedPhoneSet(
+      rows,
+      peopleCounter(rows, (r) => holders.get(r) ?? r, apart),
+    ),
+    byRow: sharedPhoneSet(rows, (hs) => hs.length),
   };
 
   const pairs: PersonPair[] = [];
   let distinct = 0;
   for (const [x, y] of blocked) {
-    const hits = evaluate(x, y, phonesShared);
+    const holder = holders.get(x);
+    const hits = evaluate(
+      x,
+      y,
+      phonesShared,
+      holder !== undefined && holder === holders.get(y),
+    );
     if (hits === "distinct") {
       distinct++;
       continue;

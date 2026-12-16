@@ -180,6 +180,8 @@ group by d
 order by 1;
 
 -- v: every mapping, the queued ones included; va: the mappings the import applies.
+-- pl: the place a person sent in the payload of the 2024 intake. It is linked by its own FIAS code,
+-- never by the crosswalk, so I3.5-I3.7 do not ask the crosswalk about it.
 -- I3.9 and I3.10 compare known regions only; I3.13 counts the links they cannot judge.
 with :MP,
 v as materialized (select * from value_crosswalk),
@@ -188,6 +190,13 @@ u as materialized (
   select u.id, settlement_source_text t, settlement_id l
   from users u join mp on user_id = u.id
   where settlement_source_text is not null
+),
+pl as materialized (
+  select distinct target_id id, btrim(city::jsonb ->> 'name') t
+  from migration_crosswalk
+  join raw_directual.exchange_datawebhookdata x on x.id = source_id
+  where source_entity = 'exchange_datawebhookdata' and target_table = 'users'
+    and pg_input_is_valid(city, 'jsonb')
 ),
 w as materialized (
   select w.*, s.region_id reg
@@ -205,15 +214,16 @@ og as materialized (
 )
 select 'I3.5 settlement: crosswalk applied, person not linked', count(*), '0'
 from u join va on va.domain = 'settlement' and va.source_value = t
-where l is null
+where l is null and (u.id, t) not in (select id, pl.t from pl where pl.t is not null)
 union all
 select 'I3.6 settlement: link differs from the crosswalk', count(*), '0'
 from u join v on v.domain = 'settlement' and v.source_value = t
 where l is not null and l is distinct from v.target_id
+  and (u.id, t) not in (select id, pl.t from pl where pl.t is not null)
 union all
 select 'I3.7 settlement: text unknown to the crosswalk', count(*), '0'
 from u left join v on v.domain = 'settlement' and v.source_value = t
-where v.id is null
+where v.id is null and (u.id, t) not in (select id, pl.t from pl where pl.t is not null)
 union all
 select 'I3.8 workplace: crosswalk applied, no link, regions equal or unknown', count(*), '0'
 from w

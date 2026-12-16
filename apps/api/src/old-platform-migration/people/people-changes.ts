@@ -100,12 +100,16 @@ export interface Known {
   /** By source record id. */
   readonly traces: ReadonlyMap<string, Trace>;
   /**
-   * The medical organisation of a workplace title and the region it lies in;
-   * `null`: the crosswalk holds the title, but queued or rejected.
+   * The medical organisation of a workplace title and the region it lies in, or
+   * for a title the crosswalk leaves queued the one of each region
+   * (`medOrganisationByRegion`); `null`: the crosswalk holds the title, but
+   * rejected, or queued with none in any region.
    */
   readonly medOrganisations: ReadonlyMap<
     string,
-    { readonly id: string; readonly regionId: string | null } | null
+    | { readonly id: string; readonly regionId: string | null }
+    | { readonly byRegion: ReadonlyMap<string, string> }
+    | null
   >;
   /**
    * The organisation of an association title; `null`: the crosswalk holds the
@@ -301,7 +305,9 @@ function settlementChange(p: PersonPlan, a: AccountState): ProfileChange {
  * touched.
  *
  * The doctor's region refuses a link to an organisation of another region; with
- * one of the two unknown nothing is refused.
+ * one of the two unknown nothing is refused. It also finds the link of a name
+ * the crosswalk leaves queued: the one organisation of that name in the region
+ * (#4860); with no region known there is none.
  */
 function workplaceChange(
   p: PersonPlan,
@@ -317,6 +323,10 @@ function workplaceChange(
   const linkOf = (text: string | null): string | null | undefined => {
     const found = text === null ? undefined : medOrganisations.get(text);
     if (found === undefined || found === null) return found;
+    if ("byRegion" in found)
+      return doctorRegion === null
+        ? null
+        : (found.byRegion.get(doctorRegion) ?? null);
     if (
       doctorRegion !== null &&
       found.regionId !== null &&

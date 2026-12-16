@@ -12,6 +12,7 @@ import {
   domainKey,
   splitList,
   splitListPlaces,
+  type InBook,
   type ListDictionary,
 } from "../cleansing/reference-level.js";
 import {
@@ -89,6 +90,8 @@ export interface ReferenceLinks {
   /** The known comma-bearing titles of the three domains, as the cleansing step has them. */
   readonly positionTitles: ListDictionary;
   readonly medOrganisationTitles: ListDictionary;
+  /** Is a text an organisation of the FRMO book? Where a workplace list is split. */
+  readonly inMedOrganisationBook: InBook;
   readonly associationTitles: ListDictionary;
 }
 
@@ -545,7 +548,8 @@ export function buildSourceRecords(
     });
   const titles = (v: string) => splitList(v, links.specialtyTitles).items;
   const workPlaces = (v: string) =>
-    splitList(v, links.medOrganisationTitles).items;
+    splitList(v, links.medOrganisationTitles, links.inMedOrganisationBook)
+      .items;
   const associations = (v: string) =>
     splitList(v, links.associationTitles).items;
   // An empty item keeps its place: the next position belongs to the next workplace.

@@ -27,6 +27,7 @@ import {
 } from "../../src/auth/idp/idp.types.js";
 import { PasswordlessAccounts } from "../../src/auth/passwordless-accounts.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
+import { domainKey } from "../../src/old-platform-migration/cleansing/reference-level.js";
 import { runPeopleCli } from "../../src/old-platform-migration/people/people.cli.js";
 import { OldPlatformPeopleModule } from "../../src/old-platform-migration/people/people.module.js";
 import {
@@ -676,7 +677,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         await decide("position", lecturer, { value: `Доцент ${tag}` });
         const user = {
           ...full(),
-          work_places: `${alpha}, Нет, ${beta}`,
+          work_places: `${alpha} , Нет , ${beta}`,
           positions: `${doctor}, ${lecturer}`,
         };
         await load({ bubbleUsers: [user] });
@@ -720,7 +721,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
         // A longer list in the source adds nothing to an account that has one.
         await load({
-          bubbleUsers: [{ ...user, work_places: `${beta}, ${alpha}, Гамма` }],
+          bubbleUsers: [{ ...user, work_places: `${beta} , ${alpha} , Гамма` }],
         });
         noWrites(await run());
         expect(await contents()).toEqual(before);
@@ -835,6 +836,76 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         }
       });
 
+      it("#4860 §2.20: a name of several organisations links to the one of the doctor's region — a new row and a stored one; a second one in the region clears it; a re-run writes nothing and the doctor's row stays", async () => {
+        const title = `ООО Квазитёзка ${tag}`;
+        const key = domainKey("med-organisation", title).key;
+        const rename = (id: string, to: string) =>
+          pool.query(`UPDATE med_organisations SET title = $2 WHERE id = $1`, [
+            id,
+            to,
+          ]);
+        await pool.query(
+          `INSERT INTO value_crosswalk (domain, source_value, normalised_key, review_status)
+           VALUES ('med-organisation', $1, $2, 'queued')`,
+          [title, key],
+        );
+        await load({ bubbleUsers: [{ ...full(), work_places: title }] });
+        try {
+          await rename(orgs.near, title);
+          await rename(orgs.far, title);
+          expect((await run()).run).toMatchObject({
+            writes: { workplaceAdded: 1, workplaceAddedLinked: 1 },
+            workplaceLinksRefused: 0,
+          });
+          expect(await stored()).toMatchObject([
+            {
+              source_text: title,
+              med_organisation_id: orgs.near,
+              match_status: "matched",
+            },
+          ]);
+          const { id } = await userOf("full");
+          await pool.query(
+            `INSERT INTO doctor_workplaces
+               (doctor_id, med_organisation_id, source_text, source, match_status, status)
+             VALUES ($1, NULL, $2, 'doctor', 'unmatched', 'active')`,
+            [id, title],
+          );
+          noWrites(await run());
+
+          const settle = (settlement: string | null) =>
+            pool.query(
+              `UPDATE med_organisations SET settlement_id = $2 WHERE id = $1`,
+              [orgs.other, settlement],
+            );
+          await rename(orgs.other, title);
+          await settle(ids.settlement);
+          try {
+            expect((await run()).run.writes.workplaceUnlinked).toBe(1);
+            noWrites(await run());
+          } finally {
+            await settle(null);
+          }
+          expect((await run()).run.writes.workplaceLink).toBe(1);
+          noWrites(await run());
+          const rows = await pool.query(
+            `SELECT source, med_organisation_id, version FROM doctor_workplaces
+              WHERE doctor_id = $1 ORDER BY source`,
+            [id],
+          );
+          expect(rows.rows).toEqual([
+            { source: "doctor", med_organisation_id: null, version: 1 },
+            {
+              source: "migration",
+              med_organisation_id: orgs.near,
+              version: 3,
+            },
+          ]);
+        } finally {
+          for (const id of Object.values(orgs)) await rename(id, `t4607-${id}`);
+        }
+      });
+
       it("#4607 §2.20: a retired organisation gives no link — a new row is unlinked, a link the import made is cleared", async () => {
         const retire = (id: string, at: string | null) =>
           pool.query(
@@ -878,7 +949,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           bubbleUsers: [
             {
               ...full(),
-              work_places: `${alpha}, Клиника Бета`,
+              work_places: `${alpha} , Клиника Бета`,
               positions: `${doctor}, ${unknown}`,
             },
           ],

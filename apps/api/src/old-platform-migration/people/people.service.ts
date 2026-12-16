@@ -7,7 +7,15 @@ import { PasswordlessAccounts } from "../../auth/passwordless-accounts.js";
 import { DRIZZLE_DB, DRIZZLE_POOL } from "../../database/database.tokens.js";
 import { queuePairs, type PairToQueue } from "../cleansing/merge-candidates.js";
 import type { PeopleRule } from "../cleansing/people-level.js";
-import { listDictionary } from "../cleansing/reference-level.js";
+import {
+  inMedOrganisationBook,
+  medOrganisationBook,
+} from "../cleansing/med-organisation-book.js";
+import {
+  listDictionary,
+  medOrganisationByRegion,
+  type InBook,
+} from "../cleansing/reference-level.js";
 import {
   addWrites,
   applied,
@@ -509,11 +517,20 @@ export class OldPlatformPeople {
       await client.query(
         `SET LOCAL statement_timeout = '${BULK_STATEMENT_TIMEOUT}'`,
       );
+      // Before the raw rows: of the book only its names stay in memory.
+      const { known, inBook } = await this.places(client);
       const raw = await readRawPeople(client, prefix);
-      const links = await this.links(client, raw);
-      const places = await this.places(client, [
+      const links = await this.links(client, raw, inBook);
+      const payloadRegions = await this.regionsOf(client, [
         ...links.settlementsByFias.values(),
       ]);
+      const places = {
+        ...known,
+        settlementRegions: new Map([
+          ...known.settlementRegions,
+          ...payloadRegions,
+        ]),
+      };
       const { traces, ...state } = await this.dsState(client);
       const ds: DsState = { ...state, known: { ...places, traces } };
       await client.query("COMMIT");
@@ -529,6 +546,7 @@ export class OldPlatformPeople {
   private async links(
     client: pg.ClientBase,
     raw: RawPeople,
+    inBook: InBook,
   ): Promise<ReferenceLinks> {
     const { rows } = await client.query<{
       domain: "settlement" | "specialty" | "position";
@@ -592,24 +610,30 @@ export class OldPlatformPeople {
       positions,
       positionTitles: dictionary(titlesOf(raw.positions)),
       medOrganisationTitles: dictionary(titlesOf(raw.workPlaces)),
+      inMedOrganisationBook: inBook,
       associationTitles: dictionary(titlesOf(raw.associations)),
     };
   }
 
   /**
    * The organisation of every workplace and association title, and the regions
-   * the region rule compares. A retired organisation is none: the title reads as not applied.
+   * the region rule compares. A retired organisation is none: the title reads as
+   * not applied. A queued title has the organisation of each region instead.
    */
   private async places(
     client: pg.ClientBase,
-    settlementIds: readonly string[],
-  ): Promise<Omit<Known, "traces">> {
+  ): Promise<{ known: Omit<Known, "traces">; inBook: InBook }> {
+    const book = await medOrganisationBook(client);
     const organisations = await client.query<{
       title: string;
+      key: string;
+      queued: boolean;
       id: string | null;
       regionId: string | null;
     }>(
-      `SELECT v.source_value AS title, o.id, s.region_id AS "regionId"
+      `SELECT v.source_value AS title, v.normalised_key AS key,
+              v.review_status = 'queued' AS queued,
+              o.id, s.region_id AS "regionId"
          FROM value_crosswalk v
          LEFT JOIN med_organisations o
            ON o.id = v.target_id
@@ -634,20 +658,39 @@ export class OldPlatformPeople {
     const regions = await client.query<{ id: string; regionId: string }>(
       `SELECT id, region_id AS "regionId" FROM settlements
         WHERE id IN (SELECT target_id FROM value_crosswalk
-                      WHERE domain = 'settlement')
-           OR id = ANY($1::uuid[])`,
-      [settlementIds],
+                      WHERE domain = 'settlement')`,
     );
-    return {
+    const byRegion = new Map<string, ReadonlyMap<string, string>>();
+    const inRegions = (key: string) => {
+      const found =
+        byRegion.get(key) ?? medOrganisationByRegion(key, book.get(key) ?? []);
+      byRegion.set(key, found);
+      return found.size === 0 ? null : { byRegion: found };
+    };
+    const known = {
       medOrganisations: new Map(
-        organisations.rows.map(({ title, id, regionId }) => [
+        organisations.rows.map(({ title, key, queued, id, regionId }) => [
           title,
-          id === null ? null : { id, regionId },
+          queued ? inRegions(key) : id === null ? null : { id, regionId },
         ]),
       ),
       associations: new Map(associations.rows.map((r) => [r.title, r.id])),
       settlementRegions: new Map(regions.rows.map((r) => [r.id, r.regionId])),
     };
+    return { known, inBook: inMedOrganisationBook(new Set(book.keys())) };
+  }
+
+  /** The regions of the settlements the intake payload names by their code. */
+  private async regionsOf(
+    client: pg.ClientBase,
+    settlementIds: readonly string[],
+  ): Promise<ReadonlyMap<string, string>> {
+    const { rows } = await client.query<{ id: string; regionId: string }>(
+      `SELECT id, region_id AS "regionId" FROM settlements
+        WHERE id = ANY($1::uuid[])`,
+      [settlementIds],
+    );
+    return new Map(rows.map((r) => [r.id, r.regionId]));
   }
 
   private async dsState(

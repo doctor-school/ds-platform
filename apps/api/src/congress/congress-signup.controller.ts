@@ -1,4 +1,11 @@
-import { Body, Controller, HttpCode, Inject, Post } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Inject,
+  Post,
+  UseFilters,
+} from "@nestjs/common";
 import type { CongressSignUpAccepted } from "@ds/schemas";
 
 import { Authz, Public } from "../authz/index.js";
@@ -10,6 +17,7 @@ import {
   LOGIN_HANDOFF_STORE,
   type LoginHandoffStore,
 } from "../auth/login-handoff/login-handoff.store.js";
+import { SubmittedDataFilter } from "../observability/submitted-data.filter.js";
 import { readCongressSignUpTimingFloorMs } from "./congress-signup.config.js";
 import { CongressSignUpRequestDto } from "./congress-signup.dto.js";
 import { CongressSignUpService } from "./congress-signup.service.js";
@@ -35,6 +43,8 @@ import { CongressSignUpService } from "./congress-signup.service.js";
  *   create plus a transaction versus an account lookup — would stay on the wire.
  *   It is read per request from server configuration, so raising it after a live
  *   p99 measurement needs no redeploy.
+ * - `@UseFilters(SubmittedDataFilter)` — whatever step fails, the log and the
+ *   error tracker get no value of the form.
  *
  * `@HttpCode(200)`, not 201: the success body is deliberately identical for the
  * new-account path and the existing-account one, and a 201 would disclose which
@@ -61,6 +71,7 @@ export class CongressSignUpController {
   @RateLimited(CONGRESS_SIGN_UP_RATE_LIMIT_SCOPE)
   @TimingEqualized({ floorMs: readCongressSignUpTimingFloorMs })
   @BotProtected("congress-sign-up")
+  @UseFilters(SubmittedDataFilter)
   @HttpCode(200)
   @Authz({
     access: "public",

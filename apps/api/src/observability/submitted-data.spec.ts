@@ -5,7 +5,7 @@ import {
 } from "@nestjs/common";
 import { describe, expect, it } from "vitest";
 
-import { withoutSubmittedData } from "./submitted-data.filter.js";
+import { withoutSubmittedData } from "./submitted-data.js";
 
 const TYPED = "typed.doctor@example.test";
 const seen = (error: unknown) =>
@@ -37,7 +37,7 @@ describe("withoutSubmittedData (033 EARS-30)", () => {
   it("EARS-30: the class, the code and the frames stay for the diagnosis", () => {
     const error = Object.assign(new TypeError(TYPED), { code: "ECONNREFUSED" });
     expect(seen(error)).toContain("failure: TypeError code=ECONNREFUSED");
-    expect(seen(error)).toContain("submitted-data.filter.spec.ts");
+    expect(seen(error)).toContain("submitted-data.spec.ts");
   });
 
   it("EARS-30: a 5xx exception keeps its status and answer, a refusal is untouched", () => {

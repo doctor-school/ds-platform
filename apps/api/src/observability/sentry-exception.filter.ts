@@ -3,6 +3,8 @@ import type { ArgumentsHost } from "@nestjs/common";
 import { BaseExceptionFilter } from "@nestjs/core";
 import * as Sentry from "@sentry/node";
 
+import { withoutCallArguments } from "./submitted-data.js";
+
 /**
  * Global exception filter that forwards server-side and unexpected errors to
  * Sentry/GlitchTip (DSO-125), then defers to Nest's default response handling
@@ -14,16 +16,21 @@ import * as Sentry from "@sentry/node";
  * - a 4xx `HttpException` (validation / auth / not-found — expected control flow)
  *   is NOT reported.
  *
+ * An error that carries the arguments of a query or a Redis command is reduced
+ * by {@link withoutCallArguments} before both the report and Nest's log; any
+ * other error keeps its message.
+ *
  * When Sentry is disabled (no SENTRY_DSN ⇒ `initSentry` never ran),
  * `Sentry.captureException` is a safe no-op, so this filter is inert off-box.
  */
 @Catch()
 export class SentryExceptionFilter extends BaseExceptionFilter {
   override catch(exception: unknown, host: ArgumentsHost): void {
-    if (SentryExceptionFilter.shouldReport(exception)) {
-      Sentry.captureException(exception);
+    const safe = withoutCallArguments(exception);
+    if (SentryExceptionFilter.shouldReport(safe)) {
+      Sentry.captureException(safe);
     }
-    super.catch(exception, host);
+    super.catch(safe, host);
   }
 
   private static shouldReport(exception: unknown): boolean {

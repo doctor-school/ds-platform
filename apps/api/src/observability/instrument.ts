@@ -1,5 +1,7 @@
 import * as Sentry from "@sentry/node";
 
+import { eventWithoutCallArguments } from "./submitted-data.js";
+
 /**
  * Error monitoring init — self-hosted GlitchTip (DSO-125). GlitchTip is the
  * RF-zone, 152-ФЗ-compliant replacement for Sentry SaaS (ADR-0004 §15 /
@@ -14,7 +16,10 @@ import * as Sentry from "@sentry/node";
  * PII discipline (ADR-0011): `sendDefaultPii` is off, breadcrumbs are disabled,
  * and `beforeSend` strips the request (headers / cookies / query / body), the user
  * context, and the server name — an event carries the exception + stack trace
- * ONLY, never a doctor's identifier, phone, or email.
+ * ONLY, never a doctor's identifier, phone, or email. An error that carries the
+ * arguments of a query or a Redis command loses them here too
+ * ({@link eventWithoutCallArguments}): a failed boot and an unhandled rejection
+ * are captured without passing the exception filter.
  *
  * @returns `true` when the SDK was initialised, `false` when disabled (no DSN).
  */
@@ -32,12 +37,12 @@ export function initSentry(env: NodeJS.ProcessEnv = process.env): boolean {
     // Disable breadcrumbs entirely — they can accumulate URLs / query strings /
     // payloads, and we keep the event surface to the exception + stack only.
     maxBreadcrumbs: 0,
-    beforeSend(event) {
+    beforeSend(event, hint) {
       // Strip every PII-bearing surface before the event leaves the process.
       delete event.request;
       delete event.user;
       delete event.server_name;
-      return event;
+      return eventWithoutCallArguments(event, hint.originalException);
     },
   });
   return true;

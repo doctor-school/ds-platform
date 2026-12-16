@@ -23,11 +23,29 @@ context, and the server name — an event carries the **exception + stack trace 
 never a doctor's identifier, phone, or email. This is unit-asserted in
 `instrument.spec.ts`; the filter's reporting policy in `sentry-exception.filter.spec.ts`.
 
+A failed query and a refused Redis command carry the arguments of the call in the
+error itself: drizzle its parameters, Postgres the row, ioredis `command.args`.
+`submitted-data.ts` holds the one reduction, to the error class, its code, the
+constraint and the stack frames, applied in three places:
+
+- `SentryExceptionFilter`, on every route: an error that carries such arguments,
+  itself or in its cause chain, is reduced before the log and the report. Any
+  other error keeps its message.
+- `SubmittedDataFilter`, on a route that takes personal data: every failure is
+  reduced, whatever its shape.
+- `beforeSend`, for an error captured past the filters (a failed boot, an
+  unhandled rejection): the event loses the same messages, its `extra` and every
+  context the SDK does not fill itself.
+
+The HTTP answer is the same in all cases. Asserted on the real routes in
+`test/observability/intake-failure.spec.ts`, and with a failing Postgres in the e2e
+suite of each intake.
+
 ## Exports
 
 - `initSentry(env?)` — idempotent init guard; returns whether the SDK was enabled.
 - `SentryExceptionFilter` — the global reporting filter.
-- `SubmittedDataFilter` (`submitted-data.filter.ts`) — the same filter for a route that takes personal data, bound with `@UseFilters` on the handler: the log and GlitchTip get the error class, its code, the constraint and the stack frames, never the message, the `cause` or other properties.
+- `SubmittedDataFilter` (`submitted-data.filter.ts`) — the same filter for a route that takes personal data (the investor, author, clinical-case and congress sign-up intakes), bound with `@UseFilters` on the handler: the log and GlitchTip get the error class, its code, the constraint and the stack frames, never the message, the `cause` or other properties.
 - `runBootstrap(boot, { exit, flush, log, capture, flushTimeoutMs? })` — the boot-failure exit; asserted in `run-bootstrap.spec.ts`.
 - `ObservabilityModule` — binds the filter as `APP_FILTER`; imported by `AppModule`.
 

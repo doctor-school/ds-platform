@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
+import * as Sentry from "@sentry/node";
 import { Test, type TestingModule } from "@nestjs/testing";
 import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { VersioningType } from "@nestjs/common";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type pg from "pg";
 import {
   ApplicationProblemCodes,
@@ -30,6 +31,7 @@ import {
 import { ApplicationsPurge } from "../../src/applications/applications.purge.js";
 import { ApplicationsService } from "../../src/applications/applications.service.js";
 import { withSignInHost } from "../setup/storefront-harness.js";
+import { observed, withRefusedInsert } from "../setup/observed-failure.js";
 import { RecordedTeamChannel } from "../setup/team-channel.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -46,6 +48,11 @@ import {
  * Runs against the dev-stand Postgres; skips when DATABASE_URL or IDP_ISSUER
  * is absent so the shared CI unit job stays green.
  */
+
+vi.mock("@sentry/node", async (original) => ({
+  ...(await original<typeof Sentry>()),
+  captureException: vi.fn(),
+}));
 
 class StubBotProtection implements BotProtection {
   static readonly GOOD = "good-captcha";
@@ -415,6 +422,37 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(diff["payload"]).toEqual({ masked: true });
       expect(diff["subject_line"]).toEqual({ masked: true });
       expect(JSON.stringify(rows)).not.toContain(ORGANISATION);
+    });
+
+    it("EARS-6: when Postgres fails on the row, neither the log nor the captured error carries a value of the form (#4829)", async () => {
+      const sent = body();
+      const { res, errors, log } = await withRefusedInsert(
+        pool,
+        {
+          table: "applications",
+          column: "NEW.contact->>'email'",
+          value: sent.contact.email,
+        },
+        () => observed(() => submit(sent)),
+      );
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({
+        statusCode: 500,
+        message: "Internal server error",
+      });
+      expect(errors).toHaveLength(1);
+      for (const seen of [errors[0], log]) {
+        expect(seen).toContain("code=23514 constraint=forced_check");
+        for (const typed of [
+          ORGANISATION,
+          FULL_NAME,
+          ROLE,
+          PHONE,
+          TASK,
+          sent.contact.email,
+        ])
+          expect(seen).not.toContain(typed);
+      }
     });
   },
 );

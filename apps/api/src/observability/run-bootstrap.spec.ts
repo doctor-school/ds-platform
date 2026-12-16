@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { runBootstrap } from "./run-bootstrap.js";
 
-function deps(flush: (timeoutMs: number) => Promise<unknown> = () => Promise.resolve(true)) {
+function deps(
+  flush: (timeoutMs: number) => Promise<unknown> = () => Promise.resolve(true),
+) {
   return {
     exit: vi.fn(),
     capture: vi.fn(),
@@ -23,9 +25,15 @@ describe("runBootstrap", () => {
     expect(d.flush).toHaveBeenCalledTimes(1);
     expect(d.exit).toHaveBeenCalledTimes(1);
     expect(d.exit.mock.calls[0]?.[0]).not.toBe(0);
-    expect(d.log.mock.invocationCallOrder[0]).toBeLessThan(d.capture.mock.invocationCallOrder[0]!);
-    expect(d.capture.mock.invocationCallOrder[0]).toBeLessThan(d.flush.mock.invocationCallOrder[0]!);
-    expect(d.flush.mock.invocationCallOrder[0]).toBeLessThan(d.exit.mock.invocationCallOrder[0]!);
+    expect(d.log.mock.invocationCallOrder[0]).toBeLessThan(
+      d.capture.mock.invocationCallOrder[0]!,
+    );
+    expect(d.capture.mock.invocationCallOrder[0]).toBeLessThan(
+      d.flush.mock.invocationCallOrder[0]!,
+    );
+    expect(d.flush.mock.invocationCallOrder[0]).toBeLessThan(
+      d.exit.mock.invocationCallOrder[0]!,
+    );
   });
 
   it("3412: a boot that resolves never exits", async () => {

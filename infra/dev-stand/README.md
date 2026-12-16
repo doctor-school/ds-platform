@@ -288,9 +288,10 @@ pnpm dev:rollback pre-mig-my-change-20261216T130551919Z
   copy that cannot be read or holds no rows is removed and the command fails. A
   database with no row in any table (one `dev:db:branch` has just created) has
   nothing to lose: the command says so, makes no copy and succeeds.
-- **Retention.** After each copy the newest 20 of that database stay
-  (`KEEP_PER_DATABASE` in `snapshot.sh`), whatever their description: the
-  migrations and every local `@ds/api` test run also take one. Copies of a
+- **Retention.** After each copy, of that database stay the newest 20 automatic
+  copies (`pre-mig-auto`, one per migration and per local `@ds/api` test run) and,
+  counted separately, the newest 20 named ones (`KEEP_PER_DATABASE` in
+  `snapshot.sh`): test runs never push out a copy you made by hand. Copies of a
   dropped database go 14 days after its last one. For scale: a copy of `ds_dev`
   is 10 MB and takes 2 s, one of a branch database 1–21 MB.
 - **Rollback.** The copy is restored into a new database beside the target, which

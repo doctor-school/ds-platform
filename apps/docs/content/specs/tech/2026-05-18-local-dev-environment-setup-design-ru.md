@@ -284,7 +284,7 @@ services:
 
 **Off-pool replication:** тот же скрипт — если последняя реплика старше 7 дней — выполняет инкрементальный `zfs send -I … | zfs recv` `Daily SSD/dev-postgres` → `Media/backups/dev-stand/postgres`, затем прунит снапшоты на цели старше 4 недель. Он переносит копии баз из §5.5, а не живую базу. Это backup на случай corruption пула Daily SSD, не disaster recovery.
 
-**Копия базы перед миграцией:** `pnpm dev:snapshot <desc>` копирует одну базу, которую называет `DATABASE_URL`, через `pg_dump -Fc`, перечитывает копию и хранит 20 последних на базу в `/mnt/dev-stand/postgres/copies/<database>/`. `pnpm dev:rollback <copy-name>` восстанавливает её в новую базу рядом с целевой и затем меняет имена; контейнер и остальные базы не затрагиваются. Полное описание: [`infra/dev-stand/README.md`](../../../../../infra/dev-stand/README.md#dx-commands) → «Database copies». ZFS snapshot здесь не подходит: данные лежат на dataset'е, общем с другими проектами, и он откатил бы все базы сразу.
+**Копия базы перед миграцией:** `pnpm dev:snapshot <desc>` копирует одну базу, которую называет `DATABASE_URL`, через `pg_dump -Fc`, перечитывает копию и хранит на каждую базу 20 последних автоматических (`pre-mig-auto`) и отдельно 20 последних именованных копий в `/mnt/dev-stand/postgres/copies/<database>/`. `pnpm dev:rollback <copy-name>` восстанавливает её в новую базу рядом с целевой и затем меняет имена; контейнер и остальные базы не затрагиваются. Полное описание: [`infra/dev-stand/README.md`](../../../../../infra/dev-stand/README.md#dx-commands) → «Database copies». ZFS snapshot здесь не подходит: данные лежат на dataset'е, общем с другими проектами, и он откатил бы все базы сразу.
 
 Drizzle pre-migration hook — wrapper в `apps/api/package.json` (см. §9.2).
 

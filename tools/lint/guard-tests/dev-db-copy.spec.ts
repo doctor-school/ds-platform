@@ -1,11 +1,22 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { assertCopyName, copyTarget, recipeScript } from "../../dev/run.mjs";
+import {
+  assertCopyDescription,
+  assertCopyName,
+  copyTarget,
+  recipeScript,
+} from "../../dev/run.mjs";
 
 /**
  * Unit cover for `dev:snapshot` / `dev:rollback` in `tools/dev/run.mjs` (#4863):
@@ -63,6 +74,83 @@ describe("assertCopyName()", () => {
   );
 });
 
+describe("assertCopyDescription()", () => {
+  const stamp = "-20261216T130551919Z"; // what snapshot.sh appends
+
+  it("accepts only descriptions whose printed copy name can be restored", () => {
+    const longest = "a".repeat(80);
+    expect(() => assertCopyDescription(longest)).not.toThrow();
+    expect(() => assertCopyName(longest + stamp)).not.toThrow();
+    expect(() => assertCopyDescription("a".repeat(81))).toThrow(/80/);
+    expect(() => assertCopyDescription("a b")).toThrow();
+  });
+});
+
+describe("retention (stale_files in common.sh)", () => {
+  let root = "";
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), "dev-db-retention-"));
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  const DAY = 24 * 60 * 60;
+  const stale = (name: string, files: Record<string, number>, keep: number) => {
+    const dir = join(root, name);
+    mkdirSync(dir);
+    const now = Date.now() / 1000;
+    for (const [file, ageDays] of Object.entries(files)) {
+      writeFileSync(join(dir, file), "");
+      utimesSync(join(dir, file), now - ageDays * DAY, now - ageDays * DAY);
+    }
+    const common = resolve(
+      __dirname,
+      "../../dev/recipes/truenas-hybrid/common.sh",
+    );
+    const r = spawnSync(
+      "bash",
+      ["-c", `. "${common.replaceAll("\\", "/")}"; stale_files . ${keep}`],
+      { encoding: "utf8", cwd: dir },
+    );
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+    return r.stdout.split("\n").filter(Boolean).sort();
+  };
+  const auto = (n: number) =>
+    `pre-mig-auto-202612${String(n).padStart(2, "0")}T130551919Z.dump`;
+
+  it("automatic copies do not push out a copy made by hand, nor the reverse", () => {
+    expect(
+      stale(
+        "both",
+        {
+          "pre-mig-risky-20261201T130551919Z.dump": 9,
+          "pre-mig-auto-by-hand-20261201T130551919Z.dump": 10,
+          "older-20261201T130551919Z.dump": 11,
+          [auto(4)]: 1,
+          [auto(3)]: 2,
+          [auto(2)]: 3,
+          [auto(1)]: 4,
+        },
+        2,
+      ),
+    ).toEqual([
+      "./older-20261201T130551919Z.dump",
+      `./${auto(1)}`,
+      `./${auto(2)}`,
+    ]);
+  });
+
+  it("names unfinished files older than a day, never a running copy's", () => {
+    expect(
+      stale(
+        "partial",
+        { ".partial-old": 2, ".partial-now": 0, [auto(1)]: 5 },
+        2,
+      ),
+    ).toEqual(["./.partial-old"]);
+  });
+});
+
 describe("recipeScript()", () => {
   it.each(["snapshot.sh", "rollback.sh"])(
     "%s is sent together with the shared settings",
@@ -109,6 +197,14 @@ describe("command line", () => {
       expect(r.stderr).not.toContain("ssh");
     },
   );
+
+  it("a host-only recipe, which copies nothing, does not refuse another server", () => {
+    const other = "postgres://ds:secret@127.0.0.1:5442/ds_dev";
+    const r = cli(["snapshot", "pre-mig-auto"], "", other);
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("makes no database copies");
+    expect(cli(["snapshot", "pre-mig-auto"], "").status).toBe(1);
+  });
 
   it("rollback on a recipe without copies is an error, not a silent success", () => {
     const r = cli(["rollback", "pre-mig-auto"], "", STAND);

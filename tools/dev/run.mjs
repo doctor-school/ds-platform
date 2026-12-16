@@ -347,6 +347,14 @@ export function assertDroppableDbName(name) {
 
 // --- database copies (#4863) -----------------------------------------------
 
+function assertDatabaseUrlSet(databaseUrl) {
+  if (!(databaseUrl || "").trim())
+    throw new Error(
+      "DATABASE_URL is not set — it names the database to copy or restore. " +
+        "Export the value from your .env.local, or the one `pnpm dev:db:branch` printed.",
+    );
+}
+
 /**
  * The database `dev:snapshot` / `dev:rollback` act on: the one `databaseUrl`
  * (the caller's DATABASE_URL, the same value the migration uses) names. The
@@ -354,11 +362,7 @@ export function assertDroppableDbName(name) {
  * refused: it would copy a namesake of the database about to be migrated.
  */
 export function copyTarget(databaseUrl, standUrl) {
-  if (!(databaseUrl || "").trim())
-    throw new Error(
-      "DATABASE_URL is not set — it names the database to copy or restore. " +
-        "Export the value from your .env.local, or the one `pnpm dev:db:branch` printed.",
-    );
+  assertDatabaseUrlSet(databaseUrl);
   const parse = (value, what) => {
     try {
       return new URL(value);
@@ -382,23 +386,41 @@ export function copyTarget(databaseUrl, standUrl) {
   return db;
 }
 
-/** A copy's description or full name: one plain file name, safe in any shell. */
-export function assertCopyName(name) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name))
+// snapshot.sh names a copy `<description>-<timestamp>`.
+const COPY_DESCRIPTION_MAX = 80;
+const COPY_NAME_MAX = COPY_DESCRIPTION_MAX + "-20261216T130551919Z".length;
+
+// One plain file name, safe in any shell.
+function assertPlainName(name, max) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.length > max)
     throw new Error(
-      `"${name}" is not a valid name — letters, digits, ".", "_" and "-" only, up to 100`,
+      `"${name}" is not a valid name — letters, digits, ".", "_" and "-" only, up to ${max}`,
     );
 }
 
-// Everything that can be refused without the box, as a one-line error.
-function resolveCopy(name) {
+/** The `<desc>` of `dev:snapshot`: short enough for its copy to be restored by name. */
+export function assertCopyDescription(desc) {
+  assertPlainName(desc, COPY_DESCRIPTION_MAX);
+}
+
+/** The full copy name `dev:rollback` takes. */
+export function assertCopyName(name) {
+  assertPlainName(name, COPY_NAME_MAX);
+}
+
+// Run a check, turning its throw into a one-line error.
+function orFail(check) {
   try {
-    assertCopyName(name);
-    return copyTarget(process.env.DATABASE_URL, cfg().serviceEnv.DATABASE_URL);
+    return check();
   } catch (err) {
     return fail(err instanceof Error ? err.message : String(err));
   }
 }
+
+const standCopyTarget = () =>
+  orFail(() =>
+    copyTarget(process.env.DATABASE_URL, cfg().serviceEnv.DATABASE_URL),
+  );
 
 // --- commands --------------------------------------------------------------
 
@@ -521,24 +543,30 @@ function cmdDbDrop(input) {
 
 function cmdSnapshot(desc) {
   if (!desc) fail("usage: pnpm dev:snapshot <description>");
-  const db = resolveCopy(desc);
+  orFail(() => {
+    assertCopyDescription(desc);
+    assertDatabaseUrlSet(process.env.DATABASE_URL);
+  });
   if (!cfg().sshHost) {
     console.warn(
       "dev:snapshot: host-only recipe makes no database copies — skipping (setup-design §9.1).",
     );
     return 0;
   }
-  return runRecipeScript("snapshot.sh", [db, desc]);
+  return runRecipeScript("snapshot.sh", [standCopyTarget(), desc]);
 }
 
 function cmdRollback(name) {
   if (!name) fail("usage: pnpm dev:rollback <copy-name>");
-  const db = resolveCopy(name);
+  orFail(() => {
+    assertCopyName(name);
+    assertDatabaseUrlSet(process.env.DATABASE_URL);
+  });
   if (!cfg().sshHost)
     fail(
       "dev:rollback: host-only recipe makes no database copies — nothing to restore (setup-design §9.1).",
     );
-  return runRecipeScript("rollback.sh", [db, name]);
+  return runRecipeScript("rollback.sh", [standCopyTarget(), name]);
 }
 
 // Release-pipeline spec A1 «Activation order, enforced by the box» (#4400): the

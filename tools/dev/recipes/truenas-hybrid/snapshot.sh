@@ -10,15 +10,15 @@
 
 # Retention, applied after each successful copy. `pnpm drizzle:migrate` and every
 # local @ds/api test run take a copy; measured 2026-12-16: ds_dev 10 MB, branch
-# databases 2-21 MB, so 20 copies are about 200 MB for ds_dev.
+# databases 2-21 MB, so 20 copies are about 200 MB for ds_dev. Automatic and named
+# copies are counted apart (stale_files in common.sh).
 KEEP_PER_DATABASE=20
 # Copies of a database that was dropped go this long after its last one.
 KEEP_DROPPED_DAYS=14
 
 prune() {
   local dir name
-  find "$COPY_DIR/$DB" -maxdepth 1 -type f -name '*.dump' -printf '%T@ %p\n' |
-    sort -rn | tail -n +$((KEEP_PER_DATABASE + 1)) | cut -d' ' -f2- |
+  stale_files "$COPY_DIR/$DB" "$KEEP_PER_DATABASE" |
     while IFS= read -r name; do rm -f -- "$name"; done
   for dir in "$COPY_DIR"/*/; do
     name=$(basename "$dir")

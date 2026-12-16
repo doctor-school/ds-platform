@@ -24,6 +24,20 @@ trap 'exit 1' HUP INT TERM PIPE
 sql() { docker exec "$CONTAINER" psql -X -qAt -v ON_ERROR_STOP=1 -U ds -d "$1" -c "$2"; }
 db_exists() { [ "$(sql postgres "SELECT count(*) FROM pg_database WHERE datname = '$1'")" = 1 ]; }
 
+# The files in $1 that retention removes, one path per line. Of each kind the $2
+# newest copies stay: the automatic ones (`pre-mig-auto`, made by
+# `pnpm drizzle:migrate`) and the named ones are counted apart, so test runs never
+# push out a copy made by hand. Then what a killed run left unfinished.
+stale_files() {
+  local auto='.*/pre-mig-auto-[0-9]{8}T[0-9]{9}Z\.dump' kind
+  for kind in "-regex" "-not -regex"; do
+    # shellcheck disable=SC2086 # `-not -regex` is two words
+    find "$1" -maxdepth 1 -regextype posix-extended -type f -name '*.dump' $kind "$auto" -printf '%T@ %p\n' |
+      sort -rn | tail -n "+$(($2 + 1))" | cut -d' ' -f2-
+  done
+  find "$1" -maxdepth 1 -type f -name '.partial-*' -mmin +1440
+}
+
 # The database a copy was taken from, by the archive's own header.
 copy_source() {
   docker exec -i "$CONTAINER" pg_restore -l <"$1" | sed -n 's/^; *dbname: //p'

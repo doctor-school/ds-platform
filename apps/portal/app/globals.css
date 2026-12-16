@@ -29,6 +29,12 @@
 @source "../../../packages/events-storefront/src";
 
 /*
+ * And `@ds/listing` (050), the bar, chips and states of every public list, which
+ * `@ds/events-storefront` mounts.
+ */
+@source "../../../packages/listing/src";
+
+/*
  * And `@ds/event-page` (#2072), the one event page `/webinars/:slug` mounts —
  * the same silence in the Docker build if it were left undeclared.
  */

@@ -1,25 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   EventsFilter,
   type EventsFilterHost,
   type EventsFilterOptions,
   countAppliedFacets,
 } from "@ds/design-system/blocks";
-import { Button } from "@ds/design-system/button";
-import {
-  Sheet,
-  SheetBody,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@ds/design-system/sheet";
+import { FilterSheet, openFiltersLabel, useListNavigation } from "@ds/listing";
 import type { RawQueryRecord } from "@ds/schemas";
 
 import { FILTER_COPY } from "../copy/filter-copy";
@@ -93,7 +81,7 @@ export function FacetPanel({
 }: FacetPanelProps & { showHeader?: boolean }) {
   const { filterSet, listing, raw } = panel;
   const { options, optionBlock, defaultScopeEmpty } = useFacetSource(panel);
-  const router = useRouter();
+  const { go } = useListNavigation();
   const specialty = options.specialty ?? [];
   const scopeDefault = { defaultScopeEmpty };
   const applied = appliedFacetsOf(
@@ -113,12 +101,11 @@ export function FacetPanel({
       defaultSpecialtyScope={defaultSpecialtyScopeOf(scopeDefault)}
       resetHref={resetFacetsHref(listing, raw, filterSet)}
       onChange={(next) =>
-        router.push(
+        go(
           pageHref(
             listing,
             withAppliedFacets(raw, next, filterSet, scopeDefault),
           ),
-          { scroll: false },
         )
       }
     />
@@ -144,40 +131,22 @@ export function FacetSheet({
   );
   const shown = source.recoveredMatching ?? matching;
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <Button variant="outline" data-testid="events-filter-open">
-          {FILTER_COPY.openSheet(applied)}
-        </Button>
-      </SheetTrigger>
-      <SheetContent side="right" data-testid="events-filter-sheet">
-        <SheetHeader>
-          <SheetTitle>{FILTER_COPY[panel.filterSet].title}</SheetTitle>
-          <SheetDescription className="sr-only">
-            {FILTER_COPY.sheetDescription}
-          </SheetDescription>
-        </SheetHeader>
-        <SheetBody>
-          <FacetPanel {...panel} showHeader={false} />
-        </SheetBody>
-        <SheetFooter>
-          <Button asChild variant="outline">
-            <Link
-              href={resetFacetsHref(panel.listing, panel.raw, panel.filterSet)}
-              scroll={false}
-            >
-              {FILTER_COPY[panel.filterSet].reset}
-            </Link>
-          </Button>
-          {shown === null ? null : (
-            <SheetClose asChild>
-              <Button data-testid="events-filter-show">
-                {FILTER_COPY.showN(shown, noun)}
-              </Button>
-            </SheetClose>
-          )}
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+    <FilterSheet
+      openLabel={openFiltersLabel(applied)}
+      title={FILTER_COPY[panel.filterSet].title}
+      description={FILTER_COPY.sheetDescription}
+      testIdPrefix="events-filter"
+      reset={
+        <Link
+          href={resetFacetsHref(panel.listing, panel.raw, panel.filterSet)}
+          scroll={false}
+        >
+          {FILTER_COPY[panel.filterSet].reset}
+        </Link>
+      }
+      showLabel={shown === null ? null : FILTER_COPY.showN(shown, noun)}
+    >
+      <FacetPanel {...panel} showHeader={false} />
+    </FilterSheet>
   );
 }

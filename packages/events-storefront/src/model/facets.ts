@@ -13,9 +13,11 @@ import {
   rawQueryScalar,
 } from "@ds/schemas";
 
+import { withApplied } from "@ds/listing/model";
+
 import { FILTER_COPY } from "../copy/filter-copy";
 import type { FeedFacetOptions } from "./feed";
-import { FACET_KEYS, pageHref } from "./feed-url";
+import { FACET_KEYS, listKeysOf, pageHref } from "./feed-url";
 
 const SPECIALTY_MODES = ["mine-and-adjacent", "all"] as const;
 
@@ -116,36 +118,24 @@ export function withAppliedFacets(
   filterSet: EventsFilterHost,
   { defaultScopeEmpty = false }: SpecialtyDefault = {},
 ): RawQueryRecord {
-  const next: RawQueryRecord = {
-    ...raw,
-    day: undefined,
-    from: undefined,
-    to: undefined,
-    count: undefined,
-  };
-  for (const key of FACET_KEYS[filterSet]) next[key] = undefined;
-  const set = (key: string, values: readonly string[]) => {
-    if (values.length > 0) next[key] = [...values];
-  };
+  const keys = listKeysOf(filterSet);
   if (filterSet === "academy") {
-    set("project", applied.project);
-    set("expert", applied.expert);
-    set("topic", applied.topic);
-    return next;
+    const { project, expert, topic } = applied;
+    return withApplied(raw, keys, { project, expert, topic });
   }
-  set("format", applied.format);
-  set("kind", applied.kind);
-  set("city", applied.city);
   const scope = applied.specialtyScope;
-  if (scope === "all") {
-    if (!defaultScopeEmpty) next.specialty = "all";
-  } else if (scope === "mine-and-adjacent") {
-    if (defaultScopeEmpty) next.specialty = "mine-and-adjacent";
-  } else if (Array.isArray(scope)) set("specialty", scope.map((ref) => ref.id));
-  if (applied.nmoOnly) next.nmo = "true";
-  const q = applied.query.trim();
-  if (q.length > 0) next.q = q;
-  return next;
+  return withApplied(raw, keys, {
+    format: applied.format,
+    kind: applied.kind,
+    city: applied.city,
+    specialty: Array.isArray(scope)
+      ? scope.map((ref) => ref.id)
+      : scope === defaultSpecialtyScopeOf({ defaultScopeEmpty })
+        ? undefined
+        : scope,
+    nmo: applied.nmoOnly ? "true" : undefined,
+    q: applied.query.trim(),
+  });
 }
 
 /**
@@ -258,15 +248,7 @@ export function resetFacetsHref(
   raw: RawQueryRecord,
   filterSet: EventsFilterHost,
 ): string {
-  const next: RawQueryRecord = {
-    ...raw,
-    day: undefined,
-    from: undefined,
-    to: undefined,
-    count: undefined,
-  };
-  for (const key of FACET_KEYS[filterSet]) next[key] = undefined;
-  return pageHref(listing, next);
+  return pageHref(listing, withApplied(raw, listKeysOf(filterSet)));
 }
 
 /**

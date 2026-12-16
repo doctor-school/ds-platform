@@ -39,7 +39,8 @@ const localRules = {
  * package directory name under `packages/`, values = the packages it may import.
  *
  *   @ds/schemas, @ds/design-system      base — import no feature package
- *   @ds/room, @ds/events-storefront     base only; NOT each other
+ *   @ds/room, @ds/listing               base only
+ *   @ds/events-storefront               base + listing; NOT room
  *   @ds/auth-flow                       base + room + events-storefront
  *   @ds/account                         all of the above + congress-submissions
  *   @ds/room-page                       base + room + events-storefront + auth-flow + storefront-shell
@@ -53,7 +54,10 @@ export const PACKAGE_GRAPH = {
   schemas: [],
   "design-system": ["schemas"],
   room: ["schemas", "design-system"],
-  "events-storefront": ["schemas", "design-system"],
+  // The list module (050 D1): it needs the router, which `design-system` may not
+  // take, and it stands under every capability that shows a list.
+  listing: ["schemas", "design-system"],
+  "events-storefront": ["schemas", "design-system", "listing"],
   // The one event page (#2072, wave-3 gate D1): it composes the recording
   // player, which needs `@ds/room/embed`, beside the event reads — so it sits
   // beside `auth-flow`, and never imports it.
@@ -61,7 +65,7 @@ export const PACKAGE_GRAPH = {
   // The learning path (024): the doctor screens play a video step through the
   // one recording player (`event-page`) and read the provider clock from the
   // shared player signals (`room`); the model and server halves need no node.
-  learning: ["schemas", "design-system", "room", "event-page"],
+  learning: ["schemas", "design-system", "listing", "room", "event-page"],
   // The congress-submissions section (046): primitives, the shared schemas and
   // the auth-flow server helpers its route mount decides a guest with.
   "congress-submissions": ["schemas", "design-system", "auth-flow"],

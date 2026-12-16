@@ -1,0 +1,55 @@
+import { createPublicListContract } from "@ds/schemas";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+import { listMetadata, readPublicList, readShownCount } from "./server";
+
+const contract = createPublicListContract({
+  item: z.object({ slug: z.string() }),
+  facets: { project: z.string().regex(/^[a-z-]+$/) },
+  first: 24,
+});
+const URL_ = "http://api.test/v1/public/experts";
+const respond = (body: unknown, status = 200) =>
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify(body), { status }),
+  );
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("050 the server read of a list page", () => {
+  it("050 EARS-8: the whole visible extent is one read, each bad value of the link dropped alone", async () => {
+    const value = { data: [], total: 0, listTotal: 3, facets: { project: [] } };
+    const fetched = respond(value);
+    const raw = { project: ["orto", "НЕТ"], count: "48", tab: "past" };
+    const page = await readPublicList(contract, raw, URL_);
+    expect(fetched.mock.calls[0]![0]).toBe(`${URL_}?project=orto&limit=48`);
+    expect(page).toEqual({
+      raw,
+      state: { project: ["orto"], q: undefined, count: 48 },
+      read: { ok: true, value },
+    });
+  });
+
+  it("050 EARS-15: a refused, an unreadable and an unreachable answer are a failed read", async () => {
+    respond({}, 500);
+    expect((await readPublicList(contract, {}, URL_)).read.ok).toBe(false);
+    respond({ data: [] });
+    expect((await readPublicList(contract, {}, URL_)).read.ok).toBe(false);
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("down"));
+    expect((await readPublicList(contract, {}, URL_)).read.ok).toBe(false);
+  });
+
+  it("050 EARS-11: the canonical address is the page without its list keys", () => {
+    expect(listMetadata({ path: "/experts" })).toEqual({
+      alternates: { canonical: "/experts" },
+    });
+  });
+
+  it("050 EARS-21: a section's length keeps the bounds of a list", () => {
+    expect(readShownCount({}, 5)).toBe(5);
+    expect(readShownCount({ count: "2" }, 5)).toBe(5);
+    expect(readShownCount({ count: "15" }, 5)).toBe(15);
+    expect(readShownCount({ count: "5000" }, 5)).toBe(1000);
+  });
+});

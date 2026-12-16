@@ -224,6 +224,7 @@ export default [
     files: [
       "apps/**/*.{ts,tsx,js,jsx,mjs,cjs}",
       "packages/events-storefront/src/**/*.{ts,tsx}",
+      "packages/listing/src/**/*.{ts,tsx}",
       "packages/event-page/src/**/*.{ts,tsx}",
       "packages/room/src/**/*.{ts,tsx}",
       "packages/room-page/src/**/*.{ts,tsx}",
@@ -313,6 +314,7 @@ export default [
       "apps/**/*.{ts,tsx,js,jsx,mjs,cjs}",
       "packages/storefront-shell/src/**/*.{ts,tsx}",
       "packages/events-storefront/src/**/*.{ts,tsx}",
+      "packages/listing/src/**/*.{ts,tsx}",
       "packages/event-page/src/**/*.{ts,tsx}",
       "packages/room/src/**/*.{ts,tsx}",
       "packages/room-page/src/**/*.{ts,tsx}",

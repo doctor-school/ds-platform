@@ -1,10 +1,10 @@
 import type { EventsFilterHost } from "@ds/design-system/blocks";
+import { type ListUrlKeys, hrefOf } from "@ds/listing/model";
 import {
   EVENTS_PAGE_QUERY_CODEC,
   type ListQueryEntry,
   addDoctorEventsFeedDays,
   type RawQueryRecord,
-  encodeQueryString,
   rawQueryScalar,
 } from "@ds/schemas";
 
@@ -31,6 +31,14 @@ export const FACET_KEYS: Readonly<Record<EventsFilterHost, readonly string[]>> =
     academy: ["project", "expert", "topic"],
   };
 
+/**
+ * What the list module replaces and resets of a host's URL: its facets, and the
+ * horizon with the day — a new facet is a new reading.
+ */
+export function listKeysOf(filterSet: EventsFilterHost): ListUrlKeys {
+  return { applied: FACET_KEYS[filterSet], extent: ["day", "from", "to", "count"] };
+}
+
 /** The horizon keys a feed read takes besides the facets. */
 const HORIZON_KEYS = ["from", "to", "count"] as const;
 
@@ -49,14 +57,9 @@ function codecEntries(raw: RawQueryRecord): ListQueryEntry[] {
   );
 }
 
-function href(listing: string, entries: readonly ListQueryEntry[]): string {
-  const query = encodeQueryString(entries);
-  return query ? `${listing}?${query}` : listing;
-}
-
 /** The page at a raw query — the canonical href of any state the page writes. */
 export function pageHref(listing: string, raw: RawQueryRecord): string {
-  return href(listing, codecEntries(raw));
+  return hrefOf(listing, codecEntries(raw));
 }
 
 /** The tense a raw query reads — «Будущие» unless it says `tense=past`. */
@@ -79,7 +82,7 @@ export function canonicalFeedRedirect(
   const rest: RawQueryRecord = { ...raw };
   for (const key of LEGACY_PARAMS) delete rest[key];
   rest.tense = tense === "past" ? "past" : undefined;
-  return href(listing, codecEntries(rest));
+  return hrefOf(listing, codecEntries(rest));
 }
 
 /**
@@ -99,7 +102,7 @@ export function tenseHref(
     count: undefined,
     day: undefined,
   };
-  return href(listing, codecEntries(next));
+  return hrefOf(listing, codecEntries(next));
 }
 
 /**
@@ -115,13 +118,13 @@ export function showMoreHref(
 ): string | null {
   if (feedTenseOf(raw) === "past") {
     if (horizon.nextFrom === null) return null;
-    return href(
+    return hrefOf(
       listing,
       codecEntries({ ...raw, from: horizon.nextFrom, to: horizon.to }),
     );
   }
   if (horizon.nextCount === null) return null;
-  return href(
+  return hrefOf(
     listing,
     codecEntries({
       ...raw,
@@ -182,7 +185,7 @@ export function liveReadHref(
   raw: RawQueryRecord,
   filterSet: EventsFilterHost,
 ): string {
-  return href(livePath, onlyKeys(codecEntries(raw), FACET_KEYS[filterSet]));
+  return hrefOf(livePath, onlyKeys(codecEntries(raw), FACET_KEYS[filterSet]));
 }
 
 /**
@@ -218,7 +221,7 @@ export function viewHref(
   raw: RawQueryRecord,
   view: "feed" | "month",
 ): string {
-  return href(
+  return hrefOf(
     listing,
     codecEntries({
       ...raw,
@@ -241,7 +244,7 @@ export function monthHref(
   raw: RawQueryRecord,
   month: string | undefined,
 ): string {
-  return href(listing, codecEntries({ ...raw, month, day: undefined }));
+  return hrefOf(listing, codecEntries({ ...raw, month, day: undefined }));
 }
 
 /**
@@ -310,7 +313,7 @@ export function dayHref(
         : tense === "past" && date < extent.from
           ? { from: date, to: extent.to }
           : {};
-  return href(
+  return hrefOf(
     listing,
     codecEntries({
       ...raw,

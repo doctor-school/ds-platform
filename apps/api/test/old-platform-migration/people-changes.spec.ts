@@ -374,7 +374,9 @@ describe("#4607 workplaces of an account", () => {
   const crosswalk = (
     organisations: Record<
       string,
-      { id: string; regionId: string | null } | null
+      | { id: string; regionId: string | null }
+      | { byRegion: ReadonlyMap<string, string> }
+      | null
     >,
   ) =>
     knows(new Map([[full.id, { userId: "u1", modifiedAt: full.modifiedAt }]]), {
@@ -518,6 +520,39 @@ describe("#4607 workplaces of an account", () => {
     const again = at("reg-1", listed, applied(stored, listed, c));
     expect(again.workplaceLinks).toEqual([]);
     expect(again.workplaceLinksRefused).toBe(1);
+  });
+
+  it("#4860 §2.20: a name the crosswalk leaves queued is linked by the doctor's region — new row and stored one; in another region or with none known it is not", () => {
+    const known = crosswalk({
+      Альфа: { byRegion: new Map([["reg-1", "org-a"]]) },
+    });
+    const alpha = (c: ReturnType<typeof changesOf>) =>
+      c.workplaces.find((w) => w.sourceText === "Альфа")!.medOrganisationId;
+    // The settlement this very set writes: `set-1` of `reg-1`.
+    const c = changesOf(listed, empty, known);
+    expect(alpha(c)).toBe("org-a");
+    expect(isEmpty(changesOf(listed, applied(empty, listed, c), known))).toBe(
+      true,
+    );
+    const elsewhere = {
+      ...empty,
+      settlementId: "set-2",
+      settlementRegionId: "reg-2",
+    };
+    const away = changesOf(listed, elsewhere, known);
+    expect([alpha(away), away.workplaceLinksRefused]).toEqual([null, 0]);
+    const homeless = works(listed.workplaces, { settlement: null });
+    expect(alpha(changesOf(homeless, empty, known))).toBeNull();
+
+    const stored = (over: Partial<WorkplaceRow>) =>
+      changesOf(
+        listed,
+        { ...empty, workplaces: [row(over)] },
+        known,
+      ).workplaceLinks.map((l) => l.medOrganisationId);
+    expect(stored({})).toEqual(["org-a"]);
+    expect(stored({ medOrganisationId: "org-a" })).toEqual([]);
+    expect(stored({ source: "doctor" })).toEqual([]);
   });
 
   it("#4607: a position the crosswalk does not hold keeps the whole list back; an account that has a row waits for nothing", () => {

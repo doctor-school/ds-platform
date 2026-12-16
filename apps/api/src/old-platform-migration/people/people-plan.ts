@@ -118,6 +118,8 @@ export interface PersonPlan {
   readonly unmatchedSpecialties: readonly string[];
   /** The workplaces of the winning record in source order; then, at times, another record's positions. */
   readonly workplaces: readonly WorkplacePair[];
+  /** The association marks of the winning record, in source order. */
+  readonly associations: readonly string[];
   readonly contacts: readonly PlannedContact[];
   readonly consentSource: OldPlatformConsentSource;
   readonly registeredAt: Date | null;
@@ -360,6 +362,16 @@ function winners(records: readonly SourceRecord[]) {
       ).winner?.value ?? null,
     social,
     workplaces: workplacesOf(records),
+    // One unit of one record: lists are never united.
+    associations:
+      survive<readonly string[]>(
+        of((r) => r.associations),
+        {
+          key: (v) => JSON.stringify(v),
+          completeness: (v) => v.length,
+          isEmpty: (v) => v.length === 0,
+        },
+      ).winner?.value ?? [],
     // A set: the winning record's specialties first, then every other's.
     specialtyIds: [
       ...new Set(
@@ -517,6 +529,7 @@ export function planPeople(input: PlanInput): PeoplePlan {
         ...new Set(records.flatMap((r) => r.unmatchedSpecialties)),
       ],
       workplaces: w.workplaces,
+      associations: w.associations,
       contacts: contactsOf(records, email, w.phones.winner?.value),
       consentSource: personConsentSource(records),
       registeredAt: registered === Infinity ? null : new Date(registered),

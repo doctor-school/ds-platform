@@ -60,6 +60,7 @@ export interface RawPeople {
   readonly specialities: readonly RawRow[];
   readonly positions: readonly RawRow[];
   readonly workPlaces: readonly RawRow[];
+  readonly associations: readonly RawRow[];
   readonly additionalEmails: readonly RawRow[];
   readonly additionalPhones: readonly RawRow[];
   readonly supplierCards: readonly RawRow[];
@@ -75,9 +76,10 @@ export interface ReferenceLinks {
   readonly specialtyTitles: ListDictionary;
   /** Source title → the normalised one; `null`: a reviewer rejected the value. */
   readonly positions: ReadonlyMap<string, string | null>;
-  /** The known comma-bearing titles of the two domains, as the cleansing step has them. */
+  /** The known comma-bearing titles of the three domains, as the cleansing step has them. */
   readonly positionTitles: ListDictionary;
   readonly medOrganisationTitles: ListDictionary;
+  readonly associationTitles: ListDictionary;
 }
 
 /** The raw tables whose rows are persons, in report order. */
@@ -145,6 +147,8 @@ export interface SourceRecord {
   readonly unmatchedSpecialties: readonly string[];
   /** In source order. */
   readonly workplaces: readonly WorkplacePair[];
+  /** The association titles as written, in source order; junk and repeats are dropped. */
+  readonly associations: readonly string[];
   readonly createdAt: Date | null;
   readonly modifiedAt: Date | null;
   /** The source marks the row deleted. */
@@ -204,6 +208,8 @@ interface PersonCells {
   readonly workPlaces?: readonly string[];
   /** Position titles; '' keeps the place of a lost one. */
   readonly positions?: readonly string[];
+  /** Association titles. */
+  readonly associations?: readonly string[];
   readonly created: string;
   readonly modified: string;
   readonly deleted?: boolean;
@@ -273,6 +279,19 @@ function workplacePairs(
   return [...kept];
 }
 
+/**
+ * The association marks of one list. What the cleansing step drops as junk (an
+ * empty key) is no mark; titles of one key are one mark: the first spelling stays.
+ */
+function associationMarks(titles: readonly string[]): string[] {
+  const marks = new Map<string, string>();
+  for (const title of titles) {
+    const { key } = domainKey("association", title);
+    if (key !== "" && !marks.has(key)) marks.set(key, title);
+  }
+  return [...marks.values()];
+}
+
 function toRecord(
   c: PersonCells,
   links: ReferenceLinks,
@@ -330,6 +349,7 @@ function toRecord(
       titles.filter((t) => !links.specialties.has(t)),
     ),
     workplaces: workplacePairs(c.workPlaces ?? [], c.positions ?? [], links),
+    associations: associationMarks(c.associations ?? []),
     createdAt: systemDate(dates, c.created, tally),
     modifiedAt: systemDate(dates, c.modified, tally),
     deleted: c.deleted ?? false,
@@ -389,6 +409,7 @@ export function buildSourceRecords(
   const cities = lookup(raw.cities, "fullName");
   const specialities = lookup(raw.specialities, "title");
   const positionTitles = lookup(raw.positions, "title");
+  const associationTitles = lookup(raw.associations, "title");
   const extraEmail = lookup(raw.additionalEmails, "email");
   const extraPhone = lookup(raw.additionalPhones, "phone");
   /** The values behind a cell of row ids; an id with no row is counted. */
@@ -405,6 +426,8 @@ export function buildSourceRecords(
   const titles = (v: string) => splitList(v, links.specialtyTitles).items;
   const workPlaces = (v: string) =>
     splitList(v, links.medOrganisationTitles).items;
+  const associations = (v: string) =>
+    splitList(v, links.associationTitles).items;
   // An empty item keeps its place: the next position belongs to the next workplace.
   const positions = (v: string) =>
     splitListPlaces(v, links.positionTitles).items;
@@ -439,6 +462,7 @@ export function buildSourceRecords(
       specialties: titles(cell(r, "specialties")),
       workPlaces: workPlaces(cell(r, "work_places")),
       positions: positions(cell(r, "positions")),
+      associations: associations(cell(r, "associations")),
       created: cell(r, "Creation Date"),
       modified: cell(r, "Modified Date"),
     });
@@ -483,6 +507,11 @@ export function buildSourceRecords(
       specialties: behind(specialities, cell(r, "specialties"), "specialty-id"),
       workPlaces: workPlaces(cell(r, "work_places")),
       positions: behind(positionTitles, cell(r, "positions"), "position-id"),
+      associations: behind(
+        associationTitles,
+        cell(r, "associations"),
+        "association-id",
+      ),
       created: cell(r, "@dateCreated_2"),
       modified: cell(r, "@dateChanged_2"),
       deleted: isTrue(cell(r, "delete")),
@@ -519,6 +548,7 @@ export function buildSourceRecords(
           : cell(r, "work_places"),
       ),
       positions: positions(cell(r, "positions")),
+      associations: associations(cell(r, "associations")),
       created: cell(r, "@dateCreated"),
       modified: cell(r, "@dateChanged"),
     });

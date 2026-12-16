@@ -148,6 +148,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ["user_contacts", "user_id"],
         ["doctor_specialties", "doctor_id"],
         ["doctor_workplaces", "doctor_id"],
+        ["memberships", "person_id"],
         ["old_platform_people", "user_id"],
         ["migration_crosswalk", "target_id"],
         ["consent_records", "user_id"],
@@ -250,6 +251,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ["old_platform_people", "user_id"],
         ["doctor_specialties", "doctor_id"],
         ["doctor_workplaces", "doctor_id"],
+        ["memberships", "person_id"],
         ["user_contacts", "user_id"],
         ["consent_records", "user_id"],
         ["users", "id"],
@@ -851,6 +853,315 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         });
         expect(await stored()).toHaveLength(2);
         noWrites(await run());
+      });
+    });
+
+    describe("#4608 association memberships", () => {
+      const orgs = {
+        a: randomUUID(),
+        b: randomUUID(),
+        c: randomUUID(),
+      };
+      let alpha = "";
+      let beta = "";
+
+      const decide = (
+        title: string,
+        target: string | null,
+        status = "auto-applied",
+      ) =>
+        pool.query(
+          `INSERT INTO value_crosswalk
+             (domain, source_value, normalised_key, target_id, method, confidence, review_status)
+           VALUES ('association', $1, $1, $2, 'exact', 1, $3)
+           ON CONFLICT (domain, source_value)
+           DO UPDATE SET target_id = $2, review_status = $3`,
+          [title, target, status],
+        );
+      const add = async (row: Record<string, unknown>) => {
+        const columns = Object.keys(row);
+        await pool.query(
+          `INSERT INTO memberships (${columns.join(", ")})
+           VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")})`,
+          Object.values(row),
+        );
+      };
+      /** The rows the import follows: active, its own. */
+      const stored = async () =>
+        (
+          await pool.query<Record<string, unknown>>(
+            `SELECT source_text, organisation_id, role_in_organisation, version
+               FROM memberships
+              WHERE person_id = $1 AND source = 'migration' AND revoked_at IS NULL
+              ORDER BY source_text`,
+            [(await userOf("full")).id],
+          )
+        ).rows;
+      const mark = (
+        source_text: string,
+        organisation_id: string | null,
+        version = 1,
+      ) => ({
+        source_text,
+        organisation_id,
+        role_in_organisation: "association-member",
+        version,
+      });
+      const marked = (...titles: string[]) =>
+        load({
+          bubbleUsers: [{ ...full(), associations: titles.join(", ") }],
+        });
+      /** A dry run and a run that tell the same; then a run that writes nothing and counts the same state. */
+      const settle = async (
+        writes: Record<string, number>,
+        membershipLinksTaken = 0,
+      ) => {
+        const expected = {
+          persons: { failed: 0 },
+          writes: {
+            membershipAdded: 0,
+            membershipAddedLinked: 0,
+            membershipLink: 0,
+            membershipRelinked: 0,
+            membershipUnlinked: 0,
+            ...writes,
+          },
+          membershipLinksTaken,
+          failures: {},
+        };
+        expect((await run({ dryRun: true })).run).toMatchObject(expected);
+        expect((await run()).run).toMatchObject(expected);
+        const before = await contents();
+        const again = await run();
+        noWrites(again);
+        expect(again.run.membershipLinksTaken).toBe(membershipLinksTaken);
+        expect(await contents()).toEqual(before);
+      };
+
+      beforeAll(async () => {
+        // Drafts, as the loader adds them.
+        for (const id of Object.values(orgs))
+          await pool.query(
+            `INSERT INTO organisations (id, slug, title) VALUES ($1, $2, $2)`,
+            [id, `t4608-${id}`],
+          );
+      });
+
+      beforeEach(async () => {
+        alpha = `Общество Альфа ${tag}`;
+        beta = `Общество Бета ${tag}`;
+        await decide(alpha, orgs.a);
+        await decide(beta, orgs.b);
+      });
+
+      afterEach(async () => {
+        await pool.query(
+          `DELETE FROM value_crosswalk WHERE source_value LIKE $1`,
+          [`%${tag}%`],
+        );
+      });
+
+      afterAll(async () => {
+        await pool.query(
+          `DELETE FROM organisations WHERE id = ANY($1::uuid[])`,
+          [Object.values(orgs)],
+        );
+      });
+
+      it("#4608 §2.4: the list is written once — linked to a draft, queued and unknown marks with their text alone; a later list adds nothing", async () => {
+        const queued = `Общество Гамма ${tag}`;
+        const unknown = `Общество Дельта ${tag}`;
+        await decide(queued, orgs.c, "queued");
+        await marked(alpha, "12", queued, unknown);
+        await settle({ membershipAdded: 3, membershipAddedLinked: 1 });
+        const rows = [
+          mark(alpha, orgs.a),
+          mark(queued, null),
+          mark(unknown, null),
+        ];
+        expect(await stored()).toEqual(rows);
+
+        await marked(beta, alpha);
+        await settle({});
+        expect(await stored()).toEqual(rows);
+
+        // Late decisions reach the stored rows.
+        await decide(queued, orgs.c, "confirmed");
+        await decide(unknown, orgs.b);
+        await settle({ membershipLink: 2 });
+        expect(await stored()).toEqual([
+          mark(alpha, orgs.a),
+          mark(queued, orgs.c, 2),
+          mark(unknown, orgs.b, 2),
+        ]);
+      });
+
+      it("#4608 §2.4: a staff row does not count as an association mark; a revoked mark does", async () => {
+        const id = await addUser("full", {
+          email_verified: true,
+          display_name: "Пробникова Анна",
+        });
+        const staff = {
+          person_id: id,
+          organisation_id: orgs.a,
+          role_in_organisation: "admin",
+          source: "organisation",
+        };
+        await add(staff);
+        await marked(alpha);
+        await settle({ membershipAdded: 1, membershipAddedLinked: 1 });
+
+        await pool.query(
+          `UPDATE memberships SET revoked_at = now()
+            WHERE person_id = $1 AND role_in_organisation = 'association-member'`,
+          [id],
+        );
+        await settle({});
+        expect(await stored()).toEqual([]);
+      });
+
+      it("#4608 §2.20: the link follows the crosswalk — replaced, cleared, set again, cleared for a retired organisation; a forgotten text clears nothing; the doctor's, the organisation's, a revoked and a staff row stay", async () => {
+        await marked(alpha);
+        await run();
+        const { id } = await userOf("full");
+        const other = {
+          person_id: id,
+          organisation_id: orgs.c,
+          role_in_organisation: "association-member",
+        };
+        await add({ ...other, source: "doctor", source_text: alpha });
+        await add({
+          ...other,
+          organisation_id: orgs.b,
+          source: "migration",
+          source_text: alpha,
+          revoked_at: new Date(),
+        });
+        await add({
+          ...other,
+          organisation_id: orgs.a,
+          role_in_organisation: "finance",
+          source: "organisation",
+        });
+        const others = async () =>
+          (
+            await pool.query(
+              `SELECT to_jsonb(m) AS row FROM memberships m
+                WHERE person_id = $1
+                  AND (source <> 'migration' OR revoked_at IS NOT NULL)
+                ORDER BY id`,
+              [id],
+            )
+          ).rows;
+        const untouched = await others();
+        expect(untouched).toHaveLength(3);
+        await decide(alpha, orgs.b, "confirmed");
+        await settle({ membershipRelinked: 1 });
+        expect(await stored()).toEqual([mark(alpha, orgs.b, 2)]);
+        await decide(alpha, orgs.b, "rejected");
+        await settle({ membershipUnlinked: 1 });
+        expect(await stored()).toEqual([mark(alpha, null, 3)]);
+        await decide(alpha, orgs.b);
+        await settle({ membershipLink: 1 });
+        const retire = (retired: boolean) =>
+          pool.query(
+            `UPDATE organisations
+                SET status = $2::taxonomy_status,
+                    deleted_at = CASE WHEN $3 THEN now() END
+              WHERE id = $1`,
+            [orgs.b, retired ? "retired" : "draft", retired],
+          );
+        try {
+          await retire(true);
+          await settle({ membershipUnlinked: 1 });
+          expect(await stored()).toEqual([mark(alpha, null, 5)]);
+        } finally {
+          await retire(false);
+        }
+        await settle({ membershipLink: 1 });
+        await pool.query(
+          `DELETE FROM value_crosswalk WHERE source_value = $1`,
+          [alpha],
+        );
+        await settle({});
+        expect(await stored()).toEqual([mark(alpha, orgs.b, 6)]);
+        expect(await others()).toEqual(untouched);
+      });
+
+      it("#4608 §2.4: a link another active row of the doctor holds is not set, the state is counted on every run; once the doctor's row is revoked the link comes", async () => {
+        await decide(beta, null, "queued");
+        await marked(alpha, beta);
+        await settle({ membershipAdded: 2, membershipAddedLinked: 1 });
+        const { id } = await userOf("full");
+        await add({
+          person_id: id,
+          organisation_id: orgs.c,
+          role_in_organisation: "association-member",
+          source: "doctor",
+        });
+        // Both marks lead to the doctor's organisation.
+        await decide(alpha, orgs.c);
+        await decide(beta, orgs.c);
+        await settle({ membershipUnlinked: 1 }, 2);
+        expect(await stored()).toEqual([
+          mark(alpha, null, 2),
+          mark(beta, null),
+        ]);
+
+        await pool.query(
+          `UPDATE memberships SET revoked_at = now()
+            WHERE person_id = $1 AND source = 'doctor'`,
+          [id],
+        );
+        await settle({ membershipLink: 1 }, 1);
+        expect(await stored()).toEqual([
+          mark(alpha, orgs.c, 3),
+          mark(beta, null),
+        ]);
+      });
+
+      it("#4608: two rows exchange organisations in one run, and a row takes the one another row leaves", async () => {
+        await marked(alpha, beta);
+        await settle({ membershipAdded: 2, membershipAddedLinked: 2 });
+        await decide(alpha, orgs.b);
+        await decide(beta, orgs.a);
+        await settle({ membershipRelinked: 2 });
+        expect(await stored()).toEqual([
+          mark(alpha, orgs.b, 2),
+          mark(beta, orgs.a, 2),
+        ]);
+        await decide(alpha, orgs.a);
+        await decide(beta, orgs.a, "rejected");
+        await settle({ membershipRelinked: 1, membershipUnlinked: 1 });
+        expect(await stored()).toEqual([
+          mark(alpha, orgs.a, 3),
+          mark(beta, null, 3),
+        ]);
+      });
+
+      it("#4608: a closed account gets no mark and no link change", async () => {
+        const close = () =>
+          pool.query(
+            `UPDATE users SET deactivated_at = now() WHERE email = $1`,
+            [mail("full")],
+          );
+        await load({ bubbleUsers: [full()] });
+        await run();
+        await close();
+        await marked(alpha);
+        await settle({});
+        expect((await run()).run.persons.closed).toBe(1);
+        expect(await stored()).toEqual([]);
+
+        await pool.query(
+          `UPDATE users SET deactivated_at = NULL WHERE email = $1`,
+          [mail("full")],
+        );
+        await settle({ membershipAdded: 1, membershipAddedLinked: 1 });
+        await close();
+        await decide(alpha, orgs.b);
+        await settle({});
+        expect(await stored()).toEqual([mark(alpha, orgs.a)]);
       });
     });
 

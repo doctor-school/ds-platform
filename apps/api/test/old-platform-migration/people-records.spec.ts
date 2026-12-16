@@ -872,3 +872,51 @@ describe("#4607 workplaces of a source record", () => {
     ]);
   });
 });
+
+describe("#4608 association marks of a source record", () => {
+  const known = links({}, {}, [], {
+    associationTitles: listDictionary(["Общество Альфа, Бета и Гамма"]),
+  });
+
+  it("#4608 §2.4: Bubble and all_users hold titles — a known title with a comma is one mark, junk is none, titles of one key are one mark and the first spelling stays", () => {
+    const associations =
+      "РОО «Общество  Дельта», 12, общество дельта, Общество Альфа, Бета и Гамма, ";
+    const { records } = buildSourceRecords(
+      rawPeople({
+        bubbleUsers: [
+          { "unique id": "b1", associations },
+          { "unique id": "b2", associations: "12, -" },
+          { "unique id": "b3" },
+        ],
+        allUsers: [{ id: "a1", associations }],
+      }),
+      known,
+    );
+    const marks = ["РОО «Общество  Дельта»", "Общество Альфа, Бета и Гамма"];
+    expect(byId(records, "bubble:users:b1")!.associations).toEqual(marks);
+    expect(byId(records, "intake-2024:all_users:a1")!.associations).toEqual(
+      marks,
+    );
+    expect(byId(records, "bubble:users:b2")!.associations).toEqual([]);
+    expect(byId(records, "bubble:users:b3")!.associations).toEqual([]);
+  });
+
+  it("#4608 §2.4: WebUser holds ids — titles in source order, an empty title is skipped, a lost id is counted", () => {
+    const { records, tally } = buildSourceRecords(
+      rawPeople({
+        webUsers: [{ id: "w1", associations: "s2,s3,gone,s1" }],
+        associations: [
+          { id: "s1", title: "Общество Альфа, Бета и Гамма" },
+          { id: "s2", title: "Общество Дельта" },
+          { id: "s3", title: "" },
+        ],
+      }),
+      known,
+    );
+    expect(records[0]!.associations).toEqual([
+      "Общество Дельта",
+      "Общество Альфа, Бета и Гамма",
+    ]);
+    expect(tally.unparsed.get("association-id")).toBe(1);
+  });
+});

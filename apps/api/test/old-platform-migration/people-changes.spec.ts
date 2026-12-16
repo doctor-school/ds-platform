@@ -11,6 +11,7 @@ import {
   type AccountState,
   type Known,
   type Trace,
+  type AssociationRow,
   type WorkplaceRow,
 } from "../../src/old-platform-migration/people/people-changes.js";
 import { accountPairs } from "../../src/old-platform-migration/people/people-pairs.js";
@@ -55,6 +56,7 @@ const knows = (
 ): Known => ({
   traces,
   medOrganisations: new Map(),
+  associations: new Map(),
   settlementRegions: new Map(),
   ...over,
 });
@@ -87,6 +89,11 @@ describe("#4490 change set of an account", () => {
       workplaceUnlinked: 0,
       workplacePosition: 0,
       workplacePositionOnly: 0,
+      membershipAdded: 0,
+      membershipAddedLinked: 0,
+      membershipLink: 0,
+      membershipRelinked: 0,
+      membershipUnlinked: 0,
       oldPlatformPerson: 1,
       oldRegisteredAt: 0,
       crosswalkAdded: 1,
@@ -527,6 +534,172 @@ describe("#4607 workplaces of an account", () => {
       crosswalk({}),
     );
     expect(c2.workplacesHeld).toBe(false);
+  });
+});
+
+describe("#4608 association marks of an account", () => {
+  const crosswalk = (associations: Record<string, string | null>) =>
+    knows(new Map([[full.id, { userId: "u1", modifiedAt: full.modifiedAt }]]), {
+      associations: new Map(Object.entries(associations)),
+    });
+  const marked = (...associations: string[]) =>
+    person({ ...full, associations });
+  const row = (over: Partial<AssociationRow> = {}): AssociationRow => ({
+    id: "m-1",
+    organisationId: null,
+    sourceText: "Альфа",
+    source: "migration",
+    active: true,
+    ...over,
+  });
+  /** The set over the stored rows, whatever their order; the set after it is empty and counts the same. */
+  const over = (
+    rows: readonly AssociationRow[],
+    associations: Record<string, string | null>,
+    who = marked(),
+  ) => {
+    const results = [rows, [...rows].reverse()].map((associationRows) => {
+      const account = { ...empty, associations: associationRows };
+      const known = crosswalk(associations);
+      const c = changesOf(who, account, known);
+      const after = applied(account, who, c);
+      const again = changesOf(who, after, known);
+      expect([again.associations, again.associationLinks]).toEqual([[], []]);
+      expect(again.associationLinksTaken).toBe(c.associationLinksTaken);
+      const w = writesOf(c);
+      return {
+        added: c.associations,
+        links: Object.fromEntries(
+          c.associationLinks.map((l) => [l.row.id, l.organisationId]),
+        ),
+        counts: [w.membershipLink, w.membershipRelinked, w.membershipUnlinked],
+        taken: c.associationLinksTaken,
+      };
+    });
+    expect(results[1]).toEqual(results[0]);
+    return results[0]!;
+  };
+  const nothing = { added: [], links: {}, counts: [0, 0, 0], taken: 0 };
+
+  it("#4608 §2.4: an account with no row gets the whole list, unmatched marks with their text alone; two marks of one organisation give the first one; the second set is empty", () => {
+    const who = marked("Бета", "Альфа", "Гамма", "Альфа-2");
+    const known = crosswalk({
+      Альфа: "org-a",
+      "Альфа-2": "org-a",
+      Гамма: null,
+    });
+    const c = changesOf(who, empty, known);
+    expect(c.associations).toEqual([
+      { sourceText: "Бета", organisationId: null },
+      { sourceText: "Альфа", organisationId: "org-a" },
+      { sourceText: "Гамма", organisationId: null },
+    ]);
+    expect(writesOf(c)).toMatchObject({
+      membershipAdded: 3,
+      membershipAddedLinked: 1,
+      membershipLink: 0,
+    });
+    const after = applied(empty, who, c);
+    expect(isEmpty(changesOf(who, after, known))).toBe(true);
+    // Another old person of the same account finds the list written.
+    expect(changesOf(marked("Дельта"), after, known).associations).toEqual([]);
+    expect(
+      changesOf(who, { ...empty, closed: true }, known).associations,
+    ).toEqual([]);
+  });
+
+  it("#4608: an account with any association-member row — a doctor's, an organisation's or a revoked one — gets no new one", () => {
+    for (const held of [
+      row({ source: "doctor", sourceText: null, organisationId: "org-x" }),
+      row({ source: "organisation", organisationId: "org-x" }),
+      row({ active: false }),
+    ])
+      expect(over([held], { Бета: "org-b" }, marked("Бета"))).toEqual(nothing);
+  });
+
+  it("#4608 §2.20: the link of a stored row follows the crosswalk — added, replaced, cleared; a text the crosswalk does not hold clears nothing; other rows stay", () => {
+    const linked = row({ organisationId: "org-a" });
+    expect(over([row()], { Альфа: "org-a" })).toMatchObject({
+      links: { "m-1": "org-a" },
+      counts: [1, 0, 0],
+    });
+    expect(over([linked], { Альфа: "org-b" })).toMatchObject({
+      links: { "m-1": "org-b" },
+      counts: [0, 1, 0],
+    });
+    expect(over([linked], { Альфа: null })).toMatchObject({
+      links: { "m-1": null },
+      counts: [0, 0, 1],
+    });
+    for (const [held, associations] of [
+      [linked, { Альфа: "org-a" }],
+      [linked, {}],
+      [row(), { Альфа: null }],
+      [row({ source: "doctor" }), { Альфа: "org-a" }],
+      [{ ...linked, source: "organisation" as const }, { Альфа: null }],
+      [{ ...linked, active: false }, { Альфа: "org-b" }],
+    ] as const)
+      expect(over([held], associations)).toEqual(nothing);
+  });
+
+  it("#4608 §2.4: an organisation another active row holds is not linked twice — whoever holds it keeps it, the other row stands with its text and is counted on every run", () => {
+    const beta = (more: Partial<AssociationRow> = {}) =>
+      row({ id: "m-2", sourceText: "Бета", ...more });
+    const both = { Альфа: "org-a", Бета: "org-a" };
+    // The doctor's own row; a revoked one holds nothing.
+    const own = row({
+      id: "d-1",
+      source: "doctor",
+      sourceText: null,
+      organisationId: "org-a",
+    });
+    expect(over([own, beta()], both)).toEqual({ ...nothing, taken: 1 });
+    expect(over([{ ...own, active: false }, beta()], both)).toMatchObject({
+      links: { "m-2": "org-a" },
+      taken: 0,
+    });
+    // A row whose text the crosswalk does not hold keeps its link.
+    expect(
+      over([row({ organisationId: "org-a" }), beta()], { Бета: "org-a" }),
+    ).toEqual({ ...nothing, taken: 1 });
+    // The one that holds it wins over the first by text.
+    expect(over([row(), beta({ organisationId: "org-a" })], both)).toEqual({
+      ...nothing,
+      taken: 1,
+    });
+    // Nobody holds it: the first by text, whatever the order of the rows.
+    expect(over([row(), beta()], both)).toEqual({
+      added: [],
+      links: { "m-1": "org-a" },
+      counts: [1, 0, 0],
+      taken: 1,
+    });
+    // A link the crosswalk no longer gives is cleared all the same.
+    expect(over([own, beta({ organisationId: "org-b" })], both)).toEqual({
+      added: [],
+      links: { "m-2": null },
+      counts: [0, 0, 1],
+      taken: 1,
+    });
+  });
+
+  it("#4608: two rows exchange organisations; a row takes the one another row leaves", () => {
+    const rows = [
+      row({ organisationId: "org-a" }),
+      row({ id: "m-2", sourceText: "Бета", organisationId: "org-b" }),
+    ];
+    expect(over(rows, { Альфа: "org-b", Бета: "org-a" })).toEqual({
+      added: [],
+      links: { "m-1": "org-b", "m-2": "org-a" },
+      counts: [0, 2, 0],
+      taken: 0,
+    });
+    expect(over(rows, { Альфа: "org-b", Бета: null })).toEqual({
+      added: [],
+      links: { "m-1": "org-b", "m-2": null },
+      counts: [0, 1, 1],
+      taken: 0,
+    });
   });
 });
 

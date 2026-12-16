@@ -5,14 +5,14 @@ import {
 } from "../cleansing/value-rules.js";
 import type { PersonPlan } from "./people-plan.js";
 import type { PersonGender, SocialLinks } from "./source-fields.js";
-import type { SourceRecord } from "./source-records.js";
+import { byCodeUnit, type SourceRecord } from "./source-records.js";
 
 /**
  * #4490 — what to change in one account: a person's plan + the account as it
  * stands → the change set. Pure: the dry run counts the same sets the run
  * writes, and a set over its own result is empty. Only empty fields are filled,
- * and the import's own links, of a settlement and of a workplace, are kept in
- * step with the crosswalk (ADR-0016 design §2.20).
+ * and the import's own links, of a settlement, a workplace and an association
+ * mark, are kept in step with the crosswalk (ADR-0016 design §2.20).
  */
 
 /** The account as stored; what the import never writes (e-mail, phone, role, verification) is only read. */
@@ -37,6 +37,8 @@ export interface AccountState {
   readonly specialties: readonly SpecialtyRow[];
   /** Every `doctor_workplaces` row, retired ones and the doctor's own included. */
   readonly workplaces: readonly WorkplaceRow[];
+  /** Every `memberships` row of an association member, revoked ones and the doctor's own included; no staff row. */
+  readonly associations: readonly AssociationRow[];
   /** The `old_platform_people` row. */
   readonly moved: { readonly registeredAt: Date | null } | null;
 }
@@ -72,6 +74,27 @@ export interface WorkplaceLink {
   readonly medOrganisationId: string | null;
 }
 
+/** A stored association-member row of `memberships`, as far as the import looks at it. */
+export interface AssociationRow {
+  /** '' for a row of a set that is not written yet. */
+  readonly id: string;
+  readonly organisationId: string | null;
+  readonly sourceText: string | null;
+  readonly source: "organisation" | "doctor" | "migration";
+  /** Not revoked. */
+  readonly active: boolean;
+}
+/** An association-member row to add. */
+export interface NewAssociation {
+  readonly sourceText: string;
+  readonly organisationId: string | null;
+}
+/** A new link of a stored row; `null` clears it. */
+export interface AssociationLink {
+  readonly row: AssociationRow;
+  readonly organisationId: string | null;
+}
+
 /** What DS knows beside the account itself: the same for every person of a run. */
 export interface Known {
   /** By source record id. */
@@ -84,6 +107,11 @@ export interface Known {
     string,
     { readonly id: string; readonly regionId: string | null } | null
   >;
+  /**
+   * The organisation of an association title; `null`: the crosswalk holds the
+   * title, but does not apply it, or the organisation is retired.
+   */
+  readonly associations: ReadonlyMap<string, string | null>;
   /** The regions of the settlements the crosswalk links to. */
   readonly settlementRegions: ReadonlyMap<string, string>;
 }
@@ -112,6 +140,7 @@ export const newAccount = (id: string, email: string): AccountState => ({
   contacts: [],
   specialties: [],
   workplaces: [],
+  associations: [],
   moved: null,
 });
 
@@ -144,6 +173,10 @@ export interface ChangeSet {
   readonly workplaceLinksRefused: number;
   /** The list waits: the crosswalk does not hold one of its positions, or holds it as `queued`. */
   readonly workplacesHeld: boolean;
+  readonly associations: readonly NewAssociation[];
+  readonly associationLinks: readonly AssociationLink[];
+  /** Stored marks with no link: another active membership of the person holds their organisation. */
+  readonly associationLinksTaken: number;
   /** `old_platform_people`: a new row, or only its empty date. */
   readonly moved: "insert" | "date" | null;
   readonly tracesAdded: readonly SourceRecord[];
@@ -166,6 +199,9 @@ const NOTHING: ChangeSet = {
   workplaceLinks: [],
   workplaceLinksRefused: 0,
   workplacesHeld: false,
+  associations: [],
+  associationLinks: [],
+  associationLinksTaken: 0,
   moved: null,
   tracesAdded: [],
   tracesUpdated: [],
@@ -320,10 +356,80 @@ function workplaceChange(
   };
 }
 
+/**
+ * The marks are written once, as a whole list, to an account with no
+ * association-member row at all; two marks of one organisation give one row,
+ * the first. The link of a row the import wrote then follows the crosswalk by
+ * the row's own text. A doctor's or an organisation's row and a revoked one are
+ * never touched.
+ *
+ * The database allows one active membership per person, organisation and role.
+ * An organisation that a row outside the crosswalk's reach holds is taken; of
+ * the rows the crosswalk gives one organisation, the one that holds it keeps it,
+ * else the first by text. The others stand with their text alone.
+ */
+function associationChange(
+  p: PersonPlan,
+  a: AccountState,
+  organisations: Known["associations"],
+): Pick<
+  ChangeSet,
+  "associations" | "associationLinks" | "associationLinksTaken"
+> {
+  if (a.associations.length === 0) {
+    const given = new Set<string>();
+    const associations = p.associations.flatMap(
+      (sourceText): NewAssociation[] => {
+        const organisationId = organisations.get(sourceText) ?? null;
+        if (organisationId !== null) {
+          if (given.has(organisationId)) return [];
+          given.add(organisationId);
+        }
+        return [{ sourceText, organisationId }];
+      },
+    );
+    return { associations, associationLinks: [], associationLinksTaken: 0 };
+  }
+
+  /** The organisations of the active rows that do not move. */
+  const taken = new Set<string>();
+  const following: { row: AssociationRow; text: string; to: string | null }[] =
+    [];
+  for (const row of a.associations) {
+    if (!row.active) continue;
+    const text = row.source === "migration" ? row.sourceText : null;
+    const to = text === null ? undefined : organisations.get(text);
+    if (text !== null && to !== undefined) following.push({ row, text, to });
+    else if (row.organisationId !== null) taken.add(row.organisationId);
+  }
+  const holds = (f: (typeof following)[number]) =>
+    f.to !== null && f.row.organisationId === f.to ? 0 : 1;
+  following.sort(
+    (x, y) =>
+      holds(x) - holds(y) ||
+      byCodeUnit(x.text, y.text) ||
+      byCodeUnit(x.row.id, y.row.id),
+  );
+  let associationLinksTaken = 0;
+  const associationLinks = following.flatMap(({ row, to }) => {
+    let organisationId = to;
+    if (to !== null) {
+      if (taken.has(to)) {
+        organisationId = null;
+        associationLinksTaken++;
+      } else taken.add(to);
+    }
+    return organisationId === row.organisationId
+      ? []
+      : [{ row, organisationId }];
+  });
+  return { associations: [], associationLinks, associationLinksTaken };
+}
+
 export function changesOf(
   p: PersonPlan,
   a: AccountState,
-  { traces, medOrganisations, settlementRegions }: Known,
+  { traces, medOrganisations, associations, settlementRegions }: Known,
   /** The account was made by this very call: its display name is the plan's own. */
   fresh = false,
 ): ChangeSet {
@@ -409,6 +515,7 @@ export function changesOf(
     contacts,
     specialties,
     ...workplaceChange(p, a, medOrganisations, settlementRegionId),
+    ...associationChange(p, a, associations),
     moved:
       a.moved === null
         ? "insert"
@@ -429,6 +536,7 @@ export function applied(
   c: ChangeSet,
 ): AccountState {
   const links = new Map(c.workplaceLinks.map((l) => [l.row, l]));
+  const marks = new Map(c.associationLinks.map((l) => [l.row, l]));
   return {
     ...a,
     ...c.profile,
@@ -451,6 +559,20 @@ export function applied(
           active: true,
         }),
       ),
+    ],
+    associations: [
+      ...a.associations.map((row) => {
+        const link = marks.get(row);
+        return link === undefined
+          ? row
+          : { ...row, organisationId: link.organisationId };
+      }),
+      ...c.associations.map((mark): AssociationRow => ({
+        ...mark,
+        id: "",
+        source: "migration",
+        active: true,
+      })),
     ],
     moved: c.moved === null ? a.moved : { registeredAt: p.registeredAt },
   };
@@ -481,6 +603,11 @@ export const WRITE_KINDS = [
   "workplaceUnlinked",
   "workplacePosition",
   "workplacePositionOnly",
+  "membershipAdded",
+  "membershipAddedLinked",
+  "membershipLink",
+  "membershipRelinked",
+  "membershipUnlinked",
   "oldPlatformPerson",
   "oldRegisteredAt",
   "crosswalkAdded",
@@ -502,6 +629,8 @@ export function writesOf(c: ChangeSet): WriteCounts {
     c.workplaces.filter(pick).length;
   const links = (pick: (l: WorkplaceLink) => boolean) =>
     c.workplaceLinks.filter(pick).length;
+  const marks = (pick: (l: AssociationLink) => boolean) =>
+    c.associationLinks.filter(pick).length;
   return {
     surname: has(c.profile.surname),
     firstName: has(c.profile.firstName),
@@ -531,6 +660,15 @@ export function writesOf(c: ChangeSet): WriteCounts {
       (w) => w.position !== null && w.sourceText !== null,
     ),
     workplacePositionOnly: workplaces((w) => w.sourceText === null),
+    membershipAdded: c.associations.length,
+    membershipAddedLinked: c.associations.filter(
+      (m) => m.organisationId !== null,
+    ).length,
+    membershipLink: marks((l) => l.row.organisationId === null),
+    membershipRelinked: marks(
+      (l) => l.row.organisationId !== null && l.organisationId !== null,
+    ),
+    membershipUnlinked: marks((l) => l.organisationId === null),
     oldPlatformPerson: c.moved === "insert" ? 1 : 0,
     oldRegisteredAt: c.moved === "date" ? 1 : 0,
     crosswalkAdded: c.tracesAdded.length,

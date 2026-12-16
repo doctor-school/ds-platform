@@ -1334,17 +1334,23 @@ describe("#4861 people: the holders of a phone who carry one full name are one h
     expect(groups(m)).toEqual([["a", "b", "c"]]);
   });
 
-  it("#4861 people: a patronymic, birth date, settlement or specialty in common joins two of them; the third, with nothing beside the phone and the name, is queued", () => {
-    for (const same of [
-      patronymic("Ильич"),
-      { birthDate: "1980-01-01" },
-      { settlementId: "settlement-1" },
-      { specialtyIds: ["specialty-1"] },
-    ]) {
+  it("#4861 people: a patronymic or birth date in common joins two of them; the third, with nothing beside the phone and the name, is queued", () => {
+    for (const same of [patronymic("Ильич"), { birthDate: "1980-01-01" }]) {
       const m = matchPeople([row("a", same), row("b", same), row("c")]);
       expect(groups(m)).toEqual([["a", "b"]]);
       expect(held(m)).toContain("a-c:shared-phone");
       expect(held(m)).toContain("b-c:shared-phone");
+    }
+  });
+
+  it("#4861 people: a settlement or a specialty in common joins nobody on a shared phone, relatives may share both", () => {
+    for (const same of [
+      { settlementId: "settlement-1" },
+      { specialtyIds: ["specialty-1"] },
+    ]) {
+      const m = matchPeople([row("a", same), row("b", same), row("c")]);
+      expect(groups(m)).toEqual([]);
+      expect(held(m)).toContain("a-b:shared-phone");
     }
   });
 

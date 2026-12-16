@@ -1910,8 +1910,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             phone: phone(3),
             lastName: "Пробникова",
             firstName: "Анна",
-            // One name on one phone: the patronymics keep them three people.
-            middleName: { a: "Ивановна", b: "Петровна", c: "Львовна" }[id]!,
           }),
         ),
       });

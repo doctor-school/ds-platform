@@ -567,7 +567,7 @@ function rowsByPhone(rows: readonly Row[]): Map<string, Row[]> {
  * contradicts keeps each of them a holder: two patronymics of that name, two
  * birth dates or two genders anywhere among their rows, or a pair that is
  * `apart` (rejected or undone). Each set comes split into the holders that a
- * patronymic, birth date, settlement or specialty in common ties, directly or
+ * patronymic or birth date in common ties, directly or
  * through another of the set: only those are joined by the phone.
  */
 function oneNameHolders(
@@ -617,10 +617,7 @@ function oneNameHolders(
               .some(
                 (y) =>
                   agree(patronymicOf(x), patronymicOf(y)) === "equal" ||
-                  agree(x.c.birthDate ?? "", y.c.birthDate ?? "") === "equal" ||
-                  agree(x.c.settlementId ?? "", y.c.settlementId ?? "") ===
-                    "equal" ||
-                  intersects(x.specialties, y.specialties),
+                  agree(x.c.birthDate ?? "", y.c.birthDate ?? "") === "equal",
               ),
           );
       let parts: Row[][] = [];

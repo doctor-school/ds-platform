@@ -51,7 +51,7 @@ ADR-0008 §2.10 фиксирует repo bootstrap (Спринт 3), но **гд�
 **Personal-level preferences** (мотивации Tech Lead, повлиявшие на дизайн его recipe'а — см. §5):
 
 - Экономия места на C: (мой SSD разделяется с играми/медиа).
-- ZFS snapshots как «машина времени» для Postgres перед миграциями.
+- Копия базы перед каждой миграцией, восстановимая по одной базе.
 - State stack'а переживает переустановку Windows.
 
 Это — **причины, по которым я выбрал TrueNAS Hybrid recipe**, не platform-level constraints. Другой разработчик с другими предпочтениями выберет другой recipe.
@@ -237,7 +237,7 @@ Static IP fallback: `192.168.1.115` (DHCP-reservation на роутере).
 
 ```
 Daily SSD pool (900 GB)
-├── Daily SSD/dev-postgres        # Postgres pgdata,   mountpoint /mnt/dev-stand/postgres
+├── Daily SSD/dev-postgres        # Database copies,   mountpoint /mnt/dev-stand/postgres
 ├── Daily SSD/dev-redis           # Redis AOF/RDB dumps,         /mnt/dev-stand/redis
 ├── Daily SSD/dev-minio           # MinIO buckets storage,       /mnt/dev-stand/minio
 ├── Daily SSD/dev-idp             # Zitadel media,               /mnt/dev-stand/idp
@@ -251,9 +251,11 @@ Media (7.14 TiB) — off-host ZFS replication target.
 
 > **Note (реализация DSP-155):** SSD-пул называется `Daily SSD` (с пробелом), а не `Daily` — dataset'ы это `Daily SSD/dev-*`. Пробел остаётся только внутри `zfs`-команд (всегда в кавычках); каждый dataset несёт явный `mountpoint=/mnt/dev-stand/<name>`, чтобы пути Docker bind mount были без пробела.
 
+> **Postgres** хранит данные в named volume `ds-postgres` из `compose.core.yml`. Dataset `dev-postgres` держит копии отдельных баз, которые делает `pnpm dev:snapshot` (`copies/<database>/`, §5.5); монтировать его как `pgdata` нельзя.
+
 **Recordsize tuning:**
 
-- `Daily SSD/dev-postgres`: `recordsize=16K`, `compression=lz4`, `atime=off`, `logbias=throughput`, `primarycache=metadata`. **Caveat:** `primarycache=metadata` эффективен когда `shared_buffers` покрывает рабочий набор. Текущий dev `shared_buffers=512MB` против ~4 GB working set может приводить к cold-read penalty — если заметим, перейти на `primarycache=all` (open ZFS discussion openzfs/zfs#15400).
+- `Daily SSD/dev-postgres`: `recordsize=16K`, `compression=lz4`, `atime=off`, `logbias=throughput`, `primarycache=metadata`.
 - `Daily SSD/dev-minio`: `recordsize=1M`, `compression=lz4`, `atime=off`.
 - `Daily SSD/dev-redis`: `recordsize=128K`, `compression=lz4`.
 
@@ -262,9 +264,6 @@ Media (7.14 TiB) — off-host ZFS replication target.
 ```yaml
 # ~/.ds-platform/compose.override.yml (gitignored, Tech Lead's recipe)
 services:
-  postgres:
-    volumes:
-      - /mnt/dev-stand/postgres:/var/lib/postgresql/data
   redis:
     volumes:
       - /mnt/dev-stand/redis:/data
@@ -283,9 +282,9 @@ services:
 
 **Auto-snapshot:** `/root/dev-stand-maintenance.sh` на TrueNAS, запускается ~через 30 мин после каждой загрузки через Post-Init init-script (`systemd-run --on-active=30min`). Для каждого dataset'а `Daily SSD/dev-*` создаёт снапшот, только если свежайший снапшот `@auto-dev-*` старше 7 дней, затем прунит до последних 3. Каданс фактически «недельный, относительно аптайма»: коробка настроена на ежедневное автовыключение, поэтому boot-триггер срабатывает каждый день, а проверка возраста (7 дней) гейтит фактический снапшот. Аптайм не превышает ~1 дня, поэтому edge case с пропущенным окном отсутствует.
 
-**Off-pool replication:** тот же скрипт — если последняя реплика старше 7 дней — выполняет инкрементальный `zfs send -I … | zfs recv` `Daily SSD/dev-postgres` → `Media/backups/dev-stand/postgres`, затем прунит снапшоты на цели старше 4 недель. Это backup на случай corruption пула Daily SSD, не disaster recovery.
+**Off-pool replication:** тот же скрипт — если последняя реплика старше 7 дней — выполняет инкрементальный `zfs send -I … | zfs recv` `Daily SSD/dev-postgres` → `Media/backups/dev-stand/postgres`, затем прунит снапшоты на цели старше 4 недель. Он переносит копии баз из §5.5, а не живую базу. Это backup на случай corruption пула Daily SSD, не disaster recovery.
 
-**Pre-migration manual snapshot:** перед `pnpm drizzle:migrate` AI-агент / dev вызывает `pnpm dev:snapshot pre-mig-<desc>`. Wrapper SSH'ит на TrueNAS, `zfs snapshot "Daily SSD/dev-postgres@<...>"`. Откат: `pnpm dev:rollback <snapshot>` (требует `docker compose stop postgres` перед `zfs rollback`).
+**Копия базы перед миграцией:** `pnpm dev:snapshot <desc>` копирует одну базу, которую называет `DATABASE_URL`, через `pg_dump -Fc`, перечитывает копию и хранит на каждую базу 20 последних автоматических (`pre-mig-auto`) и отдельно 20 последних именованных копий в `/mnt/dev-stand/postgres/copies/<database>/`. `pnpm dev:rollback <copy-name>` восстанавливает её в новую базу рядом с целевой и затем меняет имена; контейнер и остальные базы не затрагиваются. Полное описание: [`infra/dev-stand/README.md`](../../../../../infra/dev-stand/README.md#dx-commands) → «Database copies». ZFS snapshot здесь не подходит: данные лежат на dataset'е, общем с другими проектами, и он откатил бы все базы сразу.
 
 Drizzle pre-migration hook — wrapper в `apps/api/package.json` (см. §9.2).
 
@@ -375,9 +374,6 @@ volumes:
 ```yaml
 # ~/.ds-platform/compose.override.yml — gitignored, Tech Lead's recipe
 services:
-  postgres:
-    volumes:
-      - /mnt/dev-stand/postgres:/var/lib/postgresql/data
   redis:
     volumes:
       - /mnt/dev-stand/redis:/data
@@ -468,19 +464,19 @@ Quarantine LLM workload (per ADR-0010 mandatory pattern) в Pre-pilot работ
 
 Все скрипты **env-driven**: читают `.env.local` (HOST, DOCKER_HOST, paths) и работают с любым recipe.
 
-| Script                       | Portable behaviour                                                                                                                                                         |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev:up`                | `docker compose -f compose.core.yml -f $OVERRIDE_FILE up -d` (через DOCKER_HOST если выставлен)                                                                            |
-| `pnpm dev:down`              | `docker compose down` (volumes preserved)                                                                                                                                  |
-| `pnpm dev:logs <service>`    | `docker compose logs -f <service>`                                                                                                                                         |
-| `pnpm dev:restart <service>` | `docker compose restart <service>`                                                                                                                                         |
-| `pnpm dev:psql`              | `psql $DATABASE_URL`                                                                                                                                                       |
-| `pnpm dev:snapshot <name>`   | **Recipe-specific.** Tech Lead: SSH→`zfs snapshot`. Host-only: `pg_dump` или `docker compose stop && cp -r volume`. Если recipe не поддерживает — graceful skip с warning. |
-| `pnpm dev:rollback <name>`   | **Recipe-specific.** Tech Lead: `zfs rollback`. Host-only: restore from pg_dump.                                                                                           |
-| `pnpm dev:reset-db`          | `dev:down` → drop+recreate volume (per recipe) → `dev:up` → `drizzle:migrate` → seed                                                                                       |
-| `pnpm dev:status`            | `docker compose ps`                                                                                                                                                        |
-| `pnpm dev:config`            | Dry-валидация собранного compose-конфига + интерполяции `${VAR}` (`docker compose config --quiet`) — без `up`.                                                             |
-| `pnpm dev:smoke`             | Contract-level smoke-проба — достукивается до core-сервисов и подтверждает, что стенд сошёлся (DSP-159).                                                                   |
+| Script                       | Portable behaviour                                                                                                   |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev:up`                | `docker compose -f compose.core.yml -f $OVERRIDE_FILE up -d` (через DOCKER_HOST если выставлен)                      |
+| `pnpm dev:down`              | `docker compose down` (volumes preserved)                                                                            |
+| `pnpm dev:logs <service>`    | `docker compose logs -f <service>`                                                                                   |
+| `pnpm dev:restart <service>` | `docker compose restart <service>`                                                                                   |
+| `pnpm dev:psql`              | `psql $DATABASE_URL`                                                                                                 |
+| `pnpm dev:snapshot <name>`   | **Recipe-specific.** Копирует одну базу, которую называет `DATABASE_URL` (§5.5). Host-only: graceful skip с warning. |
+| `pnpm dev:rollback <name>`   | **Recipe-specific.** Возвращает эту одну базу к копии (§5.5). Host-only: ошибка.                                     |
+| `pnpm dev:reset-db`          | `dev:down` → drop+recreate volume (per recipe) → `dev:up` → `drizzle:migrate` → seed                                 |
+| `pnpm dev:status`            | `docker compose ps`                                                                                                  |
+| `pnpm dev:config`            | Dry-валидация собранного compose-конфига + интерполяции `${VAR}` (`docker compose config --quiet`) — без `up`.       |
+| `pnpm dev:smoke`             | Contract-level smoke-проба — достукивается до core-сервисов и подтверждает, что стенд сошёлся (DSP-159).             |
 
 Скрипты-обёртки в `tools/dev/`: portable Node.js launcher `tools/dev/run.mjs` (cross-platform), который читает env и диспатчит. Recipe-specific логика (`snapshot.sh` / `rollback.sh`) живёт **в personal overlay** или загружается из `tools/dev/recipes/<recipe-name>/*.sh` (опубликованные референсные recipe'ы).
 
@@ -504,11 +500,11 @@ Quarantine LLM workload (per ADR-0010 mandatory pattern) в Pre-pilot работ
 
 ```bash
 # tools/dev/recipes/truenas-hybrid/snapshot.sh (excerpt)
-NAME="$1-$(date -u +%Y%m%dT%H%M%SZ)"
-zfs snapshot "Daily SSD/dev-postgres@${NAME}"
+name="$desc-$(date -u +%Y%m%dT%H%M%S%3NZ)"
+docker exec "$CONTAINER" pg_dump -Fc --lock-wait-timeout=60s -U ds -d "$DB" >"$partial"
 ```
 
-Это даёт читаемые имена (`pre-mig-auto-20260518T091230Z`) и работает identically на Windows host (cmd / PowerShell / WSL без bash-substitution headache).
+Это даёт читаемые имена (`pre-mig-auto-20260518T091230123Z`) и работает identically на Windows host (cmd / PowerShell / WSL без bash-substitution headache).
 
 Если snapshot fails → migrate не запускается. Это soft guardrail, не hard (можно через `--force` обойти). Hard guardrail = ADR-уровень, deferred.
 
@@ -592,7 +588,7 @@ Phase 0 secrets:
 - **Compile/HMR feedback loop на i9-9900KF** (моя машина) — AI-агент работает с минимальной задержкой. У других — по их recipe.
 - **C: занят минимально** в моём recipe (~5–10 GB), названные volumes на TrueNAS. В других recipe'ах — по выбору.
 - **Prod-parity data layer** — те же images через portable contract, независимо от recipe.
-- **ZFS snapshots** = бесплатная «машина времени» для Postgres в моём recipe. В других recipe'ах — pg_dump или VM snapshots.
+- **Копия базы перед каждой миграцией** в моём recipe (`pg_dump`, §5.5). В других recipe'ах — pg_dump или VM snapshots.
 - **Survives Windows reinstall** в моём recipe (state на TrueNAS); в host-only recipe — risk выше.
 - **One SSOT для контракта** (`compose.core.yml` в репо). Recipes — runbook'и.
 - **Native Linux Docker** в моём recipe (без WSL2 overhead). Host-only recipe на Windows ловит WSL2 issues.

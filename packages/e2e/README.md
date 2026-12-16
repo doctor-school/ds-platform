@@ -336,8 +336,7 @@ the canonical Vitest health/readiness/storage tests. It starts no browser and
 does not target a storefront proxy or staging slot.
 
 Build with `pnpm exec turbo run build --filter=@ds/api`. Locally, provision an
-new owned `ds_dev_3688` via `pnpm dev:db:branch 3688` (including its canonical
-pre-migration snapshot). Refuse an already-existing task DB. CI owns a disposable `ds_probe_3688` and uses
+new owned `ds_dev_3688` via `pnpm dev:db:branch 3688`. Refuse an already-existing task DB. CI owns a disposable `ds_probe_3688` and uses
 `pnpm --filter @ds/api drizzle:migrate:ci`. CI builds official MinIO source
 `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` with checksum-verified Go 1.24.8
 inside `RUNNER_TEMP`, recording module provenance, binary hash and the exact

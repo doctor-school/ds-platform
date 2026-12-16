@@ -147,7 +147,7 @@ Already queued = accepted by the owner: a track-queue item, an approved spec or 
 
 The product analysis and the test that separates a defect from a wish: project skill `apps/docs/content/skills/analyze-product-request/SKILL.md`. The analysis is stored in the desk request, never in ds-platform.
 
-The owner's answer moves the request to `accepted` (a ds-platform Issue in its track; the owner's track queue decides when) or to `declined`. Either way the colleague gets a reply in the thread saying what will happen and why. Replies use «ты», as the team does. The session report to the owner lists every reply the lead sent.
+The owner's answer moves the request to `accepted` (a `track:requests` ds-platform Issue, or the planned one that covers it, which keeps its own track; the owner sets its place in the queue) or to `declined`. Either way the colleague gets a reply in the thread saying what will happen and why. Replies use «ты», as the team does. The session report to the owner lists every reply the lead sent.
 
 ### 4.6 Replies and reactions
 

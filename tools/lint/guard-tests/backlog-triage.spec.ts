@@ -1617,6 +1617,8 @@ describe("grooming sections (#1873)", () => {
       expect(trackOf(["kind:chore"])).toBeNull();
       // #4289: the migration track is a track of its own, not the platform bucket.
       expect(trackOf(["feature", "track:migration"])).toBe("track:migration");
+      // #4809: so is the track of accepted requests.
+      expect(trackOf(["feature", "track:requests"])).toBe("track:requests");
     });
   });
 

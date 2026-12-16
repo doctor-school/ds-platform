@@ -69,6 +69,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   EARS_KIND_LABEL,
   FALLBACK_MILESTONE,
+  FALLBACK_TRACKS,
   ROADMAP_LABEL,
   TRACK_LABELS,
   TRACK_MILESTONE_PREFIXES,
@@ -346,8 +347,8 @@ export function kindLabelError(args) {
 /**
  * Validate the track-label requirement (#1583): exactly ONE `track:*` label,
  * drawn from TRACK_LABELS. The track is the product axis (academy ↔ doctor
- * showcase ↔ shared platform ↔ the old platform's migration, which closes with
- * the move); the milestone is the track release and
+ * showcase ↔ shared platform ↔ the old platform's migration (closes with the
+ * move) ↔ accepted requests); the milestone is the track release and
  * the epic Issue is a closable container — a track never gets an evergreen
  * epic. Returns null when valid, else the error message to die with.
  * @param {string[]} args  the gh passthrough
@@ -521,7 +522,7 @@ export function hasMilestone(args) {
   );
 }
 
-// The standing fallback milestone (#1137) — `track:platform` only (#3375).
+// The standing fallback milestone (#1137) — the FALLBACK_TRACKS only (#3375).
 export { FALLBACK_MILESTONE };
 
 /**
@@ -540,8 +541,8 @@ export function milestoneError(args, { parent = null } = {}) {
   if (parent != null) return null;
   return (
     `every new Issue needs a milestone — pass --milestone <name>, the ` +
-    `track release milestone the Issue ships in; a \`track:platform\` Issue uses ` +
-    `«${FALLBACK_MILESTONE}» as the standing fallback for ops/process work.`
+    `track release milestone the Issue ships in; a ${FALLBACK_TRACKS.map((t) => `\`${t}\``).join(" / ")} Issue uses ` +
+    `«${FALLBACK_MILESTONE}» as the standing fallback.`
   );
 }
 
@@ -550,7 +551,7 @@ export function milestoneError(args, { parent = null } = {}) {
  * §7.1): a `track:doctor` / `track:academy` / `track:migration` Issue takes a release or the
  * «· Позже» backlog of that track, never «Platform ops & hardening» or another
  * track's milestone — misrouted product work disappears from its track's
- * release rotation. `track:platform` keeps the fallback. Any track refuses a
+ * release rotation. The FALLBACK_TRACKS keep the fallback. Any track refuses a
  * milestone typed with a Latin look-alike release letter («Витрина B3»), which
  * would otherwise drop out of the forecast unnoticed. Returns null when
  * valid (or when there is no effective milestone — an epic, or a gate already
@@ -844,7 +845,7 @@ function main() {
         `  Required (fail-closed, BEFORE any gh call): exactly ONE source label (#1009) — ${SOURCE_LABELS.join(" | ")};\n` +
         `  exactly ONE kind label (#1137) — ${KIND_LABELS.join(" | ")}; exactly ONE track label (#1583) — ${TRACK_LABELS.join(" | ")};\n` +
         `  and a --milestone: a product track (${Object.keys(TRACK_MILESTONE_PREFIXES).join(" / ")}) takes a milestone of its OWN\n` +
-        `  track (a release or «· Позже»); only track:platform may use the fallback «${FALLBACK_MILESTONE}».\n` +
+        `  track (a release or «· Позже»); only ${FALLBACK_TRACKS.join(" / ")} may use the fallback «${FALLBACK_MILESTONE}».\n` +
         "  Every tracked Issue (#1821, ADR-0013 §A1) additionally needs a body `Reuse:` line —\n" +
         "  `canon: <path>` | `extract-from: <path> (#N)` | `new: <reason>`; check the capability-ownership registry first.\n" +
         "  It also needs a body `Storefronts:` line (#3604) — `both` | `academy-only: <reason>` |\n" +

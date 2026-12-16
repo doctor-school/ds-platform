@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type pg from "pg";
 
 import { DRIZZLE_POOL } from "../../database/database.tokens.js";
-import { queuePersonPairs } from "./merge-candidates.js";
+import { queuePairs } from "./merge-candidates.js";
 import {
   matchCounts,
   matchPeople,
@@ -382,8 +382,9 @@ export class PeopleMerge {
         }
       }
     const queued = match.pairs.filter((p) => p.decision === "queued");
-    const registered = await queuePersonPairs(
+    const registered = await queuePairs(
       this.pool,
+      "person",
       queued.map((p) => ({ ...p, held: p.held! })),
       options.run,
     );

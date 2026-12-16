@@ -1,21 +1,16 @@
 import type pg from "pg";
 
 import {
+  missingRawColumns,
+  rawTableName,
+  readRawTable,
+  type RawTable,
+} from "../raw-layer.js";
+import {
   PeopleRefusal,
   type RawPeople,
   type RawRow,
 } from "./source-records.js";
-
-/**
- * #4490 — the raw layer's part of the people domain: which columns of which
- * table are read. Only these are selected, so the run never holds a payload
- * body or a service column in memory.
- */
-interface RawTable {
-  readonly schema: "bubble" | "directual";
-  readonly table: string;
-  readonly columns: readonly string[];
-}
 
 const LINKS = [
   "telegram_link",
@@ -26,6 +21,10 @@ const LINKS = [
 
 type TableKey = Exclude<keyof RawPeople, "exchangeLinked">;
 
+/**
+ * #4490 — the raw layer's part of the people domain: which columns of which
+ * table are read.
+ */
 export const RAW_PEOPLE_TABLES: Readonly<Record<TableKey, RawTable>> = {
   bubbleUsers: {
     schema: "bubble",
@@ -188,46 +187,22 @@ export const RAW_PEOPLE_TABLES: Readonly<Record<TableKey, RawTable>> = {
   },
 };
 
-const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
-
-async function assertTables(
-  client: pg.ClientBase,
-  prefix: string,
-): Promise<void> {
-  const { rows } = await client.query<{ s: string; t: string; c: string }>(
-    `SELECT table_schema AS s, table_name AS t, column_name AS c
-       FROM information_schema.columns
-      WHERE table_schema = ANY($1::text[])`,
-    [[`${prefix}bubble`, `${prefix}directual`]],
-  );
-  const present = new Set(rows.map((r) => `${r.s}.${r.t}.${r.c}`));
-  const missing = Object.values(RAW_PEOPLE_TABLES).flatMap((t) =>
-    t.columns
-      .filter((c) => !present.has(`${prefix}${t.schema}.${t.table}.${c}`))
-      .map((c) => `raw_${t.schema}.${t.table}.${c}`),
-  );
-  if (missing.length > 0)
-    throw new PeopleRefusal(`missing raw column(s): ${missing.join(", ")}`);
-}
-
 /** Reads the people-domain raw rows; refuses before reading when a table or column is missing. */
 export async function readRawPeople(
   client: pg.ClientBase,
   prefix: string,
 ): Promise<RawPeople> {
-  await assertTables(client, prefix);
-  const from = (t: RawTable) => `${ident(prefix + t.schema)}.${ident(t.table)}`;
-  const read = async (key: TableKey, where = ""): Promise<RawRow[]> => {
-    const t = RAW_PEOPLE_TABLES[key];
-    const { rows } = await client.query<Record<string, string>>(
-      `SELECT ${t.columns
-        .map((c) => `coalesce(${ident(c)}, '') AS ${ident(c)}`)
-        .join(", ")} FROM ${from(t)} ${where}`,
-    );
-    return rows;
-  };
+  const missing = await missingRawColumns(
+    client,
+    prefix,
+    Object.values(RAW_PEOPLE_TABLES),
+  );
+  if (missing.length > 0)
+    throw new PeopleRefusal(`missing raw column(s): ${missing.join(", ")}`);
+  const read = (key: TableKey, where = ""): Promise<RawRow[]> =>
+    readRawTable(client, prefix, RAW_PEOPLE_TABLES[key], where);
   const linked = await client.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM ${from(RAW_PEOPLE_TABLES.exchange)}
+    `SELECT count(*)::int AS n FROM ${rawTableName(prefix, RAW_PEOPLE_TABLES.exchange)}
       WHERE coalesce(btrim("all_user_link"), '') <> ''`,
   );
   return {

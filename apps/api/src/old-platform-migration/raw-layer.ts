@@ -1,0 +1,52 @@
+import type pg from "pg";
+
+/** The raw layer of the old platform: which columns of which table a transform reads. */
+export interface RawTable {
+  readonly schema: "bubble" | "directual";
+  readonly table: string;
+  readonly columns: readonly string[];
+}
+
+/** One raw row; every cell is text, a null cell is "". */
+export type RawCells = Record<string, string>;
+
+const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
+
+/** `<prefix><schema>.<table>`, quoted. */
+export const rawTableName = (prefix: string, t: RawTable) =>
+  `${ident(prefix + t.schema)}.${ident(t.table)}`;
+
+/** The columns of `tables` the raw layer does not hold, as `raw_<schema>.<table>.<column>`. */
+export async function missingRawColumns(
+  client: pg.ClientBase,
+  prefix: string,
+  tables: readonly RawTable[],
+): Promise<string[]> {
+  const { rows } = await client.query<{ s: string; t: string; c: string }>(
+    `SELECT table_schema AS s, table_name AS t, column_name AS c
+       FROM information_schema.columns
+      WHERE table_schema = ANY($1::text[])`,
+    [[`${prefix}bubble`, `${prefix}directual`]],
+  );
+  const present = new Set(rows.map((r) => `${r.s}.${r.t}.${r.c}`));
+  return tables.flatMap((t) =>
+    t.columns
+      .filter((c) => !present.has(`${prefix}${t.schema}.${t.table}.${c}`))
+      .map((c) => `raw_${t.schema}.${t.table}.${c}`),
+  );
+}
+
+/** The named columns only, so a run never holds a payload body or a service column in memory. */
+export async function readRawTable(
+  client: pg.ClientBase,
+  prefix: string,
+  t: RawTable,
+  where = "",
+): Promise<RawCells[]> {
+  const { rows } = await client.query<RawCells>(
+    `SELECT ${t.columns
+      .map((c) => `coalesce(${ident(c)}, '') AS ${ident(c)}`)
+      .join(", ")} FROM ${rawTableName(prefix, t)} ${where}`,
+  );
+  return rows;
+}

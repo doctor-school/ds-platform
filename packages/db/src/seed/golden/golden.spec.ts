@@ -2786,7 +2786,6 @@ describe("#2213 golden volume content and media", () => {
       expect(object.bytes.byteLength).toBeGreaterThan(512);
       expect(
         object.contentType === "image/webp" ||
-          object.contentType === "audio/mpeg" ||
           object.contentType === "application/pdf" ||
           object.contentType === "image/svg+xml",
       ).toBe(true);
@@ -3430,9 +3429,7 @@ describe("023 EARS-5 (#4017) golden schools at volume", () => {
     expect([...counts].sort()).toEqual([1, 2, 3, 4, 5, 6]);
     // No new media: every download is the golden memo.
     const keys = new Set(
-      dataset.learningSteps
-        .filter((s) => s.mediaRef && s.type === "download")
-        .map((s) => s.mediaRef),
+      dataset.learningSteps.filter((s) => s.mediaRef).map((s) => s.mediaRef),
     );
     expect([...keys]).toEqual([GOLDEN_COURSE_MEMO_KEY]);
   });
@@ -3988,7 +3985,7 @@ describe("#4172 golden long learning paths", () => {
     }
   }, 120_000);
 
-  it("024 EARS-2: the content-steps course holds the scenario lesson and the 30-card, 20-stage volume, every audio and card image planned (#4013)", async () => {
+  it("024 EARS-2: the content-steps course holds the scenario lesson and the 30-card, 20-stage volume, every card image planned (#4013)", async () => {
     const course = dataset.learningCourses.find(
       (c) => c.id === GOLDEN_CONTENT_STEPS_COURSE.id,
     )!;
@@ -4012,19 +4009,12 @@ describe("#4172 golden long learning paths", () => {
       const steps = dataset.learningSteps
         .filter((s) => s.lessonId === lesson.id)
         .sort((a, b) => a.position - b.position);
-      expect(steps.map((s) => [s.type, s.companion ?? false])).toEqual([
-        ["microlearning", false],
-        ["clinical-case", false],
-        ["video", false],
-        ["podcast", true],
+      expect(steps.map((s) => s.type)).toEqual([
+        "microlearning",
+        "clinical-case",
+        "video",
       ]);
-      const [cards, clinicalCase, , podcast] = steps;
-      const audio = plan.find((o) => o.key === podcast!.mediaRef)!;
-      expect(audio.contentType).toBe("audio/mpeg");
-      expect(audio.bytes.byteLength).toBe(podcast!.mediaSizeBytes);
-      // 36-byte frames of 36 ms: the file is as long as the payload says.
-      const { durationSec } = podcast!.payload as { durationSec: number };
-      expect(Math.floor(audio.bytes.byteLength / 1000)).toBe(durationSec);
+      const [cards, clinicalCase] = steps;
       const cardItems = goldenCardsOf(cards!);
       expect(new Set(cardItems.map((c) => c.title)).size).toBe(
         cardItems.length,
@@ -4043,12 +4033,11 @@ describe("#4172 golden long learning paths", () => {
         cardItems.length,
         stages.length,
         Math.max(...stages.map((s) => s.question?.options.length ?? 0)),
-        durationSec,
       ];
     });
     expect(volumes).toEqual([
-      [5, 4, 3, 60],
-      [30, 20, 6, 720],
+      [5, 4, 3],
+      [30, 20, 6],
     ]);
   }, 120_000);
 

@@ -328,7 +328,7 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
     ]);
   });
 
-  it("024 EARS-16: the seeded content-steps course is published, each lesson with cards and a clinical case", () => {
+  it("024 EARS-16: the seeded content-steps course is published, each lesson with cards, a clinical case and a video", () => {
     const ds = buildGoldenDataset(new Date("2026-10-22T09:00:00Z"), subjects);
     const course = ds.learningCourses.find(
       (c) => c.slug === GOLDEN_LEARNING_CONTENT_COURSE_SLUG,
@@ -342,9 +342,11 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
     expect(lessons.map((l) => l.state)).toEqual(["published", "published"]);
     for (const lesson of lessons) {
       const steps = ds.learningSteps.filter((s) => s.lessonId === lesson.id);
-      expect(steps.map((s) => s.type)).toEqual(
-        expect.arrayContaining(["microlearning", "clinical-case"]),
-      );
+      expect(steps.map((s) => s.type)).toEqual([
+        "microlearning",
+        "clinical-case",
+        "video",
+      ]);
     }
     expect(Object.values(slugs)).not.toContain(
       GOLDEN_LEARNING_CONTENT_COURSE_SLUG,

@@ -1,16 +1,15 @@
-// 024 EARS-2/16 (#4013) — the card, podcast and clinical-case steps.
+// 024 EARS-2/16 (#4013) — the card and clinical-case steps.
 //
 // One published course of the long-path school with two lessons. The first is
-// the lesson of the scenarios (024-scenarios.feature, «карточки, подкаст и
-// случай»): five cards, a case, a video and the companion podcast. The second
-// is the volume: 30 cards and 20 case stages (the EARS-2 limits) under long
-// titles, with a 12-minute companion.
+// the lesson of the scenarios (024-scenarios.feature, «карточки и случай»): five
+// cards, a case and a video. The second is the volume: 30 cards and 20 case
+// stages (the EARS-2 limits) under long titles.
 //
 // The course layer adds `order: "free"` to the volume courses' own values, so a
 // fresh doctor opens either lesson and any step at once.
 //
 // Payloads are the STORED shape the admin write leaves: server ids on cards,
-// stages and options. The audio is generated (`goldenSilentMp3`), not committed.
+// stages and options.
 
 import type {
   learningCourses,
@@ -27,38 +26,6 @@ export const GOLDEN_CONTENT_STEPS_COURSE = Object.freeze({
   id: goldenUuid(GOLDEN_GROUP.learningCourses, COURSE_ORDINAL),
   slug: "golden-course-content-steps",
 });
-
-export const GOLDEN_PODCAST_CONTENT_TYPE = "audio/mpeg";
-
-/** The audio lengths, in seconds: one minute a drive can finish, and a real episode. */
-export const GOLDEN_PODCAST_SECONDS = Object.freeze({
-  scenario: 60,
-  volume: 720,
-});
-
-export function goldenPodcastKey(durationSec: number): string {
-  return `golden/learning/podcast-${durationSec}.mp3`;
-}
-
-/** The length a golden podcast key names, or `null` for any other key. */
-export function goldenPodcastSecondsOfKey(key: string): number | null {
-  for (const sec of Object.values(GOLDEN_PODCAST_SECONDS)) {
-    if (key === goldenPodcastKey(sec)) return sec;
-  }
-  return null;
-}
-
-/**
- * A silent MP3 of at least `durationSec`: MPEG-2 Layer III, mono, 16 kHz,
- * 8 kbit/s — 36 bytes and 576 samples (36 ms) a frame. Zeroed side information
- * decodes as silence, so the header alone makes a frame and nothing is encoded.
- */
-export function goldenSilentMp3(durationSec: number): Uint8Array {
-  const frames = Math.ceil((durationSec * 16_000) / 576);
-  const out = new Uint8Array(frames * 36);
-  for (let f = 0; f < frames; f++) out.set([0xff, 0xf3, 0x18, 0xc0], f * 36);
-  return out;
-}
 
 /** The stored cards of a `microlearning` step; none for any other type. */
 export function goldenCardsOf(step: { type: string; payload?: unknown }): {
@@ -305,10 +272,6 @@ const LESSONS = [
       items: SCENARIO_STAGES,
     },
     video: "Видеолекция: техника измерения",
-    podcast: {
-      title: "Что осталось за кадром",
-      durationSec: GOLDEN_PODCAST_SECONDS.scenario,
-    },
   },
   {
     title:
@@ -326,11 +289,6 @@ const LESSONS = [
       items: VOLUME_STAGES,
     },
     video: "Видеолекция: базовая терапия",
-    podcast: {
-      title:
-        "Разговор с кардиологом о том, почему пациенты с сердечной недостаточностью прекращают лечение и что помогает им этого не делать",
-      durationSec: GOLDEN_PODCAST_SECONDS.volume,
-    },
   },
 ] as const;
 
@@ -357,10 +315,10 @@ export function buildGoldenContentStepsCourse(
       schoolId,
       projectId,
       slug: GOLDEN_CONTENT_STEPS_COURSE.slug,
-      title: "Карточки, подкаст и клинический случай",
+      title: "Карточки и клинический случай",
       state: "published",
       description:
-        "Два урока: короткие карточки, клинический случай с вашими решениями, видеолекция и подкаст, который можно слушать рядом с уроком.",
+        "Два урока: короткие карточки, клинический случай с вашими решениями и видеолекция.",
       academicHours: 2,
       documentKind: "none",
       partnerOrganisationId: null,
@@ -463,17 +421,6 @@ export function buildGoldenContentStepsCourse(
         payload: { durationSec: 60 },
         provider: "youtube",
         embedRef: "dQw4w9WgXcQ",
-      },
-      {
-        ...base(4),
-        type: "podcast",
-        title: lesson.podcast.title,
-        durationMin: lesson.podcast.durationSec / 60,
-        companion: true,
-        payload: { durationSec: lesson.podcast.durationSec },
-        mediaRef: goldenPodcastKey(lesson.podcast.durationSec),
-        mediaContentType: GOLDEN_PODCAST_CONTENT_TYPE,
-        mediaSizeBytes: goldenSilentMp3(lesson.podcast.durationSec).byteLength,
       },
     );
   });

@@ -434,7 +434,7 @@ export function buildGoldenLearningPathVolume(
     });
   }
 
-  // 024 EARS-2/16 (#4013) — the card, podcast and clinical-case steps.
+  // 024 EARS-2/16 (#4013) — the card and clinical-case steps.
   const content = buildGoldenContentStepsCourse(
     created,
     GOLDEN_LEARNING_PATH_SCHOOL.id,

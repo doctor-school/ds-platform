@@ -48,12 +48,7 @@ import {
   GOLDEN_COURSE_MEMO_KEY,
   goldenCourseMemoPdf,
 } from "./learning.js";
-import {
-  GOLDEN_PODCAST_CONTENT_TYPE,
-  goldenCardsOf,
-  goldenPodcastSecondsOfKey,
-  goldenSilentMp3,
-} from "./learning-content-steps.js";
+import { goldenCardsOf } from "./learning-content-steps.js";
 import {
   eventProgrammeKey,
   formatMskDate,
@@ -307,31 +302,16 @@ export async function buildGoldenMediaPlan(
   // pin-invariant (`goldenCourseMemoPdf`), and its step row records their size,
   // so an object already in the bucket is this object — `if-absent`.
   // 023 (#4017): the volume schools' downloads share that one object.
-  // 024 EARS-2 (#4013): a podcast's key names the length of its generated audio.
   let memo = false;
-  const podcasts = new Map<string, number>();
   for (const step of dataset.learningSteps) {
     const key = step.mediaRef;
     if (!key) continue;
-    const podcastSec = goldenPodcastSecondsOfKey(key);
-    if (podcastSec !== null) {
-      podcasts.set(key, podcastSec);
-      continue;
-    }
     if (key !== GOLDEN_COURSE_MEMO_KEY) {
       throw new GoldenMediaError(
         `learning step ${String(step.id)} carries media_ref "${key}", which is not a golden learning media key`,
       );
     }
     memo = true;
-  }
-  for (const [key, durationSec] of podcasts) {
-    plan.push({
-      key,
-      contentType: GOLDEN_PODCAST_CONTENT_TYPE,
-      bytes: goldenSilentMp3(durationSec),
-      refresh: "if-absent",
-    });
   }
   if (memo) {
     plan.push({

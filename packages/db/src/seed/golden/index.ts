@@ -135,11 +135,7 @@ export {
 } from "./learning-volume.js";
 export {
   GOLDEN_CONTENT_STEPS_COURSE,
-  GOLDEN_PODCAST_CONTENT_TYPE,
-  GOLDEN_PODCAST_SECONDS,
   goldenCardsOf,
-  goldenPodcastKey,
-  goldenSilentMp3,
 } from "./learning-content-steps.js";
 export {
   buildGoldenLearningPathVolume,

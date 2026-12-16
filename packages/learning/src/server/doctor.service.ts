@@ -56,12 +56,15 @@ import {
   sql,
 } from "drizzle-orm";
 import type { LearningStepModel } from "../model.js";
+import type { LearningFactIndex } from "../evaluator/context.js";
 import {
+  caseStages,
   clampReportedPosition,
   elementType,
   entryTestCounts,
   isEntryTest,
   mediaLengthAtEnd,
+  microlearningCards,
   seriesPartOf,
   seriesPartTargetSec,
   seriesPartWatchedPercent,
@@ -183,8 +186,64 @@ export interface LearningFeedSchool {
   courses: LearningSchoolCourse[];
 }
 
-/** A step node's kicker facts (EARS-13): a test's questions and pass mark, a download's file. */
-type KickerFacts = Pick<LearningPathStep, "test" | "file">;
+/** A step node's kicker facts (EARS-13): a test's questions and pass mark, a download's file, a card count. */
+type KickerFacts = Pick<LearningPathStep, "test" | "file" | "cardCount">;
+
+const stepPayloadRefused = (path: string, message: string) =>
+  new LearningServerError(
+    "VALIDATION_FAILED",
+    "the progress is not of this step",
+    [{ path, message }],
+  );
+
+/**
+ * EARS-10 — a card, answer or case-end fact names only what the step holds
+ * now, and a case ends once every question has an answer.
+ */
+function assertStepFact(
+  fact: ReturnType<typeof RecordLearningFactRequestSchema.parse>,
+  step: LearningStepModel,
+  facts: LearningFactIndex,
+): void {
+  if (fact.kind === "card-viewed") {
+    const { cardId } = fact.data;
+    if (!microlearningCards(step).some((c) => c.cardId === cardId))
+      throw stepPayloadRefused("data.cardId", "not a card of this step");
+    return;
+  }
+  if (fact.kind === "case-answered") {
+    const { stageId, optionId } = fact.data;
+    const stage = caseStages(step).find((s) => s.stageId === stageId);
+    if (!stage?.question)
+      throw stepPayloadRefused(
+        "data.stageId",
+        "not a question stage of this step",
+      );
+    if (!stage.question.options.some((o) => o.optionId === optionId))
+      throw stepPayloadRefused("data.optionId", "not an option of this stage");
+    return;
+  }
+  if (
+    fact.kind === "case-end" &&
+    caseStages(step).some((s) => s.question && !caseAnswerOf(step, s, facts))
+  )
+    throw new LearningServerError(
+      "VALIDATION_FAILED",
+      "the case has a question without an answer",
+      [{ path: "kind", message: "answer every question of the case first" }],
+    );
+}
+
+const caseAnswerOf = (
+  step: LearningStepModel,
+  stage: ReturnType<typeof caseStages>[number],
+  facts: LearningFactIndex,
+): string | null =>
+  facts.caseAnswer(
+    step.id,
+    stage.stageId,
+    stage.question?.options.map((o) => o.optionId) ?? [],
+  );
 
 /** The questions one attempt draws: `test.questions`, or every live question. */
 const drawnPerAttempt = (perAttempt: number | "all", live: number): number =>
@@ -343,6 +402,12 @@ export class LearningDoctorService {
               : null,
         };
       }
+      if (step.type === "microlearning")
+        return {
+          test: null,
+          file: null,
+          cardCount: microlearningCards(step).length,
+        };
       return { test: null, file: null };
     };
   }
@@ -702,6 +767,7 @@ export class LearningDoctorService {
     return {
       courseSlug: owner.course.slug,
       lessonId: owner.lesson.id,
+      reader: this.deps.readerOf(personId),
       step: {
         id: stepId,
         type: entry.step.type,
@@ -867,6 +933,39 @@ export class LearningDoctorService {
       };
     }
     if (step.type === "interactive-series") return this.seriesBody(step, e);
+    if (step.type === "microlearning")
+      return {
+        type: "microlearning",
+        cards: await Promise.all(
+          microlearningCards(step).map(async (c) => ({
+            cardId: c.cardId,
+            title: c.title,
+            text: c.text,
+            image: c.image
+              ? {
+                  url: await this.deps.media.signedUrl(c.image.ref),
+                  alt: c.image.alt,
+                }
+              : null,
+            viewed: e.evaluator.facts.cardViewed(step.id, c.cardId),
+          })),
+        ),
+      };
+    if (step.type === "clinical-case")
+      return {
+        type: "clinical-case",
+        stages: caseStages(step).map((s) => ({
+          stageId: s.stageId,
+          text: s.text,
+          question: s.question
+            ? {
+                ...s.question,
+                answerOptionId: caseAnswerOf(step, s, e.evaluator.facts),
+              }
+            : null,
+        })),
+        ended: e.evaluator.facts.caseEnded(step.id),
+      };
     if (step.type === "download") {
       // A published download always carries its file (EARS-4); sign it per read.
       if (!row.mediaRef) throw notFound("step media");
@@ -1060,9 +1159,31 @@ export class LearningDoctorService {
           ],
         );
       await lockPersonCourse(tx, personId, owner.course.id);
+      // EARS-10 — the screen was read for another doctor: its progress is not this one's.
+      if (
+        fact.reader !== undefined &&
+        fact.reader !== this.deps.readerOf(personId)
+      )
+        throw new LearningServerError(
+          "LEARNING_READER_CHANGED",
+          "another person has signed in since this step was read",
+        );
       const before = await this.evaluate(tx, owner.course, personId);
       if (this.stateOf(before, fact.stepId).status === "locked") throw locked();
       const stepModel = before.evaluator.index.steps.get(fact.stepId)!.step;
+      // EARS-10 — a stored fact sent again is a duplicate even when staff have
+      // since taken its card or stage out; the insert below answers it so.
+      const [stored] = await tx
+        .select({ id: learningFacts.id })
+        .from(learningFacts)
+        .where(
+          and(
+            eq(learningFacts.personId, personId),
+            eq(learningFacts.eventId, fact.eventId),
+          ),
+        )
+        .limit(1);
+      if (!stored) assertStepFact(fact, stepModel, before.evaluator.facts);
       const seriesAt = series ? seriesPartOf(stepModel, partId!) : null;
       if (series) {
         if (!seriesAt) throw partInvalid("the part is not of this step");
@@ -1083,6 +1204,8 @@ export class LearningDoctorService {
         ? { clientOccurredAt: fact.clientOccurredAt }
         : {};
       if (partId !== undefined) data["partId"] = partId;
+      if (fact.kind === "card-viewed" || fact.kind === "case-answered")
+        Object.assign(data, fact.data);
       if (fact.kind === "position") {
         const step = stepModel;
         // The allowance is anchored on the step's (a series: the part's) first accepted report.

@@ -272,6 +272,8 @@ export function fakeTransport(
     setStepMedia: vi.fn(async () => downloadStep()),
     updateStep: vi.fn(async () => testStep({ version: 2 })),
     setQuestionMedia: vi.fn(async () => testStep({ version: 2 })),
+    setCardImage: vi.fn(async () => step({ version: 2 })),
+    removeCardImage: vi.fn(async () => step({ version: 2 })),
     removeStep: vi.fn(async () => videoStep()),
     reorderSteps: vi.fn(async () => lesson()),
     presets: vi.fn(async () => PRESETS),

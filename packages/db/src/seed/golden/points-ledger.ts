@@ -163,13 +163,21 @@ export function goldenLearningCompletions(
   }
   const groupBy = <T, K>(items: readonly T[], key: (item: T) => K) => {
     const map = new Map<K, T[]>();
-    for (const item of items) map.set(key(item), [...(map.get(key(item)) ?? []), item]);
+    for (const item of items) {
+      const group = map.get(key(item));
+      if (group) group.push(item);
+      else map.set(key(item), [item]);
+    }
     return map;
   };
   const lessonsOf = groupBy(rows.learningLessons, (l) => l.moduleId);
   for (const lessons of lessonsOf.values())
     lessons.sort((a, b) => a.position - b.position);
   const stepsOf = groupBy(rows.learningSteps, (s) => s.lessonId);
+  const moduleOfStep = new Map<string, string>();
+  for (const lesson of rows.learningLessons)
+    for (const step of stepsOf.get(lesson.id!) ?? [])
+      moduleOfStep.set(step.id!, lesson.moduleId);
   const factsOf = groupBy(rows.learningFacts, (f) => f.personId);
   for (const personId of personIds) {
     const facts = factsOf.get(personId) ?? [];
@@ -188,7 +196,10 @@ export function goldenLearningCompletions(
       }
       factAt.set(f.stepId!, Math.max(factAt.get(f.stepId!) ?? 0, t));
     }
+    const touched = new Set(facts.map((f) => moduleOfStep.get(f.stepId!)));
     for (const module of rows.learningModules) {
+      // Nothing is complete in a module the doctor has no fact in.
+      if (!touched.has(module.id!)) continue;
       const threshold =
         thresholdOf.get(module.courseId) ?? PLATFORM_TEST_THRESHOLD;
       const lessons = lessonsOf.get(module.id!) ?? [];
@@ -206,13 +217,20 @@ export function goldenLearningCompletions(
       let moduleDone = lessons.length > 0;
       for (const lesson of lessons) {
         const steps = stepsOf.get(lesson.id!) ?? [];
-        const at = steps.map(doneAt);
-        const done = steps.length > 0 && at.every((x) => x !== undefined);
-        if (!done) {
+        let last: number | undefined;
+        // Stops at the first step not done: most lessons were never opened.
+        for (const step of steps) {
+          const at = doneAt(step);
+          if (at === undefined) {
+            last = undefined;
+            break;
+          }
+          last = Math.max(last ?? at, at);
+        }
+        if (last === undefined) {
           moduleDone = false;
           continue;
         }
-        const last = Math.max(...(at as number[]));
         moduleAt = Math.max(moduleAt, last);
         out.push({ personId, kind: "lesson", id: lesson.id!, at: new Date(last) });
       }

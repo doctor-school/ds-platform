@@ -48,6 +48,7 @@ import {
   GOLDEN_COURSE_MEMO_KEY,
   goldenCourseMemoPdf,
 } from "./learning.js";
+import { goldenCardsOf } from "./learning-content-steps.js";
 import {
   eventProgrammeKey,
   formatMskDate,
@@ -346,6 +347,13 @@ export async function buildGoldenMediaPlan(
         question.mediaRef,
         `learning question ${String(question.id)} media_ref`,
       );
+    }
+  }
+  // 024 EARS-2 (#4013) — so is a card's illustration, named in the step payload.
+  for (const step of dataset.learningSteps) {
+    for (const card of goldenCardsOf(step)) {
+      if (card.image)
+        feedKeys.set(card.image.ref, `learning card ${card.cardId} image`);
     }
   }
   for (const [key, owner] of feedKeys) {

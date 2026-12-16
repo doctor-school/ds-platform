@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { ProviderMedia } from "@ds/event-page/recording-player";
 
-import { LearningClientError, createLearningClient, newLearningEventId } from "../client/index";
+import { newLearningEventId } from "../client/index";
 import { VIDEO_END_WINDOW_SEC } from "../catalog/video-end-window";
+import { reportFact, useReaderGone } from "./fact-report";
+import { isTransient } from "./step-facts";
 
 /**
  * How much provider playback time passes between two position facts (EARS-10);
@@ -28,6 +30,8 @@ export interface PositionProgress {
 
 export interface PositionReporterInput {
   stepId: string;
+  /** EARS-10 — the step read's `reader`; undefined only in the staff preview. */
+  reader: string | undefined;
   /** EARS-37 — the series part the position is on; absent for a `video` step. */
   partId?: string | undefined;
   /** The typed media length of the step or part. */
@@ -53,6 +57,7 @@ export interface PositionReporterInput {
  */
 export function usePositionReporter({
   stepId,
+  reader,
   partId,
   durationSec,
   startSec,
@@ -82,6 +87,13 @@ export function usePositionReporter({
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const backoff = useRef(REPORT_RETRY_FIRST_MS);
   const alive = useRef(true);
+  // EARS-10 — another person, or nobody, is signed in: nothing more is reported.
+  const stopped = useRef(false);
+  useReaderGone(reader, () => {
+    stopped.current = true;
+    if (retry.current) clearTimeout(retry.current);
+    retry.current = null;
+  });
   const ended = useRef(false);
   const endRef = useRef(onEnd);
   endRef.current = onEnd;
@@ -116,7 +128,7 @@ export function usePositionReporter({
   const report = useCallback(
     (first: number) => {
       const attempt = (positionSec: number) => {
-        if (silent) return;
+        if (silent || stopped.current) return;
         if (retry.current) clearTimeout(retry.current);
         retry.current = null;
         sent.current = positionSec;
@@ -125,17 +137,16 @@ export function usePositionReporter({
           media.current === null || positionSec < media.current - VIDEO_END_WINDOW_SEC
             ? { positionSec }
             : { positionSec, mediaDurationSec: media.current };
-        createLearningClient()
-          .recordFact({
-            eventId: newLearningEventId(stepId),
-            stepId,
-            source: "web",
-            kind: "position",
-            clientOccurredAt: new Date().toISOString(),
-            // The length goes out only with the end of the media: the server
-            // keeps a length only when the position has reached it.
-            data: partId ? { ...at, partId } : at,
-          })
+        reportFact(reader, {
+          eventId: newLearningEventId(stepId),
+          stepId,
+          source: "web",
+          kind: "position",
+          clientOccurredAt: new Date().toISOString(),
+          // The length goes out only with the end of the media: the server
+          // keeps a length only when the position has reached it.
+          data: partId ? { ...at, partId } : at,
+        })
           // The bar shows what the server accepted after its clamp.
           .then((res) => {
             backoff.current = REPORT_RETRY_FIRST_MS;
@@ -145,13 +156,10 @@ export function usePositionReporter({
           // A failed report changes nothing on screen. A network error, a 5xx
           // or a 429 retries the newest position after the backoff, so the end
           // still goes out once the API is back with the player stopped; a
-          // tick report meanwhile replaces it. Any other refusal (401/403/422…)
+          // tick report meanwhile replaces it. Any other refusal (403/422…)
           // is final for that position: retrying it cannot change the answer.
           .catch((e: unknown) => {
-            if (!alive.current) return;
-            const transient =
-              !(e instanceof LearningClientError) || e.status >= 500 || e.status === 429;
-            if (!transient) return;
+            if (!alive.current || stopped.current || !isTransient(e)) return;
             const wait = backoff.current;
             backoff.current = Math.min(wait * 2, REPORT_RETRY_MAX_MS);
             retry.current = setTimeout(() => {
@@ -169,7 +177,7 @@ export function usePositionReporter({
       };
       attempt(first);
     },
-    [stepId, partId, onChanged, due, silent],
+    [stepId, partId, reader, onChanged, due, silent],
   );
 
   const onClock = useCallback(

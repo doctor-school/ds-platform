@@ -114,6 +114,10 @@ export const GOLDEN_GROUP = Object.freeze({
   learningQuestionPairs: 0x0029,
   // 024 EARS-23 (#4013) — the feedback on the partners' materials.
   learningFeedback: 0x002a,
+  // 024 EARS-2 (#4013) — ids inside a step's payload, not rows.
+  learningCards: 0x002b,
+  learningCaseStages: 0x002c,
+  learningCaseOptions: 0x002d,
 });
 
 /**

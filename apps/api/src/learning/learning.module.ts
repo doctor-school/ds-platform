@@ -13,6 +13,7 @@ import {
   resumeRuleChanges,
   type LearningServerDeps,
 } from "@ds/learning/server";
+import { sql } from "drizzle-orm";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { MailerModule } from "../mailer/mailer.module.js";
@@ -29,6 +30,7 @@ import { LearningAdminController } from "./learning.admin.controller.js";
 import { LearningProblemFilter } from "./learning.errors.js";
 import { LearningMeController } from "./learning.me.controller.js";
 import { learningNoticeSender } from "./learning.notices.js";
+import { readerOf } from "./learning.person.js";
 import { LearningPublicController } from "./learning.public.controller.js";
 import { KinescopeIngressController } from "../integrations/kinescope/kinescope-ingress.controller.js";
 import { KinescopeModule } from "../integrations/kinescope/kinescope.module.js";
@@ -100,6 +102,7 @@ export const LEARNING_DEPS = Symbol("LEARNING_DEPS");
               : null,
         },
         events: new LearningEventBus(),
+        readerOf,
         notices: learningNoticeSender(
           db,
           mailer,
@@ -140,6 +143,12 @@ export class LearningModule implements OnModuleInit, OnApplicationBootstrap {
     this.slots.register(learningSteps.mediaRef);
     // 024 EARS-32 — an `image-choice` question's image.
     this.slots.register(learningQuestions.mediaRef);
+    // 024 EARS-2 — a microlearning card's illustration lives in the payload.
+    this.slots.registerReference("learning_steps.payload.cards.image", {
+      table: learningSteps,
+      holds: (objectKey) =>
+        sql`${learningSteps.payload} @> ${JSON.stringify({ cards: [{ image: { ref: objectKey } }] })}::jsonb`,
+    });
   }
 
   /**

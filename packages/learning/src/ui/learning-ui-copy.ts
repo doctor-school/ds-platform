@@ -10,7 +10,7 @@ import type {
 // screens. Every count, duration, date and threshold is built from the read;
 // no text names money, who pays or «проект».
 
-function plural(n: number, one: string, few: string, many: string): string {
+export function plural(n: number, one: string, few: string, many: string): string {
   const m10 = n % 10;
   const m100 = n % 100;
   if (m10 === 1 && m100 !== 11) return one;
@@ -62,6 +62,8 @@ export const STEP_TYPE_LABEL: Record<LearningElementType, string> = {
   download: "Материал для скачивания",
   test: "Тест",
   "interactive-series": "Интерактивная серия",
+  microlearning: "Микрообучение",
+  "clinical-case": "Клинический случай",
 };
 
 /** EARS-18 — the label of a step's type; a lesson's entry test is «Входной тест» (`doctor-lesson.dc.html` `ENTRY.type`). */
@@ -75,6 +77,8 @@ const NEXT_STEP_WORD: Record<LearningElementType, { to: string; from: string }> 
   download: { to: "материал", from: "материала" },
   test: { to: "тест", from: "теста" },
   "interactive-series": { to: "серия", from: "серии" },
+  microlearning: { to: "микрообучение", from: "микрообучения" },
+  "clinical-case": { to: "клинический случай", from: "клинического случая" },
 };
 
 /** «Шаги 2–7» / «Шаг 2» — the steps the entry test holds, by their numbers. */
@@ -180,7 +184,7 @@ export const testMetaParts = (questions: number, threshold: number, counts = tru
  * duration stands in only where the read carries no such fact.
  */
 export function stepMetaParts(
-  step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">,
+  step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file" | "cardCount">,
   seriesOptions?: number,
 ): string[] {
   switch (step.type) {
@@ -198,6 +202,15 @@ export function stepMetaParts(
       // `doctor-series.dc.html`: «вступление и два мнения» where the step's
       // options are read; the path read carries no count — its duration then.
       return seriesOptions ? [seriesPartsText(seriesOptions)] : [durationText(step.durationMin)];
+    case "microlearning":
+      return [
+        ...(step.cardCount
+          ? [`${step.cardCount} ${plural(step.cardCount, "карточка", "карточки", "карточек")}`]
+          : []),
+        durationText(step.durationMin),
+      ];
+    case "clinical-case":
+      return [durationText(step.durationMin)];
   }
 }
 
@@ -249,6 +262,8 @@ const STEP_NOUN: Record<LearningElementType, string> = {
   download: "материал",
   test: "тест",
   "interactive-series": "серию",
+  microlearning: "микрообучение",
+  "clinical-case": "клинический случай",
 };
 
 /**
@@ -390,7 +405,7 @@ export const LEARNING_UI_COPY = {
   stepKicker: (
     no: number,
     of: number,
-    step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file">,
+    step: Pick<LearningPathStep, "type" | "durationMin" | "test" | "file" | "cardCount">,
     seriesOptions?: number,
   ) => [`Шаг ${no} из ${of}`, stepTypeLabel(step), ...stepMetaParts(step, seriesOptions)].join(" · "),
   stepLoading: "Шаг загружается",
@@ -418,6 +433,32 @@ export const LEARNING_UI_COPY = {
   /** «PDF · 1,2 МБ» under the file name; the size alone when the read names no format. */
   fileMeta: (format: string | null, bytes: number) =>
     format ? `${format} · ${fileSizeText(bytes)}` : fileSizeText(bytes),
+  // 024 EARS-16 — a report the server did not take.
+  resend: "Отправить ещё раз",
+  reloadPage: "Обновить страницу",
+  factRefused: "Отметка не принята. Обновите страницу.",
+  stepChanged: "Отметка не принята: шаг изменился. Обновите страницу.",
+  // EARS-10 — the screen's person is not the one signed in any more.
+  readerGone: {
+    changed: "В этом браузере вошли под другим профилем. Обновите страницу, чтобы продолжить.",
+    "signed-out": "Сеанс завершён. Обновите страницу, чтобы войти и продолжить.",
+  },
+  // Cards.
+  card: (i: number, of: number) => `Карточка ${i} из ${of}`,
+  cardPrev: "Предыдущая карточка",
+  cardNext: "Следующая карточка",
+  cardLost: "Не удалось отметить просмотренные карточки. Проверьте связь и отправьте отметку ещё раз.",
+  // Clinical case.
+  caseScreen: (i: number, of: number) => `Экран ${i} из ${of}`,
+  casePrev: "Предыдущий экран",
+  caseNext: "Следующий экран",
+  caseFinish: "Завершить случай",
+  caseAgain: "Читать случай с начала",
+  caseStored: "Ответ сохранён. Разбор ответа — на следующем экране случая.",
+  caseStoredLast: "Ответ сохранён.",
+  caseEnded: "Случай завершён.",
+  caseAnswerLost: "Ответ не отправился. Проверьте связь и отправьте его ещё раз.",
+  caseEndLost: "Не удалось завершить случай. Проверьте связь и отправьте отметку ещё раз.",
   // Test.
   testIntro: (questions: number, threshold: number) => testMetaParts(questions, threshold).join(" · "),
   startTest: "Начать тест",

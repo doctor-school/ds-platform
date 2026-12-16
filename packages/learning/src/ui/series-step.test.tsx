@@ -70,6 +70,7 @@ const seriesBody = (over: Partial<SeriesBody> = {}): SeriesBody => ({
 const seriesStep = (body: SeriesBody = seriesBody()): LearningStepRead => ({
   courseSlug: "kardio",
   lessonId: ID.l2,
+  reader: "reader-a",
   step: {
     id: ID.s2,
     type: "interactive-series",

@@ -161,12 +161,17 @@ describe("023 EARS-5 (#4017) — the golden schools at volume hold the admin pat
           const steps = rows.learningSteps.filter(
             (s) => s.lessonId === lesson.id,
           );
-          for (const s of steps)
-            expect(validateStepPayload(s.type, storedPayload(s))).toMatchObject(
-              {
-                ok: true,
-              },
-            );
+          for (const s of steps) {
+            // 024 EARS-2 (#4013) — card and case payloads carry the server's
+            // ids; the other types are stored as they are written.
+            const form =
+              s.type === "microlearning" || s.type === "clinical-case"
+                ? "stored"
+                : "written";
+            expect(
+              validateStepPayload(s.type, storedPayload(s), form),
+            ).toMatchObject({ ok: true });
+          }
           const issues = publishRequirements(
             lesson,
             layers,

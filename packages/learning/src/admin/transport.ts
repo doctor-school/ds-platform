@@ -119,6 +119,20 @@ export interface LearningAdminTransport {
     file: File,
     version: number,
   ): Promise<LearningStepAdmin>;
+  /** `PUT …/steps/{id}/cards/{cardId}/image` — a card's illustration and its alt text (EARS-2). */
+  setCardImage(
+    stepId: string,
+    cardId: string,
+    file: File,
+    alt: string,
+    version: number,
+  ): Promise<LearningStepAdmin>;
+  /** `DELETE …/steps/{id}/cards/{cardId}/image`. */
+  removeCardImage(
+    stepId: string,
+    cardId: string,
+    version: number,
+  ): Promise<LearningStepAdmin>;
   /** `PATCH …/steps/{id}` — a step's title, duration or payload (a test's questions). */
   updateStep(
     stepId: string,

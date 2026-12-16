@@ -1416,6 +1416,17 @@ const FLOOR_ROUTES: {
         "/v1/admin/learning/questions/:id/media",
         `/v1/admin/learning/questions/${ABSENT_ID}/media`,
       ],
+      // 024 EARS-2 (#4013) — a microlearning card's illustration: set and take off.
+      [
+        "PUT",
+        "/v1/admin/learning/steps/:id/cards/:cardId/image",
+        `/v1/admin/learning/steps/${ABSENT_ID}/cards/${ABSENT_ID}/image`,
+      ],
+      [
+        "DELETE",
+        "/v1/admin/learning/steps/:id/cards/:cardId/image",
+        `/v1/admin/learning/steps/${ABSENT_ID}/cards/${ABSENT_ID}/image`,
+      ],
       // 024 EARS-45/46/47 (#4574) — a lesson video's Kinescope upload:
       // start, complete, and «Отправить заново».
       [

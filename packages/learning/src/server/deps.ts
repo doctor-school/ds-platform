@@ -103,6 +103,11 @@ export interface LearningServerDeps {
   events: LearningEventBus;
   /** 023 EARS-7 — the school-opened product notice. */
   notices: LearningNoticePort;
+  /**
+   * EARS-10 — the step read's opaque value of a person: the same on every API
+   * instance and not reversible, so the host derives it with a server secret.
+   */
+  readerOf(personId: string): string;
   now?: () => Date;
   /** EARS-33 — the attempt start's served ids and shuffles; default a crypto source. */
   random?: LearningRandom;
@@ -116,6 +121,7 @@ export type LearningServerErrorCode =
   | "SLUG_CONFLICT"
   | "PRECONDITION_FAILED"
   | "LEARNING_STEP_LOCKED"
+  | "LEARNING_READER_CHANGED"
   | "LEARNING_ATTEMPT_UNAVAILABLE"
   | "LEARNING_ANSWER_INVALID"
   | "EVENT_ID_RESERVED"

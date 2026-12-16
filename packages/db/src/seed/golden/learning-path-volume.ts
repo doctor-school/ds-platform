@@ -43,6 +43,10 @@ import {
   GOLDEN_EXIT_QUESTIONS,
 } from "./learning.js";
 import {
+  buildGoldenContentStepsCourse,
+  GOLDEN_CONTENT_STEPS_COURSE,
+} from "./learning-content-steps.js";
+import {
   goldenDirectionId,
   goldenVolumeExpertId,
   GOLDEN_VOLUME_ORDINAL_BASE,
@@ -429,6 +433,18 @@ export function buildGoldenLearningPathVolume(
         );
     });
   }
+
+  // 024 EARS-2/16 (#4013) — the card and clinical-case steps.
+  const content = buildGoldenContentStepsCourse(
+    created,
+    GOLDEN_LEARNING_PATH_SCHOOL.id,
+    GOLDEN_LEARNING_PATH_COURSES.length + 2,
+  );
+  out.learningCourses.push(content.course);
+  out.learningModules.push(content.module);
+  out.learningLessons.push(...content.lessons);
+  out.learningSteps.push(...content.steps);
+  out.ownLayerCourseIds.push(GOLDEN_CONTENT_STEPS_COURSE.id);
   return out;
 }
 

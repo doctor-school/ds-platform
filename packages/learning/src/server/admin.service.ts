@@ -62,6 +62,11 @@ import {
   LEARNING_SETTING_KEYS,
   LearningTestPayloadSchema,
   LearningSeriesPayloadStoredSchema,
+  type LearningCasePayloadInput,
+  type LearningCasePayloadStored,
+  type LearningMicrolearningCardAdmin,
+  type LearningMicrolearningPayloadInput,
+  type LearningMicrolearningPayloadStored,
   SetLearningSeriesPartSourceRequestSchema,
   SetLearningStepSourceRequestSchema,
   type LearningSeriesPayloadInput,
@@ -74,10 +79,16 @@ import {
 import type { LearningSchoolAdminDetail } from "@ds/schemas";
 import { and, asc, count, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import {
+  caseStages,
   elementType,
+  microlearningCards,
   type LearningMediaDef,
 } from "../catalog/element-types.js";
-import { formatOf, questionFormat } from "../catalog/question-formats.js";
+import {
+  formatOf,
+  QUESTION_IMAGE,
+  questionFormat,
+} from "../catalog/question-formats.js";
 import {
   LEARNING_PLATFORM_SCOPE_ID,
   type LearningScopePath,
@@ -199,6 +210,9 @@ const PUBLISHED_READ_ONLY =
 
 const SERIES = "interactive-series";
 
+type LearningMicrolearningCardStored =
+  LearningMicrolearningPayloadStored["cards"][number];
+
 /** EARS-35 — a new series part: a server-generated id, no source yet. */
 const newSeriesPart = () => ({
   partId: randomUUID(),
@@ -257,6 +271,116 @@ function mergeSeriesPayload(
     added,
   };
 }
+
+function refuseForeignIds(issues: { path: string; message: string }[]): void {
+  if (issues.length > 0)
+    throw new LearningServerError(
+      "VALIDATION_FAILED",
+      "the step is refused",
+      issues,
+    );
+}
+
+const storedCards = (payload: unknown): LearningMicrolearningCardStored[] =>
+  microlearningCards({ payload: (payload ?? {}) as Record<string, unknown> });
+
+/**
+ * EARS-2 — a cards write merged over the stored ones: a named card keeps its
+ * id and illustration (a foreign id is a field error, nothing written), one
+ * without an id is new. Returns the removed cards' illustrations too.
+ */
+function mergeCards(
+  input: LearningMicrolearningPayloadInput,
+  current: readonly LearningMicrolearningCardStored[],
+): { payload: LearningMicrolearningPayloadStored; released: string[] } {
+  const stored = new Map(current.map((c) => [c.cardId, c]));
+  refuseForeignIds(
+    input.cards.flatMap((c, i) =>
+      c.cardId !== undefined && !stored.has(c.cardId)
+        ? [
+            {
+              path: `payload.cards.${i}.cardId`,
+              message: "not a card of this step",
+            },
+          ]
+        : [],
+    ),
+  );
+  const named = new Set(input.cards.map((c) => c.cardId));
+  return {
+    payload: {
+      cards: input.cards.map((c) => ({
+        cardId: c.cardId ?? randomUUID(),
+        title: c.title,
+        text: c.text,
+        image: (c.cardId && stored.get(c.cardId)?.image) || null,
+      })),
+    },
+    released: current.flatMap((c) =>
+      c.image && !named.has(c.cardId) ? [c.image.ref] : [],
+    ),
+  };
+}
+
+/**
+ * EARS-2 — a case write merged over the stored one: stage and option ids are
+ * the server's, so a doctor's answer stays on the option it was given to; a
+ * named id must be a stored one (an option's: of that same stage).
+ */
+function mergeCase(
+  input: LearningCasePayloadInput,
+  current: unknown,
+): LearningCasePayloadStored {
+  const stored = new Map(
+    caseStages({ payload: (current ?? {}) as Record<string, unknown> }).map((s) => [
+      s.stageId,
+      new Set(s.question?.options.map((o) => o.optionId) ?? []),
+    ]),
+  );
+  refuseForeignIds(
+    input.stages.flatMap((s, i) => {
+      if (s.stageId !== undefined && !stored.has(s.stageId))
+        return [
+          {
+            path: `payload.stages.${i}.stageId`,
+            message: "not a stage of this step",
+          },
+        ];
+      const options = s.stageId ? stored.get(s.stageId) : undefined;
+      return (s.question?.options ?? []).flatMap((o, oi) =>
+        o.optionId !== undefined && !options?.has(o.optionId)
+          ? [
+              {
+                path: `payload.stages.${i}.question.options.${oi}.optionId`,
+                message: "not an option of this stage",
+              },
+            ]
+          : [],
+      );
+    }),
+  );
+  return {
+    stages: input.stages.map((s) => ({
+      stageId: s.stageId ?? randomUUID(),
+      text: s.text,
+      question: s.question
+        ? {
+            prompt: s.question.prompt,
+            options: s.question.options.map((o) => ({
+              optionId: o.optionId ?? randomUUID(),
+              label: o.label,
+            })),
+          }
+        : null,
+    })),
+  };
+}
+
+/** The host hook that queues a released object's cleanup inside the command's transaction. */
+export type LearningMediaReleased = (
+  tx: LearningTx,
+  objectKey: string,
+) => Promise<void>;
 
 /**
  * EARS-35 — a series option's expert must be a published, non-retired,
@@ -1348,6 +1472,13 @@ export class LearningAdminService {
         const series = check.payload as LearningSeriesPayloadInput;
         payload = mergeSeriesPayload(series, null).payload;
         await assertSeriesExperts(tx, series.options);
+      } else if (input.type === "microlearning") {
+        payload = mergeCards(
+          check.payload as LearningMicrolearningPayloadInput,
+          [],
+        ).payload;
+      } else if (input.type === "clinical-case") {
+        payload = mergeCase(check.payload as LearningCasePayloadInput, null);
       }
       const [{ last } = { last: null }] = await tx
         .select({ last: max(learningSteps.position) })
@@ -1384,11 +1515,13 @@ export class LearningAdminService {
     });
   }
 
+  /** `onReleased` takes the illustration of every card the write removes (EARS-28). */
   async updateStep(
     stepId: string,
     patch: UpdateLearningStepRequest,
     expectedVersion: number,
     complete: LearningComplete = noComplete,
+    onReleased: LearningMediaReleased = async () => {},
   ): Promise<LearningCommandResult<LearningStepAdmin>> {
     return this.deps.transaction(async (tx) => {
       const current = await this.lockStep(tx, stepId, expectedVersion, {
@@ -1416,6 +1549,7 @@ export class LearningAdminService {
         await assertStepPartner(tx, current.type, patch.partnerOrganisationId);
         set.partnerOrganisationId = patch.partnerOrganisationId;
       }
+      const released: string[] = [];
       if (patch.payload !== undefined) {
         const check = validateStepPayload(current.type, patch.payload);
         if (!check.ok)
@@ -1468,11 +1602,24 @@ export class LearningAdminService {
               : null,
           );
           set.payload = merged.payload;
+        } else if (current.type === "microlearning") {
+          const merged = mergeCards(
+            check.payload as LearningMicrolearningPayloadInput,
+            storedCards(current.payload),
+          );
+          set.payload = merged.payload;
+          released.push(...merged.released);
+        } else if (current.type === "clinical-case") {
+          set.payload = mergeCase(
+            check.payload as LearningCasePayloadInput,
+            current.payload,
+          );
         } else {
           set.payload = check.payload;
         }
       }
       const row = await this.bumpStep(tx, current, set);
+      for (const objectKey of released) await onReleased(tx, objectKey);
       return this.finishStep(tx, row, complete);
     });
   }
@@ -1595,6 +1742,54 @@ export class LearningAdminService {
       // The cleanup worker re-checks every registered reference before deleting.
       if (locked.mediaRef && locked.mediaRef !== media.ref)
         await onReleased(tx, locked.mediaRef);
+      return this.finishStep(tx, row, complete);
+    });
+  }
+
+  /**
+   * EARS-2 — the illustration slot of a card of a draft lesson, read before the
+   * host stores the upload; `setCardImage` re-checks under lock.
+   */
+  async cardImageRuleOf(
+    stepId: string,
+    cardId: string,
+  ): Promise<{ media: LearningMediaDef }> {
+    const owner = await courseOfStep(this.deps.db, stepId);
+    if (!owner || owner.step.removedAt) throw notFound("step");
+    if (owner.step.type !== "microlearning")
+      throw fieldError("file", "this step type has no cards");
+    if (!storedCards(owner.step.payload).some((c) => c.cardId === cardId))
+      throw notFound("card");
+    if (owner.lesson.state === "published")
+      throw new LearningServerError("INVALID_TRANSITION", PUBLISHED_READ_ONLY);
+    return { media: QUESTION_IMAGE };
+  }
+
+  /**
+   * EARS-2 — attach an uploaded 012 image with its alt text to a card, or take
+   * the illustration off (`null`; it is optional). Bumps the step's version;
+   * `onReleased` queues the replaced object's cleanup in this transaction.
+   */
+  async setCardImage(
+    stepId: string,
+    cardId: string,
+    image: { ref: string; alt: string } | null,
+    expectedVersion: number,
+    onReleased: LearningMediaReleased,
+    complete: LearningComplete = noComplete,
+  ): Promise<LearningCommandResult<LearningStepAdmin>> {
+    return this.deps.transaction(async (tx) => {
+      const current = await this.lockStep(tx, stepId, expectedVersion);
+      const cards = storedCards(current.payload);
+      const card = cards.find((c) => c.cardId === cardId);
+      if (current.type !== "microlearning" || !card) throw notFound("card");
+      const row = await this.bumpStep(tx, current, {
+        payload: {
+          cards: cards.map((c) => (c === card ? { ...c, image } : c)),
+        },
+      });
+      if (card.image && card.image.ref !== image?.ref)
+        await onReleased(tx, card.image.ref);
       return this.finishStep(tx, row, complete);
     });
   }
@@ -2753,7 +2948,18 @@ export class LearningAdminService {
       type: row.type as LearningElementType,
       title: row.title,
       durationMin: row.durationMin,
-      payload: (row.payload ?? {}) as Record<string, unknown>,
+      payload:
+        row.type === "microlearning"
+          ? {
+              // The illustration's object key never leaves the server.
+              cards: storedCards(row.payload).map(
+                (c): LearningMicrolearningCardAdmin => ({
+                  ...c,
+                  image: c.image ? { alt: c.image.alt } : null,
+                }),
+              ),
+            }
+          : ((row.payload ?? {}) as Record<string, unknown>),
       questions,
       media:
         row.mediaRef && row.mediaContentType && row.mediaSizeBytes !== null

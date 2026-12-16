@@ -1,10 +1,11 @@
 import { Injectable } from "@nestjs/common";
-import { getTableName } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { eq, getTableName, type SQL } from "drizzle-orm";
+import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { experts, organisations, projects } from "@ds/db";
 
-// The ONE list of media-slot columns: every column whose value is an
-// object-storage key the two media sweeps may be handed. `MediaCleanupService`
+// The ONE list of media slots: every column whose value is an object-storage
+// key the two media sweeps may be handed, and every json document that holds
+// such keys inside. `MediaCleanupService`
 // (a released key from a `media_cleanup_jobs` row) and `UploadReconcileService`
 // (an upload locator on `idempotency_keys`) both ask
 // `MediaCleanupService.isObjectReferenced`, and that predicate iterates THIS
@@ -30,9 +31,15 @@ export function mediaSlotName(column: AnyPgColumn): string {
   return `${getTableName(column.table)}.${column.name}`;
 }
 
+/** Where a live object key may be held: a table and the condition «this row holds the key». */
+export interface MediaSlotReference {
+  table: PgTable;
+  holds(objectKey: string): SQL;
+}
+
 @Injectable()
 export class MediaSlotRegistry {
-  private readonly slots = new Map<string, AnyPgColumn>();
+  private readonly slots = new Map<string, MediaSlotReference>();
 
   constructor() {
     this.register(...TAXONOMY_MEDIA_SLOT_COLUMNS);
@@ -40,15 +47,24 @@ export class MediaSlotRegistry {
 
   /** Register media-slot columns. Idempotent per `table.column`. */
   register(...columns: AnyPgColumn[]): void {
-    for (const column of columns) this.slots.set(mediaSlotName(column), column);
+    for (const column of columns)
+      this.slots.set(mediaSlotName(column), {
+        table: column.table,
+        holds: (objectKey) => eq(column, objectKey),
+      });
   }
 
-  /** Every registered slot column, in registration order. */
-  columns(): readonly AnyPgColumn[] {
+  /** Register keys held INSIDE a column (a json document) under a name of its own. Idempotent per name. */
+  registerReference(name: string, reference: MediaSlotReference): void {
+    this.slots.set(name, reference);
+  }
+
+  /** Every registered slot, in registration order. */
+  references(): readonly MediaSlotReference[] {
     return [...this.slots.values()];
   }
 
-  /** Registered slot names (`table.column`), in registration order. */
+  /** Registered slot names (`table.column`, or a reference's own), in registration order. */
   names(): readonly string[] {
     return [...this.slots.keys()];
   }

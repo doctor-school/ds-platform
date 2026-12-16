@@ -11,6 +11,7 @@ import {
   parseProviderSignal,
   playerReducer,
   providerClockHandshake,
+  providerPauseCommand,
   type PlayerState,
 } from "./room-player-state";
 
@@ -352,6 +353,14 @@ describe("024 EARS-10 provider playback clock", () => {
     expect(JSON.parse(providerClockHandshake("youtube")!)).toMatchObject({ event: "listening" });
     expect(providerClockHandshake("rutube")).toBeNull();
     expect(providerClockHandshake("vk")).toBeNull();
+  });
+
+  it("024 EARS-10: only Rutube documents a pause message; it goes to Rutube's origin alone", () => {
+    const command = providerPauseCommand("rutube")!;
+    expect(JSON.parse(command.message)).toEqual({ type: "player:pause", data: {} });
+    expect(command.origin).toBe("https://rutube.ru");
+    for (const provider of ["youtube", "vk", "cdnvideo", "kinescope"] as const)
+      expect(providerPauseCommand(provider), provider).toBeNull();
   });
 });
 

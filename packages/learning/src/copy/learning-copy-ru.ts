@@ -17,6 +17,10 @@ export const LEARNING_COPY_RU = {
     podcastListenedAtLeast: (percent: number) =>
       `подкаст прослушан не менее чем на ${percent}\u00a0%`,
     downloadOpened: "материал открыт",
+    /** EARS-2 — a microlearning step: every card was on screen. */
+    cardsViewed: "просмотрены все карточки",
+    /** EARS-2 — a clinical case: its end was reached. */
+    caseEnded: "случай пройден до конца",
     /** EARS-38 — an interactive series: one chosen branch watched to the percent. */
     seriesWatched: (percent: number) =>
       percent >= 100

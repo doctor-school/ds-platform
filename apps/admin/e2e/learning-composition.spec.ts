@@ -967,3 +967,311 @@ test("024 EARS-28 / EARS-23 — a staff member marks a download as a partner's, 
     ["id", "stepTitle", "text", "at"],
   );
 });
+
+test("024 EARS-28 / EARS-2 — a staff member composes cards and a clinical case, each refused on its field before it is saved, a save over another window's change only after its warning, and a doctor reads them in the published lesson", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const run = `c${RUN}`;
+  const captured = async (name: string) => {
+    await page.setViewportSize(NARROW);
+    await expectNoPageSideScroll(page);
+    await page.setViewportSize(WIDE);
+    await evidenceShot(page, `steps-admin-${name}`, {
+      widths: [
+        ["1280", 1280],
+        ["390", 390],
+      ],
+    });
+  };
+  await page.setViewportSize(WIDE);
+  await signInAsAdmin(page);
+  await page.goto("/learning");
+  const { courseId, projectId } = await authorCourse(page, run);
+  const module = await adminWrite(page, {
+    path: "/v1/admin/learning/modules",
+    payload: { courseId, title: MODULE_TITLE },
+  });
+  const lesson = await adminWrite(page, {
+    path: "/v1/admin/learning/lessons",
+    payload: { moduleId: module.id, projectId, title: LESSON_TITLE },
+  });
+  await page.goto(`/learning/lessons/${lesson.id}`);
+  const form = page.getByTestId("add-step-form");
+  const refusal = page.getByTestId("write-refusal");
+  const add = form.getByRole("button", { name: "Добавить шаг" });
+  const start = async (type: string, title: string) => {
+    await form.getByLabel("Тип шага").selectOption(type);
+    await form.getByLabel("Название шага").fill(title);
+    await form.getByLabel("Длительность шага, мин").fill("5");
+  };
+
+  // The design system's checkbox is drawn over its input: staff press the label.
+  const mark = async (label: string, checked: boolean) => {
+    await form.getByText(label, { exact: true }).click();
+    await expect(form.getByLabel(label)).toBeChecked({ checked });
+  };
+
+  // Cards. Reject: a text over the limit names the card and keeps the form.
+  await start("microlearning", "Зубцы ЭКГ");
+  await form.getByLabel("Карточка 1: заголовок").fill("Зубец P");
+  await form.getByLabel("Карточка 1: текст").fill("я".repeat(2001));
+  await form.getByRole("button", { name: "Добавить карточку" }).click();
+  await form.getByLabel("Карточка 2: заголовок").fill("Комплекс QRS");
+  await form.getByLabel("Карточка 2: текст").fill("Возбуждение желудочков.");
+  await add.click();
+  await expect(refusal).toContainText("Карточка 1: текст");
+  await expect(form.getByLabel("Карточка 1: текст")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(form.getByLabel("Карточка 2: заголовок")).toHaveValue(
+    "Комплекс QRS",
+  );
+  await captured("cards-refused");
+  // Accept: reordered and saved.
+  await form.getByLabel("Карточка 1: текст").fill("Возбуждение предсердий.");
+  await form.getByRole("button", { name: "Поднять карточку 2" }).click();
+  await add.click();
+  const cards = page.getByTestId("step-row-1");
+  await expect(cards.getByTestId("step-size")).toHaveText("2 карточки");
+  await expect(cards.getByLabel("Карточка 1: заголовок")).toHaveValue(
+    "Комплекс QRS",
+  );
+
+  // An illustration. Reject: bytes that are no image; accept: a PNG with its
+  // alt text, while an unsaved edit of the other card stays in the form.
+  const picture = cards.getByTestId("card-image-1");
+  const alt = picture.getByLabel("Карточка 1: описание картинки");
+  const pickPicture = (mimeType: string, name: string) =>
+    picture
+      .getByLabel("Карточка 1: картинка (необязательно)")
+      .setInputFiles({ name, mimeType, buffer: PNG });
+  await cards.getByLabel("Карточка 2: заголовок").fill("Зубец P, правка");
+  await pickPicture("image/gif", "qrs.gif");
+  await expect(
+    picture.getByRole("button", { name: "Загрузить картинку карточки 1" }),
+  ).toBeDisabled();
+  await alt.fill("Схема комплекса QRS");
+  await picture
+    .getByRole("button", { name: "Загрузить картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Нужна картинка PNG, JPEG или WebP");
+  await pickPicture("image/png", "qrs.png");
+  await picture
+    .getByRole("button", { name: "Загрузить картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Картинка: Схема комплекса QRS");
+  await expect(cards.getByLabel("Карточка 2: заголовок")).toHaveValue(
+    "Зубец P, правка",
+  );
+  await cards.getByRole("button", { name: "Сохранить карточки" }).click();
+  await expect(cards.getByText("Есть несохранённые изменения.")).toHaveCount(0);
+  await page.reload();
+  await expect(cards.getByLabel("Карточка 2: заголовок")).toHaveValue(
+    "Зубец P, правка",
+  );
+  await expect(picture).toContainText("Картинка: Схема комплекса QRS");
+  // Replaced, then taken off and put back: the illustration is optional.
+  await pickPicture("image/png", "qrs-2.png");
+  await alt.fill("Комплекс QRS крупно");
+  await picture
+    .getByRole("button", { name: "Заменить картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Картинка: Комплекс QRS крупно");
+  await picture
+    .getByRole("button", { name: "Убрать картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Без картинки");
+  await pickPicture("image/png", "qrs.png");
+  await alt.fill("Схема комплекса QRS");
+  await picture
+    .getByRole("button", { name: "Загрузить картинку карточки 1" })
+    .click();
+  await expect(picture).toContainText("Картинка: Схема комплекса QRS");
+  await cards.getByRole("button", { name: "Предпросмотр" }).click();
+  await expect(cards.getByText("Карточка 1 из 2")).toBeVisible();
+  await captured("cards");
+  await cards.getByRole("button", { name: "Скрыть предпросмотр" }).click();
+
+  // Two windows. A save over a version this one has not read is refused, the
+  // draft stays and its form says what the next save replaces.
+  const other = await page.context().newPage();
+  await other.goto(`/learning/lessons/${lesson.id}`);
+  const otherCards = other.getByTestId("step-row-1");
+  const saveIn = async (row: typeof cards, text: string) => {
+    await row.getByLabel("Карточка 2: текст").fill(text);
+    await row.getByRole("button", { name: "Сохранить карточки" }).click();
+  };
+  const stale = cards.getByTestId("draft-stale");
+  const unsaved = cards.getByText("Есть несохранённые изменения.");
+  await saveIn(otherCards, "Текст другого окна.");
+  await expect(
+    otherCards.getByText("Есть несохранённые изменения."),
+  ).toHaveCount(0);
+  await saveIn(cards, "Текст этого окна.");
+  await expect(refusal).toContainText("Этот шаг изменили в другом окне");
+  await expect(stale).toContainText("она заменит изменение из другого окна");
+  await expect(cards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Текст этого окна.",
+  );
+  await captured("cards-stale");
+  await other.reload();
+  await expect(otherCards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Текст другого окна.",
+  );
+  await cards.getByRole("button", { name: "Сохранить карточки" }).click();
+  await expect(unsaved).toHaveCount(0);
+  await expect(stale).toHaveCount(0);
+  await other.reload();
+  await expect(otherCards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Текст этого окна.",
+  );
+  // The newer version read with another step's write: said at once, no save tried.
+  await cards.getByLabel("Карточка 2: текст").fill("Черновик этого окна.");
+  await saveIn(otherCards, "Возбуждение предсердий, вторая правка.");
+  await expect(
+    otherCards.getByText("Есть несохранённые изменения."),
+  ).toHaveCount(0);
+  await expect(stale).toHaveCount(0);
+
+  // The case. Reject: an option of spaces; accept: the question and its review.
+  await start("clinical-case", "Боль в груди");
+  await form.getByLabel("Этап 1: текст").fill("Мужчина, 58 лет, боль в груди.");
+  await mark("Этап 1: задать врачу вопрос", true);
+  await expect(
+    form.getByText("разбор ответа напишите в тексте следующего этапа"),
+  ).toBeVisible();
+  await form.getByLabel("Этап 1: вопрос").fill("Что сделаете первым?");
+  await form.getByLabel("Этап 1, вариант 1").fill("Сниму ЭКГ");
+  await form.getByLabel("Этап 1, вариант 2").fill("   ");
+  await form.getByRole("button", { name: "Добавить этап" }).click();
+  await form.getByLabel("Этап 2: текст").fill("Разбор: ЭКГ в первые 10 минут.");
+  await add.click();
+  await expect(refusal).toContainText("Этап 1, вариант 2");
+  await expect(form.getByLabel("Этап 1, вариант 2")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await captured("case-refused");
+  await form.getByLabel("Этап 1, вариант 2").fill("Отправлю домой");
+  await add.click();
+  const clinical = page.getByTestId("step-row-2");
+  await expect(clinical.getByTestId("step-size")).toHaveText("2 этапа");
+  await expect(stale).toContainText("она заменит изменение из другого окна");
+  await expect(cards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Черновик этого окна.",
+  );
+  await cards.getByRole("button", { name: "Вернуть сохранённое" }).click();
+  await expect(cards.getByLabel("Карточка 2: текст")).toHaveValue(
+    "Возбуждение предсердий, вторая правка.",
+  );
+  await expect(stale).toHaveCount(0);
+  await other.close();
+  await clinical.getByRole("button", { name: "Предпросмотр" }).click();
+  await expect(clinical.getByText("Экран 1 из 2")).toBeVisible();
+  await clinical.getByRole("button", { name: "Сниму ЭКГ" }).click();
+  await clinical.getByRole("button", { name: "Следующий экран" }).click();
+  await captured("case");
+
+  // An exit test, and the lesson goes out.
+  await adminWrite(page, {
+    path: "/v1/admin/learning/steps",
+    payload: {
+      lessonId: lesson.id,
+      type: "test",
+      title: "Итоговый тест",
+      durationMin: 3,
+      payload: {
+        kind: "exit",
+        questions: [
+          {
+            text: "Норма интервала PQ?",
+            options: [
+              { text: "120–200 мс", correct: true },
+              { text: "300 мс", correct: false },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Опубликовать урок" }).click();
+  await expect(page.getByTestId("lesson-state")).toHaveText("Опубликован");
+  await expect(
+    page.getByRole("button", { name: /Сохранить (карточки|случай)/u }),
+  ).toHaveCount(0);
+  await expect(cards.getByTestId("step-size")).toHaveText("2 карточки");
+  await captured("published");
+
+  // The open preset, so the doctor reads every step without doing the one before.
+  const openPreset = await page.evaluate(async () => {
+    const res = await fetch("/v1/admin/learning/presets", {
+      credentials: "include",
+    });
+    const { data } = (await res.json()) as {
+      data: { id: string; name: string }[];
+    };
+    return data.find((p) => p.name === "Открытый курс")!.id;
+  });
+  await adminWrite(page, {
+    path: `/v1/admin/learning/rules/course/${courseId}/apply-preset`,
+    payload: { presetId: openPreset },
+    version: 0,
+  });
+  const courseVersion = await page.evaluate(async (id) => {
+    const res = await fetch(`/v1/admin/learning/courses/${id}`, {
+      credentials: "include",
+    });
+    return ((await res.json()) as { version: number }).version;
+  }, courseId);
+  await adminWrite(page, {
+    path: `/v1/admin/learning/courses/${courseId}/publish`,
+    version: courseVersion,
+  });
+
+  // The doctor's own reads of the published steps.
+  const stepIds = (await adminLesson(page, lesson.id)).steps
+    .slice(0, 2)
+    .map((s) => s.id);
+  const context = await browser.newContext({ baseURL: ADMIN_ORIGIN });
+  const doctorPage = await context.newPage();
+  await doctorPage.goto("/login");
+  await signInDoctorOnAdminOrigin(doctorPage, "content-steps-doctor");
+  const bodies = await doctorPage.evaluate(
+    (ids) =>
+      Promise.all(
+        ids.map(async (id) => {
+          const res = await fetch(`/v1/me/learning/steps/${id}`, {
+            credentials: "include",
+          });
+          return ((await res.json()) as { body: unknown }).body;
+        }),
+      ),
+    stepIds,
+  );
+  await context.close();
+  expect(bodies).toMatchObject([
+    {
+      type: "microlearning",
+      cards: [
+        { title: "Комплекс QRS", image: { alt: "Схема комплекса QRS" } },
+        { title: "Зубец P, правка", image: null },
+      ],
+    },
+    {
+      type: "clinical-case",
+      stages: [
+        {
+          question: {
+            prompt: "Что сделаете первым?",
+            options: [{ label: "Сниму ЭКГ" }, { label: "Отправлю домой" }],
+          },
+        },
+        { text: "Разбор: ЭКГ в первые 10 минут.", question: null },
+      ],
+    },
+  ]);
+});

@@ -39,21 +39,28 @@ export interface EvidenceShotOptions {
   fullPage?: boolean;
   /** The desktop width of the capture; 1440 unless the evidence asks otherwise. */
   desktopWidth?: number;
+  /** Other widths than the two, each under its own file-name label. */
+  widths?: readonly (readonly [label: string, width: number])[];
 }
 
 /** The state at both widths and both palettes; the page is left at its viewport, light. */
 export async function evidenceShot(
   page: Page,
   name: string,
-  { prepare, fullPage = true, desktopWidth = 1440 }: EvidenceShotOptions = {},
+  {
+    prepare,
+    fullPage = true,
+    desktopWidth = 1440,
+    widths = [
+      ["desktop", desktopWidth],
+      ["mobile", 390],
+    ],
+  }: EvidenceShotOptions = {},
 ): Promise<void> {
   if (!SHOT_DIR) return;
   await mkdir(SHOT_DIR, { recursive: true });
   const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
-  for (const [label, width] of [
-    ["desktop", desktopWidth],
-    ["mobile", 390],
-  ] as const) {
+  for (const [label, width] of widths) {
     await page.setViewportSize({ width, height: 900 });
     for (const palette of ["light", "dark"] as const) {
       await setPalette(page, palette);

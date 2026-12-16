@@ -16,6 +16,7 @@ import {
   Res,
   UseFilters,
 } from "@nestjs/common";
+import type { FastifyMultipartBaseOptions } from "@fastify/multipart";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import {
   ApplyLearningPresetRequestSchema,
@@ -52,6 +53,7 @@ import {
   LearningAdminService,
   type LearningCommandResult,
   type LearningComplete,
+  type LearningMediaReleased,
   type LearningRulesAuthority,
 } from "@ds/learning/server";
 import type { z } from "zod";
@@ -790,7 +792,14 @@ export class LearningAdminController {
         payload,
         versioned: true,
       },
-      (v, complete) => this.admin.updateStep(id, payload, v, complete),
+      (v, complete) =>
+        this.admin.updateStep(
+          id,
+          payload,
+          v,
+          complete,
+          this.cardImageReleased(id, "clear"),
+        ),
     );
   }
 
@@ -964,11 +973,7 @@ export class LearningAdminController {
   ): Promise<unknown> {
     requireUuid(id);
     const file = await readMediaPart(req);
-    const alt = LearningQuestionImageAltSchema.safeParse(file.fields["alt"]);
-    if (!alt.success)
-      throw new TaxonomyError("VALIDATION_FAILED", "the request is refused", [
-        { path: "alt", message: "the image's alt text is 1…500 characters" },
-      ]);
+    const alt = imageAlt(file);
     const { media } = await adminCommand(() =>
       this.admin.questionMediaRuleOf(id),
     );
@@ -992,7 +997,7 @@ export class LearningAdminController {
         method: "PUT",
         route: `${BASE}/questions/:id/media`,
         path: `${BASE}/questions/${id}/media`,
-        payload: { sha256, contentType: file.contentType, alt: alt.data },
+        payload: { sha256, contentType: file.contentType, alt },
         versioned: true,
       },
       async (v, complete, lease) => {
@@ -1004,7 +1009,7 @@ export class LearningAdminController {
         );
         return this.admin.setQuestionMedia(
           id,
-          { ref: key, alt: alt.data },
+          { ref: key, alt },
           v,
           (tx, objectKey) =>
             this.cleanup
@@ -1020,6 +1025,108 @@ export class LearningAdminController {
         );
       },
     );
+  }
+
+  /**
+   * EARS-2 — a microlearning card's optional illustration, uploaded as a
+   * question's image: multipart, one `file` part and an `alt` text part;
+   * `If-Match` carries the step's version, the answer is the step.
+   */
+  @Put("steps/:id/cards/:cardId/image")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-2", "EARS-28"] })
+  @ApiOkResponse({ type: LearningStepAdminDto })
+  async setCardImage(
+    @Param("id") id: string,
+    @Param("cardId") cardId: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    requireUuid(cardId);
+    const { media } = await adminCommand(() =>
+      this.admin.cardImageRuleOf(id, cardId),
+    );
+    const file = await readMediaPart(req);
+    const alt = imageAlt(file);
+    if (!media.contentTypes.includes(file.contentType))
+      throw fileRefused(`this card accepts ${media.contentTypes.join(", ")}`);
+    if (file.body.length > media.maxBytes)
+      throw fileRefused(`the file exceeds the ${media.maxBytes}-byte limit`);
+    const sha256 = createHash("sha256").update(file.body).digest("hex");
+    return this.run(
+      req,
+      reply,
+      {
+        method: "PUT",
+        route: `${BASE}/steps/:id/cards/:cardId/image`,
+        path: `${BASE}/steps/${id}/cards/${cardId}/image`,
+        payload: { sha256, contentType: file.contentType, alt },
+        versioned: true,
+      },
+      async (v, complete, lease) => {
+        const key = await this.upload(lease, file, sha256, "learning/cards");
+        return this.admin.setCardImage(
+          id,
+          cardId,
+          { ref: key, alt },
+          v,
+          this.cardImageReleased(id, "replace"),
+          complete,
+        );
+      },
+    );
+  }
+
+  /** EARS-2 — takes a card's illustration off. */
+  @Delete("steps/:id/cards/:cardId/image")
+  @HttpCode(200)
+  @Authz({ ...WRITE, tests: ["EARS-2", "EARS-28"] })
+  @ApiOkResponse({ type: LearningStepAdminDto })
+  removeCardImage(
+    @Param("id") id: string,
+    @Param("cardId") cardId: string,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<unknown> {
+    requireUuid(id);
+    requireUuid(cardId);
+    return this.run(
+      req,
+      reply,
+      {
+        method: "DELETE",
+        route: `${BASE}/steps/:id/cards/:cardId/image`,
+        path: `${BASE}/steps/${id}/cards/${cardId}/image`,
+        payload: {},
+        versioned: true,
+      },
+      (v, complete) =>
+        this.admin.setCardImage(
+          id,
+          cardId,
+          null,
+          v,
+          this.cardImageReleased(id, "clear"),
+          complete,
+        ),
+    );
+  }
+
+  /** Queues a released card illustration's cleanup inside the step write. */
+  private cardImageReleased(
+    stepId: string,
+    cleanupKind: "replace" | "clear",
+  ): LearningMediaReleased {
+    return async (tx, objectKey) => {
+      await this.cleanup.enqueue(tx, {
+        cleanupKind,
+        entityKind: "learning_step",
+        entityId: stepId,
+        slot: "image",
+        objectKey,
+      });
+    };
   }
 
   private async upload(
@@ -1310,6 +1417,29 @@ interface StepFile {
   fields: Record<string, string>;
 }
 
+/** A refused file: the 012 media problem with the file named as its field. */
+function fileRefused(message: string): TaxonomyError {
+  return new TaxonomyError("MEDIA_INVALID", message, [
+    { path: LEARNING_STEP_MEDIA_PART, message },
+  ]);
+}
+
+/** The alt text beside an uploaded image. */
+function imageAlt(file: StepFile): string {
+  const alt = LearningQuestionImageAltSchema.safeParse(file.fields["alt"]);
+  if (!alt.success)
+    throw new TaxonomyError("VALIDATION_FAILED", "the request is refused", [
+      { path: "alt", message: "the image's alt text is 1…500 characters" },
+    ]);
+  return alt.data;
+}
+
+/**
+ * A file over the shared multipart cap is cut there and refused below as a
+ * field error; the plugin's own error would answer 500.
+ */
+const CUT_AT_CAP: FastifyMultipartBaseOptions = { throwFileSizeLimit: false };
+
 /** Exactly one `file` part; every part is drained even when refused. */
 async function readMediaPart(req: FastifyRequest): Promise<StepFile> {
   const isMultipart =
@@ -1322,8 +1452,9 @@ async function readMediaPart(req: FastifyRequest): Promise<StepFile> {
   }
   let file: Omit<StepFile, "fields"> | undefined;
   let conflict: string | undefined;
+  let oversize = false;
   const fields: Record<string, string> = {};
-  for await (const part of req.parts()) {
+  for await (const part of req.parts(CUT_AT_CAP)) {
     if (part.type !== "file") {
       if (typeof part.value === "string") fields[part.fieldname] = part.value;
       continue;
@@ -1338,8 +1469,10 @@ async function readMediaPart(req: FastifyRequest): Promise<StepFile> {
       continue;
     }
     file = { filename: part.filename, contentType: part.mimetype, body };
+    oversize = part.file.truncated;
   }
   if (conflict) throw new TaxonomyError("MEDIA_INPUT_CONFLICT", conflict);
+  if (oversize) throw fileRefused("the file exceeds the upload size limit");
   if (!file) {
     throw new TaxonomyError(
       "UNSUPPORTED_MEDIA_TYPE",

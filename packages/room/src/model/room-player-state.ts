@@ -379,6 +379,23 @@ export function providerClockHandshake(provider: StreamProvider): string | null 
     : null;
 }
 
+/**
+ * 024 EARS-10 (#4013) — the message that pauses a provider's frame and the one
+ * origin it may be posted to, or `null` where the provider documents none.
+ * Rutube documents `player:pause` (github.com/rutube/RutubePlayerJSAPI).
+ * YouTube documents a pause only through its own script, not as a message; VK's
+ * command is not confirmed against its documentation; cdnvideo has no API.
+ * Kinescope is paused through its IFrame API object, not here.
+ */
+export function providerPauseCommand(
+  provider: StreamProvider,
+): { readonly message: string; readonly origin: string } | null {
+  const origin = PROVIDER_ORIGIN[provider];
+  return provider === "rutube" && origin
+    ? { message: JSON.stringify({ type: "player:pause", data: {} }), origin }
+    : null;
+}
+
 /** The reducer state for the player-failure machine. */
 export interface PlayerState {
   readonly status: PlayerStatus;

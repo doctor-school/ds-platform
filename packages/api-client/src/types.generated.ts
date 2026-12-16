@@ -1780,6 +1780,22 @@ export interface paths {
         patch: operations["LearningAdminController_updateStep"];
         trace?: never;
     };
+    "/v1/admin/learning/steps/{id}/cards/{cardId}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["LearningAdminController_setCardImage"];
+        post?: never;
+        delete: operations["LearningAdminController_removeCardImage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/learning/steps/{id}/media": {
         parameters: {
             query?: never;
@@ -5666,6 +5682,7 @@ export interface components {
                     };
                     stepCount: number;
                     steps: {
+                        cardCount?: number;
                         durationMin: number;
                         file: {
                             format: string;
@@ -5718,7 +5735,7 @@ export interface components {
                         } | null;
                         title: string;
                         /** @enum {string} */
-                        type: "video" | "download" | "test" | "interactive-series";
+                        type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
                     }[];
                     title: string;
                 }[];
@@ -5796,7 +5813,7 @@ export interface components {
                 moduleTitle: string;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test" | "interactive-series";
+                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             }[];
             description: string;
             durationMin: number;
@@ -5917,7 +5934,7 @@ export interface components {
                 } | null;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test" | "interactive-series";
+                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
                 version: number;
                 videoUpload: {
                     errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
@@ -6020,6 +6037,7 @@ export interface components {
             };
             signedIn: boolean;
             steps: {
+                cardCount?: number;
                 completionSentence: string;
                 durationMin: number;
                 file: {
@@ -6073,7 +6091,7 @@ export interface components {
                 } | null;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test" | "interactive-series";
+                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             }[];
         };
         LearningModuleAdminDto: {
@@ -6571,7 +6589,7 @@ export interface components {
             } | null;
             title: string;
             /** @enum {string} */
-            type: "video" | "download" | "test" | "interactive-series";
+            type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             version: number;
             videoUpload: {
                 errorReason: ("abandoned" | "refused" | "processing-failed" | "gave-up") | null;
@@ -6662,6 +6680,38 @@ export interface components {
                 }[];
                 /** @constant */
                 type: "interactive-series";
+            } | {
+                cards: {
+                    /** Format: uuid */
+                    cardId: string;
+                    image: {
+                        alt: string;
+                        url: string;
+                    } | null;
+                    text: string;
+                    title: string;
+                    viewed: boolean;
+                }[];
+                /** @constant */
+                type: "microlearning";
+            } | {
+                ended: boolean;
+                stages: {
+                    question: {
+                        answerOptionId: string | null;
+                        options: {
+                            label: string;
+                            /** Format: uuid */
+                            optionId: string;
+                        }[];
+                        prompt: string;
+                    } | null;
+                    /** Format: uuid */
+                    stageId: string;
+                    text: string;
+                }[];
+                /** @constant */
+                type: "clinical-case";
             };
             courseSlug: string;
             lessonCompletionSentence: string;
@@ -6672,7 +6722,9 @@ export interface components {
             partner: {
                 name: string | null;
             } | null;
+            reader: string;
             step: {
+                cardCount?: number;
                 completionSentence: string;
                 durationMin: number;
                 file: {
@@ -6726,7 +6778,7 @@ export interface components {
                 } | null;
                 title: string;
                 /** @enum {string} */
-                type: "video" | "download" | "test" | "interactive-series";
+                type: "video" | "download" | "test" | "interactive-series" | "microlearning" | "clinical-case";
             };
         };
         LearningVideoUploadDto: {
@@ -10122,6 +10174,50 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningStepAdminDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_setCardImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cardId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningStepAdminDto"];
+                };
+            };
+        };
+    };
+    LearningAdminController_removeCardImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cardId: string;
                 id: string;
             };
             cookie?: never;

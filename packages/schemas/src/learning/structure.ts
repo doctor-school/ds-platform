@@ -335,11 +335,146 @@ export type SetLearningSeriesPartSourceRequest = z.infer<
   typeof SetLearningSeriesPartSourceRequestSchema
 >;
 
+// ── The card and case steps (EARS-2) ────────────────────────────────────────
+
+/** EARS-2 — a microlearning step holds one to thirty cards. */
+export const LEARNING_CARDS_MAX = 30;
+/** EARS-2 — a clinical case holds one to twenty stages. */
+export const LEARNING_CASE_STAGES_MAX = 20;
+/** EARS-2 — a case question holds two to six options. */
+export const LEARNING_CASE_OPTIONS_MIN = 2;
+export const LEARNING_CASE_OPTIONS_MAX = 6;
+
+const cardFields = {
+  title: z.string().trim().min(1).max(200),
+  text: z.string().trim().min(1).max(2000),
+};
+const stageText = z.string().trim().min(1).max(4000);
+const casePrompt = z.string().trim().min(1).max(500);
+const caseOptionLabel = z.string().trim().min(1).max(300);
+
+const uniqueIds = (ids: readonly (string | undefined)[]): boolean => {
+  const named = ids.filter((x) => x !== undefined);
+  return new Set(named).size === named.length;
+};
+
+/**
+ * EARS-2 — `microlearning` as a staff member writes it: ordered cards, each
+ * with its server-generated `cardId` (a new card comes without one). A card's
+ * illustration is not here: it is set through the card-image endpoint and kept
+ * across payload writes.
+ */
+export const LearningMicrolearningPayloadInputSchema = z.strictObject({
+  cards: z
+    .array(z.strictObject({ cardId: z.uuid().optional(), ...cardFields }))
+    .min(1)
+    .max(LEARNING_CARDS_MAX)
+    .refine((cards) => uniqueIds(cards.map((c) => c.cardId)), {
+      message: "every card id appears once",
+    }),
+});
+export type LearningMicrolearningPayloadInput = z.infer<
+  typeof LearningMicrolearningPayloadInputSchema
+>;
+
+/** EARS-2 — the cards as `learning_steps.payload` stores them; `image.ref` is a 012 object key, never served. */
+export const LearningMicrolearningPayloadStoredSchema = z.strictObject({
+  cards: z
+    .array(
+      z.strictObject({
+        cardId: z.uuid(),
+        ...cardFields,
+        image: z.strictObject({ ref: z.string(), alt: z.string() }).nullable(),
+      }),
+    )
+    .min(1),
+});
+export type LearningMicrolearningPayloadStored = z.infer<
+  typeof LearningMicrolearningPayloadStoredSchema
+>;
+
+/** EARS-2 — a card as the staff read it: the illustration by its alt text, never its object key. */
+export const LearningMicrolearningCardAdminSchema = z.strictObject({
+  cardId: z.uuid(),
+  title: z.string(),
+  text: z.string(),
+  image: z.strictObject({ alt: z.string() }).nullable(),
+});
+export type LearningMicrolearningCardAdmin = z.infer<
+  typeof LearningMicrolearningCardAdminSchema
+>;
+
+/**
+ * EARS-2 — `clinical-case` as a staff member writes it: ordered stages, each a
+ * text and optionally a question. No option is marked correct: the review of
+ * an answer is the next stage's text. Stage and option ids are the server's.
+ */
+export const LearningCasePayloadInputSchema = z.strictObject({
+  stages: z
+    .array(
+      z.strictObject({
+        stageId: z.uuid().optional(),
+        text: stageText,
+        question: z
+          .strictObject({
+            prompt: casePrompt,
+            options: z
+              .array(
+                z.strictObject({
+                  optionId: z.uuid().optional(),
+                  label: caseOptionLabel,
+                }),
+              )
+              .min(LEARNING_CASE_OPTIONS_MIN)
+              .max(LEARNING_CASE_OPTIONS_MAX)
+              .refine((options) => uniqueIds(options.map((o) => o.optionId)), {
+                message: "every option id appears once",
+              }),
+          })
+          .nullable()
+          .optional(),
+      }),
+    )
+    .min(1)
+    .max(LEARNING_CASE_STAGES_MAX)
+    .refine((stages) => uniqueIds(stages.map((s) => s.stageId)), {
+      message: "every stage id appears once",
+    }),
+});
+export type LearningCasePayloadInput = z.infer<
+  typeof LearningCasePayloadInputSchema
+>;
+
+/** EARS-2 — the case as `learning_steps.payload` stores it and the staff read it. */
+export const LearningCasePayloadStoredSchema = z.strictObject({
+  stages: z
+    .array(
+      z.strictObject({
+        stageId: z.uuid(),
+        text: stageText,
+        question: z
+          .strictObject({
+            prompt: casePrompt,
+            options: z.array(
+              z.strictObject({ optionId: z.uuid(), label: caseOptionLabel }),
+            ),
+          })
+          .nullable(),
+      }),
+    )
+    .min(1),
+});
+export type LearningCasePayloadStored = z.infer<
+  typeof LearningCasePayloadStoredSchema
+>;
+
 export const LEARNING_STEP_PAYLOAD_SCHEMAS = {
   video: LearningVideoPayloadSchema,
   download: LearningDownloadPayloadSchema,
   test: LearningTestPayloadSchema,
   "interactive-series": LearningSeriesPayloadInputSchema,
+  microlearning: LearningMicrolearningPayloadInputSchema,
+  "clinical-case": LearningCasePayloadInputSchema,
 } as const;
 
 /** A step type's uploaded file under the 012 media contract. */
@@ -384,6 +519,9 @@ export const LEARNING_STEP_INPUTS: Readonly<
   test: { media: null, providerSource: false, partner: false },
   // EARS-35 — each part has its own source (the part-source endpoint), the step none.
   "interactive-series": { media: null, providerSource: false, partner: false },
+  // EARS-2 — a card's illustration has its own endpoint, the step no file.
+  microlearning: { media: null, providerSource: false, partner: false },
+  "clinical-case": { media: null, providerSource: false, partner: false },
 };
 
 // ── Requests ────────────────────────────────────────────────────────────────
@@ -798,7 +936,10 @@ export const LearningStepAdminSchema = z.strictObject({
   type: LearningElementTypeSchema,
   title: z.string(),
   durationMin: z.number().int(),
-  /** The stored payload; for `test` the `kind` only — questions are in `questions`. */
+  /**
+   * The stored payload; for `test` the `kind` only — questions are in
+   * `questions`; a `microlearning` card's `image` is `{ alt }` or null.
+   */
   payload: z.record(z.string(), z.unknown()),
   questions: z.array(LearningTestQuestionAdminSchema).nullable(),
   /** The uploaded file of a `download` step; null = none yet (or another type). */

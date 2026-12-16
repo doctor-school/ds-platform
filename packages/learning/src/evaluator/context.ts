@@ -31,6 +31,10 @@ export class LearningFactIndex {
   private readonly firstChosenParts = new Map<string, string>();
   private readonly mediaLengths = new Map<string, number>();
   private readonly openedSteps = new Set<string>();
+  private readonly cards = new Set<string>();
+  /** Stage key → the answers given, the first one first. */
+  private readonly answers = new Map<string, string[]>();
+  private readonly endedCases = new Set<string>();
   private readonly scores = new Map<string, number>();
   private readonly marks = new Set<string>();
   private readonly clubs = new Set<string>();
@@ -53,6 +57,17 @@ export class LearningFactIndex {
           // Facts arrive in recorded order (loadFactRecords), so the first seen is the first chosen.
           this.chosenParts.add(positionKey(f.stepId, f.partId));
           if (!this.firstChosenParts.has(f.stepId)) this.firstChosenParts.set(f.stepId, f.partId);
+          break;
+        case "card-viewed":
+          this.cards.add(positionKey(f.stepId, f.cardId));
+          break;
+        case "case-answered": {
+          const key = positionKey(f.stepId, f.stageId);
+          this.answers.set(key, [...(this.answers.get(key) ?? []), f.optionId]);
+          break;
+        }
+        case "case-end":
+          this.endedCases.add(f.stepId);
           break;
         case "opened":
           this.openedSteps.add(f.stepId);
@@ -89,6 +104,20 @@ export class LearningFactIndex {
   /** EARS-37 — the branch the doctor chose first on a series step (the earliest `branch-chosen`), or null. */
   firstChosen(stepId: string): string | null {
     return this.firstChosenParts.get(stepId) ?? null;
+  }
+  /** EARS-10 — whether the doctor has seen this microlearning card. */
+  cardViewed(stepId: string, cardId: string): boolean {
+    return this.cards.has(positionKey(stepId, cardId));
+  }
+  /**
+   * EARS-10 — the doctor's answer on a case stage: the first one given whose
+   * option the stage still has (an edit may have removed it), or null.
+   */
+  caseAnswer(stepId: string, stageId: string, optionIds: readonly string[]): string | null {
+    return this.answers.get(positionKey(stepId, stageId))?.find((o) => optionIds.includes(o)) ?? null;
+  }
+  caseEnded(stepId: string): boolean {
+    return this.endedCases.has(stepId);
   }
   opened(stepId: string): boolean {
     return this.openedSteps.has(stepId);

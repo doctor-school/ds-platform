@@ -73,6 +73,10 @@
       "status": "FULL",
       "gap": null
     },
+    "D18": {
+      "status": "FULL",
+      "gap": null
+    },
     "A1": {
       "status": "FULL",
       "gap": null
@@ -2391,6 +2395,26 @@
         [
           "024 — the feedback on a partner's material",
           "024 EARS-16, EARS-23, EARS-28: a partner's download is marked; the doctor's feedback on it is refused blank or too long, survives a lost answer, is stored once, stops at the daily limit, and the staff read it on the lesson's admin screen without the doctor"
+        ]
+      ]
+    },
+    {
+      "rows": ["D18"],
+      "leg": "live/doctor/learning",
+      "file": "learning-content-steps-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 — cards and a clinical case",
+          "024 EARS-16, EARS-10: a doctor views every card and ends the case while walking the lesson, and both steps are done on the path"
+        ],
+        [
+          "024 — cards and a clinical case",
+          "024 EARS-16, EARS-22: a lost card report and a lost case answer are said and go through on the retry; an expired illustration address is renewed unseen; thirty cards and long titles fit"
+        ],
+        [
+          "024 — cards and a clinical case",
+          "024 EARS-10, EARS-16: after the account is switched in another tab the old tabs with a running video and an open card say why, report and read nothing more, and the new doctor has no card viewed and 0 % of the video"
         ]
       ]
     },

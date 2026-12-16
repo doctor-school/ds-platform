@@ -339,6 +339,10 @@ export function buildGoldenLearningResults(
         };
       });
 
+  // Every plan walks its course in order from the first step, so the number of
+  // done steps alone fixes the statuses: computed once, not once per doctor.
+  const statusesAt = new Map<string, Map<string, Status>>();
+
   for (const plan of goldenResultPlans()) {
     const course = GOLDEN_LEARNING_PATH_COURSES[plan.course]!;
     const tree = trees[plan.course]!;
@@ -375,7 +379,11 @@ export function buildGoldenLearningResults(
       out.learningFacts.push(fact);
       doneSteps.add(doneStep);
       // `project()`: diff the statuses against the projection, upsert the changed.
-      for (const [itemId, status] of statusesOf(shape, course.id, doneSteps)) {
+      const key = `${course.id}:${doneSteps.size}`;
+      const statuses =
+        statusesAt.get(key) ?? statusesOf(shape, course.id, doneSteps);
+      statusesAt.set(key, statuses);
+      for (const [itemId, status] of statuses) {
         if (projected.get(itemId)?.status === status) continue;
         projected.set(itemId, { status, since: fact.occurredAt!, causeId: fact.id! });
       }

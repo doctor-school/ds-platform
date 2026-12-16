@@ -146,6 +146,7 @@ export function videoStep(over: Partial<LearningStepRead> = {}): LearningStepRea
   return {
     courseSlug: "kardio",
     lessonId: ID.l2,
+    reader: "reader-a",
     step: { id: ID.s2, type: "video", title: "Чтение ЭКГ", durationMin: 15, test: null, file: null, state: { status: "current" }, completionSentence: "Досмотрите видео до конца." },
     lessonCompletionSentence: "Урок пройден, когда пройдены все шаги.",
     body: { type: "video", provider: "rutube", embedRef: "0123456789abcdef0123456789abcdef", durationSec: 120, watchedPercent: 0, positionSec: 0, drmAuthToken: null },
@@ -155,6 +156,19 @@ export function videoStep(over: Partial<LearningStepRead> = {}): LearningStepRea
     ...over,
   };
 }
+
+/** EARS-10 — the server's answer to a fact read for another person. */
+export const readerChanged = () =>
+  new Response(JSON.stringify({ errorCode: "LEARNING_READER_CHANGED" }), { status: 409 });
+
+/** EARS-10 — the server's answer to a fact after a sign-out. */
+export const signedOut = () => new Response("{}", { status: 401 });
+
+/** The two refusals with the sentence the screen says about each. */
+export const REFUSALS = [
+  ["another person", readerChanged, "В этом браузере вошли под другим профилем. Обновите страницу, чтобы продолжить."],
+  ["a sign-out", signedOut, "Сеанс завершён. Обновите страницу, чтобы войти и продолжить."],
+] as const;
 
 /** A fetch stub answering by `METHOD path`; every call is recorded. */
 export function stubFetch(routes: Record<string, unknown | (() => unknown)>) {

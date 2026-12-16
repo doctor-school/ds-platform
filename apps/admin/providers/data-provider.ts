@@ -1432,6 +1432,8 @@ export const learningUrl = {
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/parts/${encodeURIComponent(partId)}/source`,
   stepMedia: (id: string) =>
     `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/media`,
+  cardImage: (id: string, cardId: string) =>
+    `${LEARNING_BASE}/steps/${encodeURIComponent(id)}/cards/${encodeURIComponent(cardId)}/image`,
   // 024 EARS-45 / EARS-46 — the lesson video upload and its resend.
   videoUploads: (stepId: string) =>
     `${LEARNING_BASE}/steps/${encodeURIComponent(stepId)}/video-uploads`,
@@ -1466,12 +1468,12 @@ export function putLearningStepMedia<T>(
 }
 
 /**
- * 024 EARS-32 — an image-choice question's image and its alt text, the same
- * multipart pipeline as a step file: a `file` and an `alt` part, under the
- * test step's `If-Match`.
+ * 024 EARS-2 / EARS-32 — a card's or an image-choice question's image and its
+ * alt text, the same multipart pipeline as a step file: a `file` and an `alt`
+ * part, under the owning step's `If-Match`.
  */
-export function putLearningQuestionMedia<T>(
-  questionId: string,
+export function putLearningImage<T>(
+  url: string,
   file: File,
   alt: string,
   version: number,
@@ -1479,11 +1481,7 @@ export function putLearningQuestionMedia<T>(
   const form = new FormData();
   form.append(LEARNING_STEP_MEDIA_PART, file);
   form.append("alt", alt);
-  return putLearningMultipart<T>(
-    learningUrl.questionMedia(questionId),
-    form,
-    version,
-  );
+  return putLearningMultipart<T>(url, form, version);
 }
 
 async function putLearningMultipart<T>(

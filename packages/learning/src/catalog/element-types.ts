@@ -2,10 +2,13 @@ import {
   LEARNING_ELEMENT_TYPES,
   LEARNING_STEP_INPUTS,
   LEARNING_STEP_PAYLOAD_SCHEMAS,
+  LearningCasePayloadStoredSchema,
+  LearningMicrolearningPayloadStoredSchema,
   type LearningElementType,
 } from "@ds/schemas";
 import type { z } from "zod";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
+import { microlearningCards } from "./step-content.js";
 import { VIDEO_END_WINDOW_SEC } from "./video-end-window.js";
 import type { LearningStepModel } from "../model.js";
 import type { LearningEvalContext, LearningItemRef } from "../evaluator/context.js";
@@ -13,9 +16,15 @@ import type { LearningEvalContext, LearningItemRef } from "../evaluator/context.
 // 024 EARS-2 — the element-type catalog as code. Each type declares its payload
 // schema, the progress facts a client may report on it and its «viewed»
 // definition with its default; a percentage is the setting of EARS-5, never a
-// literal here. Adding a type is a code change (#4013 adds the rest).
+// literal here. Adding a type is a code change.
 
-export type LearningClientFactKind = "position" | "opened" | "branch-chosen";
+export type LearningClientFactKind =
+  | "position"
+  | "opened"
+  | "branch-chosen"
+  | "card-viewed"
+  | "case-answered"
+  | "case-end";
 
 /** A type's media slot under the 012 media contract (an uploaded object, never a URL). */
 export interface LearningMediaDef {
@@ -27,6 +36,11 @@ export interface LearningMediaDef {
 export interface LearningElementTypeDef {
   type: LearningElementType;
   payloadSchema: z.ZodType;
+  /**
+   * The payload as the step row holds it, for a type whose stored form carries
+   * server-written parts the write schema refuses; absent = the write schema.
+   */
+  storedPayloadSchema?: z.ZodType;
   /** The step's required media, or null for a type with none (EARS-4 requires it on publish). */
   media: LearningMediaDef | null;
   /**
@@ -127,6 +141,7 @@ export function clampReportedPosition(input: {
 }
 
 export { VIDEO_END_WINDOW_SEC } from "./video-end-window.js";
+export { caseStages, microlearningCards } from "./step-content.js";
 
 /** EARS-10 — the watched share, positions capped at the media length watched to. */
 export function watchedShare(duration: number, maxPosition: number): number {
@@ -261,6 +276,28 @@ export const LEARNING_ELEMENT_CATALOG: Readonly<
       LEARNING_COPY_RU.phrase.seriesWatched(
         ctx.setting("viewed.video.percent", step),
       ),
+  },
+  microlearning: {
+    type: "microlearning",
+    payloadSchema: LEARNING_STEP_PAYLOAD_SCHEMAS.microlearning,
+    storedPayloadSchema: LearningMicrolearningPayloadStoredSchema,
+    ...LEARNING_STEP_INPUTS.microlearning,
+    clientFacts: ["card-viewed"],
+    viewed: (step, ctx) => {
+      const cards = microlearningCards(step);
+      return cards.length > 0 && cards.every((c) => ctx.facts.cardViewed(step.id, c.cardId));
+    },
+    viewedPhrase: () => LEARNING_COPY_RU.phrase.cardsViewed,
+  },
+  "clinical-case": {
+    type: "clinical-case",
+    payloadSchema: LEARNING_STEP_PAYLOAD_SCHEMAS["clinical-case"],
+    storedPayloadSchema: LearningCasePayloadStoredSchema,
+    ...LEARNING_STEP_INPUTS["clinical-case"],
+    clientFacts: ["case-answered", "case-end"],
+    // The end is accepted only with every question answered (EARS-10), so it decides alone.
+    viewed: (step, ctx) => ctx.facts.caseEnded(step.id),
+    viewedPhrase: () => LEARNING_COPY_RU.phrase.caseEnded,
   },
 };
 

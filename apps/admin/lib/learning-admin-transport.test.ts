@@ -138,6 +138,22 @@ describe("learningAdminTransport", () => {
     expect(form.get("alt")).toBe("МРТ колена");
   });
 
+  it("024 EARS-28: puts and removes a card's image under the step's If-Match", async () => {
+    const stub = stubFetch();
+    const file = new File(["x"], "p.png", { type: "image/png" });
+    await learningAdminTransport.setCardImage(ID, "card-1", file, "Зубец P", 4);
+    await learningAdminTransport.removeCardImage(ID, "card-1", 5);
+    const [putUrl, put] = stub.mock.calls[0]!;
+    expect(putUrl).toBe(`/v1/admin/learning/steps/${ID}/cards/card-1/image`);
+    expect(put?.method).toBe("PUT");
+    expect(headersOf(put)["if-match"]).toBe('W/"4"');
+    expect((put?.body as FormData).get("alt")).toBe("Зубец P");
+    const [deleteUrl, del] = stub.mock.calls[1]!;
+    expect(deleteUrl).toBe(putUrl);
+    expect(del?.method).toBe("DELETE");
+    expect(headersOf(del)["if-match"]).toBe('W/"5"');
+  });
+
   it("EARS-29: applies a preset on a course layer still at version 0", async () => {
     const stub = stubFetch();
     await learningAdminTransport.applyPreset("course", ID, ID, 0);

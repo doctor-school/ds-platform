@@ -7030,6 +7030,11 @@
                         "items": {
                           "additionalProperties": false,
                           "properties": {
+                            "cardCount": {
+                              "maximum": 9007199254740991,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
                             "durationMin": {
                               "maximum": 9007199254740991,
                               "minimum": -9007199254740991,
@@ -7235,7 +7240,9 @@
                                 "video",
                                 "download",
                                 "test",
-                                "interactive-series"
+                                "interactive-series",
+                                "microlearning",
+                                "clinical-case"
                               ],
                               "type": "string"
                             }
@@ -7540,7 +7547,14 @@
                   "type": "string"
                 },
                 "type": {
-                  "enum": ["video", "download", "test", "interactive-series"],
+                  "enum": [
+                    "video",
+                    "download",
+                    "test",
+                    "interactive-series",
+                    "microlearning",
+                    "clinical-case"
+                  ],
                   "type": "string"
                 }
               },
@@ -8174,7 +8188,14 @@
                   "type": "string"
                 },
                 "type": {
-                  "enum": ["video", "download", "test", "interactive-series"],
+                  "enum": [
+                    "video",
+                    "download",
+                    "test",
+                    "interactive-series",
+                    "microlearning",
+                    "clinical-case"
+                  ],
                   "type": "string"
                 },
                 "version": {
@@ -8642,6 +8663,11 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "cardCount": {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
                 "completionSentence": {
                   "type": "string"
                 },
@@ -8846,7 +8872,14 @@
                   "type": "string"
                 },
                 "type": {
-                  "enum": ["video", "download", "test", "interactive-series"],
+                  "enum": [
+                    "video",
+                    "download",
+                    "test",
+                    "interactive-series",
+                    "microlearning",
+                    "clinical-case"
+                  ],
                   "type": "string"
                 }
               },
@@ -11263,7 +11296,14 @@
             "type": "string"
           },
           "type": {
-            "enum": ["video", "download", "test", "interactive-series"],
+            "enum": [
+              "video",
+              "download",
+              "test",
+              "interactive-series",
+              "microlearning",
+              "clinical-case"
+            ],
             "type": "string"
           },
           "version": {
@@ -11761,6 +11801,150 @@
                   "done"
                 ],
                 "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "cards": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cardId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "image": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "alt": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["url", "alt"],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "viewed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "cardId",
+                        "title",
+                        "text",
+                        "image",
+                        "viewed"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "type": {
+                    "const": "microlearning",
+                    "type": "string"
+                  }
+                },
+                "required": ["type", "cards"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "ended": {
+                    "type": "boolean"
+                  },
+                  "stages": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "question": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "answerOptionId": {
+                                  "anyOf": [
+                                    {
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "options": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "optionId": {
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": ["optionId", "label"],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "prompt": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "prompt",
+                                "options",
+                                "answerOptionId"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stageId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["stageId", "text", "question"],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "type": {
+                    "const": "clinical-case",
+                    "type": "string"
+                  }
+                },
+                "required": ["type", "stages", "ended"],
+                "type": "object"
               }
             ]
           },
@@ -11823,9 +12007,17 @@
               }
             ]
           },
+          "reader": {
+            "type": "string"
+          },
           "step": {
             "additionalProperties": false,
             "properties": {
+              "cardCount": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
               "completionSentence": {
                 "type": "string"
               },
@@ -12030,7 +12222,14 @@
                 "type": "string"
               },
               "type": {
-                "enum": ["video", "download", "test", "interactive-series"],
+                "enum": [
+                  "video",
+                  "download",
+                  "test",
+                  "interactive-series",
+                  "microlearning",
+                  "clinical-case"
+                ],
                 "type": "string"
               }
             },
@@ -12050,6 +12249,7 @@
         "required": [
           "courseSlug",
           "lessonId",
+          "reader",
           "step",
           "lessonCompletionSentence",
           "body",
@@ -18332,6 +18532,76 @@
           {
             "in": "path",
             "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningStepAdminDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      }
+    },
+    "/v1/admin/learning/steps/{id}/cards/{cardId}/image": {
+      "delete": {
+        "operationId": "LearningAdminController_removeCardImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cardId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningStepAdminDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["LearningAdmin"]
+      },
+      "put": {
+        "operationId": "LearningAdminController_setCardImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cardId",
             "required": true,
             "schema": {
               "type": "string"

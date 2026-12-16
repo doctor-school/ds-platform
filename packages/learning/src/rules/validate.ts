@@ -223,6 +223,8 @@ export function validateSettingValues(
 export function validateStepPayload(
   type: string,
   payload: unknown,
+  /** `stored` judges the step row's payload, server-written parts included. */
+  form: "written" | "stored" = "written",
 ):
   | { ok: true; payload: Record<string, unknown> }
   | { ok: false; issues: LearningFieldIssue[] } {
@@ -232,7 +234,9 @@ export function validateStepPayload(
       ok: false,
       issues: [{ path: "type", message: `unknown element type «${type}»` }],
     };
-  const parsed = def.payloadSchema.safeParse(payload);
+  const parsed = (
+    form === "stored" ? (def.storedPayloadSchema ?? def.payloadSchema) : def.payloadSchema
+  ).safeParse(payload);
   if (!parsed.success) {
     return {
       ok: false,
@@ -337,7 +341,7 @@ export function publishRequirements(
         issues.push({ path: `steps.${i}.${issue.path}`, message: issue.message });
       return;
     }
-    const check = validateStepPayload(step.type, storedPayloadOf(step.id));
+    const check = validateStepPayload(step.type, storedPayloadOf(step.id), "stored");
     if (!check.ok) {
       for (const issue of check.issues)
         issues.push({

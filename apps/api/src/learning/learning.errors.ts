@@ -14,8 +14,9 @@ import {
 // 024-design §7 — the learning problem shapes. The admin routes speak the 012
 // admin problem contract (a `LearningServerError` becomes the `TaxonomyError`
 // of the same meaning, marked replayable under the request's idempotency
-// lease); the doctor routes add the two learning codes:
-// `403 LEARNING_STEP_LOCKED` and `409 LEARNING_ATTEMPT_UNAVAILABLE` (with
+// lease); the doctor routes add the learning codes:
+// `403 LEARNING_STEP_LOCKED`, `409 LEARNING_READER_CHANGED` (EARS-10: a fact of
+// a screen read for another doctor) and `409 LEARNING_ATTEMPT_UNAVAILABLE` (with
 // `nextAt`, when the next attempt opens) and `422 LEARNING_SERIES_PART_INVALID`
 // (EARS-37) and `422 LEARNING_FEEDBACK_NOT_TAKEN` (EARS-23: the step has no
 // partner) and `429 LEARNING_FEEDBACK_LIMIT_REACHED` (EARS-23); the admin routes add `409 LEARNING_SERIES_OPTION_REMOVAL_REFUSED`
@@ -59,6 +60,7 @@ const DOCTOR_STATUS: Record<LearningServerError["code"], number> = {
   SLUG_CONFLICT: 409,
   PRECONDITION_FAILED: 412,
   LEARNING_STEP_LOCKED: 403,
+  LEARNING_READER_CHANGED: 409,
   LEARNING_ATTEMPT_UNAVAILABLE: 409,
   LEARNING_ANSWER_INVALID: 422,
   EVENT_ID_RESERVED: 422,

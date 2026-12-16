@@ -10,6 +10,7 @@ interface LiveTiersModule {
   readonly GOLDEN_MATERIAL_SLUG: string;
   readonly GOLDEN_LEARNING_COURSE_SLUG: string;
   readonly GOLDEN_LEARNING_PARTNER_COURSE_SLUG: string;
+  readonly GOLDEN_LEARNING_CONTENT_COURSE_SLUG: string;
   readonly GOLDEN_LEARNING_SCHOOL_SLUG: string;
   readonly GOLDEN_LEARNING_VOLUME_SCHOOL_SLUGS: readonly string[];
   readonly GOLDEN_LEARNING_SOON_SCHOOL_SLUG: string;
@@ -31,6 +32,7 @@ const {
   GOLDEN_MATERIAL_SLUG,
   GOLDEN_LEARNING_COURSE_SLUG,
   GOLDEN_LEARNING_PARTNER_COURSE_SLUG,
+  GOLDEN_LEARNING_CONTENT_COURSE_SLUG,
   GOLDEN_LEARNING_SCHOOL_SLUG,
   GOLDEN_LEARNING_VOLUME_SCHOOL_SLUGS,
   GOLDEN_LEARNING_SOON_SCHOOL_SLUG,
@@ -192,10 +194,12 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
   // event; every other seeded name addresses an event.
   const MATERIAL_ENV = new Set(["E2E_MATERIAL_SLUG"]);
   // The seeded env names whose value addresses a learning course (024 EARS-14,
-  // and EARS-16 for the one with a partner's download), not an event.
+  // and EARS-16 for the ones with a partner's download and with the card and
+  // case steps), not an event.
   const LEARNING_ENV = new Set([
     "E2E_LEARNING_COURSE_SLUG",
     "E2E_LEARNING_PARTNER_COURSE_SLUG",
+    "E2E_LEARNING_CONTENT_COURSE_SLUG",
   ]);
   // …and the one whose value addresses a learning school (023 EARS-4).
   const SCHOOL_ENV = new Set(["E2E_LEARNING_SCHOOL_SLUG"]);
@@ -320,7 +324,33 @@ describe("tools/staging live-tier golden slugs (#2996)", () => {
     expect(refs).toEqual([
       `live/doctor/learning E2E_LEARNING_COURSE_SLUG=${GOLDEN_LEARNING_COURSE_SLUG}`,
       `live/doctor/learning E2E_LEARNING_PARTNER_COURSE_SLUG=${GOLDEN_LEARNING_PARTNER_COURSE_SLUG}`,
+      `live/doctor/learning E2E_LEARNING_CONTENT_COURSE_SLUG=${GOLDEN_LEARNING_CONTENT_COURSE_SLUG}`,
     ]);
+  });
+
+  it("024 EARS-16: the seeded content-steps course is published, each lesson with cards, a clinical case and a video", () => {
+    const ds = buildGoldenDataset(new Date("2026-10-22T09:00:00Z"), subjects);
+    const course = ds.learningCourses.find(
+      (c) => c.slug === GOLDEN_LEARNING_CONTENT_COURSE_SLUG,
+    );
+    expect(course?.state).toBe("published");
+    const modules = ds.learningModules.filter((m) => m.courseId === course!.id);
+    const lessons = ds.learningLessons.filter((l) =>
+      modules.some((m) => m.id === l.moduleId),
+    );
+    // The journey walks lesson 1 and, for the lost reports, lesson 2.
+    expect(lessons.map((l) => l.state)).toEqual(["published", "published"]);
+    for (const lesson of lessons) {
+      const steps = ds.learningSteps.filter((s) => s.lessonId === lesson.id);
+      expect(steps.map((s) => s.type)).toEqual([
+        "microlearning",
+        "clinical-case",
+        "video",
+      ]);
+    }
+    expect(Object.values(slugs)).not.toContain(
+      GOLDEN_LEARNING_CONTENT_COURSE_SLUG,
+    );
   });
 
   it("024 EARS-16: the seeded partner course is published and its lesson 2 is a video, then a named partner's download", () => {

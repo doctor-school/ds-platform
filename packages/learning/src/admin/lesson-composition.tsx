@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Badge,
@@ -28,6 +28,17 @@ import {
   QUESTION_FORMAT_LABEL,
   RULES_COPY as R,
 } from "./admin-copy";
+import {
+  CONTENT_COPY as CC,
+  contentErrorsOf,
+  type ContentErrors,
+  type ContentForm,
+} from "./content-copy";
+import {
+  ContentStepEditor,
+  isContentStep,
+  type ContentStepPort,
+} from "./content-step-editor";
 import { LessonFeedback } from "./lesson-feedback";
 import type { PartnerField } from "./partner-field";
 import { questionErrorsOf, type QuestionErrors } from "./question-editor";
@@ -113,6 +124,36 @@ export function LessonCompositionScreen({
     key: string;
     text: string;
   } | null>(null);
+  const [contentErrors, setContentErrors] = useState<{
+    key: string;
+    errors: ContentErrors;
+  } | null>(null);
+  // EARS-28 — the version each own write of a content step made of the versions
+  // before it, by `<step>:<version>`: a draft started from one of those is not
+  // behind another window's change.
+  const ownVersions = useRef(new Map<string, number>());
+  const ownWrite = async (
+    stepId: string,
+    from: readonly number[],
+    run: Promise<LearningStepAdmin>,
+  ): Promise<void> => {
+    const { version } = await run;
+    for (const v of from) ownVersions.current.set(`${stepId}:${v}`, version);
+  };
+  const ownVersionAfter = (stepId: string) => (version: number) => {
+    let last = version;
+    for (
+      let next = ownVersions.current.get(`${stepId}:${last}`);
+      next !== undefined && next > last;
+      next = ownVersions.current.get(`${stepId}:${last}`)
+    )
+      last = next;
+    return last;
+  };
+  const contentErrorsFor = (key: string): ContentErrors =>
+    contentErrors?.key === key ? contentErrors.errors : {};
+  const clearContentErrors = (key: string) => () =>
+    setContentErrors((current) => (current?.key === key ? null : current));
   const partnerErrorFor = (key: string): string | null =>
     partnerError?.key === key ? partnerError.text : null;
   const errorsFor = (key: string): QuestionErrors =>
@@ -161,16 +202,24 @@ export function LessonCompositionScreen({
   /**
    * Run one write; `next` = the lesson the write answered, or reload. A write
    * of a step's form names that form (`target`) and the payload it sent, so a
-   * refusal's question and partner field errors land on that form's fields.
+   * refusal's field errors land on that form's fields; `form` tells the fields
+   * a path alone does not.
    */
   async function write(
     run: () => Promise<LearningLessonAdmin | unknown>,
     answersLesson = false,
-    target?: { key: string; payload?: unknown },
+    target?: {
+      key: string;
+      payload?: unknown;
+      form?: ContentForm;
+      /** A content form keeps its draft over the reloaded version and says so itself. */
+      stale?: string;
+    },
   ): Promise<boolean> {
     if (!lesson) return false;
     setBusy(true);
     setRefusal(null);
+    setContentErrors(null);
     setQuestionErrors(null);
     setPartnerError(null);
     try {
@@ -185,13 +234,17 @@ export function LessonCompositionScreen({
         setRefusal({ kind: "write", lines: [C.publishedReadOnly] });
         await load();
       } else if (isStale(error)) {
-        setRefusal({ kind: "write", lines: [C.stale] });
+        setRefusal({ kind: "write", lines: [target?.stale ?? C.stale] });
         await load();
       } else {
         const formatAt = formatsOf(target?.payload);
-        const lines = refusedFieldLines(error, formatAt);
+        const lines = refusedFieldLines(error, formatAt, target?.form);
         const fieldErrors = asRefusal(error).fieldErrors ?? [];
         if (target) {
+          setContentErrors({
+            key: target.key,
+            errors: contentErrorsOf(fieldErrors, target.form),
+          });
           setQuestionErrors({
             key: target.key,
             errors: questionErrorsOf(fieldErrors, formatAt),
@@ -361,8 +414,57 @@ export function LessonCompositionScreen({
         <ol className="flex flex-col gap-3">
           {steps.map((step, i) => (
             <StepRow
-              key={`${step.id}:${step.version}`}
+              // A content step's row outlives its versions: it holds the draft.
+              key={isContentStep(step) ? step.id : `${step.id}:${step.version}`}
               step={step}
+              content={{
+                step,
+                busy,
+                editable,
+                errors: contentErrorsFor(step.id),
+                cardErrors: (cardId) =>
+                  contentErrorsFor(`${step.id}/${cardId}`),
+                onShift: clearContentErrors(step.id),
+                ownVersionAfter: ownVersionAfter(step.id),
+                onSave: (body, base) =>
+                  write(
+                    () =>
+                      ownWrite(
+                        step.id,
+                        [base, step.version],
+                        transport.updateStep(step.id, body, step.version),
+                      ),
+                    false,
+                    { key: step.id, stale: CC.staleStep },
+                  ),
+                onCardImage: (cardId, no, image) =>
+                  write(
+                    () =>
+                      ownWrite(
+                        step.id,
+                        [step.version],
+                        image
+                          ? transport.setCardImage(
+                              step.id,
+                              cardId,
+                              image.file,
+                              image.alt,
+                              step.version,
+                            )
+                          : transport.removeCardImage(
+                              step.id,
+                              cardId,
+                              step.version,
+                            ),
+                      ),
+                    false,
+                    {
+                      key: `${step.id}/${cardId}`,
+                      form: { cardNo: no },
+                      stale: CC.staleStep,
+                    },
+                  ),
+              }}
               rulesHref={rulesHref}
               no={i + 1}
               lessonNo={lesson.position}
@@ -455,6 +557,8 @@ export function LessonCompositionScreen({
           experts={transport}
           partnerField={partnerField}
           partnerError={partnerErrorFor("new")}
+          contentErrors={contentErrorsFor("new")}
+          onContentShift={clearContentErrors("new")}
           onAdd={(body: CreateLearningStepRequest) =>
             write(() => transport.createStep(body), false, {
               key: "new",
@@ -475,6 +579,7 @@ export function LessonCompositionScreen({
 
 function StepRow({
   step,
+  content,
   courseSteps,
   no,
   last,
@@ -504,6 +609,8 @@ function StepRow({
   partnerError,
   onPartner,
 }: {
+  /** The card and case forms' share of the row. */
+  content: ContentStepPort;
   partnerField: PartnerField | undefined;
   partnerError: string | null;
   onPartner: (partnerOrganisationId: string | null) => void;
@@ -688,6 +795,7 @@ function StepRow({
                 {C.fileSet(step.media.contentType, step.media.sizeBytes)}
               </p>
             ) : null}
+            {isContentStep(step) ? <ContentStepEditor {...content} /> : null}
             {!editable && step.partnerOrganisationId ? (
               <p className="text-sm text-muted-foreground">
                 {C.partnerMaterial}

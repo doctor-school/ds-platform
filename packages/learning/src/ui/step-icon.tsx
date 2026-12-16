@@ -44,6 +44,20 @@ export function StepIcon({ kind, size }: { kind: NodeGlyph; size: number }) {
           <path d="M12 21v-8L6 7V3M12 13l6-6V3" />
         </svg>
       );
+    case "microlearning":
+      return (
+        <svg {...common}>
+          <rect x="8" y="3" width="12" height="14" />
+          <path d="M4 8v13h11" />
+        </svg>
+      );
+    case "clinical-case":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5" />
+        </svg>
+      );
     case "club":
       return (
         <svg {...common}>

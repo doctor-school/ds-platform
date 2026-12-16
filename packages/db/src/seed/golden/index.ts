@@ -134,6 +134,10 @@ export {
   type GoldenLearningVolume,
 } from "./learning-volume.js";
 export {
+  GOLDEN_CONTENT_STEPS_COURSE,
+  goldenCardsOf,
+} from "./learning-content-steps.js";
+export {
   buildGoldenLearningPathVolume,
   GOLDEN_FORMAT_COURSE,
   GOLDEN_FORMAT_LESSON_TITLE,

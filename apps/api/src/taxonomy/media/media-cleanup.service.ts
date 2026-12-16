@@ -207,8 +207,8 @@ export class MediaCleanupService {
 
   /**
    * Whether any current domain row still references `objectKey`, asked of
-   * every media-slot column in {@link MediaSlotRegistry}. The registry is the
-   * only list of slots: a column absent from it is one whose live objects both
+   * every media slot in {@link MediaSlotRegistry}. The registry is the
+   * only list of slots: a slot absent from it is one whose live objects both
    * sweeps delete after their window.
    *
    * PUBLIC because `UploadReconcileService` asks the same question about a
@@ -218,11 +218,11 @@ export class MediaCleanupService {
    * object.
    */
   async isObjectReferenced(objectKey: string): Promise<boolean> {
-    for (const column of this.slots.columns()) {
+    for (const slot of this.slots.references()) {
       const [hit] = await this.db
         .select({ hit: sql<number>`1` })
-        .from(column.table)
-        .where(eq(column, objectKey))
+        .from(slot.table)
+        .where(slot.holds(objectKey))
         .limit(1);
       if (hit) return true;
     }

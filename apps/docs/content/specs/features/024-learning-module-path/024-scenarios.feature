@@ -228,14 +228,15 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     And rates lesson 1 with 4 stars
     Then the lesson composition screen of lesson 1 in the admin lists the feedback "Полезная схема"
 
-  @EARS-16
-  Scenario: A microlearning step, a podcast companion and a clinical case count by their own definitions
-    Given lesson 1 also has a microlearning step of 5 cards, a podcast companion and a clinical case
+  @EARS-10 @rule @proof:api
+  Scenario: A microlearning step and a clinical case count by their own definitions
+    Given lesson 1 also has a microlearning step of 5 cards and a clinical case with a question
     And a doctor is signed in on the doctor storefront
     When the doctor views every card with «Следующая карточка»
-    And listens to the podcast to 90 %
+    And goes on to the clinical case
+    And answers the case's question
     And reaches the end of the clinical case
-    Then each of the three steps is done on the path
+    Then each of the two steps is done on the path
 
   @EARS-4 @EARS-28 @learning-admin-journeys
   Scenario: A staff member composes a lesson and cannot publish it incomplete

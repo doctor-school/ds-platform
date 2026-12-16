@@ -1,7 +1,7 @@
 "use client";
 
 import NextLink from "next/link";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   LearningAnswerValue,
   LearningAttempt,
@@ -12,7 +12,7 @@ import type {
 } from "@ds/schemas";
 import { Alert, Badge, Button, Link, cn } from "@ds/design-system";
 import { FEED_CARD_COPY, PointsPlate, type PointsPlateBalances } from "@ds/design-system/blocks";
-import { RecordingPlayer } from "@ds/event-page/recording-player";
+import { RecordingPlayer, type RecordingPlayerControl } from "@ds/event-page/recording-player";
 
 import {
   LearningClientError,
@@ -35,11 +35,15 @@ import {
   stepTypeLabel,
 } from "./learning-ui-copy";
 import { StatusReasonAlert } from "./node-summary";
+import { CardsBody } from "./cards-step";
+import { CaseBody } from "./case-step";
+import { readForAnother, reportFact, useReaderGone } from "./fact-report";
 import { useHydrated } from "./hydrated";
 import { LessonRating, useLessonRating } from "./lesson-rating";
 import { MaterialFeedback } from "./material-feedback";
 import { usePositionReporter } from "./position-reporter";
 import { SeriesBody } from "./series-step";
+import { ReaderGoneAlert, tookFacts } from "./step-facts";
 import { StepIcon } from "./step-icon";
 import { QuestionView, ResultList, initialAnswer } from "./test-question";
 
@@ -101,24 +105,46 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
   const [bodyHoldsNext, setBodyHoldsNext] = useState(false);
   const lessonId = initial.lesson.lesson.id;
   const hasPlate = initial.points != null;
+  // EARS-10 — the one person this screen is for: a read made for another is
+  // never put on it, and after a refusal only the doctor's reload goes on.
+  const reader = step?.reader;
+  const gone = useReaderGone(reader);
   const onChanged = useCallback<OnChanged>(
     (changed) => {
       if (changed.length === 0) return;
       const client = createLearningClient();
-      void Promise.all([client.lesson(lessonId), client.step(stepId)])
-        .then(([l, s]) => {
+      const balances = hasPlate ? client.myPoints().catch(() => null) : null;
+      void Promise.all([client.lesson(lessonId), client.step(stepId), balances])
+        .then(([l, s, a]) => {
+          if (readForAnother(s, reader)) return;
           setLesson(l);
           setStep(s);
+          if (a) setPoints(pointsPlateBalances(a));
         })
         .catch(() => undefined);
-      if (hasPlate)
-        void client
-          .myPoints()
-          .then((a) => setPoints(pointsPlateBalances(a)))
-          .catch(() => undefined);
     },
-    [lessonId, stepId, hasPlate],
+    [lessonId, stepId, hasPlate, reader],
   );
+  // EARS-16 — the browser's «Назад» restores the router's cached read, older
+  // than the cards and answers stored since: such a step is read again and its
+  // body opens anew from that read, so a stored answer never looks missing.
+  const [rereads, setRereads] = useState(0);
+  useEffect(() => {
+    if (!tookFacts(stepId)) return;
+    let on = true;
+    const client = createLearningClient();
+    void Promise.all([client.lesson(lessonId), client.step(stepId)])
+      .then(([l, s]) => {
+        if (!on || readForAnother(s, reader)) return;
+        setLesson(l);
+        setStep(s);
+        setRereads((n) => n + 1);
+      })
+      .catch(() => undefined);
+    return () => {
+      on = false;
+    };
+  }, [lessonId, stepId, reader]);
   const l = lesson.lesson;
   const current = lesson.steps.find((s) => s.id === stepId) ?? null;
   const index = lesson.steps.findIndex((s) => s.id === stepId);
@@ -244,6 +270,11 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
               <StatusReasonAlert text={statusReasonText(l.statusReason, lesson.steps)} />
             </div>
           ) : null}
+          {gone ? (
+            <div className="mb-6">
+              <ReaderGoneAlert why={gone} />
+            </div>
+          ) : null}
           {!lesson.signedIn ? (
             <GuestGate href={registerHref(config, back)} lesson={lesson} />
           ) : current && entryLock ? (
@@ -282,7 +313,9 @@ export function StepScreen({ courseSlug, config, stepId, ...initial }: StepScree
               </header>
               <div className="flex flex-col gap-4 p-6">
                 <StepBody
+                  key={rereads}
                   step={step}
+                  gone={gone !== null}
                   onChanged={onChanged}
                   statusReason={l.statusReason}
                   lessonNo={l.number}
@@ -437,6 +470,7 @@ interface TestContext {
 
 function StepBody({
   step,
+  gone,
   onChanged,
   statusReason,
   lessonNo,
@@ -444,6 +478,8 @@ function StepBody({
   ...test
 }: {
   step: LearningStepRead;
+  /** EARS-10 — another person, or nobody, is signed in: the body has stopped. */
+  gone: boolean;
   onChanged: OnChanged;
   onHoldsNext: (holds: boolean) => void;
   statusReason: LearningStatusReason | undefined;
@@ -451,11 +487,11 @@ function StepBody({
 } & TestContext) {
   switch (step.body.type) {
     case "video":
-      return <VideoBody step={step} body={step.body} onChanged={onChanged} />;
+      return <VideoBody step={step} body={step.body} gone={gone} onChanged={onChanged} />;
     case "download":
       return (
         <>
-          <DownloadBody step={step} body={step.body} onChanged={onChanged} />
+          <DownloadBody step={step} body={step.body} gone={gone} onChanged={onChanged} />
           {/* EARS-23 — the partner's material takes feedback, a partner without a shown name included. */}
           {step.partner ? <MaterialFeedback key={step.step.id} stepId={step.step.id} /> : null}
         </>
@@ -464,6 +500,7 @@ function StepBody({
       return (
         <SeriesBody
           step={step}
+          reader={step.reader}
           body={step.body}
           onChanged={onChanged}
           lessonNo={lessonNo}
@@ -474,10 +511,15 @@ function StepBody({
           onHoldsNext={onHoldsNext}
         />
       );
+    case "microlearning":
+      return <CardsBody stepId={step.step.id} reader={step.reader} body={step.body} onChanged={onChanged} />;
+    case "clinical-case":
+      return <CaseBody stepId={step.step.id} reader={step.reader} body={step.body} onChanged={onChanged} />;
     case "test":
       return (
         <TestBody
           body={step.body}
+          gone={gone}
           lessonId={step.lessonId}
           lessonRating={step.lessonRating}
           durationMin={step.step.durationMin}
@@ -486,6 +528,10 @@ function StepBody({
           {...test}
         />
       );
+    default:
+      // A page loaded before a release may read a type it has no body for.
+      step.body satisfies never;
+      return <Alert variant="info">{C.errorStep.title}</Alert>;
   }
 }
 
@@ -502,10 +548,12 @@ type Body<T extends LearningStepRead["body"]["type"]> = Extract<LearningStepRead
 function VideoBody({
   step,
   body,
+  gone,
   onChanged,
 }: {
   step: LearningStepRead;
   body: Body<"video">;
+  gone: boolean;
   onChanged: OnChanged;
 }) {
   const hydrated = useHydrated();
@@ -513,11 +561,14 @@ function VideoBody({
   const [watched, setWatched] = useState(body.watchedPercent);
   const { onClock, onMedia } = usePositionReporter({
     stepId: step.step.id,
+    reader: step.reader,
     durationSec: body.durationSec,
     startSec: body.positionSec,
     onChanged,
     onProgress: (p) => setWatched(p.watchedPercent),
   });
+  const player = useRef<RecordingPlayerControl | null>(null);
+  useReaderGone(step.reader, () => player.current?.pause());
 
   return (
     <div className="flex flex-col gap-3">
@@ -530,6 +581,7 @@ function VideoBody({
           unavailableTitle={C.videoUnavailable.title}
           unavailableBody={C.videoUnavailable.body}
           retryLabel={C.videoUnavailable.retry}
+          controlRef={player}
           onClock={onClock}
           onMedia={onMedia}
           drmAuthToken={body.drmAuthToken}
@@ -539,7 +591,7 @@ function VideoBody({
         />
       ) : (
         <div className="relative flex aspect-video items-center justify-center border-2 border-border bg-primary-surface text-primary-surface-foreground">
-          <Button size="lg" disabled={!hydrated} onClick={() => setPlaying(true)}>
+          <Button size="lg" disabled={!hydrated || gone} onClick={() => setPlaying(true)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M8 5l12 7-12 7z" />
             </svg>
@@ -547,12 +599,15 @@ function VideoBody({
           </Button>
         </div>
       )}
-      <div className="flex items-center gap-3 text-xs font-bold tabular-nums">
-        <span role="img" aria-label={C.watched(watched)} className="h-1 flex-1 bg-muted">
-          <span className="block h-full bg-primary-action" style={{ width: `${watched}%` }} />
-        </span>
-        <span>{C.watched(watched)}</span>
-      </div>
+      {/* The share is the previous person's once another, or nobody, is signed in. */}
+      {gone ? null : (
+        <div className="flex items-center gap-3 text-xs font-bold tabular-nums">
+          <span role="img" aria-label={C.watched(watched)} className="h-1 flex-1 bg-muted">
+            <span className="block h-full bg-primary-action" style={{ width: `${watched}%` }} />
+          </span>
+          <span>{C.watched(watched)}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -561,24 +616,26 @@ function VideoBody({
 function DownloadBody({
   step,
   body,
+  gone,
   onChanged,
 }: {
   step: LearningStepRead;
   body: Body<"download">;
+  gone: boolean;
   onChanged: OnChanged;
 }) {
   const hydrated = useHydrated();
   const [opened, setOpened] = useState(body.opened);
   const open = () => {
-    void createLearningClient()
-      .recordFact({
-        eventId: newLearningEventId(step.step.id),
-        stepId: step.step.id,
-        source: "web",
-        kind: "opened",
-        clientOccurredAt: new Date().toISOString(),
-        data: {},
-      })
+    if (gone) return;
+    void reportFact(step.reader, {
+      eventId: newLearningEventId(step.step.id),
+      stepId: step.step.id,
+      source: "web",
+      kind: "opened",
+      clientOccurredAt: new Date().toISOString(),
+      data: {},
+    })
       .then((res) => {
         setOpened(true);
         onChanged(res.changed);
@@ -593,7 +650,7 @@ function DownloadBody({
       <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
         <span className="text-base font-extrabold">{body.fileName}</span>
         <span className="text-sm font-semibold text-muted-foreground">{C.fileMeta(step.step.file?.format ?? null, body.fileSizeBytes)}</span>
-        {opened ? <Badge variant="success">{C.opened}</Badge> : null}
+        {opened && !gone ? <Badge variant="success">{C.opened}</Badge> : null}
       </div>
       {hydrated ? (
         <Button asChild>
@@ -617,6 +674,7 @@ function DownloadBody({
  */
 function TestBody({
   body,
+  gone,
   lessonId,
   lessonRating,
   durationMin,
@@ -628,6 +686,7 @@ function TestBody({
   courseSlug,
 }: {
   body: Body<"test">;
+  gone: boolean;
   lessonId: string;
   lessonRating: LearningStepRead["lessonRating"];
   durationMin: number;
@@ -639,7 +698,9 @@ function TestBody({
   const [answers, setAnswers] = useState<Record<string, LearningAnswerValue>>({});
   const [q, setQ] = useState(0);
   const [result, setResult] = useState<{ attempt: LearningAttempt; result: LearningAttemptResult } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setBusy] = useState(false);
+  // A stopped screen starts and submits no attempt.
+  const busy = pending || gone;
   const [error, setError] = useState<string | null>(null);
   const rating = useLessonRating(lessonId, lessonRating);
 

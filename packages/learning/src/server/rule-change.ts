@@ -600,9 +600,10 @@ export async function resumeRuleChanges(
 /**
  * Owner D16 (EARS-31) — a lesson of a published course republished after a
  * change (unpublish → edit → publish) keeps earned completion: inside the
- * publishing transaction, every doctor whose projection holds the lesson, its
- * module or its course `done` and whom the changed tree would no longer
- * count done gets a `completion-kept` fact for that item.
+ * publishing transaction, every doctor whose projection holds the lesson, one
+ * of its steps, its module or its course `done` and whom the changed tree
+ * would no longer count done gets a `completion-kept` fact for that item (a
+ * card or a question stage added to a step the doctor has finished).
  */
 export async function keepRepublishedCompletion(
   tx: LearningTx,
@@ -614,7 +615,13 @@ export async function keepRepublishedCompletion(
     now: Date;
   },
 ): Promise<void> {
-  const items = [input.lessonId, input.moduleId, input.course.id];
+  const loaded = await loadCourseTree(tx, input.course, true);
+  const items = [
+    input.lessonId,
+    input.moduleId,
+    input.course.id,
+    ...loaded.steps.filter((s) => s.lessonId === input.lessonId).map((s) => s.id),
+  ];
   const rows = await tx
     .select({
       personId: learningNodeStatus.personId,
@@ -634,7 +641,6 @@ export async function keepRepublishedCompletion(
       ...(donePerPerson.get(r.personId) ?? []),
       r.itemId,
     ]);
-  const loaded = await loadCourseTree(tx, input.course, true);
   const layers = await loadLayersFor(tx, scopesOf(loaded));
   for (const [personId, done] of donePerPerson) {
     const facts = await loadFacts(tx, personId, loaded);

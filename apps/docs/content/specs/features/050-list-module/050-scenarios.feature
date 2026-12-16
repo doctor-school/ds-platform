@@ -72,7 +72,7 @@ Feature: 050 — One list module for both sites
     When the visitor types a word of the title of the oldest event
     Then that event is shown, and the tab still counts 35
 
-  @rule @EARS-5
+  @rule @EARS-5 @proof:api
   Scenario Outline: The search forgives case, spaces, word order and «ё»
     Given the published expert "Семёнов Николай Васильевич"
     When the list is searched for "<text>"

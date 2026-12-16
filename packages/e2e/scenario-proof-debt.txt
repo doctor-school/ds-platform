@@ -698,6 +698,5 @@
 050 | The broadcasts of an expert are paged without a bar | #4827
 050 | The events pages keep their own length | #4822
 050 | The old list stays while the new one is read | #4828
-050 | The search forgives case, spaces, word order and «ё» | #4828
 050 | Typing does not fill the browser history | #4828
 050 | Values of one facet widen and different facets narrow | #4824

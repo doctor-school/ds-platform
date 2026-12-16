@@ -10,6 +10,7 @@ import {
   runLifecycleAction,
 } from "@ds/e2e/admin-events";
 import {
+  expertNamesLoaded,
   linkExpert,
   openExpertsTab,
   seedExpert,
@@ -148,7 +149,7 @@ test.describe("049 EARS-8 — the broadcast director's admin is «Меропри
     expect(statuses).toEqual({ events: 200, materials: 403 });
   });
 
-  test("049 EARS-8: the experts tab marks an unpublished expert for a director without the link to the card the director may not open (012 EARS-32)", async ({
+  test("049 EARS-8: the experts tab warns a director at an unpublished expert without the link to the card the director may not open (012 EARS-32)", async ({
     page,
     browser,
   }) => {
@@ -174,6 +175,10 @@ test.describe("049 EARS-8 — the broadcast director's admin is «Меропри
     await expect(
       page.locator('[data-testid^="event-expert-card-link-"]'),
     ).toHaveCount(0);
+    await expect(
+      page.locator('[data-testid^="event-expert-status-"]'),
+    ).toHaveCount(0);
+    await expertNamesLoaded(page);
     await evidenceShot(page, "experts-tab-director", { desktopWidth: 1280 });
   });
 });

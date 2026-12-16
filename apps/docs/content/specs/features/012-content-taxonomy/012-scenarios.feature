@@ -1197,18 +1197,19 @@ Feature: Operators maintain one retained taxonomy that every Academy surface can
 
     # Read under «Amendment — 2026-12-16 — the admin shows that a linked expert is not published».
     @EARS-32 @happy @rule @proof:app-e2e
-    Scenario: The event's experts tab marks an expert who is not on the site
+    Scenario: The event's experts tab warns at an expert who is not on the site
       Given an event with active links to a draft Expert and to a published Expert
       When the operator opens its «Эксперты» tab
-      Then only the draft Expert's link carries «Не на сайте: эксперт не опубликован» with a link to the Expert's card
+      Then only the draft Expert's link warns that the site does not show the Expert, with a link to the Expert's card
+      And no active link carries a status badge
       When the operator publishes that Expert and returns to the tab
-      Then no link is marked
+      Then no link carries the warning
 
     @EARS-32 @edge @rule @proof:app-e2e
-    Scenario: A broadcast director sees the mark without a link to the card
+    Scenario: A broadcast director sees the warning without a link to the card
       Given an event with an active link to a draft Expert
       When a broadcast director opens its «Эксперты» tab
-      Then the link carries «Не на сайте: эксперт не опубликован» and no link to the Expert's card
+      Then the link warns that the site does not show the Expert and offers no link to the Expert's card
 
     @EARS-32 @rule @proof:app-e2e
     Scenario: The expert selector shows who is not published and still links them

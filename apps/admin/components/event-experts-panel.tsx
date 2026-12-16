@@ -113,7 +113,7 @@ export function EventExpertsPanel({
     }),
     method: "get",
     // EARS-32 — the operator leaves for the expert's card, publishes it and comes
-    // back, by a link or from another browser tab: the mark must not outlive that.
+    // back, by a link or from another browser tab: the warning must not outlive that.
     queryOptions: { staleTime: 0, refetchOnWindowFocus: true },
   });
 
@@ -281,34 +281,39 @@ function LinkRow({
             <EventName eventId={row.eventId} />
           )}
         </h3>
-        <Badge variant="label" data-testid={`event-expert-status-${row.id}`}>
-          {t(`eventExperts.statuses.${row.status}`)}
-        </Badge>
-        {/* EARS-32 — «Активна» is the state of the LINK; the site shows only
-            published experts, so an active link to any other one says so. The
-            card is offered only to a role that may open it: a broadcast
-            director may not (049 EARS-8). */}
-        {mode === "event" && !retiredRow && row.expertStatus !== "published" ? (
-          <>
-            <Badge
-              variant="label"
-              data-testid={`event-expert-not-published-${row.id}`}
-            >
-              {t("eventExperts.expertNotPublished")}
-            </Badge>
-            {access && canAccessPath(access, expertCardHref) ? (
-              <DsLink asChild variant="standalone" size="sm">
-                <Link
-                  href={expertCardHref}
-                  data-testid={`event-expert-card-link-${row.id}`}
-                >
-                  {t("eventExperts.openExpertCard")}
-                </Link>
-              </DsLink>
-            ) : null}
-          </>
+        {/* Only a retired link names its status: every row of the main list is
+            active, so a badge there would tell the operator nothing. */}
+        {retiredRow ? (
+          <Badge variant="label" data-testid={`event-expert-status-${row.id}`}>
+            {t("eventExperts.statuses.retired")}
+          </Badge>
         ) : null}
       </div>
+
+      {/* EARS-32 — the site shows only published experts, so an active link to
+          any other one says why the expert is missing there. A note, not the
+          variant's live region: several rows of static content would all
+          announce themselves. The card is offered only to a role that may open
+          it: a broadcast director may not (049 EARS-8). */}
+      {mode === "event" && !retiredRow && row.expertStatus !== "published" ? (
+        <Alert
+          variant="warn"
+          role="note"
+          data-testid={`event-expert-not-published-${row.id}`}
+        >
+          <p>{t("eventExperts.expertNotVisible")}</p>
+          {access && canAccessPath(access, expertCardHref) ? (
+            <DsLink asChild variant="inline" size="sm">
+              <Link
+                href={expertCardHref}
+                data-testid={`event-expert-card-link-${row.id}`}
+              >
+                {t("eventExperts.openExpertCard")}
+              </Link>
+            </DsLink>
+          ) : null}
+        </Alert>
+      ) : null}
 
       <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Fact label={t("eventExperts.columns.programRole")}>

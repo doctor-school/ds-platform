@@ -12,7 +12,7 @@ import type { Page } from "@playwright/test";
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
 
 /** The admin's dark palette is the `.dark` token block on the document root. */
-async function setPalette(page: Page, palette: "light" | "dark") {
+export async function setPalette(page: Page, palette: "light" | "dark") {
   await page.evaluate((mode) => {
     document.documentElement.classList.toggle("dark", mode === "dark");
   }, palette);

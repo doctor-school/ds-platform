@@ -43,3 +43,10 @@ export async function openExpertsTab(page: Page): Promise<void> {
   await page.getByTestId("tab-experts").click();
   await expect(page.getByTestId("event-experts-panel")).toBeVisible();
 }
+
+/** The rows resolve their names one by one; wait until every one is shown. */
+export async function expertNamesLoaded(page: Page): Promise<void> {
+  await expect(page.getByTestId("event-experts-panel")).not.toContainText(
+    "Загрузка",
+  );
+}

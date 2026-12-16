@@ -15,6 +15,7 @@ import {
   pickByRegion,
   planRow,
   positionValue,
+  medOrganisationByRegion,
   splitList,
   type CrosswalkFields,
 } from "./reference-level.js";
@@ -667,6 +668,121 @@ describe("#4604 cleansing — reference level", () => {
     });
   });
 
+  describe("#4860 a workplace list is split only where its commas separate organisations", () => {
+    const book = new Set(["ооо альфа", "гбуз бета", "гуз центр а б"]);
+    const split = (cell: string) =>
+      splitList(cell, undefined, (text) =>
+        book.has(domainKey("med-organisation", text).key),
+      ).items;
+
+    it("#4860 a title that is one organisation of the book stays whole", () => {
+      expect(split("ГУЗ Центр А, Б")).toEqual(["ГУЗ Центр А, Б"]);
+      expect(split("ГУЗ Центр А,Б")).toEqual(["ГУЗ Центр А,Б"]);
+    });
+
+    it("#4860 parts of which one is an organisation of the book are items", () => {
+      expect(split('ООО "Альфа", Гамма')).toEqual(['ООО "Альфа"', "Гамма"]);
+      expect(split("Гамма,ГБУЗ Бета")).toEqual(["Гамма", "ГБУЗ Бета"]);
+    });
+
+    it("#4860 with no part in the book the commas belong to the title", () => {
+      expect(split("Гамма, филиал 2, г. Тестов")).toEqual([
+        "Гамма, филиал 2, г. Тестов",
+      ]);
+      expect(split("ООО,,Гамма,,")).toEqual(["ООО,,Гамма,,"]);
+    });
+
+    it("#4860 a comma with a space on both sides is the separator of the source: it always splits", () => {
+      expect(split("Гамма , Дельта, филиал 2 , ГУЗ Центр А, Б")).toEqual([
+        "Гамма",
+        "Дельта, филиал 2",
+        "ГУЗ Центр А, Б",
+      ]);
+    });
+  });
+
+  describe("#4860 medical organisation by the person's region", () => {
+    const org = (
+      id: string,
+      regionId: string | null,
+      over: { inn?: string; retired?: boolean } = {},
+    ) => ({
+      id,
+      title: id,
+      shortTitle: null,
+      inn: over.inn ?? id,
+      retired: over.retired ?? false,
+      regionId,
+    });
+    const pick = (source: string, ...orgs: ReturnType<typeof org>[]) =>
+      Object.fromEntries(
+        medOrganisationByRegion(
+          domainKey("med-organisation", source).key,
+          orgs,
+        ),
+      );
+
+    it("#4860 one open organisation of the name in a region is the one of that region, however general the name", () => {
+      expect(pick("ГБУЗ ОКБ", org("a", "r1"))).toEqual({ r1: "a" });
+      expect(pick("ГБУЗ ОКБ", org("a", "r1"), org("b", "r2"))).toEqual({
+        r1: "a",
+        r2: "b",
+      });
+      expect(pick("ФГБУ Поликлиника 2", org("a", "r1"))).toEqual({ r1: "a" });
+    });
+
+    it("#4860 several in a region give none there; a closed one and one with no region give none", () => {
+      expect(
+        pick(
+          "ГБУЗ ОКБ",
+          org("a", "r1"),
+          org("b", "r1"),
+          org("c", "r2", { retired: true }),
+          org("d", null),
+          org("e", "r3"),
+        ),
+      ).toEqual({ r3: "e" });
+    });
+
+    it("#4860 a closed namesake of another INN in the region: a state organisation was registered anew, a company may be the one meant", () => {
+      const closed = org("b", "r1", { retired: true });
+      expect(pick("ГБУЗ ОКБ", org("a", "r1"), closed)).toEqual({ r1: "a" });
+      expect(pick("ООО Альфа", org("a", "r1"), closed)).toEqual({});
+      expect(
+        pick(
+          "ООО Альфа",
+          org("a", "r1"),
+          org("b", "r1", { retired: true, inn: "a" }),
+        ),
+      ).toEqual({ r1: "a" });
+    });
+
+    it.each([
+      "ООО Доктор",
+      'ООО "Ваш доктор"',
+      "ООО МЦ Здоровье",
+      "ООО Медцентр",
+      "ООО Клиника №1",
+      "ООО СМ",
+      "АО ММЦ",
+      "ООО Доктор Вен",
+      "Поликлиника",
+      "БСМП",
+    ])(
+      "#4860 «%s», a company's or a formless name of general words or up to three letters, gives none",
+      (name) => {
+        expect(pick(name, org("a", "r1"))).toEqual({});
+      },
+    );
+
+    it.each(["ООО Альфа", "ООО ССМЦ", "ООО МЦ Ласточка", "СОКБ"])(
+      "#4860 «%s» has a name of its own",
+      (name) => {
+        expect(pick(name, org("a", "r1"))).toEqual({ r1: "a" });
+      },
+    );
+  });
+
   describe("#4607 medical organisation", () => {
     const decide = (
       source: string,
@@ -686,6 +802,7 @@ describe("#4604 cleansing — reference level", () => {
           shortTitle: t.shortTitle ?? null,
           inn: t.inn ?? null,
           retired: t.retired ?? false,
+          regionId: null,
         })),
       );
     const empty = {

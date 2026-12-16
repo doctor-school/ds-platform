@@ -7,6 +7,8 @@ import { describe, it } from "node:test";
 
 import { POLICY_QUOTE } from "./auto-deploy.mjs";
 import { buildDeploymentPayload } from "./deployment-record.mjs";
+import { IMAGE_REGISTRY, RECORDED_IMAGE_NAMES } from "./lib/registry.mjs";
+import { retryingFetch } from "./lib/retrying-fetch.mjs";
 import {
   PREFLIGHT_ORDER,
   REDEPLOY_PREFLIGHT_ORDER,
@@ -30,6 +32,7 @@ import {
   runRollbackRecord,
   stageSuiteProblem,
   successRecordExistsViaGh,
+  unservedViaRegistry,
 } from "./release-runner.mjs";
 
 const SHA = "a".repeat(40);
@@ -2031,6 +2034,52 @@ describe("registry-images pre-flight check (#3654)", () => {
       assert.deepEqual(res, { ok: true, imagesRunId: 7 });
     });
   }
+
+  // #4844: a blip to the registry is asked again; the registry's answer is not.
+  it("repeats a dropped registry read, and a missing image stays a refusal on the first answer", async () => {
+    const digest = `sha256:${"1".repeat(64)}`;
+    const images = Object.fromEntries(
+      RECORDED_IMAGE_NAMES.map((n) => [n, `${IMAGE_REGISTRY}/${n}@${digest}`]),
+    );
+    const saved = process.env.REGISTRY_PULL_TOKEN;
+    process.env.REGISTRY_PULL_TOKEN = "pull-only";
+    const read = async (answer) => {
+      let requests = 0;
+      const missing = await unservedViaRegistry({
+        images,
+        sha: SHA,
+        fetchImpl: retryingFetch({
+          fetchImpl: async () => answer((requests += 1)),
+          sleep: async () => {},
+        }),
+      });
+      return { missing, requests };
+    };
+    const served = () =>
+      new Response(null, { headers: { "docker-content-digest": digest } });
+    try {
+      const blip = await read((n) => {
+        if (n === 1) throw new TypeError("fetch failed");
+        return served();
+      });
+      assert.deepEqual(blip.missing, []);
+      assert.equal(blip.requests, RECORDED_IMAGE_NAMES.length + 1);
+
+      const pruned = await read(() => new Response(null, { status: 404 }));
+      assert.equal(pruned.missing.length, RECORDED_IMAGE_NAMES.length);
+      assert.equal(pruned.requests, RECORDED_IMAGE_NAMES.length);
+
+      await assert.rejects(
+        read(() => {
+          throw new TypeError("fetch failed");
+        }),
+        /network or server failure, not a refusal/,
+      );
+    } finally {
+      if (saved === undefined) delete process.env.REGISTRY_PULL_TOKEN;
+      else process.env.REGISTRY_PULL_TOKEN = saved;
+    }
+  });
 
   it("refuses without the pull-only REGISTRY_PULL_TOKEN — the check cannot run", async () => {
     const saved = process.env.REGISTRY_PULL_TOKEN;

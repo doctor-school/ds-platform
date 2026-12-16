@@ -517,6 +517,9 @@ Every successful `runtime-images.yml` run of a push to `main` triggers
    every red verdict the counts cannot show, read from the run's `status-verdict.json`:
    `; live/doctor/room died; key-journey D8,A3 failed; axe/academy blocking`, plus
    `; suite exited non-zero` (a suite red with no failed test) or `; verdict file missing`.
+   A live leg repeated because its video provider failed (staging spec §6.5) is named in a
+   green status too: `; Kinescope outage: 1 repeat`, or `; Kinescope still down: 2 repeats`.
+   The report dir keeps each replaced attempt as `<leg>-attempt-<N>/` beside the leg's own.
    Within 140 chars no group is ever dropped: names fold into `+N more`, then counts,
    then short forms (`; 4 died; 4 exited; KJ 2 rows; 1 axe blocking`). A failed converge sets it to `failure` and the
    suite does not run; a run cancelled between the two jobs is closed as `failure` by
@@ -593,7 +596,7 @@ e2e:stage main run (hold <id>) since <when>`), and the `stage.yml` converge step
   journal, and the operator's own terminal shows it. A converge refused this way stays red until `stage.yml` is re-run for that SHA
   after the holder is done. Nothing retries it.
 - **Stale holders** never wedge the slot. An operator hold is stale 2 h after it was taken,
-  and a `stage.yml` run 160 min after it was created (its two job limits, 55 + 90 min, plus
+  and a `stage.yml` run 190 min after it was created (its two job limits, 55 + 120 min, plus
   15 min). A stale or unreadable record is reclaimed as a separate step. The record is
   renamed aside and replaced only while it is still the one judged stale; anything else is
   put back and the reclaimer refuses. The reclaim prints whose hold it was.

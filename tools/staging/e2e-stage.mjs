@@ -35,7 +35,14 @@
  * the release-check exclusion path stays tested while no committed leg is excluded.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { hostname, userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -571,6 +578,60 @@ export function liveLegVerdict({ name, plan, status, report }) {
 }
 
 /**
+ * The annotation `packages/e2e/lib/provider-evidence.ts` leaves on a failed test
+ * whose external video provider failed, and the providers it can name (§6.5, #4844).
+ */
+export const PROVIDER_FAILURE_ANNOTATION = "external-provider-failure";
+const VIDEO_PROVIDERS = ["Kinescope", "RuTube"];
+
+/** How many times one live leg is repeated over an outage of its video provider. */
+export const PROVIDER_REPEATS_MAX = 2;
+
+/**
+ * The providers whose outage explains a failed leg: EVERY failed test carries the
+ * evidence. Null for anything else — no failed test (a leg that passed, or died
+ * before its tests), a failure without the evidence beside one with it, or an error
+ * outside the tests.
+ */
+export function providerOutage(report) {
+  if ((report?.errors ?? []).length > 0) return null;
+  const providers = new Set();
+  let failed = 0;
+  let unexplained = 0;
+  const namedBy = (annotation) => {
+    if (annotation?.type !== PROVIDER_FAILURE_ANNOTATION) return undefined;
+    try {
+      const { provider } = JSON.parse(annotation.description);
+      return VIDEO_PROVIDERS.find((name) => name === provider);
+    } catch {
+      return undefined;
+    }
+  };
+  const walk = (suite) => {
+    for (const spec of suite?.specs ?? []) {
+      for (const test of spec?.tests ?? []) {
+        if (test?.status === "expected" || test?.status === "skipped") continue;
+        failed += 1;
+        const named = (test?.annotations ?? []).map(namedBy).filter(Boolean);
+        if (named.length === 0) unexplained += 1;
+        for (const name of named) providers.add(name);
+      }
+    }
+    for (const child of suite?.suites ?? []) walk(child);
+  };
+  for (const suite of report?.suites ?? []) walk(suite);
+  return failed > 0 && unexplained === 0 ? [...providers].sort() : null;
+}
+
+/** Where a replaced attempt of a repeated leg is kept, and how its directory is told apart. */
+const attemptDir = (dir, attempt) => `${dir}-attempt-${attempt}`;
+const ATTEMPT_DIR_RE = /-attempt-\d+$/;
+
+/** `Kinescope outage: 1 repeat` / `Kinescope still down: 2 repeats`. */
+const outageText = ({ provider, repeats, down }) =>
+  `${provider} ${down ? "still down" : "outage"}: ${plural(repeats, "repeat", "repeats")}`;
+
+/**
  * A live leg's reporters: always Playwright's `json` (the counts come from it) into
  * `<reportDir>/<leg>/`, plus `list` on the console — or, in public-log mode, the
  * summary reporter and `html`, exactly as `publicAxeLeg` wires the axe legs.
@@ -679,7 +740,8 @@ export function summarizeReport(report) {
  * exited non-zero with no failed test, the key-journey register rows whose citation
  * failed (`keyJourneyVerdict`'s `rows`, §6.7), the axe legs that failed, and a suite
  * leg that exited non-zero with no failed test (`suiteFailed` is its report's failed
- * count) — a spec that fails to import, a global-setup error. Written to
+ * count) — a spec that fails to import, a global-setup error. `providers` names each
+ * leg repeated over a provider outage (§6.5), a green run's included. Written to
  * `STATUS_VERDICT_FILE` beside the suite report for the status step to read.
  */
 export function statusVerdict({ legs = [], live = [], suiteFailed = 0 } = {}) {
@@ -694,6 +756,7 @@ export function statusVerdict({ legs = [], live = [], suiteFailed = 0 } = {}) {
       .filter((leg) => leg.name.startsWith("axe/") && !leg.ok)
       .map((leg) => leg.name),
     suiteExited: suite !== undefined && !suite.ok && suiteFailed === 0,
+    providers: live.flatMap((leg) => (leg.outage ? [leg.outage] : [])),
   };
 }
 
@@ -710,7 +773,9 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * counts plus every live leg's, with the live tiers that failed named in their run
  * order, then each red verdict the counts cannot show (`statusVerdict`), e.g.
  * `292 passed, 1 failed (live/academy/default), 838 skipped; live/doctor/room died;
- * key-journey D8,A3 failed; axe/academy blocking`. `verdict.missing` (no verdict
+ * key-journey D8,A3 failed; axe/academy blocking`. A leg repeated over an outage of its
+ * video provider adds `; Kinescope outage: 1 repeat` (`still down` when the last
+ * attempt failed the same way). `verdict.missing` (no verdict
  * file) adds `; verdict file missing`. Counting goes through `summarizeReport`, so a
  * flaky test is a failure here too. `live` is `[{ name, report }]`; a missing report
  * (a leg skipped or never launched) counts nothing; a missing suite report (`suite`
@@ -781,6 +846,13 @@ export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) 
   const flags = [
     ...flag(verdict.suiteExited, "; suite exited non-zero", "; suite exited"),
     ...flag(verdict.missing, "; verdict file missing", "; no verdict file"),
+    ...list(verdict.providers).flatMap((outage) =>
+      flag(
+        true,
+        `; ${outageText(outage)}`,
+        `; ${outage.provider}${outage.down ? " down" : ""} x${outage.repeats}`,
+      ),
+    ),
   ];
   const assemble = (form, compact = false) => {
     const prefix =
@@ -1121,6 +1193,10 @@ export const realEffects = {
     return keyJourneyTests(manifest);
   },
   removeReport: (file) => rmSync(file, { force: true }),
+  keepAttempt: (dir, kept) => {
+    rmSync(kept, { recursive: true, force: true });
+    renameSync(dir, kept);
+  },
   boxObservingTests: () => boxObservingTests(),
   readBoxEnv: () => readBoxEnvFile(STAGE_ENV_FILE),
   fetchHealth: async (url, headers) => {
@@ -1294,7 +1370,8 @@ export function reportTally(report) {
  * root plus every leg's `<reportDir>/<leg>/results.json` — each live leg
  * (`liveLegReporting`) and each axe leg (`publicAxeLeg`) — summed, each failing title
  * prefixed with its leg (`suite`, or the leg's directory name). A missing or
- * unreadable report counts nothing.
+ * unreadable report counts nothing, and neither does an attempt a repeat replaced
+ * (§6.5): the leg's own directory holds the last one.
  */
 export function reportDirTally(reportDir) {
   const tally = { passed: 0, failed: 0, flaky: 0, skipped: 0, failing: [] };
@@ -1310,6 +1387,7 @@ export function reportDirTally(reportDir) {
     legs = readdirSync(reportDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
+      .filter((name) => !ATTEMPT_DIR_RE.test(name))
       .sort();
   } catch {
     // No report dir: the suite's own report is then unreadable too, so nothing counts.
@@ -2010,14 +2088,14 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
       }
       const pnpm = ["pnpm", "--filter", tier.pkg];
       const reportFile = path.join(reporting.dir, "results.json");
-      effects.removeReport(reportFile);
-      let status = 0;
-      if (tier.prepare) {
-        status = effects.run([...pnpm, ...tier.prepare], {
-          env: legEnv,
-        }).status;
-      }
-      if (status === 0) {
+      const attempt = () => {
+        effects.removeReport(reportFile);
+        if (tier.prepare) {
+          const { status } = effects.run([...pnpm, ...tier.prepare], {
+            env: legEnv,
+          });
+          if (status !== 0) return status;
+        }
         const selection = [];
         if (tier.include) {
           const listFile = `${reporting.dir}/selected.txt`;
@@ -2034,7 +2112,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
           effects.writeFile(listFile, `${plan.invertList.join("\n")}\n`);
           selection.push(`--test-list-invert=${listFile}`);
         }
-        status = effects.run(
+        return effects.run(
           [
             ...pnpm,
             "exec",
@@ -2046,16 +2124,40 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict }) {
           ],
           { env: legEnv },
         ).status;
+      };
+      let status = attempt();
+      let report = effects.readReport(reportFile);
+      // §6.5 (#4844): an outage of the external video provider repeats this leg
+      // alone. The last attempt's report stands for the counts and the key
+      // journeys; each replaced attempt stays beside it.
+      let outage;
+      let down = status === 0 ? null : providerOutage(report);
+      while (down && (outage?.repeats ?? 0) < PROVIDER_REPEATS_MAX) {
+        const repeats = (outage?.repeats ?? 0) + 1;
+        outage = {
+          provider: [
+            ...new Set([...(outage?.provider.split(" + ") ?? []), ...down]),
+          ].join(" + "),
+          repeats,
+        };
+        effects.log(
+          `live: ${tier.name} failed on an outage of ${down.join(" + ")} — repeat ${repeats} of ${PROVIDER_REPEATS_MAX}`,
+        );
+        effects.keepAttempt(reporting.dir, attemptDir(reporting.dir, repeats));
+        status = attempt();
+        report = effects.readReport(reportFile);
+        down = status === 0 ? null : providerOutage(report);
       }
-      const report = effects.readReport(reportFile);
       reports.set(tier.name, report);
+      const verdict = liveLegVerdict({ name: tier.name, plan, status, report });
       live.push(
-        liveLegVerdict({
-          name: tier.name,
-          plan,
-          status,
-          report,
-        }),
+        outage
+          ? {
+              ...verdict,
+              outage: { ...outage, down: down !== null },
+              detail: `${verdict.detail} · ${outageText({ ...outage, down: down !== null })}`,
+            }
+          : verdict,
       );
     }
   }

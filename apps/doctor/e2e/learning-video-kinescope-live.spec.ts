@@ -7,6 +7,12 @@ import {
   LESSON_VIDEO_DURATION_SEC,
   LESSON_VIDEO_PATH,
 } from "@ds/e2e/lesson-video";
+import {
+  PLAYER_SIGNAL_BINDING,
+  watchOwnSite,
+  watchProvider,
+  type PlayerSignal,
+} from "@ds/e2e/provider-evidence";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import {
   chromium,
@@ -527,8 +533,9 @@ const PLAYER_EVENTS = [
  * first `TimeUpdate` and the moment the step screen shows its unavailability
  * state — so a failed run names which of the player's failure inputs fired
  * (the player's `Error`, a rejected factory, or the load watchdog when neither
- * came and `create` never resolved). Listening adds handlers beside the step
- * screen's; it changes nothing the screen reads.
+ * came and `create` never resolved). The clock, the end and an `Error` also go to
+ * the provider record (`@ds/e2e/provider-evidence`, #4844). Listening adds handlers
+ * beside the step screen's; it changes nothing the screen reads.
  */
 async function armKinescope(page: Page, swapToken: string | null) {
   await page.addScriptTag({ url: KINESCOPE_IFRAME_API_SRC });
@@ -536,8 +543,12 @@ async function armKinescope(page: Page, swapToken: string | null) {
     Boolean((window as KinescopeWindow).Kinescope?.IframePlayer),
   );
   await page.evaluate(
-    ({ swap, events }) => {
+    ({ swap, events, binding }) => {
       const w = window as KinescopeWindow;
+      const signal = (s: PlayerSignal) =>
+        (window as unknown as Record<string, (s: PlayerSignal) => void>)[
+          binding
+        ]?.(s);
       const factory = w.Kinescope!.IframePlayer!;
       const create = factory.create.bind(factory);
       const seen: Mounted[] = [];
@@ -581,9 +592,34 @@ async function armKinescope(page: Page, swapToken: string | null) {
             }
             let clock = false;
             if (names.TimeUpdate)
-              p.on?.(names.TimeUpdate, () => {
+              p.on?.(names.TimeUpdate, (e) => {
                 if (!clock) note("first TimeUpdate");
                 clock = true;
+                const sec = (e?.data as { currentTime?: unknown } | undefined)
+                  ?.currentTime;
+                if (typeof sec === "number") signal({ kind: "clock", sec });
+              });
+            if (names.Ended)
+              p.on?.(names.Ended, () => signal({ kind: "ended" }));
+            if (names.Error)
+              p.on?.(names.Error, (e) => {
+                // The payload names its code, category and the HTTP answer behind it.
+                const error = (e?.data ?? {}) as {
+                  code?: unknown;
+                  category?: unknown;
+                  context?: { httpStatus?: unknown };
+                };
+                const status = error.context?.httpStatus;
+                signal({
+                  kind: "error",
+                  ...(typeof error.code === "string"
+                    ? { code: error.code }
+                    : {}),
+                  ...(typeof error.category === "string"
+                    ? { category: error.category }
+                    : {}),
+                  ...(typeof status === "number" ? { httpStatus: status } : {}),
+                });
               });
           },
           (error: unknown) =>
@@ -594,7 +630,11 @@ async function armKinescope(page: Page, swapToken: string | null) {
         return created;
       };
     },
-    { swap: swapToken, events: PLAYER_EVENTS },
+    {
+      swap: swapToken,
+      events: PLAYER_EVENTS,
+      binding: PLAYER_SIGNAL_BINDING,
+    },
   );
 }
 
@@ -868,6 +908,14 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
     browser,
   }) => {
     test.setTimeout(30 * 60_000);
+    // A failed call of our own site anywhere in this test, the authoring included,
+    // rules an outage of Kinescope out (#4844). EARS-4 asks for one refused publish.
+    const ownSite = watchOwnSite(
+      DOCTOR_URL,
+      (method, path) =>
+        method === "POST" && /\/learning\/lessons\/[^/]+\/publish$/.test(path),
+    );
+    ownSite.watch(browser);
     const course = await authorCourse(browser);
     const doctor = {
       email: `e2e-4582-${RUN}@ds.test`,
@@ -875,6 +923,7 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
     };
     await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
     const chrome = await launchPlayerBrowser();
+    ownSite.watch(chrome);
     let evidence: Awaited<ReturnType<typeof observeDoctorPage>> | null = null;
     try {
       const context = await chrome.newContext({
@@ -884,9 +933,13 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       });
       const page = await context.newPage();
       await signInPageThroughHost(page, DOCTOR_URL, doctor);
+      ownSite.signedIn();
       await expectWidevine(page);
       evidence = await observeDoctorPage(page);
       const seen = evidence;
+      // Each wait for Kinescope's player below is a `step` of this record, so a
+      // failure there says whether Kinescope itself failed (#4844).
+      const kinescope = await watchProvider(page, "Kinescope", ownSite);
       const stepUrl = (id: string) =>
         `${DOCTOR_URL}/courses/${course.slug}/steps/${id}`;
       const watched = page.getByText(/^Просмотрено 100\s%$/);
@@ -899,7 +952,10 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       await expect(
         page.getByRole("heading", { name: STEPS.first }),
       ).toBeVisible();
-      await armKinescope(page, null);
+      kinescope.reset();
+      await kinescope.step("own token: the player script", () =>
+        armKinescope(page, null),
+      );
       await expect(
         page.getByRole("button", { name: "Смотреть видео" }),
       ).toBeEnabled();
@@ -914,7 +970,9 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       await expect(
         page.getByTestId("recording-player-kinescope"),
       ).toBeVisible();
-      await expect(watched).toBeVisible({ timeout: 90_000 });
+      await kinescope.step("own token: the video plays", () =>
+        expect(watched).toBeVisible({ timeout: 90_000 }),
+      );
       // The fact answers are read asynchronously; the last one may trail the label.
       await expect.poll(() => first.at(-1)?.watchedPercent ?? 0).toBe(100);
       expect(first.length, "position facts of step 1").toBeGreaterThanOrEqual(
@@ -950,7 +1008,10 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       await expect(
         page.getByRole("heading", { name: STEPS.second }),
       ).toBeVisible();
-      await armKinescope(page, own.token);
+      kinescope.reset();
+      await kinescope.step("foreign token: the player script", () =>
+        armKinescope(page, own.token),
+      );
       await page.getByRole("button", { name: "Смотреть видео" }).click();
       const foreign = await mounted(page);
       const secondVideo = foreign.url.split("/").pop() ?? "";
@@ -958,12 +1019,14 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       expect(tokenVideoId(foreign.token!)).toBe(secondVideo);
       // The watch starts at the refusal, not at the mount: a player page still
       // loading has been refused nothing yet (#4658).
-      await expect
-        .poll(
-          () => licences(seen.requests("foreign token"), secondVideo).length,
-          { message: "a licence request was made", timeout: 90_000 },
-        )
-        .toBeGreaterThan(0);
+      await kinescope.step("foreign token: the licence request", () =>
+        expect
+          .poll(
+            () => licences(seen.requests("foreign token"), secondVideo).length,
+            { message: "a licence request was made", timeout: 90_000 },
+          )
+          .toBeGreaterThan(0),
+      );
       await page.waitForTimeout(REFUSAL_WATCH_MS);
       // Which failure input the refusal reached (#4632): the player's own
       // `Error` after the IFrame API handshake, or none — recorded explicitly.
@@ -1006,10 +1069,15 @@ test.describe("024 V-27 — lesson video on Kinescope on the stage main slot", (
       seen.phase("control");
       const control = watchFacts(page, secondId);
       await page.goto(stepUrl(secondId));
-      await armKinescope(page, null);
+      kinescope.reset();
+      await kinescope.step("control: the player script", () =>
+        armKinescope(page, null),
+      );
       await page.getByRole("button", { name: "Смотреть видео" }).click();
       expect((await mounted(page)).url).toBe(foreign.url);
-      await expect(watched).toBeVisible({ timeout: 90_000 });
+      await kinescope.step("control: the video plays", () =>
+        expect(watched).toBeVisible({ timeout: 90_000 }),
+      );
       await expect.poll(() => control.at(-1)?.watchedPercent ?? 0).toBe(100);
       seen.record("control");
       expect(

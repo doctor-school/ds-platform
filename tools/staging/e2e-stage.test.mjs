@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   assertShellInert,
@@ -48,6 +49,8 @@ import {
   summarizeReport,
   suiteStatusDescription,
   suiteStatusDescriptionFromDir,
+  PROVIDER_FAILURE_ANNOTATION,
+  providerOutage,
   statusVerdict,
   STATUS_VERDICT_FILE,
   BOX_REPORTS_ROOT,
@@ -3065,6 +3068,7 @@ describe("suiteStatusDescription — every red verdict source names itself (#425
         keyJourneyRows: ["D8", "A3"],
         axeBlocking: ["axe/academy"],
         suiteExited: false,
+        providers: [],
       },
     );
   });
@@ -3098,6 +3102,12 @@ describe("suiteStatusDescription — every red verdict source names itself (#425
         assert.match(text, marker, text);
       if (suite === undefined) assert.match(text, /^suite report missing/);
       assert.equal(suiteStatusDescription({ suite, live, verdict }), text);
+      // #4844: two providers down on top of all that still name themselves.
+      const providers = ["Kinescope", "RuTube"].map((provider) => ({ provider, repeats: 2, down: true }));
+      const outage = suiteStatusDescription({ suite, live, verdict: { ...verdict, providers } });
+      assert.ok(outage.length <= 140, `${outage.length}: ${outage}`);
+      for (const marker of [/\(5 tiers\)/, /4 died/, /4 exited/, /KJ 2 rows/, /1 axe/, /suite exited/, /Kinescope down x2/, /RuTube down x2/])
+        assert.match(outage, marker, outage);
     }
     function big() {
       return report(...Array(1130).fill("expected"), ...Array(12).fill("unexpected"), ...Array(838).fill("skipped"));
@@ -3138,6 +3148,194 @@ describe("suiteStatusDescription — every red verdict source names itself (#425
     assert.equal(written.length, 1);
     assert.ok(removed.includes(written[0].file), "a stale verdict is removed before the run");
     assert.ok(JSON.parse(written[0].content).died.includes("live/academy/default"));
+  });
+});
+
+describe("an outage of the video provider repeats one live leg (#4844, §6.5)", () => {
+  const LEG = "live/doctor/event-page";
+  const evidence = (provider) => ({
+    type: PROVIDER_FAILURE_ANNOTATION,
+    description: JSON.stringify({ provider, step: "s", evidence: ["502 x"] }),
+  });
+  const leg = (...tests) => ({
+    suites: [
+      {
+        specs: tests.map(([status, ...annotations]) => ({
+          tests: [{ projectName: "chromium", status, annotations }],
+        })),
+      },
+    ],
+  });
+  const PASSED = leg(["expected"]);
+  const OUTAGE = leg(["expected"], ["unexpected", evidence("RuTube")]);
+  const OURS = leg(["unexpected"]);
+  const MIXED = leg(["unexpected", evidence("RuTube")], ["unexpected"]);
+
+  /** Runs slot `main` with the event-page leg answering `attempts` in order. */
+  async function run(attempts) {
+    const tier = LIVE_TIERS.find((t) => t.name === LEG);
+    let n = -1;
+    const kept = [];
+    const h = harness({
+      keepAttempt: (dir, to) =>
+        kept.push([path.basename(dir), path.basename(to)]),
+      readReport: (file) => (isLiveReport(file) ? attempts[n] : LIVE_GREEN),
+      run: (argv) => {
+        if (!argv.some((t) => t.startsWith("--config="))) return { status: 0 };
+        n += 1;
+        return { status: attempts[n] === PASSED ? 0 : 1 };
+      },
+    });
+    const code = await runE2eStage(["main", "--no-axe"], {
+      env: { STAGE_BASIC_AUTH_PASS: "s3cret" },
+      effects: h.effects,
+      liveTiers: [tier],
+    });
+    const verdict = JSON.parse(
+      h.writes.find((w) => path.basename(w.file) === STATUS_VERDICT_FILE)
+        .content,
+    );
+    return {
+      code,
+      launches: n + 1,
+      kept,
+      out: h.lines.join("\n"),
+      status: suiteStatusDescription({
+        suite: LIVE_GREEN,
+        live: [{ name: LEG, report: attempts[n] }],
+        verdict,
+      }),
+    };
+  }
+
+  it("repeats the leg, keeps the replaced report, and a green result still names the provider", async () => {
+    const r = await run([OUTAGE, PASSED]);
+    assert.equal(r.code, 0);
+    assert.equal(r.launches, 2);
+    assert.deepEqual(r.kept, [
+      ["live-doctor-event-page", "live-doctor-event-page-attempt-1"],
+    ]);
+    assert.match(r.out, /PASS — ran 1 passed .* RuTube outage: 1 repeat/);
+    assert.equal(
+      r.status,
+      "2 passed, 0 failed, 0 skipped; RuTube outage: 1 repeat",
+    );
+  });
+
+  it("stops after two repeats: red, and the status says the provider is still down", async () => {
+    const r = await run([OUTAGE, OUTAGE, OUTAGE, PASSED]);
+    assert.equal(r.code, 1);
+    assert.equal(r.launches, 3);
+    assert.match(r.out, /verdict:\s+FAIL/);
+    assert.match(r.status, /; RuTube still down: 2 repeats$/);
+  });
+
+  it("a failure of ours is red at once, also beside an outage and on a repeat", async () => {
+    for (const first of [OURS, MIXED, undefined, { ...OUTAGE, errors: [{}] }]) {
+      const r = await run([first, PASSED]);
+      assert.equal(r.code, 1);
+      assert.equal(r.launches, 1);
+      assert.doesNotMatch(r.status, /RuTube/);
+    }
+    const later = await run([OUTAGE, OURS, PASSED]);
+    assert.equal(later.code, 1);
+    assert.equal(later.launches, 2);
+    assert.match(later.status, /; RuTube outage: 1 repeat$/);
+  });
+
+  it("takes only a well-formed annotation of a known provider as evidence", () => {
+    const outage = (annotation) =>
+      providerOutage(leg(["unexpected", annotation]));
+    assert.deepEqual(outage(evidence("Kinescope")), ["Kinescope"]);
+    assert.equal(outage(evidence("Mailpit")), null);
+    assert.equal(
+      outage({ type: PROVIDER_FAILURE_ANNOTATION, description: "{" }),
+      null,
+    );
+    assert.equal(outage({ type: "note", description: "RuTube" }), null);
+  });
+
+  it("the PR comment's tally counts the last attempt only", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "ds-4844-tally-"));
+    try {
+      for (const [name, report] of [
+        ["live-doctor-event-page", PASSED],
+        ["live-doctor-event-page-attempt-1", OUTAGE],
+      ]) {
+        mkdirSync(path.join(dir, name));
+        writeFileSync(path.join(dir, name, "results.json"), JSON.stringify(report));
+      }
+      const { passed, failed, failing } = reportDirTally(dir);
+      assert.deepEqual({ passed, failed, failing }, { passed: 1, failed: 0, failing: [] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // The recorder is TypeScript in @ds/e2e, the reader is this runner: one real
+  // Playwright run holds the two to the same annotation.
+  it("reads what the real recorder writes into Playwright's JSON report", () => {
+    const e2e = fileURLToPath(new URL("../../packages/e2e/", import.meta.url));
+    mkdirSync(path.join(e2e, "test-results"), { recursive: true });
+    const temp = mkdtempSync(path.join(e2e, "test-results", "ds-4844-"));
+    try {
+      writeFileSync(
+        path.join(temp, "playwright.config.ts"),
+        'export default { testDir: ".", workers: 1, retries: 0, outputDir: "./out", reporter: "json" };',
+      );
+      writeFileSync(
+        path.join(temp, "probe.spec.ts"),
+        `
+        import { EventEmitter } from "node:events";
+        import { test } from "@playwright/test";
+        import { watchOwnSite, watchProvider } from "../../lib/provider-evidence";
+        for (const [status, own] of [[502, 200], [404, 200], [503, 500]]) test("answer " + status, async () => {
+          const page = Object.assign(new EventEmitter(), { exposeFunction: async () => {} });
+          const site = watchOwnSite("https://doctor.example.org");
+          const context = new EventEmitter();
+          site.watch(context as never);
+          // Our own answer comes first, long before the playback step.
+          context.emit("response", {
+            url: () => "https://doctor.example.org/v1/me",
+            status: () => own,
+            request: () => ({ method: () => "GET", resourceType: () => "fetch" }),
+          });
+          const rutube = await watchProvider(page as never, "RuTube", site);
+          rutube.reset();
+          page.emit("response", { url: () => "https://rutube.ru/api/play/options/1/", status: () => status });
+          await rutube.step("plays", async () => { throw new Error("no video"); });
+        });
+      `,
+      );
+      const require = createRequire(path.join(e2e, "package.json"));
+      const reportOf = (title) => {
+        const file = path.join(temp, "results.json");
+        rmSync(file, { force: true });
+        const r = spawnSync(
+          process.execPath,
+          [
+            require.resolve("@playwright/test/cli"),
+            "test",
+            "--config",
+            path.join(temp, "playwright.config.ts"),
+            "--grep",
+            title,
+          ],
+          {
+            cwd: e2e,
+            encoding: "utf8",
+            env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: file },
+          },
+        );
+        assert.equal(r.status, 1, r.stdout + r.stderr);
+        return JSON.parse(readFileSync(file, "utf8"));
+      };
+      assert.deepEqual(providerOutage(reportOf("answer 502")), ["RuTube"]);
+      assert.equal(providerOutage(reportOf("answer 404")), null);
+      assert.equal(providerOutage(reportOf("answer 503")), null);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
   });
 });
 

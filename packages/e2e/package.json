@@ -32,7 +32,8 @@
     "./canvas-runtime": "./lib/canvas-runtime.ts",
     "./expert-portrait": "./lib/expert-portrait.ts",
     "./lesson-video": "./lib/lesson-video.ts",
-    "./page-ready": "./lib/page-ready.ts"
+    "./page-ready": "./lib/page-ready.ts",
+    "./provider-evidence": "./lib/provider-evidence.ts"
   },
   "scripts": {
     "check:host-tags": "tsx bin/check-host-tags.ts",

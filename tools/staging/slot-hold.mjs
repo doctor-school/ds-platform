@@ -41,11 +41,11 @@ export const OPERATOR_HOLD_MS = 2 * 60 * 60 * 1000;
 
 /**
  * The stale bound of a not-`completed` `stage.yml` run: its converge job's
- * `timeout-minutes: 55` plus its suite job's `timeout-minutes: 90`, plus 15 minutes
+ * `timeout-minutes: 55` plus its suite job's `timeout-minutes: 120`, plus 15 minutes
  * for runner queueing and the status jobs. GitHub ends a job at its limit, so a run
  * still reported live past this is GitHub's own wedge, not a converge.
  */
-export const ACTIONS_RUN_HOLD_MS = (55 + 90 + 15) * 60 * 1000;
+export const ACTIONS_RUN_HOLD_MS = (55 + 120 + 15) * 60 * 1000;
 
 /**
  * The exit of a run that does not get the slot (held, or the hold / `gh` unreadable):

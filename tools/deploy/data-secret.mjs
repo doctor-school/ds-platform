@@ -177,6 +177,12 @@ export const BOXES = Object.freeze({
         shape: "[0-9]{1,20}:[A-Za-z0-9_-]{30,100}",
         hint: "<digits>:<30-100 characters of A-Z a-z 0-9 _ ->",
       }),
+      // 033 EARS-11 — the channel «DS Лиды» (empty = no team notice, `skipped`).
+      ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL: inApiEnv({
+        shape:
+          "(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[1-9][0-9]{0,4})?/hooks/[a-z0-9]{26})?",
+        hint: "https://<the Mattermost host>/hooks/<26 characters of a-z 0-9>, or empty",
+      }),
       // The uploads bucket the api reads (README «Apply order» step 1's terraform
       // outputs) — repointed here after an uploads restore (RECOVERY.md §3.7).
       S3_ENDPOINT: inApiEnv({

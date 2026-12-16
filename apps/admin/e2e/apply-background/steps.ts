@@ -8,15 +8,15 @@ import { createBdd } from "playwright-bdd";
 
 import { test } from "../support/fixtures";
 import { client, portal } from "../support/project-page";
+import { teamChannelUrl } from "../support/team-channel";
 
 /**
  * The 033 Background, shared by every runner config that binds a scenario of
  * `033-scenarios.feature` (`apply-not-ready`, `application-queue`): the
  * author-application consent document is published with its edition on the
- * real Academy storefront, and the team notification list (033 EARS-11: the
- * active accounts holding `platform_admin`) is not empty — a freshly granted
- * administrator signs in to the Admin and its mirrored account is active with
- * an email. That administrator stays signed in on the scenario's `page` and its
+ * real Academy storefront, the team channel the api posts to (033 EARS-11) is
+ * this run's loopback webhook, and a freshly granted administrator signs in to
+ * the Admin with its mirrored account active. That administrator stays signed in on the scenario's `page` and its
  * email on the world; every other piece of scenario state belongs to each
  * config's own Before hooks.
  */
@@ -46,7 +46,11 @@ Given(
   },
 );
 
-Given("the team notification list is configured", async ({ page, world }) => {
+Given("the team channel is configured", () => {
+  teamChannelUrl();
+});
+
+Given("an active platform administrator", async ({ page, world }) => {
   const admin = await bootstrapAdminSession(ADMIN_ORIGIN);
   await signInAsAdmin(page, admin);
   // The administrator a scenario's queue steps act as (033 EARS-15 attribution).

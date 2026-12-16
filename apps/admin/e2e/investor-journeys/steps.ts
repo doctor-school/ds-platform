@@ -24,6 +24,7 @@ import { createBdd } from "playwright-bdd";
 
 import { test, type AdminWorld } from "../support/fixtures";
 import { client, portal } from "../support/project-page";
+import { openTeamChannel, type TeamChannelSink } from "../support/team-channel";
 
 /**
  * 034 (#4240) — the «Инвесторам» journeys on the real stack (V-6…V-10): a
@@ -36,9 +37,9 @@ import { client, portal } from "../support/project-page";
  * administrator works the request in «Заявки» on the real Admin.
  *
  * Every observation is the stand's own: the stored row and its notes are read
- * from the stand database (`DATABASE_URL`), the team notice and «Заявка
- * получена» from the Mailpit inbox the api's mailer delivers to
- * (`MAILPIT_URL`). Rows and mails are told apart by checkpoints taken before
+ * from the stand database (`DATABASE_URL`), «Заявка получена» from the Mailpit
+ * inbox the api's mailer delivers to (`MAILPIT_URL`), the team notice from the
+ * loopback webhook the api posts to (`support/team-channel.ts`). Rows and mails are told apart by checkpoints taken before
  * the send (the ids that already existed), never by clocks — the api, the
  * database and the inbox each run their own.
  *
@@ -48,8 +49,7 @@ import { client, portal } from "../support/project-page";
  * a stored row carrying it is the proof the api took it as current), and the
  * policy the consent row links to is published on the Academy. The
  * `platform_admin` holder is a freshly granted administrator who signs in to
- * the Admin, whose mirrored account is active with an email — the team
- * notice's recipient list (033 EARS-11) is read from exactly those accounts.
+ * the Admin, whose mirrored account is active — the one who works the request.
  */
 
 const { Given, When, Then, Before, After } = createBdd(test);
@@ -91,6 +91,8 @@ interface Snapshot {
 
 interface State {
   browser: Browser;
+  /** The team channel the api posts to, open for this scenario (033 EARS-11). */
+  teamChannel: TeamChannelSink;
   admin?: BootstrapResult;
   consentVersion?: string;
   viewport?: { width: number; height: number };
@@ -122,6 +124,7 @@ Before({ tags: "@feature:034" }, async ({ browser, world }) => {
   portal();
   states.set(world, {
     browser,
+    teamChannel: await openTeamChannel(),
     intakeKeys: [],
     typed: {},
     rowsBefore: new Map(),
@@ -131,6 +134,7 @@ Before({ tags: "@feature:034" }, async ({ browser, world }) => {
 });
 After({ tags: "@feature:034" }, async ({ world }) => {
   await state(world).visitor?.context().close();
+  await state(world).teamChannel.close();
 });
 
 // ── Stand access ───────────────────────────────────────────────────────────
@@ -404,10 +408,6 @@ Given(
     );
     expect(rows).toHaveLength(1);
     state(world).admin = admin;
-    state(world).mailBefore.set(
-      admin.email,
-      new Set((await mailIds(admin.email)).map((m) => m.ID)),
-    );
   },
 );
 
@@ -498,19 +498,21 @@ Then(
 );
 
 Then(
-  "every active platform administrator receives one notification that names neither the organisation nor the representative",
+  "the team channel receives one message that names neither the organisation nor the representative",
   async ({ world }) => {
     const current = state(world);
     const row = await settledRow(world, current.typed.email!);
-    // `sent`: every active `platform_admin` holder's send succeeded.
     expect(row.team_notice).toBe("sent");
-    const admin = current.admin!;
-    const notices: string[] = [];
-    for (const mail of await newMail(world, admin.email, "новая заявка"))
-      notices.push(await mailText(mail.ID));
-    const forThisRequest = notices.filter((text) => text.includes(row.id));
+    const forThisRequest = current.teamChannel.messages.filter((text) =>
+      text.includes(`/applications/${row.id}`),
+    );
     expect(forThisRequest).toHaveLength(1);
-    for (const value of [current.typed.organisation!, current.typed.fullName!])
+    expect(forThisRequest[0]).toContain("Новая заявка: Инвестор");
+    for (const value of [
+      current.typed.organisation!,
+      current.typed.fullName!,
+      current.typed.email!,
+    ])
       expect(forThisRequest[0]).not.toContain(value);
   },
 );

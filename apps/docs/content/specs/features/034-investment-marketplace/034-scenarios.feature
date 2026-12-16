@@ -25,7 +25,7 @@ Feature: 034 — Investors, slice 1: the «Как это работает» page
     And taps «Отправить заявку»
     Then the form is replaced by «Запрос отправлен» with «Отправить ещё одну заявку»
     And one application of kind "investor" with status "new" is stored with the consent purpose and version
-    And every active platform administrator receives one notification that names neither the organisation nor the representative
+    And the team channel receives one message that names neither the organisation nor the representative
     And "a.ivanova@partner-a.test" receives the email «Заявка получена» that names no organisation and no task
 
   # Owned by the «Projects link of the page» package (034-design.md «Delivery slices» 4), after 030 #3506.

@@ -2019,6 +2019,12 @@ jobs:
       SIGN_IN_DOCTOR_LOGIN_URL: http://localhost:3004/login
       SIGN_IN_RECORD_KEY: Y2ktb25seS1zaWduLWluLXJlY29yZC1rZXktMzJieXQ=
       INTERNAL_API_URL: http://localhost:3000
+      # 033 EARS-11 (#4847) — the api's team channel: the loopback webhook the
+      # application journeys serve themselves and read the notice back from
+      # (apps/admin/e2e/support/team-channel.ts). Job-level so the api and the
+      # Playwright steps read ONE value; between those journeys nothing listens
+      # there and a notice is recorded `failed`.
+      ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL: http://127.0.0.1:8066/hooks/ci-team-channel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -2204,15 +2210,13 @@ jobs:
       # Runs AFTER the build: the script imports the built `@ds/db` data layer.
       - name: Seed the admin-flows fixtures
         run: pnpm --filter @ds/api seed:events
-      # 034 (#4240) — the api's own transactional mail (the application team
-      # notice and «Заявка получена») is delivered to this Mailpit, the dev
-      # stand's image, and the investor journeys read it back. Host network so
-      # the api reaches its SMTP port at `localhost`. 033 EARS-11 (#4620): the
-      # chaos API lets the application-queue journey make the sink refuse every
-      # message for one scenario (the journeys run with one worker).
+      # 034 (#4240) — the api's own transactional mail («Заявка получена») is
+      # delivered to this Mailpit, the dev stand's image, and the application
+      # journeys read it back. Host network so the api reaches its SMTP port at
+      # `localhost`.
       - name: Start the mail sink
         run: |
-          docker run -d --name ds-mailpit --network host -e MP_ENABLE_CHAOS=true axllent/mailpit:latest
+          docker run -d --name ds-mailpit --network host axllent/mailpit:latest
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:8025/api/v1/info >/dev/null 2>&1; then
               echo "the mail sink is serving"; exit 0
@@ -2225,7 +2229,7 @@ jobs:
           PORT: "3000"
           BOT_PROTECTION_ENABLED: "false"
           IDP_REDIRECT_URI: http://localhost:3000/auth/callback
-          # The api reads the Academy origin only for links in its mail. The
+          # The api reads the Academy origin only for the links it sends out. The
           # application team notice derives the admin link from an
           # `academy[-<slot>].<domain>` host and fails closed on a bare
           # `localhost` (033 EARS-11, `adminOriginOf`), so the api gets the
@@ -2720,7 +2724,7 @@ jobs:
         env:
           E2E_PORTAL_URL: http://localhost:3001
           E2E_DOCTOR_URL: http://localhost:3004
-          # 033 EARS-11, EARS-12 (#4620): the team notice and «Заявка получена».
+          # 033 EARS-12 (#4620): «Заявка получена».
           MAILPIT_URL: http://localhost:8025
         run: |
           set -euo pipefail

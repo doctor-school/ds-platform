@@ -3,7 +3,7 @@ title: "033 — Author application: the «Подать заявку» page and t
 description: "Requirements for slice 1 of feature 033: the Academy page «Подать заявку» at academy.doctor.school/apply with its path of the application and author terms as text, the account gate for a guest with return to the form, the form of a signed-in expert (topic, specialty from the Минздрав book or «Другое», format, about) with the purpose-bound personal-data consent, one application per submission, the confirmation state and the «previous application in work» banner; the one admin application queue that also receives the 034 investor requests and the migrated interim partnership requests — list, detail, statuses with an outcome, internal notes, platform-administrator-only access with the second factor and the 010 change audit; the team notification and the «Заявка получена» receipt that never lose an application; bot protection of every public intake; retention and erasure under ADR-0009."
 slug: 033-author-application
 status: In dev
-issues: [4028, 4029, 4030, 4031, 4032, 4033, 4034, 4816]
+issues: [4028, 4029, 4030, 4031, 4032, 4033, 4034, 4816, 4847]
 surface: user-facing
 storefronts: academy-only
 storefronts_reason: "The «Подать заявку» page is an Academy page (experts apply to make a project with the Academy, and projects are Academy-owned per ADR-0016 §4) plus the apps/admin application queue; the doctor storefront has no author-application surface (EARS-2)."
@@ -117,6 +117,17 @@ This amendment adds the queue kind `clinical_case` and EARS-26…EARS-30. It ove
 - **EARS-30** _(realizes: US-9, US-10, US-11, US-12, US-14)_ — THE SYSTEM SHALL serve the kind in the admin queue as «Клинический случай», with its filter, the typed contacts, the specialty, the case text and the live account, and SHALL apply to it the team notice, the «Заявка получена» letter to the account's email, the statuses, notes, expiry, retention and erasure of EARS-11…EARS-17, EARS-20, EARS-23 and EARS-24; THE SYSTEM SHALL keep the case text and the typed contacts out of every email, the change audit (EARS-25), the log and the error tracker, a database failure of the intake included.
 
 Verification: `apps/api/test/applications/clinical-case-intake.e2e-spec.ts` (`EARS-26`…`EARS-28`, `EARS-30`; the consent version of `EARS-29` in its first test), `packages/schemas/src/applications/clinical-case.schema.spec.ts` (`EARS-26`, the body), `apps/api/src/applications/applications.admin-view.spec.ts` (`EARS-30`, the detail's fields). The form and its browser check belong to the landing's repository.
+
+## Production amendment — the team notice goes to the Mattermost channel «DS Лиды» (2026-12-16, #4847)
+
+This amendment replaces the team-notice part of EARS-11 and, for that notice only, the mailer wording of the Scope, of EARS-30 and of V-3. The running-production baseline is kept in all four. The team does not watch the administrators' mailboxes; the owner decided on 2026-12-16: «У нас есть канал в Mattermost, куда они должы падать». The team email is retired. The «Заявка получена» receipt (EARS-12) does not change.
+
+- **EARS-11, the notice.** WHEN an application of any kind is committed, THE SYSTEM SHALL post after the commit one message to the team's Mattermost channel «DS Лиды» through the incoming webhook `ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL`, carrying only the kind, the submission time in Moscow time and the link to the application's admin detail — no topic, name, company, contact, specialty, case text or other application content.
+- **EARS-11, the outcome.** THE SYSTEM SHALL try once within a bounded time and record `sent` when the channel accepted the message, `failed` on any other answer, a timeout, an unreachable channel or a malformed webhook value, and `skipped` when the webhook is not configured; none of these SHALL change the intake's answer or stop the api from starting. The mark «Команда не уведомлена» in the admin list is unchanged.
+- **EARS-11, the secret.** The webhook URL is the credential: THE SYSTEM SHALL keep it out of the log, every error and the row.
+- **EARS-30.** The team notice of `clinical_case` is the same message; the case text and the typed contacts stay out of the channel as they stay out of every email.
+
+Verification (V-3 for the team notice): `apps/api/src/applications/team-channel.spec.ts` (`EARS-11`: accepted, refused, timeout, malformed and absent webhook, no URL in an error, the message text), `apps/api/test/applications/application-notices.e2e-spec.ts` (`EARS-11`: the outcomes on the row, no application content in the message, the intake's answer), and the Admin browser journeys of `033-scenarios.feature`, where the api posts to a loopback webhook the run itself serves.
 
 ## EARS requirements
 

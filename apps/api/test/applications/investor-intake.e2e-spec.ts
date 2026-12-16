@@ -29,8 +29,7 @@ import {
 } from "../../src/bot-protection/index.js";
 import { ApplicationsPurge } from "../../src/applications/applications.purge.js";
 import { ApplicationsService } from "../../src/applications/applications.service.js";
-import { signIn, withSignInHost } from "../setup/storefront-harness.js";
-import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import { withSignInHost } from "../setup/storefront-harness.js";
 import { RecordedTeamChannel } from "../setup/team-channel.js";
 import {
   RATE_LIMIT_THRESHOLDS,
@@ -78,9 +77,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const team = new RecordedTeamChannel();
     const fake = new FakeIdpClient(mailer);
     const savedOrigin = process.env.ACADEMY_PUBLIC_ORIGIN;
-    const adminEmail = `investor-admin-${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2, 8)}@ds.test`;
 
     const tag = () => Math.random().toString(36).slice(2, 10);
 
@@ -192,28 +188,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app.init();
       await app.getHttpAdapter().getInstance().ready();
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
-
-      // EARS-9: one active platform_admin, so the team notice has a recipient.
-      const password = "Aa1!ufficiently-long-pw";
-      const reg = await app.inject({
-        method: "POST",
-        url: "/v1/auth/register",
-        headers: { "x-smartcaptcha-token": StubBotProtection.GOOD },
-        payload: {
-          email: adminEmail,
-          password,
-          consent: [{ purpose: "tos", version: "2026-01" }],
-        },
-      });
-      expect(reg.statusCode, reg.payload).toBe(200);
-      await signIn(app, adminEmail, password, {
-        device: { "user-agent": "Test/1.0", "accept-language": "en-US" },
-      });
-      const { rows } = await pool.query<{ zitadel_sub: string }>(
-        "SELECT zitadel_sub FROM users WHERE email = $1",
-        [adminEmail],
-      );
-      await fake.grantProjectRole(rows[0]!.zitadel_sub, "platform_admin");
     });
 
     afterAll(async () => {
@@ -222,7 +196,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           "DELETE FROM applications WHERE id = ANY($1::uuid[])",
           [created],
         );
-      if (pool) await deleteUserFixture(pool, "email", adminEmail);
       if (savedOrigin === undefined) delete process.env.ACADEMY_PUBLIC_ORIGIN;
       else process.env.ACADEMY_PUBLIC_ORIGIN = savedOrigin;
       await app?.close();

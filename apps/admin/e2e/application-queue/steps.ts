@@ -33,6 +33,7 @@ import { createBdd } from "playwright-bdd";
 import { test, type AdminWorld } from "../support/fixtures";
 import { client, portal } from "../support/project-page";
 import { verifyEmailAtIdp } from "../support/staff-access";
+import { openTeamChannel, type TeamChannelSink } from "../support/team-channel";
 
 /**
  * 033 V-9, V-10, V-11, V-13 (#4034) — the «Подать заявку» page on the real
@@ -48,9 +49,10 @@ import { verifyEmailAtIdp } from "../support/staff-access";
  * browser's network boundary: the request never reaches the api, exactly what
  * a visitor meets when the server is unavailable.
  *
- * #4620 — the api's mail (the team notice, «Заявка получена») is read back
- * from the job's Mailpit, and the refusing mailer of EARS-11 is that sink's
- * own SMTP refusal (its chaos triggers), never a stand-in transport. The
+ * #4620, #4847 — what the api sends after the commit is read where it lands:
+ * «Заявка получена» in the job's Mailpit, the team notice in the loopback
+ * webhook the api is configured with (`support/team-channel.ts`), which also
+ * plays the refusing channel of EARS-11. The
  * interim partnership records reach the queue only through the operator's
  * import CLI, which the journey runs as the runbook does.
  */
@@ -99,9 +101,9 @@ interface State {
   viewport?: { width: number; height: number };
   /** The address opened on the doctor storefront and its HTTP status. */
   doctor?: { path: string; status: number };
-  /** The mail sink refuses every message for this scenario (EARS-11). */
-  mailRefused?: boolean;
-  /** The team notice the scenario's administrator received (EARS-11). */
+  /** The team channel the api posts to, open for this scenario (EARS-11). */
+  teamChannel: TeamChannelSink;
+  /** The message this scenario's application put there (EARS-11). */
   teamNotice?: string;
   /** The interim partnership records and the import's reports (EARS-19). */
   interim?: { directory: string; ids: string[]; reports: ImportReport[] };
@@ -129,13 +131,13 @@ Before({ tags: "@application-queue-journey" }, async ({ browser, world }) => {
     marker: randomUUID().slice(0, 8),
     contexts: [],
     experts: new Map(),
+    teamChannel: await openTeamChannel(),
   });
 });
 After({ tags: "@application-queue-journey" }, async ({ world }) => {
   const current = state(world);
-  // A refusing mailer never outlives its scenario (033 EARS-11).
-  if (current.mailRefused) await setMailRefusal(false);
   for (const context of current.contexts) await context.close();
+  await current.teamChannel.close();
 });
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -389,29 +391,6 @@ async function mailsOf(email: string, subject: string): Promise<string[]> {
     m.Subject.toLowerCase().includes(subject.toLowerCase()),
   );
   return Promise.all(found.map((m) => mailText(m.ID)));
-}
-
-/**
- * Mailpit's chaos triggers (the sink runs with `MP_ENABLE_CHAOS`): with
- * `refuse`, the SMTP server answers every `MAIL FROM` with a permanent
- * rejection, so the api's mailer is refused every message; without, it
- * accepts again.
- */
-async function setMailRefusal(refuse: boolean): Promise<void> {
-  const trigger = { ErrorCode: 550, Probability: refuse ? 100 : 0 };
-  const res = await fetch(`${mailpit()}/api/v1/chaos`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      Authentication: { ...trigger, Probability: 0 },
-      Sender: trigger,
-      Recipient: { ...trigger, Probability: 0 },
-    }),
-  });
-  expect(
-    res.ok,
-    `Mailpit chaos ${res.status} — the sink must run with MP_ENABLE_CHAOS=true`,
-  ).toBe(true);
 }
 
 /** The application's notice outcomes once its after-commit sends settled. */
@@ -855,20 +834,16 @@ Then(
 );
 
 Then(
-  "every active platform administrator receives one notification with the kind, the time and the link to the application in the admin",
+  "the team channel receives one message with the kind, the time and the link to the application in the admin",
   async ({ page, world }) => {
     const { id, topic } = application(world);
-    // The api records `sent` only when the notice to every active account
-    // holding `platform_admin` was accepted; one refusal records `failed`.
     expect((await settledNotices(id)).team_notice).toBe("sent");
-    // The scenario's own administrator (the Background's fresh grant) is one
-    // of them, and it received exactly one notice of this application.
-    const mine = (await mailsOf(world.email!, "новая заявка: Автор")).filter(
-      (text) => text.includes(`/applications/${id}`),
+    const mine = state(world).teamChannel.messages.filter((text) =>
+      text.includes(`/applications/${id}`),
     );
     expect(mine).toHaveLength(1);
     const text = mine[0]!;
-    expect(text).toContain("Вид заявки: Автор");
+    expect(text).toContain("Новая заявка: Автор");
     const [stored] = await rows<{ submitted_at: Date }>(
       "SELECT submitted_at FROM applications WHERE id = $1",
       [id],
@@ -885,10 +860,10 @@ Then(
     // The link names the application on the admin sibling of the Academy
     // host. The job serves the Admin at ADMIN_ORIGIN, so the link's address
     // is opened there, as the signed-in administrator.
-    const href = /https?:\/\/[^\s"<>]+\/applications\/[0-9a-f-]{36}/u.exec(
+    const href = /https?:\/\/[^\s"<>()]+\/applications\/[0-9a-f-]{36}/u.exec(
       text,
     );
-    expect(href, "the notice carries the admin link").not.toBeNull();
+    expect(href, "the message carries the admin link").not.toBeNull();
     const link = new URL(href![0]);
     expect(link.hostname.split(".")[0]).toBe("admin");
     expect(link.pathname).toBe(`/applications/${id}`);
@@ -898,7 +873,7 @@ Then(
 );
 
 Then(
-  "that notification names neither the topic nor the applicant",
+  "that message names neither the topic nor the applicant",
   async ({ world }) => {
     const text = state(world).teamNotice!;
     const expert = currentExpert(world);
@@ -924,9 +899,8 @@ Then(
 
 // ── A failed team notification (EARS-11) ───────────────────────────────────
 
-Given("the mailer refuses every message", async ({ world }) => {
-  state(world).mailRefused = true;
-  await setMailRefusal(true);
+Given("the team channel refuses every message", async ({ world }) => {
+  state(world).teamChannel.refuse(true);
 });
 
 Then("the application is stored", async ({ world }) => {
@@ -939,15 +913,17 @@ Then("the application is stored", async ({ world }) => {
 Then(
   "the admin list marks it «Команда не уведомлена»",
   async ({ page, world }) => {
-    const current = state(world);
     const { id } = application(world);
-    // The mark stands for an outcome the api recorded, never a pending send.
-    const { team_notice } = await settledNotices(id);
-    expect(team_notice).toBe(current.mailRefused ? "failed" : "skipped");
-    if (current.mailRefused) {
-      await setMailRefusal(false);
-      current.mailRefused = false;
-    }
+    // The mark stands for an outcome the api recorded, never a pending send:
+    // the channel was asked once, refused, and the receipt still went out.
+    expect(await settledNotices(id)).toEqual({
+      team_notice: "failed",
+      receipt_notice: "sent",
+    });
+    const { messages, refused } = state(world).teamChannel;
+    const link = `/applications/${id}`;
+    expect(refused.filter((text) => text.includes(link))).toHaveLength(1);
+    expect(messages.filter((text) => text.includes(link))).toHaveLength(0);
     await openQueue(page, "Автор");
     await expect(
       page
@@ -1386,12 +1362,9 @@ Then("no team notification is sent for them", async ({ world }) => {
       team_notice: "imported",
       receipt_notice: "not_applicable",
     });
-  // Nor did the scenario's administrator receive a notice naming any of them.
-  const notices = await mailsOf(world.email!, "новая заявка");
-  for (const row of stored)
-    expect(
-      notices.filter((text) => text.includes(`/applications/${row.id}`)),
-    ).toEqual([]);
+  // Nor did the team channel get a message: the import names none of them.
+  const { messages, refused } = state(world).teamChannel;
+  expect([...messages, ...refused]).toEqual([]);
 });
 
 Then(

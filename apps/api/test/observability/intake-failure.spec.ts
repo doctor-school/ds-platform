@@ -138,6 +138,9 @@ describe("#4829 a failed intake keeps the form out of the log and the tracker", 
   it("/v1/congress/sign-up: a refused hand-off write", async () => {
     step.mockResolvedValueOnce({ accountId: "account" });
     mint.mockImplementationOnce(() => Promise.reject(redisRefusal(...TYPED)));
-    expectReduced(await send("/v1/congress/sign-up"), "ReplyError code=none");
+    expectReduced(
+      await send("/v1/congress/sign-up"),
+      "ReplyError code=MISCONF",
+    );
   });
 });

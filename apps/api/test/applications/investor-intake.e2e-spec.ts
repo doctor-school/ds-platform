@@ -424,7 +424,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(JSON.stringify(rows)).not.toContain(ORGANISATION);
     });
 
-    it("EARS-6: when Postgres fails on the row, neither the log nor the captured error carries a value of the form (#4829)", async () => {
+    it("#4829: when Postgres fails on the row, neither the log nor the captured error carries a value of the form", async () => {
       const sent = body();
       const { res, errors, log } = await withRefusedInsert(
         pool,

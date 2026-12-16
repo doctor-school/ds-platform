@@ -14,6 +14,7 @@ import { and, asc, eq, gt, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { MAILER, type Mailer } from "../mailer/mailer.types.js";
+import { loggableFailure } from "../observability/submitted-data.js";
 import {
   CONGRESS_SIGN_UP_CLOCK,
   type CongressSignUpClock,
@@ -76,7 +77,7 @@ export class CongressSubmissionReminderService {
     } catch (err) {
       this.logger.error(
         "congress submission reminder sweep failed",
-        err instanceof Error ? err.stack : String(err),
+        loggableFailure(err),
       );
     }
   }
@@ -109,7 +110,7 @@ export class CongressSubmissionReminderService {
       } catch (err) {
         this.logger.error(
           `congress submission reminder failed for event ${eventId}, kind ${kind}`,
-          err instanceof Error ? err.stack : String(err),
+          loggableFailure(err),
         );
       }
     }

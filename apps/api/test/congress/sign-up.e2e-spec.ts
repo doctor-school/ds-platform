@@ -377,7 +377,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const observedPost = (email: string) =>
       observed(() => post(submission(email)));
 
-    it("EARS-1: when Postgres fails on the account row, neither the log nor the captured error carries a value of the form (#4829)", async () => {
+    it("#4829: when Postgres fails on the account row, neither the log nor the captured error carries a value of the form", async () => {
       const email = uniqueEmail("congress-db-failure");
       const seen = await withRefusedInsert(
         pool,
@@ -387,7 +387,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expectNothingTypedSeen(seen, email, "code=23514 constraint=forced_check");
     });
 
-    it("EARS-39: when the hand-off store refuses the write, neither the log nor the captured error carries a value of the form, and the retry is accepted (#4829)", async () => {
+    it("#4829: when the hand-off store refuses the write, neither the log nor the captured error carries a value of the form, and the retry is accepted", async () => {
       const email = uniqueEmail("congress-mint-failure");
       const mint = vi
         .spyOn(app.get<LoginHandoffStore>(LOGIN_HANDOFF_STORE), "mint")

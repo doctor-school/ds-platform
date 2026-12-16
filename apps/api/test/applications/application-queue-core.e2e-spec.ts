@@ -673,7 +673,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(all).not.toContain("Практикующий ортопед");
     });
 
-    it("EARS-7: when Postgres fails on the row, neither the log nor the captured error carries a value of the form (#4829)", async () => {
+    it("#4829: when Postgres fails on the row, neither the log nor the captured error carries a value of the form", async () => {
       const a = await account("app-db-failure");
       const sent = body({ topic: `Тема ${randomUUID()}` });
       const { res, errors, log } = await withRefusedInsert(

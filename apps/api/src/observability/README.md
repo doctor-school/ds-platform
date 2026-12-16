@@ -25,10 +25,14 @@ never a doctor's identifier, phone, or email. This is unit-asserted in
 
 A failed query and a refused Redis command carry the arguments of the call in the
 error itself: drizzle its parameters, Postgres the row, ioredis `command.args`.
-`submitted-data.ts` holds the one reduction, to the error class, its code, the
-constraint and the stack frames, applied in three places:
+`submitted-data.ts` holds the reduction to the error class, its code, the
+constraint and the stack frames. The code is the first system or driver code among
+the error, its causes and the errors it aggregates (`23514`, `ECONNRESET`); without
+one, the code a Redis reply opens with (`NOAUTH`, `MISCONF`) or a fixed label for a
+known `pg` message (`POOL_TIMEOUT`, `CONNECT_TIMEOUT`, `CONNECTION_LOST`). The
+message itself never leaves. The reduction is applied in four places:
 
-- `SentryExceptionFilter`, on every route: an error that carries such arguments,
+- `SentryExceptionFilter`, for every failure that reaches the global filter: an error that carries such arguments,
   itself or in its cause chain, is reduced before the log and the report. Any
   other error keeps its message.
 - `SubmittedDataFilter`, on a route that takes personal data: every failure is
@@ -36,9 +40,17 @@ constraint and the stack frames, applied in three places:
 - `beforeSend`, for an error captured past the filters (a failed boot, an
   unhandled rejection): the event loses the same messages, its `extra` and every
   context the SDK does not fill itself.
+- `loggableFailure`, the rule of `SentryExceptionFilter` as the text of a log line,
+  for code that logs a failure itself: `SpecialtyProblemFilter`, the refusal store of
+  `ApplicationAdminProblemFilter` and the congress submission reminder.
+
+Other code that logs a caught error itself does not pass this reduction.
+`TaxonomyProblemFilter` and the filters built on it reduce a failed query on their own
+(`database/database-failure.ts`).
 
 The HTTP answer is the same in all cases. Asserted on the real routes in
-`test/observability/intake-failure.spec.ts`, and with a failing Postgres in the e2e
+`test/observability/intake-failure.spec.ts`, for the lines logged past the filter in
+`test/observability/logged-failure.spec.ts`, and with a failing Postgres in the e2e
 suite of each intake.
 
 ## Exports

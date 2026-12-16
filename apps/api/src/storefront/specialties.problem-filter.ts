@@ -7,6 +7,7 @@ import {
   Logger,
 } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { loggableFailure } from "../observability/submitted-data.js";
 import {
   PROBLEM_TYPE_BASE,
   resolveTraceId,
@@ -34,6 +35,8 @@ import { IdempotencyService } from "../taxonomy/idempotency.service.js";
  *     and let any anonymous visitor of a `@Public()` route mint ERROR log lines.
  *  3. Everything else (and any 5xx `HttpException`) — logged and returned as an
  *     opaque 500 problem, never a stack trace, an ORM message or a table name.
+ *     The log of a failed query or Redis command holds no arguments either
+ *     ({@link loggableFailure}).
  */
 /**
  * Stable titles for the client-error statuses these routes can actually raise.
@@ -78,7 +81,7 @@ export class SpecialtyProblemFilter implements ExceptionFilter {
         } catch (error) {
           this.logger.error(
             `could not fence-store specialty refusal for idempotency record ${exception.replayLease.key}`,
-            error instanceof Error ? error.stack : String(error),
+            loggableFailure(error),
           );
         }
       }
@@ -120,7 +123,7 @@ export class SpecialtyProblemFilter implements ExceptionFilter {
 
     this.logger.error(
       `unclassified storefront specialty failure (traceId=${traceId})`,
-      exception instanceof Error ? exception.stack : String(exception),
+      loggableFailure(exception),
     );
     void reply
       .status(500)

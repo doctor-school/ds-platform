@@ -300,10 +300,7 @@ describe("release-gate scoped prerequisites", () => {
     };
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ version: "deployed" }),
-      }),
+      vi.fn(async () => Response.json({ version: "deployed" })),
     );
     try {
       return {
@@ -562,10 +559,7 @@ describe("release-gate probe dark-until resolution", () => {
     };
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ version: "deployed" }),
-      }),
+      vi.fn(async () => Response.json({ version: "deployed" })),
     );
     try {
       return await probeReleaseGate({

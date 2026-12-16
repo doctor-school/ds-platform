@@ -1,41 +1,25 @@
 import { z } from "zod";
 
 /**
- * 019 EARS-8 (#1523) — the PORTABLE event-listing query codec.
+ * The URL grammar of every list (050 «URL state», 019 EARS-8): decode and
+ * encode are two halves of one round-trip, so they live in one unit. A host
+ * that reads with the shared rules and writes with its own makes links that
+ * silently drop state.
  *
- * 019-design §1.1 (row «Facets») names this file as the extraction target for
- * «the shared query vocabulary», and §8 step 3 scopes #1523 to «extracts/proves
- * the portable query codec … with only thin host-default adapters». §2 states
- * why it has to be ONE unit rather than a parser here and a serialiser there:
- * the screen renders as `f(URL, session)`, so decode and encode are two halves
- * of a single round-trip. A host that decodes with the shared rules but
- * re-serialises with its own is a second listing engine (EARS-15) wearing a
- * shared parser as a hat — its links silently drop state, and the drop is
- * invisible until a shared link reproduces the wrong screen.
- *
- * What is portable here, and what deliberately is NOT:
- *
- * - **Portable:** the wire grammar. How a repeatable parameter is spelled
- *   (`?format=a&format=b` AND `?format=a,b` both decode; only the repeated form
- *   is ever written back), how a boolean is spelled (`true/1`, `false/0`), that
- *   an unknown parameter is DROPPED rather than forwarded, and that the encoded
- *   key order is fixed by the field declaration so the same state always yields
- *   the same URL — a link is comparable, cacheable and diffable only if the
- *   serialisation is deterministic.
- * - **Not portable:** the vocabulary and the defaults. Which keys exist, what
- *   values they take and what a missing key means are HOST decisions, supplied
- *   as a Zod schema plus an ordered field table. Doctor's
- *   `specialty=mine-and-adjacent` default has no business in Academy's listing,
- *   and this file never learns either of them.
- *
- * The codec therefore owns no field names at all. It is the grammar; the host
- * schema is the vocabulary.
+ * - **Here:** how a repeatable parameter is spelled (`?project=a&project=b` and
+ *   `?project=a,b` both decode, only the repeated form is written), how a
+ *   boolean is spelled (`true/1`, `false/0`), that an undeclared parameter is
+ *   dropped, that a value its key refuses is dropped ALONE (050 EARS-10), and
+ *   that the field table fixes the key order, so one state has one URL.
+ * - **Not here:** which keys exist, what they take and what a missing key
+ *   means. The list supplies those as a Zod schema plus the field table; this
+ *   file owns no field name.
  */
 
 /** A raw querystring value as Fastify / Next.js hand it over. */
 export type RawQueryValue = string | string[] | undefined;
 
-/** The raw querystring bag both hosts receive before any decoding. */
+/** The raw querystring bag a host receives before any decoding. */
 export type RawQueryRecord = Record<string, RawQueryValue>;
 
 /**
@@ -46,7 +30,7 @@ export type RawQueryRecord = Record<string, RawQueryValue>;
  * `specialty=cardiology&specialty=neurology`): a single value that is one of
  * `modes` collapses to that scalar, anything else stays a list.
  */
-export type EventListingQueryField =
+export type ListQueryField =
   | { readonly key: string; readonly kind: "scalar" }
   | { readonly key: string; readonly kind: "boolean" }
   | { readonly key: string; readonly kind: "list" }
@@ -101,7 +85,7 @@ export function rawQueryBoolean(value: RawQueryValue): boolean | undefined {
  * server component and a React Native client alike. Every host builds its own
  * `new URLSearchParams(entries)` in one line — that line IS the host adapter.
  */
-export type EventListingQueryEntry = [key: string, value: string];
+export type ListQueryEntry = [key: string, value: string];
 
 /**
  * Entries → the raw bag the codec decodes, keeping repeats as arrays. This is
@@ -127,9 +111,7 @@ export function rawQueryFromEntries(
 }
 
 /** Entries → a `key=value&…` query string, percent-encoded, order preserved. */
-export function encodeQueryString(
-  entries: readonly EventListingQueryEntry[],
-): string {
+export function encodeQueryString(entries: readonly ListQueryEntry[]): string {
   return entries
     .map(
       ([key, value]) =>
@@ -139,34 +121,42 @@ export function encodeQueryString(
 }
 
 /** The decode + encode pair a host mounts over its own query schema. */
-export interface EventListingQueryCodec<T> {
+export interface ListQueryCodec<T> {
   /** The declared keys, in the order `encode` writes them. */
   readonly keys: readonly string[];
   /** Raw bag → the pre-validation object, unknown keys dropped. */
   decode(raw: RawQueryRecord): Record<string, unknown>;
-  /** Raw bag → the validated host query. */
+  /** Raw bag → the query, or a refusal of the whole bag: an API read's `400`. */
   parse(raw: RawQueryRecord): z.ZodSafeParseResult<T>;
-  /** Validated query → its canonical, deterministically ordered wire form. */
-  encode(query: T): EventListingQueryEntry[];
   /**
-   * Raw bag → the wire form of exactly what the host schema UNDERSTOOD. A bag
-   * that does not validate encodes to nothing rather than being forwarded
-   * blindly, so a hand-edited URL cannot smuggle a parameter downstream.
+   * Raw bag → the state a page's link means (050 EARS-10): each key is checked
+   * by its own schema, a value that fails is dropped alone — from a list, that
+   * value only — and the rest applies.
    */
-  reencode(raw: RawQueryRecord): EventListingQueryEntry[];
+  read(raw: RawQueryRecord): T;
+  /** Validated query → its canonical, deterministically ordered wire form. */
+  encode(query: T): ListQueryEntry[];
+  /**
+   * Raw bag → the wire form of what {@link read} understood, so a hand-edited
+   * URL cannot smuggle a parameter or a malformed value downstream.
+   */
+  reencode(raw: RawQueryRecord): ListQueryEntry[];
 }
 
 /**
- * Build the codec for one host listing query.
+ * Build the codec of one list.
  *
- * `fields` is an ORDERED table — its order is the encoded key order, and that
- * determinism is part of the contract rather than an implementation detail.
+ * `fields` is an ORDERED table: its order is the encoded key order. Every key
+ * of `schema` must accept absence (optional or defaulted) — that is what makes
+ * {@link ListQueryCodec.read} total. A value equal to its key's entry in
+ * `defaults` is not written (050 EARS-8).
  */
-export function createEventListingQueryCodec<S extends z.ZodType>(input: {
+export function createListQueryCodec<S extends z.ZodObject>(input: {
   readonly schema: S;
-  readonly fields: readonly EventListingQueryField[];
-}): EventListingQueryCodec<z.infer<S>> {
-  const { schema, fields } = input;
+  readonly fields: readonly ListQueryField[];
+  readonly defaults?: Readonly<Record<string, string>>;
+}): ListQueryCodec<z.infer<S>> {
+  const { schema, fields, defaults = {} } = input;
   const keys = fields.map((field) => field.key);
 
   const decode = (raw: RawQueryRecord): Record<string, unknown> => {
@@ -198,8 +188,8 @@ export function createEventListingQueryCodec<S extends z.ZodType>(input: {
     return decoded;
   };
 
-  const encode = (query: z.infer<S>): EventListingQueryEntry[] => {
-    const entries: EventListingQueryEntry[] = [];
+  const encode = (query: z.infer<S>): ListQueryEntry[] => {
+    const entries: ListQueryEntry[] = [];
     const source = query as Record<string, unknown>;
     for (const field of fields) {
       const value = source[field.key];
@@ -235,20 +225,33 @@ export function createEventListingQueryCodec<S extends z.ZodType>(input: {
           break;
       }
     }
-    return entries;
+    return entries.filter(([key, value]) => defaults[key] !== value);
   };
 
   const parse = (raw: RawQueryRecord) =>
     schema.safeParse(decode(raw)) as z.ZodSafeParseResult<z.infer<S>>;
 
+  const read = (raw: RawQueryRecord): z.infer<S> => {
+    const kept: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(decode(raw))) {
+      const accepts = (candidate: unknown) =>
+        z.safeParse(schema.shape[key]!, candidate).success;
+      if (Array.isArray(value)) {
+        const valid = value.filter((entry) => accepts([entry]));
+        if (valid.length > 0) kept[key] = valid;
+      } else if (value !== undefined && accepts(value)) {
+        kept[key] = value;
+      }
+    }
+    return schema.parse(kept) as z.infer<S>;
+  };
+
   return {
     keys,
     decode,
     parse,
+    read,
     encode,
-    reencode: (raw: RawQueryRecord) => {
-      const parsed = parse(raw);
-      return parsed.success ? encode(parsed.data) : [];
-    },
+    reencode: (raw: RawQueryRecord) => encode(read(raw)),
   };
 }

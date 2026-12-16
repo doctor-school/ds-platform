@@ -79,7 +79,7 @@ export function readPublicExpertCount(): Promise<number | null> {
 }
 
 /**
- * 029 EARS-12 / EARS-16 — the first page of published experts for the home's
+ * 029 EARS-12 / EARS-16 — the first published experts for the home's
  * «Кто стоит за Doctor.School» block: at most `HOME_EXPERTS_LIMIT` (7 — the
  * desktop grid's two rows less the invite cell, EARS-13), earliest-published
  * first; `null` when the read failed, so the block is left out (EARS-15).

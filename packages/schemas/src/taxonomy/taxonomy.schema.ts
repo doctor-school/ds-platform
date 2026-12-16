@@ -5,6 +5,10 @@ import {
   EventKindRefSchema,
 } from "../events/events.schema.js";
 import { EventParticipationFormatSchema } from "../events/participation.schema.js";
+import {
+  createPublicListContract,
+  type PublicListQuery,
+} from "../listing/public-list.js";
 
 // 012 — Content taxonomy contracts (API SSOT, ADR-0002 §3, ADR-0006 §6.2;
 // 012-design §2.2, §5.1, §5.3, §6). Framework-agnostic: `apps/api` validates at
@@ -983,7 +987,7 @@ export type PublicExpertCount = z.infer<typeof PublicExpertCountSchema>;
  * public expert summary made strict (no admin field can be spread in), plus the
  * server-computed 012 `initials` and the expert's first public project — the
  * first item the reverse read `GET /v1/public/experts/{slug}/projects` returns,
- * or null.
+ * or null; under the facet `project` the first of the picked ones (050).
  */
 export const PublicExpertListItemSchema = PublicExpertSummarySchema.extend({
   initials: z.string(),
@@ -994,26 +998,20 @@ export const PublicExpertListItemSchema = PublicExpertSummarySchema.extend({
 }).strict();
 export type PublicExpertListItem = z.infer<typeof PublicExpertListItemSchema>;
 
-/** 029 EARS-16 page size: default 12, at most 48 (route-local, not §5.2's 20/50). */
-export const PUBLIC_EXPERT_LIST_LIMIT_DEFAULT = 12;
-export const PUBLIC_EXPERT_LIST_LIMIT_MAX = 48;
-
 /**
- * 029 EARS-16 — the `limit` + opaque `cursor` query of `GET /v1/public/experts`.
- * Same cursor rule as the shared §5.2 `PublicCursorQuerySchema`, own bounds.
+ * 029 EARS-16 over the list contract of 050 — `GET /v1/public/experts`: search
+ * by name, the facet «Проект» (project slugs), 24 experts first.
  */
-export const PublicExpertListQuerySchema = z
-  .object({
-    limit: z.coerce
-      .number()
-      .int()
-      .positive()
-      .max(PUBLIC_EXPERT_LIST_LIMIT_MAX)
-      .default(PUBLIC_EXPERT_LIST_LIMIT_DEFAULT),
-    cursor: z.string().min(1).max(512).optional(),
-  })
-  .strict();
-export type PublicExpertListQuery = z.infer<typeof PublicExpertListQuerySchema>;
+export const PUBLIC_EXPERT_LIST = createPublicListContract({
+  item: PublicExpertListItemSchema,
+  facets: { project: SlugSchema },
+  first: 24,
+});
+export type PublicExpertListQuery = PublicListQuery<{
+  project: typeof SlugSchema;
+}>;
+export const PublicExpertListSchema = PUBLIC_EXPERT_LIST.answerSchema;
+export type PublicExpertList = z.infer<typeof PublicExpertListSchema>;
 
 /**
  * `/events/:key/experts` → `PublicExpertSummary + { role, position }`
@@ -1128,12 +1126,6 @@ export function publicCursorPageSchema<T extends z.ZodTypeAny>(item: T) {
     }),
   });
 }
-
-/** 029 EARS-16 — the cursor page of `GET /v1/public/experts`. */
-export const PublicExpertListSchema = publicCursorPageSchema(
-  PublicExpertListItemSchema,
-);
-export type PublicExpertList = z.infer<typeof PublicExpertListSchema>;
 
 export const PublicProjectSummaryPageSchema = publicCursorPageSchema(
   PublicProjectSummarySchema,

@@ -7,7 +7,7 @@ import {
   DoctorEventsFeedDayShapeSchema,
   DoctorEventsFeedQuerySchema,
 } from "./doctor-events-feed.schema.js";
-import { createEventListingQueryCodec } from "./event-listing-query.schema.js";
+import { createListQueryCodec } from "../listing/list-query.js";
 import { MONTH_PARAM, MonthBroadcastListSchema } from "./events.schema.js";
 
 /**
@@ -35,7 +35,7 @@ export const EventsPageQuerySchema = DoctorEventsFeedQuerySchema.extend({
 });
 export type EventsPageQuery = z.infer<typeof EventsPageQuerySchema>;
 
-export const EVENTS_PAGE_QUERY_CODEC = createEventListingQueryCodec({
+export const EVENTS_PAGE_QUERY_CODEC = createListQueryCodec({
   schema: EventsPageQuerySchema,
   fields: [
     { key: "view", kind: "scalar" },

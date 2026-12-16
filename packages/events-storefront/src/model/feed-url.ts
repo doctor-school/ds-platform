@@ -1,7 +1,7 @@
 import type { EventsFilterHost } from "@ds/design-system/blocks";
 import {
   EVENTS_PAGE_QUERY_CODEC,
-  type EventListingQueryEntry,
+  type ListQueryEntry,
   addDoctorEventsFeedDays,
   type RawQueryRecord,
   encodeQueryString,
@@ -43,16 +43,13 @@ const HORIZON_KEYS = ["from", "to", "count"] as const;
 const DEFAULTS: Readonly<Record<string, string>> = {
   tense: "upcoming",
 };
-function codecEntries(raw: RawQueryRecord): EventListingQueryEntry[] {
+function codecEntries(raw: RawQueryRecord): ListQueryEntry[] {
   return EVENTS_PAGE_QUERY_CODEC.reencode(raw).filter(
     ([key, value]) => DEFAULTS[key] !== value,
   );
 }
 
-function href(
-  listing: string,
-  entries: readonly EventListingQueryEntry[],
-): string {
+function href(listing: string, entries: readonly ListQueryEntry[]): string {
   const query = encodeQueryString(entries);
   return query ? `${listing}?${query}` : listing;
 }
@@ -145,9 +142,9 @@ export function withoutFeedQuery(
 
 /** Only the entries of `keys`, in the codec's order. */
 function onlyKeys(
-  entries: readonly EventListingQueryEntry[],
+  entries: readonly ListQueryEntry[],
   keys: readonly string[],
-): EventListingQueryEntry[] {
+): ListQueryEntry[] {
   return entries.filter(([key]) => keys.includes(key));
 }
 
@@ -208,8 +205,7 @@ export function pageViewOf(raw: RawQueryRecord): "feed" | "month" {
 
 /** The displayed month the URL names, if well-formed. */
 export function pageMonthOf(raw: RawQueryRecord): string | undefined {
-  const parsed = EVENTS_PAGE_QUERY_CODEC.parse(raw);
-  return parsed.success ? parsed.data.month : undefined;
+  return EVENTS_PAGE_QUERY_CODEC.read(raw).month;
 }
 
 /**

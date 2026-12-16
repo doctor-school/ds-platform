@@ -10,9 +10,9 @@ import {
 import {
   encodeQueryString,
   rawQueryFromEntries,
-  type EventListingQueryEntry,
+  type ListQueryEntry,
   type RawQueryRecord,
-} from "./event-listing-query.schema.js";
+} from "../listing/list-query.js";
 
 // 005 EARS-2 — the safe, same-origin registration-intent carried through the 003
 // login/signup round-trip (design §3.2). A guest who activates «Участвовать» is
@@ -328,10 +328,8 @@ function decodeQueryComponent(value: string): string | null {
  * pair with no `=` has an empty value, and an empty pair is skipped rather than
  * becoming an empty key.
  */
-function parseQueryStringEntries(
-  query: string,
-): EventListingQueryEntry[] | null {
-  const entries: EventListingQueryEntry[] = [];
+function parseQueryStringEntries(query: string): ListQueryEntry[] | null {
+  const entries: ListQueryEntry[] = [];
   for (const pair of query.split("&")) {
     if (pair.length === 0) continue;
     const equals = pair.indexOf("=");
@@ -407,7 +405,7 @@ function buildDoctorEventsFeedReturnTarget(
   feedQuery: RawQueryRecord,
   eventSlug: string,
 ): string {
-  const entries: EventListingQueryEntry[] = [
+  const entries: ListQueryEntry[] = [
     ...encodeDoctorEventsFeedQueryEntries(feedQuery),
     [DOCTOR_EVENTS_FEED_RESUME_KEY, eventSlug],
   ];

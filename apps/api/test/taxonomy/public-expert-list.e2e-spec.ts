@@ -5,7 +5,7 @@ import {
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type pg from "pg";
 import {
   PublicExpertListSchema,
@@ -22,10 +22,11 @@ import {
 } from "../setup/project-results.js";
 
 /**
- * 029 EARS-16 (#4512) — `GET /v1/public/experts` (V-9): a cursor page of the
- * `published` experts of the 012 registry, earliest `first_published_at` first
- * with the slug tie-break, each item exactly the 012 public summary +
- * `initials` + `firstProject`, no auth.
+ * 029 EARS-16 (#4512) — `GET /v1/public/experts` (V-9): the `published` experts
+ * of the 012 registry, earliest `first_published_at` first with the slug
+ * tie-break, each item exactly the 012 public summary + `initials` +
+ * `firstProject`, no auth — and 050 V-3 (#4821): the search, the facet
+ * «Проект», the totals and the options of the list contract on real Postgres.
  *
  * The suite's experts are published in 1901 so they sort before every other
  * published expert the shared test DB may hold; assertions read only the
@@ -84,16 +85,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
         photoRef?: string;
         role?: string;
         credentials?: string;
+        family?: string;
+        patronymic?: string;
       } = {},
     ): Promise<string> {
       const { rows } = await pool.query<{ id: string }>(
         `INSERT INTO experts
-           (slug, family_name, given_name, status, first_published_at, deleted_at,
-            photo_ref, professional_role, credentials, bio)
-         VALUES ($1, 'Спискова', $2, $3::taxonomy_status,
+           (slug, given_name, status, first_published_at, deleted_at,
+            photo_ref, professional_role, credentials, bio, family_name, patronymic)
+         VALUES ($1, $2, $3::taxonomy_status,
                  CASE WHEN $3::taxonomy_status <> 'draft' THEN $4::timestamptz END,
                  CASE WHEN $3::taxonomy_status = 'retired' THEN now() END,
-                 $5, $6, $7, 'Скрытая биография')
+                 $5, $6, $7, 'Скрытая биография', $8, $9)
          RETURNING id`,
         [
           slug(name),
@@ -103,13 +106,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
           fields.photoRef ?? null,
           fields.role ?? null,
           fields.credentials ?? null,
+          fields.family ?? "Спискова",
+          fields.patronymic ?? null,
         ],
       );
       expertIds.push(rows[0]!.id);
       return rows[0]!.id;
     }
 
-    async function insertPublicProject(title: string): Promise<{
+    async function insertPublicProject(
+      title: string,
+      status: "published" | "draft" = "published",
+    ): Promise<{
       id: string;
       slug: string;
     }> {
@@ -118,9 +126,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
         `INSERT INTO projects
            (slug, stage, title, description, default_audience, status,
             first_published_at, display_position)
-         VALUES ($1, 'running', $2, 'О проекте', 'experts', 'published', now(), 0)
+         VALUES ($1, 'running', $2, 'О проекте', 'experts', $3::taxonomy_status,
+                 CASE WHEN $3 = 'published' THEN now() END, 0)
          RETURNING id`,
-        [projectSlug, `${title} ${tag}`],
+        [projectSlug, `${title} ${tag}`, status],
       );
       const id = rows[0]!.id;
       projectIds.push(id);
@@ -157,9 +166,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       };
     }
 
-    /** The suite's own items of the first page (they sort first). */
+    /** The suite's own items. */
     async function ownItems(): Promise<PublicExpertListItem[]> {
-      const { body } = await readPage("?limit=48");
+      const { body } = await readPage("?limit=1000");
       return body.data.filter((item) => item.slug.endsWith(`-${tag}`));
     }
 
@@ -216,7 +225,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         (
           await app.inject({
             method: "GET",
-            url: "/v1/public/experts?limit=48",
+            url: "/v1/public/experts?limit=1000",
           })
         ).payload,
       ) as { data: Record<string, unknown>[] };
@@ -252,11 +261,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(items.every((i) => i.firstProject === null)).toBe(true);
     });
 
-    it("EARS-16: limit shall default to 12 and refuse above 48, and the cursor shall page without gaps or repeats", async () => {
-      // 13 published experts on the same microsecond-precision timestamp, so
-      // the slug tie-break and the cursor's full precision are both exercised.
+    it("EARS-16: limit shall default to 24, take 1 to 1000 from the start of the order, and refuse the rest, a cursor included", async () => {
+      // One microsecond timestamp for all, so the slug tie-break orders them.
       const names = Array.from(
-        { length: 13 },
+        { length: 25 },
         (_, i) => `p${String(i).padStart(2, "0")}`,
       );
       for (const name of names) {
@@ -266,42 +274,27 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
 
       const first = await readPage();
-      expect(first.body.data).toHaveLength(12);
-      expect(first.body.pagination.hasMore).toBe(true);
       expect(first.body.data.map((i) => i.slug)).toEqual(
-        names.slice(0, 12).map(slug),
+        names.slice(0, 24).map(slug),
       );
+      const wider = await readPage("?limit=25");
+      expect(wider.body.data.map((i) => i.slug)).toEqual(names.map(slug));
+      expect(wider.body.total).toBe(first.body.total);
 
-      const tooMany = await app.inject({
-        method: "GET",
-        url: "/v1/public/experts?limit=49",
-      });
-      expect(tooMany.statusCode).toBe(400);
-
-      const badCursor = await app.inject({
-        method: "GET",
-        url: `/v1/public/experts?cursor=${Buffer.from(
-          JSON.stringify({ firstPublishedAt: "not-a-time", slug: "x" }),
-        ).toString("base64url")}`,
-      });
-      expect(badCursor.statusCode).toBe(400);
-
-      const walked: string[] = [];
-      let cursor: string | null = null;
-      do {
-        const { body } = await readPage(
-          `?limit=5${cursor ? `&cursor=${cursor}` : ""}`,
-        );
-        walked.push(...body.data.map((i) => i.slug));
-        cursor = body.pagination.nextCursor;
-        expect(body.pagination.hasMore).toBe(cursor !== null);
-      } while (
-        cursor &&
-        walked.filter((s) => s.endsWith(`-${tag}`)).length < 16
-      );
-      const ownWalk = walked.filter((s) => s.endsWith(`-${tag}`));
-      expect(ownWalk.slice(0, 13)).toEqual(names.map(slug));
-      expect(new Set(walked).size).toBe(walked.length);
+      for (const query of [
+        "limit=0",
+        "limit=1001",
+        "cursor=abc",
+        "project=Not%20A%20Slug",
+        "q=%00",
+        `q=${"a".repeat(161)}`,
+      ]) {
+        const res = await app.inject({
+          method: "GET",
+          url: `/v1/public/experts?${query}`,
+        });
+        expect(res.statusCode, query).toBe(400);
+      }
     });
 
     it("EARS-16: firstProject shall equal the first item of the reverse read or be null, and a publish, a retire and a link change shall show on the next read", async () => {
@@ -356,6 +349,216 @@ describe.skipIf(!process.env.DATABASE_URL)(
         [later],
       );
       expect(await find("later")).toBeUndefined();
+    });
+
+    describe("the list contract", () => {
+      // A family name of its own, so a search meets this block's experts only.
+      const family = `Щёголева${tag}`;
+      const search = (q: string) => `q=${encodeURIComponent(q)}`;
+      const names = (body: PublicExpertList) =>
+        body.data.map((i) => i.slug.slice("el-".length, -`-${tag}`.length));
+      let alpha: { id: string; slug: string };
+      let beta: { id: string; slug: string };
+      let gamma: { id: string; slug: string };
+      let hidden: { id: string; slug: string };
+
+      beforeAll(async () => {
+        const at = (day: number) => ({
+          publishedAt: `1897-01-0${day}T00:00:00Z`,
+        });
+        const one = await insertExpert("one", "published", {
+          ...at(1),
+          family,
+          patronymic: "Петровна",
+        });
+        const two = await insertExpert("two", "published", {
+          ...at(2),
+          family,
+          patronymic: "100%_\\",
+        });
+        const three = await insertExpert("three", "published", {
+          ...at(3),
+          family,
+        });
+        await insertExpert("four", "published", { ...at(4), family });
+        const draft = await insertExpert("hid", "draft", { family });
+        const retired = await insertExpert("ret", "retired", { family });
+
+        alpha = await insertPublicProject("Facetalpha");
+        beta = await insertPublicProject("Facetbeta");
+        gamma = await insertPublicProject("Facetgamma");
+        hidden = await insertPublicProject("Facethidden", "draft");
+        await link(alpha.id, one);
+        await link(beta.id, one);
+        await link(beta.id, two);
+        await link(hidden.id, three);
+        // Only experts who are not public: no option comes from them.
+        await link(gamma.id, draft);
+        await link(gamma.id, retired);
+      });
+
+      it("050 EARS-5: the search finds every typed word anywhere in the name, in any order, whatever the case, the spaces and ё", async () => {
+        const all = ["one", "two", "three", "four"];
+        for (const q of [
+          family,
+          family.toUpperCase(),
+          family.replace("ё", "е"),
+          family.replace("ё", "е\u0308"),
+          family.slice(2),
+        ]) {
+          expect(names((await readPage(`?${search(q)}`)).body), q).toEqual(all);
+        }
+        const one = `  петров   ONE\u00a0${family.slice(0, 6)}${family.slice(6)} `;
+        expect(names((await readPage(`?${search(one)}`)).body)).toEqual([
+          "one",
+        ]);
+        expect(
+          (await readPage(`?${search(`${family} сидоров`)}`)).body.data,
+        ).toEqual([]);
+        // Only the name is searched, and a column border is no match.
+        expect(
+          (await readPage(`?${search(`${family}one`)}`)).body.data,
+        ).toEqual([]);
+      });
+
+      it("050 EARS-5: %, _ and \\ are ordinary characters, and only the first 20 words take part", async () => {
+        for (const q of ["100%", "%_", "_\\"]) {
+          expect(
+            names((await readPage(`?${search(`${family} ${q}`)}`)).body),
+            q,
+          ).toEqual(["two"]);
+        }
+        expect(
+          (await readPage(`?${search(`${family} o_e`)}`)).body.data,
+        ).toEqual([]);
+        const long = [family, ...Array.from({ length: 19 }, () => "о"), "нет"];
+        expect(
+          (await readPage(`?${search([family, "нет"].join(" "))}`)).body.total,
+        ).toBe(0);
+        expect((await readPage(`?${search(long.join(" "))}`)).body.total).toBe(
+          4,
+        );
+      });
+
+      it("050 EARS-6: picked projects widen each other, narrow the search, and the order stays; firstProject is a picked one", async () => {
+        const a = (await readPage(`?project=${alpha.slug}`)).body;
+        expect(names(a)).toEqual(["one"]);
+        const both = (
+          await readPage(`?project=${alpha.slug}&project=${beta.slug}`)
+        ).body;
+        expect(names(both)).toEqual(["one", "two"]);
+        expect(both.total).toBe(2);
+        expect(both.data[0]!.firstProject?.slug).toBe(alpha.slug);
+        const b = (await readPage(`?project=${beta.slug}`)).body;
+        expect(names(b)).toEqual(["one", "two"]);
+        expect(b.data[0]!.firstProject?.slug).toBe(beta.slug);
+        expect(
+          names(
+            (
+              await readPage(
+                `?project=${beta.slug}&${search(`${family} петровна`)}`,
+              )
+            ).body,
+          ),
+        ).toEqual(["one"]);
+      });
+
+      it("050 EARS-10: a value that is no option of the list — unknown, hidden or of hidden records only — is ignored alone", async () => {
+        const whole = (await readPage(`?${search(family)}`)).body;
+        for (const value of [`no-such-${tag}`, hidden.slug, gamma.slug]) {
+          expect(
+            (await readPage(`?${search(family)}&project=${value}`)).body,
+            value,
+          ).toMatchObject({
+            total: whole.total,
+            listTotal: whole.listTotal,
+            facets: whole.facets,
+          });
+          expect(
+            names(
+              (
+                await readPage(
+                  `?${search(family)}&project=${value}&project=${alpha.slug}`,
+                )
+              ).body,
+            ),
+            value,
+          ).toEqual(["one"]);
+        }
+      });
+
+      it("050 EARS-19: an option counts under the search and the other facets, stays at 0, and carries no hidden record", async () => {
+        const own = (body: PublicExpertList) =>
+          body.facets.project.filter((o) => o.label.endsWith(tag));
+        const counts = (body: PublicExpertList) =>
+          Object.fromEntries(own(body).map((o) => [o.value, o.count]));
+
+        const plain = (await readPage(`?limit=1`)).body;
+        expect(counts(plain)).toMatchObject({
+          [alpha.slug]: 1,
+          [beta.slug]: 2,
+        });
+        expect(counts(plain)).not.toHaveProperty(hidden.slug);
+        expect(counts(plain)).not.toHaveProperty(gamma.slug);
+        expect(own(plain).find((o) => o.value === alpha.slug)!.label).toBe(
+          `Facetalpha ${tag}`,
+        );
+        const labels = own(plain).map((o) => o.label);
+        expect(labels).toEqual([...labels].sort());
+
+        // Its own facet does not narrow an option; the search does.
+        expect(
+          counts((await readPage(`?project=${alpha.slug}`)).body),
+        ).toMatchObject({ [alpha.slug]: 1, [beta.slug]: 2 });
+        const searched = (
+          await readPage(`?project=${alpha.slug}&${search(`${family} two`)}`)
+        ).body;
+        expect(counts(searched)).toMatchObject({
+          [alpha.slug]: 0,
+          [beta.slug]: 1,
+        });
+        expect(searched.total).toBe(0);
+        expect(searched.data).toEqual([]);
+      });
+
+      it("050 EARS-13: listTotal counts every public expert whatever the search and the facets, total only the matches", async () => {
+        const count = JSON.parse(
+          (
+            await app.inject({
+              method: "GET",
+              url: "/v1/public/experts/count",
+            })
+          ).payload,
+        ) as { count: number };
+        for (const [query, total] of [
+          ["?limit=1", count.count],
+          [`?limit=1&${search(family)}`, 4],
+          [`?project=${alpha.slug}`, 1],
+          [`?${search(`${family} никого`)}`, 0],
+        ] as const) {
+          const { body } = await readPage(query);
+          expect(body.listTotal, query).toBe(count.count);
+          expect(body.total, query).toBe(total);
+        }
+      });
+
+      it("050 EARS-19: the number of queries does not grow with the records", async () => {
+        const spy = vi.spyOn(pool, "query");
+        try {
+          const read = async (query: string) => {
+            spy.mockClear();
+            const { body } = await readPage(query);
+            return { queries: spy.mock.calls.length, read: body.data.length };
+          };
+          const one = await read("?limit=1");
+          const many = await read("?limit=1000");
+          expect(many.read).toBeGreaterThan(20);
+          expect(one.queries).toBeGreaterThan(0);
+          expect(many.queries).toBe(one.queries);
+        } finally {
+          spy.mockRestore();
+        }
+      });
     });
   },
 );

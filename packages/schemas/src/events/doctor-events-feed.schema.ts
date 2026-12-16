@@ -8,11 +8,11 @@ import {
 import { PublicEventFacetOptionSchema } from "./event-facet-option.schema.js";
 import { MOSCOW_TIME_ZONE, formatEventTime } from "./event-time.js";
 import {
-  createEventListingQueryCodec,
-  type EventListingQueryEntry,
-  type EventListingQueryField,
+  createListQueryCodec,
+  type ListQueryEntry,
+  type ListQueryField,
   type RawQueryRecord,
-} from "./event-listing-query.schema.js";
+} from "../listing/list-query.js";
 
 /**
  * 019 EARS-3 (#1518) — the day-grouped, specialty-targeted feed contract of
@@ -283,7 +283,7 @@ export type DoctorEventsFeed = z.infer<typeof DoctorEventsFeedSchema>;
  * The doctor host's mount of the PORTABLE codec (019-design §8 step 3, #1523).
  *
  * The grammar — repeatable-parameter spelling, boolean spelling, drop-unknown,
- * the deterministic key order — lives in `event-listing-query.schema.ts` and is
+ * the deterministic key order — lives in `listing/list-query.ts` and is
  * shared. What stays HERE is only this host's vocabulary and defaults: which
  * keys exist, what each takes, and that a missing `tense` means `upcoming`; a
  * missing `specialty` stays missing — the server resolves the default scope
@@ -308,9 +308,9 @@ export const DOCTOR_EVENTS_FEED_QUERY_FIELDS = [
   { key: "nmo", kind: "boolean" },
   { key: "free", kind: "boolean" },
   { key: "q", kind: "scalar" },
-] as const satisfies readonly EventListingQueryField[];
+] as const satisfies readonly ListQueryField[];
 
-export const DOCTOR_EVENTS_FEED_QUERY_CODEC = createEventListingQueryCodec({
+export const DOCTOR_EVENTS_FEED_QUERY_CODEC = createListQueryCodec({
   schema: DoctorEventsFeedQuerySchema,
   fields: DOCTOR_EVENTS_FEED_QUERY_FIELDS,
 });
@@ -335,7 +335,7 @@ export function parseDoctorEventsFeedQuery(
  */
 export function encodeDoctorEventsFeedQueryEntries(
   raw: RawQueryRecord,
-): EventListingQueryEntry[] {
+): ListQueryEntry[] {
   return DOCTOR_EVENTS_FEED_QUERY_CODEC.reencode(raw);
 }
 

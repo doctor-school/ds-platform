@@ -17,7 +17,7 @@ Requirements: [`050-requirements-en.md`](./050-requirements-en.md) · Builds on:
 | D2  | The module is made by moving the generic parts of the events filter, not by writing beside them   | a second filter next to `EventsFilter` is the defect #4810 was opened for                                                                                                                    |
 | D3  | The URL is the only state; the page reads the whole visible extent in one server read             | reload, «назад» and a shared link restore the list with no client state; events already work this way (019 LD-1)                                                                             |
 | D4  | `limit` is the visible extent, not a page with a cursor; events keep the length rules of 019 LD-2 | a cursor restores only its own page; at hundreds of records the whole extent is one cheap query                                                                                              |
-| D5  | A wrong URL value is dropped alone                                                                | today `reencode` in `event-listing-query.schema.ts` returns nothing when the whole schema fails, so one bad value drops every filter                                                         |
+| D5  | A wrong URL value is dropped alone                                                                | a link checked as a whole loses every filter to one bad value, as the events links did before S1                                                                                             |
 | D6  | Options arrive whole, with the records, up to 500                                                 | 200 projects are a few kilobytes; one read keeps records, total and options consistent                                                                                                       |
 | D7  | No visitor sorting                                                                                | no page has a second order a visitor would need                                                                                                                                              |
 | D8  | The admin keeps `AdminDataList`                                                                   | operators need numbered pages, column sorting and status filters; the admin already has one module for all its lists                                                                         |
@@ -131,7 +131,7 @@ sequenceDiagram
 ```
 
 - **Validation per value.** Each key is parsed by its own schema; a list key drops only the values that fail. The whole object is then valid by construction. The codec test «an invalid value … encodes to nothing» (`event-listing-query.schema.spec.ts`) is rewritten with the rule.
-- **Unknown values.** The page cannot know them before the read, so the API ignores a well-formed slug that names no public record. If every value of a facet is unknown, the facet is not applied. The page shows chips only for values found in `facets`. A draft and a nonexistent slug give the same answer.
+- **Unknown values.** The page cannot know them before the read, so the API ignores a well-formed slug that is not an option of the list: it names no public record, or one that no record of the list carries. If every value of a facet is unknown, the facet is not applied. The page shows chips only for values found in `facets`. A draft and a nonexistent slug give the same answer.
 - **`count`**, every list but events (their length: «What a page supplies»). Absent = the first size. Below the first size it reads as the first size, above 1000 as 1000. At 1000 «Показать ещё» is gone and the count line still says how many matched, so the way on is to narrow the list.
 - **Other keys** of the page (`tab`, `view`, `tense`) pass through untouched.
 - **History.** Facet, reset and «Показать ещё» are `push`; the search text is `replace`; both without scrolling. «Показать ещё» and the reset are real links, so they work before hydration.
@@ -139,7 +139,7 @@ sequenceDiagram
 
 ## Read contract
 
-`packages/schemas/src/listing/`: `createPublicListContract({ item, facets })` returns the query schema, the answer schema and the codec's field table, so a list cannot have three descriptions of one facet.
+`packages/schemas/src/listing/`: `createPublicListContract({ item, facets, first })` returns the query schema, the answer schema and the URL codec, so a list cannot have three descriptions of one facet.
 
 | Query     | Rule                                                                              |
 | --------- | --------------------------------------------------------------------------------- |

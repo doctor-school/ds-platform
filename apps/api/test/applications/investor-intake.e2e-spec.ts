@@ -16,6 +16,7 @@ import {
   InvestorRequestIntakeResultSchema,
 } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
+import { TEAM_CHANNEL } from "../../src/applications/team-channel.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
@@ -30,6 +31,7 @@ import { ApplicationsPurge } from "../../src/applications/applications.purge.js"
 import { ApplicationsService } from "../../src/applications/applications.service.js";
 import { signIn, withSignInHost } from "../setup/storefront-harness.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import { RecordedTeamChannel } from "../setup/team-channel.js";
 import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
@@ -73,6 +75,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     let pool: pg.Pool;
     const created: string[] = [];
     const mailer = new FakeMailer();
+    const team = new RecordedTeamChannel();
     const fake = new FakeIdpClient(mailer);
     const savedOrigin = process.env.ACADEMY_PUBLIC_ORIGIN;
     const adminEmail = `investor-admin-${Date.now()}-${Math.random()
@@ -175,6 +178,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           .useValue(fake)
           .overrideProvider(MAILER)
           .useValue(mailer)
+          .overrideProvider(TEAM_CHANNEL)
+          .useValue(team.channel)
           .overrideProvider(RATE_LIMIT_THRESHOLDS)
           .useValue(RELAXED_RATE_LIMIT)
           .overrideProvider(BOT_PROTECTION)
@@ -358,11 +363,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(r.team_notice).toBe("sent");
       expect(r.receipt_notice).toBe("sent");
 
-      const notices = mailer.applicationTeamNotices.filter((n) =>
-        n.adminUrl.endsWith(id),
-      );
-      expect(notices.length).toBeGreaterThan(0);
-      expect(notices[0]!.kindLabel).toBe("Инвестор");
+      const notices = team.textsOf(id);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toContain("Новая заявка: Инвестор");
       const receipts = mailer.applicationReceipts.filter(
         (m) => m.to === sent.contact.email,
       );
@@ -373,12 +376,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(bodies).not.toContain(field);
     });
 
-    it("EARS-9: when the receipt or the team email fails, system shall keep the request, record failed and still answer 201", async () => {
+    it("EARS-9: when the receipt or the team notice fails, system shall keep the request, record failed and still answer 201", async () => {
       mailer.failNextApplicationReceipt(new Error("relay down"));
       const a = await accepted(body());
       expect((await settled(a)).receipt_notice).toBe("failed");
 
-      mailer.failNextApplicationTeamNotice(new Error("relay down"));
+      team.nextPost(() => Promise.resolve(new Response("no", { status: 500 })));
       const b = await accepted(body());
       expect((await settled(b)).team_notice).toBe("failed");
       expect((await row(b)).kind).toBe("investor");

@@ -2,6 +2,13 @@ import { SchedulerRegistry } from "@nestjs/schedule";
 
 // Vitest setupFile — runs in EVERY test file's environment, before the file.
 //
+// 033 EARS-11: the developer's `.env.local` may hold the REAL webhook of the
+// staffed channel «DS Лиды», and any suite that boots `AppModule` and submits an
+// application would post there. No suite can: the variable is removed before the
+// api reads it, and a suite that tests the notice binds a recording transport
+// (`team-channel.ts`).
+delete process.env["ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL"];
+
 // 044 EARS-7: the congress intake pads every response to a route-specific
 // timing floor whose PRODUCTION default is one second, and three suites drive
 // that route (the intake itself, the abuse suite's 62 sequential submissions,

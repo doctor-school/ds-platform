@@ -1,10 +1,9 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { applications, type DrizzleHandle, users } from "@ds/db";
 import type { ApplicationKind } from "@ds/schemas";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import { withRequestAuditContext } from "../audit/audit-context.tx.js";
-import { IDP_CLIENT, type IdpClient } from "../auth/idp/idp.types.js";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { MAILER, type Mailer } from "../mailer/mailer.types.js";
 import { academyPublicOrigin } from "../taxonomy/doctor-storefront-origin.js";
@@ -12,6 +11,11 @@ import {
   APPLICATION_KIND_TABLE,
   type ApplicationKindDefinition,
 } from "./applications.kinds.js";
+import {
+  TEAM_CHANNEL,
+  type TeamChannel,
+  teamNoticeText,
+} from "./team-channel.js";
 
 type Db = DrizzleHandle["db"];
 
@@ -30,9 +34,6 @@ export interface CommittedApplication {
   /** The no-account kinds' stored contact; `null` for an account kind. */
   contact: unknown;
 }
-
-/** The 047 role whose holders work the queue (033-design decision 8). */
-export const TEAM_NOTICE_ROLE = "platform_admin";
 
 /**
  * 033 EARS-12 — the receipt recipient the kind names: the applicant account's
@@ -59,7 +60,7 @@ export function receiptRecipient(
  * The admin app's origin, derived from the Academy origin: every deployed
  * environment serves the admin as the `admin` sibling of the `academy` host
  * (`academy.doctor.school` → `admin.doctor.school`, slot
- * `academy-pr-7.<base>` → `admin-pr-7.<base>`), so the team notice needs no
+ * `academy-pr-7.<base>` → `admin-pr-7.<base>`), so the link needs no
  * configuration of its own (033 EARS-11). An Academy host that does not start
  * with the `academy` label is refused by name — never a guessed link.
  */
@@ -78,9 +79,9 @@ export function adminOriginOf(academyOrigin: string): string {
 /**
  * 033 EARS-11, EARS-12 — the after-commit sends of a committed application
  * (033-design «Intake and notification sequence», decision 9): one team notice
- * to every active `platform_admin`, one «Заявка получена» to the kind's
- * receipt recipient, each attempted once through the mailer chain's failover
- * and its outcome recorded on the row. Runs off the response path: no send,
+ * to the Mattermost channel «DS Лиды», one «Заявка получена» email to the
+ * kind's receipt recipient through the mailer chain's failover, each attempted
+ * once and its outcome recorded on the row. Runs off the response path: no send,
  * lookup or record failure reaches the intake's answer, and an outcome that
  * could not be recorded stays `pending` — «Команда не уведомлена» in the list.
  */
@@ -91,7 +92,7 @@ export class ApplicationNotices {
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: Db,
     @Inject(MAILER) private readonly mailer: Mailer,
-    @Inject(IDP_CLIENT) private readonly idp: IdpClient,
+    @Inject(TEAM_CHANNEL) private readonly teamChannel: TeamChannel,
   ) {}
 
   /** Fire the sends for a freshly committed row; never throws, never waits. */
@@ -119,31 +120,20 @@ export class ApplicationNotices {
   private async notifyTeam(
     committed: CommittedApplication,
   ): Promise<TeamNoticeOutcome> {
+    if (!this.teamChannel.configured) return "skipped";
     try {
-      const recipients = await this.teamRecipients();
-      if (recipients.length === 0) return "skipped";
       const adminUrl = new URL(
         `/applications/${encodeURIComponent(committed.id)}`,
         adminOriginOf(academyPublicOrigin()),
       ).toString();
-      let outcome: TeamNoticeOutcome = "sent";
-      for (const email of recipients) {
-        try {
-          await this.mailer.sendApplicationTeamNotice({
-            email,
-            kindLabel: APPLICATION_KIND_TABLE[committed.kind].label,
-            submittedAt: committed.submittedAt,
-            adminUrl,
-          });
-        } catch {
-          // The mailer's diagnostics carry the sanitized provider outcome;
-          // re-logging the error could put the address in a log line.
-          outcome = "failed";
-        }
-      }
-      if (outcome === "failed")
-        this.logger.warn(`application ${committed.id} team notice failed`);
-      return outcome;
+      await this.teamChannel.post(
+        teamNoticeText({
+          kindLabel: APPLICATION_KIND_TABLE[committed.kind].label,
+          submittedAt: committed.submittedAt,
+          adminUrl,
+        }),
+      );
+      return "sent";
     } catch (err) {
       this.logger.warn(
         `application ${committed.id} team notice failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -174,38 +164,6 @@ export class ApplicationNotices {
       this.logger.warn(`application ${committed.id} receipt failed`);
       return "failed";
     }
-  }
-
-  /**
-   * The emails of the active staff accounts holding `platform_admin`, read at
-   * send time: the IdP grant is the authority for who holds the role (047),
-   * the mirror says whether the account is active — not deactivated in the
-   * IdP (`deactivated_at`) and not a retired record (`record_status`) — and
-   * gives its email.
-   */
-  private async teamRecipients(): Promise<string[]> {
-    const holders = (
-      await this.idp.listProjectGrantsWithRoles([TEAM_NOTICE_ROLE])
-    ).filter((h) => h.roleKeys.includes(TEAM_NOTICE_ROLE));
-    if (holders.length === 0) return [];
-    const rows = await this.db
-      .select({ email: users.email })
-      .from(users)
-      .where(
-        and(
-          inArray(
-            users.zitadelSub,
-            holders.map((h) => h.sub),
-          ),
-          isNull(users.deactivatedAt),
-          eq(users.recordStatus, "active"),
-        ),
-      );
-    return [
-      ...new Set(
-        rows.map((r) => r.email?.trim()).filter((e): e is string => Boolean(e)),
-      ),
-    ];
   }
 
   private async accountEmail(userId: string | null): Promise<string | null> {

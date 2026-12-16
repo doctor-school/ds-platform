@@ -20,6 +20,7 @@ import {
   ClinicalCaseIntakeResultSchema,
 } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
+import { TEAM_CHANNEL } from "../../src/applications/team-channel.js";
 import { resolveApplicationConsentVersion } from "../../src/applications/applications-consent.js";
 import { ApplicationsPublicController } from "../../src/applications/applications.public.controller.js";
 import { ApplicationsPurge } from "../../src/applications/applications.purge.js";
@@ -47,6 +48,7 @@ import { FakeMailer } from "../../src/mailer/mailer.fake.js";
 import { MAILER } from "../../src/mailer/mailer.types.js";
 import { adminHeaders, establishAdminSession } from "../setup/admin-session.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import { RecordedTeamChannel } from "../setup/team-channel.js";
 import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
@@ -96,6 +98,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     let specialty: { code: string; name: string };
     let adminSid: string;
     const mailer = new FakeMailer();
+    const team = new RecordedTeamChannel();
     const fake = new FakeIdpClient(mailer);
     const emails: string[] = [];
     const savedOrigin = process.env.ACADEMY_PUBLIC_ORIGIN;
@@ -251,6 +254,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           .useValue(fake)
           .overrideProvider(MAILER)
           .useValue(mailer)
+          .overrideProvider(TEAM_CHANNEL)
+          .useValue(team.channel)
           .overrideProvider(RATE_LIMIT_STORE)
           .useValue(new InMemoryRateLimitStore())
           .overrideProvider(RATE_LIMIT_THRESHOLDS)
@@ -711,10 +716,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         team_notice: "sent",
         receipt_notice: "sent",
       });
-      const notices = mailer.applicationTeamNotices.filter((n) =>
-        n.adminUrl.endsWith(id),
-      );
-      expect(notices[0]!.kindLabel).toBe("Клинический случай");
+      const notices = team.textsOf(id);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toContain("Новая заявка: Клинический случай");
       expect(receiptsTo(email)).toHaveLength(1);
       const sent = JSON.stringify([notices, receiptsTo(email)]);
       for (const typed of [CASE, "Иванова", PHONE])

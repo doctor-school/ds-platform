@@ -9,7 +9,6 @@ import {
   type EventCancelledNoticeRequest,
   type EventRescheduledNoticeRequest,
   type ApplicationReceiptRequest,
-  type ApplicationTeamNoticeRequest,
   type Mailer,
 } from "./mailer.types.js";
 import type { CodeLifetime, ReRegistrationCopyInput } from "./code-emails.js";
@@ -55,16 +54,10 @@ export class FakeMailer implements Mailer {
   readonly congressSubmissionReceipts: Array<
     CongressSubmissionReceiptRequest & { to: string }
   > = [];
-  /** Every accepted 033 EARS-11 team notification, in order. */
-  readonly applicationTeamNotices: Array<
-    ApplicationTeamNoticeRequest & { to: string }
-  > = [];
   /** Every accepted 033 EARS-12 «Заявка получена» receipt, in order. */
   readonly applicationReceipts: Array<
     ApplicationReceiptRequest & { to: string }
   > = [];
-  /** When set, the NEXT team notification rejects with it (033 EARS-11). */
-  private nextApplicationTeamNoticeFailure: Error | undefined;
   /** When set, the NEXT receipt rejects with it (033 EARS-12). */
   private nextApplicationReceiptFailure: Error | undefined;
   /** Every accepted 023 EARS-7 school-opened notice, in order. */
@@ -282,30 +275,9 @@ export class FakeMailer implements Mailer {
     };
   }
 
-  /** Test control for 033 EARS-11: the NEXT team notification rejects. */
-  failNextApplicationTeamNotice(error: Error): void {
-    this.nextApplicationTeamNoticeFailure = error;
-  }
-
   /** Test control for 033 EARS-12: the NEXT receipt rejects. */
   failNextApplicationReceipt(error: Error): void {
     this.nextApplicationReceiptFailure = error;
-  }
-
-  async sendApplicationTeamNotice(
-    input: ApplicationTeamNoticeRequest,
-  ): Promise<void> {
-    assertSendableEmail(input.email);
-    if (this.nextApplicationTeamNoticeFailure) {
-      const failure = this.nextApplicationTeamNoticeFailure;
-      this.nextApplicationTeamNoticeFailure = undefined;
-      throw failure;
-    }
-    this.applicationTeamNotices.push({
-      ...input,
-      to: input.email.trim().toLowerCase(),
-    });
-    return Promise.resolve();
   }
 
   async sendApplicationReceipt(input: ApplicationReceiptRequest): Promise<void> {

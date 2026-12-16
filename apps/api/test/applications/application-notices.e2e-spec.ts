@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import { Test, type TestingModule } from "@nestjs/testing";
 import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from "@nestjs/platform-fastify";
-import { VersioningType } from "@nestjs/common";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Logger, VersioningType } from "@nestjs/common";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type pg from "pg";
 import { loadDocument } from "@ds/legal-content";
 import {
@@ -13,6 +14,11 @@ import {
   INVESTOR_REQUEST_CONSENT_VERSION_TAG,
 } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
+import {
+  type FetchLike,
+  TEAM_CHANNEL,
+  teamNoticeText,
+} from "../../src/applications/team-channel.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
@@ -30,13 +36,17 @@ import {
   RELAXED_RATE_LIMIT,
 } from "../setup/rate-limit.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import {
+  FAKE_WEBHOOK_KEY,
+  RecordedTeamChannel,
+} from "../setup/team-channel.js";
 
 /**
- * 033 EARS-11, EARS-12 — the after-commit team notification and the receipt
- * (#4029) through the REAL intake routes on the REAL module: the recipients
- * are the active `platform_admin` accounts read at send time, the outcome
- * lands on the row, and no outcome — a mailer failure, no recipient at all —
- * changes the intake's `201`.
+ * 033 EARS-11, EARS-12 — the after-commit team notification (#4847) and the
+ * receipt (#4029) through the REAL intake routes on the REAL module: the notice
+ * is one message to the team's Mattermost channel, over a recording transport;
+ * the outcome lands on the row, and no outcome — a refusing or unreachable
+ * channel, no channel at all, a mailer failure — changes the intake's `201`.
  *
  * Runs against the dev-stand Postgres + the fake IdP; skips when DATABASE_URL
  * or IDP_ISSUER is absent so the shared CI unit job stays green.
@@ -71,6 +81,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     let app: NestFastifyApplication;
     let pool: pg.Pool;
     const mailer = new FakeMailer();
+    const team = new RecordedTeamChannel();
     const fake = new FakeIdpClient(mailer);
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -176,9 +187,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }
     }
 
-    const teamNoticesOf = (id: string) =>
-      mailer.applicationTeamNotices.filter((n) => n.adminUrl.endsWith(id));
-
     beforeAll(async () => {
       process.env.ACADEMY_PUBLIC_ORIGIN = ACADEMY_ORIGIN;
       const moduleRef: TestingModule = await withSignInHost(
@@ -187,6 +195,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           .useValue(fake)
           .overrideProvider(MAILER)
           .useValue(mailer)
+          .overrideProvider(TEAM_CHANNEL)
+          .useValue(team.channel)
           .overrideProvider(RATE_LIMIT_THRESHOLDS)
           .useValue(RELAXED_RATE_LIMIT)
           .overrideProvider(BOT_PROTECTION)
@@ -210,26 +220,25 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app?.close();
     });
 
-    // The fake IdP starts with no grants: this runs before any admin exists.
-    it("EARS-11: when an application is committed and no active platform_admin exists, system shall record skipped and still answer 201", async () => {
+    it("EARS-11: when the team channel is not configured, system shall post nothing, record skipped and still answer 201", async () => {
       const a = await account("notice-skip");
-      const res = await submitAuthor(a);
-      expect(res.statusCode, res.payload).toBe(201);
-      const { id } = AuthorApplicationIntakeResultSchema.parse(res.json());
-      expect((await settled(id)).team_notice).toBe("skipped");
-      expect(teamNoticesOf(id)).toEqual([]);
+      const configured = vi
+        .spyOn(team.channel, "configured", "get")
+        .mockReturnValue(false);
+      try {
+        const res = await submitAuthor(a);
+        expect(res.statusCode, res.payload).toBe(201);
+        const { id } = AuthorApplicationIntakeResultSchema.parse(res.json());
+        expect((await settled(id)).team_notice).toBe("skipped");
+        expect(team.textsOf(id)).toEqual([]);
+      } finally {
+        configured.mockRestore();
+      }
     });
 
-    it("EARS-11: when an application of any kind is committed, system shall send one team email to every active platform_admin carrying only kind, time and admin link, and record sent", async () => {
+    it("EARS-11: when an application of any kind is committed, system shall post one message to the team channel carrying only kind, time and admin link, email no administrator, and record sent", async () => {
       const admin = await account("notice-admin");
       await fake.grantProjectRole(admin.sub, "platform_admin");
-      // A platform_admin the IdP reported inactive is not an active account.
-      const gone = await account("notice-admin-gone");
-      await fake.grantProjectRole(gone.sub, "platform_admin");
-      await pool.query(
-        "UPDATE users SET deactivated_at = now() WHERE id = $1",
-        [gone.userId],
-      );
 
       const a = await account("notice-author");
       const res = await submitAuthor(a);
@@ -237,36 +246,72 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const { id } = AuthorApplicationIntakeResultSchema.parse(res.json());
       const r = await settled(id);
       expect(r.team_notice).toBe("sent");
-      const sent = teamNoticesOf(id);
-      expect(sent).toEqual([
-        {
-          email: admin.email,
-          to: admin.email.toLowerCase(),
+      const adminUrl = `${ADMIN_ORIGIN}/applications/${id}`;
+      // The whole message: anything else in it would be application content.
+      expect(team.textsOf(id)).toEqual([
+        teamNoticeText({
           kindLabel: "Автор",
           submittedAt: r.submitted_at,
-          adminUrl: `${ADMIN_ORIGIN}/applications/${id}`,
-        },
+          adminUrl,
+        }),
       ]);
-      expect(JSON.stringify(sent)).not.toContain(TOPIC);
+      // The receipt is the only queue email left.
+      expect(mailer.applicationReceipts.map((m) => m.to)).not.toContain(
+        admin.email.toLowerCase(),
+      );
 
       const contact = `investor-${randomUUID()}@partner-a.test`;
       const p = await submitInvestor(contact);
       expect(p.statusCode, p.payload).toBe(201);
       const pid = (p.json() as { id: string }).id;
-      expect((await settled(pid)).team_notice).toBe("sent");
-      expect(teamNoticesOf(pid)).toHaveLength(1);
-      expect(teamNoticesOf(pid)[0]!.kindLabel).toBe("Инвестор");
-      expect(JSON.stringify(teamNoticesOf(pid))).not.toContain(contact);
+      const ir = await settled(pid);
+      expect(ir.team_notice).toBe("sent");
+      expect(team.textsOf(pid)).toEqual([
+        teamNoticeText({
+          kindLabel: "Инвестор",
+          submittedAt: ir.submitted_at,
+          adminUrl: `${ADMIN_ORIGIN}/applications/${pid}`,
+        }),
+      ]);
     });
 
-    it("EARS-11: when the team email fails, system shall keep the row, record failed and still answer 201", async () => {
-      const a = await account("notice-team-fail");
-      mailer.failNextApplicationTeamNotice(new Error("relay down"));
-      const res = await submitAuthor(a);
-      expect(res.statusCode, res.payload).toBe(201);
-      const { id } = AuthorApplicationIntakeResultSchema.parse(res.json());
-      expect((await settled(id)).team_notice).toBe("failed");
-    });
+    it.each<[string, FetchLike]>([
+      [
+        "refuses the message",
+        () => Promise.resolve(new Response("no", { status: 500 })),
+      ],
+      [
+        "is unreachable with an error that quotes the webhook URL",
+        (url) =>
+          Promise.reject(new TypeError(`Failed to parse URL from ${url}`)),
+      ],
+    ])(
+      "EARS-11: when the team channel %s, system shall keep the row, record failed, still answer 201 and log no webhook URL",
+      async (_case, transport) => {
+        const a = await account("notice-team-fail");
+        const lines: unknown[] = [];
+        const spies = (["log", "warn", "error"] as const).map((level) =>
+          vi
+            .spyOn(Logger.prototype, level)
+            .mockImplementation((...args: unknown[]) => void lines.push(args)),
+        );
+        try {
+          team.nextPost(transport);
+          const res = await submitAuthor(a);
+          expect(res.statusCode, res.payload).toBe(201);
+          const { id } = AuthorApplicationIntakeResultSchema.parse(res.json());
+          const r = await settled(id);
+          expect(r.team_notice).toBe("failed");
+          // The receipt does not depend on the channel.
+          expect(r.receipt_notice).toBe("sent");
+          const logged = inspect(lines, { depth: null });
+          expect(logged).toContain(`application ${id} team notice failed`);
+          expect(logged).not.toContain(FAKE_WEBHOOK_KEY);
+        } finally {
+          for (const spy of spies) spy.mockRestore();
+        }
+      },
+    );
 
     it("EARS-12: when an author application is committed, system shall send one receipt to the account email with the Academy projects link and record sent", async () => {
       const a = await account("notice-receipt");

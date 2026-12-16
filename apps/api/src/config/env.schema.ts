@@ -259,6 +259,12 @@ export const ApiEnvSchema = z.looseObject({
       })
       .optional(),
   ),
+  // 033 EARS-11 — the incoming webhook of the team's Mattermost channel
+  // «DS Лиды», where every new application is announced. Optional: unset, the
+  // row records `skipped`. The URL is the credential, so it is never logged,
+  // returned or stored, and its shape is not checked here: a malformed value
+  // is a `failed` notice, never a refused boot.
+  ACADEMY_LEADS_MATTERMOST_WEBHOOK_URL: blankIsUnset(z.string().optional()),
   IDP_ACADEMY_CLIENT_KEY: blankIsUnset(
     z
       .string()

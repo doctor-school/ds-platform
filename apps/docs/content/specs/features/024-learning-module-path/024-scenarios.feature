@@ -731,14 +731,31 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
   @EARS-56 @EARS-57 @EARS-61 @journey
   Scenario: A staff member adds existing events to a lesson of a published course
     Given a staff member who may edit lesson 1 is signed in to the admin
+    And lesson 1 is published
     And the published doctor events "Осмотр коленного сустава: практический семинар" and "Конгресс по ортобиологии"
-    When the staff member adds both events to lesson 1 on the composition screen
+    And a cancelled event with the same title as the seminar
+    When the staff member searches the event picker of lesson 1 for the seminar
+    Then the two events of that title differ by the date and the state in their options
+    When the staff member adds both published events to lesson 1 on the composition screen
     Then both are saved as optional with no change dialog
     And each shows its title, date, format, state and that doctors see it
     When the staff member moves "Конгресс по ортобиологии" to the first place and opens the course path
     Then the path shows "Конгресс по ортобиологии" before the seminar, after the last step of lesson 1
     When the staff member tries to add an event of the audience experts
     Then the event field shows that the event is for experts only and nothing is saved
+
+  @EARS-57 @EARS-61 @rule
+  Scenario Outline: Events of a lesson are edited whatever the lesson's state
+    Given a <lesson> lesson of a published course
+    When a staff member adds an optional event, moves it and removes it
+    Then every write is saved at once with no change dialog
+    And a write with a stale version of the lesson is refused and nothing changes
+    And editing a step of that lesson is <step edit>
+
+    Examples:
+      | lesson    | step edit |
+      | draft     | accepted  |
+      | published | refused   |
 
   @EARS-13 @EARS-58 @EARS-59 @EARS-60 @journey
   Scenario: A doctor reaches the page of an event from the path and from a lesson step
@@ -790,6 +807,23 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
       | hidden                               | absent, and the admin says it is hidden           |
       | changed to the audience experts      | absent, and the admin says it is for experts only |
 
+  @EARS-58 @EARS-59 @EARS-60 @rule
+  Scenario Outline: Whether an event has passed is computed on the read
+    Given lesson 1 has an event with no recording that is <event>
+    When a doctor opens the course path and a step of lesson 1
+    Then the event reads as <reading>
+    And the event itself is unchanged
+
+    Examples:
+      | event                                                               | reading               |
+      | ended                                                               | «Прошло · без записи» |
+      | in archive                                                          | «Прошло · без записи» |
+      | published, with its planned end and the air window behind           | «Прошло · без записи» |
+      | published, with its planned end behind and the air window open      | still to come         |
+      | published, with the air window behind and its planned end ahead     | still to come         |
+      | live after its planned end                                          | «Идёт сейчас»         |
+      | cancelled after publication, with its start behind                  | «Отменено»            |
+
   @EARS-56 @EARS-11 @rule
   Scenario: An optional event takes no part in completion
     Given lesson 1 has an optional event the doctor did not attend
@@ -806,7 +840,7 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
 
   @EARS-62 @rule
   Scenario: Required participation is not offered before participation can be recorded
-    Given the recorded-participation fact has no producer
+    Given participation in events is not recorded yet
     When a staff member opens the events of a lesson
     Then the admin offers no required participation
     And a write that sets an event to required is refused with a field error and nothing changed
@@ -844,9 +878,43 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
       | the room presence stays below that share                          | not met |
       | only a registration exists                                        | not met |
       | participation in the published replacement is recorded            | met     |
+      | participation in an earlier, since re-pointed replacement is recorded | met |
       | participation in an attached substitute is recorded               | met     |
       | a learning_rules_editor marked participation by hand              | met     |
       | the event was cancelled and nothing else is recorded              | not met |
+
+  @EARS-63 @rule
+  Scenario: Attendance is recorded for any event and judged when a course needs it
+    Given a broadcast no lesson refers to, in whose room a doctor was present for 60 % of its duration
+    When the broadcast ends
+    Then one online attendance fact of the doctor holds the share 60
+    When the broadcast becomes a required event of a course whose resolved presence share is 70
+    Then the requirement is not met
+    When the presence share of that course becomes 50
+    Then the requirement is met and no new fact was written
+
+  @EARS-63 @EARS-65 @rule
+  Scenario Outline: A substitute is attached only when the required event can no longer be attended
+    Given a published lesson with a required event that is <event>
+    When a learning_rules_editor attaches another event of the lesson as its substitute
+    Then the write is <result>
+
+    Examples:
+      | event                     | result                         |
+      | published and still ahead | refused with a field error     |
+      | live                      | refused with a field error     |
+      | still a draft             | refused with a field error     |
+      | published and has passed  | saved through the change dialog |
+      | ended                     | saved through the change dialog |
+      | cancelled                 | saved through the change dialog |
+      | hidden                    | saved through the change dialog |
+
+  @EARS-64 @rule
+  Scenario: A cancelled required event met by its replacement is not shown as attended
+    Given a required event is cancelled and the doctor's participation in its replacement is recorded
+    When the doctor opens the path and a step of the lesson
+    Then the cancelled event reads «Отменено» with no «Вы участвовали»
+    And the step screen says «Участие в событии засчитано для завершения курса.»
 
   @EARS-65 @EARS-64 @rule
   Scenario: A cancelled required event asks staff to act
@@ -855,11 +923,27 @@ Feature: 024 — A doctor walks one course path of steps whose rules are setting
     Then the event is marked as needing action with the reason and the two ways out
     And a doctor sees it marked «Отменено» with «Вместо него назначат другое событие.»
 
+  @EARS-58 @EARS-64 @EARS-65 @rule
+  Scenario: A required event nobody closed asks staff to act once it has passed
+    Given a required seminar is still published, with its planned end and the air window behind
+    When a staff member opens the lesson on the composition screen
+    Then the seminar is marked as needing action because it has passed
+    And a doctor who did not take part sees «Участие не отмечено»
+
   @EARS-65 @EARS-31 @rule
   Scenario: Making an event required on a published course is a rule change
-    Given a published course that a doctor has done and whose optional event the doctor did not attend
+    Given a published course that a doctor has done and whose published lesson 1 has an optional event the doctor did not attend
     When a staff member without the learning-rules role sets the event to required
     Then the write is refused and nothing changes
     When a learning_rules_editor sets it to required and keeps the earned completions
     Then the dialog has shown 1 affected doctor
     And the doctor's course stays done and no kept credit of a lesson is re-judged
+
+  @EARS-65 @EARS-31 @rule
+  Scenario: Unpublishing a lesson does not bypass the rule change
+    Given a published course that a doctor has done and whose lesson 1 was unpublished
+    When a staff member without the learning-rules role sets an event of lesson 1 to required
+    Then the write is refused and nothing changes
+    When a learning_rules_editor sets it to required through the change dialog
+    And lesson 1 is published again
+    Then the event is required and the doctor's course stays done

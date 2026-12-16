@@ -16,10 +16,12 @@ function fragment(from: string, to: string) {
   if (start < 0 || end < 0) throw new Error(`fragment not found: ${from}`);
   return script.slice(start, end);
 }
+// The script keeps the last API error in one fixed file; parallel runs of this
+// spec would overwrite each other's, so every run gets its own.
 const helpers = fragment(
   "\napi() {",
   "\n# Like api(), but for the SMTP/SMS provider",
-);
+).replaceAll("/tmp/.idperr", '"$IDPERR"');
 
 const bash =
   process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash"; // no-hardcoded-path-ok: fixture requires Git Bash rather than WSL bash on Windows
@@ -160,6 +162,7 @@ function provision(step: Step, answer: Answer) {
   const result = spawnSync(bash, ["--noprofile", "--norc", "-s"], {
     input: `set -euo pipefail
 BASE_URL=http://idp.test; PAT_VALUE=fake
+IDPERR="$(mktemp)"; trap 'rm -f "$IDPERR"' EXIT
 curl() {
   local method="" url=""
   cat >/dev/null

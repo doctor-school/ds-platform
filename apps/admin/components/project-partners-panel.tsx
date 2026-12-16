@@ -428,6 +428,7 @@ function LinkRow({
               restoresMark ? { action: "restore-primary" } : undefined,
             )
           }
+          onReread={onReload}
         />
       </div>
     </div>

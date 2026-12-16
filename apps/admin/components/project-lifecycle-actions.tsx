@@ -47,7 +47,7 @@ export function ProjectLifecycleActions({
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
   const transition = status === "retired" ? "restore" : "retire";
-  // A never-published draft has nothing public to lose: its dialog and its
+  // A draft has nothing public to lose: its dialog and its
   // notice say it leaves the admin's default lists, not the public pages.
   const retiringDraft = status === "draft";
 
@@ -94,6 +94,7 @@ export function ProjectLifecycleActions({
             setErrorKey(taxonomyErrorKey(error, fallbackKey));
             onOutcome();
           }}
+          onReread={onTransition}
         />
       </div>
     </div>

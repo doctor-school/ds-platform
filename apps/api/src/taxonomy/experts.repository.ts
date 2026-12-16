@@ -130,7 +130,7 @@ export interface ExpertIncident {
       id: string;
       title: string;
       status: "draft" | "published" | "retired";
-      /** It has a public page now: `published` with a result (030 EARS-8). */
+      /** It has a public page now: `published` with a result (030 EARS-8 / EARS-17). */
       public: boolean;
     };
   }[];

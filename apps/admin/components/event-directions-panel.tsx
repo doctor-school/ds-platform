@@ -53,10 +53,14 @@ export function EventDirectionsPanel({
     method: "get",
   });
 
+  function reread() {
+    void query.refetch();
+  }
+
   function announce(toastKey: string) {
     setErrorKey(null);
     setNoticeKey(toastKey);
-    void query.refetch();
+    reread();
   }
 
   function fail(error: unknown, fallbackKey: string) {
@@ -136,6 +140,7 @@ export function EventDirectionsPanel({
               mode={mode}
               onDone={announce}
               onError={fail}
+              onReread={reread}
             />
           ))
         )}
@@ -169,6 +174,7 @@ export function EventDirectionsPanel({
                   mode={mode}
                   onDone={announce}
                   onError={fail}
+                  onReread={reread}
                 />
               ))
             )}
@@ -262,11 +268,13 @@ function LinkRow({
   mode,
   onDone,
   onError,
+  onReread,
 }: {
   row: EventDirectionAdminDetail;
   mode: "event" | "direction";
   onDone: DoneHandler;
   onError: ErrorHandler;
+  onReread: () => void;
 }) {
   const t = useTranslations();
   // The operator is standing on one endpoint, so the row names the OTHER one:
@@ -305,6 +313,7 @@ function LinkRow({
         namespace="eventDirections"
         onConfirmed={onDone}
         onError={onError}
+        onReread={onReread}
       />
     </div>
   );

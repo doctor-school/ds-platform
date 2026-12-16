@@ -463,9 +463,12 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
       "участник",
     );
     await expect(dialog.getByText(/expert|project|↔/i)).toHaveCount(0);
+    // Events can run to dozens, so they close the list (012-design §3.1).
+    await expect(rows.nth(1)).toContainText(project.title);
+    await expect(rows.last()).toContainText(event.title);
     await evidenceShot(page, "retire-preview", {
       fullPage: false,
-      // At phone width the list scrolls; the lesson is its last row.
+      // At phone width the list scrolls; the lesson is near its end.
       prepare: () =>
         rows.filter({ hasText: lesson.title }).scrollIntoViewIfNeeded(),
     });
@@ -540,7 +543,7 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     await expect(page.getByTestId("transition-notice")).toHaveCount(0);
   });
 
-  test("012 EARS-13: a confirm on a card another tab has already withdrawn ends in the state refusal, not in an outdated list", async ({
+  test("012 EARS-13: a confirm on a card another tab has already withdrawn is refused at once, and the card then shows the state and the action the server has", async ({
     page,
   }) => {
     const expert = await seedExpert(ledger, "Двойная");
@@ -557,15 +560,38 @@ test.describe("012 EARS-13/14 — expert retire / restore in the live admin", ()
     await expect(otherTab.getByTestId("transition-notice")).toBeVisible();
     await otherTab.close();
 
+    let impactReads = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("lifecycle-impact")) impactReads += 1;
+    });
     await page.getByTestId("expert-retire-submit").click();
-    await expect(page.getByTestId("expert-retire-dialog")).toHaveCount(0);
     await expect(page.getByTestId("transition-error")).toContainText(
-      "Обновите страницу",
+      "Карточка эксперта уже в другом состоянии — ничего не изменилось.",
+      { timeout: 2_000 },
     );
-    await page.reload();
+    await expect(page.getByTestId("expert-retire-dialog")).toHaveCount(0);
+    expect(impactReads, "a refused re-read is never retried").toBe(1);
+
+    // No page reload: the card is read again, so what it offers can be done.
     await expect(page.getByTestId("expert-status")).toHaveText(
       "Снят с публикации",
     );
+    await expect(page.getByTestId("expert-retire")).toHaveCount(0);
+    await expect(page.getByTestId("transition-error")).toBeVisible();
+    await evidenceShot(page, "retire-other-tab");
+    await page.getByTestId("expert-restore").click();
+    await page.getByTestId("expert-restore-submit").click();
+    await expect(page.getByTestId("expert-status")).toHaveText("Черновик");
+    await expect(page.getByTestId("transition-error")).toHaveCount(0);
+
+    // This draft has been on the site before, so its dialog must not say the
+    // card was never published.
+    await page.getByTestId("expert-retire").click();
+    await expect(page.getByTestId("expert-retire-dialog")).toContainText(
+      "Карточка сейчас не опубликована.",
+    );
+    await expect(page.getByTestId("expert-retire-submit")).toBeEnabled();
+    await evidenceShot(page, "retire-draft-preview", { fullPage: false });
   });
 
   test("012 EARS-13: the sole curator of a published project is not withdrawn, and the refusal links the project", async ({

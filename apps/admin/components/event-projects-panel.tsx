@@ -49,10 +49,14 @@ export function EventProjectsPanel({
     method: "get",
   });
 
+  function reread() {
+    void query.refetch();
+  }
+
   function announce(toastKey: string) {
     setErrorKey(null);
     setNoticeKey(toastKey);
-    void query.refetch();
+    reread();
   }
 
   function fail(error: unknown, fallbackKey: string) {
@@ -132,6 +136,7 @@ export function EventProjectsPanel({
               mode={mode}
               onDone={announce}
               onError={fail}
+              onReread={reread}
             />
           ))
         )}
@@ -165,6 +170,7 @@ export function EventProjectsPanel({
                   mode={mode}
                   onDone={announce}
                   onError={fail}
+                  onReread={reread}
                 />
               ))
             )}
@@ -258,11 +264,13 @@ function LinkRow({
   mode,
   onDone,
   onError,
+  onReread,
 }: {
   row: EventProjectAdminDetail;
   mode: "event" | "project";
   onDone: DoneHandler;
   onError: ErrorHandler;
+  onReread: () => void;
 }) {
   const t = useTranslations();
   // The operator is standing on one endpoint, so the row names the OTHER one:
@@ -301,6 +309,7 @@ function LinkRow({
         namespace="eventProjects"
         onConfirmed={onDone}
         onError={onError}
+        onReread={onReread}
       />
     </div>
   );

@@ -112,6 +112,7 @@ export function EventKindLifecycleActions({
               setNoticeKey(null);
               setErrorKey(taxonomyErrorKey(error, fallbackKey));
             }}
+            onReread={onTransition}
           />
         ) : (
           <LifecycleImpactDialog
@@ -127,6 +128,7 @@ export function EventKindLifecycleActions({
               setNoticeKey(null);
               setErrorKey(taxonomyErrorKey(error, fallbackKey));
             }}
+            onReread={onTransition}
           />
         )}
       </div>

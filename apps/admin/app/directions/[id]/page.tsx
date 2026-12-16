@@ -46,6 +46,7 @@ export default function DirectionDetailPage() {
   const { mutate: update, mutation } = useUpdate();
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [savedAt, setSavedAt] = useState(0);
 
   const statusLabels: Record<TaxonomyStatus, string> = {
     draft: t("directions.statuses.draft"),
@@ -127,6 +128,7 @@ export default function DirectionDetailPage() {
                   detail={detail}
                   submitLabel={t("common.save")}
                   submitting={mutation.isPending}
+                  savedAt={savedAt}
                   onSubmit={(values) => {
                     setErrorKey(null);
                     setSaved(false);
@@ -139,6 +141,7 @@ export default function DirectionDetailPage() {
                       {
                         onSuccess: () => {
                           setSaved(true);
+                          setSavedAt((n) => n + 1);
                           void query.refetch();
                         },
                         onError: (error) =>

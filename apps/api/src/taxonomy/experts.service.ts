@@ -871,7 +871,8 @@ const PROJECT_ROLE_LABEL = { curator: "куратор", member: "участни�
 /**
  * What the operator is SHOWN (§3.1): only currently public pages that stop
  * naming the person. Retiring a draft withdraws nothing anyone can see, and a
- * restore returns a `draft`, so both truthfully list nothing.
+ * restore returns a `draft`, so both truthfully list nothing. Event links come
+ * last: they run to dozens and would push every other row out of sight.
  */
 function affectedRows(
   expert: Expert,
@@ -889,14 +890,6 @@ function affectedRows(
       slug: expert.slug,
       status: "published",
     },
-    ...incident.events
-      .filter((link) => link.status === "active" && isPublicEvent(link.event))
-      .map((link) => ({
-        kind: "event↔expert" as const,
-        id: link.relationId,
-        title: `«${link.event.title} — ${name}»`,
-        ...join,
-      })),
     ...incident.projects
       .filter((link) => link.status === "active" && link.project.public)
       .map((link) => ({
@@ -927,6 +920,14 @@ function affectedRows(
         title: row.title,
         slug: null,
         status: "published" as const,
+      })),
+    ...incident.events
+      .filter((link) => link.status === "active" && isPublicEvent(link.event))
+      .map((link) => ({
+        kind: "event↔expert" as const,
+        id: link.relationId,
+        title: `«${link.event.title} — ${name}»`,
+        ...join,
       })),
   ];
 }

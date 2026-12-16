@@ -39,7 +39,7 @@ export function ExpertLifecycleActions({
   const [curated, setCurated] = useState<{ id: string; title: string }[]>([]);
   const [noticeKey, setNoticeKey] = useState<string | null>(null);
   const transition = status === "retired" ? "restore" : "retire";
-  // A never-published draft is on no public page: its dialog and its notice say
+  // A draft is on no public page: its dialog and its notice say
   // it leaves the admin's default lists instead.
   const retiringDraft = status === "draft";
 
@@ -98,6 +98,7 @@ export function ExpertLifecycleActions({
             setCurated(curatedProjects(error));
             onOutcome();
           }}
+          onReread={onTransition}
         />
       </div>
     </div>

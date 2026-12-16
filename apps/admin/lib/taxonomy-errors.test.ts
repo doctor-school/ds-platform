@@ -119,6 +119,21 @@ describe("taxonomyErrorKey — 012 EARS-6 relationship codes (#1288)", () => {
     ).toBe("eventDirections.errors.impactRequired");
   });
 
+  it.each([
+    ["INVALID_TRANSITION", "invalidTransition"],
+    ["RESOURCE_NOT_FOUND", "notFound"],
+  ])(
+    "012 EARS-13: an event-direction link another tab has moved says so (%s)",
+    (errorCode, suffix) => {
+      const key = taxonomyErrorKey(
+        { errorCode },
+        "eventDirections.errors.transitionFailed",
+      );
+      expect(key).toBe(`eventDirections.errors.${suffix}`);
+      expect(lookup(key)).toEqual(expect.any(String));
+    },
+  );
+
   it("EARS-6: every relationship refusal maps to its own existing RU sentence", () => {
     const fallback = "eventProjects.errors.transitionFailed";
     const resolved = new Set<string>();

@@ -211,6 +211,10 @@ export function taxonomyErrorKey(
     switch (code) {
       case "RELATIONSHIP_CONFLICT":
         return "eventDirections.errors.duplicatePair";
+      case "INVALID_TRANSITION":
+        return "eventDirections.errors.invalidTransition";
+      case "RESOURCE_NOT_FOUND":
+        return "eventDirections.errors.notFound";
       case "LIFECYCLE_IMPACT_STALE":
         return "eventDirections.errors.impactStale";
       case "LIFECYCLE_IMPACT_REQUIRED":

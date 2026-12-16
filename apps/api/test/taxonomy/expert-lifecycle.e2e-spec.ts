@@ -495,7 +495,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     // ── EARS-13: preview and retire ───────────────────────────────────────
 
-    it("012 EARS-13: when a platform_admin previews retiring a published expert, the system shall list every public page that names the person — the expert, public events, published projects with the role, schools and columns", async () => {
+    it("012 EARS-13: when a platform_admin previews retiring a published expert, the system shall list every public page that names the person — the expert, public events, published projects with the role, schools and columns, the events last", async () => {
       const expert = await insertExpert();
       const event = await insertEvent(expert.id);
       await insertEvent(expert.id, "draft");
@@ -517,13 +517,6 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           status: "published",
         },
         {
-          kind: "event↔expert",
-          id: event.linkId,
-          title: "«Эфир 1295 — Петрова Анна»",
-          slug: null,
-          status: "active",
-        },
-        {
           kind: "project↔expert",
           id: project.linkId,
           title: `«${project.title} — Петрова Анна, участник»`,
@@ -542,6 +535,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           title: "Колонка 1295",
           slug: column.slug,
           status: "published",
+        },
+        {
+          kind: "event↔expert",
+          id: event.linkId,
+          title: "«Эфир 1295 — Петрова Анна»",
+          slug: null,
+          status: "active",
         },
       ]);
     });

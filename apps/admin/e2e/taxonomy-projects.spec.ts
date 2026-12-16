@@ -349,7 +349,7 @@ test.describe("012 EARS-13/14 — project retire / restore in the live admin", (
 
     // ── A never-published draft: withdrawing it changes no public page ─────
     await page.getByTestId("project-retire").click();
-    await expect(dialog).toContainText("Проект ещё не опубликован.");
+    await expect(dialog).toContainText("Проект сейчас не опубликован.");
     await expect(page.getByTestId("project-retire-affected-empty")).toBeVisible(
       { timeout: 20_000 },
     );

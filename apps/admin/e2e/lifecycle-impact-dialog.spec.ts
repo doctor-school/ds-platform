@@ -97,10 +97,19 @@ async function expectNoAxeViolations(page: Page, testId: string) {
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
 }
 
-async function openRetire(page: Page, record: string): Promise<Locator> {
-  await page.getByTestId(`${record}-retire`).click();
-  await expect(page.getByTestId(`${record}-retire-submit`)).toBeEnabled();
-  return page.getByTestId(`${record}-retire-dialog`);
+function openRetire(page: Page, record: string): Promise<Locator> {
+  return openTransition(page, record, "retire");
+}
+
+async function openTransition(
+  page: Page,
+  record: string,
+  transition: "retire" | "restore",
+): Promise<Locator> {
+  const id = `${record}-${transition}`;
+  await page.getByTestId(id).click();
+  await expect(page.getByTestId(`${id}-submit`)).toBeEnabled();
+  return page.getByTestId(`${id}-dialog`);
 }
 
 test.describe("012 EARS-13 — the shared lifecycle-impact preview", () => {
@@ -370,6 +379,65 @@ test.describe("012 EARS-13 — the shared lifecycle-impact preview", () => {
       "Видимых на сайте связей с мероприятиями, специальностями, смежными направлениями и школами нет.",
     );
     await expect(published).not.toContainText(NOTHING_PUBLIC);
+    await page.getByTestId("direction-retire-submit").click();
+    await expect(page.getByTestId("direction-status")).toHaveText(
+      "Снято с публикации",
+    );
+  });
+
+  test("012 EARS-13: when another tab has already withdrawn the record, opening the dialog gives the state refusal, the page follows the server, and an unsaved edit stays", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    const stamp = Date.now();
+    const created = await adminWrite(page, {
+      path: "/v1/admin/directions",
+      payload: { title: `Гепатология ${stamp}` },
+    });
+    const url = `${ADMIN_ORIGIN}/directions/${created.id}`;
+    await page.goto(url);
+    await expect(page.getByTestId("direction-status")).toHaveText("Черновик");
+
+    const otherTab = await page.context().newPage();
+    await otherTab.goto(url);
+    const renamed = `Гепатология и печень ${stamp}`;
+    await otherTab.getByTestId("direction-title").fill(renamed);
+    await otherTab.getByTestId("submit-direction").click();
+    await expect(otherTab.getByTestId("update-saved")).toBeVisible();
+    await openRetire(otherTab, "direction");
+    await otherTab.getByTestId("direction-retire-submit").click();
+    await expect(otherTab.getByTestId("transition-notice")).toBeVisible();
+
+    // An untouched field follows the server, so a later save cannot undo the
+    // other tab's rename.
+    const refusal = page.getByTestId("transition-error");
+    await page.getByTestId("direction-retire").click();
+    await expect(refusal).toContainText("Направление уже в этом состоянии.", {
+      timeout: 2_000,
+    });
+    await expect(page.getByTestId("direction-retire-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("direction-status")).toHaveText(
+      "Снято с публикации",
+    );
+    await expect(page.getByTestId("direction-title")).toHaveValue(renamed);
+
+    // The other way round, with an edit in progress: the edit stays.
+    await openTransition(otherTab, "direction", "restore");
+    await otherTab.getByTestId("direction-restore-submit").click();
+    await expect(otherTab.getByTestId("direction-status")).toHaveText(
+      "Черновик",
+    );
+    await otherTab.close();
+    const edited = `Гепатология, правка ${stamp}`;
+    await page.getByTestId("direction-title").fill(edited);
+    await page.getByTestId("direction-restore").click();
+    await expect(refusal).toBeVisible();
+    await expect(page.getByTestId("direction-status")).toHaveText("Черновик");
+    await expect(page.getByTestId("direction-title")).toHaveValue(edited);
+    await page.getByTestId("submit-direction").click();
+    await expect(page.getByTestId("update-saved")).toBeVisible();
+
+    await openRetire(page, "direction");
     await page.getByTestId("direction-retire-submit").click();
     await expect(page.getByTestId("direction-status")).toHaveText(
       "Снято с публикации",

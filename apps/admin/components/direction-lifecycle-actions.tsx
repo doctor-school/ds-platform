@@ -129,6 +129,7 @@ export function DirectionLifecycleActions({
               setNoticeKey(null);
               setErrorKey(taxonomyErrorKey(error, fallbackKey));
             }}
+            onReread={onTransition}
           />
         ) : (
           <LifecycleImpactDialog
@@ -145,6 +146,7 @@ export function DirectionLifecycleActions({
               setNoticeKey(null);
               setErrorKey(taxonomyErrorKey(error, fallbackKey));
             }}
+            onReread={onTransition}
           />
         )}
       </div>

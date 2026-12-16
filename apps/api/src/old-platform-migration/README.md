@@ -9,3 +9,5 @@ The transforms that carry the old Doctor.School platform's data from the raw lay
 | `speakers/`  | The speakers import (#4611): old speakers → experts and their account links, with the `old-platform:speakers` CLI; run after `people/`. See `speakers/README.md`.                                                                                                                                               |
 
 `raw-layer.ts` reads the raw tables and `merge-survivors.ts` leads from a merged row to the one that stands; both imports use them.
+
+After every import, on stage and in production, the next step is the read-only audit queries in `tools/old-platform/audit/` (completeness, sense, joins, links, integrity); how to run and read them: its `README.md`.
